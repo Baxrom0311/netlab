@@ -72,7 +72,13 @@ def compiled_in():
     text = open(os.path.join(refport, "CMakeLists.txt")).read()
     block = text[text.index("add_library(netlab_refport"):]
     block = block[:block.index(")")]
-    return set(re.findall(r"ref/src/(\S+\.c)", block))
+    names = set(re.findall(r"ref/src/(\S+\.c)", block))
+    # The models and support files sim/tools/opnet/bulk_import.py landed are compiled in through
+    # cmake/bulk_models.cmake (target_sources), not through the list above.
+    bulk = os.path.join(refport, "cmake", "bulk_models.cmake")
+    if os.path.exists(bulk):
+        names |= set(re.findall(r"ref/src/(\S+\.c)", open(bulk).read()))
+    return names
 INC = os.path.join(refport, "src", "ref_network_wide_models.inc")
 CC = os.environ.get("CC", "cc")
 

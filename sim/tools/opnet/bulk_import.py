@@ -1,0 +1,1804 @@
+#!/usr/bin/env python3
+"""The bulk import census: every reference process model not yet in refport, tried as it stands.
+
+PROVENANCE: ours. Nothing here is taken from the reference. It reads the reference installation's
+sources (~/opnet_std/std), the .pr.c files the reference's own op_mko generated from .pr.m-only
+models (~/netlab-oracles/opnet/generated-pr, with its manifest), a Debug build of this tree and the
+device library's index, and it compiles, links and runs the reference's C; it copies nothing from
+the reference into what it writes except the model names, the file names and the compiler's and the
+model's own messages, which are data.
+
+For every reference process model refport does not already compile in (the generated .pr.c is
+preferred, the shipped .pr.c otherwise), and every .ex.c support file its link closure needs, it
+tries, in order, and stops at the first stage that fails:
+
+  source    is there C at all? (op_mko wrote nothing for six .pr.m)
+  compile   the model's .pr.c, with the exact flags refport compiles ref/src/sink.pr.c with
+            (the build's compile_commands.json): the warning bar, the verbatim-C relaxation,
+            -Werror, ASan and UBSan, through refport's own state-section launcher. A file that only
+            fails the bar is compiled again with -w; what the bar raised beyond the relaxation is
+            recorded per class and does not block.
+  link      the model, every reference source its link closure needs (resolved against the
+            product's archives first, as sim/tools/opnet/port_rank.py does, and following models it
+            creates by name with a literal), a generated registration file and the harness
+            (sim/tools/opnet/bulk/harness_main.cpp), against the product's own link line.
+  run       the harness: the model registered beside the whole product's registry, alone in one
+            processor module with its .pr.m's declared attribute defaults and interrupt settings,
+            run for 10 ms of simulated time under ASan and UBSan. It passes when the run returns,
+            no error is reported, the simulation was not ended, the driver found nothing wrong,
+            and the root process was invoked and is blocked in an unforced state -- its wait.
+  det       the same model in two nodes on two partitions (one partition when its closure
+            reaches a mutable static object) at 1 and at 2 threads: the two digests must be
+            identical.
+
+A model's FIRST BLOCKING CAUSE is the set of causes at the first stage it fails, each classified
+(a missing support file, a symbol defined nowhere and the header that declares it, a KP the shim
+lacks or refuses, a compile error, a runtime abort and its message, a nondeterministic digest).
+A cause is data: nothing in the reference is edited to get past one.
+
+    bulk_import.py measure --build BUILD --scratch DIR [--jobs N] [--only m1,m2]
+                                         writes sim/tools/opnet/bulk_import.tsv
+    bulk_import.py render                writes sim/docs/bulk-import.md from that file
+    bulk_import.py --check               exit 1 unless the document is what `render` writes
+                                         from the committed data and the device index
+
+The data file is the measurement; the document is a pure function of it and of
+sim/modules/model/library/devices/index.tsv, which is why --check needs neither a build nor the
+reference installation.
+"""
+
+import argparse
+import collections
+import concurrent.futures
+import datetime
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SIM = os.path.normpath(os.path.join(HERE, '..', '..'))
+sys.path.insert(0, HERE)
+import port_gap  # noqa: E402
+import pr_fsm_table  # noqa: E402
+import prm_attrs  # noqa: E402
+
+REFPORT = os.path.join(SIM, 'modules', 'refport')
+REF_SRC = os.path.join(REFPORT, 'ref', 'src')
+REF_INCLUDE = os.path.join(REFPORT, 'ref', 'include')
+DATA = os.path.join(HERE, 'bulk_import.tsv')
+DOC = os.path.join(SIM, 'docs', 'bulk-import.md')
+INDEX = os.path.join(SIM, 'modules', 'model', 'library', 'devices', 'index.tsv')
+HARNESS = os.path.join(HERE, 'bulk', 'harness_main.cpp')
+LAUNCHER = os.path.join(REFPORT, 'cmake', 'cc_ref_state_sections.sh')
+STD = os.path.expanduser(os.environ.get('NETLAB_OPNET_STD', '~/opnet_std/std'))
+GEN = os.path.expanduser(os.environ.get('NETLAB_OPNET_GENERATED', '~/netlab-oracles/opnet/generated-pr'))
+
+RUN_TIMEOUT = 300   # wall seconds for one harness run under ASan on a loaded machine
+LINKER_SYMBOLS = frozenset(('_GLOBAL_OFFSET_TABLE_',))
+# The sanitizer runtimes the build links (-fsanitize=address,undefined): nm on the archives does
+# not see them, the link does.
+RUNTIME_PREFIXES = ('__asan_', '__ubsan_', '__sanitizer_', '__lsan_', '__msan_', '__tsan_')
+# Kernel procedures: a missing one is named alone, never grouped under the header declaring it.
+KP_PREFIXES = ('op_', 'Vos_', 'prg_', 'prim_', 'Prg_', 'Oms_Kp', 'opnet_')
+
+STAGES = ('source', 'compile', 'link', 'run', 'det', 'land', 'pass')
+
+# The archives libnetlab_refport links (its CMakeLists.txt, target_link_libraries, and the list
+# netlab_refport_whole_archive_link resolves the whole archive against). A model whose closure
+# needs a symbol only another product module defines runs in the harness, which links the whole
+# product, and still cannot land in refport without giving refport a new dependency: stage `land`.
+REFPORT_LINKS = frozenset('libnetlab_%s.a' % n for n in
+                          'refport process kernel packet core rng results ip netaddr udp'.split())
+
+
+# ---------------------------------------------------------------------------------------------
+# small helpers
+
+def sh(cmd, timeout=None, env=None, cwd=None):
+    proc = subprocess.run(cmd, capture_output=True, text=True, errors='replace', timeout=timeout,
+                          env=dict(os.environ, LC_ALL='C', **(env or {})), cwd=cwd)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def strip_comments(text):
+    return re.sub(r'/\*.*?\*/', lambda m: re.sub(r'[^\n]', ' ', m.group(0)), text, flags=re.S)
+
+
+def rel_std(path):
+    if path.startswith(GEN + os.sep):
+        return 'generated:' + os.path.relpath(path, GEN)
+    if path.startswith(STD + os.sep):
+        return os.path.relpath(path, STD)
+    return path
+
+
+def sha256(path):
+    with open(path, 'rb') as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+# ---------------------------------------------------------------------------------------------
+# the universe: every process model the reference installation has
+
+def manifest_rows():
+    rows = {}
+    path = os.path.join(GEN, 'manifest.tsv')
+    if not os.path.exists(path):
+        return rows
+    with open(path, encoding='utf-8') as fh:
+        header = None
+        for line in fh:
+            if line.startswith('#'):
+                continue
+            cols = line.rstrip('\n').split('\t')
+            if header is None:
+                header = cols
+                continue
+            row = dict(zip(header, cols))
+            if row.get('kind') == 'generated':
+                rows[row['model']] = row
+    return rows
+
+
+def universe():
+    """name -> {prm, src, kind, note}: every .pr.m, with the C it can be compiled from."""
+    man = manifest_rows()
+    out = {}
+    for path in sorted(os.path.join(d, f) for d, _s, fs in os.walk(STD) for f in fs if f.endswith('.pr.m')):
+        name = os.path.basename(path)[:-len('.pr.m')]
+        reldir = os.path.dirname(os.path.relpath(path, STD))
+        shipped = os.path.join(STD, reldir, name + '.pr.c')
+        generated = os.path.join(GEN, reldir, name + '.pr.c')
+        entry = {'prm': os.path.relpath(path, STD), 'note': ''}
+        if os.path.exists(generated):
+            entry.update(src=generated, kind='generated')
+        elif os.path.exists(shipped):
+            entry.update(src=shipped, kind='shipped')
+        else:
+            entry.update(src=None, kind='none')
+            row = man.get(name)
+            entry['note'] = row['note'] if row else 'no .pr.c shipped and none generated'
+        if name in out:
+            raise SystemExit('bulk_import: two .pr.m files are named %s' % name)
+        out[name] = entry
+    return out
+
+
+def refport_models():
+    """The process models refport compiles in: every ref/src/*.pr.c in its build."""
+    have = set()
+    for text in (open(os.path.join(REFPORT, 'CMakeLists.txt')).read(),
+                 open(BULK_CMAKE).read() if os.path.exists(BULK_CMAKE) else ''):
+        have |= set(re.findall(r'ref/src/(\S+)\.pr\.c', text))
+    return have
+
+
+KERNEL_INCLUDE = os.path.join(os.path.dirname(STD), 'kernel_include')
+BULK_CMAKE = os.path.join(REFPORT, 'cmake', 'bulk_models.cmake')
+
+# Reference files that are in ref/src on purpose and NOT compiled in, with the reason the build
+# gives. A closure that needs one is stopped by that reason, not by pulling the file in again.
+REFUSED_FILES = {
+    'oms_pr.ex.c': 'it deadlocks ip_encap_v4 through finding K42 (refport CMakeLists.txt); src/ref_ip_support.cpp '
+                   'keeps five oms_pr_* analogues instead',
+}
+REFUSED_SUPPORT = {}  # symbol -> (file, reason), filled by measure()
+
+# The reference's IP support tier is one strongly connected component of 23 files (component 26 in
+# sim/tools/opnet/README.md, measured there by nm) -- no file of it links without the other 22 --
+# plus ip_observer.ex.c, which the coordinator of the wave that is importing the tier names with
+# it. A model whose closure reaches any of them is stopped by ONE cause, "needs the IP support
+# cycle", and the closure is not followed into it: what the cycle itself still needs (its Oma_Ot_*
+# names, a bridge to this product's route table) is that wave's measurement, not this table's.
+IP_SUPPORT_CYCLE = frozenset(f + '.ex.c' for f in '''
+    ip_acl_support ip_cmn_rte_table ip_dgram_sup ip_firewall ip_notif_log_support ip_ot_support
+    ip_qos_notif_log_support ip_qos_support ip_rtab_sup_v4 ip_rte_map_support ip_rte_support
+    ip_rte_table_v4 ip_support ip_te_support ip_vrf_table ipv6_extension_headers_sup
+    mipv6_signaling_sup mipv6_sup mobile_ip_support mpls_lib_support mpls_path_support mpls_support
+    oms_devices ip_observer'''.split())
+IP_CYCLE_CAUSE = 'needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more)'
+
+# Models other agents are porting now (coordinator, 2026-12-23): measured and in the table, never
+# landed by this tool.
+PORTED_ELSEWHERE_PREFIXES = ('ams_',)
+PORTED_ELSEWHERE = frozenset('igrp hsrp hsrp_group rrp_mgr frms_frad_mgr_v2 frms_fr_ipif_v3'.split())
+
+
+def ported_elsewhere(m):
+    return m in PORTED_ELSEWHERE or m.startswith(PORTED_ELSEWHERE_PREFIXES)
+
+
+# ---------------------------------------------------------------------------------------------
+# the product, read off its build
+
+class Product:
+    def __init__(self, build):
+        self.build = os.path.abspath(build)
+        cc = json.load(open(os.path.join(self.build, 'compile_commands.json')))
+        by_file = {os.path.normpath(e['file']): e for e in cc}
+        c_entry = by_file.get(os.path.join(REF_SRC, 'sink.pr.c'))
+        # The registry's own test: its include path reaches every module, refport's included.
+        cxx_entry = by_file.get(os.path.join(SIM, 'modules', 'registry', 'tests', 'test_all_models.cpp'))
+        if not c_entry or not cxx_entry:
+            raise SystemExit('bulk_import: %s has no compile command for ref/src/sink.pr.c or '
+                             'registry/tests/test_all_models.cpp' % self.build)
+        self.c_cmd = self._flags(c_entry)
+        self.cxx_cmd = self._flags(cxx_entry)
+        self.link_cmd = self._link_line()
+        self.archives = sorted(set(a for a in self.link_cmd if a.endswith('.a')))
+        self.symbols = set()
+        self.owner = {}
+        for a in self.archives:
+            d = nm_symbols(a)[0]
+            self.symbols |= d
+            for n in d:
+                self.owner.setdefault(n, os.path.basename(a))
+        self.host = host_symbols()
+        self.compiler = self.c_cmd[0]
+
+    def _flags(self, entry):
+        args = shlex.split(entry['command']) if 'command' in entry else list(entry['arguments'])
+        out, skip = [], False
+        for i, a in enumerate(args):
+            if skip:
+                skip = False
+                continue
+            if a in ('-o', '-c', '-MF', '-MT', '-MQ'):
+                skip = a != '-c'
+                continue
+            if a in ('-MD', '-MMD') or a == entry['file'] or os.path.normpath(
+                    os.path.join(entry['directory'], a)) == os.path.normpath(entry['file']):
+                continue
+            out.append(a)
+        # Relative include paths are relative to the entry's directory.
+        fixed = []
+        for i, a in enumerate(out):
+            if a.startswith('-I') and len(a) > 2 and not os.path.isabs(a[2:]):
+                a = '-I' + os.path.normpath(os.path.join(entry['directory'], a[2:]))
+            fixed.append(a)
+        return fixed
+
+    def _link_line(self):
+        """The link line ninja uses for netlab_registry_tests, less its own objects and Catch2."""
+        text = open(os.path.join(self.build, 'build.ninja')).read()
+        m = re.search(r'\nbuild modules/registry/netlab_registry_tests: CXX_EXECUTABLE_LINKER__netlab_registry_tests_\S*'
+                      r'([^\n]*)\n((?:  [^\n]*\n)+)', text)
+        if not m:
+            raise SystemExit('bulk_import: no link rule for netlab_registry_tests in build.ninja')
+        body = m.group(2)
+        flags = re.search(r'  FLAGS = ([^\n]*)', body)
+        lflags = re.search(r'  LINK_FLAGS = ([^\n]*)', body)
+        libs = re.search(r'  LINK_LIBRARIES = ([^\n]*)', body)
+        out = shlex.split(flags.group(1)) if flags else []
+        out += shlex.split(lflags.group(1)) if lflags else []
+        out = [a for a in out if not a.startswith('-Wl,--dependency-file')]
+        libs = shlex.split(libs.group(1)) if libs else []
+        keep = []
+        for a in libs:
+            if 'Catch2' in a or 'catch2' in a.lower():
+                continue
+            if a.endswith('.a') and not os.path.isabs(a):
+                a = os.path.join(self.build, a)
+            keep.append(a)
+        return out + ['-Wl,--start-group'] + [a for a in keep if a.endswith('.a')] + ['-Wl,--end-group'] + \
+            [a for a in keep if not a.endswith('.a')]
+
+
+def nm_symbols(path):
+    rc, out, err = sh(['nm', '-g', path])
+    if rc != 0:
+        raise SystemExit('bulk_import: nm failed on %s: %s' % (path, err.strip()))
+    defined, undefined = set(), set()
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        kind, name = parts[-2], parts[-1].split('@')[0]
+        if kind == 'U':
+            undefined.add(name)
+        elif kind in 'TDBRCGSVWiu':
+            defined.add(name)
+    return defined, undefined
+
+
+def host_symbols():
+    names = set()
+    for lib in ('libc.so.6', 'libm.so.6'):
+        rc, out, _ = sh(['gcc', '-print-file-name=' + lib])
+        path = os.path.realpath(out.strip())
+        if os.path.isfile(path):
+            rc, out, _ = sh(['nm', '-g', '-D', path])
+            for line in out.splitlines():
+                parts = line.split()
+                if len(parts) >= 2 and parts[-2] != 'U':
+                    names.add(parts[-1].split('@')[0])
+    return names
+
+
+# ---------------------------------------------------------------------------------------------
+# compile
+
+WARN_TAG = re.compile(r'\[-W(?:error=)?([A-Za-z0-9_=+-]+)\]')
+DIAG = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?:\d+:)? (?P<kind>error|warning|fatal error): (?P<msg>.*)$')
+
+
+def classify_compile_error(msg):
+    """A compile error's cause key: the class and the name it is about, with the rest of the text
+    dropped so that one missing declaration in two files is one cause."""
+    m = re.match(r"(.*?): No such file or directory", msg)
+    if m:
+        h = m.group(1).strip()
+        if os.path.exists(os.path.join(KERNEL_INCLUDE, h)):
+            # refport's include/ stands in for the kernel's headers; this one it does not.
+            return 'kernel header the shim does not provide: %s' % h
+        return 'missing header %s' % h
+    for pat, label in (
+            (r"unknown type name '([^']+)'", "unknown type name '%s'"),
+            (r"'([^']+)' undeclared", "'%s' undeclared"),
+            (r"implicit declaration of function '([^']+)'", "implicit declaration of '%s'"),
+            (r"conflicting types for '([^']+)'", "conflicting types for '%s'"),
+            (r"too (?:many|few) arguments to function '([^']+)'", "wrong argument count to '%s'"),
+            (r"incompatible type for argument \d+ of '([^']+)'", "incompatible argument to '%s'"),
+            (r"passing argument \d+ of '([^']+)' from incompatible pointer type", "incompatible pointer argument to '%s'"),
+            (r"'([^']+)' has no member named '([^']+)'", None),
+            (r"invalid use of undefined type '([^']+)'", "incomplete type '%s'"),
+            (r"storage size of '([^']+)' isn't known", "incomplete type of '%s'"),
+            (r"redefinition of '([^']+)'", "redefinition of '%s'"),
+            (r"expected .*", None)):
+        m = re.search(pat, msg)
+        if m:
+            if label is None and len(m.groups()) == 2:
+                return "no member '%s' in '%s'" % (m.group(2), m.group(1))
+            if label is None:
+                return 'syntax: %s' % re.sub(r"'[^']*'", "'...'", msg)[:90]
+            return label % m.group(1)
+    return re.sub(r"\s+", ' ', msg)[:110]
+
+
+def compile_one(args):
+    """Compile one reference source to an object, strictly and then leniently.
+
+    Returns a dict: ok, obj, error (first error, classified), error_text, warnings
+    {class: [count, first site]}, headers (reference headers from outside ref/include)."""
+    path, obj, base_cmd, extra_inc = args
+    os.makedirs(os.path.dirname(obj), exist_ok=True)
+    dep = obj + '.d'
+    inc = []
+    for d in extra_inc:
+        inc += ['-I', d]
+    env = {'NETLAB_OBJCOPY': 'objcopy', 'NETLAB_READELF': 'readelf', 'NETLAB_OBJDUMP': 'objdump'}
+    cc = base_cmd[0]
+    strict = ['sh', LAUNCHER, 'ccache', cc] + base_cmd[1:] + inc + ['-MD', '-MF', dep, '-c', path, '-o', obj]
+    res = {'ok': False, 'obj': obj, 'error': '', 'error_text': '', 'warnings': {}, 'headers': [], 'strict': False}
+    rc, out, err = sh(strict, timeout=900, env=env)
+    text = out + err
+    if rc == 0:
+        res.update(ok=True, strict=True)
+    else:
+        # Which classes the bar raised: every [-Werror=x] tag on a diagnostic.
+        for line in text.splitlines():
+            m = DIAG.match(line)
+            if not m or m.group('kind') != 'error':
+                continue
+            t = WARN_TAG.search(line)
+            if t:
+                cls = t.group(1).rstrip('=')
+                site = '%s:%s' % (os.path.basename(m.group('file')), m.group('line'))
+                slot = res['warnings'].setdefault(cls, [0, site])
+                slot[0] += 1
+        lenient = ['sh', LAUNCHER, 'ccache', cc] + [a for a in base_cmd[1:] if a != '-Werror'] + ['-w'] + inc + \
+            ['-MD', '-MF', dep, '-c', path, '-o', obj]
+        rc2, out2, err2 = sh(lenient, timeout=900, env=env)
+        if rc2 == 0:
+            res['ok'] = True
+        else:
+            for line in (out2 + err2).splitlines():
+                m = DIAG.match(line)
+                if m and m.group('kind') in ('error', 'fatal error'):
+                    res['error'] = classify_compile_error(m.group('msg'))
+                    res['error_text'] = '%s:%s: %s' % (os.path.basename(m.group('file')), m.group('line'),
+                                                       m.group('msg'))
+                    break
+            else:
+                tail = (out2 + err2).strip().splitlines()
+                res['error'] = 'compiler failed: ' + (tail[-1][:100] if tail else 'no output')
+                res['error_text'] = res['error']
+            res['warnings'] = {}
+    if res['ok'] and os.path.exists(dep):
+        deps = open(dep).read().replace('\\\n', ' ').split(':', 1)[-1].split()
+        std_inc = os.path.join(STD, 'include') + os.sep
+        hs = set()
+        for d in deps:
+            d = os.path.normpath(d)
+            if d.startswith(std_inc) and not os.path.exists(os.path.join(REF_INCLUDE, os.path.basename(d))):
+                hs.add(os.path.basename(d))
+        res['headers'] = sorted(hs)
+    return path, res
+
+
+# ---------------------------------------------------------------------------------------------
+# what a failed source would have defined, read off its text, so a symbol only it defines is
+# blamed on it ("support file does not compile") rather than reported as defined nowhere
+
+DEF_LINE = re.compile(r'^([A-Za-z_]\w*)\s*\(')
+
+
+def defined_by_text(path):
+    text = strip_comments(open(path, encoding='latin-1').read())
+    lines = text.split('\n')
+    names = set()
+    for i, line in enumerate(lines):
+        m = DEF_LINE.match(line)
+        if not m or line.rstrip().endswith(';'):
+            continue
+        # A definition: before the next ';' at depth 0 comes a '{'.
+        rest = '\n'.join(lines[i:i + 40])
+        depth, j = 0, 0
+        for j, ch in enumerate(rest):
+            if ch == '(':
+                depth += 1
+            elif ch == ')':
+                depth -= 1
+                if depth == 0:
+                    break
+        tail = rest[j + 1:].lstrip()
+        if tail.startswith('{') or re.match(r'^[A-Za-z_][\w\s\*,\[\]]*;', tail):  # K&R-style too
+            if tail.startswith('{'):
+                names.add(m.group(1))
+    return names
+
+
+_PRO_CREATE = re.compile(r'\bop_pro_create\s*\(\s*("([A-Za-z0-9_]+)"|[^,)]*)')
+
+
+def created_by_name(path):
+    text = strip_comments(open(path, encoding='latin-1').read())
+    lit, dyn = set(), 0
+    for m in _PRO_CREATE.finditer(text):
+        if m.group(2):
+            lit.add(m.group(2))
+        else:
+            dyn += 1
+    return lit, dyn
+
+
+def declaring_header(sym, headers_text):
+    """Which header declares `sym`: the first, in name order, with `sym (` outside a comment."""
+    pat = re.compile(r'\b%s\s*\(' % re.escape(sym))
+    for name in sorted(headers_text):
+        if pat.search(headers_text[name]):
+            return name
+    return None
+
+
+def read_headers():
+    out = {}
+    for d in (os.path.join(REFPORT, 'include'), REF_INCLUDE, os.path.join(STD, 'include')):
+        if not os.path.isdir(d):
+            continue
+        for f in os.listdir(d):
+            if f.endswith('.h') and f not in out:
+                out[f] = strip_comments(open(os.path.join(d, f), encoding='latin-1').read())
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# the registration file the harness links with, generated per model
+
+def fsm_table(path):
+    """(model, states, initial, names) where names[(state index, k)] = (condition, label) for
+    the k-th transition of that state, read from the generated macros."""
+    model, states, initial = pr_fsm_table.read_table(path)
+    text = open(path, encoding='latin-1').read()
+    labels = {}
+    current = None
+    order = collections.defaultdict(int)
+    for tok in pr_fsm_table.TOKEN_RE.finditer(text):
+        kind = tok.group(1)
+        after = text[tok.end():]
+        paren = tok.end() + after.index('(') if '(' in after[:40] else None
+        args = pr_fsm_table.split_args(text, paren) if paren is not None else []
+        if kind.startswith('STATE_EXIT'):
+            current = int(args[0])
+        elif kind.startswith('STATE_ENTER'):
+            current = None
+        elif kind in ('CASE_TRANSIT', 'TRANSIT_FORCE', 'TRANSIT_ONLY') and current is not None:
+            # CASE_TRANSIT (k, to, label, exec, "cond", "exec", from, to, "tr_N", trace)
+            # TRANSIT_FORCE (to, label, exec, "cond", "exec", from, to, "tr_N", trace)
+            strs = [a for a in args if a.startswith('"')]
+            cond = strs[0].strip('"') if strs else ''
+            label = strs[-2].strip('"') if len(strs) >= 2 else ''
+            labels[(current, order[current])] = (cond, label)
+            order[current] += 1
+    return model, states, initial, labels
+
+
+def c_string(s):
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def model_settings(prm_path):
+    data = open(prm_path, 'rb').read()
+    st = prm_attrs.settings(data)
+    fail = {'disabled': 'Disabled', 'local only': 'LocalOnly', 'network wide': 'NetworkWide'}
+    return {'begsim': bool(st.get('begsim intrpt')), 'endsim': bool(st.get('endsim intrpt')),
+            'interval': float(st.get('intrpt interval', -1e100) or -1e100),
+            'priority': int(st.get('priority', 0) or 0),
+            'super': bool(st.get('super priority', 0)),
+            'failure': fail.get(st.get('failure intrpts', 'disabled'), 'Disabled'),
+            'recovery': fail.get(st.get('recovery intrpts', 'disabled'), 'Disabled')}
+
+
+def settings_cpp(st, with_begsim=True):
+    """The interrupt settings of a .pr.m as FsmDef assignments."""
+    out = []
+    if with_begsim:
+        out.append('d.intrpts.begsim = %s;' % ('true' if st['begsim'] else 'false'))
+        out.append('d.intrpts.endsim = %s;' % ('true' if st['endsim'] else 'false'))
+    if st['interval'] > 0:
+        out.append('d.intrpts.interval = netlab::SimTime::from_seconds(%r);' % st['interval'])
+    if st['priority']:
+        out.append('d.intrpts.priority = %d;' % st['priority'])
+    if st['super']:
+        out.append('d.intrpts.super_priority = true;')
+    for k in ('failure', 'recovery'):
+        if st[k] != 'Disabled':
+            out.append('d.intrpts.%s = netlab::process::FailMode::%s;' % (k, st[k]))
+    return out
+
+
+def model_attrs(prm_path):
+    """(scalar AttrDef initialisers as C++, compound-building statements as C++, note)."""
+    data = open(prm_path, 'rb').read()
+    try:
+        attrs = prm_attrs.model_attributes(data)
+    except Exception as exc:  # the decoder names what it cannot read
+        return [], [], 'attributes not decoded: %s' % str(exc)[:80]
+    scalars, compounds, notes = [], [], []
+    for a in attrs:
+        if 'public' in a:
+            notes.append('%s is of public type %s, not declared' % (a['name'], a['public']))
+            continue
+        if a['type'] == 'compound':
+            try:
+                rows = prm_attrs.rows(a)
+            except Exception as exc:
+                notes.append('compound %s not decoded: %s' % (a['name'], str(exc)[:60]))
+                continue
+            compounds.append(emit_compound(a, rows))
+            continue
+        kind = prm_attrs.CPP_TYPES.get(a['type'])
+        if kind is None:
+            notes.append('%s has type %s, not declared' % (a['name'], a['type']))
+            continue
+        try:
+            v = prm_attrs.resolve(a)
+        except Exception as exc:
+            notes.append('%s default not resolved: %s' % (a['name'], str(exc)[:60]))
+            continue
+        scalars.append(attr_def(a['name'], kind, v, a.get('units') or '', a.get('symbols') or []))
+    return scalars, compounds, '; '.join(notes)
+
+
+def cxx_value(kind, v):
+    if kind == 'Str':
+        return 'AttrValue{std::string(%s)}' % c_string('' if v is None else str(v))
+    if kind == 'Dbl':
+        return 'AttrValue{%s}' % prm_attrs.c_num('Dbl', v)
+    return 'AttrValue{std::int64_t{%s}}' % prm_attrs.c_num('Int', v)
+
+
+def attr_def(name, kind, v, units, symbols):
+    syms = ', '.join('{%s, %s}' % (c_string(d), prm_attrs.c_num('Dbl', x)) for d, x in symbols) \
+        if kind != 'Str' else ''
+    return '{%s, %s, %s, "the .pr.m\'s declared default", {%s}}' % (c_string(name), cxx_value(kind, v),
+                                                                   c_string(units), syms)
+
+
+def emit_compound(a, rows, owner='module', depth=0):
+    lines = []
+    var = 'c%d' % depth
+    if depth == 0:
+        lines.append('if (!net.attr_exists(module, %s))' % c_string(a['name']))
+    lines.append('{ auto %s = net.add_compound(%s, %s); if (%s) {' % (var, owner, c_string(a['name']), var))
+    row_defs = {c['name']: c for c in a['children'][1]['row']}
+    for row in rows:
+        rv = 'r%d' % depth
+        lines.append('  { auto %s = net.add_row(*%s); if (%s) {' % (rv, var, rv))
+        for k, v in row.items():
+            c = row_defs[k]
+            if c['type'] == 'compound':
+                lines.append('    ' + emit_compound(c, v, '*' + rv, depth + 1))
+            else:
+                kind = prm_attrs.CPP_TYPES.get(c['type'], 'Str')
+                lines.append('    net.set_attr(*%s, %s, %s);' % (rv, c_string(k), cxx_value(kind, v)))
+        lines.append('  } }')
+    lines.append('} }')
+    return '\n'.join(lines)
+
+
+def ident(name):
+    return re.sub(r'\W', '_', name)
+
+
+def registration_tu(models, meta):
+    """The C++ registration file for one harness: models[0] is the model under test."""
+    out = ['// GENERATED by sim/tools/opnet/bulk_import.py for one harness link; not part of the product.',
+           '// PROVENANCE: ours; the tables are read off the reference\'s generated files.',
+           '#include <cstdint>', '#include <memory>', '#include <string>', '#include <vector>',
+           '#include "netlab/process/module.hpp"', '#include "netlab/refport/ref_process.hpp"',
+           'namespace netlab::bulk { struct Entry { const refport::RefModel* model; bool reaches_static_state;',
+           '  process::KpStatus (*declare)(process::Network&, process::ObjId); };',
+           '  const std::vector<Entry>& entries(); }', 'extern "C" {']
+    for m in models:
+        c = meta[m]['cname']
+        out += ['void %s(void);' % c,
+                '::VosT_Poolmem_Class_Desc* _op_%s_init(int* init_block_ptr);' % c,
+                'void* _op_%s_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);' % c,
+                'void _op_%s_terminate(void);' % c, 'void _op_%s_diag(void);' % c,
+                'void _op_%s_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);' % c]
+    out += ['}', 'namespace {', 'using netlab::process::AttrValue;', 'using netlab::process::FsmDef;']
+    for m in models:
+        info = meta[m]
+        out.append('const FsmDef& table_%s() {' % ident(m))
+        out.append('  static const FsmDef def = [] {')
+        out.append('    FsmDef d;')
+        out.extend('    ' + l for l in info['fsm_cpp'])
+        out.extend('    ' + l for l in settings_cpp(info['settings']))
+        if info['scalars']:
+            out.append('    d.attributes = {')
+            out.extend('      %s,' % s for s in info['scalars'])
+            out.append('    };')
+        out.append('    return d;')
+        out.append('  }();')
+        out.append('  return def;')
+        out.append('}')
+        out.append('const netlab::refport::RefModel model_%s{%s, &table_%s(), &%s, &_op_%s_init, &_op_%s_alloc,'
+                   ' &_op_%s_terminate, &_op_%s_diag, &_op_%s_svar, %s};'
+                   % (ident(m), c_string(m), ident(m), meta[m]['cname'], meta[m]['cname'], meta[m]['cname'],
+                      meta[m]['cname'], meta[m]['cname'], meta[m]['cname'],
+                      'true' if info['static_state'] else 'false'))
+        out.append('netlab::process::KpStatus declare_%s(netlab::process::Network& net, netlab::process::ObjId module) {'
+                   % ident(m))
+        for c in info['compounds']:
+            out.append('  ' + c.replace('\n', '\n  '))
+        out.append('  (void)net; (void)module; return {};')
+        out.append('}')
+    out.append('}  // namespace')
+    out.append('const std::vector<netlab::bulk::Entry>& netlab::bulk::entries() {')
+    out.append('  static const std::vector<Entry> e{')
+    for m in models:
+        out.append('    {&model_%s, %s, &declare_%s},' % (ident(m), 'true' if meta[m]['static_state'] else 'false',
+                                                     ident(m)))
+    out.append('  };')
+    out.append('  return e;')
+    out.append('}')
+    return '\n'.join(out) + '\n'
+
+
+def fsm_cpp(path, name):
+    """(the C identifier the generated file uses, the FsmDef body). The two differ when the
+    model's name is not an identifier: 802_15_4_mac is `_02_15_4_mac` in its own C."""
+    model, states, initial, labels = fsm_table(path)
+    lines = ['d.model = %s;' % c_string(name), 'd.initial = %s;' % c_string(states[initial].name), 'd.states = {']
+    for s in states:
+        lines.append('  {%s, %s, "e%d", "%s", ""},' % (c_string(s.name), 'true' if s.forced else 'false', s.index,
+                                                       '' if s.forced else 'x%d' % s.index))
+    lines.append('};')
+    lines.append('d.transitions = {')
+    for s in states:
+        for k, (case, target, expr) in enumerate(s.transitions):
+            cond, label = labels.get((s.index, k), ('', ''))
+            if expr is None:
+                cond = 'default'
+            elif not cond or cond == 'default':
+                cond = 'c%d_%d' % (s.index, case or 0)
+            lines.append('  {%s, %s, %s, "", %s},' % (c_string(s.name), c_string(states[target].name),
+                                                    c_string(cond), c_string(label)))
+    lines.append('};')
+    return model, lines
+
+
+# ---------------------------------------------------------------------------------------------
+# static state, the way sim/tools/opnet/ref_state_audit.py reads it
+
+def static_objects(obj):
+    """Mutable objects with static storage in one object file: [(name, section)]."""
+    rc, out, _ = sh(['objdump', '-t', obj])
+    found = []
+    for line in out.splitlines():
+        m = re.match(r'^[0-9a-f]+ (.{7}) (\S+)\t([0-9a-f]+) (\S+)$', line)
+        if not m:
+            continue
+        flags, sec, name = m.group(1), m.group(2), m.group(4)
+        if 'O' not in flags:
+            continue
+        if not (sec.startswith('netlab_ref_data') or sec.startswith('netlab_ref_bss') or sec.startswith('.data')
+                or sec.startswith('.bss')):
+            continue
+        if re.match(r'^(__odr_asan_gen_|__asan_|__ubsan_|__sancov_|\.L)', name):
+            continue
+        found.append((name, sec))
+    return found
+
+
+# ---------------------------------------------------------------------------------------------
+# run output
+
+def classify_run(text, rc, timed_out):
+    """(passed, causes, facts) from one harness run's stdout+stderr."""
+    facts = collections.OrderedDict()
+    errors = []
+    for line in text.splitlines():
+        if line.startswith('BULK '):
+            parts = line[5:].split(' ', 1)
+            key, val = parts[0], parts[1] if len(parts) > 1 else ''
+            if key in ('error', 'driver-error', 'register-refused', 'declarer-refused'):
+                errors.append((key, val))
+            else:
+                facts[key] = val
+    causes = []
+    if timed_out:
+        causes.append(('run', 'hang: no result within %d s of wall time' % RUN_TIMEOUT))
+    m = re.search(r'netlab: reference code called (\S+), which this product has no analogue for', text)
+    if m:
+        causes.append(('run', 'KP refused at run time: %s' % m.group(1)))
+    m = re.search(r'ERROR: AddressSanitizer: ([\w-]+)', text)
+    if m and not causes:
+        frame = ''
+        for fm in re.finditer(r'#\d+ 0x[0-9a-f]+ in (\S+) (\S+)', text[m.start():]):
+            if '/ref/src/' in fm.group(2) or '/generated-pr/' in fm.group(2) or '/opnet_std/' in fm.group(2) or \
+                    'bulk-scratch' in fm.group(2):
+                frame = ' in %s' % fm.group(1)
+                break
+        causes.append(('run', 'ASan %s%s' % (m.group(1), frame)))
+    m = re.search(r'^(\S+?):(\d+):\d+: runtime error: (.*)$', text, re.M)
+    if m and not causes:
+        what = re.sub(r"[-0-9]+", 'N', m.group(3))
+        what = re.sub(r"'[^']*'", "'...'", what)[:80]
+        causes.append(('run', 'UBSan in %s: %s' % (os.path.basename(m.group(1)), what)))
+    if not causes and 'done' not in facts:
+        # An abort with a message of the product's own: the last netlab line, or a terminate.
+        m = re.search(r"terminate called after throwing an instance of '([^']+)'(?:\s+what\(\):\s*(.*))?", text)
+        if m:
+            causes.append(('run', 'C++ exception %s: %s' % (m.group(1), (m.group(2) or '').strip()[:90])))
+        else:
+            lines = [l for l in text.splitlines() if l.startswith('netlab') or 'refused' in l or 'abort' in l.lower()]
+            if lines:
+                causes.append(('run', 'abort: %s' % normalise(lines[0])))
+            else:
+                tail = [l for l in text.splitlines() if l.strip() and not l.startswith('BULK ')]
+                causes.append(('run', 'died (exit %d): %s' % (rc, normalise(tail[-1]) if tail else 'no output')))
+    if not causes and facts.get('sim-ended') == '1':
+        causes.append(('run', 'the model ended the simulation: %s'
+                       % normalise(re.sub(r'^\d+ ', '', facts.get('end-message', '')))))
+    # An end the model asked for is the cause; the driver's complaint that the invocation it ended
+    # did not block is its consequence.
+    if not causes:
+        for key, val in errors:
+            if key == 'register-refused':
+                causes.append(('run', 'registry refused the name: %s' % normalise(val)))
+            elif key == 'driver-error':
+                causes.append(('run', 'FSM driver: %s' % normalise(val)))
+            else:
+                causes.append(('run', 'error reported: %s' % normalise(re.sub(r'^\d+ ', '', val))))
+            break
+    if not causes and facts.get('run-ok') == '0':
+        causes.append(('run', 'run_until failed: %s' % normalise(facts.get('run-error', ''))))
+    if not causes and facts.get('root-process') != '1':
+        causes.append(('run', 'no root process was created'))
+    if not causes and facts.get('invocations') == '0':
+        causes.append(('run', 'never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it)'))
+    if not causes and facts.get('state-forced') == '1':
+        causes.append(('run', 'left in a forced state'))
+    leaks = re.search(r'SUMMARY: AddressSanitizer: (\d+) byte\(s\) leaked in (\d+) allocation', text)
+    if leaks:
+        facts['leaks'] = '%s bytes in %s allocations' % (leaks.group(1), leaks.group(2))
+    return (not causes), causes, facts
+
+
+def normalise(s):
+    s = re.sub(r'0x[0-9a-fA-F]+', '0x...', s)
+    s = re.sub(r'\b\d{3,}\b', 'N', s)
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s[:150]
+
+
+# ---------------------------------------------------------------------------------------------
+# measure
+
+def measure(args):
+    product = Product(args.build)
+    scratch = os.path.abspath(args.scratch)
+    os.makedirs(scratch, exist_ok=True)
+    uni = universe()
+    in_refport = refport_models()
+    registry = read_registry(args.build)
+    only = set(w for w in (args.only or '').split(',') if w)
+
+    candidates = sorted(m for m in uni if m not in in_refport and (not only or m in only))
+    # The harness first: it is ours, and a fault in it must not cost the compile of 700 files.
+    hobj = os.path.join(scratch, 'harness_main.o')
+    rc, out, err = sh(['ccache'] + product.cxx_cmd + ['-c', HARNESS, '-o', hobj], timeout=900)
+    if rc != 0:
+        raise SystemExit('bulk_import: the harness does not compile:\n' + (out + err)[-4000:])
+    print('bulk_import: %d process models, %d in refport, %d candidates' % (len(uni), len(in_refport),
+                                                                          len(candidates)), flush=True)
+
+    # Every reference source compiles once, as refport would compile it. The .ex.c are the
+    # support files a closure may need; every candidate .pr.c is compiled as well, because a
+    # model may need another model's function block or create it by name.
+    sources = [p for p in port_gap.find_sources(STD) if p.endswith('.ex.c')]
+    pr_sources = [uni[m]['src'] for m in sorted(uni) if uni[m]['src'] and m not in in_refport]
+    work = []
+    for p in sources + pr_sources:
+        rel = rel_std(p).replace('generated:', '_generated/')
+        beside = os.path.join(STD, os.path.dirname(rel_std(p).replace('generated:', '')))
+        extra = [os.path.dirname(p), beside, os.path.join(STD, 'include')]
+        work.append((p, os.path.join(scratch, 'obj', rel + '.o'), product.c_cmd, extra))
+    compiled = {}
+    # ccache does not keep a FAILED compile, and a strict failure is followed by a lenient one, so
+    # a re-run would compile a third of the corpus again; the verdicts are kept here instead, keyed
+    # by the source's bytes, the headers' state and the exact command.
+    cache_path = os.path.join(scratch, 'compile-verdicts.json')
+    cache = json.load(open(cache_path)) if os.path.exists(cache_path) else {}
+    inc_stamp = hashlib.sha256(''.join(sorted(
+        '%s %d' % (os.path.join(d, f), os.path.getmtime(os.path.join(d, f)))
+        for d in (os.path.join(REFPORT, 'include'), REF_INCLUDE) for f in os.listdir(d))).encode()).hexdigest()
+
+    def key_of(w):
+        return hashlib.sha256((sha256(w[0]) + inc_stamp + json.dumps(w[2]) + json.dumps(w[3]) + w[1]).encode()).hexdigest()
+
+    todo = []
+    for w in work:
+        hit = cache.get(key_of(w))
+        if hit and (not hit['ok'] or os.path.exists(hit['obj'])):
+            compiled[w[0]] = hit
+        else:
+            todo.append(w)
+    print('  %d compile verdicts reused, %d to compile' % (len(compiled), len(todo)), flush=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for n, (path, res) in enumerate(pool.map(compile_one, todo), 1):
+            compiled[path] = res
+            if n % 50 == 0:
+                print('  compiled %d of %d' % (n, len(todo)), flush=True)
+    for w in work:
+        cache[key_of(w)] = compiled[w[0]]
+    with open(cache_path, 'w') as fh:
+        json.dump(cache, fh)
+    print('  %d of %d compile (%d of them only with -w)' % (
+        sum(1 for r in compiled.values() if r['ok']), len(compiled),
+        sum(1 for r in compiled.values() if r['ok'] and not r['strict'])), flush=True)
+
+    defines, needs, definers = {}, {}, collections.defaultdict(list)
+    for path in sorted(compiled):
+        r = compiled[path]
+        if not r['ok']:
+            continue
+        d, u = nm_symbols(r['obj'])
+        defines[path], needs[path] = d, u
+        for name in d:
+            definers[name].append(path)
+    for path in sorted(compiled):
+        if os.path.basename(path) in REFUSED_FILES and compiled[path]['ok']:
+            for name in defines.pop(path, ()):
+                REFUSED_SUPPORT[name] = (os.path.basename(path), REFUSED_FILES[os.path.basename(path)])
+                definers[name] = [p for p in definers[name] if p != path]
+                if not definers[name]:
+                    del definers[name]
+    text_definers = collections.defaultdict(list)
+    for path in sorted(compiled):
+        if not compiled[path]['ok']:
+            for name in defined_by_text(path):
+                text_definers[name].append(path)
+    headers_text = read_headers()
+    children, dynamic = {}, {}
+    for path in compiled:
+        children[path], dynamic[path] = created_by_name(path)
+    src_of = {m: uni[m]['src'] for m in uni if uni[m]['src']}
+    model_of = {v: k for k, v in src_of.items()}
+    parents = collections.defaultdict(set)  # model -> the models whose C creates it by name
+    for path, names in children.items():
+        if path in model_of:
+            for n in names:
+                parents[n].add(model_of[path])
+
+    results = {}
+
+    def closure(model):
+        """(files, blockers, child models) for one model's link."""
+        start = src_of[model]
+        seen, files, blockers, kids = {start}, [], collections.OrderedDict(), [model]
+        foreign = collections.OrderedDict()  # archive outside REFPORT_LINKS -> symbols
+        stack = [start]
+        while stack:
+            cur = stack.pop()
+            for child in sorted(children.get(cur, ())):
+                if child in registry or child in in_refport:
+                    continue
+                cp = src_of.get(child)
+                if cp is None:
+                    blockers['child model has no C: %s' % child] = uni.get(child, {}).get('note', 'no such model')
+                    continue
+                if not compiled[cp]['ok']:
+                    blockers['child model %s does not compile: %s' % (child, compiled[cp]['error'])] = \
+                        compiled[cp]['error_text']
+                    continue
+                if child not in kids:
+                    kids.append(child)
+                if cp not in seen:
+                    seen.add(cp)
+                    files.append(cp)
+                    stack.append(cp)
+            for name in sorted(needs.get(cur, ())):
+                if name in product.symbols and product.owner.get(name) not in REFPORT_LINKS:
+                    foreign.setdefault(product.owner[name], []).append(name)
+                if name in product.symbols or name in product.host or name in defines.get(cur, ()) or \
+                        name in LINKER_SYMBOLS or name.startswith(RUNTIME_PREFIXES):
+                    continue
+                where = definers.get(name)
+                failed = text_definers.get(name)
+                cyc = [f for f in (where or failed or []) if os.path.basename(f) in IP_SUPPORT_CYCLE]
+                if cyc:
+                    # One cause for the whole cycle, and it is not followed: what is behind it is
+                    # the cycle's own blockers, not this model's (sim/tools/opnet/README.md).
+                    prev = blockers.get(IP_CYCLE_CAUSE, '').split()
+                    blockers[IP_CYCLE_CAUSE] = ' '.join(prev + [name] if name not in prev else prev)
+                    continue
+                if where:
+                    target = where[0]
+                    if target not in seen:
+                        seen.add(target)
+                        files.append(target)
+                        stack.append(target)
+                    continue
+                refused = REFUSED_SUPPORT.get(name)
+                if refused:
+                    blockers['support file refport refuses: %s' % refused[0]] = '%s (needed for %s)' % (
+                        refused[1], name)
+                    continue
+                if failed:
+                    f = failed[0]
+                    blockers['support file does not compile: %s' % rel_std(f)] = '%s (needed for %s)' % (
+                        compiled[f]['error_text'], name)
+                    continue
+                if name.startswith(KP_PREFIXES):
+                    blockers['KP missing from the shim: %s' % name] = 'declared in %s' % (
+                        declaring_header(name, headers_text) or 'no header')
+                    continue
+                h = declaring_header(name, headers_text)
+                key = ('defined nowhere, declared in %s' % h) if h else ('defined and declared nowhere: %s' % name)
+                prev = blockers.get(key, '').split()
+                blockers[key] = ' '.join(prev + [name] if name not in prev else prev)
+        closure.foreign = foreign
+        return files, blockers, kids
+
+    # The audit's reading of which ref/src objects are network state, so a closure that reaches
+    # one through refport is known to.
+    for model in candidates:
+        e = uni[model]
+        row = {'model': model, 'prm': e['prm'], 'kind': e['kind'],
+               'src': rel_std(e['src']) if e['src'] else '', 'stage': '', 'causes': [], 'facts': {},
+               'warnings': {}, 'headers': [], 'support': [], 'children': [], 'native': model in registry,
+               'dynamic': 0}
+        results[model] = row
+        if parents.get(model):
+            row['facts']['created-by'] = ' '.join(sorted(parents[model]))
+        if not e['src']:
+            row['stage'] = 'source'
+            row['causes'] = [('no C: %s' % first_clause(e['note']), e['note'])]
+            continue
+        c = compiled[e['src']]
+        row['warnings'] = c['warnings']
+        row['headers'] = c['headers']
+        if not c['ok']:
+            row['stage'] = 'compile'
+            row['causes'] = [('compile: %s' % c['error'], c['error_text'])]
+            continue
+        files, blockers, kids = closure(model)
+        foreign = closure.foreign
+        row['support'] = [rel_std(f) for f in files if not f.endswith('.pr.c')]
+        row['children'] = kids[1:]
+        row['dynamic'] = sum(dynamic.get(f, 0) for f in [e['src']] + files)
+        for f in files:
+            for cls, (n, site) in compiled[f]['warnings'].items():
+                slot = row['warnings'].setdefault(cls, [0, site])
+                slot[0] += n
+            row['headers'] = sorted(set(row['headers']) | set(compiled[f]['headers']))
+        try:
+            fsm = {}
+            for k in kids:
+                fsm[k] = fsm_cpp(src_of[k], k)
+        except pr_fsm_table.Unreadable as exc:
+            row['stage'] = 'link'
+            row['causes'] = [('state table unreadable: %s' % exc, rel_std(e['src']))]
+            continue
+        if blockers:
+            row['stage'] = 'link'
+            row['causes'] = list(blockers.items())
+            continue
+        # Link the harness.
+        meta = {}
+        statics = []
+        for k in kids:
+            prm = os.path.join(STD, uni[k]['prm'])
+            scalars, compounds, note = model_attrs(prm)
+            meta[k] = {'cname': fsm[k][0], 'fsm_cpp': fsm[k][1], 'settings': model_settings(prm), 'scalars': scalars,
+                       'compounds': compounds, 'static_state': False}
+            if note:
+                row['facts']['attrs-%s' % k] = note
+        for f in [e['src']] + files:
+            for name, sec in static_objects(compiled[f]['obj']):
+                statics.append('%s:%s' % (os.path.basename(f), name))
+        row['facts']['statics'] = str(len(statics))
+        if statics:
+            row['facts']['static-objects'] = ' '.join(statics[:12]) + (' ...' if len(statics) > 12 else '')
+        reaches = bool(statics)
+        for k in kids:
+            meta[k]['static_state'] = reaches
+        mdir = os.path.join(scratch, 'h', model)
+        os.makedirs(mdir, exist_ok=True)
+        reg_cpp = os.path.join(mdir, 'reg.cpp')
+        with open(reg_cpp, 'w') as fh:
+            fh.write(registration_tu(kids, meta))
+        results[model]['_link'] = (mdir, reg_cpp, [compiled[f]['obj'] for f in [e['src']] + files])
+        results[model]['_foreign'] = dict(foreign)
+
+
+    def link_and_run(model):
+        row = results[model]
+        mdir, reg_cpp, objs = row.pop('_link')
+        robj = os.path.join(mdir, 'reg.o')
+        rc, out, err = sh(['ccache'] + product.cxx_cmd + ['-c', reg_cpp, '-o', robj], timeout=900)
+        if rc != 0:
+            first = next((l for l in (out + err).splitlines() if ': error: ' in l), (out + err)[-300:])
+            row['stage'] = 'link'
+            row['causes'] = [('registration file does not compile: %s' % normalise(first.split(': error: ')[-1]),
+                              first)]
+            return model
+        exe = os.path.join(mdir, 'harness')
+        # objects first, then the product's own link line (its flags and its archives)
+        lc = [product.cxx_cmd[0], '-o', exe, hobj, robj] + objs + product.link_cmd
+        rc, out, err = sh(lc, timeout=900)
+        if rc != 0:
+            und = sorted(set(re.findall(r"undefined reference to `([^']+)'", out + err)))
+            dup = sorted(set(re.findall(r"multiple definition of `([^']+)'", out + err)))
+            causes = []
+            for s in dup:
+                causes.append(('duplicate definition: %s' % s, 'the product and the closure both define it'))
+            for s in und:
+                if s.startswith(KP_PREFIXES):
+                    causes.append(('KP missing from the shim: %s' % s, 'found by the linker'))
+                else:
+                    causes.append(('undefined at link: %s' % s, 'found by the linker'))
+            if not causes:
+                tail = [l for l in (out + err).splitlines() if l.strip()]
+                causes.append(('link failed: %s' % normalise(tail[-1] if tail else '?'), (out + err)[-500:]))
+            row['stage'] = 'link'
+            row['causes'] = causes
+            return model
+        env = {'ASAN_OPTIONS': 'detect_leaks=1:allocator_may_return_null=1',
+               'UBSAN_OPTIONS': 'print_stacktrace=1', 'NETLAB_EVENT_ORDER': ''}
+        try:
+            rc, out, err = sh([exe, 'run'], timeout=RUN_TIMEOUT, env=env, cwd=mdir)
+            timed = False
+        except subprocess.TimeoutExpired as exc:
+            out, err, rc, timed = (exc.stdout or b'').decode('latin-1') if isinstance(exc.stdout, bytes) else (exc.stdout or ''), '', -1, True
+        with open(os.path.join(mdir, 'run.log'), 'w') as fh:
+            fh.write(out + '\n--- stderr ---\n' + err)
+        ok, causes, facts = classify_run(out + '\n' + err, rc, timed)
+        row['facts'].update(facts)
+        if not ok:
+            row['stage'] = 'run'
+            row['causes'] = [(c, '') for _s, c in causes]
+            return model
+        try:
+            rc, out, err = sh([exe, 'det'], timeout=2 * RUN_TIMEOUT, env=env, cwd=mdir)
+            timed = False
+        except subprocess.TimeoutExpired:
+            out, err, rc, timed = '', '', -1, True
+        with open(os.path.join(mdir, 'det.log'), 'w') as fh:
+            fh.write(out + '\n--- stderr ---\n' + err)
+        dfacts = {}
+        for line in out.splitlines():
+            if line.startswith('BULK '):
+                k, _s, v = line[5:].partition(' ')
+                dfacts[k] = v
+        if timed or dfacts.get('det-identical') != '1':
+            okd, dcauses, _f = classify_run(out + '\n' + err, rc, timed)
+            row['stage'] = 'det'
+            if dfacts.get('det-identical') == '0':
+                row['causes'] = [('digest differs between 1 and 2 threads', '%s / %s' % (
+                    dfacts.get('det-first-diff-1', ''), dfacts.get('det-first-diff-2', '')))]
+            else:
+                row['causes'] = [('two-partition run: %s' % c, '') for _s, c in dcauses] or \
+                    [('two-partition run did not finish', '')]
+            return model
+        row['facts']['det'] = '%s; %s' % (dfacts.get('det-partitions', ''), dfacts.get('det-digest-1', ''))
+        foreign = row.pop('_foreign', {})
+        if foreign:
+            row['stage'] = 'land'
+            row['causes'] = [('needs a product module refport does not link: %s' % a[:-2].replace('lib', '', 1),
+                              ' '.join(sorted(set(v))[:8])) for a, v in sorted(foreign.items())]
+            return model
+        row['stage'] = 'pass'
+        row['causes'] = []
+        return model
+
+    pending = [m for m in candidates if '_link' in results[m]]
+    print('  linking and running %d models' % len(pending), flush=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.link_jobs or max(1, args.jobs // 2)) as pool:
+        for n, _m in enumerate(pool.map(link_and_run, pending), 1):
+            if n % 20 == 0:
+                print('  ran %d of %d' % (n, len(pending)), flush=True)
+
+    # support files: per file, the strict-bar classes, so landing can name what each needs
+    support_rows = {}
+    for row in results.values():
+        for f in row['support']:
+            p = os.path.join(STD, f) if not f.startswith('generated:') else os.path.join(GEN, f[10:])
+            support_rows[f] = compiled[p]['warnings']
+    write_data(results, registry, in_refport, product, support_rows)
+    return 0
+
+
+def first_clause(note):
+    m = re.search(r'op_mko says "([^";]*)', note)
+    return 'op_mko wrote nothing (%s)' % m.group(1) if m else note[:80]
+
+
+def read_registry(build):
+    exe = os.path.join(os.path.abspath(build), 'modules', 'model', 'netlab_device_coverage_tests')
+    rc, out, err = sh([exe, "the census against the product's own registry"], timeout=600)
+    m = re.search(r'^\s*registry: (.*)$', out, re.M)
+    if not m:
+        raise SystemExit('bulk_import: %s printed no registry line' % exe)
+    return set(m.group(1).split())
+
+
+def tool_versions(product):
+    rc, out, _ = sh([product.compiler, '--version'])
+    return out.splitlines()[0] if out else product.compiler
+
+
+def write_data(results, registry, in_refport, product, support_rows):
+    rc, commit, _ = sh(['git', '-C', SIM, 'rev-parse', '--short=8', 'HEAD'])
+    rc, dirty, _ = sh(['git', '-C', SIM, 'status', '--porcelain', '--untracked-files=no'])
+    lines = ['# GENERATED by sim/tools/opnet/bulk_import.py measure: the bulk import census, one row per model.',
+             '# PROVENANCE: ours. A measurement of the reference\'s C against this tree; see the script.',
+             '# measured %s on %s%s, %s, build type Debug with ASan and UBSan'
+             % (datetime.date.today().isoformat(), commit.strip(), ' (with uncommitted changes)' if dirty.strip() else '',
+                tool_versions(product)),
+             '# refport %s' % ' '.join(sorted(in_refport)),
+             '# registry %s' % ' '.join(sorted(registry))]
+    for f in sorted(support_rows):
+        if support_rows[f]:
+            lines.append('# support %s\t%s' % (f, json.dumps(support_rows[f], sort_keys=True)))
+    lines.append('\t'.join(('model', 'kind', 'source', 'prm', 'stage', 'native', 'causes', 'warnings', 'headers',
+                            'support', 'children', 'facts')))
+    for m in sorted(results):
+        r = results[m]
+        lines.append('\t'.join((
+            m, r['kind'], r['src'], r['prm'], r['stage'], 'yes' if r['native'] else 'no',
+            json.dumps([[k, v] for k, v in r['causes']]),
+            json.dumps(r['warnings'], sort_keys=True), ' '.join(r['headers']) or '-',
+            ' '.join(r['support']) or '-', ' '.join(r['children']) or '-',
+            json.dumps(r['facts'], sort_keys=True))))
+    with open(DATA, 'w') as fh:
+        fh.write('\n'.join(lines) + '\n')
+    print('bulk_import: wrote %s' % os.path.relpath(DATA, SIM))
+
+
+# ---------------------------------------------------------------------------------------------
+# render
+
+def read_data(path=DATA):
+    meta = {'support': {}}
+    rows = {}
+    header = None
+    with open(path, encoding='utf-8') as fh:
+        for line in fh:
+            line = line.rstrip('\n')
+            if line.startswith('# measured '):
+                meta['measured'] = line[len('# measured '):]
+            elif line.startswith('# refport '):
+                meta['refport'] = set(line[len('# refport '):].split())
+            elif line.startswith('# registry '):
+                meta['registry'] = set(line[len('# registry '):].split())
+            elif line.startswith('# support '):
+                f, _t, js = line[len('# support '):].partition('\t')
+                meta['support'][f] = json.loads(js)
+            elif line.startswith('#'):
+                continue
+            elif header is None:
+                header = line.split('\t')
+            else:
+                r = dict(zip(header, line.split('\t')))
+                r['causes'] = [tuple(c) for c in json.loads(r['causes'])]
+                r['warnings'] = json.loads(r['warnings'])
+                r['facts'] = json.loads(r['facts'])
+                for k in ('headers', 'support', 'children'):
+                    r[k] = [] if r[k] == '-' else r[k].split()
+                r['native'] = r['native'] == 'yes'
+                rows[r['model']] = r
+    return meta, rows
+
+
+def read_index(path=INDEX):
+    devices = {}
+    with open(path, encoding='utf-8') as fh:
+        header = fh.readline().lstrip('#').rstrip('\n').split('\t')
+        col = header.index('process_models')
+        tx, rx = header.index('transmitters'), header.index('receivers')
+        for line in fh:
+            row = line.rstrip('\n').split('\t')
+            row += [''] * (col + 1 - len(row))
+            devices[row[0]] = (frozenset(m for m in row[col].replace(',', ' ').split() if m),
+                               int(row[tx]) + int(row[rx]))
+    return devices
+
+
+def landed_models(meta, rows):
+    """What this branch lands: every model that passes and whose name the product does not
+    already hold. Read from the generated registration file, so the document cannot claim a model
+    landed that the product does not register."""
+    path = os.path.join(REFPORT, 'src', 'refport_bulk_models.cpp')
+    if not os.path.exists(path):
+        return set()
+    return set(re.findall(r'^NETLAB_BULK_MODEL\(\w+, "([^"]+)", \w+\);', open(path).read(), re.M))
+
+
+def complete(devices, registry):
+    return set(d for d, (ms, _t) in devices.items() if ms <= registry)
+
+
+def render(meta, rows, devices):
+    registry = meta['registry']
+    landed = landed_models(meta, rows)
+    after = registry | landed
+    d1_before = complete(devices, registry)
+    d1_after = complete(devices, after)
+    names = collections.Counter()
+    alone = collections.Counter()
+    for d, (ms, _t) in devices.items():
+        for m in ms:
+            names[m] += 1
+        lack = ms - after
+        if len(lack) == 1:
+            alone[next(iter(lack))] += 1
+
+    stage_count = collections.Counter(r['stage'] for r in rows.values())
+    # Per cause: the models whose first failing stage includes it, the ones it is the only cause
+    # of, and the devices those would complete on top of the registry after this landing.
+    by_cause = collections.defaultdict(list)
+    for m, r in rows.items():
+        for key, _detail in r['causes']:
+            by_cause[key].append(m)
+    cause_rows = []
+    for key, models in by_cause.items():
+        freed = sorted(m for m in models if len(rows[m]['causes']) == 1 and not rows[m]['native'])
+        gained = complete(devices, after | set(freed)) - d1_after
+        touched = set(d for d, (ms, _t) in devices.items() if ms & set(models))
+        cause_rows.append((len(gained), len(freed), len(models), len(touched), key, sorted(models), sorted(gained)))
+    cause_rows.sort(key=lambda r: (-r[0], -r[1], -r[2], -r[3], r[4]))
+
+    out = []
+    w = out.append
+    w('# The bulk import census')
+    w('')
+    w('<!-- GENERATED by sim/tools/opnet/bulk_import.py render from sim/tools/opnet/bulk_import.tsv and')
+    w('     sim/modules/model/library/devices/index.tsv; do not edit. ctest netlab_bulk_import_doc_current')
+    w('     fails when this file is not what the script writes. PROVENANCE: ours. -->')
+    w('')
+    w('Every reference process model that refport did not compile in was taken as it stands -- the C the')
+    w('reference\'s own `op_mko` generated from its `.pr.m`, or the shipped `.pr.c` -- with every `.ex.c` its')
+    w('link closure needs, and put through four stages, stopping at the first that fails: **compile** with')
+    w('refport\'s own flags, **link** into a scratch archive with a harness against the product\'s link line,')
+    w('**run** alone in one processor module for 10 ms of simulated time under ASan and UBSan until it blocks')
+    w('in its wait, and **det**, two instances on two partitions at 1 and at 2 threads with identical')
+    w('digests. What stopped a model is its **first blocking cause**, and a cause is data: no reference file')
+    w('was edited to get past one. `sim/tools/opnet/bulk_import.py` says how each stage is measured.')
+    w('')
+    w('Measured %s.' % meta.get('measured', '?'))
+    w('')
+    w('**Read every ranking below as an upper bound.** A cause is the first thing that stopped a model, not')
+    w('the only thing: a model freed of it is tried again only by the next measurement, and the next stage')
+    w('may stop it. "Devices unblocked" counts devices that become model-complete (D1 of')
+    w('`sim/docs/node-models.md` section 2a) when the models that cause alone stops are added to the registry')
+    w('as it stands after this landing; it says nothing about D2 or D3.')
+    w('')
+    w('## Summary')
+    w('')
+    w('| stage the model stopped at | models |')
+    w('|---|---|')
+    for st in STAGES:
+        label = {'source': 'source -- no C to compile', 'compile': 'compile', 'link': 'link',
+                 'run': 'run alone for 10 ms', 'det': 'determinism at 1 and 2 threads',
+                 'pass': '**passes all four**'}[st]
+        w('| %s | %d |' % (label, stage_count.get(st, 0)))
+    w('| **candidates** (not in refport) | **%d** |' % len(rows))
+    w('')
+    native_pass = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and r['native'])
+    w('Of the %d that pass, **%d are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`)'
+      % (stage_count.get('pass', 0), len(landed)))
+    other = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and m not in landed)
+    if other:
+        w('and %d are not: %s.' % (len(other), ', '.join(
+            '`%s` (%s)' % (m, 'the product already registers a model of that name' if rows[m]['native']
+                           else 'another agent is porting it' if ported_elsewhere(m)
+                           else 'see its row') for m in other)))
+    else:
+        w('and none is left out.')
+    w('**Every landed model has a smoke test only** (`sim/modules/refport/tests/test_bulk_smoke.cpp`): it')
+    w('reaches its wait state with no error, and two instances give identical results at 1 and 2 threads.')
+    w('Nothing asserts what any of them does; the deep tests are the next waves\' work.')
+    w('')
+    w('Against the registry as measured (%d names) the library has **%d** model-complete devices; with the'
+      % (len(registry), len(d1_before)))
+    w('landed models, **%d** (+%d).' % (len(d1_after), len(d1_after) - len(d1_before)))
+    gained = sorted(d1_after - d1_before)
+    if gained:
+        w('The devices that become model-complete: %s.' % ', '.join('`%s`' % d for d in gained))
+    w('')
+    w('## Causes, ranked by devices unblocked')
+    w('')
+    w('| rank | cause | devices unblocked | models it alone stops | models it stops | devices naming those |')
+    w('|---|---|---|---|---|---|')
+    for i, (ng, nf, nm, nt, key, models, _g) in enumerate(cause_rows, 1):
+        w('| %d | %s | %d | %d | %d | %d |' % (i, md(key), ng, nf, nm, nt))
+    w('')
+    w('### Each cause: the models it stops and the devices it would unblock')
+    w('')
+    for i, (ng, nf, nm, nt, key, models, gained) in enumerate(cause_rows, 1):
+        w('%d. **%s** -- stops %s.%s' % (
+            i, md(key), ', '.join('`%s`%s' % (m, '' if len(rows[m]['causes']) == 1 else '*') for m in models),
+            (' Unblocks %s.' % ', '.join('`%s`' % d for d in gained)) if gained else ''))
+    w('')
+    w('A `*` marks a model this cause does not stop alone: other causes at the same stage stop it too.')
+    w('')
+    w('## Each model')
+    w('')
+    w('`names`: devices whose node model names it. `alone`: devices it would make model-complete if it')
+    w('were the next model to land, against the registry after this landing. `native`: the product')
+    w('already registers a model of that name (its own C++), so the reference\'s cannot be registered')
+    w('beside it and completes nothing.')
+    w('')
+    w('| model | C | stage | first blocking cause | names | alone | notes |')
+    w('|---|---|---|---|---|---|---|')
+    for m in sorted(rows, key=lambda x: (STAGES.index(rows[x]['stage']), -alone[x], -names[x], x)):
+        r = rows[m]
+        ks = [md(k) for k, _d in r['causes']]
+        cause = '; '.join(ks[:3]) + (' (+%d more)' % (len(ks) - 3) if len(ks) > 3 else '') if ks else \
+            ('landed' if m in landed else 'passes')
+        notes = []
+        if r['native']:
+            notes.append('native')
+        if ported_elsewhere(m):
+            notes.append('being ported by another agent: not landed here')
+        if r['support']:
+            new = [s for s in r['support']]
+            notes.append('needs %d support file%s' % (len(new), '' if len(new) == 1 else 's'))
+        if r['headers']:
+            notes.append('needs %d header%s copied' % (len(r['headers']), '' if len(r['headers']) == 1 else 's'))
+        if r['warnings']:
+            notes.append('bar: ' + ' '.join('-W%s' % c for c in sorted(r['warnings'])))
+        if r['children']:
+            notes.append('creates ' + ' '.join('`%s`' % c for c in r['children']))
+        if r['facts'].get('leaks'):
+            notes.append('leaks at exit')
+        if r['facts'].get('created-by'):
+            notes.append('created by ' + ' '.join('`%s`' % c for c in r['facts']['created-by'].split()))
+        w('| `%s` | %s | %s | %s | %d | %d | %s |' % (m, r['kind'], r['stage'], cause, names[m],
+                                                    0 if r['native'] else alone[m], ', '.join(notes)))
+    w('')
+    return '\n'.join(out) + '\n'
+
+
+def md(s):
+    return s.replace('|', '\\|').replace('`', "'")
+
+
+def cmd_render(args):
+    meta, rows = read_data()
+    text = render(meta, rows, read_index())
+    if args.check:
+        current = open(DOC).read() if os.path.exists(DOC) else ''
+        if current != text:
+            print('FAIL %s is not what bulk_import.py render writes from %s: run bulk_import.py render'
+                  % (os.path.relpath(DOC, SIM), os.path.relpath(DATA, SIM)))
+            return 1
+        print('ok %s is current (%d models, %d landed)' % (os.path.relpath(DOC, SIM), len(rows),
+                                                          len(landed_models(meta, rows))))
+        return 0
+    with open(DOC, 'w') as fh:
+        fh.write(text)
+    print('bulk_import: wrote %s' % os.path.relpath(DOC, SIM))
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------
+# land: what the product compiles in, generated from the measurement
+
+LANDED_CPP = os.path.join(REFPORT, 'src', 'refport_bulk_models.cpp')
+SMOKE = os.path.join(REFPORT, 'tests', 'test_bulk_smoke.cpp')
+# GCC's spelling of a class Clang does not know: guarded, because under -Werror an unknown
+# warning option is itself an error (finding K45).
+GCC_ONLY = {'stringop-overread', 'stringop-overflow', 'format-overflow', 'format-truncation', 'pedantic',
+            'maybe-uninitialized', 'pointer-to-int-cast', 'int-to-pointer-cast', 'restrict',
+            'use-after-free', 'array-bounds', 'dangling-pointer', 'stringop-truncation'}
+
+
+def declarations(block):
+    """`type name` declarations out of a block of C, one per entry, comments and spacing removed."""
+    block = re.sub(r'/\*.*?\*/', ' ', block, flags=re.S)
+    out = []
+    for d in block.split(';'):
+        d = re.sub(r'\s+', ' ', d).strip()
+        if d and not d.startswith('#') and d != 'FSM_SYS_STATE':
+            d = d.replace('FSM_SYS_STATE ', '')
+            out.append(d)
+    return out
+
+
+def sv_decls(path, cname):
+    text = open(path, encoding='latin-1').read().replace('\r', '')
+    m = re.search(r'/\* State Variables \*/(.*?)\}\s*%s_state\s*;' % re.escape(cname), text, re.S)
+    sv = declarations(m.group(1)) if m else []
+    m = re.search(r'/\* Temporary Variables \*/(.*?)/\* End of Temporary Variables \*/', text, re.S)
+    tv = declarations(m.group(1)) if m else []
+    return sv, tv
+
+
+def generated_header(path, rel):
+    man = manifest_rows()
+    name = os.path.basename(path)[:-len('.pr.c')]
+    row = man[name]
+    data = open(path, 'rb').read()
+    return ('/* PROVENANCE: the reference\'s own process model %s, OPNET Modeler 14.5 standard model\n'
+            ' * library, turned into its C form by the reference\'s own tool in the reference VM:\n'
+            ' *   %s\n'
+            ' * (%d bytes, %d lines as generated; sha256 %s).\n'
+            ' * The installation ships this model as a .pr.m only. Manifest row: model `%s` in\n'
+            ' * ~/netlab-oracles/opnet/generated-pr/manifest.tsv, which also holds the .pr.m\'s checksum.\n'
+            ' * Not our work. Used under the permission recorded in sim/CONTRACT.md. Taken in by the bulk\n'
+            ' * import (sim/tools/opnet/bulk_import.py, sim/docs/bulk-import.md). Changes: this header; CR\n'
+            ' * removed.\n'
+            ' */\n' % (row['source'], row['generator'], len(data), data.count(b'\n'), row['output_sha256'], name))
+
+
+def shipped_header(path, rel, why):
+    data = open(path, 'rb').read()
+    return ('/* PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5 standard\n'
+            ' * model library, ~/opnet_std/std/%s (%d bytes, %d lines). Not our work. Used under\n'
+            ' * the permission recorded in sim/CONTRACT.md. The only change is this header.\n'
+            ' * %s\n'
+            ' */\n' % (rel, len(data), data.count(b'\n'), why))
+
+
+def copy_in(src, dest, header, strip_cr):
+    data = open(src, 'rb').read()
+    if strip_cr:
+        data = data.replace(b'\r', b'')
+    with open(dest, 'wb') as fh:
+        fh.write(header.encode() + data)
+
+
+def landing_set(rows, exclude):
+    pick = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and not r['native'] and m not in exclude
+                  and not ported_elsewhere(m))
+    out = list(pick)
+    for m in pick:
+        for c in rows[m]['children']:
+            if c not in out:
+                out.append(c)
+    return sorted(out)
+
+
+def land(args):
+    meta, rows = read_data()
+    exclude = set(w for w in args.exclude.split(',') if w)
+    models = landing_set(rows, exclude)
+    uni = universe()
+    have_src = set(os.listdir(REF_SRC))
+    have_inc = set(os.listdir(REF_INCLUDE))
+    files, headers = [], set()
+    for m in models:
+        files.append(uni[m]['src'])
+        for f in rows[m]['support']:
+            files.append(os.path.join(GEN, f[10:]) if f.startswith('generated:') else os.path.join(STD, f))
+        headers |= set(rows[m]['headers'])
+    seen, ordered = set(), []
+    for f in files:
+        if f not in seen:
+            seen.add(f)
+            ordered.append(f)
+    copied = []
+    for f in ordered:
+        base = os.path.basename(f)
+        if base in have_src:
+            continue
+        rel = rel_std(f)
+        if rel.startswith('generated:'):
+            hdr = generated_header(f, rel[10:])
+            strip = True
+        else:
+            users = sorted(m for m in models if rel == rows[m]['src'] or rel in rows[m]['support'])
+            hdr = shipped_header(f, rel, 'Taken in by the bulk import (sim/tools/opnet/bulk_import.py) for %s.'
+                                 % ', '.join(users))
+            strip = False
+        copy_in(f, os.path.join(REF_SRC, base), hdr, strip)
+        copied.append(base)
+    for h in sorted(headers):
+        if h in have_inc:
+            continue
+        src = os.path.join(STD, 'include', h)
+        users = sorted(m for m in models if h in rows[m]['headers'])
+        data = open(src, 'rb').read()
+        hdr = ('/* PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5 standard\n'
+               ' * model library, ~/opnet_std/std/include/%s (%d bytes). Not our work. Used under the\n'
+               ' * permission recorded in sim/CONTRACT.md. The only change is this header.\n'
+               ' * In the include closure of %s, taken in by the bulk import (sim/tools/opnet/bulk_import.py).\n'
+               ' */\n' % (h, len(data), ', '.join(users)))
+        copy_in(src, os.path.join(REF_INCLUDE, h), hdr, False)
+        copied.append(h)
+    sources = sorted(set(os.path.basename(f) for f in ordered))
+    write_landed_cpp(models, rows, uni)
+    write_cmake(sources, rows, models, meta)
+    write_smoke(models, rows)
+    print('bulk_import: landed %d models; copied %d files: %s' % (len(models), len(copied), ' '.join(copied)))
+    return 0
+
+
+def prm_generated():
+    return set(os.path.basename(p)[:-len('.pr.m')] for p in prm_attrs.GENERATED)
+
+
+def write_landed_cpp(models, rows, uni):
+    gen = prm_generated()
+    out = ['// GENERATED by sim/tools/opnet/bulk_import.py land; do not edit. The reference process models the',
+           '// bulk import found to compile, link and run to their wait with nothing changed (sim/docs/bulk-import.md).',
+           '//',
+           '// PROVENANCE: ours, READ OFF the reference, as refport_tail_models.cpp is: every state, forced flag,',
+           '// transition and condition is the generated file\'s own FSM_* macros (read by pr_fsm_table.py), every',
+           '// state and temporary variable its own declarations, and every attribute default and interrupt setting',
+           '// its .pr.m (ref_prm_defaults.inc, prm_attrs.py). Each model has a SMOKE TEST ONLY',
+           '// (tests/test_bulk_smoke.cpp): nothing here or there asserts what it does.',
+           '',
+           '#include <array>', '#include <memory>', '#include <string>', '#include <string_view>', '#include <vector>', '',
+           '#include "netlab/process/module.hpp"', '#include "netlab/refport/bulk_models.hpp"',
+           '#include "netlab/refport/ref_process.hpp"', '#include "ref_prm_defaults.hpp"', '', 'extern "C" {']
+    meta = {}
+    for m in models:
+        cname, lines = fsm_cpp(uni[m]['src'], m)
+        meta[m] = (cname, lines)
+        out += ['// The entry points ref/src/%s.pr.c defines.' % m,
+                'void %s(void);' % cname,
+                '::VosT_Poolmem_Class_Desc* _op_%s_init(int* init_block_ptr);' % cname,
+                'void* _op_%s_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);' % cname,
+                'void _op_%s_terminate(void);' % cname, 'void _op_%s_diag(void);' % cname,
+                'void _op_%s_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);' % cname]
+    out += ['}  // extern "C"', '', 'namespace netlab::refport {', 'namespace {', '',
+            'using process::FsmDef;', '',
+            'consteval bool keeps_network_wide_state(std::string_view model) {',
+            '#define NETLAB_REF_MODEL_STATE(name, objects) \\',
+            '    if (model == name) return (objects) > 0;',
+            '#include "ref_network_wide_models.inc"',
+            '#undef NETLAB_REF_MODEL_STATE',
+            '    throw "this model has no row in ref_network_wide_models.inc: run ref_state_audit.py --write";',
+            '}', '']
+    for m in models:
+        cname, lines = meta[m]
+        prm = os.path.join(STD, uni[m]['prm'])
+        st = model_settings(prm)
+        sv, tv = sv_decls(uni[m]['src'], cname)
+        out.append('// %s: %s; %s.' % (uni[m]['prm'], 'generated by op_mko' if uni[m]['kind'] == 'generated'
+                                      else 'shipped as .pr.c', rows[m]['facts'].get('state', '') and
+                                      'alone, it waits in `%s` after %s invocation(s)' % (
+                                          rows[m]['facts'].get('state'), rows[m]['facts'].get('invocations'))
+                                      or 'created by its parent'))
+        out.append('const FsmDef& k%s_table() {' % ident(m))
+        out.append('    static const FsmDef def = [] {')
+        out.append('        // Read from ref/src/%s.pr.c by sim/tools/opnet/bulk_import.py.' % m)
+        out.append('        FsmDef d;')
+        out.extend('        ' + l for l in lines)
+        if sv:
+            out.append('        d.state_vars = {%s};' % ', '.join(c_string(x) for x in sv))
+        if tv:
+            out.append('        d.temp_vars = {%s};' % ', '.join(c_string(x) for x in tv))
+        if m in gen:
+            out.append('        // The .pr.m\'s interrupt settings and declared defaults (ref_prm_defaults.inc).')
+            out.append('        const std::size_t k = prm::index_of(%s);' % c_string(m))
+            out.append('        d.intrpts.begsim = prm::begsim_at(k);')
+            out.append('        d.intrpts.endsim = prm::endsim_at(k);')
+            out.append('        d.attributes = prm::attr_defs_at(k);')
+            out.extend('        ' + l for l in settings_cpp(st, with_begsim=False))
+        else:
+            out.append('        // The .pr.m\'s interrupt settings; prm_attrs.py does not decode its attributes, so none')
+            out.append('        // is declared and a read of one gets the reference\'s failure path.')
+            out.extend('        ' + l for l in settings_cpp(st))
+        out.append('        d.doc = %s;' % c_string('The reference\'s own %s (%s), taken in by the bulk import; '
+                                                   'smoke-tested only.' % (m, uni[m]['prm'])))
+        out.append('        return d;')
+        out.append('    }();')
+        out.append('    return def;')
+        out.append('}')
+        out.append('')
+    out.append('#define NETLAB_BULK_MODEL(ident, name, cname)                                                     \\')
+    out.append('    const RefModel ident{name, &ident##_table(), &cname, &_op_##cname##_init, &_op_##cname##_alloc,      \\')
+    out.append('                         &_op_##cname##_terminate, &_op_##cname##_diag, &_op_##cname##_svar,          \\')
+    out.append('                         keeps_network_wide_state(name)}')
+    for m in models:
+        out.append('NETLAB_BULK_MODEL(k%s, "%s", %s);' % (ident(m), m, meta[m][0]))
+    out.append('#undef NETLAB_BULK_MODEL')
+    out.append('')
+    decl = [m for m in models if m in gen and prm_has_compound(m, uni)]
+    out.append('template <std::size_t K>')
+    out.append('process::KpStatus declare_from_prm(process::Network& net, process::ObjId module) {')
+    out.append('    return prm::declare_compounds_at(net, module, K);')
+    out.append('}')
+    out.append('')
+    out.append('const std::array<const RefModel*, %d> kAll{%s};' % (len(models), ', '.join('&k%s' % ident(m) for m in models)))
+    out.append('')
+    out.append('}  // namespace')
+    out.append('')
+    out.append('const std::vector<std::string>& bulk_model_names() {')
+    out.append('    static const std::vector<std::string> names{%s};' % ', '.join(c_string(m) for m in models))
+    out.append('    return names;')
+    out.append('}')
+    out.append('')
+    out.append('bool bulk_model_network_wide(std::string_view model) {')
+    out.append('    for (const RefModel* m : kAll)')
+    out.append('        if (model == m->name) return m->network_wide_state;')
+    out.append('    return false;')
+    out.append('}')
+    out.append('')
+    out.append('process::KpStatus register_bulk_models(process::ProcessModelRegistry& reg) {')
+    out.append('    process::KpStatus first_failure{};')
+    out.append('    for (const RefModel* m : kAll) {')
+    out.append('        auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });')
+    out.append('        if (!r && first_failure) first_failure = r;')
+    out.append('    }')
+    if decl:
+        out.append('    struct Declarer {')
+        out.append('        const char* model;')
+        out.append('        process::KpStatus (*fn)(process::Network&, process::ObjId);')
+        out.append('    };')
+        out.append('    static constexpr Declarer kDeclarers[] = {')
+        for m in decl:
+            out.append('        {"%s", &declare_from_prm<prm::index_of("%s")>},' % (m, m))
+        out.append('    };')
+        out.append('    for (const Declarer& dc : kDeclarers)')
+        out.append('        if (auto r = reg.add_declarer(dc.model, dc.fn); !r && first_failure) first_failure = r;')
+    out.append('    return first_failure;')
+    out.append('}')
+    out.append('')
+    out.append('}  // namespace netlab::refport')
+    with open(LANDED_CPP, 'w') as fh:
+        fh.write('\n'.join(out) + '\n')
+
+
+def prm_has_compound(m, uni):
+    try:
+        attrs = prm_attrs.model_attributes(open(os.path.join(STD, uni[m]['prm']), 'rb').read())
+    except Exception:
+        return False
+    return any(a.get('type') == 'compound' and 'public' not in a for a in attrs)
+
+
+def write_cmake(sources, rows, models, meta):
+    out = ['# GENERATED by sim/tools/opnet/bulk_import.py land; do not edit. The reference files the bulk import',
+           '# takes in (sim/docs/bulk-import.md): each landed model\'s .pr.c and the support files its link',
+           '# closure needs that refport did not already compile. Included by ../CMakeLists.txt after the',
+           '# relaxation block, which every one of them takes, as every ref/src file does.',
+           'target_sources(netlab_refport PRIVATE']
+    out += ['  ref/src/%s' % s for s in sources]
+    out.append(')')
+    # Per file, the classes the bar raised beyond the relaxation, measured by `measure`.
+    support = meta['support']
+    plain = []
+    for s in sources:
+        w = {}
+        for m in models:
+            r = rows[m]
+            if os.path.basename(r['src']) == s and r['src']:
+                own = os.path.join(GEN, r['src'][10:]) if r['src'].startswith('generated:') else None
+                w.update(model_own_warnings(r))
+        for f, cls in support.items():
+            if os.path.basename(f) == s:
+                w.update(cls)
+        if not w:
+            plain.append(s)
+            continue
+        flags = ['${NETLAB_REFPORT_VERBATIM_C_RELAXATION}']
+        out.append('# ref/src/%s -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):' % s)
+        for cls in sorted(w):
+            n, site = w[cls]
+            out.append('#   -W%s, %d site%s, first at %s' % (cls, n, '' if n == 1 else 's', site))
+            flag = '-Wno-%s' % cls
+            flags.append('$<$<C_COMPILER_ID:GNU>:%s>' % flag if cls in GCC_ONLY else flag)
+        out.append('set_source_files_properties(ref/src/%s' % s)
+        out.append('  TARGET_DIRECTORY netlab_refport')
+        out.append('  PROPERTIES COMPILE_OPTIONS "%s")' % ';'.join(flags))
+    if plain:
+        out.append('set_source_files_properties(')
+        out += ['  ref/src/%s' % s for s in plain]
+        out.append('  TARGET_DIRECTORY netlab_refport')
+        out.append('  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")')
+    with open(BULK_CMAKE, 'w') as fh:
+        fh.write('\n'.join(out) + '\n')
+
+
+def model_own_warnings(r):
+    """The bar's classes on the model's own file: the row's warnings less its support files'."""
+    return {k: v for k, v in r['warnings'].items() if v[1].split(':')[0] == os.path.basename(r['src'])}
+
+
+def write_smoke(models, rows):
+    out = ['// GENERATED by sim/tools/opnet/bulk_import.py land; do not edit. One smoke test per model the bulk',
+           '// import landed (src/refport_bulk_models.cpp), and nothing deeper: each case asserts that the model,',
+           '// registered by the product and alone in one processor module, reaches the wait state the bulk',
+           '// import measured, after the invocations it measured, with no error, no driver complaint and no end',
+           '// of simulation; and that two instances on two partitions give the same digest at 1 and 2 threads.',
+           '// What a model DOES is asserted nowhere -- that is the next waves\' work (sim/docs/bulk-import.md).',
+           '//',
+           '// PROVENANCE: ours.',
+           '#include <catch2/catch_test_macros.hpp>', '', '#include "bulk_smoke.hpp"', '',
+           'using netlab::refport::bulk_smoke::digest;', 'using netlab::refport::bulk_smoke::run_alone;', '']
+    out[out.index('#include "bulk_smoke.hpp"')] = '#include <string>\n#include <vector>\n\n#include "bulk_smoke.hpp"\n#include "netlab/refport/bulk_models.hpp"'
+    out.append('// The product registers exactly the models these cases were generated for.')
+    out.append('TEST_CASE("bulk smoke: the landed models are the ones measured", "[refport][bulk][smoke]") {')
+    out.append('    const std::vector<std::string> expected{%s};' % ', '.join(c_string(m) for m in models))
+    out.append('    CHECK(netlab::refport::bulk_model_names() == expected);')
+    out.append('}')
+    for m in models:
+        f = rows[m]['facts']
+        if not f.get('state'):
+            continue  # a child the parent creates: run through its parent
+        out.append('TEST_CASE("bulk smoke: %s reaches its wait", "[refport][bulk][smoke]") {' % m)
+        out.append('    const auto r = run_alone("%s");' % m)
+        out.append('    CHECK(r.run_ok);')
+        out.append('    CHECK(r.errors.empty());')
+        out.append('    CHECK(r.driver_errors.empty());')
+        out.append('    CHECK_FALSE(r.ended);')
+        out.append('    CHECK(r.state == "%s");' % f['state'])
+        out.append('    CHECK(r.invocations == %s);' % f['invocations'])
+        out.append('}')
+        out.append('TEST_CASE("bulk smoke: %s is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {' % m)
+        out.append('    const std::string one = digest("%s", 1);' % m)
+        out.append('    CHECK(one == digest("%s", 2));' % m)
+        out.append('}')
+    with open(SMOKE, 'w') as fh:
+        fh.write('\n'.join(out) + '\n')
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ['--check']:
+        argv = ['render', '--check'] + argv[1:]
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    sub = parser.add_subparsers(dest='cmd', required=True)
+    p = sub.add_parser('measure')
+    p.add_argument('--build', required=True)
+    p.add_argument('--scratch', required=True)
+    p.add_argument('--jobs', type=int, default=8)
+    p.add_argument('--link-jobs', type=int, default=0, help='parallel harness links (default: half of --jobs)')
+    p.add_argument('--only', default='')
+    p = sub.add_parser('land')
+    p.add_argument('--exclude', default='')
+    p = sub.add_parser('render')
+    p.add_argument('--check', action='store_true')
+    args = parser.parse_args(argv)
+    if args.cmd == 'measure':
+        return measure(args)
+    if args.cmd == 'land':
+        return land(args)
+    return cmd_render(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

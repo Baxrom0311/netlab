@@ -23,6 +23,7 @@
 #include "struct_fields.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "ref_tail_models.hpp"
+#include "netlab/refport/bulk_models.hpp"
 
 extern "C" {
 // The entry points ref/src/sink.pr.c defines, in the generated spelling. VosT_Address is void*
@@ -1291,6 +1292,9 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     }
     // The models that each complete one or two devices: src/refport_tail_models.cpp.
     if (auto r = register_tail_models(reg); !r && first_failure) first_failure = r;
+    // The models the bulk import landed as they stand (src/refport_bulk_models.cpp, generated;
+    // sim/docs/bulk-import.md). Smoke-tested only.
+    if (auto r = register_bulk_models(reg); !r && first_failure) first_failure = r;
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.
     if (auto r = reg.add_declarer("oms_resource_manager", &declare_model_attributes); !r && first_failure)
         first_failure = r;

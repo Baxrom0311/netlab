@@ -134,6 +134,34 @@ prints each such call as `NOT FOLLOWED file:line`. And the tool resolves a symbo
 product first, so a procedure this product supplies as an abort-by-name body counts as resolved:
 a clean row means "links", never "runs".
 
+## `bulk_import.py` — every remaining process model, tried as it stands
+
+`port_rank.py` predicts what a model's link closure is. `bulk_import.py` builds it: for every
+reference process model refport does not compile in (generated `.pr.c` preferred, shipped `.pr.c`
+otherwise) it compiles the model and every `.ex.c` its closure needs with refport's own flags,
+links a harness (`bulk/harness_main.cpp`, ours) against the product's own link line, runs the model
+alone for 10 ms of simulated time under ASan and UBSan, and runs two instances at 1 and 2 threads.
+The first stage that fails gives the model's **first blocking cause**, classified; nothing in the
+reference is edited to get past one. The result is `bulk_import.tsv` (the measurement, with the
+commit and the compiler it came from) and `sim/docs/bulk-import.md` (rendered from it and the
+device index, with the causes ranked by the devices fixing each would unblock).
+
+```sh
+python3 -I sim/tools/opnet/bulk_import.py measure --build build --scratch ~/.cache/buildtmp/bulk-scratch --jobs 8
+python3 -I sim/tools/opnet/bulk_import.py render       # sim/docs/bulk-import.md
+python3 -I sim/tools/opnet/bulk_import.py land         # what passes: ref/src copies, the registration
+                                                       # file, the CMake fragment, the smoke tests
+python3 -I sim/tools/opnet/bulk_import.py --check      # ctest netlab_bulk_import_doc_current
+```
+
+`measure` needs a Debug build of this tree (its `compile_commands.json`, its archives and
+`netlab_device_coverage_tests`, which prints the registry it is measured against) and the
+reference installation; `--check` needs neither. `land` writes
+`sim/modules/refport/src/refport_bulk_models.cpp`, `cmake/bulk_models.cmake` and
+`tests/test_bulk_smoke.cpp`, and copies the files it needs into `ref/src` and `ref/include` with
+their provenance headers; the models' `.pr.m` paths go into `prm_attrs.py`'s `GENERATED` list by
+hand, and every new static object into `ref_state_kinds.tsv` with a kind someone has read.
+
 ## `port_gap.py` — how much reference model source compiles against our kernel header
 
 The reference installation ships its model sources and all 485 model headers but **none of its
