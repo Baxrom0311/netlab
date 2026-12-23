@@ -186,6 +186,27 @@ same in all nine runs, and `hostB`'s IP counts what it received.
 **Refusals.** A station whose SSID is not the access point's, and a rate manager this build does
 not have, each end the run with their message.
 
+## Cost
+
+`bench/ns3dev_bench.cpp`, measured 2026-12-24 at `106ebdb0`: the test document at 5 and 40 m,
+2 s simulated, against the same BSS with the gate's packet-socket traffic in a `NativeWorld` of
+the same binary, interleaved, each the best of 7 on core 6 (`taskset -c 6`), the machine shared
+(load average 37-46). Release (`-O3`, no sanitizers), GCC 15.2, configured as
+`sim/docs/ns3host.md`, "Cost", says (GCC's `-O3`-only warnings not errors). "run" is
+`run_until` (the document) or `Simulator::Run` (native); every timed run gave the gate's radio
+digests.
+
+| station | the document (IP hosts, kernel, hosted BSS) | native BSS, in-process | ratio |
+|---|---|---|---|
+| 5 m | 0.667 s (241 021 kernel events) | 0.235 s | 2.8 |
+| 40 m | 0.727 s (186 310 kernel events) | 0.235 s | 3.1 |
+
+The document is not the native BSS plus a toll: it also runs two IP hosts (the reference's
+`ip_traf_gen` and `ip_encap_v4`, our `ip_dispatch`) for every datagram (one each 40 us from 0.5 s), and a
+stream hop to the access point, where the native run has a packet-socket client inside ns-3. The
+hosting itself costs about 2 % (`sim/docs/ns3host.md`, "Cost"). The timing program is 11.7 MB of
+text, because it links the registry and so every module.
+
 ## Not done
 
 - One station per access point (no address resolution on the wired side), downlink and uplink

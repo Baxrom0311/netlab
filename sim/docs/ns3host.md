@@ -286,6 +286,39 @@ In the Debug build with ASan and UBSan (the development build), `netlab_ns3host_
 104 s, almost all of it the 802.11ax worlds (26 s and 22 s for the two wifi cases) and the 128
 p2p worlds of the partition test (9 s).
 
+**With 5G-LENA** (measured 2026-12-24 at `106ebdb0`, the same way: `netlab_ns3host_bench 7` twice,
+each scenario's figure the best of 7 runs on core 6, the machine shared at load average about 21).
+netlab: Release (`-O3`, no sanitizers), GCC 15.2; for this timing tree GCC's `-O3`-only
+warnings were not errors (see the note below). Native: ns-3.46 + 5G-LENA v4.1.1 Release, GCC
+15.2, upstream's shared libraries (`nr_native`, best of 7, interleaved with the two bench runs).
+
+| scenario | native ns-3.46 + 5G-LENA (shared libraries) | native, in-process (`NativeWorld`) | hosted | hosted / in-process |
+|---|---|---|---|---|
+| nr 20 m (53 318 events) | 0.066-0.139 s | 0.0741-0.0752 s | 0.0755-0.0767 s | 1.02 |
+| nr 600 m (52 139 events) | 0.099-0.111 s | 0.0619-0.0629 s | 0.0628-0.0639 s | 1.02 |
+| wifi 40 m (90 909 events) | | 0.1169-0.1173 s | 0.1198-0.1206 s | 1.03 |
+| p2p (7 393 events) | | 0.0115-0.0122 s | 0.0118-0.0125 s | 1.02-1.03 |
+
+Hosting the NR model costs about 2 % over the same code run natively in the same process, as for
+wifi. Against upstream's shared libraries the machine was too loaded to resolve a ratio: the same
+native binary gave 0.066 s and 0.139 s for the 20 m run in two batches minutes apart (wifi 5 m
+was as unstable in the bench itself and is left out). Every timed run gave the digests of
+"5G NR" and "802.11ax".
+
+Size: the 418 vendored objects are one library, `libnetlab_ns3.so`, of 21.50 MB of text (27.3 MB
+on disk) in Release; native ns-3.46 with 5G-LENA is 20 shared libraries of 29.7 MB of text
+(38.9 MB). Building the 418 objects took 241 s of wall time with 8 jobs on the shared machine
+(Release); in the Debug build the library is 281 MB of text. `netlab_ns3host_tests` took 310 s
+in the Debug suite run with five other suites beside it, of which the three NR cases are 58 s
+alone.
+
+A note on the Release build: GCC 15.2 at `-O3` reports warnings `-O0` does not, and `-Werror`
+makes them errors - `maybe-uninitialized` in `sim/modules/atm/src/attributes.cpp`,
+`stringop-overflow` in `sim/modules/bgp/src/formats.cpp`, and in the reference C of
+`sim/modules/refport` `maybe-uninitialized`, `stringop-truncation`, `unused-result` and a
+redefinition of `NDEBUG` (the reference defines it; CMake's Release flags do too). None is in this module. The timing tree was
+configured with those warnings demoted and the reference C built without `-DNDEBUG`.
+
 ## Not done
 
 - ns-3 models exchange packets with netlab models only as `sim/modules/ns3dev`'s devices do:

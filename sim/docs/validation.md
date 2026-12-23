@@ -5084,3 +5084,10 @@ equals native ns-3.46 + 5G-LENA trace for trace at 20, 300 and 600 m (40.000, 8.
 beside each other or beside an 802.11ax world on two threads give what each gives alone.
 Measured in the Debug build (ASan, UBSan), GCC 15.2, `netlab_ns3host_tests "[nr]"`, against
 native Release shared libraries.
+
+**Cost** (Release, `-O3`, GCC 15.2, at `106ebdb0`, best of 7 on one core of the shared machine).
+Hosting costs about 2 % over the same ns-3 code run natively in the same process, for NR as for
+802.11ax (nr 20 m 0.0755 s against 0.0741 s; `sim/docs/ns3host.md`, "Cost"). The whole
+document - two IP hosts and the hosted BSS - runs 2.8 times (5 m) and 3.1 times (40 m) as long
+as the native BSS alone (`sim/docs/ns3dev.md`, "Cost"). The 418 vendored objects are one
+library of 21.5 MB of text in Release.
