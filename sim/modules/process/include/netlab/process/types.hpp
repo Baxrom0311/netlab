@@ -241,7 +241,7 @@ enum class IntrptMethod : std::uint8_t { Scheduled, Forced };
 // PtTx and PtRx are the reference's point-to-point transmitter and receiver: a distinct object type
 // with channel children, which a link attaches to (Network::add_link). Here each still runs a
 // process model, because this product's transceiver pipeline is one.
-enum class ModuleKind : std::uint8_t { Processor, Queue, PtTx, PtRx, BuTx, BuRx };
+enum class ModuleKind : std::uint8_t { Processor, Queue, PtTx, PtRx, BuTx, BuRx, RaTx, RaRx };
 enum class SimErrorKind : std::uint8_t { Abort, Warning, Recover, Diagnostic };
 
 // OPNET's double sentinels. Verified in the shipped files: the `intrpt interval` attribute's

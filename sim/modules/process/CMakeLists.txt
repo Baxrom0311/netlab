@@ -70,7 +70,8 @@ add_executable(netlab_process_tests
   tests/test_mm1.cpp
   tests/test_determinism.cpp
   tests/test_series_bounds.cpp
-  tests/test_coverage.cpp)
+  tests/test_coverage.cpp
+  tests/test_struct_fields.cpp)
 target_include_directories(netlab_process_tests PRIVATE tests)
 # The include path the emitted unit is compiled against, as this source tree has it. It is given
 # to the TEST and not to the library: a shipped product gets it from NETLAB_MODEL_INCLUDE_PATH or

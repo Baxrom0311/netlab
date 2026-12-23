@@ -113,6 +113,7 @@ void WirelessShared::reset() {
     by_ref_.clear();
     all_rx_.clear();
     groups_.clear();
+    by_channel_obj_.clear();
     rx_states_.clear();
     rx_rngs_.clear();
     prop_run_.shadow_memo.clear();
@@ -123,6 +124,29 @@ void WirelessShared::reset() {
     transmissions_ = receptions_begun_ = receptions_accepted_ = receptions_rejected_ = 0;
     pending_ = PendingTransmission{};
 }
+
+namespace {
+// op_radio_txch_rxgroup_get / _set for the network this medium is installed in. Holds the
+// network, not the medium: the medium is found through it at each call, so one destroyed or
+// reset first is simply not found.
+class MediumRadioService final : public process::RadioService {
+public:
+    explicit MediumRadioService(const process::Network& n) : net_(&n) {}
+    process::KpResult<std::vector<ObjId>> rxgroup_get(ObjId txch, SimTime now) override {
+        WirelessShared* w = WirelessShared::of(*net_);
+        if (w == nullptr) return process::kp_fail(process::KpError::NotFound);
+        return w->rxgroup_objects(txch, now);
+    }
+    process::KpStatus rxgroup_set(ObjId txch, const std::vector<ObjId>& rxchs) override {
+        WirelessShared* w = WirelessShared::of(*net_);
+        if (w == nullptr) return process::kp_fail(process::KpError::NotFound);
+        return w->set_rxgroup_objects(txch, rxchs);
+    }
+
+private:
+    const process::Network* net_;
+};
+}  // namespace
 
 std::expected<void, std::string> WirelessShared::try_install(process::Network& net, WirelessShared& s) {
     if (s.installed_in_ != nullptr && s.installed_in_ != &net)
@@ -147,9 +171,27 @@ std::expected<void, std::string> WirelessShared::try_install(process::Network& n
             handle = static_cast<std::int64_t>(g_instances.size());
         }
     }
+    const bool first = s.installed_in_ == nullptr;
     s.installed_in_ = &net;
     s.set_seed(net.config().seed);
     net.set_sim_attr(kSimAttr, handle);
+    if (first) {
+        // Neither captures `s`: each finds the instance through the network, so a WirelessShared
+        // destroyed or reset before the network is simply not found.
+        net.before_start([](process::Network& n) -> process::KpStatus {
+            WirelessShared* w = of(n);
+            return w ? w->make_radio_objects(n) : process::KpStatus{};
+        });
+        process::Network* np = &net;
+        net.set_radio_service(std::make_shared<MediumRadioService>(net));
+        net.on_attr_set([np](ObjId obj, std::string_view name, const process::AttrValue& v) {
+            const process::ObjType t = np->object(obj).type;
+            if (t != process::ObjType::RaTxCh && t != process::ObjType::RaRxCh) return;
+            WirelessShared* w = of(*np);
+            if (w == nullptr) return;
+            if (auto r = w->radio_of_channel_object(obj)) w->apply_channel_attr(*r, name, v);
+        });
+    }
     return {};
 }
 
@@ -240,6 +282,177 @@ const std::vector<ChannelRef>& WirelessShared::receiver_group(std::size_t tx_rad
     std::vector<ChannelRef> g;
     if (pipeline_.rxgroup()) g = pipeline_.rxgroup()(q);
     return groups_.emplace(tx_radio, std::move(g)).first->second;
+}
+
+void WirelessShared::set_receiver_group(std::size_t tx_radio, std::vector<ChannelRef> g) {
+    std::sort(g.begin(), g.end());
+    g.erase(std::unique(g.begin(), g.end()), g.end());
+    groups_[tx_radio] = std::move(g);
+}
+
+process::KpResult<std::vector<ObjId>> WirelessShared::rxgroup_objects(ObjId txch, SimTime now) {
+    const auto t = radio_of_channel_object(txch);
+    if (!t || !radios_[*t].tx) return process::kp_fail(process::KpError::InvalidObject);
+    std::vector<ObjId> out;
+    for (const ChannelRef& c : receiver_group(*t, now))
+        if (const auto r = radio_of(c); r && radios_[*r].channel_obj != process::kInvalidObjId)
+            out.push_back(radios_[*r].channel_obj);
+    return out;
+}
+
+process::KpStatus WirelessShared::set_rxgroup_objects(ObjId txch, const std::vector<ObjId>& rxchs) {
+    const auto t = radio_of_channel_object(txch);
+    if (!t || !radios_[*t].tx) return process::kp_fail(process::KpError::InvalidObject);
+    std::vector<ChannelRef> g;
+    g.reserve(rxchs.size());
+    for (ObjId o : rxchs) {
+        const auto r = radio_of_channel_object(o);
+        if (!r || !radios_[*r].rx) return process::kp_fail(process::KpError::InvalidObject);
+        g.push_back(ref_of(*r));
+    }
+    set_receiver_group(*t, std::move(g));
+    return {};
+}
+
+
+std::optional<std::size_t> WirelessShared::radio_of_channel_object(ObjId ch) const {
+    const auto it = by_channel_obj_.find(ch);
+    if (it == by_channel_obj_.end()) return std::nullopt;
+    return it->second;
+}
+
+namespace {
+std::optional<double> as_double(const process::AttrValue& v) {
+    if (const auto* d = std::get_if<double>(&v)) return *d;
+    if (const auto* i = std::get_if<std::int64_t>(&v)) return static_cast<double>(*i);
+    return std::nullopt;
+}
+}  // namespace
+
+void WirelessShared::apply_channel_attr(std::size_t radio, std::string_view name, const process::AttrValue& v) {
+    if (writing_channel_attrs_ || radio >= radios_.size()) return;
+    const auto x = as_double(v);
+    if (!x) return;
+    RadioRegistration& r = radios_[radio];
+    // The reference's units (wireless_lan/wlan_mac.pr.c:1760-1765 as op_mko generates it: the
+    // MAC writes `bandwidth_mhz * 1000.0`, kHz, and the frequency in MHz); this medium's are Hz.
+    if (r.tx) {
+        if (name == "power") r.tx->power_w = *x;
+        else if (name == "bandwidth") r.tx->bandwidth_hz = *x * 1e3;
+        else if (name == "min frequency") r.tx->min_frequency_hz = *x * 1e6;
+        else if (name == "data rate") r.tx->data_rate_bps = *x;
+    } else if (r.rx) {
+        if (name == "bandwidth") r.rx->bandwidth_hz = *x * 1e3;
+        else if (name == "min frequency") r.rx->min_frequency_hz = *x * 1e6;
+        else if (name == "data rate") r.rx->data_rate_bps = *x;
+    }
+}
+
+void WirelessShared::write_tda(packet::Packet& pk, const TransmissionData& td) const {
+    // OPC_TDA_RA_* (kernel_include/p_td_const.h). Times are seconds, as op_td_get_dbl returns them.
+    enum : int {
+        kNumColls = 0, kTxDelay = 1, kClosure = 2, kStartPropdel = 3, kRcvdPower = 4, kRxAlt = 7,
+        kRxRelX = 8, kRxRelY = 9, kNumErrors = 13, kPkAccept = 14, kMatchStatus = 15, kBkgnoise = 16,
+        kNoiseAccum = 17, kSnr = 18, kSnrCalcTime = 19, kBer = 20, kActualBer = 21, kEndPropdel = 22,
+        kTxGain = 23, kRxGain = 24, kStartDist = 29, kEndDist = 30, kRxFreq = 32, kRxBw = 33,
+        kRxDrate = 34, kRxNoisefig = 37, kProcGain = 38, kEccThresh = 39, kTxAlt = 43, kTxRelX = 44,
+        kTxRelY = 45, kTxFreq = 49, kTxBw = 50, kTxDrate = 51, kTxPower = 52, kEndTx = 59,
+        kStartRx = 60, kEndRx = 61, kRxObjid = 64, kRxChObjid = 65, kRxChIndex = 66, kTxObjid = 67,
+        kTxChObjid = 68, kTxChIndex = 69, kStartTx = 70,
+    };
+    auto set = [&pk](int i, double v) { (void)process::kp::op_td_set_dbl(pk, i, v); };
+    set(kNumColls, td.num_colls);
+    set(kTxDelay, td.tx_delay.seconds());
+    set(kClosure, td.closure ? 1.0 : 0.0);
+    set(kStartPropdel, td.prop_delay.seconds());
+    set(kRcvdPower, td.rcvd_power_w);
+    set(kRxAlt, td.rx_pos.altitude);
+    set(kRxRelX, td.rx_pos.x);
+    set(kRxRelY, td.rx_pos.y);
+    set(kNumErrors, static_cast<double>(td.num_errors));
+    set(kPkAccept, td.accept ? 1.0 : 0.0);
+    // OPC_TDA_RA_MATCH_VALID 0, _NOISE 1, _IGNORE 2 (p_td_const.h:158-160): MatchStatus's order.
+    set(kMatchStatus, static_cast<double>(static_cast<int>(td.match)));
+    set(kBkgnoise, td.bkg_noise_w);
+    set(kNoiseAccum, td.noise_accum_w);
+    set(kSnr, td.snr_db);
+    set(kSnrCalcTime, td.end_rx.seconds());
+    set(kBer, td.ber);
+    set(kActualBer, td.actual_ber);
+    set(kEndPropdel, td.end_prop_delay.seconds());
+    set(kTxGain, td.tx_gain_db);
+    set(kRxGain, td.rx_gain_db);
+    set(kStartDist, td.distance_m);
+    set(kEndDist, td.end_distance_m);
+    const auto rxr = radio_of(td.rx);
+    const auto txr = radio_of(td.tx);
+    // From the registrations, not td's attribute views, which are valid during a stage call only.
+    if (const RxChannelAttrs* rx = rxr && radios_[*rxr].rx ? &*radios_[*rxr].rx : nullptr) {
+        // The reference's units: frequency MHz, bandwidth kHz (wlan_mac.pr.c:1760-1765 as op_mko
+        // generates it), data rate bit/s.
+        set(kRxFreq, rx->min_frequency_hz / 1e6);
+        set(kRxBw, rx->bandwidth_hz / 1e3);
+        set(kRxDrate, rx->data_rate_bps);
+        set(kRxNoisefig, rx->noise_figure);
+        set(kProcGain, rx->processing_gain_db);
+        set(kEccThresh, rx->ecc_threshold);
+    }
+    set(kTxAlt, td.tx_pos.altitude);
+    set(kTxRelX, td.tx_pos.x);
+    set(kTxRelY, td.tx_pos.y);
+    if (const TxChannelAttrs* tx = txr && radios_[*txr].tx ? &*radios_[*txr].tx : nullptr) {
+        set(kTxFreq, tx->min_frequency_hz / 1e6);
+        set(kTxBw, tx->bandwidth_hz / 1e3);
+        set(kTxDrate, tx->data_rate_bps);
+        set(kTxPower, tx->power_w);
+    }
+    set(kStartTx, td.start_tx.seconds());
+    set(kEndTx, td.end_tx.seconds());
+    set(kStartRx, td.start_rx.seconds());
+    set(kEndRx, td.end_rx.seconds());
+    if (const auto r = rxr) {
+        set(kRxObjid, static_cast<double>(td.rx.module));
+        if (radios_[*r].channel_obj != process::kInvalidObjId) set(kRxChObjid, static_cast<double>(radios_[*r].channel_obj));
+        set(kRxChIndex, static_cast<double>(td.rx.channel));
+    }
+    if (const auto t = txr) {
+        set(kTxObjid, static_cast<double>(td.tx.module));
+        if (radios_[*t].channel_obj != process::kInvalidObjId) set(kTxChObjid, static_cast<double>(radios_[*t].channel_obj));
+        set(kTxChIndex, static_cast<double>(td.tx.channel));
+    }
+}
+
+process::KpStatus WirelessShared::make_radio_objects(process::Network& net) {
+    for (std::size_t i = 0; i < radios_.size(); ++i) {
+        RadioRegistration& r = radios_[i];
+        if (r.channel_obj != process::kInvalidObjId || !net.valid(r.module)) continue;
+        const process::ObjType t = net.object(r.module).type;
+        if (t == process::ObjType::Processor) {
+            const auto kind = r.tx ? process::ModuleKind::RaTx : process::ModuleKind::RaRx;
+            if (auto ok = net.make_radio_transceiver(r.module, kind, 1); !ok) return ok;
+        } else if (t != process::ObjType::RaTx && t != process::ObjType::RaRx) {
+            continue;  // not a module this medium can give radio objects to
+        }
+        const auto comp = net.attr(r.module, "channel");
+        if (!comp || !std::holds_alternative<ObjId>(*comp)) continue;
+        const auto& chans = net.object(std::get<ObjId>(*comp)).children;
+        if (r.channel >= chans.size()) continue;
+        r.channel_obj = chans[r.channel];
+        by_channel_obj_[r.channel_obj] = i;
+        writing_channel_attrs_ = true;
+        if (r.tx) {
+            net.set_attr(r.channel_obj, "power", process::AttrValue{r.tx->power_w});
+            net.set_attr(r.channel_obj, "bandwidth", process::AttrValue{r.tx->bandwidth_hz / 1e3});
+            net.set_attr(r.channel_obj, "min frequency", process::AttrValue{r.tx->min_frequency_hz / 1e6});
+            net.set_attr(r.channel_obj, "data rate", process::AttrValue{r.tx->data_rate_bps});
+        } else if (r.rx) {
+            net.set_attr(r.channel_obj, "bandwidth", process::AttrValue{r.rx->bandwidth_hz / 1e3});
+            net.set_attr(r.channel_obj, "min frequency", process::AttrValue{r.rx->min_frequency_hz / 1e6});
+            net.set_attr(r.channel_obj, "data rate", process::AttrValue{r.rx->data_rate_bps});
+        }
+        writing_channel_attrs_ = false;
+    }
+    return {};
 }
 
 rng::Rng& WirelessShared::rx_rng(std::size_t radio) {
@@ -670,6 +883,7 @@ void RadioReceiver::end_reception() {
     // MAC unable to know. A reception whose match is only Noise (a foreign channel, or this
     // node's own transmitter) was never locked on to and is still destroyed here.
     const bool locked_on = rec.td.match == MatchStatus::Valid;
+    if (rec.td.accept || locked_on) shared_->write_tda(rec.pk, rec.td);
     if (rec.td.accept) {
         ++accepted_;
         shared_->count_accept();

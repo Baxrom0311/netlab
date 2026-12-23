@@ -109,6 +109,23 @@ should not spend it again.
   logs both results' `errors` to the image-wide multicast log, keyed on the module whose
   configuration they came from, under G7's residual (closed 2026-12-20, with G3's image-wide log as
   its prerequisite). Nothing to file. **Re-checked 2026-12-20.**
+- **`fddi_station_adv` and `tr_station_adv` standing alone end on "zero or several MAC
+  processes" in the reference too: it is its own code, not ours.** The device-coverage case that
+  runs every transceiver device for 10 ms with nothing on its ports pins both ends
+  (`sim/modules/model/tests/test_device_coverage.cpp`, `want_ended`). Read on 2026-12-23: the MAC
+  registers itself as `"protocol" = "mac"` only if its transmitter has a link --
+  `refport/ref/src/fddi_mac_v4.pr.c:4447-4460` (`op_topo_assoc_count (tx_objid, OUT,
+  OPC_OBJMTYPE_LINK)`, then `FddiC_Mac_Not_Connected` and no `oms_pr_process_register` when it is
+  0) and `refport/ref/src/tr_mac_op_v2.pr.c:3077-3088` (`TrC_Mac_Not_Connected`, "If there is no
+  link, then do not register this node"). The interface's `wait` exit discovers exactly one such
+  record on its node and otherwise ends the simulation through `fddi_gen_error` / `tr_gen_error`,
+  both `op_sim_end` (`refport/ref/src/fddi_mac_interface.pr.c:516-535`, `:184-189`;
+  `refport/ref/src/tr_mac_interface.pr.c:501-525`, `:172-177`). Alone there is no link, so zero
+  records and that end, in the reference as here; our `op_topo_assoc_count` answers 0 for a
+  transmitter with no link (`process.md` 8.1). Joined, both stations register and run:
+  "two library FDDI stations on a link deliver to each other" and the token-ring station pair in
+  the same file. Nothing to file. **Checked 2026-12-23**, by reading; no reference run of a lone
+  station was made.
 
 ## The findings
 
@@ -4254,8 +4271,8 @@ should not spend it again.
   receiver.`, and per transmitter channel `busy`, `throughput (bits/sec)`, `throughput
   (packets/sec)` and `utilization` under `radio transmitter.`. (A receiver `utilization` was
   probed too and the result file holds none.)
-- **Ours:** `sim/modules/wireless/src/medium.cpp:300` registers `radio transmitter.busy` and
-  `:531-540` register `radio receiver.received power (W)`, `busy` and `signal/noise ratio (dB)`.
+- **Ours:** `sim/modules/wireless/src/medium.cpp:513` registers `radio transmitter.busy` and
+  `:744-753` register `radio receiver.received power (W)`, `busy` and `signal/noise ratio (dB)`.
   netmodel's own radio pipeline has the rest (`sim/docs/netmodel.md`, the statistics table); this
   module's transceivers do not go through it.
 - **What differs:** nine statistics a reference WLAN node produces have no counterpart: the
@@ -4280,7 +4297,7 @@ should not spend it again.
   reception starts and an `Undefined` entry at the instant it ends (0.10000003333333334 s
   47.456521479187998, 0.10030330606060606 s Undefined, and so on: two entries a frame).
   `bit error rate` has the same shape.
-- **Ours:** `sim/modules/wireless/src/medium.cpp:658` writes one sample a reception and nothing at
+- **Ours:** `sim/modules/wireless/src/medium.cpp:871` writes one sample a reception and nothing at
   its end.
 - **What differs:** the reference's vector is defined only while a packet is being received.
   `netlab-validate`'s reader drops `Undefined` entries, so a sample mean agrees (47.4565 dB on
@@ -8393,10 +8410,8 @@ should not spend it again.
 ### K6 — pointer and structure fields carry a copy and a destroy procedure; ours stores a bare pointer
 
 - **Module:** process
-- **Status:** open, VERIFIED -- all six reference citations were opened again 2026-12-20 and
-  every one says what the entry claims (the one correction the entry already records, `rip_v3.pr.c`
-  at `:1607-1609`, stands). The entry's own BLOCKER was wrong and is withdrawn below; what remains
-  is a specified `packet`-module change, not an open question.
+- **Status:** closed 2026-12-23, VERIFIED by test -- implemented as the design below recorded it
+  (branch `sim/radio-objects`); opened as open, VERIFIED, every citation re-read 2026-12-20
 - **Reference:** `utilities/oms/oms_rr.ex.c:348-349`; `rip/rip_v3.pr.c:1607-1609`; `tcp/tcp_manager_v3.pr.c:714`; `docsis/docsis_msg_support.ex.c:279-282`; `rtp/rtp_session_cli.pr.c:515`; `ethernet/ethernet_mac_v2.pr.c:1292`
   Every one of these was read on 2026-12-20 and all but one is exact. **`rip/rip_v3.pr.c` was
   cited at `:1609-1611` and the call is at `:1607-1609`** -- the cited range starts on the
@@ -8451,6 +8466,49 @@ should not spend it again.
   is not the tree under test -- more easily than it would close this. A half-built lifetime
   contract is also worse than a documented missing one, because the aliasing it leaves is silent.
   Left for a wave whose only subject is this.
+- **Closed 2026-12-23: what shipped, and why the reasons for waiting no longer held.** The entry
+  waited for a wave whose only subject it was; the WLAN port is that wave, because the reference's
+  `wlan_mac` and `wlan_mac_hcf` carry their data, control, beacon, QoS and block-ack headers as
+  structure fields (`op_pk_fd_set_ptr` 20 sites, `op_pk_fd_access_ptr` 9, `_read_only_ptr` 10 in
+  the two as op_mko generates them, `wireless_lan/wlan_mac.pr.c:3074` the first). The other
+  objection, in `sim/modules/refport/src/struct_fields.hpp` ("must not grow one ... comparison is
+  what determinism and the results path rest on"), was checked against the tree: nothing compares
+  two packets' values for a result -- `packet::Attrs` and the record compare only inside tests,
+  serialization already refuses a nested packet and now refuses a structure the same way, and a
+  structure value is compared by the identity of its block, which is what the reference's pointer
+  is. K58's ICI work did not touch this (an ICI structure attribute is still materialised, and
+  still may be). What shipped: `packet::FieldKind::Struct` and `packet::StructRef` (the seventh
+  `Value` alternative: the block in a `shared_ptr` whose deleter is the model's deallocation
+  procedure, the copy procedure, the allocation size), `FieldDef::structure`;
+  `Packet::deep_copy_structs`, which `kp::op_pk_copy` calls, so a copy holds its own block as the
+  reference's does; `kp::op_pk_{n,}fd_{set,access,get}_struct`, where a write access first gives
+  the packet its own copy of a block another packet still shares, and a get hands the block to
+  the caller and strips the field; and the seven C names, which no longer abort
+  (`sim/modules/refport/src/opnet_c_shim.cpp`), plus the struct forms of `op_pk_nfd_set`,
+  `op_pk_nfd_get`, `op_pk_nfd_access`, `op_pk_fd_set` and `op_pk_fd_get`. The bare-pointer
+  `kp::op_pk_*_ptr` overloads stay, for this product's own models that store an address in an
+  unsigned field. A model's copy procedure runs inside `op_pk_copy` and draws from no stream.
+- **Measured on the reference, 2026-12-23** (`sim/tools/opnet/probes/k6-struct-fields/`, one run
+  in the VM; `run.txt`; the first submission did not link, because the probe called
+  `op_pk_nfd_access_ptr`, a name the reference does not have -- its named form is
+  `op_pk_nfd_access`, `op_kp_cover.h:1290` -- and `run1-unresolved.txt` keeps that): on
+  `wlan_mac`'s `Wlan Header` (index 2, structure, 186 bits, unset) a fresh packet is 95 bits and
+  281 once the field is set with `OPC_FIELD_SIZE_UNCHANGED`; setting calls neither procedure;
+  `op_pk_fd_access_ptr` and `_read_only_ptr` hand out the stored block; `op_pk_copy` calls the copy
+  procedure once, and the copy's block is its own; `op_pk_fd_get_ptr` hands out the stored block
+  itself, strips the field (95 bits again) and frees nothing, and destroying that packet frees
+  nothing; setting a field that holds a block frees the old block; destroying a packet frees each
+  block it holds once; a numbered field of 100 bits is charged 100 and typed
+  `OPC_FIELD_TYPE_STRUCT`. And `op_prg_mt_mutex_create` returned `(PrgT_Mutex *) 0x1`: a model is
+  compiled with the sequential definitions (`op_kp_cover.h:1505-1516`), which are the ones the C
+  shim now gives.
+- **Tests (closure):** `netlab_process_tests [k6]` (`process/tests/test_struct_fields.cpp`): the
+  copy procedure is called once per `op_pk_copy` and the copy is independent; a destroy frees once;
+  a write access after a COW copy leaves the other copy alone; a get hands the block over and
+  strips the field; a numbered structure field is charged its size; serialization refuses one.
+  `netlab_refport_tests [k6]` (`refport/tests/test_k6_struct_fields.cpp`) runs the probe's process
+  code against this kernel and compares its 19 lines with the reference's, one by one.
+
 
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
 
@@ -12330,3 +12388,42 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests [oms_buffer_pool_demo]` feeds a 12000-bit packet against the
   10000-bit limit and reaches the end state with the pool empty; LeakSanitizer reports both
   until the suppression names them.
+
+### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
+
+- **Module:** process, wireless; found from refport (`wireless_lan/wlan_mac`, `wlan_support`)
+- **Status:** open 2026-12-23, PLAUSIBLE -- the objects, the four channel attributes, the receiver
+  group and the transmission data exist and are asserted against what the reference's sources
+  ask of them; the reference's own MAC has not yet run over them, and where a radio's channel
+  compound and the `RATXCH` children hang is read from the MAC's walk, not measured on the VM
+- **Reference:** `wireless_lan/wlan_mac.pr.m` as the reference's op_mko generates it,
+  `wlan_mac.pr.c:1487-1509` (`op_topo_assoc (my_objid, OUT, OPC_OBJTYPE_RATX, 0)`, `channel`,
+  `op_topo_child (comp, OPC_OBJTYPE_RATXCH, 0)`), `:1510` (`power`), `:1521-1547` (the receiver),
+  `:1760-1765` (`bandwidth` in kHz, `min frequency` in MHz on both channels);
+  `wireless_lan/wlan_support.ex.c:695-804` (`op_radio_txch_rxgroup_get`, prune,
+  `op_radio_txch_rxgroup_set`) and `:1153` (`op_td_get_int (beacon_pkptr,
+  OPC_TDA_RA_TX_CH_OBJID)`); `kernel_include/p_td_const.h:83-155`
+- **Ours:** `sim/modules/process/src/network.cpp` (`ModuleKind::RaTx` / `RaRx`,
+  `make_radio_transceiver`, `on_attr_set`, `set_radio_service`), `sim/modules/process/src/kp.cpp`
+  (`op_radio_txch_rxgroup_get` / `_set`, `op_td_*`), `sim/modules/packet/include/netlab/packet/packet.hpp`
+  (`Attrs::tda`), `sim/modules/wireless/src/medium.cpp` (`make_radio_objects`,
+  `apply_channel_attr`, `rxgroup_objects`, `write_tda`), `sim/modules/refport/src/opnet_c_shim.cpp`
+- **What differs:** it was ours, a gap. A radio was a processor module with nothing under it, so
+  the reference's MAC found no transmitter at `:1487` and its first `op_topo_child` read an
+  invalid object; `op_radio_txch_rxgroup_*` and `op_td_*` aborted by name (`process-kp-coverage.md`
+  had them unimplemented: "radio channels and their receiver groups are netmodel's", "packet::Packet
+  carries no TDA array"). Now made (`process.md` 8.1b). What remains different: transmission data
+  this medium has no value for is unset (latitude, longitude, geocentric positions, antenna
+  pointing, modulation and code objects, node failure times), and a read of it aborts naming the
+  index; a channel attribute other than the four is stored and not used.
+- **Blast radius, counted 2026-12-23** (`python3 sim/tools/opnet/census/radio_calls.py --generated
+  ~/netlab-oracles/opnet/generated-pr`)**:** 17 `op_topo_*` calls name a radio type in 4 of the 555
+  sources and 98 in 19 of the 175 generated models; 17 radio KP calls in 5 sources (12 of them
+  `op_td_get_int`) and 10 in 5 generated models; 281 of the 401 devices name a model that names one
+  (`tpal_v3` 214 and `bridge_dispatch_v2` 57 count or walk radios they do not have).
+- **Observable:** a WLAN station's `ra_tx` / `ra_rx` are `RATX` / `RARX` with one channel each,
+  whose `power`, `bandwidth`, `min frequency` and `data rate` are the station's; twice the
+  `power` written on the channel is twice the power received; a group set to one receiver is the
+  only one that hears; a delivered packet answers its transmitter channel's object id.
+  Identical at 1, 2 and 4 threads.
+- **Tests:** `netlab_wireless_tests [radio_objects]` (`wireless/tests/test_radio_objects.cpp`).

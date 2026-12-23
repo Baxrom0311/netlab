@@ -30,6 +30,7 @@ add_library(netlab_refport
   src/ref_state.cpp
   src/tr_formats.cpp
   src/fddi_formats.cpp
+  src/wlan_formats.cpp
   src/oma_ot_shim.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
@@ -827,6 +828,8 @@ add_executable(netlab_refport_tests
   tests/test_prm_defaults.cpp
   tests/k81_field_width_probe.c
   tests/test_k81_field_width.cpp
+  tests/k6_struct_probe.c
+  tests/test_k6_struct_fields.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
   tests/test_ip_vpn_config.cpp
@@ -850,9 +853,14 @@ set_source_files_properties(tests/tail_c_probe.c
 # is in the reference headers it includes.
 set_source_files_properties(tests/k81_field_width_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/k6_struct_probe.c is OURS: the process code of the K6 VM probe, the same way.
+set_source_files_properties(tests/k6_struct_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # What the reference printed for that probe, which the test compares against line for line.
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NETLAB_K6_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k6-struct-fields/run.txt")
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
