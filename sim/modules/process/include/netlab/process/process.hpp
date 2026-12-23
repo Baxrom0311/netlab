@@ -65,6 +65,22 @@ public:
     // is an engine to put into chain mode.
     virtual std::function<void(std::size_t state, bool entering)> chain_runner() { return {}; }
 
+    // Whether a statistic wire into this process's module keeps its LEVEL current while the wire's
+    // interrupt is disabled. The reference's kernel does -- a model masks a wire and polls it:
+    // ethcoax/eth_mac_v2 switches all three of its wires off for the whole of TX_WAIT
+    // (ref/src/eth_mac_v2.pr.c:250-252, :1016) and FRM_START then reads the deference wire
+    // (:1103, `op_stat_local_read (DEFERENCE_INSTAT) == 0.0`) -- and this layer does not: a
+    // disabled statistic interrupt is dropped before the level behind it is written, which this
+    // product's own models are built around (sim/docs/ethernet.md, tr_13). So the reference's
+    // behaviour is what a process running the reference's code asks for, here, and the root
+    // process of a module answers for the module. Finding K89.
+    virtual bool polls_masked_stat_wires() const { return false; }
+    // Whether an input statistic no interrupt has written yet reads 0.0 (the reference's code
+    // needs it: ethcoax/eth_mac_v2 tests `== 0.0` on a deference wire nothing has written,
+    // eth_defer_v2 aborts on OPC_DBL_INVALID from either of its wires on its first invocation)
+    // rather than OPC_DBL_INVALID, which this product's own models are built around. Finding K89.
+    virtual bool unwritten_instat_reads_zero() const { return false; }
+
     // The three entry points the MODULE calls rather than the state machine. They exist for the
     // authoring path (sim/docs/model-authoring.md 3.3): a generated model overrides them, every
     // model compiled into this build ignores them, and the default of each does nothing.
