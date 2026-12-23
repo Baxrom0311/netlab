@@ -216,7 +216,9 @@ TEST_CASE("ns3dev: the document's run is the same across partitions and threads"
             REQUIRE(r.errors.empty());
             // hostA alone, and the BSS (ap and hostB, pinned by the zero-delay association) together.
             REQUIRE(r.partitions == std::min(parts, 2u));
-            REQUIRE(r.threads == std::min(threads, r.partitions));
+            // The kernel has the partitions asked for, some of them empty, and a thread per
+            // partition up to the threads asked for.
+            REQUIRE(r.threads == std::min(threads, parts));
             CHECK(r.stats == base.stats);
             // The receiving IP host's own count, so the comparison is not vacuous above the radio.
             CHECK(r.stat("hostB.ip", "IP.Traffic Received (packets/sec)").size() > 1000);

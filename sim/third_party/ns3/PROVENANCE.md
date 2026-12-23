@@ -74,7 +74,9 @@ the closure has (the inventory is `sim/docs/ns3host.md`, "Shared state"):
      spectrum models, whose uids are per world).
 2. **Per thread** — caches whose content never shows in results: the free lists of
    `network/model/buffer.{h,cc}`, `byte-tag-list.cc`, `packet-metadata.{h,cc}` (with a flag
-   marking a thread's list destroyed, in place of clearing the process-wide `m_enable`);
+   marking a thread's list destroyed, in place of clearing the process-wide `m_enable`; a
+   buffer freed on a thread that has not made one is deallocated directly, finding T22 of
+   `sim/docs/reference-findings.md`);
    the hashers of `core/model/hash.cc` and `type-id.cc`; `EmptyAttributeChecker`'s value
    (`core/model/attribute.cc`).
 3. **Shared, read-only once running, and checked** — the TypeId registry

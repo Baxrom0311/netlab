@@ -3,12 +3,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "hosted_runs.hpp"
 #include "kernel_port.hpp"
 #include "ns3/event-id.h"
 #include "ns3/nstime.h"
+#include "ns3/packet.h"
 #include "ns3/simulator.h"
 
 using namespace ns3host_test;
@@ -179,5 +181,26 @@ TEST_CASE("ns3host seam: World::call runs ns-3 code at the port's time, on the g
     REQUIRE(seen.size() == 2);
     CHECK(seen[0] == "event");
     CHECK(seen[1] == "scheduled-by-call ctx 9");
+    w.destroy();
+}
+
+// Finding T22: a world runs on whichever thread runs its partition, so a packet made on one
+// thread can be freed on another - one that has never made a packet, whose buffer free list is
+// still unmade. Upstream (one thread) read through that list; this frees the buffer directly.
+TEST_CASE("ns3host: a packet made on one thread is freed on a thread that never made one (finding T22)",
+          "[ns3host][seam]") {
+    netlab::ns3host::NativeWorld w;
+    ns3::Ptr<ns3::Packet> p;
+    w.run_in([&] { p = ns3::Create<ns3::Packet>(1500); });
+    std::uint32_t size = 0;
+    std::thread fresh([&] {
+        w.run_in([&] {
+            size = p->GetSize();
+            p = nullptr;  // the last reference: the buffer is recycled on this thread
+        });
+    });
+    fresh.join();
+    CHECK(size == 1500);
+    CHECK(p == nullptr);
     w.destroy();
 }
