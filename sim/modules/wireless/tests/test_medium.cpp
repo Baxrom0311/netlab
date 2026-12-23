@@ -86,13 +86,16 @@ TEST_CASE("the distance cliff: delivery falls off a precipice, and SNR is what s
     // Where the cliff is, and WHY it is there. Two candidates could set it:
     //   * the reception power threshold of -95 dBm = 3.1623e-13 W. With 5 mW at 2.412 GHz the
     //     Friis power reaches that at d = (lambda / 4 pi) * sqrt(0.005 / 3.1623e-13) = 1244 m.
-    //   * the signal-to-noise ratio through the DPSK curve. SNR(d) = 27.45 dB - 20 log10(d/100),
-    //     and DPSK has BER = 0.5 exp(-SNR); a zero-tolerance receiver needs BER well under
-    //     1/1440 = 7e-4, i.e. SNR above about 8.2 dB, i.e. d below about 916 m.
-    // The second is far more demanding, so the cliff must sit near 900 m and not near 1244 m.
-    // MEASURED by this test's own sweep (40 MSDUs offered at each distance, seed 1):
-    //   100-750 m: 40 of 40 delivered.  800-850 m: 40 of 40.  900 m: 36.  1000 m: 6.
-    //   1200 m and beyond: 0, although the receptions still begin.
+    //   * the signal-to-noise ratio through the ber stage. SNR(d) = 27.45 dB - 20 log10(d/100).
+    //     The stage is the reference's wlan_ber.ps.c (finding W27): at 1 Mbit/s it reads the
+    //     reference's dpsk table at SNR + 10.41 dB of processing gain, and that table is exactly 0
+    //     from 14.8 dB up, so every bit is clean while SNR >= 4.39 dB, i.e. d <= 1422 m.
+    // The first is now the more demanding, so the cliff sits at the threshold, 1244 m.
+    // PIN MOVED 2026-12-23, towards the reference: before W27 was fixed the stage read a textbook
+    // dpsk at the bare SNR, the cliff was the SNR's at about 900 m, and this sweep measured
+    // 40 of 40 to 850 m, 36 at 900 m, 6 at 1000 m and 0 from 1200 m. MEASURED now by the same
+    // sweep (40 MSDUs offered at each distance, seed 1): 40 of 40 at every distance to 1200 m,
+    // 0 at 1300 m and beyond, although the receptions still begin there.
     const double lambda = netmodel::kReferencePropagationVelocity  /* W21 */ / 2'412'000'000.0;
     const double thresh = std::pow(10.0, -95.0 / 10.0) / 1000.0;
     const double power_cliff = (lambda / (4.0 * 3.14159265358979323846)) * std::sqrt(0.005 / thresh);
@@ -102,8 +105,8 @@ TEST_CASE("the distance cliff: delivery falls off a precipice, and SNR is what s
         double d;
         std::uint64_t min_delivered, max_delivered;
     };
-    const Row rows[] = {{100.0, 40, 40}, {700.0, 40, 40}, {850.0, 38, 40},
-                        {1000.0, 1, 20}, {1200.0, 0, 0},  {5000.0, 0, 0}};
+    const Row rows[] = {{100.0, 40, 40},  {700.0, 40, 40}, {1000.0, 40, 40},
+                        {1200.0, 40, 40}, {1300.0, 0, 0},  {5000.0, 0, 0}};
     std::uint64_t previous = 41;
     for (const Row& row : rows) {
         Scenario s;
@@ -125,10 +128,11 @@ TEST_CASE("the distance cliff: delivery falls off a precipice, and SNR is what s
         // Delivery never improves with distance.
         CHECK(got <= previous);
         previous = got;
-        if (row.d >= 1200.0) {
+        if (row.d >= 1300.0) {
             // The signal still arrives - the closure stage lets it through and the receiver
-            // begins the reception - it is simply undecodable. "Out of range" by SNR is not the
-            // same thing as "out of range" by closure.
+            // begins the reception - it is simply below the reception threshold, which this
+            // module applies in the ecc stage (finding W19). "Out of range" by threshold is not
+            // the same thing as "out of range" by closure.
             CHECK(rxb->rejected() > 0);
             CHECK(rxb->accepted() == 0);
         }
@@ -242,35 +246,64 @@ TEST_CASE("a receiver out of the group is never reached at all", "[wireless][med
 TEST_CASE("two overlapping transmissions interfere and both are lost", "[wireless][medium]") {
     // Two stations placed symmetrically either side of a third, each hidden from the other by a
     // range limit, so carrier sense cannot save them. Their frames collide at the middle
-    // station and the equal received power drops the segment SINR to just under 0 dB, which the
-    // DPSK curve turns into a bit error ratio no zero-tolerance receiver accepts.
-    Scenario s;
-    PipelineDefaults d;
-    d.max_range_m = 600.0;
-    s.s().install_standard_pipeline(d);
+    // station and the equal received power drops the segment SINR to just under 0 dB.
+    // PIN MOVED 2026-12-23 (finding W27), towards the reference. The case ran at 1 Mbit/s, where
+    // a textbook dpsk at the bare SINR lost both frames. The ber stage is now the reference's
+    // wlan_ber.ps.c, which at 1 Mbit/s adds 10.41 dB of processing gain: the reference's dpsk at
+    // 10.4 dB is a small ratio and a 1 Mbit/s frame survives an equal-power interferer - the
+    // second section below pins that. At 11 Mbit/s there is no gain, and the reference's cck_11
+    // table at 0 dB (below its first sample, so its 5 dB value, 0.0081 per bit) is a bit error
+    // ratio no zero-tolerance receiver accepts: the case runs there now, as it was meant to.
+    auto run = [](double rate, std::uint64_t& begun, std::uint64_t& rejected, std::uint64_t& delivered) {
+        Scenario s;
+        PipelineDefaults d;
+        d.max_range_m = 600.0;
+        s.s().install_standard_pipeline(d);
 
-    StationOptions left = ad_hoc(-500.0, 1, 3);
-    left.interarrival = "constant (0.2)";
-    left.start_time = 1.0;
-    (void)s.b().add_station("left", left);
-    StationOptions right = ad_hoc(500.0, 2, 3);
-    right.interarrival = "constant (0.2)";
-    right.start_time = 1.0;  // the same instant, so they always overlap
-    (void)s.b().add_station("right", right);
-    StationOptions middle = ad_hoc(0.0, 3, kBroadcastAddr);
-    middle.start_time = -1.0;
-    middle.interarrival = "constant (1000.0)";
-    auto m = s.b().add_station("middle", middle);
+        StationOptions left = ad_hoc(-500.0, 1, 3);
+        left.interarrival = "constant (0.2)";
+        left.start_time = 1.0;
+        left.data_rate_bps = rate;
+        (void)s.b().add_station("left", left);
+        StationOptions right = ad_hoc(500.0, 2, 3);
+        right.interarrival = "constant (0.2)";
+        right.start_time = 1.0;  // the same instant, so they always overlap
+        right.data_rate_bps = rate;
+        (void)s.b().add_station("right", right);
+        StationOptions middle = ad_hoc(0.0, 3, kBroadcastAddr);
+        middle.start_time = -1.0;
+        middle.interarrival = "constant (1000.0)";
+        middle.data_rate_bps = rate;
+        auto m = s.b().add_station("middle", middle);
 
-    REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)).has_value());
-    CHECK(s.n().errors().empty());
-    // The middle station saw receptions begin and rejected them.
-    CHECK(s.s().receptions_begun() > 0);
-    CHECK(s.s().receptions_rejected() > 0);
-    WlanMac* mm = s.mac_of(m);
-    REQUIRE(mm != nullptr);
-    // A few frames may still get through when a retry happens to find the medium alone, which is
-    // exactly what binary exponential backoff is for; what must not happen is that everything
-    // gets through as if there were no collision.
-    CHECK(mm->msdus_delivered() < s.s().receptions_begun());
+        REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)).has_value());
+        CHECK(s.n().errors().empty());
+        WlanMac* mm = s.mac_of(m);
+        REQUIRE(mm != nullptr);
+        begun = s.s().receptions_begun();
+        rejected = s.s().receptions_rejected();
+        delivered = mm->msdus_delivered();
+    };
+
+    SECTION("at 11 Mbit/s, no processing gain: the collision destroys the frames") {
+        std::uint64_t begun = 0, rejected = 0, delivered = 0;
+        run(11e6, begun, rejected, delivered);
+        // The middle station saw receptions begin and rejected them.
+        CHECK(begun > 0);
+        CHECK(rejected > 0);
+        // A few frames may still get through when a retry happens to find the medium alone,
+        // which is exactly what binary exponential backoff is for; what must not happen is that
+        // everything gets through as if there were no collision.
+        CHECK(delivered < begun);
+    }
+    SECTION("at 1 Mbit/s, 10.41 dB of processing gain: an equal-power interferer is survived") {
+        std::uint64_t begun = 0, rejected = 0, delivered = 0;
+        run(1e6, begun, rejected, delivered);
+        CHECK(begun > 0);
+        // Both colliding frames decode here. The reference's receiver would lock onto the first
+        // and take the second as noise (wlan_power.ps.c:178-179, finding W19, open), so there one
+        // of the two survives and here both do: that is W19's difference, not this stage's.
+        CHECK(rejected == 0);
+        CHECK(delivered > 0);
+    }
 }
