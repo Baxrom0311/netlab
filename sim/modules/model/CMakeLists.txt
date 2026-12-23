@@ -117,7 +117,7 @@ target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_w
 # memory. It is deliberately separate from netlab_model_tests, which must stay a test of the file
 # format and the library documents and must not acquire a dependency on every protocol module.
 # Its counterpart is netlab_format_agreement_tests, which exists for the same reason.
-add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp)
+add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp tests/test_eth_coax_mac.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
 # The eighteen protocol modules that used to be listed here come in through netlab_registry, which
@@ -128,6 +128,14 @@ target_link_libraries(netlab_device_coverage_tests PRIVATE
   netlab_devices netlab_model_json netlab_registry
   Catch2::Catch2WithMain)
 add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
+# The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
+# K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
+add_test(NAME netlab_device_refuses_eth_mac_v2_split
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_device_coverage_tests>
+          -DNETLAB_CASE=[.eth_mac_v2_split_abort]
+          "-DNETLAB_MESSAGE=eth_mac_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_SOURCE_DIR}/modules/refport/tests/expect_abort.cmake)
+set_tests_properties(netlab_device_refuses_eth_mac_v2_split PROPERTIES TIMEOUT 120)
 # Finding K72 for the four FDDI switches: under the two orders that run the rounds of one instant
 # in turn, their bridges read their ports after the MACs registered and complete a spanning tree.
 # Spelled out rather than looped so that each name is in the tree as the documents cite it.

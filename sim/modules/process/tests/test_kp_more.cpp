@@ -83,6 +83,43 @@ TEST_CASE("op_sim_at_end, op_sim_anim, op_sim_base_time_get and op_sim_info_get"
     CHECK(info_missing);
 }
 
+TEST_CASE("op_sim_info_get_dbl: a fixed elapsed time, and the executed events of a one-partition run") {
+    // Three self interrupts and the begsim: by the third one, the kernel has executed the begsim
+    // and the first two, and is executing the third.
+    std::vector<double> events, elapsed;
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    a->on_init = [&](Process&) {
+        for (double t : {1.0, 2.0, 3.0}) (void)op_intrpt_schedule_self(t, 0);
+    };
+    a->on_intrpt = [&](Process&, const Interrupt&) {
+        events.push_back(op_sim_info_get_dbl(SimInfo::ExecutedEvents).value_or(-1.0));
+        elapsed.push_back(op_sim_info_get_dbl(SimInfo::ElapsedTime).value_or(-1.0));
+    };
+    REQUIRE(net.run_until(sec(5)));
+    REQUIRE(events.size() == 3);
+    CHECK(events[1] == events[0] + 1.0);
+    CHECK(events[2] == events[0] + 2.0);
+    CHECK(elapsed == std::vector<double>{0.0, 0.0, 0.0});
+    // With two partitions the count at the moment of a call depends on the threads: refused.
+    Network net2({.seed = 1, .partitions = 2, .threads = 2});
+    auto b = add_scripted(net2, "b");
+    add_proc(net2, "n", "b", "b");
+    KpError err = KpError::NotFound;
+    b->on_init = [&](Process&) { err = op_sim_info_get_dbl(SimInfo::ExecutedEvents).error(); };
+    REQUIRE(net2.run_until(sec(1)));
+    CHECK(err == KpError::Unimplemented);
+    // The string kind is not a number.
+    Network net3({.seed = 1});
+    auto c = add_scripted(net3, "c");
+    add_proc(net3, "n", "c", "c");
+    KpError err3 = KpError::NotFound;
+    c->on_init = [&](Process&) { err3 = op_sim_info_get_dbl(SimInfo::OutputFileName).error(); };
+    REQUIRE(net3.run_until(sec(1)));
+    CHECK(err3 == KpError::InvalidArgument);
+}
+
 TEST_CASE("op_ev_state, op_ev_src_id and op_ev_ici read the event's own record") {
     Network net({.seed = 1});
     REQUIRE(net.formats().add(packet::FormatDef{"ic", {packet::FieldDef::real("value")}}));

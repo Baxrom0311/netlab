@@ -508,6 +508,28 @@ ams_atm_sw_v3.pr.c	generic_log_written	handle	once-flag of the simplex-link noti
 ams_atm_sw_v3.pr.c	buffers_created.2	handle	once-flag of the two SAR buffers below (:2679-2683)
 ams_atm_sw_v3.pr.c	segm_buffer.1	network	one segmentation buffer shared by every switch of the run, which carries the background-utilisation cell being re-segmented (:2681, :2715)
 ams_atm_sw_v3.pr.c	reassembly_buffer.0	network	one reassembly buffer shared by every switch of the run, into which each inserts the cell it transmits (:2682, :2688-2692)
+pnni_overload_proc.pr.c	start_time.1	network	a row's overload start, read into a function static (:128) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
+pnni_overload_proc.pr.c	stop_time.0	network	a row's overload stop, read into a function static (:129) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
+smart_mac_support.ex.c	global_contenders_count_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_delay_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_dropped_data_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_hidden_node_bps_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_hidden_node_ps_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_load_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_reachable_set_size_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_retx_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	global_throughput_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config
+smart_mac_support.ex.c	higher_layer_buffer_entries_pmh	handle	a pool handle from the kernel shim; created only by smart_mac (not ported)
+smart_mac_support.ex.c	higher_layer_buffer_entries_ready_flag	handle	once-flag: the pool handle was created; set only by smart_mac (not ported)
+smart_mac_support.ex.c	sim_perfomance_log_handle	handle	a log handle from the kernel shim; created only by smart_mac (not ported)
+smart_mac_support.ex.c	sim_perfomance_log_handle_ready_flag	handle	once-flag: the log handle was created; set only by smart_mac (not ported)
+docsis_log_support.ex.c	already_printed.0	handle	once-flag: one of this file's three of the name (:1039-1045, :1086-1092, :1125-1134), each letting one log entry be written once a run; a second network in one process gets no entry
+docsis_log_support.ex.c	already_printed.1	handle	once-flag: one of this file's three of the name (:1039-1045, :1086-1092, :1125-1134), each letting one log entry be written once a run; a second network in one process gets no entry
+docsis_log_support.ex.c	already_printed.2	handle	once-flag: one of this file's three of the name (:1039-1045, :1086-1092, :1125-1134), each letting one log entry be written once a run; a second network in one process gets no entry
+docsis_log_support.ex.c	docsis_config_error_loghndl	handle	a log handle from the kernel shim, created by docsis_notif_log_handles_init (:463-495), which only docsis_cmts calls
+docsis_log_support.ex.c	docsis_notif_log_handles_init.3	handle	once-flag: the log handles were created
+docsis_log_support.ex.c	docsis_results_loghndl	handle	a log handle from the kernel shim, created by docsis_notif_log_handles_init (:463-495), which only docsis_cmts calls
+docsis_log_support.ex.c	docsis_results_warn_loghndl	handle	a log handle from the kernel shim, created by docsis_notif_log_handles_init (:463-495), which only docsis_cmts calls
 fddi_addr_resolve_sup_v4.ex.c	fddi_list_init	handle	once-flag: fddi_ring_list has still to be created (:199-205, :557-563)
 fddi_addr_resolve_sup_v4.ex.c	fddi_ring_list	network	the table of FDDI rings, and the next ring id and address to hand out
 fddi_addr_resolve_sup_v4.ex.c	max_address.0	network	the table of FDDI rings, and the next ring id and address to hand out

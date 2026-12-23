@@ -22,6 +22,7 @@
 #include "netlab/process/module.hpp"
 #include "struct_fields.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "ref_tail_models.hpp"
 
 extern "C" {
 // The entry points ref/src/sink.pr.c defines, in the generated spelling. VosT_Address is void*
@@ -96,6 +97,14 @@ void* _op_tr_mac_interface_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_blo
 void _op_tr_mac_interface_terminate(void);
 void _op_tr_mac_interface_diag(void);
 void _op_tr_mac_interface_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
+// The entry points ref/src/eth_mac_v2.pr.c defines.
+void eth_mac_v2(void);
+::VosT_Poolmem_Class_Desc* _op_eth_mac_v2_init(int* init_block_ptr);
+void* _op_eth_mac_v2_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_eth_mac_v2_terminate(void);
+void _op_eth_mac_v2_diag(void);
+void _op_eth_mac_v2_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
 // The entry points ref/src/tr_hub_proc.pr.c defines.
 void tr_hub_proc(void);
@@ -1185,6 +1194,108 @@ const FsmDef& ams_atm_layer_v3_table() {
     return def;
 }
 
+// ethcoax/eth_mac_v2: the coax Ethernet MAC -- CSMA/CD on a bus -- of the reference's
+// `ethcoax_station_adv` and its four `ethcoax*_bridge_adv`. The library ships it as a .pr.m only;
+// ref/src/eth_mac_v2.pr.c is what the reference's own op_mko wrote from it (the file's header names
+// the manifest row). Eleven states, read off the generated FSM_ macros (ref/src/eth_mac_v2.pr.c
+// :676-1617); numbers are the generated state indices:
+//   0  INIT       unforced  ENTER: the `MAC Parameters` row, the address handle, fourteen
+//                           statistics, a self interrupt for now. EXIT: the address, the process
+//                           registry, THE BUS TRANSMITTER on output stream 0 and its channel's
+//                           data rate (:768-800, finding K88), the LLC ICI, promiscuous mode,
+//                           bridge / IPX / ARP neighbours, a second self interrupt for now
+//   10 start      unforced  EXIT: the address again (auto-addressing may have moved it), the
+//                           registry record (`mac_type` "eth_coax")
+//   1  TX_WAIT    unforced  ENTER: stat interrupts off. EXIT: accept a frame from below or above
+//   2  FRM_START  forced    take the head of the queue, attempts = 0, `Frame Waiting` = 1
+//   3  DEF_WAIT   unforced  ENTER: stat interrupts on. Leaves on a DEFERENCE stat interrupt at 0
+//   4  TX_START   forced    copy the frame, attempts++, `Frame Waiting` = 0, send the copy
+//   5  TXEV_WAIT  unforced  COLLISION on the collision-detect stat going to 1, FRM_END on the
+//                           transmitter's busy stat going to 0
+//   6  COLLISION  unforced  count it, a self interrupt JAM_SIZE (32) bit times on, stat
+//                           interrupts off, frag_time = now - frame_start_time
+//   7  TX_ABORT   forced    `abort` to the transmitter channel; late if frag_time > 512 bit times,
+//                           excess at attempts >= 16, otherwise retransmit pending
+//   8  BACKOFF    unforced  (int) uniform(0, max_backoff) slots of 512 bit times, max_backoff 2 on
+//                           the first collision and doubling up to the tenth attempt
+//   9  FRM_END    forced    all interrupts on, the stored frame destroyed
+// States are in the generated index order and each state's transitions in the order its condition
+// chain tests them, which is what RefProcess binds them by. Five transitions carry an executive
+// the generated chain runs itself and the table therefore leaves blank: SET_ENTRY (reentry = 0)
+// into COLLISION and into BACKOFF, SET_REENTRY (reentry = 1) on the two self-loops of those
+// states, and SET_FRM_WAIT (`Frame Waiting` = 1) from BACKOFF to DEF_WAIT.
+const FsmDef& eth_mac_v2_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "eth_mac_v2";
+        d.initial = "INIT";
+        d.states = {
+            {"INIT", false, "e0", "x0", "attributes and statistics; on the self interrupt, the address, the bus transmitter and its data rate, the neighbours"},
+            {"TX_WAIT", false, "e1", "x1", "wait for a frame from above; physical-layer statistics masked"},
+            {"FRM_START", true, "e2", "", "dequeue the frame, zero the attempts, raise Frame Waiting"},
+            {"DEF_WAIT", false, "e3", "x3", "wait for the deference variable to fall"},
+            {"TX_START", true, "e4", "", "send a copy of the frame to the bus transmitter"},
+            {"TXEV_WAIT", false, "e5", "x5", "wait for a collision or for the transmitter to fall idle"},
+            {"COLLISION", false, "e6", "x6", "jam for 32 bit times"},
+            {"TX_ABORT", true, "e7", "", "abort the transmitter channel and classify the collision"},
+            {"BACKOFF", false, "e8", "x8", "truncated binary exponential backoff"},
+            {"FRM_END", true, "e9", "", "discard the stored frame"},
+            {"start", false, "", "x10", "confirm the address after auto-addressing"},
+        };
+        d.transitions = {
+            {"INIT", "start", "default", "", "tr_133"},
+            {"start", "TX_WAIT", "default", "", "tr_134"},
+            {"TX_WAIT", "FRM_START", "FRAME_ARRIVAL && !QUEUE_EMPTY", "", "tr_1_0"},
+            {"TX_WAIT", "TX_WAIT", "default", "", "tr_1_1"},
+            {"FRM_START", "TX_START", "DEFERENCE_OFF", "", "tr_2_0"},
+            {"FRM_START", "DEF_WAIT", "default", "", "tr_2_1"},
+            {"DEF_WAIT", "TX_START", "DEFERENCE_LOW", "", "tr_3_0"},
+            {"DEF_WAIT", "DEF_WAIT", "default", "", "tr_3_1"},
+            {"TX_START", "TXEV_WAIT", "default", "", "tr_4_0"},
+            {"TXEV_WAIT", "COLLISION", "COLL_DET_HIGH", "", "tr_5_0"},
+            {"TXEV_WAIT", "FRM_END", "XMITTING_LOW", "", "tr_5_1"},
+            {"TXEV_WAIT", "TXEV_WAIT", "default", "", "tr_5_2"},
+            {"COLLISION", "TX_ABORT", "JAM_END", "", "tr_6_0"},
+            {"COLLISION", "COLLISION", "default", "", "tr_6_1"},
+            {"TX_ABORT", "FRM_END", "EXCESS_COL || LATE_COL", "", "tr_7_0"},
+            {"TX_ABORT", "BACKOFF", "default", "", "tr_7_1"},
+            {"BACKOFF", "TX_START", "BACKOFF_END && DEFERENCE_OFF", "", "tr_8_0"},
+            {"BACKOFF", "DEF_WAIT", "BACKOFF_END && DEFERENCE_ON", "", "tr_8_1"},
+            {"BACKOFF", "BACKOFF", "default", "", "tr_8_2"},
+            {"FRM_END", "TX_WAIT", "QUEUE_EMPTY", "", "tr_9_0"},
+            {"FRM_END", "FRM_START", "default", "", "tr_9_1"},
+        };
+        d.state_vars = {
+            "int frame_waiting", "int attempts", "int tx_comp_status", "int max_backoff", "Packet* current_frame",
+            "Packet* arriv_frame", "double frame_start_time", "Ici* llc_iciptr", "Objid tx_objid",
+            "Objid tx_channel_objid", "OpT_Int64 my_address", "Objid my_objid", "double bit_rate", "double frag_time",
+            "int reentry", "int promis", "Boolean mac_port_of_a_bridge_switch_node",
+            "OmsT_Pr_Handle own_process_record_handle", "Objid own_node_objid", "Prohandle own_prohandle",
+            "char proc_model_name[20]", "Stathandle frame_handle", "Stathandle packet_load_handle",
+            "Stathandle bit_load_handle", "Stathandle packet_sec_load_handle", "Stathandle bit_sec_load_handle",
+            "Stathandle collision_num_handle", "Stathandle packet_thru_handle", "Stathandle bit_thru_handle",
+            "Stathandle packet_sec_thru_handle", "Stathandle bit_sec_thru_handle", "Stathandle ete_handle",
+            "Stathandle global_ete_handle", "Stathandle retrans_handle", "double eth_mac_global_ete_delay",
+            "int strm_to_ip", "int strm_from_ip", "int strm_to_ipx", "int strm_from_ipx",
+            "OmsT_Aa_Address_Handle oms_aa_handle", "Objid mac_comp_objid", "Objid mac_attr_objid",
+        };
+        d.temp_vars = {
+            "Packet* tx_frame", "double backoff_slots", "Evhandle evh", "char str[512]", "Objid tx_comp_attr_objid",
+            "int my_32bit_address", "Objid mod_objid", "List* proc_record_handle_list_ptr",
+            "OmsT_Pr_Handle proc_record_handle", "int intrpt_strm", "int intrpt_type",
+        };
+        // ethcoax/eth_mac_v2.pr.m sets `begsim intrpt` (the sixteen bytes after the attribute name
+        // end `0000000a 00000001`) and `subqueue count` 1: the model queues frames from above in
+        // subqueue 0 (ref/src/eth_mac_v2.pr.c:566).
+        d.intrpts.begsim = true;
+        d.subqueue_count = 1;
+        d.doc = "The reference's own eth_mac_v2, generated from ethcoax/eth_mac_v2.pr.m by the reference's "
+                "op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 // fddi/fddi_mac_interface.pr.m: the FDDI twin of tr_mac_interface above, between the source and
 // fddi_mac_v4 in `fddi_station_adv`. Shipped as a .pr.m only; ref/src/fddi_mac_interface.pr.c is
 // what the reference's own op_mko makes of it. The FSM is tr_mac_interface's -- the same six
@@ -1387,6 +1498,7 @@ NETLAB_REF_MODEL(kTrMacInterface, tr_mac_interface);
 NETLAB_REF_MODEL(kAmsAtmTransV3, ams_atm_trans_v3);
 NETLAB_REF_MODEL(kAmsAtmSwV3, ams_atm_sw_v3);
 NETLAB_REF_MODEL(kAmsAtmLayerV3, ams_atm_layer_v3);
+NETLAB_REF_MODEL(kEthMacV2, eth_mac_v2);
 NETLAB_REF_MODEL(kFddiMacV4, fddi_mac_v4);
 NETLAB_REF_MODEL(kFddiMacInterface, fddi_mac_interface);
 NETLAB_REF_MODEL(kPlane, Plane);
@@ -1434,6 +1546,7 @@ const RefModel& tr_mac_interface_model() { return kTrMacInterface; }
 const RefModel& ams_atm_trans_v3_model() { return kAmsAtmTransV3; }
 const RefModel& ams_atm_sw_v3_model() { return kAmsAtmSwV3; }
 const RefModel& ams_atm_layer_v3_model() { return kAmsAtmLayerV3; }
+const RefModel& eth_mac_v2_model() { return kEthMacV2; }
 const RefModel& fddi_mac_v4_model() { return kFddiMacV4; }
 const RefModel& fddi_mac_interface_model() { return kFddiMacInterface; }
 const RefModel& Plane_model() { return kPlane; }
@@ -1459,13 +1572,18 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,
                               &kTrMacInterface, &kAmsAtmTransV3, &kAmsAtmSwV3, &kAmsAtmLayerV3,
-                              &kFddiMacV4, &kFddiMacInterface, &kPlane, &kIpTrafGen, &kIpVpnConfig}) {
+                              &kEthMacV2, &kFddiMacV4, &kFddiMacInterface, &kPlane, &kIpTrafGen,
+                              &kIpVpnConfig}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
+    // The models that each complete one or two devices: src/refport_tail_models.cpp.
+    if (auto r = register_tail_models(reg); !r && first_failure) first_failure = r;
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.
     if (auto r = reg.add_declarer("oms_resource_manager", &declare_model_attributes); !r && first_failure)
         first_failure = r;
     if (auto r = reg.add_declarer("tr_mac_op_v2", &declare_model_attributes); !r && first_failure)
+        first_failure = r;
+    if (auto r = reg.add_declarer("eth_mac_v2", &declare_model_attributes); !r && first_failure)
         first_failure = r;
     if (auto r = reg.add_declarer("fddi_mac_v4", &declare_model_attributes); !r && first_failure)
         first_failure = r;
@@ -1602,6 +1720,39 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
     return {};
 }
 
+// ethcoax/eth_mac_v2.pr.m declares one compound model attribute, `MAC Parameters`, and the model
+// reads its one row unconditionally (ref/src/eth_mac_v2.pr.c:682-683, :728, :812). Decoded from
+// the .pr.m, as tr_mac_op_v2's was:
+//   default symbol "Default (Host)":    Address -2 ("Auto Assigned"), Promiscuous Mode 0 ("Disabled")
+//   symbol "Default (Switch)":          Address -2, Promiscuous Mode 1 ("Enabled")
+// A module that already carries the compound keeps it. One built by ethernet::EthBuilder states
+// the two values as this product's flat attributes `MAC Parameters.Address` and
+// `MAC Parameters.Promiscuous Mode`, and they are what the row is made from; a device document's
+// `MAC Parameters preset` chooses between the two symbols.
+process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::ObjId module) {
+    if (net.attr_exists(module, "MAC Parameters")) return {};
+    std::int64_t address = -2;
+    std::int64_t promiscuous = 0;
+    if (const auto preset = net.attr(module, "MAC Parameters preset");
+        preset && std::holds_alternative<std::string>(*preset)) {
+        const std::string& s = std::get<std::string>(*preset);
+        if (s == "Default (Switch)") promiscuous = 1;
+        else if (s != "Default (Host)") return process::kp_fail(process::KpError::InvalidArgument);
+    }
+    if (const auto a = net.attr(module, "MAC Parameters.Address"); a && std::holds_alternative<std::int64_t>(*a))
+        address = std::get<std::int64_t>(*a);
+    if (const auto p = net.attr(module, "MAC Parameters.Promiscuous Mode");
+        p && std::holds_alternative<std::int64_t>(*p))
+        promiscuous = std::get<std::int64_t>(*p);
+    auto params = net.add_compound(module, "MAC Parameters");
+    if (!params) return process::kp_fail(params.error());
+    auto row = net.add_row(*params);
+    if (!row) return process::kp_fail(row.error());
+    net.set_attr(*row, "Address", process::AttrValue{address});
+    net.set_attr(*row, "Promiscuous Mode", process::AttrValue{promiscuous});
+    return {};
+}
+
 // fddi/fddi_mac_v4.pr.m declares ONE compound model attribute, `MAC Parameters`, one row, read
 // unconditionally once the port has a link (ref/src/fddi_mac_v4.pr.c:3743-3747). Decoded from
 // the .pr.m the way tr_mac_op_v2's was (each symbol is a length-prefixed name, a type word and
@@ -1656,6 +1807,7 @@ process::KpStatus declare_model_attributes(process::Network& net, process::ObjId
     const auto model = net.attr(module, "process model");
     if (!model || !std::holds_alternative<std::string>(*model)) return process::kp_fail(process::KpError::InvalidObject);
     if (std::get<std::string>(*model) == "tr_mac_op_v2") return declare_tr_mac_attributes(net, module);
+    if (std::get<std::string>(*model) == "eth_mac_v2") return declare_eth_mac_v2_attributes(net, module);
     if (std::get<std::string>(*model) == "fddi_mac_v4") return declare_fddi_mac_attributes(net, module);
     if (std::get<std::string>(*model) == "ip_vpn_config") {
         // ip/ip_vpn_config.pr.m: `VPN Configuration`, compound, default the symbol "None", a count

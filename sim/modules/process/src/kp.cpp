@@ -1366,6 +1366,21 @@ bool op_sim_at_end() {
 }
 // `utilities/oms/oms_ext_file_support.ex.c:83` asks for OPC_SIM_INFO_OUTPUT_FILE_NAME and builds a
 // file name from it; the value is a simulation attribute here, as it is there.
+KpResult<double> op_sim_info_get_dbl(SimInfo which) {
+    NETLAB_KP_CTX(m);
+    switch (which) {
+        case SimInfo::ElapsedTime: return 0.0;  // kp.hpp says why it is fixed
+        case SimInfo::ExecutedEvents:
+            if (m->network().config().partitions > 1) return kp_fail(KpError::Unimplemented);
+            // The kernel counts an event once it has run (scheduler.cpp), and the reference's
+            // count includes the one executing: oms_sim_stat_collect corrects for exactly that
+            // ("This event is being double counted as it is included both in op_sim_info_get and
+            // in op_ev_count", utilities/oms/oms_sim_stat_collect.pr.c:176-180).
+            return static_cast<double>(m->network().sim().events_executed() + 1);
+        case SimInfo::OutputFileName: break;
+    }
+    return kp_fail(KpError::InvalidArgument);
+}
 KpResult<std::string> op_sim_info_get(SimInfo which) {
     NETLAB_KP_CTX(m);
     if (which != SimInfo::OutputFileName) return kp_fail(KpError::InvalidArgument);
@@ -1921,7 +1936,12 @@ KpResult<ObjPos> op_ima_obj_pos_get(ObjId obj) {
     return p;
 }
 KpStatus op_ima_obj_pos_notification_register() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_ima_obj_command() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_ima_obj_command(ObjId obj, std::string_view command) {
+    NETLAB_KP_CTX(m);
+    const auto target = m->network().command(obj, command);
+    if (!target) return kp_fail(KpError::NotFound);
+    return m->force_remote(target->second, target->first);
+}
 KpStatus op_ima_obj_event_notify() { return kp_fail(KpError::Unimplemented); }
 KpResult<void*> op_ima_obj_state_get(ObjId obj) {
     NETLAB_KP_CTX(m);

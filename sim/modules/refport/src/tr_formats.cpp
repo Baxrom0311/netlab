@@ -55,4 +55,38 @@ packet::Status register_tr_formats(packet::FormatRegistry& reg) {
     return first;
 }
 
+// ethcoax/ethernet.pk.m, the frame ethcoax/eth_mac_v2 builds (ref/src/eth_mac_v2.pr.c:478). Seven
+// fields, each with the file's own size and set/unset token:
+//   preamble          information  64  set      (a field that has a size and no value; an integer
+//                                                here, which nothing reads)
+//   dst_addr          integer (64 bit)  48  set, default -1
+//   src_addr          integer (64 bit)  48  set, default -1
+//   type              integer  16  set
+//   data              packet   inherited  unset
+//   fcs               integer  32  set
+//   last_sent_MAC_ID  integer   0  unset
+// A fresh frame is 64 + 48 + 48 + 16 + 32 = 208 bits, and the model pads to 576 (:553-563).
+packet::Status register_ethcoax_formats(packet::FormatRegistry& reg) {
+    using packet::FieldDef;
+    using packet::FormatDef;
+    FormatDef fr;
+    fr.name = "ethernet";
+    fr.fields = {FieldDef::int_("preamble", 64, 0),     FieldDef::int64_("dst_addr", 48, -1),
+                 FieldDef::int64_("src_addr", 48, -1),  FieldDef::int_("type", 16, 0),
+                 FieldDef::packet("data"),              FieldDef::int_("fcs", 32, 0),
+                 FieldDef::int_("last_sent_MAC_ID", 0)};
+    fr.unset_fields_are_free = true;
+    packet::Status first;
+    if (auto r = reg.add_shared(std::move(fr)); !r) first = std::unexpected(r.error());
+    if (!reg.find("eth_mac_ind")) {
+        // ethernet/eth_mac_ind.ic.m: dest_addr -1, src_addr -1, protocol_type 0, vlan_id 0.
+        FormatDef ind;
+        ind.name = "eth_mac_ind";
+        ind.fields = {FieldDef::int_("dest_addr", 0, -1), FieldDef::int_("src_addr", 0, -1),
+                      FieldDef::int_("protocol_type", 0, 0), FieldDef::int_("vlan_id", 0, 0)};
+        if (auto r = reg.add_shared(std::move(ind)); !r && first) first = std::unexpected(r.error());
+    }
+    return first;
+}
+
 }  // namespace netlab::refport

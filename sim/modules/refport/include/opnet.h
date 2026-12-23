@@ -622,6 +622,8 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_SIM_ERROR_WARNING       3
 #define OPC_SIM_ERROR_RECOVER       2
 #define OPC_SIM_ERROR_DIAGNOSTIC    4
+#define OPC_SIM_INFO_ELAPSED_TIME       1   /* sim_prim_prototypes.h:29 */
+#define OPC_SIM_INFO_EXECUTED_EVENTS    2   /* sim_prim_prototypes.h:30 */
 #define OPC_SIM_INFO_OUTPUT_FILE_NAME   8
 
 /* Logging. */

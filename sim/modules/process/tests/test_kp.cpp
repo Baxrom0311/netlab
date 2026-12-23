@@ -28,7 +28,7 @@ TEST_CASE("KPs outside an invocation report NoContext; unimplemented ones say so
     CHECK(op_pro_self().error() == KpError::NoContext);
     CHECK(op_apptrack_create().error() == KpError::Unimplemented);
     CHECK(op_stat_obj_reg(0, "A.B", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).error() == KpError::NoContext);
-    CHECK(op_ima_obj_command().error() == KpError::Unimplemented);
+    CHECK(op_ima_obj_command(0, "abort").error() == KpError::NoContext);
     // The External System Interface is refused by name (issue #249): all seven, the interrupt-side
     // accessor included, and the same answer with or without a context -- there is no state in
     // which one of them does something.
