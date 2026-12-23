@@ -1,7 +1,8 @@
 # Case notes: `wlan-dcf-two-station`
 
-Status: **measured 2026-12-23. 22 of 29 numbers agree; 5 fail and 2 are inconclusive, and each of
-the seven is a named open finding.** `state = CaseState::Ready`, with a gate of its own
+Status: **measured 2026-12-23. 24 of 29 numbers agree and 5 fail, each a named open finding**
+(22 agreed, 5 failed and 2 were inconclusive at the capture; the two were finding W47, fixed on
+branch `sim/wlan-dcf-fixes`). `state = CaseState::Ready`, with a gate of its own
 (`netlab_validate_case_wlan_dcf_two_station`) that demands exactly that outcome.
 
 This file was a specification until that day, written before any reference data existed. The
@@ -13,8 +14,9 @@ Every figure below is from one of three sources, and says which:
 * **the capture** - twenty runs of the reference simulator, `-kernel_type development`, 100.005 s
   each, reduced by `netlab-validate parse-export --case wlan-dcf-two-station` into
   `sim/validation/reference/wlan-dcf-two-station/opnet.ref`;
-* **our run** - `netlab-validate run wlan-dcf-two-station` on this branch, Debug build with ASan
-  and UBSan, GCC 15.2.0, on this machine, 2026-12-23;
+* **our run** - `netlab-validate run wlan-dcf-two-station`, Debug build with ASan and UBSan,
+  GCC 15.2.0, on this machine, 2026-12-23: at the capture on branch `sim/wlan-dcf-two-station`,
+  and after each fix on `sim/wlan-dcf-fixes` (section 4 gives both where they differ);
 * **the probe** - one more reference run at a second operating point, for finding W40.
 
 ---
@@ -120,39 +122,40 @@ All MEASURED in the capture; times are those of the reference's vectors.
 ## 4. The twenty-nine numbers
 
 Reference and ours are the means over the twenty runs; the band is the half-width in the
-statistic's own unit. From our run and the capture.
+statistic's own unit. From our run and the capture. Where a fix moved our figure, the cell gives
+the figure at the capture, an arrow, and the figure after the fix named in brackets.
 
 | owner | statistic | reduction | reference | ours | band | verdict |
 |---|---|---|---|---|---|---|
 | `a.wireless_lan_mac` | `Wireless Lan.Load (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `a.wireless_lan_mac` | `Wireless Lan.Load (packets/sec)` | sum-per-time | 100 | 100 | 1e-07 | pass |
 | `a.wireless_lan_mac` | `Wireless Lan.Media Access Delay (sec)` | max | 0 | 0 | 1e-09 | pass |
-| `a.wireless_lan_mac` | `Wireless Lan.Retransmission Attempts (packets)` | mean | 1.111111111e-05 | 3.333333333e-05 | 0.0001 | pass |
-| `a.wireless_lan_mac` | `Wireless Lan.Queue Size (packets)` | time-average | 0.06173578081 | 0.06173963595 | 6.173578081e-05 | pass |
-| `a.wireless_lan_mac` | `Wireless Lan.Data Traffic Sent (bits/sec)` | sum-per-time | 333603.7067 | 122404.08 | 333.6037067 | **fail** (W41) |
-| `a.wireless_lan_mac` | `Wireless Lan.Data Traffic Sent (packets/sec)` | sum-per-time | 100.0011111 | 100.0033333 | 0.1000011111 | pass |
+| `a.wireless_lan_mac` | `Wireless Lan.Retransmission Attempts (packets)` | mean | 1.111111111e-05 | 3.333333333e-05 -> 5.555555556e-06 (W47) | 0.0001 | pass |
+| `a.wireless_lan_mac` | `Wireless Lan.Queue Size (packets)` | time-average | 0.06173578081 | 0.06173963595 -> 0.06173496556 (W47) | 6.173578081e-05 | pass |
+| `a.wireless_lan_mac` | `Wireless Lan.Data Traffic Sent (bits/sec)` | sum-per-time | 333603.7067 | 122404.08 -> 122400.68 (W47) | 333.6037067 | **fail** (W41) |
+| `a.wireless_lan_mac` | `Wireless Lan.Data Traffic Sent (packets/sec)` | sum-per-time | 100.0011111 | 100.0033333 -> 100.0005556 (W47) | 0.1000011111 | pass |
 | `a.wireless_lan_mac` | `Wireless Lan.Control Traffic Rcvd (bits/sec)` | sum-per-time | 30400 | 334400 | 3.04e-05 | **fail** (W42) |
 | `a.wireless_lan_mac` | `Wireless Lan.Control Traffic Rcvd (packets/sec)` | sum-per-time | 100 | 100 | 1e-07 | pass |
-| `a.wireless_lan_mac` | `Wireless Lan.Backoff Slots (slots)` | count-per-time | 100.0011111 | 0.003333333333 | 0.1000011111 | **fail** (W40) |
+| `a.wireless_lan_mac` | `Wireless Lan.Backoff Slots (slots)` | count-per-time | 100.0011111 | 0.003333333333 -> 0.0005555555556 (W47) | 0.1000011111 | **fail** (W40) |
 | `a.wireless_lan_mac` | `Wireless Lan.AP Connectivity` | time-average | -1 | 0 | 1e-09 | **fail** (W43) |
 | `b.wireless_lan_mac` | `Wireless Lan.Throughput (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `b.wireless_lan_mac` | `Wireless Lan.Delay (sec)` | min | 0.0003033060606 | 0.00030330606 | 2e-12 | pass |
 | `b.wireless_lan_mac` | `Wireless Lan.Delay (sec)` | mean | 0.0003033244748 | 0.0003033163226 | 3.033244748e-07 | pass |
-| `b.wireless_lan_mac` | `Wireless Lan.Data Traffic Rcvd (bits/sec)` | sum-per-time | 333600 | 333609.2667 | 0.0003336 | **inconclusive** (W47) |
-| `b.wireless_lan_mac` | `Wireless Lan.Control Traffic Sent (bits/sec)` | sum-per-time | 30400 | 11200.31111 | 3.04e-05 | **fail** (W41) |
-| `b.wireless_lan_mac` | `Wireless Lan.Control Traffic Sent (packets/sec)` | sum-per-time | 100 | 100.0027778 | 1e-07 | **inconclusive** (W47) |
+| `b.wireless_lan_mac` | `Wireless Lan.Data Traffic Rcvd (bits/sec)` | sum-per-time | 333600 | 333609.2667 -> 333600 (W47) | 0.0003336 | pass (inconclusive before W47's fix) |
+| `b.wireless_lan_mac` | `Wireless Lan.Control Traffic Sent (bits/sec)` | sum-per-time | 30400 | 11200.31111 -> 11200 (W47) | 3.04e-05 | **fail** (W41) |
+| `b.wireless_lan_mac` | `Wireless Lan.Control Traffic Sent (packets/sec)` | sum-per-time | 100 | 100.0027778 -> 100 (W47) | 1e-07 | pass (inconclusive before W47's fix) |
 | `(global)` | `Wireless LAN.Delay (sec)` | mean | 0.0003033244748 | 0.0003033163226 | 3.033244748e-07 | pass |
 | `(global)` | `Wireless LAN.Throughput (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `(global)` | `Wireless LAN.Load (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `(global)` | `Wireless LAN.Network Load (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `(global)` | `Wireless LAN.Media Access Delay (sec)` | max | 0 | 0 | 1e-09 | pass |
-| `(global)` | `Wireless LAN.Retransmission Attempts (packets)` | mean | 1.111111111e-05 | 3.333333333e-05 | 0.0001 | pass |
+| `(global)` | `Wireless LAN.Retransmission Attempts (packets)` | mean | 1.111111111e-05 | 3.333333333e-05 -> 5.555555556e-06 (W47) | 0.0001 | pass |
 | `b.ra_rx` | `radio receiver.received power (W)` | max | 4.89821878e-09 | 4.898218777e-09 | 4.89821878e-17 | pass |
 | `b.ra_rx` | `radio receiver.signal/noise ratio (dB)` | mean | 47.45652148 | 47.45652148 | 1e-06 | pass |
-| `b.ra_rx` | `radio receiver.busy` | time-average | 0.0303276097 | 0.03032828361 | 3.03276097e-05 | pass |
-| `a.ra_rx` | `radio receiver.busy` | time-average | 0.0304 | 0.03040084444 | 3.04e-05 | pass |
-| `a.ra_tx` | `radio transmitter.busy` | time-average | 0.03032760969 | 0.03032828361 | 3.032760969e-05 | pass |
-| `b.ra_tx` | `radio transmitter.busy` | time-average | 0.0304 | 0.03040084444 | 3.04e-05 | pass |
+| `b.ra_rx` | `radio receiver.busy` | time-average | 0.0303276097 | 0.03032828361 -> 0.03032744118 (W47) | 3.03276097e-05 | pass |
+| `a.ra_rx` | `radio receiver.busy` | time-average | 0.0304 | 0.03040084444 -> 0.0304 (W47) | 3.04e-05 | pass |
+| `a.ra_tx` | `radio transmitter.busy` | time-average | 0.03032760969 | 0.03032828361 -> 0.03032744118 (W47) | 3.032760969e-05 | pass |
+| `b.ra_tx` | `radio transmitter.busy` | time-average | 0.0304 | 0.03040084444 -> 0.0304 (W47) | 3.04e-05 | pass |
 
 The bands are four, and `sim/modules/validate/src/case_wlan_dcf.cpp` states each once:
 
@@ -171,7 +174,9 @@ Nineteen of the twenty-nine have a closed form, in `analytic.ref` and recomputed
 `sim/modules/validate/tests/test_cases.cpp`. The other ten are moved by a retransmission, and say
 so in the case, in the file and in the test.
 
-## 5. The seven lines that do not pass, and the findings behind them
+## 5. The lines that do not pass, and the findings behind them
+
+Seven at the capture; five since W47 was fixed. The two W47 rows are kept below, marked closed.
 
 | line | reference | ours | finding |
 |---|---|---|---|
@@ -180,8 +185,8 @@ so in the case, in the file and in the test.
 | `a` Control Traffic Rcvd (bits/sec) | 30 400 | 334 400 | **W42**: a received frame is counted at the size the medium charged, which for an ACK is its air time at the channel's 11 Mbit/s |
 | `a` Backoff Slots, samples a second | 100.001 | 0.0033 | **W40**: no contention window follows an acknowledged frame when the queue is empty |
 | `a` AP Connectivity | -1 | 0 | **W43**: a flag here, an identifier there |
-| `b` Control Traffic Sent (packets/sec) | 100 exactly | 100.003 | **W47**: ours judges an ACK by the 11 Mbit/s curve and loses five in 180 005; each is sent again |
-| `b` Data Traffic Rcvd (bits/sec) | 333 600 exactly | 333 609 | **W47**: the frame retransmitted after a lost ACK is received twice |
+| `b` Control Traffic Sent (packets/sec) | 100 exactly | 100.003, now 100 | **W47, closed**: ours judged an ACK by the 11 Mbit/s curve and lost five in 180 005; it now reads the 1 Mbit/s rate the ACK carries |
+| `b` Data Traffic Rcvd (bits/sec) | 333 600 exactly | 333 609, now 333 600 | **W47, closed**: the frame retransmitted after a lost ACK was received twice |
 
 Three more findings came out of the capture and are not lines of the case, because there is
 nothing on our side to reduce: **W44** (nine of the thirteen statistics a reference radio channel
@@ -195,7 +200,7 @@ the window: the reference delivered 1945 of 2376 with a media access delay risin
 and ours delivers 2375 with a media access delay of 0. A saturation case would measure it properly.
 
 All eight are in `sim/docs/reference-findings.md` with both sides cited, and
-`netlab_wireless_tests "[w40],[w41],[w42],[w43],[w44],[w45],[w46]"` pins our side of each with the
+`netlab_wireless_tests "[w40],[w41],[w42],[w43],[w44],[w45],[w46],[w47]"` pins our side of each with the
 reference's figure beside it.
 
 ## 6. What the specification predicted, and what the capture found

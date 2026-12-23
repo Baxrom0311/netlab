@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 71
+    open findings: 70
 
 ## Settled by a reading, and NOT a finding
 
@@ -4326,9 +4326,9 @@ should not spend it again.
 ### W47 — the WLAN ber stage judges a frame by the channel's rate; the reference judges it by the rate the frame was sent at, so its control frames never see the 11 Mbit/s curve's floor
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED. The reference's two stages and ours were read; ours was
-  measured losing ACKs and the reference measured losing none. Not fixed: `sim/w27-wlan-ber`
-  closed the curve and the gain the same day, and this is the argument that stage is called with.
+- **Status:** closed 2026-12-23 on branch `sim/wlan-dcf-fixes`, VERIFIED. The reference's two
+  stages and ours were read; ours was measured losing ACKs and the reference measured losing none.
+  Fixed toward the reference: see **Fixed** below.
 - **Reference:** `~/opnet_std/pipeline_stages/wlan_txdel.ps.c:50` reads the frame's `Tx Data
   Rate` field and `:66` writes it to `OPC_TDA_RA_TX_DRATE`; `wlan_ber.ps.c:56-57` picks the curve
   from that, and `:63` the processing gain. An ACK of an 11 Mbit/s station goes out at
@@ -4350,9 +4350,22 @@ should not spend it again.
   a data frame; ours lost 5 ACKs of 180 005 and retransmitted six times, once after a data-frame
   error. With the reference's rule the chance of losing five or more would be nil, and with ours
   the chance of the reference's zero is 3.4 %.
-- **Tests:** the case's `b ... Control Traffic Sent (packets/sec)` and `Data Traffic Rcvd
-  (bits/sec)` lines, exactly 100 and 333 600 in the reference, are the ones this moves. There is
-  no unit test: the event is one in 53 000 frames.
+- **Fixed:** the frame carries the rate it was sent at, in a 0-bit `tx_data_rate` field that
+  `charge_air_time` writes (`sim/modules/wireless/src/frames.cpp`), as the reference's `Tx Data
+  Rate` is; `stages::frame_rate_bps` reads it, falling back to the transmitter channel's rate for
+  a packet without it, and both `stages::wlan_ber` and the ns-3 error models' `ber_stage` pick
+  their curve, gain or mode by it. MEASURED 2026-12-23, `netlab-validate run
+  wlan-dcf-two-station`, Debug build with ASan and UBSan, GCC 15.2.0: ours now loses no ACK in the
+  twenty windows and retransmits once (a data-frame error; the reference twice), and the case
+  moved from 22 pass, 5 fail, 2 inconclusive to **24 pass, 5 fail, 0 inconclusive** - the two
+  lines this finding owned, `b` Control Traffic Sent (packets/sec) and Data Traffic Rcvd
+  (bits/sec), are now exactly 100 and 333 600 as in the reference. Every other figure that moved
+  moved toward the reference; the case notes, section 4, list them.
+- **Tests:** `netlab_wireless_tests "[w47]"`: an ACK of an 11 Mbit/s station is read off `dpsk`
+  at 1 Mbit/s (0 at 47.46 dB) and its data frame off `cck_11`, through both ber stages. With the
+  field ignored (the production change reverted) it fails 7 assertions - the ACK's rate 11e6
+  instead of 1e6, its BER 5.6e-9 instead of 0 - and passes restored. The case's two lines are in
+  its gate.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 

@@ -305,8 +305,7 @@ Stage inoise();
 Stage snr();
 
 // The reference's `wlan_ber.ps.c` (finding W27): the curve is chosen by the rate the frame was
-// sent at - the transmitter channel's data rate - and read at snr_db plus that rate's processing
-// gain. The receiver's `modulation` and `processing_gain_db` are not read, as the reference's
+// sent at - `frame_rate_bps` - and read at snr_db plus that rate's processing gain. The receiver's `modulation` and `processing_gain_db` are not read, as the reference's
 // stage reads neither. Writes ber. ber() is the same stage.
 Stage wlan_ber();
 Stage ber();
@@ -316,6 +315,11 @@ Stage ber();
 std::string_view wlan_modulation_name(double data_rate_bps);
 // 10 log10(11e6 / rate) below 6 Mbit/s and at exactly 11 Mbit/s, 0 otherwise.
 double wlan_processing_gain_db(double data_rate_bps);
+// The rate a transmission was sent at (finding W47): the frame's `tx_data_rate` field, which the
+// WLAN MAC sets on every frame - a control frame of an 11 Mbit/s station goes out at its control
+// rate - and otherwise the transmitter channel's data rate, as the reference's txdel stage falls
+// back to for a packet without the field. 0 when neither is known.
+double frame_rate_bps(const TransmissionData& td, const StageContext& c);
 
 // Binomial(segment_bits, ber) drawn from the receiver channel's own RNG stream, accumulated
 // into num_errors; actual_ber is num_errors / size_bits.

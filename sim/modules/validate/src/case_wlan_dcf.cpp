@@ -202,18 +202,18 @@ ValidationCase wlan_dcf_two_station() {
              pb + "Data Traffic Rcvd (bits/sec)",
              "The size agrees where the sent side's does not: a frame sent at the channel's own "
              "rate is charged its air time in bits, which is what the reference's packet carries. "
-             "The COUNT is finding W47: exactly 100 frames a second in the reference, where a frame "
-             "with a bit error is not counted and nothing else is ever repeated; ours also loses "
-             "ACKs, and the frame that is sent again is received and counted twice."),
+             "The COUNT was finding W47 (closed): exactly 100 frames a second in the reference, where "
+             "a frame with a bit error is not counted and nothing else is ever repeated; ours lost "
+             "ACKs judged by the 11 Mbit/s curve, and the frame sent again was counted twice."),
         stat(bm, L("Control Traffic Sent (bits/sec)"), Reduction::SumPerTime, "b: control sent", "bit/s", exact,
              pb + "Control Traffic Sent (bits/sec)",
              "FAILS, finding W41: 304 a frame in the reference, the 112 bits of the ACK here."),
         stat(bm, L("Control Traffic Sent (packets/sec)"), Reduction::SumPerTime, "b: ACKs sent", "frame/s",
              exact, pb + "Control Traffic Sent (packets/sec)",
-             "Finding W47: exactly 100 a second in all twenty reference runs. Ours judges an ACK "
-             "by the 11 Mbit/s curve and its 5.6e-9 floor although it is sent at 1 Mbit/s, where "
-             "the reference's curve is exactly zero; five ACKs of 180 005 were lost in the twenty "
-             "windows, and each was sent again after the retransmitted frame."),
+             "Finding W47 (closed): exactly 100 a second in all twenty reference runs. Ours judged "
+             "an ACK by the 11 Mbit/s curve and its 5.6e-9 floor although it is sent at 1 Mbit/s, "
+             "where the reference's curve is exactly zero, and lost five of 180 005; it now reads "
+             "the rate the frame carries."),
         // ---- the global statistics ----
         stat("(global)", G("Delay (sec)"), Reduction::Mean, "global: MAC delay, mean", "s", rare,
              "Wireless LAN.Delay (sec)", ""),

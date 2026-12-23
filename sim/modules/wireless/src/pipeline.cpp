@@ -1,4 +1,5 @@
 #include "netlab/wireless/pipeline.hpp"
+#include "netlab/wireless/frames.hpp"
 
 #include <algorithm>
 #include <array>
@@ -199,11 +200,21 @@ double wlan_processing_gain_db(double data_rate_bps) {
     return 0.0;
 }
 
+double frame_rate_bps(const TransmissionData& td, const StageContext& c) {
+    if (c.packet != nullptr && c.packet->valid()) {
+        const bool control = c.packet->format() && c.packet->format()->name() == fmt_name::kWlanControl;
+        const auto r = c.packet->get_uint(control ? cfd::kTxDataRate : fd::kTxDataRate);
+        if (r && *r > 0) return static_cast<double>(*r);
+    }
+    return td.tx_attrs ? td.tx_attrs->data_rate_bps : 0.0;
+}
+
 Stage wlan_ber() {
     return [](TransmissionData& td, const StageContext& c) {
-        // `:52` the SNR; `:56` OPC_TDA_RA_TX_DRATE, the rate the packet was SENT at, which here is
-        // the transmitter channel's (the MAC sends every frame at its station's channel rate).
-        const double data_rate = td.tx_attrs ? td.tx_attrs->data_rate_bps : 0.0;
+        // `:52` the SNR; `:56` OPC_TDA_RA_TX_DRATE, the rate the packet was SENT at, which
+        // `wlan_txdel.ps.c:50-66` copies from the frame's `Tx Data Rate` field (finding W47): a
+        // control frame of an 11 Mbit/s station is judged at its 1 Mbit/s control rate.
+        const double data_rate = frame_rate_bps(td, c);
         const ModulationCurve* curve = c.modulations ? c.modulations->find(wlan_modulation_name(data_rate)) : nullptr;
         if (!curve) {
             td.ber = 0.0;

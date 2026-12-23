@@ -97,6 +97,12 @@ inline constexpr std::string_view kAirBits = "air_bits";
 // 64 bits), and the air time is the quantity the receiver actually needs - exact, where a rate
 // in a 0-bit integer field would have to be truncated to whole bits per second.
 inline constexpr std::string_view kAirPs = "air_ps";
+// The rate the frame was SENT at, in bits per second (finding W47): the reference's 0-bit
+// `Tx Data Rate` field, which its txdel stage copies to OPC_TDA_RA_TX_DRATE
+// (`pipeline_stages/wlan_txdel.ps.c:50`, `:66`) and its ber stage picks the curve and the
+// processing gain by (`wlan_ber.ps.c:56-57`, `:63`). Every 802.11 rate is a whole number of bits
+// per second (5.5 Mbit/s included), so a 0-bit integer field holds it exactly.
+inline constexpr std::string_view kTxDataRate = "tx_data_rate";
 // The higher layer's protocol number, carried from the sending MAC's request ICI to the
 // receiving MAC's indication. Width 0, so it costs nothing: the reference carries its own
 // simulation-only values (`Tx Data Rate`, `PHY Info`) in 0-bit fields the same way, and keeps
@@ -132,6 +138,8 @@ inline constexpr std::string_view kFcs = "FCS";
 inline constexpr std::string_view kAirBits = "air_bits";
 // See `fd::kAirPs`.
 inline constexpr std::string_view kAirPs = "air_ps";
+// See `fd::kTxDataRate`.
+inline constexpr std::string_view kTxDataRate = "tx_data_rate";
 // MEASURED (fact 32): the control format carries an `Accept` field too, for the same reason.
 inline constexpr std::string_view kAccept = "Accept";
 // See `fd::kSignalExtension`.

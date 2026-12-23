@@ -14,6 +14,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "netlab/rng/generator.hpp"
+#include "netlab/wireless/frames.hpp"
 #include "netlab/wireless/error_rate.hpp"
 #include "propagation_scenarios.hpp"
 
@@ -315,4 +316,59 @@ TEST_CASE("under ns-3's model a link near the reception threshold loses frames a
     CHECK(r1.retries == 0);
     CHECK(r1.delivered == y1.delivered);
     CHECK(r1.rejected == 0);
+}
+
+TEST_CASE("W47: a frame is judged by the rate it was sent at, which the frame carries; an ACK of an "
+          "11 Mbit/s station is read off dpsk at 1 Mbit/s",
+          "[wireless][error-rate][w47]") {
+    // wlan_txdel.ps.c:50 and :66 copy the frame's `Tx Data Rate` field to OPC_TDA_RA_TX_DRATE, and
+    // wlan_ber.ps.c:56-57 and :63 pick the curve and the gain by it. charge_air_time writes the
+    // field; frame_rate_bps reads it, and falls back to the channel's rate for a packet without it.
+    packet::FormatRegistry reg;
+    register_formats(reg);
+    packet::PacketIdGenerator ids;
+    const PhyParams phy = phy_params(PhyType::DsssLong, 11e6);
+    packet::Packet ack = packet::Packet::create(ids, SimTime{}, reg.find(fmt_name::kWlanControl));
+    charge_air_time(ack, phy, kAckBits, 1e6, 11e6, true);
+    packet::Packet data = packet::Packet::create(ids, SimTime{}, reg.find(fmt_name::kWlanMac));
+    charge_air_time(data, phy, 1224, 11e6, 11e6, false);
+    const ModulationTable mods = stages::standard_modulations();
+    netmodel::TxChannelAttrs tx;
+    tx.data_rate_bps = 11e6;  // the CHANNEL's rate, which judged both before the fix
+    netmodel::RxChannelAttrs rx;
+    auto ber = [&](const packet::Packet* pk, double snr_db, const netmodel::Stage& st) {
+        netmodel::TransmissionData td;
+        td.tx_attrs = &tx;
+        td.rx_attrs = &rx;
+        td.snr_db = snr_db;
+        td.segment_bits = 304;
+        netmodel::StageContext ctx;
+        ctx.modulations = &mods;
+        ctx.packet = pk;
+        st(td, ctx);
+        return std::pair{td.ber, stages::frame_rate_bps(td, ctx)};
+    };
+    for (const auto& st : {stages::wlan_ber(), er::ber_stage(er::Config{})}) {
+        // At the case's 47.46 dB: dpsk at 1 Mbit/s + 10.41 dB of gain is exactly 0; cck_11 holds its
+        // last sample, 5.6e-9, which is what judged every ACK before.
+        const auto [ack_ber, ack_rate] = ber(&ack, 47.4565, st);
+        CHECK(ack_rate == 1e6);
+        CHECK(ack_ber == 0.0);
+        CHECK(ack_ber == mods.find("dpsk")->ber(47.4565 + 10 * std::log10(11.0)));
+        const auto [data_ber, data_rate] = ber(&data, 47.4565, st);
+        CHECK(data_rate == 11e6);
+        CHECK(data_ber == mods.find("cck_11")->ber(47.4565));
+        CHECK(data_ber > 0.0);
+        // No packet, or a packet without the field: the channel's rate, as before.
+        const auto [none_ber, none_rate] = ber(nullptr, 47.4565, st);
+        CHECK(none_rate == 11e6);
+        CHECK(none_ber == data_ber);
+    }
+    // The Yans model picks its mode by the same rate: DSSS 1 Mbit/s at 47 dB cannot fail.
+    const auto yans = er::ber_stage([] {
+        er::Config c;
+        c.model = er::Model::Yans;
+        return c;
+    }());
+    CHECK(ber(&ack, 47.4565, yans).second == 1e6);
 }
