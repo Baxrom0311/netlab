@@ -261,7 +261,10 @@ Two differences of OURS had to be answered first, and the case would not have ag
 
 The answer to K113 is the reference's own `wlan_txdel` and `wlan_ber` stages
 (`sim/modules/refport/src/ref_wlan_stages.cpp`), installed in this case's pipeline. The wireless
-module's MAC sets its channel's rate for the ACK, so it does not need them. The run takes the
+module's MAC sets its channel's rate for the ACK, so it does not need them. Since K115 the stations'
+transmitter-busy wire fires on its falling edge only, as `wlan_station_adv.nd.m` stores it; the
+case agreed on all 29 before and after that change (gate runs at `9cb17b23` and `adf99bab`), and
+it is what lets the reference's HCF MAC wait for its ACK at all. The run takes the
 reference's order of one instant (`NETLAB_EVENT_ORDER=lineage`). Under the default order two
 reference WLAN MACs are refused by name (K72, observable 5). The default order is what stopped the
 first run: station b looked up a BSS list that station a had already destroyed.
