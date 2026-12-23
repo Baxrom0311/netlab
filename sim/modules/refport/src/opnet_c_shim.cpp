@@ -1251,6 +1251,8 @@ unsigned field_bits(::OpT_Packet_Size size_bits, const char* who) {
 unsigned sized_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size size, const char* who) {
     if (size != OPC_FIELD_SIZE_UNCHANGED && size != static_cast<int>(OPC_FIELD_SIZE_UNCHANGED))
         return field_bits(size, who);
+    // An empty handle has no record to ask; the setter it is passed to fails on it.
+    if (!p.valid()) return 0;
     if (const auto* sp = p.rec().find_sparse(index)) return sp->def.bits;
     return 0;
 }

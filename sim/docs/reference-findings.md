@@ -11121,6 +11121,10 @@ should not spend it again.
   means zero" and silently set the field's size to nothing -- no compiled source passes it;
   `ip_dgram_sup.ex.c`, `ip_icmp_pk_support.ex.c` and `dhcp_pk_support.ex.c` will) and the
   kernel's `OPC_QSTAT_IN_PKSIZE` / `OPC_QSTAT_IN_BITSIZE`, which this product does not keep.
+  (Since 2026-12-24 the six typed `op_pk_fd_set_*` and the structure setters answer
+  `OPC_FIELD_SIZE_UNCHANGED` with the size the field already has -- `sized_bits` in
+  `opnet_c_shim.cpp`, for the reference's WLAN MAC, which passes it on 140 calls; the variadic
+  `op_pk_fd_set` still refuses it by name for a number.)
   **A wrong constant was hiding a wrong declaration:** `Prg_Geo_Degrees_To_Distances_Convert`
   was declared here with seven arguments in an order of our own, and the one reference call
   (`umts/umts_pathloss_file_support.ex.c:379`) compiled against it only because

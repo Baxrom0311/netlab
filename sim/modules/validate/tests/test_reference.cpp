@@ -147,6 +147,9 @@ TEST_CASE("the shipped reference files are well formed and canonical", "[validat
     const CaseCatalogue cat = builtin_cases();
     std::size_t analytic_files = 0;
     for (const auto& c : cat.all()) {
+        // A case that borrows another's reference (ValidationCase::reference_case) ships no file
+        // of its own; what it borrows is checked here under the owner's id.
+        if (!c.reference_case.empty()) continue;
         auto bundle = load_reference_bundle(reference_root(), c.id);
         REQUIRE(bundle.has_value());
         if (!bundle->analytic) {
