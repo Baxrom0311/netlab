@@ -562,12 +562,16 @@ the four split filler pairs, 0.6 s:
 | 6, 0.6 s | 1 | 0 or 1 ms | 44 935 | 1 | 44 935 |
 | 6, 0.6 s | 2, 4, 8 | 0 (lockstep) | 44 935 | 15 494 | 2.9 |
 | 6, 0.6 s | 2, 4, 8 | 1 ms | 44 935 | 480 | 93.6 |
-| 8, 1.0 s | 1 | 0 or 1 ms | 103 155 | 1 | 103 155 |
-| 8, 1.0 s | 2, 4, 8 | 0 (lockstep) | 103 155 | 33 383 | 3.1 |
-| 8, 1.0 s | 2, 4, 8 | 1 ms | 103 155 | 866 | 119.1 |
+| 8, 1.0 s | 1 | 0 or 1 ms | 103 981 | 1 | 103 981 |
+| 8, 1.0 s | 2, 4, 8 | 0 (lockstep) | 103 981 | 33 289 | 3.1 |
+| 8, 1.0 s | 2, 4, 8 | 1 ms | 103 981 | 862 | 120.6 |
 
 Re-taken 2026-12-22 (issue #267) with `netlab_wireless_tests "[measure][windows]"`, Release build
-without sanitizers, GCC 15.2.0, on `da99cef6` plus that case, one run; all counts.
+without sanitizers, GCC 15.2.0, on `da99cef6` plus that case, one run; all counts. The 8-station
+rows were re-taken 2026-12-23 for finding W27 (Debug with ASan and UBSan, GCC 15.2.0; the counts
+do not depend on the build): 103 155 events, 33 383 and 866 windows on `112a3966`, and
+103 981, 33 289 and 862 on `6f0c763d`, where the ber stage became the reference's. The
+6-station rows and the filler-pair counts did not move.
 
 UNREPRODUCIBLE (2026-12-11, `9c4e70b5`): as first published the six rows read 6 234 / 1 / 6 234;
 14 289 / 9 237 / 1.5; 14 289 / 484 / 29.5; 14 488 / 1 / 14 488; 28 801 / 16 958 / 1.7; 28 801 /
@@ -582,7 +586,7 @@ the whole run in **one** window and the lockstep runs in **15 494** and **33 383
 magnitude apart, and the answers still match byte for byte. A single partition ignores
 `end_lookahead` entirely, as it must: there is no cross-partition constraint for the cap to relax.
 And `kernel::Config::max_events_per_window` (8 192) **did not cut any of these runs** - the
-8-station single-partition run executed 103 155 events in one window, well past the cap - so
+8-station single-partition run executed 103 981 events in one window, well past the cap - so
 whatever that setting governs, this sweep does not exercise it. (That was an inference the review
 wrote down and then measured; the measurement contradicted it.)
 
@@ -727,6 +731,12 @@ itself: run it with `-s`).
 >
 > The ten-station headroom goes **0.039899 -> 0.024714** and the fit to the analysis improves at
 > every station count. Nothing was widened to get this; the band is untouched at 0.040.
+>
+> **Unchanged by finding W27 (checked 2026-12-23).** The same test, run with `-s` on `112a3966`
+> and on `6f0c763d` (Debug with ASan and UBSan, GCC 15.2.0), prints 0.859557, 0.857576 and
+> 0.819286 on both, with 38, 132 and 237 simultaneous starts. The stations are about a metre apart
+> at 11 Mbit/s, so the reference's `cck_11` is at its 5.6e-9 floor, and a collision at near 0 dB
+> loses the frame under either curve.
 >
 > **The collision counts moved a long way and they are NOT a regression -- read this before
 > concluding anything from them.** At five stations the simultaneous-start count went 158 -> 132
@@ -1431,10 +1441,49 @@ boundaries and statistic-wire interrupts into that station's MAC), one deep pack
 per frame, i.e. quadratic in the station count at fixed per-station load; here the medium saturates
 before that shows in the total, which is why the transmission count moves so little.
 
-**The cost is paid whether or not anybody can decode.** The same ring with a radius of 2 km: at 8
-stations, 210 transmissions produce 1 470 receptions, 17 467 events and **zero** delivered MSDUs -
-no station is within range of the one it addresses, and the full fanout is paid anyway. At 32
-stations: 4 014 transmissions, 124 434 receptions, 683 872 events, 1 323 MSDUs.
+**The cost is paid whether or not anybody can decode.** As first published, the ring had a
+radius of 2 km at every size. At 8 stations, 210 transmissions produced 1 470 receptions,
+17 467 events and **zero** delivered MSDUs. At 32 stations neighbours were only 392 m apart, and
+the run delivered 1 323 MSDUs, so that half never measured what the case is named for. The case
+was REBUILT on 2026-12-23: the radius is now the one that puts each nearest neighbour 1600 m
+away, beyond the 1244 m at which 5 mW reaches the -95 dBm threshold, and it asserts that
+receptions begin and nothing is delivered. MEASURED on `8081ea58`, Debug with ASan and
+UBSan, GCC 15.2.0, counts:
+
+| stations | radius | events | transmissions | receptions begun | MSDUs delivered | statistic samples |
+|---|---|---|---|---|---|---|
+| 8 | 2 091 m | 17 620 | 215 | 1 505 | 0 | 32 955 |
+| 32 | 8 162 m | 82 785 | 282 | 8 742 | 0 | 136 400 |
+
+The full fanout is paid at both sizes: receptions begun is exactly 7 x 215 and 31 x 282.
+
+**What finding W27 moved here (2026-12-23).** Every count in this section was taken with the old
+ber stage. The same harness, run on `112a3966` (before) and `6f0c763d` (after) in the same build
+(Debug with ASan and UBSan, GCC 15.2.0), moves the event counts by up to 1.9 % and the MSDUs
+delivered by up to 4.3 %, in both directions. Rates were not re-measured:
+
+| scenario | events, before -> after | MSDUs delivered, before -> after |
+|---|---|---|
+| 8 stations, ring of 40 m, 5 ms, 1 s | 71 799 -> 72 674 | 681 -> 710 |
+| 16 stations, ring of 40 m, 5 ms, 1 s | 152 644 -> 154 326 | 752 -> 755 |
+| 32 stations, ring of 40 m, 5 ms, 1 s | 343 614 -> 339 309 | 842 -> 856 |
+| 64 stations, ring of 40 m, 5 ms, 1 s | 906 887 -> 889 766 | 1 140 -> 1 141 |
+| 8 stations, ring of 40 m, 20 ms, 1 s | 54 367 -> 54 735 | 400 -> 400 |
+| 8 stations, ring of 40 m, 10 ms, 1 s | 69 225 -> 70 166 | 675 -> 681 |
+| 8 stations, ring of 40 m, 2.5 ms, 1 s | 76 473 -> 77 302 | 681 -> 695 |
+| 8 stations, ring of 40 m, 1.25 ms, 1 s | 86 073 -> 86 902 | 681 -> 695 |
+| 8 stations, ring of 40 m, 0.2 ms, 1 s | 187 232 -> 187 718 | 696 -> 695 |
+| 8 stations, ring of 40 m, 0.2 ms, 2 s | 373 606 -> 375 445 | 1 370 -> 1 413 |
+| 8 stations, ring of 40 m, 0.2 ms, 4 s | 746 721 -> 750 861 | 2 731 -> 2 823 |
+| 8 stations, ring of 40 m, 0.2 ms, 8 s | 1 494 385 -> 1 500 507 | 5 525 -> 5 630 |
+| 8 stations, ring of 40 m, 5 ms, 1 s, no pattern | 71 799 -> 72 674 | 681 -> 710 |
+| 8 stations, ring of 40 m, 5 ms, 1 s, sector pattern (12 dB, 60 degrees, -10 dB) on every station | 72 805 -> 73 045 | 709 -> 708 |
+| 16 stations, ring of 40 m, 5 ms, 1 s, no pattern | 152 644 -> 154 326 | 752 -> 755 |
+| 16 stations, ring of 40 m, 5 ms, 1 s, sector pattern (12 dB, 60 degrees, -10 dB) on every station | 149 475 -> 151 526 | 722 -> 729 |
+
+The 2- and 4-station rings and the old 8-station 2 km ring did not move. Collisions are what
+moved: the ring runs at 11 Mbit/s, where the reference's `cck_11` at near 0 dB of SINR is
+0.0081 per bit against the textbook `dpsk`'s 0.18, so a few more colliding frames survive.
 
 **Doubling the offered load.** Eight stations, interarrival from 20 ms down to 1.25 ms:
 transmissions go 1 228, 1 492, 1 494, 1 491, 1 491 and delivered MSDUs 400, 675, 681, 681, 681,

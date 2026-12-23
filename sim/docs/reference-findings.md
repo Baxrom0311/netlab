@@ -4042,7 +4042,13 @@ should not spend it again.
   - **Doc figures.** The Rayleigh scenario goes 152 retries -> 69 and the sweep fingerprint
     595 477 -> 600 206 bytes (`sim/docs/wireless.md` sections 12.8 and 12.5). The default
     fingerprints go 2 057 782 -> 2 371 510 bytes, and edge-of-range delivery 148 -> 1 072 MSDUs
-    (section 13.7). Section 6.1's DCF figures are in that section.
+    (section 13.7). The 8-station window-structure run goes 103 155 -> 103 981 events
+    (section 5). The section 11 cost counts move by up to 1.9 % in events and 4.3 % in MSDUs
+    delivered, tabulated there. Section 6.1's DCF figures do not move (0.859557, 0.857576 and
+    0.819286 on both sides).
+  - **A case that never tested its name:** "MEASURE: wireless cost when nobody can decode"
+    delivered 1 323 MSDUs at 32 stations before the fix and 1 768 after. It was rebuilt with every
+    neighbour 1600 m away, and now asserts 0 delivered.
   - **Validation:** no case with a reference column runs a radio. `wlan-dcf-two-station` is
     `Pending`, and `netlab_validate_suite` was run to confirm nothing else moved (section 13.7).
 - **Tests:** `netlab_wireless_tests "[W27]"` ("W27: the default ber stage is wlan_ber.ps.c - the
