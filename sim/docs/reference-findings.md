@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 61
+    open findings: 63
 
 ## Settled by a reading, and NOT a finding
 
@@ -5831,7 +5831,10 @@ should not spend it again.
   from `prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim)` (`:521-523`), i.e. the PDF files present
   in the installation. `std/` contains no `.pdf` file at all, so the 23-name attribute enumeration
   is the authority for what the shipped set is, and a census taken from the C alone would miss
-  that the set is installation-dependent.
+  that the set is installation-dependent. Measured 2026-12-23 (probe
+  `sim/tools/opnet/probes/geo-pdf/`, `run.txt` line `NLGQ P`): the reference kernel answers 22
+  names and no `.pd.s` file exists in the installation or the VM image, so the list is the
+  kernel's built-in set; `sim/modules/refport/src/prg_c_shim.cpp` answers it in that order.
 - **Observable:** A scenario whose attribute is `scripted(sizes.csv)` could not be loaded here at
   all; there it replays the file in order and perturbs no other draw. The two pareto variants are
   reachable only by name and no model uses them. **Measured 2026-12-20** (Debug + ASan/UBSan):
@@ -10557,7 +10560,7 @@ should not spend it again.
   |---|---|
   | wired (33) | `op_intrpt_port_register`, `op_intrpt_port_deregister`, `op_intrpt_type_register`, `op_ev_state`, `op_ev_src_id`, `op_ev_ici`, `op_pk_encap_flag_set`, `op_pk_encap_flag_is_set`, `op_sim_anim`, `op_sim_at_end`, `op_sim_base_time_get`, `op_prg_list_map`, `op_prg_log_entry_write_t`, `op_prg_log_entry_write_options`, `op_prg_log_handle_severity_set`, `op_prg_odb_command_register`, `op_prg_pmo_dealloc`, `op_prg_cmo_dealloc`, `op_prg_gdf_read`, `op_prg_mt_global_lock`, `op_prg_mt_global_unlock`, `op_pro_svar_get`, `op_ima_obj_svar_get`, `op_dist_qwait_gg1_handle_create`, `op_dist_qwait_gg1_estimate`, `op_dist_qwait_gg1_est`, `op_sar_buf_destroy`, `op_sar_buf_options_set`, `op_sar_buf_size`, `op_sar_segbuf_pk_insert`, `op_sar_srcbuf_seg_remove`, `op_sar_srcbuf_seg_access`, `op_sar_srcbuf_bits_flush`, `op_sar_rsmbuf_pk_flush` |
   | refused, K6 (7) | `op_pk_nfd_set_ptr`, `op_pk_nfd_get_ptr`, `op_pk_nfd_access_read_only_ptr`, `op_pk_fd_set_ptr`, `op_pk_fd_get_ptr`, `op_pk_fd_access_ptr`, `op_pk_fd_access_read_only_ptr` -- the reference's field owns its block through the copy and destroy procedures it is given; the KP stores a bare pointer |
-  | refused, signature (5) | `op_pk_fd_set_info` (third argument is a field SIZE, `pk_prim_prototypes.h:180-181`; the KP takes a pointer), `op_pk_format_print_proc_set` (handed the field's structure and a list, `p_pk_type.h:75`; the KP renders a value), `op_ima_obj_pos_get` (the last three results are geocentric x, y, z, `ima_prim_prototypes.h:26-28`; the KP repeats the altitude), `op_ima_obj_selfdesc_characteristic_get` (writes the characteristic's type, `p_ima_const.h:49-56`; the KP has none), `op_subq_sort` (no comparison argument, `q_prim_prototypes.h:68-69`; the KP needs one) |
+  | refused, signature (5) | `op_pk_fd_set_info` (third argument is a field SIZE, `pk_prim_prototypes.h:180-181`; the KP takes a pointer), `op_pk_format_print_proc_set` (handed the field's structure and a list, `p_pk_type.h:75`; the KP renders a value), `op_ima_obj_pos_get` (the last three results are geocentric x, y, z, `ima_prim_prototypes.h:26-28`; the KP repeats the altitude -- implemented in the C shim on 2026-12-23 from a probe of the reference, finding K84; `no_analogue_vs_kp.py` counts 15 NETLAB_REFUSED on 2026-12-23), `op_ima_obj_selfdesc_characteristic_get` (writes the characteristic's type, `p_ima_const.h:49-56`; the KP has none), `op_subq_sort` (no comparison argument, `q_prim_prototypes.h:68-69`; the KP needs one) |
   | refused, no caller the product can honour (5) | `op_prg_mt_mutex_create`, `op_prg_mt_mutex_lock`, `op_prg_mt_mutex_unlock` (options and a lock rank the KP lacks; no reference source calls them), `op_prg_random_gen_create`, `op_prg_random_integer_gen` (the one call site, `h323/h323_mgr.pr.c:568`, seeds from the wall clock, and the KP draws below a limit the reference has no parameter for) |
   | never the reference's (2) | `op_prg_insert_sorted` (a word in a comment at `ip/ip_rte_support.ex.c:2775`), `op_subq_priority_set` -- both declarations are gone from `opnet.h` |
 
@@ -11736,11 +11739,70 @@ should not spend it again.
   reference's kernel stores it": its E line agrees with the reference's and the run's error list
   is pinned EMPTY, as known different.
 
+### K84 — op_ima_obj_pos_get places every reference network on the earth; our document's metre grid has no place there, and the C prototype puts its corner at latitude 0, longitude 0
+
+- **Module:** refport (C shim), process (KP), registry
+- **Status:** open 2026-12-23, VERIFIED on the reference by running it (one probe, eight nodes, two
+  grids); ours read and run
+- **Reference:** `ima_prim_prototypes.h:26-28` (`geo_xptr`, `geo_yptr`, `geo_zptr`). Measured with
+  `sim/tools/opnet/probes/geo-pdf/NLGQmk.em.c` (output `run.txt`, lines `NLGQ G` and `NLGQ C`): a
+  node or subnet answers latitude, longitude, altitude and the geocentric point of those on a
+  sphere of 6378137 m (`vos.h:339`), equal to `prg_geo_lat_long_alt_to_geoxyz` of the first three
+  to every printed digit; a module is "Object (N) has incorrect type (processor); node objects are
+  expected", a recoverable error, failure, nothing written. In a degree grid latitude is the `y
+  position` and longitude the `x position`. A metre subnet placed in a degree one is centred on
+  its own position with spans in its parent's units, and a child's metres run east and SOUTH of
+  its upper-left corner, the longitude divided by the cosine of the point's own latitude.
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ima_obj_pos_get`, `lat_long`) follows
+  all of that, and `sim/modules/registry/src/instantiate.cpp` (`place_node`) copies the document's
+  position onto each node. The document's x and y are metres with no grid unit and no anchor
+  (`sim/docs/netmodel.md` 2.3), so the shim reads our top level as a metre grid whose corner is
+  latitude 0, longitude 0. The KP of the same name, `kp::op_ima_obj_pos_get` in
+  `sim/modules/process/src/kp.cpp`, still answers x, y and the altitude repeated as z.
+- **What differs:** the latitude and longitude of a node of one of our networks are ours, not
+  anything the reference would say of the same document, because the reference has no network
+  that is not on its map. Distances agree to the curvature: two nodes 100 m apart in our document
+  are 100 m apart in the geocentric answer. A point at a pole is not reproduced (the reference's
+  longitude there is its libm's reading of a division by cos 90 degrees). The native KP disagrees
+  in its last three results for every caller.
+- **Observable:** a reference model that uses a node's latitude or longitude for anything other
+  than a distance -- none of the ported models does; `Plane` discards all six (`Plane.pr.c:153`).
+- **Tests:** `netlab_refport_tests`, "op_ima_obj_pos_get answers a degree-grid node as the reference
+  did" (probe node g1, all six figures), "op_ima_obj_pos_get refuses a module as the reference
+  does", "op_ima_obj_pos_get places our metre grid with its corner at 0, 0" (the choice that is
+  ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory".
+
+### K96 — six flow-analysis sites in the Raw Packet Generator, each read and none reachable
+
+- **Module:** refport (rpg)
+- **Status:** open 2026-12-23, VERIFIED that Clang 21 reports the six sites in the reference's own
+  code, compiled and not patched; that none is reachable is a reading of the source, PLAUSIBLE
+- **Reference:** `traf_gen/rpg_flow.pr.m` and `traf_gen/rpg_mgr.pr.m`, as op_mko generated them
+  (`sim/modules/refport/ref/src/rpg_flow.pr.c`, `rpg_mgr.pr.c`, line numbers ours): `rpg_flow.pr.c:567`
+  (`current_time`, sometimes-uninitialized) and `:489` (`extended_flow`, conditional);
+  `rpg_mgr.pr.c:1424` (`average_flow_duration`), `:1441` (`arrival_proc_objid`), `:1457`
+  (`average_arrival_rate`), all conditional, and `:729` (`k`, sometimes-uninitialized).
+- **Ours:** none -- the files are compiled as the reference wrote them, and
+  `sim/modules/refport/tests/flow_gate_baseline.txt` records the six with the reading.
+- **What differs:** nothing observable. Five are temporaries assigned in an unforced state's exit
+  (`rpg_flow`'s FLOW_ON, `rpg_mgr`'s init) and read in the forced state the same invocation moves
+  to; the generated `switch` has a label for the forced state, which is the path Clang follows, and
+  the process never resumes in a forced state. `extended_flow` is also read only behind the
+  `intrpt_code == RPGC_FLOW_END` that guards its assignment (`rpg_flow.pr.c:55`, `:449`). `k` is
+  assigned for the two F-FSNDP types (`rpg_mgr.pr.c:723-732`) and its procedure is called only for
+  them (`:1438`).
+- **Observable:** none on any path the models take; the sites would matter only if a forced state
+  could be entered on its own, which the generated FSM does not do.
+- **Tests:** `netlab_refport_flow_gate` and `netlab_refport_flow_gate_cxx`, which fail if any count
+  moves.
+
 ### K85 — the list of loadable distributions is the model files' symbol maps, not the installation's directory
 
 - **Module:** refport (utilities/oms)
-- **Status:** open 2026-12-22, PLAUSIBLE -- the 22 names are read from the reference's own model
-  files; the directory the reference actually lists was not readable here
+- **Status:** closed 2026-12-23, VERIFIED by measurement on the reference -- the directory was
+  read after all, from the VM's backup image, and the kernel's own answer was taken by a probe:
+  the same 22 names in the same order (below). Opened 2026-12-22 as PLAUSIBLE, the names then
+  read from the reference's model files and the directory not readable
 - **Reference:** `utilities/oms/oms_dist_support.ex.c`
   `:525-526` and `:557-576` -- `oms_dist_load` asks `prg_tfile_name_list_get
   (PrgC_Tfile_Type_Pdf_Sim)` for the installation's loadable distributions and sends a name that
@@ -11758,6 +11820,15 @@ should not spend it again.
 - **Observable:** a model attribute naming a distribution other than the 22 (or `scripted`,
   which `:184-196` routes elsewhere) -- in the reference it loads if the installation has the
   file, here it does not. The order of the list changes only where the reference's search starts.
+- **Settled, 2026-12-23** (branch `sim/dist-and-dispatch`): the VM's backup image, searched
+  read-only with `sim/tools/opnet/vm_image_find.py` (regex `\.pd\.[a-z]+$`, 104704 MFT records),
+  holds 44 files -- these 22 names twice, under `14.5.A\sys\utilities` and
+  `14.5.A\models\std\base` -- and nothing else of the kind; and the reference's kernel, called in
+  the VM by `sim/tools/opnet/probes/geo-pdf/NLGQmk.em.c` (`run.txt`, line `NLGQ P`), answers a list
+  of 22 in the order the symbol maps give, each once. So the list here IS the installation's list,
+  and the two branches that answered `prg_tfile_name_list_get` independently agree;
+  `sim/modules/refport/src/prg_c_shim.cpp` carries the measured version. A user-added `.pd.s` file
+  is still not possible here, because this product has no model directory.
 - **Tests:** `netlab_refport_tests [dist_source]` and `[simple_jammer_source]` load through it;
   `uniform`, `constant` and `exponential` by name. No test holds a name outside the 22.
 
@@ -11967,6 +12038,33 @@ should not spend it again.
   load does not. Nothing in `netlab_validate_case_eth_coax_collisions` runs the reference's MAC.
 - **Tests:** `netlab_device_coverage_tests "[k83]"` (`model/tests/test_eth_coax_mac.cpp`) pins the
   counts for both MACs.
+
+### I23 — OUR ip_arp_v4 does not know the module-data record OUR ip_dispatch publishes, and ends every run that holds both
+
+- **Module:** ip, arp (both ours)
+- **Status:** open 2026-12-23, VERIFIED by running the library's devices -- four of them end at
+  t = 0 on ARP's diagnosis
+- **Reference:** `ip/ip_dispatch.pr.m` registers its process with `"module data", OMSC_PR_POINTER,
+  &module_data` -- the one IP module-data record of the node -- and `ip/ip_arp_v4.pr.m` reads the
+  same attribute back as that record (`oms_pr_attr_get (process_record_handle, "module data",
+  OMSC_PR_POINTER, &ip_module_data_ptr)`; `ip/ip_auto_addr_sup_v4.ex.c:1142` reads it the same
+  way). One record, one type, on both sides.
+- **Ours:** `sim/modules/ip/src/dispatch.cpp:192` publishes `module data` as the IP module's object
+  id with no type tag; `sim/modules/arp/src/interface.cpp:137-148` (`ip_module_data`) accepts only
+  an `IpInterfaceTable` tagged `module data kind` = `netlab::arp::IpInterfaceTable/1`, which only
+  `publish_ip_module_data` (`:122-135`) writes and no model calls; and
+  `sim/modules/arp/src/ip_arp_v4.cpp:302-321` (`connected_ip_find`) ends the run when the tag is
+  absent. The diagnosis is deliberate (`sim/docs/spec-ethernet-arp.md` item 26): it was written for
+  "the future ip module", which is now `ip_dispatch`, and nothing joins the two.
+- **What differs:** in the reference ARP finds the node's IP and runs; here a node with our IP and
+  our ARP stops at t = 0. Measured on the merge of `sim/dist-and-dispatch` with origin/main
+  `33f1a1ae`: `ethernet_ip_station_adv`, `ethernet_lan_probe_adv`, `ethernet_rpg_wkstn_adv` and
+  `tr_pkt_analyzer_adv`, four of the 70 devices `netlab_device_coverage_tests` runs.
+- **Observable:** every one of those four devices' D3 is claimed from what its models do at t = 0,
+  before the end; no IP traffic over Ethernet or token ring through our ARP is possible in a
+  library device until IP publishes the record ARP knows (or ARP reads IP's).
+- **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
+  through the kernel", which pins the four devices and the message.
 
 ### K92 — docsis_attribute_definer's "Suppress Ethernet" symbol has the value of "Not Suppressed"
 

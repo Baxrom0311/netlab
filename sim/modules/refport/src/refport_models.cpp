@@ -122,6 +122,41 @@ void _op_fddi_hub_proc_terminate(void);
 void _op_fddi_hub_proc_diag(void);
 void _op_fddi_hub_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/rpg_dispatcher.pr.c defines.
+void rpg_dispatcher(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_dispatcher_init(int* init_block_ptr);
+void* _op_rpg_dispatcher_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_dispatcher_terminate(void);
+void _op_rpg_dispatcher_diag(void);
+void _op_rpg_dispatcher_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/rpg_mgr.pr.c defines.
+void rpg_mgr(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_mgr_init(int* init_block_ptr);
+void* _op_rpg_mgr_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_mgr_terminate(void);
+void _op_rpg_mgr_diag(void);
+void _op_rpg_mgr_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/rpg_flow.pr.c defines.
+void rpg_flow(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_flow_init(int* init_block_ptr);
+void* _op_rpg_flow_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_flow_terminate(void);
+void _op_rpg_flow_diag(void);
+void _op_rpg_flow_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/rpg_source.pr.c defines.
+void rpg_source(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_source_init(int* init_block_ptr);
+void* _op_rpg_source_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_source_terminate(void);
+void _op_rpg_source_diag(void);
+void _op_rpg_source_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/rpg_onoff_source.pr.c defines.
+void rpg_onoff_source(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_onoff_source_init(int* init_block_ptr);
+void* _op_rpg_onoff_source_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_onoff_source_terminate(void);
+void _op_rpg_onoff_source_diag(void);
+void _op_rpg_onoff_source_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 // The entry points ref/src/ip_vpn_config.pr.c defines.
 void ip_vpn_config(void);
 ::VosT_Poolmem_Class_Desc* _op_ip_vpn_config_init(int* init_block_ptr);
@@ -1122,11 +1157,10 @@ const FsmDef& Plane_table() {
 // Its one model attribute, `Traffic Generation Parameters`, is compound and defaults to the symbol
 // "None", no rows: see declare_model_attributes. It declares five LOCAL statistics in group
 // "IP Traffic Generator" and four global ones that the code never registers (not declared here).
-// A FLOW IS REFUSED BY NAME: reading one loads two distributions through oms_dist_load_from_string
-// (:222-226), and oms_dist_load's first call asks the kernel for the names of the installation's
-// PDF files, prg_tfile_name_list_get (ref/src/oms_dist_support.ex.c:525), which has no analogue
-// here (src/prg_c_shim.cpp). So the model runs with its default, as the devices carry it, and a
-// configured flow stops the run in that procedure's name (tests/test_ip_traf_gen.cpp).
+// A flow loads two distributions through oms_dist_load_from_string (:222-226). oms_dist_load's
+// first call asks the kernel for the names of the installation's PDF files,
+// prg_tfile_name_list_get (ref/src/oms_dist_support.ex.c:525): refused by name until 2026-12-23,
+// answered since with the 22 names measured from the reference's installation (src/prg_c_shim.cpp).
 const FsmDef& ip_traf_gen_table() {
     static const FsmDef def = [] {
         FsmDef d;
@@ -1202,6 +1236,218 @@ const FsmDef& ip_vpn_config_table() {
     return def;
 }
 
+// traf_gen/rpg_dispatcher.pr.m: the Raw Packet Generator, the self-similar source of
+// ethernet_rpg_station_adv, ethernet_rpg_wkstn_adv and ppp_rpg_wkstn_adv. Shipped as a .pr.m only
+// (ref/src/rpg_dispatcher.pr.c is op_mko's). Five states (:357-640): `init`, unforced, registers
+// the five RPG statistics, takes a higher-layer protocol id "rpg" from IP, registers itself in the
+// process registry (protocol "rpg", location "mac_if", :116-150), reads the simulation attribute
+// `RPG Start Time` once per run (default 100 s; the flag and the value are file-scope globals,
+// :27-31) and schedules itself at t = now; `wait` waits one more wave; `discover` finds the layer
+// below through the registry -- exactly one "ip_encap" in the node means over IP, else exactly one
+// "mac" (its address and auto-address handle) means over MAC, anything else ends the run -- and
+// `dispatch`, forced, spawns one rpg_mgr per row of `Traffic Generation Parameters`; `sink`
+// destroys what arrives from below and writes its size and delay. rpg_pk_send (:170-256), the one
+// procedure every child sends through, rounds the size DOWN to a multiple of 8 bits after taking
+// the ceiling, and over MAC cuts anything above 12000 bits into 12000-bit pieces.
+// The .pr.m sets `begsim intrpt` (the bytes of tr_mac_interface.pr.m's). Its one model attribute,
+// `Traffic Generation Parameters`, is compound and defaults to the symbol "None", no rows: see
+// declare_model_attributes.
+const FsmDef& rpg_dispatcher_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_dispatcher";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", "state variables, register with IP and the registry, read RPG Start Time"},
+            {"dispatch", true, "e1", "", "spawn one rpg_mgr per row of Traffic Generation Parameters"},
+            {"sink", false, "e2", "x2", "destroy what arrives from below, write its size and delay"},
+            {"discover", false, "e3", "x3", "find the layer below: one ip_encap, else one mac"},
+            {"wait", false, "e4", "x4", "one more wave of zero-delay interrupts"},
+        };
+        d.transitions = {
+            {"init", "wait", "default", "", "tr_31"},
+            {"dispatch", "sink", "default", "", "tr_1"},
+            {"sink", "sink", "default", "", "tr_17"},
+            {"discover", "dispatch", "default", "", "tr_29"},
+            {"wait", "discover", "default", "", "tr_32"},
+        };
+        d.state_vars = {
+            "Objid my_objid", "Objid my_node_objid", "Objid my_subnet_objid", "RpgT_Dispatch_Info* dispatch_info_ptr",
+            "int instrm_from_low", "OmsT_Aa_Address_Handle aa_addr_handle", "Stathandle local_packets_received_hndl",
+            "Stathandle local_bits_received_hndl", "Stathandle local_delay_hndl",
+            "Stathandle global_packets_received_hndl", "Stathandle global_bits_received_hndl",
+            "RpgT_Operation_Mode mode",
+        };
+        d.temp_vars = {
+            "List* proc_record_handle_lptr", "int proc_record_handle_list_size", "OmsT_Pr_Handle low_prh",
+            "double net_address", "int low_address", "int outstrm_to_low", "Objid low_module_objid",
+            "Objid trafgen_params_comp_objid", "int row_count", "int i", "Prohandle rpg_mgr_prh", "Packet* pkptr",
+            "double pk_size", "int higher_layer_proto_id",
+        };
+        for (const char* name : {"Delay (secs)", "Traffic Received (bits/sec)", "Traffic Received (packets/sec)",
+                                 "Traffic Sent (bits/sec)", "Traffic Sent (packets/sec)"})
+            d.statistics.push_back(StatDef{"RPG", name, StatScope::Local, 0, ""});
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own rpg_dispatcher, generated from traf_gen/rpg_dispatcher.pr.m by the reference's "
+                "op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// traf_gen/rpg_mgr.pr.m: one arrival process of an rpg_dispatcher, a child of it. `init`
+// (:1173-1365) schedules itself at the row's `Start Time` (-1: the dispatcher's RPG Start Time)
+// and, on that interrupt, reads the row's `Arrival Process`, computes the fractal point process's
+// parameters (Sup-FRP: :147-246; the ON-OFF kinds :249-540; the shot-noise kinds :542-735),
+// builds the destination table from `Destination Information` (:737-795; over IP an `IP Address`
+// other than "Not Used" is taken as written, :940-947), loads `Packet Size` through
+// oms_dist_load_from_string and leaves for `spawn_sources` -- M rpg_source or rpg_onoff_source
+// children, all handed one shared RpgT_Process_State, and no transition after (FSM_TRANSIT_MISSING,
+// :1410) -- or for the shot-noise states, which spawn rpg_flow children per flow.
+const FsmDef& rpg_mgr_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_mgr";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", "wait for the start time, then read the arrival process"},
+            {"spawn_sources", false, "e1", "x1", "spawn the M sources -- NO TRANSITION"},
+            {"FSNDP_init", true, "e2", "", "shot-noise: the input process and the flow lists"},
+            {"generate_flows", false, "e3", "x3", "shot-noise: a flow starts or ends"},
+        };
+        d.transitions = {
+            {"init", "spawn_sources", "Sup_FRP || ON_OFF", "", "tr_0"},
+            {"init", "FSNDP_init", "SHOT_NOISE", "", "tr_3"},
+            {"FSNDP_init", "generate_flows", "default", "", "tr_9"},
+            {"generate_flows", "generate_flows", "FLOW_START || FLOW_END", "", "tr_11"},
+        };
+        d.state_vars = {
+            "RpgT_Process_State* process_state_ptr", "OmsT_Dist_Handle in_proc_dist_ptr",
+            "OmsT_Dist_Handle filter_height_dist_ptr", "List* flow_child_prh_lptr", "List* idle_child_index_lptr",
+            "Stathandle flow_arrival_hndl", "RpgT_Dispatch_Info* dispatch_info_ptr", "Objid traffic_gen_params_objid",
+        };
+        d.temp_vars = {
+            "double start_time", "Objid arrival_proc_comp_objid", "Objid arrival_proc_objid",
+            "Objid in_proc_params_comp_objid", "Objid in_proc_params_objid", "char pksize_pdf_info [256]",
+            "RpgT_Destination_Array* dest_table_ptr", "char proc_name [64]", "double average_arrival_rate",
+            "double hurst_parameter", "double fractal_onset_time_scale", "double source_activity_ratio",
+            "double peak_to_mean_ratio", "double average_flow_duration", "char filter_height_pdf_str [256]", "int tos",
+            "int num_sources = 1", "double location_parameter = 0.0", "double shape_parameter = 0.0",
+            "double rate_parameter = 0.0", "double exp_mean = 0.0", "double exp_rate = 0.0",
+            "RpgT_Process_Type type = RpgC_ExpON_PowOFF_PP", "int i", "int* index_ptr", "Prohandle source_prh",
+            "Prohandle* prh_ptr",
+        };
+        d.statistics.push_back(StatDef{"RPG", "Flow Arrival Rate (flows/sec)", StatScope::Local, 0, ""});
+        d.doc = "The reference's own rpg_mgr, generated from traf_gen/rpg_mgr.pr.m by the reference's op_mko, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// traf_gen/rpg_flow.pr.m: one flow of a shot-noise arrival process, a child of rpg_mgr.
+const FsmDef& rpg_flow_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_flow";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", "state variables and statistics"},
+            {"FLOW_ON", false, "e1", "x1", "a flow is on"},
+            {"FLOW_OFF", false, "e2", "x2", "idle, waiting for the parent's next flow"},
+            {"GENERATE", true, "e3", "", "send a packet"},
+        };
+        d.transitions = {
+            {"init", "FLOW_ON", "default", "FLOW_START", "tr_0"},
+            {"FLOW_ON", "FLOW_OFF", "FLOW_END", "", "tr_1"},
+            {"FLOW_ON", "GENERATE", "PACKET_GENERATE", "", "tr_6"},
+            {"FLOW_ON", "FLOW_ON", "default", "", "tr_10"},
+            {"FLOW_OFF", "FLOW_ON", "default", "FLOW_START", "tr_2"},
+            {"GENERATE", "FLOW_ON", "default", "", "tr_7"},
+        };
+        d.state_vars = {
+            "int index", "RpgT_Process_State* process_state_ptr", "Evhandle next_pk_evh", "double mean_pk_arrival",
+            "Stathandle flow_duration_hndl", "Stathandle flow_packet_count_hndl", "Stathandle filter_height_hndl",
+            "Stathandle one_pk_flow_hndl", "int flow_packet_count", "double flow_bit_count",
+            "double time_last_packet_sent", "double time_next_packet_send", "double flow_duration", "double flow_end",
+            "unsigned int dest_addr", "OmsT_Dist_Handle pk_size_dist_ptr", "RpgT_Destination_Array* dest_recs_ptr",
+            "RpgT_Operation_Mode op_mode", "RpgT_Process_Type pr_type", "int outstrm", "Ici* pk_fwd_iciptr",
+            "RpgT_Sent_Stathandles* sent_stats_hndl_ptr", "int tos",
+        };
+        d.temp_vars = {"Boolean extended_flow", "int intrpt_type", "int intrpt_code", "double current_time",
+                       "char filename [64]", "char dirname [512]", "char ip_addr_str [IPC_ADDR_STR_LEN]"};
+        d.doc = "The reference's own rpg_flow, generated from traf_gen/rpg_flow.pr.m by the reference's op_mko, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// traf_gen/rpg_source.pr.m: one Sup-FRP source, a child of rpg_mgr. `init`, forced (:139-187),
+// loads "smoothed pareto" (location, shape) -- oms_dist_support's own distribution, not one of
+// the kernel's -- schedules the first packet at its `first outcome`, creates the request ICI
+// (mac_request over MAC, ip_encap_req_v4 over IP) and registers the four Traffic Sent
+// statistics; `create` sends one packet through rpg_pk_send per interrupt and schedules the next
+// one an outcome later (:200-222).
+const FsmDef& rpg_source_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_source";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", "load the arrival distribution, schedule the first packet"},
+            {"create", false, "e1", "x1", "send a packet, schedule the next"},
+        };
+        d.transitions = {
+            {"init", "create", "default", "", "tr_2"},
+            {"create", "create", "default", "", "tr_0"},
+        };
+        d.state_vars = {
+            "OmsT_Dist_Handle pk_arrival_dist_ptr", "OmsT_Dist_Handle pk_size_dist_ptr", "unsigned int dest_addr",
+            "RpgT_Operation_Mode op_mode", "RpgT_Process_Type pr_type", "int outstrm", "Ici* pk_fwd_iciptr",
+            "RpgT_Sent_Stathandles* sent_stats_hndl_ptr", "int tos",
+        };
+        d.temp_vars = {"double first_packet_arrival", "RpgT_Process_State* process_state_ptr"};
+        d.doc = "The reference's own rpg_source, generated from traf_gen/rpg_source.pr.m by the reference's op_mko, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// traf_gen/rpg_onoff_source.pr.m: one ON-OFF source, a child of rpg_mgr.
+const FsmDef& rpg_onoff_source_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_onoff_source";
+        d.initial = "INIT";
+        d.states = {
+            {"INIT", true, "e0", "", "load the ON and OFF distributions, start ON or OFF"},
+            {"ON", false, "e1", "x1", "sending"},
+            {"OFF", false, "e2", "x2", "silent"},
+        };
+        d.transitions = {
+            {"INIT", "OFF", "START_OFF", "", "tr_4"},
+            {"INIT", "ON", "START_ON", "", "tr_12"},
+            {"ON", "ON", "PACKET_GENERATE", "", "tr_0"},
+            {"ON", "OFF", "SOURCE_OFF", "", "tr_7"},
+            {"OFF", "ON", "SOURCE_ON", "", "tr_14"},
+        };
+        d.state_vars = {
+            "RpgT_Process_State* process_state_ptr", "Objid own_id", "OmsT_Dist_Handle on_period_dist_ptr",
+            "OmsT_Dist_Handle off_period_dist_ptr", "OmsT_Dist_Handle pk_gen_rate_dist_ptr", "Boolean source_on",
+            "Evhandle next_pk_evh", "OmsT_Dist_Handle pk_size_dist_ptr", "unsigned int dest_addr",
+            "RpgT_Operation_Mode op_mode", "RpgT_Process_Type pr_type", "int outstrm", "Ici* pk_fwd_iciptr",
+            "RpgT_Sent_Stathandles* sent_stats_hndl_ptr", "int tos",
+        };
+        d.temp_vars = {"double on_probability", "OmsT_Dist_Handle on_off_dist_ptr"};
+        d.doc = "The reference's own rpg_onoff_source, generated from traf_gen/rpg_onoff_source.pr.m by the "
+                "reference's op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -1221,6 +1467,11 @@ NETLAB_REF_MODEL(kFddiMacInterface, fddi_mac_interface);
 NETLAB_REF_MODEL(kPlane, Plane);
 NETLAB_REF_MODEL(kIpTrafGen, ip_traf_gen);
 NETLAB_REF_MODEL(kIpVpnConfig, ip_vpn_config);
+NETLAB_REF_MODEL(kRpgDispatcher, rpg_dispatcher);
+NETLAB_REF_MODEL(kRpgMgr, rpg_mgr);
+NETLAB_REF_MODEL(kRpgFlow, rpg_flow);
+NETLAB_REF_MODEL(kRpgSource, rpg_source);
+NETLAB_REF_MODEL(kRpgOnoffSource, rpg_onoff_source);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -1266,6 +1517,11 @@ const RefModel& fddi_mac_interface_model() { return kFddiMacInterface; }
 const RefModel& Plane_model() { return kPlane; }
 const RefModel& ip_traf_gen_model() { return kIpTrafGen; }
 const RefModel& ip_vpn_config_model() { return kIpVpnConfig; }
+const RefModel& rpg_dispatcher_model() { return kRpgDispatcher; }
+const RefModel& rpg_mgr_model() { return kRpgMgr; }
+const RefModel& rpg_flow_model() { return kRpgFlow; }
+const RefModel& rpg_source_model() { return kRpgSource; }
+const RefModel& rpg_onoff_source_model() { return kRpgOnoffSource; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -1286,7 +1542,7 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,
                               &kTrMacInterface, &kEthMacV2, &kFddiMacV4, &kFddiMacInterface, &kPlane, &kIpTrafGen,
-                              &kIpVpnConfig}) {
+                              &kIpVpnConfig, &kRpgDispatcher, &kRpgMgr, &kRpgFlow, &kRpgSource, &kRpgOnoffSource}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // The models that each complete one or two devices: src/refport_tail_models.cpp.
@@ -1300,6 +1556,11 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
         first_failure = r;
     if (auto r = reg.add_declarer("fddi_mac_v4", &declare_model_attributes); !r && first_failure)
         first_failure = r;
+    // ip_traf_gen's, ip_vpn_config's and rpg_dispatcher's compound defaults. The first two had a
+    // branch in declare_model_attributes from 2026-12-23 and were never registered as declarers, so
+    // the branch never ran; it did not show because a missing compound reads as no rows.
+    for (const char* name : {"ip_traf_gen", "ip_vpn_config", "rpg_dispatcher"})
+        if (auto r = reg.add_declarer(name, &declare_model_attributes); !r && first_failure) first_failure = r;
     return first_failure;
 }
 
@@ -1580,6 +1841,15 @@ process::KpStatus declare_model_attributes(process::Network& net, process::ObjId
         // of 0 -- no tunnel (ref/src/ip_vpn_config.pr.c:182-185).
         if (!net.attr_exists(module, "VPN Configuration"))
             if (auto c = net.add_compound(module, "VPN Configuration"); !c) return process::kp_fail(c.error());
+        return {};
+    }
+    if (std::get<std::string>(*model) == "rpg_dispatcher") {
+        // traf_gen/rpg_dispatcher.pr.m: `Traffic Generation Parameters`, compound, default the
+        // symbol "None", a count of 0 -- no arrival process, so no rpg_mgr is spawned
+        // (ref/src/rpg_dispatcher.pr.c:418-428).
+        if (!net.attr_exists(module, "Traffic Generation Parameters"))
+            if (auto c = net.add_compound(module, "Traffic Generation Parameters"); !c)
+                return process::kp_fail(c.error());
         return {};
     }
     if (std::get<std::string>(*model) == "ip_traf_gen") {
