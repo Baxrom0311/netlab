@@ -1923,7 +1923,12 @@ KpResult<ObjPos> op_ima_obj_pos_get(ObjId obj) {
     return p;
 }
 KpStatus op_ima_obj_pos_notification_register() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_ima_obj_command() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_ima_obj_command(ObjId obj, std::string_view command) {
+    NETLAB_KP_CTX(m);
+    const auto target = m->network().command(obj, command);
+    if (!target) return kp_fail(KpError::NotFound);
+    return m->force_remote(target->second, target->first);
+}
 KpStatus op_ima_obj_event_notify() { return kp_fail(KpError::Unimplemented); }
 KpResult<void*> op_ima_obj_state_get(ObjId obj) {
     NETLAB_KP_CTX(m);

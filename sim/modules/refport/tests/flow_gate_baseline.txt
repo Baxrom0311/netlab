@@ -226,6 +226,13 @@ oms_routing_convergence.ex.c sometimes-uninitialized=1
 tr_hub_proc.pr.c
 fddi_hub_proc.pr.c
 telecom_switch.pr.c
+# ethcoax/eth_mac_v2, generated the same way (branch sim/bus-objects, 2026-12-22). One site, read:
+#   eth_mac_v2.pr.c:1038 `intrpt_strm` -- not reachable. Each state's exit assigns it under
+#                        `intrpt_type == OPC_INTRPT_STRM` (:1030-1033 for TX_WAIT, the same four
+#                        lines in every other unforced state) and reads it only under that same
+#                        test, short-circuited (:1037-1038, and FRAME_ARRIVAL at :98-101). Clang
+#                        reports the first of the identical blocks.
+eth_mac_v2.pr.c            conditional-uninitialized=1
 fddi_notif_log_support.ex.c
 fddi_support.ex.c
 
