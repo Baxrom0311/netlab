@@ -1,6 +1,7 @@
 #include "netlab/wireless/pipeline.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -144,7 +145,74 @@ double free_space_pathloss_db(double distance_m, double frequency_hz) {
     return 20.0 * std::log10(4.0 * std::numbers::pi * distance_m / lambda);
 }
 
-ModulationTable standard_modulations() { return ModulationTable::standard(); }
+ModulationTable standard_modulations() {
+    // The reference's own shipped curves, plus any name of netmodel's textbook set the reference
+    // does not ship (only `fsk`), so that a scenario naming one still attaches.
+    ModulationTable t = ModulationTable::reference();
+    for (const char* n : {"bpsk", "qpsk", "msk", "dpsk", "fsk", "qam16", "qam64"})
+        if (!t.find(n))
+            if (auto c = netmodel::ModulationCurve::theoretical(n)) t.add(n, std::move(*c));
+    return t;
+}
+
+// ---- wlan_ber ----------------------------------------------------------------------------------
+//
+// PROVENANCE. Ported from the reference's `wlan_ber.ps.c` (OPNET Modeler 14.5.A,
+// models/std/wireless_lan, copied to ~/opnet_std/pipeline_stages/; Copyright 1993-2008 OPNET
+// Technologies, Inc.; used under the permission recorded in sim/CONTRACT.md). Line numbers below
+// are that file's. Changed: the reference's lazily built, mutex-guarded static array of
+// Modulation_Handle (`:93-140`) is a constexpr table of names looked up in the scenario's
+// ModulationTable, whose standard content is the reference's own curves; the kernel's
+// op_tbl_mod_ber is ModulationCurve::ber on a sampled curve, whose lookup rule was MEASURED; a
+// curve name the table does not hold gives ber 0 where the reference would dereference a null
+// handle; a NaN or negative rate reads the dpsk slot where the reference's (int) cast is undefined.
+
+std::string_view wlan_modulation_name(double data_rate_bps) {
+    // `:31` WLANC_HIGHEST_DRATE_IN_MBPS 54; `:116-117` every slot dpsk; `:122-133` the others.
+    constexpr int kHighest = 54;
+    static constexpr auto kSlots = [] {
+        std::array<std::string_view, kHighest + 1> a{};
+        a.fill("dpsk");
+        a[5] = "cck_55";
+        a[11] = "cck_11";
+        a[6] = "bpsk";   // 802.11a rates, `:125-133`
+        a[9] = "bpsk";
+        a[12] = "qpsk";
+        a[18] = "qpsk";
+        a[24] = "qam16";
+        a[36] = "qam16";
+        a[48] = "qam64";
+        a[54] = "qam64";
+        return a;
+    }();
+    // `:145`: (int) (data_rate / 1000000.0) % (WLANC_HIGHEST_DRATE_IN_MBPS + 1).
+    const double mbps = data_rate_bps / 1000000.0;
+    if (!(mbps >= 0.0) || mbps >= 2147483648.0) return kSlots[0];  // the (int) cast would be undefined
+    return kSlots[static_cast<std::size_t>(static_cast<int>(mbps) % (kHighest + 1))];
+}
+
+double wlan_processing_gain_db(double data_rate_bps) {
+    // `:61-73`: 802.11/11b rates gain 10 log10 (chip rate / rate), the chip rate being
+    // WLANC_11b_CHIP_RATE 11000000.0 (std/include/wlan_support.h:96); OFDM rates gain 0.
+    constexpr double kChipRate = 11000000.0;
+    if (data_rate_bps < 6000000.0 || data_rate_bps == 11000000.0) return 10 * std::log10(kChipRate / data_rate_bps);
+    return 0.0;
+}
+
+Stage wlan_ber() {
+    return [](TransmissionData& td, const StageContext& c) {
+        // `:52` the SNR; `:56` OPC_TDA_RA_TX_DRATE, the rate the packet was SENT at, which here is
+        // the transmitter channel's (the MAC sends every frame at its station's channel rate).
+        const double data_rate = td.tx_attrs ? td.tx_attrs->data_rate_bps : 0.0;
+        const ModulationCurve* curve = c.modulations ? c.modulations->find(wlan_modulation_name(data_rate)) : nullptr;
+        if (!curve) {
+            td.ber = 0.0;
+            return;
+        }
+        // `:76` eff_snr = snr + proc_gain; `:79` op_tbl_mod_ber; `:82` OPC_TDA_RA_BER.
+        td.ber = curve->ber(td.snr_db + wlan_processing_gain_db(data_rate));
+    };
+}
 
 RxGroupStage rxgroup(RxGroupCriteria crit) {
     return [crit](const RxGroupQuery& q) {
@@ -251,7 +319,7 @@ Stage power() { return netmodel::stages::radio_power(); }
 Stage bkgnoise() { return netmodel::stages::radio_bkgnoise(); }
 Stage inoise() { return netmodel::stages::radio_inoise(); }
 Stage snr() { return netmodel::stages::radio_snr(); }
-Stage ber() { return netmodel::stages::radio_ber(); }
+Stage ber() { return wlan_ber(); }
 Stage error() { return netmodel::stages::radio_error(); }
 
 Stage ecc(double rx_power_threshold_w, std::function<double(const ChannelRef&)> threshold_of) {

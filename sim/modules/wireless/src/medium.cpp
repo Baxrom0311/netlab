@@ -72,7 +72,7 @@ bool check_medium_partition(process::ProcessorModule& me, const WirelessShared& 
 
 // ---- WirelessShared --------------------------------------------------------------------------
 
-WirelessShared::WirelessShared() : modulations_(ModulationTable::standard()) {
+WirelessShared::WirelessShared() : modulations_(stages::standard_modulations()) {
     prop_run_.position = [this](std::uint64_t node, SimTime t) {
         return position_of_node(static_cast<ObjId>(node), t);
     };

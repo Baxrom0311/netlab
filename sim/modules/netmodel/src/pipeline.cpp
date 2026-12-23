@@ -41,8 +41,35 @@ std::expected<ModulationCurve, std::string> ModulationCurve::from_points(std::ve
     return c;
 }
 
+std::expected<ModulationCurve, std::string> ModulationCurve::sampled(double ebno_min_db, double ebno_spacing_db,
+                                                                     std::vector<double> ber) {
+    if (ber.empty()) return std::unexpected("sampled modulation curve needs at least one sample");
+    if (!std::isfinite(ebno_min_db) || !std::isfinite(ebno_spacing_db) || !(ebno_spacing_db > 0.0))
+        return std::unexpected("sampled modulation curve needs a finite start and a positive spacing");
+    for (const double b : ber)
+        if (!std::isfinite(b) || b < 0.0 || b > 1.0)
+            return std::unexpected("sampled modulation curve BER values must be in [0,1]");
+    ModulationCurve c;
+    c.min_db_ = ebno_min_db;
+    c.spacing_db_ = ebno_spacing_db;
+    c.pts_.reserve(ber.size());
+    for (std::size_t i = 0; i < ber.size(); ++i)
+        c.pts_.emplace_back(ebno_min_db + static_cast<double>(i) * ebno_spacing_db, ber[i]);
+    return c;
+}
+
 double ModulationCurve::ber(double snr_db) const {
     if (pts_.empty()) return 0.0;
+    if (spacing_db_ > 0.0) {
+        // The reference kernel's op_tbl_mod_ber, MEASURED (see the class comment): the sample
+        // index is (int) ((snr - min) / spacing) in double arithmetic, clamped to the table, and
+        // the sample's BER is returned as it stands. A NaN SNR reads the first sample (a choice:
+        // the kernel's (int) of a NaN is undefined, and no stage of ours produces one).
+        if (!(snr_db > min_db_)) return pts_.front().second;
+        const double r = (snr_db - min_db_) / spacing_db_;
+        if (!(r < static_cast<double>(pts_.size() - 1))) return pts_.back().second;
+        return pts_[static_cast<std::size_t>(r)].second;
+    }
     if (snr_db <= pts_.front().first) return pts_.front().second;
     if (snr_db >= pts_.back().first) return pts_.back().second;
     auto hi = std::upper_bound(pts_.begin(), pts_.end(), snr_db,
