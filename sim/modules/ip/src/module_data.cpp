@@ -1,5 +1,7 @@
 #include "netlab/ip/module_data.hpp"
 
+#include <atomic>
+
 namespace netlab::ip {
 
 namespace {
@@ -68,5 +70,11 @@ FlowStats::Flow& FlowStats::row_for(netaddr::Ipv4Address src, netaddr::Ipv4Addre
     flows.push_back(fresh);
     return flows.back();
 }
+
+namespace {
+std::atomic<ModuleDataReadyHook> g_ready_hook{nullptr};
+}  // namespace
+void set_module_data_ready_hook(ModuleDataReadyHook hook) { g_ready_hook.store(hook); }
+ModuleDataReadyHook module_data_ready_hook() { return g_ready_hook.load(); }
 
 }  // namespace netlab::ip

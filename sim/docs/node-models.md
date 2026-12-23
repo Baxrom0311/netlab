@@ -333,6 +333,41 @@ Both were already above zero, which is all `keeps_network_wide_state` reads.
 debt at `ip_qos_support.ex.c:417` is never initialised. K101: 25 fixed-buffer formats that can
 overrun, and a 15-byte array parameter given 14.
 
+**The bridge (2026-12-23).** `ip::Fib` owns forwarding; the reference's common route table is
+its mirror, on the nodes that need one. A node that holds a module of a client model of the bridge
+(`ip_bridge_client`: the layer's routing models, and a test's driver) gets the reference's
+`IpT_Rte_Module_Data` when its IP has built its interface table: `src/ip_rte_bridge.c` fills the
+fields the layer and its routing models read from this product's interface table, creates the
+route table with the reference's own `ip_cmn_rte_table_create`, and registers it where
+`ip_support_module_data_get` finds it. The two are kept in step call by call, inside the event that
+makes the call, the reference's table first. The four public mutators of `ip_cmn_rte_table.ex.c`
+(`Inet_Cmn_Rte_Table_Entry_Add_Options`, `_Entry_Delete`, `_Route_Delete`, `_Entry_Update`) are
+renamed on that file alone, and their wrappers run the reference's procedure, then the same call
+into `ip::Fib` through `ip::RouteApi` under the protocol's `RouteProto`, AS number and distance.
+Every call into `ip::Fib` is seen by a call observer before the table acts on it, and made into the
+reference's table by its renamed name. Neither comes back: the reference's half calls past the
+wrappers, and this product's half mutes the observer for the one call it makes. The mirror's six
+"Route Table" statistics are switched off, because `ip::Fib` writes them already. Backup promotion
+in the mirror finds the protocols' registry records as `ip_dispatch` would, and for a protocol of
+this product's it is handed an install record that installs nothing, because `ip::Fib` promotes
+in the same call. Clients in two partitions, or in a second live Network, are refused by name.
+
+What it changes where no client is present: nothing. No module data is built and `ip::Fib` has no
+observer. Measured on `build-ipsup-gcc` (GCC 15.2.0, Debug, ASan and UBSan): the validation reports
+of `ip-forward-chain`, `rip-convergence` and `ospf-convergence` are identical to the ones before the
+layer was built, every field except `duration_s`. With a client present, the same RIP network gives
+the same `ip::Fib`, and the same route-table statistics on every node, as without one.
+`netlab_refport_tests "[ip_bridge]"` runs real routers (this product's IP and RIP, from the RIP
+suite's harness) and asserts four things. The mirror holds every `ip::Fib` entry with its
+protocol, source, distance and hops. A reference protocol's add, update, second hop, hop delete
+and withdrawal reach `ip::Fib` with nothing pushed back. A client changes nothing. One thread and
+two, over two partitions, give the same tables and the same mirror at every step. Each was
+shown red once: with the observer off the mirror is empty; with the mute off the update fails in
+the reference's own procedure; with the statistics left on the "nothing changes" case and the
+statistics check fail; with the partition check off the refusal case runs. Findings K102 (module
+data only on client nodes, other IP nodes refused), K103 (interface metrics at their defaults,
+load zero) and K104 (IPv4 only, integer metrics, 32-bit process numbers).
+
 ### The census (2026-12-23)
 
 The current figures are the right-hand column of "The host models" above; what follows is the

@@ -67,9 +67,14 @@ it in use.
   distance, a backup list per entry promoted through per-protocol install hooks, multipath next
   hops chosen with probability proportional to `1/metric`, default routes held apart and condensed
   into one gateway of last resort, recursive resolution with loop detection and a 15-step limit,
-  and the `Route Table` statistics through a sink.
+  and the `Route Table` statistics through a sink. A call observer (`set_call_observer`) is told of
+  every `add`, `route_delete` and `entry_delete` call before the table acts on it, except one call
+  muted with `mute_next_call`. Only refport's bridge to the reference's IP support layer sets one
+  (`sim/docs/node-models.md`, "The IP support layer"); with none set nothing is called.
 - `ModuleData` — everything the children share (spec 3.2), installed with
-  `op_pro_modmem_install` and reached with `op_pro_modmem_access`.
+  `op_pro_modmem_install` and reached with `op_pro_modmem_access`. A module-data hook
+  (`set_module_data_ready_hook`) is called at the end of the wake-up phase that builds the
+  interface table, before any route is installed; the same bridge is its one user.
 - `RteInfoPool` — the per-packet routing records of spec 3.3, addressed by generation-tagged
   handle rather than by pointer, so no pointer value can reach a result.
 - `QueueManager` / `CarPolicer` — the QoS machinery of spec 14, owning their packets so that the

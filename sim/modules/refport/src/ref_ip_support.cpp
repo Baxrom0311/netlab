@@ -28,8 +28,10 @@
 #include "netlab/ip/formats.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/udp/formats.hpp"
+#include "netlab/refport/ip_bridge.hpp"
 #include "netlab/refport/ref_state.hpp"
 #include "netlab/refport/unimplemented.hpp"
+#include "ip_rte_bridge.h"
 #include "struct_fields.hpp"
 
 extern "C" {
@@ -306,6 +308,12 @@ const bool rte_structs_registered = [] {
 }();
 
 }  // namespace
+
+// The address package's initialiser, for src/ip_rte_bridge.c: the module data it builds and the
+// route-table calls it makes read ip_mask_lengths and the address globals, which are zero until
+// ip_address_pkg_init has run on the current image (measured: every prefix's mask length read 0,
+// so every route the mirror was given went to its default-route list).
+extern "C" void netlab_ipb_addr_pkg_ready(void) { ip_addr_pkg_ready(); }
 
 extern "C" {
 
@@ -622,6 +630,27 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
                 unimplemented("oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)");
             }
             if (p && out != nullptr) { *out = *p; rc = OPC_COMPCODE_SUCCESS; }
+            // A record of THIS product's publishes these two as integers, not pointers, and a
+            // reference reader asks for the pointer (src/ip_rte_bridge.cpp). On a node the bridge
+            // built module data for, the answer is the reference's: IP's "module data" is that
+            // module data (ip_dispatch.pr.c publishes the address of its own), and a routing
+            // process's "routing information" is the install record the mirror's backup promotion
+            // calls (src/ip_rte_bridge.c, netlab_ipb_native_rte_info). Anywhere else the answer
+            // stays what it was: no pointer.
+            if (!p && p.error() == np::KpError::TypeMismatch && out != nullptr) {
+                const std::string_view name = sv(attr_name);
+                auto node = oms::oms_pr_attr_get(h, "node objid", np::PrAttrType::Objid);
+                const np::ObjId* n = node ? std::get_if<np::ObjId>(&*node) : nullptr;
+                if (n != nullptr && netlab::refport::ip_bridge_module_data(static_cast<long long>(cid(*n))) != nullptr) {
+                    if (name == "module data") {
+                        *out = netlab::refport::ip_bridge_module_data(static_cast<long long>(cid(*n)));
+                        rc = OPC_COMPCODE_SUCCESS;
+                    } else if (name == "routing information" || name.starts_with("\"routing information ")) {
+                        *out = netlab_ipb_native_rte_info();
+                        rc = OPC_COMPCODE_SUCCESS;
+                    }
+                }
+            }
             break;
         }
         default:

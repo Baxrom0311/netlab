@@ -280,4 +280,13 @@ struct ModuleData {
     std::uint32_t node_routing_protocols = 0;
 };
 
+// Called once per IP module, inside ip_dispatch's own invocation, at the end of the phase that
+// builds the interface table: the table exists and its routes do not yet. The bridge to the
+// reference's IP support layer (sim/modules/refport/src/ip_rte_bridge.cpp) is the one user, and
+// it decides for itself whether the node needs it; with no hook set, nothing happens. A plain
+// function pointer, set once before any simulation runs.
+using ModuleDataReadyHook = void (*)(ModuleData&);
+void set_module_data_ready_hook(ModuleDataReadyHook hook);
+ModuleDataReadyHook module_data_ready_hook();
+
 }  // namespace netlab::ip

@@ -33,6 +33,7 @@ add_library(netlab_refport
   src/fddi_formats.cpp
   src/oma_ot_shim.c
   src/ip_rte_bridge.c
+  src/ip_rte_bridge.cpp
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -507,7 +508,6 @@ set_source_files_properties(ref/src/server_support.ex.c
 #   * mpls_path_support.ex.c :188: -Warray-parameter, GCC alone: the definition says `[512]`
 #     where its declaration does not.
 set_source_files_properties(
-  ref/src/ip_cmn_rte_table.ex.c
   ref/src/ip_qos_notif_log_support.ex.c
   ref/src/ip_rte_table_v4.ex.c
   ref/src/ip_te_support.ex.c
@@ -554,14 +554,26 @@ set_source_files_properties(ref/src/mpls_path_support.ex.c
 set_source_files_properties(ref/src/mpls_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-empty-body;-Wno-misleading-indentation")
-# ref/src/ip_support.ex.c -- two definitions renamed, on this file alone: the node-from-address
-# lookups, which read the reference's network-wide address table, and this product's IP does not
-# build it. src/ip_rte_bridge.c answers "absent" while the table does not exist and calls these
-# otherwise. The file itself is byte for byte the reference's.
+# ref/src/ip_cmn_rte_table.ex.c -- the four public mutators of the common route table renamed, on
+# this file alone, so that src/ip_rte_bridge.c can keep the reference's table and this product's
+# ip::Fib in step: its wrappers run the reference's and then make the same call into ip::Fib, and
+# its writes the other way call these names, past the wrappers, so nothing comes back. The file's
+# own calls to the four (:2345, :2396, :2574, :2948, all static-route handling) reach the
+# reference's directly. The file itself is byte for byte the reference's.
+set_source_files_properties(ref/src/ip_cmn_rte_table.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}"
+  COMPILE_DEFINITIONS "Inet_Cmn_Rte_Table_Entry_Add_Options=netlab_ref_Inet_Cmn_Rte_Table_Entry_Add_Options;Inet_Cmn_Rte_Table_Entry_Delete=netlab_ref_Inet_Cmn_Rte_Table_Entry_Delete;Inet_Cmn_Rte_Table_Route_Delete=netlab_ref_Inet_Cmn_Rte_Table_Route_Delete;Inet_Cmn_Rte_Table_Entry_Update=netlab_ref_Inet_Cmn_Rte_Table_Entry_Update")
+# ref/src/ip_support.ex.c -- three definitions renamed, on this file alone. The node-from-address
+# lookups read the reference's network-wide address table, and this product's IP does not build
+# it: src/ip_rte_bridge.c answers "absent" while the table does not exist and calls these
+# otherwise. ip_support_module_data_get answers OPC_NIL, "not an IP node", for a node with no
+# module data, and here an IP node may have none: src/ip_rte_bridge.c refuses that case by name.
+# The file itself is byte for byte the reference's.
 set_source_files_properties(ref/src/ip_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}"
-  COMPILE_DEFINITIONS "inet_support_node_id_from_ip_address_get=netlab_ref_inet_support_node_id_from_ip_address_get;inet_address_to_nodename=netlab_ref_inet_address_to_nodename")
+  COMPILE_DEFINITIONS "inet_support_node_id_from_ip_address_get=netlab_ref_inet_support_node_id_from_ip_address_get;inet_address_to_nodename=netlab_ref_inet_address_to_nodename;ip_support_module_data_get=netlab_ref_ip_support_module_data_get")
 # ref/src/ip_dgram_sup.ex.c -- six of its definitions renamed, on this file alone, exactly as
 # ip_higher_layer_proto_reg_sup.ex.c is above, and for a measured reason. The reference's
 # ip_dgram_v4 carries its whole header in ONE structure field, `fields`, and ip_dgram_fields_set
@@ -992,6 +1004,10 @@ set_source_files_properties(tests/k81_field_width_probe.c
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
+# tests/test_ip_bridge.cpp runs the bridge on real routers: this product's IP with native RIP, built
+# by the RIP suite's own harness, rip/tests/ripnet.hpp, which is header-only.
+target_link_libraries(netlab_refport_tests PRIVATE netlab_rip)
+target_include_directories(netlab_refport_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../rip/tests)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
 # The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*
@@ -1072,6 +1088,12 @@ add_test(NAME netlab_refport_refuses_proto_table_write_after_read
           "-DNETLAB_MESSAGE=ip_higher_layer_proto_tbl_entry_add (the protocol table, registered in during this run and used from two partitions)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_proto_table_write_after_read PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_ip_bridge_split
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ip_bridge_split_abort]
+          "-DNETLAB_MESSAGE=the IP support layer's bridge with reference models of the layer in more than one partition (the reference keeps its module-data table and route-table pools as C objects for the whole network)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ip_bridge_split PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_tr_ring_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.tr_ring_split_abort]

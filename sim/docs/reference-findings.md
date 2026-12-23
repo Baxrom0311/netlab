@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 62
+    open findings: 65
 
 ## Settled by a reading, and NOT a finding
 
@@ -12045,3 +12045,72 @@ should not spend it again.
   that fills it.
 - **Tests:** none runs any of the sites. The build is the record: the two warnings are errors
   everywhere else.
+
+### K102 — the reference's IP module data exists only on a node that holds a reference model of the IP support layer, and asking for any other IP node's is refused
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.cpp`, `src/ip_rte_bridge.c`)
+- **Status:** open 2026-12-23, VERIFIED -- by construction, and the refusal is run
+- **Reference:** `ip/ip_dispatch.pr.c:954`, where every IP module registers its `IpT_Rte_Module_Data`
+  with `ip_support_module_data_htable_entry_add` (`ip/ip_support.ex.c:839`) when it initialises, so
+  `ip_support_module_data_get` (`ip/ip_support.ex.c:867`) answers for every IP node of the network
+  and answers OPC_NIL only for a node with no IP.
+- **Ours:** this product's IP is not `ip_dispatch` and keeps its own module data
+  (`sim/modules/ip/include/netlab/ip/module_data.hpp`). The bridge builds the reference's, and a
+  mirror route table, for a node that holds a module of a client model of the bridge and for no
+  other node (`ip_bridge_client`); `ip_support_module_data_get` is renamed on `ip_support.ex.c`
+  alone, and its wrapper refuses by name a node that has this product's IP and no module data.
+- **What differs:** the reference answers module data for every IP node; this product answers it
+  for the client models' nodes, refuses it for the other IP nodes, and answers OPC_NIL, as the
+  reference does, for a node with no IP. The calls that reach another node's module data are
+  `ip_obtain_neighbor_router_id` (`ip/ip_rte_support.ex.c:5524`), `ip_loopback_address_from_node_id`
+  (`:9111`) and, inside `ip_support.ex.c` itself, `:166`, `:1273` and `:1980`; the last three call
+  the renamed procedure directly and so answer OPC_NIL for such a node, which their callers read as
+  "not an IP node".
+- **Observable:** none yet: no model carried today reaches any of them. A routing model that asks
+  for a neighbour's router id or loopback address on a node with no client model stops, naming
+  the procedure, instead of reading a module data the bridge did not build.
+- **Tests:** `netlab_refport_tests "[ip_bridge]"`, "a node holding a client of the bridge gets
+  module data ..." (the non-client router has none and no observer).
+
+### K103 — the bridge's interfaces carry the "Metric Information" defaults and a load of zero, whatever the model says
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.c`)
+- **Status:** open 2026-12-23, VERIFIED -- by reading both sides
+- **Reference:** `ip/ip_dispatch.pr.c:8282`, `ip_intf_metrics_read`, which reads each interface's
+  `Metric Information` row (Bandwidth, Delay, Reliability, Load) into `user_metrics`;
+  `ip/ip_rte_support.ex.c:4711`, `ip_inface_statistic_update`, which adds every forwarded
+  packet's size to the output interface's `load_bits` (`:4733`, `:4774`)
+- **Ours:** `sim/modules/refport/src/ip_rte_bridge.c`, `ipb_iface_build`. This product's IP models
+  carry no `Metric Information` attribute, so every interface's `user_metrics` is that attribute's
+  default (`sim/docs/spec-ip-routing-core.md`, the attribute table): Bandwidth "Link Bandwidth",
+  which is the link's data rate in kbps; Delay "Default", -1.0, which `igrp.pr.c:3962` replaces with
+  a delay computed from the link speed; Reliability 255; Load 255. This product's IP forwards with
+  its own code, which does not count into the reference's `load_bits`, so it stays 0.
+- **What differs:** a configured interface metric, and the load a reference protocol computes from
+  traffic. Reliability is the reference's own 1.0 either way (`ip_dispatch.pr.c:2301`), and
+  this product's IP sets the same.
+- **Observable:** a reference model that composes a metric from these (IGRP, EIGRP) computes it from
+  the link speed alone, as for an interface left at its defaults with no traffic through it.
+- **Tests:** none yet runs a reference model that reads them; the IGRP port is where they will be
+  asserted.
+
+### K104 — the mirror route table carries this product's IPv4 routes only, with integer metrics and a 32-bit process number
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.c`, `src/ip_rte_bridge.cpp`)
+- **Status:** open 2026-12-23, VERIFIED -- by construction
+- **Reference:** `ip/ip_cmn_rte_table.ex.c:614`, `Inet_Cmn_Rte_Table_Entry_Add_Options`, whose
+  metric is an `int` and whose `IpT_Rte_Proc_Id` keeps a protocol and a 32-bit AS number
+  (`ip_cmn_rte_table.h`, `IP_CMN_RTE_TABLE_UNIQUE_ROUTE_PROTO_ID`); it holds IPv4 and IPv6 routes and
+  serves VRF tables as well (`ip/ip_vrf_table.ex.c`)
+- **Ours:** the mirror (`sim/modules/refport/src/ip_rte_bridge.c`) is kept in step with `ip::Fib`, which holds IPv4 routes, a `double` metric
+  and a 64-bit `source_id`. A call into ip::Fib reaches the mirror with its metric cast to `int`
+  and its source id masked to 32 bits; a reference call on an IPv6 prefix, or on a VRF table, stays
+  in the reference's table and does not reach ip::Fib.
+- **What differs:** a fractional metric of this product's arrives truncated; a source id above 32
+  bits arrives masked; IPv6 and VRF routes of a reference model are in the reference's table alone.
+- **Observable:** none in what this product installs today: RIP hop counts, OSPF costs and the
+  composite metrics of EIGRP and IS-IS are integers, and every source id is an AS or process
+  number below 2^32. No ported model installs IPv6 or VRF routes.
+- **Tests:** `netlab_refport_tests "[ip_bridge]"`, "a node holding a client of the bridge gets
+  module data whose route table mirrors ip::Fib" (every entry's protocol, source id, distance,
+  hop count and first hop compared).

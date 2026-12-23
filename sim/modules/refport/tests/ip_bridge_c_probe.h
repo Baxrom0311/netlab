@@ -21,6 +21,20 @@ void ipb_probe_lookup (unsigned int v4, int want_name, long long* objid_out, cha
 void ipb_probe_table_install (unsigned int v4, long long node_objid);
 void ipb_probe_table_remove (void);
 
+/* What a reference routing model does to its node's common route table, through the public names
+ * (Ip_Cmn_Rte_Table_Entry_Add and its siblings, ip_cmn_rte_table.h), on the table of the module
+ * data ip_support_module_data_get answers for `node_objid`, as igrp.pr.c and rip.pr.c reach it.
+ * Addresses are IPv4 in host order; `proto` is an IpT_Rte_Protocol and `as_number` the routing
+ * process's; each returns the reference's Compcode (OPC_COMPCODE_SUCCESS is -1, _FAILURE 0), or -2
+ * when the node has no module data. */
+int ipb_probe_ref_add (long long node_objid, unsigned int dest, int len, unsigned int next_hop, int iface,
+                       int metric, int proto, int as_number, int admin_distance);
+int ipb_probe_ref_route_delete (long long node_objid, unsigned int dest, int len, int proto, int as_number);
+int ipb_probe_ref_entry_delete (long long node_objid, unsigned int dest, int len, unsigned int next_hop, int proto,
+                                int as_number);
+int ipb_probe_ref_update (long long node_objid, unsigned int dest, int len, unsigned int next_hop, int proto,
+                          int as_number, unsigned int new_next_hop, int new_iface, int new_metric);
+
 #if defined(__cplusplus)
 }
 #endif

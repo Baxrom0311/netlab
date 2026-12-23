@@ -21,6 +21,7 @@
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "struct_fields.hpp"
+#include "netlab/refport/ip_bridge.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "ref_host_models.hpp"
 #include "ref_tail_models.hpp"
@@ -1283,6 +1284,9 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // NEVER REGISTERED -- leaving the 213 devices that name it blocked while the registry looked
     // as though it held the model. A duplicate of one model must not be able to hide the rest.
     process::KpStatus first_failure{};
+    // The bridge to the reference's IP support layer: idle until a client model is in a network
+    // (src/ip_rte_bridge.cpp).
+    ip_bridge_install();
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,

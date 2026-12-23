@@ -389,6 +389,9 @@ void IpDispatch::phase2_exit() {
             if (auto pr = find_profile(c.car_outbound)) md.car_out[index].configure(*pr);
         }
     }
+    // The interface table and the table's resolvers exist and no route is in it yet: the moment
+    // the reference's ip_dispatch builds its module data (module_data.hpp).
+    if (const ModuleDataReadyHook hook = module_data_ready_hook()) hook(md);
 }
 
 void IpDispatch::insert_connected_routes() {
