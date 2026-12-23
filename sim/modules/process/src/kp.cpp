@@ -686,9 +686,14 @@ KpResult<std::uint64_t> op_pk_nfd_size(const packet::Packet& pk, std::string_vie
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     auto i = field_index(pk, field);
     if (!i) return kp_fail(i.error());
-    return value_bits(pk.format()->fields()[*i], pk.rec().at(*i));
+    return pk.rec().declared_field_bits(*i);
 }
-KpStatus op_pk_nfd_size_set() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_pk_nfd_size_set(packet::Packet& pk, std::string_view field, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    auto i = field_index(pk, field);
+    if (!i) return kp_fail(i.error());
+    return op_pk_fd_size_set(pk, *i, bits);
+}
 KpResult<std::size_t> op_pk_nfd_name_to_index(const packet::Packet& pk, std::string_view field) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     return field_index(pk, field);
@@ -724,11 +729,11 @@ KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v) {
     if (!s) return kp_fail(map_err(s.error().code));
     return {};
 }
-// The reference's form, with the field's size in bits. For an index the format declares, the
-// declaration still wins and `bits` is ignored -- the reference also lets the argument re-declare a
+// The reference's form, with the field's size in bits. For an index the format declares, `bits` is
+// ignored here and the field keeps its size -- the reference lets the argument re-declare a
 // declared field's width (`rsvp/rsvp_msg_support.ex.c:331-332` sets indices 0 and 1 of the `rsvp`
-// format to explicit widths), which remains the separately recorded `op_pk_nfd_size_set` gap, 29
-// reference call sites, see sim/docs/process-kp-coverage.md. For an index past it, this CREATES the
+// format to explicit widths), and op_pk_fd_size_set is how a caller does that; the refport shim's
+// struct form of `op_pk_fd_set` calls it. For an index past it, this CREATES the
 // numbered field, charged exactly `bits`: `0` is the reference's "pseudo-field, no size"
 // (`ip/ip_encap_v4.pr.c:509`, `mpls/mpls_mgr.pr.c:4203-4204`, both commented so).
 KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v, unsigned bits) {
@@ -868,9 +873,23 @@ KpResult<std::size_t> op_pk_fd_max_index(const packet::Packet& pk) {
 }
 KpResult<std::uint64_t> op_pk_fd_size(const packet::Packet& pk, std::size_t index) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    if (fd_in_format(pk, index)) return value_bits(pk.format()->fields()[index], pk.rec().at(index));
+    if (fd_in_format(pk, index)) return pk.rec().declared_field_bits(index);
     if (const auto* s = pk.rec().find_sparse(index)) return value_bits(s->def, s->value);
     return kp_fail(KpError::NotFound);
+}
+KpStatus op_pk_fd_size_set(packet::Packet& pk, std::size_t index, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) {
+        auto s = pk.rec_mut().resize_at(index, bits);
+        if (!s) return kp_fail(map_err(s.error().code));
+        return {};
+    }
+    const auto* sp = pk.rec().find_sparse(index);
+    if (!sp) return kp_fail(KpError::NotFound);
+    packet::Value v = sp->value;
+    auto s = pk.rec_mut().set_sparse(index, std::move(v), bits);
+    if (!s) return kp_fail(map_err(s.error().code));
+    return {};
 }
 KpStatus op_pk_fd_strip(packet::Packet& pk, std::size_t index) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);

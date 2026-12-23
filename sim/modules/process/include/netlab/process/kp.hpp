@@ -282,7 +282,9 @@ KpResult<bool> op_pk_nfd_is_set(const packet::Packet& pk, std::string_view field
 KpResult<bool> op_pk_nfd_exists(const packet::Packet& pk, std::string_view field);
 KpStatus op_pk_nfd_strip(packet::Packet& pk, std::string_view field);  // resets to the default value
 KpResult<std::uint64_t> op_pk_nfd_size(const packet::Packet& pk, std::string_view field);
-KpStatus op_pk_nfd_size_set();  // Unimplemented (field widths are fixed by the format)
+// The size this packet gives a field its format declares, in bits, from now on: charged whatever
+// the field holds, set or got, and copied with the packet (packet::Record::resize_at).
+KpStatus op_pk_nfd_size_set(packet::Packet& pk, std::string_view field, unsigned bits);
 KpResult<std::size_t> op_pk_nfd_name_to_index(const packet::Packet& pk, std::string_view field);
 KpResult<packet::FieldKind> op_pk_nfd_type(const packet::Packet& pk, std::string_view field);
 // The kind of field `index` holds: the format's declaration, or a numbered field's own.
@@ -301,13 +303,16 @@ KpResult<std::size_t> op_pk_name_to_index(std::string_view format, std::string_v
 // recorder -- so a setter creates a field at any index, a strip deletes it, and `is_set` reports
 // presence. Every setter below therefore has a second form carrying the field's SIZE IN BITS, which
 // is the reference's own signature; `0` is its "pseudo-field, no size", a field the packet carries
-// and is charged nothing for. For an index the format declares, the declaration wins and the size
-// argument is ignored (see `op_pk_nfd_size_set`, still unimplemented). Finding K7.
+// and is charged nothing for. For an index the format declares, these setters keep the field's
+// size and ignore the argument; op_pk_fd_size_set sets it, as op_pk_nfd_size_set does by name. The
+// refport shim's struct form of `op_pk_fd_set` does both, as the reference's does. Finding K7.
 KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v);
 KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v, unsigned bits);
 KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index);
 KpResult<std::size_t> op_pk_fd_max_index(const packet::Packet& pk);
 KpResult<std::uint64_t> op_pk_fd_size(const packet::Packet& pk, std::size_t index);
+// A declared index: what op_pk_nfd_size_set does. A numbered one: its size, as its setter's would.
+KpStatus op_pk_fd_size_set(packet::Packet& pk, std::size_t index, unsigned bits);
 KpStatus op_pk_fd_strip(packet::Packet& pk, std::size_t index);
 KpResult<bool> op_pk_fd_is_set(const packet::Packet& pk, std::size_t index);
 KpStatus op_pk_fd_set_int32(packet::Packet& pk, std::size_t index, std::int32_t v);

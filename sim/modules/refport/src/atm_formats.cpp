@@ -11,10 +11,12 @@
 // 384-bit `payload_bits`. Ours names each header field and charges 424 bits by an abstract size.
 // The layouts differ, so the reference's is declared under its own name.
 //
-// The struct is plain data: ten ints, copied by ams_atm_cell_fdstruct_copy with op_prg_mem_copy
-// and freed by op_prg_mem_free (ref/src/ams_pk_support.ex.c:235-262). So it is CARRIED as its
-// bytes (src/struct_fields.hpp), and `header fields` is declared as 40 bits of bytes, unset, which
-// charges what the reference charges: a fresh cell 384 bits, one with its header set 424.
+// `header fields` is a structure field (packet::FieldDef::structure, finding K6), 40 bits, unset:
+// the packet holds the model's block, copied by ams_atm_cell_fdstruct_copy and freed by
+// op_prg_mem_free (ref/src/ams_pk_support.ex.c:235-262), which charges what the reference charges:
+// a fresh cell 384 bits, one with its header set 424. Until 2026-12-24 the block was carried as its
+// bytes beside packet::StructRef; it is StructRef now, as `PDU Parameters` of ams_sscop_pdu and the
+// signalling formats' structure fields are, whose structs hold lists.
 //
 // `payload_bits` is an `information` field of 384 bits, set. It is declared as an integer of that
 // width (finding K51: packet takes an integer wider than 64 bits, charges the width, holds an int64).
@@ -45,17 +47,12 @@
 
 namespace netlab::refport {
 
-namespace {
-// sizeof (AtmT_Cell_Header_Fields): ten ints (ref/include/ams_pk_support.h:46-64).
-constexpr std::size_t kCellHeaderStructBytes = 10 * sizeof(int);
-}  // namespace
-
 packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     using packet::FieldDef;
     using packet::FormatDef;
     FormatDef cell;
     cell.name = "ams_atm_cell";
-    cell.fields = {FieldDef::carried_structure("header fields", 40), FieldDef::packet("payload"),
+    cell.fields = {FieldDef::structure("header fields", 40), FieldDef::packet("payload"),
                    FieldDef::int_("payload_bits", 384, 0)};
     cell.unset_fields_are_free = true;
     FormatDef notify;
@@ -102,7 +99,7 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     cpcs.unset_fields_are_free = true;
     FormatDef sscop;
     sscop.name = "ams_sscop_pdu";
-    sscop.fields = {FieldDef::packet("Information"), FieldDef::carried_structure("PDU Parameters", 56),
+    sscop.fields = {FieldDef::packet("Information"), FieldDef::structure("PDU Parameters", 56),
                     FieldDef::int_("PDU Type", 8, 0)};
     sscop.unset_fields_are_free = true;
     FormatDef dr;
@@ -115,12 +112,136 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     }
     dr.fields.push_back(FieldDef::int_("src_node_type", 8));
     dr.unset_fields_are_free = true;
-    register_pk_carried_struct("ams_atm_cell", "header fields", kCellHeaderStructBytes);
+    // The UNI signalling messages (atm/ams_atm_setup_v2.pk.m, ams_atm_call_proceeding.pk.m,
+    // ams_atm_connect_v2.pk.m, ams_atm_connect_ack.pk.m, ams_atm_release.pk.m and
+    // ams_atm_release_complete.pk.m; their names are the macros of
+    // ref/include/ams_atm_interfaces_v3.h:138-148). An `information` field is set and has no
+    // default: an integer of its width holding 0 (finding K51 for the 72-bit `connection ID`). An
+    // `object id` field is an integer. The structure fields hold the models' blocks.
+    const auto information = [](const char* name, unsigned bits) { return FieldDef::int_(name, bits, 0); };
+    std::vector<FormatDef> signalling;
+    {
+        FormatDef d;
+        d.name = "ams_atm_setup_v2";
+        d.fields = {
+            FieldDef::int_("protocol descriminator", 8, 9),
+            FieldDef::int_("call reference", 32),
+            FieldDef::int_("message type", 16, 5),
+            information("message length", 16),
+            FieldDef::int_("AAL type", 40),
+            FieldDef::structure("user cell rate", 96),
+            information("broadband bearer capability", 48),
+            FieldDef::int_("called party address", 40),
+            FieldDef::int_("called party SAP", 0),
+            FieldDef::int_("called party minor port", 0),
+            information("connection ID", 72),
+            FieldDef::int_("connection ID VPI", 0),
+            FieldDef::int_("connection ID VCI", 0),
+            FieldDef::int_("QoS class", 48),
+            FieldDef::int_("calling party address", 0),
+            FieldDef::int_("calling party minor port", 0),
+            FieldDef::int_("conn_type", 0, 0),
+            FieldDef::structure("route_info", 0),
+            information("AAL parameters size", 32),
+            FieldDef::structure("AAL parameters", 0),
+            FieldDef::structure("QoS parameters", 0),
+            FieldDef::int_("call retry count", 0, 0),
+            FieldDef::structure("DTL Structure", 0),
+            FieldDef::int_("source node objid", 0),
+            FieldDef::structure("calling party node ID", 0),
+            FieldDef::structure("called party node ID", 0),
+            FieldDef::int_("called party soft PVPC", 0, 0),
+            FieldDef::int_("called party soft PVCC", 0, 0),
+            FieldDef::structure("called party egress port", 0),
+        };
+        d.unset_fields_are_free = true;
+        signalling.push_back(std::move(d));
+    }
+    {
+        FormatDef d;
+        d.name = "ams_atm_call_proceeding";
+        d.fields = {
+            FieldDef::int_("protocol descriminator", 8, 9),
+            FieldDef::int_("call reference", 32),
+            FieldDef::int_("message type", 16, 2),
+            information("message length", 16),
+            information("connection ID", 72),
+            FieldDef::int_("connection ID VPI", 0),
+            FieldDef::int_("connection ID VCI", 0),
+            FieldDef::int_("call retry count", 0, 0),
+            FieldDef::int_("conn_type", 0, 0),
+        };
+        d.unset_fields_are_free = true;
+        signalling.push_back(std::move(d));
+    }
+    {
+        FormatDef d;
+        d.name = "ams_atm_connect_v2";
+        d.fields = {
+            FieldDef::int_("protocol descriminator", 8, 9),
+            FieldDef::int_("call reference", 32),
+            FieldDef::int_("message type", 16, 7),
+            information("message length", 16),
+            information("connection ID", 72),
+            FieldDef::int_("connection ID VPI", 0),
+            FieldDef::int_("connection ID VCI", 0),
+            FieldDef::structure("traffic contract", 0),
+            FieldDef::int_("call retry count", 0, 0),
+            FieldDef::int_("conn_type", 0, 0),
+            FieldDef::int_("dest node objid", 0, 0),
+        };
+        d.unset_fields_are_free = true;
+        signalling.push_back(std::move(d));
+    }
+    {
+        FormatDef d;
+        d.name = "ams_atm_connect_ack";
+        d.fields = {
+            FieldDef::int_("protocol descriminator", 8, 9),
+            FieldDef::int_("call reference", 32),
+            FieldDef::int_("message type", 16, 14),
+            information("message length", 16),
+            FieldDef::int_("call retry count", 0, 0),
+        };
+        d.unset_fields_are_free = true;
+        signalling.push_back(std::move(d));
+    }
+    {
+        FormatDef d;
+        d.name = "ams_atm_release";
+        d.fields = {
+            FieldDef::int_("protocol descriminator", 8, 9),
+            FieldDef::int_("call reference", 32),
+            FieldDef::int_("message type", 16, 77),
+            information("message length", 16),
+            FieldDef::int_("cause", 48),
+            FieldDef::int_("call retry count", 0, 0),
+        };
+        d.unset_fields_are_free = true;
+        signalling.push_back(std::move(d));
+    }
+    {
+        FormatDef d;
+        d.name = "ams_atm_release_complete";
+        d.fields = {
+            FieldDef::int_("protocol descriminator", 8, 9),
+            FieldDef::int_("call reference", 32),
+            FieldDef::int_("message type", 16, 90),
+            information("message length", 16),
+            FieldDef::int_("cause", 32),
+            FieldDef::structure("crankback IE", 48),
+            FieldDef::int_("call retry count", 0, 0),
+        };
+        d.unset_fields_are_free = true;
+        signalling.push_back(std::move(d));
+    }
     packet::Status first;
     for (FormatDef& d : icis)
         if (auto r = reg.add_shared(std::move(d)); !r && first) first = std::unexpected(r.error());
     for (FormatDef* d : {&cell, &notify, &qos, &handle, &cpcs, &sscop, &dr})
         if (auto r = reg.add_shared(std::move(*d)); !r && first) first = std::unexpected(r.error());
+    for (FormatDef& d : signalling)
+        if (auto r = reg.add_shared(std::move(d)); !r && first) first = std::unexpected(r.error());
     return first;
 }
 

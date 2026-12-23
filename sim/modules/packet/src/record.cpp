@@ -7,7 +7,7 @@
 namespace netlab::packet {
 
 Record::Record(std::shared_ptr<const Format> fmt, std::pmr::memory_resource* res)
-    : fmt_(std::move(fmt)), values_(res), set_(res), sparse_(res) {
+    : fmt_(std::move(fmt)), values_(res), set_(res), sparse_(res), resized_(res) {
     if (!fmt_) return;
     values_.reserve(fmt_->fields().size());
     set_.reserve(fmt_->fields().size());
@@ -32,28 +32,30 @@ Status Record::set_at(std::size_t i, Value v) {
     const FieldDef& fd = fmt_->fields()[i];
     if (v.index() != static_cast<std::size_t>(fd.kind))
         return fail(Errc::type_mismatch, "value kind does not match field '" + fd.name + "'");
+    // A value is held to the width this packet gives the field (resize_at), or else its declaration.
+    const unsigned bits = resized_.empty() ? fd.bits : resized(i).value_or(fd.bits);
     auto range = [&] { return fail(Errc::out_of_range, "value does not fit field '" + fd.name + "'"); };
     switch (fd.kind) {
         // A zero-width integer is a pseudo field: it holds modelling data, not wire bits, so no
         // range applies to it.
         case FieldKind::UInt:
-            if (fd.bits != 0 && fd.bits < 64 && (std::get<0>(v) >> fd.bits) != 0) return range();
+            if (bits != 0 && bits < 64 && (std::get<0>(v) >> bits) != 0) return range();
             break;
         case FieldKind::Int: {
             auto x = std::get<1>(v);
             // The reference stores the value whole (finding K81, FormatDef::integers_hold_any_value).
             if (fmt_->integers_hold_any_value()) break;
-            if (fd.bits != 0 && fd.bits < 64) {
-                auto lim = std::int64_t{1} << (fd.bits - 1);
+            if (bits != 0 && bits < 64) {
+                auto lim = std::int64_t{1} << (bits - 1);
                 if (x < -lim || x >= lim) return range();
             }
             break;
         }
         case FieldKind::String:
-            if (fd.bits && std::get<3>(v).size() * 8 > fd.bits) return range();
+            if (bits && std::get<3>(v).size() * 8 > bits) return range();
             break;
         case FieldKind::Bytes:
-            if (fd.bits && !fd.carried_bytes && std::get<4>(v).size() * 8 > fd.bits) return range();
+            if (bits && std::get<4>(v).size() * 8 > bits) return range();
             break;
         case FieldKind::Packet:
             // A null nested packet is the field's unset state (its default); storing it clears
@@ -171,6 +173,31 @@ Status Record::set_sparse(std::size_t index, Value v, unsigned bits) {
     return {};
 }
 
+Status Record::resize_at(std::size_t index, unsigned bits) {
+    if (!fmt_ || index >= values_.size())
+        return fail(Errc::unknown_field, "field index " + std::to_string(index) + " is not declared by the format");
+    auto it = std::lower_bound(resized_.begin(), resized_.end(), index,
+                               [](const auto& r, std::size_t i) { return r.first < i; });
+    if (it != resized_.end() && it->first == index)
+        it->second = bits;
+    else
+        resized_.insert(it, {index, bits});
+    return {};
+}
+
+std::optional<unsigned> Record::resized(std::size_t index) const {
+    if (resized_.empty()) return std::nullopt;
+    auto it = std::lower_bound(resized_.begin(), resized_.end(), index,
+                               [](const auto& r, std::size_t i) { return r.first < i; });
+    if (it == resized_.end() || it->first != index) return std::nullopt;
+    return it->second;
+}
+
+std::uint64_t Record::declared_field_bits(std::size_t index) const {
+    if (const auto r = resized(index)) return *r;
+    return field_bits(fmt_->fields()[index], values_[index]);
+}
+
 bool Record::strip_sparse(std::size_t index) {
     auto p = sparse_pos(index);
     if (p == sparse_.size()) return false;
@@ -186,7 +213,7 @@ std::uint64_t Record::size_bits() const {
     if (fmt_) {
         const bool set_only = fmt_->unset_fields_are_free();
         for (std::size_t i = 0; i < values_.size(); ++i)
-            if (!set_only || set_[i] != 0) total += field_bits(fmt_->fields()[i], values_[i]);
+            if (!set_only || set_[i] != 0) total += declared_field_bits(i);
     }
     // A numbered field is charged what its setter declared, which for every reference call site
     // this project has read is nothing. Finding K7.

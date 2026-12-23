@@ -501,37 +501,6 @@ TEST_CASE("K73 a format carrying the reference's set tokens charges only the fie
     CHECK(all.size_bits() == 248);
 }
 
-// The reference's `structure` field: charged its declared width, holding a value of any length.
-// `atm/ams_atm_cell.pk.m` declares `header fields` as structure, 40 bits, unset, over a 40-byte C
-// struct; a port carries the struct's bytes (refport/src/struct_fields.hpp).
-TEST_CASE("a structure field is charged its declared width whatever it holds", "[format][structure]") {
-    FormatDef d{"cell_like", {FieldDef::carried_structure("header fields", 40), FieldDef::int_("payload_bits", 384, 0)}};
-    d.unset_fields_are_free = true;
-    auto f = Format::make(d);
-    REQUIRE(f);
-    CHECK_FALSE((*f)->serializable());
-    Record r{*f};
-    CHECK(r.size_bits() == 384);
-    REQUIRE(r.set_bytes("header fields", Bytes(40, std::byte{7})));
-    CHECK(r.size_bits() == 424);
-    auto back = r.get_bytes("header fields");
-    REQUIRE(back);
-    CHECK(back->size() == 40);
-
-    // A plain bytes field of the same width still refuses a value longer than it.
-    auto g = Format::make({"bytes_like", {FieldDef::bytes("header fields", 40)}});
-    REQUIRE(g);
-    Record s{*g};
-    CHECK_FALSE(s.set_bytes("header fields", Bytes(40, std::byte{7})));
-
-    // And two declarations that differ only there disagree.
-    FormatRegistry reg;
-    REQUIRE(reg.add_shared(d));
-    FormatDef other{"cell_like", {FieldDef::bytes("header fields", 40), FieldDef::int_("payload_bits", 384, 0)}};
-    other.unset_fields_are_free = true;
-    CHECK_FALSE(reg.add_shared(other));
-}
-
 // FINDING K81, measured on the reference 2026-12-23 with sim/tools/opnet/probes/k81-field-width/
 // NLFDmk.em.c (its run.txt): fddi_mac_fr's 16-bit int64 `src_addr` took 0x8000ffff00000003, 65536
 // and -40000, and its 8-bit integer `fc` took 70000 and -200; every set succeeded, every value came

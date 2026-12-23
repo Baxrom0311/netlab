@@ -8093,9 +8093,11 @@ should not spend it again.
   `below_structure_refused`, `payload_counted` and `with_payload_refused` all read false -- the
   revert accepts 159 bits against a 160-bit structure, reports no bulk after a total that should
   leave 8 bits over a 240-bit payload, and accepts 399. Restored, and every suite is green again.
-- **Not reached, and recorded rather than guessed.** `op_pk_nfd_size_set` is still unimplemented
-  (29 reference call sites), so a model cannot re-declare a declared field's width at runtime the
-  way `rsvp_msg_support.ex.c:331-332` does. `sim/modules/process/src/models.cpp:120` and
+- **Not reached, and recorded rather than guessed.** `op_pk_nfd_size_set` was unimplemented
+  (29 reference call sites) when this was written, so a model could not re-declare a declared
+  field's width at runtime the way `rsvp_msg_support.ex.c:331-332` does; it is implemented since
+  2026-12-24 (K6, "The packet's own size of a field"), and the total this finding solves for is
+  taken over the sizes the packet set. `sim/modules/process/src/models.cpp:120` and
   `sim/modules/apps/src/traf_gen.cpp:132` install a total on a user-named format, which will now
   fail for any format whose declared fields exceed the generated size -- correctly, and the way the
   reference would, but no case in this tree exercises it.
@@ -8324,6 +8326,28 @@ should not spend it again.
   strips the field; a numbered structure field is charged its size; serialization refuses one.
   `netlab_refport_tests [k6]` (`refport/tests/test_k6_struct_fields.cpp`) runs the probe's process
   code against this kernel and compares its 19 lines with the reference's, one by one.
+- **The packet's own size of a field, 2026-12-24 (branch `sim/atm-devices`).** The reference keeps
+  a size per field of each packet: `op_pk_fd_set`'s struct form takes one, and SSCOP sets
+  `PDU Parameters` of `ams_sscop_pdu` (declared 56 bits) to the size of each PDU type with it,
+  "fd_set is used to set the correct size of the field" (`ref/src/ams_aal_sscop.pr.c:1399-1400`,
+  one of its seven); `ams_atm_support_v3.ex.c:3956` sets the setup message's `DTL Structure`,
+  declared 0 bits, to the DTL's; `op_pk_nfd_size_set` does the same by name. Ours had the
+  declaration win. Now `packet::Record::resize_at` keeps the packet's size of a declared field
+  (empty, and free, for a packet that never sets one), copied with the record and so by
+  `op_pk_copy`; the field is charged it set or not set by the format's rules, a value is held to
+  it, and a packet that has one is not serialized, because the layout is the format's. `kp::op_pk_nfd_size_set`
+  and `kp::op_pk_fd_size_set` set it, `op_pk_nfd_size` and `op_pk_fd_size` report it, and the C
+  shim's struct forms of `op_pk_fd_set` and `op_pk_fd_set_ptr` set it unless the size is
+  `OPC_FIELD_SIZE_UNCHANGED`. The K6 probe set its declared field with `OPC_FIELD_SIZE_UNCHANGED`
+  only, so a size given for a declared field is not measured on the reference; it is what the
+  reference's own source says the call does. The plain-data struct this tree's ATM work carried
+  as bytes beside StructRef (`ams_atm_cell`'s `header fields`) is a StructRef now, and the
+  carrying mechanism is gone. **Tests:** `netlab_process_tests [k6]`, "a declared structure field
+  is charged the size its packet sets, and a copy keeps it" (a block holding its own list, as
+  SSCOP's STAT does, copied through its procedure, each block and list freed once under ASan) and
+  "a structure field's block decides no order and appears in no output"; `netlab_refport_tests
+  [k6]`, "the struct form of op_pk_fd_set sets the field's size in the packet, as SSCOP sets it",
+  through the C shim on the reference's `ams_sscop_pdu`.
 
 
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
@@ -8375,9 +8399,10 @@ should not spend it again.
   the width of a field the format already declares -- `rsvp/rsvp_msg_support.ex.c:331-332` sets
   indices 0 and 1 of the `rsvp` format to `RSVP_MSG_HEADER_SIZE * 8` and
   `(packet_size - RSVP_MSG_HEADER_SIZE) * 8`. Ours ignores the size for a declared index and the
-  declaration wins. That is the separately recorded `op_pk_nfd_size_set` gap (unimplemented, 29
-  reference call sites, `sim/docs/process-kp-coverage.md`), not part of this finding, and it is not
-  filed again here. The three-argument setters are ours, not the reference's, and still refuse an
+  field keeps its size. Setting it is `op_pk_nfd_size_set`, implemented since 2026-12-24 with
+  `kp::op_pk_fd_size_set` by index (K6, "The packet's own size of a field"); only the struct form
+  of `op_pk_fd_set` passes its size argument on to it, and the scalar forms' size on a declared
+  index is still not honoured. That is not part of this finding and is not filed again here. The three-argument setters are ours, not the reference's, and still refuse an
   index past the format: creating a field without stating its size would turn a model's off-by-one
   into a silent new field.
 - **Falsified 2026-12-20.** With `Record::set_sparse` stubbed back to the old "field index out of

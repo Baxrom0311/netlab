@@ -1153,14 +1153,15 @@ than the lookahead being refused deterministically while the event still fires.
 
 ## 13. Known limits
 
-* 25 declared KPs return `KpError::Unimplemented` (the count is the `unimplemented` line of
+* 19 declared KPs return `KpError::Unimplemented` (the count is the `unimplemented` line of
   `process-kp-coverage.md`, which `netlab_process_tests` holds to `coverage.cpp`): two
-  `op_anim_*`, two `op_apptrack_*`, two `op_radio_*`, two `op_tbl_*`, two `op_td_*`,
-  `op_rte_topo_print`, `op_pk_nfd_size_set`, `op_pk_bcast_unique`, `op_ici_id`, four
-  `op_ima_obj_*`, and the seven of the External System Interface, which are a refusal rather than
-  a backlog (section 13.1). This sentence said 22 until 2026-12-22 and still listed the three
-  `op_dist_qwait_*` and `op_prg_gdf_read`, which had been implemented; it was 18 before the seven
-  were declared. Each row of
+  `op_anim_*`, two `op_apptrack_*`, two `op_tbl_*`, `op_rte_topo_print`, `op_pk_bcast_unique`,
+  `op_ici_id`, three `op_ima_obj_*`, and the seven of the External System Interface, which are a
+  refusal rather than a backlog (section 13.1). This sentence said 25 until 2026-12-24, when the
+  table already said 20 and listed no `op_radio_*` or `op_td_*` and three `op_ima_obj_*`; and
+  `op_pk_nfd_size_set` was implemented that day (finding K6). It said 22 until
+  2026-12-22 and still listed the three `op_dist_qwait_*` and `op_prg_gdf_read`, which had been
+  implemented; it was 18 before the seven were declared. Each row of
   `process-kp-coverage.md` carries its own reason; most want a subsystem this module may not
   depend on (netmodel's radios and tables, a packet's transmission data attributes, the ACE
   application tracker) or a slot in `packet::Record` / `packet::Ici` that only the packet module

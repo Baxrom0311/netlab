@@ -1478,9 +1478,12 @@ each reaches the run-wide cell totals of `ams_atm_support_v3.ex.c` (`ams_atm_tot
 **The cell.** The reference's cell is `ams_atm_cell`, declared in
 `sim/modules/refport/src/atm_formats.cpp` under its own name. Its layout is not our `atm_cell`'s:
 the reference keeps the header as one structure field, and that struct also carries the output
-port, the three input values and a call reference. The struct is plain data, so it is carried as
-its bytes, and a model that writes through `op_pk_nfd_access`'s pointer writes the field
-(`src/struct_fields.hpp`, `register_pk_carried_struct`). The translator translates VPI and VCI
+port, the three input values and a call reference. The field is a structure field of finding K6
+(`packet::FieldDef::structure`, `packet::StructRef`): the packet holds the model's block, copies
+it through `ams_atm_cell_fdstruct_copy` on `op_pk_copy` and frees it through `op_prg_mem_free`, and
+a model that writes through `op_pk_nfd_access`'s pointer writes the field. Until 2026-12-24 the
+block was carried as its bytes, a mechanism of this branch's own beside StructRef; it is gone.
+The translator translates VPI and VCI
 exactly that way (`ams_atm_trans_v3.pr.c:454-486`, copy lines). `tests/test_atm_models.cpp
 [atmcell]` checks the following:
 - sizes: 384 bits fresh and 424 once the header is set;
@@ -1652,13 +1655,18 @@ joins them by two 155.52 Mbit/s links, and runs them.
 **Where it stops: no cell or call is delivered yet.** At 50 ms the source's call control asks its
 AAL for the signalling channel. The SSCOP child's first BGN sets `PDU Parameters` with
 `op_pk_fd_set`'s struct form (`ams_aal_sscop.pr.c:1383-1385`), which is refused by name
-(`sim/modules/refport/src/opnet_c_shim.cpp`, `op_pk_fd_set`). Getting past it needs three things
-this product does not have:
+(`sim/modules/refport/src/opnet_c_shim.cpp`, `op_pk_fd_set`). Getting past it needed three things
+this product did not have, and has since 2026-12-24:
 - a structure field whose size is set per packet: the SSCOP parameters are 56 bits by default and
-  sized per PDU type, and `op_pk_nfd_size_set` is unimplemented;
-- a struct carried with its pointers: STAT and USTAT hold a list, which their own copy procedure
-  deep-copies (`ams_sscop_sup_pdu_params_copy`);
-- the eight signalling packet formats (`ams_atm_setup_v2` and the rest). Their traffic contract,
-  AAL and QoS parameters, DTL and node identifiers are structures holding strings, lists and
-  arrays. That is the materialised kind of `sim/modules/refport/src/struct_fields.hpp`, not the
-  carried kind.
+  sized per PDU type. `op_pk_fd_set`'s struct form now sets the field's size in the packet, and
+  `op_pk_nfd_size_set` is implemented (`packet::Record::resize_at`; finding K6);
+- a struct held with its pointers: STAT and USTAT hold a list, which their own copy procedure
+  deep-copies (`ams_sscop_sup_pdu_params_copy`). A structure field is the model's block, copied
+  and freed through the model's procedures (K6), and `PDU Parameters` is declared as one;
+- the UNI signalling packet formats: `ams_atm_setup_v2`, `ams_atm_call_proceeding`,
+  `ams_atm_connect_v2`, `ams_atm_connect_ack`, `ams_atm_release` and `ams_atm_release_complete`,
+  declared in `sim/modules/refport/src/atm_formats.cpp` from their `.pk.m`, with their traffic
+  contract, AAL and QoS parameters, DTL and node identifiers as structure fields. The other four
+  names of `ams_atm_interfaces_v3.h:145-148` (status enquiry, status, restart and its
+  acknowledgement) have no `.pk.m` in the installation's `atm` directory, and no source compiled
+  here creates them.

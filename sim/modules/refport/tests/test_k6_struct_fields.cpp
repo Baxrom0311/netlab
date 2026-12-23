@@ -16,6 +16,10 @@
 #include "netlab/refport/ref_process.hpp"
 #include "script_process.hpp"
 
+extern "C" {
+#include "opnet.h"
+}
+
 namespace {
 
 using netlab::refport::testing::run_script;
@@ -68,4 +72,116 @@ TEST_CASE("K6 a structure field is copied, accessed, got and freed as the refere
         CHECK(ours[i] == reference[i]);
     }
     CHECK(run.errors.empty());
+}
+
+namespace {
+// SSCOP's STAT parameters as ref/include/ams_sscop_defs.h:224-236 shapes them: sequence numbers
+// and a list of its own, copied and freed by procedures that copy and free the list.
+struct StatLike {
+    int n_r = 0;
+    int n_mr = 0;
+    int* list = nullptr;
+    int count = 0;
+};
+int g_blocks = 0;
+int g_lists = 0;
+int g_block_frees = 0;
+int g_list_frees = 0;
+int g_copies = 0;
+StatLike* stat_like(int count) {
+    auto* s = static_cast<StatLike*>(op_prg_mem_alloc(sizeof(StatLike)));
+    ++g_blocks;
+    s->n_r = 3;
+    s->n_mr = 9;
+    s->count = count;
+    s->list = static_cast<int*>(op_prg_mem_alloc(sizeof(int) * static_cast<unsigned>(count)));
+    ++g_lists;
+    for (int i = 0; i < count; ++i) s->list[i] = 40 + i;
+    return s;
+}
+void* stat_copy(void* from, size_t) {
+    ++g_copies;
+    auto* f = static_cast<StatLike*>(from);
+    StatLike* t = stat_like(f->count);
+    t->n_r = f->n_r;
+    t->n_mr = f->n_mr;
+    for (int i = 0; i < f->count; ++i) t->list[i] = f->list[i];
+    return t;
+}
+void stat_free(void* p) {
+    auto* s = static_cast<StatLike*>(p);
+    op_prg_mem_free(s->list);
+    ++g_list_frees;
+    op_prg_mem_free(s);
+    ++g_block_frees;
+}
+struct SizeSeen {
+    int fresh = -1, set_sized = -1, field_size = -1, copy_size = -1, copy_resized = -1, orig_after = -1;
+    int unchanged = -1, got_rc = 0, after_get = -1, same_list_value = -1;
+};
+}  // namespace
+
+// What ams_aal_sscop.pr.c does with `PDU Parameters` of ams_sscop_pdu (atm/ams_sscop_pdu.pk.m:
+// `Information` packet unset, `PDU Parameters` structure 56 unset, `PDU Type` integer 8 set): it
+// sets the field with op_pk_fd_set and the size of the PDU type it builds, "fd_set is used to set
+// the correct size of the field" (ref/src/ams_aal_sscop.pr.c:1399-1400). The PDU is charged that
+// size; op_pk_copy copies the block through the model's procedure, list and all; each block is
+// freed once, by the model's procedure.
+TEST_CASE("K6 the struct form of op_pk_fd_set sets the field's size in the packet, as SSCOP sets it",
+          "[refport][k6][packet][size]") {
+    g_blocks = g_lists = g_block_frees = g_list_frees = g_copies = 0;
+    SizeSeen seen;
+    Script script;
+    std::string format_error;
+    script.setup = [&format_error](netlab::process::Network& net, netlab::process::ObjId, netlab::process::ObjId) {
+        if (auto st = netlab::refport::register_atm_formats(net.formats()); !st) format_error = st.error().message;
+    };
+    script.begin = [&seen] {
+        Packet* pdu = op_pk_create_fmt("ams_sscop_pdu");
+        const int idx = op_pk_nfd_name_to_index(pdu, "PDU Parameters");
+        seen.fresh = static_cast<int>(op_pk_total_size_get(pdu));
+        // STAT's size is the PDU's to say; 12 bytes here.
+        op_pk_fd_set(pdu, idx, OPC_FIELD_TYPE_STRUCT, stat_like(2), 12 * 8, stat_copy, stat_free, sizeof(StatLike));
+        seen.set_sized = static_cast<int>(op_pk_total_size_get(pdu));
+        seen.field_size = static_cast<int>(op_pk_fd_size(pdu, idx));
+        Packet* cp = op_pk_copy(pdu);
+        seen.copy_size = static_cast<int>(op_pk_total_size_get(cp));
+        op_pk_nfd_size_set(cp, "PDU Parameters", 20 * 8);
+        seen.copy_resized = static_cast<int>(op_pk_total_size_get(cp));
+        seen.orig_after = static_cast<int>(op_pk_total_size_get(pdu));
+        // A set with OPC_FIELD_SIZE_UNCHANGED keeps the size the packet gave the field.
+        op_pk_fd_set(cp, idx, OPC_FIELD_TYPE_STRUCT, stat_like(1), OPC_FIELD_SIZE_UNCHANGED, stat_copy, stat_free,
+                     sizeof(StatLike));
+        seen.unchanged = static_cast<int>(op_pk_total_size_get(cp));
+        StatLike* got = nullptr;
+        seen.got_rc = op_pk_nfd_get(pdu, "PDU Parameters", &got) == OPC_COMPCODE_SUCCESS ? 1 : 0;
+        seen.after_get = static_cast<int>(op_pk_total_size_get(pdu));
+        if (got != nullptr) {
+            seen.same_list_value = got->list[1];
+            stat_free(got);
+        }
+        op_pk_destroy(cp);
+        op_pk_destroy(pdu);
+    };
+    const auto run = run_script(script);
+    CHECK(format_error.empty());
+    INFO("run errors:" << joined(run.errors));
+    CHECK(run.errors.empty());
+    CHECK(seen.fresh == 8);  // `PDU Type`, the one field set
+    CHECK(seen.set_sized == 8 + 96);
+    CHECK(seen.field_size == 96);
+    CHECK(g_copies == 1);
+    CHECK(seen.copy_size == 8 + 96);
+    CHECK(seen.copy_resized == 8 + 160);
+    CHECK(seen.orig_after == 8 + 96);
+    CHECK(seen.unchanged == 8 + 160);
+    CHECK(seen.got_rc == 1);
+    CHECK(seen.after_get == 8);  // stripped, and an unset field of this format is charged nothing
+    CHECK(seen.same_list_value == 41);
+    // Three blocks made (the original, its copy, and the one set over the copy's), and each block
+    // and each list freed exactly once: the one set over by the set, the one got by its caller, the
+    // last by op_pk_destroy.
+    CHECK(g_blocks == 3);
+    CHECK(g_block_frees == 3);
+    CHECK(g_list_frees == 3);
 }

@@ -107,12 +107,6 @@ struct FieldDef {
     // according to this type, and a port of reference C has nowhere else to learn which
     // (finding K69). Declared last, for the same reason as `sizing`.
     bool int64_type = false;
-    // The reference's `structure` field: charged its declared `bits`, holding a value of any
-    // length -- the reference keeps a pointer to a C struct there, and a port carries the struct's
-    // bytes (refport/src/struct_fields.hpp). Bytes kind only; the format is not serializable.
-    // `atm/ams_atm_cell.pk.m` declares `header fields` as structure, 40 bits, over a 40-byte
-    // struct. Declared last, for the same reason as `sizing`.
-    bool carried_bytes = false;
 
     static FieldDef uint_(std::string n, unsigned bits, std::optional<std::uint64_t> init = {}) {
         FieldDef d{std::move(n), FieldKind::UInt, bits, {}};
@@ -158,12 +152,6 @@ struct FieldDef {
     }
     static FieldDef bytes(std::string n, unsigned bits = 0) {
         FieldDef d{std::move(n), FieldKind::Bytes, bits, {}};
-        return d;
-    }
-    static FieldDef carried_structure(std::string n, unsigned bits) {
-        FieldDef d{std::move(n), FieldKind::Bytes, bits, {}};
-        d.sizing = FieldSizing::Declared;
-        d.carried_bytes = true;
         return d;
     }
     // A real field the packet is charged NOTHING for, holding a full IEEE-754 double:
