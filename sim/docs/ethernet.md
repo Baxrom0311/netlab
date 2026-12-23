@@ -1654,7 +1654,9 @@ comparison is every sample of the twelve local `Ethcoax.*` statistics `eth_mac_v
 the global `Ethcoax.Delay (sec)`, every rising and falling edge of each bus transmitter, and
 every frame each station's layer above received (time, size, source, destination, type). **All
 21 runs are identical, sample for sample** (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0
-Debug, 2026-12-22, branch `sim/bus-objects`). Every difference between the two MACs is
+Debug, 2026-12-22, branch `sim/bus-objects`; under the reference's order since 2026-12-23, when the
+reference's MAC was refused under the default one, finding K83 -- all 21 identical there too,
+`netlab_eth_mac_v2_lineage_tests`, GCC 15.2.0 Debug, branch `sim/bus-k83`). Every difference between the two MACs is
 therefore outside these scenarios; four comparisons not made then are taken up below.
 
 **Same-instant order (finding K72), provisional.** One coincidence occurs in these scenarios
@@ -1669,7 +1671,8 @@ MACs by the `[k72]` case of the same file, as what this kernel does today; the o
 being changed on another branch, and the pin is to be re-measured there.
 
 **Three more comparisons (2026-12-23, branch `sim/bus-devices`),** made the same way, each at
-seeds 1, 2 and 3 (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0 Debug):
+seeds 1, 2 and 3 (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0 Debug; under the
+reference's order, `netlab_eth_mac_v2_lineage_tests`, since finding K83):
 
 - **Auto-assigned addresses agree.** Every station Auto Assigned (-2): the reference's MAC takes
   its address from the reference's own package (`oms_aa_address_resolve`,
@@ -1680,10 +1683,17 @@ seeds 1, 2 and 3 (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0 Debug):
   0 it hears none -- the case shown red once. Bridge-port operation is the bridges of
   `model/tests/test_coax_devices.cpp`, run under the reference's MAC alone: our bridge has no
   coax MAC of ours to compare with.
-- **A burst does NOT agree: finding K83.** Six stations 1 us apart, 8 frames each handed over at
-  one instant. Both MACs finish all 48 without reaching the sixteen attempts; all 48 arrive
-  with this product's MAC, and 15, 3 and 4 with the reference's. Pinned for both by the `[k83]`
-  case; the cause is not established.
+- **A burst agrees under the reference's order of one instant, and did not under this kernel's
+  default: finding K83, closed.** Six stations 1 us apart, 8 frames each handed over at one
+  instant. Both MACs finish all 48 without reaching the sixteen attempts, and all 48 arrive with
+  both under `NETLAB_EVENT_ORDER=lineage`. Under the default order 15, 3 and 4 arrived with the
+  reference's: a station whose gap ends as other carriers reach its tap got the collision's
+  rising edge before it transmitted, in DEF_WAIT, which ignores it, and then transmitted into a
+  collision level that never rose again. The reference's MAC is refused by name under the default
+  order since (`eth_mac_v2_order_refusal`), and every case of this section that runs it runs in
+  `netlab_eth_mac_v2_lineage_tests`. This product's MAC raises its own collision when it starts
+  into a tap already in collision (section 7, "Two latent defects the fix exposed"), so it delivers all 48 under
+  either order.
 
 Not compared, by name: **excessive collisions** -- no load measured here brought a frame past 9
 attempts, and forcing sixteen in a row needs a jammer or a rigged backoff draw, which is not a

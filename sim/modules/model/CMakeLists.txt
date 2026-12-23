@@ -148,7 +148,10 @@ add_test(NAME netlab_device_refuses_eth_mac_v2_split
           -DNETLAB_CASE=[.eth_mac_v2_split_abort]
           "-DNETLAB_MESSAGE=eth_mac_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_SOURCE_DIR}/modules/refport/tests/expect_abort.cmake)
-set_tests_properties(netlab_device_refuses_eth_mac_v2_split PROPERTIES TIMEOUT 120)
+# Under the reference's order: under the default the MAC is refused before it gets that far, by
+# eth_mac_v2_order_refusal (finding K83).
+set_tests_properties(netlab_device_refuses_eth_mac_v2_split PROPERTIES TIMEOUT 120
+                     ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
 # Finding K72 for the four FDDI switches: under the two orders that run the rounds of one instant
 # in turn, their bridges read their ports after the MACs registered and complete a spanning tree.
 # Spelled out rather than looped so that each name is in the tree as the documents cite it.
