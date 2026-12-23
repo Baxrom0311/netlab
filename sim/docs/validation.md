@@ -1494,6 +1494,14 @@ own ctest asserts its exact verdict instead (section 10 below, and the comment i
 `sim/modules/validate/CMakeLists.txt`).
 `wlan-dcf-two-station` (2026-12-23) is outside it in the same way and for the same reason: its
 gate, `netlab_validate_case_wlan_dcf_two_station`, asserts `22 pass, 5 fail, 2 inconclusive`.
+`wlan-dcf-two-station-refmac` (2026-12-24) is the same scenario compared against the same
+capture (`ValidationCase::reference_case`), with the reference's own `wlan_dispatch`, `wlan_mac`
+and `wlan_mac_interface` in this kernel in place of the wireless module's MAC. Its gate,
+`netlab_validate_case_wlan_dcf_two_station_refmac`, runs it under `NETLAB_EVENT_ORDER=lineage`
+(finding K72) and asserts `29 pass, 0 fail, 0 inconclusive`: the seven lines the other gate holds
+as failures or inconclusive agree here, so they are the wireless module's MAC and not the kernel
+or the medium. Findings K113 and K114 are what had to be answered on our side first
+(`sim/validation/cases/wlan-dcf-two-station.md`, section 9).
 
 It counts **comparisons, not independent agreements**, and the two are not the same number: a
 case may compare two reductions that are each other's arithmetic image. `tcp-transfer` does -

@@ -233,3 +233,37 @@ propagation model but free space at 10 m. It exercises one frame exchange, 180 0
 
     # our side
     netlab-validate run wlan-dcf-two-station
+
+## 9. The reference's own MAC in this kernel (`wlan-dcf-two-station-refmac`)
+
+The second case of this scenario, added 2026-12-24, reads the same `opnet.ref`
+(`ValidationCase::reference_case`) and replaces the wireless module's MAC with the reference's:
+`wlan_dispatch`, which creates `wlan_mac` by name, and `wlan_mac_interface`, verbatim in
+`sim/modules/refport/ref/src/`, in the reference's `wlan_station_adv` node layout
+(`WlanBuilder`'s `reference_layout`), over this product's radio medium and pipeline. That makes
+three columns against one file: the reference in its simulator, the reference's code here, and
+our model here.
+
+**All 29 agree** (`summary: 29 pass, 0 fail, 0 inconclusive`, GCC 15.2 Debug with ASan and UBSan,
+2026-12-24, gate `netlab_validate_case_wlan_dcf_two_station_refmac`). So every line of section 5
+is a difference of the wireless module's MAC: W40, W41, W42, W43 and W47 pass with the
+reference's MAC over the same kernel, medium and pipeline. The reference's MAC writes 100 backoffs
+a second, 304 control bits a frame, 3336 data bits a frame and -1 for AP Connectivity, and loses
+no ACK.
+
+Two differences of OURS had to be answered first, and the case would not have agreed without them:
+
+| line, before | reference | reference's MAC here | finding |
+|---|---|---|---|
+| `a` Queue Size, time average | 0.0617 | 0.0341 | **K113**: the reference's MAC sends its ACK at 1 Mbit/s and says so only in the frame's `Tx Data Rate` field. This product's txdel divides by the channel's 11 Mbit/s, so the ACK took 27.6 us on the air, not 304, and the frame left a's queue 276 us early |
+| `a.ra_rx`, `b.ra_tx` busy | 0.0304 | 0.00276 | **K113** |
+| global Network Load | 100 000 | not found | **K114**: dimension 0 of a statistic `wlan_dispatch.pr.m` declares with 8. The dispatcher's declarations were missing, and this product names a dimension `[0]` where the reference names it by its annotation |
+
+The answer to K113 is the reference's own `wlan_txdel` and `wlan_ber` stages
+(`sim/modules/refport/src/ref_wlan_stages.cpp`), installed in this case's pipeline. The wireless
+module's MAC sets its channel's rate for the ACK, so it does not need them. The run takes the
+reference's order of one instant (`NETLAB_EVENT_ORDER=lineage`). Under the default order two
+reference WLAN MACs are refused by name (K72, observable 5). The default order is what stopped the
+first run: station b looked up a BSS list that station a had already destroyed.
+
+    NETLAB_EVENT_ORDER=lineage netlab-validate run wlan-dcf-two-station-refmac

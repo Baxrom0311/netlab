@@ -287,6 +287,30 @@ set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: 22 pass, 5 fail, 2 inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 
+# `wlan-dcf-two-station-refmac`: the same scenario and the same capture, with the reference's OWN
+# wlan_dispatch, wlan_mac and wlan_mac_interface (sim/modules/refport) in place of the wireless
+# module's MAC, over this product's radio medium. All 29 agree, the seven the line above fails
+# among them: those seven are therefore the wireless module's MAC (W40-W43, W47), and nothing of
+# the kernel's or the medium's. Two differences of ours had to be answered first, each a finding:
+# the reference's MAC sends its ACK at 1 Mbit/s and says so only in the frame, which the kernel's
+# txdel does not read (K113; the reference's wlan_txdel and wlan_ber stages are installed), and
+# this product names a statistic's dimension by its index, not its annotation (K114). It runs
+# under the reference's order of one instant, without which two of these MACs are refused (K72).
+#
+# MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
+# wlan-dcf-two-station-refmac` alone under NETLAB_EVENT_ORDER=lineage: 389.90 s wall, 872 568 kB
+# peak resident, with a 15-minute load average of 27 when it ended. Twenty runs of 100 s; the one
+# counted (seed 1415) is 259 789 events. The budget is nine times the wall time.
+add_test(NAME netlab_validate_case_wlan_dcf_two_station_refmac
+  COMMAND netlab-validate run wlan-dcf-two-station-refmac
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-refmac-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-refmac-report.json")
+set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
+  ENVIRONMENT "NETLAB_EVENT_ORDER=lineage"
+  PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 3600)
+
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.
 # MEASURED 2026-12-10 after the ten cases were integrated, GCC 15 + ASan/UBSan, each run alone:
