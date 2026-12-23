@@ -886,6 +886,14 @@ add_test(NAME netlab_refport_refuses_cpu_two_partitions
           "-DNETLAB_MESSAGE=oms_resource_manager in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_cpu_two_partitions PROPERTIES TIMEOUT 120)
+# The Raw Packet Generator keeps network-wide state too (ref_state_kinds.tsv): two dispatchers in
+# two partitions.
+add_test(NAME netlab_refport_refuses_rpg_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.rpg_two_abort]
+          "-DNETLAB_MESSAGE=rpg_dispatcher in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_rpg_two_partitions PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive

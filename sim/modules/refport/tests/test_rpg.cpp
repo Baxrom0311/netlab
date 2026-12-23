@@ -143,21 +143,29 @@ void set_row(Network& net, ObjId row, const SupFrp& f) {
     net.set_attr(n, "MAC Address", AttrValue{std::int64_t{-1}});
 }
 
-Run run(const std::vector<SupFrp>& rows, double until, std::uint32_t threads = 1) {
+// One node holding the dispatcher and the IP stand-in, in partition 0; with `second`, another
+// such node in the last partition, with no traffic of its own.
+Run run(const std::vector<SupFrp>& rows, double until, std::uint32_t threads = 1,
+        std::uint32_t partitions = 1, bool second = false) {
     Run out;
     g_seen.clear();
-    Network net({.seed = 7, .threads = threads});
+    Network net({.seed = 7, .partitions = partitions, .threads = threads});
     ip::register_formats(net.formats());
     REQUIRE(refport::register_ref_models(net.models()).has_value());
     REQUIRE(net.models().add("test_rpg_ip", [] { return std::unique_ptr<Process>(std::make_unique<IpStandIn>()); }));
-    const ObjId node = *net.add_node("n");
-    ModuleAttrs a;
-    a.process_model = "rpg_dispatcher";
-    const ObjId rpg = *net.add_module(node, "rpg", ModuleKind::Processor, a);
-    a.process_model = "test_rpg_ip";
-    const ObjId ip = *net.add_module(node, "ip", ModuleKind::Processor, a);
-    REQUIRE(net.add_stream(rpg, ip, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
-    REQUIRE(net.add_stream(ip, rpg, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
+    auto add = [&](std::string name, kernel::PartitionId part) {
+        const ObjId node = *net.add_node(std::move(name), part);
+        ModuleAttrs a;
+        a.process_model = "rpg_dispatcher";
+        const ObjId rpg = *net.add_module(node, "rpg", ModuleKind::Processor, a);
+        a.process_model = "test_rpg_ip";
+        const ObjId ip = *net.add_module(node, "ip", ModuleKind::Processor, a);
+        REQUIRE(net.add_stream(rpg, ip, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
+        REQUIRE(net.add_stream(ip, rpg, StreamAttrs{.src_index = 0, .dest_index = 0}).has_value());
+        return rpg;
+    };
+    const ObjId rpg = add("n", 0);
+    if (second) (void)add("m", static_cast<kernel::PartitionId>(partitions - 1));
     if (!rows.empty()) {
         const ObjId params = *net.add_compound(rpg, "Traffic Generation Parameters");
         for (const SupFrp& f : rows) set_row(net, *net.add_row(params), f);
@@ -233,18 +241,37 @@ TEST_CASE("rpg_dispatcher's Sup-FRP row spawns M sources that send from the star
     g_echo = 0;
 }
 
-TEST_CASE("rpg_dispatcher's traffic is the same at every thread count", "[refport][pr][rpg][determinism]") {
+// The dispatcher and its children keep network-wide state in file-scope variables
+// (ref_state_kinds.tsv: rpg_sim_attrs_read, rpg_start_time, the flow file), so the node lives in
+// one partition; what is claimed is the same traffic at every thread count and partition count
+// with it in partition 0, and the refusal of a second partition (below).
+TEST_CASE("rpg_dispatcher's traffic is the same at every thread count and partition count",
+          "[refport][pr][rpg][determinism]") {
     const SupFrp f;
     g_echo = 3;
     const Run one = run({f}, 2.0);
     const std::vector<Seen> seen_one = g_seen;
-    for (std::uint32_t threads : {2u, 4u}) {
-        INFO("threads " << threads);
-        const Run r = run({f}, 2.0, threads);
-        REQUIRE(g_seen.size() == seen_one.size());
-        for (std::size_t i = 0; i < g_seen.size(); ++i) CHECK(g_seen[i].at == seen_one[i].at);
-        CHECK(r.sent_bps == one.sent_bps);
-        CHECK(r.delay == one.delay);
-    }
+    REQUIRE(!seen_one.empty());
+    for (std::uint32_t partitions : {1u, 2u, 4u})
+        for (std::uint32_t threads : {1u, 2u, 4u}) {
+            if (partitions == 1 && threads == 1) continue;
+            INFO("partitions " << partitions << ", threads " << threads);
+            const Run r = run({f}, 2.0, threads, partitions);
+            REQUIRE(g_seen.size() == seen_one.size());
+            for (std::size_t i = 0; i < g_seen.size(); ++i) {
+                CHECK(g_seen[i].at == seen_one[i].at);
+                CHECK(g_seen[i].bits == seen_one[i].bits);
+            }
+            CHECK(r.sent_bps == one.sent_bps);
+            CHECK(r.delay == one.delay);
+        }
     g_echo = 0;
+}
+
+// Two dispatchers, one per partition: refused in the model's name, not run wrong. The refusal ends
+// the process, so this case is hidden and the ctest entry netlab_refport_refuses_rpg_two_partitions
+// runs it and expects that message (tests/expect_abort.cmake).
+TEST_CASE("rpg_dispatcher in two partitions aborts in the model's name", "[.rpg_two_abort]") {
+    (void)run({}, 1.0, 2, 2, true);
+    FAIL("the run returned; it should have been refused");
 }
