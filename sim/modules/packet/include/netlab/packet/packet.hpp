@@ -56,6 +56,12 @@ struct Attrs {
     // is why they live here rather than in a field. The library's indices run 1 to 31
     // (`oms_bgutil.h:37` is the highest), so one word holds them all.
     std::uint32_t encap_flags = 0;
+    // The reference's transmission data attributes (`op_td_get_dbl` / `op_td_set_dbl`), indexed by
+    // its OPC_TDA_* numbers (kernel_include/p_td_const.h; a radio's run 0 to 70). Empty for a
+    // packet no transmission has delivered; once filled, an attribute nobody set is NaN. A
+    // radio receiver fills it when it hands a reception up (wireless/src/medium.cpp), which is
+    // where the reference's kernel leaves it on the packet the pipeline delivered.
+    std::vector<double> tda;
     bool operator==(const Attrs&) const = default;
 };
 
@@ -94,6 +100,11 @@ public:
 
     // New identity, same contents (COW-shared until modified). Creation time is kept.
     Packet clone(PacketIdGenerator& ids) const;
+    // The reference's op_pk_copy deep-copies every structure field through its copy procedure
+    // (finding K6): this replaces each structure value of this packet -- declared, numbered, in a
+    // nested packet field and in the encapsulated payload -- by a deep copy. Detaches only what
+    // holds one; a packet with none is untouched.
+    void deep_copy_structs();
 
     std::uint64_t size_bits() const;
     // This layer's size: its structural size plus its bulk size. The two are separate because the

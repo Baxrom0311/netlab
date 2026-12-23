@@ -353,7 +353,10 @@ Result<void> build_node(Ctx& c, const model::Node& node, const ProcessRegistry& 
                     a.bandwidth_hz = dbl("bandwidth", ch, 0.0);
                     a.min_frequency_hz = dbl("min frequency", ch, 0.0);
                     a.spreading_code = code(ch);
-                    a.processing_gain_db = dbl("processing gain", ch, 0.0);
+                    // A toggle-double: a number is the enabled value; absent, a word ("disabled")
+                    // or the shipped files' disabled sentinel -1e100 leave it disabled (W29).
+                    if (auto v = channel_value(attr("processing gain"), ch))
+                        if (auto d = as_double(*v); d && *d > -1e99) a.processing_gain_db = *d;
                     a.modulation = str("modulation", ch, "bpsk");
                     a.noise_figure = *nf;
                     chans.push_back(std::move(a));

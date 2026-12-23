@@ -56,6 +56,7 @@ const char* kind_name(packet::FieldKind k) {
         case packet::FieldKind::String: return "str";
         case packet::FieldKind::Bytes: return "bytes";
         case packet::FieldKind::Packet: return "pk";
+        case packet::FieldKind::Struct: return "struct";
     }
     return "?";
 }

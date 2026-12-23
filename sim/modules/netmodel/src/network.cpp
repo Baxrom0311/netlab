@@ -162,7 +162,7 @@ struct Network::Impl {
     std::vector<NodeState> nodes;
     std::vector<LinkState> links;
     StatRegistry stats;
-    ModulationTable modulations = ModulationTable::standard();
+    ModulationTable modulations = ModulationTable::defaults();  // the reference's tables (finding W28)
     std::shared_ptr<const RadioPipeline> radio_default = std::make_shared<RadioPipeline>(default_radio_pipeline());
     std::shared_ptr<const PtpPipeline> ptp_default = std::make_shared<PtpPipeline>(default_ptp_pipeline());
     std::shared_ptr<const BusPipeline> bus_default = std::make_shared<BusPipeline>(default_bus_pipeline());

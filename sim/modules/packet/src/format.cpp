@@ -17,6 +17,8 @@ FieldSizing resolved_sizing(const FieldDef& fd) {
         case FieldKind::Bytes: return fd.bits ? FieldSizing::Declared : FieldSizing::FromValue;
         // The reference's `inherited`.
         case FieldKind::Packet: return FieldSizing::FromValue;
+        // A structure is charged its declared size (finding K6).
+        case FieldKind::Struct: return FieldSizing::Declared;
     }
     return FieldSizing::Declared;
 }
@@ -101,6 +103,12 @@ Result<std::shared_ptr<const Format>> Format::make(FormatDef def) {
                 if (fd.sizing == FieldSizing::FromValue) variable = true;
                 ser = false;
                 break;
+            case FieldKind::Struct:
+                // Finding K6: charged its declared size; never serializable, a model's block is
+                // not a bit field.
+                if (fd.sizing != FieldSizing::Declared) return bad("a structure field is charged its declared size");
+                ser = false;
+                break;
             default: return bad("unknown kind");
         }
         total += fd.bits;
@@ -126,6 +134,7 @@ const char* kind_name(FieldKind k) {
         case FieldKind::String: return "string";
         case FieldKind::Bytes: return "bytes";
         case FieldKind::Packet: return "packet";
+        case FieldKind::Struct: return "structure";
     }
     return "unknown";
 }

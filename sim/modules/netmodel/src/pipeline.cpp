@@ -126,6 +126,14 @@ ModulationTable ModulationTable::standard() {
     return t;
 }
 
+ModulationTable ModulationTable::defaults() {
+    ModulationTable t = reference();
+    for (const char* n : {"bpsk", "qpsk", "msk", "dpsk", "fsk", "qam16", "qam64"})
+        if (!t.find(n))
+            if (auto c = ModulationCurve::theoretical(n)) t.add(n, std::move(*c));
+    return t;
+}
+
 const ModulationCurve* ModulationTable::find(std::string_view name) const {
     auto it = curves_.find(name);
     return it == curves_.end() ? nullptr : &it->second;
@@ -164,6 +172,14 @@ double background_noise_w(double noise_figure, double bandwidth_hz) {
     // Receiver noise (nf - 1) * T0 plus the background itself at T0: the thermal floor k T0 B is
     // always present (an ideal receiver with nf == 1 still sees k T0 B), then the ambient term.
     return nf * bkg_temp_k * k_boltzmann * bandwidth_hz + ambient_w_per_hz * bandwidth_hz;
+}
+
+double processing_gain_db(const RxChannelAttrs& rx) {
+    if (rx.processing_gain_db) return *rx.processing_gain_db;
+    // dra_ber.ps.c:35 reads OPC_TDA_RA_PROC_GAIN, which the kernel fills for a disabled attribute;
+    // its value is this quotient form, MEASURED (see the declaration).
+    if (!(rx.bandwidth_hz > 0.0) || !(rx.data_rate_bps > 0.0)) return 0.0;
+    return 10.0 * std::log10(rx.bandwidth_hz / rx.data_rate_bps);
 }
 
 double band_overlap(double tx_min, double tx_bw, double rx_min, double rx_bw) {
@@ -370,7 +386,7 @@ Stage radio_snr() {
 
 Stage radio_ber() {
     return [](TransmissionData& td, const StageContext& c) {
-        const double eff = td.snr_db + (td.rx_attrs ? td.rx_attrs->processing_gain_db : 0.0);
+        const double eff = td.snr_db + (td.rx_attrs ? processing_gain_db(*td.rx_attrs) : 0.0);
         const ModulationCurve* curve = nullptr;
         if (c.modulations && td.rx_attrs) curve = c.modulations->find(td.rx_attrs->modulation);
         if (!curve) {

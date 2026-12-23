@@ -13,7 +13,9 @@
 namespace netlab::packet {
 
 // Order matches the alternative order of Value (value.hpp).
-enum class FieldKind : unsigned { UInt = 0, Int = 1, Double = 2, String = 3, Bytes = 4, Packet = 5 };
+// Struct is the reference's `structure` field (finding K6): a block the model owns through a copy
+// and a deallocation procedure it hands the setter, carried as packet::StructRef.
+enum class FieldKind : unsigned { UInt = 0, Int = 1, Double = 2, String = 3, Bytes = 4, Packet = 5, Struct = 6 };
 
 // How much a field contributes to the enclosing packet's size. The reference's format files state
 // a size per field and it is independent of the field's kind and of what the field stores:
@@ -192,6 +194,13 @@ struct FieldDef {
     // payload's size to `op_pk_bulk_size_set`. Finding K4.
     static FieldDef packet_sized(std::string n, unsigned bits) {
         FieldDef d{std::move(n), FieldKind::Packet, bits, {}};
+        d.sizing = FieldSizing::Declared;
+        return d;
+    }
+    // A `structure` field of a declared size (finding K6): charged `bits` whatever it holds, as
+    // the reference charges a structure field its declared size.
+    static FieldDef structure(std::string n, unsigned bits) {
+        FieldDef d{std::move(n), FieldKind::Struct, bits, {}};
         d.sizing = FieldSizing::Declared;
         return d;
     }

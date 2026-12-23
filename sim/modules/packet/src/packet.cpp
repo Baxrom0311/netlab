@@ -1,6 +1,10 @@
 #include "netlab/packet/packet.hpp"
 
 #include <cstring>
+#include <optional>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 #include "netlab/packet/bitio.hpp"
 
@@ -209,6 +213,7 @@ Status Packet::serialize_into(BitWriter& w) const {
                     break;
                 }
                 case FieldKind::Packet: return fail(Errc::not_serializable, "packet field");
+                case FieldKind::Struct: return fail(Errc::not_serializable, "structure field");
             }
         }
     }
@@ -281,10 +286,62 @@ Result<Packet::Decoded> Packet::from_bytes(std::shared_ptr<const Format> fmt, st
                 break;
             }
             case FieldKind::Packet: return fail(Errc::not_serializable, "packet field");
+            case FieldKind::Struct: return fail(Errc::not_serializable, "structure field");
         }
         if (!st) return std::unexpected(st.error());
     }
     return Decoded{std::move(p), r.bit_pos()};
+}
+
+namespace {
+bool value_has_structs(const Value& v);
+bool packet_has_structs(const Packet& p) {
+    if (!p.valid()) return false;
+    const Record& r = p.rec();
+    if (r.format())
+        for (std::size_t i = 0; i < r.format()->fields().size(); ++i)
+            if (value_has_structs(r.at(i))) return true;
+    for (const SparseField& f : r.sparse())
+        if (value_has_structs(f.value)) return true;
+    const Packet* inner = p.payload();
+    return inner != nullptr && packet_has_structs(*inner);
+}
+bool value_has_structs(const Value& v) {
+    if (v.index() == 6) return static_cast<bool>(std::get<6>(v).block);
+    if (v.index() == 5) return std::get<5>(v) && packet_has_structs(*std::get<5>(v));
+    return false;
+}
+// The deep copy of one value, or nullopt when it holds no structure.
+std::optional<Value> deep_value(const Value& v) {
+    if (!value_has_structs(v)) return std::nullopt;
+    if (v.index() == 6) return Value{std::in_place_index<6>, std::get<6>(v).deep_copy()};
+    Packet inner = *std::get<5>(v);
+    inner.deep_copy_structs();
+    return Value{std::in_place_index<5>, nested(std::move(inner))};
+}
+}  // namespace
+
+void Packet::deep_copy_structs() {
+    if (!packet_has_structs(*this)) return;
+    const Record& r = rec();
+    std::vector<std::pair<std::size_t, Value>> declared;
+    if (r.format())
+        for (std::size_t i = 0; i < r.format()->fields().size(); ++i)
+            if (auto d = deep_value(r.at(i))) declared.emplace_back(i, std::move(*d));
+    std::vector<std::tuple<std::size_t, Value, unsigned>> numbered;
+    for (const SparseField& f : r.sparse())
+        if (auto d = deep_value(f.value)) numbered.emplace_back(f.index, std::move(*d), f.def.bits);
+    if (!declared.empty() || !numbered.empty()) {
+        Record& w = rec_mut();
+        for (auto& [i, v] : declared) {
+            const bool was_set = w.is_set(i);
+            (void)w.set_at(i, std::move(v));
+            if (!was_set) w.clear_set(i);
+        }
+        for (auto& [i, v, bits] : numbered) (void)w.set_sparse(i, std::move(v), bits);
+    }
+    if (const Packet* inner = payload(); inner != nullptr && packet_has_structs(*inner))
+        payload_mut()->deep_copy_structs();
 }
 
 }  // namespace netlab::packet

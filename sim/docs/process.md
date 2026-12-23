@@ -507,7 +507,7 @@ own name list has `OPC_OBJTYPE_NODE_FIX`; both are offered, together with the mo
 node and subnet types, `LKSIMP/LKDUP/LKBUS/LKTAP`, `PTTX/PTRX/PTTXCH/PTRXCH`,
 `RATX/RARX/RATXCH/RARXCH`, `BUTX/BURX/BUTXCH/BURXCH`, `ANT`, `COMP`, `PATH`,
 `DEMAND_FLOW/DEMAND_CONN` and `WDOMAIN`, so a ported model can name them. Of those, the
-point-to-point and bus families are created (sections 8.1, 8.1a); nothing creates the rest.
+point-to-point, bus and radio families are created (sections 8.1, 8.1a, 8.1b); nothing creates the rest.
 The top object is a fixed subnet named `top` (`OPC_OBJTYPE_SUBNET_FIX`), as the reference's is --
 measured on the reference kernel, finding K70; the `OPC_OBJTYPE_NETWORK` of our own that stood
 here until 2026-12-22 is gone.
@@ -521,9 +521,9 @@ reference's meaning, which is `topo_connecting(from, to, type)`; finding K26), `
 
 Until this section, `Network` created nodes, modules, streams, statistic wires and compound
 attributes, and every inter-node object the reference's models walk was a name with nothing behind
-it. It now creates the point-to-point family, and since 8.1a the bus family. Radio
-(`RATX/RARX`, `ANT`), subnets, paths and demands are **not** created; a walk that asks for one
-gets the empty answer.
+it. It now creates the point-to-point family, since 8.1a the bus family and since 8.1b the radio
+transceivers and their channels. Antennas (`ANT`), subnets, paths and demands are **not**
+created; a walk that asks for one gets the empty answer.
 
 **The object model, as the reference's own code reads it.** Line numbers are the extraction's
 (`~/opnet_std/std/`); our verbatim copies under `refport/ref/src/` carry a header and run a few
@@ -738,6 +738,56 @@ wires a bus receiver feeds come, here, from the bus medium (`eth_bus_medium`, wh
 carrier per tap), so a MAC's or a deference process's IN set holds the medium where the
 reference's holds `bus_rx0`. A device document's bus transceivers are built since 2026-12-23
 (`model/src/coverage.cpp`, `transceiver_model`; `sim/docs/node-models.md`).
+
+### 8.1b Radio transceivers, their channels, receiver groups and transmission data (finding K110, 2026-12-23)
+
+`ModuleKind::RaTx` / `RaRx` make `OPC_OBJTYPE_RATX` (21) / `RARX` (22) modules with `RATXCH` /
+`RARXCH` channels under a `channel` compound -- the same shape as the point and bus families,
+read off the reference's own WLAN MAC as op_mko generates it (`wireless_lan/wlan_mac.pr.c:1487`
+`op_topo_assoc (my_objid, OUT, RATX, 0)`, `:1496-1509` the `channel` compound and
+`op_topo_child (comp, RATXCH, 0)`, `:1521-1547` the receiver's). `Network::make_radio_transceiver`
+turns an existing processor into one, as `make_bus_transceiver` does for a bus. The radio medium
+(`wireless::WirelessShared`) does that for every radio it has registered from a `before_start`
+hook it adds when it is installed, so the channel objects take ids after every module and no
+module's random stream moves; it then writes the registration's `power` (W), `bandwidth` (kHz),
+`min frequency` (MHz) and `data rate` (bit/s) onto each channel -- the reference's units, which
+its MAC writes as `bandwidth_mhz * 1000.0` and a frequency in MHz (`:1760-1765`).
+
+**A write reaches the pipeline.** `Network::on_attr_set` tells the medium of every attribute
+write; one of those four on a channel it owns rewrites the registration the pipeline stages read,
+so a model that sets its transmitter's power at its initialisation, as the reference's MAC does
+(`:1510`), transmits with it. `wireless/tests/test_radio_objects.cpp` asserts twice the power is
+twice the received power.
+
+**Receiver groups.** `kp::op_radio_txch_rxgroup_get (txch)` / `_set (txch, rxchs)` answer through
+`Network::radio_service()`, an interface process declares and the medium installs (process does
+not depend on any medium). The group is the one the `rxgroup` stage computed, cached per
+transmitter channel until the medium recomputes its groups; `_set` replaces it until then. The
+reference's caller reads it, prunes it and sets it back (`wireless_lan/wlan_support.ex.c:695-804`);
+the C shim's array is the caller's, freed with `op_prg_mem_free`, as there.
+
+**Transmission data.** `packet::Attrs::tda` holds the reference's transmission data attributes by
+their `OPC_TDA_RA_*` index (`kernel_include/p_td_const.h:83-155`), and the radio receiver fills it
+when it hands a reception up -- what the reference's kernel leaves on a delivered packet.
+`kp::op_td_get_dbl` / `_int` read it (`wlan_support.ex.c:1153` reads `OPC_TDA_RA_TX_CH_OBJID` off a
+beacon), `op_td_set_*` write it. Not set, because this medium has no value for them: latitude and
+longitude, geocentric positions, antenna patterns and pointing, modulation and spreading-code
+objects, node failure times; a read of one answers `NotFound`, and the C shim aborts naming the
+index.
+
+**How much reference code names them.** `python3 sim/tools/opnet/census/radio_calls.py
+--generated ~/netlab-oracles/opnet/generated-pr`, run 2026-12-23:
+
+| over | `op_topo_*` calls naming a radio type | other uses | radio KP calls | 
+|---|---|---|---|
+| the 555 sources | **17** in 4 files (`umts_support.ex.c` 9, `wimax_phy_support.ex.c` 6, `bridge_dispatch_v2.pr.c` 1, `tpal_v3.pr.c` 1) | 15 in 4 files | 17 in 5 files: `op_td_get_int` 12 (`oms_bgutil.ex.c` 4, `wimax_phy*_support.ex.c` 8), `op_td_get_dbl` 1, `op_radio_antenna_point_info_get` 2, `op_radio_txch_rxgroup_get` / `_set` 1 each (`wlan_support.ex.c`) |
+| the 175 generated models | **98** in 19 files (`umts_node_b` 32, `umts_gmm` 21, `receiver_group_config` 12, `tdma_mac` 8, `wlan_mac` 6, `wlan_mac_hcf` 6, ...) | 8 in 5 files | 10 in 5 files: `op_radio_txch_rxch_add` 3, `op_radio_txch_rxgroup_compute` 1, `_get` 1, `_set` 1 (`receiver_group_config`), `op_radio_antenna_point_info_get` 2, `op_td_get_dbl` 2 |
+
+Devices naming a model that names one: 281 of 401 (`tpal_v3` 214 and `bridge_dispatch_v2` 57 for
+a single `RATX` count or walk each; then `umts_node_b` 11, `tdma_mac` 8, `wimax_mac` 8, `wlan_mac`
+1). Still refused by name: `op_radio_antenna_point_info_get`. `op_radio_txch_rxch_add` and
+`op_radio_txch_rxgroup_compute` are not declared in this product's `opnet.h` at all; their one
+caller, `receiver_group_config`, is not ported.
 
 ### 8.2 Pointer attributes in the process registry, and what one partition may touch of another (findings K49, K50; 2026-12-22)
 

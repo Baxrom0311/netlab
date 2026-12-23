@@ -533,6 +533,19 @@ private:
     bool disabled_ = false;
 };
 
+// What a radio medium answers for the op_radio_* KPs. Process does not depend on any medium, so
+// the one that owns the radio channels installs this on the network (wireless::WirelessShared
+// does). Channels are named by their RATXCH / RARXCH object ids (sim/docs/process.md 8.1b).
+class RadioService {
+public:
+    virtual ~RadioService() = default;
+    // The receiver group of transmitter channel `txch` as it stands at `now`: the receiver
+    // channels, in the order the medium keeps them.
+    virtual KpResult<std::vector<ObjId>> rxgroup_get(ObjId txch, SimTime now) = 0;
+    // Replaces that group, until the medium next recomputes its groups.
+    virtual KpStatus rxgroup_set(ObjId txch, const std::vector<ObjId>& rxchs) = 0;
+};
+
 class Network {
 public:
     explicit Network(NetworkConfig cfg);
@@ -578,6 +591,11 @@ public:
     // must not move the object ids of what it has already built: called from a before_start hook,
     // the new objects take ids after every other.
     KpStatus make_bus_transceiver(ObjId module, ModuleKind kind, std::uint32_t channels = 1);
+    // The same for a radio transmitter or receiver (ModuleKind::RaTx / RaRx): OPC_OBJTYPE_RATX (21)
+    // / RARX (22) with RATXCH (31) / RARXCH (32) channels under a `channel` compound, the shape
+    // the reference's WLAN MAC walks (wireless_lan/wlan_mac.pr.m as op_mko generates it,
+    // :1487-1509, :1521-1547). sim/docs/process.md 8.1b.
+    KpStatus make_radio_transceiver(ObjId module, ModuleKind kind, std::uint32_t channels = 1);
     // Runs `hook` once, when the run starts, before any begin-simulation interrupt and while the
     // object tree may still grow; hooks run in the order they were added.
     using StartHook = std::function<KpStatus(Network&)>;
@@ -591,6 +609,16 @@ public:
     // Writing an attribute of a stream or statistic wire updates the live object (its triggers,
     // thresholds, delay or interrupt method), the way a model rewrites them at run time.
     void set_attr(ObjId obj, std::string_view name, AttrValue v);
+    // Called after every set_attr, before the run and during it, in the order added. For a medium
+    // that keeps its own copy of what a model may rewrite on a channel object (the radio medium:
+    // `power`, `bandwidth`, `min frequency`, `data rate`, which the reference's WLAN MAC sets at
+    // its initialisation, wireless_lan/wlan_mac.pr.c:1510 and :1760-1765 as op_mko generates it).
+    // A listener runs in the context of whoever wrote the attribute and must not write one.
+    using AttrListener = std::function<void(ObjId obj, std::string_view name, const AttrValue& v)>;
+    void on_attr_set(AttrListener l);
+    // The medium that answers op_radio_txch_rxgroup_get / _set; null when none is installed.
+    void set_radio_service(std::shared_ptr<RadioService> s) { radio_service_ = std::move(s); }
+    RadioService* radio_service() const { return radio_service_.get(); }
     std::optional<AttrValue> attr(ObjId obj, std::string_view name) const;
     bool attr_exists(ObjId obj, std::string_view name) const;
     // Attributes across partitions (finding K50). An attribute is plain memory, and a process in
@@ -899,6 +927,8 @@ private:
     std::map<ObjId, TapRec> taps_;
     std::map<ObjId, ObjId> tap_of_;  // bus transceiver -> tap
     std::vector<StartHook> start_hooks_;
+    std::vector<AttrListener> attr_listeners_;
+    std::shared_ptr<RadioService> radio_service_;
     void add_channels(ObjId module, ModuleKind kind, std::uint32_t channels);
     std::set<ObjId> rate_stated_;     // objects whose `data rate` set_attr was called for (add_link)
     std::map<std::pair<kernel::ModuleId, kernel::ModuleId>, SimTime> lookahead_;

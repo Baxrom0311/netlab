@@ -50,7 +50,11 @@ struct RxChannelAttrs {
     double bandwidth_hz = 0.0;
     double min_frequency_hz = 0.0;
     std::int64_t spreading_code = kNoSpreadingCode;
-    double processing_gain_db = 0.0;
+    // `processing gain` (dB), a toggle-double. Disabled - the reference's default, and what a
+    // channel that never sets it has - means the kernel's own value, 10 log10 (bandwidth / data
+    // rate) of the channel when the bit error rate is computed; see stages::processing_gain_db.
+    // MEASURED in OPNET 14.5.A on 2026-12-23 (finding W29, sim/tools/opnet/probes/w29-proc-gain/).
+    std::optional<double> processing_gain_db;
     std::string modulation = "bpsk";  // must name a curve of the network's ModulationTable (checked at attach)
     double noise_figure = 1.0;        // linear ratio, >= 1 (1 = ideal receiver: thermal floor only)
     bool operator==(const RxChannelAttrs&) const = default;
@@ -153,6 +157,10 @@ public:
     // msk msk_phc psk8 psk8_phc qam16 qam64 qpsk qpsk_phc. Provenance in
     // src/modulation_reference_tables.cpp.
     static ModulationTable reference();
+    // What a Network and the wireless medium start with: reference(), plus the curves of
+    // standard() under a name the reference does not ship (only `fsk`), so that a scenario naming
+    // one still attaches. Findings W27 (wireless) and W28 (netmodel).
+    static ModulationTable defaults();
     void add(std::string name, ModulationCurve c) { curves_[std::move(name)] = std::move(c); }
     const ModulationCurve* find(std::string_view name) const;
 
@@ -206,6 +214,13 @@ std::int64_t sample_bit_errors(rng::Rng& r, std::uint64_t bits, double ber);
 // Background noise in W: noise_figure * k_B * 290 K * B (thermal floor k T0 B scaled by the
 // receiver's noise figure, i.e. (NF - 1) T0 of receiver noise plus T0 of background) + 1e-26 W/Hz * B ambient.
 double background_noise_w(double noise_figure, double bandwidth_hz);
+// The processing gain the `ber` stage adds to the SNR (dB): the channel's own when enabled, else
+// the reference kernel's value for a disabled one, 10 log10 (bandwidth_hz / data_rate_bps) in
+// that quotient form - bit for bit what OPC_TDA_RA_PROC_GAIN held in 1212 receptions of a
+// reference simulation, including a negative gain below the rate and a bandwidth changed during
+// the run (finding W29). Ours: 0 dB when the bandwidth or the rate is not positive, which the
+// reference's attributes do not allow (bandwidth > 0, data rate > 0, Wireless-06-11).
+double processing_gain_db(const RxChannelAttrs& rx);
 // Fraction of [tx_min, tx_min+tx_bw) lying inside [rx_min, rx_min+rx_bw); 1 when tx_bw == 0 and inside.
 double band_overlap(double tx_min, double tx_bw, double rx_min, double rx_bw);
 // Free-space received power (Friis) with isotropic gains expressed in dB.

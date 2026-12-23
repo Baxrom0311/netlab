@@ -1,0 +1,19 @@
+=== created (NLSX*): 
+NLSX0.dev32.i0.nt.dll
+NLSX0.dev32.i0.nt.dll.manifest
+NLSX0.dev32.i0.nt.exp
+NLSX0.dev32.i0.nt.lib
+NLSX0.dev32.i0.nt.pdb
+NLSX0.nt.m
+NLSX0N.nd.m
+NLSX0P.dev32.i0.pr.obj
+NLSX0P.pr.c
+NLSX0P.pr.m
+NLSXmk.dev32.i0.em.obj
+NLSXmk.dev32.i0.em.pdb
+NLSXmk.dev32.i0.em.x
+NLSXmk.dev32.i0.em.x.manifest
+NLSXmk.em.c
+=== after delete: 
+NLSX_CAPTURE_END
+rc=0 DONE

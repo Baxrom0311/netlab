@@ -3,31 +3,26 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 141
+registry 126
 devices 401
 library_models 165
 d0 4
-d1 103
+d1 104
 d2 97
-partial 247
-uncovered 51
-one_short 42
-one_short_d2 33
-one_short_txfree 22
-refused 6
-run_with_transceivers 75
-pt_tx 1854
-pt_rx 1854
+partial 230
+uncovered 67
+one_short 38
+one_short_d2 30
+one_short_txfree 23
+refused 7
+run_with_transceivers 76
+pt_tx 1855
+pt_rx 1855
 bus_tx 31
 bus_rx 31
-bulk_models 20
-bulk_devices_run 2
 # the registry, by name
-model 802_15_4_mac
 model Plane
 model acb_fifo
-model acb_fifo_ms
-model acp_fifo
 model application_config
 model at_attribute_definer
 model atm_switch
@@ -38,9 +33,6 @@ model bridge_dispatch_v2
 model bridge_mac_relay_entity_v2
 model bridge_protocol_entity
 model bursty_source
-model cisco_aironet
-model cloud_encap
-model csma_ca
 model dist_source
 model docsis_attribute_definer
 model eigrp
@@ -56,19 +48,14 @@ model eth_sink_v2
 model ethernet_hub_v2
 model ethernet_mac_interface
 model ethernet_mac_v2
-model fc_mac
 model fddi_hub_proc
 model fddi_mac_interface
 model fddi_mac_v4
-model fddi_ring_out_proc
 model fr_access
 model fr_switch
-model frms_mgmt_v2
-model frms_traf_gen
 model gna_clsvr_mgr
 model gna_custom_app_mgr
 model gna_database_mgr
-model gna_discv_mgr
 model gna_email_cli
 model gna_email_mgr
 model gna_ftp_cli
@@ -108,7 +95,6 @@ model isis_interface_fsm
 model isis_neighbor_fsm
 model jam_pulse_proc
 model legacy_protocols
-model mobile_ip_reg_mgr
 model mpls_config
 model mpls_discovery_mgr
 model mpls_ldp_mgr
@@ -120,7 +106,6 @@ model no_attributes
 model of_datapath_v13
 model oms_bgutil_attr_definer
 model oms_buffer_pool_demo
-model oms_mux_demux_mac_interface
 model oms_packet_discarder
 model oms_resource_manager
 model oms_simple_cpu
@@ -135,15 +120,17 @@ model profile_config
 model rip_udp_v3
 model rip_v3
 model router_security
+model rpg_dispatcher
+model rpg_flow
+model rpg_mgr
+model rpg_onoff_source
+model rpg_source
 model rsvp
 model simple_jammer_source
 model simple_source
 model sink
 model smart_mac_config
-model sna_host
-model sna_sess_cntl
 model starburst_end_sim_info
-model starburst_sink
 model task_config
 model tcp_conn_v3
 model tcp_manager_v3
@@ -155,10 +142,6 @@ model tr_hub_proc
 model tr_llc_interface_v2
 model tr_mac_interface
 model tr_mac_op_v2
-model tr_ring_out_proc
-model traffic_engine
-model umts_layer1_mgr
-model wimax_attribute_definer
 model wlan_mac
 model wlan_mac_interface
 model wlan_radio_medium
@@ -208,6 +191,8 @@ device ethernet8_switched_pkt_analyzer_adv D1
 device ethernet_ip_station_adv D2
 device ethernet_lan_probe_adv D2
 device ethernet_pkt_analyzer_adv D1
+device ethernet_rpg_station_adv D1
+device ethernet_rpg_wkstn_adv D2
 device ethernet_station_adv D1
 device fddi16_bridge_adv D2
 device fddi16_hub_adv D2
@@ -235,10 +220,10 @@ device mpls_config D2
 device oms_bgutil_attrib_definer_adv D2
 device oms_buffer_pool_demo D2
 device ppp_ip_station_adv D2
+device ppp_rpg_wkstn_adv D2
 device pricing_preference D2
 device pstn_flan_config D2
 device smac_config D2
-device sna_mainframe D2
 device starburst_end_sim_info D2
 device telecom_cell_site D2
 device telecom_mux D2
@@ -267,23 +252,20 @@ device tr8_switch_adv D2
 device tr8_switched_pkt_analyzer_adv D2
 device tr_pkt_analyzer_adv D2
 device tr_station_adv D2
-device wimax_attr_definer_adv D2
 # model-complete and refused by name: the first reason
 refusal ethernet2_bridge_adv -- statistic wire from 'hub_tx_0' names 'point-to-point transmitter.queue size (packets)', which our transceiver models do not register
 refusal ethernet8_switched_pkt_analyzer_adv -- transceiver 'hub_rx_0' declares 4 channels and our point-to-point transceiver models carry one
 refusal ethernet_pkt_analyzer_adv -- transceiver 'hub_rx_0_0' declares 4 channels and our point-to-point transceiver models carry one
+refusal ethernet_rpg_station_adv -- transceiver 'hub_rx0' declares 4 channels and our point-to-point transceiver models carry one
 refusal ethernet_station_adv -- transceiver 'hub_rx0' declares 4 channels and our point-to-point transceiver models carry one
 refusal jam_pulsed_adv -- statistic wire from 'tx' names 'radio transmitter.busy', which our transceiver models do not register
 refusal jam_sb_adv -- transceiver 'rt_0' is a radio, which needs a wlan_radio_medium the device document cannot carry (the reference holds the 14 dra_* stages on the channel)
 # exactly one model short, by the model: devices, of which D2 the moment it lands
 short serial_hub 4 4
-short rpg_dispatcher 3 2
 short tdma_mac 2 0
 short wlan_dispatch 2 0
-short Starburst_edge 1 1
 short Starburst_hub 1 0
 short comm_station 1 0
-short frms_frad_mgr_v2 1 1
 short haipe_multicast_config 1 1
 short haipe_transform_config 1 1
 short igrp 1 1
@@ -310,4 +292,5 @@ short server_definer 1 1
 short tcp_traffic_analyzer 1 1
 short tdma_config 1 1
 short umts_repeater 1 0
+short wimax_attribute_definer 1 1
 short x25_rte 1 1

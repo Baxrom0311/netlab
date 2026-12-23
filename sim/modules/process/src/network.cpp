@@ -121,10 +121,11 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
     if (started_) return kp_fail(KpError::Running);
     if (!valid(node) || objects_[node].type != ObjType::Node) return kp_fail(KpError::InvalidObject);
     if (name.empty()) return kp_fail(KpError::InvalidArgument);
-    for (ObjType t : {ObjType::Processor, ObjType::Queue, ObjType::PtTx, ObjType::PtRx, ObjType::BusTx, ObjType::BusRx})
+    for (ObjType t : {ObjType::Processor, ObjType::Queue, ObjType::PtTx, ObjType::PtRx, ObjType::BusTx, ObjType::BusRx,
+                      ObjType::RaTx, ObjType::RaRx})
         if (find_child(node, t, name)) return kp_fail(KpError::Duplicate);
     const bool transceiver = kind == ModuleKind::PtTx || kind == ModuleKind::PtRx || kind == ModuleKind::BuTx ||
-                             kind == ModuleKind::BuRx;
+                             kind == ModuleKind::BuRx || kind == ModuleKind::RaTx || kind == ModuleKind::RaRx;
     if (transceiver && attrs.channels == 0) return kp_fail(KpError::InvalidArgument);
     const ProcessFactory* f = models_.find(attrs.process_model);
     if (!f) return kp_fail(KpError::NotFound);
@@ -143,6 +144,8 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
     if (kind == ModuleKind::PtRx) otype = ObjType::PtRx;
     if (kind == ModuleKind::BuTx) otype = ObjType::BusTx;
     if (kind == ModuleKind::BuRx) otype = ObjType::BusRx;
+    if (kind == ModuleKind::RaTx) otype = ObjType::RaTx;
+    if (kind == ModuleKind::RaRx) otype = ObjType::RaRx;
     const ObjId id = new_object(otype, std::move(name), node);
     auto mod = std::make_unique<ProcessorModule>(*this, id, node, kind, attrs, intr);
     ProcessorModule* raw = mod.get();
@@ -193,6 +196,8 @@ void Network::add_channels(ObjId id, ModuleKind kind, std::uint32_t channels) {
     if (kind == ModuleKind::PtTx) ch = ObjType::PtTxCh;
     if (kind == ModuleKind::BuTx) ch = ObjType::BusTxCh;
     if (kind == ModuleKind::BuRx) ch = ObjType::BusRxCh;
+    if (kind == ModuleKind::RaTx) ch = ObjType::RaTxCh;
+    if (kind == ModuleKind::RaRx) ch = ObjType::RaRxCh;
     for (std::uint32_t i = 0; i < channels; ++i) new_object(ch, "channel_" + std::to_string(i), comp);
     // `data rate` is the CHANNEL's attribute in the reference and the module's in this product's
     // own transceiver models, which read channel 0's rate off themselves. One value under both
@@ -210,6 +215,22 @@ KpStatus Network::make_bus_transceiver(ObjId id, ModuleKind kind, std::uint32_t 
     m->attrs_.channels = channels;
     add_channels(id, kind, channels);
     return {};
+}
+
+KpStatus Network::make_radio_transceiver(ObjId id, ModuleKind kind, std::uint32_t channels) {
+    if (started_) return kp_fail(KpError::Running);
+    ProcessorModule* m = module(id);
+    if (!m || objects_[id].type != ObjType::Processor) return kp_fail(KpError::InvalidObject);
+    if ((kind != ModuleKind::RaTx && kind != ModuleKind::RaRx) || channels == 0) return kp_fail(KpError::InvalidArgument);
+    objects_[id].type = kind == ModuleKind::RaTx ? ObjType::RaTx : ObjType::RaRx;
+    m->kind_ = kind;
+    m->attrs_.channels = channels;
+    add_channels(id, kind, channels);
+    return {};
+}
+
+void Network::on_attr_set(AttrListener l) {
+    if (l) attr_listeners_.push_back(std::move(l));
 }
 
 void Network::before_start(StartHook hook) {
@@ -473,18 +494,21 @@ void Network::set_attr(ObjId obj, std::string_view name, AttrValue v) {
     if (objects_[obj].type == ObjType::Statwire) apply_statwire_attr(obj, name, v);
     if (objects_[obj].type == ObjType::Stream) apply_stream_attr(obj, name, v);
     apply_channel_attr(obj, name, v);
+    for (const auto& l : attr_listeners_) l(obj, name, v);
 }
 
 // `data rate` of a point transceiver and of its channel 0 are one value (see add_module).
 void Network::apply_channel_attr(ObjId obj, std::string_view name, const AttrValue& v) {
     if (name != "data rate") return;
     const ObjType t = objects_[obj].type;
-    if (t == ObjType::PtTx || t == ObjType::PtRx || t == ObjType::BusTx || t == ObjType::BusRx) {
+    if (t == ObjType::PtTx || t == ObjType::PtRx || t == ObjType::BusTx || t == ObjType::BusRx || t == ObjType::RaTx ||
+        t == ObjType::RaRx) {
         if (auto comp = attrs_->get(obj, "channel"); comp && comp->index() == 3) {
             const auto& ch = objects_[std::get<3>(*comp)].children;
             if (!ch.empty()) attrs_->set(ch.front(), name, v);
         }
-    } else if (t == ObjType::PtTxCh || t == ObjType::PtRxCh || t == ObjType::BusTxCh || t == ObjType::BusRxCh) {
+    } else if (t == ObjType::PtTxCh || t == ObjType::PtRxCh || t == ObjType::BusTxCh || t == ObjType::BusRxCh ||
+               t == ObjType::RaTxCh || t == ObjType::RaRxCh) {
         const ObjId comp = objects_[obj].parent;
         if (valid(comp) && !objects_[comp].children.empty() && objects_[comp].children.front() == obj)
             attrs_->set(objects_[comp].parent, name, v);

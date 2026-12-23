@@ -109,6 +109,23 @@ should not spend it again.
   logs both results' `errors` to the image-wide multicast log, keyed on the module whose
   configuration they came from, under G7's residual (closed 2026-12-20, with G3's image-wide log as
   its prerequisite). Nothing to file. **Re-checked 2026-12-20.**
+- **`fddi_station_adv` and `tr_station_adv` standing alone end on "zero or several MAC
+  processes" in the reference too: it is its own code, not ours.** The device-coverage case that
+  runs every transceiver device for 10 ms with nothing on its ports pins both ends
+  (`sim/modules/model/tests/test_device_coverage.cpp`, `want_ended`). Read on 2026-12-23: the MAC
+  registers itself as `"protocol" = "mac"` only if its transmitter has a link --
+  `refport/ref/src/fddi_mac_v4.pr.c:4447-4460` (`op_topo_assoc_count (tx_objid, OUT,
+  OPC_OBJMTYPE_LINK)`, then `FddiC_Mac_Not_Connected` and no `oms_pr_process_register` when it is
+  0) and `refport/ref/src/tr_mac_op_v2.pr.c:3077-3088` (`TrC_Mac_Not_Connected`, "If there is no
+  link, then do not register this node"). The interface's `wait` exit discovers exactly one such
+  record on its node and otherwise ends the simulation through `fddi_gen_error` / `tr_gen_error`,
+  both `op_sim_end` (`refport/ref/src/fddi_mac_interface.pr.c:516-535`, `:184-189`;
+  `refport/ref/src/tr_mac_interface.pr.c:501-525`, `:172-177`). Alone there is no link, so zero
+  records and that end, in the reference as here; our `op_topo_assoc_count` answers 0 for a
+  transmitter with no link (`process.md` 8.1). Joined, both stations register and run:
+  "two library FDDI stations on a link deliver to each other" and the token-ring station pair in
+  the same file. Nothing to file. **Checked 2026-12-23**, by reading; no reference run of a lone
+  station was made.
 
 ## The findings
 
@@ -4063,10 +4080,10 @@ should not spend it again.
 ### W28 — netmodel's default modulation table is textbook formulas, interpolated; the reference's kernel reads its shipped tables, stepped
 
 - **Module:** netmodel
-- **Status:** open 2026-12-23, VERIFIED. The tables were read from the installation and the lookup
-  rule was measured in a reference simulation. Not fixed: switching netmodel's default moves every
-  netmodel radio result, and the brief that found this (W27) fixed the WLAN stage only. The fix is
-  in the tree, `ModulationTable::reference()`.
+- **Status:** closed 2026-12-23 by fix (branch `sim/w28-w29`), VERIFIED. The tables were read from
+  the installation and the lookup rule was measured in a reference simulation. Filed open by W27,
+  which fixed the WLAN stage only; the next brief made the reference's table netmodel's default
+  as well. The fix moved two tests' expected numbers and no validation statistic (see Tests).
 - **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:32` (`OPC_TDA_RA_RX_MOD`) and `:41`
   (`op_tbl_mod_ber`): the radio pipeline's default `ber` stage reads the receiver channel's curve
   through the kernel's table lookup. The curves are the shipped `models/std/wireless/<name>.md.m`. The lookup is the sample at
@@ -4074,9 +4091,13 @@ should not spend it again.
   lookups (`sim/docs/netmodel.md` section 1.4,
   `sim/validation/reference/netmodel-modulation/opnet.ref`).
 - **Ours:** `sim/modules/netmodel/src/network.cpp:165` gives every `Network` the table
-  `ModulationTable::standard()` (`sim/modules/netmodel/src/pipeline.cpp`, `standard()`). That
-  table is `ModulationCurve::theoretical()` for bpsk, qpsk, msk, dpsk, fsk, qam16 and qam64: closed
-  forms sampled every 0.5 dB from -20 to 40 dB and interpolated log-linearly.
+  `ModulationTable::defaults()` (`sim/modules/netmodel/src/pipeline.cpp`): `reference()`, the
+  nineteen shipped tables read with the kernel's stepped lookup, plus `fsk` from `standard()`, the
+  one textbook name the reference does not ship. The wireless medium's `standard_modulations()`
+  returns the same table (it built the same thing itself since W27). Before the fix the default
+  was `ModulationTable::standard()`, `ModulationCurve::theoretical()` for bpsk, qpsk, msk, dpsk,
+  fsk, qam16 and qam64: closed forms sampled every 0.5 dB from -20 to 40 dB and interpolated
+  log-linearly.
 - **What differs:** the numbers, the zero, the interpolation and one name.
   - **The numbers.** Over the reference's own sample points the largest gap is 0.049 decades for
     bpsk, qpsk and msk, 0.26 for dpsk, 1.01 for qam16 and 1.31 for qam64.
@@ -4090,17 +4111,26 @@ should not spend it again.
   of effective SNR, and with it the error and accept counts there. Above the reference's zero, a
   receiver's RNG stream position. The WLAN is not affected: its table has been the reference's
   since W27.
-- **Tests:** `netlab_netmodel_tests "[modulation]"` checks the reference table against the kernel.
-  netmodel's `"standard modulation curves match committed reference values"` pins the textbook
-  set, and a fix moves it.
+- **Tests:** `netlab_netmodel_tests "[modulation]"` checks the reference table against the kernel,
+  and `"W28: a Network starts with the reference's tables, ..."` checks a new `Network`'s table
+  (sampled, the same points as `reference()`, and `fsk` still there, textbook). `"standard
+  modulation curves match committed reference values"` still pins the textbook set, which is no
+  longer anyone's default and did not move. Falsified on 2026-12-23 (Debug, GCC 15.2.0): with
+  `standard()` put back as the default, the new case fails 13 assertions (six tables textbook, two checks each, then no `fsk_ncoh`) and
+  the low-SNR radio case fails with its BER at 4 dB 0.012500818 instead of the reference's
+  0.015543867; restored, all 76 netmodel cases pass. Moved figures: the low-SNR radio case's
+  expected BER, from the textbook 0.0125 to the reference table's 0.01554, toward the reference.
+  The wireless defaults fingerprint (`netlab_wireless_tests "[measure][defaults]"`, 2 371 510
+  bytes) is byte-identical before and after. No validation case drives a netmodel radio.
 
 ### W29 — a receiver's processing gain defaults to 0 dB here; the reference's, when the attribute is left disabled, is the channel's bandwidth over its data rate
 
 - **Module:** netmodel
-- **Status:** open 2026-12-23, PLAUSIBLE. The reference's documentation and stage source were
-  read, and our side too. The reasoning stops at one point: whether the kernel writes the ratio or
-  its decibel value into `OPC_TDA_RA_PROC_GAIN` is not documented and needs a probe. Not fixed for
-  that reason.
+- **Status:** closed 2026-12-23 by fix (branch `sim/w28-w29`), VERIFIED. The reference's
+  documentation and stage source were read, and our side too; the one point they left open -
+  ratio or decibels in `OPC_TDA_RA_PROC_GAIN` - was MEASURED by one VM probe the same day
+  (`sim/tools/opnet/probes/w29-proc-gain/`, `sim/docs/netmodel.md` section 1.5). It is the
+  decibels: `10 log10(bandwidth_Hz / data_rate)`, bit for bit in that quotient form.
 - **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:35` and `:38`, with the
   documentation: the radio receiver channel's `processing gain` is a toggle-double, disabled by
   default (Wireless-07-07, the EMA attribute table: `processing gain`, `toggle double`,
@@ -4110,16 +4140,35 @@ should not spend it again.
   TDA table documents in dB (Wireless-11-03), and `:38` adds it to the SNR.
   `wlan_ber.ps.c:2-16` refers to the same thing: the kernel's processing gain "uses the
   receiver's data rate setting".
-- **Ours:** `sim/modules/netmodel/src/instantiate.cpp:356` reads `processing gain` with a default
-  of 0.0, and `RxChannelAttrs::processing_gain_db` defaults to 0
-  (`sim/modules/netmodel/include/netlab/netmodel/pipeline.hpp`). `radio_ber` adds it as it stands.
-- **What differs:** a receiver that leaves the attribute at its default gets 0 dB here and the
-  bandwidth-to-rate gain there. For a 22 MHz channel at 1 Mbit/s that is 13.4 dB if the kernel
-  writes decibels, or 22 added to a decibel SNR if it writes the ratio. Either way it is a large
-  shift of the curve, and the shift varies with the rate.
+- **Ours:** `RxChannelAttrs::processing_gain_db` is a `std::optional<double>`, empty (disabled) by
+  default (`sim/modules/netmodel/include/netlab/netmodel/pipeline.hpp`).
+  `stages::processing_gain_db` (`sim/modules/netmodel/src/pipeline.cpp`) gives the value when set
+  and otherwise `10.0 * std::log10(bandwidth_hz / data_rate_bps)` of the receiver channel, at the
+  `ber` stage; 0 dB when either is not positive is ours, as the reference's attributes allow
+  neither. `sim/modules/netmodel/src/instantiate.cpp` reads a number as enabled and an absent
+  attribute, a word or the shipped -1e100 as disabled. Before the fix the attribute defaulted to
+  0.0 dB and `radio_ber` added it as it stood.
+- **What differs:** nothing now. Before the fix, a receiver that left the attribute at its
+  default got 0 dB here and the bandwidth-to-rate gain there. The probe (OPNET 14.5.A, 1212
+  receptions over six configurations) measured 20 dB at 1 MHz / 10 kbit/s, 13.424226808222063 at
+  22 MHz / 1 Mbit/s, -20 at 10 kHz / 1 Mbit/s, 33.42422680822206 after a run-time change of the
+  bandwidth to 22 MHz at 10 kbit/s, and 3 with the attribute enabled at 3; the unset attribute
+  read back -1e100 and behaved as disabled. The BER the stage wrote was the bpsk table at SNR plus
+  that gain on all 1212; with the ratio itself taken as decibels it matched 694.
 - **Observable:** every netmodel radio receiver with the default processing gain and a bandwidth
   above its data rate. The WLAN is not affected, because `wlan_ber.ps.c` computes its own gain and
   never reads this one (W27).
+- **Tests:** `netlab_netmodel_tests "[w29]"`: the probe's 606 distinct packets
+  (`sim/validation/reference/netmodel-processing-gain/opnet.ref`) checked for gain and BER, both
+  bit-identical; a 20 MHz / 1 Mbit/s link at 4 dB with the default gain (13.0 dB: no errors, all
+  100 accepted); `instantiate()` reading a number, a list with -1e100, `disabled` and absence.
+  The low-SNR radio case relied on the 0 dB default and was rewritten to enable 0 dB, saying so
+  in the file. Falsified on 2026-12-23 (Debug, GCC 15.2.0): with the disabled gain put back to
+  0 dB, the probe case fails 733 assertions (505 gains, `0.0 == 20.0`, `0.0 == 13.4242268082220626`,
+  `0.0 == -20.0`, `0.0 == 33.42422680822205905`; 228 BERs, e.g. `0.015543867222 == 0.0`) and the
+  default-gain case fails its gain check; restored, all pass. Moved figures: none outside those
+  two tests; no validation case drives a netmodel radio, and the wireless defaults fingerprint is
+  byte-identical.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -5831,7 +5880,10 @@ should not spend it again.
   from `prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim)` (`:521-523`), i.e. the PDF files present
   in the installation. `std/` contains no `.pdf` file at all, so the 23-name attribute enumeration
   is the authority for what the shipped set is, and a census taken from the C alone would miss
-  that the set is installation-dependent.
+  that the set is installation-dependent. Measured 2026-12-23 (probe
+  `sim/tools/opnet/probes/geo-pdf/`, `run.txt` line `NLGQ P`): the reference kernel answers 22
+  names and no `.pd.s` file exists in the installation or the VM image, so the list is the
+  kernel's built-in set; `sim/modules/refport/src/prg_c_shim.cpp` answers it in that order.
 - **Observable:** A scenario whose attribute is `scripted(sizes.csv)` could not be loaded here at
   all; there it replays the file in order and perturbs no other draw. The two pareto variants are
   reachable only by name and no model uses them. **Measured 2026-12-20** (Debug + ASan/UBSan):
@@ -8174,10 +8226,8 @@ should not spend it again.
 ### K6 — pointer and structure fields carry a copy and a destroy procedure; ours stores a bare pointer
 
 - **Module:** process
-- **Status:** open, VERIFIED -- all six reference citations were opened again 2026-12-20 and
-  every one says what the entry claims (the one correction the entry already records, `rip_v3.pr.c`
-  at `:1607-1609`, stands). The entry's own BLOCKER was wrong and is withdrawn below; what remains
-  is a specified `packet`-module change, not an open question.
+- **Status:** closed 2026-12-23, VERIFIED by test -- implemented as the design below recorded it
+  (branch `sim/radio-objects`); opened as open, VERIFIED, every citation re-read 2026-12-20
 - **Reference:** `utilities/oms/oms_rr.ex.c:348-349`; `rip/rip_v3.pr.c:1607-1609`; `tcp/tcp_manager_v3.pr.c:714`; `docsis/docsis_msg_support.ex.c:279-282`; `rtp/rtp_session_cli.pr.c:515`; `ethernet/ethernet_mac_v2.pr.c:1292`
   Every one of these was read on 2026-12-20 and all but one is exact. **`rip/rip_v3.pr.c` was
   cited at `:1609-1611` and the call is at `:1607-1609`** -- the cited range starts on the
@@ -8232,6 +8282,49 @@ should not spend it again.
   is not the tree under test -- more easily than it would close this. A half-built lifetime
   contract is also worse than a documented missing one, because the aliasing it leaves is silent.
   Left for a wave whose only subject is this.
+- **Closed 2026-12-23: what shipped, and why the reasons for waiting no longer held.** The entry
+  waited for a wave whose only subject it was; the WLAN port is that wave, because the reference's
+  `wlan_mac` and `wlan_mac_hcf` carry their data, control, beacon, QoS and block-ack headers as
+  structure fields (`op_pk_fd_set_ptr` 20 sites, `op_pk_fd_access_ptr` 9, `_read_only_ptr` 10 in
+  the two as op_mko generates them, `wireless_lan/wlan_mac.pr.c:3074` the first). The other
+  objection, in `sim/modules/refport/src/struct_fields.hpp` ("must not grow one ... comparison is
+  what determinism and the results path rest on"), was checked against the tree: nothing compares
+  two packets' values for a result -- `packet::Attrs` and the record compare only inside tests,
+  serialization already refuses a nested packet and now refuses a structure the same way, and a
+  structure value is compared by the identity of its block, which is what the reference's pointer
+  is. K58's ICI work did not touch this (an ICI structure attribute is still materialised, and
+  still may be). What shipped: `packet::FieldKind::Struct` and `packet::StructRef` (the seventh
+  `Value` alternative: the block in a `shared_ptr` whose deleter is the model's deallocation
+  procedure, the copy procedure, the allocation size), `FieldDef::structure`;
+  `Packet::deep_copy_structs`, which `kp::op_pk_copy` calls, so a copy holds its own block as the
+  reference's does; `kp::op_pk_{n,}fd_{set,access,get}_struct`, where a write access first gives
+  the packet its own copy of a block another packet still shares, and a get hands the block to
+  the caller and strips the field; and the seven C names, which no longer abort
+  (`sim/modules/refport/src/opnet_c_shim.cpp`), plus the struct forms of `op_pk_nfd_set`,
+  `op_pk_nfd_get`, `op_pk_nfd_access`, `op_pk_fd_set` and `op_pk_fd_get`. The bare-pointer
+  `kp::op_pk_*_ptr` overloads stay, for this product's own models that store an address in an
+  unsigned field. A model's copy procedure runs inside `op_pk_copy` and draws from no stream.
+- **Measured on the reference, 2026-12-23** (`sim/tools/opnet/probes/k6-struct-fields/`, one run
+  in the VM; `run.txt`; the first submission did not link, because the probe called
+  `op_pk_nfd_access_ptr`, a name the reference does not have -- its named form is
+  `op_pk_nfd_access`, `op_kp_cover.h:1290` -- and `run1-unresolved.txt` keeps that): on
+  `wlan_mac`'s `Wlan Header` (index 2, structure, 186 bits, unset) a fresh packet is 95 bits and
+  281 once the field is set with `OPC_FIELD_SIZE_UNCHANGED`; setting calls neither procedure;
+  `op_pk_fd_access_ptr` and `_read_only_ptr` hand out the stored block; `op_pk_copy` calls the copy
+  procedure once, and the copy's block is its own; `op_pk_fd_get_ptr` hands out the stored block
+  itself, strips the field (95 bits again) and frees nothing, and destroying that packet frees
+  nothing; setting a field that holds a block frees the old block; destroying a packet frees each
+  block it holds once; a numbered field of 100 bits is charged 100 and typed
+  `OPC_FIELD_TYPE_STRUCT`. And `op_prg_mt_mutex_create` returned `(PrgT_Mutex *) 0x1`: a model is
+  compiled with the sequential definitions (`op_kp_cover.h:1505-1516`), which are the ones the C
+  shim now gives.
+- **Tests (closure):** `netlab_process_tests [k6]` (`process/tests/test_struct_fields.cpp`): the
+  copy procedure is called once per `op_pk_copy` and the copy is independent; a destroy frees once;
+  a write access after a COW copy leaves the other copy alone; a get hands the block over and
+  strips the field; a numbered structure field is charged its size; serialization refuses one.
+  `netlab_refport_tests [k6]` (`refport/tests/test_k6_struct_fields.cpp`) runs the probe's process
+  code against this kernel and compares its 19 lines with the reference's, one by one.
+
 
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
 
@@ -10557,7 +10650,7 @@ should not spend it again.
   |---|---|
   | wired (33) | `op_intrpt_port_register`, `op_intrpt_port_deregister`, `op_intrpt_type_register`, `op_ev_state`, `op_ev_src_id`, `op_ev_ici`, `op_pk_encap_flag_set`, `op_pk_encap_flag_is_set`, `op_sim_anim`, `op_sim_at_end`, `op_sim_base_time_get`, `op_prg_list_map`, `op_prg_log_entry_write_t`, `op_prg_log_entry_write_options`, `op_prg_log_handle_severity_set`, `op_prg_odb_command_register`, `op_prg_pmo_dealloc`, `op_prg_cmo_dealloc`, `op_prg_gdf_read`, `op_prg_mt_global_lock`, `op_prg_mt_global_unlock`, `op_pro_svar_get`, `op_ima_obj_svar_get`, `op_dist_qwait_gg1_handle_create`, `op_dist_qwait_gg1_estimate`, `op_dist_qwait_gg1_est`, `op_sar_buf_destroy`, `op_sar_buf_options_set`, `op_sar_buf_size`, `op_sar_segbuf_pk_insert`, `op_sar_srcbuf_seg_remove`, `op_sar_srcbuf_seg_access`, `op_sar_srcbuf_bits_flush`, `op_sar_rsmbuf_pk_flush` |
   | refused, K6 (7) | `op_pk_nfd_set_ptr`, `op_pk_nfd_get_ptr`, `op_pk_nfd_access_read_only_ptr`, `op_pk_fd_set_ptr`, `op_pk_fd_get_ptr`, `op_pk_fd_access_ptr`, `op_pk_fd_access_read_only_ptr` -- the reference's field owns its block through the copy and destroy procedures it is given; the KP stores a bare pointer |
-  | refused, signature (5) | `op_pk_fd_set_info` (third argument is a field SIZE, `pk_prim_prototypes.h:180-181`; the KP takes a pointer), `op_pk_format_print_proc_set` (handed the field's structure and a list, `p_pk_type.h:75`; the KP renders a value), `op_ima_obj_pos_get` (the last three results are geocentric x, y, z, `ima_prim_prototypes.h:26-28`; the KP repeats the altitude), `op_ima_obj_selfdesc_characteristic_get` (writes the characteristic's type, `p_ima_const.h:49-56`; the KP has none), `op_subq_sort` (no comparison argument, `q_prim_prototypes.h:68-69`; the KP needs one) |
+  | refused, signature (5) | `op_pk_fd_set_info` (third argument is a field SIZE, `pk_prim_prototypes.h:180-181`; the KP takes a pointer), `op_pk_format_print_proc_set` (handed the field's structure and a list, `p_pk_type.h:75`; the KP renders a value), `op_ima_obj_pos_get` (the last three results are geocentric x, y, z, `ima_prim_prototypes.h:26-28`; the KP repeats the altitude -- implemented in the C shim on 2026-12-23 from a probe of the reference, finding K84; `no_analogue_vs_kp.py` counts 15 NETLAB_REFUSED on 2026-12-23), `op_ima_obj_selfdesc_characteristic_get` (writes the characteristic's type, `p_ima_const.h:49-56`; the KP has none), `op_subq_sort` (no comparison argument, `q_prim_prototypes.h:68-69`; the KP needs one) |
   | refused, no caller the product can honour (5) | `op_prg_mt_mutex_create`, `op_prg_mt_mutex_lock`, `op_prg_mt_mutex_unlock` (options and a lock rank the KP lacks; no reference source calls them), `op_prg_random_gen_create`, `op_prg_random_integer_gen` (the one call site, `h323/h323_mgr.pr.c:568`, seeds from the wall clock, and the KP draws below a limit the reference has no parameter for) |
   | never the reference's (2) | `op_prg_insert_sorted` (a word in a comment at `ip/ip_rte_support.ex.c:2775`), `op_subq_priority_set` -- both declarations are gone from `opnet.h` |
 
@@ -11736,11 +11829,98 @@ should not spend it again.
   reference's kernel stores it": its E line agrees with the reference's and the run's error list
   is pinned EMPTY, as known different.
 
+### K84 — op_ima_obj_pos_get places every reference network on the earth; our document's metre grid has no place there, and the C prototype puts its corner at latitude 0, longitude 0
+
+- **Module:** refport (C shim), process (KP), registry
+- **Status:** open 2026-12-23, VERIFIED on the reference by running it (one probe, eight nodes, two
+  grids); ours read and run
+- **Reference:** `ima_prim_prototypes.h:26-28` (`geo_xptr`, `geo_yptr`, `geo_zptr`). Measured with
+  `sim/tools/opnet/probes/geo-pdf/NLGQmk.em.c` (output `run.txt`, lines `NLGQ G` and `NLGQ C`): a
+  node or subnet answers latitude, longitude, altitude and the geocentric point of those on a
+  sphere of 6378137 m (`vos.h:339`), equal to `prg_geo_lat_long_alt_to_geoxyz` of the first three
+  to every printed digit; a module is "Object (N) has incorrect type (processor); node objects are
+  expected", a recoverable error, failure, nothing written. In a degree grid latitude is the `y
+  position` and longitude the `x position`. A metre subnet placed in a degree one is centred on
+  its own position with spans in its parent's units, and a child's metres run east and SOUTH of
+  its upper-left corner, the longitude divided by the cosine of the point's own latitude.
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ima_obj_pos_get`, `lat_long`) follows
+  all of that, and `sim/modules/registry/src/instantiate.cpp` (`place_node`) copies the document's
+  position onto each node. The document's x and y are metres with no grid unit and no anchor
+  (`sim/docs/netmodel.md` 2.3), so the shim reads our top level as a metre grid whose corner is
+  latitude 0, longitude 0. The KP of the same name, `kp::op_ima_obj_pos_get` in
+  `sim/modules/process/src/kp.cpp`, still answers x, y and the altitude repeated as z.
+- **What differs:** the latitude and longitude of a node of one of our networks are ours, not
+  anything the reference would say of the same document, because the reference has no network
+  that is not on its map. Distances agree to the curvature: two nodes 100 m apart in our document
+  are 100 m apart in the geocentric answer. A point at a pole is not reproduced (the reference's
+  longitude there is its libm's reading of a division by cos 90 degrees). The native KP disagrees
+  in its last three results for every caller.
+- **Observable:** a reference model that uses a node's latitude or longitude for anything other
+  than a distance -- none of the ported models does; `Plane` discards all six (`Plane.pr.c:153`).
+- **Tests:** `netlab_refport_tests`, "op_ima_obj_pos_get answers a degree-grid node as the reference
+  did" (probe node g1, all six figures), "op_ima_obj_pos_get refuses a module as the reference
+  does", "op_ima_obj_pos_get places our metre grid with its corner at 0, 0" (the choice that is
+  ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory".
+
+### K160 — a once-a-run log flag of the reference makes a two-partition run differ by thread count
+
+- **Module:** refport (bulk import)
+- **Status:** closed 2026-12-24 by the bulk import's landing, VERIFIED by measurement: the
+  generated smoke test failed on it, and passes since the flag's kind changed
+- **Reference:** `wireless/cisco_aironet.pr.m` as op_mko generated it
+  (`sim/modules/refport/ref/src/cisco_aironet.pr.c:33`, line numbers ours): the file-scope
+  `Boolean des_log_written = OPC_FALSE`, which the SIM_BEGIN state tests and sets (:137, :152) around the one
+  "Cisco Aironet AP devices are not supported in discrete event simulations" log entry, so that a
+  network of many access points logs it once per run.
+- **Ours:** `sim/tools/opnet/ref_state_kinds.tsv` classed it `handle` by the bulk import's rule (a
+  Boolean once-flag); `netlab_refport_bulk_smoke`'s case "cisco_aironet is the same at 1 and 2
+  threads" (`sim/modules/refport/tests/test_bulk_smoke.cpp`, two instances on two partitions)
+  found the digest at 1 thread holding one entry and at 2 threads two. It and the seven other
+  flags of the landed files that gate a once-a-run log entry (`log_written`, `message_written`,
+  `unsuccesful_rach_log_flag`) are now `network`, which makes every model reaching one refuse a
+  second partition (`sim/modules/refport/src/ref_network_wide_models.inc`).
+- **What differs:** nothing, since the change. Before it, a network with the model in two
+  partitions logged the entry once at 1 thread (the partitions run in turn and the second finds the
+  flag set) and once per partition that reached it first at 2 threads -- a result that depended on
+  the thread count, which the determinism contract forbids.
+- **Observable:** the log of a run; no statistic. The same class sits in the hand-landed files as
+  `handle` (ip_vpn_conf_log_support.ex.c's `warning_written`, for one); none of those models has a
+  two-partition determinism test that reaches its flag, so whether they show it is not measured.
+- **Tests:** `netlab_refport_bulk_smoke` ("cisco_aironet is the same at 1 and 2 threads"; the
+  harness `sim/tools/opnet/bulk/harness_main.cpp` had put both instances in one partition, because
+  the file has static objects, and so missed it).
+
+### K96 — six flow-analysis sites in the Raw Packet Generator, each read and none reachable
+
+- **Module:** refport (rpg)
+- **Status:** open 2026-12-23, VERIFIED that Clang 21 reports the six sites in the reference's own
+  code, compiled and not patched; that none is reachable is a reading of the source, PLAUSIBLE
+- **Reference:** `traf_gen/rpg_flow.pr.m` and `traf_gen/rpg_mgr.pr.m`, as op_mko generated them
+  (`sim/modules/refport/ref/src/rpg_flow.pr.c`, `rpg_mgr.pr.c`, line numbers ours): `rpg_flow.pr.c:567`
+  (`current_time`, sometimes-uninitialized) and `:489` (`extended_flow`, conditional);
+  `rpg_mgr.pr.c:1424` (`average_flow_duration`), `:1441` (`arrival_proc_objid`), `:1457`
+  (`average_arrival_rate`), all conditional, and `:729` (`k`, sometimes-uninitialized).
+- **Ours:** none -- the files are compiled as the reference wrote them, and
+  `sim/modules/refport/tests/flow_gate_baseline.txt` records the six with the reading.
+- **What differs:** nothing observable. Five are temporaries assigned in an unforced state's exit
+  (`rpg_flow`'s FLOW_ON, `rpg_mgr`'s init) and read in the forced state the same invocation moves
+  to; the generated `switch` has a label for the forced state, which is the path Clang follows, and
+  the process never resumes in a forced state. `extended_flow` is also read only behind the
+  `intrpt_code == RPGC_FLOW_END` that guards its assignment (`rpg_flow.pr.c:55`, `:449`). `k` is
+  assigned for the two F-FSNDP types (`rpg_mgr.pr.c:723-732`) and its procedure is called only for
+  them (`:1438`).
+- **Observable:** none on any path the models take; the sites would matter only if a forced state
+  could be entered on its own, which the generated FSM does not do.
+- **Tests:** `netlab_refport_flow_gate` and `netlab_refport_flow_gate_cxx`, which fail if any count
+  moves.
+
 ### K85 — the list of loadable distributions is the model files' symbol maps, not the installation's directory
 
 - **Module:** refport (utilities/oms)
-- **Status:** open 2026-12-22, PLAUSIBLE -- the 22 names are read from the reference's own model
-  files; the directory the reference actually lists was not readable here
+- **Status:** closed 2026-12-23, VERIFIED by measurement on the reference -- the directory was
+  read after all, from the VM's backup image, and the kernel's own answer was taken by a probe:
+  the same 22 names in the same order (below). Opened 2026-12-22 as PLAUSIBLE, the names then
+  read from the reference's model files and the directory not readable
 - **Reference:** `utilities/oms/oms_dist_support.ex.c`
   `:525-526` and `:557-576` -- `oms_dist_load` asks `prg_tfile_name_list_get
   (PrgC_Tfile_Type_Pdf_Sim)` for the installation's loadable distributions and sends a name that
@@ -11758,6 +11938,15 @@ should not spend it again.
 - **Observable:** a model attribute naming a distribution other than the 22 (or `scripted`,
   which `:184-196` routes elsewhere) -- in the reference it loads if the installation has the
   file, here it does not. The order of the list changes only where the reference's search starts.
+- **Settled, 2026-12-23** (branch `sim/dist-and-dispatch`): the VM's backup image, searched
+  read-only with `sim/tools/opnet/vm_image_find.py` (regex `\.pd\.[a-z]+$`, 104704 MFT records),
+  holds 44 files -- these 22 names twice, under `14.5.A\sys\utilities` and
+  `14.5.A\models\std\base` -- and nothing else of the kind; and the reference's kernel, called in
+  the VM by `sim/tools/opnet/probes/geo-pdf/NLGQmk.em.c` (`run.txt`, line `NLGQ P`), answers a list
+  of 22 in the order the symbol maps give, each once. So the list here IS the installation's list,
+  and the two branches that answered `prg_tfile_name_list_get` independently agree;
+  `sim/modules/refport/src/prg_c_shim.cpp` carries the measured version. A user-added `.pd.s` file
+  is still not possible here, because this product has no model directory.
 - **Tests:** `netlab_refport_tests [dist_source]` and `[simple_jammer_source]` load through it;
   `uniform`, `constant` and `exponential` by name. No test holds a name outside the 22.
 
@@ -11968,6 +12157,33 @@ should not spend it again.
 - **Tests:** `netlab_device_coverage_tests "[k83]"` (`model/tests/test_eth_coax_mac.cpp`) pins the
   counts for both MACs.
 
+### I23 — OUR ip_arp_v4 does not know the module-data record OUR ip_dispatch publishes, and ends every run that holds both
+
+- **Module:** ip, arp (both ours)
+- **Status:** open 2026-12-23, VERIFIED by running the library's devices -- four of them end at
+  t = 0 on ARP's diagnosis
+- **Reference:** `ip/ip_dispatch.pr.m` registers its process with `"module data", OMSC_PR_POINTER,
+  &module_data` -- the one IP module-data record of the node -- and `ip/ip_arp_v4.pr.m` reads the
+  same attribute back as that record (`oms_pr_attr_get (process_record_handle, "module data",
+  OMSC_PR_POINTER, &ip_module_data_ptr)`; `ip/ip_auto_addr_sup_v4.ex.c:1142` reads it the same
+  way). One record, one type, on both sides.
+- **Ours:** `sim/modules/ip/src/dispatch.cpp:192` publishes `module data` as the IP module's object
+  id with no type tag; `sim/modules/arp/src/interface.cpp:137-148` (`ip_module_data`) accepts only
+  an `IpInterfaceTable` tagged `module data kind` = `netlab::arp::IpInterfaceTable/1`, which only
+  `publish_ip_module_data` (`:122-135`) writes and no model calls; and
+  `sim/modules/arp/src/ip_arp_v4.cpp:302-321` (`connected_ip_find`) ends the run when the tag is
+  absent. The diagnosis is deliberate (`sim/docs/spec-ethernet-arp.md` item 26): it was written for
+  "the future ip module", which is now `ip_dispatch`, and nothing joins the two.
+- **What differs:** in the reference ARP finds the node's IP and runs; here a node with our IP and
+  our ARP stops at t = 0. Measured on the merge of `sim/dist-and-dispatch` with origin/main
+  `33f1a1ae`: `ethernet_ip_station_adv`, `ethernet_lan_probe_adv`, `ethernet_rpg_wkstn_adv` and
+  `tr_pkt_analyzer_adv`, four of the 70 devices `netlab_device_coverage_tests` runs.
+- **Observable:** every one of those four devices' D3 is claimed from what its models do at t = 0,
+  before the end; no IP traffic over Ethernet or token ring through our ARP is possible in a
+  library device until IP publishes the record ARP knows (or ARP reads IP's).
+- **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
+  through the kernel", which pins the four devices and the message.
+
 ### K92 — docsis_attribute_definer's "Suppress Ethernet" symbol has the value of "Not Suppressed"
 
 - **Module:** refport (docsis)
@@ -12016,3 +12232,42 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests [oms_buffer_pool_demo]` feeds a 12000-bit packet against the
   10000-bit limit and reaches the end state with the pool empty; LeakSanitizer reports both
   until the suppression names them.
+
+### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
+
+- **Module:** process, wireless; found from refport (`wireless_lan/wlan_mac`, `wlan_support`)
+- **Status:** open 2026-12-23, PLAUSIBLE -- the objects, the four channel attributes, the receiver
+  group and the transmission data exist and are asserted against what the reference's sources
+  ask of them; the reference's own MAC has not yet run over them, and where a radio's channel
+  compound and the `RATXCH` children hang is read from the MAC's walk, not measured on the VM
+- **Reference:** `wireless_lan/wlan_mac.pr.m` as the reference's op_mko generates it,
+  `wlan_mac.pr.c:1487-1509` (`op_topo_assoc (my_objid, OUT, OPC_OBJTYPE_RATX, 0)`, `channel`,
+  `op_topo_child (comp, OPC_OBJTYPE_RATXCH, 0)`), `:1510` (`power`), `:1521-1547` (the receiver),
+  `:1760-1765` (`bandwidth` in kHz, `min frequency` in MHz on both channels);
+  `wireless_lan/wlan_support.ex.c:695-804` (`op_radio_txch_rxgroup_get`, prune,
+  `op_radio_txch_rxgroup_set`) and `:1153` (`op_td_get_int (beacon_pkptr,
+  OPC_TDA_RA_TX_CH_OBJID)`); `kernel_include/p_td_const.h:83-155`
+- **Ours:** `sim/modules/process/src/network.cpp` (`ModuleKind::RaTx` / `RaRx`,
+  `make_radio_transceiver`, `on_attr_set`, `set_radio_service`), `sim/modules/process/src/kp.cpp`
+  (`op_radio_txch_rxgroup_get` / `_set`, `op_td_*`), `sim/modules/packet/include/netlab/packet/packet.hpp`
+  (`Attrs::tda`), `sim/modules/wireless/src/medium.cpp` (`make_radio_objects`,
+  `apply_channel_attr`, `rxgroup_objects`, `write_tda`), `sim/modules/refport/src/opnet_c_shim.cpp`
+- **What differs:** it was ours, a gap. A radio was a processor module with nothing under it, so
+  the reference's MAC found no transmitter at `:1487` and its first `op_topo_child` read an
+  invalid object; `op_radio_txch_rxgroup_*` and `op_td_*` aborted by name (`process-kp-coverage.md`
+  had them unimplemented: "radio channels and their receiver groups are netmodel's", "packet::Packet
+  carries no TDA array"). Now made (`process.md` 8.1b). What remains different: transmission data
+  this medium has no value for is unset (latitude, longitude, geocentric positions, antenna
+  pointing, modulation and code objects, node failure times), and a read of it aborts naming the
+  index; a channel attribute other than the four is stored and not used.
+- **Blast radius, counted 2026-12-23** (`python3 sim/tools/opnet/census/radio_calls.py --generated
+  ~/netlab-oracles/opnet/generated-pr`)**:** 17 `op_topo_*` calls name a radio type in 4 of the 555
+  sources and 98 in 19 of the 175 generated models; 17 radio KP calls in 5 sources (12 of them
+  `op_td_get_int`) and 10 in 5 generated models; 281 of the 401 devices name a model that names one
+  (`tpal_v3` 214 and `bridge_dispatch_v2` 57 count or walk radios they do not have).
+- **Observable:** a WLAN station's `ra_tx` / `ra_rx` are `RATX` / `RARX` with one channel each,
+  whose `power`, `bandwidth`, `min frequency` and `data rate` are the station's; twice the
+  `power` written on the channel is twice the power received; a group set to one receiver is the
+  only one that hears; a delivered packet answers its transmitter channel's object id.
+  Identical at 1, 2 and 4 threads.
+- **Tests:** `netlab_wireless_tests [radio_objects]` (`wireless/tests/test_radio_objects.cpp`).

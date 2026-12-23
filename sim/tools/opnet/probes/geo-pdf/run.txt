@@ -1,0 +1,212 @@
+=== existing NLGQ files: 
+=== op_mkema: 
+
+------------ Message(s) Reported by Compiler ------------
+
+NLGQmk.em.tmp.c
+C:/Users/Docker/op_models/NLGQmk.em.c(274) : warning C4101: 'pb' : unreferenced local variable
+
+---------------------------------------------------------
+
+
+
+---------------------------------------------------------
+Ema executable program (NLGQmk.dev32.i0.em.x) produced.
+---------------------------------------------------------
+
+=== write: 
+nlgq: wrote NLGQ0P.pr.m
+nlgq: wrote NLGQ0N.nd.m
+nlgq: wrote network 'NLGQ0'
+nlgq: ALL WRITTEN
+
+<<< Recoverable Error >>>
+  * Time:      00:20:32 Wed Dec 23 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      00:21:51 Wed Dec 23 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'g0': missing model NLGQ0N; site 'g1': missing model NLGQ0N; site 'g2': missing model NLGQ0N; site 'g3': missing model NLGQ0N; site 'm0': missing model NLGQ0N; site 'm1': missing model NLGQ0N; site 'm2': missing model NLGQ0N; site 'm3': missing model NLGQ0N
+
+=== op_runsim: 
+NLGQ A g0 xpos=0 ypos=0 altitude=0
+NLGQ G g0 node rc=-1 lat=0 lon=0 alt=0 gx=6378137 gy=0 gz=0
+NLGQ C g0 node prc=1 cx=6378137 cy=0 cz=0
+NLGQ G g0 module rc=0 lat=-999 lon=-999 alt=-999 gx=-999 gy=-999 gz=-999
+NLGQ C g0 module prc=0 cx=-999 cy=-999 cz=-999
+NLGQ G g0 subnet rc=-1 lat=0 lon=0 alt=0 gx=6378137 gy=0 gz=0
+NLGQ C g0 subnet prc=1 cx=6378137 cy=0 cz=0
+NLGQ R earth_radius=6378137
+NLGQ P size=22
+NLGQ P 0 [bernoulli]
+NLGQ P 1 [binomial]
+NLGQ P 2 [chi_square]
+NLGQ P 3 [constant]
+NLGQ P 4 [erlang]
+NLGQ P 5 [exponential]
+NLGQ P 6 [extreme]
+NLGQ P 7 [fast_normal]
+NLGQ P 8 [gamma]
+NLGQ P 9 [geometric]
+NLGQ P 10 [laplace]
+NLGQ P 11 [logistic]
+NLGQ P 12 [lognormal]
+NLGQ P 13 [normal]
+NLGQ P 14 [pareto]
+NLGQ P 15 [poisson]
+NLGQ P 16 [powerfunction]
+NLGQ P 17 [rayleigh]
+NLGQ P 18 [triangular]
+NLGQ P 19 [uniform]
+NLGQ P 20 [uniform_int]
+NLGQ P 21 [weibull]
+NLGQ DONE
+NLGQ A g1 xpos=10 ypos=20 altitude=100
+NLGQ G g1 node rc=-1 lat=20 lon=10 alt=100 gx=5902526.26075 gy=1040774.63411 gz=2181485.53291
+NLGQ C g1 node prc=1 cx=5902526.26075 cy=1040774.63411 cz=2181485.53291
+NLGQ G g1 module rc=0 lat=-999 lon=-999 alt=-999 gx=-999 gy=-999 gz=-999
+NLGQ C g1 module prc=0 cx=-999 cy=-999 cz=-999
+NLGQ G g1 subnet rc=-1 lat=0 lon=0 alt=0 gx=6378137 gy=0 gz=0
+NLGQ C g1 subnet prc=1 cx=6378137 cy=0 cz=0
+NLGQ A g2 xpos=75.5 ypos=45.25 altitude=1000
+NLGQ G g2 node rc=-1 lat=45.25 lon=75.5 alt=1000 gx=1124458.19496 gy=4347957.22713 gz=4530369.8065
+NLGQ C g2 node prc=1 cx=1124458.19496 cy=4347957.22713 cz=4530369.8065
+NLGQ G g2 module rc=0 lat=-999 lon=-999 alt=-999 gx=-999 gy=-999 gz=-999
+NLGQ C g2 module prc=0 cx=-999 cy=-999 cz=-999
+NLGQ G g2 subnet rc=-1 lat=0 lon=0 alt=0 gx=6378137 gy=0 gz=0
+NLGQ C g2 subnet prc=1 cx=6378137 cy=0 cz=0
+NLGQ A g3 xpos=179 ypos=-60 altitude=0
+NLGQ G g3 node rc=-1 lat=-60 lon=179 alt=0 gx=-3188582.78942 gy=55656.9196183 gz=-5523628.67082
+NLGQ C g3 node prc=1 cx=-3188582.78942 cy=55656.9196183 cz=-5523628.67082
+NLGQ G g3 module rc=0 lat=-999 lon=-999 alt=-999 gx=-999 gy=-999 gz=-999
+NLGQ C g3 module prc=0 cx=-999 cy=-999 cz=-999
+NLGQ G g3 subnet rc=-1 lat=0 lon=0 alt=0 gx=6378137 gy=0 gz=0
+NLGQ C g3 subnet prc=1 cx=6378137 cy=0 cz=0
+NLGQ A m0 xpos=0 ypos=0 altitude=0
+NLGQ G m0 node rc=-1 lat=90 lon=-20 alt=0 gx=3.6698319105e-010 gy=-1.33570958018e-010 gz=6378137
+NLGQ C m0 node prc=1 cx=3.6698319105e-010 cy=-1.33570958018e-010 cz=6378137
+NLGQ G m0 module rc=0 lat=-999 lon=-999 alt=-999 gx=-999 gy=-999 gz=-999
+NLGQ C m0 module prc=0 cx=-999 cy=-999 cz=-999
+NLGQ G m0 subnet rc=-1 lat=40 lon=30 alt=0 gx=4231345.04913 gy=2442968.20315 gz=4099787.43648
+NLGQ C m0 subnet prc=1 cx=4231345.04913 cy=2442968.20315 cz=4099787.43648
+NLGQ A m1 xpos=100 ypos=0 altitude=0
+NLGQ G m1 node rc=-1 lat=90 lon=-134.708984375 alt=0 gx=-2.74744024839e-010 gy=-2.77549246358e-010 gz=6378137
+NLGQ C m1 node prc=1 cx=-2.74744024839e-010 cy=-2.77549246358e-010 cz=6378137
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLGQ0                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object (10) has incorrect type (processor);                                 |
+| node objects are expected.                                                  |
+| T (0), EV (0), MOD (top.g0.pa), KP (op_ima_obj_pos_get)                     |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object (11) has incorrect type (processor);                                 |
+| node objects are expected.                                                  |
+| T (0), EV (1), MOD (top.g1.pa), KP (op_ima_obj_pos_get)                     |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object (12) has incorrect type (processor);                                 |
+| node objects are expected.                                                  |
+| T (0), EV (2), MOD (top.g2.pa), KP (op_ima_obj_pos_get)                     |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object (13) has incorrect type (processor);                                 |
+| node objects are expected.                                                  |
+| T (0), EV (3), MOD (top.g3.pa), KP (op_ima_obj_pos_get)                     |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object (14) has incorrect type (processor);                                 |
+| node objects are expected.                                                  |
+| T (0), EV (4), MOD (top.lab.m0.pa), KP (op_ima_obj_pos_get)                 |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object (15) has incorrect type (processor);                                 |
+| node objects are expected.                                                  |
+| T (NLGQ G m1 module rc=0 lat=-999 lon=-999 alt=-999 gx=-999 gy=-999 gz=-999
+NLGQ C m1 module prc=0 cx=-999 cy=-999 cz=-999
+NLGQ G m1 subnet rc=-1 lat=40 lon=30 alt=0 gx=4231345.04913 gy=2442968.20315 gz=4099787.43648
+NLGQ C m1 subnet prc=1 cx=4231345.04913 cy=2442968.20315 cz=4099787.43648
+NLGQ A m2 xpos=0 ypos=100 altitude=0
+NLGQ G m2 node rc=-1 lat=89.9991016847 lon=-20 alt=0 gx=93.9692620743 gy=-34.202014331 gz=6378136.99922
+NLGQ C m2 node prc=1 cx=93.9692620743 cy=-34.202014331 cz=6378136.99922
+NLGQ G m2 module rc=0 lat=-999 lon=-999 alt=-999 gx=-999 gy=-999 gz=-999
+NLGQ C m2 module prc=0 cx=-999 cy=-999 cz=-999
+NLGQ G m2 subnet rc=-1 lat=40 lon=30 alt=0 gx=4231345.04913 gy=2442968.20315 gz=4099787.43648
+NLGQ C m2 subnet prc=1 cx=4231345.04913 cy=2442968.20315 cz=4099787.43648
+NLGQ A m3 xpos=100 ypos=100 altitude=500
+NLGQ G m3 node rc=-1 lat=89.9991016847 lon=37.2957795157 alt=500 gx=79.5580479473 gy=60.5977303478 gz=6378636.99922
+NLGQ C m3 node prc=1 cx=79.5580479473 cy=60.5977303478 cz=6378636.99922
+NLGQ G m3 module rc=0 lat=-999 lon=-999 alt=-999 gx=-999 gy=-999 gz=-999
+NLGQ C m3 module prc=0 cx=-999 cy=-999 cz=-999
+NLGQ G m3 subnet rc=-1 lat=40 lon=30 alt=0 gx=4231345.04913 gy=2442968.20315 gz=4099787.43648
+NLGQ C m3 subnet prc=1 cx=4231345.04913 cy=2442968.20315 cz=4099787.43648
+0), EV (5), MOD (top.lab.m1.pa), KP (op_ima_obj_pos_get)                 |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object (16) has incorrect type (processor);                                 |
+| node objects are expected.                                                  |
+| T (0), EV (6), MOD (top.lab.m2.pa), KP (op_ima_obj_pos_get)                 |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object (17) has incorrect type (processor);                                 |
+| node objects are expected.                                                  |
+| T (0), EV (7), MOD (top.lab.m3.pa), KP (op_ima_obj_pos_get)                 |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (16); Average Speed (0 events/sec.)                           |
+| Time  : Elapsed (4 min. 39 sec.); Simulated (1.0 sec.)                      |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== created (NLGQ*): 
+NLGQ0.dev32.i0.nt.dll
+NLGQ0.dev32.i0.nt.dll.manifest
+NLGQ0.dev32.i0.nt.exp
+NLGQ0.dev32.i0.nt.lib
+NLGQ0.dev32.i0.nt.pdb
+NLGQ0.nt.m
+NLGQ0N.nd.m
+NLGQ0P.dev32.i0.pr.obj
+NLGQ0P.pr.c
+NLGQ0P.pr.m
+NLGQmk.dev32.i0.em.obj
+NLGQmk.dev32.i0.em.pdb
+NLGQmk.dev32.i0.em.x
+NLGQmk.dev32.i0.em.x.manifest
+NLGQmk.em.c
+=== after delete: 
+NLGQ_CAPTURE_END
+rc=0

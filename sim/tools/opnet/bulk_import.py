@@ -171,12 +171,18 @@ def universe():
 
 
 def refport_models():
-    """The process models refport compiles in: every ref/src/*.pr.c in its build."""
-    have = set()
-    for text in (open(os.path.join(REFPORT, 'CMakeLists.txt')).read(),
-                 open(BULK_CMAKE).read() if os.path.exists(BULK_CMAKE) else ''):
-        have |= set(re.findall(r'ref/src/(\S+)\.pr\.c', text))
-    return have
+    """The process models refport compiles in by hand: every ref/src/*.pr.c in its CMakeLists.txt.
+    What this tool landed (cmake/bulk_models.cmake) stays a candidate, so a re-measurement on a tree
+    that carries the landing measures those models again rather than dropping their rows."""
+    return set(re.findall(r'ref/src/(\S+)\.pr\.c', open(os.path.join(REFPORT, 'CMakeLists.txt')).read()))
+
+
+def bulk_landed_files():
+    """The ref/src files cmake/bulk_models.cmake compiles into refport: already in the product's
+    archive, so a harness links the archive's copy and not a second one."""
+    if not os.path.exists(BULK_CMAKE):
+        return set()
+    return set(re.findall(r'ref/src/(\S+\.c)', open(BULK_CMAKE).read()))
 
 
 # Every compile runs here, so the relative paths ccache's base_dir writes into a depfile resolve.
@@ -191,6 +197,66 @@ REFUSED_FILES = {
                    'keeps five oms_pr_* analogues instead',
 }
 REFUSED_SUPPORT = {}  # symbol -> (file, reason), filled by measure()
+
+STRACE = shutil.which('strace')
+TRACE_LINE = re.compile(r'^\d+\s+\w+\((?:AT_FDCWD, )?"([^"]+)".*= -1 ENOENT')
+
+
+DATA_EXT = r'(?:gdf|ets|ad\.m|tbl|xml|pathloss|csv|dat|txt|ef|ot)'
+NAMED_DATA = (
+    re.compile(r'"([A-Za-z0-9_.\-]+\.%s)"' % DATA_EXT),
+    re.compile(r'\b\w*file\w*\s*(?:\[[^\]]*\])?\s*=\s*"([A-Za-z0-9_.\-]+)"', re.I),
+    re.compile(r'\b(?:op_prg_gdf_read|prg_gdf_read|prg_tfile_path_get|op_prg_file_\w+)\s*\(\s*"([A-Za-z0-9_.\-]+)"'),
+)
+_EXPORTED = None
+
+
+def exported_names():
+    """Every file name in the exported reference tree, with and without its extension."""
+    global _EXPORTED
+    if _EXPORTED is None:
+        _EXPORTED = set()
+        for root, _d, fs in os.walk(os.path.dirname(STD)):
+            for f in fs:
+                _EXPORTED.add(f)
+                _EXPORTED.add(f.split('.', 1)[0])
+    return _EXPORTED
+
+
+def named_data_files(paths):
+    """Data-file names the sources spell out as literals -- a heuristic, read off the text: a
+    literal with a data extension, a literal assigned to a `*file*` variable, or the first argument
+    of a file-reading procedure -- that the export does not hold."""
+    have = exported_names()
+    out, stems = [], set()
+    for path in paths:
+        text = open(path, encoding='latin-1').read()
+        for pat in NAMED_DATA:
+            for m in pat.finditer(text):
+                n = m.group(1)
+                stem = n.split('.', 1)[0]
+                if n in have or stem in have or len(n) < 4:
+                    continue
+                if stem in stems:
+                    if '.' in n:  # the spelling with its extension is the more useful one
+                        out = [n if x.split('.', 1)[0] == stem and '.' not in x else x for x in out]
+                    continue
+                stems.add(stem)
+                out.append(n)
+    return sorted(out)
+
+
+def missing_data_files(trace):
+    """The relative names a traced run tried to open and did not find: the harness runs in a
+    directory of its own, so every relative open is the model's (or its support files')."""
+    if not os.path.exists(trace):
+        return []
+    names = []
+    for line in open(trace, errors='replace'):
+        m = TRACE_LINE.match(line)
+        if m and not m.group(1).startswith('/') and m.group(1) not in names:
+            names.append(m.group(1))
+    return names
 
 # The reference's IP support tier is one strongly connected component of 23 files (component 26 in
 # sim/tools/opnet/README.md, measured there by nm) -- no file of it links without the other 22 --
@@ -833,6 +899,10 @@ def measure(args):
     uni = universe()
     in_refport = refport_models()
     registry = read_registry(args.build)
+    in_archive = bulk_landed_files()
+    landed_before = set(bulk_names_in(LANDED_CPP))
+    # A model this tool landed is in the registry because it landed; it is not native.
+    registry_native = registry - landed_before
     only = set(w for w in (args.only or '').split(',') if w)
 
     candidates = sorted(m for m in uni if m not in in_refport and (not only or m in only))
@@ -1001,7 +1071,7 @@ def measure(args):
         e = uni[model]
         row = {'model': model, 'prm': e['prm'], 'kind': e['kind'],
                'src': rel_std(e['src']) if e['src'] else '', 'stage': '', 'causes': [], 'facts': {},
-               'warnings': {}, 'headers': [], 'support': [], 'children': [], 'native': model in registry,
+               'warnings': {}, 'headers': [], 'support': [], 'children': [], 'native': model in registry_native,
                'dynamic': 0}
         results[model] = row
         if parents.get(model):
@@ -1016,8 +1086,14 @@ def measure(args):
         if not c['ok']:
             row['stage'] = 'compile'
             row['causes'] = [('compile: %s' % c['error'], c['error_text'])]
+            named = named_data_files([e['src']])
+            if named:
+                row['facts']['data-files-named'] = ' '.join(named)
             continue
         files, blockers, kids = closure(model)
+        named = named_data_files([e['src']] + files)
+        if named:
+            row['facts']['data-files-named'] = ' '.join(named)
         foreign = closure.foreign
         row['support'] = [rel_std(f) for f in files if not f.endswith('.pr.c')]
         row['children'] = kids[1:]
@@ -1063,7 +1139,8 @@ def measure(args):
         reg_cpp = os.path.join(mdir, 'reg.cpp')
         with open(reg_cpp, 'w') as fh:
             fh.write(registration_tu(kids, meta))
-        results[model]['_link'] = (mdir, reg_cpp, [compiled[f]['obj'] for f in [e['src']] + files])
+        results[model]['_link'] = (mdir, reg_cpp, [compiled[f]['obj'] for f in [e['src']] + files
+                                                   if os.path.basename(f) not in in_archive])
         results[model]['_foreign'] = dict(foreign)
 
 
@@ -1110,8 +1187,18 @@ def measure(args):
     def run_harness(model, row, mdir, exe):
         env = {'ASAN_OPTIONS': 'detect_leaks=1:allocator_may_return_null=1',
                'UBSAN_OPTIONS': 'print_stacktrace=1', 'NETLAB_EVENT_ORDER': ''}
+        # The run alone is traced for the files it tries to open: the reference library was
+        # exported as .c/.m/.h only, so a data file it reads (.gdf through op_prg_gdf_read, .ets,
+        # tables) is absent here, and the model takes its file-not-found path. strace and
+        # LeakSanitizer both need ptrace, so the leak count is taken from the determinism run.
+        trace = os.path.join(mdir, 'files.trace')
+        cmd = [exe, 'run']
+        if STRACE:
+            cmd = [STRACE, '-f', '-qq', '-e', 'trace=open,openat,stat,newfstatat,access,faccessat,faccessat2',
+                   '-o', trace] + cmd
+        renv = dict(env, ASAN_OPTIONS='detect_leaks=0:allocator_may_return_null=1')
         try:
-            rc, out, err = sh([exe, 'run'], timeout=RUN_TIMEOUT, env=env, cwd=mdir)
+            rc, out, err = sh(cmd, timeout=RUN_TIMEOUT, env=renv, cwd=mdir)
             timed = False
         except subprocess.TimeoutExpired as exc:
             out, err, rc, timed = (exc.stdout or b'').decode('latin-1') if isinstance(exc.stdout, bytes) else (exc.stdout or ''), '', -1, True
@@ -1119,6 +1206,14 @@ def measure(args):
             fh.write(out + '\n--- stderr ---\n' + err)
         ok, causes, facts = classify_run(out + '\n' + err, rc, timed)
         row['facts'].update(facts)
+        missing = missing_data_files(trace)
+        if missing:
+            row['facts']['data-files-missing'] = ' '.join(missing)
+            symptom = causes[0][1] if causes else 'with it missing, the model still reached its wait'
+            row['stage'] = 'run'
+            row['causes'] = [('missing reference data file: %s' % f, 'opened from the run directory and not there; '
+                              'then: %s' % symptom) for f in missing]
+            return model
         if not ok:
             row['stage'] = 'run'
             row['causes'] = [(c, '') for _s, c in causes]
@@ -1130,6 +1225,9 @@ def measure(args):
             out, err, rc, timed = '', '', -1, True
         with open(os.path.join(mdir, 'det.log'), 'w') as fh:
             fh.write(out + '\n--- stderr ---\n' + err)
+        lk = re.search(r'SUMMARY: AddressSanitizer: (\d+) byte\(s\) leaked in (\d+) allocation', out + err)
+        if lk:
+            row['facts']['leaks'] = '%s bytes in %s allocations, two instances' % (lk.group(1), lk.group(2))
         dfacts = {}
         for line in out.splitlines():
             if line.startswith('BULK '):
@@ -1169,7 +1267,7 @@ def measure(args):
         for f in row['support']:
             p = os.path.join(STD, f) if not f.startswith('generated:') else os.path.join(GEN, f[10:])
             support_rows[f] = compiled[p]['warnings']
-    write_data(results, registry, in_refport, product, support_rows)
+    write_data(results, registry_native, in_refport, product, support_rows)
     return 0
 
 
@@ -1201,6 +1299,7 @@ def write_data(results, registry, in_refport, product, support_rows):
              % (datetime.date.today().isoformat(), commit.strip(), ' (with uncommitted changes)' if dirty.strip() else '',
                 tool_versions(product)),
              '# refport %s' % ' '.join(sorted(in_refport)),
+             '# the registry it was measured against, less the models this tool had already landed:',
              '# registry %s' % ' '.join(sorted(registry))]
     for f in sorted(support_rows):
         if support_rows[f]:
@@ -1267,6 +1366,12 @@ def read_index(path=INDEX):
             devices[row[0]] = (frozenset(m for m in row[col].replace(',', ' ').split() if m),
                                int(row[tx]) + int(row[rx]))
     return devices
+
+
+def bulk_names_in(path):
+    if not os.path.exists(path):
+        return []
+    return re.findall(r'^NETLAB_BULK_MODEL\(\w+, "([^"]+)", \w+\);', open(path).read(), re.M)
 
 
 def landed_models(meta, rows):
@@ -1387,6 +1492,48 @@ def render(meta, rows, devices):
             (' Unblocks %s.' % ', '.join('`%s`' % d for d in gained)) if gained else ''))
     w('')
     w('A `*` marks a model this cause does not stop alone: other causes at the same stage stop it too.')
+    w('')
+    w('## Reference data files the export does not hold')
+    w('')
+    w('`~/opnet_std` holds the reference library\'s `.c`, `.m` and `.h` files only; its data files --')
+    w('`.gdf` read through `op_prg_gdf_read`, `.ets`, tables -- were not exported. The run alone is traced')
+    w('(`strace`, the opens of relative names, which are the model\'s: the harness runs in a directory of')
+    w('its own), and a model that tried to open a file that is not there has **"missing reference data')
+    w('file"** as its first blocking cause, whether or not it then reached its wait: what it reached was')
+    w('the reference\'s file-not-found path.')
+    w('')
+    tried = collections.defaultdict(list)
+    named = collections.defaultdict(list)
+    for m, r in sorted(rows.items()):
+        for f in r['facts'].get('data-files-missing', '').split():
+            tried[f].append(m)
+        for f in r['facts'].get('data-files-named', '').split():
+            named[f].append(m)
+    if tried:
+        w('Tried by a run and missing (%d files):' % len(tried))
+        w('')
+        for f in sorted(tried):
+            w('- `%s` -- %s' % (f, ', '.join('`%s`' % m for m in tried[f])))
+    else:
+        w('No run tried to open a file that is not there.')
+    w('')
+    rest = sorted(f for f in named if f not in tried and f.split('.', 1)[0] not in
+                  set(t.split('.', 1)[0] for t in tried))
+    w('Named as a literal in the source of a candidate\'s closure and in no exported file (%d; a reading'
+      % len(rest))
+    w('of the text, not a measurement: a literal with a data extension, one assigned to a `*file*`')
+    w('variable, or the first argument of a file-reading procedure -- it can name a file the model never')
+    w('reads, and misses every name built at run time):')
+    w('')
+    for f in rest:
+        w('- `%s` -- %s' % (f, ', '.join('`%s`' % m for m in named[f])))
+    w('')
+    w('**All of them, one name per line, for one export** (the union of the two lists):')
+    w('')
+    w('```')
+    for f in sorted(set(tried) | set(rest)):
+        w(f)
+    w('```')
     w('')
     w('## Each model')
     w('')

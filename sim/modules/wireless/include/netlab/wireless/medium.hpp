@@ -71,6 +71,10 @@ struct RadioRegistration {
     // The receiver's reception power threshold in W; the MAC reads the same number out of its
     // own attribute and compares the statistic wire against it.
     double rx_power_threshold_w = 0.0;
+    // The RATXCH / RARXCH object of this channel (process.md 8.1b), filled in when the run
+    // starts. A model that writes `power`, `bandwidth`, `min frequency` or `data rate` on it
+    // rewrites `tx` / `rx` here (WirelessShared::apply_channel_attr).
+    ObjId channel_obj = process::kInvalidObjId;
 };
 
 // A reception in progress at one receiver channel, with the pipeline record it carries.
@@ -171,6 +175,33 @@ public:
     // "Never" means "once".
     const std::vector<ChannelRef>& receiver_group(std::size_t tx_radio, SimTime now);
     void recompute_groups() { groups_.clear(); }
+    // op_radio_txch_rxgroup_set: the group of `tx_radio` is `g` (sorted and unique here) until the
+    // next recompute. The reference's own caller prunes the group the stage computed
+    // (wireless_lan/wlan_support.ex.c:690-799).
+    void set_receiver_group(std::size_t tx_radio, std::vector<ChannelRef> g);
+    // The two above by channel object (op_radio_txch_rxgroup_get / _set): InvalidObject for an
+    // object that is not a registered transmitter channel, or a receiver list naming anything
+    // but registered receiver channels.
+    process::KpResult<std::vector<ObjId>> rxgroup_objects(ObjId txch, SimTime now);
+    process::KpStatus set_rxgroup_objects(ObjId txch, const std::vector<ObjId>& rxchs);
+
+    // ---- the radio objects (sim/docs/process.md 8.1b) ------------------------------------------
+    // The registration whose channel object `ch` is, if any.
+    std::optional<std::size_t> radio_of_channel_object(ObjId ch) const;
+    // Rewrites the registration from one attribute of its channel object, in the reference's
+    // units: `power` W, `bandwidth` kHz, `min frequency` MHz, `data rate` bit/s. Any other name
+    // is not one this medium keeps a copy of, and is ignored.
+    void apply_channel_attr(std::size_t radio, std::string_view name, const process::AttrValue& v);
+    // Turns every registered radio's module into a RATX / RARX with one channel, binds the
+    // channel objects and writes the registration's attributes onto them. Run from the
+    // before_start hook `install` adds, so the objects take ids after every other.
+    process::KpStatus make_radio_objects(process::Network& net);
+    // Writes the reference's transmission data attributes of `td` onto `pk` (packet::Attrs::tda,
+    // indexed by OPC_TDA_RA_*, kernel_include/p_td_const.h:83-155), as the reference's kernel
+    // leaves them on a packet its pipeline delivers. The attributes this medium has no value for
+    // (latitude and longitude, geocentric positions, antenna patterns and pointing, modulation
+    // and spreading-code objects, node failure times) stay unset.
+    void write_tda(packet::Packet& pk, const TransmissionData& td) const;
 
     // ---- per-receiver reception state ---------------------------------------------------------
     // The inbox is keyed by (start_rx in ps, reception id) because receptions do NOT arrive in
@@ -215,6 +246,8 @@ private:
     std::map<ChannelRef, std::size_t> by_ref_;
     std::vector<ChannelRef> all_rx_;
     std::map<std::size_t, std::vector<ChannelRef>> groups_;
+    std::map<ObjId, std::size_t> by_channel_obj_;
+    bool writing_channel_attrs_ = false;  // make_radio_objects is writing what it already holds
     std::map<std::size_t, RxState> rx_states_;
     std::map<std::size_t, std::unique_ptr<rng::Rng>> rx_rngs_;
     const process::Network* installed_in_ = nullptr;

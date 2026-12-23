@@ -285,6 +285,8 @@ KpResult<std::uint64_t> op_pk_nfd_size(const packet::Packet& pk, std::string_vie
 KpStatus op_pk_nfd_size_set();  // Unimplemented (field widths are fixed by the format)
 KpResult<std::size_t> op_pk_nfd_name_to_index(const packet::Packet& pk, std::string_view field);
 KpResult<packet::FieldKind> op_pk_nfd_type(const packet::Packet& pk, std::string_view field);
+// The kind of field `index` holds: the format's declaration, or a numbered field's own.
+KpResult<packet::FieldKind> op_pk_fd_type(const packet::Packet& pk, std::size_t index);
 KpResult<void*> op_pk_nfd_access_read_only_ptr(const packet::Packet& pk, std::string_view field);
 // Field index of `field` in the registered format `format` (no packet needed).
 KpResult<std::size_t> op_pk_name_to_index(std::string_view format, std::string_view field);
@@ -333,6 +335,23 @@ KpResult<void*> op_pk_fd_get_ptr(const packet::Packet& pk, std::size_t index);
 KpResult<packet::Packet> op_pk_fd_get_pkt(packet::Packet& pk, std::size_t index);  // removes it
 KpResult<void*> op_pk_fd_access_ptr(const packet::Packet& pk, std::size_t index);
 KpResult<void*> op_pk_fd_access_read_only_ptr(const packet::Packet& pk, std::size_t index);
+// Structure fields (finding K6): a block the model owns through its copy and deallocation
+// procedures, packet::StructRef. Set by name or index -- an index past the format makes the
+// numbered field, charged `bits` -- and read three ways, as the reference reads them:
+//   access_struct (pk, ..., false)  op_pk_*_access_read_only_ptr: the block, which stays the field's
+//   access_struct (pk, ..., true)   op_pk_*_access_ptr: the same, for writing -- a block another
+//                                   packet still shares is deep-copied into this one first, so a
+//                                   write reaches this packet only, as it does in the reference,
+//                                   where every packet holds its own copy
+//   get_struct                      op_pk_*_get_ptr: the caller's from now on, and the field is
+//                                   stripped; a block other packets share is deep-copied for it
+// op_pk_copy deep-copies every structure field (packet::Packet::deep_copy_structs).
+KpStatus op_pk_nfd_set_struct(packet::Packet& pk, std::string_view field, packet::StructRef v);
+KpStatus op_pk_fd_set_struct(packet::Packet& pk, std::size_t index, packet::StructRef v, unsigned bits);
+KpResult<void*> op_pk_nfd_access_struct(packet::Packet& pk, std::string_view field, bool for_write);
+KpResult<void*> op_pk_fd_access_struct(packet::Packet& pk, std::size_t index, bool for_write);
+KpResult<void*> op_pk_nfd_get_struct(packet::Packet& pk, std::string_view field);
+KpResult<void*> op_pk_fd_get_struct(packet::Packet& pk, std::size_t index);
 KpStatus op_pk_bcast_unique();  // Unimplemented (bus/radio broadcast marking)
 // encapsulation (our names; OPNET encapsulates through a packet-type field)
 KpStatus op_pk_encap(packet::Packet& outer, packet::Packet inner);
@@ -685,6 +704,22 @@ KpResult<bool> attr_write_allowed(ObjId obj);
 KpResult<bool> shared_state_use_allowed(std::string_view name, bool write);
 KpResult<ObjId> op_topo_object(ObjType type, int index);
 KpResult<int> op_topo_object_count(ObjType type);
+
+// ---- op_radio_* / op_td_* (finding K110; sim/docs/process.md 8.1b) ---------------------------
+// The receiver group of a radio transmitter channel (a RATXCH object), from the medium installed
+// on the network (Network::set_radio_service). KpError::NotFound when there is none.
+KpResult<std::vector<ObjId>> op_radio_txch_rxgroup_get(ObjId txch);
+KpStatus op_radio_txch_rxgroup_set(ObjId txch, const std::vector<ObjId>& rxchs);
+// The transmission data attributes a delivered packet carries (packet::Attrs::tda), by the
+// reference's OPC_TDA_* index. KpError::NotFound for an attribute the transmission did not set,
+// or a packet no transmission delivered.
+KpResult<double> op_td_get_dbl(const packet::Packet& pk, int attr);
+KpResult<std::int64_t> op_td_get_int(const packet::Packet& pk, int attr);
+KpResult<bool> op_td_is_set(const packet::Packet& pk, int attr);
+KpStatus op_td_set_dbl(packet::Packet& pk, int attr, double v);
+KpStatus op_td_set_int(packet::Packet& pk, int attr, std::int64_t v);
+// The highest index a radio's transmission data has (OPC_TDA_RA_MAX_INDEX, p_td_const.h:155).
+inline constexpr int kTdaRaMaxIndex = 70;
 
 // ---- op_pro_* --------------------------------------------------------------------------------
 KpResult<ProHandle> op_pro_create(std::string_view model, void* parmem);

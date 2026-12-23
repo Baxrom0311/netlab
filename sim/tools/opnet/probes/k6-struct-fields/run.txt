@@ -1,0 +1,94 @@
+=== existing NLSX files: 
+=== op_mkema: 
+
+
+---------------------------------------------------------
+Ema executable program (NLSXmk.dev32.i0.em.x) produced.
+---------------------------------------------------------
+
+=== write: 
+nlsx: wrote NLSX0P.pr.m
+nlsx: wrote NLSX0N.nd.m
+nlsx: wrote network 'NLSX0'
+nlsx: ALL WRITTEN
+
+<<< Recoverable Error >>>
+  * Time:      09:45:30 Wed Dec 23 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      09:45:33 Wed Dec 23 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLSX0N
+
+=== op_runsim: 
+NLSX START success=-1 failure=0
+NLSX M: mutex_create nil=0 one=1
+NLSX M: lock and unlock returned
+NLSX F: index=2 fresh total_size=95 is_set=0 type=2 struct=2
+NLSX S1: fd_set_ptr unchanged rc=-1 total_size=281 is_set=1 copies=0 frees=0
+NLSX A1: access_ptr rc=-1 same=1 seq=7 copies=0
+NLSX C1: copy copies=1 frees=0 total_size=281
+NLSX C2: access_ptr on the copy rc=-1 same_as_orig=0 seq=7
+NLSX C3: write through the copy orig_retry=0 copy_retry=1
+NLSX R1: read_only_ptr rc=-1 same_as_access=1 copies=1
+NLSX G1: get_ptr rc=-1 same_as_access=1 retry=1 copies=1 frees=0 is_set=0 total_size=95
+NLSX D1: destroy of the got-from copy frees=0
+NLSX N1: numbered fd 3 size 100 rc=-1 total_size=100 type=2
+NLSX N2: destroy frees=2
+NLSX P1: nfd_set_ptr rc=-1 nfd_access rc=-1 seq=11 type=2 total_size=281
+NLSX P2: nfd_get_ptr rc=-1 same_as_access=1 is_set=0 copies=1 frees=2
+NLSX O1: set over a set field rc=-1 frees=4
+NLSX X1: destroy of the original frees=5 copies=1
+NLSX DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLSX0                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (4); Average Speed (12 events/sec.)                           |
+| Time  : Elapsed (0.31 sec.); Simulated (1.0 sec.)                           |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== created (NLSX*): 
+NLSX0.dev32.i0.nt.dll
+NLSX0.dev32.i0.nt.dll.manifest
+NLSX0.dev32.i0.nt.exp
+NLSX0.dev32.i0.nt.lib
+NLSX0.dev32.i0.nt.pdb
+NLSX0.nt.m
+NLSX0N.nd.m
+NLSX0P.dev32.i0.pr.obj
+NLSX0P.pr.c
+NLSX0P.pr.m
+NLSXmk.dev32.i0.em.obj
+NLSXmk.dev32.i0.em.pdb
+NLSXmk.dev32.i0.em.x
+NLSXmk.dev32.i0.em.x.manifest
+NLSXmk.em.c
+=== after delete: 
+NLSX_CAPTURE_END
+rc=0 DONE
