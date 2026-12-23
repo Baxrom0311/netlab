@@ -703,7 +703,7 @@ KpResult<bool> shared_state_use_allowed(std::string_view name, bool write);
 KpResult<ObjId> op_topo_object(ObjType type, int index);
 KpResult<int> op_topo_object_count(ObjType type);
 
-// ---- op_radio_* / op_td_* (finding K98; sim/docs/process.md 8.1b) ---------------------------
+// ---- op_radio_* / op_td_* (finding K110; sim/docs/process.md 8.1b) ---------------------------
 // The receiver group of a radio transmitter channel (a RATXCH object), from the medium installed
 // on the network (Network::set_radio_service). KpError::NotFound when there is none.
 KpResult<std::vector<ObjId>> op_radio_txch_rxgroup_get(ObjId txch);

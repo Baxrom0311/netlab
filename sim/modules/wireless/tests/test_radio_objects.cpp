@@ -1,4 +1,4 @@
-// The radio objects (sim/docs/process.md 8.1b, finding K98): every radio a WlanBuilder makes is
+// The radio objects (sim/docs/process.md 8.1b, finding K110): every radio a WlanBuilder makes is
 // an OPC_OBJTYPE_RATX / RARX module with its channel under a `channel` compound, the shape the
 // reference's WLAN MAC walks at its initialisation (wireless_lan/wlan_mac.pr.c:1487-1547 as op_mko
 // generates it), and the channel's `power`, `bandwidth`, `min frequency` and `data rate` are what

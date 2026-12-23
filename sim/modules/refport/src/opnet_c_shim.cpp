@@ -2307,7 +2307,7 @@ struct PrgT_MutexToken {
 ::Compcode op_prg_mt_mutex_unlock(::PrgT_Mutex* /*mutex*/) { return OPC_COMPCODE_SUCCESS; }
 
 // -- a radio transmitter channel's receiver group, and a delivered packet's transmission data
-// (finding K98; sim/docs/process.md 8.1b). The group is the radio medium's
+// (finding K110; sim/docs/process.md 8.1b). The group is the radio medium's
 // (wireless::WirelessShared); the array op_radio_txch_rxgroup_get hands out is the CALLER'S, freed
 // with op_prg_mem_free (wireless_lan/wlan_support.ex.c:695 gets it, :802 frees it), and
 // op_radio_txch_rxgroup_set copies what it is given (the same caller frees its array at :804

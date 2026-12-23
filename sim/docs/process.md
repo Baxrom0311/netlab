@@ -728,7 +728,7 @@ own, cannot be failed, and its `condition` is stored and not acted on, as for po
 `op_topo_object (OPC_OBJTYPE_BUTXCH, i)`, which five generated `ovis_anim_*` models call, is not
 tested here.
 
-### 8.1b Radio transceivers, their channels, receiver groups and transmission data (finding K98, 2026-12-23)
+### 8.1b Radio transceivers, their channels, receiver groups and transmission data (finding K110, 2026-12-23)
 
 `ModuleKind::RaTx` / `RaRx` make `OPC_OBJTYPE_RATX` (21) / `RARX` (22) modules with `RATXCH` /
 `RARXCH` channels under a `channel` compound -- the same shape as the point and bus families,

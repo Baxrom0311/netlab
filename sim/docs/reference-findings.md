@@ -11965,7 +11965,7 @@ should not spend it again.
   10000-bit limit and reaches the end state with the pool empty; LeakSanitizer reports both
   until the suppression names them.
 
-### K98 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
+### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
 - **Module:** process, wireless; found from refport (`wireless_lan/wlan_mac`, `wlan_support`)
 - **Status:** open 2026-12-23, PLAUSIBLE -- the objects, the four channel attributes, the receiver
