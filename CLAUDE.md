@@ -107,13 +107,14 @@ Add `-DNETLAB_BUILD_UI=ON` for the Qt interface and its four suites; the default
 the configure never calls `find_package(Qt6)`, so the simulator still builds on a machine with no
 Qt at all. UI tests run headless under `QT_QPA_PLATFORM=offscreen`.
 
-Two ctest suites are long (`netlab_validate_suite` ~756 s, `netlab_validate_case_eth_coax_collisions`
-~1158 s; a whole run is ~3150 s). Exclude them with `-E "collisions|validate_suite"` while
-iterating, and run them before merging anything that touches a module or a reference file.
-**There is no `ospf_convergence` test** -- `ctest -N` lists 40 names and none matches it, so the
-regex that stood here until 2026-12-19 excluded only the collisions gate and left the 756 s suite
-in every "quick" run. `ospf-convergence` is a *case inside* `netlab_validate_suite`, and the only
-way to skip it is to skip that whole suite.
+The long gates are the validation suite and the loaded coax case. Since 2026-12-23 the suite is
+ten tests, one per case (`netlab_validate_suite_<case>`), so `ctest -j` spreads it over cores: on
+2026-12-23 at load 57-73 the slowest case took 739 s, where the one-process suite took 2013-3959 s
+that week. `netlab_validate_case_eth_coax_collisions` (2500-3330 s under load) and
+`netlab_validate_tests` (~2000 s) are now the longest. Exclude the long ones with
+`-E "collisions|validate_suite"` while iterating -- the regex still matches all ten -- and run them
+before merging anything that touches a module or a reference file. `ospf-convergence` is a case of
+the suite, so its test is `netlab_validate_suite_ospf-convergence`.
 
 ## Two things worth knowing before you debug
 
