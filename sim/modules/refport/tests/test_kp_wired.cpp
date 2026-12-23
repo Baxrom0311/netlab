@@ -12,7 +12,6 @@
 // LLC interface model it creates first. Those are driven directly, from inside a process, which is
 // where the reference calls them from.
 
-#include <unistd.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -23,6 +22,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+#include <unistd.h>
 
 #include "netlab/process/models.hpp"
 #include "netlab/process/module.hpp"
@@ -509,10 +510,10 @@ struct Ran {
 
 Ran run_once() {
     g = Seen{};
-    // One directory per process: TMPDIR is shared by every worktree on the machine, and a fixed
-    // name let another tree's run rewrite the file between this one's write and its read
-    // (2026-12-23: a heap-buffer-overflow in oms_dist_scripted_file_outcome, the outcome count
-    // read from one file and the table from another; the binary passes alone).
+    // One directory per process: TMPDIR is shared by every tree and run on the machine, and a
+    // second netlab_refport_tests truncating this file between the write and the read below left
+    // oms_dist_scripted_file_outcome an empty table to index (an ASan heap-buffer-overflow at
+    // oms_dist_support.ex.c:678, seen 2026-12-23 while another tree ran the same binary).
     const auto dir = std::filesystem::temp_directory_path() / ("netlab-wired-" + std::to_string(::getpid()));
     std::filesystem::create_directories(dir);
     g_gdf_path = (dir / "scripted.gdf").string();
@@ -558,6 +559,8 @@ Ran run_once() {
     r.odb_result = odb ? *odb : -1;
     for (const auto& c : net.odb_commands()) r.odb_listed = r.odb_listed || c == "wired_status";
     r.seen.odb_ran_with = g.odb_ran_with;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);  // the run read it at its start; it is this process's own
     return r;
 }
 

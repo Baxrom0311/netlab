@@ -7,8 +7,9 @@
 // Each case names the ns-3 test case and lines it ports. The vectors and the tolerances are
 // ns-3's, unchanged; NS_TEST_EXPECT_MSG_EQ_TOL(a, b, tol) is written CHECK(|a - b| <= tol). What
 // changed: ns-3's Simulator scheduling and RngSeedManager are replaced by explicit times and by
-// the keyed streams of propagation.hpp (a sample index becomes a seed); O2I and spatial-consistency
-// variants are not ported, because those models are not imported.
+// the keyed streams of propagation.hpp (a sample index becomes a seed). The O2I cases are ported
+// in test_propagation_jakes_o2i.cpp, with the O2I model; the spatial-consistency variants are not
+// ported, because that model is not imported.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -271,8 +272,8 @@ TEST_CASE("ns-3 ThreeGppShadowingTestCase: the shadowing has zero mean in LOS an
 
 TEST_CASE("ns-3 ThreeGppShadowingStdTestCase, per-link variant: sigma per LOS state",
           "[wireless][propagation][ns3][3gpp][shadowing]") {
-    // :1359-1495, without the O2I half and without InterUeSpatialConsistency (neither is
-    // imported): 3000 sites, one terminal, the shadow fading is the difference of the losses with
+    // :1359-1495, without the O2I half (in test_propagation_jakes_o2i.cpp) and without
+    // InterUeSpatialConsistency (not imported): 3000 sites, one terminal, the shadow fading is the difference of the losses with
     // and without shadowing, split by the link's LOS state; each state needs at least 300 samples
     // (:1466) and its sample standard deviation must be within 4 standard errors, sigma/sqrt(2n),
     // of TR 38.901 Table 7.4.1-1 (:1476-1484).

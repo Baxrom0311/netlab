@@ -253,7 +253,7 @@ void TcpConn::init_enter() {
     sk_.cwnd = initial_window_;
     sk_.ssthresh = kMaxWindowUnscaled;
     flavour_ = p_.flavour(false);
-    cc_ = cc::make_congestion_ops(p_.cc_algorithm, p_.cc_options);
+    cc_ = cc::wrap_for_test(cc::make_congestion_ops(p_.cc_algorithm, p_.cc_options));
     rate_setup();
     use_data_limits_ = false;
 
@@ -336,26 +336,10 @@ void TcpConn::syn_sent_enter() {
 
 void TcpConn::estab_enter() {
     record_state("ESTAB");
+    cc_start();
     if (!estab_notified_) {
-        sk_.ecn_ok = (tcb_->ecn_status & ecn::supported) != 0;
-        rate_.set_sack(sack_active_);
-        cc_->init(sync_sk());
-        if (rate_on_) rate_.set_app_limited(sk_.app_limited);
-        if (pacing_on_ && !cc_->has_cong_control()) update_pacing_rate();
-        cc_inited_ = true;
         app_notify(TCPC_IND_ESTAB);
         estab_notified_ = true;
-    } else if (!cc_inited_) {
-        // The passive side is told of the establishment in SYN_RCVD, so it never ran the branch
-        // above, and until issue #298 its algorithm was never initialised: a CUBIC or DCTCP
-        // sender that had accepted its connection ran without `init` (no HyStart round, DCTCP's
-        // ECN fall-back decided on a default). The reference algorithm's `init` is empty.
-        sk_.ecn_ok = (tcb_->ecn_status & ecn::supported) != 0;
-        rate_.set_sack(sack_active_);
-        cc_->init(sync_sk());
-        if (rate_on_) rate_.set_app_limited(sk_.app_limited);
-        if (pacing_on_ && !cc_->has_cong_control()) update_pacing_rate();
-        cc_inited_ = true;
     }
     conn_estab_ = true;
     if (ev_.event == ev::ABORT) {
@@ -375,6 +359,7 @@ void TcpConn::estab_enter() {
 
 void TcpConn::finwait1_enter() {
     record_state("FINWAIT1");
+    cc_start();  // SYN_RCVD -> FINWAIT1 (tr_8) never passes through ESTAB
     if (!estab_notified_) {
         app_notify(TCPC_IND_ESTAB);
         estab_notified_ = true;
@@ -440,6 +425,7 @@ void TcpConn::closing_enter() {
 
 void TcpConn::close_wait_enter() {
     record_state("CLOSE_WAIT");
+    cc_start();  // SYN_SENT -> CLOSE_WAIT (tr_16) and SYN_RCVD -> CLOSE_WAIT (tr_10, tr_11) skip ESTAB
     if (ev_.event == ev::ABORT) {
         send_rst(snd_nxt_);
         conn_abort(false);
@@ -487,8 +473,11 @@ void TcpConn::arc_rsnd_syn_ack() {
     // The reference recomputes the threshold on every timeout. Linux's `tcp_enter_loss` does it
     // only when the connection was not already reducing (state <= Disorder), so a second
     // timeout does not compute it from the one-segment window the first one left.
-    if (cc_->id() == cc::Algorithm::reference || sk_.ca_state == cc::CaState::open ||
-        sk_.ca_state == cc::CaState::disorder) {
+    // An algorithm behind the hook is not asked before it is initialised: a handshake timeout
+    // leaves nothing behind, `cc_start` resets the window (Linux has no such call on the
+    // passive side, whose handshake lives in a request socket).
+    if (cc_->id() == cc::Algorithm::reference ||
+        (cc_inited_ && (sk_.ca_state == cc::CaState::open || sk_.ca_state == cc::CaState::disorder))) {
         sk_.ssthresh = cc_->ssthresh(sync_sk(), unack_bytes());
         cc_->cwnd_event(sk_, cc::CaEvent::loss);
     }
@@ -756,6 +745,12 @@ void TcpConn::state_exit() {
             return;
         }
         ts_process(f);
+        // The acknowledgement of our SYN starts an algorithm behind the hook before the data it
+        // carries is received (Linux `tcp_rcv_state_process`, TCP_SYN_RECV: `tcp_init_transfer`,
+        // then the data), so DCTCP's receiver sees that data's CE mark after its `init`.
+        if (f.has(flag::ack) && seq_leq(snd_una_, f.ack) && seq_leq(f.ack, snd_nxt_) &&
+            cc_->id() != cc::Algorithm::reference)
+            cc_start();
         if (f.data_len > 0) segment_receive(f, pk);
         if (f.has(flag::ack)) {
             snd_wnd_ = f.rcv_win << snd_scale_;
@@ -922,6 +917,10 @@ bool TcpConn::ack_check(SegFields& f) {
         if (rate_on_ && syn_tx_count_ == 1)
             rate_.syn_rtt((now() - syn_tx_time_).ps() / 1'000'000, static_cast<std::uint32_t>(now_us() / 1000));
         if (ev_.event == ev::SEG_ARRIVAL) ev_.event = ev::RCV_ACK_OF_SYN;
+        // An algorithm behind the hook starts here, before this acknowledgement's ECN and window
+        // processing, as Linux's `tcp_init_transfer` runs before the established connection sees
+        // anything. The reference's `init` is empty; it keeps the enter executives' timing.
+        if (cc_->id() != cc::Algorithm::reference) cc_start();
     }
     // Finding T1: the reference calls `tcp_ack_of_syn_check` (`tcp_conn_v3.pr.c:1224`), which
     // advances SND.UNA to `iss+1`, BEFORE `tcp_ecn_processing` (:1240). With `snd_recover`
@@ -1847,6 +1846,7 @@ void TcpConn::send_syn(bool with_ack) {
     // A SYN is not timed for the round-trip estimate (only data segments are). The rate sampler
     // takes Linux's handshake RTT from the first transmission only (Karn).
     last_snd_time_ = now();
+    ++handshake_tx_;
     if (rate_on_) {
         ++syn_tx_count_;
         syn_tx_time_ = now();
@@ -2167,8 +2167,11 @@ void TcpConn::on_retrans_timeout() {
     // The reference recomputes the threshold on every timeout. Linux's `tcp_enter_loss` does it
     // only when the connection was not already reducing (state <= Disorder), so a second
     // timeout does not compute it from the one-segment window the first one left.
-    if (cc_->id() == cc::Algorithm::reference || sk_.ca_state == cc::CaState::open ||
-        sk_.ca_state == cc::CaState::disorder) {
+    // An algorithm behind the hook is not asked before it is initialised: a handshake timeout
+    // leaves nothing behind, `cc_start` resets the window (Linux has no such call on the
+    // passive side, whose handshake lives in a request socket).
+    if (cc_->id() == cc::Algorithm::reference ||
+        (cc_inited_ && (sk_.ca_state == cc::CaState::open || sk_.ca_state == cc::CaState::disorder))) {
         sk_.ssthresh = cc_->ssthresh(sync_sk(), unack_bytes());
         cc_->cwnd_event(sk_, cc::CaEvent::loss);
     }
@@ -2320,10 +2323,35 @@ cc::Sock& TcpConn::sync_sk() {
 }
 
 void TcpConn::set_ca_state(cc::CaState s) {
-    cc_->set_state(sync_sk(), s);
+    if (cc_inited_ || cc_->id() == cc::Algorithm::reference) cc_->set_state(sync_sk(), s);
     sk_.ca_state = s;
     if (cs() && cs()->cc_state.valid()) stat_write(cs()->cc_state, static_cast<double>(s));
     if (s != cc::CaState::open) cc_high_seq_ = snd_max_;
+}
+
+// The algorithm's life starts here, once, whichever state the handshake leaves for (ESTAB,
+// FINWAIT1, CLOSE_WAIT): Linux `tcp_init_transfer`. For an algorithm behind the hook nothing the
+// handshake did to the window carries over: the state is Open, ssthresh its initial value, and
+// the window the initial window - one segment only after more than one SYN or SYN-ACK
+// retransmission (`tp->total_retrans > 1`, Linux's reading of RFC 5681 section 3.1 given RFC
+// 6298's 1 s initial RTO). The reference keeps what its handshake left (its `init` is empty).
+void TcpConn::cc_start() {
+    if (cc_inited_ || !tcb_) return;
+    if (cc_->id() != cc::Algorithm::reference) {
+        const std::uint32_t cwnd = handshake_tx_ > 2 ? snd_mss_ : initial_window_;
+        sk_.ca_state = cc::CaState::open;
+        sk_.ssthresh = scale_active_ ? kMaxWindowScaled : kMaxWindowUnscaled;
+        if (sk_.cwnd != cwnd) {
+            sk_.cwnd = cwnd;
+            write_cwnd();
+        }
+    }
+    sk_.ecn_ok = (tcb_->ecn_status & ecn::supported) != 0;
+    rate_.set_sack(sack_active_);
+    cc_->init(sync_sk());
+    if (rate_on_) rate_.set_app_limited(sk_.app_limited);
+    if (pacing_on_ && !cc_->has_cong_control()) update_pacing_rate();
+    cc_inited_ = true;
 }
 
 // ---- delivery-rate sampling and pacing (issue #298) ----------------------------------------------
@@ -2358,6 +2386,7 @@ void TcpConn::rate_setup() {
     syn_tx_count_ = 0;
     syn_tx_time_ = SimTime{};
     cc_inited_ = false;
+    handshake_tx_ = 0;
     stat_pacing_ = ~std::uint64_t{0};
     stat_bbr_.reset();
     (void)op_ev_cancel_if_pending(pace_evh_);
@@ -2577,7 +2606,11 @@ void TcpConn::ecn_ack_process(const SegFields& f) {
     // Finding T1: `tcp_ecn_processing` (`tcp_conn_v3.pr.c:1805-1888`) has no is-ECN-negotiated
     // guard of any kind - it reacts to the flags of whatever arrives. We returned early unless
     // the connection had negotiated ECN.
-    if (f.has(flag::ece)) {
+    // RFC 3168 section 6.1.1: the ECE of a SYN-ACK is the ECN-setup marker, not a congestion
+    // indication; Linux ignores ECE on any SYN (`tcp_ecn_rcv_ecn_echo`). The reference reacts
+    // to it (finding T1), and so does the reference algorithm here; one behind the hook does not.
+    const bool setup_ece = f.has(flag::syn) && cc_->id() != cc::Algorithm::reference;
+    if (f.has(flag::ece) && !setup_ece) {
         tcb_->ecn_status |= ecn::ece_rcvd;
         if (seq_gt(snd_una_, snd_recover_)) {
             snd_recover_ = snd_max_;
@@ -3030,7 +3063,7 @@ void TcpConn::passive_reset() {
     attempts_ = 0;
     trans_start_ = SimTime::max();
     flavour_ = p_.flavour(false);
-    cc_ = cc::make_congestion_ops(p_.cc_algorithm, p_.cc_options);
+    cc_ = cc::wrap_for_test(cc::make_congestion_ops(p_.cc_algorithm, p_.cc_options));
     rate_setup();
     sk_.ca_state = cc::CaState::open;
     sk_.delivered = sk_.delivered_ce = 0;

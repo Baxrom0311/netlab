@@ -21,8 +21,8 @@
 // Mbit/s are 802.11a/g OFDM at a 20 MHz channel width. A segment at any other rate is given the
 // reference's ber instead.
 //
-// THE DEFAULT is Model::Reference, and the standard pipeline then installs netmodel's
-// radio_ber() itself: a pipeline that sets nothing is the one it always was.
+// THE DEFAULT is Model::Reference, and the standard pipeline then installs stages::wlan_ber(),
+// the port of the reference's `wlan_ber.ps.c` (finding W27, closed 2026-12-23).
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -58,7 +58,7 @@ std::optional<double> chunk_success_rate(const Config& c, double data_rate_bps, 
 // The per-bit ratio whose all-correct probability over `nbits` is `success` (0 bits: 0).
 double equivalent_ber(double success, std::uint64_t nbits);
 
-// The `ber` stage for `c`: netmodel::stages::radio_ber() itself for Model::Reference.
+// The `ber` stage for `c`: stages::wlan_ber() for Model::Reference.
 netmodel::Stage ber_stage(const Config& c);
 
 }  // namespace netlab::wireless::error_rate

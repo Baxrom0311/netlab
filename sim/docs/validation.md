@@ -1498,7 +1498,11 @@ samples on both sides - so its eight comparisons are six independent quantities.
 are worth stating when a case's verdict is quoted; the gate needs the first and a reader of the
 verdict needs the second.
 
-The suite's cost. Ten cases now run in `netlab_validate_suite` and an eleventh,
+The suite's cost. (Since 2026-12-23 the suite is ten ctest tests, `netlab_validate_suite_<case>`,
+one per case, which `ctest -j` runs side by side: measured that day, GCC 15.2 Debug + ASan/UBSan,
+`ctest -j 6`, load 57-73, the ten took 739 s of wall time, the slowest case being
+`eth-coax-bus-csmacd` 739 s, then `eth-switched-lan` 717 s and `mm1-queue` 648 s. The history
+below is of the one-process suite.) Ten cases now run in `netlab_validate_suite` and an eleventh,
 `eth-coax-collisions`, in a gate of its own, so the figure moved a long way during the 2026-12-10
 integration. MEASURED on this machine, GCC 15 + ASan/UBSan, each one alone with the rest of the
 suite idle:
@@ -5023,3 +5027,34 @@ and `:524` refuses any export whose declared count is not `samples + undefined +
 bypassed all of it by being read off a converter header by eye on the VM. The operative lesson is
 not a new check -- the check exists -- but that **a reference figure read by hand is not comparable
 with one taken through `opnet_export` and must not be tabled beside one unlabelled.**
+
+## 32. An embedded library against itself: picoquic on its own link (measured 2026-12-23)
+
+QUIC (`sim/modules/quic`, issue #298) is not a model of the reference - the reference has none -
+but picoquic embedded under `sim/third_party/picoquic`. Its oracle is therefore picoquic run
+natively: `~/netlab-oracles/picoquic/quic_dumbbell.c` drives one client and one server over
+picoquic's own `sim_link.c`, and `make_ref.sh` beside it wrote
+`sim/validation/reference/quic-dumbbell/picoquic.ref` (a `source picoquic` file, read by
+`sim/modules/quic/tests/test_oracle.cpp`, not by `netlab-validate`). The comparison is exact, not
+statistical: with the oracle's random seeds and the 16 bytes our application stream starts with, a
+minute's transfer under newreno, cubic and bbr is the same datagrams - time, length and every byte,
+both directions - as the oracle built with netlab's one change to picoquic (change Q1), at one
+partition and at 2 and 3 partitions on 2 and 4 threads. Against picoquic unmodified, whose two
+endpoints share one random state, goodput is within 0.08 %. Builds, figures and what the
+comparison found on the way (the order of one microsecond) are in `sim/docs/quic.md`, "Oracle:
+picoquic on its own link".
+
+## 33. ns-3 models hosted on the kernel, against native ns-3.46 (measured 2026-12-23)
+
+`sim/modules/ns3host` (issue #297) runs ns-3.46 models - a subset vendored under
+`sim/third_party/ns3` - with netlab's kernel as ns-3's simulator: every ns-3 event is a kernel
+event. The oracle is native ns-3.46 built from the same release with upstream's own build
+(`~/netlab-oracles/ns3/host-p2p/`, `host-wifi/`), compiling the very scenario headers the tests
+use. The comparison is exact: the trace of every executed event (timestamp, context, uid) and a
+trace of every MAC/PHY/application record must have the same digest. A point-to-point model with
+an error model (three seed/run pairs) and an 802.11ax AP/station pair at 5, 20 and 40 m (goodput
+112.008, 68.100 and 40.788 Mbit/s at MCS 11, 7 and 4) match trace for trace, hosted and in the
+in-process native world, and eight hosted worlds give the same digests alone and spread over up to
+8 partitions on up to 8 threads under each of the three event orders. Hosting costs 2-6 % of run
+time on the wifi model against upstream's shared libraries. Details, the seam and the shared-state
+inventory are in `sim/docs/ns3host.md`.

@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <numbers>
+#include <vector>
 
 #include "netlab/rng/distributions.hpp"
 
@@ -16,6 +18,40 @@ double dbm_to_w(double dbm) { return std::pow(10.0, (dbm - 30.0) / 10.0); }
 
 std::pair<std::uint64_t, std::uint64_t> unordered(std::uint64_t a, std::uint64_t b) {
     return a <= b ? std::pair{a, b} : std::pair{b, a};
+}
+
+// GetO2iDistance2dInMax of the condition models (channel-condition-model.cc:959-963 RMa 10 m,
+// :1022-1026 UMa 25 m, :1112-1116 UMi 25 m; the base class's 0 at :826-830 for the indoor office,
+// which therefore never sets an indoor distance).
+double o2i_distance_2d_in_max(ThreeGppScenario s) {
+    switch (s) {
+        case ThreeGppScenario::RMa: return 10;
+        case ThreeGppScenario::UMa:
+        case ThreeGppScenario::UMiStreetCanyon: return 25;
+        case ThreeGppScenario::InHOfficeOpen:
+        case ThreeGppScenario::InHOfficeMixed: return 0;
+    }
+    return 0;
+}
+
+// ThreeGppPropagationLossModel::UseO2iSub6GhzPenetrationLoss (three-gpp-propagation-loss-model.cc
+// :470-473): below 6 GHz, unless the model overrides HasO2iSub6GhzPenetrationLoss to false, which
+// only RMa does (:1180-1184).
+bool use_o2i_sub6ghz(ThreeGppScenario s, double f) { return f < 6e9 && s != ThreeGppScenario::RMa; }
+
+// The indoor part of an O2I link's 2D distance, from the link's own stream: one uniform on
+// [0, max] below 6 GHz, else the smaller of two. It is the condition model's
+// ComputeO2iDistance2dIn (channel-condition-model.cc:832-846) and also the loss model's fallback
+// for a condition that carries none, GetO2iDistance2dIn / GetO2iDistance2dInSub6Ghz of RMa
+// (three-gpp-propagation-loss-model.cc:1165-1171), UMa (:1549-1563) and UMi (:1742-1756), which
+// draw the same distributions. Empty when the scenario has none (the indoor office).
+std::optional<double> o2i_distance_2d_in(std::uint64_t seed, ThreeGppScenario s, std::uint64_t lo, std::uint64_t hi,
+                                         double f) {
+    const double max = o2i_distance_2d_in_max(s);
+    if (!(max > 0)) return std::nullopt;
+    rng::Rng rd = keyed_stream(seed, Salt::O2iDistance, lo, hi, 0);
+    const double distance = 0 + rd.uniform01() * (max - 0);
+    return use_o2i_sub6ghz(s, f) ? distance : std::min(distance, 0 + rd.uniform01() * (max - 0));
 }
 
 }  // namespace
@@ -55,6 +91,10 @@ std::expected<void, std::string> validate(const Config& c) {
                 return std::unexpected("3GPP: a custom condition mode needs a custom_condition function");
             if (t.condition_update_period < SimTime{})
                 return std::unexpected("3GPP: the condition update period must not be negative");
+            if (!(t.o2i_threshold >= 0.0 && t.o2i_threshold <= 1.0))
+                return std::unexpected("3GPP: the O2I threshold must be between 0 and 1");
+            if (!(t.o2i_low_loss_threshold >= 0.0 && t.o2i_low_loss_threshold <= 1.0))
+                return std::unexpected("3GPP: the O2I low-loss threshold must be between 0 and 1");
             return {};
         }
     };
@@ -65,6 +105,14 @@ std::expected<void, std::string> validate(const Config& c) {
             return std::unexpected("Nakagami: every m must be positive");
         if (c.fading->coherence_time < SimTime{})
             return std::unexpected("Nakagami: the coherence time must not be negative");
+    }
+    if (c.jakes) {
+        // JakesProcess's attribute checkers (jakes-process.cc:49-58), and its NS_ASSERT that the
+        // Doppler frequency is not 0 (:71).
+        if (c.jakes->oscillators < 4 || c.jakes->oscillators > 1000)
+            return std::unexpected("Jakes: the number of oscillators must be between 4 and 1000");
+        if (!(c.jakes->doppler_hz > 0.0 && c.jakes->doppler_hz <= 1e4))
+            return std::unexpected("Jakes: the Doppler frequency must be above 0 and at most 1e4 Hz");
     }
     return {};
 }
@@ -91,24 +139,29 @@ std::uint64_t channel_key(const netmodel::ChannelRef& c) {
 
 // ---- the 3GPP model ----------------------------------------------------------------------------
 
-double ThreeGppModel::plos(const Position& a, const Position& b) const {
+double ThreeGppModel::plos(const Position& a, const Position& b, double d_in) const {
     switch (cfg_.scenario) {
-        case ThreeGppScenario::RMa: return ns3::rma_plos(a, b);
-        case ThreeGppScenario::UMa: return ns3::uma_plos(a, b);
-        case ThreeGppScenario::UMiStreetCanyon: return ns3::umi_plos(a, b);
+        case ThreeGppScenario::RMa: return ns3::rma_plos(a, b, d_in);
+        case ThreeGppScenario::UMa: return ns3::uma_plos(a, b, d_in);
+        case ThreeGppScenario::UMiStreetCanyon: return ns3::umi_plos(a, b, d_in);
         case ThreeGppScenario::InHOfficeOpen: return ns3::inh_open_office_plos(a, b);
         case ThreeGppScenario::InHOfficeMixed: return ns3::inh_mixed_office_plos(a, b);
     }
     return 1.0;
 }
 
-LosCondition ThreeGppModel::condition(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t,
-                                      const Position& pa, const Position& pb) const {
-    if (cfg_.condition == ConditionMode::AlwaysLos) return LosCondition::Los;
-    if (cfg_.condition == ConditionMode::NeverLos) return LosCondition::Nlos;
+LinkCondition ThreeGppModel::link_condition(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t,
+                                            const Position& pa, const Position& pb, double f) const {
+    LinkCondition lc;
+    if (cfg_.condition == ConditionMode::AlwaysLos) return lc;
+    if (cfg_.condition == ConditionMode::NeverLos) {
+        lc.los = LosCondition::Nlos;
+        return lc;
+    }
     if (cfg_.condition == ConditionMode::Custom) {
         const auto [lo, hi] = unordered(na, nb);
-        return cfg_.custom_condition ? cfg_.custom_condition(lo, hi, t) : LosCondition::Los;
+        lc.los = cfg_.custom_condition ? cfg_.custom_condition(lo, hi, t) : LosCondition::Los;
+        return lc;
     }
     const std::uint64_t e = epoch_of(t, cfg_.condition_update_period);
     // The condition of an epoch is decided at the epoch's start, whoever asks and whenever: ns-3
@@ -117,11 +170,89 @@ LosCondition ThreeGppModel::condition(RunContext& ctx, std::uint64_t na, std::ui
     const Position a = ctx.position ? ctx.position(na, start) : pa;
     const Position b = ctx.position ? ctx.position(nb, start) : pb;
     const auto [lo, hi] = unordered(na, nb);
+    // ADAPTED FROM ns-3 ThreeGppChannelConditionModel::ComputeO2i and ComputeChannelCondition
+    // (channel-condition-model.cc:664-756), the branch without spatial consistency. The O2I draws
+    // come from their own streams, so with O2I off (the default) nothing is drawn and the LOS draw
+    // below is the one it was before O2I was imported.
+    if (cfg_.o2i_from_antenna_height || cfg_.o2i_threshold > 0.0) {
+        rng::Rng r = keyed_stream(ctx.seed, Salt::O2iState, lo, hi, e);
+        const double o2i_prob = r.uniform01();
+        const double low_high_prob = r.uniform01();
+        // :683-705: by the lower end's height when linked to it, otherwise O2I when below the threshold.
+        lc.o2i = cfg_.o2i_from_antenna_height ? std::min(a.altitude, b.altitude) != 1.5 : o2i_prob < cfg_.o2i_threshold;
+        if (lc.o2i) {
+            // :726-741: the building type.
+            lc.low_loss = low_high_prob < cfg_.o2i_low_loss_threshold;
+            // :744-751: the indoor distance (SetO2iSub6GhzDistance2dIn picks its form). ns-3 keeps
+            // it across the updates of an O2I condition and draws again after an O2O one; here it
+            // is one per link.
+            lc.d_in = o2i_distance_2d_in(ctx.seed, cfg_.scenario, lo, hi, f);
+        }
+    }
     rng::Rng r = keyed_stream(ctx.seed, Salt::Condition, lo, hi, e);
     const double p_ref = r.uniform01();
-    // ThreeGppChannelConditionModel::ComputeChannelCondition (channel-condition-model.cc:791-813):
-    // LOS when pRef <= pLos, NLOS when pRef <= pLos + pNlos, and pNlos = 1 - pLos.
-    return p_ref <= plos(a, b) ? LosCondition::Los : LosCondition::Nlos;
+    // ThreeGppChannelConditionModel::ComputeChannelCondition (channel-condition-model.cc:756-795):
+    // pLos with the indoor part taken off when there is one; LOS when pRef <= pLos, NLOS when
+    // pRef <= pLos + pNlos, and pNlos = 1 - pLos.
+    lc.los = p_ref <= (lc.d_in ? plos(a, b, *lc.d_in) : plos(a, b)) ? LosCondition::Los : LosCondition::Nlos;
+    return lc;
+}
+
+LosCondition ThreeGppModel::condition(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t,
+                                      const Position& pa, const Position& pb) const {
+    return link_condition(ctx, na, nb, t, pa, pb, cfg_.frequency_hz > 0.0 ? cfg_.frequency_hz : 6e9).los;
+}
+
+double ThreeGppModel::o2i_loss_db(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t, const Position& pa,
+                                  const Position& pb, double f, const LinkCondition& now) const {
+    if (!now.o2i) return 0.0;
+    // ThreeGppPropagationLossModel::DoCalcRxPower (three-gpp-propagation-loss-model.cc:534-556).
+    const auto key = unordered(na, nb);
+    // The condition's indoor distance, or the loss model's own draw when it has none (:641-642,
+    // :724, :809), which is 0 for the indoor office (:1047-1051, :1974-1977).
+    const double d_in = now.d_in ? *now.d_in
+                                 : o2i_distance_2d_in(ctx.seed, cfg_.scenario, key.first, key.second, f).value_or(0.0);
+    if (use_o2i_sub6ghz(cfg_.scenario, f)) {
+        // GetO2iSub6GhzPenetrationLoss. It has no random term, so its m_o2iLossMap entry only
+        // repeats it.
+        return ns3::o2i_sub6ghz_loss(d_in);
+    }
+    // IsO2iLowPenetrationLoss: the building type, except RMa, which is always low (:1187-1193).
+    const bool low = cfg_.scenario == ThreeGppScenario::RMa ? true : now.low_loss;
+    // GetO2iLow/HighPenetrationLoss keep a value per link in m_o2iLossMap and draw a new deviation
+    // when the LOS state or the building type differs from the one the stored value was drawn for
+    // (:700-712, :783-795); the entry outlives O2O periods. Here the deviation is keyed by the
+    // condition epoch at which that happened and by the state it changed to (so that a state
+    // changed by the caller within one epoch also draws anew), the epoch found by walking the
+    // epochs 0..e; with a position
+    // function the walk is memoised as the shadowing's is, and without one it uses the query's
+    // positions and no memo (the reason is the shadowing's, in shadowing_db).
+    const std::uint64_t e = epoch_of(t, cfg_.condition_update_period);
+    const Position& qa = na <= nb ? pa : pb;
+    const Position& qb = na <= nb ? pb : pa;
+    const auto period = cfg_.condition_update_period.ps();
+    const bool use_memo = static_cast<bool>(ctx.position);
+    O2iLossState st;
+    std::uint64_t j = 0;
+    auto it = use_memo ? ctx.o2i_memo.find(key) : ctx.o2i_memo.end();
+    if (it != ctx.o2i_memo.end() && it->second.k <= e) {
+        st = it->second;
+        j = st.k + 1;
+    }
+    for (; j <= e; ++j) {
+        const LinkCondition c = j == e ? now
+                                       : link_condition(ctx, key.first, key.second,
+                                                        SimTime::from_ps(static_cast<std::int64_t>(j) * period), qa, qb, f);
+        if (c.o2i) {
+            const bool l = cfg_.scenario == ThreeGppScenario::RMa ? true : c.low_loss;
+            if (!st.seen || c.los != st.cond || l != st.low_loss) st = O2iLossState{j, true, c.los, l, j};
+        }
+        st.k = j;
+    }
+    if (use_memo) ctx.o2i_memo[key] = st;
+    const std::uint64_t state = (st.cond == LosCondition::Los ? 0 : 2) + (st.low_loss ? 0 : 1);
+    rng::Rng r = keyed_stream(ctx.seed, Salt::O2iLoss, key.first, key.second, st.start * 4 + state);
+    return ns3::o2i_low_high_loss(low, f, d_in, rng::normal(r, 0.0, 1.0));
 }
 
 double ThreeGppModel::path_loss_db(RunContext& ctx, std::uint64_t na, std::uint64_t nb, const Position& pa,
@@ -166,6 +297,28 @@ double ThreeGppModel::shadowing_std(LosCondition c, double f, const Position& pa
     return 0.0;
 }
 
+double ThreeGppModel::o2i_shadowing_std(LosCondition c, double f, const Position& pa, const Position& pb) const {
+    switch (cfg_.scenario) {
+        case ThreeGppScenario::RMa: return ns3::kRmaO2iShadowingStd;
+        case ThreeGppScenario::UMa: return ns3::kUmaO2iShadowingStd;
+        case ThreeGppScenario::UMiStreetCanyon: return ns3::kUmiO2iShadowingStd;
+        case ThreeGppScenario::InHOfficeOpen:
+        case ThreeGppScenario::InHOfficeMixed: return shadowing_std(c, f, pa, pb);
+    }
+    return 0.0;
+}
+
+double ThreeGppModel::o2i_shadowing_correlation_distance() const {
+    switch (cfg_.scenario) {
+        case ThreeGppScenario::RMa: return ns3::kRmaO2iShadowingCorrelationDistance;
+        case ThreeGppScenario::UMa: return ns3::kUmaO2iShadowingCorrelationDistance;
+        case ThreeGppScenario::UMiStreetCanyon: return ns3::kUmiO2iShadowingCorrelationDistance;
+        case ThreeGppScenario::InHOfficeOpen:
+        case ThreeGppScenario::InHOfficeMixed: return shadowing_correlation_distance(LosCondition::Nlos);
+    }
+    return 1.0;
+}
+
 double ThreeGppModel::shadowing_correlation_distance(LosCondition c) const {
     switch (cfg_.scenario) {
         case ThreeGppScenario::RMa: return ns3::rma_shadowing_correlation_distance(c);
@@ -181,8 +334,10 @@ ThreeGppModel::State ThreeGppModel::grid_state(RunContext& ctx, std::uint64_t na
                                                const Position& pa, const Position& pb, double f) const {
     const Position a = ctx.position ? ctx.position(na, tk) : pa;
     const Position b = ctx.position ? ctx.position(nb, tk) : pb;
-    const LosCondition c = condition(ctx, na, nb, tk, a, b);
-    return State{c, shadowing_std(c, f, a, b), ns3::vector_difference(na, a, nb, b)};
+    // GetShadowing (three-gpp-propagation-loss-model.cc:867-871): an O2I link has its own std.
+    const LinkCondition c = link_condition(ctx, na, nb, tk, a, b, f);
+    return State{c.los, c.o2i, c.o2i ? o2i_shadowing_std(c.los, f, a, b) : shadowing_std(c.los, f, a, b),
+                 ns3::vector_difference(na, a, nb, b)};
 }
 
 double ThreeGppModel::shadowing_db(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t,
@@ -213,19 +368,21 @@ double ThreeGppModel::shadowing_db(RunContext& ctx, std::uint64_t na, std::uint6
     } else {
         const State g0 = grid_state(ctx, key.first, key.second, grid_time(0), qa, qb, f);
         rng::Rng r = keyed_stream(ctx.seed, Salt::Shadowing, key.first, key.second, 0);
-        s = ShadowState{0, rng::normal(r, 0.0, 1.0) * g0.std_db, g0.cond, g0.delta};
+        s = ShadowState{0, rng::normal(r, 0.0, 1.0) * g0.std_db, g0.cond, g0.o2i, g0.delta};
         j = 1;
     }
     for (; j <= k; ++j) {
         const State g = grid_state(ctx, key.first, key.second, grid_time(j), qa, qb, f);
-        if (g.cond != s.cond) {
+        // :912: a new LOS/NLOS or O2I state draws an independent value.
+        if (g.cond != s.cond || g.o2i != s.o2i) {
             rng::Rng r = keyed_stream(ctx.seed, Salt::Shadowing, key.first, key.second, j);
             s.value_db = rng::normal(r, 0.0, 1.0) * g.std_db;
         } else {
             const double dx = g.delta.x - s.delta.x;
             const double dy = g.delta.y - s.delta.y;
             const double displacement = std::sqrt(dx * dx + dy * dy);
-            const double rr = std::exp(-1 * displacement / shadowing_correlation_distance(g.cond));
+            const double corr = g.o2i ? o2i_shadowing_correlation_distance() : shadowing_correlation_distance(g.cond);
+            const double rr = std::exp(-1 * displacement / corr);
             // R == 1 (no displacement) keeps the value as it is and draws nothing.
             if (rr != 1.0) {
                 rng::Rng r = keyed_stream(ctx.seed, Salt::Shadowing, key.first, key.second, j);
@@ -234,6 +391,7 @@ double ThreeGppModel::shadowing_db(RunContext& ctx, std::uint64_t na, std::uint6
         }
         s.k = j;
         s.cond = g.cond;
+        s.o2i = g.o2i;
         s.delta = g.delta;
     }
     if (use_memo) ctx.shadow_memo[key] = s;
@@ -242,10 +400,13 @@ double ThreeGppModel::shadowing_db(RunContext& ctx, std::uint64_t na, std::uint6
 
 double ThreeGppModel::rx_dbm(RunContext& ctx, double tx_dbm, std::uint64_t na, std::uint64_t nb, SimTime t,
                              const Position& pa, const Position& pb, double f) const {
-    // three-gpp-propagation-loss-model.cc:513-561, without the O2I and vehicular terms.
-    const LosCondition c = condition(ctx, na, nb, t, pa, pb);
-    double rx = tx_dbm - path_loss_db(ctx, na, nb, pa, pb, c, f);
+    // three-gpp-propagation-loss-model.cc:513-561, without the vehicular term (GetO2iVehicularLoss).
+    // ns-3 also applies the penetration loss to an I2I NLOS link, which none of these condition
+    // models produces.
+    const LinkCondition c = link_condition(ctx, na, nb, t, pa, pb, f);
+    double rx = tx_dbm - path_loss_db(ctx, na, nb, pa, pb, c.los, f);
     if (cfg_.shadowing) rx -= shadowing_db(ctx, na, nb, t, pa, pb, f);
+    if (cfg_.building_penetration_losses && c.o2i) rx -= o2i_loss_db(ctx, na, nb, t, pa, pb, f, c);
     return rx;
 }
 
@@ -316,6 +477,23 @@ netmodel::Stage power_stage(const Config& c, std::function<RunContext*()> run) {
                                             : static_cast<std::uint64_t>(std::max<std::int64_t>(td.start_tx.ps(), 0));
             rng::Rng r = keyed_stream(ctx->seed, Salt::Fading, channel_key(td.tx), channel_key(td.rx), epoch);
             p = ns3::nakagami_rx_w(c.fading->nakagami, p, td.distance_m, r);
+        }
+        if (c.jakes && p > 0.0) {
+            // JakesPropagationLossModel::DoCalcRxPower (jakes-propagation-loss-model.cc:50-69): one
+            // JakesProcess per (symmetric) path, built on first use from the model's uniform on
+            // [-pi, pi] (:21-26) and evaluated at Now(); txPowerDbm + GetChannelGainDb(). Here the
+            // process is rebuilt from its keyed stream at every query, which gives the same values.
+            constexpr double kPi = std::numbers::pi;
+            const auto [lo, hi] = unordered(na, nb);
+            rng::Rng r = keyed_stream(ctx->seed, Salt::Jakes, lo, hi, 0);
+            auto uniform = [&r] { return -1.0 * kPi + r.uniform01() * (kPi - -1.0 * kPi); };
+            const double phi = uniform();
+            const double theta = uniform();
+            std::vector<double> psi(c.jakes->oscillators);
+            for (double& x : psi) x = uniform();
+            const auto osc = ns3::jakes_oscillators(c.jakes->doppler_hz, phi, theta, psi);
+            const double t_s = static_cast<double>(std::max<std::int64_t>(td.start_tx.ps(), 0)) / 1e12;
+            p = dbm_to_w(w_to_dbm(p) + ns3::jakes_gain_db(osc, t_s));
         }
         td.rcvd_power_w = p;
     };
