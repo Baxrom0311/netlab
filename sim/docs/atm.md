@@ -1647,7 +1647,7 @@ joins them by two 155.52 Mbit/s links, and runs them.
   threads. One partition only, since every one of these models keeps network-wide state.
 - To get there, `sim/modules/refport/src/atm_formats.cpp` now declares the reference's twelve ATM
   ICIs and three of its packet formats (`ams_aal5_cpcs_pdu`, `ams_sscop_pdu`, `ams_atm_dr`). Our
-  own connection ICI is renamed `netlab_atm_conn_ici`, which closes K91.
+  own connection ICI is renamed "netlab_atm_conn_ici", which closes K91.
 
 **Where it stops: no cell or call is delivered yet.** At 50 ms the source's call control asks its
 AAL for the signalling channel. The SSCOP child's first BGN sets `PDU Parameters` with

@@ -11558,7 +11558,7 @@ should not spend it again.
   OPC_INT_INVALID).
 - **Ours:** `sim/modules/atm/include/netlab/atm/formats.hpp` named its own connection ICI, with
   `conn_id`, `vpi`, `vci`, `category`, `clp` and `port`, `atm_conn_ici` too. It is now
-  `netlab_atm_conn_ici`, and `sim/modules/refport/src/atm_formats.cpp` declares the reference's.
+  "netlab_atm_conn_ici", and `sim/modules/refport/src/atm_formats.cpp` declares the reference's.
 - **What differs:** nothing now. The name was the same and the layout was not, and one format
   registry holds one declaration per name. With both modules in one network, the reference's
   `op_ici_create ("atm_conn_ici")` got ours, and its first

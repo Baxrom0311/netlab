@@ -453,6 +453,11 @@ refusal, as it counts the coax devices; the pinned point-to-point transmitter an
 goes 1853 -> 1988 with their 135 ports of each. `tests/test_atm_devices.cpp` runs them under the
 reference's order.
 
+Of the 19 devices whose bus transceivers map and that lack models, six carry the ATM stack: the
+`atm4_ethcoax*_gtwy_adv` gateways. Before this branch each lacked `ams_aal_disp_v3`,
+`ams_atm_call_control`, `ams_atm_signaling` and `ams_ipif_v4`. Now none of them lacks an ATM model. All six are short of `dhcp_mgr`, `igrp` and `rrp_mgr`
+and nothing else, measured against the registry of 137 that this census prints.
+
 Seventy devices name the three models, each of them all three:
 - the ATM switches, clouds, stations and gateways;
 - the LANE devices;
