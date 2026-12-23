@@ -845,14 +845,6 @@ add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
 # fddi_mac_v4 keeps network-wide state too (finding K80 (a)): two FDDI rings in two partitions.
-# A flow of ip_traf_gen loads its distributions through oms_dist_load, whose first call asks for the
-# installation's PDF file names (ref/src/oms_dist_support.ex.c:525), refused by name.
-add_test(NAME netlab_refport_refuses_ip_traf_gen_flow
-  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
-          -DNETLAB_CASE=[.ip_traf_gen_flow_abort]
-          -DNETLAB_MESSAGE=prg_tfile_name_list_get
-          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
-set_tests_properties(netlab_refport_refuses_ip_traf_gen_flow PROPERTIES TIMEOUT 120)
 # Plane's first regular interrupt, at 1 s, reaches op_ima_obj_pos_get, which is refused by name
 # (src/opnet_c_shim.cpp); the refusal aborts, so it runs from a hidden case.
 add_test(NAME netlab_refport_refuses_plane_position

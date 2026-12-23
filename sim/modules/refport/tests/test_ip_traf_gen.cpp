@@ -2,24 +2,28 @@
 // sink above ip_encap_v4 in ethernet_ip_station_adv and ppp_ip_station_adv.
 //
 // PROVENANCE: ours. What is asserted is what ref/src/ip_traf_gen.pr.c says, and every expected
-// number is computed here from its source.
+// number is computed here from its source:
+//   - one self interrupt per flow at the flow's Start Time, the row number as the code (:203-224);
+//   - each packet is an unformatted packet of 8 * Packet Size bits, sent on stream 0 with the
+//     ip_encap_req_v4 ICI carrying the flow's destination and ToS, and the next one scheduled one
+//     inter-arrival time later (:252-314);
+//   - a packet arriving from IP is destroyed, its delay, creation to arrival, written to
+//     "IP Traffic Generator.Delay (secs)" and its size to "Traffic Received (bits/sec)", then 0
+//     (:320-363).
+// A flow's two distributions are loaded through the reference's own oms_dist_load_from_string
+// (:222-226), which since 2026-12-23 finds the kernel's distribution names where the reference
+// does (src/prg_c_shim.cpp, prg_tfile_name_list_get); until then a flow stopped the run there.
 //
-// What runs: the model with its own default, no flows -- it registers, schedules nothing, and
-// SINKS what IP hands up: each packet's delay, creation to arrival, goes to "IP Traffic
-// Generator.Delay (secs)" and its size to "Traffic Received (bits/sec)", then 0 (:320-363).
-//
-// What is REFUSED, by name: a flow. Reading one loads its inter-arrival and size distributions
-// through oms_dist_load_from_string (:222-226), whose first call asks the kernel for the names
-// of its PDF files, prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim), at
-// ref/src/oms_dist_support.ex.c:525 -- a list of the installation's model files, which this
-// product does not have. The hidden case below reaches it; netlab_refport_refuses_ip_traf_gen_flow
-// pins that the run stops there in its own name.
+// The stand-in for IP below takes each packet, records the request ICI, and hands the same packet
+// back kUpDelay later with an ip_encap_ind_v4 ICI, as ip_encap_v4's DECAP does; with no flows it
+// makes three packets of its own and hands them up the same way.
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,9 +38,18 @@ using namespace netlab::process;
 
 namespace {
 
+struct Seen {
+    SimTime at;
+    std::uint64_t bits = 0;
+    std::int64_t dest = 0;
+    std::int64_t tos = -1;
+};
+std::vector<Seen> g_seen;
+
 constexpr double kUpDelay = 0.01;    // how long the stand-in holds a packet before handing it up
 constexpr std::uint64_t kBits = 800;
 const double kSendAt[] = {1.0, 1.5, 2.0};
+bool g_make_own = true;  // the stand-in makes packets of its own only in the no-flow runs
 
 // IP's stand-in: at each of kSendAt creates an 800-bit packet and hands it up on stream 0,
 // kUpDelay later, with an ip_encap_ind_v4 ICI as ip_encap_v4's DECAP does.
@@ -62,12 +75,31 @@ public:
 
 private:
     void init_enter() {
-        for (double at : kSendAt) (void)kp::op_intrpt_schedule_self(at, 0);
+        if (g_make_own)
+            for (double at : kSendAt) (void)kp::op_intrpt_schedule_self(at, 0);
     }
     void run_exit() {
-        if (kp::op_intrpt_type().value_or(IntrptType::BeginSim) != IntrptType::Self) return;
-        auto pk = kp::op_pk_create(kBits);
-        if (!pk) return;
+        const IntrptType type = kp::op_intrpt_type().value_or(IntrptType::BeginSim);
+        std::optional<packet::Packet> pk;
+        if (type == IntrptType::Stream) {
+            auto got = kp::op_pk_get(kp::op_intrpt_strm().value_or(0));
+            if (!got) return;
+            Seen s;
+            s.at = kp::op_sim_time().value_or(SimTime{});
+            s.bits = got->size_bits();
+            if (const packet::Ici* ici = kp::op_intrpt_ici().value_or(nullptr)) {
+                if (auto v = ici->get_int("dest_addr")) s.dest = *v;
+                if (auto v = ici->get_int("Type of Service")) s.tos = *v;
+            }
+            g_seen.push_back(s);
+            pk = std::move(*got);
+        } else if (type == IntrptType::Self) {
+            auto made = kp::op_pk_create(kBits);
+            if (!made) return;
+            pk = std::move(*made);
+        } else {
+            return;
+        }
         auto ind = kp::op_ici_create(ip::fmt_name::encap_ind_v4);
         if (!ind) return;
         (void)kp::op_ici_install(std::move(*ind));
@@ -86,6 +118,8 @@ struct Run {
 // Parameters (0 = the model's default).
 Run run(int flows, std::uint32_t threads = 1) {
     Run out;
+    g_seen.clear();
+    g_make_own = flows == 0;
     Network net({.seed = 1, .threads = threads});
     ip::register_formats(net.formats());
     REQUIRE(refport::register_ref_models(net.models()).has_value());
@@ -158,7 +192,45 @@ TEST_CASE("ip_traf_gen's run is the same at every thread count", "[refport][pr][
     }
 }
 
-// Hidden: run by the ctest entry netlab_refport_refuses_ip_traf_gen_flow, which expects the abort.
-TEST_CASE("a flow of ip_traf_gen reaches the refused prg_tfile_name_list_get", "[.ip_traf_gen_flow_abort]") {
-    (void)run(1);
+TEST_CASE("ip_traf_gen sends each flow's packets from its start time, and sinks what comes back",
+          "[refport][pr][ip][ip_traf_gen][dist]") {
+    const Run r = run(2);
+    CHECK(r.ok);
+    CHECK(r.errors.empty());
+    // Flow i from 1 + i s, every 0.5 s (constant (0.5)), 100 bytes (constant (100)), to
+    // 10.0.0.(2 + i), ToS 32 i; run_until(3.0) does not run 3.0 itself (finding K60). At 2.0 flow 1
+    // goes first: its interrupt was scheduled at t = 0, flow 0's at 1.5, and one module's self
+    // interrupts of one instant run in the order they were scheduled, here as in the reference
+    // (finding K72's rule). At 2.5 the order of 2.0 carries over.
+    const std::vector<std::pair<double, int>> want = {{1.0, 0}, {1.5, 0}, {2.0, 1}, {2.0, 0}, {2.5, 1}, {2.5, 0}};
+    REQUIRE(g_seen.size() == want.size());
+    for (std::size_t i = 0; i < want.size(); ++i) {
+        INFO("packet " << i);
+        CHECK(g_seen[i].at == SimTime::from_seconds(want[i].first));
+        CHECK(g_seen[i].bits == 800);  // 8 * 100 bytes, :280-281
+        CHECK(g_seen[i].dest == 0x0A000002 + want[i].second);
+        CHECK(g_seen[i].tos == 32 * want[i].second);
+    }
+    // Sent: one, then 0, per packet (:285-286). Each came back kUpDelay later and was sunk.
+    CHECK(r.sent_pps.size() == 2 * want.size());
+    REQUIRE(r.delay.size() == want.size());
+    for (const Sample& d : r.delay) CHECK(std::abs(d.value - kUpDelay) < 1e-12);
+    REQUIRE(r.rcvd_bps.size() == 2 * want.size());
+    for (std::size_t i = 0; i < r.rcvd_bps.size(); ++i) CHECK(r.rcvd_bps[i].value == (i % 2 == 0 ? 800.0 : 0.0));
+}
+
+TEST_CASE("ip_traf_gen's flows are the same at every thread count", "[refport][pr][ip][ip_traf_gen][dist][determinism]") {
+    const Run one = run(2);
+    const std::vector<Seen> seen_one = g_seen;
+    for (std::uint32_t threads : {2u, 4u}) {
+        INFO("threads " << threads);
+        const Run r = run(2, threads);
+        REQUIRE(g_seen.size() == seen_one.size());
+        for (std::size_t i = 0; i < g_seen.size(); ++i) {
+            CHECK(g_seen[i].at == seen_one[i].at);
+            CHECK(g_seen[i].dest == seen_one[i].dest);
+            CHECK(g_seen[i].tos == seen_one[i].tos);
+        }
+        CHECK(r.delay == one.delay);
+    }
 }

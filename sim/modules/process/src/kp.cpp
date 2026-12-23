@@ -2423,7 +2423,11 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     } else if (n == "logistic") {
         spec.name = "logistic";
         spec.params = {a, b};  // `logistic (mean, scale)`; the mean IS the location
-    } else if (n == "power function" || n == "power_function") {
+    } else if (n == "power function" || n == "power_function" || n == "powerfunction") {
+        // `powerfunction` is the name the reference's installation gives the file
+        // (14.5.A\sys\utilities\powerfunction.pd.s, measured 2026-12-23 from the VM image), and so
+        // the one oms_dist_load hands to op_dist_load (refport/src/prg_c_shim.cpp,
+        // prg_tfile_name_list_get).
         spec.name = "power_function";
         spec.params = {a, b};  // `power function (shape, scale)`, our order
     } else if (n == "rayleigh") {

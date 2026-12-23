@@ -1011,11 +1011,10 @@ const FsmDef& Plane_table() {
 // Its one model attribute, `Traffic Generation Parameters`, is compound and defaults to the symbol
 // "None", no rows: see declare_model_attributes. It declares five LOCAL statistics in group
 // "IP Traffic Generator" and four global ones that the code never registers (not declared here).
-// A FLOW IS REFUSED BY NAME: reading one loads two distributions through oms_dist_load_from_string
-// (:222-226), and oms_dist_load's first call asks the kernel for the names of the installation's
-// PDF files, prg_tfile_name_list_get (ref/src/oms_dist_support.ex.c:525), which has no analogue
-// here (src/prg_c_shim.cpp). So the model runs with its default, as the devices carry it, and a
-// configured flow stops the run in that procedure's name (tests/test_ip_traf_gen.cpp).
+// A flow loads two distributions through oms_dist_load_from_string (:222-226). oms_dist_load's
+// first call asks the kernel for the names of the installation's PDF files,
+// prg_tfile_name_list_get (ref/src/oms_dist_support.ex.c:525): refused by name until 2026-12-23,
+// answered since with the 22 names measured from the reference's installation (src/prg_c_shim.cpp).
 const FsmDef& ip_traf_gen_table() {
     static const FsmDef def = [] {
         FsmDef d;
