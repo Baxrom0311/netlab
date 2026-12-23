@@ -11834,7 +11834,7 @@ should not spend it again.
   10000-bit limit and reaches the end state with the pool empty; LeakSanitizer reports both
   until the suppression names them.
 
-### K94 — serial_hub records the first switch's name for every switch, and keeps what a duplicate address replaces
+### K97 — serial_hub records the first switch's name for every switch, and keeps what a duplicate address replaces
 
 - **Module:** refport (ip)
 - **Status:** open 2026-12-23, VERIFIED BY READING -- the reference's own generated code, run here

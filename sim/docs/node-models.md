@@ -694,7 +694,7 @@ routers: each hop is the 8160-bit datagram at the link's 1 Mbit/s and its 1 ms, 
 on the library's own transceivers, and the 16-port switch is the same on 1, 2 and 4 threads.
 Shown red once each, by a temporary commit that put every address in the view one above its
 value. The flow gate finds no site in the generated file, or in the three reference procedures
-of the view checked by hand with its flags. Findings: **K94** (the switch's static `node_name`,
+of the view checked by hand with its flags. Findings: **K97** (the switch's static `node_name`,
 which every switch after the first records into RSVP under the first one's name; the stream
 tables a duplicate address replaces and an unaddressed interface leaves behind; the
 `Lookup Table Size` attribute nothing reads), and K72's fifth observable.

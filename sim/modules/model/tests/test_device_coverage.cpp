@@ -2240,7 +2240,7 @@ TEST_CASE("each library serial switch forwards by next hop to the router that ow
     }
 }
 
-// The switch keeps network-wide C state (`node_name`, serial_hub.pr.c:673, finding K94), so a
+// The switch keeps network-wide C state (`node_name`, serial_hub.pr.c:673, finding K97), so a
 // network's switches and the routers it reads are in one partition; what is checked is that
 // declaring a second partition and running on 1, 2 and 4 threads changes nothing a test can see.
 TEST_CASE("a library serial switch forwards the same at every thread count", "[devices][coverage][serial_hub][determinism]") {
