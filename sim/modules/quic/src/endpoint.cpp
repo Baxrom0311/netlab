@@ -84,7 +84,10 @@ public:
 void Endpoint::draw(void* buf, std::size_t len) {
     auto* p = static_cast<std::uint8_t*>(buf);
     while (len > 0) {
-        std::uint64_t v = crypto_.next_u64();
+        std::uint64_t z = (crypto_state_ += 0x9E3779B97F4A7C15ull);
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        std::uint64_t v = z ^ (z >> 31);
         const std::size_t n = len < 8 ? len : 8;
         for (std::size_t i = 0; i < n; ++i) {
             p[i] = static_cast<std::uint8_t>(v & 0xff);
@@ -97,7 +100,7 @@ void Endpoint::draw(void* buf, std::size_t len) {
 
 Endpoint::Endpoint(EndpointEvents& ev, std::uint64_t crypto_seed, const std::string& cc, const std::string& alpn,
                    std::uint64_t now_us)
-    : ev_(ev), crypto_(crypto_seed), alpn_(alpn) {
+    : ev_(ev), crypto_state_(crypto_seed), alpn_(alpn) {
     init_once();
     picoquic_netlab_public_random_init(&pub_);
     Scope s(*this, now_us);

@@ -153,6 +153,7 @@ private:
     Stathandle rx_bytes_{}, tx_bytes_{}, cwnd_{}, rtt_{};
     std::uint64_t last_cwnd_ = 0;
     bool dying_ = false;
+    std::int64_t random_seed_ = -1;
 };
 
 }  // namespace netlab::quic

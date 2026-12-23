@@ -208,6 +208,8 @@ const FsmDef& QuicProcess::table() {
             AttrDef{std::string(kAttrCc), AttrValue{std::string("newreno")}, "", "picoquic congestion algorithm id", {}},
             AttrDef{std::string(kAttrPort), AttrValue{kDefaultPort}, "", "UDP port of this endpoint", {}},
             AttrDef{std::string(kAttrAlpn), AttrValue{std::string("netlab")}, "", "ALPN both ends must name", {}},
+            AttrDef{std::string(kAttrRandomSeed), AttrValue{std::int64_t{-1}}, "",
+                    "seed of the endpoint's random stream; -1: from the module's random stream", {}},
             AttrDef{std::string(kAttr0Rtt), AttrValue{std::string("Disabled")}, "", "refused when Enabled", {}},
             AttrDef{std::string(kAttrMigration), AttrValue{std::string("Disabled")}, "", "refused when Enabled", {}},
             AttrDef{std::string(kAttrMultipath), AttrValue{std::string("Disabled")}, "", "refused when Enabled", {}},
@@ -240,6 +242,7 @@ void QuicProcess::init_enter() {
     cc_ = op_ima_obj_attr_get_str(own_mod_, kAttrCc).value_or(cc_);
     port_ = op_ima_obj_attr_get_int32(own_mod_, kAttrPort).value_or(static_cast<std::int32_t>(kDefaultPort));
     alpn_ = op_ima_obj_attr_get_str(own_mod_, kAttrAlpn).value_or(alpn_);
+    if (!op_ima_obj_attr_get(own_mod_, kAttrRandomSeed, random_seed_)) random_seed_ = -1;
     const std::pair<std::string_view, std::string_view> refusals[] = {{kAttr0Rtt, kRefuse0Rtt},
                                                                       {kAttrMigration, kRefuseMigration},
                                                                       {kAttrMultipath, kRefuseMultipath},
@@ -262,6 +265,12 @@ void QuicProcess::init_enter() {
     tx_bytes_ = op_stat_reg(kStatTxBytes, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).value_or(Stathandle{});
     cwnd_ = op_stat_reg(kStatCwnd, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).value_or(Stathandle{});
     rtt_ = op_stat_reg(kStatRtt, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).value_or(Stathandle{});
+    // A wake-up runs after every other event of its instant: a datagram arriving at the same
+    // microsecond is handed to picoquic first, as the native oracle orders them ("arrivals
+    // before wake-ups", ~/netlab-oracles/picoquic/quic_dumbbell.c) and as a socket loop would -
+    // picoquic then decides what to send knowing it. Without it the order would be the kernel's
+    // tie-break by source, which puts this module's wake-up before the router's delivery.
+    (void)op_intrpt_priority_set(IntrptType::Self, kCodeWake, -1);
     // udp registers in its own begsim interrupt; it is looked up once both have run.
     (void)op_intrpt_schedule_self(op_sim_time().value_or(SimTime{}), kCodeSetup);
 }
@@ -307,7 +316,8 @@ bool QuicProcess::setup() {
     }
     // The endpoint's crypto stream: one draw from this process's own stream, which the kernel
     // derives from (seed, node, module, process) and nothing else.
-    ep_ = std::make_unique<detail::Endpoint>(*events_, rng().next_u64(), cc_, alpn_, now_us());
+    const std::uint64_t seed = random_seed_ >= 0 ? static_cast<std::uint64_t>(random_seed_) : rng().next_u64();
+    ep_ = std::make_unique<detail::Endpoint>(*events_, seed, cc_, alpn_, now_us());
     if (!ep_->valid()) {
         ep_.reset();
         (void)op_sim_error(process::SimErrorKind::Recover, "quic: picoquic refused the endpoint (congestion control?)",

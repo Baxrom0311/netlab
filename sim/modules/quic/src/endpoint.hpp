@@ -124,7 +124,10 @@ private:
     EndpointEvents& ev_;
     st_picoquic_quic_t* quic_ = nullptr;
     std::uint64_t sim_time_us_ = 0;          // what picoquic reads through p_simulated_time
-    rng::Rng crypto_;                        // this endpoint's crypto stream
+    // This endpoint's crypto stream: splitmix64 (Steele, Lea, Flood 2014; the constants are
+    // the published ones), seeded by the caller. The same generator as the native oracle's
+    // (~/netlab-oracles/picoquic/quic_dumbbell.c), so that one seed is one run in both.
+    std::uint64_t crypto_state_;
     picoquic_netlab_public_random_t pub_{};  // this endpoint's public random state
     std::vector<std::unique_ptr<ConnCtx>> conns_;  // index id - 1
     std::string alpn_;

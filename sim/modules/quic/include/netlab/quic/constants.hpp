@@ -44,6 +44,11 @@ inline constexpr std::string_view kIndIci = "quic_ind";           // quic -> app
 inline constexpr std::string_view kAttrCc = "QUIC Congestion Control";  // newreno | cubic | bbr | bbr1 | ...
 inline constexpr std::string_view kAttrPort = "QUIC Port";              // the UDP port of the endpoint
 inline constexpr std::string_view kAttrAlpn = "QUIC ALPN";
+// The seed of the endpoint's random stream (every byte picoquic and picotls draw: keys, nonces,
+// connection ids, packet-number skips). -1, the default: drawn from the module's own random
+// stream, so it follows the simulation seed. Set, it pins the endpoint's stream - the native
+// oracle's --seed=S is client 2S, server 2S+1.
+inline constexpr std::string_view kAttrRandomSeed = "QUIC Random Seed";
 inline constexpr std::string_view kAttr0Rtt = "QUIC 0-RTT";            // "Disabled" | "Enabled" (refused)
 inline constexpr std::string_view kAttrMigration = "QUIC Migration";    // idem
 inline constexpr std::string_view kAttrMultipath = "QUIC Multipath";    // idem
