@@ -434,14 +434,16 @@ model as well (`rpg_mgr`; `wlan_mac_hcf`, and `wlan_mac`, of which this product 
 and not the reference's).
 
 Then, on `sim/dist-and-dispatch` (2026-12-23): **the distribution loader runs.** The
-installation has no `.pd.s` file (searched in `~/opnet_std/` and the VM image), so
-`prg_tfile_name_list_get` for the simulation PDFs answers the kernel's 22 built-in names, the
+installation's 22 `.pd.s` files are not in our extraction (the VM image holds them), so
+`prg_tfile_name_list_get` for the simulation PDFs answers their 22 names, the
 list and order a probe of the reference returned (`tools/opnet/probes/geo-pdf/run.txt`); every
 reference model that loads an `oms_dist` distribution gets past `oms_dist_support.ex.c:525`
 (callers: 3 ported files, 26 of 183 generated and 31 of 172 shipped `.pr.c`, 5 of 383 shipped
 `.ex.c`). `ip_traf_gen`'s configured flows run. **The Raw Packet Generator** -- `rpg_dispatcher`,
-`rpg_mgr`, `rpg_flow`, `rpg_source`, `rpg_onoff_source` -- completes three devices (registry
-112, D1 86, D2 81, one short 56, partial 236, control 33, `ran` 70 and 1853). And
+`rpg_mgr`, `rpg_flow`, `rpg_source`, `rpg_onoff_source` -- completes three devices (on the
+branch: registry 112, D1 86, D2 81, one short 56, partial 236, control 33, `ran` 70 and 1853;
+measured on its merge with main at `1b2e0c4f`: registry 126, D1 104, D2 92, one short 38, partial
+230, uncovered 67, control 23, refused 12, `ran` 71 and 1855). And
 **`op_ima_obj_pos_get` is no longer refused** in the C shim: it answers the reference's six
 results, measured on the reference by the same probe, from the position the registry now copies
 from the document onto each node (finding K84). `wlan_dispatch` stays blocked: the reference's

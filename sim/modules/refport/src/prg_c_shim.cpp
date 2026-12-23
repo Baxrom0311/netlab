@@ -1253,7 +1253,7 @@ NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_file_typed_file_prepare_write,
 NETLAB_NO_ANALOGUE(::PrgT_Boolean, prg_path_name_is_dir, (const char*))
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_tfile_path_get, (const char*, PrgT_Tfile_Type, char*, int))
 // prg_tfile_name_list_get answers the names of the typed files of one type in the model
-// directories. ONE type is answered: PrgC_Tfile_Type_Pdf_Sim, the `.pd.s` files, which is what
+// directories (finding K85, settled by the measurement below). ONE type is answered: PrgC_Tfile_Type_Pdf_Sim, the `.pd.s` files, which is what
 // oms_dist_load asks for on its first call (ref/src/oms_dist_support.ex.c:525) to decide whether a
 // distribution name is one the kernel can load (op_dist_load, :572-586) or one of its own custom
 // ones (`oms_pareto`, `smoothed pareto`) or neither (constant, with a message, :604-615).

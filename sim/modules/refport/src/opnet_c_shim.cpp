@@ -621,8 +621,28 @@ void op_sim_error(int severity, const char* l1, const char* l2) {
 // temp_str). With no length to work from, a name that does not fit in 128 is refused rather than
 // written -- truncating would hand the caller a wrong file name and copying would overflow its
 // buffer, and the callers that check anything check this return.
+//
+// The numeric kinds, ELAPSED_TIME and EXECUTED_EVENTS, come from kp::op_sim_info_get_dbl, which
+// says why the first is the fixed 0.0. The second is refused by name with more than one partition,
+// not answered FAILURE: the one caller (starburst_end_sim_info.pr.c) does not test the return and
+// would print an uninitialised double.
 ::Compcode op_sim_info_get(int info_value_type, int info_type, void* value_ptr) {
     if (value_ptr == nullptr) return OPC_COMPCODE_FAILURE;
+    if (info_type == OPC_SIM_INFO_ELAPSED_TIME || info_type == OPC_SIM_INFO_EXECUTED_EVENTS) {
+        auto v = kp::op_sim_info_get_dbl(info_type == OPC_SIM_INFO_ELAPSED_TIME ? kp::SimInfo::ElapsedTime
+                                                                                : kp::SimInfo::ExecutedEvents);
+        if (!v && v.error() == np::KpError::Unimplemented)
+            unimplemented("op_sim_info_get (OPC_SIM_INFO_EXECUTED_EVENTS) with more than one partition");
+        if (!v) return OPC_COMPCODE_FAILURE;
+        if (info_value_type == OPC_IMA_DOUBLE) {
+            *static_cast<double*>(value_ptr) = *v;
+        } else if (info_value_type == OPC_IMA_INTEGER) {
+            *static_cast<int*>(value_ptr) = static_cast<int>(*v);
+        } else {
+            return OPC_COMPCODE_FAILURE;
+        }
+        return OPC_COMPCODE_SUCCESS;
+    }
     if (info_value_type != OPC_STRING) return OPC_COMPCODE_FAILURE;
     if (info_type != OPC_SIM_INFO_OUTPUT_FILE_NAME) return OPC_COMPCODE_FAILURE;
     auto name = kp::op_sim_info_get(kp::SimInfo::OutputFileName);
@@ -1013,7 +1033,12 @@ double op_q_wait_time(const ::Packet* pkptr) {
 
 // ---- op_dist_* --------------------------------------------------------------------------------
 ::Distribution* op_dist_load(const char* name, double arg0, double arg1) {
-    auto r = kp::op_dist_load(sv(name), arg0, arg1);
+    // "powerfunction" is the spelling oms_dist_load_from_string gives `power function` before it
+    // loads it (ref/src/oms_dist_support.ex.c:157-158); the KP knows it with the blank or the
+    // underscore.
+    std::string_view n = sv(name);
+    if (n == "powerfunction") n = "power_function";
+    auto r = kp::op_dist_load(n, arg0, arg1);
     if (!r) return nullptr;
     return reinterpret_cast<::Distribution*>(new netlab::rng::Distribution(std::move(*r)));
 }

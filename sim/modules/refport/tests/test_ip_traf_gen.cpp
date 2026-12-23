@@ -16,7 +16,9 @@
 //
 // The stand-in for IP below takes each packet, records the request ICI, and hands the same packet
 // back kUpDelay later with an ip_encap_ind_v4 ICI, as ip_encap_v4's DECAP does; with no flows it
-// makes three packets of its own and hands them up the same way.
+// makes three packets of its own and hands them up the same way. (sim/tail-models answered the
+// same KP the same way from the library's model files, finding K85; the merge keeps this branch's
+// list, which a probe of the reference measured.)
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -116,7 +118,7 @@ struct Run {
 
 // One node: traf_gen <-> the stand-in, stream 0 each way. `flows` rows of Traffic Generation
 // Parameters (0 = the model's default).
-Run run(int flows, std::uint32_t threads = 1) {
+Run run(int flows, std::uint32_t threads = 1, double until = 3.0) {
     Run out;
     g_seen.clear();
     g_make_own = flows == 0;
@@ -145,7 +147,7 @@ Run run(int flows, std::uint32_t threads = 1) {
             net.set_attr(*row, "Type of Service", AttrValue{std::int64_t{32 * i}});
         }
     }
-    out.ok = net.run_until(SimTime::from_seconds(3.0)).has_value();
+    out.ok = net.run_until(SimTime::from_seconds(until)).has_value();
     for (const auto& e : net.errors()) out.errors.push_back(e.message);
     const std::string g = "IP Traffic Generator.";
     if (const auto* v = net.local_stat(tg, g + "Delay (secs)")) out.delay = *v;
@@ -233,4 +235,24 @@ TEST_CASE("ip_traf_gen's flows are the same at every thread count", "[refport][p
         }
         CHECK(r.delay == one.delay);
     }
+}
+
+TEST_CASE("a flow of ip_traf_gen sends at its start time and at every inter-arrival after it",
+          "[refport][pr][ip][ip_traf_gen]") {
+    // One row: Start Time 1.0, `constant (0.5)` between packets, `constant (100)` bytes.
+    const Run r = run(1, 1, 2.75);
+    CHECK(r.ok);
+    CHECK(r.errors.empty());
+    // :222 the start time is the first self interrupt; :270-272 each one schedules the next 0.5 s
+    // on; :276-282 a packet of 8 x 100 bits, written as its size then 0 and as one then 0. Before
+    // 2.75 s that is 1.0, 1.5, 2.0 and 2.5.
+    REQUIRE(r.sent_pps.size() == 8);
+    for (std::size_t i = 0; i < 8; ++i) {
+        INFO("sample " << i);
+        CHECK(r.sent_pps[i].time == SimTime::from_seconds(1.0 + 0.5 * static_cast<double>(i / 2)));
+        CHECK(r.sent_pps[i].value == (i % 2 == 0 ? 1.0 : 0.0));
+    }
+    // With a flow the stand-in makes no packets of its own; it hands each of the four back, and
+    // each is sunk.
+    CHECK(r.delay.size() == 4);
 }
