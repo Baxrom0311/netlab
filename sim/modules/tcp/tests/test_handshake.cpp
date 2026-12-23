@@ -209,10 +209,15 @@ TEST_CASE("T-24: RST handling for unknown connections and in ESTAB") {
 
 TEST_CASE("T-26: Active Connection Threshold refuses the second open") {
     const SimTime d = ms(20);
+    // The attribute list is a named vector, not a braced temporary: GCC 15.2 at -O2 (RelWithDebInfo,
+    // and so every ThreadSanitizer build) reports -Wmaybe-uninitialized inside std::string's copy
+    // for the initializer_list's backing array of pair<string, variant> here, and the build is
+    // -Werror. Nothing is uninitialised; the warning is the compiler's.
+    std::vector<std::pair<std::string, AttrValue>> attrs;
+    attrs.emplace_back("TCP Parameters.Active Connection Threshold", AttrValue{std::int64_t{1}});
     auto p = make_pair(d,
                        {{ms(10), AppAction::Kind::open}, {ms(100), AppAction::Kind::open}},
-                       {{ms(1), AppAction::Kind::listen}}, "Default",
-                       {{"TCP Parameters.Active Connection Threshold", AttrValue{std::int64_t{1}}}});
+                       {{ms(1), AppAction::Kind::listen}}, "Default", attrs);
     REQUIRE(p->b->run(sec(5)));
     CHECK(p->b->stat_sum(p->client, "TCP.Blocked Connection Count") == 1);
     // Only one open succeeded.
