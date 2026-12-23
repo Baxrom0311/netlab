@@ -446,7 +446,10 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // figures just above registry 120 -> 121, D1 96 -> 101, one short 46 -> 41, partial 238 -> 233,
     // and D2, one_short_d2, one_short_txfree and uncovered unchanged (bus transceivers).
     // MERGED 2026-12-23 (origin/main b23756e2, after #307-#309, into sim/atm-k94-k95, which
-    // carries sim/atm-closure), MEASURED on the merged tree: TBD.
+    // carries sim/atm-closure), MEASURED on the merged tree: main's figures just above and the ATM
+    // move, registry 121 -> 124, partial 233 -> 251, uncovered 67 -> 49 -- the same eighteen
+    // devices from no model to partial -- and D1 101, D2 90, one short 41, one_short_d2 32 and the
+    // control 23 unchanged: none of the seventy ATM devices is among main's or the tail's moves.
     CHECK(have.size() == 124);          // process models in the assembled registry
     CHECK(c.model_complete == 101);     // D1
     CHECK(c.buildable == 90);           // D2

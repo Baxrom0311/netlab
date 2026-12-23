@@ -256,6 +256,10 @@ test prints the whole census, so these figures are reproduced by running it.
 | exactly one model short | 41 | 46 | 52 (the 65 of `fddi_mac_v4` less the tail's 13) | 63 | 68 | 76 | 91 | 87 |
 | ...of which transceiver-free | **23** | 23 (26 less main's three: `Plane`, `ip_vpn_config`, `IP VPN Config`) | 26 | 26 (31 less the five the second round completed) | 31 | 36 | **36** | **36** |
 
+On the merge of that tree with branch `sim/atm-k94-k95` (the ATM family's three models,
+2026-12-23, measured): registry 124, partially covered **251**, no model at all **49**, and every
+other row of the left-hand column unchanged. The ATM paragraph below has the move.
+
 Main's own census, measured on `main` and `sim/bus-objects` before this merge (main's text,
 kept as it was written):
 
@@ -314,6 +318,10 @@ Debug, ASan and UBSan), from the left-hand column above:
   added:** registry 107 -> 110, partially covered 239 -> 257, no model at all 79 -> 61 -- the
   same eighteen devices from no model to partial, and the same 52 partial already -- and D1 83,
   D2 79, one short 59, one-short D2 43 and the control **33** where main's models left them.
+- **On the merge with `origin/main` `b23756e2` (#307-#309, the bus objects and the tail models),
+  measured on the merged tree, not added:** registry 121 -> 124, partially covered 233 -> 251, no
+  model at all 67 -> 49 -- the same eighteen devices again -- and D1 101, D2 90, one short 41,
+  one-short D2 32 and the control **23** where main left them.
 
 Seventy devices name the three models, each of them all three:
 - the ATM switches, clouds, stations and gateways;
@@ -335,7 +343,7 @@ None of the seventy is D3. Since round 3 the three models do run, carrying cells
 switch (`atm.md` section 18), but in a node the test builds by hand after `atm4_crossconn_adv`.
 That device is not D1, so `instantiate_device` cannot build it, and D3 is defined on D2. The round
 moved no figure in the census; the control stays where it was (36 on the branch, 33 on the
-merge, moved by main's models).
+first merge and 23 on the second, moved by main's models).
 
 The three paragraphs that follow each describe one branch's move from the sixth column, with
 that branch's own intermediate figures (54, 64 and 51 for D1); the fifth column is what the
