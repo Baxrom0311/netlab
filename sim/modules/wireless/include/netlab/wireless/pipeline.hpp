@@ -7,7 +7,8 @@
 // pipeline stage models in the attribute order rxgroup, txdel, closure, chanmatch, tagain,
 // propdel, and the receiver module in the order ragain, power, bkgnoise, inoise, snr, ber,
 // error, ecc; see sim/docs/wireless.md section 9, fact 1 and fact 2). The *behaviour* of each
-// stage is this module's own, written from the physics and from IEEE 802.11.
+// stage is this module's own, written from the physics and from IEEE 802.11, except `ber`, which
+// is ported from the reference's wlan_ber.ps.c (finding W27; provenance in src/pipeline.cpp).
 //
 // The record passed between stages is netmodel::TransmissionData: netmodel owns the vocabulary
 // of a radio transmission and its stage signature, this module owns the stage set the 802.11
@@ -196,7 +197,8 @@ struct PipelineDefaults {
     // fills it; a pipeline built without it uses seed 1 and the TransmissionData positions.
     std::function<propagation::RunContext*()> propagation_run;
     // The frame error model in the `ber` stage (error_rate.hpp, wireless.md section 13). The
-    // default is the reference's own stage, and then `ber` is netmodel's radio_ber.
+    // default is the reference's own stage, and then `ber` is stages::wlan_ber, the port of
+    // wlan_ber.ps.c (finding W27).
     error_rate::Config error_rate{};
 };
 

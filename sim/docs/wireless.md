@@ -71,7 +71,7 @@ Receiver side, evaluated per reception and then per segment of it:
 | 8 | `BkgNoise` | `bkg_noise_w` | netmodel |
 | 9 | `INoise` | nothing by default; the hook that may rescale or floor `noise_accum_w` | netmodel |
 | 10 | `Snr` | `snr_db` | netmodel |
-| 11 | `Ber` | `ber` from the modulation curve | netmodel |
+| 11 | `Ber` | `ber` from the curve for the frame's rate, `wlan_ber.ps.c` (W27) | this module |
 | 12 | `Error` | `num_errors` over the bits the segment carries | netmodel |
 | 13 | `Ecc` | `accept`: whether the frame survives | this module |
 
@@ -220,8 +220,16 @@ silently.
   ...19166 against a computed ...19521, and 300 m ...94317 against ...95028 -- because the
   pipeline reaches the figure through the Friis power and the noise sum rather than by adding a
   constant.)
-* **Ber** is the modulation curve's value at that SNR. The WLAN default modulation is `dpsk`
-  (fact 4), not the kernel's `bpsk`.
+* **Ber** is the reference's `wlan_ber.ps.c`, ported (`stages::wlan_ber`, finding W27, fixed
+  2026-12-23). The curve is chosen by the rate the frame was sent at, which is the transmitter
+  channel's: `dpsk` at 1 and 2 Mbit/s, `cck_55` and `cck_11` at 5.5 and 11, `bpsk`, `qpsk`, `qam16`
+  and `qam64` at the eight OFDM rates (`:116-145`). It is read at the SNR plus
+  `10 log10(11e6 / rate)` below 6 Mbit/s and at 11 -- 10.41, 7.40, 3.01 and 0 dB -- and plus 0 at
+  OFDM (`:61-76`). The curves are the reference's own shipped tables, looked up as its kernel looks
+  them up, without interpolation (`sim/docs/netmodel.md` section 1.4). The station's `modulation`
+  (default `dpsk`, fact 4, not the kernel's `bpsk`) is still the channel attribute the builder
+  sets, but this stage reads neither it nor `processing_gain_db`, as the reference's does not.
+  Until 2026-12-23 the stage was netmodel's `radio_ber`, a textbook `dpsk` at the bare SNR.
 * **Error** draws a binomial count over the bits the segment carries, from the receiver's own
   RNG stream. **[W23]** `dra_error.ps.c` does three things ours does not: it returns without
   drawing at all once the errors already allocated put the packet past the ECC threshold, it
@@ -940,7 +948,8 @@ whose results looked wrong and going back to check.
    Match" / "Distance or Pathloss Match"; explicit Exclude/Consider for the transmitting node's
    own receivers, shipped default Consider.
 4. The WLAN default modulation is `dpsk` on both the transmitter and the receiver channel, not
-   the kernel's `bpsk`.
+   the kernel's `bpsk`. (The WLAN's `ber` stage does not read it: `wlan_ber.ps.c` picks its curve
+   by the frame's rate, finding W27.)
 5. PHY constants per technology, from the MAC process model: FHSS slot 50 us, SIFS 28 us,
    CWmin 15, CWmax 1023, PLCP 128 us. DSSS slot 20 us, SIFS 10 us, CWmin 31, CWmax 1023, PLCP
    long 192 us / short 96 us. IR slot 8 us, SIFS 10 us, CWmin 63, PLCP 57 us at 1 Mbit/s and
@@ -1325,7 +1334,9 @@ found independently.
 23. **Bit identity is claimed for one platform, and this is the module where that matters most.**
     `sim/docs/netmodel.md` already records that the radio path (`pow` for Friis, `log10` for SNR,
     `exp`/`log` curve interpolation, `erfc` when the textbook curves are generated) and the
-    binomial sampler depend on the platform's libm. Section 5 of this document did not say so,
+    binomial sampler depend on the platform's libm. (Since W27 the WLAN's `ber` is a step lookup in
+    the reference's tables: one division and an index, plus a `log10` for the processing gain, and
+    no interpolation or `erfc`.) Section 5 of this document did not say so,
     and this module is where a last-bit difference has somewhere to go: `ber` feeds an integer
     error count, which feeds `accept`, which decides whether a frame is delivered and so the whole
     ACK and retry sequence after it. MEASURED (`test_determinism_review.cpp`): a `std::nextafter`
@@ -1680,8 +1691,10 @@ is per medium.
   every frame, three cross-partition source/sink pairs so that every partition count above one has
   real cross-partition traffic (`min_cross_lookahead`, `windows_executed > 1`, `late_cancels == 0`
   asserted). The fingerprint -- every received-power and SNR sample with its picosecond, the MAC
-  counters and drawn backoffs, every sink and global -- is 595 477 bytes and identical in all
-  twelve configurations; a different seed gives a different one.
+  counters and drawn backoffs, every sink and global -- is 600 206 bytes and identical in all
+  twelve configurations; a different seed gives a different one. (595 477 bytes until W27 was
+  fixed: the ber stage changed what the stations decode, and that is the whole difference. Same
+  build kind, 2026-12-23, `sim/w27-wlan-ber`.)
   The sweep ran in 26.0 s.
 * "a listener added behind the stations does not move any of their propagation draws": a seventh,
   silent station that joins every receiver group -- one more power-stage evaluation, fading draw
@@ -1770,9 +1783,13 @@ is ever lost. With Nakagami m = 1 the power falls below the threshold with proba
 `1 - exp(-10^-1.1)` = 7.6 % per frame, so data frames and ACKs are lost and retried, and with the
 mean above the cliff fading can only cost. A deep fade above the threshold can still corrupt bits,
 so the loss is not bounded by the 7.6 % either. Measured over 4 s (same build, 2026-12-23):
-**without fading 0 retries and 0 rejected receptions; with Rayleigh fading 152 retries and 152
+**without fading 0 retries and 0 rejected receptions; with Rayleigh fading 69 retries and 69
 rejected receptions**, and 395 MSDUs delivered in both, because every loss was recovered within
-the retry limit. The test asserts the direction (more retries, more rejections, no more
+the retry limit. (152 and 152 before W27 was fixed, on `sim/ns3-mobility-errors`. The reference's
+ber stage adds 10.41 dB of processing gain at 1 Mbit/s, so a fade that stays above the threshold
+no longer corrupts bits, and what is left is close to the threshold's 7.6 % alone: 69 losses
+against about 860 frames on the air (395 data frames, as many ACKs and 69 retries) is 8.0 %. The
+direction is unchanged, so the test is unchanged.) The test asserts the direction (more retries, more rejections, no more
 delivered), not the counts.
 
 ### 12.9 Defects found in ns-3's own test suites
@@ -1806,8 +1823,10 @@ The slowest case is the sweep (26.0 s); the channel-condition port takes 3.7 s
 ## 13. 802.11 frame error models imported from ns-3
 
 ns-3's YANS, NIST and table-based error rate models, and the DSSS/HR-DSSS functions all three
-share, can be selected in the `ber` stage. The reference's own stage stays the default, and with
-the default nothing changes (section 13.7). The mobility models imported in the same round are
+share, can be selected in the `ber` stage. The reference's own stage stays the default. Choosing
+the default changes nothing (section 13.7). Since W27 was fixed on 2026-12-23, that default is a
+port of `wlan_ber.ps.c` rather than netmodel's generic stage, and that change did move the
+default's results (section 13.7). The mobility models imported in the same round are
 in `sim/docs/netmodel.md` section 2.4; the WLAN side of them is the sweep in section 13.8.
 
 ### 13.1 The seam
@@ -1935,49 +1954,80 @@ three models. On this machine (2026-12-23, Debug with ASan and UBSan, GCC 15.2.0
 The test allows 1e-12 relative for the closed forms, leaving room for another libm, and 1e-8 for
 CCK.
 
-### 13.6 One result the models move, and what it shows about the default
+### 13.6 One result the models move, and what it showed about the default
 
 "under ns-3's model a link near the reception threshold loses frames at 11 Mbit/s and none at 1"
 (`test_error_rate.cpp`) sets up two stations 1110 m apart. At 5 mW, through the reference's
 Friis at channel 1, the received power is about -94 dBm: 6.6 dB above the 22 MHz thermal noise
 and 1 dB above the -95 dBm reception threshold. Station a offers 198 MSDUs of 1000 bytes over 4 s.
 
-Measured (same build and date):
+Measured 2026-12-23, Debug with ASan and UBSan, GCC 15.2.0. The "before W27" rows are
+`sim/ns3-mobility-errors`; the rest are `sim/w27-wlan-ber`:
 
 | ber stage | rate (Mbit/s) | delivered | retries |
 |---|---|---|---|
 | ns-3 YANS | 1 | 198 | 0 |
 | ns-3 YANS | 11 | 198 | 119 |
-| default (reference curve) | 1 | 0 | 300 |
-| default (reference curve) | 11 | 0 | 690 |
+| default, `wlan_ber.ps.c` (since W27) | 1 | **198** | **0** |
+| default, `wlan_ber.ps.c` (since W27) | 11 | 5 | 701 |
+| default before W27: netmodel's `radio_ber`, textbook `dpsk` at the bare SNR | 1 | 0 | 300 |
+| default before W27 | 11 | 0 | 690 |
 
 With ns-3's model, DBPSK's 13.4 dB of spreading decodes everything at 1 Mbit/s. CCK 11 costs
 119 retries for the 198 MSDUs (S is 0.40 at 6 dB and 0.90 at 7 dB), and every loss is recovered
 within the retry limit. The test asserts the directions, not the counts.
 
-**The default delivers nothing at either rate, and that is finding W27.** Our default `ber` is
-netmodel's `radio_ber`: the receiver channel's `dpsk` curve at the receiver's processing gain,
-which nothing sets, so at 1 Mbit/s the curve is read at 6.6 dB. `wlan_ber.ps.c:56-79` picks the
-curve by the transmission's rate and adds `10 log10(11e6 / rate)` for rates below 6 Mbit/s and
-for 11, which is 10.41 dB at 1 Mbit/s. That puts dpsk at 17 dB, a bit error ratio below 1e-12, so
-the reference would deliver this link at 1 Mbit/s. The W27 case in `test_error_rate.cpp` records
-the stage-level fact. Nothing was changed for it: the brief keeps the default as it stands, and
-changing it moves every WLAN result near the threshold.
+**This case is how W27 was found, and it moved from 0 of 198 to 198 of 198 when W27 was fixed.**
+The default `ber` was netmodel's `radio_ber`: the receiver channel's `dpsk` at the receiver's
+processing gain, which nothing sets, so at 1 Mbit/s the curve was read at 6.6 dB, 5.2e-3 per bit.
+`wlan_ber.ps.c:56-79` picks the curve by the transmission's rate and adds `10 log10(11e6 / rate)`
+below 6 Mbit/s and at 11, which is 10.41 dB at 1 Mbit/s. The reference's own `dpsk` table read at
+17.0 dB is exactly 0 (it is 0 from 14.8 dB, `sim/docs/netmodel.md` section 1.4), so the reference
+delivers this link at 1 Mbit/s, first time, every time, and since the fix so does ours. The test
+now asserts that: 0 retries and as many delivered as YANS.
 
-### 13.7 The default is unchanged, byte for byte
+At 11 Mbit/s there is no gain, and the reference's `cck_11` at 6.6 dB is its 6.5 dB sample,
+4.4e-4 per bit. An 8 272-bit MPDU survives that with probability (1 - 4.4e-4)^8272 = 0.026, and
+its ACK must survive too, so 5 of 198 delivered with 701 retries is what that table predicts. It
+is far below what ns-3's CCK gives (S = 0.40 to 0.90 per chunk at this SNR). The two models
+disagree here, and the reference's table is the one this product follows by default. No reference
+run of this scenario exists to check it against.
 
-**By construction.** With `error_rate::Config{}`, `ber_stage` returns
-`netmodel::stages::radio_ber()` itself, exactly as `power_stage` does for the power stage.
+### 13.7 The default: unchanged by the import, then changed on purpose by W27
+
+**By construction.** With `error_rate::Config{}`, `ber_stage` returns the reference stage
+itself -- since W27, `stages::wlan_ber()` -- exactly as `power_stage` does for the power stage.
 "installing the default error rate config explicitly changes nothing" compares a run with and
 without an explicit default.
 
-**By measurement.** Section 12.7's hidden `[.][measure][defaults]` writer was built and run in the
-same build tree twice: against `b0cd1910` (round 1 merged with origin/main, before any of this
-round) and against `fdd74743` (this branch with the error models and the mobility of netmodel
-section 2.4, including the binary-search `Trajectory::at`). The two fingerprint files are
-**2 057 782 bytes each and identical** (`cmp`, 2026-12-23, Debug with ASan and UBSan, GCC 15.2.0).
-They cover six moving stations with a listener and cross-partition load at two seeds, a BSS with
-RTS/CTS and fragmentation, and three stations at the edge of range.
+**By measurement, the import.** Section 12.7's hidden `[.][measure][defaults]` writer was built
+and run in the same build tree twice: against `b0cd1910` (round 1 merged with origin/main, before
+any of that round) and against `fdd74743` (the error models and the mobility of netmodel section
+2.4, including the binary-search `Trajectory::at`). The two fingerprint files are **2 057 782
+bytes each and identical** (`cmp`, 2026-12-23, Debug with ASan and UBSan, GCC 15.2.0). They cover
+six moving stations with a listener and cross-partition load at two seeds, a BSS with RTS/CTS and
+fragmentation, and three stations at the edge of range. That statement is about the import and
+still holds.
+
+**By measurement, W27.** Fixing W27 changes the default ber stage, so it was meant to change the
+default's results, and it does. The same writer, in the same build tree, against `112a3966` (the
+import's tip) and against `6f0c763d` (W27 fixed) wrote 2 057 782 and 2 371 510 bytes
+(2026-12-23, Debug with ASan and UBSan, GCC 15.2.0):
+
+| scenario (all four at 11 Mbit/s) | accepted / rejected receptions, before -> after | what else moved |
+|---|---|---|
+| six moving stations, seed 1 | 6 288 / 360 -> 6 294 / 354 | one more frame received at each of two stations; MSDUs delivered unchanged |
+| six moving stations, seed 7 | 6 344 / 394 -> 6 348 / 390 | two more frames received at one station; MSDUs delivered unchanged |
+| BSS with RTS/CTS and fragmentation, seed 5 | 8 590 / 222 -> 8 600 / 212 | ten more frames received at the access point |
+| three stations at the edge of range, seed 9 | 183 / 1 115 -> 2 108 / 1 170 | **MSDUs delivered 148 -> 1 072**; retry-limit drops 34 -> 3 |
+
+There is no processing gain at 11 Mbit/s, so what moved these is the curve. The reference's
+`cck_11` falls far faster than the textbook `dpsk` it replaces, but it never reaches 0: it is
+5.6e-9 per bit from 10 dB up, where the textbook `dpsk` underflowed to 0. The three short-range
+scenarios therefore barely move. At the edge of range the stations are 880 and 900 m apart, an
+SNR of about 8.4 to 8.6 dB. There the textbook `dpsk` gave about 5e-4 per bit and the reference's
+`cck_11` gives 4.8e-6 to 2.1e-6 (its 8.25 and 8.5 dB samples), so a 1500-byte frame goes from
+almost always lost to almost always received.
 
 ### 13.8 Tests and cost
 
