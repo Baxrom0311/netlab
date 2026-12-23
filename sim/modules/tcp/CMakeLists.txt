@@ -38,7 +38,7 @@ add_executable(netlab_tcp_tests
   tests/test_bbr.cpp
   tests/test_bbr_oracle.cpp)
 target_include_directories(netlab_tcp_tests PRIVATE tests)
-target_link_libraries(netlab_tcp_tests PRIVATE netlab_tcp Catch2::Catch2WithMain)
+target_link_libraries(netlab_tcp_tests PRIVATE netlab_tcp netlab_testing Catch2::Catch2WithMain)
 target_compile_definitions(netlab_tcp_tests PRIVATE
   NETLAB_TCP_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../validation/reference")
 add_test(NAME netlab_tcp_tests COMMAND netlab_tcp_tests)

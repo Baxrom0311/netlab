@@ -164,7 +164,9 @@ peer module sits in the **same node** possible at all:
 `tpal_intf_<protocol>_v3` module. The first user is
 `sim/modules/validate/src/udp_app_bridge.{hpp,cpp}`, the `udp` transport the validation case
 `udp-app-throughput` needs; that file states what it is, what it is not, and that it disappears
-when the two modules' TPALs reconcile.
+when the two modules' TPALs reconcile. The second is `quic`, contributed by the quic module
+(`sim/modules/quic/include/netlab/quic/tpal_quic.hpp`, issue #298): an application selects QUIC by
+naming `quic` as its session's protocol; `sim/docs/quic.md`, "Interfaces", says what it does.
 
 ## Memory and the hot path
 

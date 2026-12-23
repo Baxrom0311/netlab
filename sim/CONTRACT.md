@@ -9,6 +9,12 @@ Riverbed/OPNET has permitted this project to use OPNET Modeler's code and asking
 permission to be exercised in full. The provenance of the permission is recorded here rather than
 assumed, so that a later reader knows exactly what the basis is.
 
+**The basis, stated by the owner on 2026-12-23:** a cooperation agreement between the owner and
+Riverbed/OPNET. It covers OPNET Modeler's source, the installation used as the oracle and that
+installation's licence. The licensing of the reference and its install is therefore settled and is
+not to be raised again by any contributor, human or agent: not in findings, documents, pull requests
+or reports.
+
 **What is now allowed.**
 - Read the reference's source without restriction and use it as the basis for our code. The old
   list of "what may be learnt" (state names, transitions, attributes, defaults, statistic names,

@@ -43,8 +43,9 @@ const Tree& tree() {
         for (auto it = fs::recursive_directory_iterator(root / "sim"); it != fs::recursive_directory_iterator(); ++it) {
             const std::string name = it->path().filename().string();
             if (it->is_directory()) {
-                // Build trees and fetched dependencies are not the repository.
-                if (name.rfind("build", 0) == 0 || name == "_deps" || name == "third_party" || name[0] == '.')
+                // Build trees and fetched dependencies are not the repository. `sim/third_party` is:
+                // its files can be cited, and its PROVENANCE.md files are documents of ours.
+                if (name.rfind("build", 0) == 0 || name == "_deps" || name[0] == '.')
                     it.disable_recursion_pending();
                 continue;
             }
@@ -222,6 +223,28 @@ const std::map<std::string, Digest> kDigests = {
     {"68804fd01dafc48101ca8c3f15991dbe02a0dd6f", {Kind::NotADigest, "Linux v6.12 net/ipv4/tcp_output.c git blob id"}},
     {"760941e55153e6614e1043f674a720ad46fa9169", {Kind::NotADigest, "Linux v6.12 net/ipv4/tcp_bbr.c git blob id"}},
     {"bff0000000000000", {Kind::NotADigest, "the bit pattern of the double -1.0"}},
+    // sim/docs/ns3host.md and sim/third_party/ns3/PROVENANCE.md (issue #297): the event and model
+    // digests of the gate scenarios, which the default cases of netlab_ns3host_tests assert (and
+    // netlab_ns3host_bench prints) against native ns-3.46's.
+    {"827dd3a073c49aac", {Kind::Producer, "netlab_ns3host_tests"}},  // p2p events, every seed
+    {"1fbbbb9dc12abc90", {Kind::Producer, "netlab_ns3host_tests"}},  // p2p model, seed 1 run 1
+    {"5b3323282eeb5087", {Kind::Producer, "netlab_ns3host_tests"}},  // wifi 5 m events
+    {"c015a7e9cb6d1bc0", {Kind::Producer, "netlab_ns3host_tests"}},  // wifi 5 m model
+    {"3db52bff7fdabadb", {Kind::Producer, "netlab_ns3host_tests"}},  // wifi 20 m events
+    {"aa2ba0fe92684aea", {Kind::Producer, "netlab_ns3host_tests"}},  // wifi 20 m model
+    {"aca84cf273944976", {Kind::Producer, "netlab_ns3host_tests"}},  // wifi 40 m events
+    {"ffa3dc140e467d92", {Kind::Producer, "netlab_ns3host_tests"}},  // wifi 40 m model
+    {"ea50b72ab79b1ec5912c66d5b384effa829f18bc", {Kind::NotADigest, "ns-3.46 upstream commit id"}},
+    {"284c77fda5f48b43808fa218eb9ecc4c303a3a77a7b5bf89e3de5d82cef880c8",
+     {Kind::NotADigest, "sha256 of the ns-3.46 source archive"}},
+    // sim/docs/quic.md and sim/third_party/*/PROVENANCE.md (issue #298).
+    {"55c3553324cec2a93c5910957b9fd1bc03e49f60", {Kind::NotADigest, "picoquic upstream commit id"}},
+    {"e446233b4100ebcdec60901c05bfb7f4cd369c5d", {Kind::NotADigest, "picotls upstream commit id"}},
+    // quic.md, "Oracle: picoquic on its own link": the client wire digests the hidden "[oracle]"
+    // cases print (and assert against sim/validation/reference/quic-dumbbell/picoquic.ref).
+    {"74d81b42e6a124f2", {Kind::Producer, "netlab_quic_tests"}},
+    {"ef75ccd23a4b04b0", {Kind::Producer, "netlab_quic_tests"}},
+    {"4f1f139fbf74d823", {Kind::Producer, "netlab_quic_tests"}},
 };
 
 // Runs of 16 or more lowercase hex digits holding both a digit and a letter. The digits of a

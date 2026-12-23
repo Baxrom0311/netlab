@@ -1,0 +1,155 @@
+# netlab validation reference numbers - see sim/docs/quic.md, "Oracle: picoquic on its own link".
+# Produced by an oracle program kept outside the repository (an oracle, not an import), named by
+# its full path below. Numbers only.
+version 1
+case quic-dumbbell
+source picoquic
+meta producer ~/netlab-oracles/picoquic/quic_dumbbell.c via make_ref.sh and build.sh in the same directory
+meta picoquic github.com/private-octopus/picoquic 55c3553324cec2a93c5910957b9fd1bc03e49f60, picotls github.com/h2o/picotls e446233b4100ebcdec60901c05bfb7f4cd369c5d (minicrypto only), libraries built Release with -DCF_SIDE_CHANNEL_PROTECTION=0
+meta build gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, gcc -std=gnu11 -O2
+meta sha256 c2363a194b8606bfd6cd6664f0c836e29a1a247ff406ecb725ca087e60dc2bb3  quic_dumbbell.c
+meta sha256 fd5c3bedfb405f9ba94317ae856732b5a284e293e6adbd080d708fbd8d98e098  tls_api.c linked into quic_dumbbell_q1 (netlab's, change Q1)
+meta date 2026-12-23
+meta prefix 00ca9a3b00000000010000000f000000
+meta modes upstream = quic_dumbbell (picoquic and picotls unmodified; the two endpoints share upstream's process-wide public random state); q1 = quic_dumbbell_q1 (netlab's tls_api.c, change Q1: one public random state per endpoint - what netlab runs)
+meta topology client --c2s sim_link: 10 Mbit/s in sim_link's units (UDP payload bytes, picosec_per_byte = 8000/0.01 * 1.024^2), 21 ms, drop on arrival when the queue delay is >= 50 ms--> server; s2c: no rate (1 us per packet), 21 ms, no limit. picoquic_create with no ticket or token store, ALPN netlab-bulk, SNI netlab.quic.test, P-256 certificate certs/cert.pem, client null verifier. Random: one splitmix64 stream per endpoint, client 2*seed, server 2*seed+1, seed 1; uECC's RNG on the same streams. The client opens at 1 s and keeps stream 0 full until 60 s; goodput is the stream bytes the server received in [20, 60) s (10 s runs: until 10 s, window [2, 10) s).
+meta run.q1|newreno ./quic_dumbbell_q1 --prefix=00ca9a3b00000000010000000f000000 --cc=newreno -> producer picoquic 55c35533 quic_dumbbell.c cc=newreno rate=10 rate_up=0 latency=21000 queue=50000 seed=1 window=[20,60) prefix=16 bytes
+value "q1|newreno|goodput_bps" 9627382.000
+value "q1|newreno|rx_total" 70888856
+value "q1|newreno|t_ready" 1086004
+value "q1|newreno|t_first_byte" 1065003
+value "q1|newreno|c2s_delivered" 50517
+value "q1|newreno|c2s_dropped" 100
+value "q1|newreno|retrans" 100
+value "q1|newreno|spurious" 0
+value "q1|newreno|losses" 100
+value "q1|newreno|bytes_lost" 142400
+value "q1|newreno|cwin" 87889
+value "q1|newreno|srtt" 61336
+value "q1|newreno|rtt_min" 43002
+value "q1|newreno|client_wire_hi" 1960319810
+value "q1|newreno|client_wire_lo" 3869320434
+value "q1|newreno|server_wire_hi" 963536909
+value "q1|newreno|server_wire_lo" 1462367733
+value "q1|newreno|client_datagrams" 50617
+value "q1|newreno|server_datagrams" 5783
+meta run.upstream|newreno ./quic_dumbbell --prefix=00ca9a3b00000000010000000f000000 --cc=newreno -> producer picoquic 55c35533 quic_dumbbell.c cc=newreno rate=10 rate_up=0 latency=21000 queue=50000 seed=1 window=[20,60) prefix=16 bytes
+value "upstream|newreno|goodput_bps" 9635260.000
+value "upstream|newreno|rx_total" 70888855
+value "upstream|newreno|t_ready" 1086004
+value "upstream|newreno|t_first_byte" 1065003
+value "upstream|newreno|c2s_delivered" 50526
+value "upstream|newreno|c2s_dropped" 107
+value "upstream|newreno|retrans" 107
+value "upstream|newreno|spurious" 0
+value "upstream|newreno|losses" 106
+value "upstream|newreno|bytes_lost" 150944
+value "upstream|newreno|cwin" 92649
+value "upstream|newreno|srtt" 68991
+value "upstream|newreno|rtt_min" 43002
+value "upstream|newreno|client_wire_hi" 1808751206
+value "upstream|newreno|client_wire_lo" 2014561373
+value "upstream|newreno|server_wire_hi" 636262512
+value "upstream|newreno|server_wire_lo" 3367370801
+value "upstream|newreno|client_datagrams" 50633
+value "upstream|newreno|server_datagrams" 5782
+meta run.q1|cubic ./quic_dumbbell_q1 --prefix=00ca9a3b00000000010000000f000000 --cc=cubic -> producer picoquic 55c35533 quic_dumbbell.c cc=cubic rate=10 rate_up=0 latency=21000 queue=50000 seed=1 window=[20,60) prefix=16 bytes
+value "q1|cubic|goodput_bps" 9771516.800
+value "q1|cubic|rx_total" 71913095
+value "q1|cubic|t_ready" 1086004
+value "q1|cubic|t_first_byte" 1065003
+value "q1|cubic|c2s_delivered" 51246
+value "q1|cubic|c2s_dropped" 1019
+value "q1|cubic|retrans" 1019
+value "q1|cubic|spurious" 0
+value "q1|cubic|losses" 1008
+value "q1|cubic|bytes_lost" 1435392
+value "q1|cubic|cwin" 107096
+value "q1|cubic|srtt" 82079
+value "q1|cubic|rtt_min" 43002
+value "q1|cubic|client_wire_hi" 4017474770
+value "q1|cubic|client_wire_lo" 977994928
+value "q1|cubic|server_wire_hi" 1419317377
+value "q1|cubic|server_wire_lo" 1189254538
+value "q1|cubic|client_datagrams" 52265
+value "q1|cubic|server_datagrams" 5786
+meta run.upstream|cubic ./quic_dumbbell --prefix=00ca9a3b00000000010000000f000000 --cc=cubic -> producer picoquic 55c35533 quic_dumbbell.c cc=cubic rate=10 rate_up=0 latency=21000 queue=50000 seed=1 window=[20,60) prefix=16 bytes
+value "upstream|cubic|goodput_bps" 9769005.600
+value "upstream|cubic|rx_total" 71866770
+value "upstream|cubic|t_ready" 1086004
+value "upstream|cubic|t_first_byte" 1065003
+value "upstream|cubic|c2s_delivered" 51235
+value "upstream|cubic|c2s_dropped" 988
+value "upstream|cubic|retrans" 988
+value "upstream|cubic|spurious" 0
+value "upstream|cubic|losses" 973
+value "upstream|cubic|bytes_lost" 1385552
+value "upstream|cubic|cwin" 109835
+value "upstream|cubic|srtt" 91136
+value "upstream|cubic|rtt_min" 43002
+value "upstream|cubic|client_wire_hi" 2433672322
+value "upstream|cubic|client_wire_lo" 3646454374
+value "upstream|cubic|server_wire_hi" 3154712112
+value "upstream|cubic|server_wire_lo" 2748243933
+value "upstream|cubic|client_datagrams" 52223
+value "upstream|cubic|server_datagrams" 5786
+meta run.q1|bbr ./quic_dumbbell_q1 --prefix=00ca9a3b00000000010000000f000000 --cc=bbr -> producer picoquic 55c35533 quic_dumbbell.c cc=bbr rate=10 rate_up=0 latency=21000 queue=50000 seed=1 window=[20,60) prefix=16 bytes
+value "q1|bbr|goodput_bps" 9523199.400
+value "q1|bbr|rx_total" 70058775
+value "q1|bbr|t_ready" 1086004
+value "q1|bbr|t_first_byte" 1065003
+value "q1|bbr|c2s_delivered" 57547
+value "q1|bbr|c2s_dropped" 5
+value "q1|bbr|retrans" 5
+value "q1|bbr|spurious" 0
+value "q1|bbr|losses" 5
+value "q1|bbr|bytes_lost" 6180
+value "q1|bbr|cwin" 118555
+value "q1|bbr|srtt" 43504
+value "q1|bbr|rtt_min" 43002
+value "q1|bbr|client_wire_hi" 1327436703
+value "q1|bbr|client_wire_lo" 3212105763
+value "q1|bbr|server_wire_hi" 953049347
+value "q1|bbr|server_wire_lo" 2219421512
+value "q1|bbr|client_datagrams" 57552
+value "q1|bbr|server_datagrams" 5951
+meta run.upstream|bbr ./quic_dumbbell --prefix=00ca9a3b00000000010000000f000000 --cc=bbr -> producer picoquic 55c35533 quic_dumbbell.c cc=bbr rate=10 rate_up=0 latency=21000 queue=50000 seed=1 window=[20,60) prefix=16 bytes
+value "upstream|bbr|goodput_bps" 9523202.400
+value "upstream|bbr|rx_total" 70058789
+value "upstream|bbr|t_ready" 1086004
+value "upstream|bbr|t_first_byte" 1065003
+value "upstream|bbr|c2s_delivered" 57547
+value "upstream|bbr|c2s_dropped" 5
+value "upstream|bbr|retrans" 5
+value "upstream|bbr|spurious" 0
+value "upstream|bbr|losses" 5
+value "upstream|bbr|bytes_lost" 6180
+value "upstream|bbr|cwin" 118555
+value "upstream|bbr|srtt" 43575
+value "upstream|bbr|rtt_min" 43002
+value "upstream|bbr|client_wire_hi" 3848717123
+value "upstream|bbr|client_wire_lo" 417111439
+value "upstream|bbr|server_wire_hi" 650706435
+value "upstream|bbr|server_wire_lo" 2983979034
+value "upstream|bbr|client_datagrams" 57552
+value "upstream|bbr|server_datagrams" 5950
+meta run.q1|newreno|10s ./quic_dumbbell_q1 --prefix=00ca9a3b00000000010000000f000000 --cc=newreno --stop=10 --t0=2 --t1=10 -> producer picoquic 55c35533 quic_dumbbell.c cc=newreno rate=10 rate_up=0 latency=21000 queue=50000 seed=1 window=[2,10) prefix=16 bytes
+value "q1|newreno|10s|goodput_bps" 9612259.000
+value "q1|newreno|10s|rx_total" 10687827
+value "q1|newreno|10s|t_ready" 1086004
+value "q1|newreno|10s|t_first_byte" 1065003
+value "q1|newreno|10s|c2s_delivered" 7676
+value "q1|newreno|10s|c2s_dropped" 71
+value "q1|newreno|10s|retrans" 71
+value "q1|newreno|10s|spurious" 0
+value "q1|newreno|10s|losses" 71
+value "q1|newreno|10s|bytes_lost" 101104
+value "q1|newreno|10s|cwin" 99484
+value "q1|newreno|10s|srtt" 71695
+value "q1|newreno|10s|rtt_min" 43002
+value "q1|newreno|10s|client_wire_hi" 3917361929
+value "q1|newreno|10s|client_wire_lo" 1821687434
+value "q1|newreno|10s|server_wire_hi" 462621865
+value "q1|newreno|10s|server_wire_lo" 1089681127
+value "q1|newreno|10s|client_datagrams" 7747
+value "q1|newreno|10s|server_datagrams" 932
