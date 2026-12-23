@@ -213,11 +213,13 @@ TEST_CASE("W27: the default ber stage is wlan_ber.ps.c - the curve by the transm
     for (const Row& r : rows) {
         INFO(r.rate << " bit/s");
         CHECK(stages::wlan_modulation_name(r.rate) == r.curve);
-        CHECK(stages::wlan_processing_gain_db(r.rate) == r.gain_db);
+        // Within 1e-12 dB: a folded constant against a run-time log10 can differ by an ulp.
+        CHECK(std::abs(stages::wlan_processing_gain_db(r.rate) - r.gain_db) < 1e-12);
         const ModulationCurve* c = mods.find(r.curve);
         REQUIRE(c != nullptr);
         REQUIRE(c->is_sampled());  // the reference's own table, not a textbook curve
-        for (int q = -40; q <= 120; ++q) CHECK(ber_at(r.rate, q / 4.0) == c->ber(q / 4.0 + r.gain_db));
+        const double gain = stages::wlan_processing_gain_db(r.rate);
+        for (int q = -40; q <= 120; ++q) CHECK(ber_at(r.rate, q / 4.0) == c->ber(q / 4.0 + gain));
     }
     // The case this finding was filed on: 1 Mbit/s at 6.6 dB. Before the fix our stage read dpsk
     // at 6.6 dB, 5.2e-3 per bit; the reference reads its dpsk table at 17.0 dB, which is 0 from

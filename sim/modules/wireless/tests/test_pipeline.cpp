@@ -260,9 +260,11 @@ TEST_CASE("ber comes from the modulation curve and error counts follow it", "[wi
     p.run_tx_side(td, c);
     p.run_rx_prologue(td, c);
     td.snr_db = -6.0;
-    CHECK(stages::wlan_processing_gain_db(1e6) == 10 * std::log10(11.0));
+    // Within 1e-12 dB, not bit for bit: the compiler folds the constant 10 log10(11) correctly
+    // rounded, and the stage's run-time log10 can be an ulp away (it was, on GCC 15.2.0).
+    CHECK(std::abs(stages::wlan_processing_gain_db(1e6) - 10 * std::log10(11.0)) < 1e-12);
     const auto* curve = mods.find("dpsk");
-    const double ber = curve->ber(-6.0 + 10 * std::log10(11.0));
+    const double ber = curve->ber(-6.0 + stages::wlan_processing_gain_db(1e6));
     REQUIRE(ber > 0.0);
     REQUIRE(ber < 0.5);
     constexpr std::uint64_t kBits = 200'000;
