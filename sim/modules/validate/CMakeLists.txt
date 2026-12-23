@@ -11,6 +11,7 @@ add_library(netlab_validate
   src/case_aloha_bus_collisions.cpp
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
+  src/case_wlan_dcf.cpp
   src/case_ip_forward_chain.cpp
   src/case_udp_app_throughput.cpp
   src/udp_app_bridge.cpp
@@ -25,6 +26,7 @@ target_include_directories(netlab_validate PUBLIC include)
 target_link_libraries(netlab_validate PUBLIC
   netlab_core netlab_kernel netlab_rng netlab_results netlab_model netlab_packet netlab_netmodel netlab_process
   netlab_ethernet netlab_ip netlab_tcp netlab_udp netlab_apps netlab_rip netlab_ospf netlab_netaddr
+  netlab_wireless
   netlab_warnings)
 # The case files sit next to the sources and are included by name (case_ospf_convergence.hpp).
 target_include_directories(netlab_validate PRIVATE src)
@@ -251,6 +253,37 @@ set_tests_properties(netlab_validate_case_eth_coax_collisions PROPERTIES
   # fix. 7200 s is about 3x the measured loaded figure; if it is ever raised again, measure it
   # rather than doubling it.
   TIMEOUT 7200)
+
+# `wlan-dcf-two-station` has a gate of its own for the same reason, and its expected line holds
+# FAILURES: it is the first comparison of the wireless module against runs of the reference
+# simulator's own WLAN models (captured 2026-12-23), and of its 29 numbers 22 agree. The other
+# seven are findings W40, W41, W42, W43 and W47 of sim/docs/reference-findings.md, all open, and
+# section 5 of sim/validation/cases/wlan-dcf-two-station.md says which line is which:
+#
+#   fail          a Data Traffic Sent (bits/sec), b Control Traffic Sent (bits/sec)        W41
+#   fail          a Control Traffic Rcvd (bits/sec)                                         W42
+#   fail          a Backoff Slots (slots), count per second                                 W40
+#   fail          a AP Connectivity                                                         W43
+#   inconclusive  b Control Traffic Sent (packets/sec), b Data Traffic Rcvd (bits/sec)      W47
+#
+# So this test demands THAT EXACT OUTCOME. A fix to any of the five moves the line and fails the
+# test until the line, the register and the case document are moved with it; a regression in one
+# of the 22 fails it too. The two inconclusive lines are our own lost ACKs - five in the twenty
+# windows - and they are deterministic for these seeds: the same tree gives the same line under
+# both compilers and any thread count, which is the determinism contract and not luck.
+#
+# MEASURED 2026-12-23, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
+# wlan-dcf-two-station` alone with its work directory in memory: 198.68 s wall, 192.42 s of user
+# CPU, 770 352 kB peak resident, at a load average of 43 falling to 38. Twenty runs of 100 s and
+# about 250 000 events each. The budget is nine times that.
+add_test(NAME netlab_validate_case_wlan_dcf_two_station
+  COMMAND netlab-validate run wlan-dcf-two-station
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-report.json")
+set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 22 pass, 5 fail, 2 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 1800)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.

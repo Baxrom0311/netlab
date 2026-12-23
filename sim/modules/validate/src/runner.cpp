@@ -1,6 +1,7 @@
 #include "netlab/validate/runner.hpp"
 
 #include "case_eth_switched_lan.hpp"
+#include "case_wlan_dcf.hpp"
 #include "case_ip_forward_chain.hpp"
 
 #include <unistd.h>
@@ -479,6 +480,7 @@ RunnerRegistry builtin_runners() {
     r.add("eth-coax-bus", run_eth_coax_bus);
     r.add("eth-coax-collisions", run_eth_coax_collisions);  // src/case_eth_coax_collisions.cpp
     r.add("eth-switched-lan", run_eth_switched_lan);  // src/case_eth_switched_lan.cpp
+    r.add("wlan-dcf-two-station", run_wlan_dcf_two_station);  // src/case_wlan_dcf.cpp
     r.add("ip-forward-chain", run_ip_forward_chain);
     r.add("udp-app-throughput", run_udp_app_throughput);
     r.add("ospf-convergence", run_ospf_convergence);
