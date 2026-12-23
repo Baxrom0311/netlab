@@ -83,7 +83,7 @@ def build(tmp):
         if not f.endswith(".c"):
             continue
         o = os.path.join(tmp, f[:-2] + ".o")
-        subprocess.check_call([CC, "-std=gnu17", "-g", "-O0", "-w", "-ffunction-sections", "-fdata-sections",
+        subprocess.check_call([CC, "-pipe", "-std=gnu17", "-g", "-O0", "-w", "-ffunction-sections", "-fdata-sections",
                                "-fno-common", "-DHOST_PC_INTEL_LINUX", "-DOPD_PARALLEL",
                                "-I" + os.path.join(refport, "include"), "-I" + os.path.join(refport, "ref", "include"),
                                "-c", os.path.join(src, f), "-o", o])
@@ -163,7 +163,12 @@ def main():
                         sys.exit(f"ref_state_audit: {p[0]} {p[1]} is `guarded` and its reason names no "
                                  f"`guard: sim/...` file that exists and mentions {name}")
     built = compiled_in()
-    with tempfile.TemporaryDirectory() as tmp:
+    # The objects are 4 MB of scratch read back at once, so they are kept in memory whatever
+    # TMPDIR says. Under ctest TMPDIR is the build's own (CLAUDE.md), on a disk that several builds
+    # share, and there the same run took 3 min 27 s against 7.6 s, all of it waiting on writes
+    # (6 s of user time either way, measured 2026-12-23); the 300 s gate timed out twice.
+    # -pipe keeps the compiler's own assembler temporaries off that disk too.
+    with tempfile.TemporaryDirectory(dir="/dev/shm" if os.path.isdir("/dev/shm") else None) as tmp:
         objs = build(tmp)
         rows, where, rel, fn_file = [], {}, {}, {}
         for f, o in objs.items():

@@ -10,6 +10,7 @@ std::uint32_t CongestionOps::cwnd_on_ece(const Sock& sk, std::uint32_t new_ssthr
 
 std::unique_ptr<CongestionOps> make_cubic(const Options& o);
 std::unique_ptr<CongestionOps> make_dctcp(const Options& o);
+std::unique_ptr<CongestionOps> make_bbr(const Options& o);
 
 bool is_cwnd_limited(const Sock& sk) {
     if (sk.is_cwnd_limited) return true;
@@ -61,6 +62,7 @@ std::unique_ptr<CongestionOps> make_congestion_ops(Algorithm a, const Options& o
         case Algorithm::reference: break;
         case Algorithm::cubic: return make_cubic(o);
         case Algorithm::dctcp: return make_dctcp(o);
+        case Algorithm::bbr: return make_bbr(o);
     }
     return std::make_unique<Reference>();
 }
