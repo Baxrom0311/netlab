@@ -1498,7 +1498,11 @@ samples on both sides - so its eight comparisons are six independent quantities.
 are worth stating when a case's verdict is quoted; the gate needs the first and a reader of the
 verdict needs the second.
 
-The suite's cost. Ten cases now run in `netlab_validate_suite` and an eleventh,
+The suite's cost. (Since 2026-12-23 the suite is ten ctest tests, `netlab_validate_suite_<case>`,
+one per case, which `ctest -j` runs side by side: measured that day, GCC 15.2 Debug + ASan/UBSan,
+`ctest -j 6`, load 57-73, the ten took 739 s of wall time, the slowest case being
+`eth-coax-bus-csmacd` 739 s, then `eth-switched-lan` 717 s and `mm1-queue` 648 s. The history
+below is of the one-process suite.) Ten cases now run in `netlab_validate_suite` and an eleventh,
 `eth-coax-collisions`, in a gate of its own, so the figure moved a long way during the 2026-12-10
 integration. MEASURED on this machine, GCC 15 + ASan/UBSan, each one alone with the rest of the
 suite idle:
