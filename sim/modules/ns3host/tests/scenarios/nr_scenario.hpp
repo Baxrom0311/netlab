@@ -14,7 +14,7 @@
 // hands them up to a receive callback. Traffic: `packet_bytes`-byte datagrams (a 20-byte IPv4
 // header and the payload) every `interval_us` from `start_s`. Goodput is what the UE received in
 // [warmup_s, stop_s).
-#include "ns3/antenna-module.h"
+#include "ns3/isotropic-antenna-model.h"
 #include "ns3/callback.h"
 #include "ns3/config.h"
 #include "ns3/ideal-beamforming-algorithm.h"
@@ -100,7 +100,7 @@ inline void NrSendOne(NrCtx* c) {
         ip.SetSource(Ipv4Address("10.0.0.1"));
         ip.SetDestination(Ipv4Address("10.0.0.2"));
         ip.SetProtocol(17);
-        ip.SetPayloadSize(c->p->packet_bytes - 20);
+        ip.SetPayloadSize(static_cast<std::uint16_t>(c->p->packet_bytes - 20));
         ip.SetTtl(64);
         pkt->AddHeader(ip);
         pkt->AddPacketTag(NrEpsBearerTag(rrc->GetRnti(), 1));

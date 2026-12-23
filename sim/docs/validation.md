@@ -5058,3 +5058,29 @@ in-process native world, and eight hosted worlds give the same digests alone and
 8 partitions on up to 8 threads under each of the three event orders. Hosting costs 2-6 % of run
 time on the wifi model against upstream's shared libraries. Details, the seam and the shared-state
 inventory are in `sim/docs/ns3host.md`.
+
+## 34. ns-3 devices in a network document, and 5G-LENA hosted (measured 2026-12-23)
+
+Two steps past section 33, both measured against native ns-3.
+
+**An 802.11ax access point and station placed by a network document** (`sim/modules/ns3dev`,
+`sim/docs/ns3dev.md`). The document - our IP host, a 1 us stream, an ns-3.46 802.11ax access
+point (`ns3_wifi_ax_ap`), the radio, a station (`ns3_wifi_ax_sta`) under our IP host - is written
+and loaded through the file format (minor 3) and built by `registry::instantiate`. The radio's
+trace equals, line for line, native ns-3.46's for the same BSS with packet-socket traffic (the
+802.11ax gate's digests at 5, 20 and 40 m), and the goodput the product's statistics report is
+native's to the byte: 112.008, 68.100 and 40.788 Mbit/s at the station's MAC (MCS 11, 7, 4),
+110.515, 67.192 and 40.244 Mbit/s at the receiving IP host (the same packets, 1480 of their 1500
+bytes). The document gives the same statistics, trace and event count on 1, 2 and 4 partitions
+and 1, 2 and 4 threads. Measured in the Debug build (ASan, UBSan), GCC 15.2,
+`netlab_ns3dev_tests`.
+
+**5G NR through 5G-LENA v4.1.1** (`sim/docs/ns3host.md`, "5G NR"). Scoped first: v4.1.1 is the
+release for ns-3.46; natively it needs 18 of ns-3's modules (20 libraries, 29.7 MB of text, a
+7-minute build); the minimal gNB+UE scenario's link closure is 253 objects, of which 169 (127 of
+5G-LENA) were new to the subset, 160 948 non-blank lines with their headers. Hosted, the scenario
+equals native ns-3.46 + 5G-LENA trace for trace at 20, 300 and 600 m (40.000, 8.224 and
+1.040 Mbit/s at MCS 28, 6 and 0; at 600 m half the transport blocks are lost), and NR worlds
+beside each other or beside an 802.11ax world on two threads give what each gives alone.
+Measured in the Debug build (ASan, UBSan), GCC 15.2, `netlab_ns3host_tests "[nr]"`, against
+native Release shared libraries.

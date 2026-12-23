@@ -39,7 +39,14 @@ set(NETLAB_NS3_SOURCES
   src/core/model/hash.cc
   src/core/model/node-printer.cc
   src/core/model/time-printer.cc
+  src/core/model/matrix-array.cc
   src/core/model/demangle.cc
+  src/antenna/model/angles.cc
+  src/antenna/model/antenna-model.cc
+  src/antenna/model/isotropic-antenna-model.cc
+  src/antenna/model/phased-array-model.cc
+  src/antenna/model/uniform-planar-array.cc
+  src/stats/model/data-calculator.cc
   src/network/helper/net-device-container.cc
   src/network/helper/node-container.cc
   src/network/helper/packet-socket-helper.cc
@@ -79,6 +86,7 @@ set(NETLAB_NS3_SOURCES
   src/network/utils/mac8-address.cc
   src/network/utils/net-device-queue-interface.cc
   src/network/utils/output-stream-wrapper.cc
+  src/network/utils/packet-burst.cc
   src/network/utils/packet-socket-address.cc
   src/network/utils/packet-socket-client.cc
   src/network/utils/packet-socket-factory.cc
@@ -91,16 +99,39 @@ set(NETLAB_NS3_SOURCES
   src/network/utils/queue.cc
   src/network/utils/radiotap-header.cc
   src/mobility/helper/mobility-helper.cc
+  src/mobility/model/box.cc
   src/mobility/model/constant-position-mobility-model.cc
+  src/mobility/model/geocentric-constant-position-mobility-model.cc
+  src/mobility/model/geographic-positions.cc
   src/mobility/model/hierarchical-mobility-model.cc
   src/mobility/model/mobility-model.cc
   src/mobility/model/position-allocator.cc
+  src/propagation/model/channel-condition-model.cc
   src/propagation/model/propagation-delay-model.cc
   src/propagation/model/propagation-loss-model.cc
+  src/propagation/model/three-gpp-propagation-loss-model.cc
+  src/propagation/model/three-gpp-v2v-propagation-loss-model.cc
+  src/buildings/model/building-list.cc
+  src/buildings/model/building.cc
+  src/buildings/model/buildings-channel-condition-model.cc
+  src/buildings/model/mobility-building-info.cc
+  src/buildings/model/three-gpp-v2v-channel-condition-model.cc
+  src/spectrum/model/hexagonal-wraparound-model.cc
+  src/spectrum/model/matrix-based-channel-model.cc
+  src/spectrum/model/multi-model-spectrum-channel.cc
+  src/spectrum/model/phased-array-spectrum-propagation-loss-model.cc
+  src/spectrum/model/spectrum-channel.cc
+  src/spectrum/model/spectrum-converter.cc
   src/spectrum/model/spectrum-model.cc
   src/spectrum/model/spectrum-phy.cc
+  src/spectrum/model/spectrum-propagation-loss-model.cc
   src/spectrum/model/spectrum-signal-parameters.cc
+  src/spectrum/model/spectrum-transmit-filter.cc
   src/spectrum/model/spectrum-value.cc
+  src/spectrum/model/three-gpp-channel-model.cc
+  src/spectrum/model/three-gpp-spectrum-propagation-loss-model.cc
+  src/spectrum/model/two-ray-spectrum-propagation-loss-model.cc
+  src/spectrum/model/wraparound-model.cc
   src/energy/model/device-energy-model.cc
   src/wifi/helper/wifi-helper.cc
   src/wifi/helper/wifi-mac-helper.cc
@@ -248,4 +279,142 @@ set(NETLAB_NS3_SOURCES
   src/point-to-point/model/point-to-point-channel.cc
   src/point-to-point/model/point-to-point-net-device.cc
   src/point-to-point/model/ppp-header.cc
+  src/internet/model/ipv4-header.cc
+  src/internet/model/ipv6-header.cc
+  src/internet/model/tcp-header.cc
+  src/internet/model/tcp-option-rfc793.cc
+  src/internet/model/tcp-option-sack-permitted.cc
+  src/internet/model/tcp-option-sack.cc
+  src/internet/model/tcp-option-ts.cc
+  src/internet/model/tcp-option-winscale.cc
+  src/internet/model/tcp-option.cc
+  src/internet/model/udp-header.cc
+  src/internet/model/udp-socket-factory.cc
+  contrib/nr/model/nr-mimo-matrices-no-eigen.cc
+  contrib/nr/helper/beamforming-helper-base.cc
+  contrib/nr/helper/cc-bwp-helper.cc
+  contrib/nr/helper/ideal-beamforming-helper.cc
+  contrib/nr/helper/nr-bearer-stats-calculator.cc
+  contrib/nr/helper/nr-bearer-stats-connector.cc
+  contrib/nr/helper/nr-bearer-stats-simple.cc
+  contrib/nr/helper/nr-channel-helper.cc
+  contrib/nr/helper/nr-helper.cc
+  contrib/nr/helper/nr-mac-rx-trace.cc
+  contrib/nr/helper/nr-mac-scheduling-stats.cc
+  contrib/nr/helper/nr-phy-rx-trace.cc
+  contrib/nr/helper/nr-spectrum-value-helper.cc
+  contrib/nr/helper/nr-stats-calculator.cc
+  contrib/nr/model/bandwidth-part-gnb.cc
+  contrib/nr/model/bandwidth-part-ue.cc
+  contrib/nr/model/beam-id.cc
+  contrib/nr/model/beam-manager.cc
+  contrib/nr/model/beamforming-vector.cc
+  contrib/nr/model/bwp-manager-algorithm.cc
+  contrib/nr/model/bwp-manager-gnb.cc
+  contrib/nr/model/bwp-manager-ue.cc
+  contrib/nr/model/ideal-beamforming-algorithm.cc
+  contrib/nr/model/lena-error-model.cc
+  contrib/nr/model/nr-amc.cc
+  contrib/nr/model/nr-asn1-header.cc
+  contrib/nr/model/nr-cb-two-port.cc
+  contrib/nr/model/nr-cb-type-one.cc
+  contrib/nr/model/nr-ch-access-manager.cc
+  contrib/nr/model/nr-chunk-processor.cc
+  contrib/nr/model/nr-common.cc
+  contrib/nr/model/nr-component-carrier.cc
+  contrib/nr/model/nr-control-messages.cc
+  contrib/nr/model/nr-csi-rs-filter.cc
+  contrib/nr/model/nr-eesm-cc-t1.cc
+  contrib/nr/model/nr-eesm-cc-t2.cc
+  contrib/nr/model/nr-eesm-cc.cc
+  contrib/nr/model/nr-eesm-error-model.cc
+  contrib/nr/model/nr-eesm-ir-t1.cc
+  contrib/nr/model/nr-eesm-ir-t2.cc
+  contrib/nr/model/nr-eesm-ir.cc
+  contrib/nr/model/nr-eesm-t1.cc
+  contrib/nr/model/nr-eesm-t2.cc
+  contrib/nr/model/nr-epc-gnb-application.cc
+  contrib/nr/model/nr-epc-gtpu-header.cc
+  contrib/nr/model/nr-epc-tft-classifier.cc
+  contrib/nr/model/nr-epc-tft.cc
+  contrib/nr/model/nr-epc-ue-nas.cc
+  contrib/nr/model/nr-epc-x2-header.cc
+  contrib/nr/model/nr-epc-x2.cc
+  contrib/nr/model/nr-eps-bearer-tag.cc
+  contrib/nr/model/nr-eps-bearer.cc
+  contrib/nr/model/nr-error-model.cc
+  contrib/nr/model/nr-fh-control.cc
+  contrib/nr/model/nr-fh-phy-sap.cc
+  contrib/nr/model/nr-fh-sched-sap.cc
+  contrib/nr/model/nr-gnb-component-carrier-manager.cc
+  contrib/nr/model/nr-gnb-mac.cc
+  contrib/nr/model/nr-gnb-net-device.cc
+  contrib/nr/model/nr-gnb-phy.cc
+  contrib/nr/model/nr-gnb-rrc.cc
+  contrib/nr/model/nr-handover-algorithm.cc
+  contrib/nr/model/nr-harq-phy.cc
+  contrib/nr/model/nr-initial-association.cc
+  contrib/nr/model/nr-interference-base.cc
+  contrib/nr/model/nr-interference.cc
+  contrib/nr/model/nr-lte-amc.cc
+  contrib/nr/model/nr-lte-mi-error-model.cc
+  contrib/nr/model/nr-mac-harq-vector.cc
+  contrib/nr/model/nr-mac-header-fs-ul.cc
+  contrib/nr/model/nr-mac-header-fs.cc
+  contrib/nr/model/nr-mac-header-vs.cc
+  contrib/nr/model/nr-mac-scheduler-cqi-management.cc
+  contrib/nr/model/nr-mac-scheduler-harq-rr.cc
+  contrib/nr/model/nr-mac-scheduler-lc-alg.cc
+  contrib/nr/model/nr-mac-scheduler-lc-rr.cc
+  contrib/nr/model/nr-mac-scheduler-lcg.cc
+  contrib/nr/model/nr-mac-scheduler-ns3.cc
+  contrib/nr/model/nr-mac-scheduler-srs-default.cc
+  contrib/nr/model/nr-mac-scheduler-tdma-rr.cc
+  contrib/nr/model/nr-mac-scheduler-tdma.cc
+  contrib/nr/model/nr-mac-scheduler-ue-info.cc
+  contrib/nr/model/nr-mac-scheduler.cc
+  contrib/nr/model/nr-mac-short-bsr-ce.cc
+  contrib/nr/model/nr-mimo-chunk-processor.cc
+  contrib/nr/model/nr-mimo-matrices.cc
+  contrib/nr/model/nr-mimo-signal.cc
+  contrib/nr/model/nr-net-device.cc
+  contrib/nr/model/nr-no-op-component-carrier-manager.cc
+  contrib/nr/model/nr-no-op-handover-algorithm.cc
+  contrib/nr/model/nr-pdcp-header.cc
+  contrib/nr/model/nr-pdcp-tag.cc
+  contrib/nr/model/nr-pdcp.cc
+  contrib/nr/model/nr-phy-mac-common.cc
+  contrib/nr/model/nr-phy.cc
+  contrib/nr/model/nr-pm-search-full.cc
+  contrib/nr/model/nr-pm-search.cc
+  contrib/nr/model/nr-radio-bearer-info.cc
+  contrib/nr/model/nr-radio-bearer-tag.cc
+  contrib/nr/model/nr-rlc-am-header.cc
+  contrib/nr/model/nr-rlc-am.cc
+  contrib/nr/model/nr-rlc-header.cc
+  contrib/nr/model/nr-rlc-sdu-status-tag.cc
+  contrib/nr/model/nr-rlc-sequence-number.cc
+  contrib/nr/model/nr-rlc-tag.cc
+  contrib/nr/model/nr-rlc-tm.cc
+  contrib/nr/model/nr-rlc-um.cc
+  contrib/nr/model/nr-rlc.cc
+  contrib/nr/model/nr-rrc-header.cc
+  contrib/nr/model/nr-rrc-protocol-ideal.cc
+  contrib/nr/model/nr-rrc-protocol-real.cc
+  contrib/nr/model/nr-simple-ue-component-carrier-manager.cc
+  contrib/nr/model/nr-spectrum-phy.cc
+  contrib/nr/model/nr-spectrum-signal-parameters.cc
+  contrib/nr/model/nr-ue-component-carrier-manager.cc
+  contrib/nr/model/nr-ue-mac.cc
+  contrib/nr/model/nr-ue-net-device.cc
+  contrib/nr/model/nr-ue-phy.cc
+  contrib/nr/model/nr-ue-power-control.cc
+  contrib/nr/model/nr-ue-rrc.cc
+  contrib/nr/model/sfnsf.cc
+  contrib/nr/utils/channels/nyu/nyu-channel-condition-model.cc
+  contrib/nr/utils/channels/nyu/nyu-channel-model.cc
+  contrib/nr/utils/channels/nyu/nyu-propagation-loss-model.cc
+  contrib/nr/utils/channels/nyu/nyu-spectrum-propagation-loss-model.cc
+  contrib/nr/utils/parse-string-to-vector.cc
+  contrib/nr/utils/nr-wraparound-utils.cc
 )

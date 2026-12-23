@@ -10,7 +10,8 @@ add_executable(netlab_ns3host_tests
   tests/test_seam.cpp
   tests/test_port.cpp
   tests/test_p2p.cpp
-  tests/test_wifi.cpp)
+  tests/test_wifi.cpp
+  tests/test_nr.cpp)
 target_include_directories(netlab_ns3host_tests PRIVATE tests tests/scenarios)
 target_link_libraries(netlab_ns3host_tests PRIVATE netlab_ns3host netlab_rng Catch2::Catch2WithMain)
 add_test(NAME netlab_ns3host_tests COMMAND netlab_ns3host_tests)

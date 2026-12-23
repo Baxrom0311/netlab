@@ -330,6 +330,8 @@ void start_world(ns3::host::World& w, Uniform uniform) {
     w.mac64Index = proc.mac64Index;
     w.spectrumModelUid = proc.spectrumModelUid;
     w.ppduUid = proc.ppduUid;
+    w.phasedArrayIdCounter = proc.phasedArrayIdCounter;
+    w.nrRaPreambleId = proc.nrRaPreambleId;
     switch (uniform) {
         case Uniform::mrg32k3a: w.uniformFactory = &make_mrg; break;
         case Uniform::xoshiro: w.uniformFactory = &make_xoshiro; break;

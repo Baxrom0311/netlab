@@ -1,6 +1,7 @@
-# ns-3.46, reduced to the link closure of netlab's two hosted models (a point-to-point link and an
-# 802.11ax AP/station pair): 248 of ns-3's source files and the 302 headers they reach, with the
-# changes that give every simulation its own copy of ns-3's global state. PROVENANCE.md lists the
+# ns-3.46, reduced to the link closure of netlab's hosted models (a point-to-point link, an
+# 802.11ax AP/station pair, and 5G-LENA v4.1.1's NR gNB and UE): 290 of ns-3's source files and
+# 127 of 5G-LENA's (contrib/nr/), and the 520 headers they reach, with the changes that give
+# every simulation its own copy of ns-3's global state. PROVENANCE.md lists the
 # repository, the commit, how the closure was measured, and every change; LICENSE is ns-3's.
 #
 # Upstream's paths are kept (src/<module>/...). ns-3 code includes its headers as "ns3/<name>.h";
@@ -8,7 +9,7 @@
 # include/ns3/, plus the four headers upstream's configure writes (generated/ns3/).
 include(sources.cmake)
 
-file(GLOB_RECURSE NETLAB_NS3_HEADERS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS src/*.h)
+file(GLOB_RECURSE NETLAB_NS3_HEADERS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS src/*.h contrib/*.h)
 set(NETLAB_NS3_FWD ${CMAKE_CURRENT_BINARY_DIR}/include)
 foreach(h ${NETLAB_NS3_HEADERS})
   get_filename_component(n ${h} NAME)
