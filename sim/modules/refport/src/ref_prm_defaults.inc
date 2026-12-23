@@ -1142,3 +1142,19 @@ NETLAB_PRM_MODEL("wlan_dispatch", true, false,
     {Op::Int, 0, "Address", nullptr, -2, 0.0, nullptr},
     {Op::Symbol, 0, "Auto Assigned", nullptr, 0, -2.0, nullptr},
 )
+
+// wireless_lan/wlan_mac_interface.pr.m
+NETLAB_PRM_MODEL("wlan_mac_interface", true, false,
+    {Op::Int, 0, "Destination Address", nullptr, -2, 0.0, nullptr},
+    {Op::Symbol, 0, "Random", nullptr, 0, -2.0, nullptr},
+    {Op::Symbol, 0, "Broadcast", nullptr, 0, -1.0, nullptr},
+    {Op::Int, 0, "Type of Service", nullptr, 0, 0.0, nullptr},
+    {Op::Symbol, 0, "Best Effort (0)", nullptr, 0, 0.0, nullptr},
+    {Op::Symbol, 0, "Background (1)", nullptr, 0, 1.0, nullptr},
+    {Op::Symbol, 0, "Standard (2)", nullptr, 0, 2.0, nullptr},
+    {Op::Symbol, 0, "Excellent Effort (3)", nullptr, 0, 3.0, nullptr},
+    {Op::Symbol, 0, "Streaming Multimedia (4)", nullptr, 0, 4.0, nullptr},
+    {Op::Symbol, 0, "Interactive Multimedia (5)", nullptr, 0, 5.0, nullptr},
+    {Op::Symbol, 0, "Interactive Voice (6)", nullptr, 0, 6.0, nullptr},
+    {Op::Symbol, 0, "Reserved (7)", nullptr, 0, 7.0, nullptr},
+)

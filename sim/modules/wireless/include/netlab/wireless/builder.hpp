@@ -80,6 +80,22 @@ struct StationOptions {
     // When `with_traffic_stack` is false and this is non-empty, the named model is created above
     // the MAC instead (its stream 0 goes to the mac interface, the MAC's upward stream returns).
     std::string higher_model;
+
+    // When set, the station is the reference's own `wlan_station_adv` node model instead
+    // (sim/modules/model/library/devices/wireless_lan.json): the four processors it names, run by
+    // these models, and its own stream table -- receiver to MAC input 0, MAC output 0 to the
+    // transmitter, interface output 1 to MAC input 1 and back, source to interface input 0,
+    // interface output 0 to the sink. The MAC is a PROCESSOR (the reference's `wireless_lan_mac`)
+    // and is given `Address` and nothing else: a reference MAC reads its configuration from its
+    // own compound attribute, which the model's declarer makes. The fields above that configure
+    // the native MAC are not read; the radio fields and the source's three are.
+    struct ReferenceLayout {
+        std::string mac = "wlan_dispatch";
+        std::string interface = "wlan_mac_interface";
+        std::string source = "simple_source";
+        std::string sink = "sink";
+    };
+    std::optional<ReferenceLayout> reference_layout{};
 };
 
 struct StationNode {
@@ -119,6 +135,9 @@ public:
     kernel::PartitionId partition_used() const { return partition_; }
 
 private:
+    // The two radios of a station and their registrations with the shared state.
+    void add_radios(StationNode& st, const StationOptions& opt);
+    StationNode add_reference_station(StationNode st, const StationOptions& opt);
     process::Network* net_;
     WirelessShared* shared_;
     ObjId medium_ = process::kInvalidObjId;

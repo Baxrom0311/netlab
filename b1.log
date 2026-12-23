@@ -1,0 +1,320 @@
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test HAVE_FLAG__ffile_prefix_map__home_user__cache_netlab_deps_catch2_src__
+-- Performing Test HAVE_FLAG__ffile_prefix_map__home_user__cache_netlab_deps_catch2_src__ - Success
+-- The C compiler identification is GNU 15.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Proceeding with version: 24.3.25.0
+-- Looking for strtof_l
+-- Looking for strtof_l - found
+-- Looking for strtoull_l
+-- Looking for strtoull_l - found
+-- Looking for realpath
+-- Looking for realpath - found
+-- CMAKE_CXX_FLAGS: 
+-- Using the multi-header code from /home/user/.cache/netlab-deps/nlohmann_json-src/include/
+-- netlab_cli plugins: netlab_cli_demo_plugin netlab_framerelay netlab_registry
+-- Configuring done (34.4s)
+-- Generating done (0.2s)
+-- Build files have been written to: /home/user/wt-wlan/build
+ninja: Entering directory `build'
+[0/2] Re-checking globbed directories...
+[1/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/util.cpp.o
+[2/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_fbs.cpp.o
+[3/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_kotlin.cpp.o
+[4/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/flatc.cpp.o
+[5/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/annotated_binary_text_gen.cpp.o
+[6/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/grpc/src/compiler/go_generator.cc.o
+[7/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_parser.cpp.o
+[8/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_text.cpp.o
+[9/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/reflection.cpp.o
+[10/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_binary.cpp.o
+[11/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_cpp.cpp.o
+[12/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_csharp.cpp.o
+[13/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_dart.cpp.o
+[14/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_go.cpp.o
+[15/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_java.cpp.o
+[16/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_ts.cpp.o
+[17/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_php.cpp.o
+[18/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_python.cpp.o
+[19/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_grpc.cpp.o
+[20/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_swift.cpp.o
+[21/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/file_name_saving_file_manager.cpp.o
+[22/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/file_binary_writer.cpp.o
+[23/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/file_writer.cpp.o
+[24/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/flatc_main.cpp.o
+[25/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/binary_annotator.cpp.o
+[26/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/bfbs_gen_lua.cpp.o
+[27/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/grpc/src/compiler/cpp_generator.cc.o
+[28/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/grpc/src/compiler/java_generator.cc.o
+[29/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_kotlin_kmp.cpp.o
+[30/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_lobster.cpp.o
+[31/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_rust.cpp.o
+[32/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/idl_gen_json_schema.cpp.o
+[33/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/bfbs_gen_nim.cpp.o
+[34/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/src/code_generators.cpp.o
+[35/249] Building CXX object modules/results/CMakeFiles/netlab_results.dir/src/ci.cpp.o
+[36/249] Building CXX object modules/rng/CMakeFiles/netlab_rng.dir/src/mrg32k3a.cpp.o
+[37/249] Building CXX object modules/kernel/CMakeFiles/netlab_kernel.dir/src/scheduler.cpp.o
+[38/249] Building CXX object modules/netaddr/CMakeFiles/netlab_netaddr.dir/src/headers.cpp.o
+[39/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/grpc/src/compiler/swift_generator.cc.o
+[40/249] Building CXX object modules/kernel/CMakeFiles/netlab_kernel.dir/src/simulation.cpp.o
+[41/249] Building CXX object modules/packet/CMakeFiles/netlab_packet.dir/src/record.cpp.o
+[42/249] Building CXX object modules/packet/CMakeFiles/netlab_packet.dir/src/packet.cpp.o
+[43/249] Building CXX object modules/results/CMakeFiles/netlab_results.dir/src/crc32.cpp.o
+[44/249] Building CXX object modules/results/CMakeFiles/netlab_results.dir/src/writer.cpp.o
+[45/249] Building CXX object modules/results/CMakeFiles/netlab_results.dir/src/mapped_file_posix.cpp.o
+[46/249] Building CXX object modules/rng/CMakeFiles/netlab_rng.dir/src/generator.cpp.o
+[47/249] Building CXX object modules/rng/CMakeFiles/netlab_rng.dir/src/distributions.cpp.o
+[48/249] Building CXX object modules/netaddr/CMakeFiles/netlab_netaddr.dir/src/ids.cpp.o
+[49/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/grpc/src/compiler/ts_generator.cc.o
+[50/249] Building CXX object modules/core/CMakeFiles/netlab_core.dir/src/time.cpp.o
+[51/249] Building CXX object modules/kernel/CMakeFiles/netlab_kernel.dir/src/trace.cpp.o
+[52/249] Building CXX object modules/kernel/CMakeFiles/netlab_kernel.dir/src/worker_pool.cpp.o
+[53/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatbuffers.dir/src/idl_parser.cpp.o
+[54/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatbuffers.dir/src/idl_gen_text.cpp.o
+[55/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatbuffers.dir/src/util.cpp.o
+[56/249] Building CXX object modules/packet/CMakeFiles/netlab_packet.dir/src/format.cpp.o
+[57/249] Building CXX object modules/packet/CMakeFiles/netlab_packet.dir/src/ici.cpp.o
+[58/249] Building CXX object modules/packet/CMakeFiles/netlab_packet.dir/src/pool.cpp.o
+[59/249] Building CXX object modules/results/CMakeFiles/netlab_results.dir/src/stats.cpp.o
+[60/249] Building CXX object modules/results/CMakeFiles/netlab_results.dir/src/reader.cpp.o
+[61/249] Building CXX object modules/results/CMakeFiles/netlab_results.dir/src/aggregate.cpp.o
+[62/249] Building CXX object modules/rng/CMakeFiles/netlab_rng.dir/src/pdf_spec.cpp.o
+[63/249] Building CXX object modules/netaddr/CMakeFiles/netlab_netaddr.dir/src/mac.cpp.o
+[64/249] Building CXX object modules/netaddr/CMakeFiles/netlab_netaddr.dir/src/ipv4.cpp.o
+[65/249] Building CXX object modules/netaddr/CMakeFiles/netlab_netaddr.dir/src/ipv6.cpp.o
+[66/249] Building CXX object modules/netaddr/CMakeFiles/netlab_netaddr.dir/src/checksum.cpp.o
+[67/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatc.dir/grpc/src/compiler/python_generator.cc.o
+[68/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/convergence.cpp.o
+[69/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/sar.cpp.o
+[70/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/dim_stat.cpp.o
+[71/249] Building CXX object modules/netaddr/CMakeFiles/netlab_netaddr.dir/src/formats.cpp.o
+[72/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/fsm.cpp.o
+[73/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/coverage.cpp.o
+[74/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/models.cpp.o
+[75/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/qos.cpp.o
+[76/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/config.cpp.o
+[77/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/forwarding.cpp.o
+[78/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/dispatch.cpp.o
+[79/249] Building CXX object _deps/flatbuffers-build/CMakeFiles/flatbuffers.dir/src/reflection.cpp.o
+[80/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/attributes.cpp.o
+[81/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/generate.cpp.o
+[82/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/compile.cpp.o
+[83/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/json.cpp.o
+[84/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/subqueue.cpp.o
+[85/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/process.cpp.o
+[86/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/module.cpp.o
+[87/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/network.cpp.o
+[88/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/kp.cpp.o
+[89/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/types.cpp.o
+[90/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/formats.cpp.o
+[91/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/iface.cpp.o
+[92/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/fib.cpp.o
+[93/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/stats.cpp.o
+[94/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/routing_api.cpp.o
+[95/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/central_cpu.cpp.o
+[96/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/output_iface.cpp.o
+[97/249] Building CXX object modules/udp/CMakeFiles/netlab_udp.dir/src/formats.cpp.o
+[98/249] Building CXX object modules/process/CMakeFiles/netlab_process.dir/src/types.cpp.o
+[99/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/encap_support.cpp.o
+[100/249] Building CXX object modules/udp/CMakeFiles/netlab_udp.dir/src/inet_address.cpp.o
+[101/249] Building CXX object modules/udp/CMakeFiles/netlab_udp.dir/src/udp.cpp.o
+[102/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/module_data.cpp.o
+[103/249] Building CXX object modules/udp/CMakeFiles/netlab_udp.dir/src/tpal_intf_udp.cpp.o
+[104/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/icmp.cpp.o
+[105/249] Building CXX object modules/udp/CMakeFiles/netlab_udp.dir/src/topo_util.cpp.o
+[106/249] Linking CXX executable _deps/flatbuffers-build/flatc
+[107/249] Building CXX object modules/ip/CMakeFiles/netlab_ip.dir/src/encap.cpp.o
+[108/249] Building CXX object modules/udp/CMakeFiles/netlab_udp.dir/src/tpal_globals.cpp.o
+[109/249] flatc: nlm.fbs
+[110/249] Building CXX object modules/udp/CMakeFiles/netlab_udp.dir/src/tpal_root.cpp.o
+[111/249] Building CXX object modules/udp/CMakeFiles/netlab_udp.dir/src/api.cpp.o
+[112/249] Building CXX object modules/model/CMakeFiles/netlab_model.dir/src/writer.cpp.o
+[113/249] Building CXX object modules/model/CMakeFiles/netlab_model.dir/src/validate.cpp.o
+[114/249] Building CXX object modules/model/CMakeFiles/netlab_model.dir/src/model.cpp.o
+[115/249] Building CXX object modules/model/CMakeFiles/netlab_model.dir/src/builder.cpp.o
+[116/249] Building CXX object modules/model/CMakeFiles/netlab_model.dir/src/loader.cpp.o
+[117/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/pipeline.cpp.o
+[118/249] Building CXX object modules/model/CMakeFiles/netlab_model.dir/src/coverage.cpp.o
+[119/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/ns3_mobility.cpp.o
+[120/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/mobility.cpp.o
+[121/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/statistics.cpp.o
+[122/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/instantiate.cpp.o
+[123/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/network.cpp.o
+[124/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/test_flow_parameters.pr.c.o
+[125/249] Linking CXX static library modules/core/libnetlab_core.a
+[126/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/ref_ip_support.cpp.o
+[127/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/geometry.cpp.o
+[128/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/modulation_reference_tables.cpp.o
+[129/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/partition.cpp.o
+[130/249] Building CXX object modules/netmodel/CMakeFiles/netlab_netmodel.dir/src/behaviours.cpp.o
+[131/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/prg_c_shim.cpp.o
+[132/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/ref_state.cpp.o
+[133/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/struct_fields.cpp.o
+[134/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/no_attributes.pr.c.o
+[135/249] Linking CXX static library _deps/flatbuffers-build/libflatbuffers.a
+[136/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/at_attribute_definer.pr.c.o
+[137/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/src/oma_ot_shim.c.o
+[138/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/jam_pulse_proc.pr.c.o
+[139/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/docsis_log_support.ex.c.o
+[140/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/simple_jammer_source.pr.c.o
+[141/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_bgutil_attr_definer.pr.c.o
+[142/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/docsis_attribute_definer.pr.c.o
+[143/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/dist_source.pr.c.o
+[144/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/pnni_overload_proc.pr.c.o
+[145/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/starburst_end_sim_info.pr.c.o
+[146/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/smart_mac_config.pr.c.o
+[147/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/smart_mac_support.ex.c.o
+[148/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_stat_support.ex.c.o
+[149/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_string_support.ex.c.o
+[150/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_packet_discarder.pr.c.o
+[151/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_buffer_pool_demo.pr.c.o
+[152/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_gw.ex.c.o
+[153/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/isakmp_support.ex.c.o
+[154/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/sink.pr.c.o
+[155/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_encap_v4.pr.c.o
+[156/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_data_def.ex.c.o
+[157/249] Linking CXX static library modules/rng/libnetlab_rng.a
+[158/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_dt.ex.c.o
+[159/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/tcp_support.ex.c.o
+[160/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_tan.ex.c.o
+[161/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_sim_attr_cache.ex.c.o
+[162/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/legacy_protocols.pr.c.o
+[163/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_ot_support.ex.c.o
+[164/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/nato.ex.c.o
+[165/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/apptrack_support.ex.c.o
+[166/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/tr_notif_log_support.ex.c.o
+[167/249] Linking CXX static library modules/results/libnetlab_results.a
+[168/249] Linking CXX static library modules/packet/libnetlab_packet.a
+[169/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/wlan_formats.cpp.o
+[170/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_auto_addr_support.ex.c.o
+[171/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_system_management.pr.c.o
+[172/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_dist_support.ex.c.o
+[173/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/tr_support.ex.c.o
+[174/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/tr_addr_resolve_sup.ex.c.o
+[175/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/tr_mac_op_v2.pr.c.o
+[176/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/router_security.pr.c.o
+[177/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/Plane.pr.c.o
+[178/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_traf_gen.pr.c.o
+[179/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_vpn_config.pr.c.o
+[180/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/refport_tail_models.cpp.o
+[181/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/refport_wlan_models.cpp.o
+[182/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/fddi_formats.cpp.o
+[183/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_sv.ex.c.o
+[184/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_ext_file_support.ex.c.o
+[185/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ams_support_v2.ex.c.o
+[186/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_pkt_analyzer.ex.c.o
+[187/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_resource_manager.pr.c.o
+[188/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_simple_cpu.pr.c.o
+[189/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/tr_llc_interface_v2.pr.c.o
+[190/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/tr_mac_interface.pr.c.o
+[191/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/fddi_mac_interface.pr.c.o
+[192/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/rpg_dispatcher.pr.c.o
+[193/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/refport_models.cpp.o
+[194/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_addr_v4.ex.c.o
+[195/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/rpg_mgr.pr.c.o
+[196/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/rpg_flow.pr.c.o
+[197/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/refport_fsm.cpp.o
+[198/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_vlan_support.ex.c.o
+[199/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_pipeline.ex.c.o
+[200/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_dim_stat_support.ex.c.o
+[201/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_dl.ex.c.o
+[202/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/rpg_source.pr.c.o
+[203/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_vpn_support.ex.c.o
+[204/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_vpn_conf_log_support.ex.c.o
+[205/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ams_basetraf_supp.ex.c.o
+[206/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_higher_layer_proto_reg_sup.ex.c.o
+[207/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_sim_attr_cache.ex.c.o
+[208/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/ref_prm_defaults.cpp.o
+[209/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/tr_formats.cpp.o
+[210/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/rpg_onoff_source.pr.c.o
+[211/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_dispatch.pr.c.o
+[212/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_resource_support.ex.c.o
+[213/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_mcast_support.ex.c.o
+[214/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/ip_rte_slot.ex.c.o
+[215/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/umts_gtp_support.ex.c.o
+[216/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_log_support.ex.c.o
+[217/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_path_support.ex.c.o
+[218/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_support.ex.c.o
+[219/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_buffer.ex.c.o
+[220/249] Building CXX object modules/refport/CMakeFiles/netlab_refport.dir/src/opnet_c_shim.cpp.o
+[221/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_ptree.ex.c.o
+[222/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_rr.ex.c.o
+[223/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_buffer_pk.ex.c.o
+[224/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/mpls_notif_log_support.ex.c.o
+[225/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/fddi_notif_log_support.ex.c.o
+[226/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/fddi_support.ex.c.o
+[227/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/igrp_notif_log_support.ex.c.o
+[228/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/fddi_hub_proc.pr.c.o
+[229/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/telecom_switch.pr.c.o
+[230/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_basetraf.ex.c.o
+[231/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_routing_convergence.ex.c.o
+[232/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/fddi_addr_resolve_sup_v4.ex.c.o
+[233/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/tr_hub_proc.pr.c.o
+[234/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_bgutil.ex.c.o
+[235/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/eth_mac_v2.pr.c.o
+[236/249] Linking CXX static library modules/kernel/libnetlab_kernel.a
+[237/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_micro_sim.ex.c.o
+[238/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/oms_qm.ex.c.o
+[239/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/fddi_mac_v4.pr.c.o
+[240/249] Linking CXX static library modules/netaddr/libnetlab_netaddr.a
+[241/249] Linking CXX static library modules/model/libnetlab_model.a
+[242/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac.pr.c.o
+FAILED: [code=1] modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac.pr.c.o 
+/usr/bin/cmake -E env NETLAB_OBJCOPY=/usr/bin/objcopy NETLAB_READELF=/usr/bin/readelf NETLAB_OBJDUMP=/usr/bin/objdump /home/user/wt-wlan/sim/modules/refport/cmake/cc_ref_state_sections.sh /usr/bin/cc -DHOST_PC_INTEL_LINUX -DOPD_PARALLEL -I/home/user/wt-wlan/sim/modules/refport/include -I/home/user/wt-wlan/sim/modules/refport/ref/include -I/home/user/wt-wlan/sim/modules/process/include -I/home/user/wt-wlan/sim/modules/core/include -I/home/user/wt-wlan/sim/modules/kernel/include -I/home/user/wt-wlan/sim/modules/packet/include -I/home/user/wt-wlan/sim/modules/rng/include -I/home/user/wt-wlan/sim/modules/results/include -I/home/user/wt-wlan/sim/modules/netmodel/include -I/home/user/wt-wlan/sim/modules/model/include -I/home/user/wt-wlan/sim/modules/ip/include -I/home/user/wt-wlan/sim/modules/netaddr/include -I/home/user/wt-wlan/sim/modules/udp/include -g -std=gnu11 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -g -Wno-strict-prototypes -Wno-conversion -Wno-sign-conversion -Wno-float-conversion -Wno-sign-compare -Wno-type-limits -Wno-unused-but-set-variable -Wno-unused-but-set-parameter -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -MD -MT modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac.pr.c.o -MF modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac.pr.c.o.d -o modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac.pr.c.o -c /home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c: In function ‘wlan_mac_sv_init’:
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c:911:25: error: ‘oms_aa_address_handle_get’ reading 128 bytes from a region of size 14 [-Werror=stringop-overread]
+  911 |         oms_aa_handle = oms_aa_address_handle_get ("MAC Addresses", "Address");
+      |                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c:911:25: note: referencing argument 1 of type ‘const char[128]’
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c:911:25: error: ‘oms_aa_address_handle_get’ reading 128 bytes from a region of size 8 [-Werror=stringop-overread]
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c:911:25: note: referencing argument 2 of type ‘const char[128]’
+In file included from /home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c:35:
+/home/user/wt-wlan/sim/modules/refport/ref/include/oms_auto_addr_support.h:99:41: note: in a call to function ‘oms_aa_address_handle_get’
+   99 | OMSC_EXPORT OmsT_Aa_Address_Handle      oms_aa_address_handle_get (const char address_category [128], const char attribute_name [128]);
+      |                                         ^~~~~~~~~~~~~~~~~~~~~~~~~
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c: In function ‘wlan_physical_layer_data_arrival’:
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c:5049:55: error: ‘%s’ directive writing up to 255 bytes into a region of size 120 [-Werror=format-overflow=]
+ 5049 |                                 sprintf (msg_string, "%s is received from AP", actual_frame_name);
+      |                                                       ^~                       ~~~~~~~~~~~~~~~~~
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac.pr.c:5049:33: note: ‘sprintf’ output between 21 and 276 bytes into a destination of size 120
+ 5049 |                                 sprintf (msg_string, "%s is received from AP", actual_frame_name);
+      |                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+cc1: all warnings being treated as errors
+[243/249] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac_hcf.pr.c.o
+FAILED: [code=1] modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac_hcf.pr.c.o 
+/usr/bin/cmake -E env NETLAB_OBJCOPY=/usr/bin/objcopy NETLAB_READELF=/usr/bin/readelf NETLAB_OBJDUMP=/usr/bin/objdump /home/user/wt-wlan/sim/modules/refport/cmake/cc_ref_state_sections.sh /usr/bin/cc -DHOST_PC_INTEL_LINUX -DOPD_PARALLEL -I/home/user/wt-wlan/sim/modules/refport/include -I/home/user/wt-wlan/sim/modules/refport/ref/include -I/home/user/wt-wlan/sim/modules/process/include -I/home/user/wt-wlan/sim/modules/core/include -I/home/user/wt-wlan/sim/modules/kernel/include -I/home/user/wt-wlan/sim/modules/packet/include -I/home/user/wt-wlan/sim/modules/rng/include -I/home/user/wt-wlan/sim/modules/results/include -I/home/user/wt-wlan/sim/modules/netmodel/include -I/home/user/wt-wlan/sim/modules/model/include -I/home/user/wt-wlan/sim/modules/ip/include -I/home/user/wt-wlan/sim/modules/netaddr/include -I/home/user/wt-wlan/sim/modules/udp/include -g -std=gnu11 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -g -Wno-strict-prototypes -Wno-conversion -Wno-sign-conversion -Wno-float-conversion -Wno-sign-compare -Wno-type-limits -Wno-unused-but-set-variable -Wno-unused-but-set-parameter -Wno-unused-parameter -Wno-unused-variable -Wno-unused-function -MD -MT modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac_hcf.pr.c.o -MF modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac_hcf.pr.c.o.d -o modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac_hcf.pr.c.o -c /home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac_hcf.pr.c
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac_hcf.pr.c: In function ‘wlan_hcf_action_mmpdu_prepare_and_enqueue’:
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac_hcf.pr.c:2924:9: error: enumeration value ‘WlanC_Action_Bit_Map’ not handled in switch [-Werror=switch]
+ 2924 |         switch (action)
+      |         ^~~~~~
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac_hcf.pr.c: In function ‘wlan_hcf_sv_init’:
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac_hcf.pr.c:1199:25: error: ‘oms_aa_address_handle_get’ reading 128 bytes from a region of size 14 [-Werror=stringop-overread]
+ 1199 |         oms_aa_handle = oms_aa_address_handle_get ("MAC Addresses", "Address");
+      |                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac_hcf.pr.c:1199:25: note: referencing argument 1 of type ‘const char[128]’
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac_hcf.pr.c:1199:25: error: ‘oms_aa_address_handle_get’ reading 128 bytes from a region of size 8 [-Werror=stringop-overread]
+/home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac_hcf.pr.c:1199:25: note: referencing argument 2 of type ‘const char[128]’
+In file included from /home/user/wt-wlan/sim/modules/refport/ref/src/wlan_mac_hcf.pr.c:34:
+/home/user/wt-wlan/sim/modules/refport/ref/include/oms_auto_addr_support.h:99:41: note: in a call to function ‘oms_aa_address_handle_get’
+   99 | OMSC_EXPORT OmsT_Aa_Address_Handle      oms_aa_address_handle_get (const char address_category [128], const char attribute_name [128]);
+      |                                         ^~~~~~~~~~~~~~~~~~~~~~~~~
+cc1: all warnings being treated as errors
+[244/249] Linking CXX static library modules/netmodel/libnetlab_netmodel.a
+[245/249] Linking CXX static library modules/process/libnetlab_process.a
+[246/249] Linking CXX static library modules/udp/libnetlab_udp.a
+[247/249] Linking CXX static library modules/ip/libnetlab_ip.a
+ninja: build stopped: cannot make progress due to previous errors.
+rc=1 DONE

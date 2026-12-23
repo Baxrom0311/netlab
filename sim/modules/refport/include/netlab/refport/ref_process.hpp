@@ -245,5 +245,7 @@ const RefModel& ip_vpn_config_model();
 const RefModel& wlan_dispatch_model();
 const RefModel& wlan_mac_model();
 const RefModel& wlan_mac_hcf_model();
+// wireless_lan/wlan_mac_interface.pr.m, registered as `ref:wlan_mac_interface` for the same reason.
+const RefModel& wlan_mac_interface_model();
 
 }  // namespace netlab::refport

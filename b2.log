@@ -1,0 +1,15 @@
+ninja: Entering directory `build'
+[0/2] Re-checking globbed directories...
+[1/2] Re-running CMake...
+-- Proceeding with version: 24.3.25.0
+-- CMAKE_CXX_FLAGS: 
+-- Using the multi-header code from /home/user/.cache/netlab-deps/nlohmann_json-src/include/
+-- netlab_cli plugins: netlab_cli_demo_plugin netlab_framerelay netlab_registry
+-- Configuring done (0.3s)
+-- Generating done (50.3s)
+-- Build files have been written to: /home/user/wt-wlan/build
+[0/4] Re-checking globbed directories...
+[1/6] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac.pr.c.o
+[2/6] Building C object modules/refport/CMakeFiles/netlab_refport.dir/ref/src/wlan_mac_hcf.pr.c.o
+[3/6] Linking CXX static library modules/refport/libnetlab_refport.a
+rc=0 DONE

@@ -95,6 +95,7 @@ add_library(netlab_refport
   ref/src/wlan_mac.pr.c
   ref/src/wlan_mac_hcf.pr.c
   ref/src/wlan_dispatch.pr.c
+  ref/src/wlan_mac_interface.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -289,6 +290,7 @@ set_source_files_properties(
   ref/src/wlan_mac.pr.c
   ref/src/wlan_mac_hcf.pr.c
   ref/src/wlan_dispatch.pr.c
+  ref/src/wlan_mac_interface.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -296,6 +298,41 @@ set_source_files_properties(
   ref/src/oms_pipeline.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# The wireless LAN MAC's three files that need more than the block above. Counts from a pass on this
+# machine, GCC 15.2 and Clang 21.1.8, 2026-12-23, with the target's own flags; each flag is spelled
+# for the compiler that raises the class (K45). wlan_dispatch.pr.c and wlan_support.ex.c need none.
+#
+# ref/src/wlan_mac.pr.c
+#   * -Wstringop-overread, 2 diagnostics at 1 site (:911), GCC alone: oms_aa_address_handle_get
+#     declares its parameters `const char x [128]` (oms_auto_addr_support.h:99) and is handed two
+#     shorter literals; it reads them as strings. The shape of oms_resource_support.ex.c above.
+#   * -Wformat-overflow, 1 site (:5049), GCC alone: "%s is received from AP" of a 256-byte buffer
+#     into 120 bytes; wlan_frame_type_conv writes only short literals into it (wlan_support.ex.c).
+#   * -Wsometimes-uninitialized, 1 site (:4177), Clang alone. Recorded in tests/flow_gate_baseline.txt
+#     and read in finding K111.
+#
+# ref/src/wlan_mac_interface.pr.c
+#   * -Wsometimes-uninitialized, 1 site (:322), Clang alone: `pkptr`, K96's shape (K111).
+#
+# ref/src/wlan_mac_hcf.pr.c
+#   * -Wstringop-overread, 2 diagnostics at 1 site (:1199), GCC alone: as wlan_mac.pr.c:911.
+#   * -Wswitch, 1 site (:2924), both compilers: the switch over WlanT_Act_Mgmt_Action has no case for
+#     WlanC_Action_Bit_Map, a mask value; all seven callers pass one of the three cases (K111).
+#   * -Wparentheses, 1 site (:9638), Clang alone: `block_size + (policy == Delayed) ? x : 0` -- the
+#     reference's defect, finding K112, compiled as written.
+#   * -Wsometimes-uninitialized, 2 sites (:4368), Clang alone: K111 and the flow gate's baseline.
+set_source_files_properties(ref/src/wlan_mac.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/wlan_mac_interface.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/wlan_mac_hcf.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-parentheses>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 # ref/src/rpg_flow.pr.c and ref/src/rpg_mgr.pr.c: -Wsometimes-uninitialized, one site each, Clang
 # alone (finding K96). rpg_flow.pr.c:567 `current_time` is the fddi_mac_v4 shape below: the switch
 # case is the generated FSM's entry for a FORCED state's enter block (GENERATE), never resumed, and
@@ -800,6 +837,7 @@ set_source_files_properties(
 # what was taken from the reference (the form) and what was not (any line of it). It is compiled
 # as C, under the same warning set and sanitizers as ref/src, with no relaxation.
 add_executable(netlab_refport_tests
+  tests/test_wlan_mac.cpp
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
   tests/test_isakmp_support.cpp
@@ -870,7 +908,9 @@ target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K6_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k6-struct-fields/run.txt")
-target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
+# netlab_wireless for test_wlan_mac.cpp alone: the reference's WLAN MAC over this product's radio
+# medium. The library itself does not link it.
+target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_wireless Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
 # The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*

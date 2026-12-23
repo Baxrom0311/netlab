@@ -394,6 +394,7 @@ GENERATED = [
     'wireless/smac/smart_mac_config.pr.m',
     'docsis/docsis_attribute_definer.pr.m',
     'wireless_lan/wlan_dispatch.pr.m',
+    'wireless_lan/wlan_mac_interface.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's

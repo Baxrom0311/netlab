@@ -2680,6 +2680,26 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
 }  // namespace
 }  // extern "C++"
 
+// op_apptrack_rx_processing_disable: the reference's documentation of the procedure that calls it
+// (applications/apptrack_support.ex.c:571-578): "disable the automatic tagging of packets at the
+// receiver channel", for a receiver or one of its channels. This kernel tags no packet at any
+// receiver -- it has no application tracking at all, and every other op_apptrack_* refuses by name
+// -- so the state the call asks for is the state every receiver is already in, and the call is
+// answered rather than refused: SUCCESS for a receiver or a receiver channel, FAILURE for anything
+// else (what the reference does then is not measured). wlan_mac.pr.c:1539 calls it at the MAC's
+// initialisation on its radio receiver, unguarded by any apptrack handle.
+::Compcode op_apptrack_rx_processing_disable(::Objid rx_objid) {
+    const auto type = kp::op_id_to_type(oid(rx_objid));
+    if (!type) return OPC_COMPCODE_FAILURE;
+    switch (*type) {
+        case np::ObjType::PtRx: case np::ObjType::PtRxCh: case np::ObjType::RaRx: case np::ObjType::RaRxCh:
+        case np::ObjType::BusRx: case np::ObjType::BusRxCh:
+            return OPC_COMPCODE_SUCCESS;
+        default:
+            return OPC_COMPCODE_FAILURE;
+    }
+}
+
 ::Compcode op_ima_obj_pos_get(::Objid objid, double* lat_ptr, double* long_ptr, double* alt_ptr, double* geo_xptr,
                               double* geo_yptr, double* geo_zptr) {
     const np::ObjId o = oid(objid);
@@ -2876,7 +2896,6 @@ NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_pk_type_info_get,
                    (::Apptrackhandle, ::Packet*, int*, ::OpT_uInt32**))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_pk_reception_record, (::Apptrackhandle, ::Packet*))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_rx_record, (::Apptrackhandle, ::Packet*))
-NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_rx_processing_disable, (::Objid))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_tx_enqueue_flag, (::Packet*))
 NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsgbuf_bits_flush_abs,
                    (::Sbhandle, ::SimT_Sar_Size, ::SimT_Sar_Size))

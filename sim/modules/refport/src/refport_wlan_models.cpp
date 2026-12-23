@@ -15,7 +15,8 @@
 // (wireless/src/mac.cpp). The reference's is registered as `ref:wlan_mac`, and op_pro_create in
 // the C shim -- which only reference code calls -- tries `ref:<name>` before `<name>`, so a
 // reference parent gets the reference's child and both MACs can be in one registry
-// (sim/docs/refport.md, "Reference names this product also uses").
+// (sim/docs/refport.md, "Reference names this product also uses"). `wlan_mac_interface`, the
+// layer between a WLAN MAC and its source and sink, is the same case and has the same answer.
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -49,6 +50,13 @@ void* _op_wlan_mac_hcf_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
 void _op_wlan_mac_hcf_terminate(void);
 void _op_wlan_mac_hcf_diag(void);
 void _op_wlan_mac_hcf_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/wlan_mac_interface.pr.c defines.
+void wlan_mac_interface(void);
+::VosT_Poolmem_Class_Desc* _op_wlan_mac_interface_init(int* init_block_ptr);
+void* _op_wlan_mac_interface_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_wlan_mac_interface_terminate(void);
+void _op_wlan_mac_interface_diag(void);
+void _op_wlan_mac_interface_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 }  // extern "C"
 
 namespace netlab::refport {
@@ -718,6 +726,71 @@ const FsmDef& wlan_mac_hcf_table() {
     return def;
 }
 
+// wireless_lan/wlan_mac_interface: between the MAC and the node's source and sink. `init` registers
+// the process as protocol "arp" and schedules itself (ref/src/wlan_mac_interface.pr.c:150-170);
+// `init2` and `wait` discover the node's MAC by its process record and its streams to and from it
+// (:395-440). In `idle` a packet from the MAC goes up on stream 0 and one from anywhere else goes
+// down with a `wlan_mac_request` ICI, its `dest_addr` the `Destination Address` attribute, or for
+// "Random" (-2, the default) a destination drawn from the auto-addressing pool (:322-352).
+const FsmDef& wlan_mac_interface_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/wlan_mac_interface.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "wlan_mac_interface";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", ""},
+            {"idle", false, "e1", "x1", ""},
+            {"appl layer arrival", true, "e2", "", ""},
+            {"mac layer arrival", true, "e3", "", ""},
+            {"wait", false, "e4", "x4", ""},
+            {"init2", false, "e5", "x5", ""},
+        };
+        d.transitions = {
+            {"init", "init2", "default", "", ""},  // default
+            {"idle", "appl layer arrival", "c1_0", "", ""},  // APPL_LAYER_PKT_ARVL
+            {"idle", "mac layer arrival", "c1_1", "", ""},  // MAC_LAYER_PKT_ARVL
+            {"appl layer arrival", "idle", "default", "", ""},  // default
+            {"mac layer arrival", "idle", "default", "", ""},  // default
+            {"wait", "idle", "default", "", ""},  // default
+            {"init2", "wait", "default", "", ""},  // default
+        };
+        d.state_vars = {
+            "Objid my_objid",
+            "Objid my_node_objid",
+            "int instrm_from_mac",
+            "int outstrm_to_mac",
+            "OpT_Int64 destination_address",
+            "OmsT_Aa_Address_Handle oms_aa_handle",
+            "OpT_Int64 mac_address",
+            "Ici* wlan_mac_req_iciptr",
+        };
+        d.temp_vars = {
+            "List* proc_record_handle_list_ptr",
+            "int record_handle_list_size",
+            "OmsT_Pr_Handle process_record_handle",
+            "Objid mac_module_objid",
+            "Boolean dest_addr_okay = OPC_FALSE",
+            "OpT_Int64 ne_address = -1",
+            "OpT_Int64 curr_dest_addr = OMSC_AA_AUTO_ASSIGN",
+            "Packet* pkptr",
+            "int intrpt_type = OPC_INT_UNDEF",
+            "int intrpt_strm = OPC_INT_UNDEF",
+            "int integer_mac_address = OMSC_AA_AUTO_ASSIGN",
+        };
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc):
+        // `Destination Address` -2 ("Random") and `Type of Service` 0.
+        constexpr std::size_t k = prm::index_of("wlan_mac_interface");
+        d.intrpts.begsim = prm::begsim_at(k);
+        d.intrpts.endsim = prm::endsim_at(k);
+        d.attributes = prm::attr_defs_at(k);
+        d.doc = "The reference's own wlan_mac_interface, generated from wireless_lan/wlan_mac_interface.pr.m by "
+                "the reference's op_mko.";
+        return d;
+    }();
+    return def;
+}
+
 // `name` is the registry's; `audit` the model's row in ref_network_wide_models.inc.
 #define NETLAB_REF_WLAN_MODEL(ident, name, fn)                                                      \
     const RefModel ident{name,                 &fn##_table(),       &fn,                &_op_##fn##_init, \
@@ -726,6 +799,7 @@ const FsmDef& wlan_mac_hcf_table() {
 NETLAB_REF_WLAN_MODEL(kWlanDispatch, "wlan_dispatch", wlan_dispatch);
 NETLAB_REF_WLAN_MODEL(kWlanMac, "ref:wlan_mac", wlan_mac);
 NETLAB_REF_WLAN_MODEL(kWlanMacHcf, "wlan_mac_hcf", wlan_mac_hcf);
+NETLAB_REF_WLAN_MODEL(kWlanMacInterface, "ref:wlan_mac_interface", wlan_mac_interface);
 #undef NETLAB_REF_WLAN_MODEL
 
 // `Wireless LAN Parameters` with the one row of defaults the .pr.m declares ("Default"), on a
@@ -739,10 +813,11 @@ process::KpStatus declare_wlan_dispatch(process::Network& net, process::ObjId mo
 const RefModel& wlan_dispatch_model() { return kWlanDispatch; }
 const RefModel& wlan_mac_model() { return kWlanMac; }
 const RefModel& wlan_mac_hcf_model() { return kWlanMacHcf; }
+const RefModel& wlan_mac_interface_model() { return kWlanMacInterface; }
 
 process::KpStatus register_wlan_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
-    for (const RefModel* m : {&kWlanDispatch, &kWlanMac, &kWlanMacHcf}) {
+    for (const RefModel* m : {&kWlanDispatch, &kWlanMac, &kWlanMacHcf, &kWlanMacInterface}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
