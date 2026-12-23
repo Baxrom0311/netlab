@@ -29,6 +29,7 @@
 // reference's timer-efficiency mode does, and what makes the result independent of whether the
 // timer fired (`efficient_intervals`).
 #include <cstdint>
+#include <optional>
 
 #include "netlab/core/time.hpp"
 
@@ -76,6 +77,14 @@ struct PolicerCounters {
     std::uint64_t efficient_intervals = 0;
 };
 
+// An interval `offer_lazy` closed on its way past: the value the counter had reached, and the
+// boundary it is dated at -- the END of the interval the counter was last reset in, which is in
+// the past by the time anyone learns of it.
+struct ClosedInterval {
+    std::uint64_t reached = 0;
+    SimTime at{};
+};
+
 class Policer {
 public:
     Policer() = default;
@@ -99,6 +108,27 @@ public:
     // `efficient_intervals`, because a running timer would have closed them).
     PolicerVerdict offer(SimTime now, std::uint64_t bits);
 
+    // `offer` for a PVC that has NO Tc timer: the reference's "Timer Management Efficiency"
+    // (frms_frad_conn_v2.pr.c:1173-1203, finding F13). Three things differ from `offer`, and all
+    // three are the reference's:
+    //
+    //  1. the boundary test is strict. A frame at exactly `next_interval_start()` is still counted
+    //     in the interval that ends there (`curr_time > next_meas_intvl_start_time`), so the
+    //     intervals are (start + k*T, start + (k+1)*T] and not [start + k*T, start + (k+1)*T).
+    //     With a timer the same frame may land on either side, depending on which of the two
+    //     events the kernel delivers first;
+    //  2. however many intervals have gone by, ONE is reported in `closed`: the one the counter
+    //     was last reset in, with whatever it had reached, dated at that interval's end. The
+    //     idle intervals after it are not reported at all, where a timer writes a 0 for each;
+    //  3. the lattice is recomputed from the start time, not stepped: the next boundary is the
+    //     first `start + k*T` that is not before `now`
+    //     (`frms_next_meas_intvl_start_time_calculate`, `:1318-1363`). In whole picoseconds here,
+    //     where the reference divides doubles and takes `ceil`.
+    //
+    // `closed` is left empty when no boundary was crossed. A policer is driven by one of the two
+    // forms for a whole run, never both.
+    PolicerVerdict offer_lazy(SimTime now, std::uint64_t bits, std::optional<ClosedInterval>& closed);
+
     // What `offer` would answer, without changing anything. Advances nothing.
     PolicerVerdict would_offer(SimTime now, std::uint64_t bits) const;
 
@@ -119,6 +149,9 @@ public:
 
 private:
     void advance_to(SimTime now, bool count_efficient);
+    // Counts `bits` into the interval in progress and decides the frame: the part of an offer
+    // that is the same whoever closed the last interval.
+    PolicerVerdict count(std::uint64_t bits);
 
     PvcRate rate_{};
     RateMode mode_ = RateMode::ZeroCir;

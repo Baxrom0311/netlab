@@ -25,6 +25,7 @@ add_executable(netlab_framerelay_tests
   tests/test_policer.cpp
   tests/test_switching.cpp
   tests/test_policing.cpp
+  tests/test_sim_efficiency.cpp
   tests/test_congestion.cpp
   tests/test_ip_over_fr.cpp
   tests/test_registration.cpp

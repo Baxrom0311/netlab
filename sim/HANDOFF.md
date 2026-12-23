@@ -399,9 +399,39 @@ with it, because their one process is empty in the reference.
 On the merge with the token-ring devices' work (`tr_mac_interface`, one device) the census was
 measured again, not added: registry 102, D1 65, D2 61, one short 76, control 36. The hub cases'
 arrival pin went from 160 us to the link's 1 ms on that merge, because `Network::add_link` now
-gives the link's rate to a transceiver that states none; and the generator's driver now refuses
+gives the link's rate to a transceiver that states none (finding K79, closed; the branch had
+numbered it K73, which is main's); and the generator's driver now refuses
 a batch the VM did not finish instead of recording its models as having no output, which is how
 its first run lost 36.
+
+`fddi_mac_v4`, the FDDI MAC, followed (generated the same way; it wanted `OPC_TIME_INVALID`,
+added through the constants tool): registry 103, D1 77, D2 73, one short 65, control 36 --
+the eight FDDI bridges and switches and the four `eth*_fddi*_tr*_switch_adv`. The MAC is run on
+rings of its own and behind the reference's FDDI hub (`refport/tests/test_fddi_ring.cpp`); the
+twelve devices joined to their twins bring their linked MACs up. Eight complete a spanning
+tree since 2026-12-23 (finding K81, closed: one VM probe, `sim/tools/opnet/probes/k81-field-width/`,
+measured that the reference stores an integer wider than its field whole, and the six reference
+formats of the refport now do); the four FDDI switches stop earlier in our bridge at a duplicate
+address -3, which is finding K72 (the bridge module precedes the MACs in those node models).
+Findings K80 (what the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID`
+for a handle `op_ev_valid` rejects -- read, not measured) and K82 (a 32-bit read of a 64-bit field,
+found by the same probe) are open.
+
+Four more on 2026-12-23, generated the same way: `fddi_mac_interface` completes `fddi_station_adv`
+(registry 104, D1 78, D2 74, control 36; two stations on a link deliver each other's packets
+after 14.9 us, the source's arithmetic), and `Plane` completes the HLA tutorial's `Plane` node
+(registry 105, D1 79, D2 75, uncovered 81, **control 35** -- the first move of that figure: the
+device has no transceiver). `Plane` runs until its first regular interrupt at 1 s, whose one
+action, `op_ima_obj_pos_get`, is refused by name (`docs/node-models.md` 2a). Then
+`ip_traf_gen` completes `ethernet_ip_station_adv` and `ppp_ip_station_adv` (registry 106, D1 81,
+D2 77, control 35); with its default of no flows it registers and sinks what IP hands up, and a
+configured flow is refused by name at `prg_tfile_name_list_get`, the first call of the
+reference's `oms_dist_load` (`refport/ref/src/oms_dist_support.ex.c:525`).
+And `ip_vpn_config` completes the two VPN configuration objects (registry 107, D1 83, D2 79,
+uncovered 79, control 33); with no tunnel it publishes the per-router tunnel maximum and stops in
+`parse`. `rpg_dispatcher` and `wlan_dispatch` were not reached this round: each needs a child
+model as well (`rpg_mgr`; `wlan_mac_hcf`, and `wlan_mac`, of which this product has its own
+and not the reference's).
 
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
@@ -458,8 +488,11 @@ easy to mistake for it. `sim/tools/opnet/port_gap.py` measures all of them and *
 match `CMakeLists.txt`** -- they are defaults in the tool, not `--cflags`, precisely so the tool
 and the build cannot describe different trees; that invariant has broken twice.
 
-**The KP layer:** 243 implemented, 66 adapted, 3 partial, 18 unimplemented of 330
-(`sim/docs/process-kp-coverage.md`).
+**The KP layer:** 243 implemented, 66 adapted, 4 partial, 25 unimplemented of 338
+(`sim/docs/process-kp-coverage.md`). Seven of the 25 are the External System Interface, which is
+**refused by name, not pending** (#249, 2026-12-22): 0 of the 555 reference sources call it and 0
+of the 404 node models hold an esys module. `sim/docs/process.md` section 13.1 has the counts, the
+five places the refusal stands and what implementing it would take.
 
 **The device library:** 404 node models read; `have.size()==90` process models, **D1 33**
 model-complete, **D2 30** buildable, **D3 30** exercised. 95 devices are exactly one model short

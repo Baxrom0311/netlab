@@ -113,6 +113,41 @@ void _op_fddi_hub_proc_terminate(void);
 void _op_fddi_hub_proc_diag(void);
 void _op_fddi_hub_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/ip_vpn_config.pr.c defines.
+void ip_vpn_config(void);
+::VosT_Poolmem_Class_Desc* _op_ip_vpn_config_init(int* init_block_ptr);
+void* _op_ip_vpn_config_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_ip_vpn_config_terminate(void);
+void _op_ip_vpn_config_diag(void);
+void _op_ip_vpn_config_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/ip_traf_gen.pr.c defines.
+void ip_traf_gen(void);
+::VosT_Poolmem_Class_Desc* _op_ip_traf_gen_init(int* init_block_ptr);
+void* _op_ip_traf_gen_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_ip_traf_gen_terminate(void);
+void _op_ip_traf_gen_diag(void);
+void _op_ip_traf_gen_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/Plane.pr.c defines.
+void Plane(void);
+::VosT_Poolmem_Class_Desc* _op_Plane_init(int* init_block_ptr);
+void* _op_Plane_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_Plane_terminate(void);
+void _op_Plane_diag(void);
+void _op_Plane_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/fddi_mac_interface.pr.c defines.
+void fddi_mac_interface(void);
+::VosT_Poolmem_Class_Desc* _op_fddi_mac_interface_init(int* init_block_ptr);
+void* _op_fddi_mac_interface_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_fddi_mac_interface_terminate(void);
+void _op_fddi_mac_interface_diag(void);
+void _op_fddi_mac_interface_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/fddi_mac_v4.pr.c defines.
+void fddi_mac_v4(void);
+::VosT_Poolmem_Class_Desc* _op_fddi_mac_v4_init(int* init_block_ptr);
+void* _op_fddi_mac_v4_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_fddi_mac_v4_terminate(void);
+void _op_fddi_mac_v4_diag(void);
+void _op_fddi_mac_v4_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 // The entry points ref/src/telecom_switch.pr.c defines.
 void telecom_switch(void);
 ::VosT_Poolmem_Class_Desc* _op_telecom_switch_init(int* init_block_ptr);
@@ -723,6 +758,109 @@ const FsmDef& telecom_switch_table() {
     return def;
 }
 
+// fddi/fddi_mac_v4.pr.m: the FDDI MAC, the process 12 of the library's 401 device models were one
+// short of. The installation ships it as a .pr.m only; ref/src/fddi_mac_v4.pr.c is what the
+// reference's own `op_mko -type pr` makes of it (the file's header names its manifest row). The
+// table is sim/tools/opnet/pr_fsm_table.py's reading of that file.
+//
+// It is tr_mac_op_v2's sibling and was plainly written from the same outline: START (is there a
+// link behind the transmitter? ref/src/fddi_mac_v4.pr.c:4450-4454), REG (the ring registration
+// through fddi_addr_resolve_sup_v4.ex.c and oms_auto_addr_support.ex.c, :3743-3952), then CLAIM
+// for a shared-mode MAC and SWITCHED for a switched one. START's pair is `!UNCONNECTED` /
+// `UNCONNECTED`, complementary; REG's is `SHARED_MODE` / `SWITCHED_MODE` with no default, and
+// :3748 makes the mode one or the other, so its missing default is not reachable either.
+//
+// What differs from token ring, and is the model's: the token is CREATED by one station per ring
+// (INIT, `spawn_token`, :2227-2233), the ring's shared values -- T_Opr, the TRT timers and their event
+// handles, the registered count -- live in one FddiT_Ring_Attrs per ring that every MAC of the
+// ring points at (:151-214), and by default the token is not circulated at all while nobody has
+// anything to send: `Fddi_Tk_Accelerate` is 1 at :172, ISSUE_TK then BLOCKS the token and
+// cancels every station's TRT (fddi_tk_block, :751-804), and the next packet from above
+// re-injects it where it would have been (fddi_tk_unblock). So an idle FDDI ring schedules
+// nothing, which is why this model's rings are cheap and why op_ev_time had to learn
+// OPC_TIME_INVALID (:790).
+//
+// Statistics: eleven Stathandles, left undeclared for the reason given at tr_mac_op_v2 above.
+const FsmDef& fddi_mac_v4_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "fddi_mac_v4";
+        d.initial = "START";
+        d.states = {
+            {"INIT", true, "e0", "", "allocate the timers, start TRT, decide whether to spawn the token"},
+            {"IDLE", false, "e1", "x1", "wait: a token, a frame, a TRT expiry or a packet from above"},
+            {"ISSUE_TK", true, "e2", "", "send the token on (or block it, under token acceleration)"},
+            {"RCV_TK", true, "e3", "", "take the token: is it usable?"},
+            {"FR_RCV", true, "e4", "", "a frame arrived: mine to strip?"},
+            {"FR_STRIP", true, "e5", "", "strip my own frame off the ring"},
+            {"FR_REPEAT", true, "e6", "", "copy up if addressed here, and repeat"},
+            {"TRT_EXP", true, "e7", "", "TRT expired: count it late"},
+            {"ENCAP", true, "e8", "", "encapsulate a packet from above and queue it"},
+            {"TX_DATA", true, "e9", "", "send queued frames while the timers allow"},
+            {"CLAIM", false, "e10", "x10", "register the station and bid for T_Opr"},
+            {"REG", false, "e11", "x11", "register in the ring, then branch on mode -- NO DEFAULT"},
+            {"SWITCHED", false, "e12", "x12", "switched-mode operation"},
+            {"START", false, "e13", "x13", "is there a link? register the process -- NO DEFAULT"},
+            {"UNCONN", false, "e14", "x14", "the MAC is unconnected and does nothing"},
+        };
+        d.transitions = {
+            {"INIT", "ISSUE_TK", "spawn_token", "", ""},
+            {"INIT", "IDLE", "default", "", ""},
+            {"IDLE", "RCV_TK", "TK_RECEIVED", "", ""},
+            {"IDLE", "FR_RCV", "RC_FRAME", "", ""},
+            {"IDLE", "TRT_EXP", "TRT_EXPIRE", "", ""},
+            {"IDLE", "ENCAP", "FRAME_ARRIVAL", "", ""},
+            {"IDLE", "IDLE", "default", "", ""},
+            {"ISSUE_TK", "IDLE", "default", "", ""},
+            {"RCV_TK", "TX_DATA", "tk_usable", "", ""},
+            {"RCV_TK", "ISSUE_TK", "default", "", ""},
+            {"FR_RCV", "FR_STRIP", "STRIP", "", ""},
+            {"FR_RCV", "FR_REPEAT", "default", "", ""},
+            {"FR_STRIP", "IDLE", "default", "", ""},
+            {"FR_REPEAT", "IDLE", "default", "", ""},
+            {"TRT_EXP", "IDLE", "default", "", ""},
+            {"ENCAP", "IDLE", "default", "", ""},
+            {"TX_DATA", "ISSUE_TK", "default", "", ""},
+            {"CLAIM", "INIT", "default", "", ""},
+            {"REG", "CLAIM", "SHARED_MODE", "", "tr_113"},
+            {"REG", "SWITCHED", "SWITCHED_MODE", "", "tr_190"},
+            {"SWITCHED", "SWITCHED", "default", "", "tr_192"},
+            {"START", "REG", "!UNCONNECTED", "", "tr_194"},
+            {"START", "UNCONN", "UNCONNECTED", "", "tr_115"},
+            {"UNCONN", "UNCONN", "default", "", "tr_116"},
+        };
+        d.state_vars = {
+            "int ring_id", "FddiT_Timer* THT", "double T_Req", "double T_Pri[8]", "Objid my_objid",
+            "int spawn_token", "OpT_Int64 my_address", "FddiT_Mac_Oper_Mode mac_operational_mode",
+            "Packet* tk_pkptr", "double sync_bandwidth", "double sync_pc", "int restricted",
+            "OpT_Int64 res_peer", "int tk_registered", "Ici* to_llc_ici_ptr", "int tk_trace_on",
+            "int promiscuous", "int separate_sync_queueing", "FddiT_Ring_Attrs* fddi_attrs_ptr",
+            "Stathandle packet_load_handle", "Stathandle bit_load_handle",
+            "Stathandle packet_sec_load_handle", "Stathandle bit_sec_load_handle",
+            "Stathandle packet_thru_handle", "Stathandle bit_thru_handle",
+            "Stathandle packet_sec_thru_handle", "Stathandle bit_sec_thru_handle",
+            "Stathandle ete_handle", "Stathandle global_ete_handle", "Boolean efficient_strip",
+            "Objid dest_mac_objid", "int dest_strm_index",
+            "OmsT_Pr_Handle own_process_record_handle", "double txn_channel_idle_time",
+            "double last_transmission", "Boolean mac_is_bridge_port", "List* fddi_frame_list_ptr",
+            "Boolean t_opr_value_changed", "double total_sync_bandwidth",
+            "Stathandle mac_delay_gstathandle", "int strm_to_higher_layer",
+            "int strm_from_higher_layer", "int strm_to_ipx", "int strm_from_ipx",
+            "Objid own_node_objid", "Boolean mac_port_of_a_gateway_node",
+            "List* ring_mod_objid_list", "OmsT_Aa_Address_Handle oms_aa_handle",
+            "Sbhandle reassembly_buffer", "Objid mac_comp_objid", "Objid mac_attr_objid",
+            "HsrpT_Info* hsrp_info_ptr",
+        };
+        // fddi/fddi_mac_v4.pr.m sets `begsim intrpt`: the sixteen bytes after the attribute's
+        // name end `0000000a 00000001`, as sink's and tr_mac_op_v2's do.
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own FDDI MAC, generated from fddi/fddi_mac_v4.pr.m by the reference's own "
+                "op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 // tr/tr_mac_interface.pr.m: the layer between a traffic source and the token-ring MAC in
 // `tr_station_adv` -- it picks a destination address and a priority for every packet the source
 // hands it, and passes what the MAC delivers on to stream 0 (the sink). The installation ships it
@@ -1047,6 +1185,192 @@ const FsmDef& ams_atm_layer_v3_table() {
     return def;
 }
 
+// fddi/fddi_mac_interface.pr.m: the FDDI twin of tr_mac_interface above, between the source and
+// fddi_mac_v4 in `fddi_station_adv`. Shipped as a .pr.m only; ref/src/fddi_mac_interface.pr.c is
+// what the reference's own op_mko makes of it. The FSM is tr_mac_interface's -- the same six
+// states, the same seven transitions, the same tr_ labels (ref/src/fddi_mac_interface.pr.c:272-675)
+// -- and the code differs in four places: no priority distribution (every frame is `pri` 0), a
+// service class drawn per frame from op_dist_uniform (1.0) against the model's own `async mix`
+// (asynchronous when the draw is <= the mix, :432-447), `tk_class` always non-restricted, and the
+// branch that tr_mac_interface leaves at -4 (finding K76) seeds its variable with the
+// destination before the call here (:409-413). `async mix` is the model's third attribute; its default is the symbol
+// "50%", 0.5 (the map in the .pr.m: 0% 0.0, 25% 0.25, 50% 0.5, 75% 0.75, 100% 1.0).
+const FsmDef& fddi_mac_interface_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "fddi_mac_interface";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", "register at mac_if, install the request ICI, self interrupt"},
+            {"reg", false, "e1", "x1", "let the MAC register: one more self interrupt"},
+            {"idle", false, "e2", "x2", "wait for a packet from the source or from the MAC -- NO DEFAULT"},
+            {"appl layer arrival", true, "e3", "x3", "choose destination and service class, send to the MAC"},
+            {"mac layer arrival", true, "e4", "x4", "pass the delivered packet to stream 0"},
+            {"wait", false, "e5", "x5", "discover the MAC, read its address and ring, resolve the destination range"},
+        };
+        d.transitions = {
+            {"init", "reg", "default", "", "tr_0"},
+            {"reg", "wait", "default", "", "tr_12"},
+            {"idle", "appl layer arrival", "APPL_LAYER_PKT_ARRVL", "", "tr_4"},
+            {"idle", "mac layer arrival", "MAC_LAYER_PKT_ARRVL", "", "tr_9"},
+            {"appl layer arrival", "idle", "default", "", "tr_5"},
+            {"mac layer arrival", "idle", "default", "", "tr_10"},
+            {"wait", "idle", "default", "", "tr_13"},
+        };
+        d.state_vars = {
+            "Objid my_id", "Objid own_node_objid", "Objid subnet_objid", "Prohandle own_prohandle",
+            "char proc_model_name[20]", "OmsT_Pr_Handle own_process_record_handle", "int outstrm_to_mac",
+            "int instrm_from_mac", "Ici* intf_mac_req_iciptr", "int low_dest_index", "int high_dest_index",
+            "OpT_Int64 station_addr", "Packet* pkptr", "Objid ring_id", "double async_mix",
+            "OpT_Int64 destination_address", "OmsT_Aa_Address_Handle oms_aa_handle", "Objid mac_comp_objid",
+            "Objid mac_attr_objid",
+        };
+        d.temp_vars = {
+            "List* proc_record_handle_list_ptr", "int record_handle_list_size", "OmsT_Pr_Handle process_record_handle",
+            "Objid mac_module_objid", "int intrpt_type", "int intrpt_strm", "OpT_Int64 dest_addr", "int num_tries",
+            "double dval", "int svc_type", "char err_msg[128]", "int low_dest_addr", "int high_dest_addr",
+            "int integer_station_addr",
+        };
+        d.attributes = {
+            {"low dest address", process::AttrValue{std::int64_t{-2}}, "", "Minimum Dest Address (-2); Broadcast is -1", {}},
+            {"high dest address", process::AttrValue{std::int64_t{-2}}, "", "Maximum Dest Address (-2); Broadcast is -1", {}},
+            {"async mix", process::AttrValue{0.5}, "", "symbol 50%: the share of frames sent asynchronous", {}},
+        };
+        // fddi/fddi_mac_interface.pr.m sets `begsim intrpt`, as tr_mac_interface.pr.m does.
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own fddi_mac_interface, generated from fddi/fddi_mac_interface.pr.m by the "
+                "reference's op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// tutorial_req/module/hla/Plane.pr.m: the process of the HLA tutorial's `Plane` node, shipped as
+// a .pr.m only (ref/src/Plane.pr.c is op_mko's). Two states (ref/src/Plane.pr.c:121-161): `init`,
+// forced, keeps the node's object id; `wait`, unforced, returns to itself on every interrupt, and
+// on a REGULAR one reads the node's position "to have animation updated" (:153) and throws it away. The
+// .pr.m sets `begsim intrpt` (the bytes of tr_mac_interface.pr.m's) and an `intrpt interval` of
+// 1.0 s, so the first regular interrupt comes at 1 s -- and op_ima_obj_pos_get is REFUSED by name
+// here (src/opnet_c_shim.cpp: its last three results are geocentric x, y, z, which this product
+// does not compute). The model runs until then and stops there, by name.
+const FsmDef& Plane_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "Plane";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", "keep the parent node's object id"},
+            {"wait", false, "", "x1", "on a regular interrupt, read the node's position and discard it"},
+        };
+        d.transitions = {
+            {"init", "wait", "default", "", "tr_0"},
+            {"wait", "wait", "default", "", "tr_1"},
+        };
+        d.state_vars = {"Objid parent_id"};
+        d.intrpts.begsim = true;
+        d.intrpts.interval = SimTime::from_seconds(1.0);
+        d.doc = "The reference's own Plane (the HLA tutorial's node process), generated from its .pr.m by the "
+                "reference's op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// ip/ip_traf_gen.pr.m: a source and sink of raw IP traffic, above ip_encap_v4 in
+// ethernet_ip_station_adv and ppp_ip_station_adv. Shipped as a .pr.m only (ref/src/ip_traf_gen.pr.c
+// is op_mko's). Two states (ref/src/ip_traf_gen.pr.c:418-477): `init`, forced, creates the
+// ip_encap_req_v4 ICI, registers the five local statistics, takes a higher-layer protocol id from
+// IP's registry and registers itself in the process registry with protocol "ip_traf_gen" (which
+// is how ip_encap_v4 finds it), reads its flows and schedules one self interrupt per flow at that
+// flow's start time, the row number as the code (:124-250); `wait`, unforced, tests STREAM first
+// -- a packet from IP is counted, its delay written and the packet destroyed -- then SELF -- a
+// packet of the flow's size is sent to IP with the flow's destination and ToS in the ICI, and the
+// next one scheduled (:251-363). There is no default transition: any other interrupt is the
+// reference's "no transition" error.
+// The .pr.m sets `begsim intrpt` (the same bytes as tr_mac_interface.pr.m) and no regular interval.
+// Its one model attribute, `Traffic Generation Parameters`, is compound and defaults to the symbol
+// "None", no rows: see declare_model_attributes. It declares five LOCAL statistics in group
+// "IP Traffic Generator" and four global ones that the code never registers (not declared here).
+// A FLOW IS REFUSED BY NAME: reading one loads two distributions through oms_dist_load_from_string
+// (:222-226), and oms_dist_load's first call asks the kernel for the names of the installation's
+// PDF files, prg_tfile_name_list_get (ref/src/oms_dist_support.ex.c:525), which has no analogue
+// here (src/prg_c_shim.cpp). So the model runs with its default, as the devices carry it, and a
+// configured flow stops the run in that procedure's name (tests/test_ip_traf_gen.cpp).
+const FsmDef& ip_traf_gen_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "ip_traf_gen";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", "state variables, register with IP and the process registry, read the flows"},
+            {"wait", false, "", "x1", "read the interrupt type"},
+        };
+        d.transitions = {
+            {"init", "wait", "default", "", "tr_31"},
+            {"wait", "wait", "STREAM_INTERRUPT", "", "tr_37"},
+            {"wait", "wait", "SELF_INTERRUPT", "", "tr_35"},
+        };
+        d.state_vars = {
+            "Objid my_objid", "Objid my_node_objid", "Objid my_subnet_objid",
+            "IpT_Traf_Gen_Flow_Info* ip_traf_gen_flow_info_array", "int higher_layer_proto_id",
+            "Ici* ip_encap_req_ici_ptr", "Stathandle traf_delay", "Stathandle traf_sent_bps",
+            "Stathandle traf_rcvd_bps", "Stathandle traf_sent_pps", "Stathandle traf_rcvd_pps",
+        };
+        d.temp_vars = {"int intrpt_type"};
+        for (const char* name : {"Delay (secs)", "Traffic Received (bits/sec)", "Traffic Received (packets/sec)",
+                                 "Traffic Sent (bits/sec)", "Traffic Sent (packets/sec)"})
+            d.statistics.push_back(StatDef{"IP Traffic Generator", name, StatScope::Local, 0, ""});
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own ip_traf_gen, generated from ip/ip_traf_gen.pr.m by the reference's op_mko, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// ip/ip_vpn_config.pr.m: the VPN configuration object, the one process of the `ip_vpn_config` and
+// `IP VPN Config` utility nodes. Shipped as a .pr.m only (ref/src/ip_vpn_config.pr.c is op_mko's).
+// Three states (ref/src/ip_vpn_config.pr.c:902-1011): `Init0`, forced, the initial one, zeroes the
+// count; `init`, unforced, schedules itself at t = 0 four times with IP_INIT_WAIT "to allow lower
+// layers to be configured", then once with IP_VPN_CONFIG_START (:908-922), and leaves on that code
+// for `parse`; `parse`, unforced and with NO transition (FSM_TRANSIT_MISSING, :992), registers the
+// process as "ip_vpn_config_object", creates the network-wide tunnel list
+// (ref/src/ip_vpn_support.ex.c), parses the tunnels, publishes the maximum number of tunnels per
+// router in the data-definition registry ("IP VPN Definition" / "Maximum Number of Tunnel
+// Support", the simulation attribute `VPN Maximum Supported Tunnels`, else 32; :823-844) and
+// sends each tunnel's two IP modules a remote interrupt (:274-340).
+// The .pr.m sets `begsim intrpt` (the bytes of tr_mac_interface.pr.m's), no interval. Its one model
+// attribute, `VPN Configuration`, is compound, default the symbol "None", no rows
+// (declare_model_attributes) -- so with the default there is no tunnel, nothing is notified, and
+// the run is the registration and the published maximum.
+const FsmDef& ip_vpn_config_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "ip_vpn_config";
+        d.initial = "Init0";
+        d.states = {
+            {"init", false, "e0", "x0", "wait for IP: four self interrupts at t = 0, then the start code"},
+            {"parse", false, "e1", "", "register, parse the tunnels, publish the maximum, notify IP -- NO TRANSITION"},
+            {"Init0", true, "e2", "", "zero the count of initialisation interrupts"},
+        };
+        d.transitions = {
+            {"init", "init", "INIT_WAIT", "", "tr_26"},
+            {"init", "parse", "IP_INIT_COMPLETE", "", "tr_28"},
+            {"Init0", "init", "default", "", "tr_30"},
+        };
+        d.state_vars = {
+            "Objid my_objid", "Prohandle own_prochandle", "char proc_model_name[32]", "Objid own_node_objid",
+            "OmsT_Pr_Handle own_process_record_handle", "int ip_init_intrpt_count",
+        };
+        d.temp_vars = {"int intrpt_type", "int intrpt_code"};
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own ip_vpn_config, generated from ip/ip_vpn_config.pr.m by the reference's "
+                "op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -1063,6 +1387,11 @@ NETLAB_REF_MODEL(kTrMacInterface, tr_mac_interface);
 NETLAB_REF_MODEL(kAmsAtmTransV3, ams_atm_trans_v3);
 NETLAB_REF_MODEL(kAmsAtmSwV3, ams_atm_sw_v3);
 NETLAB_REF_MODEL(kAmsAtmLayerV3, ams_atm_layer_v3);
+NETLAB_REF_MODEL(kFddiMacV4, fddi_mac_v4);
+NETLAB_REF_MODEL(kFddiMacInterface, fddi_mac_interface);
+NETLAB_REF_MODEL(kPlane, Plane);
+NETLAB_REF_MODEL(kIpTrafGen, ip_traf_gen);
+NETLAB_REF_MODEL(kIpVpnConfig, ip_vpn_config);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -1105,6 +1434,11 @@ const RefModel& tr_mac_interface_model() { return kTrMacInterface; }
 const RefModel& ams_atm_trans_v3_model() { return kAmsAtmTransV3; }
 const RefModel& ams_atm_sw_v3_model() { return kAmsAtmSwV3; }
 const RefModel& ams_atm_layer_v3_model() { return kAmsAtmLayerV3; }
+const RefModel& fddi_mac_v4_model() { return kFddiMacV4; }
+const RefModel& fddi_mac_interface_model() { return kFddiMacInterface; }
+const RefModel& Plane_model() { return kPlane; }
+const RefModel& ip_traf_gen_model() { return kIpTrafGen; }
+const RefModel& ip_vpn_config_model() { return kIpVpnConfig; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -1124,13 +1458,16 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,
-                              &kTrMacInterface, &kAmsAtmTransV3, &kAmsAtmSwV3, &kAmsAtmLayerV3}) {
+                              &kTrMacInterface, &kAmsAtmTransV3, &kAmsAtmSwV3, &kAmsAtmLayerV3,
+                              &kFddiMacV4, &kFddiMacInterface, &kPlane, &kIpTrafGen, &kIpVpnConfig}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.
     if (auto r = reg.add_declarer("oms_resource_manager", &declare_model_attributes); !r && first_failure)
         first_failure = r;
     if (auto r = reg.add_declarer("tr_mac_op_v2", &declare_model_attributes); !r && first_failure)
+        first_failure = r;
+    if (auto r = reg.add_declarer("fddi_mac_v4", &declare_model_attributes); !r && first_failure)
         first_failure = r;
     return first_failure;
 }
@@ -1224,7 +1561,10 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
     // What is NOT refused, because it runs: one ring of any devices, and several rings of
     // single-MAC stations (refport/tests/test_tr_ring.cpp builds two and three). That the
     // boundary is the multi-MAC node is what those measurements fit, not something derived.
-    if (const std::size_t rings = token_rings(net); rings > 1 && has_multi_mac_node(net)) {
+    // Under the reference's own order of one instant (EventOrder::Lineage, or Bounded, which
+    // agrees with it on this) the registration runs as written and nothing is refused.
+    if (const std::size_t rings = token_rings(net);
+        kernel::default_event_order() == kernel::EventOrder::Source && rings > 1 && has_multi_mac_node(net)) {
         net.report(process::RunError{process::RunError::Kind::Kp, module,
                                      "tr_mac_op_v2: this network has " + std::to_string(rings) +
                                          " token rings and a node with more than one token-ring MAC, which is "
@@ -1261,12 +1601,78 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
     net.set_attr(*row, "THT Duration", AttrValue{0.01});
     return {};
 }
+
+// fddi/fddi_mac_v4.pr.m declares ONE compound model attribute, `MAC Parameters`, one row, read
+// unconditionally once the port has a link (ref/src/fddi_mac_v4.pr.c:3743-3747). Decoded from
+// the .pr.m the way tr_mac_op_v2's was (each symbol is a length-prefixed name, a type word and
+// the value). The model's own default is the symbol "Default (Host)":
+//        Address                        -2      symbol "Auto Assigned" (OMSC_AA_AUTO_ASSIGN)
+//        Operational Mode               1       symbol "Switched"; the map is Switched = 1,
+//                                               Shared = 0, and :3748 reads it as a truth value
+//        Promiscuous Mode               0       symbol "Disabled"; Enabled = 1
+//        Requested TTRT                 0.004   seconds, symbol "4 msec" (3F70624DD2F1A9FC)
+//        Ring ID                        -2      symbol "Auto Assigned" (RING_NUMBER_DYNAMIC,
+//                                               ref/include/fddi_addr_resolve_sup_v4.h:23)
+//        Separate Synchronous Queuing   0       symbol "Disabled"; Enabled = 1
+//        Synchronous Bandwidth          -1.0    symbol "Auto Calculated" (BFF0000000000000)
+// and "Default (Switch)" is the same row with Promiscuous Mode "Enabled" -- the same single
+// difference as the token-ring MAC's two presets, and chosen the same way, by the device
+// (`MAC Parameters preset`, library/devices/module_attr_presets.tsv).
+// The three simulation attributes the .pr.m also declares are NOT declared here, and need not
+// be: the model asks op_ima_sim_attr_exists first and its own fallbacks are the declared
+// defaults -- FDDI Station Latency 1E-07 (:4095), FDDI Hop Propagation Delay 3.3E-06 (:4111),
+// FDDI Spawn Station Offset 0 (:1953-1957).
+//
+// NOT REFUSED HERE, and that is a measurement still owed: tr_mac_op_v2's refusal of several
+// rings with a multi-MAC node (finding K72) rests on a crash measured for token ring. This
+// model registers through the same address package in the same zero-delay steps, so the same
+// order dependence is to be expected; sim/docs/node-models.md says what was and was not run.
+process::KpStatus declare_fddi_mac_attributes(process::Network& net, process::ObjId module) {
+    if (net.attr_exists(module, "MAC Parameters")) return {};
+    bool promiscuous = false;
+    if (const auto preset = net.attr(module, "MAC Parameters preset");
+        preset && std::holds_alternative<std::string>(*preset)) {
+        const std::string& s = std::get<std::string>(*preset);
+        if (s == "Default (Switch)") promiscuous = true;
+        else if (s != "Default (Host)") return process::kp_fail(process::KpError::InvalidArgument);
+    }
+    auto params = net.add_compound(module, "MAC Parameters");
+    if (!params) return process::kp_fail(params.error());
+    auto row = net.add_row(*params);
+    if (!row) return process::kp_fail(row.error());
+    using process::AttrValue;
+    net.set_attr(*row, "Address", AttrValue{std::int64_t{-2}});
+    net.set_attr(*row, "Operational Mode", AttrValue{std::int64_t{1}});
+    net.set_attr(*row, "Promiscuous Mode", AttrValue{std::int64_t{promiscuous ? 1 : 0}});
+    net.set_attr(*row, "Requested TTRT", AttrValue{0.004});
+    net.set_attr(*row, "Ring ID", AttrValue{std::int64_t{-2}});
+    net.set_attr(*row, "Separate Synchronous Queuing", AttrValue{std::int64_t{0}});
+    net.set_attr(*row, "Synchronous Bandwidth", AttrValue{-1.0});
+    return {};
+}
 }  // namespace
 
 process::KpStatus declare_model_attributes(process::Network& net, process::ObjId module) {
     const auto model = net.attr(module, "process model");
     if (!model || !std::holds_alternative<std::string>(*model)) return process::kp_fail(process::KpError::InvalidObject);
     if (std::get<std::string>(*model) == "tr_mac_op_v2") return declare_tr_mac_attributes(net, module);
+    if (std::get<std::string>(*model) == "fddi_mac_v4") return declare_fddi_mac_attributes(net, module);
+    if (std::get<std::string>(*model) == "ip_vpn_config") {
+        // ip/ip_vpn_config.pr.m: `VPN Configuration`, compound, default the symbol "None", a count
+        // of 0 -- no tunnel (ref/src/ip_vpn_config.pr.c:182-185).
+        if (!net.attr_exists(module, "VPN Configuration"))
+            if (auto c = net.add_compound(module, "VPN Configuration"); !c) return process::kp_fail(c.error());
+        return {};
+    }
+    if (std::get<std::string>(*model) == "ip_traf_gen") {
+        // ip/ip_traf_gen.pr.m: `Traffic Generation Parameters`, compound, default the symbol
+        // "None", whose value decodes as a count of 0 -- no flows, so the model reads no row and
+        // schedules nothing (ref/src/ip_traf_gen.pr.c:203-211).
+        if (!net.attr_exists(module, "Traffic Generation Parameters"))
+            if (auto c = net.add_compound(module, "Traffic Generation Parameters"); !c)
+                return process::kp_fail(c.error());
+        return {};
+    }
     if (std::get<std::string>(*model) != "oms_resource_manager") return {};
     // utilities/oms/oms_resource_manager.pr.m declares three model attributes. `Resource Type` is
     // a scalar and is in the table above. The other two are compound, and their declared defaults

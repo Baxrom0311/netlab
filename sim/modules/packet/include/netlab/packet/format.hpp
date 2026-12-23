@@ -223,6 +223,16 @@ struct FormatDef {
     // so under the reference's rule a packet of theirs would weigh nothing until each field was
     // written. Moving a format over means transcribing its tokens first.
     bool unset_fields_are_free = false;
+    // THE REFERENCE'S RULE FOR WHAT AN INTEGER FIELD HOLDS (finding K81, measured 2026-12-23 with
+    // sim/tools/opnet/probes/k81-field-width/NLFDmk.em.c, output beside it): an integer field
+    // holds any value of its type whatever its declared size, and the size is only what the
+    // packet is charged. `fddi_mac_fr`'s 16-bit int64 `src_addr` took 0x8000ffff00000003, 65536
+    // and -40000 and gave each back unchanged, its 8-bit integer `fc` took 70000 and -200, every
+    // set returned success, and the packet's total size moved by 16 and 8 bits and no more. A
+    // format says so here when its integer fields are the reference's. Left false, an integer
+    // field of 1-63 bits refuses a value outside its range (Errc::out_of_range), which the wire
+    // codecs of this tree rely on: a value that does not fit cannot be serialised.
+    bool integers_hold_any_value = false;
 };
 
 // Validated, immutable format. Shared via shared_ptr<const Format>.
@@ -233,6 +243,7 @@ public:
     const std::string& name() const { return def_.name; }
     const std::vector<FieldDef>& fields() const { return def_.fields; }
     bool unset_fields_are_free() const { return def_.unset_fields_are_free; }
+    bool integers_hold_any_value() const { return def_.integers_hold_any_value; }
     std::optional<std::size_t> index_of(std::string_view field) const;
     // True if every field has a fixed width and a bit-packable kind.
     bool serializable() const { return serializable_; }

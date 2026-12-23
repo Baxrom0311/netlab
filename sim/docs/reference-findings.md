@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 53
+    open findings: 57
 
 ## Settled by a reading, and NOT a finding
 
@@ -1559,7 +1559,9 @@ should not spend it again.
 - **Closed by:** the hidden case `MEASURE: the two-cell digest, every configuration, written out`
   at the end of `sim/modules/framerelay/tests/test_review_determinism.cpp`. The command is
   `NETLAB_MEASURE_DIR=<dir> netlab_framerelay_tests "[measure][digest]" && md5sum
-  <dir>/framerelay-two-cell-digest.txt`. Measured 2026-12-22 with GCC 15.2.0, one run per build:
+  <dir>/framerelay-two-cell-digest.txt`. Measured 2026-12-22 with GCC 15.2.0, one run per build -- **both values
+  superseded later the same day**, when F13 and F14 changed the module; the current ones, and the
+  second file the case now writes, are in `sim/docs/framerelay.md` section 11. The superseded two:
   `f14a8cf8e82bd72e62c047f85cf4de8d` in the Debug ASan+UBSan build and at `-O0`, `-O2` and `-O3`
   without sanitizers (eleven configurations each, 44 runs, 485 885 bytes), and
   `fb6cb81fce9efd0188d2a9db1aef77e0` with the whole dependency chain built `-O2 -ffp-contract=fast
@@ -1573,11 +1575,11 @@ should not spend it again.
   closed and no producer is declared. Measured: with this entry absent it fails on exactly those
   two values (25 of 27 assertions pass), GCC 15.2.0 Debug + ASan/UBSan, one run.
 
-### F13 — every policed PVC runs a Tc timer here; in the reference's default mode none does
+### F13 — every policed PVC ran a Tc timer here; in the reference's default mode none does
 
 - **Module:** framerelay
-- **Status:** open 2026-12-22, VERIFIED -- the reference side read by hand in three files and in
-  the attribute records of two `.pr.m` files; not run in the VM. Ours measured.
+- **Status:** closed 2026-12-22, VERIFIED -- the reference side read by hand in three files and in
+  the attribute records of two `.pr.m` files; not run in the VM. Ours measured, both modes.
 - **Reference:** `frms_frad_conn_v2.pr.c:1985-2020` -- at start-up a non-zero-CIR connection
   schedules `FRMSC_MEAS_INT_TIMER_CODE` only in the `else` branch of
   `(fr_sim_eff_mode == FrmsC_All_Sim_Eff_Modes_On) || (fr_sim_eff_mode == FrmsC_Timer_Mgmt_Sim_Eff_On)`;
@@ -1590,40 +1592,146 @@ should not spend it again.
   `FR Sim Efficiency Mode`, and the attribute's own record in `frelay/frms_frad_mgr_v2.pr.m` and
   `frelay/fr_pvc_conf.pr.m` gives "Timer Management Efficiency" as its default
   (`include/frms_interfaces_v2.h:440-443` for the four strings).
-- **Ours:** `sim/modules/framerelay/src/access.cpp:174-179` (`init_enter` schedules
-  `kIntervalCodeBase + k` for every PVC whose policer has an interval) and `:712-735`
-  (`handle_interval` writes the `Bit Usage Counter` sample and re-arms, every interval, for ever).
-  There is no `FR Sim Efficiency Mode` attribute in this module.
-- **What differs:** This module always behaves as the reference does under "No Sim Efficiency",
-  which is not the reference's default. Under the default, "Timer Management Efficiency", a
-  policing PVC has no periodic timer: an interval is closed when the next frame is tested, and a
-  PVC that carries nothing executes nothing. (A shaping PVC schedules the timer on demand, when it
-  has data and no credit: `:936-942`.) `sim/docs/framerelay.md` FR-D7 already says this module
-  "runs the timer and keeps the lazy path as a backstop"; what it did not say is which of the two
-  the reference runs when nobody sets the attribute.
-- **Observable:** Two things. **Cost:** 20 events per policed PVC per simulated second in a
-  two-FRAD network with a 100 ms interval (ten timers a second at each end), carrying or not -
-  `netlab_framerelay_tests "[measure][cost]"`, 943 525 events at 992 policed PVCs against 140 815
-  at one, where 992 zero-CIR PVCs cost 140 005 at every size (Release, GCC 15.2.0, 2026-12-22,
-  counts; `sim/docs/framerelay.md` section 7.1). **Samples:** `Frame Relay PVC.Bit Usage Counter`
-  gets one sample per interval per PVC here. In the reference's default mode it gets one sample
-  per interval *in which a later frame was tested*, stamped at the boundary by `op_stat_write_t`,
-  and none for a run of empty intervals - the lazy close writes once and jumps the boundary
-  forward (`frms_next_meas_intvl_start_time_calculate`). So the sample count of that statistic
-  differs from the reference's default on any PVC that is ever idle for an interval, and its
-  time average with it. The reference's own attribute text says the mode "has no impact on
-  simulation results"; for this statistic that is not what its code does. Not compared against
-  a run: the `framerelay-pvc-cir-policing` case is a specification and has no capture.
-- **Why it is recorded and not fixed:** It is a decision about which reference mode this module
-  models, and it reaches `Bit Usage Counter`'s sample set and FR-D7's boundary rule (the lazy
-  path tests `curr_time > boundary` strictly), not only the event count. The honest options are
-  the attribute with the reference's default, or a documented choice of "No Sim Efficiency"
-  with the capture taken in that mode. Found while asking why an idle PVC cost anything (#267).
+- **Ours:** `sim/modules/framerelay/src/config.cpp` (`sim_efficiency_determine`,
+  `parse_sim_efficiency`), `sim/modules/framerelay/src/policer.cpp` (`Policer::offer_lazy`) and
+  `sim/modules/framerelay/src/access.cpp` (`FrAccess::runs_interval_timer`, and the
+  `op_stat_write_t` in `transmit_attempt`). Before 2026-12-22 `init_enter` scheduled
+  `kIntervalCodeBase + k` for every PVC whose policer had an interval and `handle_interval`
+  re-armed it for ever, and there was no `FR Sim Efficiency Mode` attribute in this module.
+- **What differs:** Nothing now, for a policing PVC. Until 2026-12-22 this module always behaved
+  as the reference does under "No Sim Efficiency", which is not the reference's default. Under the
+  default, "Timer Management Efficiency", a policing PVC has no periodic timer: an interval is
+  closed when the next frame is tested, and a PVC that carries nothing executes nothing.
+- **Observable:** Two things, both as they were before the fix. **Cost:** 20 events per policed
+  PVC per simulated second in a two-FRAD network with a 100 ms interval, carrying or not: 943 525
+  events at 992 policed PVCs against 140 815 at one (`netlab_framerelay_tests "[measure][cost]"`,
+  Release, GCC 15.2.0, on `afcd41ae`); it is 140 005 at every size on `89d72806`. **Samples:**
+  `Frame Relay PVC.Bit Usage Counter` got one sample per interval per PVC, where the reference's
+  default mode writes one per interval *in which a later frame was tested*, stamped at the
+  boundary, and none for a run of empty intervals. The reference's own comment says the mode has
+  no impact on results (`frms_support_v2.ex.c:53-54`); for this statistic, and for a frame exactly
+  on a boundary, that is not what its code does.
+- **Closed by:** the simulation attribute `FR Sim Efficiency Mode` with the reference's four
+  values and its default, read once by each access process. Under timer efficiency a policing PVC
+  schedules nothing; `Policer::offer_lazy` is the port of `:1181-1197` and `:1318-1363` (strict
+  `>` at the boundary, one sample however many intervals went by, lattice recomputed from the
+  start time, in whole picoseconds where the reference divides doubles), and the sample is written
+  with `op_stat_write_t` at the boundary that went by. "No Sim Efficiency" stays selectable.
+  Measured 2026-12-22, GCC 15.2.0, one run each:
+  * **"No Sim Efficiency" was not changed by this**, checked once and
+    UNREPRODUCIBLE (2026-12-22, `53f7046e`): with the default forced to it by a one-line edit that
+    was reverted, the suite as it stood passed (118 151 assertions in 102 cases) and the two-cell
+    digest was byte-identical to the one taken on `afcd41ae` (485 885 bytes; Release build). F14,
+    below, then changed that mode on purpose, so no later tree can re-take it.
+  * **What differs between the two modes is `Bit Usage Counter` and nothing else**, provided no
+    frame is tested exactly on a boundary: `F13 the two modes differ in the Bit Usage Counter of
+    a policing PVC and in nothing else` in `sim/modules/framerelay/tests/test_sim_efficiency.cpp`
+    runs five PVC kinds both ways for 6 s and compares every series of every module; four differ,
+    each a policing PVC's `Bit Usage Counter`, each a subset of the timer's series whose missing
+    samples are zeros and at most one unclosed interval. Every `PolicerCounters` field and both
+    receive counts agree.
+  * **Where they do differ in a decision**: a frame tested at exactly `start + k*Tc` is the last
+    of the interval ending there without a timer and the first of the next with one (`F13 with no
+    timer a frame exactly on a boundary belongs to the interval that ends there`: 7 conforming and
+    1 discarded against 8 and 0). That is the reference's strict `>`, and it is what FR-D7 said
+    this module did not do.
+  * **Cost**: an idle policed PVC executes no event (`F13 an idle policed PVC schedules nothing
+    and writes nothing`: 100 fewer events in 10.05 s at Tc 0.1 s, to the event);
+    `netlab_framerelay_tests "[measure][lookup]"` at 992 policed PVCs is in
+    `sim/docs/framerelay.md` section 7.1.
+- **Not done, and what the probe would be:** the reference side was not run. The VM answers
+  (`sim/tools/opnet/probe_vm.sh`, 2026-12-22) but holds no Frame Relay scenario, and building one
+  is a network model with two FRADs, a switch and a PVC table written through EMA, which is the
+  `framerelay-pvc-cir-policing` case's own unbuilt first step and not cheap. The probe, once that
+  exists: one policed PVC with Tc 1 s, a source that sends for 3 s and is silent for 97, the same
+  seed, run twice with `-"FR Sim Efficiency Mode"` set to "No Sim Efficiency" and to "Timer
+  Management Efficiency". The observable is the number of samples in that PVC's
+  `Frame Relay PVC.Bit Usage Counter`: about 100 in the first run and about 3 in the second, and
+  every other statistic of the PVC equal.
 - **Aside, read and not run:** the reference tests `TIMER_EFF_ON == OPC_FALSE` and
   `TIMER_EFF_ON == OPC_TRUE` where `TIMER_EFF_ON` is the unparenthesised macro
   `(m == All) || (m == Timer)` (`frms_frad_conn_v2.pr.c:53-54`), so the comparison binds to the
   second operand only. For the two modes that matter here the result is what was meant; under
   "All Sim Efficiencies" both tests are true at once (`:938`, `:1021`, `:2592`).
+
+### F14 — the Tc timer restarted a policing PVC's stalled queue, and ran on a zero-CIR PVC; the reference's does neither
+
+- **Module:** framerelay
+- **Status:** closed 2026-12-22, VERIFIED -- read by hand; not run in the VM
+- **Reference:** `frms_frad_conn_v2.pr.c:2584-2629` -- the `timer_reset` state. The call
+  `frms_frame_transmit_handler ()` at `:2612` is inside `if (fr_traffic_shaping ==
+  OPC_BOOLINT_ENABLED)` (`:2584-2613`); the `else` branch (`:2614-2629`) is `bit_usage_counter =
+  0` and the next `op_intrpt_schedule_self`, nothing else. The handler's other callers are the
+  `enqueue` state (`:2492`, `:2542`) and `to_network` (`:2666`, `:2679`, `:2687`), and
+  `frms_frame_discard` (`:1058-1072`) destroys the frame and returns. For the second half:
+  `:1988` guards the first timer with `if (zero_cir_approach_used != OPC_TRUE)`, and `:776-787`
+  set that flag for `cir == 0.0` with a burst configured, giving it `t_meas = 1.0`.
+- **Ours:** `sim/modules/framerelay/src/access.cpp` (`FrAccess::handle_interval`,
+  `FrAccess::runs_interval_timer`). Until 2026-12-22 `handle_interval` ended with
+  `transmit_handler(which)` for every PVC, under a comment citing the reference line above, and a zero-CIR PVC
+  with a burst ran a 1 s timer that wrote a zero to `Bit Usage Counter` each time.
+- **What differs:** Nothing now. When a policing PVC's frame fails the conformance test the reference's
+  handler ends with the port free and nothing retrying. F4's repair (2026-12-20) had the
+  measurement timer move the queue on at the next boundary; in the reference that is true of a
+  shaping connection only. A policing PVC's backlog, and every other PVC registered behind it on
+  that port, waits for a frame from above or a completion -- for ever, if none comes.
+- **Observable:** Ten 1000-bit frames at 1.05 s on a PVC with Bc 6400 and Tc 0.1 s, T1 line. We
+  delivered nine (the three behind the dropped seventh from 1.101295 s). The reference's source
+  delivers six, and the three wait: with an eleventh frame at 1.15 s they leave from 1.151295 s,
+  and without one they are still queued at the end of the run. Two PVCs on one port: PVC 1's
+  discard leaves PVC 0, which has a full allowance and a free line, sending nothing.
+- **Closed by:** `if (p.cfg.traffic_shaping) transmit_handler(which);` and a
+  `RateMode::Policed` test in `runs_interval_timer`. Four cases that had the timer do the
+  restarting are rewritten and run in both modes (`the measurement interval is a hard boundary`,
+  `F4 a frame is charged to the interval the line is given to it`, `F8 two PVCs on one port
+  arbitrate for it` in `sim/modules/framerelay/tests/test_policing.cpp`; `the PVC's CIR policing
+  acts on IP traffic too` in `tests/test_ip_over_fr.cpp`); their new figures were worked out from
+  the source before the run and the run agreed. `F14 a zero-CIR PVC has no Tc timer in either
+  mode` pins the second half. This changes "No Sim Efficiency" output: its two-cell digest was
+  `f14a8cf8...` and became `3983ceed118680793e9330e571a3898d`, itself superseded the same day by
+  `c3418a66332cdd464575b9bff120f20b` when K60 removed the samples dated at the duration
+  (`sim/docs/framerelay.md` section 11).
+- **Why it matters beyond the count:** it is the reference's behaviour and it looks like a
+  defect in it -- one discard can idle a port with traffic queued. It is modelled because the
+  contract is 1:1, and it is the first thing to measure when a Frame Relay scenario exists in the
+  VM: the observable above is a frame count.
+
+### F15 — a shaping PVC keeps a periodic Tc timer under timer efficiency; the reference schedules it on demand
+
+- **Module:** framerelay
+- **Status:** open 2026-12-22, PLAUSIBLE -- read by hand, not run; the credit arithmetic below is
+  a reading of floating-point code and needs a run to settle
+- **Reference:** `frms_frad_conn_v2.pr.c:936-942` -- a shaping connection with a frame and not
+  enough credit schedules `FRMSC_MEAS_INT_TIMER_CODE` at `next_credit_update_time`, only when
+  `(TIMER_EFF_ON == OPC_TRUE) && (op_ev_valid (meas_time_ev_handle) == OPC_FALSE)`.
+  `:1004-1057` (`frms_frad_conn_credit_info_update`) is called at the top of every transmit
+  attempt (`:878`) and adds `(int) (delta_time / fr_measurement_interval) * fr_byte_increment`,
+  capped at `fr_traffic_limit`, moving `last_credit_update_time` forward by the same number of
+  intervals. `:2584-2613` is what the timer does when it fires: add one increment, cap, re-arm
+  only `if (TIMER_EFF_ON == OPC_FALSE)`, call the transmit handler.
+- **Ours:** `sim/modules/framerelay/src/access.cpp` (`FrAccess::runs_interval_timer`,
+  `FrAccess::handle_interval`, `FrAccess::shape`): a shaping PVC with a real CIR runs its Tc timer
+  in every mode, the credit grows by one increment per firing, and `shape` moves what the credit
+  covers from the shaping queue to the transmit queue.
+- **What differs:** Three things. (1) **Cost**: an idle shaping PVC here still executes one event
+  per interval; in the reference's default mode it executes none. (2) **`Bit Usage Counter`**:
+  ours writes a sample (always 0 -- a shaping connection is never conformance-tested) every
+  interval; the reference writes one only when a demand-scheduled timer fires. (3) **Credit,
+  possibly**: when the demand-scheduled timer fires, `timer_reset` adds one increment and then
+  the transmit handler's `credit_info_update` computes `delta_time / fr_measurement_interval`
+  from a `last_credit_update_time` the timer did not advance -- which is one interval, so a second
+  increment, unless the double division lands just under 1.0. Read that way a shaping PVC under
+  timer efficiency earns up to two increments per interval it waits; under "No Sim Efficiency"
+  `credit_info_update` returns at once and it earns one. Under "All Sim Efficiencies" the
+  unparenthesised macro (F13's aside) makes both `TIMER_EFF_ON == OPC_TRUE` and `== OPC_FALSE`
+  true, so the timer re-arms itself and the lazy update is skipped.
+- **Observable:** `sim/modules/framerelay/tests/test_sim_efficiency.cpp`, `F15 a shaping PVC
+  keeps its Tc timer in every mode`: 11 timers scheduled and 10 `Bit Usage Counter` samples in
+  1.05 s at Tc 0.1 s with nothing sent, in the default mode. For (3), the departure times of a
+  burst larger than one increment on a shaping PVC, reference run in both modes.
+- **Why it is recorded and not fixed:** (1) and (2) are a port of about sixty lines; (3) decides
+  what that port has to compute, and a reading of `(int) (delta / interval)` at an exact multiple
+  is not evidence. It needs the same VM scenario F13's probe needs.
 
 ### F3 — the FRAD's global Residual Error Rate divides by the wrong total, and disagrees with our own switch
 
@@ -1739,6 +1847,10 @@ should not spend it again.
   changed and why.
 - **Test:** `tests/test_policing.cpp` "F4 a frame is charged to the interval the line is given to
   it, not the one it arrived in".
+- **Corrected 2026-12-22 (F14):** "`from the timer_reset state (:2612)`" above is true of a
+  SHAPING connection only -- `:2612` is inside `if (fr_traffic_shaping == OPC_BOOLINT_ENABLED)`
+  (`:2584-2613`) -- so the measurement-interval timer is not a pump for a policing PVC, and
+  `handle_interval` no longer calls the handler for one. Everything else in this entry stands.
 
 ### F5 — receive-side throughput and utilization count the frame, not the decapsulated packet
 
@@ -1914,6 +2026,13 @@ should not spend it again.
   that move.
 - **Test:** `tests/test_policing.cpp` "F8 two PVCs on one port arbitrate for it, they do not share
   one queue".
+- **Corrected 2026-12-22 (F14):** the restart in the measurement above was done by a measurement
+  timer, and a policing connection's timer does not call the transmit handler
+  (`frms_frad_conn_v2.pr.c:2614-2629`). The arbitration this finding is about stands and is still
+  what the case shows, with the restart done by a frame from above: with an extra frame for PVC 0
+  at 1.23 s the order is **111111011100000** (fifteen frames; PVC 0's seventh is dropped and four
+  stay queued) where one FIFO per port would give 111111111000000, and with the twenty frames alone
+  six frames of PVC 1 arrive and nothing else does.
 
 ### F9 — our switch adds every arriving frame to the Residual Error Rate denominator; the reference's never does
 
@@ -3812,6 +3931,89 @@ should not spend it again.
   the propagation velocity changes. If this divergence turns out to be a defect in our DCF rather
   than in the scenario, that is where it will be.
 
+### W26 — the imported ns-3 Friis model computes lambda at 299 792 458 m/s; the reference's power stage at 3.0e8
+
+- **Module:** wireless
+- **Status:** closed 2026-12-23, VERIFIED by measurement on this machine. Nothing was changed to
+  make the two agree, deliberately: the reference's Friis stays the default and is untouched, and
+  the imported model is held to ns-3's own known answers, which it can only meet with ns-3's
+  constant. Selecting `propagation::Friis` is choosing ns-3's model over the reference's, and
+  section 12.3 of `sim/docs/wireless.md` says so where the option is described.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_power.ps.c:25`
+  (`#define C 3.0E+08`, used at `:94` for `lambda = C / tx_center_freq`), the same constant W21
+  settled; `wlan_power.ps.c` uses the same expression. The ns-3 side is
+  ns-3-dev/src/propagation/model/propagation-loss-model.cc, FriisPropagationLossModel, which divides
+  299792458.0 by the frequency (commit 8e24dcab, and the installed ns-3.46 agrees).
+- **Ours:** `sim/modules/wireless/src/ns3_propagation.cpp` (`friis_rx_dbm`, the imported model,
+  ns-3's constant) against `sim/modules/netmodel/src/pipeline.cpp` (`friis_power_w`, the
+  reference's, used by the default power stage). The two-ray ground model's Friis branch and every
+  3GPP breakpoint distance imported with them use ns-3's constant as well.
+- **What differs:** at the same frequency, gains and distance the reference's received power is
+  (3.0e8 / 299 792 458)^2 = 1.001385 times ns-3's, **0.006011035834703193 dB**, at every distance.
+  Over ns-3's four Friis known answers (propagation-loss-model-test-suite.cc:96-118, 2.398 GHz,
+  100 m to 2 km) the reference's stage misses each by about 1.385e-3 relative, against ns-3's
+  tolerances of 1e-6 to 4e-6 relative; the imported model meets all four. MEASURED 2026-12-23,
+  Debug build with ASan and UBSan, GCC 15.2.0, branch `sim/ns3-propagation`: the ratio holds to
+  1e-12 relative and the dB difference to 1e-9 at all four distances and through the pipeline at
+  1, 10, 100 and 1000 m.
+- **Observable:** `rcvd_power_w` out of the power stage with `propagation::Friis` selected, against
+  the default. Nothing changes at the default.
+- **Tests:** `netlab_wireless_tests "[propagation][friis]"` ("ns-3's Friis and the reference's
+  differ by exactly the propagation constant", "the imported Friis in the pipeline differs from the
+  reference's stage by the constant only") and "ns-3 FriisPropagationLossModelTestCase: received
+  power at 100, 500, 1000, 2000 m".
+
+### W27 — the WLAN ber stage reads the receiver's curve at no processing gain; the reference picks the curve by the transmission's rate and adds 10 log10(11e6 / rate)
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED. Both sides were read by hand: `wlan_ber.ps.c` in full,
+  and our stage, its caller and the station builder. The disagreement was measured on this
+  machine. Nothing was changed: the brief for the ns-3 error-model import keeps the reference's
+  ber stage the default as it stands, and fixing this moves every WLAN result near the reception
+  threshold.
+- **Reference:** `~/opnet_std/pipeline_stages/wlan_ber.ps.c`:
+  - `:56-57`: the TRANSMISSION's data rate (`OPC_TDA_RA_TX_DRATE`, which `wlan_txdel` sets per
+    packet) chooses the modulation through `wlan_modulation_get`;
+  - `:116-133` and `:145`: that table is `dpsk` for every rate, overridden with `cck_55` at
+    5 Mbit/s, `cck_11` at 11, and `bpsk`, `qpsk`, `qam16`, `qam64` at the eight OFDM rates,
+    indexed by `(int)(rate / 1e6)`;
+  - `:61-72`: for rates below 6 Mbit/s or equal to 11 it adds a processing gain of
+    `10 * log10 (WLANC_11b_CHIP_RATE / data_rate)`, with the chip rate 11e6
+    (`std/include/wlan_support.h:96`), and 0 for OFDM;
+  - `:76-79`: the curve is read at `snr + proc_gain`.
+
+  The header comment (`:2-16`) says why: the kernel's own processing gain uses the receiver's
+  data-rate setting, which is not the rate a WLAN packet was sent at.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:70`: the standard pipeline's `ber` is
+  `error_rate::ber_stage(d.error_rate)`, which for the default `Model::Reference` is
+  `sim/modules/netmodel/src/pipeline.cpp:344` (`radio_ber`). That stage reads the RECEIVER
+  channel's modulation at `snr_db + rx_attrs->processing_gain_db`.
+  `sim/modules/wireless/src/builder.cpp:166` gives every station's receiver
+  `StationOptions::modulation`, default `dpsk`
+  (`sim/modules/wireless/include/netlab/wireless/pipeline.hpp:328`, fact 4). Nothing in the
+  wireless module sets `processing_gain_db`, so it is 0.
+- **What differs:** the curve, the gain, or both, at every rate.
+  - At 1, 2 and 5.5 Mbit/s ours reads its curve 10.41, 7.40 and 3.01 dB lower than the
+    reference.
+  - At 5.5 and 11 Mbit/s ours reads `dpsk` where the reference reads `cck_55` and `cck_11`.
+    Those two curves are the reference's modulation files and are not in this tree.
+  - At the OFDM rates ours reads `dpsk` where the reference reads bpsk..qam64.
+  - At 1 Mbit/s and 6.6 dB ours gives `0.5 exp(-10^0.66)` = 5.2e-3 per bit; the reference gives
+    dpsk at 17.0 dB, below 1e-12. MEASURED 2026-12-23, Debug build with ASan and UBSan, GCC
+    15.2.0, branch `sim/ns3-mobility-errors`: two stations 1110 m apart at 5 mW (about -94 dBm,
+    1 dB above the -95 dBm threshold) offered 198 MSDUs at 1 Mbit/s. Our default delivered 0 of
+    them with 300 retries. ns-3's YANS model in the same seam delivered all 198 with no retry,
+    and so, by the curve, would the reference (`sim/docs/wireless.md` section 13.6).
+- **Observable:** any WLAN reception between the reception threshold and about 13 dB SNR at 1, 2
+  or 5.5 Mbit/s. There ours drops frames, and `Wireless Lan.Retransmission Attempts (packets)`
+  and the data dropped rise where the reference's do not. Above that band both bit error ratios are
+  negligible and the two agree, which is why no validation case has shown it.
+- **Tests:** `netlab_wireless_tests "[W27]"` ("W27: the default ber stage takes the receiver's
+  processing gain, 0 dB, where the reference computes 10 log10(11e6 / rate)") records the
+  stage-level fact. "under ns-3's model a link near the reception threshold loses frames at 11
+  Mbit/s and none at 1" records the scenario. Both assert what the default does NOW, so a fix
+  must change them.
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
@@ -3979,6 +4181,34 @@ should not spend it again.
   either mode and resends immediately in both, identically to Nagle switched off.** There is no
   observable, and therefore nothing for this module to reproduce.
 
+
+### T20 — New Reno deflates the window of a SACK recovery that it never inflated, and wraps it
+
+- **Module:** tcp
+- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT -- a defect of the reference's own model,
+  reproduced here on purpose: both sides do the same thing, and the entry records that they do
+- **Reference:** `tcp_conn_v3.pr.c:1700-1713` (`tcp_cwnd_update`: under New Reno, while
+  `tcp_seq_lt (snd_una, snd_recover)`, `cwnd = cwnd - acked_bytes + snd_mss` on the unsigned
+  `TcpT_Size`, with no SACK test), `:1418` (called on every advancing ACK, SACK or not), `:2821-2824`
+  (`tcp_fast_retrans` sets `snd_recover = snd_max` under New Reno whether or not SACK is on),
+  `:2949` (`cwnd = ssthresh`) and `:2954-2956` (the inflation by `dup_ack_cnt * snd_mss` is skipped
+  `if (SACK_RECOVERY)`), `:1978-1984` (so is the per-duplicate inflation), `:77` (`SACK_RECOVERY`).
+- **Ours:** `sim/modules/tcp/src/conn.cpp` `cwnd_update` (the same deflation, kept for the
+  reference algorithm) and `newreno_arith()` (which keeps it off behind the congestion-control
+  hook).
+- **What differs:** nothing between the two sides. This is T15's subtraction reached without a
+  timeout: in a SACK recovery the window starts at ssthresh and is never inflated, so the first
+  partial ACK that fills a hole in front of SACKed data acknowledges more than the window, and
+  the window wraps to just under 2^32. T15's bound -- the inflation grows the window as fast as a
+  partial ACK can jump -- does not exist when SACK is on.
+- **Observable:** measured on the issue #294 dumbbell (`tests/dumbbell.cpp`: 10 Mbit/s, 20 ms,
+  50-packet drop-tail, MSS 1460, IW 10): the reference algorithm with New Reno and SACK wraps the
+  window inside the recovery from the slow-start overshoot, between 1.3 s and 2.5 s, and the
+  rest of that recovery is governed by the receiver's window alone. With CUBIC behind the hook,
+  same flavour rows, the largest window is under 300 000 bytes. The `Default` preset is Reno, not
+  New Reno, so a default configuration does not reach it; any preset or override with New Reno
+  and SACK does.
+- **Tests:** `netlab_tcp_tests "T20*"` (`tests/test_cubic.cpp`).
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
@@ -10926,7 +11156,8 @@ should not spend it again.
 
 - **Module:** kernel, process; found from refport
 - **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- measured on the reference, three
-  consequences measured here, one of them refused by name; the kernel is not changed
+  consequences measured here, one of them refused by name; the reference's order is built
+  and measured behind a switch, and the default is not changed
 - **Reference:** `tr/tr_mac_op_v2.pr.c:2229`, `:2605`, `:3132`, `:3244` are the shape -- a state
   that ends with `op_intrpt_schedule_self (op_sim_time (), 0)` to reach the next step of the
   initialisation "after everybody else has done this one"; `:1478-1497` sums what every station
@@ -10966,27 +11197,86 @@ should not spend it again.
   (2): a network with more than one ring and a node holding several token-ring MACs
   (`declare_tr_mac_attributes`). One ring of any devices runs, and so do several rings of
   single-MAC stations; that the boundary is the multi-MAC node is what the measurements fit, not
-  something derived. (4) **A livelock at t = 0** (2026-12-23, from the ATM family). The ATM layer
-  waits for the switch to configure by rescheduling itself for the current instant until the
-  switch sets `vp_state_configured` (`atm/ams_atm_layer_v3.pr.c:326-368`, copy numbers
-  :330-372). In the reference each reschedule runs after the switch's and the translator's
-  pending notifications. Here a layer whose module id is below the switch's always runs first,
-  and the run never leaves t = 0. The device library lists `atm4_crossconn_adv`'s modules
-  alphabetically, which puts `ATM_layer` before `ATM_switch`. Seen with ASan's stack at a
-  SIGABRT from `timeout` after 120 s (`ams_atm_layer_interrupt_steer` at `:368`, inside
-  `op_intrpt_schedule_self`). `netlab_refport_tests "[atmrun]"` creates the layer last, the one
-  order in which the next event of the instant is the one FIFO would run.
-- **What closing it needs:** an order of one instant that puts an event scheduled *for now*
-  behind everything already scheduled for now, and that is still the same for every partitioning.
-  A key of `(time, priority, time it was scheduled at, round, source, seq)` -- `round` being one
-  more than the scheduling event's when both are at the same instant, else zero -- gives the
-  rounds and stays a property of an event's causal history, so it does not depend on where the
-  partitions are cut; inside one round it still orders by source, where the reference orders by
-  insertion. It was NOT prototyped: it moves the order of every same-instant pair in every
-  module, and every pinned figure and validation case has to be run against it.
-- **Tests:** `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
+  something derived.
+- **The rule, pinned down (2026-12-22, second probe,** `NLTRmk.em.c` mode 5, output
+  `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/o-mode5.txt`**):** eleven shapes -- one future
+  instant scheduled from five earlier ones against object order, `op_intrpt_priority_set`, a
+  prioritised event scheduled for now, module and node `priority`, all three together, the
+  priority of a remote or stream interrupt's destination, zero-delay streams, remote interrupts,
+  rounds with the higher object first, `op_intrpt_schedule_call`, and a packet over a link. All
+  are consistent with ONE queue ordered by (time, node priority, module priority, interrupt
+  priority, order of insertion), priorities being the destination's and higher first.
+  `sim/docs/kernel.md` ("The reference's order of one instant, measured") has the three ways this
+  kernel's key differs, why the reference's key has no fixed size once there is a second
+  partition, and the three options. Nothing is implemented: which option is the owner's
+  decision, because the exact one changes what a comparison costs and the cheap one is not exact.
+- **Built and measured, behind a switch (2026-12-22, branch `sim/k72-instant-order`):** the
+  kernel has three orders (`EventOrder` in `sim/modules/kernel/include/netlab/kernel/event.hpp`);
+  the default is still the old one and `NETLAB_EVENT_ORDER` selects another for a whole process.
+  `lineage` is the reference's rule and gives one result at every partitioning (`sim/docs/kernel.md`
+  has how, and what it costs). Separately and by default: an interrupt is queued with its
+  destination's node, module and interrupt priority in that order, `op_intrpt_priority_set`
+  exists for self interrupts, and begin-simulation interrupts go out in the measured order.
+  Under `lineage`, GCC 15.2.0 Debug ASan/UBSan, one run of each:
+  (a) all 15 measured shapes of `sim/modules/process/tests/test_instant_order.cpp` equal the
+  reference (3 under the default, 13 under `bounded`);
+  (b) the two shared-ring arrival times of observable (1) are the reference's to the nanosecond
+  (100017899 and 100016099 ns);
+  (c) the refused topology st -- sw -- sw -- st runs one second, every MAC switched, one root
+  bridge, no fault -- the refusal is now conditional on the default order;
+  (d) two token-ring results recorded as unexplained change: the second bridge counts all three
+  of the root's BPDUs (2 was pinned "as measured, not as right"), and a station on a switch port
+  no longer ends the run at the first BPDU;
+  (e) `sim/modules/arp/tests/test_timers.cpp`'s "request issued in the same instant as a sweep"
+  sends one request, which that test's own comment says is the reference's behaviour;
+  (f) **no validation statistic moves**: `sim/tools/opnet/validation_moves.py` on the suite's
+  report and the loaded-coax report against the same tree under the default, 0 of 141 and 0 of
+  10 -- so the order of one instant is not what stands behind `rip-convergence`'s five same-sign
+  deviations (its run is 513 events and has no tie that matters);
+  (g) **what breaks, and is ours to repair before the default can change:** `netlab_bgp_tests`
+  (a triangle of speakers started at the same instant establishes one session of two at two of
+  them; the four scenarios' pinned figures move -- they are our measurements, there is no
+  reference capture of them), `netlab_apps_tests` (six cases: HTTP over four parallel connections
+  downloads 5 objects of 8, email receives none of three, the server-load gauge, a Previous Phase
+  phase, a voice CLOSE, one TPAL count), `netlab_wireless_tests` finding W7's three measured
+  counts. None was diagnosed. The reference's own BGP and applications run under the reference's
+  order, so each is an assumption of ours about which same-instant event runs first.
+- **A fourth observable, found 2026-12-23 (branch `sim/fddi-stp`): the four FDDI switches choose
+  bridge address -3.** In `fddi16_switch_adv`, `fddi64_switch_adv`, `fddi16_layer4_switch_adv`
+  and `fddi64_layer4_switch_adv` the bridge's dispatch module precedes the MACs. It reads its
+  ports' addresses in its `init` exit, its fourth invocation at t = 0
+  (`bridges/bridge_dispatch_v2.pr.c:1423-1507`; ours `sim/modules/ethernet/src/bridge.cpp`,
+  `choose_bridge_address`), and a MAC registers its address at its third
+  (`sim/modules/refport/ref/src/fddi_mac_v4.pr.c:4436-4508`, then `:3708-3982`, the record at
+  `:4050`). Under the default order the dispatch's four zero-delay steps all run before any
+  higher-numbered module's third, so both twins choose -3 and our bridge ends the run, "Bridge: duplicate bridge address". The
+  token-ring switches of #291 escaped only because their node models put the bridge after the
+  MACs. Measured under GCC 15.2.0 Debug: under `lineage` and under `bounded` the four complete
+  the same spanning tree as the eight FDDI bridges (bridge addresses 0xFFFF00000000 and ...01,
+  root path cost 19, both ports forwarding, three BPDUs each way in a second), and nothing else
+  in that case moves.
+- **A fifth observable, found 2026-12-23 (branch `sim/atm-closure`): a livelock at t = 0 in the
+  ATM family.** The ATM layer waits for the switch to configure by rescheduling itself for the
+  current instant until the switch sets `vp_state_configured` (`atm/ams_atm_layer_v3.pr.c:326-368`,
+  copy numbers :330-372). In the reference each reschedule runs after the switch's and the
+  translator's pending notifications. Under the default order a layer whose module id is below the
+  switch's always runs first, and the run never leaves t = 0. The device library lists
+  `atm4_crossconn_adv`'s modules alphabetically, which puts `ATM_layer` before `ATM_switch`. Seen
+  with ASan's stack at a SIGABRT from `timeout` after 120 s (`ams_atm_layer_interrupt_steer` at
+  `:368`, inside `op_intrpt_schedule_self`). `netlab_refport_tests "[atmrun]"` creates the layer
+  last, the one order in which the next event of the instant under the default is the one the
+  reference would run. Not run under `lineage` or `bounded`.
+- **What closing it needs:** the repairs of (g); the kernel cases that pin `(source, seq)` and
+  the feed-forward window count rewritten; the default changed and the switch, `Bounded` and the
+  conditional refusal deleted; every pin of (b)-(e) moved to the reference's figure.
+- **Tests:** `netlab_kernel_tests "[order]"` (each order on one queue, and one result at every
+  partitioning and thread count); `netlab_process_tests "[k72]"` (the measured shapes, ours beside
+  the reference's); `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
   `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
   reference's beside them.
+  `netlab_device_coverage_fddi_twins_lineage` and `netlab_device_coverage_fddi_twins_bounded`
+  run the FDDI twins under each order,
+  and the same case under the default pins the four switches at -3 as known-wrong.
 
 ### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged
 
@@ -11324,3 +11614,170 @@ should not spend it again.
   the same cells, including the reference's deviation sample by sample against the formula.
   `[atmcells]` asserts the sentinel and the per-queue counts on the reference. Debug build, ASan
   and UBSan, GCC 15.2.
+
+### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
+
+- **Module:** process (link set-up), model (device instantiation)
+- **Status:** closed 2026-12-22, VERIFIED on the merge of this branch with `origin/main` (#291):
+  the token-ring devices' work fixed the same defect in `Network::add_link` independently, and
+  measured the reference's side twice (see there). Taken on `sim/k58-and-igrp` as "K73" before
+  main's K71-K76 existed; that number is main's ("the reference charges a packet only for the
+  fields that are set"), the merge dropped this entry, and it is recorded here under its own id.
+  The commit that found it (`589441b9`) still says K73 in its message; that commit message is the
+  only place the old number survives.
+- **Reference:** `pipeline_stages/dpt_txdel.ps.c:39-45` -- a point-to-point transmission takes the
+  packet's length divided by the TRANSMITTER CHANNEL's data rate (`OPC_TDA_PT_TX_DRATE`). The
+  node models leave that rate unset on most transceivers: all 120 of the four `tr*_hub_adv`
+  devices' do, and 9735 of the library's 9987 transceivers state none.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::add_link`: a transceiver whose rate
+  nobody stated takes the link's, `rate_stated_`); `sim/modules/model/src/device_instance.cpp`
+  (copies a rate only when the document has one).
+- **What differs:** nothing since the merge. Until it, on a 16 Mbit/s link a 16000-bit frame reached a library token-ring hub's
+  process 160 us after its first bit -- the receiver model's 100 Mbit/s default -- where
+  16000 / 1.6e7 is 1 ms.
+- **Observable:** every delay through a library device whose transceivers state no rate, on a link
+  whose rate is not 100 Mbit/s. Nothing published depended on it.
+- **Tests:** `netlab_device_coverage_tests`, "each library token-ring and FDDI hub passes a frame
+  from one client to the next connected port": the hop is the link's 1 us plus 1 ms, and was
+  160 us on this branch before the merge. "a token-ring port's cost follows the link's rate"
+  (main's) pins the same fix through the spanning-tree cost.
+
+### K80 — what the FDDI MAC keeps at file scope, promises in its header, prints and reads uninitialised, and one answer of ours that was read and not measured
+
+- **Module:** refport (fddi)
+- **Status:** open 2026-12-22, VERIFIED for (a)-(c) and (e) -- the reference's own code, compiled
+  and not patched, (e) as Clang reports it; (d) is ours and UNMEASURED
+- **Reference:** `fddi/fddi_mac_v4.pr.m` (shipped as a `.pr.m` only; the line numbers below are
+  those of `sim/modules/refport/ref/src/fddi_mac_v4.pr.c`, the reference's own `op_mko` output
+  with a ten-line provenance header) and `include/fddi_addr_resolve_sup_v4.h` (our copy's lines,
+  five on from the reference's).
+  (a) `fddi_mac_v4.pr.c:222-224` -- `mac_delay_measurement`, `token_wait_start_time` and
+  `total_packets_in_system` are `static` at FILE scope, where everything else the MACs of a ring
+  share sits in one `FddiT_Ring_Attrs` per ring (`:151-214`). `:1914-1931` starts and ends one
+  media-access-delay measurement with them and `:3241`, `:3372`, `:3518` count queued frames.
+  (b) `fddi_addr_resolve_sup_v4.h:118`, `:121`, `:122` declare `const char attr_name [256]` for
+  `fddi_ring_id_resolve`, `fddi_address_resolve` and `fddi_sync_bandwidth_assign`; every caller
+  passes a literal (`fddi_mac_v4.pr.c:3935`, `:3940`, `:3952`). Finding K40's defect in a second
+  header.
+  (c) `fddi_mac_v4.pr.c:832` -- `sprintf (str0, "adjusting state of station (%d)",
+  FDDI_ADDR_DENORM (i))`; the macro (`:196`) adds `Fddi_Min_Station`, an `OpT_Int64`.
+  (d) `fddi_mac_v4.pr.c:789-792` -- `fddi_tk_block` asks `op_ev_time` for each station's TRT
+  expiry and ends the simulation if the answer is `OPC_TIME_INVALID`
+  (`kernel_include/p_ev_const.h:36`).
+  (e) The flow gate's sites (`netlab_refport_flow_gate`, Clang 21): in `fddi_mac_v4.pr.c`,
+  conditional-uninitialized at :1473, :1474, :2417, :2448, :2549, :2801, :3155, :3156, :3775 and
+  :3891 (twice), sometimes-uninitialized at :2438 and :2492; in `fddi_addr_resolve_sup_v4.ex.c`,
+  conditional-uninitialized at :295, :331, :595, :599 and :707, the five of
+  `tr_addr_resolve_sup.ex.c` in the same procedures. One of them is reached: `fddi_trace_active`
+  is assigned only under `op_sim_debug ()` (:3716) and read at :3775 and :3802 on the paths that
+  change a MAC's operational mode. And in `fddi_mac_interface.pr.c` (ported 2026-12-23, the layer
+  above the MAC in `fddi_station_adv`), sometimes-uninitialized at :575: `high_dest_addr` is the
+  second operand of an `||` whose first call failing skips it, and the branch taken on that failure
+  is `fddi_gen_error`, which is `op_sim_end`, which does not return here (finding K42) -- the
+  site of `tr_mac_interface.pr.c:558`, in the same procedure of the twin model. Not reached.
+- **Ours:** `sim/modules/refport/ref/src/fddi_mac_v4.pr.c` and
+  `sim/modules/refport/ref/include/fddi_addr_resolve_sup_v4.h` (verbatim);
+  `sim/modules/refport/CMakeLists.txt` (the warning classes of (b) and (c), silenced for the two
+  files with the reason); `sim/tools/opnet/ref_state_kinds.tsv` (the three objects of (a), kind
+  `network`); `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ev_time`, for (d));
+  `sim/modules/refport/include/opnet.h` (`OPC_TIME_INVALID`, -1e100, checked against the kernel's
+  header by `sim/tools/opnet/census/constants_vs_kernel.py`)
+- **What differs:** for (a)-(c) nothing; it is the reference's code and it runs here as it is
+  written. For (d): our `op_ev_time` answers `OPC_TIME_INVALID` for a handle `op_ev_valid` calls
+  invalid -- never assigned, executed, or cancelled (finding K56's measurement) -- and the time
+  otherwise. That the reference's kernel draws the line in the same place was READ from the
+  constant's name and this one caller, not measured: no probe has asked the reference's
+  `op_ev_time` about an executed or a cancelled event. Until 2026-12-22 ours answered the time
+  the handle was issued for, whatever had become of the event.
+- **Observable:** (a) with two FDDI rings in one network the reference itself mixes them: a
+  frame queued on ring A starts the measurement, a token captured on ring B ends it, and
+  "FDDI.Media Access Delay (sec)" -- a GLOBAL statistic -- records the difference; with one ring
+  it is exact. (e) at :3775/:3802 whether the "Changing operational mode" trace is printed when
+  not debugging depends on what the stack held; nothing else depends on it. :1473-1474 and
+  :3155-3156 are read under the test they were assigned under; :2438 and :2492 are entry labels
+  of forced states the FSM is never resumed at; the other six were not read. Here the three objects also make the model one that keeps network-wide state, so
+  it is refused in more than one partition. (b) nothing at run time: the procedures read to the
+  terminator. (c) under the `fddi_tk` trace the station number printed is the low 32 bits of the
+  address. (d) if the reference answers a time for an executed TRT event where we answer
+  invalid, a ring whose token is blocked in the instant a TRT has just expired ends here with
+  "Unable to retrieve time of TRT expiration." and continues there.
+- **Tests:** `netlab_refport_tests [fddi]` (`tests/test_fddi_ring.cpp`) runs a ring whose token is
+  blocked and re-injected three times and none ends, which exercises (d)'s valid side only; the
+  invalid side has no test, and taking the `op_ev_valid` line out of `op_ev_time` leaves every
+  case green (tried 2026-12-22). `tests/kernel_constants.inc`, static assertions compiled into
+  `netlab_refport_tests`, pins the constant. (a) has no test of the mixing: the two-ring case
+  sends on both rings and asserts delivery, not the global statistic; the refusal of two rings in
+  two partitions is the ctest entry `netlab_refport_refuses_fddi_ring_two_partitions`.
+
+### K81 — OUR packet layer refused an integer wider than its field's declared size, and an FDDI bridge's first BPDU ended the run on it
+
+- **Module:** packet (field values), refport (fddi), ethernet (our bridge)
+- **Status:** closed 2026-12-23, VERIFIED on both sides: the reference's behaviour MEASURED by one
+  VM probe, ours made to match it and run against the probe's own code. Opened 2026-12-22 with the
+  reference's side read and not measured.
+- **Reference:** `fddi_mac_v4.pr.c:1436-1456` (our copy's lines): a MAC that is a bridge port
+  takes `src_addr` from the request ICI and sets it into the frame with `op_pk_nfd_set`, and ends
+  the simulation with "Unable to set field in new MAC frame." if any of six sets fails.
+  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer (64 bit)`, 16 bits, and
+  `fc` as `integer`, 8 bits (`sim/modules/refport/src/fddi_formats.cpp`). The bridge above it puts
+  its identifier there, priority in the top 16 bits (`bridges/bridge_dispatch_v2.pr.c:1610`,
+  `bridges/bridge_protocol_entity.pr.c:1169`), as ours does. MEASURED 2026-12-23 with
+  `sim/tools/opnet/probes/k81-field-width/NLFDmk.em.c`, one submission, output `run.txt` beside it:
+  the variadic `op_pk_nfd_set` and `op_pk_nfd_set_int64` stored 0x8000ffff00000003, 32768, 65535,
+  65536 and -40000 in `src_addr`, `op_pk_nfd_set_int32` stored 256, 70000 and -200 in `fc`, and
+  numbered fields of an unformatted packet stored 300 in 8 bits and the bridge identifier in 16;
+  every set returned success, every value read back unchanged, and the packet was charged the
+  declared sizes and no more (120 bits fresh, 136, 152, 160). The size is what a field is
+  charged, not a range. What the run created and removed in the VM is
+  `sim/tools/opnet/probes/k81-field-width/created.txt`.
+- **Ours:** `sim/modules/packet/src/record.cpp` (`Record::set_at`: an `Int` field of 1-63 bits
+  refuses a value outside its signed range, `Errc::out_of_range`, unless its format says
+  `integers_hold_any_value`); `sim/modules/packet/include/netlab/packet/format.hpp`
+  (`FormatDef::integers_hold_any_value`, the measurement); `sim/modules/packet/src/packet.cpp`
+  (serialising refuses a value its field cannot carry rather than cutting it);
+  `sim/modules/refport/src/fddi_formats.cpp` and `sim/modules/refport/src/tr_formats.cpp` (the
+  six reference formats declared there say so).
+- **What differs:** nothing for the six formats the refport declares. Until 2026-12-23 an FDDI
+  bridge or switch whose bridge sent a BPDU through `fddi_mac_v4` ended the run at the first one
+  (which of the six sets failed was established by elimination: `src_addr`, the bridge
+  identifier). Every OTHER format of this tree still refuses an integer outside its declared
+  width; that is deliberate -- they are this tree's wire codecs, and a value that does not fit has
+  no wire form -- and a format that is the reference's moves over by setting the flag. No
+  reference model observed here relies on a set failing.
+- **Observable:** no longer. The eight FDDI bridges and mixed switches now complete a spanning
+  tree with their twins: root the device created first, the other's root port its one FDDI port
+  at cost 19, both ports forwarding, three BPDUs each way in the first second, all received.
+- **Tests:** `netlab_refport_tests`, "K81 an integer wider than its field is stored whole, as the
+  reference's kernel stores it" (`sim/modules/refport/tests/test_k81_field_width.cpp`): the probe's
+  process code compiled against our kernel (`sim/modules/refport/tests/k81_field_width_probe.c`),
+  every one of its 18 `NLFD` lines compared with the reference's `run.txt`; red without the fix
+  (11 lines differ). `netlab_packet_tests`, "K81 a format under the reference's rule holds an
+  integer wider than its field" and "K81 a value wider than its field is refused by
+  serialisation, not truncated" (both red without the fix). `netlab_device_coverage_tests`, "each
+  of the twelve FDDI bridges and switches brings up the MAC its twin is linked to": the spanning
+  tree of the eight, and the four `fddi*_switch_adv`/`fddi*_layer4_switch_adv`, which stop earlier
+  (finding K72, below that case's comment).
+
+### K82 — a 32-bit read of a 64-bit integer field: the reference refuses it by the field's type and raises a recoverable error; ours refuses only a value that does not fit, silently
+
+- **Module:** process (KP), refport (C shim)
+- **Status:** open 2026-12-23, VERIFIED on the reference by running it (one case); ours read and run
+- **Reference:** `pk_prim_prototypes.h:244` (`prim_pk_nfd_get_int32`, an `int *` target, behind
+  `op_kp_cover.h:1262`). Measured with the K81 probe, `sim/tools/opnet/probes/k81-field-width/NLFDmk.em.c` line E:
+  `op_pk_nfd_get_int32` of `fddi_mac_fr`'s `src_addr` (`integer (64 bit)`) holding
+  0x8000ffff00000003 returned failure, left its target unchanged, and printed the recoverable
+  error "Field (src_addr) of packet (0) is of type (OPC_FIELD_TYPE_INT64); can't get its value as
+  int." (`run.txt`). The message names the TYPE; that a value which fits 32 bits is refused the
+  same way is read from it, not measured.
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_nfd_get_int32`: refuses a value outside the
+  32-bit range, whatever the field's type, and raises nothing); `FieldDef::int64_type` in
+  `sim/modules/packet/include/netlab/packet/format.hpp` is the type, and this accessor does not
+  read it.
+- **What differs:** for the measured value, only the recoverable error (failure code and the
+  untouched target agree). For a value that fits, ours answers it and, as read, the reference
+  refuses.
+- **Observable:** a reference model reading an `integer (64 bit)` field with the 32-bit accessor;
+  none is known among the ported models, and the recoverable error has no counterpart here.
+- **Tests:** `netlab_refport_tests`, "K81 an integer wider than its field is stored whole, as the
+  reference's kernel stores it": its E line agrees with the reference's and the run's error list
+  is pinned EMPTY, as known different.

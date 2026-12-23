@@ -889,8 +889,11 @@ Stated as plainly as what is.
   nearest tabulated direction by great-circle angle, with ties broken by table order. It is
   deterministic and it is not smooth.
 * **Closure is planar range only.** `earth_line_of_sight` is a flag in `PipelineDefaults` that
-  nothing reads. No terrain, no diffraction, no multipath, no fading, no shadowing - the path loss
-  is free space and nothing else.
+  nothing reads. No terrain, no diffraction, no multipath. The path loss is free space by
+  default; ns-3's Friis, two-ray ground and log-distance models, the 3GPP TR 38.901 RMa, UMa, UMi
+  and InH models with LOS/NLOS conditions and shadowing, and Nakagami-m fading are selectable
+  through `PipelineDefaults::propagation` (section 12). The RxGroup stage's optional pathloss
+  threshold is still computed in free space.
 * **One radio medium per network**, and every radio node in its partition (section 5).
 * **An access point relays only over the air.** A data frame whose final address (address 3) is
   not the access point itself is put back on the air for that address, whatever it is. There is
@@ -1514,3 +1517,482 @@ three configurations. The target carried no `TIMEOUT`, so it ran against ctest's
 the suite has been measured at 681 s under TSAN on a machine carrying three sibling agents'
 builds, a margin of 2.2x, and the review set `TIMEOUT 2400` - which is what `validate` already
 does for its own long cases - so a loaded machine reports a slow suite rather than a failing one.
+
+## 12. Propagation, shadowing and fading: models imported from ns-3
+
+Issue #293. Before it, the power stage computed free space and nothing else. It now selects one of
+five path-loss models and an optional fast fading, all through one seam. **At the default nothing
+changes**: the standard pipeline installs the same `netmodel::stages::radio_power` it installed
+before, and section 12.7 shows the bytes are the same. Every model except the reference's Friis is
+ns-3's, imported with its provenance marked (section 12.2), held to ns-3's own known-answer tests
+at ns-3's tolerances (section 12.3), and keyed so that its random draws obey this simulator's
+determinism contract (section 12.5).
+
+### 12.1 The seam
+
+**Where the reference puts it.** The reference's Power stage (`dra_power.ps.c`, and its WLAN
+override `wlan_power.ps.c`) forms `rcvd_power = in_band_tx_power * tx_ant_gain * path_loss *
+rx_ant_gain`, where `path_loss` is the Friis factor `lambda^2 / (16 pi^2 d^2)`, or 1.0 at zero
+distance (`dra_power.ps.c:106-115`, `wlan_power.ps.c:69-86`). Its one hook is the line before
+that: "When using TMM, the TDA OPC_TDA_RA_RCVD_POWER will already have a raw value for the path
+loss" (`dra_power.ps.c:99-104`, `wlan_power.ps.c:63-68`) -- a terrain-modelling module writes the
+factor into the record and the stage uses it instead of Friis. The WLAN and generic radio stages
+have no attribute that selects a path-loss model. The technologies that do have one keep it in
+their own code: WiMAX reads `"Pathloss Model"` and `"Shadow Fading Standard Deviation"` per
+channel (`std/wimax/wimax_phy_support.ex.c:763-765`), draws ONE shadow-fading value per channel
+from a normal distribution at initialisation (`:776-787`) and switches between free space,
+Erceg, pedestrian and vehicular models (`:1531-1555`); the UMTS UE power stage switches between
+vehicular, pedestrian, indoor-office and Hata models with a shadow fade
+(`pipeline_stages/umts_ue_dra_power.ps.c:383-471`).
+
+**Where ours is.** The same place: the factor the power stage multiplies by. `PipelineDefaults`
+gained `propagation::Config propagation` (`sim/modules/wireless/include/netlab/wireless/propagation.hpp`),
+and `RadioPipeline::standard` builds the Power stage with `propagation::power_stage(config, run)`.
+`Config` holds a `loss` -- `ReferenceFriis` (the default, the reference's stage itself), `Friis`,
+`TwoRayGround`, `LogDistance` or `ThreeGpp` -- and an optional `fading` (Nakagami-m). Everything
+else in the stage (centre frequency, band overlap, antenna gains) is the reference's and is
+computed exactly as `radio_power` computes it; the model replaces `path_loss` only, and fading
+multiplies the result. `WirelessShared::install_standard_pipeline` refuses a configuration
+`propagation::validate` rejects and leaves the pipeline as it was. Two things are deliberately NOT
+moved: the RxGroup stage's optional pathloss threshold (section 2.1) is still computed in free
+space, so where one is configured, a receiver it excludes stays excluded even under a model with
+less loss than free space or an upward fade; and the reception-power threshold is still applied in
+the ecc stage (W19) to whatever power this stage produced.
+
+**What each ns-3 model used, and what replaced it.**
+
+| ns-3 API | used by | replaced by |
+|---|---|---|
+| `Ptr<MobilityModel>` a, b; `GetDistanceFrom`, `GetPosition` | all | `TransmissionData::tx_pos`/`rx_pos`/`distance_m` at the start of the transmission, as the reference's stage reads `OPC_TDA_RA_START_DIST`; for the 3GPP history, `RunContext::position(node, t)`, which the medium answers from the node's trajectory |
+| `TypeId` attributes (`Frequency`, `SystemLoss`, `Exponent`, `m0`, ...) | all | plain structs with ns-3's defaults (`ns3::FriisParams` etc.); `Frequency` defaults to the transmitter's centre frequency, as the reference's stage uses (`frequency_from_channel`) |
+| `RandomVariableStream` (`GammaRandomVariable`, `ErlangRandomVariable`, `NormalRandomVariable`, `UniformRandomVariable`) and `AssignStreams` | Nakagami, 3GPP | `rng::Rng` streams from `propagation::keyed_stream(seed, salt, a, b, epoch)`, one per draw (section 12.5); `rng::gamma`, `rng::erlang`, `rng::normal`, `uniform01` |
+| `ChannelConditionModel` (`ThreeGppRmaChannelConditionModel` etc.), `ChannelCondition::LosConditionValue`, `UpdatePeriod` | 3GPP | `ThreeGppModel::condition`: the TR 38.901 LOS probability of each scenario, or always LOS, never LOS, or a caller's function; `condition_update_period` |
+| `m_shadowingMap`, `m_channelConditionMap`, `m_environmentHeightMap` lazy caches keyed by `(Ptr, Ptr)` | 3GPP | nothing cached that a value depends on: every value is a function of (seed, pair, epoch); `RunContext::shadow_memo` only saves recomputation |
+| `Simulator::Now()` | 3GPP | the transmission's start time |
+| `NS_ASSERT` range checks, `NS_LOG` | all | `propagation::validate` up front; no logging |
+
+### 12.2 Provenance and placement
+
+The imported code is `sim/modules/wireless/include/netlab/wireless/ns3_propagation.hpp` and
+`sim/modules/wireless/src/ns3_propagation.cpp`. Their header names the repository
+(https://gitlab.com/nsnam/ns-3-dev), the commit (`8e24dcab`, written out in full in the header; the
+read-only clone at `~/.cache/import-survey/ns-3-dev`), the three source files with their
+copyright holders, the licence (GPL-2.0-only), and what was changed; every function cites the ns-3
+lines it came from. `sim/modules/wireless/tests/test_propagation_ns3.cpp` carries the same
+header for the three ported test suites. `propagation.hpp`/`propagation.cpp` -- the seam, the
+keyed draws, the shadowing recursion on a grid, the condition epochs -- are our own and say so.
+
+**Placement, and a tension in the contract.** `sim/CONTRACT.md`'s third-party rule names
+`sim/third_party/<name>/` -- for *permissive* code. Its layout section admits two non-module
+directories, `sim/ui` and `sim/testing`, and says a third is not to be invented casually;
+`sim/third_party` does not exist. Neither rule was written for copyleft code imported by the
+owner's decision. The code is therefore in the module that uses it, as the brief allowed, with the
+provenance headers above. If the coordinator wants a `sim/third_party/ns3-propagation/`, the two
+files move without change: they depend on nothing but `netmodel::Position` and `rng`.
+
+### 12.3 The models, and the known answers they pass
+
+All figures in this section are from `netlab_wireless_tests "[propagation]"`, Debug build with
+ASan and UBSan, GCC 15.2.0, on this machine, 2026-12-23, branch `sim/ns3-propagation`. The ported
+cases are in `test_propagation_ns3.cpp`; each cites the ns-3 test file and lines, and uses ns-3's
+vectors and tolerances unchanged.
+
+* **Friis** (`propagation::Friis`; propagation-loss-model.cc FriisPropagationLossModel). Passes
+  ns-3's four vectors (100, 500, 1000, 2000 m at 2.398 GHz, tolerances 5e-16 to 5e-18 W).
+  **It is not the reference's Friis**: ns-3 uses 299 792 458 m/s where the reference uses 3.0e8,
+  so it delivers 0.006011035834703193 dB less at every distance -- finding **W26** (closed,
+  deliberate). The reference's own stage misses ns-3's vectors by 1.385e-3 relative; both facts
+  are asserted. Choose `ReferenceFriis` (the default) for the reference.
+* **Two-ray ground** (`propagation::TwoRayGround`; TwoRayGroundPropagationLossModel). Friis below
+  the crossover distance `4 pi ht hr / lambda`, `Pt Gt Gr ht^2 hr^2 / (d^4 L)` beyond it, with
+  `HeightAboveZ` added to both heights. Passes ns-3's seven vectors, including the three with a
+  non-zero z, at 5e-16 W.
+* **Log-distance** (`propagation::LogDistance`; LogDistancePropagationLossModel).
+  `L = L0 + 10 n log10(d / d0)`, no loss inside `d0`. Passes ns-3's four vectors (exponent 3,
+  40.045997 dB at 1 m). ns-3's defaults -- exponent 3, 46.6777 dB at 1 m -- are ours.
+* **Nakagami-m** (`propagation::Fading`; NakagamiPropagationLossModel). The received power is
+  drawn from Gamma(m, P/m) -- Erlang when m is integral, as ns-3 does -- with m chosen by distance
+  (m0 below 80 m, m1 below 200 m, m2 beyond). ns-3 has no known-answer test for it. Ours: mean P
+  and variance P^2/m within 4 standard errors at m = 0.75, 1, 1.5 and 3 over 100 000 draws, and the
+  ns-3.46 oracle of section 12.6.
+* **3GPP TR 38.901** (`propagation::ThreeGpp`; ThreeGppPropagationLossModel and subclasses).
+  RMa, UMa, UMi street canyon and InH office (open and mixed), with the TR 38.901 Table 7.4.1-1
+  path loss, the Table 7.4.2-1 LOS probability and the Table 7.4.1-1 shadow-fading standard
+  deviation and correlation distance. The deterministic vectors pass at ns-3's 0.05 dB:
+  RMa 8/8, UMa 8/8, InH 8/8, and **UMi 8/8 where ns-3 checks only 2** (section 12.9). The
+  channel-condition probabilities pass at ns-3's 2.5e-3 over 500 000 evaluations for all 17 of
+  ns-3's vectors (RMa 3, UMa 5, UMi 3, InH mixed 3, InH open 3). The shadowing passes ns-3's
+  zero-mean z-test (400 runs, 200 positions, |z| < 1.96 at every position, for all five TR 38.901
+  vectors at 6 GHz and both at 3.5 GHz), its per-state standard deviation within 4 standard
+  errors (3000 links; UMa and UMi at 3.5 and 28 GHz, RMa at 3.5 GHz), and its first-evaluation
+  stability. UMa's effective environment height passes ns-3's share test (10 000 links, every
+  share within 4 standard deviations), static consistency and reciprocity at 1e-9.
+  Condition reuse across runs passes: a run is a `RunContext`, and nothing outlives it.
+
+### 12.4 Where this differs from ns-3, on purpose
+
+* **The LOS condition is decided per epoch, not on the first query after expiry.** ns-3 redraws a
+  link's condition the first time it is asked after `UpdatePeriod` has elapsed since it was drawn,
+  so when it changes depends on when someone asks. Ours is a function of the epoch
+  `floor(t / UpdatePeriod)` (period 0: never redrawn, as ns-3), with the LOS probability evaluated
+  at the epoch's start positions. Same distribution, no dependence on query times.
+* **Shadowing is re-correlated on a time grid, not at every query.** ns-3 steps the
+  autocorrelation `S' = R S + sqrt(1 - R^2) sigma N` at every query, by the displacement since the
+  previous one, so the value depends on how often the link was asked. Ours steps on a fixed grid of
+  `shadowing_update_period` (default 100 ms) from t = 0 to the query's grid point, with the same R
+  (`exp(-displacement / correlation distance)`), an independent draw when the condition changes,
+  and no draw when R = 1. The value is then a function of (seed, pair, grid index). ns-3's own
+  zero-mean and standard-deviation tests pass on it.
+* **Draws come from keyed streams, not from ns-3's sequential streams**, so the numbers are not
+  ns-3's numbers -- only their distribution is, which is what section 12.6 compares.
+* **Not imported:** outdoor-to-indoor penetration loss, the vehicular and NLOSv models, spatial
+  consistency (ns-3's `InterUeSpatialConsistency`), the V2V and NTN scenarios, building-aware
+  conditions, Jakes fading, and the full 3GPP spectrum channel (clusters, antenna arrays). ns-3's
+  spectrum calibration reference (three-gpp-channel-calibration-reference) is for that last model
+  -- coupling loss and delay-spread CDFs through antenna arrays -- and so is not ported.
+
+### 12.5 Determinism
+
+**The argument.** Every random number the propagation models draw comes from its own stream,
+`rng::Rng(seed, H(salt, a, b), epoch)` (`propagation::keyed_stream`), where `salt` names the draw
+(condition, shadowing, UMa height, fading), `(a, b)` is the link and `epoch` the time slot:
+
+| draw | link key | epoch |
+|---|---|---|
+| LOS condition | unordered node pair | `floor(t / condition_update_period)`, 0 if the period is 0 |
+| shadowing, step j | unordered node pair | grid index j |
+| UMa effective height | unordered node pair | 0 (drawn once per link per run) |
+| Nakagami fading | ordered (transmitter channel, receiver channel) | `floor(start_tx / coherence_time)`, or `start_tx` in picoseconds when the coherence time is 0 |
+
+None of these depends on how many draws came before, on which thread runs the stage, or on the
+order in which receivers are evaluated. The only state, `RunContext::shadow_memo`, holds a link's
+last grid point so that the recursion is not replayed from zero; a query behind the memo replays
+from zero, and with no position function the memo is not used at all (the fix in `ae98e8e4`), so
+the memo can change how long a value takes, never what it is. It is cleared by
+`WirelessShared::reset`. All radio nodes share the medium's partition (section 5), and the memo
+is per medium.
+
+**The proof, measured** (2026-12-23, Debug with ASan and UBSan, GCC 15.2.0, `sim/ns3-propagation`):
+
+* "with 3GPP shadowing and Nakagami fading on, a run is bit-identical over 1/2/4 partitions and
+  1/2/4/8 threads" (`test_propagation_network.cpp`): six stations, five of them moving, UMi street
+  canyon with conditions redrawn every 50 ms and shadowing re-correlated every 20 ms, Nakagami on
+  every frame, three cross-partition source/sink pairs so that every partition count above one has
+  real cross-partition traffic (`min_cross_lookahead`, `windows_executed > 1`, `late_cancels == 0`
+  asserted). The fingerprint -- every received-power and SNR sample with its picosecond, the MAC
+  counters and drawn backoffs, every sink and global -- is 595 477 bytes and identical in all
+  twelve configurations; a different seed gives a different one.
+  The sweep ran in 26.0 s.
+* "a listener added behind the stations does not move any of their propagation draws": a seventh,
+  silent station that joins every receiver group -- one more power-stage evaluation, fading draw
+  and shadowing link per frame -- leaves the six stations' fingerprint identical byte for byte
+  (the medium's network-wide reception counters are left out of that comparison, because they
+  count the listener's receptions by design).
+* "fading and shadowing values do not depend on the order links are asked in": 60 (link, time)
+  queries asked forwards, backwards and shuffled give the same bits, with and without a position
+  function. This case found a real defect while it was being written: without a position function
+  the memo carried one query's positions into another's history (fixed in `ae98e8e4`).
+* "the shadowing memo never changes a value": warm, cleared and ahead-of-the-query memos agree.
+
+**The mutation.** To show these tests can fail, every keyed draw was temporarily replaced with
+one generator per run consumed in call order (`rng::Rng(seed, const, calls++)` held in the
+`RunContext`), which is the design that was rejected. Built and run on 2026-12-23 (same build):
+**the isolation test fails** (the fingerprints diverge at byte 41 of 588 651, in the number
+of received-power samples of station 0's receiver: the listener's draws shifted which frames arrived), **the order test fails 5 assertions** and **the memo test
+fails 10**: 16 failures in 3 of the 5 `[propagation][determinism]` cases. **The partition and
+thread sweep still passes under the mutation**, and that is expected rather than a gap in it: every
+radio node is in the medium's one partition (section 5), so the kernel runs the power stage's
+calls in the same order whatever the partitioning and thread count, and call-order draws are
+reproducible across both. What the keyed streams buy over call order is that the values do not
+depend on which OTHER receivers, links or queries exist. That is what the isolation and order
+tests measure, and the sweep cannot. The source was restored with `git checkout` and the
+suite re-run green.
+
+### 12.6 The ns-3.46 oracle: log-distance with Nakagami fading
+
+Producer: `~/netlab-oracles/ns3/propagation/logdistance_nakagami_probe.cc`, OUTSIDE this tree,
+built with `g++ -std=c++20 -O2 ... -lns3-core -lns3-network -lns3-mobility -lns3-propagation`
+against the installed ns-3.46 (libns3-dev) and run on 2026-12-23. It chains ns-3's own
+LogDistancePropagationLossModel to its NakagamiPropagationLossModel at their default attributes
+(printed from the live objects), and over 200 000 draws per distance at 20 dBm reports the mean,
+variance and fourth central moment of the received power in watts and the mean and variance in
+dBm. The numbers are committed as `sim/validation/reference/wireless-propagation/ns3.ref`
+(`source ns3`, with the producer, command and parameters in its `meta` lines), and
+`netlab_wireless_tests "[oracle]"` ("log-distance + Nakagami agree with ns-3.46 over a distance
+sweep") requires ours to agree: the log-distance power to 1e-9 dB, and each of the three moments
+to within 4 standard errors of the difference of two independent 200 000-draw estimates. The
+sweep crosses both of Nakagami's distance thresholds (79/100 m and 199/250 m), where m drops from
+1.5 to 0.75. Ours, from `netlab_wireless_tests "[measure][oracle]" -s` on the same build:
+
+| d (m) | m | mean (W), ours | ns-3.46 | variance (W^2), ours | ns-3.46 | mean (dBm), ours | ns-3.46 |
+|---|---|---|---|---|---|---|---|
+| 10 | 1.5 | 2.149185e-09 | 2.145907e-09 | 3.050675e-18 | 3.073536e-18 | -58.2731 | -58.2904 |
+| 50 | 1.5 | 1.719348e-11 | 1.718966e-11 | 1.952432e-22 | 1.975546e-22 | -79.2422 | -79.2487 |
+| 79 | 1.5 | 4.359057e-12 | 4.356006e-12 | 1.254970e-23 | 1.270973e-23 | -85.2019 | -85.2142 |
+| 100 | 0.75 | 2.147367e-12 | 2.154877e-12 | 6.148079e-24 | 6.189172e-24 | -90.1546 | -90.1373 |
+| 150 | 0.75 | 6.362570e-13 | 6.372245e-13 | 5.397491e-25 | 5.440837e-25 | -95.4374 | -95.4254 |
+| 199 | 0.75 | 2.724878e-13 | 2.732736e-13 | 9.899676e-26 | 1.001371e-25 | -99.1202 | -99.1095 |
+| 250 | 0.75 | 1.374315e-13 | 1.378654e-13 | 2.518253e-26 | 2.547460e-26 | -102.0928 | -102.0879 |
+| 400 | 0.75 | 3.355261e-14 | 3.362266e-14 | 1.500996e-27 | 1.499526e-27 | -108.2164 | -108.1874 |
+
+The deterministic log-distance power agrees to every printed digit at all eight distances
+(-56.677700 dBm at 10 m to -104.739500 dBm at 400 m). The faded moments agree within the test's
+4-standard-error bound at every distance; the largest relative gaps are 0.35 % in the mean
+(100 m) and 1.3 % in the variance (79 m), at 200 000 draws a side. Where m drops from 1.5 to
+0.75 (between 79 and 100 m) the variance relative to P^2 doubles, from 1/1.5 to 1/0.75, and the
+mean in dBm moves from 1.6 dB below the log-distance power to 3.5 dB below it (the Gamma
+distribution's `10 log10 e (psi(m) - ln m)`), in both simulators; the thresholds are ns-3's
+(`Distance1` 80 m, `Distance2` 200 m).
+
+### 12.7 The default is unchanged, byte for byte
+
+Two ways. **By construction**: with `Config{}` -- the default -- `power_stage` returns
+`netmodel::stages::radio_power()` itself, so the default pipeline runs the code it ran before;
+"a default propagation config is netmodel's radio_power, bit for bit" checks 27 (distance, gain)
+records through the seam, through `RadioPipeline::standard()` and through an explicit default.
+**By measurement**: `test_propagation_defaults.cpp`'s hidden case `[.][measure][defaults]` uses
+no API the change added, so it was built and run in the same build tree first against origin/main's
+wireless sources (`037d5322`) and then against this branch (`ae98e8e4`), and the two files it
+wrote -- the full fingerprints of four scenarios (six moving stations with a listener and
+cross-partition load at seeds 1 and 7, two partitions and two threads; a BSS with an access point,
+RTS/CTS and fragmentation; three stations at the edge of range) -- are 2 057 782 bytes each and identical: `cmp` reports no
+difference (2026-12-23, Debug with ASan and UBSan, GCC 15.2.0).
+Every existing wireless test passes unchanged (section 12.10). The validation module links
+`netlab_wireless` only through the model registry, and none of the cases its gates run is a
+wireless case.
+
+### 12.8 One result fading moves, in the expected direction
+
+"Rayleigh fading on a comfortable link costs retransmissions that free space never does"
+(`test_propagation_network.cpp`): two stations 30 m apart under log-distance, 5 mW, so the mean
+received power is -84.0 dBm, 11 dB above the -95 dBm reception threshold. Without fading no frame
+is ever lost. With Nakagami m = 1 the power falls below the threshold with probability
+`1 - exp(-10^-1.1)` = 7.6 % per frame, so data frames and ACKs are lost and retried, and with the
+mean above the cliff fading can only cost. A deep fade above the threshold can still corrupt bits,
+so the loss is not bounded by the 7.6 % either. Measured over 4 s (same build, 2026-12-23):
+**without fading 0 retries and 0 rejected receptions; with Rayleigh fading 152 retries and 152
+rejected receptions**, and 395 MSDUs delivered in both, because every loss was recovered within
+the retry limit. The test asserts the direction (more retries, more rejections, no more
+delivered), not the counts.
+
+### 12.9 Defects found in ns-3's own test suites
+
+Not register entries -- the register is for disagreements with the reference, and these are
+ns-3's -- but recorded so that nobody re-derives them:
+
+* three-gpp-propagation-loss-model-test-suite.cc, ThreeGppUmiPropagationLossModelTestCase: of
+  the eight vectors written out at :424-472 only the first two are added to `m_testVectors`
+  (`:429`, `:436`); the six at :438-442, :444-448, :450-454, :456-460, :462-466 and :468-472 are
+  assigned and never added, so ns-3 checks neither UMi's LOS loss beyond 100 m nor any UMi NLOS
+  loss. All eight pass here.
+* channel-condition-model-test-suite.cc, ThreeGppChannelConditionModelTestCase: the 50 m UMi
+  vector is added twice (:179 and :181). Ported once.
+
+### 12.10 Tests and cost
+
+`netlab_wireless_tests "[propagation]"`: **27 test cases, 2221 assertions, all passing**
+(2026-12-23, `sim/ns3-propagation`, Debug with ASan and UBSan, GCC 15.2.0), in four files:
+
+| File | What it establishes |
+|---|---|
+| `test_propagation_ns3.cpp` | ns-3's known-answer tests, ported with their vectors and tolerances (section 12.3) |
+| `test_propagation.cpp` | the default is `radio_power` bit for bit; refused configurations; W26; keyed streams; order and memo independence; Nakagami's moments; the coherence interval; the ns-3.46 oracle |
+| `test_propagation_network.cpp` | the 1/2/4 x 1/2/4/8 sweep with fading on; the listener isolation; an explicit default; the Rayleigh scenario |
+| `test_propagation_defaults.cpp` | the hidden `[.][measure][defaults]` fingerprint writer of section 12.7 |
+
+The slowest case is the sweep (26.0 s); the channel-condition port takes 3.7 s
+(17 x 500 000 evaluations); the rest of the 27 together take under 12 s on that build.
+
+## 13. 802.11 frame error models imported from ns-3
+
+ns-3's YANS, NIST and table-based error rate models, and the DSSS/HR-DSSS functions all three
+share, can be selected in the `ber` stage. The reference's own stage stays the default, and with
+the default nothing changes (section 13.7). The mobility models imported in the same round are
+in `sim/docs/netmodel.md` section 2.4; the WLAN side of them is the sweep in section 13.8.
+
+### 13.1 The seam
+
+The reference splits a reception's fate over three stages:
+* `ber` computes a bit error ratio per segment (`wlan_ber.ps.c`: a modulation curve at the SNR
+  plus a processing gain);
+* `error` draws a binomial number of bit errors over the segment;
+* `ecc` accepts when errors / size is within the receiver's threshold, which is 0 for every
+  station `WlanBuilder` makes.
+
+ns-3's models answer a different question: the probability S that a chunk of nbits at a given
+SINR decodes. A frame survives with the product of its chunks' S. `error_rate::Config::model` in
+`PipelineDefaults` replaces `ber` only. It writes the per-bit ratio whose all-correct probability
+over the segment is S:
+
+    ber = 1 - S^(1/n) = -expm1(log(S) / n),    n = the segment's bits
+
+`error` then draws no errors with probability (1 - ber)^n = S, and at a threshold of 0 the frame
+is accepted with probability Π S, which is ns-3's. `error` and `ecc` are untouched. Two tests make
+this exact rather than approximate: "the equivalent bit error ratio gives back the chunk success
+rate over the segment" (to 1e-12 relative, from n = 1 to 2^20 bits), and "the binomial error stage
+draws zero errors with probability S". The second runs 200 000 frames at each of three points of
+the CCK 11 waterfall through netmodel's `sample_bit_errors`, each within 4 standard errors.
+
+A receiver with an ecc threshold above 0 tolerates some errors, so its acceptance exceeds ns-3's.
+That is the threshold's meaning, and it is left to it.
+
+**The mode** is the *transmitter* channel's data rate. `wlan_ber.ps.c:56` does the same with
+`OPC_TDA_RA_TX_DRATE`:
+* 1, 2, 5.5 and 11 Mbit/s are 802.11b DSSS/HR-DSSS;
+* 6 to 54 Mbit/s are 802.11a/g OFDM at 20 MHz;
+* a segment at any other rate gets the reference's `ber`.
+
+The SINR is `10^(0.1 snr_db)` (ns-3's DbToRatio) of the SNR our `snr` stage wrote: received power
+over background noise in the channel's bandwidth times the noise figure, plus interference.
+
+### 13.2 Provenance and placement
+
+The imported code is in four files:
+* `sim/modules/wireless/include/netlab/wireless/ns3_error_rate.hpp`;
+* `sim/modules/wireless/src/ns3_error_rate.cpp`;
+* `sim/modules/wireless/src/ns3_error_rate_tables.cpp`: the two BCC tables of
+  `src/wifi/model/reference/error-rate-tables.cc`, 269 entries for MCS 0-9, value for value;
+* `sim/modules/wireless/tests/test_error_rate_ns3.cpp`: the ported tests.
+
+Their headers name the repository, commit `8e24dcab`, every source file with its copyright
+holder, the licence (GPL-2.0-only) and what was changed. Every function cites its ns-3 lines and
+keeps ns-3's order of operations, including the integer divisions in NIST's QAM and YANS's
+binomial coefficient. The seam, `error_rate.hpp` and `error_rate.cpp`, is our own. Placement
+follows section 12.2.
+
+What was changed, and marked CHANGED where it is made:
+* **The CCK integral.** ns-3 built with GSL computes `SymbolErrorProb16Cck` with
+  `gsl_integration_qagiu` (relative tolerance 1e-7), and its result is 1 minus the integral. GSL
+  is not a dependency here. The same quantity is computed as
+  `Phi(-beta) + integral_0^inf (1 - erf(y/sqrt 2)^7) phi(y - beta) dy`, which sums the symbol
+  error probability directly instead of subtracting from 1. It uses a 16-point Gauss-Legendre
+  rule on panels of 0.5 over `[max(0, beta/2 - 7), beta/2 + 7]`, which is 448 evaluations of the
+  integrand. The bound `1 - erf^7 <= 7 exp(-y^2/2)` puts everything outside that interval below
+  e^-49 of the integrand's largest possible value. ns-3's Matlab fit, its non-GSL branch, is kept
+  as `CckMethod::MatlabFit`.
+* **DQPSK below about -18.7 dB.** There ns-3's approximation of the bit error ratio exceeds 1,
+  and ns-3 raises the negative `1 - ber` to the frame length. The result is a "success rate"
+  above 1 for an even length, or anywhere in (0, 1). The import returns 0 there.
+
+Not imported:
+* HT/VHT/HE modes, MIMO, and the LDPC table: no MAC here sends them;
+* the ns-3 Object, attribute and WifiTxVector machinery: a `Mode` is derived from the data rate.
+
+### 13.3 The models, and the known answers they pass
+
+All of `wifi-error-rate-models-test.cc` that applies is ported with its vectors and tolerances:
+* **DSSS**, all four rates, 8 points each, in the GSL branch (the installed ns-3.46 links GSL);
+* **NIST**, all 32 points over the eight OFDM rates, as OfdmRate and as ErpOfdmRate;
+* **table-based**, 959 points (SNR -4 to 30 dB in quarters, PER to 1e-5). ns-3 runs MCS 0 once
+  as HT and once as VHT, which reach the same table row, so its thirteen BCC cases are seven
+  distinct (MCS, size) computations: MCS 0 at 1458, 32, 1000, 1 and 2000 bytes, MCS 7 at 1500 and
+  MCS 8 at 1500. They cover the exact match, the interpolation, both tables and the size scaling.
+
+Also tested: the non-HT MCS map (9 Mbit/s BPSK 3/4 has no MCS and goes to YANS, as in ns-3), and
+DSSS through the table model's fallback. Not ported: the MIMO case and the HE MCS 11 fallback.
+
+### 13.4 Where this differs from ns-3
+
+None of these would fail a test, so they are stated here.
+* **One mode per frame.** This module charges a frame's whole air time as bits at the channel
+  rate (`charge_air_time`, fact 10): the PLCP preamble and header, and a control frame's longer
+  time at the control rate. So a segment covers channel-rate bits, and S is evaluated over all of
+  them at the channel rate's mode. ns-3 decodes the DSSS preamble and header at 1 Mbit/s DBPSK
+  (OFDM's SIGNAL field at 6 Mbit/s) and only the payload at the data rate. A 1078-byte data frame
+  on an 11 Mbit/s long-preamble station is therefore 10 736 CCK 11 bits here, against 192 DBPSK
+  plus 8 624 CCK 11 bits in ns-3. Near the waterfall that makes this module the more pessimistic
+  of the two, and an 11 Mbit/s station's ACKs are charged at CCK 11 too.
+* **1 and 2 Mbit/s are DSSS.** An FHSS or infra-red station at those rates is given DSSS's curves.
+* **The SINR is this module's** (sections 3 and 12): the noise is the channel bandwidth's kT0B
+  times the noise figure, which a station defaults to 0 dB, and the interference is the
+  pipeline's. ns-3's own test feeds a 7 dB noise figure (`FromRss`).
+* **CCK numbers differ from ns-3.46 in the ninth digit** (section 13.5): GSL's adaptive rule
+  against our fixed one.
+
+### 13.5 The ns-3.46 oracle
+
+Producer: `~/netlab-oracles/ns3/error-rate/error_rate_probe.cc`, outside this tree. It was built
+with `g++ -std=c++20 -O2 error_rate_probe.cc -lns3-core -lns3-network -lns3-wifi` against the
+installed ns-3.46, whose libns3-wifi links GSL, and run on 2026-12-23. It asks YANS, NIST and
+table-based for the chunk success rate of:
+* DsssRate1Mbps to DsssRate11Mbps and ErpOfdmRate6Mbps to ErpOfdmRate54Mbps;
+* SNRs from -6 to 26 dB in 1 dB steps;
+* 32- and 1078-byte chunks.
+
+The probe checked that NIST and table-based return YANS's bits for every DSSS point, which is
+ns-3's shared dispatch. The 1848 values are committed as
+`sim/validation/reference/wireless-error-rate/ns3.ref`.
+
+`netlab_wireless_tests "[oracle]"` ("the error rate models agree with ns-3.46 over 12 rates, 33
+SNRs and two frame sizes") puts every value through this seam's dispatch, the DSSS ones under all
+three models. On this machine (2026-12-23, Debug with ASan and UBSan, GCC 15.2.0):
+* **2184 of the 2376 comparisons are bit-identical**: every OFDM point of all three models, and
+  DBPSK and DQPSK;
+* the 192 that are not are the 64 CCK points times three models. Their largest relative gap is
+  1.1e-9 (CCK 5.5 at 7 dB, 1078 bytes), as printed by a scratch program built from the same three
+  source files at -O2 (g++ 15.2.0) on the same day; that program counts the same 2184 identical.
+
+The test allows 1e-12 relative for the closed forms, leaving room for another libm, and 1e-8 for
+CCK.
+
+### 13.6 One result the models move, and what it shows about the default
+
+"under ns-3's model a link near the reception threshold loses frames at 11 Mbit/s and none at 1"
+(`test_error_rate.cpp`) sets up two stations 1110 m apart. At 5 mW, through the reference's
+Friis at channel 1, the received power is about -94 dBm: 6.6 dB above the 22 MHz thermal noise
+and 1 dB above the -95 dBm reception threshold. Station a offers 198 MSDUs of 1000 bytes over 4 s.
+
+Measured (same build and date):
+
+| ber stage | rate (Mbit/s) | delivered | retries |
+|---|---|---|---|
+| ns-3 YANS | 1 | 198 | 0 |
+| ns-3 YANS | 11 | 198 | 119 |
+| default (reference curve) | 1 | 0 | 300 |
+| default (reference curve) | 11 | 0 | 690 |
+
+With ns-3's model, DBPSK's 13.4 dB of spreading decodes everything at 1 Mbit/s. CCK 11 costs
+119 retries for the 198 MSDUs (S is 0.40 at 6 dB and 0.90 at 7 dB), and every loss is recovered
+within the retry limit. The test asserts the directions, not the counts.
+
+**The default delivers nothing at either rate, and that is finding W27.** Our default `ber` is
+netmodel's `radio_ber`: the receiver channel's `dpsk` curve at the receiver's processing gain,
+which nothing sets, so at 1 Mbit/s the curve is read at 6.6 dB. `wlan_ber.ps.c:56-79` picks the
+curve by the transmission's rate and adds `10 log10(11e6 / rate)` for rates below 6 Mbit/s and
+for 11, which is 10.41 dB at 1 Mbit/s. That puts dpsk at 17 dB, a bit error ratio below 1e-12, so
+the reference would deliver this link at 1 Mbit/s. The W27 case in `test_error_rate.cpp` records
+the stage-level fact. Nothing was changed for it: the brief keeps the default as it stands, and
+changing it moves every WLAN result near the threshold.
+
+### 13.7 The default is unchanged, byte for byte
+
+**By construction.** With `error_rate::Config{}`, `ber_stage` returns
+`netmodel::stages::radio_ber()` itself, exactly as `power_stage` does for the power stage.
+"installing the default error rate config explicitly changes nothing" compares a run with and
+without an explicit default.
+
+**By measurement.** Section 12.7's hidden `[.][measure][defaults]` writer was built and run in the
+same build tree twice: against `b0cd1910` (round 1 merged with origin/main, before any of this
+round) and against `fdd74743` (this branch with the error models and the mobility of netmodel
+section 2.4, including the binary-search `Trajectory::at`). The two fingerprint files are
+**2 057 782 bytes each and identical** (`cmp`, 2026-12-23, Debug with ASan and UBSan, GCC 15.2.0).
+They cover six moving stations with a listener and cross-partition load at two seeds, a BSS with
+RTS/CTS and fragmentation, and three stations at the edge of range.
+
+### 13.8 Tests and cost
+
+`netlab_wireless_tests "[error-rate]"`: **11 test cases, 31 158 assertions, all passing** in
+5.5 s together (2026-12-23, `sim/ns3-mobility-errors` at `fdd74743`, Debug with ASan and UBSan,
+GCC 15.2.0), in two files:
+
+| File | What it establishes |
+|---|---|
+| `test_error_rate_ns3.cpp` | ns-3's known answers (section 13.3) |
+| `test_error_rate.cpp` | the ns-3.46 oracle; the equivalent ber; zero errors with probability S; the rate, fallback and infinities; W27; an explicit default; the threshold scenario |
+
+`test_mobility_wireless.cpp` runs the mobility of netmodel section 2.4 on the WLAN. Six stations
+take trajectories from random waypoint, random walk 2-D and Gauss-Markov, keyed by station name,
+with more than 60 legs between them over 0.6 s. The run is bit-identical over 1, 2 and 4
+partitions and 1, 2, 4 and 8 threads, with the filler load in the other partitions, and another
+seed gives another run (35 s on that build). The radio nodes share one partition, as the medium
+requires, so the case with moving nodes on both sides of a partition boundary is netmodel's.

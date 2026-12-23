@@ -27,6 +27,14 @@ MODULE_KIND = {
     'pt receiver': 'receiver', 'bus receiver': 'receiver', 'radio receiver': 'receiver',
     'antenna': 'other',
 }
+# Object kinds this product refuses, each with the reason it gives. An External System module
+# (OBJ_ND_ESYS, which the extractor reports as 'esys') is one: issue #249 settled that the External
+# System Interface is refused by name, and a module with nothing behind it must not arrive in the
+# library looking like one of ours. 0 of the 402 extracted node models hold one (2026-12-22).
+REFUSED_KIND = {
+    'esys': 'an External System (esys) module needs the External System Interface, which this '
+            'product refuses by name (sim/docs/process.md section 13.1)',
+}
 TRANSCEIVER = ('transmitter', 'receiver')
 STREAM_SOURCE = ('receiver', 'processor', 'queue', 'generator')
 STREAM_SINK = ('transmitter', 'processor', 'queue', 'sink')
@@ -176,6 +184,14 @@ def main():
                       if sum(1 for x in r['modules'] if x['name'] == m['name']) > 1})
         if dup:
             skipped.append((r['name'], r['family'], 'duplicate module name ' + ','.join(dup)))
+            continue
+        # A node model that holds a module of a kind this product refuses is left out too, and
+        # the reason names the kind. It is checked before MODULE_KIND is consulted, so the
+        # refusal is this sentence and not a KeyError.
+        refused = sorted({m['kind'] for m in r['modules'] if m['kind'] in REFUSED_KIND})
+        if refused:
+            skipped.append((r['name'], r['family'],
+                            '; '.join(REFUSED_KIND[k] for k in refused)))
             continue
         omitted = []
         nm = node_model_json(r, problems, omitted)

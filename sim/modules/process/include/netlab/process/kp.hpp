@@ -196,6 +196,10 @@ KpStatus op_intrpt_force_remote(int code, ObjId module);
 KpStatus op_intrpt_disable(IntrptType type, int index, bool discard_pending = false);
 KpStatus op_intrpt_enable(IntrptType type, int index);
 KpStatus op_intrpt_enable_all();
+// The priority of a self interrupt of the current module by code; higher runs first among the
+// module's events of one instant, after node and module priority (measured, finding K72). Any
+// other interrupt type is refused: ProcessorModule::set_intrpt_priority says why.
+KpStatus op_intrpt_priority_set(IntrptType type, int code, std::int32_t priority);
 // Cancels the pending self interrupts of the current process (every one of the module when the
 // handle is invalid); returns how many were cancelled.
 KpResult<std::size_t> op_intrpt_clear_self();
@@ -862,5 +866,22 @@ KpStatus op_tbl_modulation_get();
 KpStatus op_tbl_pat_gain();
 KpStatus op_td_get_dbl();
 KpStatus op_td_get_int();
+
+// The External System Interface: REFUSED, by name (issue #249, decided 2026-12-22).
+// Seven kernel procedures -- six `op_esys_interface_*` cover macros at the reference's
+// sys/include/op_kp_cover.h:332-341 and the interrupt-side accessor `op_intrpt_esys_interface` at
+// :652 -- that let a process exchange values with co-simulated software through an `esys` module.
+// Nothing in the studied installation calls any of them (0 of the 555 shipped sources) and none of
+// its node models holds an esys module (0 of 404), so there is no behaviour here to match and no
+// caller to serve. They are declared so that the refusal has a name and a row in the coverage
+// table; each returns KpError::Unimplemented and does nothing else. sim/docs/process.md section 13.1 says what
+// implementing them would take.
+KpStatus op_esys_interface_value_get();
+KpStatus op_esys_interface_value_set();
+KpStatus op_esys_interface_array_get();
+KpStatus op_esys_interface_array_set();
+KpStatus op_esys_interface_vector_get();
+KpStatus op_esys_interface_vector_set();
+KpStatus op_intrpt_esys_interface();
 
 }  // namespace netlab::process::kp

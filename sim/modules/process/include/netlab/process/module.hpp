@@ -13,6 +13,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -255,7 +256,19 @@ public:
     const ModuleAttrs& attrs() const { return attrs_; }
     const InterruptSettings& intrpts() const { return intrpts_; }
     Network& network() const { return *net_; }
-    kernel::Priority kernel_priority() const;
+    // The priority an interrupt of (type, code) delivered TO this module is queued with. The
+    // reference orders one instant by the destination's node priority, then its module priority,
+    // then the interrupt's own priority, higher first, and only then by insertion (measured,
+    // finding K72 shapes E2..E2e; sim/docs/kernel.md has the table). The three are packed into
+    // the kernel's one number so that it compares them in that order; `priority_in_range` says
+    // what fits. `super priority` stays above all three, as it was: it is NOT measured.
+    kernel::Priority kernel_priority(IntrptType type = IntrptType::Invalid, int code = 0) const;
+    static constexpr std::int32_t kNodePriorityLimit = 255;     // |node priority| <= this
+    static constexpr std::int32_t kModulePriorityLimit = 1023;  // |module priority| <= this
+    static constexpr std::int32_t kIntrptPriorityLimit = 511;   // |interrupt priority| <= this
+    // op_intrpt_priority_set for a SELF interrupt code of this module (the one type measured).
+    KpStatus set_intrpt_priority(IntrptType type, int code, std::int32_t priority);
+    std::int32_t node_priority() const { return node_priority_; }
     const std::string& hname() const { return hname_; }
     SimTime now() const;
 
@@ -457,6 +470,15 @@ private:
     std::vector<InStream> in_;
     std::vector<OutStream> out_;
     std::vector<StatRec> stats_;
+    // Where each registration lives in `stats_`, keyed by (owner, scope, index, name). An INDEX
+    // and nothing else: it is looked up and never iterated, so the order statistics are registered
+    // in - which is the order of `stats_`, of every handle's index and of the results file - is
+    // exactly what it was when `stat_reg` found an existing registration by walking the vector.
+    // That walk made registering n statistics cost n^2 / 2 string comparisons: 460 ms for the
+    // 16 864 of a 992-PVC Frame Relay access module (sim/docs/framerelay.md section 7.1).
+    std::unordered_map<std::string, std::uint32_t> stat_index_;
+    static std::string stat_key(ObjId owner, std::string_view name, int index, StatScope scope);
+    std::optional<std::uint32_t> stat_lookup(ObjId owner, std::string_view name, int index, StatScope scope) const;
     std::vector<OutStatwire> wires_out_;
     std::vector<InStatwire> instat_;
     std::vector<Subqueue> subq_;
@@ -464,6 +486,8 @@ private:
     std::vector<StatDef> stat_decls_;
     oms::DimStatTable dim_stats_;
     std::set<std::pair<int, int>> disabled_intrpts_;
+    std::int32_t node_priority_ = 0;                 // the node's `priority`, read when the run starts
+    std::map<int, std::int32_t> self_intrpt_priority_;  // by self-interrupt code; ordered, though never iterated
     // Ordered, never hashed: the routing tables are walked by route_for on every interrupt that
     // names no target, and iteration order must be a property of the data (CONTRACT.md).
     std::map<std::pair<int, int>, ProHandle> port_routes_;

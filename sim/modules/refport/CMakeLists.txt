@@ -29,6 +29,7 @@ add_library(netlab_refport
   src/ref_prm_defaults.cpp
   src/tr_formats.cpp
   src/atm_formats.cpp
+  src/fddi_formats.cpp
   src/oma_ot_shim.c
   src/struct_fields.cpp
   ref/src/oms_stat_support.ex.c
@@ -63,6 +64,12 @@ add_library(netlab_refport
   ref/src/oms_simple_cpu.pr.c
   ref/src/tr_llc_interface_v2.pr.c
   ref/src/tr_mac_interface.pr.c
+  ref/src/fddi_mac_interface.pr.c
+  ref/src/Plane.pr.c
+  ref/src/ip_traf_gen.pr.c
+  ref/src/ip_vpn_config.pr.c
+  ref/src/ip_vpn_support.ex.c
+  ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
   ref/src/oms_resource_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
@@ -110,7 +117,9 @@ add_library(netlab_refport
   ref/src/ams_atm_address_support.ex.c
   ref/src/ams_atm_trans_v3.pr.c
   ref/src/ams_atm_sw_v3.pr.c
-  ref/src/ams_atm_layer_v3.pr.c)
+  ref/src/ams_atm_layer_v3.pr.c
+  ref/src/fddi_addr_resolve_sup_v4.ex.c
+  ref/src/fddi_mac_v4.pr.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -255,6 +264,12 @@ set_source_files_properties(
   ref/src/oms_simple_cpu.pr.c
   ref/src/tr_llc_interface_v2.pr.c
   ref/src/tr_mac_interface.pr.c
+  ref/src/fddi_mac_interface.pr.c
+  ref/src/Plane.pr.c
+  ref/src/ip_traf_gen.pr.c
+  ref/src/ip_vpn_config.pr.c
+  ref/src/ip_vpn_support.ex.c
+  ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
   ref/src/oms_pipeline.ex.c
@@ -596,6 +611,32 @@ set_source_files_properties(ref/src/tr_mac_op_v2.pr.c
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
+# ref/src/fddi_addr_resolve_sup_v4.ex.c and ref/src/fddi_mac_v4.pr.c, 2026-12-22 (finding K80).
+#   * -Wstringop-overread, GCC alone: K40's defect in a second header.
+#     ref/include/fddi_addr_resolve_sup_v4.h declares `const char attr_name [256]` for
+#     fddi_ring_id_resolve, fddi_address_resolve and fddi_sync_bandwidth_assign, and every caller
+#     passes a literal ("Ring ID", "Address", "Synchronous Bandwidth"): the support file's own
+#     :139 and :161, the model's :3935, :3940, :3952, and :4473 for oms_aa_address_handle_get.
+#   * -Wformat at fddi_mac_v4.pr.c:832, both compilers: `sprintf (str0, "adjusting state of
+#     station (%d)", FDDI_ADDR_DENORM (i))`, and FDDI_ADDR_DENORM adds Fddi_Min_Station, an
+#     OpT_Int64, so a 64-bit value is passed for %d. Only under the `fddi_tk` trace. There is no
+#     narrower spelling than -Wno-format for a type mismatch; measured, it hides this one site
+#     in the file and nothing else (the file has no other format diagnostic under -Wall -Wextra).
+#   * -Wsometimes-uninitialized at :2438 (`tk_usable`) and :2492 (`pkptr`), Clang alone: "used
+#     uninitialized whenever switch case is taken". The case labels are the generated FSM's entry
+#     points for the enter blocks of two FORCED states, ISSUE_TK and RCV_TK; a process never
+#     blocks in a forced state, so it is never resumed at either label, and every transition INTO
+#     them comes from a block that assigned the variable (:2256, :2344). An artefact of the
+#     generated form and not a defect; the flow gate's baseline carries both sites.
+set_source_files_properties(ref/src/fddi_addr_resolve_sup_v4.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+set_source_files_properties(ref/src/fddi_mac_v4.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+
 # ref/src/tr_mac_interface.pr.c: -Wsometimes-uninitialized at :558, Clang alone, and the same shape
 # as the file above: when reading `low dest address` fails, `high dest address` is not read (`||`
 # short-circuits) and tr_gen_error is called, which ends the simulation through op_sim_end behind a
@@ -605,6 +646,23 @@ set_source_files_properties(ref/src/tr_mac_interface.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# ref/src/fddi_mac_interface.pr.c: the same site, the same shape, at :575 (the FDDI twin of the file
+# above, generated the same way): `high dest address` is not read when reading `low dest address`
+# fails, and fddi_gen_error ends the run behind a wrapper the compiler cannot see is final. Not
+# reached in a run; the flow gate's baseline carries the site.
+set_source_files_properties(ref/src/fddi_mac_interface.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# ref/src/ip_vpn_config.pr.c (generated, 2026-12-23):
+#   * -Wformat-overflow, 1 site (:208), GCC alone: sprintf of the two tunnel end names, each a
+#     `char [512]` read from the attribute, and 37 bytes of text into `char str0 [512]`, which two
+#     names longer than 474 bytes between them overrun. Under LTRACE_ACTIVE only, and only for a tunnel row;
+#     the model's default has none. The reference's own; kept as it is.
+set_source_files_properties(ref/src/ip_vpn_config.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
 
 # ref/src/oms_dist_support.ex.c: `dist_handle` is genuinely read uninitialised. In the "scripted"
 # branch it is assigned only inside `if (dist_arg_count == 1)` (:191 and :305), and the branch falls
@@ -787,8 +845,10 @@ add_executable(netlab_refport_tests
   tests/test_apptrack_support.cpp
   tests/test_oms_ot_support.cpp
   tests/test_tr_mac_op_v2.cpp
+  tests/test_fddi_ring.cpp
   tests/test_tr_ring.cpp
   tests/test_pr_pointer.cpp
+  tests/test_esys_refusal.cpp
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp
   tests/test_kp_wired.cpp
@@ -806,7 +866,12 @@ add_executable(netlab_refport_tests
   tests/test_atm_tier2.cpp
   tests/atm_models_c_probe.c
   tests/test_atm_models.cpp
-  tests/test_prm_defaults.cpp)
+  tests/test_prm_defaults.cpp
+  tests/k81_field_width_probe.c
+  tests/test_k81_field_width.cpp
+  tests/test_plane.cpp
+  tests/test_ip_traf_gen.cpp
+  tests/test_ip_vpn_config.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
@@ -829,6 +894,14 @@ set_source_files_properties(tests/atm_models_c_probe.c
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_atm netlab_model_json netlab_ethernet Catch2::Catch2WithMain)
 target_compile_definitions(netlab_refport_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_SOURCE_DIR}/modules/model/library/devices")
+# tests/k81_field_width_probe.c is OURS: the process code of the K81 VM probe, compiled against
+# our kernel (tests/k81_field_width_probe.h). Same relaxation, same reason: what it would raise
+# is in the reference headers it includes.
+set_source_files_properties(tests/k81_field_width_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# What the reference printed for that probe, which the test compares against line for line.
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
 # The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*
@@ -921,6 +994,30 @@ add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
           "-DNETLAB_MESSAGE=tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
+# fddi_mac_v4 keeps network-wide state too (finding K80 (a)): two FDDI rings in two partitions.
+# A flow of ip_traf_gen loads its distributions through oms_dist_load, whose first call asks for the
+# installation's PDF file names (ref/src/oms_dist_support.ex.c:525), refused by name.
+add_test(NAME netlab_refport_refuses_ip_traf_gen_flow
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ip_traf_gen_flow_abort]
+          -DNETLAB_MESSAGE=prg_tfile_name_list_get
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ip_traf_gen_flow PROPERTIES TIMEOUT 120)
+# Plane's first regular interrupt, at 1 s, reaches op_ima_obj_pos_get, which is refused by name
+# (src/opnet_c_shim.cpp); the refusal aborts, so it runs from a hidden case.
+add_test(NAME netlab_refport_refuses_plane_position
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.plane_abort]
+          "-DNETLAB_MESSAGE=op_ima_obj_pos_get -- the reference's last three results are GEOCENTRIC x, y, z"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_plane_position PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_fddi_ring_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.fddi_two_abort]
+          "-DNETLAB_MESSAGE=fddi_mac_v4 in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_fddi_ring_two_partitions PROPERTIES TIMEOUT 120)
 # Finding K50, the lifetime half: one set of reference statics per process, so reference processes
 # in a Network that began while another was alive are refused (src/ref_state.cpp).
 add_test(NAME netlab_refport_refuses_second_live_network

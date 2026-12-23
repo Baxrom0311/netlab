@@ -40,6 +40,27 @@ TEST_CASE("json parser is strict with paths", "[model][json]") {
     CHECK(r4.error().path == "extensions[0].value.t");
 }
 
+// Issue #249: the External System Interface is refused by name, and a model document is one of
+// the doors it could come in by. An esys module is not "an unknown kind"; the error says what it
+// is and that it is refused, and names the field.
+TEST_CASE("json refuses an External System module in its own name", "[model][json][esys]") {
+    auto r = json::from_json(
+        R"({"name":"x","node_models":[{"name":"n","modules":[{"name":"cosim","kind":"esys"}]}]})");
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error().path == "node_models[0].modules[0].kind");
+    CHECK(r.error().message.find("External System (esys) module") != std::string::npos);
+    CHECK(r.error().message.find("refuses by name") != std::string::npos);
+    // and it is a refusal of that kind, not of the document: the same module as a processor loads
+    auto ok = json::from_json(
+        R"({"name":"x","node_models":[{"name":"n","modules":[{"name":"cosim","kind":"processor"}]}]})");
+    CHECK(ok.has_value());
+    // any other unknown kind keeps the generic answer
+    auto other = json::from_json(
+        R"({"name":"x","node_models":[{"name":"n","modules":[{"name":"m","kind":"wat"}]}]})");
+    REQUIRE_FALSE(other.has_value());
+    CHECK(other.error().message.find("unknown value 'wat'") != std::string::npos);
+}
+
 TEST_CASE("checked-in sample.json matches the in-code sample model", "[model][json]") {
     const auto text = read_file(std::string(NLM_TEST_DATA_DIR) + "/sample.json");
     REQUIRE_FALSE(text.empty());

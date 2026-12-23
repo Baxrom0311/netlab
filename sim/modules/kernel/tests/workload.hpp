@@ -48,6 +48,10 @@ struct RingConfig {
     bool cancel_tokens = false;     // hold some token handles and cancel them later (remote cancellation)
     bool trace = false;             // enable the kernel event trace (hash; file if trace_file is set)
     std::filesystem::path trace_file;
+    EventOrder order = default_event_order();
+    // Also post, before the run, tokens for instants at which events scheduled inside the run
+    // arrive: a post from outside against scheduled events of the same time and priority.
+    bool colliding_posts = false;
 };
 
 inline SimTime ring_link_lookahead(const RingConfig& cfg, std::uint32_t i, std::uint32_t j) {
@@ -66,6 +70,7 @@ struct RingResult {
     std::uint64_t cancel_failures = 0;
     std::uint64_t cancels = 0;  // successful token cancellations (any partition)
     std::int64_t run_ahead_ps = 0;  // Simulation::observed_run_ahead()
+    std::uint64_t held = 0;         // Simulation::lineage_held()
 };
 
 inline RingResult run_ring(const RingConfig& cfg) {
@@ -81,7 +86,7 @@ inline RingResult run_ring(const RingConfig& cfg) {
     const std::uint32_t M = cfg.modules;
     std::vector<ModState> st(M);
     std::atomic<std::uint32_t> errors{0};
-    Simulation sim({cfg.partitions, cfg.threads, cfg.max_events_per_window, cfg.strict_link_cancel, cfg.max_run_ahead});
+    Simulation sim({cfg.partitions, cfg.threads, cfg.max_events_per_window, cfg.strict_link_cancel, cfg.max_run_ahead, cfg.order});
 
     const SimTime quantum = SimTime::from_us(2);
     for (std::uint32_t i = 0; i < M; ++i) {
@@ -158,6 +163,12 @@ inline RingResult run_ring(const RingConfig& cfg) {
             const SimTime at = SimTime::from_ps(quantum.ps() * static_cast<std::int64_t>(1 + r.next() % 4));
             if (!sim.post(i, at, Message{0, 0, static_cast<std::uint64_t>(i) * 1000 + t, 0, nullptr})) errors++;
         }
+        if (cfg.colliding_posts) {
+            const SimTime at = cfg.lookahead + SimTime::from_ps(quantum.ps() * static_cast<std::int64_t>(3 + r.next() % 5));
+            if (!sim.post(i, at, Message{0, 0, static_cast<std::uint64_t>(i) * 1000 + 999, 0, nullptr},
+                          static_cast<Priority>(r.next() % 3) - 1))
+                errors++;
+        }
     }
     if (cfg.trace && !sim.set_trace(TraceConfig{cfg.trace_file, SimTime{}, SimTime::max()})) errors++;
     if (!sim.run_until(cfg.end)) errors++;
@@ -180,6 +191,7 @@ inline RingResult run_ring(const RingConfig& cfg) {
     res.events = sim.events_executed();
     res.windows = sim.windows_executed();
     res.run_ahead_ps = sim.observed_run_ahead().ps();
+    res.held = sim.lineage_held();
     res.errors = errors.load();
     return res;
 }

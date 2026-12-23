@@ -41,6 +41,8 @@ Status Record::set_at(std::size_t i, Value v) {
             break;
         case FieldKind::Int: {
             auto x = std::get<1>(v);
+            // The reference stores the value whole (finding K81, FormatDef::integers_hold_any_value).
+            if (fmt_->integers_hold_any_value()) break;
             if (fd.bits != 0 && fd.bits < 64) {
                 auto lim = std::int64_t{1} << (fd.bits - 1);
                 if (x < -lim || x >= lim) return range();

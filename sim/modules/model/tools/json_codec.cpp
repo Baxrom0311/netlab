@@ -394,6 +394,14 @@ std::expected<Model, Error> from_json(std::string_view text) {
                 const J& x = as_obj(mods[k], mp, {"name", "kind", "process_model", "attrs", "x", "y", "has_position"});
                 Module mo;
                 mo.name = get_str(x, "name", mp);
+                // An External System module is refused in its own name, not as one more unknown
+                // string: issue #249 settled that the External System Interface is not part of
+                // this product, and the message is where a reader of an imported model learns it.
+                if (const J* kj = find(x, "kind"); kj && kj->is_string() && kj->get<std::string>() == "esys")
+                    throw JErr{sub(mp, "kind"),
+                               "an External System (esys) module needs the External System "
+                               "Interface, which this product refuses by name "
+                               "(sim/docs/process.md section 13.1)"};
                 mo.kind = get_enum(x, "kind", mp, kModuleKinds, ModuleKind::Processor);
                 mo.process_model = get_str(x, "process_model", mp);
                 mo.attrs = parse_named(get_arr(x, "attrs", mp, empty), sub(mp, "attrs"), 0);

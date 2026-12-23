@@ -531,3 +531,35 @@ TEST_CASE("a structure field is charged its declared width whatever it holds", "
     other.unset_fields_are_free = true;
     CHECK_FALSE(reg.add_shared(other));
 }
+
+// FINDING K81, measured on the reference 2026-12-23 with sim/tools/opnet/probes/k81-field-width/
+// NLFDmk.em.c (its run.txt): fddi_mac_fr's 16-bit int64 `src_addr` took 0x8000ffff00000003, 65536
+// and -40000, and its 8-bit integer `fc` took 70000 and -200; every set succeeded, every value came
+// back whole, and the packet was charged 16 and 8 bits. The format below is that shape.
+TEST_CASE("K81 a format under the reference's rule holds an integer wider than its field", "[format][k81]") {
+    FormatDef d{"k81_frame", {FieldDef::int64_("src_addr", 16), FieldDef::int_("fc", 8)}};
+    d.integers_hold_any_value = true;
+    auto f = Format::make(d);
+    REQUIRE(f);
+    CHECK((*f)->integers_hold_any_value());
+    Record r{*f};
+    const std::int64_t bridge_id = static_cast<std::int64_t>(0x8000ffff00000003ULL);
+    REQUIRE(r.set_int("src_addr", bridge_id));
+    CHECK(r.get_int("src_addr") == bridge_id);
+    REQUIRE(r.set_int("src_addr", -40000));
+    CHECK(r.get_int("src_addr") == -40000);
+    REQUIRE(r.set_int("fc", 70000));
+    CHECK(r.get_int("fc") == 70000);
+    CHECK(r.size_bits() == 24);  // the declared sizes, not the values'
+
+    // Without the flag a sized integer still refuses what it cannot carry: this tree's wire
+    // codecs depend on it, because such a value has no wire form.
+    d.name = "k81_frame_strict";
+    d.integers_hold_any_value = false;
+    auto g = Format::make(d);
+    REQUIRE(g);
+    Record strict{*g};
+    CHECK(strict.set_int("src_addr", bridge_id).error().code == Errc::out_of_range);
+    CHECK(strict.set_int("fc", 128).error().code == Errc::out_of_range);
+    CHECK(strict.set_int("fc", 127));
+}

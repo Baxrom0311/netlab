@@ -163,6 +163,8 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg);
 // tr_mac_ind -- field for field from the reference's format files (src/tr_formats.cpp). Shared:
 // an identical declaration by someone else is accepted, a different one is the refusal returned.
 packet::Status register_tr_formats(packet::FormatRegistry& reg);
+// The same for the ported FDDI MAC: fddi_mac_fr, fddi_mac_tk, fddi_mac_ind (src/fddi_formats.cpp).
+packet::Status register_fddi_formats(packet::FormatRegistry& reg);
 
 // The formats the ported ATM translator, switch and layer create -- ams_atm_cell,
 // ams_neighbor_notify, ams_qos -- from the reference's format files (src/atm_formats.cpp).
@@ -214,5 +216,15 @@ const RefModel& telecom_switch_model();
 const RefModel& ams_atm_trans_v3_model();
 const RefModel& ams_atm_sw_v3_model();
 const RefModel& ams_atm_layer_v3_model();
+// fddi/fddi_mac_v4.pr.m, the FDDI MAC (C form made by op_mko).
+const RefModel& fddi_mac_v4_model();
+// fddi/fddi_mac_interface.pr.m, the layer above the MAC in fddi_station_adv (C form made by op_mko).
+const RefModel& fddi_mac_interface_model();
+// tutorial_req/module/hla/Plane.pr.m, the one process of the tutorial's `Plane` node (C form made by op_mko).
+const RefModel& Plane_model();
+// ip/ip_traf_gen.pr.m, the raw-IP source and sink of ethernet_ip_station_adv and ppp_ip_station_adv.
+const RefModel& ip_traf_gen_model();
+// ip/ip_vpn_config.pr.m, the process of the VPN configuration object (`ip_vpn_config`, `IP VPN Config`).
+const RefModel& ip_vpn_config_model();
 
 }  // namespace netlab::refport
