@@ -11255,6 +11255,10 @@ should not spend it again.
   phase, a voice CLOSE, one TPAL count), `netlab_wireless_tests` finding W7's three measured
   counts. None was diagnosed. The reference's own BGP and applications run under the reference's
   order, so each is an assumption of ours about which same-instant event runs first.
+  (h) **the reference's own coax MAC behaves only under the reference's order (finding K83,
+  2026-12-23):** six stations on one bus, 8 frames each handed over at one instant, seeds 1, 2 and
+  3. `eth_mac_v2` finishes all 48 as sent under both orders; 15, 3 and 4 of them arrive under the
+  default and 48, 48 and 48 under `lineage`. `ethernet_mac_v2`, ours, delivers 48 under both.
 - **A fourth observable, found 2026-12-23 (branch `sim/fddi-stp`): the four FDDI switches choose
   bridge address -3.** In `fddi16_switch_adv`, `fddi64_switch_adv`, `fddi16_layer4_switch_adv`
   and `fddi64_layer4_switch_adv` the bridge's dispatch module precedes the MACs. It reads its
