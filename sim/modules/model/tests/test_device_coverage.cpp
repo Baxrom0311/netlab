@@ -115,7 +115,22 @@ extern "C" const char* __lsan_default_suppressions() {
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
            // in 4 direct allocations under this line, 14216 bytes in all beneath them.
-           "leak:ip_traf_gen_dispatcher_sv_init\n";
+           "leak:ip_traf_gen_dispatcher_sv_init\n"
+           // A configured ip_traf_gen flow's table, allocated when the flows are read
+           // (ref/src/ip_traf_gen.pr.c:203-226) and kept for the run. The Raw Packet Generator frees
+           // nothing it allocates for the life of the run either: the dispatch record
+           // (rpg_dispatcher.pr.c:165), the discovery lists (:536, :491 of rpg_mgr's, never freed),
+           // rpg_mgr's destination table and shared child record (rpg_mgr.pr.c:771-790, :1338),
+           // and each rpg_source's request ICI and statistic block (rpg_source.pr.c:166-176); none
+           // of the five has a termination block that frees them. Measured 2026-12-23 with these
+           // lines off, tests/test_rpg.cpp and the ip_traf_gen cases: 2384 bytes in 42 direct
+           // allocations (22528 in 207 with what they hold), every one under one of these names.
+           "leak:ip_traf_gen_packet_flow_info_read\n"
+           "leak:rpg_dispatcher\n"
+           "leak:rpg_mgr\n"
+           "leak:rpg_source\n"
+           "leak:rpg_onoff_source\n"
+           "leak:rpg_flow\n";
 }
 
 std::vector<model::Model> load_library() {

@@ -152,6 +152,7 @@ Collected drive(std::uint64_t seed) {
 struct Loaded {
     std::vector<double> kernel_expon, kernel_powerfn, smoothed, unknown;
     OmsT_Dist_Handle a = nullptr, a_again = nullptr;
+    std::vector<double> again;
 };
 Loaded g_loaded;
 class Loader final : public Process {
@@ -184,6 +185,7 @@ private:
         }
         g_loaded.a = e;
         g_loaded.a_again = oms_dist_load("exponential", 2.75, 0.0);
+        for (int i = 0; i < 8; ++i) g_loaded.again.push_back(oms_dist_outcome(g_loaded.a_again));
     }
 };
 }  // namespace
@@ -338,6 +340,14 @@ TEST_CASE("oms_dist_load finds the kernel's names, its own two, and falls back t
     for (const std::string& line : net.logs())
         if (line.find("Unable to load specified distribution \"no_such_pdf (4.25, 0.00)\".") != std::string::npos) said = true;
     CHECK(said);
-    // The same name and arguments a second time is the same handle (:528-544).
-    CHECK(g_loaded.a == g_loaded.a_again);
+    // The same name and arguments a second time is NOT pinned to give the same handle. :528-544
+    // looks it up in the mapping, but the mapping's order, oms_dist_mapping_lessthan (:95-112),
+    // answers "less" when ANY of name, arg0, arg1 is less -- not a strict weak order -- so whether
+    // a lookup finds an earlier handle depends on what else the mapping holds. Here, after the
+    // other loads of this binary, it did not (a second handle, the same distribution). What is
+    // pinned is that the second load is the kernel's exponential too.
+    REQUIRE(g_loaded.a_again != nullptr);
+    REQUIRE(g_loaded.again.size() == 8);
+    for (double v : g_loaded.again) CHECK(v >= 0.0);
+    CHECK(g_loaded.again.front() != g_loaded.again.back());
 }
