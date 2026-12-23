@@ -286,3 +286,93 @@ ip_traf_gen.pr.c
 ip_vpn_config.pr.c
 ip_vpn_support.ex.c
 ip_vpn_conf_log_support.ex.c
+
+# The bulk import (sim/tools/opnet/bulk_import.py land, 2026-12-23, Ubuntu clang version 21.1.8 (6ubuntu1)): the files it took in for
+# 802_15_4_mac, acb_fifo_ms, acp_fifo, cisco_aironet, cloud_encap, csma_ca, fc_mac,
+# fddi_ring_out_proc, frms_mgmt_v2, frms_traf_gen, gna_discv_mgr, mobile_ip_reg_mgr,
+# oms_mux_demux_mac_interface, sna_host, sna_sess_cntl, starburst_sink, tr_ring_out_proc,
+# traffic_engine, umts_layer1_mgr, wimax_attribute_definer.
+# Measured by flow_gate.counts_for itself. Every site below is the reference's own and is NOT
+# patched; each model behind them has a smoke test only (sim/docs/bulk-import.md), so none of
+# them is known to be reached by any test.
+#   acb_fifo_ms.pr.c:314 -Wconditional-uninitialized: variable 'pkptr' may be uninitialized when used here
+#   cloud_encap.pr.c:502 -Wsometimes-uninitialized: variable 'iciptr' is used uninitialized whenever switch default is tak
+#   cloud_encap.pr.c:364 -Wconditional-uninitialized: variable 'rem_app_name' may be uninitialized when used here
+#   cloud_encap.pr.c:363 -Wconditional-uninitialized: variable 'loc_app_name' may be uninitialized when used here
+#   cloud_encap.pr.c:362 -Wconditional-uninitialized: variable 'dest_addr' may be uninitialized when used here
+#   cloud_encap.pr.c:361 -Wconditional-uninitialized: variable 'src_addr' may be uninitialized when used here
+#   cloud_encap.pr.c:433 -Wconditional-uninitialized: variable 'd_bit' may be uninitialized when used here
+#   cloud_encap.pr.c:466 -Wconditional-uninitialized: variable 'm_bit' may be uninitialized when used here
+#   cloud_encap.pr.c:465 -Wconditional-uninitialized: variable 'q_bit' may be uninitialized when used here
+#   cloud_encap.pr.c:291 -Wsometimes-uninitialized: variable 'primitive' is used uninitialized whenever '||' condition is 
+#   fc_supp.ex.c:210 -Wconditional-uninitialized: variable 'traversal_direction' may be uninitialized when used here
+#   frms_topo_support.ex.c:1123 -Wconditional-uninitialized: variable 'edge_i_ptr' may be uninitialized when used here
+#   oms_mux_demux_mac_interface.pr.c:530 -Wsometimes-uninitialized: variable 'pkptr' is used uninitialized whenever switch case is taken
+#   oms_rte_support.ex.c:224 -Wconditional-uninitialized: variable 'caller_vertex_ptr' may be uninitialized when used here
+#   oms_rte_support.ex.c:225 -Wconditional-uninitialized: variable 'neighbor_i_vertex_ptr' may be uninitialized when used here
+#   sna_host.pr.c:898 -Wsometimes-uninitialized: variable 'job_ptr' is used uninitialized whenever '||' condition is tr
+#   sna_sess_cntl.pr.c:302 -Wsometimes-uninitialized: variable 'server_app_objid' is used uninitialized whenever 'if' condit
+#   sna_sess_cntl.pr.c:294 -Wsometimes-uninitialized: variable 'server_app_objid' is used uninitialized whenever 'if' condit
+#   sna_sess_cntl.pr.c:613 -Wconditional-uninitialized: variable 'sess_record_ptr' may be uninitialized when used here
+#   sna_sess_cntl.pr.c:889 -Wsometimes-uninitialized: variable 'ru_pkptr' is used uninitialized whenever switch case is take
+#   tpal_api.ex.c:469 -Wsometimes-uninitialized: variable 'tpal_objid' is used uninitialized whenever 'if' condition is
+#   tpal_api.ex.c:664 -Wconditional-uninitialized: variable 'serv_rec_ptr' may be uninitialized when used here
+#   umts_layer1_mgr.pr.c:1899 -Wconditional-uninitialized: variable 'ltrace_active' may be uninitialized when used here
+#   umts_layer1_mgr.pr.c:1902 -Wconditional-uninitialized: variable 'current_time' may be uninitialized when used here
+#   umts_layer1_mgr.pr.c:1790 -Wconditional-uninitialized: variable 'alt' may be uninitialized when used here
+#   umts_layer1_mgr.pr.c:1796 -Wconditional-uninitialized: variable 'lat' may be uninitialized when used here
+#   umts_layer1_mgr.pr.c:1796 -Wconditional-uninitialized: variable 'lng' may be uninitialized when used here
+#   umts_layer1_mgr.pr.c:1748 -Wsometimes-uninitialized: variable 'new_x_pos' is used uninitialized whenever switch case is tak
+#   umts_layer1_mgr.pr.c:1748 -Wsometimes-uninitialized: variable 'new_y_pos' is used uninitialized whenever switch case is tak
+#   umts_layer1_mgr.pr.c:1748 -Wsometimes-uninitialized: variable 'new_z_pos' is used uninitialized whenever switch case is tak
+#   umts_support.ex.c:2327 -Wconditional-uninitialized: variable 'ebno_target_dB' may be uninitialized when used here
+#   wimax_arq_support.ex.c:2117 -Wconditional-uninitialized: variable 'next_sdu_size' may be uninitialized when used here
+#   wimax_arq_support.ex.c:3924 -Wconditional-uninitialized: variable 'selective_ack_map' may be uninitialized when used here
+#   wimax_phy_support.ex.c:345 -Wconditional-uninitialized: variable 'harq_pk_info_ptr' may be uninitialized when used here
+#   wimax_phy_support.ex.c:240 -Wsometimes-uninitialized: variable 'harq_pk_info_ptr' is used uninitialized whenever 'if' condit
+#   wimax_phy_support.ex.c:240 -Wsometimes-uninitialized: variable 'harq_pk_info_ptr' is used uninitialized whenever '&&' condit
+#   wimax_phy_support.ex.c:1560 -Wconditional-uninitialized: variable 'pathloss' may be uninitialized when used here
+#   wimax_support.ex.c:118 -Wsometimes-uninitialized: variable 'mac_proc_handle' is used uninitialized whenever 'if' conditi
+#   wimax_support.ex.c:1721 -Wsometimes-uninitialized: variable 'rate_sps' is used uninitialized whenever 'if' condition is f
+#   x25_funcs.ex.c:1103 -Wconditional-uninitialized: variable 'strm_id' may be uninitialized when used here
+802_15_4_mac.pr.c
+acb_fifo_ms.pr.c               conditional-uninitialized=1
+acp_fifo.pr.c
+cisco_aironet.pr.c
+cloud_encap.pr.c               sometimes-uninitialized=2 conditional-uninitialized=7
+csma_ca.pr.c
+fc_mac.pr.c
+fc_supp.ex.c                   conditional-uninitialized=1
+fddi_ring_out_proc.pr.c
+frms_mgmt_v2.pr.c
+frms_notif_log_support.ex.c
+frms_topo_support.ex.c         conditional-uninitialized=1
+frms_traf_gen.pr.c
+gna_discv_mgr.pr.c
+harq_support.ex.c
+mobile_ip_reg_mgr.pr.c
+oms_buffer_bgutil.ex.c
+oms_mux_demux_mac_interface.pr.c sometimes-uninitialized=1
+oms_rte_support.ex.c           conditional-uninitialized=2
+oms_wireless_support.ex.c
+sna_host.pr.c                  sometimes-uninitialized=1
+sna_sess_cntl.pr.c             sometimes-uninitialized=3 conditional-uninitialized=1
+sna_support.ex.c
+starburst_sink.pr.c
+tpal_api.ex.c                  sometimes-uninitialized=1 conditional-uninitialized=1
+tpal_notif_log_support.ex.c
+tr_ring_out_proc.pr.c
+traffic_engine.pr.c
+traffic_engine_support.ex.c
+umts_layer1_mgr.pr.c           sometimes-uninitialized=3 conditional-uninitialized=5
+umts_pathloss_file_support.ex.c
+umts_support.ex.c              conditional-uninitialized=1
+wimax_amc_support.ex.c
+wimax_arq_support.ex.c         conditional-uninitialized=2
+wimax_attribute_definer.pr.c
+wimax_bs_scheduler_support.ex.c
+wimax_notif_log_support.ex.c
+wimax_phy_mpath_support.ex.c
+wimax_phy_support.ex.c         sometimes-uninitialized=2 conditional-uninitialized=2
+wimax_support.ex.c             sometimes-uninitialized=2
+x25_funcs.ex.c                 conditional-uninitialized=1

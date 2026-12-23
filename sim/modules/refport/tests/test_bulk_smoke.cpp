@@ -19,6 +19,253 @@ using netlab::refport::bulk_smoke::run_alone;
 
 // The product registers exactly the models these cases were generated for.
 TEST_CASE("bulk smoke: the landed models are the ones measured", "[refport][bulk][smoke]") {
-    const std::vector<std::string> expected{};
+    const std::vector<std::string> expected{"802_15_4_mac", "acb_fifo_ms", "acp_fifo", "cisco_aironet", "cloud_encap", "csma_ca", "fc_mac", "fddi_ring_out_proc", "frms_mgmt_v2", "frms_traf_gen", "gna_discv_mgr", "mobile_ip_reg_mgr", "oms_mux_demux_mac_interface", "sna_host", "sna_sess_cntl", "starburst_sink", "tr_ring_out_proc", "traffic_engine", "umts_layer1_mgr", "wimax_attribute_definer"};
     CHECK(netlab::refport::bulk_model_names() == expected);
+}
+TEST_CASE("bulk smoke: 802_15_4_mac reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("802_15_4_mac");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "idle");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: 802_15_4_mac is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("802_15_4_mac", 1);
+    CHECK(one == digest("802_15_4_mac", 2));
+}
+TEST_CASE("bulk smoke: acb_fifo_ms reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("acb_fifo_ms");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "idle");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: acb_fifo_ms is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("acb_fifo_ms", 1);
+    CHECK(one == digest("acb_fifo_ms", 2));
+}
+TEST_CASE("bulk smoke: acp_fifo reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("acp_fifo");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "idle");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: acp_fifo is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("acp_fifo", 1);
+    CHECK(one == digest("acp_fifo", 2));
+}
+TEST_CASE("bulk smoke: cisco_aironet reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("cisco_aironet");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "NO_OP");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: cisco_aironet is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("cisco_aironet", 1);
+    CHECK(one == digest("cisco_aironet", 2));
+}
+TEST_CASE("bulk smoke: cloud_encap reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("cloud_encap");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "WAIT");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: cloud_encap is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("cloud_encap", 1);
+    CHECK(one == digest("cloud_encap", 2));
+}
+TEST_CASE("bulk smoke: fc_mac reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("fc_mac");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "Init");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: fc_mac is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("fc_mac", 1);
+    CHECK(one == digest("fc_mac", 2));
+}
+TEST_CASE("bulk smoke: fddi_ring_out_proc reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("fddi_ring_out_proc");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "wait");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: fddi_ring_out_proc is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("fddi_ring_out_proc", 1);
+    CHECK(one == digest("fddi_ring_out_proc", 2));
+}
+TEST_CASE("bulk smoke: frms_mgmt_v2 reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("frms_mgmt_v2");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "admin");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: frms_mgmt_v2 is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("frms_mgmt_v2", 1);
+    CHECK(one == digest("frms_mgmt_v2", 2));
+}
+TEST_CASE("bulk smoke: frms_traf_gen reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("frms_traf_gen");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "idle");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: frms_traf_gen is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("frms_traf_gen", 1);
+    CHECK(one == digest("frms_traf_gen", 2));
+}
+TEST_CASE("bulk smoke: gna_discv_mgr reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("gna_discv_mgr");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "wait");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: gna_discv_mgr is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("gna_discv_mgr", 1);
+    CHECK(one == digest("gna_discv_mgr", 2));
+}
+TEST_CASE("bulk smoke: mobile_ip_reg_mgr reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("mobile_ip_reg_mgr");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "Wait");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: mobile_ip_reg_mgr is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("mobile_ip_reg_mgr", 1);
+    CHECK(one == digest("mobile_ip_reg_mgr", 2));
+}
+TEST_CASE("bulk smoke: oms_mux_demux_mac_interface reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("oms_mux_demux_mac_interface");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "idle");
+    CHECK(r.invocations == 2);
+}
+TEST_CASE("bulk smoke: oms_mux_demux_mac_interface is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("oms_mux_demux_mac_interface", 1);
+    CHECK(one == digest("oms_mux_demux_mac_interface", 2));
+}
+TEST_CASE("bulk smoke: sna_host reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("sna_host");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "idle");
+    CHECK(r.invocations == 2);
+}
+TEST_CASE("bulk smoke: sna_host is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("sna_host", 1);
+    CHECK(one == digest("sna_host", 2));
+}
+TEST_CASE("bulk smoke: sna_sess_cntl reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("sna_sess_cntl");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "wait");
+    CHECK(r.invocations == 5);
+}
+TEST_CASE("bulk smoke: sna_sess_cntl is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("sna_sess_cntl", 1);
+    CHECK(one == digest("sna_sess_cntl", 2));
+}
+TEST_CASE("bulk smoke: starburst_sink reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("starburst_sink");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "DISCARD");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: starburst_sink is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("starburst_sink", 1);
+    CHECK(one == digest("starburst_sink", 2));
+}
+TEST_CASE("bulk smoke: tr_ring_out_proc reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("tr_ring_out_proc");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "wait");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: tr_ring_out_proc is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("tr_ring_out_proc", 1);
+    CHECK(one == digest("tr_ring_out_proc", 2));
+}
+TEST_CASE("bulk smoke: traffic_engine reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("traffic_engine");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "wait");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: traffic_engine is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("traffic_engine", 1);
+    CHECK(one == digest("traffic_engine", 2));
+}
+TEST_CASE("bulk smoke: umts_layer1_mgr reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("umts_layer1_mgr");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "FIXED");
+    CHECK(r.invocations == 2);
+}
+TEST_CASE("bulk smoke: umts_layer1_mgr is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("umts_layer1_mgr", 1);
+    CHECK(one == digest("umts_layer1_mgr", 2));
+}
+TEST_CASE("bulk smoke: wimax_attribute_definer reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("wimax_attribute_definer");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "parse");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: wimax_attribute_definer is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("wimax_attribute_definer", 1);
+    CHECK(one == digest("wimax_attribute_definer", 2));
 }

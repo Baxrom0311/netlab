@@ -194,18 +194,19 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **121** |
+| process models in the registry | **141** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **101** |
-| **D2** buildable today | **95** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 74, holding 1853 / 1853 point-to-point and 31 / 31 bus transmitters / receivers |
+| **D1** model-complete | **103** |
+| **D2** buildable today | **97** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 75, holding 1854 / 1854 point-to-point and 31 / 31 bus transmitters / receivers |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 2, through 20 models |
 | model-complete and refused by name | 6 |
-| partially covered | 233 |
-| no model at all | 67 |
-| exactly one model short | 41 |
-| ...of which D2 the moment that model lands | 32 |
-| ...of which transceiver-free | **23** |
+| partially covered | 247 |
+| no model at all | 51 |
+| exactly one model short | 42 |
+| ...of which D2 the moment that model lands | 33 |
+| ...of which transceiver-free | **22** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
 `ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_station_adv`,

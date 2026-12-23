@@ -393,6 +393,26 @@ GENERATED = [
     'example_networks/parallel_simulations/starburst_end_sim_info.pr.m',
     'wireless/smac/smart_mac_config.pr.m',
     'docsis/docsis_attribute_definer.pr.m',
+    # The models the bulk import landed (sim/tools/opnet/bulk_import.py land, sim/docs/bulk-import.md).
+    'zigbee/802_15_4_mac.pr.m',
+    'base/acb_fifo_ms.pr.m',
+    'base/acp_fifo.pr.m',
+    'x25/cloud_encap.pr.m',
+    'base/csma_ca.pr.m',
+    'fc/fc_mac.pr.m',
+    'fddi/fddi_ring_out_proc.pr.m',
+    'frelay/frms_mgmt_v2.pr.m',
+    'frelay/frms_traf_gen.pr.m',
+    'applications/gna_discv_mgr.pr.m',
+    'mobile_ip/mobile_ip_reg_mgr.pr.m',
+    'utilities/oms/oms_mux_demux_mac_interface.pr.m',
+    'sna/sna_host.pr.m',
+    'sna/sna_sess_cntl.pr.m',
+    'example_networks/parallel_simulations/starburst_sink.pr.m',
+    'tr/tr_ring_out_proc.pr.m',
+    'applications/traffic_engine.pr.m',
+    'umts/umts_layer1_mgr.pr.m',
+    'wimax/wimax_attribute_definer.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's

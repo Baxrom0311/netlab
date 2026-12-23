@@ -128,6 +128,15 @@ extern "C" const char* __lsan_default_suppressions() {
            // FDDI station pair with the suppression off: 4062 bytes in 32 allocations, every one
            // under one of those two lines.
            "leak:fddi_mac_interface\n"
+           // The bulk import's sna_mainframe (sim/docs/bulk-import.md): sna_host and sna_sess_cntl
+           // allocate their state variables' lists and tables in their `sv_init` and on their first
+           // invocation (sna_host.pr.c:256-285 and :1096, sna_sess_cntl.pr.c:179-186 and :1049,
+           // oms_dt_table_create under them) and free none of it. Measured in this binary on
+           // 2026-12-24 by "every device a bulk-imported model completed runs" with no suppression:
+           // every leaked allocation had one of the two files on its stack. Both models are smoke-
+           // tested only; the leak is the reference's and is not fixed.
+           "leak:sna_host.pr.c\n"
+           "leak:sna_sess_cntl.pr.c\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
