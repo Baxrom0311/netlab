@@ -366,7 +366,10 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // partial, and the other 52 were partial already. Every one of the seventy still needs ATM
     // call control, signaling and the AAL, so none became model-complete or one short, and the
     // control did not move, 36.
-    CHECK(have.size() == 107);          // process models in the assembled registry
+    // On the merge of the two (origin/main 0a688ca3 into sim/atm-closure, 2026-12-23), measured:
+    // registry 107 -> 110, partial 239 -> 257, uncovered 79 -> 61, the rest at main's figures --
+    // the ATM move on its own, because no device of the seventy is one of main's.
+    CHECK(have.size() == 110);          // process models in the assembled registry
     CHECK(c.model_complete == 83);      // D1
     CHECK(c.buildable == 79);           // D2
     CHECK(one_short == 59);             // devices exactly one process model short
@@ -380,8 +383,8 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
-    CHECK(c.partial == 239);
-    CHECK(c.uncovered == 79);
+    CHECK(c.partial == 257);
+    CHECK(c.uncovered == 61);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;

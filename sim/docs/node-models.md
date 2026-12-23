@@ -248,6 +248,10 @@ Debug, ASan and UBSan), from the left-hand column above:
 - **Coverage:** partially covered 254 -> 272, no model at all 82 -> 64.
 - **Did not move:** D1 65, D2 61, D3 61, one short 76, and transceiver-free one short **36**,
   the control.
+- **On the merge with `origin/main` `0a688ca3` (#301-#306), measured on the merged tree, not
+  added:** registry 107 -> 110, partially covered 239 -> 257, no model at all 79 -> 61 -- the
+  same eighteen devices from no model to partial, and the same 52 partial already -- and D1 83,
+  D2 79, one short 59, one-short D2 43 and the control **33** where main's models left them.
 
 Seventy devices name the three models, each of them all three:
 - the ATM switches, clouds, stations and gateways;
@@ -268,7 +272,8 @@ ATM call control, signaling and `ams_aal_disp_v3`, and most need more besides. P
 None of the seventy is D3. Since round 3 the three models do run, carrying cells across one
 switch (`atm.md` section 18), but in a node the test builds by hand after `atm4_crossconn_adv`.
 That device is not D1, so `instantiate_device` cannot build it, and D3 is defined on D2. The round
-moved no figure in the census; the control stays at 36.
+moved no figure in the census; the control stays where it was (36 on the branch, 33 on the
+merge, moved by main's models).
 
 The three paragraphs that follow each describe one branch's move from the middle column, with
 that branch's own intermediate figures (54, 64 and 51 for D1); the left-hand column is what the
