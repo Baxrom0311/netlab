@@ -1609,7 +1609,10 @@ when the module does not carry them, and so is the layer's `ATM Parameters`. By 
 generator places an AAL5 UBR call at 250 s for 300 s. IP over ATM calls eight procedures of the
 reference's IP routing and QoS support (`ip/ip_rtab_sup_v4.ex.c`, `ip/ip_rte_support.ex.c`,
 `ip/ip_support.ex.c`), which read the reference's own IP module data and are not ported. Each is
-refused by name in `src/ref_ip_support.cpp`, with the lines that reach it. Two more flow-gate
+refused by name in `src/ref_ip_support.cpp`, with the lines that reach it. One more,
+`inet_rte_intf_tbl_access` (`ams_ipif_v4.pr.c:4377`), was refused there too until the merge with
+main's `sim/tail-models-2` (2026-12-24), which carries the reference's own body
+(`src/ref_ip_rte_view.c`). Two more flow-gate
 sites are reference defects, K120 (c) and (d). The state audit marks IP over ATM (6 objects) and
 the generator (2) network-wide. The move: `atm_uni_src_adv`, `atm_uni_dest_adv` and
 `atm_station_adv` are D1 and D2. IP over ATM completes none of the 41 devices that name it.

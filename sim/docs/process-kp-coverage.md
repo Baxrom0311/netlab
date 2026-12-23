@@ -7,9 +7,9 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 | status | count |
 |---|---|
 | implemented | 247 |
-| adapted | 80 |
+| adapted | 82 |
 | partial | 4 |
-| unimplemented | 19 |
+| unimplemented | 17 |
 | total | 350 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
@@ -345,8 +345,8 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sar | `op_sar_rsmbuf_pk_remove` | implemented | yes | 82 | completion order |
 | sar | `op_sar_rsmbuf_pk_count` | implemented | yes | 80 |  |
 | sar | `op_sar_rsmbuf_pk_flush` | implemented | yes | 10 | drops the incomplete SDUs at least that old; 0 drops all |
-| anim | `op_anim_macro_create` | unimplemented | yes | 9 | there is no animation subsystem to write to. The reference's own !SUPPORT_ANIMATION build defines this as (OPC_ANIM_ID_NIL) and macro_close/destroy as nothing (op_kp_cover.h:172-184), so a prescribed degenerate behaviour does exist; adopting it is a decision against the no-analogue-aborts rule, not a port |
-| anim | `op_anim_macro_close` | unimplemented | yes | 9 | as op_anim_macro_create |
+| anim | `op_anim_macro_create` | adapted | yes | 9 | the reference's own kernel built without animation: op_kp_cover.h:182 defines it as (OPC_ANIM_ID_NIL), which it returns; this product has no animation subsystem. Decided 2026-12-23, with the C entry points of every op_anim_* in refport (src/opnet_c_shim.cpp) |
+| anim | `op_anim_macro_close` | adapted | yes | 9 | does nothing, as op_kp_cover.h:184 defines it without animation |
 | apptrack | `op_apptrack_create` | unimplemented | yes | 1 | the ACE application-tracking layer (include/apptrack.h), which this product has no part of. As with op_anim_macro_create, the reference's !OPD_SUPPORT_APPTRACK build prescribes (OPC_NIL) here and OPC_COMPCODE_FAILURE for the rest (op_kp_cover.h:266-280) |
 | apptrack | `op_apptrack_destroy` | unimplemented | yes | 1 | as op_apptrack_create |
 | radio | `op_radio_txch_rxgroup_get` | adapted | yes | 2 | the group of a RATXCH object as the radio medium installed on the network keeps it (Network::set_radio_service; wireless::WirelessShared); a vector here, an array the caller frees in the C shim |

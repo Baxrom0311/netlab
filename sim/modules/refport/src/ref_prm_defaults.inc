@@ -1319,3 +1319,27 @@ NETLAB_PRM_MODEL("docsis_attribute_definer", true, false,
     {Op::Int, 6, "J (Increment)", nullptr, 4, 0.0, nullptr},
     {Op::Dbl, 6, "Latency", nullptr, 0, 0.0, nullptr},
 )
+
+// ip/serial_hub.pr.m
+NETLAB_PRM_MODEL("serial_hub", true, false,
+    {Op::Int, 0, "Lookup Table Size", nullptr, 256, 0.0, nullptr},
+    {Op::Symbol, 0, "32", nullptr, 0, 32.0, nullptr},
+    {Op::Symbol, 0, "64", nullptr, 0, 64.0, nullptr},
+    {Op::Symbol, 0, "128", nullptr, 0, 128.0, nullptr},
+    {Op::Symbol, 0, "256", nullptr, 0, 256.0, nullptr},
+    {Op::Symbol, 0, "1024", nullptr, 0, 1024.0, nullptr},
+)
+
+// utilities/oms/oms_failrec.pr.m
+NETLAB_PRM_MODEL("oms_failrec", true, false,
+    {Op::Int, 0, "Failure/Recovery Modeling", nullptr, 1, 0.0, nullptr},
+    {Op::Symbol, 0, "Enabled", nullptr, 0, 1.0, nullptr},
+    {Op::Symbol, 0, "Disabled", nullptr, 0, 0.0, nullptr},
+    {Op::Compound, 0, "Link Failure/Recovery Configuration", nullptr, 0, 0.0, nullptr},
+    {Op::Compound, 0, "Node Failure/Recovery Configuration", nullptr, 0, 0.0, nullptr},
+    {Op::Int, 0, "Node Failure Mode", nullptr, 0, 0.0, nullptr},
+    {Op::Symbol, 0, "Node and attached Links", nullptr, 0, 1.0, nullptr},
+    {Op::Symbol, 0, "Node Only", nullptr, 0, 0.0, nullptr},
+    {Op::Symbol, 0, "Attached Links Only", nullptr, 0, 2.0, nullptr},
+    {Op::Str, 0, "Link Failure/Recovery Configuration File", "NOT_USED", 0, 0.0, nullptr},
+)

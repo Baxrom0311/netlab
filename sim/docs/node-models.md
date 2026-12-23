@@ -236,24 +236,24 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **142** |
+| process models in the registry | **144** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **113** |
-| **D2** buildable today | **106** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 85, holding 1990 / 1990 point-to-point and 31 / 31 bus transmitters / receivers |
+| **D1** model-complete | **118** |
+| **D2** buildable today | **111** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 89, holding 2118 / 2118 point-to-point and 31 / 31 bus transmitters / receivers |
 | model-complete and refused by name | 7 |
 | partially covered | 239 |
-| no model at all | 49 |
-| exactly one model short | 38 |
-| ...of which D2 the moment that model lands | 30 |
-| ...of which transceiver-free | **23** |
+| no model at all | 44 |
+| exactly one model short | 33 |
+| ...of which D2 the moment that model lands | 25 |
+| ...of which transceiver-free | **22** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
 `ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
 `ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
-would complete more than one device (devices/of which D2 at once): `serial_hub` 4/4, `tdma_mac` 2/0,
-`wlan_dispatch` 2/0. The registry's names, every D1 device and each refusal's reason are in
+would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0, `wlan_dispatch`
+2/0. The registry's names, every D1 device and each refusal's reason are in
 `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
@@ -278,6 +278,14 @@ packets by 300 ms (`sim/docs/atm.md`, "A call completes and its packets arrive")
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The merge of `sim/atm-devices` with main at `85aeb705` (#324-#325, `sim/tail-models-2` among
+them), 2026-12-24:** the block above is `netlab_census --write` on the merged tree, GCC 15.2.0
+Debug ASan/UBSan. Main's block had registry 128, D1 109, D2 102, partially covered 230, no model at
+all 62, 80 devices run with 1983 / 1983 point-to-point objects. The branch's sixteen ATM models add
+what they added on the merge below and nothing else: registry 144, D1 118, D2 111, partially
+covered 239, no model at all 44, 89 devices run with 2118 / 2118. The one-short figures (33, 25,
+22) are main's.
 
 **The merge of `sim/atm-devices` with main at `baab1e51` (#320-#323), 2026-12-24:** the block
 above is `netlab_census --write` on the merged tree, GCC 15.2.0 Debug ASan/UBSan. Main's block
@@ -351,7 +359,7 @@ devices, whose bus transceivers that branch maps -- and nothing else moving.
 |---|---|---|
 | process models in the registry | **121** | 121 |
 | **D1** model-complete | **101** | 101 |
-| **D2** buildable today | **96** | 90 |
+| **D2** buildable today | **95** | 90 |
 | **D3** exercised by a test | **95**; the five coax devices are exercised only under the reference's order of one instant | 90 |
 | partially covered | 233 | 233 |
 | no model at all | 67 | 67 |
@@ -405,6 +413,15 @@ On the merge of that tree with branch `sim/atm-k94-k95` (the ATM family's three 
 other row of the left-hand column unchanged. Merged again with `main` at `eb39edd2` (#310-#312,
 `sim/bus-devices` among them), measured: the same, and D2 **95** from `sim/bus-devices`' five coax
 devices, which share none with the ATM family's seventy. The ATM paragraph below has the move.
+
+The tail's third round (`sim/tail-models-2`, `serial_hub` and then `oms_failrec`) had its own
+left-hand column in this table on its branch, measured on its merge with `main` at `eb39edd2`; when
+that branch met `sim/dist-and-dispatch` (2026-12-23) both had replaced the same column, so the tail's
+is kept here as a paragraph: D1 **106**, D2 **100**, D3 **100** (the next column's 90, the five coax
+devices of `sim/bus-devices`, exercised under the reference's order of one instant, the four serial
+switches, each joined to three routers of this product's IP, and `Failure Recovery`), partially
+covered 233, no model at all 62, one short 36, transceiver-free **22**. "The tail, third round"
+below says what moved; the block above is the two branches together.
 
 The census of branch `sim/bus-devices` before this merge, measured on that branch and its merges
 with `sim/bus-objects` (kept as it was written):
@@ -495,97 +512,8 @@ by `ethernet::EthBuilder::add_coax_station` with `StationOptions::mac_model`, by
 an agreement with `ethernet_mac_v2` over seven scenarios) -- but that is a station built by the
 builder, not one of the five library devices. **The control did not move: 36.**
 
-**2026-12-23, branch `sim/atm-closure`: `ams_atm_trans_v3`, `ams_atm_sw_v3` and
-`ams_atm_layer_v3`.** Measured by `netlab_device_coverage_tests` on that branch's tree (GCC 15.2.0,
-Debug, ASan and UBSan), from the left-hand column above:
-
-- **Registry:** 102 -> 105.
-- **Coverage:** partially covered 254 -> 272, no model at all 82 -> 64.
-- **Did not move:** D1 65, D2 61, D3 61, one short 76, and transceiver-free one short **36**,
-  the control.
-- **On the merge with `origin/main` `0a688ca3` (#301-#306), measured on the merged tree, not
-  added:** registry 107 -> 110, partially covered 239 -> 257, no model at all 79 -> 61 -- the
-  same eighteen devices from no model to partial, and the same 52 partial already -- and D1 83,
-  D2 79, one short 59, one-short D2 43 and the control **33** where main's models left them.
-- **On the merge with `origin/main` `b23756e2` (#307-#309, the bus objects and the tail models),
-  measured on the merged tree, not added:** registry 121 -> 124, partially covered 233 -> 251, no
-  model at all 67 -> 49 -- the same eighteen devices again -- and D1 101, D2 90, one short 41,
-  one-short D2 32 and the control **23** where main left them.
-- **On the merge with `origin/main` `eb39edd2` (#310-#312), measured on the merged tree:** the
-  same figures, and D2 95 from `sim/bus-devices`; the control **23**.
-
-**2026-12-23, branch `sim/atm-devices`: the ATM devices' own models.** Measured by
-`netlab_device_coverage_tests` on that branch's tree (GCC 15.2.0, Debug, ASan and UBSan), from
-registry 124, D1 101, D2 95:
-
-| step | registry | D1 | D2 | partial | one short | one-short D2 | control |
-|---|---|---|---|---|---|---|---|
-| `ams_aal_disp_v3`, `ams_atm_call_control`, `ams_atm_signaling`, `ams_atm_rte` | 128 | 107 | 101 | 245 | 43 | 34 | **23** |
-| `ams_ipif_v4`, `ams_traf_gen_v3`, `ams_traf_sink_v3` | 131 | 110 | 104 | 242 | 41 | 32 | **23** |
-| `ams_atm_dr_v3`, `ams_aal5_conn_v3`, `ams_aal_sscop`, `ams_atm_call_src_v3`, `ams_atm_call_net_v3`, `ams_atm_call_dst_v3` | 137 | 110 | 104 | 242 | 41 | 32 | **23** |
-
-Per model, against the registry after the step:
-
-| model | devices naming it | completes | brings to one short |
-|---|---|---|---|
-| `ams_aal_disp_v3` | 70 | 6, with the next three | 2, with the next two |
-| `ams_atm_call_control` | 70 | the same 6 | the same 2 |
-| `ams_atm_signaling` | 70 | the same 6 | the same 2 |
-| `ams_atm_rte` | 9 | the same 6 | 0 |
-| `ams_ipif_v4` | 41 | 0 | 0 |
-| `ams_traf_gen_v3` | 2 | `atm_uni_src_adv` and `atm_station_adv`, with the sink | 0 |
-| `ams_traf_sink_v3` | 2 | `atm_uni_dest_adv` and `atm_station_adv` | 0 |
-
-The six are `atm4_crossconn_adv`, `atm8_crossconn_adv`, `atm16_crossconn_adv`, `atm8_cloud_adv`,
-`atm32_cloud_adv` and `atm64_cloud_adv`: seven models each, all four of these among them, and
-point-to-point transceivers, which `instantiate_device` already maps, so all six are D2 as soon
-as they are D1. The two devices that move to one short are `atm_uni_src_adv` (short of
-`ams_traf_gen_v3` alone) and `atm_uni_dest_adv` (`ams_traf_sink_v3` alone). No model at all and the
-control did not move: every ATM device has transceivers.
-
-The second step completes those two and `atm_station_adv`, which needs both, all three D2 at once.
-`ams_ipif_v4`, IP over ATM, is in 41 devices and completes none of them. The two ATM workstations
-and servers (`atm_wkstn_adv`, `atm_server_adv`) are still short of `dhcp_mgr` and `server_mgr`,
-which are not ATM models. 21 DSL uplinks are short of `dhcp_mgr`, `igrp` and `rrp_mgr`, and the
-rest more besides. IP over ATM's eight calls into the reference's IP routing and QoS support are
-refused by name (`sim/modules/refport/src/ref_ip_support.cpp`), each where it is reached.
-
-Under this kernel's default order of one instant every one of the nine is refused by name when it
-runs (finding K72): its ATM layer waits for its switch at t = 0 by rescheduling itself, the
-documents list the layer first, and the switch never runs. The census case counts them for the
-refusal, as it counts the coax devices; the pinned point-to-point transmitter and receiver count
-goes 1853 -> 1988 with their 135 ports of each. `tests/test_atm_devices.cpp` runs them under the
-reference's order.
-
-Of the 19 devices whose bus transceivers map and that lack models, six carry the ATM stack: the
-`atm4_ethcoax*_gtwy_adv` gateways. Before this branch each lacked `ams_aal_disp_v3`,
-`ams_atm_call_control`, `ams_atm_signaling` and `ams_ipif_v4`. Now none of them lacks an ATM model. All six are short of `dhcp_mgr`, `igrp` and `rrp_mgr`
-and nothing else, measured against the branch's registry of 137 before its merge with main.
-
-Seventy devices name the three models, each of them all three:
-- the ATM switches, clouds, stations and gateways;
-- the LANE devices;
-- the UMTS node B, RNC, SGSN and GGSN;
-- the DSL, WiMAX and multi-protocol routers that carry an ATM port.
-
-Eighteen of the seventy had no model of theirs in the registry before, and now have three; the
-other 52 were partial already. None is complete, because every one of the seventy still needs
-ATM call control, signaling and `ams_aal_disp_v3`, and most need more besides. Per model:
-
-| model | devices naming it | completes | brings to one short |
-|---|---|---|---|
-| `ams_atm_trans_v3` | 70 | 0 | 0 |
-| `ams_atm_sw_v3` | 70 | 0 | 0 |
-| `ams_atm_layer_v3` | 70 | 0 | 0 |
-
-None of the seventy is D3. Since round 3 the three models do run, carrying cells across one
-switch (`atm.md` section 18), but in a node the test builds by hand after `atm4_crossconn_adv`.
-That device is not D1, so `instantiate_device` cannot build it, and D3 is defined on D2. The round
-moved no figure in the census; the control stays where it was (36 on the branch, 33 on the
-first merge and 23 on the second, moved by main's models).
-
-The three paragraphs that follow each describe one branch's move from the sixth column, with
-that branch's own intermediate figures (54, 64 and 51 for D1); the fifth column is what the
+The three paragraphs that follow each describe one branch's move from the seventh column, with
+that branch's own intermediate figures (54, 64 and 51 for D1); the sixth column is what the
 two give together, 50 + 14 + 1.
 
 **The third 2026-12-22 move is `tr_hub_proc`, and it is the first model ported from C the
@@ -1040,6 +968,38 @@ constexpr std::size_t kPtTxObjects = 1853;
 constexpr std::size_t kPtRxObjects = 1853;
 ```
 
+On `sim/tail-models-2` the test recorded three more moves beside the same pins before it took
+the generated file (the merge with #319, 2026-12-23), kept as written:
+
+```text
+Moved 2026-12-23 by the tail's third round, `serial_hub` (refport/src/refport_tail_models.cpp),
+the only process of serial_switch, serial16_switch, serial32_switch and serial64_switch:
+registry 121 -> 122, D1 101 -> 105, D2 90 -> 94, one short 41 -> 37 and one_short_d2 32 -> 28,
+the same four leaving and none joining, uncovered 67 -> 63 (each had no model before),
+partial 233 unchanged. one_short_txfree DID NOT MOVE, 23: the control, every one of the four
+has point-to-point transceivers. (Measured on this branch before each merge too: 116 -> 117
+and D1 90 -> 94 on its own tree, 120 -> 121 and D1 96 -> 100 on the merge with 0a688ca3.)
+Then `oms_failrec`, the same round, once the animation KPs answered as the reference's
+no-animation kernel does: the `Failure Recovery` utility node, one module, so it had no
+model at all -- registry 122 -> 123, D1 105 -> 106, D2 94 -> 95, one short 37 -> 36,
+one_short_d2 28 -> 27, uncovered 63 -> 62, partial 233 unchanged, and THE CONTROL MOVES BY
+ITS OWN MEMBER, 23 -> 22: the node has no transceiver.
+ON THE MERGE WITH main at eb39edd2 (#312, sim/bus-devices): the five coax devices become D2
+once their bus transceivers map, so D2 95 -> 100 and nothing else moves; the control 22.
+```
+
+```text
+73 and 1981 since `serial_hub`: the four serial switches, run alone here (no link, so
+serial_hub.pr.c:203-204 skips every port), and joined to three routers in their own case.
+78 on the merge with sim/bus-devices (2026-12-23): its five coax devices, once a bus
+transceiver maps (src/coverage.cpp); under the default order of one instant those five are
+counted for the refusal asserted above.
+```
+
+```text
+1853 -> 1981 by `serial_hub`: the four serial switches, 16 + 16 + 32 + 64 of each.
+```
+
 ### The tail (2026-12-22)
 
 About forty-five models are each the only model one device lacks. This branch took the ones no
@@ -1188,7 +1148,7 @@ and left it by becoming complete, and none joined it.
 | `jam_sweep_proc` | sweeps a radio transmitter's channel: `op_topo_child (tx, OPC_OBJTYPE_RA_TX_CH, 0)` and its `min frequency` / `bandwidth`; this product has no radio module kind (`ModuleKind` is processor, queue and point-to-point transceivers) | `generated-pr/jammers/jam_sweep_proc.pr.c:183` |
 | `receiver_group_config` | the radio pipeline's receiver groups: `TmmT_Propagation_Model`, `op_radio_txch_rxch_add`, `op_radio_txch_rxgroup_compute` | `generated-pr/wireless/receiver_group_config.pr.c:521`, `:528` |
 | `comm_station` | `op_anim_mgp_*`, `op_anim_mme_nobj_pos`: animation, which is unimplemented by policy (`process-kp-coverage.md`, the `anim` rows) | `generated-pr/jammers/comm_station.pr.c:586-588` |
-| `oms_failrec` | `oms_failrec_support.ex.c:90` and `:163` call `op_anim_lprobe_anvid` on the first record of every run, the same animation policy; and failing a node or link here is writing its `condition` attribute, which nothing in this product's links acts on | `~/opnet_std/std/utilities/oms/oms_failrec_support.ex.c:90`, `:163`, `:545` |
+| `oms_failrec` | (lifted in the third round, below) `oms_failrec_support.ex.c:90` and `:163` call `op_anim_lprobe_anvid` on the first record of every run, the same animation policy; and failing a node or link here is writing its `condition` attribute, which nothing in this product's links acts on | `~/opnet_std/std/utilities/oms/oms_failrec_support.ex.c:90`, `:163`, `:545` |
 | `oms_memory_usage_print` | `prg_mem_stats_print` prints the memory manager's per-category table; this product keeps no categories, and a figure read mid-run would depend on the other partitions | `generated-pr/utilities/oms/oms_memory_usage_print.pr.c:144`, `:186`; kernel `prg_mem_funcs.h:77` |
 | `oms_sim_stat_collect` | calls libc `time (NULL)` and `asctime` itself, and writes the elapsed time and memory use to a file: a wall-clock read the KP layer cannot intercept (`sim/CONTRACT.md`, determinism) | `generated-pr/utilities/oms/oms_sim_stat_collect.pr.c:134-135` |
 | `tdma_config` | not a constant: it creates the child `tdma_vnc_child` (1977 lines, `tdma_support.h`, the slot allocation for `tdma_mac` nodes); a TDMA-family port, measured and not taken | `generated-pr/tdma/tdma_config.pr.c:1052` |
@@ -1198,6 +1158,180 @@ reorder TCP segments -- is done to `ip_dgram_v4` datagrams carrying `tcp_seg_v2`
 exists in the native `tcp` module and not in `refport`, and it reads a node attribute (`Segment
 Processing Delay`) that the library's device records do not carry. A test on non-IP packets would
 exercise only its forwarding, so it was not ported.
+
+### The tail, third round (2026-12-23): `serial_hub`
+
+**`serial_hub` runs**, the reference's IP-aware serial switch, generated by `op_mko` from
+`ip/serial_hub.pr.m` and carried verbatim (`refport/ref/src/serial_hub.pr.c`; its table in
+`src/refport_tail_models.cpp`, its defaults from `prm_attrs.py`). It is the only process of four
+devices, `serial_switch`, `serial16_switch`, `serial32_switch` and `serial64_switch`, and all four
+are D3: each is joined by duplex links to three routers of this product's IP on its first, second
+and last port, and a test follows a datagram each way and a subnet broadcast through it.
+
+**Its closure, measured rather than taken from the ranking.** `port_rank.py` gave it 30 files and
+7 unresolved symbols. `census/port_needs.py` on the generated file itself found 67 undefined
+symbols, of which four are missing from this product's archives: `ip_support_module_data_get`,
+`ip_rte_intf_tbl_access`, `ip_rte_phys_intf_index_from_link_id_obtain_core` and
+`rsvp_hop_in_record_route_set` (no header outside `refport`'s own, no name this product refuses).
+The 30 files come in only because `ip_support_module_data_get` lives in `ip/ip_support.ex.c`, whose
+closure is the 24-file IP support layer, and the seven unresolved names (`Oma_Ot_Reader_*`,
+`Oma_Ot_Table_*`, `Oma_Ot_Template_*`) are reached only through `ip/ip_ot_support.ex.c`, which
+nothing the switch calls reaches. Each was checked: this product's archive defines fourteen
+`Oma_Ot_*` writers and none of those readers, and the switch needs none.
+
+**What it reads of a router is our IP's interface table, in the reference's layout.**
+`ip_support_module_data_get` (`src/ref_ip_support.cpp`) finds the node's `ip` process through the
+process registry, takes `netlab::ip::ModuleData` from its module memory, and builds an
+`IpT_Rte_Module_Data` (`src/ref_ip_rte_view.c`, ours) with one physical interface per row of our
+table: its address range, its output and input stream, the link behind it, its bandwidth and its
+status. The three procedures the switch then calls on it are the reference's, copied verbatim
+from `ip/ip_rte_support.ex.c:3671-3696`, `:3725-3750` and `:3946-4010`. The view is built on the
+first request and kept for the run, which is what the switch needs: it reads every table once, at
+`ip_hub_initialize` (`serial_hub.pr.c:146-234`). Refused by name, each with its message:
+
+| case | answer | where |
+|---|---|---|
+| two switches in two partitions | refused by `RefProcess` in the model's name: `node_name` (`serial_hub.pr.c:673`) is network-wide state (`ref_state_kinds.tsv`) | `src/refport_fsm.cpp` |
+| a router in another partition | `ip_support_module_data_get (node of another partition)`; `ctest -R refuses_serial_hub_cross_partition` | `src/ref_ip_support.cpp` |
+| an unnumbered interface | `ip_support_module_data_get (an unnumbered interface)` | the same |
+| an interface whose IP stream reaches anything but a point-to-point transmitter | refused: the link is found only through that transmitter | the same |
+| an RSVP datagram through the switch | aborts at `op_pk_nfd_access (struct form, no materialiser for this field)` on our RSVP packet, `serial_hub.pr.c:683`; `rsvp_hop_in_record_route_set` is refused too | `src/ref_ip_rte_view.c` |
+| a node with no IP process | `OPC_NIL`, which the switch skips (`serial_hub.pr.c:221-226`), as the reference's does | -- |
+| an IP whose interface table is still empty | `OPC_NIL`, not kept: finding K72 (below) | -- |
+
+**What the tests assert.** `netlab_refport_tests [serial_hub]`, a four-port switch between three
+routers: a datagram goes only to the router whose interface address is its next hop; a subnet
+broadcast reaches every linked router but the sender; a next hop nobody owns destroys the datagram
+with the reference's log entry; the run is the same on 1, 2 and 4 threads with a second partition
+declared; and the switch's module created BEFORE its routers' learns no address and destroys
+everything, which is pinned as known-wrong under finding K72 -- with
+`NETLAB_EVENT_ORDER=lineage`, the reference's order of one instant, the same network delivers.
+`netlab_device_coverage_tests [serial_hub]` runs the library's four switches, created after their
+routers: each hop is the 8160-bit datagram at the link's 1 Mbit/s and its 1 ms, 18.32 ms for two,
+on the library's own transceivers, and the 16-port switch is the same on 1, 2 and 4 threads.
+Shown red once each, by a temporary commit that put every address in the view one above its
+value. The flow gate finds no site in the generated file, or in the three reference procedures
+of the view checked by hand with its flags. Findings: **K97** (the switch's static `node_name`,
+which every switch after the first records into RSVP under the first one's name; the stream
+tables a duplicate address replaces and an unaddressed interface leaves behind; the
+`Lookup Table Size` attribute nothing reads), and K72's fifth observable.
+
+**The census move**, measured by `netlab_device_coverage_tests` (GCC 15.2.0, Debug, ASan and UBSan,
+this branch): registry 116 -> 117, D1 90 -> 94, D2 84 -> 88, D3 84 -> 88, one short 52 -> 48,
+one short and D2 at once 38 -> 34, uncovered 70 -> 66 (none of the four had a model), partial 241
+unchanged; the transceiver-run case 66 -> 70 devices and 1850 -> 1978 point-to-point transmitters
+and receivers of each. **The control did not move**: 26 transceiver-free one-short devices before
+and after, since all four switches have transceivers. **On the merge with `sim/tail-models` after
+main's `0a688ca3`**, measured again and not added: registry 120 -> 121, D1 96 -> 100, D2 90 -> 94,
+D3 90 -> 94, one short 46 -> 42, one short and D2 32 -> 28, uncovered 67 -> 63, partial 238, the
+control 23 -> 23; the transceiver-run case 69 -> 73 devices and 1853 -> 1981 of each. **And after
+main's `33f1a1ae`** (`eth_mac_v2`): registry 121 -> 122, D1 101 -> 105, D2 90 -> 94, one short
+41 -> 37, one short and D2 32 -> 28, uncovered 67 -> 63, partial 233, the control 23; the
+transceiver-run case unchanged from the line before (the coax devices are not D2).
+
+**The ranking after it** (measured before that merge; `ip_traf_gen`, `ip_vpn_config`, `Plane` and
+`fddi_mac_interface` have since landed on main), `port_rank.py --generated ~/netlab-oracles/opnet/generated-pr` on this
+branch's GCC 15 Debug archives and its registry of 117 (D1 94, one short 48, 113 missing): every
+missing model that completes a device, by devices completed, less what other branches hold
+(`eth_mac_v2` 5, `rpg_dispatcher` 3, `wlan_dispatch` 2, `ip_traf_gen` 2, `ip_vpn_config` 2,
+`Plane` 1, `fddi_mac_interface` 1, and the ATM and token-ring families).
+
+| model | completes | compiles | +files | unres | what stops it, measured |
+|---|---:|---|---:|---:|---|
+| `tdma_mac` | 2 (`tdma2_switch_adv`, `tdma_eth_switch_adv`) | no | - | - | the address of a typed pointer passed as `op_pk_nfd_get_ptr`'s `void**` at `generated-pr/tdma/tdma_mac.pr.c:765`, `:2065` -- ours is the kernel's prototype (`pk_prim_prototypes.h:256`), and GCC 15 makes the conversion an error by default, which a per-file relaxation like `refport/CMakeLists.txt`'s would answer -- and `prg_vector_find_and_remove` at `:2594`, absent from our `prg` layer; 3121 lines; each device has two transmitters and two receivers, whose medium (and so whether it can be D2) was not read this round. **The next to take** |
+| `igrp` | 1 | yes | 27 | 7 | the 24-file IP support layer (as every IP-closure model below) |
+| `x25_rte` | 1 | no | - | - | `Route`, `op_rte_pk_*`: the kernel's routing package |
+| `Starburst_hub` | 1 | - | - | - | `.pr.m` only and not among the generated |
+| `comm_station` | 1 | no | - | - | animation (below) and `op_pk_bcast_unique`, which takes two arguments in the kernel (`op_kp_cover.h:1054`) and one in ours, and has no analogue |
+| `haipe_multicast_config`, `haipe_transform_config` | 1 each | yes | 0 | 2 each | **refused by name, a correction:** the second round's table said their file "does not compile here". It does not exist. `haipe_support_*_register` and `haipe_support_*_attribute_read` are declared in `~/opnet_std/std/include/haipe_support.h:677-686` and defined nowhere in the studied installation (no `haipe_support.ex.c`; `haipe/` ships three other support files); called at `generated-pr/haipe/haipe_multicast_config.pr.c:171`, `:174` and `haipe_transform_config.pr.c:171`, `:174` |
+| `ip_attribute_definer`, `qos_attribute_definer`, `oms_atm_spvx_conf`, `oms_fr_pvc_conf` | 1 each | yes | 25-36 | 7-8 | the IP support layer; the last two also a child each (`atm_spvx_conf`, `fr_pvc_conf`) |
+| `oms_failrec` | 1 | yes | 1 | 0 | animation only (below) -- since ported, the same round |
+| `ovis_anim_*` (eight) | 1 each | no | - | - | the 3D visualiser's API (below) |
+| `random_mobility_mgr` | 1 | yes | 1 | 1 | the child `random_waypoint`, which ships as `.pr.m` only: generating it needs `op_mko`, the VM |
+| `server_definer` | 1 | yes | 2 | 3 | three procedures of `servers/server_import.ex.c`, which does not compile here |
+| `tcp_traffic_analyzer` | 1 | yes | 0 | 0 | deferred in the second round (above): TCP segments inside IP datagrams |
+| `umts_repeater` | 1 | yes | 3 | 0 | `umts_support.ex.c` (5417 lines), `umts_pathloss_file_support.ex.c`, `oms_wireless_support.ex.c`; its device's transceivers are UMTS radio, so D1 at most |
+| `wimax_attribute_definer` | 1 (`wimax_attr_definer_adv`, transceiver-free) | yes | 8 | 0 | eight WiMAX and HARQ support files, 20588 lines between them, for one configuration object |
+| `jam_sweep_proc`, `mframe_definition`, `oms_memory_usage_print`, `oms_sim_stat_collect`, `receiver_group_config`, `tdma_config` | 1 each | no | - | - | refused in the second round (above) |
+
+**Animation, counted** (the third request of this round; the proposal as it was made -- approved and built the same day, the next paragraphs but one). 15 of the
+905 reference sources the ranking reads call an `op_anim_*` KP -- 11 of the 730 that ship and 4
+of the 175 generated (`comm_station`, `frms_bar_graph`, `lms_lane_if_v3`, `lms_les_v3`) -- 20 distinct names between them, most often
+`op_anim_lprobe_anvid` (12 sources) and `op_anim_ime_nobj_update` (11): `bridges/`
+`bridge_mac_relay_entity_v2.pr.c`, `bridge_protocol_entity.pr.c`, `bridge_support.ex.c`,
+`mst_bpe.pr.c`, `pvst_bpe.pr.c`; `jammers/comm_station.pr.c`; `frelay/frms_bar_graph.pr.c`,
+`frms_frad_conn_v2.pr.c`; `lane/lms_lane_if_v3.pr.c`, `lms_les_v3.pr.c`; `manet/manet_imep.pr.c`,
+`manet_tora.pr.c`, `manet_tora_imep.ex.c`; `mobile_ip/mobile_ip_support.ex.c`;
+`utilities/oms/oms_failrec_support.ex.c`. Here `op_sim_anim` answers `OPC_FALSE` and each
+`op_anim_*` links and aborts by name (`refport/src/opnet_c_shim.cpp`, `NETLAB_NO_ANALOGUE`); a few
+names are not declared at all, which is why `comm_station` does not compile.
+
+**What animation alone blocks is one device.** Going through every device's missing models
+(`library/devices/index.tsv` against the registry of 117) and each model's closure:
+`Failure Recovery` (`oms_failrec`, whose one support file calls `op_anim_lprobe_anvid` on every
+run, `oms_failrec_support.ex.c:90`, `:163`, before any test of `op_sim_anim`). A second,
+`comm_station_adv`, needs animation and `op_pk_bcast_unique`. No other device is decided by it:
+the bridges' calls are not reached because `bridge_dispatch_v2` and its children are this product's
+C++; `lms_*` sit behind the ATM closure, eight to eleven missing models per device;
+`mobile_ip_support.ex.c` is one file of the 24-file IP closure, where it is one problem of many;
+the MANET and frame-relay callers are children behind the same closure; `frms_bar_graph` is named
+by no device. The OVIS family is separate and larger: **eight devices**, each with one model,
+`ovis_anim_*`, calling 39 distinct `Ovis_*` procedures of the 3D network visualiser
+(`~/opnet_std/kernel_include/ovis*.h`, 1775 lines) and failing to compile here on those headers
+(`ets_pstate.h`, `prg_color_from_hls`, and a `PrgT_Profile_Data_Entry` that clashes with ours).
+Five of the eight do nothing unless `Ovis_Network_Visualization_Is_Enabled` says so;
+`ovis_anim_dump`, `ovis_anim_pkstat` and `ovis_anim_sim_time_display` do not ask.
+
+**The cheapest faithful answer is the reference's own build without animation.** With
+`OPD_SUPPORT_ANIMATION` undefined, the kernel's `op_kp_cover.h:172-226` makes every `op_anim_*` a
+no-op: the viewer, macro and drawing calls that return an id return `OPC_ANIM_ANVID_NONE` or
+`OPC_ANIM_ID_NIL`, the rest expand to nothing, and `op_sim_anim` is `OPC_FALSE` (`:1808-1812`),
+which ours already is. A run of this product is that build: nothing displays it. Replacing the
+aborts with those values -- about twenty one-line bodies, the missing declarations taken from the
+kernel's prototypes -- changes no result anywhere and completes `Failure Recovery` (pending a test
+of its failures, which act on a link's `condition` that nothing here obeys yet, the second
+round's other reason). Recording the calls into a run artefact the interface could replay is a
+superset that can come later on the same bodies; it must still return the NIL values and keep
+`op_sim_anim` false, or the models would take their animation branches and the run would differ
+from the reference's batch run. OVIS is the same choice at a larger price: answering
+`Ovis_Network_Visualization_Is_Enabled` with false makes five of the eight inert, the other three
+need all 39 procedures to answer something, and all eight need the kernel's headers reconciled with
+ours first. For one device by `op_anim_*` and eight by OVIS, the recommendation is the no-op
+bodies now, the OVIS headers when the 3D visualiser is wanted, and the recording when the
+interface has somewhere to play it.
+
+**Animation, built (2026-12-23): the reference's no-animation kernel, and `Failure Recovery` runs.**
+The proposal was approved as made. The fifteen `op_anim_*` C entry points `opnet.h` declares
+(`refport/src/opnet_c_shim.cpp`) and the KP layer's `op_anim_macro_create` / `op_anim_macro_close`
+answer what `op_kp_cover.h:172-226` makes them without `SUPPORT_ANIMATION`: a probe or viewer
+`OPC_ANIM_ANVID_NONE`, a macro or drawing `OPC_ANIM_ID_NIL`, every other call nothing (so
+`op_anim_ime_gen_pos` leaves its two outputs unwritten). One value is not in the headers:
+`op_anim_igp_macro_draw` is the kernel's `prim_anim_dummy_vararg_proc_andid`, given
+`OPC_ANIM_ID_NIL` like the rest of that arm; its one caller only hands it back to the no-op redraw.
+The KP table moves two rows from unimplemented to adapted (22 unimplemented now). No recording.
+`comm_station` still does not compile: it needs `op_anim_mgp_*` and `op_anim_mme_nobj_pos`
+names `opnet.h` does not declare, and `op_pk_bcast_unique` with two arguments.
+
+**`oms_failrec` runs**, generated by `op_mko` from `utilities/oms/oms_failrec.pr.m`
+(`refport/ref/src/oms_failrec.pr.c`), with the reference's `oms_failrec_support.ex.c` and its header
+verbatim: the only process of `Failure Recovery`. Census, measured on the merge with `33f1a1ae`
+(on the merge with `eb39edd2`, D2 and D3 are 100 with the five coax devices): registry
+122 -> 123, D1 105 -> 106, D2 94 -> 95, D3 94 -> 95, one short 37 -> 36, one short and D2 28 ->
+27, uncovered 63 -> 62, partial 233, and **the control moves by its own member, 23 -> 22**: the
+node has no transceiver. What it does by default is read two empty schedules and wait in `init`.
+A row naming a node or link schedules a call at its time, and the call writes that object's
+`condition` (`oms_failrec_support.ex.c:549-591`, `:656-695`) -- the reference's way to fail it.
+This product's nodes and links do not act on `condition` (a link carries on, failure interrupts
+are injected between runs by `process::Network::fail`), so that write is **refused by name** in
+the C shim, for nodes and links and no other object (`ctest -R refuses_failrec_condition`).
+Porting it found a gap of ours: `op_id_from_name` compared the object type exactly, so the
+metatype lookups of `oms_failrec_support.ex.c:238`, `:1026` and `oms_tan.ex.c:493` all answered
+not found, and a row was silently skipped; it now takes a metatype, as `op_topo_child` does.
+The support file's information record leaves two fields unset, finding K130; here both read
+zero, which is harmless.
+Tests: `netlab_refport_tests "[oms_failrec],[anim]"` (each no-animation answer; the defaults; a
+row ignored with modeling disabled, a row naming nothing skipped, a row acting only at its time)
+and `netlab_device_coverage_tests` (the library's `Failure Recovery`, D3), each shown red once.
 
 ### The models that ship without C (2026-12-22)
 
