@@ -450,12 +450,17 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // partial 233 unchanged. one_short_txfree DID NOT MOVE, 23: the control, every one of the four
     // has point-to-point transceivers. (Measured on this branch before each merge too: 116 -> 117
     // and D1 90 -> 94 on its own tree, 120 -> 121 and D1 96 -> 100 on the merge with 0a688ca3.)
-    CHECK(have.size() == 122);          // process models in the assembled registry
-    CHECK(c.model_complete == 105);     // D1
-    CHECK(c.buildable == 94);           // D2
-    CHECK(one_short == 37);             // devices exactly one process model short
-    CHECK(one_short_txfree == 23);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 28);          // ...of which D2 the moment that model lands, under the mapping
+    // Then `oms_failrec`, the same round, once the animation KPs answered as the reference's
+    // no-animation kernel does: the `Failure Recovery` utility node, one module, so it had no
+    // model at all -- registry 122 -> 123, D1 105 -> 106, D2 94 -> 95, one short 37 -> 36,
+    // one_short_d2 28 -> 27, uncovered 63 -> 62, partial 233 unchanged, and THE CONTROL MOVES BY
+    // ITS OWN MEMBER, 23 -> 22: the node has no transceiver.
+    CHECK(have.size() == 123);          // process models in the assembled registry
+    CHECK(c.model_complete == 106);     // D1
+    CHECK(c.buildable == 95);           // D2
+    CHECK(one_short == 36);             // devices exactly one process model short
+    CHECK(one_short_txfree == 22);      // ...of which transceiver-free (the pre-mapping D2 route)
+    CHECK(one_short_d2 == 27);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -465,7 +470,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
     CHECK(c.partial == 233);
-    CHECK(c.uncovered == 63);
+    CHECK(c.uncovered == 62);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;
@@ -707,7 +712,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 94);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 95);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
