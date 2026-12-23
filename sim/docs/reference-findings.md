@@ -11857,8 +11857,8 @@ should not spend it again.
   the tap is idle, and a frame that overlapped another at a receiving tap is not delivered there);
   `sim/modules/ethernet/src/mac.cpp` (this product's MAC, which raises its own collision when it
   starts into a tap already at 1, `tx_start_enter`)
-- **What differed:** six stations 1 us apart on one 10 Mbit/s bus, each handed 8 frames of 1000
-  bits to the next station at one instant, 4 s. With `ethernet_mac_v2` all 48 arrive at seeds 1,
+- **What differs:** (as it stood before the refusal) six stations 1 us apart on one 10 Mbit/s
+  bus, each handed 8 frames of 1000 bits to the next station at one instant, 4 s. With `ethernet_mac_v2` all 48 arrive at seeds 1,
   2 and 3. With `eth_mac_v2` under the default order every station also finished all 8 under 16
   attempts, but 15, 3 and 4 of the 48 arrived. **Traced** (`[.k83_trace]`, seed 1, tree
   `4ba7a8dc`): the 15 that arrived are exactly the 15 transmissions during which the sender's tap
