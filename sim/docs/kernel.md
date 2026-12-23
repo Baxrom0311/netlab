@@ -61,11 +61,15 @@ install are marked "(study notes)".
   partitioned scheme with lookahead instead: no time window to tune, bit-identical results.
 
 ## Ordering
-Every event has the key `(time, priority, source, seq)`; lower runs first. `source` is the module that scheduled
-the event (`kExternalSource` for `Simulation::post`), and `seq` comes from a per-source counter that only the
-source's partition touches. `(source, seq)` is therefore unique and the order is total, independent of
-insertion order, thread count and OS scheduling. A zero-delay event scheduled from a handler is ordered by
-key like any other (it may run before other already-queued events of the same instant if its key is smaller).
+**Since 2026-12-23 events run by time, then priority, then in the order they were scheduled** -- the
+reference's order, `EventOrder::Lineage`; the next section has the measurement, how the order is kept
+identical for every partitioning and thread count, and what it costs. Every event still carries the key
+`(time, priority, source, seq)`: `source` is the module that scheduled the event (`kExternalSource` for
+`Simulation::post`), and `seq` comes from a per-source counter that only the source's partition touches, so
+`(source, seq)` is unique. Until 2026-12-23 that key WAS the order (`EventOrder::Source`): total and
+independent of insertion order, with a zero-delay event scheduled from a handler able to run before
+already-queued events of the same instant if its key was smaller. It is still what the trace is sorted by and
+the last tie-break of the comparison.
 
 ### The reference's order of one instant, measured (2026-12-22, finding K72)
 
@@ -84,7 +88,7 @@ the current instant goes behind everything already pending for it at the same pr
 front of everything at a lower priority. A link's delivery takes its place when the packet is
 *sent*; the receiving module's stream interrupt is inserted when that delivery runs.
 
-**This kernel's default key is `(time, priority, source, seq)` and it differed in three ways.**
+**This kernel's key was `(time, priority, source, seq)` and it differed in three ways.**
 1. *Insertion order is replaced by `(source, seq)`.* The smallest measured example (shape E5):
    F and A each have an event pending for t = 5, F's scheduled first. Each, when it runs,
    schedules a self interrupt for now. The reference runs F, A, F', A'. This kernel runs A, A',
@@ -115,10 +119,13 @@ parents, as far back as the ties go -- which for two modules running timers of t
 from the same start is to the first event of the run.
 
 So the two can both hold, but not behind a key of fixed width. Three rules are built, behind
-`Config::order` (`sim/modules/kernel/include/netlab/kernel/event.hpp`, `EventOrder`); **the
-default is still `Source`**, and the environment variable `NETLAB_EVENT_ORDER` (`source`,
-`bounded`, `lineage`) selects another for a whole process. The variable is a measuring switch:
-it is how one build ran every suite under each rule, and it goes when one rule has landed.
+`Config::order` (`sim/modules/kernel/include/netlab/kernel/event.hpp`, `EventOrder`). **The
+default is `Lineage`, the reference's order, since 2026-12-23** (branch
+`sim/k72-lineage-default`; "The default changed" below says what moved). Until then it was
+`Source`, and an environment variable, `NETLAB_EVENT_ORDER`, selected another for a whole
+process: the measuring switch one build ran every suite under each rule with. The variable is
+gone. `Source` and `Bounded` remain values of `Config::order` for this module's own tests and
+benchmark (`netlab_kernel_bench -o`); nothing above the kernel sets them.
 
 | `EventOrder` | key after (time, priority) | the reference's order | same at every partitioning |
 |---|---|---|---|
@@ -143,11 +150,13 @@ while another partition may still run an earlier event. So:
   scheduling event ran later than every ranked one -- see the frontier below), rank against
   rank, local sequence against local sequence, then the call index. One indirection, and only
   on a tie of time and priority.
-* At each barrier the caller thread ranks **every executed event whose time is below the
-  earliest event still pending anywhere** (`Simulation::Impl::rank_before`): a k-way merge of
-  the partitions' logs of executed events, each already in its partition's order, by (time,
-  priority, rank of the scheduling event, call index). A head's scheduling event always has its
-  rank by then: it ran at an earlier instant, or earlier in the same partition.
+* At each barrier **every executed event whose time is below the earliest event still pending
+  anywhere** is ranked (`Simulation::Impl::rank_before`): a k-way merge of the partitions' logs
+  of executed events, each already in its partition's order, by (time, priority, rank of the
+  scheduling event, call index). A head's scheduling event always has its rank by then: it ran
+  at an earlier instant, or earlier in the same partition. Since 2026-12-23 the merge is cut
+  into independent pieces that run in parallel and produce the same numbers ("Making it
+  affordable" below).
 * An event handed to another partition whose scheduling event has no rank yet cannot be compared
   with what is in the destination's queue. It **waits outside the queue**
   (`Partition::held`), and the destination's window bound is capped at the earliest such event.
@@ -172,9 +181,10 @@ across. And one structural cost: **a partition that receives cannot run past the
 its lookahead**, where under `Source` it could run as far as its sender had got. On the ring
 benchmark, where every partition sends and receives, that is nothing; on a feed-forward model it
 is the difference between 2 windows and 401 (`sim/modules/kernel/tests/test_lookahead.cpp`, the
-feed-forward case, under `NETLAB_EVENT_ORDER=lineage`).
+feed-forward case, which pins the 401).
 
-Measured with `sim/tools/opnet/k72_order_bench.sh build-k72-rel/modules/kernel/netlab_kernel_bench 5`
+*Before the ranking ran in parallel (round 1, kept as the starting point).* Measured with
+`sim/tools/opnet/k72_order_bench.sh build-k72-rel/modules/kernel/netlab_kernel_bench 5`
 (`netlab_kernel_bench`, Release, `-DNETLAB_SANITIZE=OFF`, GCC 15.2.0, commit `e8be34f9`, five
 rounds with the three orders interleaved). **The machine was not quiet and only part of this is
 usable**: the load average was 3.7 at the start of round 1, 12 at round 2 and 36 to 43 for
@@ -211,8 +221,100 @@ threads, with equal and unequal lookaheads and with posts from outside colliding
 events; `Lineage` again with windows cut to 1, 7 and 64 events, and with remote cancellation.
 Four mutations of the ranking each fail it (no frontier; no cap at a held event; no waiting;
 an outside post sorted ahead of unranked entries). ThreadSanitizer (GCC 15.2.0, Debug, one run):
-no report on those cases, nor on the whole of `netlab_kernel_tests` under
-`NETLAB_EVENT_ORDER=lineage`.
+no report on those cases, nor on the whole of `netlab_kernel_tests` under `Lineage` (then
+selected by the environment switch).
+
+**Making it affordable (issue #295, 2026-12-23, branch `sim/k72-lineage-default`).** First the
+count the issue asks for: how often the rank is really needed. `Simulation::lineage_stats()`
+counts, per run, the events ranked, the (time, priority) classes they fall in, and how many of
+those classes hold events of more than one partition -- the only ones in which a rank decides
+anything; `NETLAB_LINEAGE_STATS=1` prints it when a simulation ends, and
+`netlab_kernel_bench` prints it for 1 and 8 threads. GCC 15.2.0 RelWithDebInfo, commit
+`ece2b244`, one seed each, `netlab-validate run <case>` for the scenarios:
+
+| run | partitions | events | ranked | in a class shared by partitions | classes shared | handed across |
+|---|---|---|---|---|---|---|
+| ring benchmark, `work` | 64 | 11.09 M | 10.09 M | 10.09 M | 5989 of 5989 | 2.68 M |
+| `eth-coax-collisions` | 2 | 3.37 M | 2.17 M | 347 | 22 of 683,219 | 0 |
+| `ospf-convergence` | 2 | 2374 | 2229 | 202 | 17 of 886 | 263 |
+| `tcp-transfer` | 2 | -- | 1259 | 4 | -- | -- |
+
+(`rip-convergence` runs in one partition and has no records at all; the two cells of
+`tcp-transfer` marked -- were not written down.) So the two kinds of run are opposites. A real
+scenario almost never has a tie across partitions, and its whole barrier cost is small already:
+86 ms of a 3.37 M-event run for the loaded coax case, where `Lineage` was not slower than
+`Source` in three interleaved pairs. The ring benchmark is built so that every instant is
+shared by all 64 partitions, and there the sequential merge was the cost: 0.70 to 1.09 s of
+barrier per run.
+
+*What "rank lazily" can and cannot mean.* A rank can be skipped only for an event none of whose
+children will ever be compared with a child of an event in another partition, and that is not
+known when the event runs: the children are compared later, at their own instant, against
+whatever else has arrived by then. What is known at the barrier is the event's own (time,
+priority) class, so laziness is exact at the granularity of a class and no finer; anything
+finer is the unbounded lineage the section above starts from. And the class is where the work
+already was: the merge within a class nobody shares is a copy.
+
+*What was done instead: the merge is cut into pieces that do not depend on each other, and the
+pieces run in parallel* (`Simulation::Impl::rank_before`, `Scheduler::log_scan`). Each
+partition scans its own log into segments, one per (time, priority) run, in parallel. The
+segments are grouped into tasks -- one per instant, or one per (time, priority) when every
+partition's log is monotone in priority within that instant -- and each task's first rank is a
+prefix sum over the tasks before it, so the ranks are **the same numbers** the single merge
+gave. A task all of whose scheduling events were ranked before this barrier is free and runs on
+the worker pool; a task that needs a rank given earlier in the same barrier (a zero-delay
+chain) runs after them, in order. Two mutations of that rule -- cutting by priority without the
+monotone check, and running a dependent task among the free ones -- each abort on the kernel's
+"scheduling event without its rank" guard. The heap is the kernel's own now (`sift_up`,
+`sift_down`), so that a comparison may replace an entry's reference to a ranked record with the
+rank itself; `std::push_heap` forbids a comparison that writes. On the ring benchmark the
+barrier fell from 0.70-1.09 s to 0.19-0.20 s at eight threads, with the same hashes.
+
+Measured after it with `sim/tools/opnet/k72_order_bench.sh
+build-k72-rel/modules/kernel/netlab_kernel_bench 3` (Release, `-DNETLAB_SANITIZE=OFF`, GCC
+15.2.0, the kernel of merge `21e5d1ea`; three rounds, orders interleaved). **The machine was
+not quiet**: load average 30.8, 38.2 and 28.0 at the start of the three rounds (other agents'
+suites), CPU package 64 to 66 C. Events per second on eight threads, each round, and the ratio
+to `Source` of the same round:
+
+| scenario | partitions | round | source | lineage | ratio |
+|---|---|---|---|---|---|
+| work | 64 | 1 | 16.36 M | 13.70 M | 0.84 |
+| | | 2 | 12.81 M | 11.80 M | 0.92 |
+| | | 3 | 13.70 M | 9.65 M | 0.70 |
+| raw (empty handlers) | 64 | 1 | 29.07 M | 17.11 M | 0.59 |
+| | | 2 | 39.01 M | 24.07 M | 0.62 |
+| | | 3 | 27.65 M | 14.90 M | 0.54 |
+
+With one partition the script's medians put `Lineage` at 0.72 to 1.47 of `Source`, which is the
+load and not the order. All 36 runs printed one hash per order at both thread counts. Against
+round 1's 0.51 (work) and 0.26 to 0.40 (raw): **`work` at 64 x 8 is at 0.84 and 0.92 of
+`Source` in two rounds and 0.70 in the third, so "within about 15 %" is met at the median and
+not in every round under this load; it has not been measured on a quiet machine.** `raw` is at
+about 0.6 and that is near what this design can give: with empty handlers every event
+schedules another, every one of them is ranked, and a rank costs a log entry, a record and a
+pass at the barrier, against an event that does nothing else.
+
+*Not done, by name, from issue #295:* FIFO for events at "now" (a circular buffer beside the
+heap); a 4-ary heap, a two-tier queue or a binned map in place of the binary heap; a randomized
+differential test against a one-partition `Lineage` run (the determinism cases compare every
+partitioning with one partition on the ring workload, which is that comparison on one family
+of workloads only); a "permute ties" mode. And the structural cost above stands: a receiving
+partition advances one lookahead a window behind a feed-forward sender, 401 windows where
+`Source` took 2. Removing it would mean ranking a class as soon as that class is complete
+rather than when everything before it is, and so a rank that is not one counter; that is a
+reading of the design, not something built or measured.
+
+**The default changed (2026-12-23).** `kDefaultEventOrder` is `Lineage` and the environment
+switch is deleted. No validation statistic moved (`sim/tools/opnet/validation_moves.py` over
+the ten suite cases and the loaded coax case, each order on the tree at `990c357f`, GCC 15.2.0
+RelWithDebInfo: 0 of 141 and 0 of 10). What moved, pin by pin, and the two refusals that went,
+are in finding K72 (`sim/docs/reference-findings.md`). This module's own cases that pinned
+`(source, seq)` now set `EventOrder::Source` explicitly and have a twin in insertion order
+(`sim/modules/kernel/tests/test_scheduler.cpp`); "cross-partition delivery ... ordering by
+insertion" in `sim/modules/kernel/tests/test_simulation.cpp` is the smallest picture of the
+rule across partitions: two senders in two partitions, posted in the order s1, s0, and their
+messages for one instant arrive in that order, where `Source` gave s0 first.
 
 **What is left open by name.** Not measured in the reference and so not modelled: whether node,
 module and interrupt priority combine lexicographically (every probe had at most one of them

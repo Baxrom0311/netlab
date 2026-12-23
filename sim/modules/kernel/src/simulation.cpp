@@ -834,7 +834,7 @@ Simulation::Simulation(Config cfg) : impl_(std::make_unique<Impl>()) {
 }
 
 // NETLAB_LINEAGE_STATS=1 prints lineage_stats() to stderr when a simulation ends: the K72
-// measuring switch for real scenarios (issue #295, step 1). It goes with NETLAB_EVENT_ORDER.
+// measuring switch for real scenarios (issue #295, step 1).
 Simulation::~Simulation() {
     static const bool print = [] {
         const char* v = std::getenv("NETLAB_LINEAGE_STATS");

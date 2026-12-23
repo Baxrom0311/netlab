@@ -297,13 +297,11 @@ station, the receive-only listener receiving nothing and its deference following
 each of the four `ethcoax<N>_bridge_adv` between two segments, every frame from a station on the
 first segment forwarded to a station on the second, after it was sent, the bridge's own
 `Traffic Forwarded` counting each; and the bridged network identical at 1, 2, 4 and 8 threads and
-1, 2 and 4 partitions. **The condition: these run under `NETLAB_EVENT_ORDER=lineage`, the
-reference's order of one instant** (ctest `netlab_coax_devices_lineage_tests`). Under this
-kernel's default order the reference's coax MAC is refused by name before the run
-(`eth_mac_v2_order_refusal`, `sim/modules/refport/src/refport_models.cpp`; finding K72, item 4):
-in a bridge it segfaults in the address package, and in the library station the MAC interface,
-created before the MAC, ends the run for want of one. The default-order run of the same cases
-asserts that refusal. A queue now gets the subqueues its process model declares
+1, 2 and 4 partitions. **These needed the reference's order of one instant, which is the
+kernel's since 2026-12-23** (finding K72, closed). Until then they ran under a switch, and under
+the kernel's own order the reference's coax MAC was refused by name before the run: in a bridge
+it segfaulted in the address package, and in the library station the MAC interface, created
+before the MAC, ended the run for want of one. The refusal and the switch are deleted. A queue now gets the subqueues its process model declares
 (`bridge_dispatch_v2`: 2), without which every data frame a document-built bridge received was
 dropped at the insert; the token-ring bridges, which also run `bridge_dispatch_v2`, kept every
 pin.
@@ -389,10 +387,10 @@ alone. It brought one support file with it, `fddi_addr_resolve_sup_v4`.
   ended the run in the MAC's own words ("Unable to set field in new MAC frame.") because our
   packet layer refused the bridge identifier in a 16-bit address field, which the reference
   stores whole (finding K81, closed, measured by one VM probe). The four
-  `fddi*_switch_adv`/`fddi*_layer4_switch_adv` still stop first, in our bridge, with both bridges
-  at -3: their node models put the bridge module before the MACs, and under this kernel's order
-  of one instant (finding K72) the bridge reads its ports before any MAC has registered an
-  address.
+  `fddi*_switch_adv`/`fddi*_layer4_switch_adv` complete the same tree since 2026-12-23. They
+  stopped first, in our bridge, with both bridges at -3: their node models put the bridge module
+  before the MACs, and under the kernel's old order of one instant the bridge read its ports
+  before any MAC had registered an address (finding K72, closed).
 - **The FDDI hubs are now evidence about FDDI.** `refport/tests/test_fddi_ring.cpp` puts
   stations running the reference's MAC on the reference's hub, one duplex link per port: every
   MAC sees no `MAC Parameters` at the far end, turns itself Shared as the source says a MAC
@@ -873,12 +871,13 @@ GCC 15.2.0, Debug with ASan and UBSan, 2026-12-22):
   | shared, three stations | 0.100016099375 s | 0.100025099 s | 9.0 us late |
 
   The switched figure was 0.100078 here until the same day: the frame weighed 248 bits instead of
-  168 because an unset field was charged (finding K73). The two shared figures are wrong for a
-  reason that is not in the MAC at all: the ring's round-trip time is summed one zero-delay step
-  after every station has stored its hop delay, the reference's kernel runs the events of one
-  instant in the order they were scheduled, and this kernel runs them module by module, so the
-  sum is taken before the other stations have stored anything (finding K72, which works the
-  reference's two figures out from the model's own arithmetic).
+  168 because an unset field was charged (finding K73). The two shared figures were wrong until
+  2026-12-23 for a reason that is not in the MAC at all: the ring's round-trip time is summed one
+  zero-delay step after every station has stored its hop delay, the reference's kernel runs the
+  events of one instant in the order they were scheduled, and this kernel ran them module by
+  module, so the sum was taken before the other stations had stored anything (finding K72, which
+  works the reference's two figures out from the model's own arithmetic). The kernel's order is
+  the reference's now and both figures are the reference's to the nanosecond.
 
 Two defects of ours were found by getting this far, both in how the kernel shim's untyped packet
 accessors chose between four bytes and eight (finding K69), and two shim procedures the model
@@ -936,15 +935,19 @@ documents with `sim/tools/opnet/port_rank.py`'s registry list:
 
 **What does not run, and why.**
 
-* **More than one ring with a bridge or a switch among them is refused by name** (finding K72):
-  a station, two switches and a station in a row; the same less a link; two switches joined
-  twice. Each was a segmentation fault inside the reference's address package before the
-  refusal, for the reason the shared ring's timing is wrong -- the order of one instant. So
-  **a frame has not crossed a token-ring switch from one station to another here.**
-* **A station on a switch port** (one ring, so not refused) ends the run at the first BPDU, with
-  "Unable to extract data from frame" from the station's MAC. Recorded as a defect and pinned by
-  a test; whether a reference station accepts a BPDU was not measured, and where ours goes wrong
-  was not looked into.
+* **More than one ring with a bridge or a switch among them runs since 2026-12-23** (finding K72,
+  closed): a station, two switches and a station in a row, and two switches joined twice, each
+  run a second with every MAC in `switched`, one root bridge and the other reaching it at cost
+  62, where each was a segmentation fault inside the reference's address package and then a
+  refusal by name under the kernel's old order of one instant
+  (`netlab_device_coverage_tests "[k72]"`, GCC 15.2.0 Debug ASan/UBSan). A station on a switch
+  port stays up through the switch's BPDUs; under the old order one ended the run at the first.
+  **A frame has still not crossed a token-ring switch from one station to another here**: those
+  runs carry no station traffic, and none has been tried.
+* **A station left on no link ends the run** from its `tr_mac_interface`, at t = 0, with "Either
+  zero or several Token Ring MAC processes found in the interface": its MAC is in
+  `mac_not_used`. Recorded as measured and pinned by a test; whether the reference ends a run
+  for an unconnected token-ring station was not measured.
 * The four hubs, the three IP end stations and everything with a router in it: missing models,
   as the table says.
 

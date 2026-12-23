@@ -654,9 +654,24 @@ TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmit
     // The DIFFERENCE HAS NO OBSERVABLE HERE, and this test is the measurement. The reference's
     // own comment says what the flag is for - "these two events are happening at the exact same
     // time and their execution order should not change the overall behavior of the MAC" - and
-    // this kernel's total event order already resolves that tie the same way: a backoff-elapsed
-    // self interrupt scheduled for T is always delivered before a receiver-busy statistic written
-    // at T, so the station transmits and `freeze_backoff` is never reached with no slots left.
+    // this kernel's event order already resolves that tie the same way: a backoff-elapsed self
+    // interrupt scheduled for T is always delivered before a receiver-busy statistic written at
+    // T, so the station transmits and `freeze_backoff` is never reached with no slots left.
+    //
+    // RE-DERIVED 2026-12-23, when the kernel's order of one instant became the reference's
+    // (finding K72). The argument used to rest on this kernel's own key. It now rests on the
+    // reference's rule, the order of scheduling: the self interrupt for T was scheduled when the
+    // backoff was armed, and the statistic is written AT T by the other station's transmission -
+    // itself the work of that station's backoff interrupt for T. Whenever both backoffs were
+    // armed before T, both interrupts are in the queue before either statistic exists, both run
+    // first, and both stations transmit; a backoff armed AT T for T (no slots drawn) is the one
+    // shape the argument does not cover, and the count below is what was measured, not a proof
+    // that it cannot defer. The three counts below moved
+    // with the order (35, 702 and 661 before): the order of one instant elsewhere in the run is
+    // different and the run takes another path. They are this module's own measurements of a
+    // scenario the reference cannot be given - it replaces the propagation stage - so there is
+    // no reference figure they moved toward or away from; what the case establishes is that
+    // every coincidence still has both stations transmitting.
     //
     // Two saturated stations with the propagation delay stage replaced by a zero-delay one, so
     // that every station sees a medium change in the very picosecond it happens and the
@@ -692,15 +707,15 @@ TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmit
     for (std::int64_t t : starts_a)
         if (starts_b.count(t) != 0) ++simultaneous;
     // Both stations draw from [0, 31] on a shared contention round, so they land on the same slot
-    // about one round in thirty-two; measured, 35 of the 1398 frames each station sent. In every
+    // about one round in thirty-two; measured, 36 coincidences. In every
     // one of them BOTH stations transmitted - neither deferred to the other's reception, which is
     // exactly what `forced_bk_end` buys the reference.
-    CHECK(simultaneous == 35);
+    CHECK(simultaneous == 36);
 
     // And the freeze itself never sees a remainder below one whole slot, which is the structural
     // reason the flag cannot matter here: a backoff with nothing left has already fired.
-    CHECK(s.mac_of(a)->backoff_freezes() == 702);
-    CHECK(s.mac_of(b)->backoff_freezes() == 661);
+    CHECK(s.mac_of(a)->backoff_freezes() == 711);
+    CHECK(s.mac_of(b)->backoff_freezes() == 652);
 }
 
 // ---- W13: the control-frame rate and the OFDM PLCP --------------------------------------------

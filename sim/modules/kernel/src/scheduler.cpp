@@ -36,20 +36,6 @@ std::uint64_t Scheduler::next_seq(SourceId src) {
     return seq_[src]++;
 }
 
-EventOrder default_event_order() {
-    static const EventOrder order = [] {
-        const char* v = std::getenv("NETLAB_EVENT_ORDER");
-        if (v == nullptr || *v == '\0') return kDefaultEventOrder;
-        const std::string_view s{v};
-        if (s == "source") return EventOrder::Source;
-        if (s == "bounded") return EventOrder::Bounded;
-        if (s == "lineage") return EventOrder::Lineage;
-        std::fprintf(stderr, "NETLAB_EVENT_ORDER=%s: expected source, bounded or lineage\n", v);
-        std::abort();
-    }();
-    return order;
-}
-
 EventKey Scheduler::make_key(SimTime at, Priority prio, SourceId src) {
     return EventKey{at, prio, src, next_seq(src)};
 }
