@@ -369,7 +369,19 @@ TEST_CASE("O2I below 6 GHz is the import commit's Table 7.4.3-3 form, which ns-3
     inh.scenario = ThreeGppScenario::InHOfficeOpen;
     inh.frequency_hz = 3.5e9;
     inh.o2i_threshold = 1;
-    for (const double l : o2i_run(inh, 2000, {0, 0, 3}, {3, 0, 1.5}).loss) CHECK(l == 20.0);
+    // The loss itself is 20 dB to the bit; taken as a difference of two received powers in dBm
+    // it carries their rounding (20.000000000000007 here).
+    for (const double l : o2i_run(inh, 2000, {0, 0, 3}, {3, 0, 1.5}).loss) CHECK(within(l, 20.0, 1e-9));
+    {
+        const ThreeGppModel m(inh);
+        RunContext ctx;
+        for (std::uint64_t i = 1; i <= 100; ++i) {
+            const LinkCondition lc = m.link_condition(ctx, 0, i, SimTime{}, {0, 0, 3}, {3, 0, 1.5}, 3.5e9);
+            REQUIRE(lc.o2i);
+            CHECK(!lc.d_in);
+            CHECK(m.o2i_loss_db(ctx, 0, i, SimTime{}, {0, 0, 3}, {3, 0, 1.5}, 3.5e9, lc) == 20.0);
+        }
+    }
     CHECK(20.0 - at(ref, "o2i|inh-3.5-low|mean") > 7);
 }
 
