@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 70
+    open findings: 69
 
 ## Settled by a reading, and NOT a finding
 
@@ -4138,14 +4138,50 @@ should not spend it again.
   above its data rate. The WLAN is not affected, because `wlan_ber.ps.c` computes its own gain and
   never reads this one (W27).
 
+### W30 — a station holding a CTS whose receiver is busy again at the SIFS point reschedules its deference in the same picosecond for ever; the reference's DEFER waits for the receiver
+
+- **Module:** wireless
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED by running it. Found
+  while fixing W40, whose contention window changed the timing of the RTS/CTS-and-fragmentation
+  determinism run enough to reach the state; the defect itself is older than W40.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:235-237` (the generated C): `DEFERENCE_OFF` requires
+  `wlan_flags->receiver_busy == OPC_FALSE || fresp_to_send == WlanC_Ack`, so a deference that
+  ends on a busy receiver leaves the process in DEFER until `RECEIVER_BUSY_LOW` (`:302-304`)
+  brings it round again; nothing is rescheduled at the instant it was refused.
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::schedule_deference`, which DEFER's enter
+  executive calls on every entry. Its early return - wait for the medium to go idle - read
+  `receiver_busy_ && response_to_send_ == None && !cts_received_`, so a station holding a CTS
+  (`cts_received_`, the data frame due a SIFS later) scheduled the deference even with its
+  receiver busy; `deference_target` returned the SIFS point, already past, so the interrupt was
+  due now; `c_deference_off` refused it because the receiver was busy and the frame was neither an
+  ACK nor a CTS; DEFER's default arc re-entered DEFER, which scheduled it again.
+- **What differs:** a zero-time loop where the reference waits. MEASURED 2026-12-24, Debug build
+  with ASan and UBSan, GCC 15.2.0: five stations with RTS/CTS and fragmentation, seed 1, one
+  partition and thread with the determinism test's filler load; at 1.531163220386 s station 1
+  received the self interrupt `kDeferenceOff` at that one picosecond without end (2928 times in
+  the first 3000 traced interrupts, and the run had not reached 1.54 s after 120 s of wall
+  time). Before W40 the same scenario never reached the state, which is why the suite was green.
+- **Observable:** a run that stops advancing: `netlab_wireless_tests` did not finish in 54 minutes
+  of CPU where it takes 12.
+- **Fixed:** the early return is now `c_deference_off`'s own condition negated - receiver busy and
+  no ACK or CTS to send - so the station waits for the receiver to go idle, where
+  `handle_common_interrupt` reschedules the deference; the data frame then goes at once if its
+  SIFS point has passed. The reference, entering DEFER again from `RECEIVER_BUSY_LOW`, measures a
+  fresh SIFS from that moment (`:6418-6421`); this difference is not measured and is left open
+  here as a remark, not a finding, because nothing on our side reached the state until today.
+  Outcomes that did not livelock are unchanged: when the receiver went idle before the deference
+  fell due, the old code rescheduled it there too, to the same target.
+- **Tests:** `netlab_wireless_tests "[w30]"`, the stalling scenario stepped in 10 ms. Falsified:
+  with the old condition restored it stops after stepping to 1.53 s and is killed at 120 s;
+  restored, it passes in about 8 s. The RTS/CTS-and-fragmentation determinism test hung on it too.
+
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED. Both sides were read and both were measured, at two
-  operating points: the validation case `wlan-dcf-two-station` (twenty runs of the reference) and
-  one probe run with the interarrival shortened to 800 us. Not fixed: it changes the timing of
-  every station that is offered traffic faster than about one MSDU a millisecond, and the brief
-  that found it was to compare, not to change the MAC.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED. Both sides were read
+  and both were measured, at two operating points: the validation case `wlan-dcf-two-station`
+  (twenty runs of the reference) and one probe run with the interarrival shortened to 800 us.
+  Fixed toward the reference: see **Fixed** below.
 - **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C, kept at
   `~/netlab-oracles/opnet/generated-pr/`):
   - `:229-231`: `FRAME_TO_TRANSMIT` is true while `wlan_flags->cw_required` is, so
@@ -4180,9 +4216,35 @@ should not spend it again.
     times, sent the second MSDU 327.339 us after it arrived (it arrived 132.7 us into a window of
     23 slots), reached a media access delay of 0.2532 s and delivered 1945 of 2376 MSDUs. Ours
     wrote it 0 times, has a media access delay of 0 on every frame and delivered 2375.
-- **Tests:** `netlab_wireless_tests "[w40]"` pins our side of the 800 us probe, with the
-  reference's figure beside each number; the case's `Backoff Slots (slots)|count-per-time` line
-  fails for this reason and is counted in the case's gate.
+- **Fixed:** `WlanMac` carries the reference's `cw_required` (`cw_required_`, set by `on_success`
+  and `drop_current`, cleared by the next transmission of our own and at the window's end).
+  `c_frm_end_defer` reads it, as `FRAME_TO_TRANSMIT` does, so the station defers into the window
+  with nothing queued; `c_backoff_completed` sends only when there is something to send, and a
+  new BACKOFF -> IDLE arc (`c_cw_completed_idle`, the reference's `BACK_TO_IDLE`, `:288`) takes
+  the expiry otherwise and clears the window (`:8045-8052`). `c_perform_backoff` is `need_backoff_
+  || cw_required_` with no response pending, the reference's `backoff_flag || perform_cw` with
+  `perform_cw` set by the deference while `cw_required` stands (`:6456-6470`): without it a
+  station that answered a frame inside its window would have gone to TRANSMIT with nothing to
+  send. MEASURED 2026-12-24, Debug build with ASan and UBSan, GCC 15.2.0:
+  - the validation case: `Backoff Slots` 100.0006 times a second (reference 100.0011), and the
+    case moved from 24 pass, 5 fail to **25 pass, 4 fail, 0 inconclusive**. Two other figures
+    moved, both in seed 3846 alone and both by the same 0.92 ms, which is 46 slots: our single
+    retransmission there now waits a different backoff draw (the window after every frame uses
+    the stream), so `Delay (sec)` mean went from 3.033163e-4 to 3.033112e-4 s and `Queue Size`
+    from 0.06173497 to 0.06173445, each a little FURTHER from the reference (3.033245e-4 and
+    0.06173578) and each inside its band by more than twenty times the move. It is one draw of
+    one retransmission's backoff, not a change in what the MAC does; the reference's own
+    retransmission in that seed came 1.81 ms after the error;
+  - the 800 us probe point: `Backoff Slots` written 1950 times (reference 1944), 1951 MSDUs
+    delivered (1945), a largest media access delay of 0.254749 s (0.2532 s). The second MSDU
+    waits 27 slots less 132.66 us where the reference waited 23 less the same: a different draw.
+- **Tests:** `netlab_wireless_tests "[w40]"`, rewritten to the fixed behaviour on 2026-12-24
+  (it pinned 0 writes, a media access delay of 0 and 2375 delivered): our figures exactly and
+  each within 1 % (2 % for the delay) of the reference's. The W7 test's three counts moved with
+  the `c_perform_backoff` half and were rewritten (35, 702, 661 to 29, 560, 646). Falsified:
+  with the MAC change reverted the two tests fail 10 of 17 assertions - 0 writes for 1950, 2375
+  delivered for 1951, 35 for 29 - and pass restored. The case's `Backoff Slots
+  (slots)|count-per-time` line passes and is counted in the case's gate.
 
 ### W41 — the Sent statistics are written with the MAC frame's bits; the reference's packet carries the PLCP overhead as bits, and that total is what it writes
 

@@ -183,9 +183,9 @@ ValidationCase wlan_dcf_two_station() {
              exact, pa + "Control Traffic Rcvd (packets/sec)", ""),
         stat(am, L("Backoff Slots (slots)"), Reduction::CountPerTime, "a: backoffs armed", "1/s", rare,
              pa + "Backoff Slots (slots)",
-             "FAILS, finding W40: the reference backs off for a contention window after every "
+             "Finding W40 (closed): the reference backs off for a contention window after every "
              "acknowledged frame, queue empty or not, and writes the statistic 100 times a second "
-             "(mean 15.48 slots over the twenty runs); ours goes straight to IDLE and writes none."),
+             "(mean 15.48 slots over the twenty runs); ours went straight to IDLE and wrote none."),
         stat(am, L("AP Connectivity"), Reduction::TimeAverage, "a: AP connectivity", "id", zero_s,
              pa + "AP Connectivity",
              "FAILS, finding W43: the reference writes -1 for a station of an ad-hoc BSS (and the "

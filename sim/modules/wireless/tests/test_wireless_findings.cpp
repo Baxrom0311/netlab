@@ -692,15 +692,23 @@ TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmit
     for (std::int64_t t : starts_a)
         if (starts_b.count(t) != 0) ++simultaneous;
     // Both stations draw from [0, 31] on a shared contention round, so they land on the same slot
-    // about one round in thirty-two; measured, 35 of the 1398 frames each station sent. In every
-    // one of them BOTH stations transmitted - neither deferred to the other's reception, which is
-    // exactly what `forced_bk_end` buys the reference.
-    CHECK(simultaneous == 35);
+    // about one round in thirty-two; measured, 29 times. In every one of them BOTH stations
+    // transmitted - neither deferred to the other's reception, which is exactly what
+    // `forced_bk_end` buys the reference.
+    //
+    // REWRITTEN 2026-12-24 for finding W40: these three counts were 35, 702 and 661. A station
+    // that acknowledged the other's frame inside its own contention window used to go on to
+    // transmit without finishing that window, because answering clears `need_backoff_`; the
+    // reference's deference sets `perform_cw` again while `cw_required` stands
+    // (`wlan_mac.pr.c:6467-6470`), and so does ours now. With that one condition taken back out
+    // of `c_perform_backoff` the counts return to 35, 702 and 661 (measured the same day, Debug
+    // ASan/UBSan GCC 15.2.0).
+    CHECK(simultaneous == 29);
 
     // And the freeze itself never sees a remainder below one whole slot, which is the structural
     // reason the flag cannot matter here: a backoff with nothing left has already fired.
-    CHECK(s.mac_of(a)->backoff_freezes() == 702);
-    CHECK(s.mac_of(b)->backoff_freezes() == 661);
+    CHECK(s.mac_of(a)->backoff_freezes() == 560);
+    CHECK(s.mac_of(b)->backoff_freezes() == 646);
 }
 
 // ---- W13: the control-frame rate and the OFDM PLCP --------------------------------------------

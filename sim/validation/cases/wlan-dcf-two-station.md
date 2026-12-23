@@ -1,8 +1,8 @@
 # Case notes: `wlan-dcf-two-station`
 
-Status: **measured 2026-12-23. 24 of 29 numbers agree and 5 fail, each a named open finding**
-(22 agreed, 5 failed and 2 were inconclusive at the capture; the two were finding W47, fixed on
-branch `sim/wlan-dcf-fixes`). `state = CaseState::Ready`, with a gate of its own
+Status: **measured 2026-12-23. 25 of 29 numbers agree and 4 fail, each a named open finding**
+(22 agreed, 5 failed and 2 were inconclusive at the capture; findings W47 and W40 have been fixed
+since, on branch `sim/wlan-dcf-fixes`). `state = CaseState::Ready`, with a gate of its own
 (`netlab_validate_case_wlan_dcf_two_station`) that demands exactly that outcome.
 
 This file was a specification until that day, written before any reference data existed. The
@@ -125,26 +125,32 @@ Reference and ours are the means over the twenty runs; the band is the half-widt
 statistic's own unit. From our run and the capture. Where a fix moved our figure, the cell gives
 the figure at the capture, an arrow, and the figure after the fix named in brackets.
 
+Two of those moves are AWAY from the reference, and both are one event: W40's fix moved `Delay`
+mean and `Queue Size` in seed 3846 alone, each by 0.92 ms of one frame's time (46 slots). That
+seed holds our only retransmission, and the window that now follows every frame takes draws from
+the same stream, so the retransmission's backoff is a different draw. Each figure is still inside
+its band by more than twenty times the move.
+
 | owner | statistic | reduction | reference | ours | band | verdict |
 |---|---|---|---|---|---|---|
 | `a.wireless_lan_mac` | `Wireless Lan.Load (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `a.wireless_lan_mac` | `Wireless Lan.Load (packets/sec)` | sum-per-time | 100 | 100 | 1e-07 | pass |
 | `a.wireless_lan_mac` | `Wireless Lan.Media Access Delay (sec)` | max | 0 | 0 | 1e-09 | pass |
 | `a.wireless_lan_mac` | `Wireless Lan.Retransmission Attempts (packets)` | mean | 1.111111111e-05 | 3.333333333e-05 -> 5.555555556e-06 (W47) | 0.0001 | pass |
-| `a.wireless_lan_mac` | `Wireless Lan.Queue Size (packets)` | time-average | 0.06173578081 | 0.06173963595 -> 0.06173496556 (W47) | 6.173578081e-05 | pass |
+| `a.wireless_lan_mac` | `Wireless Lan.Queue Size (packets)` | time-average | 0.06173578081 | 0.06173963595 -> 0.06173496556 (W47) -> 0.06173445445 (W40) | 6.173578081e-05 | pass |
 | `a.wireless_lan_mac` | `Wireless Lan.Data Traffic Sent (bits/sec)` | sum-per-time | 333603.7067 | 122404.08 -> 122400.68 (W47) | 333.6037067 | **fail** (W41) |
 | `a.wireless_lan_mac` | `Wireless Lan.Data Traffic Sent (packets/sec)` | sum-per-time | 100.0011111 | 100.0033333 -> 100.0005556 (W47) | 0.1000011111 | pass |
 | `a.wireless_lan_mac` | `Wireless Lan.Control Traffic Rcvd (bits/sec)` | sum-per-time | 30400 | 334400 | 3.04e-05 | **fail** (W42) |
 | `a.wireless_lan_mac` | `Wireless Lan.Control Traffic Rcvd (packets/sec)` | sum-per-time | 100 | 100 | 1e-07 | pass |
-| `a.wireless_lan_mac` | `Wireless Lan.Backoff Slots (slots)` | count-per-time | 100.0011111 | 0.003333333333 -> 0.0005555555556 (W47) | 0.1000011111 | **fail** (W40) |
+| `a.wireless_lan_mac` | `Wireless Lan.Backoff Slots (slots)` | count-per-time | 100.0011111 | 0.003333333333 -> 0.0005555555556 (W47) -> 100.0005556 (W40) | 0.1000011111 | pass (failed before W40's fix) |
 | `a.wireless_lan_mac` | `Wireless Lan.AP Connectivity` | time-average | -1 | 0 | 1e-09 | **fail** (W43) |
 | `b.wireless_lan_mac` | `Wireless Lan.Throughput (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `b.wireless_lan_mac` | `Wireless Lan.Delay (sec)` | min | 0.0003033060606 | 0.00030330606 | 2e-12 | pass |
-| `b.wireless_lan_mac` | `Wireless Lan.Delay (sec)` | mean | 0.0003033244748 | 0.0003033163226 | 3.033244748e-07 | pass |
+| `b.wireless_lan_mac` | `Wireless Lan.Delay (sec)` | mean | 0.0003033244748 | 0.0003033163226 -> 0.0003033112115 (W40) | 3.033244748e-07 | pass |
 | `b.wireless_lan_mac` | `Wireless Lan.Data Traffic Rcvd (bits/sec)` | sum-per-time | 333600 | 333609.2667 -> 333600 (W47) | 0.0003336 | pass (inconclusive before W47's fix) |
 | `b.wireless_lan_mac` | `Wireless Lan.Control Traffic Sent (bits/sec)` | sum-per-time | 30400 | 11200.31111 -> 11200 (W47) | 3.04e-05 | **fail** (W41) |
 | `b.wireless_lan_mac` | `Wireless Lan.Control Traffic Sent (packets/sec)` | sum-per-time | 100 | 100.0027778 -> 100 (W47) | 1e-07 | pass (inconclusive before W47's fix) |
-| `(global)` | `Wireless LAN.Delay (sec)` | mean | 0.0003033244748 | 0.0003033163226 | 3.033244748e-07 | pass |
+| `(global)` | `Wireless LAN.Delay (sec)` | mean | 0.0003033244748 | 0.0003033163226 -> 0.0003033112115 (W40) | 3.033244748e-07 | pass |
 | `(global)` | `Wireless LAN.Throughput (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `(global)` | `Wireless LAN.Load (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
 | `(global)` | `Wireless LAN.Network Load (bits/sec)` | sum-per-time | 100000 | 100000 | 0.0001 | pass |
@@ -183,7 +189,7 @@ Seven at the capture; five since W47 was fixed. The two W47 rows are kept below,
 | `a` Data Traffic Sent (bits/sec) | 333 604 | 122 404 | **W41**: the Sent statistics are written with the MAC frame's bits, without the PLCP overhead the reference's packet carries |
 | `b` Control Traffic Sent (bits/sec) | 30 400 | 11 200 | **W41** |
 | `a` Control Traffic Rcvd (bits/sec) | 30 400 | 334 400 | **W42**: a received frame is counted at the size the medium charged, which for an ACK is its air time at the channel's 11 Mbit/s |
-| `a` Backoff Slots, samples a second | 100.001 | 0.0033 | **W40**: no contention window follows an acknowledged frame when the queue is empty |
+| `a` Backoff Slots, samples a second | 100.001 | 0.0033, now 100.0006 | **W40, closed**: no contention window followed an acknowledged frame when the queue was empty |
 | `a` AP Connectivity | -1 | 0 | **W43**: a flag here, an identifier there |
 | `b` Control Traffic Sent (packets/sec) | 100 exactly | 100.003, now 100 | **W47, closed**: ours judged an ACK by the 11 Mbit/s curve and lost five in 180 005; it now reads the 1 Mbit/s rate the ACK carries |
 | `b` Data Traffic Rcvd (bits/sec) | 333 600 exactly | 333 609, now 333 600 | **W47, closed**: the frame retransmitted after a lost ACK was received twice |
@@ -197,7 +203,9 @@ between receptions) and **W46** (`Management Traffic Sent` is registered on acce
 than any contention window, so apart from the statistic the two sides agree. The probe - the same
 network at one MSDU every 800 us, seed 1415, 2 s - shows what it does when an MSDU arrives inside
 the window: the reference delivered 1945 of 2376 with a media access delay rising to 0.2532 s,
-and ours delivers 2375 with a media access delay of 0. A saturation case would measure it properly.
+and ours delivered 2375 with a media access delay of 0. Since the fix (2026-12-24, our run as in
+the header) ours delivers 1951, with a media access delay rising to 0.2547 s, and writes `Backoff
+Slots` 1950 times against the reference's 1944. A saturation case would measure it properly.
 
 All eight are in `sim/docs/reference-findings.md` with both sides cited, and
 `netlab_wireless_tests "[w40],[w41],[w42],[w43],[w44],[w45],[w46],[w47]"` pins our side of each with the
@@ -212,8 +220,9 @@ reference's figure beside it.
   instant it arrives.
 * **`Retransmission Attempts` 1 per frame** (attempts). It is 0: the statistic counts retries.
 * **The backoff distribution as the case's one three-way comparison.** The reference does produce
-  it - 100 samples a second, mean 15.48 - but through the post-transmission window this module
-  does not have (W40), so there is nothing on our side to compare with it yet.
+  it - 100 samples a second, mean 15.48 - through the post-transmission window this module did
+  not have until W40 was fixed; the case compares the count (100.0006 a second since the fix),
+  and the distribution is not one of its lines yet.
 * **A deterministic case.** Not quite: the reference's error curve has a floor, and one
   9000-frame window in six carries a retransmission on either side.
 

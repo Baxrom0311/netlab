@@ -102,6 +102,9 @@ const FsmDef& WlanMac::table() {
             {"BKOFF_NEEDED", "BACKOFF", "c_perform_backoff", "", "tr_bkoff_backoff"},
             {"BKOFF_NEEDED", "TRANSMIT", "default", "", "tr_bkoff_tx"},
             {"BACKOFF", "TRANSMIT", "c_backoff_completed", "", "tr_backoff_tx"},
+            // Finding W40, the reference's BACK_TO_IDLE (`wlan_mac.pr.c:288`, tr_297): the
+            // contention window after a successful frame ran out with nothing to send.
+            {"BACKOFF", "IDLE", "c_cw_completed_idle", "tr_cw_completed_idle", "tr_backoff_idle"},
             {"BACKOFF", "DEFER", "c_backoff_frozen", "", "tr_backoff_defer"},
             {"BACKOFF", "BACKOFF", "default", "", "tr_backoff_backoff"},
             {"TRANSMIT", "FRM_END", "c_transmission_complete", "", "tr_tx_frm_end"},
@@ -119,7 +122,9 @@ const FsmDef& WlanMac::table() {
             //                      && (FRAME_TO_TRANSMIT || IN_CFP) && AP_CONNECTED)
             // This model has no SCAN state and no contention-free period, so the two the
             // reference's set reduces to here are WAIT_FOR_FRAME and FRM_END_TO_DEFER; IDLE stays
-            // the default, and a default never clashes.
+            // the default, and a default never clashes. Its FRAME_TO_TRANSMIT includes
+            // `cw_required` (`wlan_mac.pr.c:229-231`, finding W40), so a station that has just
+            // finished a frame defers into its contention window with nothing queued.
             {"FRM_END", "DEFER", "c_frm_end_defer", "", "tr_frm_end_defer"},
             {"FRM_END", "IDLE", "default", "", "tr_frm_end_idle"},
             {"WAIT_FOR_RESPONSE", "FRM_END", "c_response_done", "", "tr_wait_frm_end"},
@@ -168,6 +173,8 @@ void WlanMac::bind(Binder& b) {
     b.cond("c_deference_off", &WlanMac::c_deference_off);
     b.cond("c_perform_backoff", &WlanMac::c_perform_backoff);
     b.cond("c_backoff_completed", &WlanMac::c_backoff_completed);
+    b.cond("c_cw_completed_idle", &WlanMac::c_cw_completed_idle);
+    b.exec("tr_cw_completed_idle", &WlanMac::tr_cw_completed_idle);
     b.cond("c_backoff_frozen", std::function<bool()>([this] { return backoff_frozen_; }));
     b.cond("c_transmission_complete", &WlanMac::c_transmission_complete);
     b.cond("c_wait_for_frame", &WlanMac::c_wait_for_frame);
@@ -377,10 +384,14 @@ SimTime WlanMac::deference_target() const {
 
 void WlanMac::schedule_deference() {
     cancel_deference();
-    if (receiver_busy_ && response_to_send_ == FrameType::None && !cts_received_) {
-        // Nothing to wait for yet: the deference clock restarts when the medium goes idle.
-        return;
-    }
+    // Nothing to wait for yet: the deference clock restarts when the medium goes idle. The test
+    // is c_deference_off's own, negated: a deference that c_deference_off would refuse must not
+    // be scheduled. Finding W30: this read `response_to_send_ == None && !cts_received_`, so a
+    // station holding a CTS whose receiver was busy again at the SIFS point scheduled the
+    // deference at once, had it refused, re-entered DEFER, and scheduled it again - at the same
+    // picosecond, forever. The reference's DEFER waits for RECEIVER_BUSY_LOW instead
+    // (`wlan_mac.pr.c:235-237`, DEFERENCE_OFF).
+    if (receiver_busy_ && response_to_send_ != FrameType::Ack && response_to_send_ != FrameType::Cts) return;
     const SimTime t = deference_target();
     // MEASURED (fact 32): the EIFS flag is consumed here, and the station needs a backoff after
     // an EIFS. Consuming it is safe because `note_bad_frame` also pushed the NAV out to
@@ -1194,6 +1205,10 @@ void WlanMac::transmit_enter() {
         return;
     }
 
+    // Finding W40: whatever is sent now ends the contention window it waited out
+    // (SEND_NEW_FRAME_AFTER_CW, `wlan_mac.pr.c:290`, clears it at the window's end).
+    cw_required_ = false;
+
     if (sending_beacon_) {
         sending_beacon_ = false;
         packet::Packet pk = build_beacon();
@@ -1577,8 +1592,11 @@ void WlanMac::on_success() {
     response_timeout_ = false;
     response_due_ = SimTime{};
     reset_cw();
-    // The post-transmission contention window: the next frame contends again.
+    // The post-transmission contention window: the next frame contends again, and (finding W40,
+    // `wlan_mac.pr.c:5647-5648` for an acknowledged frame, `:3106` for a broadcast one) the window
+    // is owed whether or not a next frame is waiting.
     need_backoff_ = true;
+    cw_required_ = true;
 }
 
 void WlanMac::on_failure(bool short_frame) {
@@ -1637,6 +1655,10 @@ void WlanMac::drop_current(bool retry_limit) {
     response_due_ = SimTime{};
     reset_cw();
     need_backoff_ = true;
+    // Finding W40: `wlan_mac.pr.c:6590`, a dropped frame owes the window too ("prevents us going
+    // to IDLE state ... and then may attempt to transmit a packet without waiting for a full
+    // backoff period").
+    cw_required_ = true;
 }
 
 // ---- timing ----------------------------------------------------------------------------------
@@ -1696,7 +1718,15 @@ bool WlanMac::c_deference_off() const {
            response_to_send_ == FrameType::Cts;
 }
 
-bool WlanMac::c_perform_backoff() const { return need_backoff_ && response_to_send_ == FrameType::None; }
+bool WlanMac::c_perform_backoff() const {
+    // PERFORM_BACKOFF is `backoff_flag || perform_cw` (`wlan_mac.pr.c:245`), and the deference
+    // sets perform_cw whenever cw_required is (`:6456-6457`, `:6467-6470`) unless the station is
+    // about to answer a frame or follow its CTS (`:6418-6427`). Finding W40: without the second
+    // half, a station that answered a frame inside its contention window would go on to TRANSMIT
+    // with nothing to send.
+    if (response_to_send_ != FrameType::None) return false;
+    return need_backoff_ || (cw_required_ && !cts_received_);
+}
 
 bool WlanMac::c_backoff_completed() const {
     const auto type = op_intrpt_type();
@@ -1710,14 +1740,38 @@ bool WlanMac::c_backoff_completed() const {
         const_cast<WlanMac*>(this)->backoff_frozen_ = true;
         return false;
     }
-    return true;
+    // Finding W40: an expiry with nothing to send is the end of a contention window, and goes to
+    // IDLE (c_cw_completed_idle) rather than to TRANSMIT.
+    return c_frame_to_transmit();
+}
+
+bool WlanMac::c_cw_completed_idle() const {
+    // CW_COMPLETED && !data_frame_to_send (`wlan_mac.pr.c:254-255`, `:288`). The same expiry as
+    // c_backoff_completed, which this excludes by the frame test; no side effect, because
+    // c_backoff_completed keeps the count and the freeze.
+    const auto type = op_intrpt_type();
+    if (!type || *type != IntrptType::Self) return false;
+    if (op_intrpt_code().value_or(-1) != kBackoffElapsed) return false;
+    return medium_idle_now() && !c_frame_to_transmit();
+}
+
+void WlanMac::tr_cw_completed_idle() {
+    // BACKOFF's exit for CW_COMPLETED (`wlan_mac.pr.c:8045-8052`): the slots are unset and both
+    // contention-window flags cleared, so the station is free to go IDLE.
+    backoff_pending_ = false;
+    backoff_frozen_ = false;
+    backoff_ev_ = Evhandle{};
+    backoff_slots_ = kBackoffSlotsUnset;
+    cw_required_ = false;
 }
 
 bool WlanMac::c_transmission_complete() const { return tx_complete_seen_; }
 
 bool WlanMac::c_wait_for_frame() const { return expected_ != FrameType::None; }
 
-bool WlanMac::c_frm_end_defer() const { return expected_ == FrameType::None && c_frame_to_transmit(); }
+bool WlanMac::c_frm_end_defer() const {
+    return expected_ == FrameType::None && (c_frame_to_transmit() || cw_required_);
+}
 
 bool WlanMac::c_response_done() const { return ack_received_ || cts_received_ || response_timeout_; }
 

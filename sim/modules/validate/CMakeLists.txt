@@ -256,21 +256,21 @@ set_tests_properties(netlab_validate_case_eth_coax_collisions PROPERTIES
 
 # `wlan-dcf-two-station` has a gate of its own for the same reason, and its expected line holds
 # FAILURES: it is the first comparison of the wireless module against runs of the reference
-# simulator's own WLAN models (captured 2026-12-23), and of its 29 numbers 24 agree. The other
-# five are findings W40, W41, W42 and W43 of sim/docs/reference-findings.md, all open, and
+# simulator's own WLAN models (captured 2026-12-23), and of its 29 numbers 25 agree. The other
+# four are findings W41, W42 and W43 of sim/docs/reference-findings.md, all open, and
 # section 5 of sim/validation/cases/wlan-dcf-two-station.md says which line is which:
 #
 #   fail          a Data Traffic Sent (bits/sec), b Control Traffic Sent (bits/sec)        W41
 #   fail          a Control Traffic Rcvd (bits/sec)                                         W42
-#   fail          a Backoff Slots (slots), count per second                                 W40
 #   fail          a AP Connectivity                                                         W43
 #
 # (W47, which made `b` Control Traffic Sent (packets/sec) and Data Traffic Rcvd (bits/sec)
-# inconclusive, was closed on sim/wlan-dcf-fixes: 22 pass, 5 fail, 2 inconclusive became 24, 5, 0.)
+# inconclusive, was closed on sim/wlan-dcf-fixes: 22 pass, 5 fail, 2 inconclusive became 24, 5, 0.
+# W40, which failed `a` Backoff Slots (slots) count per second, was closed next: 25, 4, 0.)
 #
-# So this test demands THAT EXACT OUTCOME. A fix to any of the five moves the line and fails the
+# So this test demands THAT EXACT OUTCOME. A fix to any of the four moves the line and fails the
 # test until the line, the register and the case document are moved with it; a regression in one
-# of the 24 fails it too.
+# of the 25 fails it too.
 #
 # MEASURED 2026-12-23, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
 # wlan-dcf-two-station` alone with its work directory in memory: 198.68 s wall, 192.42 s of user
@@ -282,7 +282,7 @@ add_test(NAME netlab_validate_case_wlan_dcf_two_station
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-report.json")
 set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 24 pass, 5 fail, 0 inconclusive, 0 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: 25 pass, 4 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to

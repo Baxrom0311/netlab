@@ -163,6 +163,8 @@ private:
     bool c_deference_off() const;
     bool c_perform_backoff() const;
     bool c_backoff_completed() const;
+    bool c_cw_completed_idle() const;
+    void tr_cw_completed_idle();
     bool c_transmission_complete() const;
     bool c_wait_for_frame() const;
     bool c_response_done() const;
@@ -291,6 +293,12 @@ private:
     Evhandle backoff_ev_{}, defer_ev_{}, timeout_ev_{}, beacon_ev_{}, nav_ev_{};
     bool backoff_pending_ = false;
     bool need_backoff_ = false;
+    // Finding W40: the reference's `wlan_flags->cw_required`. Set after a successful, broadcast or
+    // dropped frame ("we need to back-off for a contention window period"), it keeps the station
+    // out of IDLE until that window has been counted down - FRM_END goes to DEFER with nothing
+    // queued, and the BACKOFF it reaches ends in IDLE when nothing has arrived meanwhile. Cleared
+    // when the window completes, or when the frame that ends it is sent.
+    bool cw_required_ = false;
     FrameType expected_ = FrameType::None;
     FrameType response_to_send_ = FrameType::None;
     std::int64_t response_to_ = kUnsetAddr;

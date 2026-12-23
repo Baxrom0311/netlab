@@ -2,17 +2,20 @@
 //
 // All seven were found on 2026-12-23 by the first comparison of this module against runs of the
 // reference simulator's own WLAN models (validation case `wlan-dcf-two-station`, twenty runs, and
-// one probe run at a second operating point for W40). Every one of them is OPEN: each test below
-// pins what this module does today and says, next to the number, what the reference does. A fix
-// therefore fails the test that describes it, and moves the number to the reference's - which is
-// what makes the register entry and the code impossible to change apart.
+// one probe run at a second operating point for W40). Each test below pins what this module does
+// and says, next to the number, what the reference does. A fix therefore fails the test that
+// describes it, and moves the number to the reference's - which is what makes the register entry
+// and the code impossible to change apart. A fixed finding's test is rewritten to the fixed
+// behaviour, and says so: W40 on 2026-12-24 (W47's test is in test_error_rate.cpp).
 //
 // The reference figures are the capture's: sim/validation/reference/wlan-dcf-two-station/opnet.ref
 // and sim/validation/cases/wlan-dcf-two-station.md section 3.
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "test_helpers.hpp"
@@ -44,7 +47,7 @@ double largest(const std::vector<double>& v) { return v.empty() ? 0.0 : *std::ma
 
 }  // namespace
 
-TEST_CASE("W40: no contention window follows an acknowledged frame when the queue is empty",
+TEST_CASE("W40: a contention window follows every acknowledged frame, queue empty or not",
           "[findings][w40]") {
     // One MSDU every 800 us. An exchange takes 303.273 + 10 + 304 us and the DIFS after it 50 us,
     // so the medium has been idle for a DIFS 667.3 us after each arrival, 132.7 us before the next.
@@ -55,20 +58,32 @@ TEST_CASE("W40: no contention window follows an acknowledged frame when the queu
     // 0.101127339 s with a media access delay of 327.339 us, and with a mean window of 310 us the
     // station cannot keep up with 1250 MSDUs a second: 1945 of the 2376 offered were delivered.
     //
-    // This module goes to IDLE with the flag set and nothing reads it: the next MSDU finds the
-    // medium idle and is sent at once.
+    // REWRITTEN 2026-12-24 when W40 was fixed. Until then this test pinned the defect: 0 writes,
+    // a media access delay of 0 on every frame, 2375 delivered. Ours now owes the window
+    // (`cw_required_`), defers into it from FRM_END with nothing queued, and goes to IDLE only
+    // when it has run out. MEASURED, Debug ASan/UBSan GCC 15.2.0, 2026-12-24: 1950 writes, 1951
+    // delivered, a largest media access delay of 0.254749 s. Our window draws are not the
+    // reference's - the streams differ - so the second MSDU's delay is a different whole number
+    // of slots less the same 132.66 us: 27 slots here, 23 there.
     Scenario s(1415);
     auto a = s.b().add_station("a", dcf_station(0.0, 1, 2, "constant (0.0008)", 0.1));
     auto b = s.b().add_station("b", dcf_station(10.0, 2, 1, "constant (1)", 1000.0));
     REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)).has_value());
     CHECK(s.n().errors().empty());
 
-    CHECK(s.stat_count(a.mac, stat::kBackoffSlots) == 0);                    // reference: 1944
+    const std::size_t writes = s.stat_count(a.mac, stat::kBackoffSlots);
+    CHECK(writes == 1950);                                                   // reference: 1944
+    CHECK(std::abs(static_cast<double>(writes) - 1944.0) < 0.01 * 1944.0);
     const auto mad = s.stat_values(a.mac, stat::kMediaAccessDelay);
     REQUIRE(mad.size() >= 2);
-    CHECK(mad[1] == 0.0);                                                    // reference: 327.339 us
-    CHECK(largest(mad) == 0.0);                                              // reference: 0.2532 s
-    CHECK(s.sink_received(b) == 2375);                                       // reference: 1945
+    // The reference's 327.339 us is 23 slots of 20 us less 132.661 us; ours is 27 less the same.
+    CHECK(mad[1] == Catch::Approx(27 * 20e-6 - 132.660606e-6).margin(1e-12)); // reference: 23 slots
+    const double worst = largest(mad);
+    CHECK(worst == Catch::Approx(0.254749252801).epsilon(1e-9));              // reference: 0.2532 s
+    CHECK(std::abs(worst - 0.2532) < 0.02 * 0.2532);
+    const auto delivered = s.sink_received(b);
+    CHECK(delivered == 1951);                                                // reference: 1945
+    CHECK(std::abs(static_cast<double>(delivered) - 1945.0) < 0.01 * 1945.0);
 }
 
 TEST_CASE("W41, W42: what the traffic statistics count as a frame's size", "[findings][w41][w42]") {
