@@ -110,6 +110,59 @@ std::expected<void, std::string> validate(const Config& c) {
                 return std::unexpected("3GPP V2V: the percentage of type-3 vehicles must be between 0 and 100");
             return {};
         }
+        std::expected<void, std::string> operator()(const ThreeLogDistance& t) const {
+            const auto& p = t.params;
+            if (!(p.distance0_m > 0.0 && p.distance0_m <= p.distance1_m && p.distance1_m <= p.distance2_m))
+                return std::unexpected("three-log-distance: the distances must be positive and increasing");
+            return {};
+        }
+        std::expected<void, std::string> operator()(const FixedRss&) const { return {}; }
+        std::expected<void, std::string> operator()(const Range&) const { return {}; }
+        std::expected<void, std::string> operator()(const RandomLoss& r) const {
+            if (r.kind == RandomLoss::Kind::Uniform && !(r.a <= r.b))
+                return std::unexpected("random loss: a uniform variable needs min <= max");
+            if (r.kind == RandomLoss::Kind::Normal && !(r.b >= 0.0))
+                return std::unexpected("random loss: a normal variable needs a non-negative variance");
+            return {};
+        }
+        std::expected<void, std::string> operator()(const Matrix&) const { return {}; }
+        std::expected<void, std::string> operator()(const ItuR1411Los& m) const {
+            // SetFrequency's NS_ASSERT(freq > 0.0) (itu-r-1411-los-propagation-loss-model.cc:84).
+            if (!m.frequency_from_channel && !(m.frequency_hz > 0.0))
+                return std::unexpected("ITU-R P.1411 LOS: the frequency must be positive");
+            return {};
+        }
+        std::expected<void, std::string> operator()(const ItuR1411NlosOverRooftop& m) const {
+            // The attribute checkers (itu-r-1411-nlos-over-rooftop-propagation-loss-model.cc:51-89).
+            const auto& p = m.params;
+            if (!m.frequency_from_channel && !(m.frequency_hz > 0.0))
+                return std::unexpected("ITU-R P.1411 NLOS: the frequency must be positive");
+            if (!(p.rooftop_height_m >= 0.0 && p.rooftop_height_m <= 90.0))
+                return std::unexpected("ITU-R P.1411 NLOS: the rooftop level must be between 0 and 90 m");
+            if (!(p.streets_orientation_deg >= 0.0 && p.streets_orientation_deg <= 90.0))
+                return std::unexpected("ITU-R P.1411 NLOS: the streets orientation must be between 0 and 90 degrees");
+            if (!(p.streets_width_m >= 0.0 && p.streets_width_m <= 1000.0))
+                return std::unexpected("ITU-R P.1411 NLOS: the streets width must be between 0 and 1000 m");
+            return {};
+        }
+        std::expected<void, std::string> operator()(const ItuR1238& m) const {
+            if (!m.frequency_from_channel && !(m.frequency_hz > 0.0))
+                return std::unexpected("ITU-R P.1238: the frequency must be positive");
+            if (m.building.floors < 1 || !(m.building.z_max_m > m.building.z_min_m))
+                return std::unexpected("ITU-R P.1238: the building needs a floor and a positive height");
+            return {};
+        }
+        std::expected<void, std::string> operator()(const Kun2600&) const { return {}; }
+        std::expected<void, std::string> operator()(const OkumuraHata& m) const {
+            if (!m.frequency_from_channel && !(m.frequency_hz > 0.0))
+                return std::unexpected("Okumura-Hata: the frequency must be positive");
+            return {};
+        }
+        std::expected<void, std::string> operator()(const Cost231& m) const {
+            if (!m.frequency_from_channel && !(m.params.frequency_hz > 0.0))
+                return std::unexpected("COST 231: the frequency must be positive");
+            return {};
+        }
     };
     if (auto r = std::visit(V{}, c.loss); !r) return r;
     if (c.fading) {
@@ -526,6 +579,52 @@ netmodel::Stage power_stage(const Config& c, std::function<RunContext*()> run) {
                 double operator()(const ThreeGpp& t) const {
                     const double f = t.frequency_hz > 0.0 ? t.frequency_hz : centre;
                     return dbm_to_w(tgpp->rx_dbm(ctx, w_to_dbm(in_w), na, nb, td.start_tx, td.tx_pos, td.rx_pos, f));
+                }
+                // ns-3's GetDistanceFrom is the 3D distance, which TransmissionData::distance_m is.
+                double tx_dbm() const { return w_to_dbm(in_w); }
+                double operator()(const ThreeLogDistance& m) const {
+                    return dbm_to_w(ns3::three_log_distance_rx_dbm(m.params, tx_dbm(), td.distance_m));
+                }
+                double operator()(const FixedRss& m) const { return dbm_to_w(m.rss_dbm); }
+                double operator()(const Range& m) const {
+                    return dbm_to_w(ns3::range_rx_dbm(m.max_range_m, tx_dbm(), td.distance_m));
+                }
+                double operator()(const RandomLoss& m) const {
+                    double v = m.a;
+                    if (m.kind != RandomLoss::Kind::Constant) {
+                        rng::Rng r = keyed_stream(ctx.seed, Salt::RandomLoss, channel_key(td.tx), channel_key(td.rx),
+                                                  static_cast<std::uint64_t>(std::max<std::int64_t>(td.start_tx.ps(), 0)));
+                        v = m.kind == RandomLoss::Kind::Uniform ? m.a + r.uniform01() * (m.b - m.a)
+                                                                : rng::normal(r, m.a, std::sqrt(m.b));
+                    }
+                    return dbm_to_w(ns3::random_rx_dbm(tx_dbm(), v));
+                }
+                double operator()(const Matrix& m) const {
+                    const auto it = m.loss_db.find({na, nb});
+                    return dbm_to_w(ns3::matrix_rx_dbm(tx_dbm(), it != m.loss_db.end() ? it->second : m.default_loss_db));
+                }
+                double operator()(const ItuR1411Los& m) const {
+                    const double f = m.frequency_from_channel ? centre : m.frequency_hz;
+                    return dbm_to_w(tx_dbm() - ns3::itu_r1411_los_loss(f, td.tx_pos, td.rx_pos, td.distance_m));
+                }
+                double operator()(const ItuR1411NlosOverRooftop& m) const {
+                    const double f = m.frequency_from_channel ? centre : m.frequency_hz;
+                    return dbm_to_w(tx_dbm() - ns3::itu_r1411_nlos_loss(m.params, f, td.tx_pos, td.rx_pos, td.distance_m));
+                }
+                double operator()(const ItuR1238& m) const {
+                    const double f = m.frequency_from_channel ? centre : m.frequency_hz;
+                    return dbm_to_w(tx_dbm() - ns3::itu_r1238_loss(m.building, f, td.tx_pos, td.rx_pos, td.distance_m));
+                }
+                double operator()(const Kun2600&) const { return dbm_to_w(tx_dbm() - ns3::kun_2600_loss(td.distance_m)); }
+                double operator()(const OkumuraHata& m) const {
+                    const double f = m.frequency_from_channel ? centre : m.frequency_hz;
+                    return dbm_to_w(tx_dbm() - ns3::okumura_hata_loss(m.environment, m.city_size, f, td.tx_pos, td.rx_pos,
+                                                                      td.distance_m));
+                }
+                double operator()(const Cost231& m) const {
+                    ns3::Cost231Params q = m.params;
+                    if (m.frequency_from_channel) q.frequency_hz = centre;
+                    return dbm_to_w(tx_dbm() + ns3::cost231_get_loss(q, td.distance_m));
                 }
             };
             p = std::visit(L{td, *ctx, tgpp.get(), centre, in_w, tx_w, overlap_ratio, na, nb}, c.loss);

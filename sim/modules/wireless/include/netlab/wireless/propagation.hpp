@@ -31,10 +31,13 @@
 //  - Jakes oscillators: link = the unordered node pair, epoch 0 (ns-3 builds one JakesProcess per
 //    path and keeps it); the process is then evaluated at start_tx;
 //  - V2V NLOSv blockage (the blocker type and the log-normal's normal draw): link = the unordered
-//    node pair, epoch 0 (ns-3 draws them once per link and keeps them, m_nlosvBlockageMap).
+//    node pair, epoch 0 (ns-3 draws them once per link and keeps them, m_nlosvBlockageMap);
+//  - RandomPropagationLossModel: link = the ORDERED (transmitter channel, receiver channel), epoch
+//    = start_tx (ns-3 draws at every CalcRxPower), as Nakagami with no coherence time.
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -46,6 +49,7 @@
 #include "netlab/netmodel/pipeline.hpp"
 #include "netlab/rng/generator.hpp"
 #include "netlab/wireless/ns3_propagation.hpp"
+#include "netlab/wireless/ns3_propagation_catalogue.hpp"
 
 namespace netlab::wireless::propagation {
 
@@ -126,7 +130,62 @@ struct ThreeGpp {
     double perc_type3_vehicles = 0.0;
 };
 
-using PathLoss = std::variant<ReferenceFriis, Friis, TwoRayGround, LogDistance, ThreeGpp>;
+// The rest of ns-3's catalogue (ns3_propagation_catalogue.hpp). A model with an ns-3 "Frequency"
+// attribute takes the transmitter band's centre when `frequency_from_channel` is set (the default,
+// as for Friis) and its own `frequency_hz` (ns-3's default) otherwise.
+struct ThreeLogDistance {  // ThreeLogDistancePropagationLossModel
+    ns3::ThreeLogDistanceParams params{};
+};
+struct FixedRss {  // FixedRssLossModel: every receiver gets `rss_dbm`
+    double rss_dbm = ns3::kFixedRssDefaultDbm;
+};
+struct Range {  // RangePropagationLossModel: no loss within the range, -1000 dBm beyond it
+    double max_range_m = ns3::kRangeDefaultM;
+};
+// RandomPropagationLossModel: a loss in dB drawn at every transmission from "Variable" (ns-3's
+// default ConstantRandomVariable 1.0). Uniform is ns-3's UniformRandomVariable; Normal its
+// NormalRandomVariable (mean, VARIANCE, as ns-3's attribute is), drawn without its bound.
+struct RandomLoss {
+    enum class Kind : std::uint8_t { Constant = 0, Uniform, Normal } kind = Kind::Constant;
+    double a = 1.0;  // Constant: the value; Uniform: Min; Normal: Mean
+    double b = 0.0;  // Uniform: Max; Normal: Variance
+};
+// MatrixPropagationLossModel: the loss of an ORDERED node pair (ChannelRef::node), or
+// `default_loss_db` ("DefaultLoss", DBL_MAX) for a pair it does not hold. SetLoss's symmetric
+// flag is the caller's: store both orders.
+struct Matrix {
+    std::map<std::pair<std::uint64_t, std::uint64_t>, double> loss_db;
+    double default_loss_db = std::numeric_limits<double>::max();
+};
+struct ItuR1411Los {  // ItuR1411LosPropagationLossModel; heights are the two altitudes
+    double frequency_hz = ns3::kItuR1411DefaultFrequencyHz;
+    bool frequency_from_channel = true;
+};
+struct ItuR1411NlosOverRooftop {  // ItuR1411NlosOverRooftopPropagationLossModel
+    ns3::ItuR1411NlosParams params{};
+    double frequency_hz = ns3::kItuR1411DefaultFrequencyHz;
+    bool frequency_from_channel = true;
+};
+struct ItuR1238 {  // ItuR1238PropagationLossModel: every node inside `building`
+    ns3::Building building{};
+    double frequency_hz = ns3::kItuR1411DefaultFrequencyHz;
+    bool frequency_from_channel = true;
+};
+struct Kun2600 {};  // Kun2600MhzPropagationLossModel
+struct OkumuraHata {  // OkumuraHataPropagationLossModel
+    ns3::EnvironmentType environment = ns3::EnvironmentType::Urban;
+    ns3::CitySize city_size = ns3::CitySize::Large;
+    double frequency_hz = ns3::kItuR1411DefaultFrequencyHz;
+    bool frequency_from_channel = true;
+};
+struct Cost231 {  // Cost231PropagationLossModel; its antenna heights are parameters, not positions
+    ns3::Cost231Params params{};
+    bool frequency_from_channel = true;
+};
+
+using PathLoss = std::variant<ReferenceFriis, Friis, TwoRayGround, LogDistance, ThreeGpp, ThreeLogDistance, FixedRss,
+                              Range, RandomLoss, Matrix, ItuR1411Los, ItuR1411NlosOverRooftop, ItuR1238, Kun2600,
+                              OkumuraHata, Cost231>;
 
 struct Fading {
     ns3::NakagamiParams nakagami{};
@@ -172,6 +231,7 @@ enum class Salt : std::uint64_t {
     O2iLoss = 0x7072'6f70'6f32'696cULL,    // "propo2il"
     Jakes = 0x7072'6f70'6a61'6b65ULL,      // "propjake"
     V2vBlockage = 0x7072'6f70'7632'7662ULL,  // "propv2vb"
+    RandomLoss = 0x7072'6f70'726e'646cULL,   // "proprndl"
 };
 
 // Rng(seed, H(salt, a, b), epoch). H is a splitmix chain over its three inputs.

@@ -52,6 +52,21 @@ std::string run_once(std::uint32_t partitions, std::uint32_t threads, bool extra
     return fingerprint(s, nodes, with_medium);
 }
 
+// A run under any propagation config (the catalogue's partition test below).
+std::string run_config(const prop::Config& c, std::uint32_t partitions, std::uint32_t threads, std::uint64_t seed = 1) {
+    Scenario s(seed, partitions, threads);
+    add_cross_partition_load(s, partitions);
+    PipelineDefaults d;
+    d.propagation = c;
+    REQUIRE(s.s().install_standard_pipeline(d).has_value());
+    const std::vector<StationNode> nodes = build(s, false);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(0.6)).has_value());
+    CHECK(s.n().errors().empty());
+    if (partitions > 1) CHECK(s.n().sim().windows_executed() > 1);
+    CHECK(s.n().late_cancels() == 0);
+    return fingerprint(s, nodes, true);
+}
+
 void report_divergence(const std::string& reference, const std::string& got, const std::string& what) {
     std::size_t i = 0;
     while (i < got.size() && i < reference.size() && got[i] == reference[i]) ++i;
@@ -167,4 +182,37 @@ TEST_CASE("Rayleigh fading on a comfortable link costs retransmissions that free
     CHECK(faded.retries > 10);
     CHECK(faded.rejected > 10);
     CHECK(faded.delivered <= plain.delivered);
+}
+
+TEST_CASE("the ns-3 catalogue's keyed draws: V2V NLOSv blockage and RandomPropagationLossModel runs are "
+          "bit-identical over 1/2/4 partitions and 1/4/8 threads",
+          "[wireless][propagation][determinism][v2v]") {
+    // V2V urban with the probabilistic LOS/NLOS/NLOSv condition at medium density, 20 % trucks and
+    // shadowing: the condition, the blockage (Salt::V2vBlockage) and the shadowing draws. And a
+    // RandomPropagationLossModel with a uniform 60..95 dB loss (Salt::RandomLoss), a draw for every
+    // transmission and receiver.
+    prop::Config v2v;
+    prop::ThreeGpp t;
+    t.scenario = prop::ThreeGppScenario::V2vUrban;
+    t.vehicle_density = ns3::VehicleDensity::Medium;
+    t.perc_type3_vehicles = 20;
+    t.condition_update_period = SimTime::from_ms(50);
+    t.shadowing_update_period = SimTime::from_ms(20);
+    v2v.loss = t;
+    prop::Config random;
+    random.loss = prop::RandomLoss{prop::RandomLoss::Kind::Uniform, 60.0, 95.0};
+    for (const auto& [name, c] : {std::pair{"v2v", v2v}, std::pair{"random", random}}) {
+        INFO(name);
+        const std::string reference = run_config(c, 1, 1);
+        REQUIRE(reference.size() > 10'000);
+        REQUIRE(run_config(c, 1, 1, 2) != reference);  // the draws are really there
+        for (const std::uint32_t p : {1u, 2u, 4u})
+            for (const std::uint32_t th : {1u, 4u, 8u}) {
+                const std::string got = run_config(c, p, th);
+                if (got != reference)
+                    report_divergence(reference, got,
+                                      std::string(name) + " partitions=" + std::to_string(p) + " threads=" + std::to_string(th));
+                CHECK(got == reference);
+            }
+    }
 }

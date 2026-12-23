@@ -5,6 +5,7 @@ add_library(netlab_wireless
   src/constants.cpp
   src/antenna.cpp
   src/ns3_propagation.cpp
+  src/ns3_propagation_catalogue.cpp
   src/propagation.cpp
   src/ns3_error_rate.cpp
   src/ns3_error_rate_tables.cpp
