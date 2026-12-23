@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 53
 
 ## Settled by a reading, and NOT a finding
 
@@ -3962,6 +3962,57 @@ should not spend it again.
   differ by exactly the propagation constant", "the imported Friis in the pipeline differs from the
   reference's stage by the constant only") and "ns-3 FriisPropagationLossModelTestCase: received
   power at 100, 500, 1000, 2000 m".
+
+### W27 — the WLAN ber stage reads the receiver's curve at no processing gain; the reference picks the curve by the transmission's rate and adds 10 log10(11e6 / rate)
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED. Both sides were read by hand: `wlan_ber.ps.c` in full,
+  and our stage, its caller and the station builder. The disagreement was measured on this
+  machine. Nothing was changed: the brief for the ns-3 error-model import keeps the reference's
+  ber stage the default as it stands, and fixing this moves every WLAN result near the reception
+  threshold.
+- **Reference:** `~/opnet_std/pipeline_stages/wlan_ber.ps.c`:
+  - `:56-57`: the TRANSMISSION's data rate (`OPC_TDA_RA_TX_DRATE`, which `wlan_txdel` sets per
+    packet) chooses the modulation through `wlan_modulation_get`;
+  - `:116-133` and `:145`: that table is `dpsk` for every rate, overridden with `cck_55` at
+    5 Mbit/s, `cck_11` at 11, and `bpsk`, `qpsk`, `qam16`, `qam64` at the eight OFDM rates,
+    indexed by `(int)(rate / 1e6)`;
+  - `:61-72`: for rates below 6 Mbit/s or equal to 11 it adds a processing gain of
+    `10 * log10 (WLANC_11b_CHIP_RATE / data_rate)`, with the chip rate 11e6
+    (`std/include/wlan_support.h:96`), and 0 for OFDM;
+  - `:76-79`: the curve is read at `snr + proc_gain`.
+
+  The header comment (`:2-16`) says why: the kernel's own processing gain uses the receiver's
+  data-rate setting, which is not the rate a WLAN packet was sent at.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:70`: the standard pipeline's `ber` is
+  `error_rate::ber_stage(d.error_rate)`, which for the default `Model::Reference` is
+  `sim/modules/netmodel/src/pipeline.cpp:344` (`radio_ber`). That stage reads the RECEIVER
+  channel's modulation at `snr_db + rx_attrs->processing_gain_db`.
+  `sim/modules/wireless/src/builder.cpp:166` gives every station's receiver
+  `StationOptions::modulation`, default `dpsk`
+  (`sim/modules/wireless/include/netlab/wireless/pipeline.hpp:328`, fact 4). Nothing in the
+  wireless module sets `processing_gain_db`, so it is 0.
+- **What differs:** the curve, the gain, or both, at every rate.
+  - At 1, 2 and 5.5 Mbit/s ours reads its curve 10.41, 7.40 and 3.01 dB lower than the
+    reference.
+  - At 5.5 and 11 Mbit/s ours reads `dpsk` where the reference reads `cck_55` and `cck_11`.
+    Those two curves are the reference's modulation files and are not in this tree.
+  - At the OFDM rates ours reads `dpsk` where the reference reads bpsk..qam64.
+  - At 1 Mbit/s and 6.6 dB ours gives `0.5 exp(-10^0.66)` = 5.2e-3 per bit; the reference gives
+    dpsk at 17.0 dB, below 1e-12. MEASURED 2026-12-23, Debug build with ASan and UBSan, GCC
+    15.2.0, branch `sim/ns3-mobility-errors`: two stations 1110 m apart at 5 mW (about -94 dBm,
+    1 dB above the -95 dBm threshold) offered 198 MSDUs at 1 Mbit/s. Our default delivered 0 of
+    them with 300 retries. ns-3's YANS model in the same seam delivered all 198 with no retry,
+    and so, by the curve, would the reference (`sim/docs/wireless.md` section 13.6).
+- **Observable:** any WLAN reception between the reception threshold and about 13 dB SNR at 1, 2
+  or 5.5 Mbit/s. There ours drops frames, and `Wireless Lan.Retransmission Attempts (packets)`
+  and the data dropped rise where the reference's do not. Above that band both bit error ratios are
+  negligible and the two agree, which is why no validation case has shown it.
+- **Tests:** `netlab_wireless_tests "[W27]"` ("W27: the default ber stage takes the receiver's
+  processing gain, 0 dB, where the reference computes 10 log10(11e6 / rate)") records the
+  stage-level fact. "under ns-3's model a link near the reception threshold loses frames at 11
+  Mbit/s and none at 1" records the scenario. Both assert what the default does NOW, so a fix
+  must change them.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -11186,6 +11237,20 @@ should not spend it again.
   phase, a voice CLOSE, one TPAL count), `netlab_wireless_tests` finding W7's three measured
   counts. None was diagnosed. The reference's own BGP and applications run under the reference's
   order, so each is an assumption of ours about which same-instant event runs first.
+- **A fourth observable, found 2026-12-23 (branch `sim/fddi-stp`): the four FDDI switches choose
+  bridge address -3.** In `fddi16_switch_adv`, `fddi64_switch_adv`, `fddi16_layer4_switch_adv`
+  and `fddi64_layer4_switch_adv` the bridge's dispatch module precedes the MACs. It reads its
+  ports' addresses in its `init` exit, its fourth invocation at t = 0
+  (`bridges/bridge_dispatch_v2.pr.c:1423-1507`; ours `sim/modules/ethernet/src/bridge.cpp`,
+  `choose_bridge_address`), and a MAC registers its address at its third
+  (`sim/modules/refport/ref/src/fddi_mac_v4.pr.c:4436-4508`, then `:3708-3982`, the record at
+  `:4050`). Under the default order the dispatch's four zero-delay steps all run before any
+  higher-numbered module's third, so both twins choose -3 and our bridge ends the run, "Bridge: duplicate bridge address". The
+  token-ring switches of #291 escaped only because their node models put the bridge after the
+  MACs. Measured under GCC 15.2.0 Debug: under `lineage` and under `bounded` the four complete
+  the same spanning tree as the eight FDDI bridges (bridge addresses 0xFFFF00000000 and ...01,
+  root path cost 19, both ports forwarding, three BPDUs each way in a second), and nothing else
+  in that case moves.
 - **What closing it needs:** the repairs of (g); the kernel cases that pin `(source, seq)` and
   the feed-forward window count rewritten; the default changed and the switch, `Bounded` and the
   conditional refusal deleted; every pin of (b)-(e) moved to the reference's figure.
@@ -11194,6 +11259,9 @@ should not spend it again.
   the reference's); `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
   `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
   reference's beside them.
+  `netlab_device_coverage_fddi_twins_lineage` and `netlab_device_coverage_fddi_twins_bounded`
+  run the FDDI twins under each order,
+  and the same case under the default pins the four switches at -3 as known-wrong.
 
 ### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged
 
@@ -11435,7 +11503,11 @@ should not spend it again.
   conditional-uninitialized at :295, :331, :595, :599 and :707, the five of
   `tr_addr_resolve_sup.ex.c` in the same procedures. One of them is reached: `fddi_trace_active`
   is assigned only under `op_sim_debug ()` (:3716) and read at :3775 and :3802 on the paths that
-  change a MAC's operational mode.
+  change a MAC's operational mode. And in `fddi_mac_interface.pr.c` (ported 2026-12-23, the layer
+  above the MAC in `fddi_station_adv`), sometimes-uninitialized at :575: `high_dest_addr` is the
+  second operand of an `||` whose first call failing skips it, and the branch taken on that failure
+  is `fddi_gen_error`, which is `op_sim_end`, which does not return here (finding K42) -- the
+  site of `tr_mac_interface.pr.c:558`, in the same procedure of the twin model. Not reached.
 - **Ours:** `sim/modules/refport/ref/src/fddi_mac_v4.pr.c` and
   `sim/modules/refport/ref/include/fddi_addr_resolve_sup_v4.h` (verbatim);
   `sim/modules/refport/CMakeLists.txt` (the warning classes of (b) and (c), silenced for the two
@@ -11470,31 +11542,75 @@ should not spend it again.
   sends on both rings and asserts delivery, not the global statistic; the refusal of two rings in
   two partitions is the ctest entry `netlab_refport_refuses_fddi_ring_two_partitions`.
 
-### K81 — OUR packet layer refuses an integer wider than its field's declared size, and an FDDI bridge's first BPDU ends the run on it
+### K81 — OUR packet layer refused an integer wider than its field's declared size, and an FDDI bridge's first BPDU ended the run on it
 
 - **Module:** packet (field values), refport (fddi), ethernet (our bridge)
-- **Status:** open 2026-12-22, VERIFIED on our side by running it; the reference's side is READ,
-  not measured
+- **Status:** closed 2026-12-23, VERIFIED on both sides: the reference's behaviour MEASURED by one
+  VM probe, ours made to match it and run against the probe's own code. Opened 2026-12-22 with the
+  reference's side read and not measured.
 - **Reference:** `fddi_mac_v4.pr.c:1436-1456` (our copy's lines): a MAC that is a bridge port
   takes `src_addr` from the request ICI and sets it into the frame with `op_pk_nfd_set`, and ends
   the simulation with "Unable to set field in new MAC frame." if any of six sets fails.
-  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer`, 16 bits
-  (`sim/modules/refport/src/fddi_formats.cpp`). Nothing in the reference's headers says a set fails for a value wider
-  than the field's size, and no reference model observed here relies on one failing; that the
-  reference STORES such a value (the size being what the packet is charged, not a range) is read,
-  not measured.
+  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer (64 bit)`, 16 bits, and
+  `fc` as `integer`, 8 bits (`sim/modules/refport/src/fddi_formats.cpp`). The bridge above it puts
+  its identifier there, priority in the top 16 bits (`bridges/bridge_dispatch_v2.pr.c:1610`,
+  `bridges/bridge_protocol_entity.pr.c:1169`), as ours does. MEASURED 2026-12-23 with
+  `sim/tools/opnet/probes/k81-field-width/NLFDmk.em.c`, one submission, output `run.txt` beside it:
+  the variadic `op_pk_nfd_set` and `op_pk_nfd_set_int64` stored 0x8000ffff00000003, 32768, 65535,
+  65536 and -40000 in `src_addr`, `op_pk_nfd_set_int32` stored 256, 70000 and -200 in `fc`, and
+  numbered fields of an unformatted packet stored 300 in 8 bits and the bridge identifier in 16;
+  every set returned success, every value read back unchanged, and the packet was charged the
+  declared sizes and no more (120 bits fresh, 136, 152, 160). The size is what a field is
+  charged, not a range. What the run created and removed in the VM is
+  `sim/tools/opnet/probes/k81-field-width/created.txt`.
 - **Ours:** `sim/modules/packet/src/record.cpp` (`Record::set_at`: an `Int` field of 1-63 bits
-  refuses a value outside its signed range, `Errc::out_of_range`); `sim/modules/ethernet/src/stp.cpp`
-  (the BPDU request's `src_addr` is the bridge identifier, priority in the top 16 bits).
-- **What differs:** an FDDI bridge or switch whose bridge sends a BPDU through `fddi_mac_v4` ends
-  the run at the first one. Which of the six sets fails was established by elimination, not by a
-  probe: `svc_class`, `type` and `last_sent_MAC_ID` are 0-bit fields (no range), `data` a packet,
-  `dest_addr` is -2 (`kBridgeBroadcastAddr`), which fits, and `src_addr` is the bridge identifier,
-  which does not fit 16 bits. The token-ring formats declare their addresses 0 bits wide, which is
-  why the same bridge works over `tr_mac_op_v2`.
-- **Observable:** yes: no FDDI bridge or switch of the library completes a spanning tree here.
-- **Tests:** `netlab_device_coverage_tests`, "each of the twelve FDDI bridges and switches brings
-  up the MAC its twin is linked to", pins the end message for the eight devices that reach the
-  first BPDU, as known wrong. The four `fddi*_switch_adv`/`fddi*_layer4_switch_adv` stop earlier,
-  in our bridge ("Bridge: duplicate bridge address", both bridges at -3); that is not this
-  finding and was not looked into.
+  refuses a value outside its signed range, `Errc::out_of_range`, unless its format says
+  `integers_hold_any_value`); `sim/modules/packet/include/netlab/packet/format.hpp`
+  (`FormatDef::integers_hold_any_value`, the measurement); `sim/modules/packet/src/packet.cpp`
+  (serialising refuses a value its field cannot carry rather than cutting it);
+  `sim/modules/refport/src/fddi_formats.cpp` and `sim/modules/refport/src/tr_formats.cpp` (the
+  six reference formats declared there say so).
+- **What differs:** nothing for the six formats the refport declares. Until 2026-12-23 an FDDI
+  bridge or switch whose bridge sent a BPDU through `fddi_mac_v4` ended the run at the first one
+  (which of the six sets failed was established by elimination: `src_addr`, the bridge
+  identifier). Every OTHER format of this tree still refuses an integer outside its declared
+  width; that is deliberate -- they are this tree's wire codecs, and a value that does not fit has
+  no wire form -- and a format that is the reference's moves over by setting the flag. No
+  reference model observed here relies on a set failing.
+- **Observable:** no longer. The eight FDDI bridges and mixed switches now complete a spanning
+  tree with their twins: root the device created first, the other's root port its one FDDI port
+  at cost 19, both ports forwarding, three BPDUs each way in the first second, all received.
+- **Tests:** `netlab_refport_tests`, "K81 an integer wider than its field is stored whole, as the
+  reference's kernel stores it" (`sim/modules/refport/tests/test_k81_field_width.cpp`): the probe's
+  process code compiled against our kernel (`sim/modules/refport/tests/k81_field_width_probe.c`),
+  every one of its 18 `NLFD` lines compared with the reference's `run.txt`; red without the fix
+  (11 lines differ). `netlab_packet_tests`, "K81 a format under the reference's rule holds an
+  integer wider than its field" and "K81 a value wider than its field is refused by
+  serialisation, not truncated" (both red without the fix). `netlab_device_coverage_tests`, "each
+  of the twelve FDDI bridges and switches brings up the MAC its twin is linked to": the spanning
+  tree of the eight, and the four `fddi*_switch_adv`/`fddi*_layer4_switch_adv`, which stop earlier
+  (finding K72, below that case's comment).
+
+### K82 — a 32-bit read of a 64-bit integer field: the reference refuses it by the field's type and raises a recoverable error; ours refuses only a value that does not fit, silently
+
+- **Module:** process (KP), refport (C shim)
+- **Status:** open 2026-12-23, VERIFIED on the reference by running it (one case); ours read and run
+- **Reference:** `pk_prim_prototypes.h:244` (`prim_pk_nfd_get_int32`, an `int *` target, behind
+  `op_kp_cover.h:1262`). Measured with the K81 probe, `sim/tools/opnet/probes/k81-field-width/NLFDmk.em.c` line E:
+  `op_pk_nfd_get_int32` of `fddi_mac_fr`'s `src_addr` (`integer (64 bit)`) holding
+  0x8000ffff00000003 returned failure, left its target unchanged, and printed the recoverable
+  error "Field (src_addr) of packet (0) is of type (OPC_FIELD_TYPE_INT64); can't get its value as
+  int." (`run.txt`). The message names the TYPE; that a value which fits 32 bits is refused the
+  same way is read from it, not measured.
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_nfd_get_int32`: refuses a value outside the
+  32-bit range, whatever the field's type, and raises nothing); `FieldDef::int64_type` in
+  `sim/modules/packet/include/netlab/packet/format.hpp` is the type, and this accessor does not
+  read it.
+- **What differs:** for the measured value, only the recoverable error (failure code and the
+  untouched target agree). For a value that fits, ours answers it and, as read, the reference
+  refuses.
+- **Observable:** a reference model reading an `integer (64 bit)` field with the 32-bit accessor;
+  none is known among the ported models, and the recoverable error has no counterpart here.
+- **Tests:** `netlab_refport_tests`, "K81 an integer wider than its field is stored whole, as the
+  reference's kernel stores it": its E line agrees with the reference's and the run's error list
+  is pinned EMPTY, as known different.
