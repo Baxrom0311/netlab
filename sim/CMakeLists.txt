@@ -56,6 +56,9 @@ enable_testing()
 add_library(netlab_testing INTERFACE)
 target_include_directories(netlab_testing INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/testing/include)
 
+# Isolated third-party libraries (sim/third_party/CMakeLists.txt). Before the modules, which link them.
+add_subdirectory(third_party)
+
 # Every directory modules/<name>/ with a CMakeLists.txt is auto-added (alphabetical).
 # Convention: each module defines library `netlab_<name>` and test exe `netlab_<name>_tests`.
 file(GLOB NETLAB_MODULES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/modules ${CMAKE_CURRENT_SOURCE_DIR}/modules/*)

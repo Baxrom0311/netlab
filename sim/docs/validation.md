@@ -5027,3 +5027,19 @@ and `:524` refuses any export whose declared count is not `samples + undefined +
 bypassed all of it by being read off a converter header by eye on the VM. The operative lesson is
 not a new check -- the check exists -- but that **a reference figure read by hand is not comparable
 with one taken through `opnet_export` and must not be tabled beside one unlabelled.**
+
+## 32. An embedded library against itself: picoquic on its own link (measured 2026-12-23)
+
+QUIC (`sim/modules/quic`, issue #298) is not a model of the reference - the reference has none -
+but picoquic embedded under `sim/third_party/picoquic`. Its oracle is therefore picoquic run
+natively: `~/netlab-oracles/picoquic/quic_dumbbell.c` drives one client and one server over
+picoquic's own `sim_link.c`, and `make_ref.sh` beside it wrote
+`sim/validation/reference/quic-dumbbell/picoquic.ref` (a `source picoquic` file, read by
+`sim/modules/quic/tests/test_oracle.cpp`, not by `netlab-validate`). The comparison is exact, not
+statistical: with the oracle's random seeds and the 16 bytes our application stream starts with, a
+minute's transfer under newreno, cubic and bbr is the same datagrams - time, length and every byte,
+both directions - as the oracle built with netlab's one change to picoquic (change Q1), at one
+partition and at 2 and 3 partitions on 2 and 4 threads. Against picoquic unmodified, whose two
+endpoints share one random state, goodput is within 0.08 %. Builds, figures and what the
+comparison found on the way (the order of one microsecond) are in `sim/docs/quic.md`, "Oracle:
+picoquic on its own link".

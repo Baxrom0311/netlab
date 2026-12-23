@@ -1,0 +1,50 @@
+picotls has no LICENSE file of its own. Its README states the licence, and every source file
+carries the MIT notice reproduced below. Both are copied here verbatim from
+https://github.com/h2o/picotls at commit e446233b4100ebcdec60901c05bfb7f4cd369c5d.
+The minicrypto binding's dependencies keep their own licences beside them:
+deps/cifra/COPYING (CC0 1.0) and deps/micro-ecc/LICENSE.txt (BSD 2-clause).
+
+---- README.md, "License" (lines 85-89) ----
+
+License
+---
+
+The software is provided under the MIT license.
+Note that additional licences apply if you use the minicrypto binding (see above).
+
+---- README.md, the binding table (lines 24-33) ----
+
+The TLS protocol implementation of picotls is licensed under the MIT license.
+
+License and the cryptographic algorithms supported by the crypto bindings are as follows:
+
+| Binding | License | Key Exchange | Certificate | AEAD cipher |
+|:-----:|:-----:|:-----:|:-----:|:-----:|
+| minicrypto | [CC0](https://github.com/ctz/cifra/) / [2-clause BSD](https://github.com/kmackay/micro-ecc) | secp256r1, x25519 | ECDSA (secp256r1)<sup>1</sup> | AES-128-GCM, chacha20-poly1305, AEGIS-128L (using libaegis), AEGIS-256 (using libaegis) |
+| OpenSSL | OpenSSL | secp256r1, secp384r1, secp521r1, x25519 | RSA, ECDSA (secp256r1, secp384r1, secp521r1), ed25519 | AES-128-GCM, AES-256-GCM, chacha20-poly1305, AEGIS-128L (using libaegis), AEGIS-256 (using libaegis) |
+
+Note 1: Minicrypto binding is capable of signing a handshake using the certificate's key, but cannot verify a signature sent by the peer.
+
+---- the notice in every source file (lib/picotls.c, lines 1-21) ----
+
+/*
+ * Copyright (c) 2016 DeNA Co., Ltd., Kazuho Oku
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
