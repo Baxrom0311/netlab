@@ -70,3 +70,42 @@ endforeach()
 # rather than swept up by the glob above: nothing under modules/ may depend on it, and it is the
 # only part of the tree allowed to depend on anything outside the standard library.
 add_subdirectory(ui)
+
+# START THE LONGEST TESTS FIRST (2026-12-23). A fresh build tree has no
+# Testing/Temporary/CTestCostData.txt, so `ctest -j` starts tests in the order they were added, and
+# several of the longest come last. MEASURED in one full run that day (GCC 15.2 Debug + ASan/UBSan,
+# `ctest -j 6`, load 40-70, the QUIC staging tree): the collisions case started as test 77 of 80 and
+# ran 2442.56 s largely on its own after the rest had finished; the whole run took 4668.75 s.
+# COST changes only the order in which ctest STARTS tests -- never what a test runs or asserts -- and
+# ctest replaces these figures with its own once a tree has run. They are that run's seconds,
+# rounded. Each row names the module directory that adds the test; a test that does not exist
+# in this configuration is skipped.
+set(NETLAB_TEST_COSTS
+    tcp netlab_tcp_cc_oracle 2480
+    validate netlab_validate_case_eth_coax_collisions 2440
+    model netlab_device_coverage_tests 1930
+    quic netlab_quic_oracle 1780
+    refport netlab_refport_flow_gate_cxx 990
+    validate netlab_validate_suite_eth-coax-bus-csmacd 980
+    validate netlab_validate_tests 970
+    wireless netlab_wireless_tests 870
+    validate netlab_validate_suite_eth-switched-lan 760
+    validate netlab_validate_suite_mm1-queue 480
+    validate netlab_validate_suite_ip-forward-chain 340
+    validate netlab_validate_suite_aloha-bus-collisions 330)
+list(LENGTH NETLAB_TEST_COSTS _netlab_cost_len)
+math(EXPR _netlab_cost_last "${_netlab_cost_len} - 1")
+foreach(_i RANGE 0 ${_netlab_cost_last} 3)
+  math(EXPR _j "${_i} + 1")
+  math(EXPR _k "${_i} + 2")
+  list(GET NETLAB_TEST_COSTS ${_i} _mod)
+  list(GET NETLAB_TEST_COSTS ${_j} _test)
+  list(GET NETLAB_TEST_COSTS ${_k} _cost)
+  set(_dir "${CMAKE_CURRENT_SOURCE_DIR}/modules/${_mod}")
+  if(IS_DIRECTORY "${_dir}")
+    get_property(_tests DIRECTORY "${_dir}" PROPERTY TESTS)
+    if("${_test}" IN_LIST _tests)
+      set_tests_properties(${_test} DIRECTORY "${_dir}" PROPERTIES COST ${_cost})
+    endif()
+  endif()
+endforeach()
