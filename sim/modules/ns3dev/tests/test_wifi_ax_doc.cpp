@@ -24,6 +24,19 @@
 using namespace netlab;
 using namespace ns3dev_test;
 
+// The reference's models in the two IP hosts keep what they allocate for the life of the run,
+// as they do in every binary that runs them (refport/tests/test_ip_encap_v4.cpp says where each
+// is allocated): ip_traf_gen's ICI (ref/src/ip_traf_gen.pr.c:139) and flow table (:214),
+// ip_encap_v4's and the address package's tables. The names are the reference's procedures, so
+// an allocation of ours, or of ns-3's, is still checked.
+extern "C" const char* __lsan_default_suppressions();
+extern "C" const char* __lsan_default_suppressions() {
+    return "leak:ip_traf_gen_dispatcher_sv_init\n"
+           "leak:ip_traf_gen_packet_flow_info_read\n"
+           "leak:ip_encap_v4\n"
+           "leak:ip_address_pkg_init\n";
+}
+
 namespace {
 
 std::string temp_path(const std::string& name) {
@@ -65,9 +78,9 @@ struct Hosted {
 Hosted run_document(const DocParams& p, std::uint32_t partitions = 1, std::uint32_t threads = 1) {
     Hosted out;
     auto bytes = model::write(bss_document(p));
-    REQUIRE(bytes.has_value());
+    if (!bytes) FAIL(bytes.error().to_string());
     auto doc = model::load(*bytes);
-    REQUIRE(doc.has_value());
+    if (!doc) FAIL(doc.error().to_string());
     auto inst = registry::instantiate(*doc, "", {.seed = 1, .partitions = partitions, .threads = threads});
     if (!inst) {
         out.errors.push_back(inst.error());
@@ -138,9 +151,9 @@ TEST_CASE("ns3dev: the document is a document: written and read back unchanged",
           "[ns3dev][doc]") {
     const model::Model doc = bss_document(DocParams{});
     auto bytes = model::write(doc);
-    REQUIRE(bytes.has_value());
+    if (!bytes) FAIL(bytes.error().to_string());
     auto back = model::load(*bytes);
-    REQUIRE(back.has_value());
+    if (!back) FAIL(back.error().to_string());
     CHECK(*back == doc);
     // The stream attributes are format minor 3's.
     CHECK(back->format_minor == 3);

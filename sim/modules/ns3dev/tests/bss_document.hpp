@@ -90,11 +90,15 @@ inline m::Model bss_document(const DocParams& p) {
                {"Packet Size", vs("constant (" + std::to_string(p.payload_bytes) + ")")},
                {"Destination IP Address", vs("10.0.0.2")},
                {"Type of Service", vi(0)}})})}};
+    // The process models the modules name: the document declares them, the registry implements them.
+    for (const char* pm : {"ip_dispatch", "ip_encap_v4", "ip_traf_gen", "ns3_wifi_ax_ap", "ns3_wifi_ax_sta"})
+        doc.process_models.push_back(m::ProcessModel{pm, "", {}, m::Value::compound({}), {}, {}});
     doc.node_models.push_back(ip_host("wired_ip_host", "10.0.0.1", std::move(flows), false, p));
     doc.node_models.push_back(ip_host("wifi_ip_station", "10.0.0.2", {}, true, p));
     m::NodeModel ap;
     ap.name = "wifi_ax_access_point";
-    std::vector<m::NamedValue> ap_attrs{{"SSID", vs(p.ssid)}, {"Rate Control", vs(p.rate_control)}};
+    // Attributes in name order, which is the order the file keeps them in.
+    std::vector<m::NamedValue> ap_attrs{{"Rate Control", vs(p.rate_control)}, {"SSID", vs(p.ssid)}};
     if (!p.trace_file.empty()) ap_attrs.push_back({"ns-3 Trace File", vs(p.trace_file)});
     ap.modules.push_back(m::Module{"wlan", m::ModuleKind::Processor, "ns3_wifi_ax_ap", std::move(ap_attrs)});
     doc.node_models.push_back(std::move(ap));

@@ -235,3 +235,50 @@ TEST_CASE("the partition assignment is a property of the file, not of the machin
     CHECK(a->partitions == 3);
     CHECK(a->nodes == b->nodes);
 }
+
+TEST_CASE("a compound or list attribute becomes the objects a model reads, and a stream keeps its own",
+          "[registry][graph][attrs]") {
+    // Format minor 3 (sim/docs/ns3dev.md, "A network document"). Until then a Compound or List
+    // value was skipped, so no document could give the IP layer its interfaces.
+    model::Model m = two_nodes();
+    auto integer = [](std::int64_t v) {
+        model::Value x;
+        x.kind = model::ValueKind::Int;
+        x.i = v;
+        return x;
+    };
+    auto compound = [](std::vector<model::NamedValue> f) {
+        model::Value x;
+        x.kind = model::ValueKind::Compound;
+        x.fields = std::move(f);
+        return x;
+    };
+    auto list = [](std::vector<model::Value> v) {
+        model::Value x;
+        x.kind = model::ValueKind::List;
+        x.items = std::move(v);
+        return x;
+    };
+    // `sink` declares neither attribute, so both are written as the file says.
+    m.node_models[1].modules[0].attrs = {
+        {"params", compound({{"Mode", str("fast")}, {"Rows", list({compound({{"a", integer(1)}}),
+                                                                   compound({{"a", integer(2)}})})}})},
+        {"vector", list({dbl(1.0), dbl(2.0)})}};
+    m.streams[0].attrs = {{"ip addr index", integer(4)}};
+    const auto r = instantiate(m, "", InstantiateOptions{});
+    REQUIRE(r.has_value());
+    const process::Network& net = *r->network;
+    const process::ObjId snk = *net.find_child(r->nodes[1], process::ObjType::Processor, "snk");
+    const auto params = net.attr(snk, "params");
+    REQUIRE(params.has_value());
+    const process::ObjId p = std::get<process::ObjId>(*params);
+    CHECK(std::get<std::string>(*net.attr(p, "Mode")) == "fast");
+    const process::ObjId rows = std::get<process::ObjId>(*net.attr(p, "Rows"));
+    REQUIRE(net.object(rows).children.size() == 2);
+    CHECK(std::get<std::int64_t>(*net.attr(net.object(rows).children[1], "a")) == 2);
+    // A list of plain values has no object to become, and is skipped as before.
+    CHECK_FALSE(net.attr_exists(snk, "vector"));
+    const auto streams = net.objects_of(process::ObjType::Stream);
+    REQUIRE(streams.size() == 1);
+    CHECK(std::get<std::int64_t>(*net.attr(streams[0], "ip addr index")) == 4);
+}

@@ -474,7 +474,9 @@ private:
 };
 
 // Built once, natively, before any world runs: whatever ns-3 fills on first use while a BSS is
-// made is filled then (sim/docs/ns3dev.md, "Shared state").
+// made is filled then (sim/docs/ns3dev.md, "Shared state"). Called from the access point's factory,
+// which process::Network::add_module calls (its interrupt probe) while the network is set up, so a
+// program that places no access point does not pay for it.
 void warm_up() {
     static std::once_flag once;
     std::call_once(once, [] {
@@ -492,8 +494,10 @@ void warm_up() {
 }  // namespace
 
 void register_models(process::Network& net) {
-    warm_up();
-    (void)net.models().add(sv(kApModel), [] { return std::unique_ptr<Process>(std::make_unique<WifiAxAp>()); });
+    (void)net.models().add(sv(kApModel), [] {
+        warm_up();
+        return std::unique_ptr<Process>(std::make_unique<WifiAxAp>());
+    });
     (void)net.models().add(sv(kStaModel), [] { return std::unique_ptr<Process>(std::make_unique<WifiAxSta>()); });
     if (net.formats().find(kRxIndFormat) == nullptr) {
         packet::FormatDef d;

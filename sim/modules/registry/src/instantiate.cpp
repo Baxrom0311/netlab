@@ -77,15 +77,22 @@ std::optional<process::AttrValue> to_attr(const Value& v) {
 // in -- the shape `ip::apply_config` and `op_ima_obj_attr_get` on a compound both use (spec 16 of
 // sim/docs/spec-ip-icmp.md): a Compound is one compound object `name` under `owner` whose fields are
 // its attributes; a List is one compound object `name` whose ROWS are its elements, each element a
-// Compound whose fields are the row's attributes. Either may nest. A list of plain values has no
-// such object and is refused by name, as is anything deeper than the model format allows.
-// Until format minor 3 this was skipped, and with it every configuration the IP layer reads.
+// Compound whose fields are the row's attributes. Either may nest. A list of plain values (the
+// device library's `ecc threshold`, a vector) has no such object and is skipped, as every
+// Compound and List was until format minor 3 - and with them every configuration the IP layer
+// reads. Anything deeper than the model format allows is refused.
+bool rows_of_compounds(const Value& v) {
+    return std::all_of(v.items.begin(), v.items.end(), [](const Value& e) { return e.kind == ValueKind::Compound; });
+}
+
 std::optional<std::string> write_compound(process::Network& net, process::ObjId owner, const std::string& name,
                                           const Value& v, const std::string& where, int depth = 0) {
     if (depth > model::kMaxValueDepth) return where + ": attribute '" + name + "' nests too deeply";
     auto fields = [&](process::ObjId obj, const std::vector<model::NamedValue>& fs) -> std::optional<std::string> {
         for (const model::NamedValue& f : fs) {
-            if (f.value.kind == ValueKind::Compound || f.value.kind == ValueKind::List) {
+            if (f.value.kind == ValueKind::List && !rows_of_compounds(f.value)) {
+                continue;
+            } else if (f.value.kind == ValueKind::Compound || f.value.kind == ValueKind::List) {
                 if (auto why = write_compound(net, obj, f.name, f.value, where, depth + 1)) return why;
             } else if (auto a = to_attr(f.value)) {
                 net.set_attr(obj, f.name, *a);
@@ -100,9 +107,6 @@ std::optional<std::string> write_compound(process::Network& net, process::ObjId 
     if (v.kind == ValueKind::Compound) return fields(*comp, v.fields);
     for (std::size_t i = 0; i < v.items.size(); ++i) {
         const Value& e = v.items[i];
-        if (e.kind != ValueKind::Compound)
-            return where + ": attribute '" + name + "' is a list of plain values; the process layer keeps a list " +
-                   "attribute as rows of compounds, so each element has to be a compound";
         auto row = net.add_row(*comp);
         if (!row) return where + ": the engine refused row " + std::to_string(i) + " of attribute '" + name + "'";
         if (auto why = fields(*row, e.fields)) return why;
@@ -273,13 +277,13 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
                 return std::nullopt;
             };
             // A Compound or List value becomes the compound object the model reads (format minor
-            // 3). A model that declares the attribute as a plain value does not get one.
+            // 3). A model that declares the attribute as a plain value does not get one, nor does a
+            // list of plain values: both are skipped, as before (sim/docs/ns3dev.md, "A network
+            // document").
             auto put_compound = [&](const std::string& name, const Value& v) -> std::optional<std::string> {
                 auto d = declared.find(name);
-                if (d != declared.end() && !std::holds_alternative<process::ObjId>(d->second))
-                    return "node '" + node.name + "' module '" + mo.name + "': attribute '" + name +
-                           "' is declared as " + std::string(kind_name(d->second)) + " by process model '" +
-                           mo.process_model + "' and the model file gives a compound";
+                if (d != declared.end() && !std::holds_alternative<process::ObjId>(d->second)) return std::nullopt;
+                if (v.kind == ValueKind::List && !rows_of_compounds(v)) return std::nullopt;
                 return write_compound(net, *id, name, v, "node '" + node.name + "' module '" + mo.name + "'");
             };
             auto apply = [&](const std::string& name, const Value& v) -> std::optional<std::string> {

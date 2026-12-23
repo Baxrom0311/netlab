@@ -63,6 +63,33 @@ remove in the scheduling event, destroy events (one removed), an event after the
 and in a `NativeWorld`, and requires the two traces, the expiry answers and the counts to be
 equal line for line.
 
+## A world on an EventPort
+
+A world need not be a kernel module of its own. `World(EventPort&)` makes one whose events are
+run by an owner that already is one - a process model, in `sim/modules/ns3dev` - through three
+calls: `now()`, `schedule(slot, at)` and `cancel(slot)`. The owner runs a due event with
+`World::fire(slot)`. Everything above is unchanged: the same `KernelSimulatorImpl`, the same uid
+order (the owner's events of one time run in the order it scheduled them, which the kernel
+guarantees for one module's self-scheduled events), the same flush of what is scheduled outside a
+dispatch. `origin` is the owner's time when the world is made.
+
+`World::call(context, f)` runs `f` as ns-3 code at the port's present time: the world is selected
+on the calling thread, a dispatch is open (so a shared-state write aborts, as in an event), and
+`Simulator::Now()` and `GetContext()` answer for that time and context. It is how an owner hands
+ns-3 a packet that arrived at it. The present time must be on ns-3's grid (`on_grid`;
+`next_step` gives the next time that is); `call` off the grid aborts. An event `f` schedules
+for the present time runs after `f`, as one scheduled by an event would.
+
+`tests/test_seam.cpp` runs the seam program on a port and requires native's lines and counts;
+`tests/test_port.cpp` runs the point-to-point gate (two seed/run pairs) and the 802.11ax gate at
+5 m on a port and requires the digests of the world that is its own module.
+
+**One copy of ns-3 per process.** The subset is linked as one shared library,
+`libnetlab_ns3.so` (`netlab_ns3_shared`, from the same objects, compiled position-independent),
+not as objects in each executable. Since `sim/modules/registry` links `ns3dev`, every program
+that links the registry links ns-3; as objects, each such executable carried its own 8.5 MB of
+ns-3 text and every test binary relinked them.
+
 ## Shared state
 
 ns-3 keeps one simulation per process in globals. Each global of the subset is one of five
@@ -185,9 +212,8 @@ p2p worlds of the partition test (9 s).
 
 ## Not done
 
-- One world per kernel module; ns-3 models do not yet exchange packets with netlab models. A
-  bridge would be a kernel link between the world's module and a netlab module, with ns-3 events
-  crossing it as messages - the seam already makes every ns-3 event a kernel event.
+- ns-3 models exchange packets with netlab models only as `sim/modules/ns3dev`'s devices do:
+  one world per owning process model, packets crossing as sizes over packet streams.
 - The subset is the closure of the two gate models. A model that reaches further (a TCP/IP stack,
   `SpectrumWifiPhy` with a spectrum channel, mobility) needs the closure measured again with
   `tools/closure.py` and its globals classified.
