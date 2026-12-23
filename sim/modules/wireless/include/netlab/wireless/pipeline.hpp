@@ -33,6 +33,7 @@
 #include "netlab/netmodel/geometry.hpp"
 #include "netlab/netmodel/pipeline.hpp"
 #include "netlab/wireless/antenna.hpp"
+#include "netlab/wireless/propagation.hpp"
 
 namespace netlab::wireless {
 
@@ -187,6 +188,12 @@ struct PipelineDefaults {
     double max_range_m = std::numeric_limits<double>::infinity();
     // Spherical-Earth horizon test when both altitudes are above 0.
     bool earth_line_of_sight = false;
+    // Path loss, shadowing and fading in the `power` stage (propagation.hpp, wireless.md section
+    // 12). The default is the reference's own stage, and then `power` is netmodel's radio_power.
+    propagation::Config propagation{};
+    // The run's seed, node positions and shadowing memo. WirelessShared::install_standard_pipeline
+    // fills it; a pipeline built without it uses seed 1 and the TransmissionData positions.
+    std::function<propagation::RunContext*()> propagation_run;
 };
 
 // Thirteen Stage slots plus the receiver-group stage. Copyable, so a scenario can take the

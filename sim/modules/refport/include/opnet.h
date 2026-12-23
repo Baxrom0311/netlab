@@ -1451,6 +1451,90 @@ extern int          op_td_get_int (const Packet* pkptr, int index);
 extern void         op_td_set_dbl (Packet* pkptr, int index, double value);
 extern void         op_td_set_int (Packet* pkptr, int index, int value);
 
+/* ---- the External System Interface: REFUSED BY NAME (issue #249, 2026-12-22) ----
+ * Co-simulation through an `esys` module. Nothing in the studied installation calls any of these
+ * seven (0 of the 555 sources under ~/opnet_std/std) and none of its 404 node models holds an
+ * esys module, so there is no behaviour to match and no caller to serve; sim/docs/process.md
+ * section 13.1 has the counts and what implementing it would take. They are declared so that a
+ * file which mentions them compiles, and each definition in the shim aborts naming itself.
+ *
+ * PROVENANCE: the types, the constants and the seven signatures below are the reference's own,
+ * copied from the kernel include tree at ~/opnet_std/kernel_include/ (sys/include on the VM):
+ *   SimT_Esys_Compcode, Esys_Compcode, Esys_Interface   p_esys_type.h:28-43
+ *   OPC_ESYS_NAME_*, _INTERFACE_DIMENSION_INVALID,
+ *   OPC_ESYS_NOTIFY_*                                   p_esys_const.h:24-32
+ *   OPC_ESYS_TYPE_*, OPC_ESYS_DIR_*, OPC_ESYS_SIDE_*    opnet_constants.h:208-226
+ *   SimT_Vvec_Vstruct, SimT_Vvec_Vector                 p_vvec_type.h:31-37
+ *   the six prim_esys_interface_* prototypes            esys_prim_prototypes.h:21-41
+ *   prim_intrpt_esys_interface                          irpt_prim_prototypes.h:66-67
+ * ADAPTED in one respect: the reference spells the seven as cover macros over prim_* that pass a
+ * simulation context (op_kp_cover.h:332-341, :652); here, as everywhere in this header, the op_*
+ * name is the function and there is no context argument. `OpT_uInt32` is written `unsigned int`. */
+typedef enum
+    {
+        OPC_ESYS_SUCCESS,
+        OPC_ESYS_INTERFACE_INVALID,
+        OPC_ESYS_INTERFACE_DIRECTION_INVALID,
+        OPC_ESYS_INTERFACE_UNCONNECTED,
+        OPC_ESYS_INTERFACE_NOTVECTOR,
+        OPC_ESYS_VALUE_TYPE_INVALID,
+        OPC_ESYS_INDEX_INVALID,
+        OPC_ESYS_NOMEM,
+        OPC_ESYS_BAD_SCHEDULE_TIME
+    } SimT_Esys_Compcode;
+
+typedef SimT_Esys_Compcode      Esys_Compcode;
+typedef Objid                   SimT_Esys_Interface;
+typedef SimT_Esys_Interface     Esys_Interface;
+
+/* opaque internal type */
+typedef struct SimT_Vvec_Vstruct SimT_Vvec_Vstruct;
+
+typedef struct SimT_Vvec_Vector
+    {
+    SimT_Vvec_Vstruct*  vector_ptr;
+    unsigned int        id_validation;
+    } SimT_Vvec_Vector;
+
+/* port name-type request flag */
+#define OPC_ESYS_NAME_GLOBAL    1
+#define OPC_ESYS_NAME_LOCAL     2
+
+/* interface dimension constant */
+#define OPC_ESYS_INTERFACE_DIMENSION_INVALID    -1
+
+/* Special time values */
+#define OPC_ESYS_NOTIFY_IMMEDIATELY (-3.0)
+#define OPC_ESYS_NOTIFY_NEVER       (-4.0)
+
+#define OPC_ESYS_TYPE_INTEGER       0
+#define OPC_ESYS_TYPE_DOUBLE        1
+#define OPC_ESYS_TYPE_STRING        2
+#define OPC_ESYS_TYPE_BOOLEAN       3
+#define OPC_ESYS_TYPE_STDLOGIC      4
+#define OPC_ESYS_TYPE_BIT           5
+#define OPC_ESYS_TYPE_CHARACTER     6
+#define OPC_ESYS_TYPE_POINTER       7
+#define OPC_ESYS_TYPE_UNDEFINED     8
+
+#define OPC_ESYS_DIR_IN             0
+#define OPC_ESYS_DIR_OUT            1
+#define OPC_ESYS_DIR_INOUT          2
+#define OPC_ESYS_DIR_NC             3
+
+#define OPC_ESYS_SIDE_TOP           1
+#define OPC_ESYS_SIDE_BOTTOM        2
+#define OPC_ESYS_SIDE_LEFT          3
+#define OPC_ESYS_SIDE_RIGHT         4
+
+extern Esys_Compcode  op_esys_interface_array_get (Esys_Interface iface, void * array, int start_offset);
+extern Evhandle       op_esys_interface_array_set (Esys_Interface iface, double schedule_time, void * array, int start_offset);
+extern Esys_Compcode  op_esys_interface_value_get (Esys_Interface iface, void * value, int index);
+extern Evhandle       op_esys_interface_value_set (Esys_Interface iface, double schedule_time, ...);
+extern Esys_Compcode  op_esys_interface_vector_get (Esys_Interface iface, SimT_Vvec_Vector vector, int offset);
+extern Evhandle       op_esys_interface_vector_set (Esys_Interface iface, double schedule_time, SimT_Vvec_Vector vector, int start_offset);
+extern Esys_Interface op_intrpt_esys_interface (void);
+
 #if defined(__cplusplus)
 }   /* extern "C" */
 #endif

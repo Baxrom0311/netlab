@@ -488,8 +488,11 @@ easy to mistake for it. `sim/tools/opnet/port_gap.py` measures all of them and *
 match `CMakeLists.txt`** -- they are defaults in the tool, not `--cflags`, precisely so the tool
 and the build cannot describe different trees; that invariant has broken twice.
 
-**The KP layer:** 243 implemented, 66 adapted, 3 partial, 18 unimplemented of 330
-(`sim/docs/process-kp-coverage.md`).
+**The KP layer:** 243 implemented, 66 adapted, 4 partial, 25 unimplemented of 338
+(`sim/docs/process-kp-coverage.md`). Seven of the 25 are the External System Interface, which is
+**refused by name, not pending** (#249, 2026-12-22): 0 of the 555 reference sources call it and 0
+of the 404 node models hold an esys module. `sim/docs/process.md` section 13.1 has the counts, the
+five places the refusal stands and what implementing it would take.
 
 **The device library:** 404 node models read; `have.size()==90` process models, **D1 33**
 model-complete, **D2 30** buildable, **D3 30** exercised. 95 devices are exactly one model short

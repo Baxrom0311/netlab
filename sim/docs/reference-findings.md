@@ -3931,6 +3931,38 @@ should not spend it again.
   the propagation velocity changes. If this divergence turns out to be a defect in our DCF rather
   than in the scenario, that is where it will be.
 
+### W26 — the imported ns-3 Friis model computes lambda at 299 792 458 m/s; the reference's power stage at 3.0e8
+
+- **Module:** wireless
+- **Status:** closed 2026-12-23, VERIFIED by measurement on this machine. Nothing was changed to
+  make the two agree, deliberately: the reference's Friis stays the default and is untouched, and
+  the imported model is held to ns-3's own known answers, which it can only meet with ns-3's
+  constant. Selecting `propagation::Friis` is choosing ns-3's model over the reference's, and
+  section 12.3 of `sim/docs/wireless.md` says so where the option is described.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_power.ps.c:25`
+  (`#define C 3.0E+08`, used at `:94` for `lambda = C / tx_center_freq`), the same constant W21
+  settled; `wlan_power.ps.c` uses the same expression. The ns-3 side is
+  ns-3-dev/src/propagation/model/propagation-loss-model.cc, FriisPropagationLossModel, which divides
+  299792458.0 by the frequency (commit 8e24dcab, and the installed ns-3.46 agrees).
+- **Ours:** `sim/modules/wireless/src/ns3_propagation.cpp` (`friis_rx_dbm`, the imported model,
+  ns-3's constant) against `sim/modules/netmodel/src/pipeline.cpp` (`friis_power_w`, the
+  reference's, used by the default power stage). The two-ray ground model's Friis branch and every
+  3GPP breakpoint distance imported with them use ns-3's constant as well.
+- **What differs:** at the same frequency, gains and distance the reference's received power is
+  (3.0e8 / 299 792 458)^2 = 1.001385 times ns-3's, **0.006011035834703193 dB**, at every distance.
+  Over ns-3's four Friis known answers (propagation-loss-model-test-suite.cc:96-118, 2.398 GHz,
+  100 m to 2 km) the reference's stage misses each by about 1.385e-3 relative, against ns-3's
+  tolerances of 1e-6 to 4e-6 relative; the imported model meets all four. MEASURED 2026-12-23,
+  Debug build with ASan and UBSan, GCC 15.2.0, branch `sim/ns3-propagation`: the ratio holds to
+  1e-12 relative and the dB difference to 1e-9 at all four distances and through the pipeline at
+  1, 10, 100 and 1000 m.
+- **Observable:** `rcvd_power_w` out of the power stage with `propagation::Friis` selected, against
+  the default. Nothing changes at the default.
+- **Tests:** `netlab_wireless_tests "[propagation][friis]"` ("ns-3's Friis and the reference's
+  differ by exactly the propagation constant", "the imported Friis in the pipeline differs from the
+  reference's stage by the constant only") and "ns-3 FriisPropagationLossModelTestCase: received
+  power at 100, 500, 1000, 2000 m".
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
