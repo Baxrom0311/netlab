@@ -244,14 +244,16 @@ including the assertion that every class's offered and discarded counts stay at 
 
 Lookup delay is configurable per switch as `vc_lookup` and `vp_lookup`, the VP lookup being the
 cheaper of the two (F16). A lookup that fails is charged the VC lookup, because that is the
-lookup that was performed.
+lookup that was performed. **Both default to the reference's declared defaults, 1e-10 s for a VC
+and 1e-11 s for a VP** (`atm/ams_atm_layer_v3.pr.m`, decoded into
+`refport/src/ref_prm_defaults.inc`). Until 2026-12-23 both defaulted to zero, which put every cell
+on its output queue 100 ps before the reference's (finding K94 (c), closed).
 
 **And it is charged as a delay, not only reported.** The reference hands a looked-up cell on to
 its switching module with exactly that delay, so `atm_switch` holds the cell for it before it can
 reach an output queue: a new forced state `lookup`, one self interrupt per cell, drained
 first-in-first-out, and the held time is part of the latency the switch reports for that cell.
-With both delays at their default of zero no extra event is created and the cell is handled on
-arrival. A review of the first version of this module found the two attributes parsed, stored and
+With both delays set to zero no extra event is created and the cell is handled on arrival. A review of the first version of this module found the two attributes parsed, stored and
 reported by `lookup_delay()` but never charged to anything, so a switch configured with a 6 µs VC
 lookup added exactly nothing to the cell transfer delay; the end-to-end test now measures the
 difference between two runs of the same scenario and requires it to be the delay, once per hop.

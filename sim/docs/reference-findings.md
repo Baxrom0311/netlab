@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 57
+    open findings: 55
 
 ## Settled by a reading, and NOT a finding
 
@@ -11547,8 +11547,9 @@ should not spend it again.
 ### K94 — the reference's switch sends on a cell-slot grid; ours sends the moment a port is free
 
 - **Module:** atm
-- **Status:** open 2026-12-23, VERIFIED -- the reference's switch run through our kernel and ours
-  run on the same cells, both asserted
+- **Status:** closed 2026-12-23 (branch `sim/atm-k94-k95`), VERIFIED -- the reference's switch
+  run through our kernel and ours run on the same cells, and every cell reaches its sink at the
+  same picosecond on both. Opened the same day on `sim/atm-closure` with the measurements below.
 - **Reference:** `atm/ams_qm_support.ex.c:594-651` (`ams_qm_dequeue_time_get`,
   `ams_qm_delta_slots_get`) puts each dequeue `delta_num_slots + 1` cell times after the previous
   departure, and `atm/ams_atm_sw_v3.pr.c:3176-3236` (`ams_atm_sw_cell_dequeue_schedule`) starts the
@@ -11581,7 +11582,9 @@ should not spend it again.
 ### K95 — the switch's queue statistics share the reference's names and not its meaning
 
 - **Module:** atm
-- **Status:** open 2026-12-23, VERIFIED -- both sides run on the same cells and asserted
+- **Status:** closed 2026-12-23 (branch `sim/atm-k94-k95`), VERIFIED -- on the same cells all
+  ten series of both queues are identical on both sides, sample for sample in time and value.
+  Opened the same day on `sim/atm-closure` with the measurements below.
 - **Reference:** `utilities/oms/oms_qm.ex.c:2877-2919` writes them at a cell's dequeue:
   `Traffic Sent` 1 then 0, `Queuing Delay` that cell's own wait, and `Queue Delay Deviation` the
   value of `oms_stat_point_deviance_obtain` (`utilities/oms/oms_stat_support.ex.c:216-241`). That
