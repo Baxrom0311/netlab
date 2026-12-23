@@ -1586,7 +1586,8 @@ changes**: the standard pipeline installs the same `netmodel::stages::radio_powe
 before, and section 12.7 shows the bytes are the same. Every model except the reference's Friis is
 ns-3's, imported with its provenance marked (section 12.2), held to ns-3's own known-answer tests
 at ns-3's tolerances (section 12.3), and keyed so that its random draws obey this simulator's
-determinism contract (section 12.5).
+determinism contract (section 12.5). Jakes fading and the 3GPP outdoor-to-indoor (O2I) building
+penetration loss were added the same way afterwards, also optional (section 12.11).
 
 ### 12.1 The seam
 
@@ -1609,7 +1610,8 @@ vehicular, pedestrian, indoor-office and Hata models with a shadow fade
 gained `propagation::Config propagation` (`sim/modules/wireless/include/netlab/wireless/propagation.hpp`),
 and `RadioPipeline::standard` builds the Power stage with `propagation::power_stage(config, run)`.
 `Config` holds a `loss` -- `ReferenceFriis` (the default, the reference's stage itself), `Friis`,
-`TwoRayGround`, `LogDistance` or `ThreeGpp` -- and an optional `fading` (Nakagami-m). Everything
+`TwoRayGround`, `LogDistance` or `ThreeGpp` -- an optional `fading` (Nakagami-m) and an optional
+`jakes` (section 12.11). Everything
 else in the stage (centre frequency, band overlap, antenna gains) is the reference's and is
 computed exactly as `radio_power` computes it; the model replaces `path_loss` only, and fading
 multiplies the result. `WirelessShared::install_standard_pipeline` refuses a configuration
@@ -1627,6 +1629,8 @@ the ecc stage (W19) to whatever power this stage produced.
 | `TypeId` attributes (`Frequency`, `SystemLoss`, `Exponent`, `m0`, ...) | all | plain structs with ns-3's defaults (`ns3::FriisParams` etc.); `Frequency` defaults to the transmitter's centre frequency, as the reference's stage uses (`frequency_from_channel`) |
 | `RandomVariableStream` (`GammaRandomVariable`, `ErlangRandomVariable`, `NormalRandomVariable`, `UniformRandomVariable`) and `AssignStreams` | Nakagami, 3GPP | `rng::Rng` streams from `propagation::keyed_stream(seed, salt, a, b, epoch)`, one per draw (section 12.5); `rng::gamma`, `rng::erlang`, `rng::normal`, `uniform01` |
 | `ChannelConditionModel` (`ThreeGppRmaChannelConditionModel` etc.), `ChannelCondition::LosConditionValue`, `UpdatePeriod` | 3GPP | `ThreeGppModel::condition`: the TR 38.901 LOS probability of each scenario, or always LOS, never LOS, or a caller's function; `condition_update_period` |
+| `ChannelCondition::O2iConditionValue`, `O2iLowHighConditionValue`, `GetO2iDistance2dIn` | 3GPP O2I | `propagation::LinkCondition` from `ThreeGppModel::link_condition` (section 12.11) |
+| `JakesProcess` per path in `PropagationCache` | Jakes | rebuilt per query from the pair's keyed stream (section 12.11) |
 | `m_shadowingMap`, `m_channelConditionMap`, `m_environmentHeightMap` lazy caches keyed by `(Ptr, Ptr)` | 3GPP | nothing cached that a value depends on: every value is a function of (seed, pair, epoch); `RunContext::shadow_memo` only saves recomputation |
 | `Simulator::Now()` | 3GPP | the transmission's start time |
 | `NS_ASSERT` range checks, `NS_LOG` | all | `propagation::validate` up front; no logging |
@@ -1639,7 +1643,10 @@ The imported code is `sim/modules/wireless/include/netlab/wireless/ns3_propagati
 read-only clone at `~/.cache/import-survey/ns-3-dev`), the three source files with their
 copyright holders, the licence (GPL-2.0-only), and what was changed; every function cites the ns-3
 lines it came from. `sim/modules/wireless/tests/test_propagation_ns3.cpp` carries the same
-header for the three ported test suites. `propagation.hpp`/`propagation.cpp` -- the seam, the
+header for the three ported test suites. Jakes (jakes-process.cc and
+jakes-propagation-loss-model.cc, Copyright 2012 Telum) was added to the same two files, and the
+O2I ports to `sim/modules/wireless/tests/test_propagation_jakes_o2i.cpp`, which has its own header
+(section 12.11). `propagation.hpp`/`propagation.cpp` -- the seam, the
 keyed draws, the shadowing recursion on a grid, the condition epochs -- are our own and say so.
 
 **Placement, and a tension in the contract.** `sim/CONTRACT.md`'s third-party rule names
@@ -1705,9 +1712,10 @@ vectors and tolerances unchanged.
   zero-mean and standard-deviation tests pass on it.
 * **Draws come from keyed streams, not from ns-3's sequential streams**, so the numbers are not
   ns-3's numbers -- only their distribution is, which is what section 12.6 compares.
-* **Not imported:** outdoor-to-indoor penetration loss, the vehicular and NLOSv models, spatial
-  consistency (ns-3's `InterUeSpatialConsistency`), the V2V and NTN scenarios, building-aware
-  conditions, Jakes fading, and the full 3GPP spectrum channel (clusters, antenna arrays). ns-3's
+* **Not imported:** the vehicular O2I loss and the NLOSv models, spatial consistency (ns-3's
+  `InterUeSpatialConsistency`), the V2V and NTN scenarios, building-aware conditions, and the full
+  3GPP spectrum channel (clusters, antenna arrays). (The outdoor-to-indoor penetration loss and
+  Jakes fading, listed here until task 5, are now imported: section 12.11.) ns-3's
   spectrum calibration reference (three-gpp-channel-calibration-reference) is for that last model
   -- coupling loss and delay-spread CDFs through antenna arrays -- and so is not ported.
 
@@ -1723,6 +1731,10 @@ vectors and tolerances unchanged.
 | shadowing, step j | unordered node pair | grid index j |
 | UMa effective height | unordered node pair | 0 (drawn once per link per run) |
 | Nakagami fading | ordered (transmitter channel, receiver channel) | `floor(start_tx / coherence_time)`, or `start_tx` in picoseconds when the coherence time is 0 |
+| O2I state and building type (section 12.11) | unordered node pair | the condition epoch |
+| O2I indoor distance | unordered node pair | 0 (one per link per run) |
+| O2I loss deviation | unordered node pair | 4 x the condition epoch its LOS state and building type began + that state |
+| Jakes oscillators | unordered node pair | 0; the process is read at `start_tx` |
 
 None of these depends on how many draws came before, on which thread runs the stage, or on the
 order in which receivers are evaluated. The only state, `RunContext::shadow_memo`, holds a link's
@@ -1865,9 +1877,131 @@ ns-3's -- but recorded so that nobody re-derives them:
 | `test_propagation.cpp` | the default is `radio_power` bit for bit; refused configurations; W26; keyed streams; order and memo independence; Nakagami's moments; the coherence interval; the ns-3.46 oracle |
 | `test_propagation_network.cpp` | the 1/2/4 x 1/2/4/8 sweep with fading on; the listener isolation; an explicit default; the Rayleigh scenario |
 | `test_propagation_defaults.cpp` | the hidden `[.][measure][defaults]` fingerprint writer of section 12.7 |
+| `test_propagation_jakes_o2i.cpp` | Jakes and O2I (section 12.11): the ns-3.46 oracle, three ported ns-3 O2I cases, the default, determinism |
 
 The slowest case is the sweep (26.0 s); the channel-condition port takes 3.7 s
 (17 x 500 000 evaluations); the rest of the 27 together take under 12 s on that build.
+
+### 12.11 Jakes fading and the O2I building penetration loss (task 5)
+
+Two more of ns-3's models, both optional, imported the way #303 imported the rest of this section.
+**The default is unchanged** (measured below). Neither model is the reference's: the reference's
+WLAN and generic radio power stages have no fading and no building loss (section 12.1).
+
+**Jakes** (`propagation::Config::jakes`, a `propagation::Jakes{oscillators, doppler_hz}`; ns-3's
+`JakesPropagationLossModel` with `JakesProcess`, defaults 20 oscillators and 80 Hz). A
+sum-of-sinusoids Rayleigh process per link: M oscillators with a common phase `phi`, rotation
+speeds `2 pi f_d cos((2 pi n - pi + theta) / 4M)` and amplitudes `2 e^(i psi_n) / sqrt(M)`, and a
+gain of `10 log10(|sum|^2 / 2)` dB, evaluated at the transmission's start. ns-3 builds one process
+per path on first use, keyed by the two mobility models whichever way round they are asked
+(`PropagationCache`); here the process is rebuilt at each query from the unordered node pair's
+stream, `keyed_stream(seed, Salt::Jakes, lo, hi, 0)`, drawing `phi`, `theta` and the `psi`s in
+ns-3's order and from ns-3's distribution (uniform on [-pi, pi]). When Nakagami is also on, Jakes
+is applied after it. The arithmetic is `ns3::jakes_oscillators` and `ns3::jakes_gain_db`,
+copied from jakes-process.cc with its line numbers.
+
+**O2I** (`ThreeGpp::o2i_threshold`, `o2i_low_loss_threshold`, `o2i_from_antenna_height`,
+`building_penetration_losses`; ns-3's `O2iThreshold`, `O2iLowLossThreshold`,
+`LinkO2iConditionToAntennaHeight` and `BuildingPenetrationLossesEnabled`, defaults 0, 1, false and
+true). With the threshold above 0 (or the height rule on), each probabilistic-condition link is
+O2I with that probability per condition epoch, and an O2I link gets:
+
+* a building type, low loss with probability `o2i_low_loss_threshold` (RMa is always low loss);
+* an indoor distance, one per link: uniform on [0, 25] m (UMa, UMi) below 6 GHz, else the smaller
+  of two such uniforms ([0, 10] m for RMa); the indoor office has none;
+* a LOS probability taken over the outdoor part of the 2D distance (`ComputePlosO2i`);
+* the O2I shadowing of TR 38.901 Table 7.5-6: 7 dB with a 7 m correlation distance (UMa, UMi),
+  8 dB and 120 m (RMa), the LOS/NLOS value and the NLOS distance for the indoor office; a change
+  of O2I state draws a new shadowing value, as a LOS change does;
+* when `building_penetration_losses` is set, a penetration loss: below 6 GHz for UMa, UMi and the
+  indoor office, `20 + 0.5 d_in` dB with no random term (TR 38.901 Table 7.4.3-3); otherwise
+  `Tw + 0.5 d_in + N(0, sigma)`, Tw the low-loss (30 % glass, 70 % concrete) or high-loss (70 % IRR
+  glass, 30 % concrete) external-wall loss of Table 7.4.3-2, sigma 4.4 or 6.5 dB.
+
+The deviation `N` is kept while the link's LOS state and building type hold, as ns-3 keeps its
+`m_o2iLossMap` entry, and drawn anew when either changes; its stream is
+`keyed_stream(seed, Salt::O2iLoss, lo, hi, 4 e + state)`, `e` the condition epoch at which the
+state started. ns-3's vehicular O2I loss (a car body's 9 dB on a node moving at 30 to 120 km/h) is
+**not** imported, and nothing here applies it.
+
+**Which ns-3.** The import commit is `8e24dcab` (ns-3-dev after 3.49), the oracle is the
+installed ns-3.46, and between the two ns-3 changed this model three times, each recorded in the
+clone's `RELEASE_NOTES.md` and `CHANGES.md`. The port follows the import commit, which follows
+TR 38.901 in each case:
+
+| | ns-3.46 | import commit (and this port) | ns-3 change |
+|---|---|---|---|
+| the low/high loss deviation | passed as a VARIANCE of 4.4 / 6.5 dB^2 (sigma 2.10 / 2.55 dB) | a standard deviation of 4.4 / 6.5 dB | !2593, 3.47 |
+| UMa, UMi and indoor office below 6 GHz | the Table 7.4.3-2 form | Table 7.4.3-3: `20 + 0.5 d_in`, `d_in` one uniform | !2626, 3.47 |
+| LOS probability of an O2I link | over the whole 2D distance | over the outdoor part | 3-dev (`CHANGES.md:92`) |
+| shadowing of an O2I link | the outdoor LOS/NLOS value | Table 7.5-6's O2I column | 3-dev (`CHANGES.md:75`) |
+
+**Where this differs from ns-3 (the import commit), on purpose.** Draws come from keyed streams
+(section 12.5). The indoor distance is one per link for the run; ns-3 keeps it across the updates
+of an O2I condition but draws it again after an O2O period. The deviation is keyed by the epoch
+its state began, found by walking the condition epochs from 0 (memoised per link in
+`RunContext::o2i_memo` when there is a position function, as the shadowing is); ns-3 checks the
+state only when it is asked. Only `ConditionMode::Probabilistic` produces O2I links, as only
+ns-3's 3GPP condition models do; a custom condition function returns a LOS state only.
+
+**The ns-3.46 oracle** (`sim/validation/reference/wireless-fading-o2i/ns3.ref`, produced by
+`~/netlab-oracles/ns3/fading-o2i/jakes_probe.cc` and `o2i_probe.cc` against the installed ns-3.46,
+2026-12-23). Our side from `netlab_wireless_tests "[measure][oracle]"`, Debug with ASan and UBSan,
+GCC 15.2.0, 2026-12-23, branch `sim/ns3-jakes-o2i` (then on main #310; the branch was rebased onto
+#312 afterwards, which changes no file under `sim/modules/wireless`, `netmodel` or `rng`, so its
+wireless sources are those of `185e0cea`).
+
+* **Jakes, exactly.** The probe replays the uniform draws ns-3's model consumed (a twin
+  `UniformRandomVariable` on the same stream) and records the gain at 40 instants, for four
+  (oscillators, Doppler) settings: (20, 80 Hz), (8, 10 Hz), (4, 1 kHz), (64, 5 Hz). From those
+  draws `ns3::jakes_gain_db` gives **all 160 gains bit-identical** to ns-3.46's.
+* **Jakes, in distribution.** 20 000 links at t = 1 s, 20 oscillators, 80 Hz: mean linear gain
+  1.003006 against ns-3.46's 0.995686, variance 0.981802 against 0.978970, median 0.704947
+  against 0.691370 (an exponential's would be 1, 1 and 0.693). The test holds the mean and
+  variance to 4 standard errors and nine quantiles to 4 binomial standard errors.
+* **O2I, above 6 GHz.** 20 000 links per configuration at a LOS probability of 1, penetration
+  loss in dB. The variance column takes off what ns-3.46's slip removed, `sigma^2 - sigma`
+  (14.96 for low loss, 35.75 for high), and is then ns-3.46's within 4 standard errors:
+
+  | configuration | O2I share, ours / ns-3.46 | mean, ours / ns-3.46 | variance less the slip, ours / ns-3.46 |
+  |---|---|---|---|
+  | UMa 28 GHz, low loss | 1 / 1 | 22.0674 / 21.9316 | 13.1857 / 12.9273 |
+  | UMa 28 GHz, high loss | 1 / 1 | 42.0643 / 42.1115 | 15.0178 / 15.1129 |
+  | UMi 28 GHz, low loss | 1 / 1 | 22.0674 / 22.0395 | 13.1857 / 13.2885 |
+  | UMi 28 GHz, high loss | 1 / 1 | 42.0643 / 42.1369 | 15.0178 / 15.3849 |
+  | RMa 28 GHz, "high" (RMa is always low) | 1 / 1 | 19.5596 / 19.4836 | 5.9652 / 5.8286 |
+  | indoor office 28 GHz, low loss | 1 / 1 | 17.8877 / 17.8135 | 4.6021 / 4.3764 |
+  | UMa 28 GHz, threshold 0.3, half low | 0.3008 / 0.3023 | 9.6110 / 9.6799 | (a mixture: not compared) |
+
+  UMa and UMi read the same numbers here because their formulas agree at this geometry and the
+  O2I streams are keyed by the link, not by the scenario.
+* **O2I, below 6 GHz**, where the two ns-3s differ: UMa at 3.5 GHz gives a mean of 26.2413 dB and
+  a variance of 13.0660 (Table 7.4.3-3's `20 + 0.5 U(0, 25)`: 26.25 and 13.02); ns-3.46 gave
+  16.8607 and 13.3421 with its Table 7.4.3-2 form. The indoor office gives exactly 20 dB on every
+  link.
+
+**ns-3's own tests, ported** (three-gpp-propagation-loss-model-test-suite.cc, with their vectors
+and tolerances): the O2I half of ThreeGppShadowingStdTestCase (7, 7 and 8 dB, at 3.5 and 28 GHz),
+ThreeGppO2iBuildingTypeChangeTestCase and ThreeGppRmaO2iSub6GhzTestCase. ns-3's
+FixedConditionModel becomes a `LinkCondition` handed to `ThreeGppModel::o2i_loss_db`.
+
+**The default is unchanged, byte for byte.** `[.][measure][defaults]` was built and run in one
+build tree against origin/main's wireless sources (`b23756e2`; neither #310 nor #312 touches a
+wireless file) and against this branch's (those of `d2389d69`): 2 057 782 bytes each, and `cmp` reports no difference
+(2026-12-23, Debug with ASan and UBSan, GCC 15.2.0). With O2I off the 3GPP model draws nothing
+new and takes no new branch: "O2I off is the model as it was" checks 1 000 links over five
+scenarios against `tx - loss - shadowing` and against the LOS draw of the Condition stream alone.
+
+**Determinism.** Every new draw is keyed (section 12.5). "O2I with moving nodes and condition
+updates" asks 156 (link, time) queries of six moving UMi links with conditions redrawn every
+50 ms, forwards, backwards and each from a cold context, and gets the same bits; the scenario is
+checked to have links entering and leaving O2I and changing building type. "a static link keeps
+its loss across condition updates while its state holds" pins ns-3's caching rule, and the Jakes
+stage case pins reciprocity, the keying by node rather than channel, and the value at `start_tx`.
+
+**Tests.** `test_propagation_jakes_o2i.cpp`: 14 cases. `netlab_wireless_tests "[propagation]"` is
+now 41 cases and 188 630 assertions, all passing (2026-12-23, the wireless sources of `185e0cea`, Debug with ASan and
+UBSan, GCC 15.2.0).
 
 ## 13. 802.11 frame error models imported from ns-3
 
