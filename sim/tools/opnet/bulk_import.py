@@ -979,6 +979,13 @@ def measure(args):
                 definers[name] = [p for p in definers[name] if p != path]
                 if not definers[name]:
                     del definers[name]
+    # What the archive carries only because this tool landed it is followed to its reference file
+    # like any other definition, so a re-measurement on a tree with the landing records the same
+    # closure; the harness then links the archive's copy, not the file (in_archive, below).
+    landed_syms = set()
+    for path, d in defines.items():
+        if os.path.basename(path) in in_archive:
+            landed_syms |= set(d)
     text_definers = collections.defaultdict(list)
     for path in sorted(compiled):
         if not compiled[path]['ok']:
@@ -1007,7 +1014,7 @@ def measure(args):
         while stack:
             cur = stack.pop()
             for child in sorted(children.get(cur, ())):
-                if child in registry or child in in_refport:
+                if child in registry_native or child in in_refport:
                     continue
                 cp = src_of.get(child)
                 if cp is None:
@@ -1026,7 +1033,8 @@ def measure(args):
             for name in sorted(needs.get(cur, ())):
                 if name in product.symbols and product.owner.get(name) not in REFPORT_LINKS:
                     foreign.setdefault(product.owner[name], []).append(name)
-                if name in product.symbols or name in product.host or name in defines.get(cur, ()) or \
+                if (name in product.symbols and name not in landed_syms) or name in product.host or \
+                        name in defines.get(cur, ()) or \
                         name in LINKER_SYMBOLS or name.startswith(RUNTIME_PREFIXES):
                     continue
                 where = definers.get(name)
@@ -1464,8 +1472,15 @@ def render(meta, rows, devices):
     w('| **candidates** (not in refport) | **%d** |' % len(rows))
     w('')
     native_pass = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and r['native'])
-    w('Of the %d that pass, **%d are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`)'
-      % (stage_count.get('pass', 0), len(landed)))
+    passed_landed = sorted(m for m in landed if rows.get(m, {}).get('stage') == 'pass')
+    kids_landed = sorted(m for m in landed if m not in passed_landed)
+    w('Of the %d that pass, **%d are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`),'
+      % (stage_count.get('pass', 0), len(passed_landed)))
+    if kids_landed:
+        w('with the %d child models they create, **%d models in all**: %s -- each landed for its parent, and'
+          ' measured with it, not alone (its own row says what stops it alone)'
+          % (len(kids_landed), len(landed), ', '.join('`%s` (created by `%s`)' % (
+              k, ', '.join(sorted(m for m in passed_landed if k in rows[m]['children']))) for k in kids_landed)))
     other = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and m not in landed)
     if other:
         w('and %d are not: %s.' % (len(other), ', '.join(

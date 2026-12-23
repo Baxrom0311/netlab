@@ -8,23 +8,45 @@ target_sources(netlab_refport PRIVATE
   ref/src/acp_fifo.pr.c
   ref/src/cisco_aironet.pr.c
   ref/src/cloud_encap.pr.c
+  ref/src/csma_ca.pr.c
   ref/src/fc_mac.pr.c
+  ref/src/fc_supp.ex.c
   ref/src/fddi_ring_out_proc.pr.c
   ref/src/frms_mgmt_v2.pr.c
+  ref/src/frms_notif_log_support.ex.c
+  ref/src/frms_topo_support.ex.c
   ref/src/frms_traf_gen.pr.c
   ref/src/gna_discv_mgr.pr.c
+  ref/src/harq_support.ex.c
   ref/src/mobile_ip_reg_mgr.pr.c
+  ref/src/oms_buffer_bgutil.ex.c
   ref/src/oms_mux_demux_mac_interface.pr.c
+  ref/src/oms_rte_support.ex.c
+  ref/src/oms_wireless_support.ex.c
   ref/src/sna_host.pr.c
   ref/src/sna_sess_cntl.pr.c
+  ref/src/sna_support.ex.c
   ref/src/starburst_sink.pr.c
+  ref/src/tpal_api.ex.c
+  ref/src/tpal_notif_log_support.ex.c
   ref/src/tr_ring_out_proc.pr.c
   ref/src/traffic_engine.pr.c
+  ref/src/traffic_engine_support.ex.c
   ref/src/umts_layer1_mgr.pr.c
+  ref/src/umts_pathloss_file_support.ex.c
+  ref/src/umts_support.ex.c
+  ref/src/wimax_amc_support.ex.c
+  ref/src/wimax_arq_support.ex.c
   ref/src/wimax_attribute_definer.pr.c
+  ref/src/wimax_bs_scheduler_support.ex.c
+  ref/src/wimax_notif_log_support.ex.c
+  ref/src/wimax_phy_mpath_support.ex.c
+  ref/src/wimax_phy_support.ex.c
+  ref/src/wimax_support.ex.c
   ref/src/wlan_dispatch.pr.c
   ref/src/wlan_mac_hcf.pr.c
   ref/src/wlan_support.ex.c
+  ref/src/x25_funcs.ex.c
 )
 # ref/src/cloud_encap.pr.c -- beyond the relaxation:
 #   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
@@ -58,16 +80,57 @@ set_source_files_properties(ref/src/sna_host.pr.c
 set_source_files_properties(ref/src/sna_sess_cntl.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# ref/src/sna_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wpointer-to-int-cast, 1 site, first at sna_support.ex.c:119
+set_source_files_properties(ref/src/sna_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-pointer-to-int-cast>")
+# ref/src/tpal_api.ex.c -- beyond the relaxation:
+#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
+#   -Wsometimes-uninitialized, 1 site, first at tpal_api.ex.c:469
+set_source_files_properties(ref/src/tpal_api.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 # ref/src/umts_layer1_mgr.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
-#   -Wformat-overflow, 1 site, first at umts_layer1_mgr.pr.c:1522
+#   -Wformat-overflow, 3 sites, first at umts_layer1_mgr.pr.c:1522
 #   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
 #   -Wsometimes-uninitialized, 3 sites, first at umts_layer1_mgr.pr.c:1748
 set_source_files_properties(ref/src/umts_layer1_mgr.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# ref/src/umts_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wformat-overflow, 2 sites, first at umts_support.ex.c:3309
+set_source_files_properties(ref/src/umts_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+# ref/src/wimax_amc_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wformat-truncation, 2 sites, first at wimax_amc_support.ex.c:288
+set_source_files_properties(ref/src/wimax_amc_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>")
+# ref/src/wimax_phy_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wformat, 16 sites, first at wimax_phy_support.ex.c:813
+#   -Wformat-overflow, 2 sites, first at wimax_phy_support.ex.c:813
+#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
+#   -Wformat-pedantic, 16 sites, first at wimax_phy_support.ex.c:819
+#   -Wsometimes-uninitialized, 2 sites, first at wimax_phy_support.ex.c:240
+set_source_files_properties(ref/src/wimax_phy_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-format-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# ref/src/wimax_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wformat, 33 sites, first at wimax_support.ex.c:602
+#   -Wformat-overflow, 4 sites, first at wimax_support.ex.c:690
+#   -Wpedantic, 2 sites, first at wimax_support.ex.c:2272
+#   -Wshadow, 1 site, first at wimax_support.ex.c:6376
+#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
+#   -Wformat-pedantic, 15 sites, first at wimax_support.ex.c:608
+#   -Wsometimes-uninitialized, 2 sites, first at wimax_support.ex.c:118
+set_source_files_properties(ref/src/wimax_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>;-Wno-shadow;$<$<C_COMPILER_ID:Clang>:-Wno-format-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 # ref/src/wlan_mac_hcf.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
-#   -Wstringop-overread, 2 sites, first at wlan_mac_hcf.pr.c:1191
-#   -Wswitch, 1 site, first at wlan_mac_hcf.pr.c:2916
+#   -Wstringop-overread, 4 sites, first at wlan_mac_hcf.pr.c:1191
+#   -Wswitch, 2 sites, first at wlan_mac_hcf.pr.c:2916
 #   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
 #   -Wparentheses, 1 site, first at wlan_mac_hcf.pr.c:9640
 #   -Wsometimes-uninitialized, 2 sites, first at wlan_mac_hcf.pr.c:4370
@@ -79,16 +142,32 @@ set_source_files_properties(
   ref/src/acb_fifo_ms.pr.c
   ref/src/acp_fifo.pr.c
   ref/src/cisco_aironet.pr.c
+  ref/src/csma_ca.pr.c
   ref/src/fc_mac.pr.c
+  ref/src/fc_supp.ex.c
   ref/src/fddi_ring_out_proc.pr.c
   ref/src/frms_mgmt_v2.pr.c
+  ref/src/frms_notif_log_support.ex.c
+  ref/src/frms_topo_support.ex.c
   ref/src/gna_discv_mgr.pr.c
+  ref/src/harq_support.ex.c
   ref/src/mobile_ip_reg_mgr.pr.c
+  ref/src/oms_buffer_bgutil.ex.c
+  ref/src/oms_rte_support.ex.c
+  ref/src/oms_wireless_support.ex.c
   ref/src/starburst_sink.pr.c
+  ref/src/tpal_notif_log_support.ex.c
   ref/src/tr_ring_out_proc.pr.c
   ref/src/traffic_engine.pr.c
+  ref/src/traffic_engine_support.ex.c
+  ref/src/umts_pathloss_file_support.ex.c
+  ref/src/wimax_arq_support.ex.c
   ref/src/wimax_attribute_definer.pr.c
+  ref/src/wimax_bs_scheduler_support.ex.c
+  ref/src/wimax_notif_log_support.ex.c
+  ref/src/wimax_phy_mpath_support.ex.c
   ref/src/wlan_dispatch.pr.c
   ref/src/wlan_support.ex.c
+  ref/src/x25_funcs.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")

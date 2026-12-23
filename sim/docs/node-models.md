@@ -222,12 +222,27 @@ D3 today: those with transceivers are run by the case the table names
 kernel"), the five coax devices on buses under the reference's order of one instant
 (`netlab_coax_devices_lineage_tests`), and each transceiver-free device by the case its own
 paragraph below names. A change that makes a device D2 without a test that runs it says so here.
+The bulk import's D2 devices are run by `netlab_device_coverage_tests`, "every device a
+bulk-imported model completed runs 10 ms with no error", and that is all that runs them: the models
+they name have a smoke test only (`sim/docs/bulk-import.md`).
 
 #### How the census moved (by hand)
 
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The bulk import (`sim/bulk-import`, on its merge with main at `baab1e51`), 2026-12-24:** the block
+above is `netlab_census --write` on the merged tree. `sim/tools/opnet/bulk_import.py` measured all
+316 reference process models not in refport (GCC 15.2.0 Debug ASan/UBSan): 25 compile, link, run
+alone for 10 ms and give identical results at 1 and 2 threads, 5 of them already registered by the
+product, and the other 20 are landed unchanged, with the two child models they create (`csma_ca`,
+`wlan_mac_hcf`). Before it the registry had 126 models and D1 was 104; with them, 148 and 108: `sna_mainframe`, `wimax_attr_definer_adv`, `wlan_eth_bridge_adv` and
+`wlan_station_adv` become model-complete. **Those 21 models, and the devices they complete, are
+smoke-tested only**: each reaches its wait state with no error, and nothing asserts what it does.
+No run opened a reference data file the export lacks (the document lists the eight its sources
+name).
+The figures beside D1 are the block's; `sim/docs/bulk-import.md` holds every model's cause.
 
 **The merge of `sim/dist-and-dispatch` (staged at `1c2e7649`, with main #316-#318) with main #319,
 2026-12-23:** the block above is `netlab_census --write` on the merged tree, and it is the

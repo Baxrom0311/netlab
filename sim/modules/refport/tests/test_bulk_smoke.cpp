@@ -19,7 +19,7 @@ using netlab::refport::bulk_smoke::run_alone;
 
 // The product registers exactly the models these cases were generated for.
 TEST_CASE("bulk smoke: the landed models are the ones measured", "[refport][bulk][smoke]") {
-    const std::vector<std::string> expected{"802_15_4_mac", "acb_fifo_ms", "acp_fifo", "cisco_aironet", "cloud_encap", "fc_mac", "fddi_ring_out_proc", "frms_mgmt_v2", "frms_traf_gen", "gna_discv_mgr", "mobile_ip_reg_mgr", "oms_mux_demux_mac_interface", "sna_host", "sna_sess_cntl", "starburst_sink", "tr_ring_out_proc", "traffic_engine", "umts_layer1_mgr", "wimax_attribute_definer", "wlan_dispatch", "wlan_mac_hcf"};
+    const std::vector<std::string> expected{"802_15_4_mac", "acb_fifo_ms", "acp_fifo", "cisco_aironet", "cloud_encap", "csma_ca", "fc_mac", "fddi_ring_out_proc", "frms_mgmt_v2", "frms_traf_gen", "gna_discv_mgr", "mobile_ip_reg_mgr", "oms_mux_demux_mac_interface", "sna_host", "sna_sess_cntl", "starburst_sink", "tr_ring_out_proc", "traffic_engine", "umts_layer1_mgr", "wimax_attribute_definer", "wlan_dispatch", "wlan_mac_hcf"};
     CHECK(netlab::refport::bulk_model_names() == expected);
 }
 TEST_CASE("bulk smoke: 802_15_4_mac reaches its wait", "[refport][bulk][smoke]") {

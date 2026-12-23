@@ -149,14 +149,18 @@ device index, with the causes ranked by the devices fixing each would unblock).
 ```sh
 python3 -I sim/tools/opnet/bulk_import.py measure --build build --scratch ~/.cache/buildtmp/bulk-scratch --jobs 8
 python3 -I sim/tools/opnet/bulk_import.py render       # sim/docs/bulk-import.md
-python3 -I sim/tools/opnet/bulk_import.py land         # what passes: ref/src copies, the registration
-                                                       # file, the CMake fragment, the smoke tests
+python3 -I sim/tools/opnet/bulk_import.py land --build build
+                                    # what passes: ref/src copies, the registration file, the CMake
+                                    # fragment, the smoke tests, the flow-gate sites (Clang's -Werror
+                                    # classes are measured with the build's compile commands)
 python3 -I sim/tools/opnet/bulk_import.py --check      # ctest netlab_bulk_import_doc_current
 ```
 
 `measure` needs a Debug build of this tree (its `compile_commands.json`, its archives and
 `netlab_device_coverage_tests`, which prints the registry it is measured against) and the
-reference installation; `--check` needs neither. `land` writes
+reference installation, and runs each model alone under `strace` to see the data files it opens
+(the export holds no `.gdf`, `.ets` or tables, so a missing one is a cause of its own); `--check`
+needs neither. `land` writes
 `sim/modules/refport/src/refport_bulk_models.cpp`, `cmake/bulk_models.cmake` and
 `tests/test_bulk_smoke.cpp`, and copies the files it needs into `ref/src` and `ref/include` with
 their provenance headers; the models' `.pr.m` paths go into `prm_attrs.py`'s `GENERATED` list by
