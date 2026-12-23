@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 61
+    open findings: 59
 
 ## Settled by a reading, and NOT a finding
 
@@ -4063,10 +4063,10 @@ should not spend it again.
 ### W28 — netmodel's default modulation table is textbook formulas, interpolated; the reference's kernel reads its shipped tables, stepped
 
 - **Module:** netmodel
-- **Status:** open 2026-12-23, VERIFIED. The tables were read from the installation and the lookup
-  rule was measured in a reference simulation. Not fixed: switching netmodel's default moves every
-  netmodel radio result, and the brief that found this (W27) fixed the WLAN stage only. The fix is
-  in the tree, `ModulationTable::reference()`.
+- **Status:** closed 2026-12-23 by fix (branch `sim/w28-w29`), VERIFIED. The tables were read from
+  the installation and the lookup rule was measured in a reference simulation. Filed open by W27,
+  which fixed the WLAN stage only; the next brief made the reference's table netmodel's default
+  as well. The fix moved two tests' expected numbers and no validation statistic (see Tests).
 - **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:32` (`OPC_TDA_RA_RX_MOD`) and `:41`
   (`op_tbl_mod_ber`): the radio pipeline's default `ber` stage reads the receiver channel's curve
   through the kernel's table lookup. The curves are the shipped `models/std/wireless/<name>.md.m`. The lookup is the sample at
@@ -4074,9 +4074,13 @@ should not spend it again.
   lookups (`sim/docs/netmodel.md` section 1.4,
   `sim/validation/reference/netmodel-modulation/opnet.ref`).
 - **Ours:** `sim/modules/netmodel/src/network.cpp:165` gives every `Network` the table
-  `ModulationTable::standard()` (`sim/modules/netmodel/src/pipeline.cpp`, `standard()`). That
-  table is `ModulationCurve::theoretical()` for bpsk, qpsk, msk, dpsk, fsk, qam16 and qam64: closed
-  forms sampled every 0.5 dB from -20 to 40 dB and interpolated log-linearly.
+  `ModulationTable::defaults()` (`sim/modules/netmodel/src/pipeline.cpp`): `reference()`, the
+  nineteen shipped tables read with the kernel's stepped lookup, plus `fsk` from `standard()`, the
+  one textbook name the reference does not ship. The wireless medium's `standard_modulations()`
+  returns the same table (it built the same thing itself since W27). Before the fix the default
+  was `ModulationTable::standard()`, `ModulationCurve::theoretical()` for bpsk, qpsk, msk, dpsk,
+  fsk, qam16 and qam64: closed forms sampled every 0.5 dB from -20 to 40 dB and interpolated
+  log-linearly.
 - **What differs:** the numbers, the zero, the interpolation and one name.
   - **The numbers.** Over the reference's own sample points the largest gap is 0.049 decades for
     bpsk, qpsk and msk, 0.26 for dpsk, 1.01 for qam16 and 1.31 for qam64.
@@ -4090,17 +4094,26 @@ should not spend it again.
   of effective SNR, and with it the error and accept counts there. Above the reference's zero, a
   receiver's RNG stream position. The WLAN is not affected: its table has been the reference's
   since W27.
-- **Tests:** `netlab_netmodel_tests "[modulation]"` checks the reference table against the kernel.
-  netmodel's `"standard modulation curves match committed reference values"` pins the textbook
-  set, and a fix moves it.
+- **Tests:** `netlab_netmodel_tests "[modulation]"` checks the reference table against the kernel,
+  and `"W28: a Network starts with the reference's tables, ..."` checks a new `Network`'s table
+  (sampled, the same points as `reference()`, and `fsk` still there, textbook). `"standard
+  modulation curves match committed reference values"` still pins the textbook set, which is no
+  longer anyone's default and did not move. Falsified on 2026-12-23 (Debug, GCC 15.2.0): with
+  `standard()` put back as the default, the new case fails 13 assertions (six tables textbook, two checks each, then no `fsk_ncoh`) and
+  the low-SNR radio case fails with its BER at 4 dB 0.012500818 instead of the reference's
+  0.015543867; restored, all 76 netmodel cases pass. Moved figures: the low-SNR radio case's
+  expected BER, from the textbook 0.0125 to the reference table's 0.01554, toward the reference.
+  The wireless defaults fingerprint (`netlab_wireless_tests "[measure][defaults]"`, 2 371 510
+  bytes) is byte-identical before and after. No validation case drives a netmodel radio.
 
 ### W29 — a receiver's processing gain defaults to 0 dB here; the reference's, when the attribute is left disabled, is the channel's bandwidth over its data rate
 
 - **Module:** netmodel
-- **Status:** open 2026-12-23, PLAUSIBLE. The reference's documentation and stage source were
-  read, and our side too. The reasoning stops at one point: whether the kernel writes the ratio or
-  its decibel value into `OPC_TDA_RA_PROC_GAIN` is not documented and needs a probe. Not fixed for
-  that reason.
+- **Status:** closed 2026-12-23 by fix (branch `sim/w28-w29`), VERIFIED. The reference's
+  documentation and stage source were read, and our side too; the one point they left open -
+  ratio or decibels in `OPC_TDA_RA_PROC_GAIN` - was MEASURED by one VM probe the same day
+  (`sim/tools/opnet/probes/w29-proc-gain/`, `sim/docs/netmodel.md` section 1.5). It is the
+  decibels: `10 log10(bandwidth_Hz / data_rate)`, bit for bit in that quotient form.
 - **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:35` and `:38`, with the
   documentation: the radio receiver channel's `processing gain` is a toggle-double, disabled by
   default (Wireless-07-07, the EMA attribute table: `processing gain`, `toggle double`,
@@ -4110,16 +4123,35 @@ should not spend it again.
   TDA table documents in dB (Wireless-11-03), and `:38` adds it to the SNR.
   `wlan_ber.ps.c:2-16` refers to the same thing: the kernel's processing gain "uses the
   receiver's data rate setting".
-- **Ours:** `sim/modules/netmodel/src/instantiate.cpp:356` reads `processing gain` with a default
-  of 0.0, and `RxChannelAttrs::processing_gain_db` defaults to 0
-  (`sim/modules/netmodel/include/netlab/netmodel/pipeline.hpp`). `radio_ber` adds it as it stands.
-- **What differs:** a receiver that leaves the attribute at its default gets 0 dB here and the
-  bandwidth-to-rate gain there. For a 22 MHz channel at 1 Mbit/s that is 13.4 dB if the kernel
-  writes decibels, or 22 added to a decibel SNR if it writes the ratio. Either way it is a large
-  shift of the curve, and the shift varies with the rate.
+- **Ours:** `RxChannelAttrs::processing_gain_db` is a `std::optional<double>`, empty (disabled) by
+  default (`sim/modules/netmodel/include/netlab/netmodel/pipeline.hpp`).
+  `stages::processing_gain_db` (`sim/modules/netmodel/src/pipeline.cpp`) gives the value when set
+  and otherwise `10.0 * std::log10(bandwidth_hz / data_rate_bps)` of the receiver channel, at the
+  `ber` stage; 0 dB when either is not positive is ours, as the reference's attributes allow
+  neither. `sim/modules/netmodel/src/instantiate.cpp` reads a number as enabled and an absent
+  attribute, a word or the shipped -1e100 as disabled. Before the fix the attribute defaulted to
+  0.0 dB and `radio_ber` added it as it stood.
+- **What differs:** nothing now. Before the fix, a receiver that left the attribute at its
+  default got 0 dB here and the bandwidth-to-rate gain there. The probe (OPNET 14.5.A, 1212
+  receptions over six configurations) measured 20 dB at 1 MHz / 10 kbit/s, 13.424226808222063 at
+  22 MHz / 1 Mbit/s, -20 at 10 kHz / 1 Mbit/s, 33.42422680822206 after a run-time change of the
+  bandwidth to 22 MHz at 10 kbit/s, and 3 with the attribute enabled at 3; the unset attribute
+  read back -1e100 and behaved as disabled. The BER the stage wrote was the bpsk table at SNR plus
+  that gain on all 1212; with the ratio itself taken as decibels it matched 694.
 - **Observable:** every netmodel radio receiver with the default processing gain and a bandwidth
   above its data rate. The WLAN is not affected, because `wlan_ber.ps.c` computes its own gain and
   never reads this one (W27).
+- **Tests:** `netlab_netmodel_tests "[w29]"`: the probe's 606 distinct packets
+  (`sim/validation/reference/netmodel-processing-gain/opnet.ref`) checked for gain and BER, both
+  bit-identical; a 20 MHz / 1 Mbit/s link at 4 dB with the default gain (13.0 dB: no errors, all
+  100 accepted); `instantiate()` reading a number, a list with -1e100, `disabled` and absence.
+  The low-SNR radio case relied on the 0 dB default and was rewritten to enable 0 dB, saying so
+  in the file. Falsified on 2026-12-23 (Debug, GCC 15.2.0): with the disabled gain put back to
+  0 dB, the probe case fails 733 assertions (505 gains, `0.0 == 20.0`, `0.0 == 13.4242268082220626`,
+  `0.0 == -20.0`, `0.0 == 33.42422680822205905`; 228 BERs, e.g. `0.015543867222 == 0.0`) and the
+  default-gain case fails its gain check; restored, all pass. Moved figures: none outside those
+  two tests; no validation case drives a netmodel radio, and the wireless defaults fingerprint is
+  byte-identical.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
