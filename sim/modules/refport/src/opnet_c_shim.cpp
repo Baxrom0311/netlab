@@ -1659,8 +1659,21 @@ void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
 }
 
 // ---- op_pro_* ---------------------------------------------------------------------------------
+// A model this product's registry does not hold is refused in its own name. The reference's code
+// never asks whether the create worked: of the 555 sources, none tests the handle with
+// op_prohandle_valid within three lines of an op_pro_create (measured 2026-12-23), and every site
+// goes on to register interrupts for it or invoke it. Handing back an invalid handle made the
+// refusal come one call later and in another procedure's name -- op_intrpt_type_register, for
+// dhcp_mgr's dhcp_client (ref/src/dhcp_mgr.pr.c:90-100). UNVERIFIED: what the reference's kernel
+// does for a name it has no model of; the VM was not asked this round.
 ::Prohandle op_pro_create(const char* model_name, void* parmem) {
     auto r = kp::op_pro_create(sv(model_name), parmem);
+    if (!r && r.error() == np::KpError::NotFound) {
+        static thread_local std::string why;
+        why = std::string("op_pro_create (process model '") + (model_name ? model_name : "") +
+              "', which is not in this product's registry)";
+        unimplemented(why.c_str());
+    }
     return r ? out_ph(*r) : out_ph(np::ProHandle{});
 }
 ::Compcode op_pro_invoke(::Prohandle h, void* argmem) {

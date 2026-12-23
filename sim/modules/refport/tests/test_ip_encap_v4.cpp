@@ -124,6 +124,10 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:fddi_mac_v4\n"
            "leak:oms_simple_cpu\n"
            "leak:oms_resource_manager\n"
+           // server_mgr copies its process model's name into categorized memory
+           // (ref/src/server_mgr.pr.c:326-328) and frees nothing: its termination block deallocates
+           // only the state. Measured by tests/test_host_models.cpp: 11 bytes per server_mgr.
+           "leak:server_mgr_sv_init\n"
            // a file distribution is kept for the run and never released: oms_dist_support.ex.c:441, :465
            "leak:oms_dist_load_from_file\n"
            // oms_buffer.ex.c:2015, :2028 and :2112 empty the three lists of a pool or a buffer with

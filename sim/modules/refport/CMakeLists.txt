@@ -25,12 +25,14 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/refport_tail_models.cpp
+  src/refport_host_models.cpp
   src/ref_prm_defaults.cpp
   src/ref_ip_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
   src/fddi_formats.cpp
   src/oma_ot_shim.c
+  src/ref_host_shim.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -117,7 +119,15 @@ add_library(netlab_refport
   ref/src/fddi_addr_resolve_sup_v4.ex.c
   ref/src/fddi_mac_v4.pr.c
   ref/src/telecom_switch.pr.c
-  ref/src/eth_mac_v2.pr.c)
+  ref/src/eth_mac_v2.pr.c
+  # the host models, src/refport_host_models.cpp: dhcp_mgr and server_mgr, with the support files
+  # their own text calls -- sim/docs/node-models.md, "The host models"
+  ref/src/dhcp_mgr.pr.c
+  ref/src/dhcp_pk_support.ex.c
+  ref/src/server_mgr.pr.c
+  ref/src/server_support.ex.c
+  ref/src/server_log_support.ex.c
+  ref/src/oms_tps_ia_support.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -419,6 +429,34 @@ set_source_files_properties(ref/src/pnni_overload_proc.pr.c
 #   allocation fails. The reference's code, kept as written.
 # ref/src/smart_mac_support.ex.c, ref/src/docsis_log_support.ex.c -- nothing beyond the relaxation
 #   block; measured, each also compiles clean without it.
+# The host models (src/refport_host_models.cpp). Measured with this tree's flags under GCC 15.2 and
+# Clang 21 on 2026-12-23: five of the six raise nothing beyond the relaxation block. server_mgr.pr.c
+# raises one -Wshadow, the same under both: `char attr_string [512]` at :2248, inside the `Measured
+# Access` block of server_mgr_local_storage_partition_parse, shadows the function's own of the same
+# name and type at :2098. Read: the inner one is written and read only inside its block (:2245-2256)
+# and the outer is not read across it, so nothing is lost; kept as the reference wrote it.
+set_source_files_properties(
+  ref/src/dhcp_mgr.pr.c
+  ref/src/dhcp_pk_support.ex.c
+  ref/src/server_log_support.ex.c
+  ref/src/oms_tps_ia_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# ref/src/server_mgr.pr.c -- also -Wformat-overflow, 2 sites (:2136, :2394), GCC alone: sprintf of a
+#   512-byte attribute string into a 512-byte message behind a fixed prefix. The reference's defect,
+#   recorded as finding K98 (a); both are on `Detailed`-mode configuration errors.
+# ref/src/server_support.ex.c -- -Wstringop-overflow, 4 sites (:2588-:2595), GCC alone: strncat
+#   with a bound equal to the source's own length, which bounds nothing, building a 1024-byte result
+#   out of a 1024-byte copy plus a 22-byte separator. The reference's defect, finding K98 (b); its
+#   only caller, server_lookup_server_type, is not called by server_mgr.
+set_source_files_properties(ref/src/server_mgr.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-shadow;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+set_source_files_properties(ref/src/server_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overflow>")
 set_source_files_properties(ref/src/oms_buffer_pool_demo.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
@@ -801,6 +839,7 @@ add_executable(netlab_refport_tests
   tests/test_tr_hub.cpp
   tests/tail_c_probe.c
   tests/test_tail_models.cpp
+  tests/test_host_models.cpp
   tests/test_prm_defaults.cpp
   tests/k81_field_width_probe.c
   tests/test_k81_field_width.cpp
@@ -969,6 +1008,35 @@ add_test(NAME netlab_refport_refuses_cpu_two_partitions
           "-DNETLAB_MESSAGE=oms_resource_manager in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_cpu_two_partitions PROPERTIES TIMEOUT 120)
+# server_mgr creates an oms_simple_cpu (ref/src/server_mgr.pr.c:2837) and so reaches the CPU's
+# network-wide state; it is refused in its own name in a second partition (tests/test_host_models.cpp).
+add_test(NAME netlab_refport_refuses_server_mgr_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.server_mgr_two_abort]
+          "-DNETLAB_MESSAGE=server_mgr in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_server_mgr_two_partitions PROPERTIES TIMEOUT 120)
+# dhcp_mgr creates the DHCPv6 client or server its Status names (ref/src/dhcp_mgr.pr.c:84-97) and
+# server_mgr in Mainframe mode creates mframe_base (ref/src/server_mgr.pr.c:431); none is in this
+# product's registry, and op_pro_create refuses each in its name (src/opnet_c_shim.cpp).
+add_test(NAME netlab_refport_refuses_dhcp_client
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.dhcp_client_abort]
+          "-DNETLAB_MESSAGE=op_pro_create (process model 'dhcp_client', which is not in this product's registry)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_dhcp_client PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_dhcp_server
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.dhcp_server_abort]
+          "-DNETLAB_MESSAGE=op_pro_create (process model 'dhcp_server', which is not in this product's registry)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_dhcp_server PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_server_mgr_mainframe
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.server_mgr_mainframe_abort]
+          "-DNETLAB_MESSAGE=op_pro_create (process model 'mframe_base', which is not in this product's registry)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_server_mgr_mainframe PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_starburst_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.starburst_two_abort]

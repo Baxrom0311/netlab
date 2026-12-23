@@ -6,6 +6,11 @@ apptrack_support.ex.c	apptrack_hndl	handle	the application tracker handle
 apptrack_support.ex.c	ltrace_apptrack_full_active	config	a trace flag read once
 apptrack_support.ex.c	ltrace_apptrack_info_active	config	a trace flag read once
 apptrack_support.ex.c	num_apptrack_inst	network	application-tracking instances of this run
+dhcp_pk_support.ex.c	dhcp_opt_list_pmo	handle	a pool or category handle from the kernel shim
+dhcp_pk_support.ex.c	dhcp_opt_pmo	handle	a pool or category handle from the kernel shim
+dhcp_pk_support.ex.c	dhcp_pmo_defined	handle	once-flag: the two option pools were defined (dhcp_init_pmo, :420-426)
+dhcp_pk_support.ex.c	stat_handle_ptr.0	handle	the block of DHCP global statistic handles, registered once (:515-540); written only by dhcp_client and dhcp_server (not ported)
+dhcp_pk_support.ex.c	stat_handles_registered.1	handle	once-flag: the global statistic handles were registered
 ip_addr_v4.ex.c	InetI_Addr_Htable_Cmh	handle	a pool or category handle from the kernel shim
 ip_addr_v4.ex.c	InetI_Addr_Pmh	handle	a pool or category handle from the kernel shim
 ip_addr_v4.ex.c	InetI_Addr_Range_Invalid	constant	a well-known address, mask table or name table filled by the package initialisation
@@ -115,6 +120,46 @@ oms_sv.ex.c	pmh.3	handle	a pool or category handle from the kernel shim
 oms_sv.ex.c	redist_proto_symbol_mapping_table	constant	a const table; in .data only because it holds pointers
 oms_tan.ex.c	common_name_length.0	config	the length of the subnet-name prefix common to the scenario, computed once from the topology (:656)
 oms_tan.ex.c	common_subnet_name_ptr.1	config	the subnet-name prefix common to the scenario, computed once from the topology (:603)
+server_log_support.ex.c	log_written.0	network	this run already wrote that log message
+server_log_support.ex.c	log_written.1	network	this run already wrote that log message
+server_log_support.ex.c	msg_logged.2	network	this run already wrote that log message
+server_log_support.ex.c	msg_logged.3	network	this run already wrote that log message
+server_log_support.ex.c	msg_logged.4	network	this run already wrote that log message
+server_log_support.ex.c	msg_logged.5	network	this run already wrote that log message
+server_log_support.ex.c	server_config_adv_server_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_definition_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_disk_access_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_disk_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_job_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_missing_benchmark_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_missing_server_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_raid_group_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_unspecified_benchmark_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_log_handles_initialized.6	handle	once-flag: the log handles were created
+server_log_support.ex.c	server_low_level_disk_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_job_handle_errors_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_measured_io_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_missing_argmem_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_missing_attribute_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_missing_process_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_remote_io_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_zero_interarrival_loghandle	handle	a log handle from the kernel shim
+server_support.ex.c	cmo_handle	handle	a pool or category handle from the kernel shim
+server_support.ex.c	handle_counter.0	network	the counter that hands out job-instance identifiers (server_support_next_instance, :1817-1826)
+server_support.ex.c	initialized.14	handle	once-flag: the category handle was defined (Server_Support_init, :102-114)
+server_support.ex.c	job_pool.1	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_pool.2	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_pool.3	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_pool.4	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_pool.5	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_step_pool.6	handle	a pool or category handle from the kernel shim
+server_support.ex.c	log_written.10	network	this run already wrote that log message
+server_support.ex.c	log_written.12	network	this run already wrote that log message
+server_support.ex.c	log_written.8	network	this run already wrote that log message
+server_support.ex.c	server_job_instance_rejected_loghandle.11	handle	a log handle from the kernel shim
+server_support.ex.c	server_job_instance_rejected_loghandle.13	handle	a log handle from the kernel shim
+server_support.ex.c	server_job_instance_rejected_loghandle.9	handle	a log handle from the kernel shim
+server_support.ex.c	write_log.7	network	this run already wrote that log message
 tr_addr_resolve_sup.ex.c	max_address.0	network	the table of rings, and the next ring id and address to hand out
 tr_addr_resolve_sup.ex.c	max_ring_id.1	network	the table of rings, and the next ring id and address to hand out
 tr_addr_resolve_sup.ex.c	tr_list_init	handle	once-flag: tr_ring_list has still to be created (:104-110)
