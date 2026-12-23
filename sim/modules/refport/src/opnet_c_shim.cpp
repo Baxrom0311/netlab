@@ -2435,6 +2435,8 @@ void op_sar_rsmbuf_pk_flush(::Sbhandle buf, double flush_time) {
 // netmodel::Trajectory states (linear between waypoints, at its own position before the first).
 // Not reproduced: a point AT a pole, where the reference's longitude is whatever its libm makes
 // of a division by cos(90 degrees) (m1 in run.txt); ours is the same formula on this machine's.
+// C++ linkage: these return C++ types, and this file's definitions are inside extern "C".
+extern "C++" {
 namespace {
 constexpr double kRefEarthRadius = 6378137.0;  // VOSC_EARTH_RADIUS_METERS, vos.h:339
 constexpr double kPi = 3.14159265358979323846;
@@ -2493,6 +2495,7 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
     lon = corner_lon + p.x / (metres_per_degree * std::cos(lat * kPi / 180.0));
 }
 }  // namespace
+}  // extern "C++"
 
 ::Compcode op_ima_obj_pos_get(::Objid objid, double* lat_ptr, double* long_ptr, double* alt_ptr, double* geo_xptr,
                               double* geo_yptr, double* geo_zptr) {
