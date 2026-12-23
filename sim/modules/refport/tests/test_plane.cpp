@@ -202,7 +202,7 @@ TEST_CASE("op_ima_obj_pos_get places our metre grid with its corner at 0, 0", "[
     CHECK(got[1].v[0] == 0.0);
     CHECK(got[1].v[1] > 0.0);
     // Either way, the two points are 100 m from the first in geocentric x, y, z, to the curvature.
-    for (int k : {1, 2}) {
+    for (std::size_t k : {std::size_t{1}, std::size_t{2}}) {
         const double d = std::hypot(got[k].v[3] - got[0].v[3], got[k].v[4] - got[0].v[4], got[k].v[5] - got[0].v[5]);
         INFO("node " << k);
         CHECK(near(d, 100.0, 1e-3));

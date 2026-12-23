@@ -267,6 +267,16 @@ set_source_files_properties(
   ref/src/oms_pipeline.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# ref/src/rpg_flow.pr.c and ref/src/rpg_mgr.pr.c: -Wsometimes-uninitialized, one site each, Clang
+# alone (finding K96). rpg_flow.pr.c:567 `current_time` is the fddi_mac_v4 shape below: the switch
+# case is the generated FSM's entry for a FORCED state's enter block (GENERATE), never resumed, and
+# its one way in is FLOW_ON's exit, which assigned the variable. rpg_mgr.pr.c:729 `k` is assigned
+# for the two F-FSNDP types and its procedure is called only for them (:1438). Not reached in a
+# run; the flow gate's baseline carries both sites, so the class is off for these two files only.
+set_source_files_properties(ref/src/rpg_flow.pr.c ref/src/rpg_mgr.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
 # The resource tier's three files that need more than the block above. Every count below is from a
 # syntax-only pass on this machine, GCC 15.2 and Clang 21.1.8, 2026-12-22, with the target's own
