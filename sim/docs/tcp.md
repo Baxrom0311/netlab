@@ -748,7 +748,8 @@ ASan/UBSan), with no change to TCP.** Until then it read 5 522 304 / 3 348 364, 
 (-7.2 %), Jain 0.9433, timeouts 14 / 17, retransmissions 1612 / 1227, gain cycle 0.437 / 0.544.
 What changed is the kernel's order of one instant (finding K72). The share between two BBR flows
 here is not a stable quantity of the model -- with the second flow's start varied
-(`netlab_tcp_tests "[bbr-sweep]"`, `tests/test_bbr_oracle.cpp`, GCC 15.2.0 Release, same commit):
+(`netlab_tcp_tests "[bbr-sweep]"`, `tests/test_bbr_oracle.cpp`, a case `netlab_tcp_cc_oracle` runs;
+GCC 15.2.0 Release, same commit):
 
 | second flow from (s) | 9.90 | 9.95 | 10.00 | 10.05 | 10.10 | 10.20 |
 |---|---|---|---|---|---|---|
@@ -760,8 +761,10 @@ ns-3 was run at 10.00 s only, so there is one ns-3 figure and no ns-3 spread to 
 UNREPRODUCIBLE (2026-12-23, `895079f3`): under the old order the row read the same at five of the
 six starts and 0.9433 / 8.871 / 31 at 10.00 s -- measured with an environment switch for the order
 that was added for the measurement and is not committed. So the old 0.943 was one draw from this
-spread, and 10.20 s was already below the 0.9 the test then required. The test's bound is now a
-floor of 0.75 at every one of the six starts. Finding BBR-4 stands and is larger at 10.00 s than
+spread, and 10.20 s was already below the 0.9 the test then required. A bound at a single start
+was never the right test, so there are two over the sweep: the **mean** of the six is at least
+0.90 (0.907 measured, against ns-3's 0.998 at its one start) and no start is under 0.75. If the
+mean falls under 0.90 the bound is not tuned; it is reported. Finding BBR-4 stands and is larger at 10.00 s than
 it was; the trace below was taken under the old order and has not been repeated.
 
 Findings, each with its evidence; none is tuned away.
@@ -798,7 +801,7 @@ Findings, each with its evidence; none is tuned away.
   everything from SND.UNA by go-back-N, where ns-3 keeps it (`SetSentListLost(false)`, RFC 6675
   section 5.1's erratum 1610) and Linux keeps it unless the receiver reneged. The rest is more
   loss in fast recovery, from the higher sum of bandwidth estimates (6.8 + 4.4 Mbit/s of pacing)
-  and longer gain cycles. Pinned as measured (sum within 12 % of ns-3's, Jain above 0.75, more
+  and longer gain cycles. Pinned as measured (sum within 12 % of ns-3's, Jain at least 0.90 as a mean over six starts and 0.75 at each, more
   timeouts than ns-3), not as agreement. The figures in this paragraph and in the trace below are
   from before 2026-12-23, when the kernel's order of one instant changed and this run with it (the
   table above has both).
