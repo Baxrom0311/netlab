@@ -193,3 +193,78 @@ TEST_CASE("BBR on the dumbbell: STARTUP, DRAIN, then the PROBE_BW gain cycle at 
     CHECK(probe_rtts >= 2);
     CHECK(probe_rtts <= 3);
 }
+
+namespace {
+
+// Departure times of the sender's new data (a sequence number above every one sent before).
+std::vector<double> new_data_departures(const Dumbbell& d) {
+    std::vector<double> out;
+    double top = -1;
+    for (auto [t, seq] : sender_series(d, 0, "TCP Connection.Sent Segment Sequence Number"))
+        if (seq > top) {
+            top = seq;
+            out.push_back(t);
+        }
+    return out;
+}
+
+DumbbellOpts cubic_opts(bool pacing) {
+    DumbbellOpts o;
+    o.stop = sec(12);
+    o.sender_attrs = {{"TCP Parameters.Congestion Control Algorithm", AttrValue{std::string("CUBIC")}},
+                      {"TCP Parameters.Pacing", AttrValue{std::string(pacing ? "Enabled" : "Disabled")}},
+                      {"TCP Parameters.Fast Retransmit", AttrValue{std::string("Enabled")}},
+                      {"TCP Parameters.Fast Recovery", AttrValue{std::string("New Reno")}},
+                      {"TCP Parameters.Selective ACK (SACK)", AttrValue{std::string("Enabled")}},
+                      {"TCP Parameters.Slow-Start Initial Count", AttrValue{std::int64_t{10}}}};
+    o.receiver_attrs = {{"TCP Parameters.Selective ACK (SACK)", AttrValue{std::string("Enabled")}}};
+    return o;
+}
+
+}  // namespace
+
+TEST_CASE("Pacing: CUBIC with Pacing Enabled spaces its new data at Linux's rate; without, it bursts") {
+    // Without pacing every delayed ACK of two segments releases two back-to-back segments
+    // (the access link has no serialisation). With it, Linux's internal pacing: each segment
+    // after the tenth moves the release time on by len / rate, less at most half of that as
+    // credit for lateness (tcp_update_skb_after_send), at sk_pacing_rate = 120 % of cwnd /
+    // SRTT in congestion avoidance (tcp_update_pacing_rate). The link stays full either way.
+    constexpr double kPayloadRate = 10e6 * 1460.0 / 1502.0;
+    for (bool pacing : {false, true}) {
+        INFO("pacing " << pacing);
+        DumbbellOpts o = cubic_opts(pacing);
+        auto d = make_dumbbell(o);
+        REQUIRE(d->b->run(o.stop));
+        REQUIRE(d->b->net().errors().empty());
+        const FlowSummary f = summarise(*d, 0, 5, 12);
+        CHECK(f.goodput_bps > 0.97 * kPayloadRate);
+        const auto dep = new_data_departures(*d);
+        const auto pace = sender_series(*d, 0, "TCP Connection.Pacing Rate (bits/sec)");
+        std::size_t back_to_back = 0, checked = 0, short_gaps = 0;
+        for (std::size_t i = 1; i < dep.size(); ++i) {
+            if (dep[i] < 5) continue;
+            const double gap = dep[i] - dep[i - 1];
+            if (gap < 1e-9) ++back_to_back;
+            if (!pacing) continue;
+            // The rate in force at the earlier departure; the gap is at least half its len / rate.
+            auto it = std::upper_bound(pace.begin(), pace.end(), dep[i - 1],
+                                       [](double t, const std::pair<double, double>& p) { return t < p.first; });
+            if (it == pace.begin()) continue;
+            const double rate = std::prev(it)->second;
+            ++checked;
+            // Less 5 ns: the release time is integer nanoseconds, len / rate truncated.
+            if (gap < 0.5 * 1460 * 8 / rate - 5e-9) ++short_gaps;
+        }
+        std::printf("pacing %d goodput %.0f new-data segments %zu back-to-back %zu checked %zu short %zu\n",
+                    int(pacing), f.goodput_bps, dep.size(), back_to_back, checked, short_gaps);
+        if (pacing) {
+            CHECK(back_to_back == 0);
+            CHECK(checked > 3000);
+            CHECK(short_gaps == 0);
+            CHECK(!pace.empty());
+        } else {
+            CHECK(back_to_back > 1000);
+            CHECK(pace.empty());  // not registered without pacing or BBR
+        }
+    }
+}

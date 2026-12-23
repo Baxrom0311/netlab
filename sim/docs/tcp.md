@@ -340,6 +340,8 @@ the window now asks a `cc::CongestionOps`, shaped after Linux's `struct tcp_cong
 | `cwnd_event` | `.cwnd_event` / `CwndEvent` | first send from idle (`tx_start`), idle restart, CWR complete, loss, and for DCTCP the receiver's CE / no-CE |
 | `in_ack_event` | `.in_ack_event` | every ACK of new data, after the delivered counters moved |
 | `pkts_acked` | `.pkts_acked` / `PktsAcked` | every ACK of new data, with a Karn-clean RTT sample when the algorithm asks for one |
+| `has_cong_control`, `cong_control` | `.cong_control` / `CongControl` | issue #298: every ACK that found data outstanding, after the rate sample; the connection then leaves the window to the algorithm |
+| `needs_pacing` | `SK_PACING_NEEDED` set in `.init` | issue #298: the connection paces whatever the `Pacing` row says |
 
 Linux calls `.ssthresh` before `.set_state`; ns-3 the other way round. This follows Linux. The
 connection keeps a Linux-style state (`CaState`, returning to Open when SND.UNA passes the
@@ -381,7 +383,7 @@ Three rows of `TCP Parameters` that the reference does not have (`params.cpp`,
 
 | row | values | default |
 |---|---|---|
-| `Congestion Control Algorithm` | `Reference`, `CUBIC`, `DCTCP` | `Reference` |
+| `Congestion Control Algorithm` | `Reference`, `CUBIC`, `DCTCP`, `BBR` (issue #298, below) | `Reference` |
 | `CUBIC.HyStart` | `Enabled`, `Disabled` | `Enabled` |
 | `Recovery Algorithm` | `Reference`, `PRR` | `Reference` |
 
@@ -459,7 +461,7 @@ link `ip`.
 - **A DCTCP oracle run**: the ns-3 program has no marking queue disc configured; not done.
 - **Linux `undo_cwnd`** (spurious-retransmission undo, for all three): there is no undo
   machinery (no timestamps-based or D-SACK detection of a spurious recovery).
-- **HyStart++** (RFC 9406), BBR, and every other algorithm.
+- **HyStart++** (RFC 9406), and every other algorithm (BBR came with issue #298, below).
 
 ### Oracle comparison: ns-3.46 on the dumbbell
 
@@ -545,6 +547,257 @@ Counted 2026-12-23 on the commit that adds this section (`--list-tests`): `netla
 runs 112 cases by default; 5 more are `[.oracle]` (ctest `netlab_tcp_cc_oracle`) and 1 is
 `[.][neutrality]`.
 
+## Delivery-rate sampling, pacing and BBRv1 (issue #298)
+
+### Selection
+
+`Congestion Control Algorithm` gains `BBR` (value 3), and one more extension row:
+
+| row | values | default |
+|---|---|---|
+| `Pacing` | `Disabled`, `Enabled` | `Disabled` |
+
+BBR paces whatever `Pacing` says (Linux sets `sk_pacing_status = SK_PACING_NEEDED` in
+`bbr_init`; `CongestionOps::needs_pacing()`). `Pacing = Enabled` with any other algorithm paces
+at Linux's `tcp_update_pacing_rate`. The reference algorithm with `Pacing = Disabled` - the
+default - runs none of this: `rate_on_` is false, the sampler is never fed, no pacing timer is
+armed, and the six statistics below are not registered.
+
+| statistic (per connection) | registered for | written |
+|---|---|---|
+| `TCP Connection.Pacing Rate (bits/sec)` | BBR, or `Pacing = Enabled` | when it changes |
+| `TCP Connection.Delivery Rate (bits/sec)` | the same | every valid rate sample |
+| `TCP Connection.RTT Sample (sec)` | the same | every ACK with an RTT sample (Linux `seq_rtt_us`, the oldest segment it covers) |
+| `TCP Connection.BBR Mode`, `... BBR Pacing Gain`, `... BBR Bottleneck Bandwidth (bits/sec)`, `... BBR Min RTT (sec)` | BBR | when they change |
+
+### The delivery-rate sampler
+
+`include/netlab/tcp/cc_rate.hpp`, `src/cc_rate.cpp`: Linux `net/ipv4/tcp_rate.c` (v6.12, git blob
+`a8f6d9d06f2eb1893c65dec678edb92211fee52f`, GPL-2.0-only) and the parts of `tcp_input.c` (blob
+`2d844e1f867f0a67187fcd7f5eed2e30156f2bd7`) that feed it, with `lib/win_minmax.c` (blob
+`ec10506834b6291ad189381c7cbf544ebe5fc4ec`) - the draft-cheng-iccrg-delivery-rate-estimation
+algorithm. The file header lists every change. The reference model has no skbs, so a
+`RateSampler` keeps its own per-segment record beside the reference's SACK scoreboard, with
+Linux's `sacked` bits and `tx` fields, and counts in packets as Linux does (every count has a
+byte twin, which is what ns-3 counts). Old ACKs and ACKs of unsent data take no part; the
+connection feeds it in Linux's order: the SACK blocks, the cumulative ACK, a duplicate ACK without
+SACK (`tcp_add_reno_sack`), the loss marking, then `tcp_rate_gen` with the RTT update first, then
+`cong_control`. `tcp_rate_check_app_limited` runs on every application SEND, before the data is
+queued, as in `tcp_sendmsg_locked`.
+
+Deviations, by name:
+
+- **Loss marking.** Linux marks losses with RACK-TLP (`tcp_recovery.c`), which the reference does
+  not have. The sampler marks a segment lost when the connection retransmits it, by RFC 6675
+  IsLost with SACK on (ns-3's rule), and everything outstanding on a timeout
+  (`tcp_timeout_mark_lost`). A lost retransmission is therefore found by the timeout only, as in
+  the reference and in ns-3.
+- **Zero timestamps.** "Already counted" and "no timing information" are flags; Linux uses a zero
+  `delivered_mstamp`, and simulation time 0 is a real time here.
+- D-SACK, reneging, `TCPCB_DELIVERED_CE` and TLP are not ported.
+
+ns-3's `tcp-rate-ops-test.cc` (ns-3.46) is the known answer: `TcpRateLinuxBasicTest` (both
+cases), `TcpRateLinuxWithBufferTest` (1000- and 500-byte segments) and the four
+`TcpRateLinuxWithSocketsTest` cases are in `tests/test_rate.cpp`, the last scripted against the
+sampler's API rather than run through a socket. Where ns-3's accounting differs from Linux, the
+test asserts Linux: after a timeout without SACK, Linux marks all seven outstanding segments lost
+(`lost_out` 7, `lost` 8), where ns-3 counts bytes on its own scoreboard. ns-3 also differs in
+not refreshing `m_deliveryRate` for an app-limited sample that is not a new maximum (it keeps the
+previous one); Linux, and this, compute every valid sample.
+
+### Pacing and the send path
+
+`src/conn.cpp`, block "delivery-rate sampling and pacing": Linux's internal pacing (the
+qdisc-less mode, `tcp_output.c` blob `68804fd01dafc48101ca8c3f15991dbe02a0dd6f`). Every data
+segment is stamped `max(wstamp, now)`; after it, `tcp_update_skb_after_send` moves the release
+time on by `len * 10^9 / pacing_rate` ns, less up to half of that as credit for lateness, from the
+tenth data segment on ("Original sch_fq does not pace first 10 MSS"). `tcp_pacing_check` holds a
+transmission while the release time is in the future and arms the pacing timer for it
+(`kTimerPacing`, a self-interrupt like the retransmission timer), whose expiry runs the send path
+(`tcp_pace_kick`). The release time is tested first, before the window, as in `tcp_write_xmit`.
+Integer nanoseconds truncated from picoseconds; the timer fires at the release time exactly.
+
+What waits for the release time: the new-data loop, the go-back-N resend after a timeout, and the
+SACK hole-filling loop (`tcp_xmit_retransmit_queue` checks it too). What does not: the
+retransmissions the reference's flavour forces on an event - the fast retransmission, New Reno's
+partial-ACK retransmission, the timeout's first segment - which go at once and move the release
+time on. Linux would hold those for the release time as well; here they are part of the
+reference's event handling (`tcp_fast_retrans`, `tcp_timeout_retrans`) and are left where it put
+them. ns-3 differs from both: it paces only `SendPendingData`, arms a timer of `size / rate` after
+every segment rather than a release time, paces the initial window unless `PaceInitialWindow`,
+and gives no credit for lateness.
+
+**The window test for an algorithm that owns the window.** Without SACK, the reference's flight
+is SND.NXT - SND.UNA, which still counts the segments duplicate ACKs reported delivered; the
+reference makes room for them by inflating the window, which BBR does not do (it sets the window
+itself). Gated that way, a BBR sender without SACK sent nothing new for the whole of a New Reno
+recovery (1.5 s on the dumbbell, one hole a round trip), and its bandwidth filter expired on the
+silence: the estimate fell to 0.17 Mbit/s at 2.06 s. So BBR without SACK is gated as Linux
+gates it, `tcp_packets_in_flight < cwnd` in packets (`tcp_cwnd_test`) with the receive window
+tested on its own (`tcp_snd_wnd_test`), where the duplicate ACKs are fake-SACKed out of the
+flight. With SACK, the reference's own accounting stays (finding BBR-5).
+
+**Event order and determinism.** The pacing timer is one more self-interrupt of the connection's
+process, scheduled at an integer picosecond time, and it can fire at the same instant as an ACK
+arrival. Same-instant events are ordered by the kernel, by source module and then by schedule
+order (finding K72), never by partition or thread, and BBR's one random draw (the ProbeBW phase
+on entering it, `get_random_u32_below(8)`) comes from the connection process's own stream, keyed
+by seed, node and module. The `[.oracle]` case "BBR with pacing: bit-identical at 1, 2 and 4
+partitions and 1, 2, 4 and 8 threads" runs two paced BBR flows for 15 s and compares the window,
+state, pacing-rate, mode, gain and RTT-sample series, every sent sequence number, the receivers'
+byte counts and the drop count at every combination.
+
+### BBRv1
+
+`src/cc_bbr.cpp`: Linux `net/ipv4/tcp_bbr.c` (v6.12, git blob
+`760941e55153e6614e1043f674a720ad46fa9169`, GPL-2.0 OR BSD-3-Clause), all of it, in its integer
+arithmetic: `BW_SCALE` 24, `BBR_SCALE` 8, high gain 2885/1000 + 1 = 739/256, drain gain 88/256,
+cwnd gain 2, the eight-phase ProbeBW cycle {5/4, 3/4, 1 x 6} entered at a random phase other than
+the 3/4 one, the 10-round max filter and 10 s min-RTT filter, ProbeRTT for 200 ms at 4 packets,
+STARTUP's exit on three rounds below 5/4 growth, the long-term ("policer") bandwidth sampler,
+ACK-aggregation (`extra_acked`) and the TSO-based quantization budget. The file header lists every
+change: the window is bytes on our side and BBR runs on `cwnd / MSS` as Linux runs on packets;
+jiffies are milliseconds; there is no TSO, but `bbr_tso_segs_goal` keeps its arithmetic because it
+sets the quantization budget (`3 * tso_segs_goal`; the goal is at least 2 segments, 1 below 1.2
+Mbit/s of pacing);
+`undo_cwnd`, `get_info`, `min_tso_segs` and `sndbuf_expand` are dropped.
+
+The hook grows by three operations for it, Linux's `.cong_control` shape:
+`has_cong_control()` (the connection then never calls `cong_avoid`, never inflates or deflates
+the window for duplicate or partial ACKs, never applies PRR, never restarts from idle as Reno does
+- Linux's `tcp_slow_start_after_idle_check` skips algorithms with `cong_control` - and restores
+BBR's window after the flavour's fast-retransmission arithmetic), `cong_control(Sock&, const
+RateSample&)` (`bbr_main`, called once per ACK after the rate sample) and `needs_pacing()`.
+Retransmissions the flavour already sent on this ACK are taken out of the in-flight count BBR sees,
+because Linux retransmits after `tcp_cong_control` (`tcp_xmit_recovery`).
+
+ns-3's `tcp-bbr-test.cc` (ns-3.46) is in `tests/test_bbr.cpp` with Linux's constants: pacing on
+from `init`; each mode's pacing and cwnd gains (STARTUP 739/739, DRAIN 88/739, PROBE_BW 256 or 320
+or 192 with 512, PROBE_RTT 256/256); the ProbeBW phase over 400 draws is in {0, 2, ..., 7} and
+never 1. ns-3's gain values are its floating-point 2.89 and its `HighGain` attribute; Linux's 739
+is 2.88672. ns-3 also differs in having no long-term bandwidth sampler and in drawing the phase from its random
+stream 4; its `m_pacingMargin` of 1 % is Linux's `bbr_pacing_margin_percent`.
+
+### BBR: oracle comparison, ns-3.46 `TcpBbr` on the dumbbell
+
+The oracle is `~/netlab-oracles/ns3/tcp-bbr-dumbbell/bbr_dumbbell.cc`, derived from the CUBIC one
+(same topology and options) with BBR's traces added: `PacingRate`, `RTT`, and `TcpBbr`'s
+`PacingGain` and `CwndGain` through `CongestionOps/$ns3::TcpBbr/`. Built with
+`g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0`, `-std=c++20 -O2`, against the packaged `libns3-dev 3.46-2`;
+`make_ref.sh` beside it wrote `sim/validation/reference/tcp-bbr-dumbbell/ns3.ref` on 2026-12-22
+(UTC; 2026-12-23 local; its header records the source's sha256). Bulk send from 1 s (the second
+flow from 10 s) to 60 s, measured over [20, 60) s; mode times and counts over the whole run. ns-3's
+modes are read from its gains (DRAIN: pacing gain below 1/2; PROBE_BW: cwnd gain 2; PROBE_RTT:
+cwnd gain 1). "Cruise" is the time-weighted pacing rate while PROBE_BW is at pacing gain 1.
+Ours: `netlab_tcp_cc_oracle` (`tests/test_bbr_oracle.cpp`), GCC 15.2 Debug ASan/UBSan,
+2026-12-23, commit COMMIT.
+
+The bottleneck's payload rate is 10 Mbit/s x 1460 / 1502 = 9.7204 Mbit/s.
+
+| one flow, SACK | ns-3.46 | ours |
+|---|---|---|
+| goodput (bit/s) | 9 489 708 | 9 489 708 |
+| fast recoveries / timeouts / retransmissions | 2 / 0 / 54 | 2 / 0 / 44 |
+| DRAIN entered (s) | 1.502052 | 1.521281 |
+| PROBE_BW entered (s) | 1.586164 | 1.590974 |
+| PROBE_RTT episodes | 5 | 5 |
+| gain cycle, start of one 5/4 phase to the next (s) | 0.356539 | 0.368170 (+3.3 %) |
+| pacing rate, first second (bit/s) | 14 777 798 | 13 959 817 (-5.5 %) |
+| pacing rate cruising (bit/s) | 9 914 661 (102.0 % of the payload rate) | 9 637 815 (99.15 %) |
+| mean / min / max RTT sample (ms) | 85.28 / 45.50 / 96.46 | 51.81 / 44.40 / 87.65 |
+| mean cwnd (bytes) | 112 534 | 117 278 |
+
+| one flow, no SACK | ns-3.46 | ours |
+|---|---|---|
+| goodput (bit/s) | 9 489 708 | 9 489 416 |
+| fast recoveries / timeouts / retransmissions | 2 / 2 / 1786 | 2 / 0 / 25 |
+| DRAIN / PROBE_BW entered (s) | 1.545306 / 1.682289 | 1.552519 / 1.666671 |
+| PROBE_RTT episodes | 5 | 5 |
+| mean RTT sample (ms) | 85.28 | 50.80 |
+
+| two flows, SACK, the second from 10 s | ns-3.46 | ours |
+|---|---|---|
+| goodput, flow 0 / flow 1 (bit/s) | 4 994 368 / 4 564 544 | 5 522 304 / 3 348 364 |
+| sum | 9 558 912 | 8 870 668 (-7.2 %) |
+| Jain's index | 0.9980 | 0.9433 |
+| timeouts, flow 0 / flow 1 | 6 / 6 | 14 / 17 |
+| retransmissions, flow 0 / flow 1 | 338 / 486 | 1612 / 1227 |
+| gain cycle, flow 0 / flow 1 (s) | 0.367 / 0.367 | 0.437 / 0.544 |
+
+Findings, each with its evidence; none is tuned away.
+
+- **BBR-1. One BBR flow agrees with ns-3.** The same goodput to the bit per second, the same two
+  recoveries (both from STARTUP's overshoot) and no timeout, DRAIN within 19 ms and PROBE_BW
+  within 5 ms, five PROBE_RTTs in both, the same gain cycle within 3.3 %. Asserted in
+  `test_bbr_oracle.cpp`.
+- **BBR-2. ns-3 paces above the bottleneck while cruising; ours paces below it.** Both pace at 99 %
+  of their bandwidth estimate. ns-3's estimate, its cruising rate / 0.99, is 10.015 Mbit/s: 3.0 %
+  above the most the link can deliver. Ours over the same window averages 9.735 Mbit/s (0.15 %
+  above); its maximum filter is 1.9 % above at the end of the run (`test_bbr.cpp` prints it). A
+  sender that paces above the link builds a queue until the window stops it, and BBR's window is
+  2 x BDP: ns-3's mean RTT sample is 85 ms, 40 ms over the minimum, which is a BDP of standing
+  queue; ours is 52 ms. Where the reasoning stops: why ns-3's samples exceed the link rate was not
+  traced. Its `GenerateSample` takes the same max(send, ACK) interval as Linux; the candidates are
+  in what feeds it (its pacing timer of size / rate after each segment, which sends the 5/4
+  phase faster than the link from the first segment, and its delivered counts).
+- **BBR-3. Without SACK, ns-3.46 times out and retransmits 1786 segments; ours does not.** The
+  goodput is the same (ProbeRTT and STARTUP cost both the same), ns-3's loss episode at the end of
+  STARTUP ends in two timeouts. Ours recovers that episode by New Reno in 1.2 s with no timeout,
+  gated by Linux's in-flight count ("The window test", above). This is the same ns-3 weakness as
+  finding C4 without the collapse - BBR does not halve - and is not compared further.
+- **BBR-4. Two BBR flows over a 50-packet buffer lose far more here than in ns-3.** Two BBRv1 flows
+  each keep up to 2 x their own estimate of the BDP in flight, about 4 BDP = 144 packets against
+  36 + 50 the path holds, so both simulators run a persistent loss regime (that much is BBRv1, well
+  known). Ours retransmits 2.8 times as many segments as ns-3, times out 2.6 times as often and
+  delivers 7.2 % less in sum, and its share is less even. Each of our timeouts falls 1 s (the
+  minimum RTO) after the recovery it ends began, which is a lost retransmission found only by the
+  timer - in both simulators, neither has RACK. Measured on this run: 26 % (flow 0) and 30 %
+  (flow 1) of our retransmissions fall in the 0.3 s after a timeout. That part has a named cause:
+  after a timeout the reference forgets the SACK scoreboard (RFC 2018's SHOULD) and resends
+  everything from SND.UNA by go-back-N, where ns-3 keeps it (`SetSentListLost(false)`, RFC 6675
+  section 5.1's erratum 1610) and Linux keeps it unless the receiver reneged. The rest is more
+  loss in fast recovery, from a higher sum of bandwidth estimates (ours pace at 6.8 + 4.4 = 11.2
+  Mbit/s on average against ns-3's 10.3) and longer gain cycles. Where the reasoning stops: why our
+  estimates sum higher was not traced. Pinned as measured (sum within 12 % of ns-3's, Jain above
+  0.9, more timeouts than ns-3), not as agreement.
+- **BBR-5. With SACK, the window test stays the reference's.** Gating BBR with SACK by Linux's
+  in-flight count as well (outside a SACK recovery, where the reference has no pipe) was measured
+  on the one-flow run: the first recovery, at the end of STARTUP, ended in a timeout at 2.61 s,
+  with 120 retransmissions against 44 and ns-3's 54. Gating the new data of a SACK recovery by it
+  too let new data overtake the retransmissions the pipe still held back. Not traced further;
+  the reference's RFC 6675 pipe, which is Linux's in-flight count inside a recovery, gates both.
+
+### Two things found on the way
+
+- **A passive-side sender's algorithm was never initialised** (issue #294's code). The passive
+  side is told of the establishment in SYN_RCVD, so `estab_enter` skipped the branch that called
+  `cc_->init`: a CUBIC sender that had accepted its connection ran without HyStart's round state,
+  and a DCTCP one decided its ECN fall-back on a default. Fixed for every algorithm; the reference
+  algorithm's `init` is empty, so the reference path is unchanged (the neutrality dumps, below).
+- **The issue #294 dumbbell runs and the new ones share `tests/dumbbell.cpp`**, which gained
+  `bbr_summarise`, `step_mean` and `sender_series`.
+
+### Not done, by name
+
+- **BBRv3** (google/bbr branch v3). Not started: BBRv1 did not land cleanly enough - finding BBR-4
+  is open - to build v3 on it.
+- **RACK-TLP.** Not ported; it is what Linux would use to find a lost retransmission before the
+  timeout (BBR-4).
+- **Pacing of the reference's forced retransmissions** (above).
+- **ns-3's `tcp-bbr-test.cc` beyond its two unit tests**: it has no others.
+
+### Tests
+
+| file | what it pins |
+|---|---|
+| `test_rate.cpp` | ns-3's `tcp-rate-ops-test.cc`: `TcpRateLinuxBasicTest` (both cases), `TcpRateLinuxWithBufferTest` (1000- and 500-byte segments), the four `TcpRateLinuxWithSocketsTest` cases scripted against the sampler with Linux's accounting; a stream paced at one packet a millisecond measured at that rate with the right minimum and smoothed RTT; an app-limited bubble marked until it is delivered; Linux's windowed max filter |
+| `test_bbr.cpp` | ns-3's `tcp-bbr-test.cc` with Linux's constants (pacing on; each mode's gains; the ProbeBW phase never 1); the initial pacing rate, 993 300 B/s for SRTT 42 ms and IW 10, in Linux's integer arithmetic; one flow on the dumbbell for 30 s: the link full, DRAIN between 1 and 2 s, PROBE_BW before 2.5 s, the minimum RTT, the estimate at the payload rate or up to 3 % above it, the gain cycle within 15 % of 8 min-RTTs, two PROBE_RTTs, cruising below the link; CUBIC with `Pacing = Enabled` on the dumbbell: no two new segments back to back and no gap under half of len / rate after the tenth, where unpaced CUBIC sends 2884 back-to-back pairs, the link full in both |
+| `test_bbr_oracle.cpp` | the three tables above against `tcp-bbr-dumbbell/ns3.ref`, and two paced BBR flows bit-identical at 1/2/4 partitions x 1/2/4/8 threads (`[.oracle]`, ctest `netlab_tcp_cc_oracle`) |
+
+Counted 2026-12-23 on the commit that adds this section (`--list-tests`): `netlab_tcp_tests`
+runs 128 cases by default; 9 more are `[.oracle]` (ctest `netlab_tcp_cc_oracle`) and 1 is
+`[.][neutrality]`.
+
 ## Determinism
 
 `collect_data` finds the packets a segment carries by binary search over the append-ordered send
@@ -563,7 +816,9 @@ identical delivered bytes in every row:
 UNREPRODUCIBLE (2026-12-10, `a5bfba40`): no measuring program was committed, and the "before" code
 is gone.
 
-The module draws no random numbers. All timers are integer picosecond times: the slow-timer
+The module draws no random numbers but one: BBR's ProbeBW phase (issue #298), from the
+connection process's own stream (`Process::rng()`, keyed by seed, node and module), so it does
+not depend on the partitioning. All timers, the pacing timer included, are integer picosecond times: the slow-timer
 quantisation and the delayed-ACK grid are computed with integer division on `SimTime`, never with
 doubles, and the only doubles are the attribute values and the RTT estimator state (per
 connection, so their evaluation order is fixed). Nothing iterates an unordered container, and no

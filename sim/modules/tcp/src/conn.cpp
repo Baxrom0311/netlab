@@ -345,12 +345,15 @@ void TcpConn::estab_enter() {
         cc_inited_ = true;
         app_notify(TCPC_IND_ESTAB);
         estab_notified_ = true;
-    } else if (rate_on_ && !cc_inited_) {
-        // The passive side is told of the establishment in SYN_RCVD (below), so it never ran the
-        // branch above; an algorithm that owns the window must still be initialised.
+    } else if (!cc_inited_) {
+        // The passive side is told of the establishment in SYN_RCVD, so it never ran the branch
+        // above, and until issue #298 its algorithm was never initialised: a CUBIC or DCTCP
+        // sender that had accepted its connection ran without `init` (no HyStart round, DCTCP's
+        // ECN fall-back decided on a default). The reference algorithm's `init` is empty.
+        sk_.ecn_ok = (tcb_->ecn_status & ecn::supported) != 0;
         rate_.set_sack(sack_active_);
         cc_->init(sync_sk());
-        rate_.set_app_limited(sk_.app_limited);
+        if (rate_on_) rate_.set_app_limited(sk_.app_limited);
         if (pacing_on_ && !cc_->has_cong_control()) update_pacing_rate();
         cc_inited_ = true;
     }
@@ -1458,8 +1461,28 @@ std::uint32_t TcpConn::next_seg_size() {
     std::uint32_t size = 0;
     const std::uint32_t win = std::min<std::uint32_t>(snd_wnd_, sk_.cwnd);
     const Seq limit = snd_una_ + win;
-    const std::uint32_t avail = seq_gt(limit, snd_nxt_) ? seq_len(limit, snd_nxt_) : 0u;
-    if (sack_active_ && in_sack_recovery() && buf > 0) {
+    std::uint32_t avail = seq_gt(limit, snd_nxt_) ? seq_len(limit, snd_nxt_) : 0u;
+    // An algorithm that owns the window (BBR) is gated the way Linux gates it, in packets
+    // against tcp_packets_in_flight (tcp_cwnd_test, tcp_output.c), with the receive window
+    // tested on its own (tcp_snd_wnd_test). The reference's flight is SND.NXT - SND.UNA, which
+    // without SACK counts the segments duplicate ACKs reported as delivered; the reference
+    // inflates its window for them, which BBR does not, so without this the sender stalls for
+    // the whole of a New Reno recovery and BBR's bandwidth filter expires on its silence.
+    // With SACK the reference's own accounting stays: its SACK recovery gates retransmissions
+    // and new data alike by the RFC 6675 pipe, which is Linux's in-flight count there, and
+    // outside a recovery SACKed data exists only for the ACKs below the duplicate threshold.
+    // (Gating those by Linux's count too was measured: on the BBR dumbbell it turned the run's
+    // first recovery into a timeout - see tcp.md, "BBR: oracle comparison", BBR-5.)
+    const bool linux_gate = rate_on_ && cc_ && cc_->has_cong_control() && !sack_active_;
+    if (linux_gate && buf > 0) {
+        const std::uint32_t cwnd_pkts = std::max<std::uint32_t>(sk_.cwnd / std::max<std::uint32_t>(snd_mss_, 1), 1);
+        const std::uint32_t in_flight = rate_.packets_in_flight();
+        const Seq wlimit = snd_una_ + snd_wnd_;
+        const std::uint32_t by_wnd = seq_gt(wlimit, snd_nxt_) ? seq_len(wlimit, snd_nxt_) : 0u;
+        const std::uint32_t by_cwnd = in_flight < cwnd_pkts ? (cwnd_pkts - in_flight) * snd_mss_ : 0u;
+        avail = std::min(by_wnd, by_cwnd);
+    }
+    if (!linux_gate && sack_active_ && in_sack_recovery() && buf > 0) {
         if (sk_.cwnd <= static_cast<std::uint32_t>(std::max<std::int64_t>(pipe_, 0)) || snd_wnd_ <= unack_bytes())
             return 0;
         const std::uint32_t by_cwnd = sk_.cwnd - static_cast<std::uint32_t>(std::max<std::int64_t>(pipe_, 0));
@@ -2304,6 +2327,24 @@ void TcpConn::set_ca_state(cc::CaState s) {
 }
 
 // ---- delivery-rate sampling and pacing (issue #298) ----------------------------------------------
+//
+// PROVENANCE. The functions from here to `write_rate_stats` are ported from the Linux kernel,
+// stable tag v6.12 (commit adc218676eef25575469234709c2d87185ca223a, fetched 2026-12-23 from
+// git.kernel.org into ~/.cache/import-survey/linux-cc/v6.12/), GPL-2.0-or-later:
+//   net/ipv4/tcp_output.c  git blob 68804fd01dafc48101ca8c3f15991dbe02a0dd6f
+//       (`tcp_pacing_check`, `tcp_update_skb_after_send`, the EDT stamp of
+//       `__tcp_transmit_skb`, `tcp_pace_kick`, `tcp_cwnd_test` in `next_seg_size`)
+//   net/ipv4/tcp_input.c   git blob 2d844e1f867f0a67187fcd7f5eed2e30156f2bd7
+//       (`tcp_update_pacing_rate`, `tcp_ack`'s order around `tcp_rate_gen` and
+//       `tcp_cong_control`)
+// Changed: Linux paces in the qdisc-less "internal pacing" mode (an hrtimer per socket), which is
+// the mode modelled; the hrtimer is the self-interrupt kTimerPacing; nanoseconds are truncated
+// from picoseconds; `sysctl_tcp_pacing_ss_ratio` / `_ca_ratio` are their defaults, 200 and 120;
+// the SO_MAX_PACING_RATE limit, TSQ, TSO autosizing and `tcp_chrono` are not modelled.
+// Retransmissions the reference's flavour forces (fast retransmit, a partial ACK, a timeout) are
+// sent at once and only move the release time on; the loops that choose what to send next (new
+// data, go-back-N, SACK hole filling) wait for it, as `tcp_write_xmit` and
+// `tcp_xmit_retransmit_queue` do.
 
 std::uint64_t TcpConn::now_us() const { return static_cast<std::uint64_t>(now().ps() / 1'000'000); }
 std::uint64_t TcpConn::now_ns() const { return static_cast<std::uint64_t>(now().ps() / 1'000); }
