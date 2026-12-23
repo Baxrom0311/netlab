@@ -111,10 +111,64 @@ every in-progress reception is closed (snr -> ber -> error over the bits of that
 new one starts with the updated noise. Noise packets are never delivered; ignore packets do not
 reach the receiver at all.
 
-Modulation curves (`ModulationCurve`) are tables of `(snr_db, ber)` points with log-linear
-interpolation; built-in curves are the textbook formulas (`bpsk`, `qpsk`, `dpsk`, `fsk`, `msk`,
-`qam16`, `qam64`) and are **not** OPNET's shipped tables (which we did not copy). Users can add
-their own tables by name.
+Modulation curves (`ModulationCurve`) come in two kinds, set out in section 1.4. The network's
+default table (`ModulationTable::standard()`, `sim/modules/netmodel/src/network.cpp:165`) holds the
+textbook formulas (`bpsk`, `qpsk`, `dpsk`, `fsk`, `msk`, `qam16`, `qam64`) with log-linear
+interpolation, and that is finding W28: the reference's kernel reads its own shipped tables,
+which this tree now carries as `ModulationTable::reference()`. Users can add their own tables by name.
+
+### 1.4 Modulation curves: the reference's tables and how its kernel reads them **[verified: files and a kernel probe, 2026-12-23]**
+
+**The files.** The reference ships nineteen curves as `models/std/wireless/<name>.md.m`:
+`bpsk bpsk_phc cck_11 cck_55 dpsk fsk2 fsk2_ncoh fsk2_phc fsk_ncoh gmsk jammod msk msk_phc psk8
+psk8_phc qam16 qam64 qpsk qpsk_phc`. They were copied out of the VM on 2026-12-23
+(`winrun` copying `C:\Program Files\OPNET\14.5.A\models\std\wireless\*.md.m` to the share). A
+file is a 512-byte text header (`MIL_3_Tfile_Hdr_`, the writing tool - `op_cvmod`, `Ema` or
+`modeler` - and padding) followed by big-endian data: the Eb/No of the first sample, the spacing,
+two editor axis bounds, a 32-bit count, that many BER doubles and a 32-bit zero. That is the
+documented model (`ebno min`, `ebno spacing`, a `ber` vector: Wireless-07-08, "Modulation Curve
+Model Attributes"). `sim/tools/opnet/md_tables.py` decodes them, unchanged, into
+`sim/modules/netmodel/src/modulation_reference_tables.cpp`, which carries the provenance header.
+
+| curve | samples | first Eb/No | spacing | exactly 0 from |
+|---|---|---|---|---|
+| `dpsk`, `fsk_ncoh`, `fsk2_ncoh`, `jammod` | 100 | -20 dB | 0.4 dB | 14.8 dB (`dpsk`) |
+| `bpsk`, `qpsk`, `msk` and the `_phc` three, `fsk2`, `fsk2_phc`, `gmsk` | 100 | -10 dB | 0.38 dB | 14.32 dB (`bpsk`) |
+| `psk8`, `psk8_phc` | 100 | -5 dB | 0.19 dB | never |
+| `qam16`, `qam64` | 100 | 0 dB | 0.25 dB | 18.5 / 22 dB |
+| `cck_55`, `cck_11` | 21 | 5 dB | 0.25 dB | never: 3.3e-9 / 5.6e-9 at 10 dB and above |
+
+`jammod` is all zeros. The two `cck` tables span only 5 to 10 dB, so a CCK frame has a floor of
+5.6e-9 per bit (11 Mbit/s) at any SNR, however high.
+
+**How the kernel reads one.** The documentation (DES-25-4, `op_tbl_mod_ber`) says only that an
+SNR outside the table is mapped to its end. What happens between two samples was MEASURED on
+2026-12-23. `NLMODmk.em.c` (outside this tree, `~/netlab-oracles/opnet/ema/src/`) writes a
+one-node scenario whose process model calls `op_tbl_modulation_get` and `op_tbl_mod_ber`. It was
+built with `op_mkema` and run with `op_runsim -duration 1 -seed 11` in OPNET Modeler 14.5.A, on
+the seven curves `wlan_ber.ps.c` reads. Points: every 0.05 dB from -25 to 45 dB, twelve outliers
+including plus and minus 1000 dB, and each sample of four tables plus 0.1 to 1.0 of a spacing
+above it. That is 11 147 distinct lookups. Every one is
+
+    the sample at index (int) ((snr - ebno_min) / ebno_spacing), computed in double,
+    the first sample below the table, the last above it
+
+with no interpolation. The arithmetic was checked against the alternatives on the same data: a
+product with the reciprocal spacing, a single-precision quotient, nearest-sample and linear
+interpolation miss 12, 38, 1858 and 3348 of the 11 147 lookups, and the quotient misses none
+(recounted over the committed file). The values
+are committed as `sim/validation/reference/netmodel-modulation/opnet.ref` (`source opnet`), and
+`ModulationCurve::sampled` reproduces all 11 147 bit for bit
+(`netlab_netmodel_tests "[modulation]"`, `sim/modules/netmodel/tests/test_modulation_reference.cpp`).
+One choice is ours: a NaN SNR reads the first sample, where the kernel's `(int)` of a NaN is
+undefined. One case the data could not tell apart: an SNR at or past the last sample's own Eb/No.
+For every probed table the last two samples are equal there, so whether the kernel rounds down
+from a clamped end point does not show.
+
+**Who reads which.** `ModulationTable::reference()` is the wireless module's table, and the WLAN
+`ber` stage reads it (`sim/docs/wireless.md` section 2.1, finding W27, fixed). netmodel's own
+`ModulationTable::standard()` is still the textbook set, and every netmodel radio pipeline reads
+that (finding W28, open). `ModulationCurve::theoretical()` and `from_points()` are unchanged.
 
 ## 2. Attributes **[names verified from node models and kernel strings; defaults partly verified]**
 

@@ -7,6 +7,8 @@
 //     Copyright (c) 2019 SIGNET Lab, Department of Information Engineering, University of Padova
 //   src/propagation/model/channel-condition-model.{h,cc}
 //     Copyright (c) 2019 SIGNET Lab, Department of Information Engineering, University of Padova
+//   src/propagation/model/jakes-process.{h,cc}, jakes-propagation-loss-model.{h,cc}
+//     Copyright (c) 2012 Telum (www.telum.ru); authors Kirill Andreev, Alexander Sofronov
 // SPDX-License-Identifier: GPL-2.0-only (the licence of every file above). Used under the
 // third-party rule of sim/CONTRACT.md (2026-12-21), which permits copying with provenance marked.
 //
@@ -17,10 +19,16 @@
 // the NS_ASSERT/NS_ABORT range checks (validated once, in netlab::wireless::propagation::validate),
 // every RandomVariableStream (a model that draws takes an rng::Rng chosen by the caller, see
 // propagation.hpp for how that stream is keyed), the caches (m_shadowingMap,
-// m_channelConditionMap, m_environmentHeightMap), O2I penetration and vehicular losses, NLOSv,
-// the inter-UE spatial-consistency fields and every NTN and V2V model. The per-function comments
-// name the ns-3 function each one replaces. sim/docs/wireless.md section 12 is the account.
+// m_channelConditionMap, m_environmentHeightMap, m_o2iLossMap, JakesPropagationLossModel's
+// m_propagationCache), the vehicular O2I loss, NLOSv, the inter-UE spatial-consistency fields
+// and every NTN and V2V model. The O2I building penetration loss and the Jakes process were added
+// on 2026-12-23 (task 5): the arithmetic below is ns-3's, the draws are the caller's. The
+// per-function comments name the ns-3 function each one replaces. sim/docs/wireless.md section 12
+// is the account.
+#include <complex>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 #include "netlab/netmodel/geometry.hpp"
 #include "netlab/rng/generator.hpp"
@@ -130,12 +138,50 @@ double inh_shadowing_std(LosCondition c);
 double inh_shadowing_correlation_distance(LosCondition c);
 
 // The LOS probabilities of TR 38.901 Table 7.4.2-1, as the ns-3 channel condition models compute
-// them (ComputePlos, with no O2I indoor distance).
-double rma_plos(const Position& a, const Position& b);          // ThreeGppRmaChannelConditionModel
-double uma_plos(const Position& a, const Position& b);          // ThreeGppUmaChannelConditionModel
-double umi_plos(const Position& a, const Position& b);          // ...UmiStreetCanyon...
+// them: ComputePlosO2i, whose 2D distance is the link's minus its indoor part `d_in` (floored at
+// 0); ComputePlos is d_in = 0. The two indoor-office models have no O2I form.
+double rma_plos(const Position& a, const Position& b, double d_in = 0.0);  // ThreeGppRmaChannelConditionModel
+double uma_plos(const Position& a, const Position& b, double d_in = 0.0);  // ThreeGppUmaChannelConditionModel
+double umi_plos(const Position& a, const Position& b, double d_in = 0.0);  // ...UmiStreetCanyon...
 double inh_mixed_office_plos(const Position& a, const Position& b);  // ...IndoorMixedOffice...
 double inh_open_office_plos(const Position& a, const Position& b);   // ...IndoorOpenOffice...
+
+// ---- O2I building penetration loss (TR 38.901 section 7.4.3) -------------------------------------
+// three-gpp-propagation-loss-model.cc:50-80: the external-wall loss of the low-loss and high-loss
+// building types (Table 7.4.3-2) and the standard deviation of their normal deviation. ns-3.46
+// passed these deviations as variances (fixed in ns-3.47, !2593); this is the import commit's
+// form, a standard deviation, which is TR 38.901's.
+inline constexpr double kO2iLowLossStd = 4.4;
+inline constexpr double kO2iHighLossStd = 6.5;
+double o2i_low_loss_tw(double frequency_hz);   // O2iLowLossTw
+double o2i_high_loss_tw(double frequency_hz);  // O2iHighLossTw
+// The sub-6 GHz loss of Table 7.4.3-3 (GetO2iSub6GhzPenetrationLoss, :590-665): 20 + 0.5 d_in.
+double o2i_sub6ghz_loss(double d_in);
+// The low/high loss (GetO2iLowPenetrationLoss :668-748 / GetO2iHighPenetrationLoss :751-833):
+// Tw + 0.5 d_in + std * N, with `normal` the caller's standard normal draw.
+double o2i_low_high_loss(bool low, double frequency_hz, double d_in, double normal);
+// GetO2iShadowingStd / GetO2iShadowingCorrelationDistance of RMa (:1348-1363), UMa (:1645-1661)
+// and UMi-Street Canyon (:1902-1918), TR 38.901 Table 7.5-6, O2I column. The indoor office model
+// keeps the base class's (:951-966): its LOS/NLOS std, and the NLOS correlation distance.
+inline constexpr double kRmaO2iShadowingStd = 8.0, kRmaO2iShadowingCorrelationDistance = 120.0;
+inline constexpr double kUmaO2iShadowingStd = 7.0, kUmaO2iShadowingCorrelationDistance = 7.0;
+inline constexpr double kUmiO2iShadowingStd = 7.0, kUmiO2iShadowingCorrelationDistance = 7.0;
+
+// ---- Jakes fading (jakes-process.cc, jakes-propagation-loss-model.cc) ----------------------------
+// One oscillator of JakesProcess::Oscillator (jakes-process.cc:25-38).
+struct JakesOscillator {
+    std::complex<double> amplitude;
+    double phase = 0.0;
+    double omega = 0.0;
+};
+// JakesProcess::ConstructOscillators (jakes-process.cc:89-112): `phi` and `theta` are the two
+// common draws and `psi` the per-oscillator one, each uniform on [-pi, pi] as ns-3's model draws
+// them, in the order ns-3 draws them. psi.size() is the number of oscillators.
+std::vector<JakesOscillator> jakes_oscillators(double doppler_hz, double phi, double theta,
+                                               std::span<const double> psi);
+// JakesProcess::GetChannelGainDb (jakes-process.cc:133-149) at time `t_s` seconds:
+// 10 log10(|sum of the oscillators at t|^2 / 2).
+double jakes_gain_db(std::span<const JakesOscillator> oscillators, double t_s);
 
 // ThreeGppPropagationLossModel::GetVectorDifference: the position difference oriented by node
 // identity, so that the shadowing displacement is reciprocal.
