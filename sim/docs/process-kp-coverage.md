@@ -254,7 +254,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ima | `op_ima_sim_attr_get_str` | implemented | yes | 2 |  |
 | ima | `op_ima_sim_attr_exists` | implemented | yes | 209 |  |
 | ima | `op_ima_obj_hname_get` | implemented | yes | 16 | node.module |
-| ima | `op_ima_obj_pos_get` | adapted | yes | 66 | from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform. The C prototype in refport answers the reference's six results instead (finding K94) |
+| ima | `op_ima_obj_pos_get` | adapted | yes | 66 | from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform. The C prototype in refport answers the reference's six results instead (finding K84) |
 | ima | `op_ima_obj_pos_notification_register` | unimplemented | yes | 2 | nothing moves a process-module object, so no callback could ever fire |
 | ima | `op_ima_obj_command` | unimplemented | yes | 3 | commands a transceiver channel ("abort"); those objects live in netmodel |
 | ima | `op_ima_obj_event_notify` | unimplemented | yes | 7 | as op_ima_obj_command |

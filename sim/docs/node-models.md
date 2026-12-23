@@ -306,7 +306,7 @@ day, by `netlab_device_coverage_tests` under GCC 15 Debug:
   reference answers it, measured on the reference by one probe (latitude, longitude, altitude and
   the geocentric point on a sphere of 6378137 m; a module refused with a recoverable error), from
   the node's `x position`, `y position`, `altitude` and `trajectory`, which the registry copies
-  from the network document (finding K94 is where our metre grid has to be placed).
+  from the network document (finding K84 is where our metre grid has to be placed).
   `refport/tests/test_plane.cpp` runs it past four regular interrupts and asserts the six figures
   of a probe node.
 - **`ip_traf_gen`**, the raw-IP source and sink above `ip_encap_v4` (`refport/ref/src/ip_traf_gen.pr.c`):

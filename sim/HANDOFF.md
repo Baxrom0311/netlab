@@ -444,7 +444,7 @@ reference model that loads an `oms_dist` distribution gets past `oms_dist_suppor
 112, D1 86, D2 81, one short 56, partial 236, control 33, `ran` 70 and 1853). And
 **`op_ima_obj_pos_get` is no longer refused** in the C shim: it answers the reference's six
 results, measured on the reference by the same probe, from the position the registry now copies
-from the document onto each node (finding K94). `wlan_dispatch` stays blocked: the reference's
+from the document onto each node (finding K84). `wlan_dispatch` stays blocked: the reference's
 `wlan_mac` and `wlan_mac_hcf` call `op_prg_mt_mutex_create` (`wlan_mac.pr.c:1622`,
 `wlan_mac_hcf.pr.c:1834`) and `op_pk_fd_set_ptr` (K6), both refused, so the comparison with ours
 was not made.

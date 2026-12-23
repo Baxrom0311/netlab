@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 52
+    open findings: 53
 
 ## Settled by a reading, and NOT a finding
 
@@ -10371,7 +10371,7 @@ should not spend it again.
   |---|---|
   | wired (33) | `op_intrpt_port_register`, `op_intrpt_port_deregister`, `op_intrpt_type_register`, `op_ev_state`, `op_ev_src_id`, `op_ev_ici`, `op_pk_encap_flag_set`, `op_pk_encap_flag_is_set`, `op_sim_anim`, `op_sim_at_end`, `op_sim_base_time_get`, `op_prg_list_map`, `op_prg_log_entry_write_t`, `op_prg_log_entry_write_options`, `op_prg_log_handle_severity_set`, `op_prg_odb_command_register`, `op_prg_pmo_dealloc`, `op_prg_cmo_dealloc`, `op_prg_gdf_read`, `op_prg_mt_global_lock`, `op_prg_mt_global_unlock`, `op_pro_svar_get`, `op_ima_obj_svar_get`, `op_dist_qwait_gg1_handle_create`, `op_dist_qwait_gg1_estimate`, `op_dist_qwait_gg1_est`, `op_sar_buf_destroy`, `op_sar_buf_options_set`, `op_sar_buf_size`, `op_sar_segbuf_pk_insert`, `op_sar_srcbuf_seg_remove`, `op_sar_srcbuf_seg_access`, `op_sar_srcbuf_bits_flush`, `op_sar_rsmbuf_pk_flush` |
   | refused, K6 (7) | `op_pk_nfd_set_ptr`, `op_pk_nfd_get_ptr`, `op_pk_nfd_access_read_only_ptr`, `op_pk_fd_set_ptr`, `op_pk_fd_get_ptr`, `op_pk_fd_access_ptr`, `op_pk_fd_access_read_only_ptr` -- the reference's field owns its block through the copy and destroy procedures it is given; the KP stores a bare pointer |
-  | refused, signature (5) | `op_pk_fd_set_info` (third argument is a field SIZE, `pk_prim_prototypes.h:180-181`; the KP takes a pointer), `op_pk_format_print_proc_set` (handed the field's structure and a list, `p_pk_type.h:75`; the KP renders a value), `op_ima_obj_pos_get` (the last three results are geocentric x, y, z, `ima_prim_prototypes.h:26-28`; the KP repeats the altitude -- implemented in the C shim on 2026-12-23 from a probe of the reference, finding K94; `no_analogue_vs_kp.py` counts 15 NETLAB_REFUSED on 2026-12-23), `op_ima_obj_selfdesc_characteristic_get` (writes the characteristic's type, `p_ima_const.h:49-56`; the KP has none), `op_subq_sort` (no comparison argument, `q_prim_prototypes.h:68-69`; the KP needs one) |
+  | refused, signature (5) | `op_pk_fd_set_info` (third argument is a field SIZE, `pk_prim_prototypes.h:180-181`; the KP takes a pointer), `op_pk_format_print_proc_set` (handed the field's structure and a list, `p_pk_type.h:75`; the KP renders a value), `op_ima_obj_pos_get` (the last three results are geocentric x, y, z, `ima_prim_prototypes.h:26-28`; the KP repeats the altitude -- implemented in the C shim on 2026-12-23 from a probe of the reference, finding K84; `no_analogue_vs_kp.py` counts 15 NETLAB_REFUSED on 2026-12-23), `op_ima_obj_selfdesc_characteristic_get` (writes the characteristic's type, `p_ima_const.h:49-56`; the KP has none), `op_subq_sort` (no comparison argument, `q_prim_prototypes.h:68-69`; the KP needs one) |
   | refused, no caller the product can honour (5) | `op_prg_mt_mutex_create`, `op_prg_mt_mutex_lock`, `op_prg_mt_mutex_unlock` (options and a lock rank the KP lacks; no reference source calls them), `op_prg_random_gen_create`, `op_prg_random_integer_gen` (the one call site, `h323/h323_mgr.pr.c:568`, seeds from the wall clock, and the KP draws below a limit the reference has no parameter for) |
   | never the reference's (2) | `op_prg_insert_sorted` (a word in a comment at `ip/ip_rte_support.ex.c:2775`), `op_subq_priority_set` -- both declarations are gone from `opnet.h` |
 
@@ -11536,7 +11536,7 @@ should not spend it again.
   reference's kernel stores it": its E line agrees with the reference's and the run's error list
   is pinned EMPTY, as known different.
 
-### K94 — op_ima_obj_pos_get places every reference network on the earth; our document's metre grid has no place there, and the C prototype puts its corner at latitude 0, longitude 0
+### K84 — op_ima_obj_pos_get places every reference network on the earth; our document's metre grid has no place there, and the C prototype puts its corner at latitude 0, longitude 0
 
 - **Module:** refport (C shim), process (KP), registry
 - **Status:** open 2026-12-23, VERIFIED on the reference by running it (one probe, eight nodes, two
@@ -11568,3 +11568,27 @@ should not spend it again.
   did" (probe node g1, all six figures), "op_ima_obj_pos_get refuses a module as the reference
   does", "op_ima_obj_pos_get places our metre grid with its corner at 0, 0" (the choice that is
   ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory".
+
+### K96 — six flow-analysis sites in the Raw Packet Generator, each read and none reachable
+
+- **Module:** refport (rpg)
+- **Status:** open 2026-12-23, VERIFIED that Clang 21 reports the six sites in the reference's own
+  code, compiled and not patched; that none is reachable is a reading of the source, PLAUSIBLE
+- **Reference:** `traf_gen/rpg_flow.pr.m` and `traf_gen/rpg_mgr.pr.m`, as op_mko generated them
+  (`sim/modules/refport/ref/src/rpg_flow.pr.c`, `rpg_mgr.pr.c`, line numbers ours): `rpg_flow.pr.c:567`
+  (`current_time`, sometimes-uninitialized) and `:489` (`extended_flow`, conditional);
+  `rpg_mgr.pr.c:1424` (`average_flow_duration`), `:1441` (`arrival_proc_objid`), `:1457`
+  (`average_arrival_rate`), all conditional, and `:729` (`k`, sometimes-uninitialized).
+- **Ours:** none -- the files are compiled as the reference wrote them, and
+  `sim/modules/refport/tests/flow_gate_baseline.txt` records the six with the reading.
+- **What differs:** nothing observable. Five are temporaries assigned in an unforced state's exit
+  (`rpg_flow`'s FLOW_ON, `rpg_mgr`'s init) and read in the forced state the same invocation moves
+  to; the generated `switch` has a label for the forced state, which is the path Clang follows, and
+  the process never resumes in a forced state. `extended_flow` is also read only behind the
+  `intrpt_code == RPGC_FLOW_END` that guards its assignment (`rpg_flow.pr.c:55`, `:449`). `k` is
+  assigned for the two F-FSNDP types (`rpg_mgr.pr.c:723-732`) and its procedure is called only for
+  them (`:1438`).
+- **Observable:** none on any path the models take; the sites would matter only if a forced state
+  could be entered on its own, which the generated FSM does not do.
+- **Tests:** `netlab_refport_flow_gate` and `netlab_refport_flow_gate_cxx`, which fail if any count
+  moves.
