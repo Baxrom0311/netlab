@@ -1179,6 +1179,18 @@ TEST_CASE("the library devices the tail models completed run, and do what their 
         CHECK(r.invocations == 1);
         CHECK(out == "BENCHMARK\t\t0\t1\t0\n");
     }
+    SECTION("Failure Recovery: oms_failrec reads its two empty schedules and waits in init") {
+        // Its defaults (refport/src/ref_prm_defaults.inc): modeling Enabled, no node row, no link
+        // row, no file. The init hands both compounds to oms_failrec_info_record_init, which
+        // creates the run's schedule and asks for the animation probe -- the no-animation
+        // kernel's OPC_ANIM_ANVID_NONE -- and schedules nothing (oms_failrec.pr.c:109-167,
+        // oms_failrec_support.ex.c:80-95, :363-447). A row is run in refport's test_oms_failrec.cpp.
+        const auto r = run_tail_device("Failure Recovery", "failrec", "oms_failrec", 10.0, {}, {});
+        CHECK(r.errors.empty());
+        CHECK_FALSE(r.ended);
+        CHECK(r.state == "init");
+        CHECK(r.invocations == 1);
+    }
     SECTION("oms_buffer_pool_demo: three simple sources into the pool, each stream's delay recorded") {
         // The sources' declared defaults: a 1024-bit packet a second from 10 s. Each stream has a
         // buffer of its own and is served at `Byte Processing Rate` (10000 bytes a second), 12.8
