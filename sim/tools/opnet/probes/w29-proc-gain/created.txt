@@ -31,8 +31,26 @@ compiler copies, deleted by exact name in the same submission (absent from admin
 and NOT removed: so_syms.1556 (every probe leaves one) and fourteen compiler copies of the
 installation's own radio pipeline stages, which op_runsim compiled because no earlier run had used
 them:
-  dra_ber dra_bkgnoise dra_chanmatch dra_closure dra_ecc dra_error dra_inoise dra_power
-  dra_propdel dra_ragain dra_rxgroup dra_snr dra_tagain dra_txdel   (each <name>.ps.tmp.c)
+  C:\Users\Docker\op_admin\tmp\dra_ber.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_bkgnoise.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_chanmatch.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_closure.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_ecc.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_error.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_inoise.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_power.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_propdel.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_ragain.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_rxgroup.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_snr.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_tagain.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\dra_txdel.ps.tmp.c
+  C:\Users\Docker\op_admin\tmp\so_syms.1556
+(fifteen exact names, seen). No size or timestamp was captured for any file in this run: the
+listings are `dir /s /b`, names only. All were written between the start of op_runsim (after
+13:49:17 VM clock, 18:49 +05) and the end of the submission about two minutes later.
+C:\Users\Docker\op_admin\tmp\bind_err_2900 went the other way: listed before, gone after, removed
+by the kernel (the run deletes NLPG* names only).
 
 WRITTEN UNDER THE INSTALLATION, NOT INTENDED AND NOT REMOVED: the file count of
 C:\Program Files\OPNET\14.5.A\models went from 12277 to 12291, fourteen more, and no file there is
@@ -42,3 +60,9 @@ Their names and directory were not listed (the run listed a count, not the tree)
 inferred, not seen. They are the installation's own stages compiled by its own compiler, the same
 objects any radio simulation in this VM would have produced; removing them is a second
 submission and was not made.
+Not removed by decision: whether to remove the fifteen and the fourteen, in one exact-name
+submission, is the coordinator's call (2026-12-23). The exact names of the fourteen need a
+read-only listing, which is a submission too. The rule this run gave every later probe -- a stage
+the installation never compiled gets compiled into models\, so copy it into op_models under a
+private name first or use only stages already compiled, and list the installation tree, not count
+it -- is in ~/netlab-oracles/opnet/ema/README.md, the section for this probe.
