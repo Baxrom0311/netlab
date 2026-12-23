@@ -1467,9 +1467,19 @@ std::string model_of(const process::Network& net, process::ObjId id) {
 //       ethernet_mac_interface.pr.c:245-300), the MAC registers in its INIT exit, one step after
 //       (ref/src/eth_mac_v2.pr.c:757-763), and the interface's two steps run first: it ends the
 //       run with "the node must contain exactly one MAC process".
-// A station built by ethernet::EthBuilder creates its MAC first, so (b) does not reach it and
-// model/tests/test_eth_coax_mac.cpp runs as it did. Under EventOrder::Lineage or Bounded, which
-// agree with the reference on these steps, nothing is refused.
+//   (c) since 2026-12-23 (finding K83), every other eth_mac_v2 as well, a lone station built by
+//       ethernet::EthBuilder included. The MAC knows a collision only by the rising edge of its
+//       tap's collision status (COLL_DET_HIGH, ref/src/eth_mac_v2.pr.c:90-92), which the bus
+//       holds at 1 for as long as the collision lasts. When a station's interframe gap ends at
+//       the instant other stations' carriers reach its tap, this kernel's default order runs the
+//       arrivals first: the edge reaches the MAC in DEF_WAIT, whose only transition is
+//       DEFERENCE_LOW (:1168), and is spent; the MAC then transmits into a level already at 1,
+//       sees no edge, and finishes the frame as sent while every receiver discards it. Six
+//       stations each handed 8 frames delivered 15, 3 and 4 of 48 that way at seeds 1-3. Under
+//       the reference's order the MAC's own release runs first, it is in TXEV_WAIT when the edge
+//       comes, and all 48 arrive at all three seeds, as with ethernet_mac_v2.
+// Under EventOrder::Lineage or Bounded, which agree with the reference on these steps, nothing is
+// refused.
 std::string eth_mac_v2_order_refusal(const process::Network& net, process::ObjId module) {
     if (kernel::default_event_order() != kernel::EventOrder::Source) return {};
     const process::ObjId node = net.object(module).parent;
@@ -1488,7 +1498,11 @@ std::string eth_mac_v2_order_refusal(const process::Network& net, process::ObjId
                    "registered it, because this kernel orders one instant by source module (finding K72; run "
                    "with NETLAB_EVENT_ORDER=lineage)";
     }
-    return {};
+    return "eth_mac_v2: refused under this kernel's default order of one instant: the reference's coax MAC "
+           "knows a collision only by its tap's rising edge, and when its gap ends as other carriers reach "
+           "the tap this kernel delivers the edge before the MAC transmits, which the reference's order "
+           "does not, so the MAC finishes as sent frames that never arrive (finding K83, of K72; run with "
+           "NETLAB_EVENT_ORDER=lineage)";
 }
 
 process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::ObjId module) {

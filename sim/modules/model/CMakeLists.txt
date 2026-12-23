@@ -135,6 +135,12 @@ add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
 # K72) -- which the run above asserts -- and what they DO on a bus is asserted here.
 add_test(NAME netlab_coax_devices_lineage_tests COMMAND netlab_device_coverage_tests "[coax]")
 set_tests_properties(netlab_coax_devices_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
+# The reference's coax MAC is refused by name under the default order of one instant (finding K83,
+# refport/src/refport_models.cpp, eth_mac_v2_order_refusal), so its cases in
+# tests/test_eth_coax_mac.cpp skip in netlab_device_coverage_tests and run here, under the
+# reference's order.
+add_test(NAME netlab_eth_mac_v2_lineage_tests COMMAND netlab_device_coverage_tests "[eth_mac_v2]")
+set_tests_properties(netlab_eth_mac_v2_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
 # The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
 # K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
 add_test(NAME netlab_device_refuses_eth_mac_v2_split
