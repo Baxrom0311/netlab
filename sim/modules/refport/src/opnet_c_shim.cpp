@@ -803,18 +803,37 @@ void refuse_foreign_write(::Objid objid) {
     if (mine && free && !*free)
         unimplemented("op_ima_obj_attr_set (object another partition has read during the run)");
 }
+// A node's or a link's `condition` is how the reference FAILS it during a run: the kernel takes a
+// disabled link out of service and interrupts the modules that asked for failure interrupts
+// (oms_failrec_support.ex.c:549-591 and :656-695 write it for exactly that). This product's links carry on
+// whatever the attribute says, and its failure interrupts are injected between runs
+// (process::Network::fail); writing the attribute would change nothing a model could see but
+// the value, so the write is refused by name. Writing it on any other object is not refused.
+void refuse_condition_write(::Objid objid, const char* attr_name) {
+    if (attr_name == nullptr || std::string_view(attr_name) != "condition") return;
+    switch (kp::op_id_to_type(oid(objid)).value_or(np::ObjType::Invalid)) {
+        case np::ObjType::Node: case np::ObjType::NodeMobile: case np::ObjType::NodeSat:
+        case np::ObjType::LinkSimplex: case np::ObjType::LinkDuplex: case np::ObjType::LinkBus:
+        case np::ObjType::LinkTap:
+            unimplemented("op_ima_obj_attr_set (condition of a node or link: failing one during a run)");
+        default: return;
+    }
+}
 }  // namespace
 ::Compcode op_ima_obj_attr_set_dbl(::Objid objid, const char* attr_name, double value) {
     refuse_foreign_write(objid);
+    refuse_condition_write(objid, attr_name);
     return ok_fail(kp::op_ima_obj_attr_set_dbl(oid(objid), sv(attr_name), value).has_value());
 }
 ::Compcode op_ima_obj_attr_set_int32(::Objid objid, const char* attr_name, OpT_Int32 value) {
     refuse_foreign_write(objid);
+    refuse_condition_write(objid, attr_name);
     return ok_fail(kp::op_ima_obj_attr_set(oid(objid), sv(attr_name), np::AttrValue{static_cast<std::int64_t>(value)})
                        .has_value());
 }
 ::Compcode op_ima_obj_attr_set_str(::Objid objid, const char* attr_name, const char* value) {
     refuse_foreign_write(objid);
+    refuse_condition_write(objid, attr_name);
     return ok_fail(kp::op_ima_obj_attr_set_str(oid(objid), sv(attr_name), sv(value)).has_value());
 }
 ::Boolean op_ima_obj_attr_exists(::Objid objid, const char* attr_name) {
@@ -2106,6 +2125,7 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
 
 ::Compcode op_ima_obj_attr_set(::Objid objid, const char* attr_name, ...) {
     refuse_foreign_write(objid);
+    refuse_condition_write(objid, attr_name);
     auto current = kp::op_ima_obj_attr_get(oid(objid), sv(attr_name));
     if (!current) return OPC_COMPCODE_FAILURE;
     std::va_list ap;

@@ -50,6 +50,8 @@ add_library(netlab_refport
   ref/src/smart_mac_support.ex.c
   ref/src/docsis_log_support.ex.c
   ref/src/serial_hub.pr.c
+  ref/src/oms_failrec.pr.c
+  ref/src/oms_failrec_support.ex.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -403,6 +405,7 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/smart_mac_config.pr.c
   ref/src/docsis_attribute_definer.pr.c
   ref/src/serial_hub.pr.c
+  ref/src/oms_failrec.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
@@ -421,11 +424,12 @@ set_source_files_properties(ref/src/pnni_overload_proc.pr.c
 #   OmsC_Buffer_Enqueue_Memory_Alloc_Failed, which our oms_buffer.ex.c returns only when an
 #   allocation fails. The reference's code, kept as written.
 # ref/src/smart_mac_support.ex.c, ref/src/docsis_log_support.ex.c -- nothing beyond the relaxation
-#   block; measured, each also compiles clean without it.
+#   block; measured, each also compiles clean without it. ref/src/oms_failrec_support.ex.c the same.
 set_source_files_properties(ref/src/oms_buffer_pool_demo.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
 set_source_files_properties(ref/src/smart_mac_support.ex.c ref/src/docsis_log_support.ex.c
+  ref/src/oms_failrec_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(
@@ -806,6 +810,7 @@ add_executable(netlab_refport_tests
   tests/test_tail_models.cpp
   tests/test_prm_defaults.cpp
   tests/test_serial_hub.cpp
+  tests/test_oms_failrec.cpp
   tests/k81_field_width_probe.c
   tests/test_k81_field_width.cpp
   tests/test_plane.cpp
@@ -988,6 +993,14 @@ add_test(NAME netlab_refport_refuses_serial_hub_cross_partition
           "-DNETLAB_MESSAGE=ip_support_module_data_get (node of another partition)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_serial_hub_cross_partition PROPERTIES TIMEOUT 120)
+# oms_failrec fails a node by writing its `condition` (ref/src/oms_failrec_support.ex.c:549), which
+# this product's nodes and links do not act on; the write is refused by name (src/opnet_c_shim.cpp).
+add_test(NAME netlab_refport_refuses_failrec_condition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.failrec_condition_abort]
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (condition of a node or link: failing one during a run)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_failrec_condition PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
