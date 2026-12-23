@@ -6,9 +6,9 @@
 // The seam is the reference's: `dra_power.ps.c:99-115` and `wlan_power.ps.c:63-87` multiply the
 // in-band transmit power and the two antenna gains by ONE `path_loss` factor, which is Friis unless
 // the Terrain Modeling Module has already written a raw path loss into OPC_TDA_RA_RCVD_POWER.
-// `Config::loss` chooses that factor; `Config::fading` multiplies the result by a Nakagami draw.
-// A default Config is the reference's Friis with no fading, and the standard pipeline then installs
-// netmodel's `radio_power` itself, unchanged.
+// `Config::loss` chooses that factor; `Config::fading` multiplies the result by a Nakagami draw and
+// `Config::jakes` by a Jakes process. A default Config is the reference's Friis with no fading, and
+// the standard pipeline then installs netmodel's `radio_power` itself, unchanged.
 //
 // DETERMINISM. ns-3 draws lazily on first query and caches (m_shadowingMap,
 // m_channelConditionMap, m_environmentHeightMap), so which number a link gets depends on the order
@@ -22,7 +22,14 @@
 //  - UMa environment height: link = the unordered node pair, epoch 0 (ns-3 keeps it per link);
 //  - Nakagami fading: link = the ORDERED (transmitter channel, receiver channel), epoch =
 //    floor(start_tx / coherence time), or start_tx itself when the coherence time is 0 (a fresh
-//    draw per transmission, which is what ns-3 does).
+//    draw per transmission, which is what ns-3 does);
+//  - O2I state and building type: link = the unordered node pair, epoch = the condition's epoch;
+//    the O2I indoor distance: the unordered pair, epoch 0 (one per link for the run); the O2I
+//    loss's normal deviation: the unordered pair, epoch = 4 x the condition epoch at which the
+//    link's LOS state or building type last changed while it was O2I (ns-3 keeps its
+//    m_o2iLossMap entry until then) + the state it changed to;
+//  - Jakes oscillators: link = the unordered node pair, epoch 0 (ns-3 builds one JakesProcess per
+//    path and keeps it); the process is then evaluated at start_tx.
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -93,6 +100,18 @@ struct ThreeGpp {
     SimTime shadowing_update_period = SimTime::from_ps(100'000'000'000);  // 100 ms
     double avg_building_height_m = 5.0;  // RMa "AvgBuildingHeight"
     double avg_street_width_m = 20.0;    // RMa "AvgStreetWidth"
+    // Outdoor-to-indoor (TR 38.901 section 7.4.3), ConditionMode::Probabilistic only: ns-3's other
+    // condition models return O2O links. ThreeGppChannelConditionModel "O2iThreshold" is the share
+    // of links that are O2I (ns-3's default 0: none is, and then nothing below runs or draws);
+    // "O2iLowLossThreshold" the share of O2I links of the low-loss building type (default 1);
+    // "LinkO2iConditionToAntennaHeight" makes a link O2O exactly when its lower end is at 1.5 m and
+    // O2I otherwise (default false). ThreeGppPropagationLossModel "BuildingPenetrationLossesEnabled"
+    // (default true) is whether an O2I link pays the penetration loss; its shadowing and LOS
+    // probability are O2I's either way.
+    double o2i_threshold = 0.0;
+    double o2i_low_loss_threshold = 1.0;
+    bool o2i_from_antenna_height = false;
+    bool building_penetration_losses = true;
 };
 
 using PathLoss = std::variant<ReferenceFriis, Friis, TwoRayGround, LogDistance, ThreeGpp>;
@@ -103,17 +122,28 @@ struct Fading {
     SimTime coherence_time{};
 };
 
+// ns-3's JakesPropagationLossModel: a sum-of-sinusoids Rayleigh process per link, evaluated at the
+// transmission's start. JakesProcess "NumberOfOscillators" (ns-3 accepts 4 to 1000, default 20)
+// and "DopplerFrequencyHz" (above 0 to 1e4, default 80).
+struct Jakes {
+    unsigned oscillators = 20;
+    double doppler_hz = 80.0;
+};
+
 struct Config {
     PathLoss loss = ReferenceFriis{};
     std::optional<Fading> fading;
+    // Applied after `fading` when both are set, as a chain loss -> Nakagami -> Jakes would be.
+    std::optional<Jakes> jakes;
     // True when this is exactly the reference's power stage: the standard pipeline then installs
     // netmodel's `radio_power` and nothing of this file runs.
-    bool is_reference() const { return std::holds_alternative<ReferenceFriis>(loss) && !fading; }
+    bool is_reference() const { return std::holds_alternative<ReferenceFriis>(loss) && !fading && !jakes; }
 };
 
 // Refuses a configuration the imported models do not define: a 3GPP frequency outside 0.5 to
 // 100 GHz (RMa: 30 GHz), a non-positive shadowing grid, a system loss below 1, a non-positive
-// Nakagami m, a non-positive reference distance.
+// Nakagami m, a non-positive reference distance, an O2I threshold outside [0, 1], a Jakes
+// oscillator count outside [4, 1000] or a Doppler frequency outside (0, 1e4].
 std::expected<void, std::string> validate(const Config& c);
 
 // ---- keyed draws ----------------------------------------------------------------------------------
@@ -123,6 +153,10 @@ enum class Salt : std::uint64_t {
     Shadowing = 0x7072'6f70'7368'6164ULL,  // "propshad"
     UmaHeight = 0x7072'6f70'756d'6168ULL,  // "propumah"
     Fading = 0x7072'6f70'6661'6465ULL,     // "propfade"
+    O2iState = 0x7072'6f70'6f32'6973ULL,   // "propo2is"
+    O2iDistance = 0x7072'6f70'6f32'6964ULL,  // "propo2id"
+    O2iLoss = 0x7072'6f70'6f32'696cULL,    // "propo2il"
+    Jakes = 0x7072'6f70'6a61'6b65ULL,      // "propjake"
 };
 
 // Rng(seed, H(salt, a, b), epoch). H is a splitmix chain over its three inputs.
@@ -143,7 +177,19 @@ struct ShadowState {
     std::uint64_t k = 0;
     double value_db = 0.0;
     LosCondition cond = LosCondition::Los;
+    bool o2i = false;
     Position delta{};
+};
+
+// The same kind of memo for the epoch the O2I loss's deviation is keyed by: the last condition
+// epoch walked, and the LOS state and building type of the last O2I epoch seen (`seen` false
+// before the first), with the epoch they started at.
+struct O2iLossState {
+    std::uint64_t k = 0;
+    bool seen = false;
+    LosCondition cond = LosCondition::Los;
+    bool low_loss = true;
+    std::uint64_t start = 0;
 };
 
 struct RunContext {
@@ -152,36 +198,64 @@ struct RunContext {
     // the caller's TransmissionData says, i.e. static.
     std::function<Position(std::uint64_t node, SimTime t)> position;
     std::map<std::pair<std::uint64_t, std::uint64_t>, ShadowState> shadow_memo;
+    std::map<std::pair<std::uint64_t, std::uint64_t>, O2iLossState> o2i_memo;
 };
 
 // ---- the 3GPP model -------------------------------------------------------------------------------
+
+// ns-3's ChannelCondition, as far as these models read it: the LOS state, whether the link is O2I,
+// its building type (low or high loss) and the indoor part of its 2D distance, which ns-3 sets
+// only for O2I links of RMa, UMa and UMi-Street Canyon.
+struct LinkCondition {
+    LosCondition los = LosCondition::Los;
+    bool o2i = false;
+    bool low_loss = true;
+    std::optional<double> d_in;
+};
 
 class ThreeGppModel {
 public:
     explicit ThreeGppModel(ThreeGpp cfg) : cfg_(cfg) {}
     const ThreeGpp& config() const { return cfg_; }
 
-    // TR 38.901 LOS probability of the scenario between two positions.
-    double plos(const Position& a, const Position& b) const;
+    // TR 38.901 LOS probability of the scenario between two positions, with the indoor part
+    // `d_in` taken off the 2D distance (ComputePlosO2i; the indoor-office models ignore it).
+    double plos(const Position& a, const Position& b, double d_in = 0.0) const;
     // The channel condition of link (na, nb) at time t: one uniform per (pair, epoch), compared
-    // with the LOS probability at the epoch's start. Reciprocal.
+    // with the LOS probability at the epoch's start, after the O2I state when O2I is on. Reciprocal.
+    // `frequency_hz` decides the indoor distance's distribution below 6 GHz; it matters only for an
+    // O2I link.
+    LinkCondition link_condition(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t,
+                                 const Position& pa, const Position& pb, double frequency_hz) const;
+    // link_condition(...).los at the configured frequency (0: the above-6-GHz form).
     LosCondition condition(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t,
                            const Position& pa, const Position& pb) const;
+    // The building penetration loss of an O2I link in dB (0 for an O2O one), whether or not
+    // building_penetration_losses is set: the sub-6 GHz form of Table 7.4.3-3 for UMa, UMi and the
+    // indoor office below 6 GHz, otherwise the low- or high-loss form of Table 7.4.3-2 (RMa: always
+    // low), with its deviation drawn as described in the header.
+    double o2i_loss_db(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t, const Position& pa,
+                       const Position& pb, double frequency_hz, const LinkCondition& now) const;
     // Path loss in dB for a condition, without shadowing (GetLossLos / GetLossNlos).
     double path_loss_db(RunContext& ctx, std::uint64_t na, std::uint64_t nb, const Position& pa,
                         const Position& pb, LosCondition c, double frequency_hz) const;
     double shadowing_std(LosCondition c, double frequency_hz, const Position& pa, const Position& pb) const;
     double shadowing_correlation_distance(LosCondition c) const;
+    // The same for an O2I link (GetO2iShadowingStd / GetO2iShadowingCorrelationDistance).
+    double o2i_shadowing_std(LosCondition c, double frequency_hz, const Position& pa, const Position& pb) const;
+    double o2i_shadowing_correlation_distance() const;
     // The shadowing of link (na, nb) at grid point floor(t / shadowing_update_period).
     double shadowing_db(RunContext& ctx, std::uint64_t na, std::uint64_t nb, SimTime t,
                         const Position& pa, const Position& pb, double frequency_hz) const;
-    // ThreeGppPropagationLossModel::DoCalcRxPower without O2I: tx - loss - shadowing.
+    // ThreeGppPropagationLossModel::DoCalcRxPower without the vehicular term:
+    // tx - loss - shadowing - O2I penetration.
     double rx_dbm(RunContext& ctx, double tx_dbm, std::uint64_t na, std::uint64_t nb, SimTime t,
                   const Position& pa, const Position& pb, double frequency_hz) const;
 
 private:
     struct State {
         LosCondition cond;
+        bool o2i;
         double std_db;
         Position delta;
     };
@@ -192,7 +266,8 @@ private:
 
 // ---- the power stage --------------------------------------------------------------------------------
 
-// rcvd_power_w = overlap * P_tx * G_t * G_r * (path gain of `c.loss`) [* Nakagami draw]. With a
+// rcvd_power_w = overlap * P_tx * G_t * G_r * (path gain of `c.loss`) [* Nakagami draw]
+// [* Jakes gain]. With a
 // reference Config it is netmodel::stages::radio_power() exactly. `run` supplies the run's seed,
 // node positions and shadowing memo; when it is empty or answers null, the stage uses a private
 // context with seed 1 and the TransmissionData positions.

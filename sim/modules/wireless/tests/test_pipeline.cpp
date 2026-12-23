@@ -250,15 +250,21 @@ TEST_CASE("ber comes from the modulation curve and error counts follow it", "[wi
     rng::Rng gen(7, 0);
     c.rng = &gen;
 
-    // At 4 dB the DPSK curve gives a BER well above zero; over 200 000 bits the error count must
-    // sit within 5 sigma of n * BER. The seed is fixed, so this either always passes or always
-    // fails.
+    // The stage is wlan_ber.ps.c (finding W27): at the pair's 1 Mbit/s it reads dpsk at the SNR
+    // plus 10 log10(11e6 / 1e6) = 10.41 dB. PIN MOVED 2026-12-23 from 4 dB with no gain - where
+    // the reference's curve at 14.41 dB is 1e-12 and the count below would test nothing - to
+    // -6 dB, an effective 4.41 dB, towards the reference: the expected BER is now the reference's.
+    // Over 200 000 bits the error count must sit within 5 sigma of n * BER. The seed is fixed, so
+    // this either always passes or always fails.
     TransmissionData td = pair_at(100.0, t, r);
     p.run_tx_side(td, c);
     p.run_rx_prologue(td, c);
-    td.snr_db = 4.0;
+    td.snr_db = -6.0;
+    // Within 1e-12 dB, not bit for bit: the compiler folds the constant 10 log10(11) correctly
+    // rounded, and the stage's run-time log10 can be an ulp away (it was, on GCC 15.2.0).
+    CHECK(std::abs(stages::wlan_processing_gain_db(1e6) - 10 * std::log10(11.0)) < 1e-12);
     const auto* curve = mods.find("dpsk");
-    const double ber = curve->ber(4.0);
+    const double ber = curve->ber(-6.0 + stages::wlan_processing_gain_db(1e6));
     REQUIRE(ber > 0.0);
     REQUIRE(ber < 0.5);
     constexpr std::uint64_t kBits = 200'000;
@@ -277,7 +283,7 @@ TEST_CASE("ber comes from the modulation curve and error counts follow it", "[wi
     // A segment carries only its own bits: two 100 000-bit segments draw twice.
     TransmissionData td2 = pair_at(100.0, t, r);
     td2.size_bits = kBits;
-    td2.snr_db = 4.0;
+    td2.snr_db = -6.0;
     td2.ber = ber;
     td2.segment_bits = 100'000;
     p.stage(StageId::Error)(td2, c);

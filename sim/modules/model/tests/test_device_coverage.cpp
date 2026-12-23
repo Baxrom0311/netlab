@@ -13,6 +13,7 @@
 // rather than by listing it, and asserts each figure, so the next person to publish one has to
 // move a test to move it.
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -137,7 +138,22 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:ip_traf_gen_dispatcher_sv_init\n"
            // the third round's: serial_hub's forwarding and stream tables, kept for the run
            // (refport/ref/src/serial_hub.pr.c:192, :592; test_ip_encap_v4.cpp says more)
-           "leak:serial_hub.pr.c\n";
+           "leak:serial_hub.pr.c\n"
+           // A configured ip_traf_gen flow's table, allocated when the flows are read
+           // (ref/src/ip_traf_gen.pr.c:203-226) and kept for the run. The Raw Packet Generator frees
+           // nothing it allocates for the life of the run either: the dispatch record
+           // (rpg_dispatcher.pr.c:165), the discovery lists (:536, :491 of rpg_mgr's, never freed),
+           // rpg_mgr's destination table and shared child record (rpg_mgr.pr.c:771-790, :1338),
+           // and each rpg_source's request ICI and statistic block (rpg_source.pr.c:166-176); none
+           // of the five has a termination block that frees them. Measured 2026-12-23 with these
+           // lines off, tests/test_rpg.cpp and the ip_traf_gen cases: 2384 bytes in 42 direct
+           // allocations (22528 in 207 with what they hold), every one under one of these names.
+           "leak:ip_traf_gen_packet_flow_info_read\n"
+           "leak:rpg_dispatcher\n"
+           "leak:rpg_mgr\n"
+           "leak:rpg_source\n"
+           "leak:rpg_onoff_source\n"
+           "leak:rpg_flow\n";
 }
 
 std::vector<model::Model> load_library() {
@@ -491,6 +507,10 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
     // How many: tests/census.expected, generated (its history is in node-models.md 2a). Which, and
     // why, is asserted below by name.
     REQUIRE(refused.size() == expected("refused"));
+    // Which, by name, on this branch: ethernet_rpg_station_adv, model-complete with `rpg_dispatcher`
+    // (branch sim/dist-and-dispatch), refused for the station's four-channel transceivers.
+    CHECK(refused.count("ethernet_rpg_station_adv") == 1);
+    CHECK(refused["ethernet_rpg_station_adv"].front().find("4 channels") != std::string::npos);
     for (const char* coax : {"ethcoax_station_adv", "ethcoax2_bridge_adv", "ethcoax4_bridge_adv",
                              "ethcoax8_bridge_adv", "ethcoax16_bridge_adv"}) {
         INFO(coax);
@@ -622,6 +642,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     const auto c = model::census(devices, have);
 
     std::size_t ran = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0;
+    std::vector<std::pair<std::string, std::string>> ended;  // devices whose run a model ended
     for (const auto& d : c.per_device) {
         if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
         const NodeModel* nm = nullptr;
@@ -680,6 +701,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
             continue;
         }
         REQUIRE(net.run_until(SimTime::from_ms(10)));
+        if (net.sim_ended()) ended.emplace_back(d.name, net.end_message());
         // Every transceiver registered the statistic its document's wires name. `add_out_statwire`
         // accepts a source statistic that matches nothing and the wire then carries no value, so
         // this is the check that the mapping produced live wiring and not a device that merely
@@ -702,6 +724,26 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // documents (netlab_census), and this counts them off the running modules. The history of the
     // figure is in node-models.md 2a.
     CHECK(ran == expected("run_with_transceivers"));
+    // Which of them a model ended inside the 10 ms, and why, measured 2026-12-23 on the merge with
+    // origin/main 33f1a1ae, and the same six on the merge with 1b2e0c4f. Four by OUR ip_arp_v4, which does not know the module-data record our
+    // ip_dispatch publishes, so every device holding both ends at t = 0 on ARP's diagnosis (finding
+    // I23). Two by the reference's interface layer standing alone, its MAC discovery finding no
+    // MAC process: not investigated here, and pinned so that a change to it is seen.
+    std::map<std::string, std::string, std::less<>> got_ended(ended.begin(), ended.end());
+    const std::map<std::string, std::string, std::less<>> want_ended{
+        {"ethernet_ip_station_adv", "module data record this model does not know"},
+        {"ethernet_lan_probe_adv", "module data record this model does not know"},
+        {"ethernet_rpg_wkstn_adv", "module data record this model does not know"},
+        {"tr_pkt_analyzer_adv", "module data record this model does not know"},
+        {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
+        {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
+    };
+    CHECK(got_ended.size() == want_ended.size());
+    for (const auto& [name, why] : want_ended) {
+        INFO(name);
+        REQUIRE(got_ended.count(name) == 1);
+        CHECK(got_ended[name].find(why) != std::string::npos);
+    }
     // The point-to-point and bus transmitter and receiver objects those devices hold between them
     // (the bus ones: the coax station's one port and the bridges' 2 + 4 + 8 + 16).
     CHECK(pttx == expected("pt_tx"));
@@ -755,7 +797,7 @@ TEST_CASE("the tutorial's Plane device keeps its node and waits", "[devices][cov
 // D3 for the two devices the reference's own ip_traf_gen completed (2026-12-23). Standing alone,
 // with the model's default of no flows, its `init` registers it with IP and the process registry
 // and it blocks in `wait` (refport/ref/src/ip_traf_gen.pr.c:418-447); nothing is sent, so no
-// statistic of it is written. A flow is refused by name (refport/tests/test_ip_traf_gen.cpp).
+// statistic of it is written. Since 2026-12-23 a flow runs (refport/tests/test_ip_traf_gen.cpp).
 TEST_CASE("the two IP stations ip_traf_gen completed run it to its wait state", "[devices][coverage]") {
     const auto lib = load_library();
     for (const char* name : {"ethernet_ip_station_adv", "ppp_ip_station_adv"}) {
@@ -782,6 +824,56 @@ TEST_CASE("the two IP stations ip_traf_gen completed run it to its wait state", 
         CHECK(root->engine().invocations() == 1);
         const auto* sent = net.local_stat(tg, "IP Traffic Generator.Traffic Sent (packets/sec)");
         CHECK((sent == nullptr || sent->empty()));
+    }
+}
+
+// D3 for the two workstations the reference's own Raw Packet Generator completed (2026-12-23).
+// Standing alone, with the model's default of no arrival process, rpg_dispatcher registers, waits
+// for the others to register, finds the node's one ip_encap_v4 through the process registry -- so
+// it runs over IP, `mode` RpgC_Over_IP (ref/include/rpg.h:64, set at
+// refport/ref/src/rpg_dispatcher.pr.c:557) -- spawns no rpg_mgr and blocks in `sink`, all at t = 0
+// in four invocations. Had it found no ip_encap_v4 and no MAC, or two, the run would have ended
+// with the model's own error (:540, :578). refport/tests/test_rpg.cpp runs an arrival process.
+//
+// The Ethernet workstation's run ENDS at t = 0, and not by the reference's code: our ip_arp_v4
+// does not know the "module data" record our ip_dispatch publishes and ends the run by design
+// (sim/docs/spec-ethernet-arp.md item 26; arp/src/ip_arp_v4.cpp:321). The PPP one has no ARP and
+// runs on. So the state block is read on the PPP workstation only: the end runs the termination
+// blocks, which free it.
+TEST_CASE("the two RPG workstations run rpg_dispatcher over IP to its sink state", "[devices][coverage]") {
+    const auto lib = load_library();
+    for (const char* name : {"ethernet_rpg_wkstn_adv", "ppp_rpg_wkstn_adv"}) {
+        INFO(name);
+        const bool has_arp = std::string_view(name) == "ethernet_rpg_wkstn_adv";
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices_of(lib))
+            if (x->name == name) nm = x;
+        REQUIRE(nm != nullptr);
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        ethernet::EthShared shared;
+        ethernet::EthShared::install(net, shared);
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        const process::ObjId rpg = inst->module("rpg");
+        REQUIRE(net.run_until(SimTime::from_ms(999), false));
+        CHECK(net.errors().empty());
+        CHECK(net.sim_ended() == has_arp);
+        process::ProcessorModule* m = net.module(rpg);
+        REQUIRE(m != nullptr);
+        CHECK(m->live_processes() == 1);  // no row, no rpg_mgr
+        process::Process* root = m->process(m->root());
+        REQUIRE(root != nullptr);
+        CHECK(root->engine().state_name() == "sink");
+        CHECK(root->engine().invocations() == 4);
+        if (has_arp) {
+            CHECK(net.end_message().find("module data record this model does not know") != std::string::npos);
+            continue;
+        }
+        const void* mode = root->svar("mode");
+        REQUIRE(mode != nullptr);
+        CHECK(*static_cast<const int*>(mode) == 1);  // RpgC_Over_IP
     }
 }
 

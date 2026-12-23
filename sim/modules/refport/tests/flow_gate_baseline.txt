@@ -296,3 +296,18 @@ ip_traf_gen.pr.c
 ip_vpn_config.pr.c
 ip_vpn_support.ex.c
 ip_vpn_conf_log_support.ex.c
+
+# The Raw Packet Generator, 2026-12-23: five models generated the same way. Three have no site.
+# The six in the other two are finding K96, each read (line numbers are our copies'):
+#   rpg_flow.pr.c:567 `current_time` and :489 `extended_flow`, and rpg_mgr.pr.c:1424, :1441 and
+#   :1457, three temporaries of the init state's exit, are read in a FORCED state the generated
+#   switch can enter directly; the process never resumes in a forced state, so every reaching
+#   path passes the assignment first in the same invocation (`extended_flow` is also read only
+#   behind the same `intrpt_code == RPGC_FLOW_END` that guards its assignment). rpg_mgr.pr.c:729
+#   `k` is assigned for the two F-FSNDP types only, and its procedure is called only for those
+#   (:1438, after the H-FSNDP type is excluded and the state is reached only for the three FSNDPs).
+rpg_dispatcher.pr.c
+rpg_flow.pr.c              conditional-uninitialized=1 sometimes-uninitialized=1
+rpg_mgr.pr.c               conditional-uninitialized=3 sometimes-uninitialized=1
+rpg_onoff_source.pr.c
+rpg_source.pr.c

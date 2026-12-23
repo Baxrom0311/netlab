@@ -421,3 +421,8 @@ oms_failrec_support.ex.c	previous_event_schedule_time.3	network	the earliest tim
 oms_failrec_support.ex.c	previous_event_schedule_time.2	network	the earliest time oms_failrec_info_record_update has scheduled a call for, across every Failure Recovery node of the run (:359, :422-440)
 oms_failrec_support.ex.c	failed_links_list_ptr.1	network	the links failed so far in the run, with how many node and link failures hold each one down (:602, :615-698)
 oms_failrec_support.ex.c	failed_links_pmh.0	handle	a pooled-memory handle from the kernel shim, defined once a run behind failed_links_list_ptr (:603, :615-618)
+rpg_dispatcher.pr.c	rpg_sim_attrs_read	handle	once-flag: the first rpg_dispatcher of a run reads RPG Start Time (:375-386)
+rpg_dispatcher.pr.c	rpg_start_time	config	the simulation attribute RPG Start Time, default 100 s, read once by the first rpg_dispatcher (:379-380) and handed to every rpg_mgr through the dispatch record (:597, :629)
+rpg_flow.pr.c	rpg_flow_sim_attrs_read	handle	once-flag: the first rpg_flow of a run reads the flow-recording simulation attribute (:370-409)
+rpg_flow.pr.c	rpg_flow_info_file	config	whether the run records every flow to a file, from that simulation attribute (:383, :525, :631-638)
+rpg_flow.pr.c	rpg_flow_file_ptr	handle	the flow-record file the first rpg_flow opens (:395) and the termination block closes (:634); holds nothing about the network

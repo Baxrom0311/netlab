@@ -194,24 +194,24 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **123** |
+| process models in the registry | **128** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **106** |
-| **D2** buildable today | **100** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 78, holding 1981 / 1981 point-to-point and 31 / 31 bus transmitters / receivers |
-| model-complete and refused by name | 6 |
-| partially covered | 233 |
+| **D1** model-complete | **109** |
+| **D2** buildable today | **102** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 80, holding 1983 / 1983 point-to-point and 31 / 31 bus transmitters / receivers |
+| model-complete and refused by name | 7 |
+| partially covered | 230 |
 | no model at all | 62 |
-| exactly one model short | 36 |
-| ...of which D2 the moment that model lands | 27 |
+| exactly one model short | 33 |
+| ...of which D2 the moment that model lands | 25 |
 | ...of which transceiver-free | **22** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
-`ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_station_adv`,
-`jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it would complete more than one
-device (devices/of which D2 at once): `rpg_dispatcher` 3/2, `tdma_mac` 2/0, `wlan_dispatch` 2/0. The
-registry's names, every D1 device and each refusal's reason are in
+`ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
+`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
+would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0, `wlan_dispatch`
+2/0. The registry's names, every D1 device and each refusal's reason are in
 `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
@@ -229,11 +229,36 @@ Everything from here to "The tail" is history, kept as written. The tables in it
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
 
-**The merge of branch `sim/bus-devices` (bus transceivers in device documents) with `main` at
-`1fb33b5d` (#308, the tail),** measured on the merged tree on 2026-12-23 by
-`netlab_device_coverage_tests`, GCC 15.2.0 Debug ASan/UBSan, and not added up: `main`'s figures
-in the second column of the table below (the left-hand column as `main` wrote this), with D2 and D3 90 -> 95 -- the five coax
-devices, whose bus transceivers that branch maps -- and nothing else moving.
+**The merge of `sim/dist-and-dispatch` (staged at `1c2e7649`, with main #316-#318) with main #319,
+2026-12-23:** the block above is `netlab_census --write` on the merged tree, and it is the
+branch's own measurement on its merge with `eb39edd2`, below -- registry 126, D1 104, D2 97,
+refused 7, 76 devices run with 1855 / 1855 point-to-point objects -- unchanged: #313-#319 moved no
+figure. Main's last generated block had 121 / 101 / 95 / refused 6 / 74 and 1853; the difference is
+the Raw Packet Generator's five models and the three devices they complete (two of them D2; the
+third, `ethernet_rpg_station_adv`, refused for its four-channel transceivers).
+
+**The merge of branch `sim/dist-and-dispatch` with `main` at `eb39edd2` (after #311-#312, which
+brought `sim/bus-devices`),** measured on the merged tree on 2026-12-23 by
+`netlab_device_coverage_tests`, GCC 15.2.0 Debug ASan/UBSan, and not added up: the five coax
+devices whose bus transceivers `sim/bus-devices` maps are not the Raw Packet Generator's, so this
+branch's figures in the left-hand column of the first table below, with D2 and D3 92 -> 97 and
+nothing else moving. The refused list is seven.
+
+| | this merge | `main` at `eb39edd2` | this branch before it |
+|---|---|---|---|
+| process models in the registry | **126** | 121 | 126 |
+| **D1** model-complete | **104** | 101 | 104 |
+| **D2** buildable today | **97** | 95 | 92 |
+| **D3** exercised by a test | **97**; the five coax devices are exercised only under the reference's order of one instant | 95 | 92 |
+| partially covered | 230 | 233 | 230 |
+| no model at all | 67 | 67 | 67 |
+| exactly one model short | 38 | 41 | 38 |
+| ...of which D2 the moment that model lands | 30 | 32 | 30 |
+| ...of which transceiver-free | **23** | **23** | **23** |
+
+**Main's own account of #312:** the merge of branch `sim/bus-devices` (bus transceivers in device
+documents) with `main` at `1fb33b5d` (#308, the tail), measured on that merged tree, had main's
+figures of the day with D2 and D3 90 -> 95 -- the five coax devices -- and nothing else moving.
 
 | | this merge | `main` at `1fb33b5d` |
 |---|---|---|
@@ -247,11 +272,13 @@ devices, whose bus transceivers that branch maps -- and nothing else moving.
 | ...of which D2 the moment that model lands | 32 | 32 |
 | ...of which transceiver-free | **23** | **23** |
 
-In the table after that, the left-hand column is the tail's third round (`sim/tail-models-2`,
-2026-12-23, `serial_hub` and then `oms_failrec`), measured on the merge of that branch with `main`
-at `eb39edd2` (#312, which carries `sim/tail-models` and `sim/bus-devices`): the figures of the
-table just above with the third round's five devices, so D2 and D3 include the five coax devices; with `serial_hub` alone on its own tree before any merge it was D1 94,
-D2 88, and "The tail, third round" below says what moved. The second column is the MERGE of the tail branch with main at `33f1a1ae` (after #307,
+The left-hand column is the MERGE of branch `sim/dist-and-dispatch` (the Raw Packet Generator's
+five models, below) with main at `1b2e0c4f` (after #308-#310), measured on the merged tree on
+2026-12-23 and not added up: the three devices that name `rpg_dispatcher` are none of the tail's,
+so from the next column registry 121 -> 126, D1 +3, D2 and D3 +2 (the two workstations;
+`ethernet_rpg_station_adv` is refused for its four-channel transceivers), one short and partially
+covered -3, and no model at all and the control unchanged. The refused list is twelve.
+The second column is the MERGE of the tail branch with main at `33f1a1ae` (after #307,
 `sim/bus-objects` and `eth_mac_v2`), measured on the merged tree on 2026-12-23 and not added up:
 the five coax devices `eth_mac_v2` completes are none of the tail's, so registry, D1, one short
 and partially covered move by main's five and D2, D3, no model at all and the control do not (all
@@ -274,17 +301,26 @@ and the three models generated by `op_mko` (branch `sim/k58-and-igrp`, fourteen 
 it was measured on the merged tree, not added up; the eighth column is where both started. The
 test prints the whole census, so these figures are reproduced by running it.
 
-| | devices, the tail's third round (`serial_hub`, then `oms_failrec`), on the merge with main at `eb39edd2` | the merge with main at `33f1a1ae` | the merge with main at `0a688ca3` | the merge with `fddi_mac_v4` | the tail's second round | the tail's first round | before the tail, the merge below | earlier on 2026-12-22, tree `3e82bf15` | on 2026-12-21, tree `21cbca89` |
+| | devices, `sim/dist-and-dispatch` merged with main at `1b2e0c4f` | the merge with main at `33f1a1ae` | the merge with main at `0a688ca3` | the merge with `fddi_mac_v4` | the tail's second round | the tail's first round | before the tail, the merge below | earlier on 2026-12-22, tree `3e82bf15` | on 2026-12-21, tree `21cbca89` |
 |---|---|---|---|---|---|---|---|---|---|
 | in the library | **401** | 401 | 401 | 401 | 401 | 401 | 401 | 401 | 401 |
 | **D0** module-less | **4** | 4 | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
-| **D1** model-complete | **106** | 101 | 96 | 90 | 78 | 73 | 65 | 50 | 47 (33 before `tr_mac_op_v2`) |
-| **D2** buildable today | **100** | 90 | 90 | 84 | 72 | 67 | 61 | 46 | 44 (30; 8 before the transceiver mapping, below) |
-| **D3** exercised by a test | **100**: the next column's 90, the five coax devices of `sim/bus-devices` (exercised under the reference's order of one instant, the table above), the four serial switches, each joined to three routers of this product's IP, and `Failure Recovery` (below) | 90: the next column's 90; the five coax devices main's `eth_mac_v2` completes are not D2 (below) | 90: the next column's 84 and main's six (below); eight of the twelve FDDI bridges and switches now complete a spanning tree with their twin (finding K81, closed) | 84: the next column's 72 and the twelve FDDI bridges and switches, run joined to their twin, which did not then complete a spanning tree (finding K81) | 72, of which 6 telecom devices have no exchange to make and the 11 tail devices are run alone (below) | 67 | 61 | 46 | 44 |
-| partially covered | 233 | 233 | 238 | 241 | 253 | 254 | 254 | 255 | 257 |
-| no model at all | 62 | 67 | 67 | 70 | 70 | 74 | 82 | 96 | 97 |
-| exactly one model short | 36 | 41 | 46 | 52 (the 65 of `fddi_mac_v4` less the tail's 13) | 63 | 68 | 76 | 91 | 87 |
-| ...of which transceiver-free | **22** | 23 | 23 (26 less main's three: `Plane`, `ip_vpn_config`, `IP VPN Config`) | 26 | 26 (31 less the five the second round completed) | 31 | 36 | **36** | **36** |
+| **D1** model-complete | **104** | 101 | 96 | 90 | 78 | 73 | 65 | 50 | 47 (33 before `tr_mac_op_v2`) |
+| **D2** buildable today | **92** | 90 | 90 | 84 | 72 | 67 | 61 | 46 | 44 (30; 8 before the transceiver mapping, below) |
+| **D3** exercised by a test | **92**: the next column's 90 and the two RPG workstations, each run to `sink` (below) | 90: the next column's 90; the five coax devices main's `eth_mac_v2` completes are not D2 (below) | 90: the next column's 84 and main's six (below); eight of the twelve FDDI bridges and switches now complete a spanning tree with their twin (finding K81, closed) | 84: the next column's 72 and the twelve FDDI bridges and switches, run joined to their twin, which did not then complete a spanning tree (finding K81) | 72, of which 6 telecom devices have no exchange to make and the 11 tail devices are run alone (below) | 67 | 61 | 46 | 44 |
+| partially covered | **230** | 233 | 238 | 241 | 253 | 254 | 254 | 255 | 257 |
+| no model at all | **67** | 67 | 67 | 70 | 70 | 74 | 82 | 96 | 97 |
+| exactly one model short | **38** | 41 | 46 | 52 (the 65 of `fddi_mac_v4` less the tail's 13) | 63 | 68 | 76 | 91 | 87 |
+| ...of which transceiver-free | **23** | 23 | 23 (26 less main's three: `Plane`, `ip_vpn_config`, `IP VPN Config`) | 26 | 26 (31 less the five the second round completed) | 31 | 36 | **36** | **36** |
+
+The tail's third round (`sim/tail-models-2`, `serial_hub` and then `oms_failrec`) had its own
+left-hand column in this table on its branch, measured on its merge with `main` at `eb39edd2`; when
+that branch met `sim/dist-and-dispatch` (2026-12-23) both had replaced the same column, so the tail's
+is kept here as a paragraph: D1 **106**, D2 **100**, D3 **100** (the next column's 90, the five coax
+devices of `sim/bus-devices`, exercised under the reference's order of one instant, the four serial
+switches, each joined to three routers of this product's IP, and `Failure Recovery`), partially
+covered 233, no model at all 62, one short 36, transceiver-free **22**. "The tail, third round"
+below says what moved; the block above is the two branches together.
 
 The census of branch `sim/bus-devices` before this merge, measured on that branch and its merges
 with `sim/bus-objects` (kept as it was written):
@@ -478,24 +514,29 @@ day, by `netlab_device_coverage_tests` under GCC 15 Debug:
   uncovered 82 -> 81, and **the control 36 -> 35**: `Plane` has no transceiver, so it was one of
   the 36 transceiver-free one-short devices, and completing it is that set's only change. D3 is
   what the model does before its first regular interrupt: `init` keeps the node's object id and
-  the process waits. Its `.pr.m` asks for a regular interrupt every 1.0 s, whose one action,
-  `op_ima_obj_pos_get` (`Plane.pr.c:153`), is refused by name in this product (the reference's
-  last three results are geocentric coordinates, `refport/src/opnet_c_shim.cpp`), so a run past
-  1 s stops there, by name; `netlab_refport_refuses_plane_position` pins that.
+  the process waits. Its `.pr.m` asks for a regular interrupt every 1.0 s, whose one action is
+  `op_ima_obj_pos_get` (`Plane.pr.c:153`). Refused by name until 2026-12-23; now answered as the
+  reference answers it, measured on the reference by one probe (latitude, longitude, altitude and
+  the geocentric point on a sphere of 6378137 m; a module refused with a recoverable error), from
+  the node's `x position`, `y position`, `altitude` and `trajectory`, which the registry copies
+  from the network document (finding K84 is where our metre grid has to be placed).
+  `refport/tests/test_plane.cpp` runs it past four regular interrupts and asserts the six figures
+  of a probe node.
 - **`ip_traf_gen`**, the raw-IP source and sink above `ip_encap_v4` (`refport/ref/src/ip_traf_gen.pr.c`):
   registry -> 106, **D1 -> 81, D2 -> 77** -- `ethernet_ip_station_adv` and `ppp_ip_station_adv`,
   which lacked only it -- one short -> 61, one-short D2 -> 45, partial -> 239, uncovered 81, the
   control 35 (both have transceivers; `ran` -> 68, 1851 point transmitters and receivers). D3:
   each device runs with the model in its `wait` state after registering, and
   `refport/tests/test_ip_traf_gen.cpp` asserts what it does with what IP hands up (one delay
-  sample per packet, creation to arrival; the size, then 0). Its default is no flows. On `sim/fddi-stp`
-  **a flow was refused by name**: reading one loads two distributions through `oms_dist_load`,
-  whose first call asks the kernel for the installation's PDF file names, `prg_tfile_name_list_get`
-  (`refport/ref/src/oms_dist_support.ex.c:525`). The tail branch answers that call with the 22
-  names the library's model files enumerate (finding K85), so on the merge of the two (2026-12-23,
-  main at `0a688ca3`) the refusal's gate failed -- the flow ran -- and it was replaced by a case
-  that runs one: `refport/tests/test_ip_traf_gen.cpp` asserts a `constant (0.5)` flow sends at its
-  start time and every 0.5 s after it (`:222`, `:270-282`).
+  sample per packet, creation to arrival; the size, then 0). Its default is no flows. **A flow
+  runs since 2026-12-23**: reading one loads two distributions through `oms_dist_load`, whose first
+  call asks the kernel for the installation's PDF file names, `prg_tfile_name_list_get`
+  (`refport/ref/src/oms_dist_support.ex.c:525`). Answered on two branches independently and the
+  same way (finding K85, closed): the VM image holds the 22 `.pd.s` files (twice, none in our
+  extraction), and the kernel answered a probe with those 22 names in that order, which is what
+  the C shim returns. `refport/tests/test_ip_traf_gen.cpp` runs two flows and asserts each
+  packet's time, size, destination and ToS, and a `constant (0.5)` flow's send times (`:222`,
+  `:270-282`). A file type other than the simulation PDFs is still refused by name.
 - **`ip_vpn_config`**, the VPN configuration object (`refport/ref/src/ip_vpn_config.pr.c`, with the
   reference's `ip_vpn_support.ex.c` and `ip_vpn_conf_log_support.ex.c` taken verbatim): registry
   -> 107, **D1 -> 83, D2 -> 79** -- the utility nodes `ip_vpn_config` and `IP VPN Config`, one
@@ -505,6 +546,22 @@ day, by `netlab_device_coverage_tests` under GCC 15 Debug:
   tunnels it publishes (32, or the simulation attribute) and the empty tunnel list. A tunnel is
   not exercised: its notification goes to the IP modules of the two end nodes, which is
   `ip_rte_v4`'s VPN child and not in this product.
+- **The Raw Packet Generator**, five models generated by op_mko (`refport/ref/src/rpg_dispatcher.pr.c`,
+  `rpg_mgr`, `rpg_flow`, `rpg_source`, `rpg_onoff_source`, with `rpg.h` taken verbatim): registry
+  107 -> 112, **D1 83 -> 86, D2 79 -> 81** -- the three devices that name `rpg_dispatcher`, which
+  lacked only it; `ethernet_rpg_station_adv` is D1 and refused by the mapping for its four-channel
+  transceivers, as `ethernet_station_adv` is -- one short 59 -> 56, one-short D2 43 -> 41, partial
+  239 -> 236, uncovered 79, the control 33 (all three have transceivers; `ran` -> 70, 1853 point
+  transmitters and receivers). D3: each workstation runs the dispatcher to `sink` over its one
+  `ip_encap_v4` in four invocations at t = 0 (`model/tests/test_device_coverage.cpp`). The
+  Ethernet one's run then ends at t = 0, by our own ARP, which does not know the module data
+  record our `ip_dispatch` publishes (finding I23; `spec-ethernet-arp.md` item 26) -- ours, not the
+  reference's. `refport/tests/test_rpg.cpp` runs a Sup-FRP arrival process: rpg_mgr spawns its M
+  sources (M from the reference's formula), the packets go to IP from the start time with the
+  configured size, destination and ToS, and what comes back is sunk with its delay.
+  `wlan_dispatch` was not reached: its two children, the reference's `wlan_mac` and
+  `wlan_mac_hcf`, need `op_prg_mt_mutex_create` (`wlan_mac.pr.c:1622`, `wlan_mac_hcf.pr.c:1834`)
+  and `op_pk_fd_set_ptr` (`:3074`, `:2934`; K6), both refused.
 
 The control's first moves, 36 -> 35 -> 33, are the three transceiver-free devices among these
 five models' (`Plane`, `ip_vpn_config`, `IP VPN Config`); it moved because those devices were

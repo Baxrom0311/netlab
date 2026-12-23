@@ -72,7 +72,7 @@ bool check_medium_partition(process::ProcessorModule& me, const WirelessShared& 
 
 // ---- WirelessShared --------------------------------------------------------------------------
 
-WirelessShared::WirelessShared() : modulations_(ModulationTable::standard()) {
+WirelessShared::WirelessShared() : modulations_(stages::standard_modulations()) {
     prop_run_.position = [this](std::uint64_t node, SimTime t) {
         return position_of_node(static_cast<ObjId>(node), t);
     };
@@ -116,6 +116,7 @@ void WirelessShared::reset() {
     rx_states_.clear();
     rx_rngs_.clear();
     prop_run_.shadow_memo.clear();
+    prop_run_.o2i_memo.clear();
     medium_ = process::kInvalidObjId;
     installed_in_ = nullptr;
     reception_counter_ = 0;
