@@ -151,7 +151,7 @@ std::vector<process::Sample> deference_series(const Drive& dr) {
                                                   process::IntrptMethod::Scheduled, {}});
     REQUIRE(net.run_until(SimTime::from_seconds(dr.run_s)).has_value());
     REQUIRE(net.errors().empty());
-    const auto* s = net.local_stat(def, "deference");
+    const auto* s = net.local_stat(def, stat_name::kDeference);
     REQUIRE(s != nullptr);
     return std::vector<process::Sample>(s->begin(), s->end());
 }
@@ -184,7 +184,7 @@ struct LineBus {
 
 std::vector<SimTime> starts_of(process::Network& net, ObjId tx) {
     std::vector<SimTime> out;
-    for (const auto& sm : stat(net, tx, stat_name::kTxBusy))
+    for (const auto& sm : stat(net, tx, stat_name::kBusTxBusy))
         if (sm.value == 1.0) out.push_back(sm.time);
     return out;
 }

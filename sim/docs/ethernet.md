@@ -69,7 +69,7 @@ and `EthBuilder::add_coax_station` is what wires them:
 |---|---|---|
 | instat 0 | MAC -> defer | `Ethcoax.Frame Waiting`: 1 while the MAC holds a frame it may start transmitting |
 | instat 1 | medium -> defer | the per-tap carrier sense, `bus receiver.busy <tap>` |
-| outstat 0 | defer -> MAC | `deference`, the level the MAC reads: 1 = do not start a transmission |
+| outstat 0 | defer -> MAC | `Ethcoax.Deference Variable` (the reference's name, `ethcoax/eth_defer_v2.pr.c:472`; `deference` here until 2026-12-23), the level the MAC reads: 1 = do not start a transmission |
 | - | recorded only | `Ethcoax.Deference Time (sec)`, the running total of this station's deference |
 
 **Seven states**, three of them forced (they run and leave within one invocation) and four of them
@@ -1655,9 +1655,7 @@ the global `Ethcoax.Delay (sec)`, every rising and falling edge of each bus tran
 every frame each station's layer above received (time, size, source, destination, type). **All
 21 runs are identical, sample for sample** (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0
 Debug, 2026-12-22, branch `sim/bus-objects`). Every difference between the two MACs is
-therefore outside these scenarios; not compared: auto-assigned addresses (both pools are
-exercised only with explicit addresses here), promiscuous and bridge-port operation, the IP and
-IPX streams, and excessive collisions (sixteen attempts).
+therefore outside these scenarios; four comparisons not made then are taken up below.
 
 **Same-instant order (finding K72), provisional.** One coincidence occurs in these scenarios
 and is pinned: on stations 41.6 us apart starting together, a backoff of one slot ends at the
@@ -1670,7 +1668,58 @@ order the transmission instant is the same and that pair of samples is absent. P
 MACs by the `[k72]` case of the same file, as what this kernel does today; the ordering is
 being changed on another branch, and the pin is to be re-measured there.
 
-**Scope.** The five library devices `eth_mac_v2` completes (`ethcoax_station_adv`, the four
-`ethcoax<N>_bridge_adv`) are model-complete (D1) and not buildable (D2): a device document cannot
-carry a bus transceiver (`sim/docs/node-models.md`). The stations above are built by
-`EthBuilder`, not instantiated from those devices.
+**Three more comparisons (2026-12-23, branch `sim/bus-devices`),** made the same way, each at
+seeds 1, 2 and 3 (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0 Debug):
+
+- **Auto-assigned addresses agree.** Every station Auto Assigned (-2): the reference's MAC takes
+  its address from the reference's own package (`oms_aa_address_resolve`,
+  `ref/src/eth_mac_v2.pr.c:740`) and this product's from its pool, and two broadcasts arrive
+  carrying the same source addresses with every sample identical.
+- **Promiscuous mode agrees.** A third station with `Promiscuous Mode` enabled hears both frames
+  of a unicast exchange between the other two, identically. With the reference's row forced to
+  0 it hears none -- the case shown red once. Bridge-port operation is the bridges of
+  `model/tests/test_coax_devices.cpp`, run under the reference's MAC alone: our bridge has no
+  coax MAC of ours to compare with.
+- **A burst does NOT agree: finding K83.** Six stations 1 us apart, 8 frames each handed over at
+  one instant. Both MACs finish all 48 without reaching the sixteen attempts; all 48 arrive
+  with this product's MAC, and 15, 3 and 4 with the reference's. Pinned for both by the `[k83]`
+  case; the cause is not established.
+
+Not compared, by name: **excessive collisions** -- no load measured here brought a frame past 9
+attempts, and forcing sixteen in a row needs a jammer or a rigged backoff draw, which is not a
+comparison of the two models; and the **IP and IPX streams** -- the reference's MAC multiplexes on
+the protocol type to neighbours registered as `ipx_bcast_intf` and `arp`
+(`ref/src/eth_mac_v2.pr.c:840-990`, `:405-418`), and this product's MAC has no such streams to set
+beside it.
+
+**The five library devices on buses (2026-12-23).** `ethcoax_station_adv` and the four
+`ethcoax<N>_bridge_adv` are built from their device documents and tapped onto buses a network
+document names (`model::instantiate_network`, `sim/docs/node-models.md`), and
+`model/tests/test_coax_devices.cpp` asserts what each does -- stations on one segment, each bridge
+forwarding between two. Four things in this module changed for it:
+
+- **The bus transmitter's statistic has the reference's name**, `bus transmitter.busy` (it was
+  `point-to-point transmitter.busy`, which no coax node model wires), and the deference
+  process's output is `Ethcoax.Deference Variable`. Every coax node model of the library wires
+  those two names to the MAC.
+- **A tapped bridge port is a port.** `bridge.cpp` `build_port_map` took a port as connected only
+  through a point link; a bus transmitter on a tap counts now, and a tapped port is half duplex,
+  as `bridge_dispatch_v2.pr.c:1127-1136` and `:1903-1931` classify it. (The reference tells a
+  coax port by the `mac_type` "eth_coax" the MAC registers, `bridge_dispatch_v2.pr.c:1835-1839`
+  and `ref/src/eth_mac_v2.pr.c:1596`; this bridge goes by the tap and does not read it. The two
+  agree for every port of the five devices.)
+- **A queue's subqueues come from its process model** (`FsmDef::subqueue_count`, a
+  `model/src/device_instance.cpp` change): `bridge_dispatch_v2` keeps BPDUs in subqueue 0 and
+  data in 1, and a document-built bridge had one subqueue and dropped every data frame. Shown:
+  with it switched off, the bridge case forwards 0 of 61 frames.
+- **This module's `ethernet_mac_interface` is not the reference's in one respect**, found here and
+  not changed: it reaches the state that looks for the node's MAC in two zero-delay rounds after
+  begsim (`init`, `wait`; `sim/modules/ethernet/src/station.cpp`), where the reference's takes
+  three (`init`, `init2`, `wait`; the generated
+  `~/netlab-oracles/opnet/generated-pr/ethernet/ethernet_mac_interface.pr.c:245-300` and
+  `:570-589`). A MAC that registered in its second round would be found there and not here;
+  `eth_mac_v2` registers in its INIT exit, the first round (`ref/src/eth_mac_v2.pr.c:757-763`),
+  so no coax run shows it. Under this
+  kernel's default order of one instant it does not matter either: the interface, created
+  before the MAC in `ethcoax_station_adv`, runs every round before the MAC's first (finding
+  K72), and that device is refused by name under that order.
