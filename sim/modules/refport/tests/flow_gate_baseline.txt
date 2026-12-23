@@ -325,3 +325,17 @@ mpls_lib_support.ex.c      conditional-uninitialized=1 sometimes-uninitialized=2
 mpls_path_support.ex.c
 mpls_support.ex.c
 oms_devices.ex.c
+
+# The router redundancy models, 2026-12-23, and the IP observer they need; igrp and its two support
+# files, 2026-12-24. Verbatim. Nine sites in two files, all -Wconditional-uninitialized and recorded
+# as finding K116. Measured on this machine, clang 21.1.8, 2026-12-24. (The router redundancy
+# files went in on 2026-12-23 without these lines: the gate was not run on that commit, and it
+# failed here, on its own rule that a ported file must be listed.)
+hsrp.pr.c                  conditional-uninitialized=1
+hsrp_group.pr.c
+hsrp_support.ex.c
+ip_observer.ex.c
+rrp_mgr.pr.c
+igrp.pr.c                  conditional-uninitialized=8
+igrp_ot_support.ex.c
+igrp_support.ex.c

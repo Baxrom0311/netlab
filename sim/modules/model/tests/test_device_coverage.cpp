@@ -84,8 +84,9 @@ std::string read_file(const fs::path& p) {
 // Merged 2026-12-23 with main at 0a688ca3, measured on the merged tree: 1851 + 2 = 1853.
 // 1853 -> 1869 by `dhcp_mgr` and `server_mgr` (2026-12-23): the sixteen hosts with no coax MAC,
 // one of each apiece.
-constexpr std::size_t kPtTxObjects = 1869;
-constexpr std::size_t kPtRxObjects = 1869;
+// 1869 -> 2750 by `igrp` (2026-12-24): the 51 devices it completes, 881 of each between them.
+constexpr std::size_t kPtTxObjects = 2750;
+constexpr std::size_t kPtRxObjects = 2750;
 
 // The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
@@ -473,12 +474,20 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // 126 and D1, D2, partial and uncovered unchanged; one short 79 -> 111 and one_short_d2 67 ->
     // 99, the 32 devices that lacked rrp_mgr and exactly one other model. one_short_txfree DID NOT
     // MOVE, 23: the control (node-models.md, "The router redundancy models").
-    CHECK(have.size() == 126);          // process models in the assembled registry
-    CHECK(c.model_complete == 119);     // D1
-    CHECK(c.buildable == 113);          // D2
-    CHECK(one_short == 111);            // devices exactly one process model short
+    // IGRP, branch sim/ip-support (2026-12-24), measured from 126 / 119 / 113 / 111: `igrp`
+    // (refport/src/refport_igrp_models.cpp) completes the 51 devices that were exactly one model
+    // short of it -- the gateways, firewalls, clouds, one-armed routers, layer-3 switches, LLMs and
+    // serial hubs, the five ethcoax*_slip*_gtwy_adv among them -- so registry 126 -> 127, D1 119 ->
+    // 170, D2 113 -> 164 (all 51 have mapped transceivers), partial 215 -> 164, one short 111 -> 74
+    // and one_short_d2 99 -> 57: the 51 leave it and none arrives, because the 97 other devices that
+    // name igrp lack two models or more. uncovered unchanged at 67. one_short_txfree DID NOT MOVE,
+    // 23: the control, every one of the 51 having transceivers (node-models.md, "IGRP").
+    CHECK(have.size() == 127);          // process models in the assembled registry
+    CHECK(c.model_complete == 170);     // D1
+    CHECK(c.buildable == 164);          // D2
+    CHECK(one_short == 74);             // devices exactly one process model short
     CHECK(one_short_txfree == 23);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 99);          // ...of which D2 the moment that model lands, under the mapping
+    CHECK(one_short_d2 == 57);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -487,7 +496,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
-    CHECK(c.partial == 215);
+    CHECK(c.partial == 164);
     CHECK(c.uncovered == 67);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
@@ -735,7 +744,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 113);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 164);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -880,14 +889,19 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // 92 since `dhcp_mgr` and `server_mgr` (2026-12-23): the eighteen hosts they complete, of
     // which ethcoax_server_adv and ethcoax_wkstn_adv are the coax two and are counted for the
     // refusal; the sixteen others each hold one point transmitter and receiver, 1853 -> 1869.
-    CHECK(ran == 92);
+    // 143 since `igrp` (2026-12-24): the 51 devices it completes. The five coax gateways
+    // (ethcoax*_slip*_gtwy_adv) are counted for the refusal; the 46 others run, and between them
+    // the 51 hold 881 point transmitters and as many receivers, 1869 -> 2750, and the coax five six
+    // bus transmitters and six receivers, 33 -> 39: two on ethcoax2_slip8_gtwy_adv, one on each
+    // of the other four.
+    CHECK(ran == 143);
     // The point transmitter and receiver objects those devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
     // And the bus ones the seven hold: the station's one port and the bridges' 2 + 4 + 8 + 16,
     // and the two coax hosts' one apiece.
-    CHECK(butx == 33);
-    CHECK(burx == 33);
+    CHECK(butx == 39);
+    CHECK(burx == 39);
 }
 
 // D3 for the two devices the resource tier made buildable is not "the run returned". Each carries

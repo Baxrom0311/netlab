@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 68
+    open findings: 70
 
 ## Settled by a reading, and NOT a finding
 
@@ -12216,3 +12216,58 @@ should not spend it again.
   hung at its start.
 - **Tests:** `netlab_refport_tests "[prg]"`, "prg_mt_spinlock lets its holder in again and is free
   after the last release"; `"[ip_bridge]"`, the networks-table cases, which hung without it.
+
+### K109 — the common route table leaks a promoted backup entry and a combined redistribution list
+
+- **Module:** refport (ip, the IP support layer)
+- **Status:** open 2026-12-24, VERIFIED -- the reference's own code, compiled here and not patched;
+  found by LeakSanitizer and read by hand
+- **Reference:** `ip/ip_cmn_rte_table.ex.c` (`ref/src/ip_cmn_rte_table.ex.c`, lines of this copy).
+  (a) `ip_cmn_rte_table_rte_list_entry_delete` promotes a backup when the owning protocol's route
+  goes: it removes the first backup entry from the list with `op_prg_list_remove` (`:3318`), reads
+  its protocol and calls that protocol's install procedure, and never frees the entry, which
+  `ip_cmn_rte_enter_backup` allocated (`:5703`). The other removal of a backup entry, `:5819-5820`,
+  does free it. (b) `ip_cmn_rte_table_entry_redistribute` asks
+  `ip_cmn_rte_table_redist_matrix_entries_combine` for a new list (`:6833`) when a route changes
+  protocol, and releases it with `prg_list_free` (`:6591`), which empties a list "without
+  deallocating the list itself" (the kernel's `prg_list_funcs.h:31`), so the list's header is
+  lost -- the same pattern as K67.
+- **Ours:** `sim/modules/refport/ref/src/ip_cmn_rte_table.ex.c` (verbatim), run as the mirror route
+  table of the IP support layer's bridge; `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the
+  leak suppressions, which name the two procedures)
+- **What differs:** nothing in the text. In a reference run the memory is lost the same way, for the
+  rest of the simulation.
+- **Observable:** memory: 24 bytes per promoted backup and 40 per change of a route's protocol
+  that redistributes, for the rest of the run. Nothing a result shows.
+- **Tests:** `netlab_refport_tests "[rrp]"`, "an interface failure under a RIP backup promotes it,
+  through the networks table": the promotion at 40 s gives both, 128 bytes in 4 allocations over
+  its runs, reported by LeakSanitizer until the suppressions name them.
+
+### K116 — hsrp and igrp read automatics on paths the compiler cannot show assigned them, at nine sites
+
+- **Module:** refport (rrp, igrp)
+- **Status:** open 2026-12-24, VERIFIED -- the reference's own code, compiled here and not
+  patched; found by Clang 21's flow analysis (`netlab_refport_flow_gate`) and read by hand
+- **Reference:** `rrp/hsrp.pr.c` and `igrp/igrp.pr.c` (`ref/src/`, lines of these copies).
+  (a) `hsrp.pr.c:1538`, `hsrp_msfc_non_designated_group_objid_get`: `ith_intf_objid` is assigned
+  only inside the loop over the interfaces (`:1525`) and read after it. Read by hand, this one is
+  NOT a defect: the read is reached only when the loop broke on a match (`:1532-1534` return
+  otherwise), and that iteration assigned it. It is listed because the gate counts it.
+  (b) `igrp.pr.c:2783`, `igrp_node_recover`, in its loop over the interface table: an interface
+  that is neither a loopback nor unlinked, and not physical either -- a subinterface -- assigns
+  `link_condition` nothing, so it keeps the previous interface's value, or none on the first.
+  (c) `igrp.pr.c:5287`, `:5423`, `:5463`, `:5775`, `:5868`, `:5884`, `:5895`: automatics of the
+  process function (`:4518-4554`) that the `wait` state's exit block assigns only on the
+  interrupt that leads to the state reading them -- `command`, `pkptr`, `src_addr` and
+  `received_intf_addr` on a stream interrupt (`igrp_pk_receive`, `:5152`), `interface_table_marker`
+  on a failure or recovery (`:5122`), `dest_ptr` and `current_route_index` on a route that passed
+  the filters (`:5393`, `:5433`). The compiler cannot tie the assignment to the read; whether every
+  path that reaches a read assigned it first is not established here for every site.
+- **Ours:** `sim/modules/refport/ref/src/hsrp.pr.c`, `sim/modules/refport/ref/src/igrp.pr.c`
+  (verbatim); `sim/modules/refport/tests/flow_gate_baseline.txt` (the counts)
+- **What differs:** nothing in the text.
+- **Observable:** (a) none, as above; (b) needs a subinterface, which the IP support layer's bridge
+  does not build, and a node recovery. (c) none seen: the igrp cases
+  run every one of those states and reach no wrong value they assert against.
+- **Tests:** `netlab_refport_flow_gate` (the counts, as a ratchet); `netlab_refport_tests
+  "[igrp]"` runs the states of (c).

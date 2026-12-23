@@ -35,6 +35,9 @@ add_library(netlab_refport
   src/ip_rte_bridge.c
   src/ip_rte_bridge.cpp
   src/refport_rrp_models.cpp
+  src/refport_igrp_models.cpp
+  src/igrp_formats.cpp
+  src/igrp_struct.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -162,7 +165,12 @@ add_library(netlab_refport
   ref/src/hsrp.pr.c
   ref/src/hsrp_group.pr.c
   ref/src/hsrp_support.ex.c
-  ref/src/ip_observer.ex.c)
+  ref/src/ip_observer.ex.c
+  # igrp, src/refport_igrp_models.cpp: the model and its two support files -- sim/docs/
+  # node-models.md, "igrp"
+  ref/src/igrp.pr.c
+  ref/src/igrp_support.ex.c
+  ref/src/igrp_ot_support.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -192,6 +200,10 @@ set_target_properties(netlab_refport PROPERTIES
 # std::atomic_ref, so they are real mutual exclusion with or without this define and there is no
 # configuration in which they silently do nothing.
 target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL)
+# The one model directory: the reference's own data files, with their provenance (ref/data). Only
+# the shim's op_prg_gdf_read reads it (src/opnet_c_shim.cpp).
+set_source_files_properties(src/opnet_c_shim.cpp TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_DEFINITIONS "NETLAB_REFPORT_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/ref/data\"")
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
 # netlab_ip: ref/src/ip_encap_v4.pr.c is an IP model, and src/ref_ip_support.cpp satisfies the
 # reference's own ip support library over this module's formats and protocol table rather than
@@ -598,6 +610,13 @@ set_source_files_properties(ref/src/hsrp_group.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+# igrp, verbatim (sim/docs/node-models.md, "igrp"). Under the relaxation alone on GCC 15.2: the
+# conversion family (igrp.pr.c 11 sites, igrp_support.ex.c 1) and the unused family (the
+# generated op_sv_ptr in 18 helpers; three set-but-unused locals, igrp.pr.c :2931, :2734, :3511
+# and igrp_ot_support.ex.c :118; the debug print igrp_rte_route_table_print, :2351, never called).
+set_source_files_properties(ref/src/igrp.pr.c ref/src/igrp_support.ex.c ref/src/igrp_ot_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 
 # ref/src/ip_cmn_rte_table.ex.c -- the four public mutators of the common route table renamed, on
 # this file alone, so that src/ip_rte_bridge.c can keep the reference's table and this product's
@@ -1019,6 +1038,7 @@ add_executable(netlab_refport_tests
   tests/ip_bridge_c_probe.c
   tests/test_ip_bridge.cpp
   tests/test_rrp_models.cpp
+  tests/test_igrp_model.cpp
   tests/test_k81_field_width.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
@@ -1140,6 +1160,18 @@ add_test(NAME netlab_refport_refuses_ip_bridge_split
           "-DNETLAB_MESSAGE=the IP support layer's bridge with reference models of the layer in more than one partition (the reference keeps its module-data table and route-table pools as C objects for the whole network)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_ip_bridge_split PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_igrp_split
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.igrp_split_abort]
+          "-DNETLAB_MESSAGE=igrp in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_igrp_split PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_igrp_no_delay_table
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.igrp_no_delay_table_abort]
+          "-DNETLAB_MESSAGE=igrp with an interface delay of \"Default\" and no row in its delay table \"no_such_igrp_metric_table\" (ref/src/igrp.pr.c:1592 reads the first row unchecked)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_igrp_no_delay_table PROPERTIES TIMEOUT 120)
 # The reference's IP networks table, which the bridge builds before the run, against what each
 # IP module's phase 2 registers in the order phase 2 runs: under the reference's order of one
 # instant (finding K72), in one partition (tests/test_ip_bridge.cpp).

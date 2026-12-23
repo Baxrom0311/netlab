@@ -40,6 +40,8 @@ struct RrpRun {
     std::string series;               // every global statistic, serialised (deterministic order)
     std::size_t hsrp_sent = 0;        // samples of HSRP.Traffic Sent (packets/sec), all groups
     int mirror_10_0_2_proto = -1;     // the owning protocol of R1's mirror entry for 10.0.2.0/24
+    bool fib_10_0_2 = false;          // R1's ip::Fib has an entry for 10.0.2.0/24
+    long long network_lookups = 0;    // inet_rtab_network_convert calls in the run
 };
 
 struct RunCfg {
@@ -136,6 +138,10 @@ RrpRun run_rrp(const std::function<void(np::Network&, np::ObjId)>& setup = {}, R
                                     &first) == 0)
             r.mirror_10_0_2_proto = -1;
     }
+    if (const auto* md = t.ip_data("R1"))
+        for (const auto& e : md->fib.entries())
+            if (e.prefix.to_string() == "10.0.2.0/24") r.fib_10_0_2 = true;
+    r.network_lookups = netlab_ipb_network_convert_calls();
     return r;
 }
 
@@ -261,13 +267,20 @@ TEST_CASE("an interface failure reaches the hsrp_group on it through the IP obse
     }
 }
 
-// The same failure with RIP on R1 and R2: IF1's connected route is backed by RIP routes (R1's own
-// RIP installs its connected networks, and R2's advertises 10.0.2.0), so the mirror's deletion of
-// the connected route promotes the RIP backup (ref/src/ip_cmn_rte_table.ex.c:3442), which looks the
-// network up in the network-wide networks table the bridge built before the run. Until that table
-// existed this was refused by name (finding K106).
+// The same failure with RIP on R1 and R2. IF1's connected route 10.0.2.0/24 is backed by R1's own
+// RIP route to it -- this product's RIP installs one for every connected network it runs on -- which
+// the mirror keeps as a backup (ip_cmn_rte_enter_backup, ref/src/ip_cmn_rte_table.ex.c:5703). When IF1 fails, this product's IP deletes the
+// connected route first, and the mirror's deletion promotes the RIP backup: it takes it off the
+// backup list (:3318) and, RIP being one of the two protocols that "rely on the NATO table", looks
+// the network up in the network-wide networks table (:3442) before calling RIP's install procedure.
+// Until the bridge built that table this was refused by name (finding K106). The promoted route goes
+// over IF1 too, so IP's removal of IF1's routes then deletes it, in the same event, and at 45 s
+// neither table has 10.0.2.0/24; the mirror is checked against ip::Fib for it. It comes back with
+// the interface. (Until 2026-12-24 this case expected the promoted RIP route still installed at
+// 45 s, but a route over a failed interface is not, and the case was committed red.)
 TEST_CASE("an interface failure under a RIP backup promotes it, through the networks table", "[refport][rrp]") {
-    for (const auto& [at, want] : std::vector<std::pair<double, std::string>>{{45.0, "hsrp_group:Initial"},
+    for (const auto& [at, want] : std::vector<std::pair<double, std::string>>{{39.5, "hsrp_group:Active"},
+                                                                               {45.0, "hsrp_group:Initial"},
                                                                                {80.5, "hsrp_group:Active"}}) {
         RunCfg rc{at};
         rc.fail_at = 40;
@@ -276,6 +289,11 @@ TEST_CASE("an interface failure under a RIP backup promotes it, through the netw
         CHECK(r.errors.empty());
         CHECK(r.driver_errors.empty());
         CHECK(r.states == std::vector<std::string>{"rrp_mgr:wait", "hsrp:wait", want});
-        if (at == 45.0) CHECK(r.mirror_10_0_2_proto == 2);  // IpC_Rte_Rip: the promoted backup
+        // Before the failure nothing has been promoted, so the table has not been read.
+        CHECK(r.network_lookups == (at < 40 ? 0 : 1));
+        // The mirror and ip::Fib agree on 10.0.2.0/24 at every point: connected before and after,
+        // and absent while IF1 is down.
+        CHECK(r.fib_10_0_2 == (at < 40 || at > 50));
+        CHECK(r.mirror_10_0_2_proto == (at < 40 || at > 50 ? 0 : -1));  // 0: IpC_Rte_Directly_Connected
     }
 }

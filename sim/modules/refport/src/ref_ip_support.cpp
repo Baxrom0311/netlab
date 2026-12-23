@@ -634,7 +634,8 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
             // routing process has no "routing information"), and a reference reader asks for the
             // pointer (src/ip_rte_bridge.cpp). On a node the bridge
             // built module data for, the answer is the reference's: IP's "module data" is that
-            // module data (ip_dispatch.pr.c publishes the address of its own), and a routing
+            // module data (ip_dispatch.pr.c publishes the address of its own), its "ip route
+            // table" is the mirror of the route table in it (igrp.pr.c:4073 reads it), and a routing
             // process's "routing information" is the install record the mirror's backup promotion
             // calls (src/ip_rte_bridge.c, netlab_ipb_native_rte_info). Anywhere else the answer
             // stays what it was: no pointer.
@@ -646,6 +647,12 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
                     if (name == "module data") {
                         *out = netlab::refport::ip_bridge_module_data_early(static_cast<long long>(cid(*n)));
                         rc = OPC_COMPCODE_SUCCESS;
+                    } else if (name == "ip route table") {
+                        // The mirror of the node's route table, as ip_dispatch publishes the
+                        // address of its own; igrp.pr.c:4073 reads it.
+                        *out = netlab_ipb_route_table(
+                            netlab::refport::ip_bridge_module_data_early(static_cast<long long>(cid(*n))));
+                        rc = *out != nullptr ? OPC_COMPCODE_SUCCESS : OPC_COMPCODE_FAILURE;
                     } else if (name == "routing information" || name.starts_with("\"routing information ")) {
                         *out = netlab_ipb_native_rte_info();
                         rc = OPC_COMPCODE_SUCCESS;

@@ -424,9 +424,14 @@ Each case was shown red once:
 **The networks table.** When a RIP or IGRP backup route is promoted in the mirror, the
 reference's network-wide networks table is read. Until that table was built (below), the lookup
 was refused by name (finding K106). The failure case therefore ran with no RIP process, because
-R1's own RIP backs every connected route. A fifth case now runs the same failure with RIP on, and
-the promoted RIP route is what the mirror holds. Finding K105 records the three files'
-trace-format defects.
+R1's own RIP backs every connected route. A fifth case now runs the same failure with RIP on.
+The connected route's deletion promotes the RIP backup through the table: one lookup, at the
+failure and not before. The promoted route goes over the failed interface too, so IP's removal of
+that interface's routes deletes it in the same event. The mirror and ip::Fib agree on the network
+before, during and after the failure. Until 2026-12-24 that case expected the promoted route
+still installed at 45 s, and it was committed red. The promotion leaks the backup entry and a
+redistribution list, both the reference's own (finding K109). Finding K105 records the three
+files' trace-format defects.
 
 **The census move**, measured by `netlab_device_coverage_tests` (GCC 15.2.0, Debug, ASan and
 UBSan, branch `sim/ip-support`), from the host models' figures:

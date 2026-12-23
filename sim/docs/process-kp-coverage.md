@@ -75,14 +75,14 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_format` | implemented | yes | 158 | empty string for unformatted |
 | pk | `op_pk_format_print_proc_set` | implemented | yes | 72 | per (format, field); op_pk_print renders through it |
 | pk | `op_pk_print` | adapted | yes | 47 | one line into the network log |
-| pk | `op_pk_nfd_set` | implemented | yes | 1535 | typed packet::Value |
+| pk | `op_pk_nfd_set` | implemented | yes | 1535 | typed packet::Value. refport's C struct form (value, copy, destroy, size) is taken only for a field with a registered store (struct_fields.hpp, `register_pk_struct_owned`; igrp's `routing information`), which takes the struct apart into the packet's content and frees it with the model's destroy procedure; any other struct field is refused by name |
 | pk | `op_pk_nfd_set_int32` | implemented | yes | 145 |  |
 | pk | `op_pk_nfd_set_int64` | implemented | yes | 15 |  |
 | pk | `op_pk_nfd_set_dbl` | implemented | yes | 6 |  |
 | pk | `op_pk_nfd_set_objid` | implemented | yes | 6 |  |
 | pk | `op_pk_nfd_set_pkt` | implemented | yes | 40 |  |
 | pk | `op_pk_nfd_set_ptr` | adapted | yes | 41 | pointer stored in an unsigned field |
-| pk | `op_pk_nfd_get` | implemented | yes | 1154 |  |
+| pk | `op_pk_nfd_get` | implemented | yes | 1154 | refport's C struct form: a field with a registered take builds a new struct the caller owns and empties the field; any other is refused by name |
 | pk | `op_pk_nfd_get_int32` | implemented | yes | 132 |  |
 | pk | `op_pk_nfd_get_int64` | implemented | yes | 33 |  |
 | pk | `op_pk_nfd_get_dbl` | implemented | yes | 8 |  |
@@ -232,7 +232,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | prg | `op_prg_cmo_define` | adapted | yes | 6 | a named category over our allocator |
 | prg | `op_prg_cmo_alloc` | adapted | yes | 133 | the category travels in a header before the block |
 | prg | `op_prg_cmo_dealloc` | implemented | yes | 50 | takes the block, not the handle |
-| prg | `op_prg_gdf_read` | adapted | yes | 20 | one string per record line; '#' and blank lines dropped, measured against models/std/eigrp/eigrp_metric_compute_support.gdf. Returns a vector, not a List*, and resolves the name as given: there is no mod_dirs search path here |
+| prg | `op_prg_gdf_read` | adapted | yes | 20 | one string per record line; '#' and blank lines dropped, measured against models/std/eigrp/eigrp_metric_compute_support.gdf. Returns a vector, not a List*, and resolves the name as given: there is no mod_dirs search path here. refport's C `op_prg_gdf_read` (opnet_c_shim.cpp) tries the name, then with `.gdf`, then both in its one model directory, `modules/refport/ref/data`, which holds the reference's own data files with their provenance (igrp's `igrp_metric_compute_support.gdf`, 2026-12-24) |
 | prg | `op_prg_insert_sorted` | implemented | no | 1 | our name (OPNET: op_prg_list_insert_sorted), which it forwards to |
 | prg | `op_prg_mt_global_lock` | implemented | yes | 4 | recursive |
 | prg | `op_prg_mt_global_unlock` | implemented | yes | 4 |  |

@@ -167,6 +167,25 @@ extern "C" const char* __lsan_default_suppressions() {
            // and its flow table (ref/src/ip_traf_gen.pr.c:214), read once at init and kept for the
            // run, with no termination block to free it
            "leak:ip_traf_gen_packet_flow_info_read\n"
+           // igrp keeps everything it allocates for the life of the run and its termination block
+           // frees only its state (ref/src/igrp.pr.c:6125-6133): its distribution, request ICI and
+           // event list (igrp_sv_init, :570, :593, :631), the delay table (:671-687), the route
+           // table (:1010), its interface table (:4836) and route-table record (:4915), and the
+           // timer ICIs still pending when the run ends (:2108, :2126; an expired or cancelled one
+           // is destroyed, :850). Measured by tests/test_igrp_model.cpp's first case with this line
+           // off (GCC 15.2 Debug, 2026-12-24): 3360 bytes in 75 direct allocations and 16889 in 259
+           // beneath them, every direct one under igrp.pr.c. The pattern names the file because
+           // part of it is allocated in the process function itself, whose frame every igrp
+           // allocation has; this product's half of igrp's packets is checked on its own, outside
+           // igrp, by the "routing information survives a copied packet" case.
+           "leak:igrp.pr.c\n"
+           // The common route table's own two, finding K109: a promoted backup entry taken off the
+           // backup list and never freed (ref/src/ip_cmn_rte_table.ex.c:3318, allocated at :5703),
+           // and the combined redistribution list emptied with prg_list_free and not released
+           // (:6833, :6591). Measured by tests/test_rrp_models.cpp's RIP-backup case: 128 bytes in 4
+           // allocations, two of each.
+           "leak:ip_cmn_rte_enter_backup\n"
+           "leak:ip_cmn_rte_table_redist_matrix_entries_combine\n"
            ;
 }
 

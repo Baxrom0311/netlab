@@ -173,6 +173,10 @@ packet::Status register_tr_formats(packet::FormatRegistry& reg);
 packet::Status register_ethcoax_formats(packet::FormatRegistry& reg);
 // The same for the ported FDDI MAC: fddi_mac_fr, fddi_mac_tk, fddi_mac_ind (src/fddi_formats.cpp).
 packet::Status register_fddi_formats(packet::FormatRegistry& reg);
+// igrp's packet format `igrp_message` and ICI format `igrp_timer` (igrp/igrp_message.pk.m,
+// igrp/igrp_timer.ic.m), and the store/take pair of the packet's `routing information` structure
+// field (src/igrp_formats.cpp). A format already registered is left as it is.
+packet::Status register_igrp_formats(packet::FormatRegistry& reg);
 
 // Declares the ICI formats the ported models create and no other module of this product owns.
 // Today that is one: `oms_job_data`, which ref/src/oms_resource_support.ex.c installs on the

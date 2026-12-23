@@ -37,6 +37,7 @@
 #include "netlab/process/kp.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "netlab/refport/unimplemented.hpp"
+#include "gdf_search.hpp"
 #include "struct_fields.hpp"
 
 // The KP layer's constants that cross this boundary AS NUMBERS, captured before opnet.h's macros
@@ -1774,11 +1775,26 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
             break;
         }
         case npk::FieldKind::String:
-        case npk::FieldKind::Bytes:
-            va_end(ap);
+        case npk::FieldKind::Bytes: {
             // The struct form: value, copy proc, destroy proc, size. Those procs are what makes a
             // copied packet deep-copy the field, and this product's Packet has no hook for them.
-            unimplemented("op_pk_nfd_set (struct form)");
+            // A field with a registered store is taken apart into what the packet carries
+            // (struct_fields.hpp), and the struct, which the packet would have owned from here on,
+            // is freed at once with the model's own destroy procedure: the packet holds its
+            // content, and the model does not touch the pointer again.
+            auto store = netlab::refport::pk_struct_store(*pk(p), sv(field_name));
+            if (store == nullptr) {
+                va_end(ap);
+                unimplemented("op_pk_nfd_set (struct form)");
+            }
+            void* value = va_arg(ap, void*);
+            (void) va_arg(ap, void*);  // the copy procedure
+            auto destroy = reinterpret_cast<void (*)(void*)>(va_arg(ap, void*));
+            (void) va_arg(ap, int);    // the size
+            rc = ok_fail(value != nullptr && store(*pk(p), sv(field_name), value));
+            if (value != nullptr && destroy != nullptr) destroy(value);
+            break;
+        }
     }
     va_end(ap);
     return rc;
@@ -1818,9 +1834,20 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
             break;
         }
         case npk::FieldKind::String:
-        case npk::FieldKind::Bytes:
-            va_end(ap);
-            unimplemented("op_pk_nfd_get (struct form)");
+        case npk::FieldKind::Bytes: {
+            auto take = netlab::refport::pk_struct_take(*pk(p), sv(field_name));
+            if (take == nullptr) {
+                va_end(ap);
+                unimplemented("op_pk_nfd_get (struct form)");
+            }
+            auto** out = va_arg(ap, void**);
+            void* built = take(*const_cast<npk::Packet*>(pk(p)), sv(field_name));
+            if (built != nullptr && out != nullptr) {
+                *out = built;
+                rc = OPC_COMPCODE_SUCCESS;
+            }
+            break;
+        }
     }
     va_end(ap);
     return rc;
@@ -2316,13 +2343,35 @@ void op_prg_cmo_dealloc(void* ptr) { prg_mem_free(ptr); }    // prg_mem_funcs.h:
 
 // -- a generic data file as a list of its lines (prg_prim_prototypes.h:44-45). Each element is a
 // string the caller owns; the reference's callers free the list with op_prg_list_free.
-// The reference resolves `file_name` against its model directories (its own failure message says
-// so, oms_dist_support.ex.c:446-450). This product has none, so the name is opened as given and a
-// file that is not there is OPC_NIL -- the reference's own answer for a file it cannot find.
-// '#' lines and blank lines are dropped by the KP; that is measured against one shipped .gdf
-// (process-kp-coverage.md) and UNVERIFIED as a rule.
+// The reference resolves `file_name` against its model directories, with the `.gdf` suffix the
+// callers leave off (its own failure message says so, oms_dist_support.ex.c:446-450; igrp asks
+// for "igrp_metric_compute_support", ref/src/igrp.pr.c:647). This product has one model
+// directory, refport's ref/data (NETLAB_REFPORT_DATA_DIR), which holds the reference's own data
+// files with their provenance. The name is tried as given, then with `.gdf`, then in that
+// directory, the same two ways; a file in none of them is OPC_NIL -- the reference's own answer
+// for a file it cannot find. '#' lines and blank lines are dropped by the KP; that is measured
+// against one shipped .gdf (process-kp-coverage.md) and UNVERIFIED as a rule.
+extern "C++" {
+namespace netlab::refport {
+std::optional<std::vector<std::string>> gdf_read_lines(std::string_view file_name) {
+    const std::string name(file_name);
+    auto r = kp::op_prg_gdf_read(name);
+    if (!r && !name.empty()) r = kp::op_prg_gdf_read(name + ".gdf");
+#ifdef NETLAB_REFPORT_DATA_DIR
+    if (!r && !name.empty() && name.front() != '/') {
+        const std::string dir = NETLAB_REFPORT_DATA_DIR "/";
+        r = kp::op_prg_gdf_read(dir + name);
+        if (!r) r = kp::op_prg_gdf_read(dir + name + ".gdf");
+    }
+#endif
+    if (!r) return std::nullopt;
+    return std::move(*r);
+}
+}  // namespace netlab::refport
+}  // extern "C++"
+
 ::List* op_prg_gdf_read(const char* file_name) {
-    auto r = kp::op_prg_gdf_read(sv(file_name));
+    auto r = netlab::refport::gdf_read_lines(sv(file_name));
     if (!r) return nullptr;
     ::List* out = prg_list_create();
     for (const std::string& line : *r) {

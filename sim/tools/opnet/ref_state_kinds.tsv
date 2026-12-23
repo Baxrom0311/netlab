@@ -742,3 +742,13 @@ mpls_support.ex.c	mpls_lsp_table_ptr.11	network	the LSP table of the network
 mpls_support.ex.c	retry_time.12	config	an MPLS retry time read once from a simulation attribute
 mpls_support.ex.c	start_time.14	config	an MPLS start time read once from a simulation attribute
 mpls_support.ex.c	start_time.18	config	an MPLS start time read once from a simulation attribute
+igrp.pr.c	igrp_metric_component_table	config	the parsed delay table, igrp_metric_compute_support.gdf, read once and kept (ref/src/igrp.pr.c:642-730)
+igrp.pr.c	igrp_metric_component_table_size	config	the row count of the parsed delay table (:717)
+igrp.pr.c	igrp_metric_component_table_created	handle	once-flag guarding the delay table (:4646-4653)
+igrp.pr.c	igrp_sim_eff_mode	config	the simulation attribute `IGRP Sim Efficiency`, read once and kept (:775-834)
+igrp.pr.c	igrp_sim_eff_mode_determined	handle	once-flag guarding igrp_sim_eff_mode (:790-794)
+igrp.pr.c	igrp_stop_time	config	the simulation attribute `IGRP Stop Time`, read once and kept (:824-827)
+igrp.pr.c	spec_file_name.0	config	the delay table's file name, the simulation attribute `IGRP Metric Component Specification File` read once (:645-667)
+igrp.pr.c	spec_file_name_read.1	handle	once-flag guarding spec_file_name (:659-662)
+igrp_ot_support.ex.c	igrp_rte_table_columns_name_array	constant	the column names of the exported route table, an initialised array of literals (:38)
+igrp_ot_support.ex.c	ot_igrp_rte_table_template.0	network	the output-table template of igrp's route table, created during the run (:61, :86-87)

@@ -109,6 +109,10 @@ int netlab_ipb_node_has_ip (long long node_objid);
 /* The IpT_Rte_Info a reference table's backup promotion is handed for a protocol of THIS
  * product's (src/ip_rte_bridge.c says what it does). */
 void* netlab_ipb_native_rte_info (void);
+/* The mirror of a node's route table: what ip_dispatch publishes as IP's "ip route table"
+ * (ip_dispatch.pr.c, the address of module_data.ip_route_table), for a reference reader of this
+ * product's IP record (igrp.pr.c:4073). */
+void* netlab_ipb_route_table (void* iprmd);
 
 /* The mirror's six statistics, invalidated: ip::Fib writes the same six on the same module for
  * the same events. Exposed for the test that asserts it. */
@@ -123,6 +127,8 @@ int netlab_ipb_mirror_size (void* iprmd);
  * count since the process started); a test reads the
  * change across a call to assert nothing came back. */
 long long netlab_ipb_push_calls (void);
+/* inet_rtab_network_convert calls since the Network began. */
+long long netlab_ipb_network_convert_calls (void);
 long long netlab_ipb_native_calls (void);
 
 #if defined(__cplusplus)

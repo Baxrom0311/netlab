@@ -59,6 +59,19 @@ void* materialise_ici_struct(const packet::Ici& ici, std::string_view attr);
 bool has_ici_struct(const packet::Ici& ici, std::string_view attr);
 bool store_ici_struct(packet::Ici& ici, std::string_view attr, const void* fdstruct);
 
+// A structure field the model SETS and later GETS, as igrp's `routing information`
+// (ref/src/igrp.pr.c:1378, :1427, :3909, :5891). `store` takes the model's struct apart into the
+// fields this product carries, and returns false when it cannot; `take` builds a new struct, owned
+// by the CALLER and allocated with op_prg_mem_alloc so that the model's own destroy procedure frees
+// it, and empties the field, as the reference's get form leaves it. Both return a failure rather
+// than a plausible zero.
+using PkStructStore = bool (*)(packet::Packet& pk, std::string_view field, const void* fdstruct);
+using PkStructTake = void* (*)(packet::Packet& pk, std::string_view field);
+void register_pk_struct_owned(std::string format, std::string field, PkStructStore store, PkStructTake take);
+// nullptr when no store/take pair is registered for that (format, field).
+PkStructStore pk_struct_store(const packet::Packet& pk, std::string_view field);
+PkStructTake pk_struct_take(const packet::Packet& pk, std::string_view field);
+
 // The handle an ICI structure attribute carries. Deterministic by construction: the high half is
 // the setting module's own object id and the low half a per-module sequence number, so it depends
 // on nothing but that module's own event order, which is itself deterministic. It is never a

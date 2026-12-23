@@ -117,6 +117,11 @@ def trailer(r, a):
     if r.marked:
         r.expect(END, 'attribute %r end' % a['name'])
         a['trailer'] = [r.u32(), r.u32()]
+        # The second word is a count: igrp.pr.m alone writes 1 there, on three of its tables, and
+        # then that many (word, string) pairs -- 0x20, "Name" each time, a key column by its look;
+        # kept and not read. Every other file writes 0.
+        if a['trailer'][1]:
+            a['keys'] = [(r.u32(), r.string()) for _ in range(a['trailer'][1])]
 
 
 def numeric(t):
@@ -395,17 +400,16 @@ GENERATED = [
     'docsis/docsis_attribute_definer.pr.m',
     'dhcp/dhcp_mgr.pr.m',
     'servers/server_mgr.pr.m',
+    'igrp/igrp.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's
 # nested compounds, and none is a model the product takes defaults from. --check fails if this
 # list and the sweep disagree in either direction.
+# Seventeen more decode since 2026-12-24, when the record close's second word was read as the
+# count of the key-column pairs igrp.pr.m writes (trailer, above).
 UNDECODED = sorted("""
-bgp/bgp.pr.m bridges/bridge_dispatch_v2.pr.m eigrp/eigrp.pr.m igrp/igrp.pr.m ip/ip_dispatch.pr.m
-ip/ip_system_management.pr.m ip/legacy_protocols.pr.m ip/nhrp.pr.m ip/pix.pr.m
-ip/router_security.pr.m ip/services.pr.m isis/isis.pr.m mpls/mpls_ldp_mgr.pr.m mpls/mpls_mgr.pr.m
-ospf/ospf_v2.pr.m rip/rip_v3.pr.m rrp/rrp_mgr.pr.m rsvp/rsvp.pr.m umts/umts_gmm.pr.m
-umts/umts_rach.pr.m wireless/cisco_aironet.pr.m
+ip/ip_system_management.pr.m mpls/mpls_mgr.pr.m umts/umts_gmm.pr.m umts/umts_rach.pr.m
 """.split())
 
 CPP_TYPES = {'integer': 'Int', 'toggle': 'Int', 'color': 'Int', 'double': 'Dbl', 'string': 'Str', 'file': 'Str'}
@@ -532,6 +536,9 @@ KNOWN = [
     # `name (args)` string and not the symbol's display name "Default".
     ('utilities/oms/oms_bgutil_attr_definer.pr.m',
      {'Packet Size Variability': 'exponential (Auto_Calculated, Not_Used)'}),
+    # rrp_mgr's `HSRP Parameters` is "Not Configured", no rows: read off the file's strings when
+    # the model was ported, before the decoder read through it (refport_rrp_models.cpp).
+    ('rrp/rrp_mgr.pr.m', {'HSRP Parameters': []}),
 ]
 
 # Leaves deep inside a compound default: (file, path, value), a path of attribute names and row
@@ -552,6 +559,14 @@ KNOWN_LEAVES = [
     ('utilities/oms/oms_bgutil_attr_definer.pr.m',
      ('Congestion Areas', 0, 'Congestion Thresholds', 0, 'Number of Flows'), 10),
     ('utilities/oms/oms_bgutil_attr_definer.pr.m', ('Convergence Detection', 0, 'Number of Attempts'), 17),
+    # igrp's own documentation string for its coefficients: "The default version of IGRP has
+    # K1 = K3 = 1, K2 = K4 = K5 = 0" (igrp.pr.m, the description of each of K1-K5).
+    ('igrp/igrp.pr.m', ('IGRP Parameters', 0, 'Processes', 0, 'Process Parameters', 0,
+                        'Metric Computation Coefficients', 0, 'K1'), 1.0),
+    ('igrp/igrp.pr.m', ('IGRP Parameters', 0, 'Processes', 0, 'Process Parameters', 0,
+                        'Metric Computation Coefficients', 0, 'K3'), 1.0),
+    ('igrp/igrp.pr.m', ('IGRP Parameters', 0, 'Processes', 0, 'Process Parameters', 0,
+                        'Metric Computation Coefficients', 0, 'K5'), 0.0),
 ]
 
 

@@ -101,6 +101,17 @@ void netlab_ref_ip_rte_add_routes_to_nato_table (Objid node_objid, Objid module_
 	const char* cmpnd_attr_name, const char* address_attr_name, const char* mask_attr_name,
 	const char* auto_assigned_string);
 
+/* How many times the table was looked up, for a test that must know a lookup happened. Being a
+ * static of a C file of this library, it is put back to zero with the reference's statics when a
+ * Network begins (src/ref_state.cpp). */
+static long long ipb_network_convert_calls = 0;
+
+long long
+netlab_ipb_network_convert_calls (void)
+	{
+	return ipb_network_convert_calls;
+	}
+
 DLLEXPORT int
 inet_rtab_network_convert (InetT_Address addr)
 	{
@@ -108,6 +119,7 @@ inet_rtab_network_convert (InetT_Address addr)
 		netlab_refport_unimplemented ("inet_rtab_network_convert (the network-wide IP networks table, which is built "
 			"only for a network that holds a client model of the bridge)");
 	netlab_ipb_networks_table_use (0, "inet_rtab_network_convert");
+	++ipb_network_convert_calls;
 	return netlab_ref_inet_rtab_network_convert (addr);
 	}
 
@@ -391,6 +403,12 @@ netlab_ipb_build (const NetlabIpbNode* node, void* shell)
 
 	ip_support_module_data_htable_entry_add (iprmd);
 	return iprmd;
+	}
+
+void*
+netlab_ipb_route_table (void* iprmd)
+	{
+	return (iprmd == OPC_NIL) ? OPC_NIL : (void*) ((IpT_Rte_Module_Data*) iprmd)->ip_route_table;
 	}
 
 int
