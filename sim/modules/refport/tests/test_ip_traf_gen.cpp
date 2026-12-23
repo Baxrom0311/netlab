@@ -8,12 +8,12 @@
 // SINKS what IP hands up: each packet's delay, creation to arrival, goes to "IP Traffic
 // Generator.Delay (secs)" and its size to "Traffic Received (bits/sec)", then 0 (:320-363).
 //
-// What is REFUSED, by name: a flow. Reading one loads its inter-arrival and size distributions
-// through oms_dist_load_from_string (:222-226), whose first call asks the kernel for the names
-// of its PDF files, prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim), at
-// ref/src/oms_dist_support.ex.c:525 -- a list of the installation's model files, which this
-// product does not have. The hidden case below reaches it; netlab_refport_refuses_ip_traf_gen_flow
-// pins that the run stops there in its own name.
+// A flow runs too. Reading one loads its inter-arrival and size distributions through
+// oms_dist_load_from_string (:222-226), whose first call asks the kernel for the names of its PDF
+// files, prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim), at ref/src/oms_dist_support.ex.c:525.
+// On sim/fddi-stp that KP was refused, and a flow stopped there by name; sim/tail-models answers it
+// with the 22 distribution names the library's model files enumerate (finding K85), and on the
+// merge of the two the flow below loads `constant` and sends.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -84,7 +84,7 @@ struct Run {
 
 // One node: traf_gen <-> the stand-in, stream 0 each way. `flows` rows of Traffic Generation
 // Parameters (0 = the model's default).
-Run run(int flows, std::uint32_t threads = 1) {
+Run run(int flows, std::uint32_t threads = 1, double until = 3.0) {
     Run out;
     Network net({.seed = 1, .threads = threads});
     ip::register_formats(net.formats());
@@ -111,7 +111,7 @@ Run run(int flows, std::uint32_t threads = 1) {
             net.set_attr(*row, "Type of Service", AttrValue{std::int64_t{32 * i}});
         }
     }
-    out.ok = net.run_until(SimTime::from_seconds(3.0)).has_value();
+    out.ok = net.run_until(SimTime::from_seconds(until)).has_value();
     for (const auto& e : net.errors()) out.errors.push_back(e.message);
     const std::string g = "IP Traffic Generator.";
     if (const auto* v = net.local_stat(tg, g + "Delay (secs)")) out.delay = *v;
@@ -158,7 +158,21 @@ TEST_CASE("ip_traf_gen's run is the same at every thread count", "[refport][pr][
     }
 }
 
-// Hidden: run by the ctest entry netlab_refport_refuses_ip_traf_gen_flow, which expects the abort.
-TEST_CASE("a flow of ip_traf_gen reaches the refused prg_tfile_name_list_get", "[.ip_traf_gen_flow_abort]") {
-    (void)run(1);
+TEST_CASE("a flow of ip_traf_gen sends at its start time and at every inter-arrival after it",
+          "[refport][pr][ip][ip_traf_gen]") {
+    // One row: Start Time 1.0, `constant (0.5)` between packets, `constant (100)` bytes.
+    const Run r = run(1, 1, 2.75);
+    CHECK(r.ok);
+    CHECK(r.errors.empty());
+    // :222 the start time is the first self interrupt; :270-272 each one schedules the next 0.5 s
+    // on; :276-282 a packet of 8 x 100 bits, written as its size then 0 and as one then 0. Before
+    // 2.75 s that is 1.0, 1.5, 2.0 and 2.5.
+    REQUIRE(r.sent_pps.size() == 8);
+    for (std::size_t i = 0; i < 8; ++i) {
+        INFO("sample " << i);
+        CHECK(r.sent_pps[i].time == SimTime::from_seconds(1.0 + 0.5 * static_cast<double>(i / 2)));
+        CHECK(r.sent_pps[i].value == (i % 2 == 0 ? 1.0 : 0.0));
+    }
+    // The stand-in's three packets are still sunk, as with no flow.
+    CHECK(r.delay.size() == 3);
 }

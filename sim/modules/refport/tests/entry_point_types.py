@@ -211,6 +211,7 @@ def check(module_dir):
 
     ours = our_declarations([
         os.path.join(module_dir, "src", "refport_models.cpp"),
+        os.path.join(module_dir, "src", "refport_tail_models.cpp"),
         os.path.join(module_dir, "include", "netlab", "refport", "ref_process.hpp"),
     ] + [
         os.path.join(module_dir, "tests", n)
