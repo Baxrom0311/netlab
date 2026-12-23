@@ -467,12 +467,9 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 }
 
 // ---- ip_notif_log_support.h -----------------------------------------------------------------
-void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest_addr) {
-    ip_addr_pkg_ready();
-    char addr[INETC_ADDR_STR_LEN];
-    (void)inet_address_ptr_print(addr, &dest_addr);
-    (void)kp::op_sim_message(std::string("ip_encap: no multicast major port specified for ") + addr);
-}
+// ipnl_protwarn_mcast_no_major_port_specified was OURS until 2026-12-23 (an op_sim_message
+// naming the address). ref/src/ip_notif_log_support.ex.c now defines it: the reference's warning,
+// written to its own IP protocol-warning log.
 
 // ---- oms_pr.h -------------------------------------------------------------------------------
 // THESE FIVE STAY OURS, and the reference's own ref/src/oms_pr.ex.c is out of the build because of
@@ -733,37 +730,10 @@ void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(o
 // exposed finding K26 in src/opnet_c_shim.cpp's op_topo_connect pair.
 
 // ---- ip_support.h ---------------------------------------------------------------------------
-// The reference defines both of these in ip/ip_support.ex.c, which is inside the 23-file cycle
-// sim/tools/opnet/README.md calls component 26 and which cannot be ported one file at a time. They
-// are written here instead, over the reference's OWN node address table (ref/src/nato.ex.c, ported
-// and exercised by tests/test_tpal_support.cpp), in the same three steps ip_support.ex.c:78-100
-// takes: address to table index, index to node objid, node objid to its `name` attribute, and the
-// literal string "Unknown" when the address is not in the table.
-//
-// WHAT THIS CANNOT DO YET, stated because a caller cannot tell from the answer. The table is the
-// one named "ip_table", and nothing in this product builds it: the reference builds it in
-// ip/ip_rte_support.ex.c:10543 and ip/ip_dispatch.pr.c:4883, both unported. So in a simulation
-// today every address is absent and the answer is always "Unknown" -- which is the reference's own
-// answer for an absent address, not an invented one, and is why this is an implementation rather
-// than an abort. The day either of those files is ported it starts answering for real, with no
-// change here. A test builds the table itself and so drives both outcomes.
-::Objid inet_support_node_id_from_ip_address_get(::InetT_Address node_ip_addr) {
-    ::NatoT_Table_Handle table = nato_table_handle_get("ip_table");
-    if (table == nullptr) return OPC_OBJID_INVALID;
-    const int index = nato_table_inet_address_to_index(table, &node_ip_addr, 0);
-    if (index < 0) return OPC_OBJID_INVALID;
-    return nato_table_address_node_objid_get(table, index);
-}
-
-char* inet_address_to_nodename(const ::InetT_Address ip_address, char* node_name) {
-    if (node_name == nullptr) return node_name;
-    const ::Objid node_id = inet_support_node_id_from_ip_address_get(ip_address);
-    if (node_id == OPC_OBJID_INVALID) {
-        std::strcpy(node_name, "Unknown");
-    } else {
-        op_ima_obj_attr_get_str(node_id, "name", OMSC_HNAME_MAX_LEN, node_name);
-    }
-    return node_name;
-}
+// inet_support_node_id_from_ip_address_get and inet_address_to_nodename were OURS here until
+// 2026-12-23, written over the reference's node address table in the same three steps
+// ip_support.ex.c takes, because ip_support.ex.c sat in the 23-file cycle of
+// sim/tools/opnet/README.md component 26 and could not be ported alone. The cycle is now in the
+// build whole, so the reference's own ref/src/ip_support.ex.c defines both and these are gone.
 
 }  // extern "C"

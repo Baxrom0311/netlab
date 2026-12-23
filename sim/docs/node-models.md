@@ -188,10 +188,11 @@ four support files their own text calls -- `dhcp/dhcp_pk_support.ex.c`,
 measures for them is 28 and 36 files, because it follows `dhcp_client`, `dhcp_server` and the
 advanced server's children by name. Measured per file instead, the six need exactly two
 procedures this product does not carry, both of the IP support layer that section 2a says lands
-together or not at all. `src/ref_host_shim.c` refuses each in its own name, and neither is
-reachable here: `inet_rte_is_local_intf_name` (called only on the DHCP client's and server's
-paths) and `ip_qos_tos_value_to_tos_name_convert` (`ref/src/server_mgr.pr.c:693`, a trace print in
-the `Detailed` mode).
+together or not at all: `inet_rte_is_local_intf_name` (called only on the DHCP client's and
+server's paths) and `ip_qos_tos_value_to_tos_name_convert` (`ref/src/server_mgr.pr.c:693`, a trace
+print in the `Detailed` mode). Until 2026-12-23 a C file of ours, `ref_host_shim.c`, since deleted, refused each in its own name;
+since then the layer is in the build (below, "The IP support layer") and the reference's own
+`ip_rte_support.ex.c` and `ip_qos_support.ex.c` define them.
 
 | model | what it does with the `.pr.m`'s defaults, asserted | refused, by name |
 |---|---|---|
@@ -284,6 +285,45 @@ against this registry:
 - the five `ethcoax*_slip*_gtwy_adv` now lack `igrp` and `rrp_mgr` only;
 - the six `fr4_ethcoax*` lack those two and the two frame-relay models;
 - the six `atm4_ethcoax*` lack those two, the six `ams_atm_*` models and `ams_ipif_v4`.
+
+### The IP support layer (2026-12-23)
+
+**The reference's IP routing support layer is in the build, as itself**: the 23 files of
+`sim/tools/opnet/README.md` component 26, one strongly connected cycle (70,680 lines), copied
+verbatim with the provenance header into `ref/src` and compiled with the relaxation block
+(`refport/CMakeLists.txt`, every extra warning named per file). With them come four reference
+headers their includes reach (`eigrp.h`, `eigrp_metric_support.h`, `ip_auto_addr_sup_v4.h`,
+`rip_ng.h`). It is the layer 80 of the library's 347 process models call into, 66 of them shipped
+as `.pr.c`: by file, `ip_rte_support` is named by 64, `ip_support` by 35, `ip_cmn_rte_table` by 16,
+`ip_dgram_sup` by 14, `ip_notif_log_support` by 13, `ip_rtab_sup_v4` by 12, `ip_observer` by 11.
+
+**What it displaced.** Eleven names this product had defined as stand-ins are defined by the
+layer. Five retire and the reference's own definitions run: `inet_support_node_id_from_ip_address_get`
+and `inet_address_to_nodename` (`ip_support.ex.c`), `ipnl_protwarn_mcast_no_major_port_specified`
+(`ip_notif_log_support.ex.c`), and the two our deleted `ref_host_shim.c` refused by name,
+`inet_rte_is_local_intf_name` and `ip_qos_tos_value_to_tos_name_convert`. Six stay ours on the
+outside: the datagram constructors of `ip_dgram_sup.ex.c` (`ip_dgram_create`,
+`ip_dgram_fdstruct_create`, `ip_dgram_fields_set`, `ip_dgram_option_name_find`,
+`ip_rte_ind_ici_fdstruct_create`, `_destroy`). The reference stores the header in one structure field
+(`ip_dgram_sup.ex.c:155`) where this product's `ip_dgram_v4` declares the members as named fields
+(`sim/docs/spec-ip-icmp.md` 20.23). So the reference's six are compiled under renamed names on that
+file alone, the precedent `ip_higher_layer_proto_reg_sup.ex.c` set, and `src/ref_ip_support.cpp`
+keeps the translation. Seven `Oma_Ot_*` reader procedures, from `ip_ot_support.ex.c`, are refused
+by name in `src/oma_ot_shim.c`; their one caller reaches them only past `prg_tfile_path_get`, which
+is already refused.
+
+**No behaviour moved**, measured on `build-ipsup-gcc` (GCC 15.2.0, Debug, ASan and UBSan), before at
+`5382777a` (the layer in `ref/src`, not built) and after with it built. `netlab_refport_tests` ran
+245 cases and 8,370 assertions both times, `ip_encap_v4`'s ten cases among them, and
+`netlab_ip_tests` passed both times. The validation reports of `ip-forward-chain`,
+`rip-convergence` and `ospf-convergence` are identical, every field except the wall-clock
+`duration_s`. `ref_state_audit.py` counts 733 objects in 115 files. The network-wide count rises for
+two models, `server_mgr` 5 to 6 (`ip_qos_support.ex.c`'s `tos_name`) and `tr_mac_op_v2` 9 to 11.
+Both were already above zero, which is all `keeps_network_wide_state` reads.
+
+**Findings.** K100: 57 flow-analysis sites in 17 files, one definite: the CAR policer's compounded
+debt at `ip_qos_support.ex.c:417` is never initialised. K101: 25 fixed-buffer formats that can
+overrun, and a 15-byte array parameter given 14.
 
 ### The census (2026-12-23)
 

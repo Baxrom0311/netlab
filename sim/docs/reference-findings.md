@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 61
+    open findings: 62
 
 ## Settled by a reading, and NOT a finding
 
@@ -12005,10 +12005,43 @@ should not spend it again.
   `mobile_ip_support.ex.c` :1001; `mpls_lib_support.ex.c` :1201.
 - **Ours:** `sim/modules/refport/ref/src/` (the 23 files, verbatim);
   `sim/modules/refport/tests/flow_gate_baseline.txt` (the counts, with this finding named)
-- **What differs:** nothing in the text. None of the 57 runs in this product today: the layer is
-  in `ref/src` and is not yet compiled in, and once it is, only the procedures that the bridge
-  to this product's IP, or a ported model, calls run.
+- **What differs:** nothing in the text. The layer is compiled in since 2026-12-23; a site runs
+  here only when the bridge to this product's IP or a ported model calls the procedure that holds
+  it.
 - **Observable:** under the reference, (a) makes a CAR policer's verdict on a packet that borrows
   tokens depend on whatever the stack held: a conforming packet can be marked exceeding or the
   reverse. (b) and (c), each on the path named, a value read before it is set.
 - **Tests:** `netlab_refport_flow_gate` (the counts, a ratchet); no test runs any of the paths.
+
+### K101 — the IP support layer formats into fixed buffers it can overrun, at 25 sites, and declares a 15-byte parameter that its callers pass 14
+
+- **Module:** refport (the IP support layer, `sim/tools/opnet/README.md` component 26)
+- **Status:** open 2026-12-23, VERIFIED -- the reference's own code, compiled here and not patched;
+  found by GCC 15.2's `-Wformat-overflow` and `-Wstringop-overread` and Clang 21's `-Wstrncat-size`,
+  each of which the other compiler does not report, when the 23 files entered the build
+- **Reference:** `ip/ip_firewall.ex.c:1560` and 29 more sites in 10 files, as the installation ships
+  them; line numbers are our copies' (the reference's plus four).
+  (a) `sprintf` into a fixed array, with a `%s` or `%d` GCC computes can be longer than the room
+  left, 24 sites. Three read: `ip_firewall.ex.c:1560` writes up to 73 bytes into 32;
+  `ip_notif_log_support.ex.c:5666` up to 288 into 64; `mpls_support.ex.c:1251` up to 293 into 128.
+  The rest: `ip_acl_support.ex.c` :2595, :2627, :3849, :3859; `ip_dgram_sup.ex.c` :889;
+  `ip_firewall.ex.c` :1581, :1783, :1929, :5512; `ip_notif_log_support.ex.c` :5829, :6047;
+  `ip_ot_support.ex.c` :1564; `ip_qos_support.ex.c` :1710, :1713; `ip_rtab_sup_v4.ex.c` :225, :226;
+  `ip_rte_support.ex.c` :11523, :12109; `mpls_support.ex.c` :1253, :1256, :1269.
+  (b) `ip_rte_support.ex.c:3558` declares `ip_rte_comp_decomp_trace_print`'s last parameter
+  `const char action [15]`, and five callers pass a 14-byte literal: `:2455`, `:2513`, `:2664`,
+  `:5126`, `:5173`. No read past it is in the procedure's text; GCC reports the declaration.
+  (c) `ip_notif_log_support.ex.c:6284` appends an interface name with
+  `strncat (hash_key, intf_name, sizeof (hash_key) - strlen (hash_key))`: `strncat` writes that many
+  characters and then a NUL, so a name that fills the buffer writes one byte past it. Clang 21's
+  `-Wstrncat-size`.
+- **Ours:** `sim/modules/refport/ref/src/` (the files, verbatim); `sim/modules/refport/CMakeLists.txt`
+  (the three warnings off for those files alone, each for the compiler that reports it)
+- **What differs:** nothing in the text. Each of (a) is a log or trace message built from a name or
+  a number, so it runs only when a log or a trace is written for the case it names.
+- **Observable:** under the reference, a node or interface name long enough overruns a stack
+  buffer while a message is formatted: undefined behaviour, in practice a corrupted neighbour or a
+  crash. (b) none, as far as the text goes. (c) one byte past a stack buffer, for an interface name
+  that fills it.
+- **Tests:** none runs any of the sites. The build is the record: the two warnings are errors
+  everywhere else.

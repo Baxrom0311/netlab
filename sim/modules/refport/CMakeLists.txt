@@ -32,7 +32,6 @@ add_library(netlab_refport
   src/tr_formats.cpp
   src/fddi_formats.cpp
   src/oma_ot_shim.c
-  src/ref_host_shim.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -127,7 +126,32 @@ add_library(netlab_refport
   ref/src/server_mgr.pr.c
   ref/src/server_support.ex.c
   ref/src/server_log_support.ex.c
-  ref/src/oms_tps_ia_support.ex.c)
+  ref/src/oms_tps_ia_support.ex.c
+  # the IP support layer: sim/tools/opnet/README.md component 26, one 23-file cycle, so all 23
+  # together -- sim/docs/node-models.md, "The IP support layer"
+  ref/src/ip_acl_support.ex.c
+  ref/src/ip_cmn_rte_table.ex.c
+  ref/src/ip_dgram_sup.ex.c
+  ref/src/ip_firewall.ex.c
+  ref/src/ip_notif_log_support.ex.c
+  ref/src/ip_ot_support.ex.c
+  ref/src/ip_qos_notif_log_support.ex.c
+  ref/src/ip_qos_support.ex.c
+  ref/src/ip_rtab_sup_v4.ex.c
+  ref/src/ip_rte_map_support.ex.c
+  ref/src/ip_rte_support.ex.c
+  ref/src/ip_rte_table_v4.ex.c
+  ref/src/ip_support.ex.c
+  ref/src/ip_te_support.ex.c
+  ref/src/ip_vrf_table.ex.c
+  ref/src/ipv6_extension_headers_sup.ex.c
+  ref/src/mipv6_signaling_sup.ex.c
+  ref/src/mipv6_sup.ex.c
+  ref/src/mobile_ip_support.ex.c
+  ref/src/mpls_lib_support.ex.c
+  ref/src/mpls_path_support.ex.c
+  ref/src/mpls_support.ex.c
+  ref/src/oms_devices.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -457,6 +481,91 @@ set_source_files_properties(ref/src/server_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overflow>")
+# The IP support layer (sim/tools/opnet/README.md component 26), 2026-12-23: the 23 files of one
+# cycle, verbatim. Every one takes the relaxation block; thirteen need more, measured with this
+# tree's flags under GCC 15.2 and Clang 21 on 2026-12-23 and named per file below, the reference's
+# code kept as written in every case.
+#   * -Wformat-overflow, GCC alone, 24 sites in 9 files (ip_dgram_sup.ex.c's is set on its own
+#     entry below); -Wstringop-overread, GCC alone, 5 sites in ip_rte_support.ex.c; -Wstrncat-size,
+#     Clang alone, ip_notif_log_support.ex.c :6284. Fixed buffers the reference can overrun while it
+#     formats a message, and a 15-byte array parameter given 14. Finding K101 lists every site.
+#   * -Wuninitialized, Clang alone, ip_qos_support.ex.c :417, and -Wsometimes-uninitialized, Clang
+#     alone, 10 sites in 6 files: finding K100 (a) and (b). RECORDED, not waved through:
+#     tests/flow_gate_baseline.txt counts every one and fails on a rise.
+#   * -Wswitch: ip_qos_support.ex.c :1632 (eight enumerators) and :3742, mpls_path_support.ex.c
+#     :278 (three): switches that leave enumerators out, as many of the tail's do.
+#   * -Wempty-body: ip_firewall.ex.c :4912, mpls_support.ex.c :870, the second also
+#     -Wmisleading-indentation at the same line: an `if` whose body is a lone `;`.
+#   * -Waddress: ip_ot_support.ex.c :1552 tests an array's address against NULL.
+#   * ip_rte_map_support.ex.c: -Wpedantic at :3554-3555, an object pointer from prg_dl_sym_get
+#     converted to a function pointer, as every dlsym caller must; -Wformat at :3564, `%p` given a
+#     typed pointer; -Wformat-security at :3608 and :3643, a non-literal format with no arguments.
+#   * mipv6_signaling_sup.ex.c :806: -Wpedantic, a function pointer passed where include/opnet.h:917
+#     declares op_ev_state_install's print procedure `void*`. The reference kernel types it
+#     SimT_Ev_State_Print_Meth (kernel_include/p_ev_type.h:50), so the disagreement is our header's.
+#   * mpls_path_support.ex.c :188: -Warray-parameter, GCC alone: the definition says `[512]`
+#     where its declaration does not.
+set_source_files_properties(
+  ref/src/ip_cmn_rte_table.ex.c
+  ref/src/ip_qos_notif_log_support.ex.c
+  ref/src/ip_rte_table_v4.ex.c
+  ref/src/ip_support.ex.c
+  ref/src/ip_te_support.ex.c
+  ref/src/ip_vrf_table.ex.c
+  ref/src/ipv6_extension_headers_sup.ex.c
+  ref/src/mipv6_sup.ex.c
+  ref/src/mobile_ip_support.ex.c
+  ref/src/oms_devices.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/ip_acl_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ip_firewall.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-empty-body")
+set_source_files_properties(ref/src/ip_notif_log_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-strncat-size>")
+set_source_files_properties(ref/src/ip_ot_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-address;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ip_qos_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-switch;$<$<C_COMPILER_ID:Clang>:-Wno-uninitialized>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ip_rtab_sup_v4.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+set_source_files_properties(ref/src/ip_rte_map_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;-Wno-format-security;-Wno-pedantic;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ip_rte_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/mipv6_signaling_sup.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-pedantic")
+set_source_files_properties(ref/src/mpls_lib_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/mpls_path_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-array-parameter>;-Wno-implicit-fallthrough;-Wno-switch")
+set_source_files_properties(ref/src/mpls_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-empty-body;-Wno-misleading-indentation")
+# ref/src/ip_dgram_sup.ex.c -- six of its definitions renamed, on this file alone, exactly as
+# ip_higher_layer_proto_reg_sup.ex.c is above, and for a measured reason. The reference's
+# ip_dgram_v4 carries its whole header in ONE structure field, `fields`, and ip_dgram_fields_set
+# writes it there (ip_dgram_sup.ex.c:135, :155, op_pk_fd_set with OPC_FIELD_TYPE_STRUCT); this
+# product's ip_dgram_v4 declares the members as named fields instead (sim/docs/spec-ip-icmp.md
+# 20.23), and the native IP reads them by name. So the reference's datagram constructors cannot
+# run against this product's packet, and src/ref_ip_support.cpp keeps its own six, which translate,
+# as the face every caller reaches. The file itself is byte for byte the reference's.
+set_source_files_properties(ref/src/ip_dgram_sup.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>"
+  COMPILE_DEFINITIONS "ip_dgram_create=netlab_ref_ip_dgram_create;ip_dgram_fdstruct_create=netlab_ref_ip_dgram_fdstruct_create;ip_dgram_fields_set=netlab_ref_ip_dgram_fields_set;ip_dgram_option_name_find=netlab_ref_ip_dgram_option_name_find;ip_rte_ind_ici_fdstruct_create=netlab_ref_ip_rte_ind_ici_fdstruct_create;ip_rte_ind_ici_fdstruct_destroy=netlab_ref_ip_rte_ind_ici_fdstruct_destroy")
 set_source_files_properties(ref/src/oms_buffer_pool_demo.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
