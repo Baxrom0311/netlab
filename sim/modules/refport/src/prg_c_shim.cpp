@@ -570,19 +570,56 @@ void* prg_list_elem_find(const PrgT_List* list_ptr, PrgT_List_Compare_Proc compa
 // scalar (see prg_types.h) so std::atomic_ref is what gives it atomic access without changing its
 // layout. Mutual exclusion cannot make a result depend on the thread count -- it only serialises
 // an update that was already deterministic -- so this does not touch the determinism contract.
+//
+// RE-ENTRANT for the thread that holds it (finding K108). The reference's own code acquires a lock
+// it already holds: nato_table_build_complete holds the table's lock (ref/src/nato.ex.c:180) and
+// registers the classful network of every subnetted one through nato_table_inet_address_register,
+// which acquires and releases the same lock (:470, :501) -- on every networks table with a subnet
+// in it. So the reference's lock lets its holder in again. The int holds the holder's token, a
+// per-thread number that is never 0, and each thread counts how deep it holds each lock.
+namespace {
+int spinlock_token() {
+    static std::atomic<int> next{1};
+    static thread_local const int token = next.fetch_add(1, std::memory_order_relaxed);
+    return token;
+}
+std::vector<std::pair<PrgT_Mt_Spinlock*, int>>& spinlock_depths() {
+    static thread_local std::vector<std::pair<PrgT_Mt_Spinlock*, int>> d;
+    return d;
+}
+}  // namespace
+
 void prg_mt_spinlock_acquire(PrgT_Mt_Spinlock* lock_ptr) {
     if (lock_ptr == nullptr) return;
     std::atomic_ref<int> lock(*lock_ptr);
+    const int token = spinlock_token();
+    auto& depths = spinlock_depths();
+    if (lock.load(std::memory_order_relaxed) == token) {
+        for (auto& [p, n] : depths)
+            if (p == lock_ptr) {
+                ++n;
+                return;
+            }
+    }
     int expected = 0;
-    while (!lock.compare_exchange_weak(expected, 1, std::memory_order_acquire,
+    while (!lock.compare_exchange_weak(expected, token, std::memory_order_acquire,
                                        std::memory_order_relaxed)) {
         expected = 0;
     }
+    depths.emplace_back(lock_ptr, 1);
 }
 
 void prg_mt_spinlock_release(PrgT_Mt_Spinlock* lock_ptr) {
     if (lock_ptr == nullptr) return;
     std::atomic_ref<int> lock(*lock_ptr);
+    auto& depths = spinlock_depths();
+    for (std::size_t k = 0; k < depths.size(); ++k) {
+        if (depths[k].first != lock_ptr) continue;
+        if (--depths[k].second > 0) return;
+        depths.erase(depths.begin() + static_cast<std::ptrdiff_t>(k));
+        break;
+    }
+    // A release by a thread that does not hold it frees it, as before.
     lock.store(0, std::memory_order_release);
 }
 

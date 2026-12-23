@@ -2,7 +2,9 @@
 // sim/docs/node-models.md "The IP support layer"). PROVENANCE: ours.
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdlib>
 #include <format>
+#include <map>
 #include <functional>
 #include <memory>
 #include <sstream>
@@ -113,7 +115,7 @@ private:
 };
 
 void add_driver(Topology& t, const std::string& node, std::shared_ptr<DriverHooks> hooks) {
-    netlab::refport::ip_bridge_install();
+    REQUIRE(netlab::refport::ip_bridge_register(t.net().models()));
     netlab::refport::ip_bridge_client(kDriverModel);
     if (t.net().models().find(kDriverModel) == nullptr) {
         (void)t.net().models().add(kDriverModel, [hooks] {
@@ -372,4 +374,188 @@ TEST_CASE("the bridge with clients in two partitions is refused by name", "[.ip_
     add_driver(t, "R2", std::make_shared<DriverHooks>());
     (void)t.run(sec(10));
     FAIL("clients of the bridge in two partitions ran");
+}
+
+// ---- The IP networks table ---------------------------------------------------------------------
+//
+// The bridge builds the reference's network-wide IP networks table before the run, for a network
+// that holds a client model (src/ip_rte_bridge.cpp, networks_init). Five nodes:
+//   R1  IF0 10.0.1.1/24 to H1, IF1 10.0.2.1/24 to R2, IF2 172.16.9.1/24 with no link (no output
+//       stream: Unconnected in this product's table, not in the reference's), loopback
+//       192.168.50.1/32, static routes to 10.9.0.0/16 and 40.1.2.3 "Class Based";
+//   R2  IF0 10.0.2.2/24, IF1 10.0.3.1/24, node priority 5, so its begsim -- and phase 2 -- run first;
+//   R3  IF0 10.0.3.2/24, IF1 150.10.4.1/24 with no link, IF2 10.0.7.1/24 Shutdown and IF3
+//       10.0.8.1/24, both linked to H3;
+//   H1  10.0.1.2/24; H3 10.0.7.2/24, 10.0.8.2/24.
+namespace {
+
+void build_nets(Topology& t, netlab::kernel::PartitionId p0, netlab::kernel::PartitionId p1) {
+    netlab::ip::NodeIpConfig r1 = rip_router({"10.0.1.1/24", "10.0.2.1/24", "172.16.9.1/24"});
+    r1.loopbacks.front().address = "192.168.50.1";
+    r1.loopbacks.front().subnet_mask = "255.255.255.255";
+    r1.static_routes = {{"10.9.0.0", "255.255.0.0", "10.0.2.2", 1}, {"40.1.2.3", "Class Based", "10.0.2.2", 1}};
+    netlab::ip::NodeIpConfig r3 = rip_router({"10.0.3.2/24", "150.10.4.1/24", "10.0.7.1/24", "10.0.8.1/24"});
+    r3.interfaces[2].status = "Shutdown";
+    t.add("R1", r1, rip_cfg(3), p0);
+    t.add("R2", rip_router({"10.0.2.2/24", "10.0.3.1/24"}), rip_cfg(2), p1);
+    t.add("R3", r3, rip_cfg(4), p1);
+    t.add_host("H1", plain_host({"10.0.1.2/24"}), p0);
+    t.add_host("H3", plain_host({"10.0.7.2/24", "10.0.8.2/24"}), p1);
+    const SimTime d = SimTime::from_ms(1);
+    t.connect("R1", 1, "R2", 0, d);
+    t.connect("R1", 0, "H1", 0, d);
+    t.connect("R2", 1, "R3", 0, d);
+    t.connect("R3", 2, "H3", 0, d);
+    t.connect("R3", 3, "H3", 1, d);
+    t.net().set_attr(t.node("R2").node, "priority", np::AttrValue{std::int64_t{5}});
+}
+
+using NetEntry = std::pair<unsigned int, long long>;  // network, the node that registered it
+
+std::vector<NetEntry> networks_table() {
+    std::vector<NetEntry> out;
+    const int n = netlab_ipb_networks_table_size();
+    for (int k = 0; k < n; ++k) {
+        long long node = 0;
+        const unsigned int net = netlab_ipb_networks_table_at(k, &node);
+        out.emplace_back(net, node);
+    }
+    return out;
+}
+
+std::string text(const std::vector<NetEntry>& v) {
+    std::string s;
+    for (const auto& [n, node] : v) s += std::format("{}@{} ", netlab::netaddr::Ipv4Address{n}.to_string(), node);
+    return s;
+}
+
+// What the reference registers, at the time it does: each IP module's interface networks, in the
+// order this product's IP reached the end of its phase 2 (ip_bridge_ready_log), then its static
+// routes' destinations; the first registration of a network wins (ip_dispatch.pr.c:5449-5450);
+// then nato_table_build_complete appends, in table order, the classful network of every entry
+// that is not one, unless present, under that entry's node (nato.ex.c, build_complete).
+std::vector<NetEntry> registered_by_phase_2(Topology& t, const std::map<long long, std::vector<unsigned int>>& statics) {
+    std::vector<NetEntry> out;
+    const auto add = [&out](unsigned int n, long long node) {
+        for (const auto& e : out)
+            if (e.first == n) return;
+        out.emplace_back(n, node);
+    };
+    for (const netlab::refport::IpBridgeReady& r : netlab::refport::ip_bridge_ready_log()) {
+        for (unsigned int n : r.networks) add(n, r.node);
+        if (auto it = statics.find(r.node); it != statics.end())
+            for (unsigned int n : it->second) add(n, r.node);
+    }
+    for (std::size_t j = 0; j < out.size(); ++j) {
+        const netlab::netaddr::Ipv4Address a{out[j].first};
+        const unsigned int c = netlab::netaddr::Ipv4Prefix{a, a.classful_prefix_length()}.network().value();
+        if (c != out[j].first) add(c, out[j].second);
+    }
+    (void)t;
+    return out;
+}
+
+}  // namespace
+
+// Under the reference's order of one instant (finding K72), in one partition, this product's IP runs
+// its phase 2 in the order the reference's ip_dispatch runs its own: the table the bridge built
+// before the run, from configuration, must be what registering at each phase 2 gives. Run by
+// netlab_refport_ip_networks_lineage, with NETLAB_EVENT_ORDER=lineage.
+TEST_CASE("the networks table built before the run is what each phase 2 registers, in the order phase 2 runs",
+          "[.ip_networks_lineage]") {
+    const char* order = std::getenv("NETLAB_EVENT_ORDER");
+    REQUIRE(order != nullptr);
+    REQUIRE(std::string(order) == "lineage");
+    Topology t;
+    build_nets(t, 0, 0);
+    add_driver(t, "R1", std::make_shared<DriverHooks>());
+    REQUIRE(t.run(sec(1)));
+    std::vector<long long> ran;
+    for (const auto& r : netlab::refport::ip_bridge_ready_log()) ran.push_back(r.node);
+    const auto id = [&t](const char* n) { return static_cast<long long>(t.node(n).node); };
+    // R2 by its node priority, then the rest by object id.
+    CHECK(ran == std::vector<long long>{id("R2"), id("R1"), id("R3"), id("H1"), id("H3")});
+    const std::map<long long, std::vector<unsigned int>> statics{{id("R1"), {v4("10.9.0.0"), v4("40.0.0.0")}}};
+    const auto expected = registered_by_phase_2(t, statics);
+    const auto built = networks_table();
+    INFO("built    " << text(built));
+    INFO("expected " << text(expected));
+    CHECK(built == expected);
+}
+
+TEST_CASE("the networks table holds the reference's networks in the reference's order, at one thread and two, "
+          "partitioned",
+          "[refport][ip_bridge]") {
+    const auto run = [](std::uint32_t partitions, std::uint32_t threads) {
+        np::NetworkConfig cfg;
+        cfg.seed = 20261224;
+        cfg.partitions = partitions;
+        cfg.threads = threads;
+        Topology t{cfg};
+        build_nets(t, 0, partitions > 1 ? 1 : 0);
+        add_driver(t, "R1", std::make_shared<DriverHooks>());
+        REQUIRE(t.run(sec(1)));
+        std::vector<std::pair<std::string, std::string>> out;  // network, node name
+        std::map<long long, std::string> names;
+        for (const char* n : {"R1", "R2", "R3", "H1", "H3"}) names[static_cast<long long>(t.node(n).node)] = n;
+        for (const auto& [net, node] : networks_table())
+            out.emplace_back(netlab::netaddr::Ipv4Address{net}.to_string(), names[node]);
+        return out;
+    };
+    const auto one = run(1, 1);
+    // R2's networks first (its node priority); R1's 172.16.9.0 and R3's 150.10.4.0 absent (no
+    // output stream, ip_dispatch.pr.c:1585-1592); R3's Shutdown 10.0.7.0 present (it has a
+    // stream); R1's loopback and static destinations after its interfaces; then the classful
+    // networks of the subnetted ones.
+    CHECK(one == std::vector<std::pair<std::string, std::string>>{{"10.0.2.0", "R2"},
+                                                                  {"10.0.3.0", "R2"},
+                                                                  {"10.0.1.0", "R1"},
+                                                                  {"192.168.50.1", "R1"},
+                                                                  {"10.9.0.0", "R1"},
+                                                                  {"40.0.0.0", "R1"},
+                                                                  {"10.0.7.0", "R3"},
+                                                                  {"10.0.8.0", "R3"},
+                                                                  {"10.0.0.0", "R2"},
+                                                                  {"192.168.50.0", "R1"}});
+    // igrp's lookup (igrp.pr.c:1140) answers the index.
+    CHECK(ipb_probe_network_convert(v4("10.0.7.0")) == 6);
+    CHECK(run(2, 2) == one);
+    CHECK(run(2, 1) == one);
+}
+
+// The reference's interface table leaves out a physical interface with no output stream
+// (ip_dispatch.pr.c:1585-1592); this product's keeps it as Unconnected. The mirror holds the
+// reference's view, and indices map across (src/ip_rte_bridge.cpp, IndexMap).
+TEST_CASE("the mirrored interface table leaves out what the reference's would, and indices map across",
+          "[refport][ip_bridge]") {
+    Topology t;
+    build_nets(t, 0, 0);
+    auto hooks = std::make_shared<DriverHooks>();
+    std::vector<int> rc;
+    // R3's IF1 has no output stream: this product's index 1, absent from the reference's table,
+    // where IF2 is index 1, IF3 index 2 and the loopback index 3. A reference route out of
+    // reference index 2 reaches ip::Fib out of this product's 3.
+    hooks->steps.push_back({30.0, [&rc](long long n) {
+                                rc.push_back(ipb_probe_ref_add(n, v4("192.168.60.0"), 24, v4("10.0.8.2"), 2, 5,
+                                                               kIgrp, kAs, 100));
+                            }});
+    add_driver(t, "R3", hooks);
+    REQUIRE(t.run(sec(40)));
+    const netlab::ip::ModuleData* md = t.ip_data("R3");
+    REQUIRE(md != nullptr);
+    REQUIRE(md->ifaces.size() == 5);
+    CHECK(md->ifaces.at(1).status == netlab::ip::IfaceStatus::Unconnected);
+    CHECK(md->ifaces.at(2).status == netlab::ip::IfaceStatus::Shutdown);
+    void* iprmd = netlab::refport::ip_bridge_module_data(static_cast<long long>(t.node("R3").node));
+    REQUIRE(iprmd != nullptr);
+    CHECK(ipb_probe_num_interfaces(iprmd) == 4);
+    REQUIRE(rc == std::vector<int>{-1});  // OPC_COMPCODE_SUCCESS
+    const auto* e = fib_entry(md, "192.168.60.0/24");
+    REQUIRE(e != nullptr);
+    CHECK(e->hops.front().port.iface == 3);
+    CHECK(ipb_probe_mirror_iface(iprmd, v4("192.168.60.0"), 24) == 2);
+    // This product's connected route on IF3 is mirrored out of the reference's 2.
+    CHECK(ipb_probe_mirror_iface(iprmd, v4("10.0.8.0"), 24) == 2);
+    // And this product's connected route on IF0 (index 0 on both sides) is mirrored out of 0.
+    CHECK(ipb_probe_mirror_iface(iprmd, v4("10.0.3.0"), 24) == 0);
 }

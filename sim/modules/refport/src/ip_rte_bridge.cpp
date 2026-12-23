@@ -31,13 +31,17 @@
 #include "netlab/refport/ip_bridge.hpp"
 
 #include <atomic>
+#include <memory>
 #include <map>
 #include <mutex>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "netlab/ip/config.hpp"
+#include "netlab/ip/iface_plan.hpp"
 #include "netlab/ip/module_data.hpp"
+#include "netlab/ip/processes.hpp"
 #include "netlab/ip/routing_api.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
@@ -51,9 +55,17 @@ namespace {
 
 namespace np = netlab::process;
 
+// The reference's interface table holds this product's interfaces less those it would not have
+// (reference_keeps, below), so an interface index differs between the two once one is left out.
+struct IndexMap {
+    std::vector<int> to_ref;   // by this product's index: the reference's, or -1 when left out
+    std::vector<int> to_ours;  // by the reference's index
+};
+
 struct Bridged {
     ip::ModuleData* md = nullptr;
     void* iprmd = nullptr;
+    std::shared_ptr<const IndexMap> map;
 };
 
 // Which nodes of a network hold a client model, found once per network: the hook runs once per
@@ -71,6 +83,7 @@ struct State {
     std::uint64_t epoch = 0;
     std::map<long long, Bridged> nodes;  // by node objid, for the current reference-state epoch
     Census census;
+    std::vector<IpBridgeReady> ready;    // ip_bridge_ready_log, for the same epoch
 };
 
 State& state() {
@@ -85,6 +98,7 @@ void epoch_check(State& s) {
     const std::uint64_t e = reference_state_epoch();
     if (e != s.epoch) {
         s.nodes.clear();
+        s.ready.clear();
         s.epoch = e;
     }
 }
@@ -97,21 +111,41 @@ Bridged* find(long long node) {
     return it == s.nodes.end() ? nullptr : &it->second;
 }
 
+// Whether the reference's interface table holds an interface of this product's. The reference's
+// phase 2 skips a physical interface with no output stream (ip/ip_dispatch.pr.c:1585-1592; a
+// physical interface's status there is Active or Shutdown and nothing else, :9359-9372), and keeps
+// every loopback. This product's IP keeps such a row, as Unconnected or Shutdown, for itself.
+// The reference also leaves out a Shutdown interface with no link (:1863-2393, entered only with a
+// link or as Unconnected, Loopback, Tunnel or Group); this product's interface knows no link, so
+// that rule is not applied: finding K107.
+bool reference_keeps(bool logical, std::int32_t out_strm) { return logical || out_strm != ip::kPortNumInvalid; }
+
+int mapped(const std::vector<int>& v, int index) {
+    if (index < 0) return index;  // the invalid indices of both sides mean the same
+    return static_cast<std::size_t>(index) < v.size() ? v[static_cast<std::size_t>(index)] : -1;
+}
+
 unsigned int mask_bits(unsigned len) { return len == 0 ? 0u : (len >= 32 ? 0xFFFFFFFFu : (0xFFFFFFFFu << (32 - len))); }
 
 // ip::Fib's call, into the mirror. The metric is an integer there: every protocol that installs a
 // fractional metric here would lose the fraction, and none does (RIP hops, OSPF costs and the
 // composite metrics of EIGRP and IGRP are integers in the reference too).
-void push(void* iprmd, const ip::FibCall& c) {
+void push(void* iprmd, const IndexMap& map, const ip::FibCall& c) {
     const unsigned int dest = c.prefix.network().value();
     const int len = static_cast<int>(c.prefix.length());
     const int proto = static_cast<int>(c.proto);
     switch (c.kind) {
-        case ip::FibCallKind::Add:
-            netlab_ipb_push_add(iprmd, dest, len, c.hop.addr.value(), c.hop.effective_iface(), c.hop.port.minor_port,
+        case ip::FibCallKind::Add: {
+            // A route out of an interface the reference's table does not hold is not the
+            // reference's: it is not mirrored.
+            const int ours = c.hop.effective_iface();
+            const int iface = mapped(map.to_ref, ours);
+            if (ours >= 0 && iface < 0) break;
+            netlab_ipb_push_add(iprmd, dest, len, c.hop.addr.value(), iface, c.hop.port.minor_port,
                                 static_cast<int>(c.hop.metric), proto, c.source_id,
                                 static_cast<int>(c.admin_distance));
             break;
+        }
         case ip::FibCallKind::RouteDelete:
             netlab_ipb_push_route_delete(iprmd, dest, len, proto, c.source_id);
             break;
@@ -126,14 +160,15 @@ void push(void* iprmd, const ip::FibCall& c) {
 // failing that, the first IPv4 interface. This product's IfaceTable::first_loopback is the first
 // step alone. ip_cmn_rte_table_create reads it as "IPv4 is active on this node"
 // (ip_rte_support.h, ip_rte_node_ipv4_active).
-int reference_first_loopback(const ip::IfaceTable& t) {
-    const std::int32_t lb = t.first_loopback();
-    if (t.valid(lb) && t.all()[static_cast<std::size_t>(lb)].has_address) return lb;
-    const auto& all = t.all();
-    for (std::size_t k = 0; k < all.size(); ++k) {
-        if (all[k].status != ip::IfaceStatus::Shutdown && all[k].has_address) return static_cast<int>(k);
+int reference_first_loopback(const std::vector<const ip::Iface*>& kept) {
+    for (std::size_t k = 0; k < kept.size(); ++k) {
+        if (!kept[k]->is_loopback()) continue;
+        if (kept[k]->has_address) return static_cast<int>(k);
+        break;  // the first loopback alone, as IfaceTable::first_loopback
     }
-    return all.empty() ? ip::kIfaceInvalid : 0;
+    for (std::size_t k = 0; k < kept.size(); ++k)
+        if (kept[k]->status != ip::IfaceStatus::Shutdown && kept[k]->has_address) return static_cast<int>(k);
+    return kept.empty() ? ip::kIfaceInvalid : 0;
 }
 
 // Whether `node` of `net` holds a client model, and how many partitions the client models span.
@@ -162,6 +197,13 @@ void on_ready(ip::ModuleData& md) {
     void* shell = nullptr;
     {
         std::lock_guard lk(s.mu);
+        epoch_check(s);
+        IpBridgeReady r{static_cast<long long>(md.node), {}};
+        for (const ip::Iface& f : md.ifaces.all())
+            if (reference_keeps(f.config_row < 0, f.out_strm) && f.has_address &&
+                f.primary.addr != netaddr::Ipv4Address::unspecified())
+                r.networks.push_back(f.primary.prefix.network().value());
+        s.ready.push_back(std::move(r));
         if (!client_node(s, net, md.node, partitions)) return;
         auto it = s.nodes.find(static_cast<long long>(md.node));
         if (it != s.nodes.end()) shell = it->second.iprmd;
@@ -177,7 +219,16 @@ void on_ready(ip::ModuleData& md) {
 
     std::vector<NetlabIpbIface> ifaces;
     ifaces.reserve(md.ifaces.size());
+    auto map = std::make_shared<IndexMap>();
+    std::vector<const ip::Iface*> kept;
     for (const ip::Iface& f : md.ifaces.all()) {
+        if (!reference_keeps(f.config_row < 0, f.out_strm)) {
+            map->to_ref.push_back(-1);
+            continue;
+        }
+        map->to_ref.push_back(static_cast<int>(kept.size()));
+        map->to_ours.push_back(static_cast<int>(map->to_ref.size() - 1));
+        kept.push_back(&f);
         NetlabIpbIface d{};
         d.name = f.name.c_str();
         d.has_address = f.has_address ? 1 : 0;
@@ -204,15 +255,15 @@ void on_ready(ip::ModuleData& md) {
     n.module_objid = static_cast<int>(md.module);
     n.node_name = md.node_name.c_str();
     n.gateway = md.gateway ? 1 : 0;
-    n.first_loopback = reference_first_loopback(md.ifaces);
+    n.first_loopback = reference_first_loopback(kept);
     n.num_ifaces = static_cast<int>(ifaces.size());
     n.ifaces = ifaces.data();
     void* iprmd = netlab_ipb_build(&n, shell);
     {
         std::lock_guard lk(s.mu);
-        s.nodes[n.node_objid] = Bridged{&md, iprmd};
+        s.nodes[n.node_objid] = Bridged{&md, iprmd, map};
     }
-    md.fib.set_call_observer([iprmd](const ip::FibCall& c) { push(iprmd, c); });
+    md.fib.set_call_observer([iprmd, map](const ip::FibCall& c) { push(iprmd, *map, c); });
 }
 
 // This product's IP has handled a failure or recovery and relayed it to its own clients; the
@@ -223,10 +274,88 @@ void on_ready(ip::ModuleData& md) {
 void on_fail_rec(ip::ModuleData& md, const ip::FailRecEvent& ev) {
     Bridged* b = find(static_cast<long long>(md.node));
     if (b == nullptr || b->md != &md) return;
-    netlab_ipb_fail_rec(b->iprmd, ev.code, static_cast<int>(ev.iface_index), static_cast<long long>(ev.object));
+    // An interface the reference's table does not hold has no event there.
+    const int ours = static_cast<int>(ev.iface_index);
+    const int iface = b->map ? mapped(b->map->to_ref, ours) : ours;
+    if (ours >= 0 && iface < 0) return;
+    netlab_ipb_fail_rec(b->iprmd, ev.code, iface, static_cast<long long>(ev.object));
+}
+
+// ---- The IP networks table, before the run -----------------------------------------------------
+//
+// The reference's ip_dispatch registers its interfaces' networks in the network-wide networks table
+// in its wake-up phase 2 (ip/ip_dispatch.pr.c:2177-2184) and, on a gateway or a passive-RIP node,
+// its static routes' destinations (:2664); src/ip_rte_bridge.c says what is copied. This product's
+// IP does not, so the bridge builds the table before the run, for a network that holds a client
+// model, from each IP module's own configuration and streams, through the procedure this product's
+// phase 2 decides its interfaces by (ip::plan_interfaces), less what the reference's table would
+// not hold (reference_keeps). The ORDER is the reference's:
+//   - IP modules in the order their begin-simulation interrupts are delivered (np::Network::
+//     begsim_order: node priority, module priority, then object id; measured, finding K72). Every
+//     step from ip_dispatch's begsim to ip_dispatch_init_phase_2 is a self interrupt at the same
+//     instant (init -> wait -> wait_1 -> wait_2 -> cmn_rte_tbl, ip_dispatch.pr.c:12817-13111), so
+//     the reference runs every module's phase 2 in that order (sim/docs/kernel.md, "the
+//     reference's key": an instant's events in order of their parents);
+//   - within a module, interface-table order (ip_dispatch_intf_info_objid_get, :9332-9380:
+//     aggregates, physical rows, loopbacks, tunnels -- this product's IP has the middle two), then
+//     the static routes;
+//   - a network already registered is not registered again (:5449-5450), and the first read
+//     appends the classful network of every subnetted one (nato.ex.c, nato_table_build_complete),
+//     which the bridge does here, so that no reader writes the table during the run.
+// The first reader in the reference is a routing protocol woken by a remote interrupt that phase 2
+// schedules at the same instant (:5345), one generation after every module's phase 2, so the
+// table it reads is this one. Tested against the order this product's phase 2 runs in, in one
+// partition under the reference's event order (tests/test_ip_bridge.cpp, "the networks table").
+bool network_has_client(State& s, const np::Network& net) {
+    std::size_t partitions = 0;
+    (void)client_node(s, net, np::kInvalidObjId, partitions);  // fills the census
+    return !s.census.nodes.empty();
+}
+
+np::KpStatus networks_init(np::Network& net) {
+    State& s = state();
+    {
+        std::lock_guard lk(s.mu);
+        if (!network_has_client(s, net)) return {};
+    }
+    // A second Network while another is alive: its client models refuse themselves at their first
+    // invocation (src/refport_fsm.cpp), and the statics are not this network's to write.
+    if (!owns_reference_state(net)) return {};
+    netlab_ipb_networks_table_create();
+    for (np::ProcessorModule* m : net.begsim_order()) {
+        if (m->attrs().process_model != ip::kModelDispatch) continue;
+        const np::ObjId module = m->objid();
+        const auto node = static_cast<long long>(m->node());
+        auto r = net.read_as(module, [&] {
+            const ip::NodeIpConfig cfg = ip::read_config(module);
+            const ip::IfaceStreams streams = ip::discover_iface_streams(module);
+            for (const ip::PlannedIface& p : ip::plan_interfaces(cfg, streams.by_addr_index)) {
+                if (p.invalid_address || !p.has_address || !reference_keeps(p.logical, p.out_strm)) continue;
+                if (p.primary.addr == netaddr::Ipv4Address::unspecified()) continue;  // IpI_No_Ip_Address, :2177
+                netlab_ipb_network_register(p.primary.prefix.network().value(), node, static_cast<long long>(module));
+            }
+            if (cfg.gateway || cfg.passive_rip) {
+                const auto params =
+                    np::kp::op_ima_obj_attr_get_objid(module, cfg.gateway ? "ip router parameters" : "ip host parameters");
+                if (params) netlab_ipb_static_networks_register(node, static_cast<long long>(module),
+                                                                static_cast<long long>(*params));
+            }
+        });
+        if (!r) return r;
+    }
+    netlab_ipb_networks_table_complete();
+    return {};
 }
 
 }  // namespace
+
+np::KpStatus ip_bridge_register(np::ProcessModelRegistry& reg) {
+    ip_bridge_install();
+    if (auto r = reg.add_network_init("refport: the reference's IP networks table", &networks_init);
+        !r && r.error() != np::KpError::Duplicate)
+        return r;
+    return {};
+}
 
 void ip_bridge_install() {
     ip::set_module_data_ready_hook(&on_ready);
@@ -237,6 +366,13 @@ void ip_bridge_client(std::string_view process_model) {
     State& s = state();
     std::lock_guard lk(s.mu);
     s.clients.emplace(process_model);
+}
+
+std::vector<IpBridgeReady> ip_bridge_ready_log() {
+    State& s = state();
+    std::lock_guard lk(s.mu);
+    epoch_check(s);
+    return s.ready;
 }
 
 void* ip_bridge_module_data(long long node) {
@@ -259,7 +395,7 @@ void* ip_bridge_module_data_early(long long node) {
     std::size_t partitions = 0;
     if (!client_node(s, self->network(), static_cast<np::ObjId>(node), partitions)) return nullptr;
     void* shell = netlab_ipb_shell(node);
-    s.nodes[node] = Bridged{nullptr, shell};
+    s.nodes[node] = Bridged{nullptr, shell, nullptr};
     return shell;
 }
 
@@ -274,6 +410,15 @@ ip::RouteSpec spec_of(unsigned int dest, int len, int proto, long long source_id
 }
 
 std::atomic<long long> g_native_calls{0};
+
+// The reference's interface index on `node`, as this product's.
+std::int32_t our_iface(long long node, int iface) {
+    if (iface < 0) return ip::kIfaceInvalid;
+    Bridged* b = find(node);
+    if (b == nullptr || !b->map) return iface;
+    const int ours = mapped(b->map->to_ours, iface);
+    return ours < 0 ? ip::kIfaceInvalid : ours;
+}
 
 // One call into ip::Fib on the mirror's behalf, with the observer muted for it alone.
 template <typename F>
@@ -300,7 +445,7 @@ void netlab_ipb_native_add(long long node_objid, unsigned int dest, int len, uns
     using namespace netlab;  // NOLINT(google-build-using-namespace)
     ip::RouteSpec spec = refport::spec_of(dest, len, proto, source_id);
     spec.next_hop = netaddr::Ipv4Address{next_hop};
-    spec.out_iface = iface >= 0 ? iface : ip::kIfaceInvalid;
+    spec.out_iface = refport::our_iface(node_objid, iface);
     spec.minor_port = minor_port;
     spec.metric = metric;
     spec.admin_distance = static_cast<std::uint32_t>(admin_distance);
@@ -322,6 +467,18 @@ void netlab_ipb_native_entry_delete(long long node_objid, unsigned int dest, int
     refport::native_call(node_objid, [&](ip::RouteApi& api) {
         (void)api.withdraw_next_hop(spec.prefix, netaddr::Ipv4Address{next_hop}, spec.proto, spec.source_id);
     });
+}
+
+void netlab_ipb_networks_table_use(int write, const char* who) {
+    namespace np = netlab::process;
+    // Before the run -- the bridge's own build -- there is one thread and nothing to refuse.
+    const np::ProcessorModule* self = np::kp::op_kp_module();
+    if (self == nullptr || !self->network().started()) return;
+    const auto ok = np::kp::shared_state_use_allowed("ip_networks_table", write != 0);
+    if (ok && !*ok)
+        netlab::refport::unimplemented(
+            (std::string(who) + " (the IP networks table, written during this run and used from two partitions)")
+                .c_str());
 }
 
 long long netlab_ipb_native_calls() { return netlab::refport::g_native_calls.load(std::memory_order_relaxed); }

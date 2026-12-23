@@ -220,6 +220,7 @@ process::KpStatus register_rrp_models(process::ProcessModelRegistry& reg) {
         ip_bridge_client(m->name);
     }
     if (auto r = reg.add_declarer("rrp_mgr", &declare_rrp_mgr); !r && first_failure) first_failure = r;
+    if (auto r = ip_bridge_register(reg); !r && first_failure) first_failure = r;
     return first_failure;
 }
 

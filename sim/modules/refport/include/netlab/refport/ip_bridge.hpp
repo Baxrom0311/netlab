@@ -2,12 +2,19 @@
 // and src/ip_rte_bridge.c, sim/docs/node-models.md "The IP support layer". PROVENANCE: ours.
 #pragma once
 #include <string_view>
+#include <vector>
+
+#include "netlab/process/process.hpp"
 
 namespace netlab::refport {
 
 // Installs the bridge as IP's module-data hook (netlab::ip::set_module_data_ready_hook). Called by
 // register_ref_models; idempotent.
 void ip_bridge_install();
+// ip_bridge_install, and the bridge's network-wide initialisation added to `reg`: the reference's
+// IP networks table, built before the run for a network that holds a client model
+// (src/ip_rte_bridge.cpp). Called by register_ref_models and register_rrp_models; idempotent.
+process::KpStatus ip_bridge_register(process::ProcessModelRegistry& reg);
 
 // Names a process model that needs the reference's IpT_Rte_Module_Data: a node that holds a module
 // of one gets module data and a mirror route table when its IP builds its interface table, and no
@@ -15,6 +22,15 @@ void ip_bridge_install();
 // driver of its own. Idempotent.
 void ip_bridge_client(std::string_view process_model);
 
+// For tests: every IP module that has built its interface table in the current Network, in the
+// order they did, with the networks of its interfaces that the reference's phase 2 registers in the
+// IP networks table (ip/ip_dispatch.pr.c:2177-2184), in table order -- what the reference does,
+// at the time it does it, against which the table the bridge built before the run is checked.
+struct IpBridgeReady {
+    long long node = 0;
+    std::vector<unsigned int> networks;  // host order
+};
+std::vector<IpBridgeReady> ip_bridge_ready_log();
 // The reference module data the bridge built for `node` in the current Network, or nullptr.
 void* ip_bridge_module_data(long long node);
 

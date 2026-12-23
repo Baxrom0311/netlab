@@ -113,3 +113,31 @@ ipb_probe_ref_update (long long node_objid, unsigned int dest, int len, unsigned
 		IP_CMN_RTE_TABLE_UNIQUE_ROUTE_PROTO_ID (proto, as_number), (IpT_Address) new_next_hop,
 		ipb_port (node_objid, new_iface), new_metric, OPC_NIL);
 	}
+
+int
+ipb_probe_network_convert (unsigned int v4)
+	{
+	return ip_rtab_network_convert ((IpT_Address) v4);
+	}
+
+int
+ipb_probe_num_interfaces (void* iprmd)
+	{
+	return (int) ((IpT_Rte_Module_Data*) iprmd)->interface_table.num_ipv4_interfaces;
+	}
+
+int
+ipb_probe_mirror_iface (void* iprmd_v, unsigned int dest, int len)
+	{
+	IpT_Rte_Module_Data*		iprmd = (IpT_Rte_Module_Data*) iprmd_v;
+	IpT_Cmn_Rte_Table_Entry*	entry = OPC_NIL;
+	IpT_Next_Hop_Entry*			hop;
+	unsigned int				mask = (len <= 0) ? 0u : (len >= 32 ? 0xFFFFFFFFu : (0xFFFFFFFFu << (32 - len)));
+	IpT_Dest_Prefix				prefix = ip_cmn_rte_table_v4_dest_prefix_create ((IpT_Address) dest, (IpT_Address) mask);
+
+	if (inet_cmn_rte_table_entry_exists (iprmd->ip_route_table, prefix, &entry) != OPC_COMPCODE_SUCCESS ||
+		entry == OPC_NIL || entry->next_hop_list == OPC_NIL || op_prg_list_size (entry->next_hop_list) == 0)
+		return -100;
+	hop = (IpT_Next_Hop_Entry*) op_prg_list_access (entry->next_hop_list, OPC_LISTPOS_HEAD);
+	return hop->port_info.intf_tbl_index;
+	}

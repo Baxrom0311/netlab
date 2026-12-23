@@ -684,7 +684,7 @@ ip_qos_support.ex.c	fragmented_pk_warning.1	handle	once-flag: a log message is w
 ip_qos_support.ex.c	ip_frag_dropped_msg_print	handle	once-flag: a log message is written once a run
 ip_qos_support.ex.c	tos_name.3	network	a scratch type-of-service name written on each call
 ip_qos_support.ex.c	tos_name_table.2	constant	the printed type-of-service names, a static const initialiser (:2027) never written
-ip_rtab_sup_v4.ex.c	ip_networks_table_handle	network	the node address table of IP networks, filled as nodes register their addresses
+ip_rtab_sup_v4.ex.c	ip_networks_table_handle	guarded	the network-wide table of IP networks, which the bridge builds and completes before the run (ip_dispatch.pr.c:2177-2184, :2664, :5427); reached only through inet_rtab_network_convert, ip_rtab_num_networks_registered and ip_rte_add_routes_to_nato_table, each renamed and wrapped, which refuse a use from a second partition once written during the run; guard: sim/modules/refport/src/ip_rte_bridge.c
 ip_rtab_sup_v4.ex.c	ip_table_handle	network	the node address table "ip_table", filled as nodes register their addresses
 ip_rte_map_support.ex.c	Ip_Rte_RPL_Policy_Apply	handle	a procedure address loaded once from a shared object, prg_dl_sym_get
 ip_rte_map_support.ex.c	match_cond_array	constant	the printed names of route-map match conditions, never written

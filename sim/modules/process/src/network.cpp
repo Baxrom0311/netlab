@@ -686,6 +686,38 @@ std::optional<int> Network::declared_stat_dim(ObjId module_id, std::string_view 
 
 // ---- run -------------------------------------------------------------------------------------
 
+std::vector<ProcessorModule*> Network::begsim_order() const {
+    // The node's `priority` as it stands now: run_until reads the same attribute into each
+    // module before it posts, and refuses a value outside what the kernel packs.
+    const auto node_priority = [this](const ProcessorModule* m) -> std::int64_t {
+        if (const auto v = attr(m->node(), "priority"); v && std::holds_alternative<std::int64_t>(*v))
+            return std::get<std::int64_t>(*v);
+        return 0;
+    };
+    std::vector<ProcessorModule*> first;
+    for (const auto& m : mods_)
+        if (!m->disabled_ && m->intrpts_.begsim) first.push_back(m.get());
+    const auto rank = [&node_priority](const ProcessorModule* m) {
+        const int kind = m->kind() == ModuleKind::Processor ? 0 : m->kind() == ModuleKind::Queue ? 1 : 2;
+        return std::tuple{-node_priority(m), -static_cast<std::int64_t>(m->intrpts().priority), kind};
+    };
+    std::stable_sort(first.begin(), first.end(),
+                     [&rank](const ProcessorModule* a, const ProcessorModule* b) { return rank(a) < rank(b); });
+    return first;
+}
+
+KpStatus Network::read_as(ObjId module, const std::function<void()>& fn) {
+    if (started_) return kp_fail(KpError::Running);
+    ProcessorModule* m = this->module(module);
+    if (m == nullptr) return kp_fail(KpError::InvalidObject);
+    if (!fn) return kp_fail(KpError::InvalidArgument);
+    // No kernel context: before the run there is none, and every KP that needs one already
+    // answers NoContext without it (ProcessorModule::post, deliver_now, invoke, ev_cancel, the
+    // stream sends).
+    m->run_read_only(fn);
+    return {};
+}
+
 KpStatus Network::run_until(SimTime end, bool final) {
     if (finished_) return kp_fail(KpError::SimEnded);
     if (end < sim_->now()) return kp_fail(KpError::InvalidArgument);
@@ -702,6 +734,10 @@ KpStatus Network::run_until(SimTime end, bool final) {
             if (!declare) continue;
             if (auto r = (*declare)(*this, mods_[i]->objid()); !r) return r;
         }
+        // Network-wide initialisations (ProcessModelRegistry::add_network_init), after every
+        // declarer, so that they read the configuration the modules will read.
+        for (const auto& [name, init] : models_.network_inits())
+            if (auto r = init(*this); !r) return r;
         // The node's and the module's `priority`, as they stand now. Out of what the kernel's one
         // number can pack is refused rather than clamped: a clamped priority is a wrong order.
         for (auto& m : mods_) {
@@ -730,16 +766,7 @@ KpStatus Network::run_until(SimTime end, bool final) {
         // then object id. Until 2026-12-22 this was module creation order and nothing else. A
         // transceiver has no process in the reference and so no place in that measurement; here
         // one may run a model, and it goes after the queues, in creation order -- OURS, a choice.
-        std::vector<ProcessorModule*> first;
-        for (auto& m : mods_)
-            if (!m->disabled_ && m->intrpts_.begsim) first.push_back(m.get());
-        const auto rank = [](const ProcessorModule* m) {
-            const int kind = m->kind() == ModuleKind::Processor ? 0 : m->kind() == ModuleKind::Queue ? 1 : 2;
-            return std::tuple{-m->node_priority(), -m->intrpts().priority, kind};
-        };
-        std::stable_sort(first.begin(), first.end(),
-                         [&rank](const ProcessorModule* a, const ProcessorModule* b) { return rank(a) < rank(b); });
-        for (ProcessorModule* m : first)
+        for (ProcessorModule* m : begsim_order())
             if (auto r = post_type(*m, t0, IntrptType::BeginSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::min()); !r)
                 return r;
         for (auto& m : mods_) {

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 67
+    open findings: 68
 
 ## Settled by a reading, and NOT a finding
 
@@ -12138,28 +12138,81 @@ should not spend it again.
 - **Tests:** none can be: the sites are not reached. The flow gate reads the three files
   (`netlab_refport_flow_gate`).
 
-### K106 — the reference's network-wide IP address and network tables are not built, and the networks-table lookup is refused by name
+### K106 — the reference's network-wide IP address table is not built
 
 - **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.c`)
-- **Status:** open 2026-12-23, VERIFIED -- by test
+- **Status:** open 2026-12-23, VERIFIED -- by test; narrowed 2026-12-24 to the address table
 - **Reference:** `ip/ip_rtab_sup_v4.ex.c:26-27`, the NATO tables `ip_networks_table_handle` and
   `ip_table_handle`, which the reference's `ip_dispatch` creates in `ip_rtab_init`
-  (`ip/ip_dispatch.pr.c:4872-4893`) and fills in `ip_dispatch_init_phase_2`, one address and one
+  (`ip/ip_dispatch.pr.c:4872-4893`) and fills in `ip_dispatch_init_phase_2`: one address and one
   network per numbered interface (`:2177-2184`) and per subinterface (`:3121-3134`, through
-  `ip_rtab_local_network_register`, `:5427`); `inet_rtab_network_convert` (`ip_rtab_sup_v4.ex.c:185`)
-  hands the networks table to `nato_table_inet_address_to_index` with no check
-- **Ours:** this product's IP does not build either table, so both handles are `OPC_NIL` in a run
-  here. `inet_rtab_network_convert` is renamed on `ip_rtab_sup_v4.ex.c` alone and
-  `sim/modules/refport/src/ip_rte_bridge.c` refuses the call by name while the networks table does
-  not exist; the two node-from-address lookups of `ip_support.ex.c` answer "absent" while the
-  address table does not exist (the same file, since 2026-12-23).
-- **What differs:** a reference reader of the networks table ends the run with the refusal where
-  the reference would act on the network's index. The first such reader the ported models reach is
-  the common route table's promotion of a RIP or IGRP backup route (`ip/ip_cmn_rte_table.ex.c:3438`),
-  when a route with such a backup is deleted on a node the bridge built module data for; `igrp`
-  reads the table throughout (`igrp/igrp.pr.c:1140`, `:4145`, `:4839`, `:5361`).
-- **Observable:** a run in which a connected route that a RIP route backs is withdrawn on a node
-  holding `rrp_mgr` -- an interface or node failure -- ends with the refusal. No validation case
-  holds a reference model of the layer.
-- **Tests:** `netlab_refport_refuses_rtab_network_convert` (the run ends with the refusal's name);
-  `netlab_refport_tests "[rrp]"`, the failure case, fails an interface no RIP route backs.
+  `ip_rtab_local_network_register`, `:5427`), the static routes' destinations (`:2664`), and
+  addresses alone at `:6299`, `:11669`, `:11697` and `:12271`. `hsrp_group` registers its virtual
+  address in the address table at run time (`rrp/hsrp_group.pr.c:2309-2341`).
+- **Ours:** the NETWORKS table is built since 2026-12-24, before the run, in the reference's order
+  (`sim/modules/refport/src/ip_rte_bridge.cpp`, `networks_init`; `sim/docs/node-models.md`, "The IP
+  networks table"), so this finding's first form -- `inet_rtab_network_convert` refused by name --
+  is retired with its test. The ADDRESS table is not built: `ip_table_handle` stays `OPC_NIL`, and
+  the two node-from-address lookups of `ip_support.ex.c` answer "absent" (the same file).
+- **What differs:** a reference reader of the address table finds no address:
+  `inet_support_node_id_from_ip_address_get` and `inet_address_to_nodename` answer as the reference
+  does for an address nobody holds, and `hsrp_group` does not register its virtual address. The
+  table is left out because `hsrp_group` writes it during the run, from the partition it runs in,
+  and calls `op_sim_end` if it is already complete; and because the reference's order for it needs
+  the sites above, which this product's IP has no counterpart for.
+- **Observable:** a reference model of the layer naming a node by its address prints "Unknown".
+  No validation case holds a reference model of the layer.
+- **Tests:** `netlab_refport_tests "[ip_bridge]"`, "with no address table, a node lookup by address
+  answers absent".
+
+### K107 — the reference's view of an IP interface table keeps a Shutdown interface that has no link
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.cpp`)
+- **Status:** open 2026-12-24, VERIFIED -- by reading
+- **Reference:** `ip/ip_dispatch.pr.c:1863-2393`: `ip_dispatch_init_phase_2` builds an interface's
+  entry, and registers its network, only when the interface has a link (`line_objid`, from
+  `ip3_link_iface_link_from_index`, `ip/ip_auto_addr_sup_v4.ex.c:5052`) or is Unconnected, a
+  loopback, a tunnel or an aggregate. An Active interface with no link has become Unconnected
+  (`:1611`, `:1747`); a Shutdown one has not, and is left out.
+- **Ours:** the bridge gives the reference's code the reference's view of the interface table. It
+  leaves out a physical interface with no output stream, as `:1585-1592` does, and the IP networks
+  table follows the same rule (`sim/modules/refport/src/ip_rte_bridge.cpp`, `reference_keeps`). It
+  does not apply the link rule: this product's interface keeps no link, and finding one is the
+  reference's node traversal (`ip3_interface_from_link`, `ip_auto_addr_sup_v4.ex.c:1529`, through
+  `oms_gw`), which is not carried. A Shutdown interface with an output stream and no link is kept;
+  an Active one stays Active where the reference's is Unconnected.
+- **What differs:** for a Shutdown interface with a stream and no link, the reference's interface
+  table lacks the interface and its networks table lacks the interface's network, unless another
+  interface registers it. Here the mirrored table holds it and the network is registered in its
+  place in the order, so every network registered after it has an index one higher. `igrp` sizes
+  its route table by the networks table (`igrp/igrp.pr.c:4839`) and addresses it by network index
+  (`:1140`, `:4145`, `:5361`): its table has one slot more, and the networks after that one sit one
+  index later. A Shutdown interface carries no route, so igrp learns nothing through it.
+- **Observable:** only in a network with a Shutdown interface that has a stream and no link. No
+  validation case holds a reference model of the layer.
+- **Tests:** none for the difference; `netlab_refport_tests "[ip_bridge]"` asserts the stream rule
+  and that a Shutdown interface with a stream is kept and registered.
+
+### K108 — the reference's spinlock lets its holder in again; this product's deadlocked on it
+
+- **Module:** refport (`src/prg_c_shim.cpp`, `prg_mt_spinlock_acquire` and `_release`)
+- **Status:** closed 2026-12-24, VERIFIED -- by test, on this product. The reference's own lock was
+  not measured (no VM probe this round); that it is re-entrant is read from its library, which
+  needs it to be
+- **Reference:** `utilities/oms/nato.ex.c` (`ref/src/nato.ex.c`, lines of this copy):
+  `nato_table_build_complete` holds the table's lock from `:180` to `:322`. Inside it, for every
+  subnetted network of the IP networks table, it calls `nato_table_inet_address_register` (`:218`),
+  which takes and releases the same lock (`:470`, `:501`). Every network with a subnet in it goes
+  through there, so the reference's lock lets the thread holding it in again, or does nothing in
+  a sequential run.
+- **Ours:** until 2026-12-24 the shim's lock was a plain compare-and-swap of the int, so the
+  second acquire spun for ever. The first network to reach it was the IP networks table the bridge
+  builds (`sim/docs/node-models.md`, "The IP networks table"), where the run hung at t = 0. The
+  lock now holds its holder's per-thread token, and each thread counts how deep it holds each
+  lock. It is free after the last release, and a release by a thread that does not hold it frees
+  it, as before.
+- **What differs:** nothing now. Before, any reference code that took a lock it held hung the run.
+- **Observable:** was: a network holding a client model of the bridge with a subnetted network
+  hung at its start.
+- **Tests:** `netlab_refport_tests "[prg]"`, "prg_mt_spinlock lets its holder in again and is free
+  after the last release"; `"[ip_bridge]"`, the networks-table cases, which hung without it.

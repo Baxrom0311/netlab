@@ -43,6 +43,7 @@
 #include <oms_tan.h>
 #include <ip_observer.h>
 #include <ip_grouping.h>
+#include <ip_rte_table_v4.h>
 #if defined(__clang__)
 #pragma clang diagnostic pop
 #endif
@@ -76,22 +77,144 @@ inet_address_to_nodename (const InetT_Address ip_address, char* node_name)
 	return netlab_ref_inet_address_to_nodename (ip_address, node_name);
 	}
 
-/* The reference's, renamed on ip_rtab_sup_v4.ex.c alone (CMakeLists.txt). It hands the networks
- * table to nato_table_inet_address_to_index with no check (ip_rtab_sup_v4.ex.c:206), and the
- * reference's callers -- the promotion of a RIP or IGRP backup route in the common route table
- * (ip_cmn_rte_table.ex.c:3442), igrp throughout -- act on the index it gives. There is no
- * "absent" answer that would leave them doing what the reference does, so until the table is
- * built the call is refused by name (finding K106). */
+/* ---- The IP networks table ------------------------------------------------------------------
+ * The reference's ip_dispatch builds the network-wide NATO table of IP networks: ip_rtab_init
+ * creates it at begsim (ip/ip_dispatch.pr.c:653, :4872-4893), and ip_dispatch_init_phase_2
+ * registers each interface's network (:2177-2184, through ip_rtab_local_network_register,
+ * :5427-5466) and, on a gateway or a passive-RIP node, its static routes' destinations (:2664,
+ * through ip_rte_add_routes_to_nato_table). The first read completes it, appending the classful
+ * network of every subnetted one (nato.ex.c, nato_table_build_complete). This product's IP does
+ * not; the bridge builds it before the run, in the reference's order, from each IP module's
+ * configuration (src/ip_rte_bridge.cpp, networks_init, says which order and why), with the
+ * procedures below. The address table `ip_table` is NOT built (finding K106).
+ *
+ * The three reference procedures that reach the table are renamed on their files alone
+ * (CMakeLists.txt) and wrapped here, so that once the run has started a write is refused, by name,
+ * if the table is used from a second partition (finding K50; ref_state_kinds.tsv marks
+ * ip_networks_table_handle `guarded`, with this file as the guard). Nothing ported writes it
+ * during a run. */
+extern Boolean ip_nato_tables_created;
 extern void netlab_refport_unimplemented (const char* name);
 int netlab_ref_inet_rtab_network_convert (InetT_Address addr);
+int netlab_ref_ip_rtab_num_networks_registered (void);
+void netlab_ref_ip_rte_add_routes_to_nato_table (Objid node_objid, Objid module_objid, Objid attr_objid,
+	const char* cmpnd_attr_name, const char* address_attr_name, const char* mask_attr_name,
+	const char* auto_assigned_string);
 
 DLLEXPORT int
 inet_rtab_network_convert (InetT_Address addr)
 	{
 	if (ip_networks_table_handle == OPC_NIL)
-		netlab_refport_unimplemented ("inet_rtab_network_convert (the network-wide IP networks table, which this "
-			"product's IP does not build: finding K106)");
+		netlab_refport_unimplemented ("inet_rtab_network_convert (the network-wide IP networks table, which is built "
+			"only for a network that holds a client model of the bridge)");
+	netlab_ipb_networks_table_use (0, "inet_rtab_network_convert");
 	return netlab_ref_inet_rtab_network_convert (addr);
+	}
+
+DLLEXPORT int
+ip_rtab_num_networks_registered (void)
+	{
+	if (ip_networks_table_handle == OPC_NIL)
+		netlab_refport_unimplemented ("ip_rtab_num_networks_registered (the network-wide IP networks table, which is "
+			"built only for a network that holds a client model of the bridge)");
+	netlab_ipb_networks_table_use (0, "ip_rtab_num_networks_registered");
+	return netlab_ref_ip_rtab_num_networks_registered ();
+	}
+
+DLLEXPORT void
+ip_rte_add_routes_to_nato_table (Objid node_objid, Objid module_objid, Objid attr_objid,
+	const char* cmpnd_attr_name, const char* address_attr_name, const char* mask_attr_name,
+	const char* auto_assigned_string)
+	{
+	netlab_ipb_networks_table_use (1, "ip_rte_add_routes_to_nato_table");
+	netlab_ref_ip_rte_add_routes_to_nato_table (node_objid, module_objid, attr_objid, cmpnd_attr_name,
+		address_attr_name, mask_attr_name, auto_assigned_string);
+	}
+
+void
+netlab_ipb_networks_table_create (void)
+	{
+	netlab_ipb_addr_pkg_ready ();
+	/* REFERENCE-COPY BEGIN ip/ip_dispatch.pr.c:4878-4890, ip_rtab_init */
+	/* If the nato tables haven't been created, create them.		*/
+	if (OPC_FALSE == ip_nato_tables_created)
+		{
+		/* Create a table to contain all possible IP interface			*/
+		/* addresses in the network.									*/
+		/* ADAPTED: not created (finding K106); the reference's statement is				*/
+		/* ip_table_handle = nato_table_build_start ("ip_table", NATOC_ONE_COMPONENT_ADDR);	*/
+
+		/* Create a tabel to contain possible IP networks in the model.	*/
+		ip_networks_table_handle = nato_table_build_start ("ip_networks_table", NATOC_ONE_COMPONENT_ADDR);
+
+		/* Set the flag indicating that the tables have been created.	*/
+		ip_nato_tables_created = OPC_TRUE;
+		}
+	/* REFERENCE-COPY END */
+	}
+
+void
+netlab_ipb_network_register (unsigned int network, long long node_objid, long long module_objid)
+	{
+	int					status;
+	InetT_Address		ip_network_address;
+	InetT_Address*		ip_network_address_ptr = &ip_network_address;
+
+	/* ADAPTED: the reference's argument is an InetT_Address* the caller made from the interface's	*/
+	/* network address (ip_dispatch.pr.c:2182), and the node and module are its module_data's.	*/
+	ip_network_address = inet_address_from_ipv4_address_create ((IpT_Address) network);
+
+	/* REFERENCE-COPY BEGIN ip/ip_dispatch.pr.c:5449-5463, ip_rtab_local_network_register */
+	/* Check to see if this network address has already been registered	*/
+	/* If it has been, then do not register it again.					*/
+	if (nato_table_one_component_inet_address_entry_exists (ip_networks_table_handle, ip_network_address_ptr) == OPC_FALSE)
+		{
+		/* The IP network address has not yet been registered.			*/
+		status = nato_table_inet_address_register (ip_networks_table_handle, ip_network_address_ptr,
+			0, (Objid) node_objid, (Objid) module_objid);	/* ADAPTED: module_data.node_id, module_data.module_id */
+
+		/* If the registration was not successful, return an error.		*/
+		if (status == NATOC_TABLE_FORM_INVALID)
+			{
+			op_sim_end ("Error at function ip_rtab_local_network_register: global ip networks table",
+						"is in usage mode and no further registrations can be performed", OPC_NIL, OPC_NIL);
+			}
+		}
+	/* REFERENCE-COPY END */
+	}
+
+void
+netlab_ipb_static_networks_register (long long node_objid, long long module_objid, long long ip_parameters_objid)
+	{
+	/* REFERENCE-COPY BEGIN ip/ip_dispatch.pr.c:2664-2666 */
+	ip_rte_add_routes_to_nato_table ((Objid) node_objid, (Objid) module_objid,
+		(Objid) ip_parameters_objid, "Static Routing Table", "Destination Address",
+		"Subnet Mask", IPC_RTE_TABLE_SMASK_CLASS_BASED);
+	/* REFERENCE-COPY END */
+	}
+
+void
+netlab_ipb_networks_table_complete (void)
+	{
+	/* What the table's first reader does (ip_rtab_sup_v4.ex.c:180, nato.ex.c:595); done here,
+	 * before the run, so that no reader during it writes the table. */
+	if (ip_networks_table_handle != OPC_NIL)
+		nato_table_build_complete (ip_networks_table_handle);
+	}
+
+int
+netlab_ipb_networks_table_size (void)
+	{
+	return ip_networks_table_handle == OPC_NIL ? -1 : nato_table_size (ip_networks_table_handle);
+	}
+
+unsigned int
+netlab_ipb_networks_table_at (int index, long long* node_objid)
+	{
+	InetT_Address addr = nato_table_index_to_major_inet_address (ip_networks_table_handle, index);
+	if (node_objid != OPC_NIL)
+		*node_objid = (long long) nato_table_address_node_objid_get (ip_networks_table_handle, index);
+	return (unsigned int) inet_ipv4_address_get (addr);
 	}
 
 /* ---- The module data ------------------------------------------------------------------------

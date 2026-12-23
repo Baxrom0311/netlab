@@ -542,20 +542,24 @@ set_source_files_properties(ref/src/ip_ot_support.ex.c
 set_source_files_properties(ref/src/ip_qos_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-switch;$<$<C_COMPILER_ID:Clang>:-Wno-uninitialized>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
-# ref/src/ip_rtab_sup_v4.ex.c -- inet_rtab_network_convert renamed, on this file alone: it reads
-# the network-wide IP networks table, which this product's IP does not build yet, and
-# src/ip_rte_bridge.c refuses the call by name while the table does not exist (finding K106).
-# The file itself is byte for byte the reference's.
+# ref/src/ip_rtab_sup_v4.ex.c -- inet_rtab_network_convert and ip_rtab_num_networks_registered
+# renamed, on this file alone, and ip_rte_add_routes_to_nato_table on ip_rte_support.ex.c below:
+# the three reference procedures that reach the network-wide IP networks table, which the bridge
+# builds before the run, and src/ip_rte_bridge.c wraps them so that a use of the table from a
+# second partition once it has been written during the run is refused by name (finding K50;
+# ref_state_kinds.tsv marks the table `guarded`). The files themselves are byte for byte the
+# reference's.
 set_source_files_properties(ref/src/ip_rtab_sup_v4.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>"
-  COMPILE_DEFINITIONS "inet_rtab_network_convert=netlab_ref_inet_rtab_network_convert")
+  COMPILE_DEFINITIONS "inet_rtab_network_convert=netlab_ref_inet_rtab_network_convert;ip_rtab_num_networks_registered=netlab_ref_ip_rtab_num_networks_registered")
 set_source_files_properties(ref/src/ip_rte_map_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;-Wno-format-security;-Wno-pedantic;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(ref/src/ip_rte_support.ex.c
   TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>"
+  COMPILE_DEFINITIONS "ip_rte_add_routes_to_nato_table=netlab_ref_ip_rte_add_routes_to_nato_table")
 set_source_files_properties(ref/src/mipv6_signaling_sup.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-pedantic")
@@ -1136,14 +1140,11 @@ add_test(NAME netlab_refport_refuses_ip_bridge_split
           "-DNETLAB_MESSAGE=the IP support layer's bridge with reference models of the layer in more than one partition (the reference keeps its module-data table and route-table pools as C objects for the whole network)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_ip_bridge_split PROPERTIES TIMEOUT 120)
-# Finding K106: R1's IF1 fails with an HSRP group on it; its connected route is backed by R2's RIP
-# route, and the mirror's promotion of the backup reads the networks table nobody builds.
-add_test(NAME netlab_refport_refuses_rtab_network_convert
-  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
-          -DNETLAB_CASE=[.rrp_k106_abort]
-          "-DNETLAB_MESSAGE=inet_rtab_network_convert (the network-wide IP networks table, which this product's IP does not build: finding K106)"
-          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
-set_tests_properties(netlab_refport_refuses_rtab_network_convert PROPERTIES TIMEOUT 120)
+# The reference's IP networks table, which the bridge builds before the run, against what each
+# IP module's phase 2 registers in the order phase 2 runs: under the reference's order of one
+# instant (finding K72), in one partition (tests/test_ip_bridge.cpp).
+add_test(NAME netlab_refport_ip_networks_lineage COMMAND netlab_refport_tests "[.ip_networks_lineage]")
+set_tests_properties(netlab_refport_ip_networks_lineage PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
 add_test(NAME netlab_refport_refuses_tr_ring_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.tr_ring_split_abort]

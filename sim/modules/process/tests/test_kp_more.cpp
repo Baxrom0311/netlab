@@ -735,3 +735,64 @@ TEST_CASE("op_sar_rsmbuf_pk_flush drops the SDUs a lost segment left incomplete"
     INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
     CHECK(failed.empty());
 }
+
+TEST_CASE("a network init runs once, after the declarers and before any begsim, and read_as reads as the module will") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    const ObjId am = add_proc(net, "n", "a", "a");
+    const ObjId bm = add_proc(net, "n2", "b", "a");
+    net.set_attr(am, "given", AttrValue{std::int64_t{5}});
+    // A declarer writes a default the init must see.
+    REQUIRE(net.models().add_declarer("a", [](Network& n, ObjId m) -> KpStatus {
+        if (!n.attr_exists(m, "declared")) n.set_attr(m, "declared", AttrValue{std::string("yes")});
+        return {};
+    }));
+    int begsims = 0, inits = 0, begsims_at_init = -1;
+    std::string declared;
+    std::int64_t given = 0;
+    int nodes_seen = -1;
+    KpError schedule_error = KpError::Unimplemented, after_start = KpError::Unimplemented;
+    bool outside = false;
+    a->on_init = [&](Process&) { ++begsims; };
+    REQUIRE(net.models().add_network_init("test", [&](Network& n) -> KpStatus {
+        ++inits;
+        begsims_at_init = begsims;
+        outside = op_ima_obj_attr_get_str(am, "declared").has_value();  // no module current: refused
+        return n.read_as(am, [&] {
+            declared = op_ima_obj_attr_get_str(am, "declared").value_or("");
+            given = op_ima_obj_attr_get_int32(am, "given").value_or(0);
+            nodes_seen = op_topo_object_count(ObjType::Node).value_or(-1);
+            schedule_error = op_intrpt_schedule_self(ms(1), 1).error();
+        });
+    }));
+    CHECK(net.models().add_network_init("test", [](Network&) -> KpStatus { return {}; }).error() == KpError::Duplicate);
+    REQUIRE(net.run_until(sec(1)));
+    after_start = net.read_as(bm, [] {}).error();
+    CHECK(inits == 1);
+    CHECK(begsims_at_init == 0);
+    CHECK(begsims == 2);
+    CHECK_FALSE(outside);
+    CHECK(declared == "yes");
+    CHECK(given == 5);
+    CHECK(nodes_seen == 2);
+    CHECK(schedule_error == KpError::NoContext);
+    CHECK(after_start == KpError::Running);
+}
+
+TEST_CASE("begsim_order is the order the begin-simulation interrupts are delivered in") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    std::vector<ObjId> delivered;
+    a->on_init = [&](Process&) { delivered.push_back(*op_id_self()); };
+    const ObjId m0 = add_proc(net, "n0", "a", "a");
+    const ObjId m1 = add_proc(net, "n1", "a", "a");
+    const ObjId q1 = add_proc(net, "n1", "q", "a", 0, ModuleKind::Queue);
+    const ObjId m2 = add_proc(net, "n2", "a", "a");
+    // n2 first by node priority; then n0 and n1 by object id, n1's queue after every processor.
+    net.set_attr(*net.find_child(0, ObjType::Node, "n2"), "priority", AttrValue{std::int64_t{3}});
+    std::vector<ObjId> before;
+    for (const ProcessorModule* m : net.begsim_order()) before.push_back(m->objid());
+    REQUIRE(net.run_until(sec(1)));
+    CHECK(before == std::vector<ObjId>{m2, m0, m1, q1});
+    CHECK(delivered == before);
+}

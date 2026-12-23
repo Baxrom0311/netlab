@@ -35,6 +35,16 @@ int ipb_probe_ref_entry_delete (long long node_objid, unsigned int dest, int len
 int ipb_probe_ref_update (long long node_objid, unsigned int dest, int len, unsigned int next_hop, int proto,
                           int as_number, unsigned int new_next_hop, int new_iface, int new_metric);
 
+/* ip_rtab_network_convert, as igrp.pr.c calls it (:1140, :4145, :5361): the index of the IPv4
+ * network `v4` (host order) in the network-wide IP networks table, or the reference's invalid
+ * index. */
+int ipb_probe_network_convert (unsigned int v4);
+
+/* The number of IPv4 interfaces of the module data `iprmd`, and the reference's interface index
+ * of the first next hop of its route table's entry for dest/len (-100 when absent). */
+int ipb_probe_num_interfaces (void* iprmd);
+int ipb_probe_mirror_iface (void* iprmd, unsigned int dest, int len);
+
 #if defined(__cplusplus)
 }
 #endif

@@ -273,6 +273,11 @@ KpStatus ProcessorModule::destroy_process(ProHandle h) {
 // answers KpError::NoContext rather than reading a stale one. Logging, statistics and scalars
 // work, which is what a diagnostic and an end-of-run obligation are made of.
 
+void ProcessorModule::run_read_only(const std::function<void()>& fn) {
+    ScopedContext sc(this, nullptr, nullptr);
+    fn();
+}
+
 KpStatus ProcessorModule::run_diagnostic(ProHandle h) {
     Process* p = process(h);
     if (!p) return kp_fail(KpError::InvalidProcess);
@@ -1013,7 +1018,7 @@ void ProcessorModule::stat_wires_evaluate(int stat_index, double old_v, double n
         } else {
             auto env = make_envelope(IntrptType::Stat, 0, w.dest_index, ProHandle{});
             env->stat_value = new_v;
-            (void)post(*dest, kctx_->now() + w.delay, std::move(env));
+            if (kctx_ != nullptr) (void)post(*dest, kctx_->now() + w.delay, std::move(env));
         }
     }
 }

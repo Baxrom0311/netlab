@@ -1287,7 +1287,7 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
     // The bridge to the reference's IP support layer: idle until a client model is in a network
     // (src/ip_rte_bridge.cpp).
-    ip_bridge_install();
+    if (auto r = ip_bridge_register(reg); !r && first_failure) first_failure = r;
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,

@@ -421,12 +421,12 @@ Each case was shown red once:
 - the group case with no shell (the null read above), and with no statistics declared;
 - the failure case with the relay but without the kernel fix (the group stays Active).
 
-**Refused, by name.** The promotion of a RIP or IGRP backup route in the mirror reads the
-reference's network-wide networks table, which this product's IP does not build. That lookup is
-refused (finding K106, `netlab_refport_refuses_rtab_network_convert`). So the failure case runs
-with no RIP process, because R1's own RIP backs every connected route. Building the two tables
-before the run, in the reference's registration order, is the next piece of work; `igrp` needs
-them throughout. Finding K105 records the three files' trace-format defects.
+**The networks table.** When a RIP or IGRP backup route is promoted in the mirror, the
+reference's network-wide networks table is read. Until that table was built (below), the lookup
+was refused by name (finding K106). The failure case therefore ran with no RIP process, because
+R1's own RIP backs every connected route. A fifth case now runs the same failure with RIP on, and
+the promoted RIP route is what the mirror holds. Finding K105 records the three files'
+trace-format defects.
 
 **The census move**, measured by `netlab_device_coverage_tests` (GCC 15.2.0, Debug, ASan and
 UBSan, branch `sim/ip-support`), from the host models' figures:
@@ -449,6 +449,82 @@ exactly one short of, the five `ethcoax*_slip*_gtwy_adv` among them. The control
 (23), because none of the arrivals is transceiver-free. `hsrp` and `hsrp_group` are named by no
 device; they are `rrp_mgr`'s children, and they are what makes it run. No device moved, so no D3
 case is added; the rrp cases above are the models' tests.
+
+### The IP networks table (2026-12-24)
+
+**The reference's network-wide table of IP networks is built before the run**, for a network that
+holds a client model of the bridge (`src/ip_rte_bridge.cpp`, `networks_init`, a
+`ProcessModelRegistry::add_network_init`, `sim/docs/process.md` 8.4). The reference's
+`ip_dispatch` builds the table in its wake-up phase 2:
+- each numbered interface's network (`ip/ip_dispatch.pr.c:2177-2184`);
+- on a gateway or a passive-RIP node, its static routes' destinations (`:2664`);
+- the first read appends the classful network of every subnetted one (`nato.ex.c`,
+  `nato_table_build_complete`).
+
+`igrp` sizes its route table by it and addresses it by network index throughout
+(`igrp/igrp.pr.c:1140`, `:4145`, `:4839`, `:5361`), and the mirror's promotion of a RIP or IGRP
+backup looks networks up in it. The procedures are the reference's. `ip_rtab_init`,
+`ip_rtab_local_network_register` and the call at `:2664` are copied into `src/ip_rte_bridge.c`
+and marked. `ip_rte_add_routes_to_nato_table` runs as itself, reading the node's `Static Routing
+Table` through `Network::read_as`.
+
+**The order is the reference's, by rule.**
+- **Across IP modules:** the order their begin-simulation interrupts are delivered in, i.e. node
+  priority, module priority, then object id (`Network::begsim_order`; measured, finding K72).
+  Every step from `ip_dispatch`'s begsim to `ip_dispatch_init_phase_2` is a self interrupt at the
+  same instant (`init -> wait -> wait_1 -> wait_2 -> cmn_rte_tbl`, `:12817-13111`), so each
+  module's phase 2 runs in its begsim's order.
+- **Within a module:** interface-table order, i.e. physical rows, then loopbacks
+  (`ip_dispatch_intf_info_objid_get`, `:9332-9380`; aggregates and tunnels this product's IP does
+  not have), then the static routes.
+- **Duplicates:** a network already registered is not registered again (`:5449-5450`).
+- **Completion:** the first reader in the reference is a routing protocol woken by a remote
+  interrupt that phase 2 schedules at the same instant (`:5345`), a generation after every
+  module's phase 2. So the bridge completes the table itself, and no reader writes it during the
+  run.
+
+**What a module registers is decided by one procedure.** This product's IP decides its interfaces
+in phase 2, and that decision is now a pure function of configuration and streams,
+`ip::plan_interfaces` (`sim/docs/ip.md`). Phase 2 and the bridge both call it. The bridge then
+keeps the reference's view: the reference leaves out a physical interface with no output stream
+(`:1585-1592`), so the interface table mirrored into the reference's module data leaves it out
+too, and the networks table does not register it. This product's IP keeps such a row for itself,
+as Unconnected or Shutdown. Interface indices are mapped across the bridge wherever one crosses:
+- a route of ip::Fib, into the mirror, unless it leaves through an interface the reference does
+  not have;
+- a reference route, into ip::Fib;
+- a failure's interface, into the IP observer's relay;
+- the first loopback.
+
+The reference also leaves out a Shutdown interface with no link (`:1863`). This product's
+interface knows no link, so that rule is not applied (finding K107).
+
+**Only the networks table.** The address table `ip_table` is not built (finding K106, narrowed).
+`hsrp_group` writes it during the run and ends the simulation if it is complete; and the
+reference's order for it needs sites this product's IP has no counterpart for.
+
+**Partitions.** The table is written before the run and only read during it. Its three reference
+procedures are renamed on their files and wrapped, and a use from a second partition once the
+table has been written during the run is refused by name (finding K50).
+`ref_state_kinds.tsv` marks `ip_networks_table_handle` `guarded`.
+
+**What the tests assert** (`netlab_refport_tests "[ip_bridge]"`, on a five-node network: three
+routers, with one of them first by node priority; interfaces with no stream; a Shutdown interface
+with one; a /32 loopback; two static routes):
+- **Contents and order.** The table holds the networks in the reference's order: R2's first, then
+  R1's, its loopback and static destinations after its interfaces, then R3's, then the classful
+  networks. It holds none of the stream-less interfaces' networks, and igrp's lookup answers each
+  network's index. The table is the same at one thread and two, over one partition and over two.
+- **Against phase 2 itself** (`netlab_refport_ip_networks_lineage`): in one partition under the
+  reference's order of one instant, the table is what registering at each module's phase 2, in the
+  order phase 2 runs, gives. The bridge logs each phase 2 as it happens; this product's IP runs
+  R2's phase 2 first.
+- **Index mapping.** On R3, whose IF1 has no stream, a reference route out of the reference's
+  index 2 reaches ip::Fib out of this product's 3, and the mirror holds 4 interfaces to this
+  product's 5.
+
+Each was shown red once: the order by creation instead of begsim order (both order cases), and
+the mirror unfiltered (the mapping case).
 
 ### The census (2026-12-23)
 

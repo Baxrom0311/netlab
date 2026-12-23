@@ -79,6 +79,12 @@ it in use.
   this IP handles, after its own clients are relayed to, with the event as classified
   (`ModuleData::last_fail_rec`): the bridge relays it to the clients of the reference's IP
   observer, as the reference's `ip_observer` child of `ip_dispatch` does.
+- `plan_interfaces` / `discover_iface_streams` (`include/netlab/ip/iface_plan.hpp`): the part of
+  phase 2 that decides a module's interfaces, their statuses, addresses and networks. It is a pure
+  function of the module's configuration and of its streams, factored out of
+  `IpDispatch::build_interface_table` on 2026-12-24. Phase 2 builds its table from it, and so does
+  refport's bridge, before the run, for the reference's IP networks table. The ip-forward, RIP
+  and OSPF validation dumps were byte-identical before and after the factoring.
 - `RteInfoPool` — the per-packet routing records of spec 3.3, addressed by generation-tagged
   handle rather than by pointer, so no pointer value can reach a result.
 - `QueueManager` / `CarPolicer` — the QoS machinery of spec 14, owning their packets so that the

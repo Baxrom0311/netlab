@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "../src/ip_rte_bridge.h"
 #include "../src/ref_rrp_models.hpp"
 #include "netlab/ip/processes.hpp"
 #include "netlab/process/kp.hpp"
@@ -38,6 +39,7 @@ struct RrpRun {
     double end_time = 0.0;
     std::string series;               // every global statistic, serialised (deterministic order)
     std::size_t hsrp_sent = 0;        // samples of HSRP.Traffic Sent (packets/sec), all groups
+    int mirror_10_0_2_proto = -1;     // the owning protocol of R1's mirror entry for 10.0.2.0/24
 };
 
 struct RunCfg {
@@ -124,7 +126,16 @@ RrpRun run_rrp(const std::function<void(np::Network&, np::ObjId)>& setup = {}, R
             r.status_pointer = e.pointers.find("RRP Status") != e.pointers.end();
         }
     }
-    r.module_data = netlab::refport::ip_bridge_module_data(static_cast<long long>(t.node("R1").node)) != nullptr;
+    void* iprmd = netlab::refport::ip_bridge_module_data(static_cast<long long>(t.node("R1").node));
+    r.module_data = iprmd != nullptr;
+    if (iprmd != nullptr) {
+        int admin = 0, hops = 0;
+        long long source = 0;
+        unsigned int first = 0;
+        if (netlab_ipb_mirror_entry(iprmd, (10u << 24) | (2u << 8), 24, &r.mirror_10_0_2_proto, &source, &admin, &hops,
+                                    &first) == 0)
+            r.mirror_10_0_2_proto = -1;
+    }
     return r;
 }
 
@@ -237,10 +248,7 @@ TEST_CASE("rrp's run is the same at one thread and two, partitioned", "[refport]
 TEST_CASE("an interface failure reaches the hsrp_group on it through the IP observer, and recovery restarts it",
           "[refport][rrp]") {
     // IF1 fails at 40 s, with the group Active since 30 s, and recovers at 50 s. R1 and R2 run
-    // no RIP: otherwise IF1's connected route is backed by a RIP route (R1's own RIP installs its
-    // connected networks), and the promotion
-    // of a RIP backup reads the network-wide networks table this product does not build yet
-    // (finding K106, netlab_refport_refuses_rtab_network_convert).
+    // no RIP, so that nothing backs IF1's connected route; the case after this one runs RIP.
     for (const auto& [at, want] : std::vector<std::pair<double, std::string>>{
              {45.0, "hsrp_group:Initial"}, {79.5, "hsrp_group:Standby"}, {80.5, "hsrp_group:Active"}}) {
         RunCfg rc{at};
@@ -253,11 +261,21 @@ TEST_CASE("an interface failure reaches the hsrp_group on it through the IP obse
     }
 }
 
-// Finding K106, run by netlab_refport_refuses_rtab_network_convert: the same failure on IF1, whose
-// connected route R2's RIP route backs. Ends the process with the refusal.
-TEST_CASE("an interface failure under a RIP backup is refused by K106's name", "[.rrp_k106_abort]") {
-    RunCfg rc{45.0};
-    rc.fail_at = 40;
-    (void)run_rrp(one_group, rc);
-    FAIL("the run did not end with the refusal");
+// The same failure with RIP on R1 and R2: IF1's connected route is backed by RIP routes (R1's own
+// RIP installs its connected networks, and R2's advertises 10.0.2.0), so the mirror's deletion of
+// the connected route promotes the RIP backup (ref/src/ip_cmn_rte_table.ex.c:3442), which looks the
+// network up in the network-wide networks table the bridge built before the run. Until that table
+// existed this was refused by name (finding K106).
+TEST_CASE("an interface failure under a RIP backup promotes it, through the networks table", "[refport][rrp]") {
+    for (const auto& [at, want] : std::vector<std::pair<double, std::string>>{{45.0, "hsrp_group:Initial"},
+                                                                               {80.5, "hsrp_group:Active"}}) {
+        RunCfg rc{at};
+        rc.fail_at = 40;
+        const RrpRun r = run_rrp(one_group, rc);
+        INFO("at " << at << " errors: " << joined(r.errors) << " states: " << joined(r.states));
+        CHECK(r.errors.empty());
+        CHECK(r.driver_errors.empty());
+        CHECK(r.states == std::vector<std::string>{"rrp_mgr:wait", "hsrp:wait", want});
+        if (at == 45.0) CHECK(r.mirror_10_0_2_proto == 2);  // IpC_Rte_Rip: the promoted backup
+    }
 }

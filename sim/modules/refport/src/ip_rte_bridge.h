@@ -15,8 +15,10 @@
 extern "C" {
 #endif
 
-/* One interface of this product's interface table, in its index order, which becomes the
- * reference's interface-table order (so a port's index means the same on both sides). */
+/* One interface of this product's interface table that the reference's would hold, in this
+ * product's index order. The reference's table omits a physical interface with no output stream
+ * (ip/ip_dispatch.pr.c:1585-1592), so its indices are this product's with those removed;
+ * src/ip_rte_bridge.cpp maps one to the other wherever an index crosses. */
 typedef struct NetlabIpbIface {
     const char* name;
     unsigned int addr;            /* host order; 0 with has_address == 0 */
@@ -86,6 +88,21 @@ void* netlab_ipb_module_data_early (long long node_objid);
 /* The reference IP observer's relay of one failure or recovery event this product's IP has
  * classified (src/ip_rte_bridge.c says what is copied and what adapted). */
 void netlab_ipb_fail_rec (void* iprmd, int intrpt_type, int intf_index, long long fail_rec_objid);
+/* The network-wide IP networks table (src/ip_rte_bridge.c, "The IP networks table"): created,
+ * one interface network registered (first registration wins), a node's static routes'
+ * destinations registered from its IP parameters compound, completed. Before the run only. */
+void netlab_ipb_networks_table_create (void);
+void netlab_ipb_network_register (unsigned int network, long long node_objid, long long module_objid);
+void netlab_ipb_static_networks_register (long long node_objid, long long module_objid, long long ip_parameters_objid);
+void netlab_ipb_networks_table_complete (void);
+/* Read back, for tests: the table's size (-1 when it does not exist) and its entry `index`, with
+ * the node that registered it. */
+int netlab_ipb_networks_table_size (void);
+unsigned int netlab_ipb_networks_table_at (int index, long long* node_objid);
+/* A use of the table by a reference procedure, `write` or not (src/ip_rte_bridge.cpp): refused by
+ * name once the run has started if the table has been written during it and used from two
+ * partitions (finding K50). */
+void netlab_ipb_networks_table_use (int write, const char* who);
 /* Whether `node_objid` has an IP module of this product's (src/ip_rte_bridge.cpp). */
 int netlab_ipb_node_has_ip (long long node_objid);
 
