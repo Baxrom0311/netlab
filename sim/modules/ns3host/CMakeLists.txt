@@ -15,3 +15,8 @@ add_executable(netlab_ns3host_tests
 target_include_directories(netlab_ns3host_tests PRIVATE tests tests/scenarios)
 target_link_libraries(netlab_ns3host_tests PRIVATE netlab_ns3host netlab_rng Catch2::Catch2WithMain)
 add_test(NAME netlab_ns3host_tests COMMAND netlab_ns3host_tests)
+
+# Timing of the gate scenarios, hosted and native in one binary (sim/docs/ns3host.md, "Cost").
+add_executable(netlab_ns3host_bench bench/ns3host_bench.cpp)
+target_include_directories(netlab_ns3host_bench PRIVATE tests tests/scenarios)
+target_link_libraries(netlab_ns3host_bench PRIVATE netlab_ns3host)

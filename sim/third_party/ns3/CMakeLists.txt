@@ -38,3 +38,10 @@ endif()
 add_library(netlab_ns3 INTERFACE)
 target_include_directories(netlab_ns3 SYSTEM INTERFACE ${NETLAB_NS3_FWD} ${CMAKE_CURRENT_SOURCE_DIR}/generated)
 target_compile_definitions(netlab_ns3 INTERFACE NS3_BUILD_PROFILE_RELEASE)
+
+# Every writable or thread-local static of the objects above is classified in
+# tools/static-inventory.tsv (sim/docs/ns3host.md, "Shared state"); one that is not fails this.
+add_test(NAME netlab_ns3_static_inventory
+  COMMAND python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/static_inventory.py
+          ${CMAKE_CURRENT_SOURCE_DIR}/tools/static-inventory.tsv $<TARGET_OBJECTS:netlab_ns3_objects>
+  COMMAND_EXPAND_LISTS)

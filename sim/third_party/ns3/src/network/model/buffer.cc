@@ -114,6 +114,9 @@ Buffer::Create(uint32_t dataSize)
     if (IS_UNINITIALIZED(g_freeList))
     {
         g_freeList = new Buffer::FreeList();
+        // NETLAB MODIFICATION (ns3host): a thread_local object is constructed, and destroyed at the
+        // thread's exit, only once the thread uses it: this use is what frees the list.
+        static_cast<void>(&g_localStaticDestructor);
     }
     else if (IS_INITIALIZED(g_freeList))
     {
