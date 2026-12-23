@@ -772,9 +772,59 @@ Findings, each with its evidence; none is tuned away.
   everything from SND.UNA by go-back-N, where ns-3 keeps it (`SetSentListLost(false)`, RFC 6675
   section 5.1's erratum 1610) and Linux keeps it unless the receiver reneged. The rest is more
   loss in fast recovery, from the higher sum of bandwidth estimates (6.8 + 4.4 Mbit/s of pacing)
-  and longer gain cycles. Where the reasoning stops: why our
-  estimates sum higher was not traced. Pinned as measured (sum within 12 % of ns-3's, Jain above
-  0.9, more timeouts than ns-3), not as agreement.
+  and longer gain cycles. Pinned as measured (sum within 12 % of ns-3's, Jain above 0.9, more
+  timeouts than ns-3), not as agreement.
+
+  **Traced (2026-12-23, on `sim/quic` at `4d5d5200`, GCC 15.2 Debug ASan/UBSan, in scratch builds
+  whose patch is kept outside the tree as
+  `~/netlab-oracles/ns3/tcp-bbr-dumbbell/bbr4-scratch.patch`).** Every rate sample BBR consumed
+  was dumped from both simulators: ours from `rate_ack_end`, ns-3's through the
+  `TcpRateSampleUpdated` trace of `TcpSocketBase::m_rateOps` with `TcpBbr`'s filter and round count
+  read beside it (`~/netlab-oracles/ns3/tcp-bbr-dumbbell/bbr_samples.cc`, which reaches the two
+  private members by compiling ns-3's headers with `private` made public; the run reproduces
+  `ns3.ref` exactly). Per flow and interval, mean bandwidth estimate in Mbit/s, ours / ns-3:
+
+  | | 2 - 10 s | 10 - 11 s | 11 - 12 s | 12 - 15 s | 15 - 20 s | 20 - 40 s | 40 - 60 s |
+  |---|---|---|---|---|---|---|---|
+  | flow 0 | 9.75 / 10.01 | 9.72 / 9.98 | 9.71 / 9.72 | 8.46 / 8.20 | 7.19 / 6.80 | 8.17 / 5.62 | 6.12 / 5.30 |
+  | flow 1 | - | 2.71 / 5.43 | (no sample) / 9.38 | 2.86 / 7.73 | 3.59 / 3.89 | 3.95 / 4.95 | 5.59 / 5.08 |
+
+  The **first sample that differs in kind** is at the second flow's arrival. Before 10 s the one
+  flow differs only by BBR-2 (ns-3's estimate 3 % above the link, hence its standing queue). The
+  second flow therefore starts into a full buffer in ns-3 and a nearly empty one here, and the
+  drops of 10.0 - 10.6 s fall differently: in ns-3 the incumbent loses 72 segments and the
+  newcomer 23, here the incumbent 7 and the newcomer 18. The flow that takes the drops times out:
+  in ns-3 the incumbent (32 samples, 1.8 Mbit/s in 11 - 12 s), here the newcomer, which has **no
+  sample at all from 11 to 12 s** and an estimate of under 3 Mbit/s until 15 s, while the
+  incumbent, alone on the link for that second, keeps 9.72 Mbit/s in its ten-round max filter.
+  From there each of our flows' filter keeps catching the other's silences: ours reports samples
+  at the full payload rate (9.721 Mbit/s) in 12 - 15 s and in 20 - 40 s, ns-3's never above 9.26
+  after 12 s, and the estimates sum to 12.1 Mbit/s against ns-3's 10.6 over 20 - 40 s. It is a
+  feedback loop - an over-estimate fills the buffer, the buffer loses retransmissions, a lost
+  retransmission is a 1 s silence, a silence is an over-estimate - entered on the arrival.
+
+  Two candidate causes were tested by switching them off in a scratch build, and neither is it:
+
+  | two flows, SACK | sum (Mbit/s) | Jain | timeouts | retransmissions |
+  |---|---|---|---|---|
+  | ns-3.46 | 9.559 | 0.998 | 6 + 6 | 338 + 486 |
+  | ours, as committed | 8.871 | 0.943 | 14 + 17 | 1612 + 1227 |
+  | ours, SACK scoreboard kept across a timeout and skipped by go-back-N | 8.264 | 0.951 | 19 + 15 | 1120 + 1161 |
+  | ours, Linux's long-term ("policer") bandwidth sampler off | 9.094 | 0.859 | 8 + 12 | 1608 + 1044 |
+
+  - **The reference forgetting SACK after a timeout is not the cause.** Keeping the scoreboard
+    and skipping what it covers cuts the retransmissions by a fifth and changes nothing else in
+    the direction of ns-3: the sum is lower, the timeouts as many.
+  - **Linux's long-term sampler is a part.** ns-3's `TcpBbr` has none. In this run it engages
+    (`lt_use_bw`) after 20 s - 511 samples of the newcomer in 20 - 40 s, 576 and 647 of the two
+    flows in 40 - 60 s - and while it is in use BBR paces at gain 1 with no 5/4 probe, which is
+    our longer gain cycle (0.44 / 0.54 s against 0.38 / 0.47 s without it). Off, the sum moves to
+    within 4.9 % of ns-3 and the timeouts from 31 to 20; the share gets less even, because the
+    flow that lost the arrival keeps losing.
+  - Where the reasoning stops: that our newcomer's 10.3 s recovery ends in a timeout because a
+    retransmission was lost is inferred from the 1 s spacing (the minimum RTO), not traced
+    segment by segment; and the arrival-into-an-empty-buffer account of who takes the drops is
+    the measured loss split, not a counterfactual run. The reference's behaviour is unchanged.
 - **BBR-5. With SACK, the window test stays the reference's.** Gating BBR with SACK by Linux's
   in-flight count as well (outside a SACK recovery, where the reference has no pipe) was measured
   on the one-flow run: the first recovery, at the end of STARTUP, ended in a timeout at 2.61 s,
