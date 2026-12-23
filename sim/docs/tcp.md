@@ -520,7 +520,15 @@ Findings, each with its evidence; none is tuned away.
   form is ported here; ns-3-dev's own comment says the first "makes PRR overshoot ssThresh at
   recovery exit". An overshoot leaves the queue fuller after each recovery, so the next loss comes
   at a smaller window: ns-3's cwnd at a loss is 74 segments with PRR against 86 without, ours is
-  86 in both. PLAUSIBLE: the mechanism is read, not demonstrated by running a 3.46-style PRR here.
+  86 in both. **Demonstrated 2026-12-23 (issue #298):** our port with exactly those two lines put
+  back as ns-3.46 has them (RecoverFS = the pipe at entry; one segment per duplicate ACK whatever
+  SACK says), in a scratch build of `7550ad08` merged with main (GCC 15.2 Debug ASan/UBSan; the
+  patch is kept as `~/netlab-oracles/ns3/tcp-cubic-dumbbell/c3-prr-ns346-defects.patch`, not in
+  the tree), gives a mean cwnd of 97 449.2 bytes against ns-3.46's 98 166.6 (-0.73 %; the fixed
+  port +14.0 %), a mean cwnd at a loss of 106 580 against 108 040 (-1.4 %; fixed +16.2 %) and a
+  mean time between fast recoveries of 3.0287 s against 2.9274 s (+3.5 %; fixed -2.9 %), with the
+  same goodput. The two defects explain the difference; which of the two carries how much was not
+  separated.
 - **C4. ns-3.46 without SACK collapses on this dumbbell; ours does not.** `1flow-nosack-classic`
   in `ns3.ref`: 4.71 Mbit/s, 560 fast recoveries and 9 timeouts; ns-3's window peaks at 172
   segments in the first second and then spends most of the run at 2 to 3 segments, entering a
