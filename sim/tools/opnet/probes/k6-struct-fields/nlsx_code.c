@@ -43,8 +43,8 @@ printf ("NLSX N2: destroy frees=%d\n", nlsx_frees);
 pk2 = op_pk_create_fmt ("wlan_mac");
 rc = op_pk_nfd_set_ptr (pk2, "Wlan Header", nlsx_hdr (11), nlsx_copy, nlsx_free, sizeof (NlsxT_Hdr));
 a = OPC_NIL;
-rc2 = op_pk_nfd_access_ptr (pk2, "Wlan Header", (void **) &a);
-printf ("NLSX P1: nfd_set_ptr rc=%d nfd_access_ptr rc=%d seq=%d type=%d total_size=%d\n", (int) rc, (int) rc2,
+rc2 = op_pk_nfd_access (pk2, "Wlan Header", (void **) &a);
+printf ("NLSX P1: nfd_set_ptr rc=%d nfd_access rc=%d seq=%d type=%d total_size=%d\n", (int) rc, (int) rc2,
 	a ? a->seq : -1, (int) op_pk_nfd_type (pk2, "Wlan Header"), (int) op_pk_total_size_get (pk2));
 g = OPC_NIL;
 rc = op_pk_nfd_get_ptr (pk2, "Wlan Header", (void **) &g);

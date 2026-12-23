@@ -998,6 +998,7 @@ extern OpT_Packet_Size op_pk_nfd_size (const Packet* pkptr, const char* field_na
 extern Compcode     op_pk_nfd_size_set (Packet* pkptr, const char* field_name, int size_bits);
 extern int          op_pk_nfd_name_to_index (const Packet* pkptr, const char* field_name);
 extern int          op_pk_nfd_type (const Packet* pkptr, const char* field_name);
+extern int          op_pk_fd_type (const Packet* pkptr, int field_index);
 extern int          op_pk_name_to_index (const char* format_name, const char* field_name);
 /* Indexed fields. The 8-argument op_pk_fd_set is (pkptr, index, type, value, size_bits,
  * copy_proc, destroy_proc, size_bytes); the 5-argument form drops the three struct arguments. */
@@ -1226,6 +1227,13 @@ extern List*        op_prg_gdf_read (const char* file_name);
 typedef struct PrgT_Mutex PrgT_Mutex;
 extern Compcode     op_prg_mt_global_lock (void);
 extern Compcode     op_prg_mt_global_unlock (void);
+/* The mutex options and lock modes, p_prg_const.h:37-49 over prg.h:470-485. */
+#define OPC_MT_MUTEX_NO_OPTIONS     0x00
+#define OPC_MT_MUTEX_RECURSIVE      0x01
+#define OPC_MT_MUTEX_READER_WRITER  0x02
+#define OPC_MT_MUTEX_RANK_CHECK     0x10
+#define OPC_MT_MUTEX_LOCK_READER    0x01
+#define OPC_MT_MUTEX_LOCK_WRITER    0x02
 extern PrgT_Mutex*  op_prg_mt_mutex_create (int options, int rank, const char* description);
 extern Compcode     op_prg_mt_mutex_lock (PrgT_Mutex* mutex_ptr, int option);
 extern Compcode     op_prg_mt_mutex_unlock (PrgT_Mutex* mutex_ptr);

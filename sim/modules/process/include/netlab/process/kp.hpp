@@ -285,6 +285,8 @@ KpResult<std::uint64_t> op_pk_nfd_size(const packet::Packet& pk, std::string_vie
 KpStatus op_pk_nfd_size_set();  // Unimplemented (field widths are fixed by the format)
 KpResult<std::size_t> op_pk_nfd_name_to_index(const packet::Packet& pk, std::string_view field);
 KpResult<packet::FieldKind> op_pk_nfd_type(const packet::Packet& pk, std::string_view field);
+// The kind of field `index` holds: the format's declaration, or a numbered field's own.
+KpResult<packet::FieldKind> op_pk_fd_type(const packet::Packet& pk, std::size_t index);
 KpResult<void*> op_pk_nfd_access_read_only_ptr(const packet::Packet& pk, std::string_view field);
 // Field index of `field` in the registered format `format` (no packet needed).
 KpResult<std::size_t> op_pk_name_to_index(std::string_view format, std::string_view field);

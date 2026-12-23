@@ -30,6 +30,7 @@ add_library(netlab_refport
   src/ref_state.cpp
   src/tr_formats.cpp
   src/fddi_formats.cpp
+  src/wlan_formats.cpp
   src/oma_ot_shim.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices

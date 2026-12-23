@@ -738,6 +738,12 @@ KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v, un
     if (!s) return kp_fail(map_err(s.error().code));
     return {};
 }
+KpResult<packet::FieldKind> op_pk_fd_type(const packet::Packet& pk, std::size_t index) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return pk.format()->fields()[index].kind;
+    if (const auto* s = pk.rec().find_sparse(index)) return s->def.kind;
+    return kp_fail(KpError::NotFound);
+}
 KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     if (fd_in_format(pk, index)) return pk.rec().at(index);

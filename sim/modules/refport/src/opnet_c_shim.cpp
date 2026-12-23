@@ -1192,11 +1192,9 @@ int op_pk_nfd_name_to_index(const ::Packet* p, const char* f) {
     auto r = kp::op_pk_nfd_name_to_index(*pk(p), sv(f));
     return r ? static_cast<int>(*r) : OPC_FIELD_INDEX_INVALID;
 }
-int op_pk_nfd_type(const ::Packet* p, const char* f) {
-    if (!p) return OPC_FIELD_TYPE_UNSPEC;
-    auto r = kp::op_pk_nfd_type(*pk(p), sv(f));
-    if (!r) return OPC_FIELD_TYPE_UNSPEC;
-    switch (*r) {
+namespace {
+int field_type_code(npk::FieldKind k) {
+    switch (k) {
         case npk::FieldKind::UInt:
         case npk::FieldKind::Int: return OPC_FIELD_TYPE_INTEGER;
         case npk::FieldKind::Double: return OPC_FIELD_TYPE_DOUBLE;
@@ -1206,6 +1204,17 @@ int op_pk_nfd_type(const ::Packet* p, const char* f) {
         case npk::FieldKind::Struct: return OPC_FIELD_TYPE_STRUCT;
     }
     return OPC_FIELD_TYPE_UNSPEC;
+}
+}  // namespace
+int op_pk_nfd_type(const ::Packet* p, const char* f) {
+    if (!p) return OPC_FIELD_TYPE_UNSPEC;
+    auto r = kp::op_pk_nfd_type(*pk(p), sv(f));
+    return r ? field_type_code(*r) : OPC_FIELD_TYPE_UNSPEC;
+}
+int op_pk_fd_type(const ::Packet* p, int i) {
+    if (!p || i < 0) return OPC_FIELD_TYPE_UNSPEC;
+    auto r = kp::op_pk_fd_type(*pk(p), static_cast<std::size_t>(i));
+    return r ? field_type_code(*r) : OPC_FIELD_TYPE_UNSPEC;
 }
 int op_pk_name_to_index(const char* format_name, const char* field_name) {
     auto r = kp::op_pk_name_to_index(sv(format_name), sv(field_name));
