@@ -1749,7 +1749,6 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
         if (fd.name == field_name && fd.int64_type) return true;
     return bits > 32 && bits <= 64;
 }
-}  // namespace
 // A structure field's value as the reference's setters hand it over (finding K6): the block, its
 // copy and deallocation procedures, and the size the copy procedure is called with.
 npk::StructRef struct_ref(void* value, ::SimT_Pk_Fd_Struct_Copy_Proc copy, ::SimT_Pk_Fd_Struct_Dealloc_Proc dealloc,
@@ -1768,6 +1767,7 @@ unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size 
     if (const auto* sp = p.rec().find_sparse(index)) return sp->def.bits;
     return 0;
 }
+}  // namespace
 
 ::Compcode op_pk_nfd_set(::Packet* p, const char* field_name, ...) {
     if (!p) return OPC_COMPCODE_FAILURE;
