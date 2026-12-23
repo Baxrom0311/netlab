@@ -334,7 +334,7 @@ the window now asks a `cc::CongestionOps`, shaped after Linux's `struct tcp_cong
 
 | operation | Linux / ns-3 | where `conn.cpp` calls it |
 |---|---|---|
-| `init` | `.init` / `Init` | `estab_enter`, once |
+| `init` | `.init` / `Init` | `cc_start`, once, on every way out of the handshake ("Congestion-control lifecycle" below) |
 | `ssthresh` | `.ssthresh` / `GetSsThresh` | fast retransmit, retransmission timeout, SYN-ACK resend, ECN-Echo |
 | `cong_avoid` | `.cong_avoid` / `IncreaseWindow` | `cwnd_update`, the growth half (the flavour's recovery arithmetic stays the connection's) |
 | `cwnd_on_ece` | (ns-3 `EnterCwr`) | ECN-Echo reduction |
@@ -862,6 +862,31 @@ Findings, each with its evidence; none is tuned away.
 Counted 2026-12-23 on the commit that adds this section (`--list-tests`): `netlab_tcp_tests`
 runs 128 cases by default; 9 more are `[.oracle]` (ctest `netlab_tcp_cc_oracle`) and 1 is
 `[.][neutrality]`.
+
+## Congestion-control lifecycle (review of #304, 2026-12-23)
+
+An independent review of `conn.cpp` at `19120d41` found, besides the passive-side defect above,
+four ways an algorithm behind the hook ran before, or without, its `init`. Each was confirmed with
+a test that fails on `origin/main` at `97278149` (with only the test seam added, below) and passes
+here: `tests/test_cc_lifecycle.cpp`, five cases. The test seam is
+`cc::set_ops_wrapper_for_test`: each connection hands the algorithm it creates through it, and the
+tests wrap it in a recorder that forwards every call and logs which hook ran with which window.
+
+| # | what the review said | on main | now |
+|---|---|---|---|
+| 1 | transitions that bypass ESTAB never `init`: SYN_RCVD -> FINWAIT1 (tr_8), SYN_RCVD -> CLOSE_WAIT (tr_10, tr_11), SYN_SENT -> CLOSE_WAIT (tr_16) | real for tr_8 and tr_11: the server's CUBIC or DCTCP sent 5000 bytes with no `init` at all (`ssthresh ev_loss set_state ev_tx_start pkts_acked cong_avoid ...`), and `ecn_ok` stayed false. tr_16 and tr_10 are not reachable from this TCP as the peer: it never puts a FIN on a SYN-ACK (`arc_rsnd_syn_fin` sends the FIN as its own segment behind the resent SYN-ACK) and never sends a FIN without ACK | `init` once, before any other hook, on tr_8 and tr_11; `close_wait_enter` and `finwait1_enter` start the algorithm for the unreachable two as well |
+| 2 | the ECE of the SYN-ACK runs `ssthresh`, `cwnd_on_ece` and `set_state(cwr)` before `init` | real: an active CUBIC or DCTCP open against an ECN peer entered ESTAB with the window halved (1000 for 2000), state CWR, and CWR on its first data segment | RFC 3168 section 6.1.1 makes that ECE the ECN-setup marker, and Linux ignores ECE on any SYN (`tcp_ecn_rcv_ecn_echo`: `th->ece && !th->syn`); an algorithm behind the hook now does too. **The reference algorithm keeps reacting to it** - that is the reference's own behaviour, finding T1, and its test is unchanged |
+| 3 | a SYN or SYN-ACK timeout, or the simultaneous-open SYN-ACK (tr_13), leaves `ca_state = loss` into ESTAB, so a later timeout skips the loss reaction; a simultaneous open enters with cwnd = 1 MSS | real: after a lost SYN (client) or SYN-ACK (server) the algorithm was initialised in Loss (and the server with cwnd = 1 MSS), and the first data timeout raised no `ssthresh` / `CA_EVENT_LOSS` | `cc_start` is Linux's `tcp_init_transfer`: state Open, ssthresh its initial value, the window the initial window - one segment only after more than one SYN or SYN-ACK retransmission (`tp->total_retrans > 1`). Before `init` the handshake's timeouts ask the algorithm nothing |
+| 4 | `dctcp_receive_ce` on a data-carrying SYN/SYN-ACK before `init` | real, by another path: this TCP never sends data on a SYN or SYN-ACK, but it does on the ACK that completes the handshake when the application queued data before it, and that segment is received in SYN_RCVD. CE-marked, its mark was lost altogether: `init` reset DCTCP's CE state after it was recorded, and the ACK covering it went out delayed, two segments late and without ECE | the ACK of our SYN starts the algorithm before the data it carries is received (Linux `tcp_rcv_state_process`, TCP_SYN_RECV): the marked segment is acknowledged alone with ECE, the next at once without it (RFC 8257 section 3.2) |
+
+Where the algorithm starts (`TcpConn::cc_start`, idempotent): for an algorithm behind the hook,
+at the acknowledgement of our SYN - in `ack_check` before that acknowledgement's ECN and window
+processing (active side and the synchronised states), and in SYN_RCVD before the data the segment
+carries; for every algorithm, failing that, in `estab_enter`, `finwait1_enter` or
+`close_wait_enter`. The reference algorithm's `init` is empty and it keeps the enter executives'
+timing, so its path is unchanged: the 86 neutrality dumps (above) taken from the tree with only
+the test seam and from the fixed tree are byte-identical (`diff -r`, 2026-12-23, GCC 15.2 Debug
+ASan/UBSan). `netlab_tcp_tests` runs 133 cases by default on this commit.
 
 ## Determinism
 
