@@ -6,11 +6,11 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 
 | status | count |
 |---|---|
-| implemented | 245 |
-| adapted | 71 |
+| implemented | 246 |
+| adapted | 79 |
 | partial | 4 |
 | unimplemented | 20 |
-| total | 340 |
+| total | 349 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -143,6 +143,12 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_fd_get_objid` | implemented | yes | 0 |  |
 | pk | `op_pk_fd_get_pkid` | implemented | yes | 4 |  |
 | pk | `op_pk_fd_get_ptr` | implemented | yes | 8 |  |
+| pk | `op_pk_fd_set_struct` | adapted | no | 0 | our name: the reference's op_pk_fd_set_ptr with its copy and deallocation procedures (K6): a packet::StructRef, charged the size given; the C shim's op_pk_fd_set_ptr |
+| pk | `op_pk_nfd_set_struct` | adapted | no | 0 | our name: the same by name; the C shim's op_pk_nfd_set_ptr |
+| pk | `op_pk_fd_access_struct` | adapted | no | 0 | our name: the stored block; for a write, the packet's own block first if another packet shares it (K6); the C shim's op_pk_fd_access_ptr and _read_only_ptr |
+| pk | `op_pk_nfd_access_struct` | adapted | no | 0 | our name: the same by name; the C shim's op_pk_nfd_access and _read_only_ptr |
+| pk | `op_pk_fd_get_struct` | adapted | no | 0 | our name: hands the stored block to the caller and strips the field, as the reference does (K6, measured); the C shim's op_pk_fd_get_ptr |
+| pk | `op_pk_nfd_get_struct` | adapted | no | 0 | our name: the same by name; the C shim's op_pk_nfd_get_ptr |
 | pk | `op_pk_fd_get_pkt` | implemented | yes | 13 | removes the nested packet |
 | pk | `op_pk_fd_access_ptr` | implemented | yes | 31 |  |
 | pk | `op_pk_fd_access_read_only_ptr` | implemented | yes | 34 | no const enforcement beyond the signature |
@@ -349,6 +355,9 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | tbl | `op_tbl_pat_gain` | unimplemented | yes | 8 | antenna pattern gain belongs to netmodel |
 | td | `op_td_get_dbl` | adapted | yes | 3 | packet::Attrs::tda, which the radio receiver fills when it hands a reception up; an attribute it does not set (latitude, longitude, geocentric positions, antenna pointing, modulation and code objects) answers NotFound |
 | td | `op_td_get_int` | adapted | yes | 12 | as op_td_get_dbl, truncated |
+| td | `op_td_is_set` | implemented | yes | 0 | whether the radio receiver set the attribute |
+| td | `op_td_set_dbl` | adapted | no | 0 | our addition: writes packet::Attrs::tda, as the radio receiver does |
+| td | `op_td_set_int` | adapted | no | 0 | our addition, as op_td_set_dbl |
 | esys | `op_esys_interface_value_get` | unimplemented | yes | 0 | refused: the External System Interface needs an esys module and a co-simulation, and this product has neither |
 | esys | `op_esys_interface_value_set` | unimplemented | yes | 0 | as op_esys_interface_value_get |
 | esys | `op_esys_interface_array_get` | unimplemented | yes | 0 | as op_esys_interface_value_get |
