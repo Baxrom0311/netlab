@@ -109,6 +109,23 @@ should not spend it again.
   logs both results' `errors` to the image-wide multicast log, keyed on the module whose
   configuration they came from, under G7's residual (closed 2026-12-20, with G3's image-wide log as
   its prerequisite). Nothing to file. **Re-checked 2026-12-20.**
+- **`fddi_station_adv` and `tr_station_adv` standing alone end on "zero or several MAC
+  processes" in the reference too: it is its own code, not ours.** The device-coverage case that
+  runs every transceiver device for 10 ms with nothing on its ports pins both ends
+  (`sim/modules/model/tests/test_device_coverage.cpp`, `want_ended`). Read on 2026-12-23: the MAC
+  registers itself as `"protocol" = "mac"` only if its transmitter has a link --
+  `refport/ref/src/fddi_mac_v4.pr.c:4447-4460` (`op_topo_assoc_count (tx_objid, OUT,
+  OPC_OBJMTYPE_LINK)`, then `FddiC_Mac_Not_Connected` and no `oms_pr_process_register` when it is
+  0) and `refport/ref/src/tr_mac_op_v2.pr.c:3077-3088` (`TrC_Mac_Not_Connected`, "If there is no
+  link, then do not register this node"). The interface's `wait` exit discovers exactly one such
+  record on its node and otherwise ends the simulation through `fddi_gen_error` / `tr_gen_error`,
+  both `op_sim_end` (`refport/ref/src/fddi_mac_interface.pr.c:516-535`, `:184-189`;
+  `refport/ref/src/tr_mac_interface.pr.c:501-525`, `:172-177`). Alone there is no link, so zero
+  records and that end, in the reference as here; our `op_topo_assoc_count` answers 0 for a
+  transmitter with no link (`process.md` 8.1). Joined, both stations register and run:
+  "two library FDDI stations on a link deliver to each other" and the token-ring station pair in
+  the same file. Nothing to file. **Checked 2026-12-23**, by reading; no reference run of a lone
+  station was made.
 
 ## The findings
 

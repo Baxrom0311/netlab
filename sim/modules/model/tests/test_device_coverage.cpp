@@ -853,7 +853,10 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // origin/main 33f1a1ae, and the same six on the merge with 1b2e0c4f. Four by OUR ip_arp_v4, which does not know the module-data record our
     // ip_dispatch publishes, so every device holding both ends at t = 0 on ARP's diagnosis (finding
     // I23). Two by the reference's interface layer standing alone, its MAC discovery finding no
-    // MAC process: not investigated here, and pinned so that a change to it is seen.
+    // MAC process: the reference's own behaviour -- its MAC registers only when its transmitter
+    // has a link (ref/src/fddi_mac_v4.pr.c:4447-4460, ref/src/tr_mac_op_v2.pr.c:3077-3088) and the
+    // interface ends the run on finding none (fddi_mac_interface.pr.c:516-535,
+    // tr_mac_interface.pr.c:501-525); reference-findings.md, "Settled by a reading".
     std::map<std::string, std::string, std::less<>> got_ended(ended.begin(), ended.end());
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"ethernet_ip_station_adv", "module data record this model does not know"},
