@@ -171,6 +171,8 @@ packet::Status register_tr_formats(packet::FormatRegistry& reg);
 // hands the layer above, `eth_mac_ind` (ethernet/eth_mac_ind.ic.m) -- the latter only when the
 // registry does not hold one already, which it does once ethernet::register_models has run.
 packet::Status register_ethcoax_formats(packet::FormatRegistry& reg);
+// The same for the ported FDDI MAC: fddi_mac_fr, fddi_mac_tk, fddi_mac_ind (src/fddi_formats.cpp).
+packet::Status register_fddi_formats(packet::FormatRegistry& reg);
 
 // Declares the ICI formats the ported models create and no other module of this product owns.
 // Today that is one: `oms_job_data`, which ref/src/oms_resource_support.ex.c installs on the
@@ -217,5 +219,7 @@ const RefModel& tr_hub_proc_model();
 // empty process of the six telecom_* devices.
 const RefModel& fddi_hub_proc_model();
 const RefModel& telecom_switch_model();
+// fddi/fddi_mac_v4.pr.m, the FDDI MAC (C form made by op_mko).
+const RefModel& fddi_mac_v4_model();
 
 }  // namespace netlab::refport

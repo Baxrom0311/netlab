@@ -29,6 +29,16 @@ TEST_CASE("KPs outside an invocation report NoContext; unimplemented ones say so
     CHECK(op_apptrack_create().error() == KpError::Unimplemented);
     CHECK(op_stat_obj_reg(0, "A.B", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL).error() == KpError::NoContext);
     CHECK(op_ima_obj_command(0, "abort").error() == KpError::NoContext);
+    // The External System Interface is refused by name (issue #249): all seven, the interrupt-side
+    // accessor included, and the same answer with or without a context -- there is no state in
+    // which one of them does something.
+    CHECK(op_esys_interface_value_get().error() == KpError::Unimplemented);
+    CHECK(op_esys_interface_value_set().error() == KpError::Unimplemented);
+    CHECK(op_esys_interface_array_get().error() == KpError::Unimplemented);
+    CHECK(op_esys_interface_array_set().error() == KpError::Unimplemented);
+    CHECK(op_esys_interface_vector_get().error() == KpError::Unimplemented);
+    CHECK(op_esys_interface_vector_set().error() == KpError::Unimplemented);
+    CHECK(op_intrpt_esys_interface().error() == KpError::Unimplemented);
     // op_prg_gdf_read and the op_dist_qwait_* family are no longer unimplemented, and neither
     // needs a KP context: the kernel's prim_dist_qwait_estimate takes no OP_SIM_CONTEXT argument
     // (dist_prim_prototypes.h:44-51) and the gdf read is a file read. They are exercised below.

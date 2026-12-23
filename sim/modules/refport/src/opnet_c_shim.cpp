@@ -907,7 +907,17 @@ int op_intrpt_clear_self(void) { return static_cast<int>(kp::op_intrpt_clear_sel
     const auto e = in_ev(h);
     return ok_fail(kp::op_ev_cancel_if_valid(e).has_value());
 }
-double op_ev_time(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_time(e).seconds(); }
+// A handle that names no event the kernel holds answers OPC_TIME_INVALID, which is what the
+// constant is for (kernel_include/p_ev_const.h:36) and what fddi_mac_v4's fddi_tk_block tests
+// for before it cancels a station's timer. "Holds" is op_ev_valid's meaning (finding K56).
+// READ FROM THE HEADER AND THE CALLER, NOT MEASURED on the reference: no probe has asked
+// op_ev_time about an executed or cancelled event. Until this the answer was the time the handle
+// was issued for, whatever had become of the event.
+double op_ev_time(::Evhandle h) {
+    const auto e = in_ev(h);
+    if (!kp::op_ev_valid(e)) return OPC_TIME_INVALID;
+    return kp::op_ev_time(e).seconds();
+}
 int op_ev_code(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_code(e); }
 int op_ev_type(::Evhandle h) { const auto e = in_ev(h); return c_intrpt(kp::op_ev_type(e)); }
 OpT_uInt64 op_ev_id(::Evhandle h) { const auto e = in_ev(h); return kp::op_ev_id(e); }
@@ -2483,6 +2493,17 @@ NETLAB_NO_ANALOGUE(double, op_td_get_dbl, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(int, op_td_get_int, (const ::Packet*, int))
 NETLAB_NO_ANALOGUE(void, op_td_set_dbl, (::Packet*, int, double))
 NETLAB_NO_ANALOGUE(void, op_td_set_int, (::Packet*, int, int))
+// The External System Interface, refused by name (issue #249): no caller and no esys module in the
+// studied installation. opnet.h says where the signatures came from; kp:: declares the same seven
+// as KpError::Unimplemented, and these do not forward to them because a C caller that ignores a
+// failure code would carry on with an invalid Evhandle or an unwritten value.
+NETLAB_NO_ANALOGUE(::Esys_Compcode, op_esys_interface_array_get, (::Esys_Interface, void*, int))
+NETLAB_NO_ANALOGUE(::Evhandle, op_esys_interface_array_set, (::Esys_Interface, double, void*, int))
+NETLAB_NO_ANALOGUE(::Esys_Compcode, op_esys_interface_value_get, (::Esys_Interface, void*, int))
+NETLAB_NO_ANALOGUE(::Evhandle, op_esys_interface_value_set, (::Esys_Interface, double, ...))
+NETLAB_NO_ANALOGUE(::Esys_Compcode, op_esys_interface_vector_get, (::Esys_Interface, ::SimT_Vvec_Vector, int))
+NETLAB_NO_ANALOGUE(::Evhandle, op_esys_interface_vector_set, (::Esys_Interface, double, ::SimT_Vvec_Vector, int))
+NETLAB_NO_ANALOGUE(::Esys_Interface, op_intrpt_esys_interface, (void))
 
 // Animation, apptrack, segmentation-and-reassembly, antenna pattern: declared in opnet.h from the
 // reference's own *_prim_prototypes.h so that reference sources compile. None has an analogue.

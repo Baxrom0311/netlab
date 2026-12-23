@@ -2999,6 +2999,14 @@ KpStatus op_tbl_modulation_get() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_tbl_pat_gain() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_td_get_dbl() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_td_get_int() { return kp_fail(KpError::Unimplemented); }
+// The External System Interface, refused by name; see kp.hpp.
+KpStatus op_esys_interface_value_get() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_esys_interface_value_set() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_esys_interface_array_get() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_esys_interface_array_set() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_esys_interface_vector_get() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_esys_interface_vector_set() { return kp_fail(KpError::Unimplemented); }
+KpStatus op_intrpt_esys_interface() { return kp_fail(KpError::Unimplemented); }
 
 #undef NETLAB_KP_CTX
 

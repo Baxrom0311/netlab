@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 50
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -3930,6 +3930,38 @@ should not spend it again.
   mechanism most likely to be sensitive to exactly when a medium change is observed, which is what
   the propagation velocity changes. If this divergence turns out to be a defect in our DCF rather
   than in the scenario, that is where it will be.
+
+### W26 — the imported ns-3 Friis model computes lambda at 299 792 458 m/s; the reference's power stage at 3.0e8
+
+- **Module:** wireless
+- **Status:** closed 2026-12-23, VERIFIED by measurement on this machine. Nothing was changed to
+  make the two agree, deliberately: the reference's Friis stays the default and is untouched, and
+  the imported model is held to ns-3's own known answers, which it can only meet with ns-3's
+  constant. Selecting `propagation::Friis` is choosing ns-3's model over the reference's, and
+  section 12.3 of `sim/docs/wireless.md` says so where the option is described.
+- **Reference:** `~/opnet_std/pipeline_stages/dra_power.ps.c:25`
+  (`#define C 3.0E+08`, used at `:94` for `lambda = C / tx_center_freq`), the same constant W21
+  settled; `wlan_power.ps.c` uses the same expression. The ns-3 side is
+  ns-3-dev/src/propagation/model/propagation-loss-model.cc, FriisPropagationLossModel, which divides
+  299792458.0 by the frequency (commit 8e24dcab, and the installed ns-3.46 agrees).
+- **Ours:** `sim/modules/wireless/src/ns3_propagation.cpp` (`friis_rx_dbm`, the imported model,
+  ns-3's constant) against `sim/modules/netmodel/src/pipeline.cpp` (`friis_power_w`, the
+  reference's, used by the default power stage). The two-ray ground model's Friis branch and every
+  3GPP breakpoint distance imported with them use ns-3's constant as well.
+- **What differs:** at the same frequency, gains and distance the reference's received power is
+  (3.0e8 / 299 792 458)^2 = 1.001385 times ns-3's, **0.006011035834703193 dB**, at every distance.
+  Over ns-3's four Friis known answers (propagation-loss-model-test-suite.cc:96-118, 2.398 GHz,
+  100 m to 2 km) the reference's stage misses each by about 1.385e-3 relative, against ns-3's
+  tolerances of 1e-6 to 4e-6 relative; the imported model meets all four. MEASURED 2026-12-23,
+  Debug build with ASan and UBSan, GCC 15.2.0, branch `sim/ns3-propagation`: the ratio holds to
+  1e-12 relative and the dB difference to 1e-9 at all four distances and through the pipeline at
+  1, 10, 100 and 1000 m.
+- **Observable:** `rcvd_power_w` out of the power stage with `propagation::Friis` selected, against
+  the default. Nothing changes at the default.
+- **Tests:** `netlab_wireless_tests "[propagation][friis]"` ("ns-3's Friis and the reference's
+  differ by exactly the propagation constant", "the imported Friis in the pipeline differs from the
+  reference's stage by the constant only") and "ns-3 FriisPropagationLossModelTestCase: received
+  power at 100, 500, 1000, 2000 m".
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -11333,6 +11365,125 @@ should not spend it again.
   two objects, each writing its own zero. `netlab_refport_flow_gate` counts the sites of (d) and
   (e) and fails if the count moves. (b) and (c) have no test: the case here registers no queue
   statistics and asks for no convergence file.
+
+### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
+
+- **Module:** process (link set-up), model (device instantiation)
+- **Status:** closed 2026-12-22, VERIFIED on the merge of this branch with `origin/main` (#291):
+  the token-ring devices' work fixed the same defect in `Network::add_link` independently, and
+  measured the reference's side twice (see there). Taken on `sim/k58-and-igrp` as "K73" before
+  main's K71-K76 existed; that number is main's ("the reference charges a packet only for the
+  fields that are set"), the merge dropped this entry, and it is recorded here under its own id.
+  The commit that found it (`589441b9`) still says K73 in its message; that commit message is the
+  only place the old number survives.
+- **Reference:** `pipeline_stages/dpt_txdel.ps.c:39-45` -- a point-to-point transmission takes the
+  packet's length divided by the TRANSMITTER CHANNEL's data rate (`OPC_TDA_PT_TX_DRATE`). The
+  node models leave that rate unset on most transceivers: all 120 of the four `tr*_hub_adv`
+  devices' do, and 9735 of the library's 9987 transceivers state none.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::add_link`: a transceiver whose rate
+  nobody stated takes the link's, `rate_stated_`); `sim/modules/model/src/device_instance.cpp`
+  (copies a rate only when the document has one).
+- **What differs:** nothing since the merge. Until it, on a 16 Mbit/s link a 16000-bit frame reached a library token-ring hub's
+  process 160 us after its first bit -- the receiver model's 100 Mbit/s default -- where
+  16000 / 1.6e7 is 1 ms.
+- **Observable:** every delay through a library device whose transceivers state no rate, on a link
+  whose rate is not 100 Mbit/s. Nothing published depended on it.
+- **Tests:** `netlab_device_coverage_tests`, "each library token-ring and FDDI hub passes a frame
+  from one client to the next connected port": the hop is the link's 1 us plus 1 ms, and was
+  160 us on this branch before the merge. "a token-ring port's cost follows the link's rate"
+  (main's) pins the same fix through the spanning-tree cost.
+
+### K80 — what the FDDI MAC keeps at file scope, promises in its header, prints and reads uninitialised, and one answer of ours that was read and not measured
+
+- **Module:** refport (fddi)
+- **Status:** open 2026-12-22, VERIFIED for (a)-(c) and (e) -- the reference's own code, compiled
+  and not patched, (e) as Clang reports it; (d) is ours and UNMEASURED
+- **Reference:** `fddi/fddi_mac_v4.pr.m` (shipped as a `.pr.m` only; the line numbers below are
+  those of `sim/modules/refport/ref/src/fddi_mac_v4.pr.c`, the reference's own `op_mko` output
+  with a ten-line provenance header) and `include/fddi_addr_resolve_sup_v4.h` (our copy's lines,
+  five on from the reference's).
+  (a) `fddi_mac_v4.pr.c:222-224` -- `mac_delay_measurement`, `token_wait_start_time` and
+  `total_packets_in_system` are `static` at FILE scope, where everything else the MACs of a ring
+  share sits in one `FddiT_Ring_Attrs` per ring (`:151-214`). `:1914-1931` starts and ends one
+  media-access-delay measurement with them and `:3241`, `:3372`, `:3518` count queued frames.
+  (b) `fddi_addr_resolve_sup_v4.h:118`, `:121`, `:122` declare `const char attr_name [256]` for
+  `fddi_ring_id_resolve`, `fddi_address_resolve` and `fddi_sync_bandwidth_assign`; every caller
+  passes a literal (`fddi_mac_v4.pr.c:3935`, `:3940`, `:3952`). Finding K40's defect in a second
+  header.
+  (c) `fddi_mac_v4.pr.c:832` -- `sprintf (str0, "adjusting state of station (%d)",
+  FDDI_ADDR_DENORM (i))`; the macro (`:196`) adds `Fddi_Min_Station`, an `OpT_Int64`.
+  (d) `fddi_mac_v4.pr.c:789-792` -- `fddi_tk_block` asks `op_ev_time` for each station's TRT
+  expiry and ends the simulation if the answer is `OPC_TIME_INVALID`
+  (`kernel_include/p_ev_const.h:36`).
+  (e) The flow gate's sites (`netlab_refport_flow_gate`, Clang 21): in `fddi_mac_v4.pr.c`,
+  conditional-uninitialized at :1473, :1474, :2417, :2448, :2549, :2801, :3155, :3156, :3775 and
+  :3891 (twice), sometimes-uninitialized at :2438 and :2492; in `fddi_addr_resolve_sup_v4.ex.c`,
+  conditional-uninitialized at :295, :331, :595, :599 and :707, the five of
+  `tr_addr_resolve_sup.ex.c` in the same procedures. One of them is reached: `fddi_trace_active`
+  is assigned only under `op_sim_debug ()` (:3716) and read at :3775 and :3802 on the paths that
+  change a MAC's operational mode.
+- **Ours:** `sim/modules/refport/ref/src/fddi_mac_v4.pr.c` and
+  `sim/modules/refport/ref/include/fddi_addr_resolve_sup_v4.h` (verbatim);
+  `sim/modules/refport/CMakeLists.txt` (the warning classes of (b) and (c), silenced for the two
+  files with the reason); `sim/tools/opnet/ref_state_kinds.tsv` (the three objects of (a), kind
+  `network`); `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ev_time`, for (d));
+  `sim/modules/refport/include/opnet.h` (`OPC_TIME_INVALID`, -1e100, checked against the kernel's
+  header by `sim/tools/opnet/census/constants_vs_kernel.py`)
+- **What differs:** for (a)-(c) nothing; it is the reference's code and it runs here as it is
+  written. For (d): our `op_ev_time` answers `OPC_TIME_INVALID` for a handle `op_ev_valid` calls
+  invalid -- never assigned, executed, or cancelled (finding K56's measurement) -- and the time
+  otherwise. That the reference's kernel draws the line in the same place was READ from the
+  constant's name and this one caller, not measured: no probe has asked the reference's
+  `op_ev_time` about an executed or a cancelled event. Until 2026-12-22 ours answered the time
+  the handle was issued for, whatever had become of the event.
+- **Observable:** (a) with two FDDI rings in one network the reference itself mixes them: a
+  frame queued on ring A starts the measurement, a token captured on ring B ends it, and
+  "FDDI.Media Access Delay (sec)" -- a GLOBAL statistic -- records the difference; with one ring
+  it is exact. (e) at :3775/:3802 whether the "Changing operational mode" trace is printed when
+  not debugging depends on what the stack held; nothing else depends on it. :1473-1474 and
+  :3155-3156 are read under the test they were assigned under; :2438 and :2492 are entry labels
+  of forced states the FSM is never resumed at; the other six were not read. Here the three objects also make the model one that keeps network-wide state, so
+  it is refused in more than one partition. (b) nothing at run time: the procedures read to the
+  terminator. (c) under the `fddi_tk` trace the station number printed is the low 32 bits of the
+  address. (d) if the reference answers a time for an executed TRT event where we answer
+  invalid, a ring whose token is blocked in the instant a TRT has just expired ends here with
+  "Unable to retrieve time of TRT expiration." and continues there.
+- **Tests:** `netlab_refport_tests [fddi]` (`tests/test_fddi_ring.cpp`) runs a ring whose token is
+  blocked and re-injected three times and none ends, which exercises (d)'s valid side only; the
+  invalid side has no test, and taking the `op_ev_valid` line out of `op_ev_time` leaves every
+  case green (tried 2026-12-22). `tests/kernel_constants.inc`, static assertions compiled into
+  `netlab_refport_tests`, pins the constant. (a) has no test of the mixing: the two-ring case
+  sends on both rings and asserts delivery, not the global statistic; the refusal of two rings in
+  two partitions is the ctest entry `netlab_refport_refuses_fddi_ring_two_partitions`.
+
+### K81 — OUR packet layer refuses an integer wider than its field's declared size, and an FDDI bridge's first BPDU ends the run on it
+
+- **Module:** packet (field values), refport (fddi), ethernet (our bridge)
+- **Status:** open 2026-12-22, VERIFIED on our side by running it; the reference's side is READ,
+  not measured
+- **Reference:** `fddi_mac_v4.pr.c:1436-1456` (our copy's lines): a MAC that is a bridge port
+  takes `src_addr` from the request ICI and sets it into the frame with `op_pk_nfd_set`, and ends
+  the simulation with "Unable to set field in new MAC frame." if any of six sets fails.
+  `fddi/fddi_mac_fr.pk.m` declares `src_addr` and `dest_addr` as `integer`, 16 bits
+  (`sim/modules/refport/src/fddi_formats.cpp`). Nothing in the reference's headers says a set fails for a value wider
+  than the field's size, and no reference model observed here relies on one failing; that the
+  reference STORES such a value (the size being what the packet is charged, not a range) is read,
+  not measured.
+- **Ours:** `sim/modules/packet/src/record.cpp` (`Record::set_at`: an `Int` field of 1-63 bits
+  refuses a value outside its signed range, `Errc::out_of_range`); `sim/modules/ethernet/src/stp.cpp`
+  (the BPDU request's `src_addr` is the bridge identifier, priority in the top 16 bits).
+- **What differs:** an FDDI bridge or switch whose bridge sends a BPDU through `fddi_mac_v4` ends
+  the run at the first one. Which of the six sets fails was established by elimination, not by a
+  probe: `svc_class`, `type` and `last_sent_MAC_ID` are 0-bit fields (no range), `data` a packet,
+  `dest_addr` is -2 (`kBridgeBroadcastAddr`), which fits, and `src_addr` is the bridge identifier,
+  which does not fit 16 bits. The token-ring formats declare their addresses 0 bits wide, which is
+  why the same bridge works over `tr_mac_op_v2`.
+- **Observable:** yes: no FDDI bridge or switch of the library completes a spanning tree here.
+- **Tests:** `netlab_device_coverage_tests`, "each of the twelve FDDI bridges and switches brings
+  up the MAC its twin is linked to", pins the end message for the eight devices that reach the
+  first BPDU, as known wrong. The four `fddi*_switch_adv`/`fddi*_layer4_switch_adv` stop earlier,
+  in our bridge ("Bridge: duplicate bridge address", both bridges at -3); that is not this
+  finding and was not looked into.
 
 ### K88 — no bus link, tap or bus transceiver object existed in this product
 
