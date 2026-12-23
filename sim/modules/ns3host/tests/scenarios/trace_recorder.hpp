@@ -17,7 +17,7 @@ public:
     explicit TraceRecorder(bool keep_lines = false) : keep_(keep_lines) {}
 
     void line(const std::string& s) {
-        for (unsigned char c : s) mix(c);
+        for (char ch : s) mix(static_cast<unsigned char>(ch));
         mix('\n');
         ++count_;
         if (keep_) lines_.push_back(s);

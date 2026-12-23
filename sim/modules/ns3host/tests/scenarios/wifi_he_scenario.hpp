@@ -63,7 +63,7 @@ struct WifiHeResult {
         int best = -1;
         std::uint64_t n = 0;
         for (int i = 0; i < 12; ++i)
-            if (data_psdus_by_mcs[i] > n) n = data_psdus_by_mcs[i], best = i;
+            if (data_psdus_by_mcs[std::size_t(i)] > n) n = data_psdus_by_mcs[std::size_t(i)], best = i;
         return best;
     }
 };
@@ -161,7 +161,7 @@ inline void BuildWifiHe(const WifiHeParams& p, TraceRecorder& rec, WifiHeResult&
                                       mcs, unsigned(tv.GetChannelWidth()), ps->GetSize(), ps->GetNMpdus());
                         if (w == 0 && mcs >= 0 && mcs < 12 && ps->GetNMpdus() > 0 &&
                             (*ps->begin())->GetHeader().IsQosData())
-                            ++c->res->data_psdus_by_mcs[mcs];
+                            ++c->res->data_psdus_by_mcs[std::size_t(mcs)];
                     }
                 },
                 &ctx, who));

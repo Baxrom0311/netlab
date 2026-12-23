@@ -228,7 +228,7 @@ public:
         return ns3::TimeStep(id.GetTs() - current_ts_);
     }
     ns3::Time GetMaximumSimulationTime() const override {
-        return ns3::TimeStep((SimTime::max().ps() - w_->origin.ps()) / w_->pps - 1);
+        return ns3::TimeStep(static_cast<std::uint64_t>((SimTime::max().ps() - w_->origin.ps()) / w_->pps - 1));
     }
     void SetScheduler(ns3::ObjectFactory) override {}  // the kernel's queue orders the events
     std::uint32_t GetSystemId() const override { return 0; }

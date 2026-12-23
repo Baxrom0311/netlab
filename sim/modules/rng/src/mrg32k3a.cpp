@@ -12,8 +12,8 @@ constexpr std::uint64_t mulmod(std::uint64_t a, std::uint64_t b, std::uint64_t m
 
 constexpr Mat matmul(const Mat& a, const Mat& b, std::uint64_t m) {
     Mat r{};
-    for (int i = 0; i < 3; ++i)
-        for (int j = 0; j < 3; ++j)
+    for (std::size_t i = 0; i < 3; ++i)
+        for (std::size_t j = 0; j < 3; ++j)
             r[i][j] = (mulmod(a[i][0], b[0][j], m) + mulmod(a[i][1], b[1][j], m) +
                        mulmod(a[i][2], b[2][j], m)) % m;
     return r;
@@ -44,9 +44,9 @@ const Powers& powers() {
 
 void apply(const Mat& a, std::uint64_t* v, std::uint64_t m) {
     std::uint64_t r[3];
-    for (int i = 0; i < 3; ++i)
+    for (std::size_t i = 0; i < 3; ++i)
         r[i] = (mulmod(a[i][0], v[0], m) + mulmod(a[i][1], v[1], m) + mulmod(a[i][2], v[2], m)) % m;
-    for (int i = 0; i < 3; ++i) v[i] = r[i];
+    for (std::size_t i = 0; i < 3; ++i) v[i] = r[i];
 }
 
 void advance(std::array<std::uint64_t, 6>& s, std::uint64_t n, int by) {
