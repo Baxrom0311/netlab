@@ -580,6 +580,10 @@ armed, and the statistics below are not registered.
 
 ### The delivery-rate sampler
 
+Every Linux file of this section is from stable tag v6.12, commit
+`adc218676eef25575469234709c2d87185ca223a`, fetched from git.kernel.org on 2026-12-23 into
+`~/.cache/import-survey/linux-cc/v6.12/`.
+
 `include/netlab/tcp/cc_rate.hpp`, `src/cc_rate.cpp`: Linux `net/ipv4/tcp_rate.c` (v6.12, git blob
 `a8f6d9d06f2eb1893c65dec678edb92211fee52f`, GPL-2.0-only) and the parts of `tcp_input.c` (blob
 `2d844e1f867f0a67187fcd7f5eed2e30156f2bd7`) that feed it, with `lib/win_minmax.c` (blob
