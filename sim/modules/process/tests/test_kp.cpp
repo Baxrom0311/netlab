@@ -441,7 +441,7 @@ TEST_CASE("attributes, topology and ids seen from inside a process") {
     struct Seen {
         ObjId self = kInvalidObjId, parent = kInvalidObjId, timers = kInvalidObjId, row1 = kInvalidObjId;
         int rows = -1, out_streams = -1, in_streams = -1, through = -1, in_wires = -1;
-        ObjId out0 = kInvalidObjId, far = kInvalidObjId, by_name = kInvalidObjId, q_obj = kInvalidObjId;
+        ObjId out0 = kInvalidObjId, far = kInvalidObjId, by_name = kInvalidObjId, by_meta = kInvalidObjId, q_obj = kInvalidObjId;
         int subq_children = -1, nodes = -1, dead = -1;
         double hello = 0, count = 0, duration = 0;
         bool mode = false, exists = false, missing = false, hname_ok = false, type_ok = false, set_ok = false;
@@ -469,6 +469,8 @@ TEST_CASE("attributes, topology and ids seen from inside a process") {
         seen.out0 = *op_topo_assoc(seen.self, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_STRM, 0);
         seen.far = *op_topo_connect(seen.out0, seen.self);
         seen.by_name = *op_id_from_name(seen.parent, OPC_OBJTYPE_QUEUE, "q");
+        // by a metatype, as oms_failrec_support.ex.c:1026 looks a node up
+        seen.by_meta = op_id_from_name(seen.parent, OPC_OBJMTYPE_QPS, "q").value_or(kInvalidObjId);
         seen.q_obj = *op_topo_object(OPC_OBJTYPE_QUEUE, 0);
         seen.subq_children = *op_topo_child_count(seen.by_name, OPC_OBJTYPE_SUBQ);
         seen.nodes = *op_topo_object_count(OPC_OBJTYPE_NODE_FIX);
@@ -499,6 +501,7 @@ TEST_CASE("attributes, topology and ids seen from inside a process") {
     CHECK(seen.out0 == s1);
     CHECK(seen.far == bm);
     CHECK(seen.by_name == bm);
+    CHECK(seen.by_meta == bm);
     CHECK(seen.q_obj == bm);
     CHECK(seen.subq_children == 3);
     CHECK(seen.nodes == 1);
