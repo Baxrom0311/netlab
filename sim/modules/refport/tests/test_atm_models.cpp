@@ -3,6 +3,8 @@
 //
 // PROVENANCE: ours. The calls and the lines they cite are in tests/atm_models_c_probe.c.
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <functional>
@@ -518,6 +520,25 @@ CellRun run_cells(std::uint32_t threads) {
 }
 }  // namespace
 
+// The cell time on every port: 53 octets at 155.52 Mbit/s.
+constexpr double kCellT = 424.0 / 155.52e6;
+
+const std::vector<process::Sample>& stat_of(const CellRun& r, const std::string& key) {
+    static const std::vector<process::Sample> none;
+    const auto it = r.sw_stats.find(key);
+    return it == r.sw_stats.end() ? none : it->second;
+}
+double max_of(const std::vector<process::Sample>& v) {
+    double m = -1.0;
+    for (const auto& s : v) m = std::max(m, s.value);
+    return m;
+}
+int ones_in(const std::vector<process::Sample>& v) {
+    int n = 0;
+    for (const auto& s : v) n += s.value == 1.0;
+    return n;
+}
+
 TEST_CASE("cells cross the reference switch on three PVCs, queue at the shared port and are counted",
           "[refport][atm][atmcells]") {
     const CellRun r = run_cells(1);
@@ -529,28 +550,82 @@ TEST_CASE("cells cross the reference switch on three PVCs, queue at the shared p
         CHECK(s->in_vc_allocated == 1);
         CHECK(s->in_forward == 1);
     }
-    std::string dump;
-    for (const auto& [name, v] : r.sw_stats) {
-        dump += name + ":";
-        for (const auto& smp : v) dump += " (" + std::to_string(smp.time.seconds()) + "," + std::to_string(smp.value) + ")";
-        dump += "\n";
+    // Every cell crosses, translated: A's ten and B's ten to e2 as 0/44 and 0/45, taking turns
+    // because each pair reaches the shared queue at the same instant, A's first; C's five to e3
+    // as 0/46. Nothing comes back to a source.
+    CHECK(r.seen.arrived[0] == 0);
+    CHECK(r.seen.arrived[1] == 0);
+    REQUIRE(r.seen.arrived[2] == 20);
+    REQUIRE(r.seen.arrived[3] == 5);
+    for (int k = 0; k < 20; ++k) CHECK(r.seen.vpi_vci[2][k] == std::pair{0, k % 2 == 0 ? 44 : 45});
+    for (int k = 0; k < 5; ++k) CHECK(r.seen.vpi_vci[3][k] == std::pair{0, 46});
+    // The switch dequeues on its port's cell-slot grid, counted from t = 0
+    // (atm/ams_qm_support.ex.c:594-651; atm/ams_atm_sw_v3.pr.c:3176-3236): every cell
+    // leaves at a whole number of cell times and reaches its sink one cell time (the transmitter)
+    // and 1 us (the link) later. A's first cell reaches the switch at 2 ms + T + 1 us + the
+    // 1e-10 s VC lookup (slot 734.95) and leaves at slot 735; C's first at slot 1101.75 and 1102.
+    // The shared port, backlogged, sends one cell a slot: slots 735 to 754 in turn.
+    for (int p : {2, 3})
+        for (std::int64_t at : r.seen.at_ps[p]) {
+            const double slot = (static_cast<double>(at) * 1e-12 - kCellT - 1e-6) / kCellT;
+            CHECK(std::abs(slot - std::round(slot)) < 1e-6);
+        }
+    const auto slot_of = [](std::int64_t at) {
+        return std::lround((static_cast<double>(at) * 1e-12 - kCellT - 1e-6) / kCellT);
+    };
+    for (int k = 0; k < 20; ++k) CHECK(slot_of(r.seen.at_ps[2][k]) == 735 + k);
+    for (int k = 0; k < 5; ++k) CHECK(slot_of(r.seen.at_ps[3][k]) == 1102 + k);
+    // Statistics, one dimension per queue in the order the queues were first used: P2's UBR
+    // queue is 0, P3's is 1 (ams_atm_sw_v3.pr.c:4599-4718).
+    const auto& buf = stat_of(r, "ATM Switch.Buffer Usage (packets)[0]");
+    // Two cells join the queue each slot and one leaves, and a cell is held until its slot, so
+    // the queue reaches eleven and drains to nothing.
+    CHECK(max_of(buf) == 11.0);
+    REQUIRE_FALSE(buf.empty());
+    CHECK(buf.back().value == 0.0);
+    CHECK(max_of(stat_of(r, "ATM Switch.Buffer Usage (packets)[1]")) == 1.0);
+    // Queuing delay is written per cell at its dequeue (utilities/oms/oms_qm.ex.c:2899-2905):
+    // B's tenth cell joins at 2 ms + 10 T + 1 us + 1e-10 s and
+    // leaves at slot 754.
+    const double last_wait = 754 * kCellT - (0.002 + 10 * kCellT + 1e-6 + 1e-10);
+    CHECK(std::abs(max_of(stat_of(r, "ATM Switch.Queuing Delay (sec)[0]")) - last_wait) < 1e-12);
+    // The deviation's first sample is the sentinel oms_stat_point_deviance_obtain answers with
+    // no earlier sample (utilities/oms/oms_stat_support.ex.c:216-241), written as a value
+    // (oms_qm.ex.c:2908-2919).
+    const auto& dev = stat_of(r, "ATM Switch.Queue Delay Deviation (sec)[0]");
+    REQUIRE_FALSE(dev.empty());
+    CHECK(dev.front().value == process::kp::OPC_DBL_INVALID);
+    // Received and sent are counted at the output queue, one sample of 1 a cell.
+    CHECK(ones_in(stat_of(r, "ATM Switch.Traffic Received (packets/sec)[0]")) == 20);
+    CHECK(ones_in(stat_of(r, "ATM Switch.Traffic Sent (packets/sec)[0]")) == 20);
+    CHECK(ones_in(stat_of(r, "ATM Switch.Traffic Received (packets/sec)[1]")) == 5);
+    CHECK(ones_in(stat_of(r, "ATM Switch.Traffic Sent (packets/sec)[1]")) == 5);
+    CHECK(stat_of(r, "ATM Switch.Traffic Dropped (packets/sec)[0]").empty());
+}
+
+TEST_CASE("the reference switch's cells and statistics do not depend on the thread count",
+          "[refport][atm][atmcells][determinism]") {
+    // The three models keep network-wide state (section 18 of sim/docs/atm.md), so they are
+    // refused across partitions; the thread count is what can vary.
+    const CellRun one = run_cells(1);
+    REQUIRE(one.seen.arrived[2] == 20);
+    for (std::uint32_t threads : {2u, 4u}) {
+        const CellRun other = run_cells(threads);
+        INFO("threads " << threads);
+        for (int p = 0; p < 4; ++p) {
+            CHECK(other.seen.at_ps[p] == one.seen.at_ps[p]);
+            CHECK(other.seen.vpi_vci[p] == one.seen.vpi_vci[p]);
+        }
+        CHECK(other.sw_stats == one.sw_stats);
     }
-    for (int p = 0; p < 4; ++p) {
-        dump += "e" + std::to_string(p) + ":";
-        for (std::size_t i = 0; i < r.seen.at_ps[p].size(); ++i)
-            dump += " " + std::to_string(r.seen.at_ps[p][i]) + "@" + std::to_string(r.seen.vpi_vci[p][i].first) + "/" +
-                    std::to_string(r.seen.vpi_vci[p][i].second);
-        dump += "\n";
-    }
-    { std::ofstream("/home/user/.cache/buildtmp/atmcells-dump.txt") << dump; }
-    CHECK(r.seen.arrived[2] == 20);
-    CHECK(r.seen.arrived[3] == 5);
 }
 
 namespace {
 // The same three PVCs and the same bursts through sim/modules/atm: one 472-byte PDU (ten cells
 // with the AAL5 trailer) from e0 on A and from e1 on B at 2 ms, one 232-byte PDU (five cells)
 // from e2 on C at 3 ms.
+// The host VCs declare no PCR, so the AAL hands its segments over unpaced (atm.md 8.2), as
+// the reference test's ends hand over theirs.
 constexpr std::string_view kSameCells = R"(
 seed 1
 duration 0.01
@@ -563,9 +638,9 @@ link e0:0 sw:0 delay=1us
 link e1:0 sw:1 delay=1us
 link e2:0 sw:2 delay=1us
 link e3:0 sw:3 delay=1us
-vc A host=e0 vpi=2 vci=33 category=ubr pcr=100000
-vc B host=e1 vpi=1 vci=40 category=ubr pcr=100000
-vc C host=e2 vpi=1 vci=41 category=ubr pcr=100000
+vc A host=e0 vpi=2 vci=33 category=ubr
+vc B host=e1 vpi=1 vci=40 category=ubr
+vc C host=e2 vpi=1 vci=41 category=ubr
 xc sw in=0/2/33 out=2/0/44 category=ubr pcr=100000
 xc sw in=1/1/40 out=2/0/45 category=ubr pcr=100000
 xc sw in=2/1/41 out=3/0/46 category=ubr pcr=100000
@@ -580,27 +655,90 @@ sink e3
 )";
 }  // namespace
 
-TEST_CASE("the same cells through sim/modules/atm", "[refport][atm][atmcompare]") {
+TEST_CASE("the same cells through sim/modules/atm, and every difference from the reference switch",
+          "[refport][atm][atmcompare]") {
+    const CellRun ref = run_cells(1);
+    REQUIRE(ref.seen.arrived[2] == 20);
+    REQUIRE(ref.seen.arrived[3] == 5);
     auto parsed = netlab::atm::Scenario::parse(kSameCells);
     if (!parsed) FAIL(parsed.error().str());
     auto& s = **parsed;
-    CHECK(s.run() == 0);
-    std::string dump;
+    REQUIRE(s.run() == 0);
     const auto swm = s.switch_process("sw")->module().objid();
-    for (const char* name : kSwStats)
-        for (int d = 0; d < 8; ++d)
-            if (const auto* v = s.net().local_stat(swm, name, d); v && !v->empty()) {
-                dump += std::string(name) + "[" + std::to_string(d) + "]:";
-                for (const auto& smp : *v) dump += " (" + std::to_string(smp.time.ps()) + "," + std::to_string(smp.value) + ")";
-                dump += "\n";
-            }
-    for (const char* h : {"e2", "e3"}) {
-        const auto m = s.host_process(h)->module().objid();
-        if (const auto* v = s.net().local_stat(m, std::string(netlab::atm::stat::cell_delay))) {
-            dump += std::string(h) + " cell delay:";
-            for (const auto& smp : *v) dump += " (" + std::to_string(smp.time.ps()) + "," + std::to_string(smp.value) + ")";
-            dump += "\n";
+    const auto ours_stat = [&](const char* name, int d) -> std::vector<process::Sample> {
+        const auto* v = s.net().local_stat(swm, name, d);
+        return v ? *v : std::vector<process::Sample>{};
+    };
+    // Arrival at each sink: our AAL writes one Cell Delay sample a cell as it arrives.
+    std::vector<std::int64_t> ours_at[4];
+    for (int p : {2, 3}) {
+        const auto m = s.host_process("e" + std::to_string(p))->module().objid();
+        if (const auto* v = s.net().local_stat(m, std::string(netlab::atm::stat::cell_delay)))
+            for (const auto& smp : *v) ours_at[p].push_back(smp.time.ps());
+    }
+    REQUIRE(ours_at[2].size() == 20);
+    REQUIRE(ours_at[3].size() == 5);
+
+    // The same cells reach the switch at the same instants: the first at 2 ms + T + 1 us on
+    // both, and so on one cell time apart.
+    const auto first_rcvd = [](const std::vector<process::Sample>& v) {
+        return v.empty() ? std::int64_t{-1} : v.front().time.ps();
+    };
+    CHECK(first_rcvd(ours_stat("ATM Switch.Traffic Received (packets/sec)", 0)) ==
+          first_rcvd(stat_of(ref, "ATM Switch.Traffic Received (packets/sec)[0]")));
+
+    // K94. Ours sends a cell the moment its port is free; the reference waits for the port's next
+    // cell slot. So every cell is later in the reference by the wait to the next slot boundary,
+    // the same for a whole backlog because the backlog leaves one slot a cell on both: 131687 ps
+    // for A and B, 697530 ps for C. With no queue on P3 our cell is not held at all.
+    for (int k = 0; k < 20; ++k) CHECK(ref.seen.at_ps[2][k] - ours_at[2][k] == 131687);
+    for (int k = 0; k < 5; ++k) CHECK(ref.seen.at_ps[3][k] - ours_at[3][k] == 697530);
+    // The held cell is in the reference's buffer until its slot, so the shared queue peaks one
+    // higher, and the queue on P3 holds each cell for a while where ours never holds one.
+    CHECK(max_of(stat_of(ref, "ATM Switch.Buffer Usage (packets)[0]")) == 11.0);
+    CHECK(max_of(ours_stat("ATM Switch.Buffer Usage (packets)", 2)) == 10.0);
+    CHECK(max_of(stat_of(ref, "ATM Switch.Buffer Usage (packets)[1]")) == 1.0);
+    CHECK(max_of(ours_stat("ATM Switch.Buffer Usage (packets)", 3)) == 0.0);
+
+    // K95. The statistics share their names and not their meaning.
+    // (a) Queuing Delay: the reference writes each cell's own wait, ours the running mean of the
+    // waits so far, so the last sample is the worst wait there and about half of it here.
+    const auto& ref_qd = stat_of(ref, "ATM Switch.Queuing Delay (sec)[0]");
+    const auto ours_qd = ours_stat("ATM Switch.Queuing Delay (sec)", 2);
+    REQUIRE(ref_qd.size() == 20);
+    REQUIRE(ours_qd.size() == 20);
+    CHECK(ref_qd.back().value == max_of(ref_qd));
+    CHECK(ours_qd.back().value < 0.6 * ref_qd.back().value);
+    // (b) Queue Delay Deviation: the reference's first sample is the OPC_DBL_INVALID sentinel and
+    // the rest are each wait's distance from the mean of the waits before it; ours is a running
+    // standard deviation, starting at 0.
+    const auto& ref_dev = stat_of(ref, "ATM Switch.Queue Delay Deviation (sec)[0]");
+    const auto ours_dev = ours_stat("ATM Switch.Queue Delay Deviation (sec)", 2);
+    REQUIRE((ref_dev.size() == 20 && ours_dev.size() == 20));
+    CHECK(ref_dev.front().value == process::kp::OPC_DBL_INVALID);
+    CHECK(ours_dev.front().value == 0.0);
+    {
+        double sum = ref_qd[0].value;
+        for (std::size_t k = 1; k < 20; ++k) {
+            CHECK(std::abs(ref_dev[k].value - std::abs(ref_qd[k].value - sum / static_cast<double>(k))) < 1e-15);
+            sum += ref_qd[k].value;
         }
     }
-    { std::ofstream("/home/user/.cache/buildtmp/atmcompare-dump.txt") << dump; }
+    // (c) Traffic Received: the reference counts a cell at the OUTPUT queue it joins, ours at the
+    // INPUT port it arrived on.
+    CHECK(ones_in(stat_of(ref, "ATM Switch.Traffic Received (packets/sec)[0]")) == 20);
+    CHECK(ones_in(ours_stat("ATM Switch.Traffic Received (packets/sec)", 0)) == 10);
+    CHECK(ones_in(ours_stat("ATM Switch.Traffic Received (packets/sec)", 1)) == 10);
+    CHECK(ones_in(ours_stat("ATM Switch.Traffic Received (packets/sec)", 2)) == 5);
+    // (d) Traffic Sent: the reference writes at the dequeue, before the transmitter clocks the
+    // cell; ours when the last bit has left the port, one cell time after it started.
+    const auto& ref_sent = stat_of(ref, "ATM Switch.Traffic Sent (packets/sec)[0]");
+    const auto ours_sent = ours_stat("ATM Switch.Traffic Sent (packets/sec)", 2);
+    REQUIRE((!ref_sent.empty() && !ours_sent.empty()));
+    CHECK(ref.seen.at_ps[2][0] - ref_sent.front().time.ps() == 3726337);  // T + 1 us after
+    CHECK(ours_at[2][0] - ours_sent.front().time.ps() == 1000000);        // 1 us after
+    // (e) The dimension: per queue in the order queues are first used there (P2's is 0, P3's is
+    // 1), per port here, with every port's buffer statistics written 0 at t = 0.
+    CHECK(stat_of(ref, "ATM Switch.Buffer Usage (packets)[2]").empty());
+    CHECK(ours_stat("ATM Switch.Buffer Usage (packets)", 0).size() == 1);
 }
