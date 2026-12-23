@@ -1,0 +1,44 @@
+What the one VM run of nlpg_capture.sh created, and what is left (2026-12-23).
+PROVENANCE: ours. Producer: nlpg_capture.sh run (this directory), submitted once through
+~/bin/winrun at 18:49 +05; its output is run.txt beside this file, and the run's own listings
+(mod_before / mod_after / mod_cleaned of C:\Users\Docker\op_models, admin_before / admin_after /
+admin_cleaned of C:\Users\Docker\op_admin, the file count of the installation's models\ tree before
+and after, a search of that tree for NLPG*) are in ~/netlab-oracles/opnet/ema/refroot/w29-proc-gain/.
+NLPGmk.em.c and nlpg_capture.sh here are byte-for-byte what ran.
+
+Created in C:\Users\Docker\op_models (mod_after.txt less mod_before.txt), all twenty deleted by
+exact name in the same submission (mod_cleaned.txt equals mod_before.txt, line for line):
+  NLPG0.dev32.i0.nt.dll
+  NLPG0.dev32.i0.nt.dll.manifest
+  NLPG0.dev32.i0.nt.exp
+  NLPG0.dev32.i0.nt.lib
+  NLPG0.dev32.i0.nt.pdb
+  NLPG0.nt.m
+  NLPG01N.nd.m  NLPG02N.nd.m  NLPG03N.nd.m  NLPG04N.nd.m  NLPG05N.nd.m  NLPG06N.nd.m
+  NLPG0P.dev32.i0.pr.obj
+  NLPG0P.pr.c
+  NLPG0P.pr.m
+  NLPGmk.dev32.i0.em.obj
+  NLPGmk.dev32.i0.em.pdb
+  NLPGmk.dev32.i0.em.x
+  NLPGmk.dev32.i0.em.x.manifest
+  NLPGmk.em.c
+
+Created in C:\Users\Docker\op_admin\tmp (admin_after.txt less admin_before.txt): the two NLPG
+compiler copies, deleted by exact name in the same submission (absent from admin_cleaned.txt):
+  NLPG0P.pr.tmp.c
+  NLPGmk.em.tmp.c
+and NOT removed: so_syms.1556 (every probe leaves one) and fourteen compiler copies of the
+installation's own radio pipeline stages, which op_runsim compiled because no earlier run had used
+them:
+  dra_ber dra_bkgnoise dra_chanmatch dra_closure dra_ecc dra_error dra_inoise dra_power
+  dra_propdel dra_ragain dra_rxgroup dra_snr dra_tagain dra_txdel   (each <name>.ps.tmp.c)
+
+WRITTEN UNDER THE INSTALLATION, NOT INTENDED AND NOT REMOVED: the file count of
+C:\Program Files\OPNET\14.5.A\models went from 12277 to 12291, fourteen more, and no file there is
+named NLPG* (inst_nlpg.txt is empty). They match the fourteen stages above one for one: almost
+certainly the compiled objects op_runsim writes beside each stage's .ps.c when it first builds it.
+Their names and directory were not listed (the run listed a count, not the tree), so they are
+inferred, not seen. They are the installation's own stages compiled by its own compiler, the same
+objects any radio simulation in this VM would have produced; removing them is a second
+submission and was not made.
