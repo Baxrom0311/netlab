@@ -41,6 +41,12 @@ moved off `main` on 2026-12-12. Do not re-add it here.
   `sim/tools/opnet/cleanroom_scan.py` is now an inventory of what overlaps, not a gate that must
   report zero. The third-party copyleft rule is untouched: Riverbed can permit Riverbed's code and
   nothing else.
+- **Licensing of the reference is settled; do not raise it (owner, 2026-12-23).** The owner has a
+  cooperation agreement with Riverbed/OPNET. It covers the use of OPNET Modeler: its source, the
+  installation in the oracle VM and that installation's licence. How the reference or its install is
+  licensed is not a question for this project's contributors. Do not investigate it, flag it or
+  re-open it in documents, findings, pull requests or reports. Treat the installation and its licence
+  file as given. Provenance marking, above, stays the one condition.
 - **Third party: the copyleft rule is lifted (changed 2026-12-21).** The rule that stood here —
   never copy from ns-3, OMNeT++, INET, FRR or Linux — is withdrawn at the owner's instruction,
   stated twice and reaffirmed when the consequence was put to them. The owner's position is that
