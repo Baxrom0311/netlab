@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 60
+    open findings: 61
 
 ## Settled by a reading, and NOT a finding
 
@@ -11975,3 +11975,40 @@ should not spend it again.
 - **Tests:** none runs either path. `netlab_refport_tests [host]` runs `server_mgr` in its `Simple`
   mode, and `netlab_refport_refuses_server_mgr_mainframe` the creation that the `Mainframe` mode
   attempts.
+
+### K100 — the reference's IP support layer reads uninitialised automatics at 57 sites, one of them on every borrowed token of a CAR policer
+
+- **Module:** refport (ip, mpls, mobile ip: the 23-file IP support layer, `sim/tools/opnet/README.md` component 26)
+- **Status:** open 2026-12-23, VERIFIED -- the reference's own code, compiled here and not patched;
+  found by Clang 21's flow analysis (`netlab_refport_flow_gate`) when the 23 files entered
+  `ref/src`, and the definite site read by hand
+- **Reference:** `ip/ip_qos_support.ex.c:417` and 56 more sites in 17 of the 23 files, as the
+  installation ships them; line numbers are our copies' (the reference's plus four).
+  (a) `ip/ip_qos_support.ex.c:417`, `Ip_Qos_Car_Policy_Limit`: `potential_compounded_debt`, an
+  automatic `double` declared at `:244` and assigned nowhere, is incremented by the packet's
+  potential debt and then compared with the extended burst size at `:419-420`. The comparison
+  decides whether a packet that has to borrow tokens exceeds its committed access rate. Its one
+  caller is `ip_rte_support.ex.c`. Clang reports it as `-Wuninitialized`: on every path.
+  (b) ten `-Wsometimes-uninitialized` sites, each on the path the warning names:
+  `ip_acl_support.ex.c:4504` and `:4554` (`comm_number`), `ip_ot_support.ex.c:2179`
+  (`rte_proc_id`, when the loop finds nothing), `ip_qos_support.ex.c:5924`
+  (`rr_profiles_objid`), `ip_rte_map_support.ex.c:1972` (`list_array_ptr`),
+  `ip_rte_support.ex.c:5523` (`neighbor_ip_mod_data`) and `:7467` (`decompressed_size`, the
+  `default` of a switch), `mpls_lib_support.ex.c:1121` and `:1862` (`vector_size`).
+  (c) 47 `-Wconditional-uninitialized` sites, where the flow analysis cannot see the variable
+  set on every path; not read one by one: `ip_acl_support.ex.c` :2432, :2487, :2770, :4563, :4570;
+  `ip_cmn_rte_table.ex.c` :2401, :2402, :2929, :3136, :4367, :4673, :6043; `ip_dgram_sup.ex.c`
+  :1239, :1252; `ip_firewall.ex.c` :2956, :3188; `ip_ot_support.ex.c` :1036, :2065, :2161 (six
+  variables), :2225; `ip_qos_support.ex.c` :568, :1310, :2207, :3028, :3033, :4218, :5412, :6032,
+  :6102, :6909; `ip_rte_map_support.ex.c` :3411; `ip_rte_support.ex.c` :861, :1887, :7315, :7748,
+  :9143, :9834; `ip_rte_table_v4.ex.c` :320; `ip_support.ex.c` :390; `ip_vrf_table.ex.c` :1090;
+  `mobile_ip_support.ex.c` :1001; `mpls_lib_support.ex.c` :1201.
+- **Ours:** `sim/modules/refport/ref/src/` (the 23 files, verbatim);
+  `sim/modules/refport/tests/flow_gate_baseline.txt` (the counts, with this finding named)
+- **What differs:** nothing in the text. None of the 57 runs in this product today: the layer is
+  in `ref/src` and is not yet compiled in, and once it is, only the procedures that the bridge
+  to this product's IP, or a ported model, calls run.
+- **Observable:** under the reference, (a) makes a CAR policer's verdict on a packet that borrows
+  tokens depend on whatever the stack held: a conforming packet can be marked exceeding or the
+  reverse. (b) and (c), each on the path named, a value read before it is set.
+- **Tests:** `netlab_refport_flow_gate` (the counts, a ratchet); no test runs any of the paths.
