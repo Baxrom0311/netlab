@@ -27,8 +27,21 @@
  */
 
 #include "opnet.h"
+/* The reference headers these two include declare procedures as `foo ()` -- 43 declarations in
+ * 16 headers under Clang 21, gna_support.h and oms_ot_support.h with 7 each, then mpls_support.h,
+ * ip_dgram_sup.h and oms_basetraf_ext.h -- valid C89 that Clang's -Wpedantic reports as
+ * -Wstrict-prototypes. They are the reference's text and are
+ * not rewritten here, so the warning is off for the two includes alone, as include/opnet.h does for
+ * its one site; this file's own code below keeps the full bar. GCC 15 does not imply the warning. */
+#if defined(__clang__)
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wstrict-prototypes"
+#endif
 #include "ip_rte_support.h"
 #include "ip_qos_support.h"
+#if defined(__clang__)
+#  pragma clang diagnostic pop
+#endif
 
 /* Defined once, in src/opnet_c_shim.cpp, over netlab::refport::unimplemented. */
 extern void netlab_refport_unimplemented (const char* name);
