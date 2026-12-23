@@ -194,23 +194,23 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **121** |
+| process models in the registry | **126** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **101** |
-| **D2** buildable today | **95** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 74, holding 1853 / 1853 point-to-point and 31 / 31 bus transmitters / receivers |
-| model-complete and refused by name | 6 |
-| partially covered | 233 |
+| **D1** model-complete | **104** |
+| **D2** buildable today | **97** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 76, holding 1855 / 1855 point-to-point and 31 / 31 bus transmitters / receivers |
+| model-complete and refused by name | 7 |
+| partially covered | 230 |
 | no model at all | 67 |
-| exactly one model short | 41 |
-| ...of which D2 the moment that model lands | 32 |
+| exactly one model short | 38 |
+| ...of which D2 the moment that model lands | 30 |
 | ...of which transceiver-free | **23** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
-`ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_station_adv`,
-`jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it would complete more than one
-device (devices/of which D2 at once): `serial_hub` 4/4, `rpg_dispatcher` 3/2, `tdma_mac` 2/0,
+`ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
+`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
+would complete more than one device (devices/of which D2 at once): `serial_hub` 4/4, `tdma_mac` 2/0,
 `wlan_dispatch` 2/0. The registry's names, every D1 device and each refusal's reason are in
 `sim/modules/model/tests/census.expected`.
 
@@ -228,6 +228,14 @@ paragraph below names. A change that makes a device D2 without a test that runs 
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The merge of `sim/dist-and-dispatch` (staged at `1c2e7649`, with main #316-#318) with main #319,
+2026-12-23:** the block above is `netlab_census --write` on the merged tree, and it is the
+branch's own measurement on its merge with `eb39edd2`, below -- registry 126, D1 104, D2 97,
+refused 7, 76 devices run with 1855 / 1855 point-to-point objects -- unchanged: #313-#319 moved no
+figure. Main's last generated block had 121 / 101 / 95 / refused 6 / 74 and 1853; the difference is
+the Raw Packet Generator's five models and the three devices they complete (two of them D2; the
+third, `ethernet_rpg_station_adv`, refused for its four-channel transceivers).
 
 **The merge of branch `sim/dist-and-dispatch` with `main` at `eb39edd2` (after #311-#312, which
 brought `sim/bus-devices`),** measured on the merged tree on 2026-12-23 by
