@@ -154,7 +154,32 @@ each gives alone.
 
 ## Cost
 
-COST-PLACEHOLDER
+Measured 2026-12-23 at `0f83686f` plus the timing program as committed with this text, on this
+machine, with the machine shared (load average 23-37): every figure is the best of 7 or 9 runs
+pinned to one core (`taskset -c 6`). netlab: Release (`-O3`, no sanitizers), GCC 15.2. Native:
+ns-3.46 Release (`-O3`), GCC 15.2, upstream's shared libraries. "run" is the simulation alone
+(the kernel's `run_to_completion`; native `Simulator::Run`), as the native drivers' `run_s`
+measures it.
+
+| scenario | native ns-3.46 (shared libraries) | native, in-process (`NativeWorld`) | hosted | hosted / native |
+|---|---|---|---|---|
+| wifi 5 m (110 028 events) | 0.185 s | 0.184-0.189 s | 0.189-0.191 s | 1.02-1.03 |
+| wifi 40 m (90 909 events) | 0.124-0.125 s | 0.126-0.129 s | 0.130-0.131 s | 1.04-1.06 |
+| p2p (7 393 events) | 0.007-0.010 s | 0.008-0.012 s | 0.008-0.013 s | too short to resolve on a shared machine |
+
+The hosted run costs 2-6 % over native on the wifi model. Up to 2 % of it is the subset itself
+(the in-process native run: the same ns-3 code with atomic reference counts, linked statically);
+the rest is the kernel event behind every ns-3 event. Building
+and destroying the model adds under 1 ms either way. Every timed run gave the gate digests.
+
+Size: the 249 vendored objects are 8.51 MB of text (Release); the timing program, which links
+them with the kernel, is 8.23 MB of text (11.5 MB on disk). Native ns-3.46 for the same models
+loads 11 shared libraries with 18.87 MB of text (24.9 MB on disk): the subset is the measured
+closure, not the modules. Source: 97 980 lines of ns-3 C++ and 80 275 of headers (non-blank).
+
+In the Debug build with ASan and UBSan (the development build), `netlab_ns3host_tests` takes
+104 s, almost all of it the 802.11ax worlds (26 s and 22 s for the two wifi cases) and the 128
+p2p worlds of the partition test (9 s).
 
 ## Not done
 

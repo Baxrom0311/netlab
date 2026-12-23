@@ -5039,3 +5039,18 @@ partition and at 2 and 3 partitions on 2 and 4 threads. Against picoquic unmodif
 endpoints share one random state, goodput is within 0.08 %. Builds, figures and what the
 comparison found on the way (the order of one microsecond) are in `sim/docs/quic.md`, "Oracle:
 picoquic on its own link".
+
+## 33. ns-3 models hosted on the kernel, against native ns-3.46 (measured 2026-12-23)
+
+`sim/modules/ns3host` (issue #297) runs ns-3.46 models - a subset vendored under
+`sim/third_party/ns3` - with netlab's kernel as ns-3's simulator: every ns-3 event is a kernel
+event. The oracle is native ns-3.46 built from the same release with upstream's own build
+(`~/netlab-oracles/ns3/host-p2p/`, `host-wifi/`), compiling the very scenario headers the tests
+use. The comparison is exact: the trace of every executed event (timestamp, context, uid) and a
+trace of every MAC/PHY/application record must have the same digest. A point-to-point model with
+an error model (three seed/run pairs) and an 802.11ax AP/station pair at 5, 20 and 40 m (goodput
+112.008, 68.100 and 40.788 Mbit/s at MCS 11, 7 and 4) match trace for trace, hosted and in the
+in-process native world, and eight hosted worlds give the same digests alone and spread over up to
+8 partitions on up to 8 threads under each of the three event orders. Hosting costs 2-6 % of run
+time on the wifi model against upstream's shared libraries. Details, the seam and the shared-state
+inventory are in `sim/docs/ns3host.md`.
