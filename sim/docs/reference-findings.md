@@ -4065,9 +4065,9 @@ should not spend it again.
   rule was measured in a reference simulation. Not fixed: switching netmodel's default moves every
   netmodel radio result, and the brief that found this (W27) fixed the WLAN stage only. The fix is
   in the tree, `ModulationTable::reference()`.
-- **Reference:** the radio pipeline's default `ber` stage reads the receiver channel's curve
-  (`~/opnet_std/pipeline_stages/dra_ber.ps.c:32`, `OPC_TDA_RA_RX_MOD`) through `op_tbl_mod_ber`
-  (`:41`). The curves are the shipped `models/std/wireless/<name>.md.m`. The lookup is the sample at
+- **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:32` (`OPC_TDA_RA_RX_MOD`) and `:41`
+  (`op_tbl_mod_ber`): the radio pipeline's default `ber` stage reads the receiver channel's curve
+  through the kernel's table lookup. The curves are the shipped `models/std/wireless/<name>.md.m`. The lookup is the sample at
   `(int) ((snr - ebno_min) / ebno_spacing)`, clamped, with no interpolation, MEASURED over 11 147
   lookups (`sim/docs/netmodel.md` section 1.4,
   `sim/validation/reference/netmodel-modulation/opnet.ref`).
@@ -4099,7 +4099,8 @@ should not spend it again.
   read, and our side too. The reasoning stops at one point: whether the kernel writes the ratio or
   its decibel value into `OPC_TDA_RA_PROC_GAIN` is not documented and needs a probe. Not fixed for
   that reason.
-- **Reference:** the radio receiver channel's `processing gain` is a toggle-double, disabled by
+- **Reference:** `~/opnet_std/pipeline_stages/dra_ber.ps.c:35` and `:38`, with the
+  documentation: the radio receiver channel's `processing gain` is a toggle-double, disabled by
   default (Wireless-07-07, the EMA attribute table: `processing gain`, `toggle double`,
   `EMAC_DISABLED`). The channel-attribute documentation (Wireless-06-11) states: "When disabled,
   the value of this attribute is assigned the channel's bandwidth divided by the channel's data
