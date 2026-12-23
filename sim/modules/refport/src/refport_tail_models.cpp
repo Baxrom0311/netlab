@@ -296,7 +296,7 @@ const FsmDef& smart_mac_config_table() {
 // interface table (src/ref_ip_support.cpp says what it fills and where it differs) -- into a
 // table from next-hop address to output streams, and in `pkt_fwd` sends each IP datagram to the
 // stream(s) its next-hop address names, destroying it when none does
-// (ref/src/serial_hub.pr.c:147-236, :237-336).
+// (ref/src/serial_hub.pr.c:146-234, :236-334).
 const FsmDef& serial_hub_table() {
     static const FsmDef def = [] {
         // Read from ref/src/serial_hub.pr.c by sim/tools/opnet/pr_fsm_table.py.
