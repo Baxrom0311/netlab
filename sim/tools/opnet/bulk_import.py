@@ -254,7 +254,8 @@ def missing_data_files(trace):
     names = []
     for line in open(trace, errors='replace'):
         m = TRACE_LINE.match(line)
-        if m and not m.group(1).startswith('/') and m.group(1) not in names:
+        if m and not m.group(1).startswith('/') and m.group(1) not in names and \
+                not re.search(r'\.so(\.\d+)*$|^linux-', m.group(1)):  # the loader's, under the symbolizer
             names.append(m.group(1))
     return names
 
@@ -1261,6 +1262,13 @@ def measure(args):
             if n % 20 == 0:
                 print('  ran %d of %d' % (n, len(pending)), flush=True)
 
+    if only and os.path.exists(DATA):
+        # A subset re-measured: every other row is kept as the last full measurement wrote it.
+        _meta, old = read_data()
+        for m, r in old.items():
+            if m not in results:
+                r['src'] = r.pop('source')
+                results[m] = r
     # support files: per file, the strict-bar classes, so landing can name what each needs
     support_rows = {}
     for row in results.values():
@@ -1526,7 +1534,9 @@ def render(meta, rows, devices):
     w('reads, and misses every name built at run time):')
     w('')
     for f in rest:
-        w('- `%s` -- %s' % (f, ', '.join('`%s`' % m for m in named[f])))
+        w('- `%s`%s -- %s' % (f, ' (the tail of a name built at run time, `<scenario>%s`: more likely a file the'
+                                 ' model writes than one it reads)' % f if f.startswith('-') else '',
+                              ', '.join('`%s`' % m for m in named[f])))
     w('')
     w('**All of them, one name per line, for one export** (the union of the two lists):')
     w('')

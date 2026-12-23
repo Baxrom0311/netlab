@@ -391,3 +391,25 @@ wimax_phy_mpath_support.ex.c
 wimax_phy_support.ex.c         sometimes-uninitialized=2 conditional-uninitialized=2
 wimax_support.ex.c             sometimes-uninitialized=2
 x25_funcs.ex.c                 conditional-uninitialized=1
+
+# The bulk import (sim/tools/opnet/bulk_import.py land, 2026-12-24, Ubuntu clang version 21.1.8 (6ubuntu1)): the files it took in for
+# 802_15_4_mac, acb_fifo_ms, acp_fifo, cisco_aironet, cloud_encap, fc_mac, fddi_ring_out_proc,
+# frms_mgmt_v2, frms_traf_gen, gna_discv_mgr, mobile_ip_reg_mgr, oms_mux_demux_mac_interface,
+# sna_host, sna_sess_cntl, starburst_sink, tr_ring_out_proc, traffic_engine, umts_layer1_mgr,
+# wimax_attribute_definer, wlan_dispatch, wlan_mac_hcf.
+# Measured by flow_gate.counts_for itself. Every site below is the reference's own and is NOT
+# patched; each model behind them has a smoke test only (sim/docs/bulk-import.md), so none of
+# them is known to be reached by any test.
+#   wlan_mac_hcf.pr.c:2993 -Wconditional-uninitialized: variable 'frame_size' may be uninitialized when used here
+#   wlan_mac_hcf.pr.c:4370 -Wsometimes-uninitialized: variable 'total_pk_size' is used uninitialized whenever 'if' condition
+#   wlan_mac_hcf.pr.c:4370 -Wsometimes-uninitialized: variable 'wlan_transmit_frame_ptr' is used uninitialized whenever 'if'
+#   wlan_mac_hcf.pr.c:6562 -Wconditional-uninitialized: variable 'rcvd_frame_phy_char' may be uninitialized when used here
+#   wlan_mac_hcf.pr.c:8164 -Wconditional-uninitialized: variable 'current_index' may be uninitialized when used here
+#   wlan_mac_hcf.pr.c:10129 -Wconditional-uninitialized: variable 'ba_state_info_ptr' may be uninitialized when used here
+#   wlan_mac_hcf.pr.c:13332 -Wconditional-uninitialized: variable 'max_cw_ac' may be uninitialized when used here
+#   wlan_mac_hcf.pr.c:13326 -Wconditional-uninitialized: variable 'min_backoff_ac' may be uninitialized when used here
+#   wlan_mac_hcf.pr.c:12658 -Wconditional-uninitialized: variable 'ap_phy_char_flag' may be uninitialized when used here
+#   wlan_support.ex.c:622 -Wconditional-uninitialized: variable 'medium' may be uninitialized when used here
+wlan_dispatch.pr.c
+wlan_mac_hcf.pr.c              sometimes-uninitialized=2 conditional-uninitialized=7
+wlan_support.ex.c              conditional-uninitialized=1

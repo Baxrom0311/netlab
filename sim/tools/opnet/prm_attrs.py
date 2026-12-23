@@ -413,6 +413,8 @@ GENERATED = [
     'applications/traffic_engine.pr.m',
     'umts/umts_layer1_mgr.pr.m',
     'wimax/wimax_attribute_definer.pr.m',
+    'wireless_lan/wlan_dispatch.pr.m',
+    'wireless_lan/wlan_mac_hcf.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's

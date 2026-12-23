@@ -13,7 +13,7 @@ in its wait, and **det**, two instances on two partitions at 1 and at 2 threads 
 digests. What stopped a model is its **first blocking cause**, and a cause is data: no reference file
 was edited to get past one. `sim/tools/opnet/bulk_import.py` says how each stage is measured.
 
-Measured 2026-12-23 on eb60891e, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan.
+Measured 2026-12-24 on cedcfe33 (with uncommitted changes), cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan.
 
 **Read every ranking below as an upper bound.** A cause is the first thing that stopped a model, not
 the only thing: a model freed of it is tried again only by the next measurement, and the next stage
@@ -26,205 +26,239 @@ as it stands after this landing; it says nothing about D2 or D3.
 | stage the model stopped at | models |
 |---|---|
 | source -- no C to compile | 6 |
-| compile | 50 |
-| link | 172 |
-| run alone for 10 ms | 69 |
+| compile | 48 |
+| link | 171 |
+| run alone for 10 ms | 66 |
 | determinism at 1 and 2 threads | 0 |
 | passes, but its closure needs a product module refport does not link | 0 |
-| **passes all four** | 24 |
-| **candidates** (not in refport) | **321** |
+| **passes all four** | 25 |
+| **candidates** (not in refport) | **316** |
 
-Of the 24 that pass, **20 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`)
+Of the 25 that pass, **21 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`)
 and 5 are not: `acb_fifo` (the product already registers a model of that name), `bursty_source` (the product already registers a model of that name), `ethernet_hub_v2` (the product already registers a model of that name), `profile_config` (the product already registers a model of that name), `rip_udp_v3` (the product already registers a model of that name).
 **Every landed model has a smoke test only** (`sim/modules/refport/tests/test_bulk_smoke.cpp`): it
 reaches its wait state with no error, and two instances give identical results at 1 and 2 threads.
 Nothing asserts what any of them does; the deep tests are the next waves' work.
 
-Against the registry as measured (121 names) the library has **101** model-complete devices; with the
-landed models, **103** (+2).
-The devices that become model-complete: `sna_mainframe`, `wimax_attr_definer_adv`.
+Against the registry as measured (126 names) the library has **104** model-complete devices; with the
+landed models, **108** (+4).
+The devices that become model-complete: `sna_mainframe`, `wimax_attr_definer_adv`, `wlan_eth_bridge_adv`, `wlan_station_adv`.
 
 ## Causes, ranked by devices unblocked
 
 | rank | cause | devices unblocked | models it alone stops | models it stops | devices naming those |
 |---|---|---|---|---|---|
-| 1 | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 101 | 84 | 135 | 263 |
+| 1 | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 104 | 84 | 135 | 263 |
 | 2 | compile: kernel header the shim does not provide: ovis_transmission_anim.h | 6 | 6 | 6 | 6 |
-| 3 | the model ended the simulation: Error: Zero or multiple MAC modules are found in the surrounding node, which also does not contain an IP module. | 3 | 1 | 1 | 3 |
-| 4 | compile: incompatible pointer argument to 'op_pk_nfd_get_ptr' | 2 | 3 | 3 | 8 |
-| 5 | defined nowhere, declared in haipe_support.h | 2 | 2 | 4 | 215 |
-| 6 | compile: kernel header the shim does not provide: ovis.h | 2 | 2 | 4 | 150 |
-| 7 | child model wlan_mac_hcf does not compile: 'OPC_EV_HANDLE_INVALID' undeclared | 2 | 1 | 1 | 17 |
-| 8 | compile: incompatible pointer argument to 'op_ici_attr_get_ptr' | 1 | 3 | 3 | 2 |
-| 9 | compile: 'PRGC_VECTOR_INSERT_POS_HEAD' undeclared | 1 | 2 | 2 | 1 |
-| 10 | compile: wrong argument count to 'op_pk_bcast_unique' | 1 | 2 | 2 | 1 |
-| 11 | compile: unknown type name 'Route' | 1 | 1 | 1 | 2 |
-| 12 | KP refused at run time: op_anim_lprobe_anvid | 1 | 1 | 1 | 1 |
-| 13 | child model random_waypoint does not compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type' | 1 | 1 | 1 | 1 |
-| 14 | compile: 'OPC_OBJTYPE_RA_TX_CH' undeclared | 1 | 1 | 1 | 1 |
-| 15 | compile: 'OPC_SIM_INFO_NETWORK_DIR' undeclared | 1 | 1 | 1 | 1 |
-| 16 | compile: 'PRGC_MEMSTATS_SHORT' undeclared | 1 | 1 | 1 | 1 |
-| 17 | compile: kernel header the shim does not provide: libxml/tree.h | 1 | 1 | 1 | 1 |
-| 18 | compile: unknown type name 'TmmT_Propagation_Model' | 1 | 1 | 1 | 1 |
-| 19 | support file does not compile: servers/server_import.ex.c | 1 | 1 | 1 | 1 |
-| 20 | the model ended the simulation: Error loading distribution "" Please check the input string ..... | 1 | 1 | 1 | 1 |
-| 21 | the model ended the simulation: Error reported by Repeater process model: node0. Cannot find donor Node-B cell (-1) in autoaddress. Please configure repeater with valid Node-B Cell I | 1 | 1 | 1 | 1 |
-| 22 | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 40 | 44 | 27 |
-| 23 | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 4 | 11 | 81 |
-| 24 | compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 4 | 4 | 0 |
-| 25 | the model ended the simulation: X25: Terminating simulation See previous box for error message | 0 | 2 | 2 | 2 |
-| 26 | defined nowhere, declared in atc.h | 0 | 1 | 26 | 85 |
-| 27 | compile: kernel header the shim does not provide: ets_api.h | 0 | 1 | 3 | 138 |
-| 28 | compile: 'OPC_EV_HANDLE_INVALID' undeclared | 0 | 1 | 2 | 1 |
-| 29 | the model ended the simulation: Process Model: fc_arm Unable to determine the type of node | 0 | 1 | 1 | 19 |
-| 30 | the model ended the simulation: Error in process model fc_rte There must be only ONE fc_trans or ONE fc_switch module in this node | 0 | 1 | 1 | 16 |
-| 31 | the model ended the simulation: Error reported by Node-B process model: No RNC on this network with this Node-B's assigned Serving RNC ID. Please assign this Node-B with a Serving RN | 0 | 1 | 1 | 11 |
-| 32 | compile: unknown type name 'Sar_Bitrange' | 0 | 1 | 1 | 8 |
-| 33 | no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed) | 0 | 1 | 1 | 5 |
-| 34 | the model ended the simulation: Error in process model fc_switch Exactly ONE routing module must be present in FC switches and gateways | 0 | 1 | 1 | 5 |
-| 35 | hang: no result within 300 s of wall time | 0 | 1 | 1 | 4 |
-| 36 | support file does not compile: docsis/docsis_msg_support.ex.c | 0 | 1 | 1 | 4 |
-| 37 | compile: incompatible pointer argument to 'op_pk_fd_set_ptr' | 0 | 1 | 1 | 3 |
-| 38 | compile: invalid application of 'sizeof' to incomplete type 'PrgT_Vector' | 0 | 1 | 1 | 3 |
-| 39 | the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node | 0 | 1 | 1 | 3 |
-| 40 | compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert' | 0 | 1 | 1 | 2 |
-| 41 | the model ended the simulation: *** LAPB: FATAL ERROR lapb(INIT): The LAPB model must be installed in a queue module. | 0 | 1 | 1 | 2 |
-| 42 | the model ended the simulation: SNA-CIP Error in TN3270 server: Unable to locate TPAL transport layer interface module. | 0 | 1 | 1 | 2 |
-| 43 | no C: op_mko wrote nothing (Process model (bursty_multi_source) compilation failed) | 0 | 1 | 1 | 1 |
-| 44 | no C: op_mko wrote nothing (Process model (srp_mac_interface_v2) compilation failed) | 0 | 1 | 1 | 1 |
-| 45 | no C: op_mko wrote nothing (Process model (zigbee_application) compilation failed) | 0 | 1 | 1 | 1 |
-| 46 | no C: op_mko wrote nothing (Process model (zigbee_network) compilation failed) | 0 | 1 | 1 | 1 |
-| 47 | the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules. | 0 | 1 | 1 | 1 |
-| 48 | the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface | 0 | 1 | 1 | 1 |
-| 49 | ASan SEGV in rpg_mgr | 0 | 1 | 1 | 0 |
-| 50 | ASan SEGV in server_cpu_specs_parse | 0 | 1 | 1 | 0 |
-| 51 | ASan SEGV in server_disk_specs_parse | 0 | 1 | 1 | 0 |
-| 52 | ASan SEGV in umts_client_child_sv_init | 0 | 1 | 1 | 0 |
-| 53 | compile: 'OPC_ANIM_COLOR_ORANGE' undeclared | 0 | 1 | 1 | 0 |
-| 54 | compile: 'OPC_TDA_RA_RCVD_POWER' undeclared | 0 | 1 | 1 | 0 |
-| 55 | compile: 'SimT_Packet' undeclared | 0 | 1 | 1 | 0 |
-| 56 | compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 1 | 1 | 0 |
-| 57 | compile: implicit declaration of 'prg_djk_single_source_compute_with_options' | 0 | 1 | 1 | 0 |
-| 58 | compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion] | 0 | 1 | 1 | 0 |
-| 59 | compile: unknown type name 'Gshandle' | 0 | 1 | 1 | 0 |
-| 60 | compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type' | 0 | 1 | 1 | 0 |
-| 61 | no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed) | 0 | 1 | 1 | 0 |
-| 62 | the model ended the simulation: Error in server_dispatch: No information was passed from the parent | 0 | 1 | 1 | 0 |
-| 63 | the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters | 0 | 1 | 1 | 0 |
-| 64 | child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert' | 0 | 0 | 7 | 79 |
-| 65 | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
-| 66 | child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
-| 67 | child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
-| 68 | child model h323_gateway_ras does not compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 0 | 5 | 0 |
-| 69 | child model h323_terminal_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
-| 70 | defined nowhere, declared in aps.h | 0 | 0 | 4 | 79 |
-| 71 | defined nowhere, declared in gna_ace_api.h | 0 | 0 | 4 | 79 |
-| 72 | defined and declared nowhere: AdpS_String_Reg_Alias | 0 | 0 | 4 | 36 |
-| 73 | defined nowhere, declared in umts_adm_cntl_support.h | 0 | 0 | 4 | 3 |
-| 74 | child model pnni_nbr_fsm does not compile: 'SimT_Packet' undeclared | 0 | 0 | 3 | 9 |
-| 75 | KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected | 0 | 0 | 2 | 11 |
-| 76 | defined and declared nowhere: VosI_Globals | 0 | 0 | 2 | 11 |
-| 77 | the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t | 0 | 0 | 1 | 118 |
-| 78 | child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h | 0 | 0 | 1 | 57 |
-| 79 | child model olsr_rte does not compile: implicit declaration of 'prg_djk_single_source_compute_with_options' | 0 | 0 | 1 | 14 |
-| 80 | the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface | 0 | 0 | 1 | 2 |
-| 81 | compile: 'PrgC_Tfile_Type_Packet_Format' undeclared | 0 | 0 | 1 | 1 |
-| 82 | the model ended the simulation: Error: either zero or several WLAN MAC processes found in the interface | 0 | 0 | 1 | 1 |
-| 83 | compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr' | 0 | 0 | 1 | 0 |
-| 84 | compile: no member 'process_desc_ptr' in 'Prohandle' | 0 | 0 | 1 | 0 |
-| 85 | defined and declared nowhere: bgp_global_traffic_sent_stat_hndl | 0 | 0 | 1 | 0 |
-| 86 | defined and declared nowhere: bgp_sim_efficiency_enabled | 0 | 0 | 1 | 0 |
+| 3 | compile: incompatible pointer argument to 'op_pk_nfd_get_ptr' | 2 | 3 | 3 | 8 |
+| 4 | defined nowhere, declared in haipe_support.h | 2 | 2 | 4 | 215 |
+| 5 | compile: kernel header the shim does not provide: ovis.h | 2 | 2 | 4 | 150 |
+| 6 | compile: incompatible pointer argument to 'op_ici_attr_get_ptr' | 1 | 3 | 3 | 2 |
+| 7 | compile: 'PRGC_VECTOR_INSERT_POS_HEAD' undeclared | 1 | 2 | 2 | 1 |
+| 8 | compile: wrong argument count to 'op_pk_bcast_unique' | 1 | 2 | 2 | 1 |
+| 9 | compile: unknown type name 'Route' | 1 | 1 | 1 | 2 |
+| 10 | KP refused at run time: op_anim_lprobe_anvid | 1 | 1 | 1 | 1 |
+| 11 | child model random_waypoint does not compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type' | 1 | 1 | 1 | 1 |
+| 12 | compile: 'OPC_OBJTYPE_RA_TX_CH' undeclared | 1 | 1 | 1 | 1 |
+| 13 | compile: 'OPC_SIM_INFO_NETWORK_DIR' undeclared | 1 | 1 | 1 | 1 |
+| 14 | compile: 'PRGC_MEMSTATS_SHORT' undeclared | 1 | 1 | 1 | 1 |
+| 15 | compile: kernel header the shim does not provide: libxml/tree.h | 1 | 1 | 1 | 1 |
+| 16 | compile: unknown type name 'TmmT_Propagation_Model' | 1 | 1 | 1 | 1 |
+| 17 | support file does not compile: servers/server_import.ex.c | 1 | 1 | 1 | 1 |
+| 18 | the model ended the simulation: Error loading distribution "" Please check the input string ..... | 1 | 1 | 1 | 1 |
+| 19 | the model ended the simulation: Error reported by Repeater process model: node0. Cannot find donor Node-B cell (-1) in autoaddress. Please configure repeater with valid Node-B Cell I | 1 | 1 | 1 | 1 |
+| 20 | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 37 | 41 | 27 |
+| 21 | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 4 | 11 | 81 |
+| 22 | compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 4 | 4 | 0 |
+| 23 | the model ended the simulation: X25: Terminating simulation See previous box for error message | 0 | 2 | 2 | 2 |
+| 24 | defined nowhere, declared in atc.h | 0 | 1 | 26 | 85 |
+| 25 | compile: kernel header the shim does not provide: ets_api.h | 0 | 1 | 3 | 138 |
+| 26 | the model ended the simulation: Process Model: fc_arm Unable to determine the type of node | 0 | 1 | 1 | 19 |
+| 27 | the model ended the simulation: Error in process model fc_rte There must be only ONE fc_trans or ONE fc_switch module in this node | 0 | 1 | 1 | 16 |
+| 28 | the model ended the simulation: Error reported by Node-B process model: No RNC on this network with this Node-B's assigned Serving RNC ID. Please assign this Node-B with a Serving RN | 0 | 1 | 1 | 11 |
+| 29 | compile: unknown type name 'Sar_Bitrange' | 0 | 1 | 1 | 8 |
+| 30 | no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed) | 0 | 1 | 1 | 5 |
+| 31 | the model ended the simulation: Error in process model fc_switch Exactly ONE routing module must be present in FC switches and gateways | 0 | 1 | 1 | 5 |
+| 32 | hang: no result within 300 s of wall time | 0 | 1 | 1 | 4 |
+| 33 | support file does not compile: docsis/docsis_msg_support.ex.c | 0 | 1 | 1 | 4 |
+| 34 | compile: incompatible pointer argument to 'op_pk_fd_set_ptr' | 0 | 1 | 1 | 3 |
+| 35 | compile: invalid application of 'sizeof' to incomplete type 'PrgT_Vector' | 0 | 1 | 1 | 3 |
+| 36 | the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node | 0 | 1 | 1 | 3 |
+| 37 | compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert' | 0 | 1 | 1 | 2 |
+| 38 | the model ended the simulation: *** LAPB: FATAL ERROR lapb(INIT): The LAPB model must be installed in a queue module. | 0 | 1 | 1 | 2 |
+| 39 | the model ended the simulation: SNA-CIP Error in TN3270 server: Unable to locate TPAL transport layer interface module. | 0 | 1 | 1 | 2 |
+| 40 | no C: op_mko wrote nothing (Process model (bursty_multi_source) compilation failed) | 0 | 1 | 1 | 1 |
+| 41 | no C: op_mko wrote nothing (Process model (srp_mac_interface_v2) compilation failed) | 0 | 1 | 1 | 1 |
+| 42 | no C: op_mko wrote nothing (Process model (zigbee_application) compilation failed) | 0 | 1 | 1 | 1 |
+| 43 | no C: op_mko wrote nothing (Process model (zigbee_network) compilation failed) | 0 | 1 | 1 | 1 |
+| 44 | the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules. | 0 | 1 | 1 | 1 |
+| 45 | the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface | 0 | 1 | 1 | 1 |
+| 46 | ASan FPE in wlan_hcf_sv_init | 0 | 1 | 1 | 0 |
+| 47 | ASan SEGV in server_cpu_specs_parse | 0 | 1 | 1 | 0 |
+| 48 | ASan SEGV in server_disk_specs_parse | 0 | 1 | 1 | 0 |
+| 49 | ASan SEGV in umts_client_child_sv_init | 0 | 1 | 1 | 0 |
+| 50 | compile: 'OPC_ANIM_COLOR_ORANGE' undeclared | 0 | 1 | 1 | 0 |
+| 51 | compile: 'OPC_TDA_RA_RCVD_POWER' undeclared | 0 | 1 | 1 | 0 |
+| 52 | compile: 'SimT_Packet' undeclared | 0 | 1 | 1 | 0 |
+| 53 | compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 1 | 1 | 0 |
+| 54 | compile: implicit declaration of 'prg_djk_single_source_compute_with_options' | 0 | 1 | 1 | 0 |
+| 55 | compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion] | 0 | 1 | 1 | 0 |
+| 56 | compile: unknown type name 'Gshandle' | 0 | 1 | 1 | 0 |
+| 57 | compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type' | 0 | 1 | 1 | 0 |
+| 58 | no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed) | 0 | 1 | 1 | 0 |
+| 59 | the model ended the simulation: Error in server_dispatch: No information was passed from the parent | 0 | 1 | 1 | 0 |
+| 60 | the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters | 0 | 1 | 1 | 0 |
+| 61 | child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert' | 0 | 0 | 7 | 79 |
+| 62 | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
+| 63 | child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
+| 64 | child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
+| 65 | child model h323_gateway_ras does not compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 0 | 5 | 0 |
+| 66 | child model h323_terminal_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
+| 67 | defined nowhere, declared in aps.h | 0 | 0 | 4 | 79 |
+| 68 | defined nowhere, declared in gna_ace_api.h | 0 | 0 | 4 | 79 |
+| 69 | defined and declared nowhere: AdpS_String_Reg_Alias | 0 | 0 | 4 | 36 |
+| 70 | defined nowhere, declared in umts_adm_cntl_support.h | 0 | 0 | 4 | 3 |
+| 71 | child model pnni_nbr_fsm does not compile: 'SimT_Packet' undeclared | 0 | 0 | 3 | 9 |
+| 72 | KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected | 0 | 0 | 2 | 11 |
+| 73 | defined and declared nowhere: VosI_Globals | 0 | 0 | 2 | 11 |
+| 74 | the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t | 0 | 0 | 1 | 118 |
+| 75 | child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h | 0 | 0 | 1 | 57 |
+| 76 | child model olsr_rte does not compile: implicit declaration of 'prg_djk_single_source_compute_with_options' | 0 | 0 | 1 | 14 |
+| 77 | the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface | 0 | 0 | 1 | 2 |
+| 78 | compile: 'PrgC_Tfile_Type_Packet_Format' undeclared | 0 | 0 | 1 | 1 |
+| 79 | the model ended the simulation: Error reported by Wireless LAN MAC process: No transmitter attached to this MAC process | 0 | 0 | 1 | 1 |
+| 80 | the model ended the simulation: Error: either zero or several WLAN MAC processes found in the interface | 0 | 0 | 1 | 1 |
+| 81 | compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr' | 0 | 0 | 1 | 0 |
+| 82 | compile: no member 'process_desc_ptr' in 'Prohandle' | 0 | 0 | 1 | 0 |
+| 83 | defined and declared nowhere: bgp_global_traffic_sent_stat_hndl | 0 | 0 | 1 | 0 |
+| 84 | defined and declared nowhere: bgp_sim_efficiency_enabled | 0 | 0 | 1 | 0 |
 
 ### Each cause: the models it stops and the devices it would unblock
 
-1. **needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more)** -- stops `ams_aal1_conn_v3`, `ams_aal2_conn_v3`, `ams_aal34_conn_v3`, `ams_aal5_conn_v3`, `ams_aal_disp_v3`, `ams_aal_sscop`, `ams_atm_call_control`, `ams_atm_call_dst_v3`, `ams_atm_call_net_v3`, `ams_atm_call_src_v3`, `ams_atm_dr_v3`, `ams_atm_layer_v3`, `ams_atm_rte`*, `ams_atm_signaling`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_basetraf`, `ams_ipif_v4`, `ams_traf_gen_v3`, `ams_traf_sink_v3`, `aodv_rte`, `app_demand`, `atm_spvx_conf`, `bgp_conn`*, `dhcp_client`, `dhcp_mgr`, `dhcp_server`, `docsis_standalone_cm`, `dsr_rte`, `eigrp`, `eigrp_as`, `fc_rtebrowse`*, `fc_trans`*, `fr_pvc_conf`*, `frms_cloud_switch`, `frms_fr_ipif_v3`, `frms_frad_conn_v2`*, `frms_frad_mgr_v2`*, `frms_switch_v2`, `frms_trans_v2`, `gna_clsvr_mgr`*, `gna_load_balancer`, `gna_profile_mgr`*, `gna_video_called_mgr`*, `gna_video_calling_mgr`*, `gna_voice_called_mgr`*, `gna_voice_calling_mgr`*, `grp_rte`, `hsrp`, `hsrp_group`, `igrp`, `ip_arp_v4`, `ip_attribute_definer`, `ip_custom_mrp`, `ip_dispatch`*, `ip_grouping`, `ip_icmp`, `ip_igmp_host`, `ip_igmp_rte_grp`, `ip_igmp_rte_intf`, `ip_observer`, `ip_output_iface`, `ip_rte_central_cpu`, `ip_rte_cloud`*, `ip_rte_slot`, `ip_security_demand_src`, `ip_vpn`, `ipv6`, `ipv6_nd`, `ipv6_ra_gtwy`, `ipv6_ra_host`, `isis`, `isis_interface_fsm`, `isis_neighbor_fsm`, `lacp_l3`, `llm_mac`, `lms_bus_v3`, `lms_lane_if_v3`, `lms_lec_join_v3`, `lms_lec_v3`, `lms_les_v3`, `manet_dispatcher`, `manet_imep`, `manet_mgr`, `manet_rte_mgr`*, `manet_tora`, `manet_tora_imep_mgr`, `mipv6_mgr`, `mipv6_mn`, `mobile_ip_agent`, `mobile_ip_mgr`, `mobile_ip_mn`, `mpls_config`, `mpls_discovery_mgr`, `mpls_ldp_mgr`, `mpls_ldp_topo`, `mpls_lsp_mgr`, `mpls_mgr`, `mpls_session_mgr`, `oms_atm_spvx_conf`, `oms_basetraf_src`, `oms_fr_pvc_conf`*, `ospf_neighbor_v2`, `ospf_process`, `ospf_virtual_interface_v2`, `pnni_hello_fsm`, `pnni_level_mgr`*, `pnni_lgnhello_fsm`, `pnni_node_mgr`*, `pnni_pgle_fsm`, `pnni_rte`, `qos_attribute_definer`, `rip_ng`, `rip_v3`, `rrp_mgr`, `rsvp`, `serial_hub`, `server_mgr`*, `tcp_conn_tao_v3`, `tcp_conn_v3`, `tcp_manager_v3`, `tpal_aal5_if_v2`, `tpal_intf_aal5_v2`, `tpal_intf_ddp`, `tpal_intf_rsvp`, `tpal_intf_tcp_v3`, `tpal_intf_udp_v3`, `tpal_v3`, `umts_atm_iface`, `umts_gmm`, `umts_gtp`, `umts_nodeb_mux`, `umts_rnc`*, `umts_sgsn`, `wimax_ss_control`. Unblocks `ATM_SPVx_Config`, `DSLAM_atm1_ip32_adv`, `DSLAM_atm8_ip8_adv`, `IP Attribute Config`, `QoS Attribute Config`, `WLAN-NY_hot_spots_ISP_router_adv`, `atm4_ethcoax2_gtwy_adv`, `atm4_ethcoax2_slip8_gtwy_adv`, `atm4_ethcoax_fddi_gtwy_adv`, `atm4_ethcoax_fddi_slip8_gtwy_adv`, `atm4_ethcoax_tr_gtwy_adv`, `atm4_ethcoax_tr_slip8_gtwy_adv`, `atm4_ethernet2_gtwy_adv`, `atm4_ethernet2_slip8_gtwy_adv`, `atm4_ethernet_fddi_gtwy_adv`, `atm4_ethernet_fddi_slip8_gtwy_adv`, `atm4_ethernet_tr_gtwy_adv`, `atm4_ethernet_tr_slip8_gtwy_adv`, `atm4_fddi2_gtwy_adv`, `atm4_fddi2_slip8_gtwy_adv`, `atm4_fddi_tr_gtwy_adv`, `atm4_fddi_tr_slip8_gtwy_adv`, `atm4_tr2_gtwy_adv`, `atm4_tr2_slip8_gtwy_adv`, `atm_station_adv`, `atm_uni_dest_adv`, `atm_uni_src_adv`, `eth10T64_lan_adv`, `eth10T64_shared_lan_adv`, `eth4_ethlane4_fddi4_tr4_trlane4_switch_adv`, `eth64_sl64_cloud_adv`, `eth_shared_lan_adv`, `eth_switched_lan_adv`, `ethcoax2_slip8_gtwy_adv`, `ethcoax_fddi_slip8_gtwy_adv`, `ethcoax_fddi_tr_slip4_gtwy_adv`, `ethcoax_slip8_gtwy_adv`, `ethcoax_tr_slip8_gtwy_adv`, `ethernet16_switch_with_layer3_adv`, `ethernet2_ethlane2_bridge_adv`, `ethernet2_gtwy_adv`, `ethernet2_slip8_gtwy_adv`, `ethernet32_switch_with_layer3_adv`, `ethernet4_slip8_cloud_adv`, `ethernet4_slip8_gtwy_adv`, `ethernet4_switch_with_layer3_adv`, `ethernet64_switch_with_layer3_adv`, `ethernet_ethlane2_router_adv`, `ethernet_fddi_gtwy_adv`, `ethernet_fddi_slip8_gtwy_adv`, `ethernet_fddi_tr_slip4_gtwy_adv`, `ethernet_one_armed_router_adv`, `ethernet_slip8_gtwy_adv`, `ethernet_tr_slip8_gtwy_adv`, `ethlane_service_adv`, `fddi2_slip8_gtwy_adv`, `fddi_one_armed_router_adv`, `fddi_shared_lan_adv`, `fddi_slip8_gtwy_adv`, `fddi_switched_lan_adv`, `fddi_tr_slip8_gtwy_adv`, `fr32_cloud`, `fr64_cloud`, `fr8_cloud`, `fr8_switch_adv`, `ip32_cloud_adv`, `ip64_cloud_adv`, `ip8_cloud_adv`, `llm_lan_adv`, `serial16_switch`, `serial32_switch`, `serial4_hub_adv`, `serial64_hub_adv`, `serial64_switch`, `serial_switch`, `sl16_llm_adv`, `sl16_shared_llm_adv`, `sl64_llm_adv`, `sl64_shared_llm_adv`, `slip16_gtwy_adv`, `slip2_gtwy_adv`, `slip4_gtwy_adv`, `slip8_gtwy_adv`, `tr2_slip8_gtwy_adv`, `tr2_trlane2_bridge_adv`, `tr4_slip8_cloud_adv`, `tr_one_armed_router_adv`, `tr_shared_lan_adv`, `tr_slip8_gtwy_adv`, `tr_switched_lan_adv`, `tr_trlane2_router_adv`, `trlane_service_adv`, `umts_ggsn_atm8_ethernet8_slip8_adv`, `umts_ggsn_ethernet2_slip8_adv`, `umts_ggsn_slip8_adv`, `umts_sgsn_adv`, `umts_sgsn_ethernet9_atm_slip_adv`, `umts_sgsn_ethernet_atm9_slip_adv`, `umts_sgsn_ethernet_atm_slip9_adv`, `xDSL_ATM_uplink_adv`, `xDSL_modem_adv`.
+1. **needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more)** -- stops `ams_aal1_conn_v3`, `ams_aal2_conn_v3`, `ams_aal34_conn_v3`, `ams_aal5_conn_v3`, `ams_aal_disp_v3`, `ams_aal_sscop`, `ams_atm_call_control`, `ams_atm_call_dst_v3`, `ams_atm_call_net_v3`, `ams_atm_call_src_v3`, `ams_atm_dr_v3`, `ams_atm_layer_v3`, `ams_atm_rte`*, `ams_atm_signaling`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_basetraf`, `ams_ipif_v4`, `ams_traf_gen_v3`, `ams_traf_sink_v3`, `aodv_rte`, `app_demand`, `atm_spvx_conf`, `bgp_conn`*, `dhcp_client`, `dhcp_mgr`, `dhcp_server`, `docsis_standalone_cm`, `dsr_rte`, `eigrp`, `eigrp_as`, `fc_rtebrowse`*, `fc_trans`*, `fr_pvc_conf`*, `frms_cloud_switch`, `frms_fr_ipif_v3`, `frms_frad_conn_v2`*, `frms_frad_mgr_v2`*, `frms_switch_v2`, `frms_trans_v2`, `gna_clsvr_mgr`*, `gna_load_balancer`, `gna_profile_mgr`*, `gna_video_called_mgr`*, `gna_video_calling_mgr`*, `gna_voice_called_mgr`*, `gna_voice_calling_mgr`*, `grp_rte`, `hsrp`, `hsrp_group`, `igrp`, `ip_arp_v4`, `ip_attribute_definer`, `ip_custom_mrp`, `ip_dispatch`*, `ip_grouping`, `ip_icmp`, `ip_igmp_host`, `ip_igmp_rte_grp`, `ip_igmp_rte_intf`, `ip_observer`, `ip_output_iface`, `ip_rte_central_cpu`, `ip_rte_cloud`*, `ip_rte_slot`, `ip_security_demand_src`, `ip_vpn`, `ipv6`, `ipv6_nd`, `ipv6_ra_gtwy`, `ipv6_ra_host`, `isis`, `isis_interface_fsm`, `isis_neighbor_fsm`, `lacp_l3`, `llm_mac`, `lms_bus_v3`, `lms_lane_if_v3`, `lms_lec_join_v3`, `lms_lec_v3`, `lms_les_v3`, `manet_dispatcher`, `manet_imep`, `manet_mgr`, `manet_rte_mgr`*, `manet_tora`, `manet_tora_imep_mgr`, `mipv6_mgr`, `mipv6_mn`, `mobile_ip_agent`, `mobile_ip_mgr`, `mobile_ip_mn`, `mpls_config`, `mpls_discovery_mgr`, `mpls_ldp_mgr`, `mpls_ldp_topo`, `mpls_lsp_mgr`, `mpls_mgr`, `mpls_session_mgr`, `oms_atm_spvx_conf`, `oms_basetraf_src`, `oms_fr_pvc_conf`*, `ospf_neighbor_v2`, `ospf_process`, `ospf_virtual_interface_v2`, `pnni_hello_fsm`, `pnni_level_mgr`*, `pnni_lgnhello_fsm`, `pnni_node_mgr`*, `pnni_pgle_fsm`, `pnni_rte`, `qos_attribute_definer`, `rip_ng`, `rip_v3`, `rrp_mgr`, `rsvp`, `serial_hub`, `server_mgr`*, `tcp_conn_tao_v3`, `tcp_conn_v3`, `tcp_manager_v3`, `tpal_aal5_if_v2`, `tpal_intf_aal5_v2`, `tpal_intf_ddp`, `tpal_intf_rsvp`, `tpal_intf_tcp_v3`, `tpal_intf_udp_v3`, `tpal_v3`, `umts_atm_iface`, `umts_gmm`, `umts_gtp`, `umts_nodeb_mux`, `umts_rnc`*, `umts_sgsn`, `wimax_ss_control`. Unblocks `ATM_SPVx_Config`, `DSLAM_atm1_ip32_adv`, `DSLAM_atm8_ip8_adv`, `IP Attribute Config`, `QoS Attribute Config`, `WLAN-NY_hot_spots_ISP_router_adv`, `atm4_ethcoax2_gtwy_adv`, `atm4_ethcoax2_slip8_gtwy_adv`, `atm4_ethcoax_fddi_gtwy_adv`, `atm4_ethcoax_fddi_slip8_gtwy_adv`, `atm4_ethcoax_tr_gtwy_adv`, `atm4_ethcoax_tr_slip8_gtwy_adv`, `atm4_ethernet2_gtwy_adv`, `atm4_ethernet2_slip8_gtwy_adv`, `atm4_ethernet_fddi_gtwy_adv`, `atm4_ethernet_fddi_slip8_gtwy_adv`, `atm4_ethernet_tr_gtwy_adv`, `atm4_ethernet_tr_slip8_gtwy_adv`, `atm4_fddi2_gtwy_adv`, `atm4_fddi2_slip8_gtwy_adv`, `atm4_fddi_tr_gtwy_adv`, `atm4_fddi_tr_slip8_gtwy_adv`, `atm4_tr2_gtwy_adv`, `atm4_tr2_slip8_gtwy_adv`, `atm_station_adv`, `atm_uni_dest_adv`, `atm_uni_src_adv`, `eth10T64_lan_adv`, `eth10T64_shared_lan_adv`, `eth4_ethlane4_fddi4_tr4_trlane4_switch_adv`, `eth64_sl64_cloud_adv`, `eth_shared_lan_adv`, `eth_switched_lan_adv`, `ethcoax2_slip8_gtwy_adv`, `ethcoax_fddi_slip8_gtwy_adv`, `ethcoax_fddi_tr_slip4_gtwy_adv`, `ethcoax_slip8_gtwy_adv`, `ethcoax_tr_slip8_gtwy_adv`, `ethernet16_switch_with_layer3_adv`, `ethernet2_ethlane2_bridge_adv`, `ethernet2_gtwy_adv`, `ethernet2_slip8_gtwy_adv`, `ethernet32_switch_with_layer3_adv`, `ethernet4_slip8_cloud_adv`, `ethernet4_slip8_gtwy_adv`, `ethernet4_switch_with_layer3_adv`, `ethernet64_switch_with_layer3_adv`, `ethernet_ethlane2_router_adv`, `ethernet_fddi_gtwy_adv`, `ethernet_fddi_slip8_gtwy_adv`, `ethernet_fddi_tr_slip4_gtwy_adv`, `ethernet_one_armed_router_adv`, `ethernet_slip8_gtwy_adv`, `ethernet_tr_slip8_gtwy_adv`, `ethlane_service_adv`, `fddi2_slip8_gtwy_adv`, `fddi_one_armed_router_adv`, `fddi_shared_lan_adv`, `fddi_slip8_gtwy_adv`, `fddi_switched_lan_adv`, `fddi_tr_slip8_gtwy_adv`, `fr32_cloud`, `fr64_cloud`, `fr8_cloud`, `fr8_switch_adv`, `ip32_cloud_adv`, `ip64_cloud_adv`, `ip8_cloud_adv`, `llm_lan_adv`, `mip_wlan_ethernet_slip4_adv`, `serial16_switch`, `serial32_switch`, `serial4_hub_adv`, `serial64_hub_adv`, `serial64_switch`, `serial_switch`, `sl16_llm_adv`, `sl16_shared_llm_adv`, `sl64_llm_adv`, `sl64_shared_llm_adv`, `slip16_gtwy_adv`, `slip2_gtwy_adv`, `slip4_gtwy_adv`, `slip8_gtwy_adv`, `tr2_slip8_gtwy_adv`, `tr2_trlane2_bridge_adv`, `tr4_slip8_cloud_adv`, `tr_one_armed_router_adv`, `tr_shared_lan_adv`, `tr_slip8_gtwy_adv`, `tr_switched_lan_adv`, `tr_trlane2_router_adv`, `trlane_service_adv`, `umts_ggsn_atm8_ethernet8_slip8_adv`, `umts_ggsn_ethernet2_slip8_adv`, `umts_ggsn_slip8_adv`, `umts_sgsn_adv`, `umts_sgsn_ethernet9_atm_slip_adv`, `umts_sgsn_ethernet_atm9_slip_adv`, `umts_sgsn_ethernet_atm_slip9_adv`, `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `xDSL_ATM_uplink_adv`, `xDSL_modem_adv`.
 2. **compile: kernel header the shim does not provide: ovis_transmission_anim.h** -- stops `ovis_anim_comm_lines`, `ovis_anim_dump`, `ovis_anim_pkstat`, `ovis_anim_radio_signal`, `ovis_anim_rxgroup`, `ovis_anim_sim_time_display`. Unblocks `ovis_anim_comm_lines`, `ovis_anim_dump`, `ovis_anim_pkstat`, `ovis_anim_radio_rxgroup`, `ovis_anim_radio_signal`, `ovis_anim_sim_time_display`.
-3. **the model ended the simulation: Error: Zero or multiple MAC modules are found in the surrounding node, which also does not contain an IP module.** -- stops `rpg_dispatcher`. Unblocks `ethernet_rpg_station_adv`, `ethernet_rpg_wkstn_adv`, `ppp_rpg_wkstn_adv`.
-4. **compile: incompatible pointer argument to 'op_pk_nfd_get_ptr'** -- stops `gdc_server`, `haipe_ike`, `tdma_mac`. Unblocks `tdma2_switch_adv`, `tdma_eth_switch_adv`.
-5. **defined nowhere, declared in haipe_support.h** -- stops `haipe_multicast_config`, `haipe_transform_config`, `ip_dispatch`*, `ip_rte_cloud`*. Unblocks `haipe_multicast_config`, `haipe_transform_config`.
-6. **compile: kernel header the shim does not provide: ovis.h** -- stops `ospf_interface_v2`, `ospf_v2`, `ovis_anim_comm_graph`, `ovis_anim_ospfv3_manet`. Unblocks `ovis_anim_comm_graph`, `ovis_anim_ospfv3_manet`.
-7. **child model wlan_mac_hcf does not compile: 'OPC_EV_HANDLE_INVALID' undeclared** -- stops `wlan_dispatch`. Unblocks `wlan_eth_bridge_adv`, `wlan_station_adv`.
-8. **compile: incompatible pointer argument to 'op_ici_attr_get_ptr'** -- stops `gdc_client`, `gdc_dispatch`, `ike_dispatch`. Unblocks `haipe_adv`.
-9. **compile: 'PRGC_VECTOR_INSERT_POS_HEAD' undeclared** -- stops `tdma_config`, `tdma_vnc_child`. Unblocks `tdma_config`.
-10. **compile: wrong argument count to 'op_pk_bcast_unique'** -- stops `comm_station`, `docsis_cm_mac`. Unblocks `comm_station_adv`.
-11. **compile: unknown type name 'Route'** -- stops `x25_rte`. Unblocks `x25_cloud_adv`.
-12. **KP refused at run time: op_anim_lprobe_anvid** -- stops `oms_failrec`. Unblocks `Failure Recovery`.
-13. **child model random_waypoint does not compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type'** -- stops `random_mobility_mgr`. Unblocks `random_mobility_config`.
-14. **compile: 'OPC_OBJTYPE_RA_TX_CH' undeclared** -- stops `jam_sweep_proc`. Unblocks `jam_swept_adv`.
-15. **compile: 'OPC_SIM_INFO_NETWORK_DIR' undeclared** -- stops `oms_sim_stat_collect`. Unblocks `Simulation Info Export`.
-16. **compile: 'PRGC_MEMSTATS_SHORT' undeclared** -- stops `oms_memory_usage_print`. Unblocks `Memory Usage`.
-17. **compile: kernel header the shim does not provide: libxml/tree.h** -- stops `mframe_definition`. Unblocks `Mainframe_Config`.
-18. **compile: unknown type name 'TmmT_Propagation_Model'** -- stops `receiver_group_config`. Unblocks `receiver_group_config`.
-19. **support file does not compile: servers/server_import.ex.c** -- stops `server_definer`. Unblocks `Server_Config`.
-20. **the model ended the simulation: Error loading distribution "" Please check the input string .....** -- stops `tcp_traffic_analyzer`. Unblocks `tcp_traffic_analyzer`.
-21. **the model ended the simulation: Error reported by Repeater process model: node0. Cannot find donor Node-B cell (-1) in autoaddress. Please configure repeater with valid Node-B Cell I** -- stops `umts_repeater`. Unblocks `umts_repeater`.
-22. **never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it)** -- stops `bridge_protocol_entity`, `content_switching_module`, `csma_ca`, `docsis_cmts_rtp`, `docsis_cmts_txctl`, `eth_defer_v2`, `eth_sink_v2`, `fc_fcip`, `fddi_sink_v4`, `gna_conn_cli`, `gna_conn_mcast_cli`, `gna_custom_generic`, `gna_remote_storage_client`, `gna_remote_storage_mgr`, `gna_remote_storage_server`, `mst_bpe`, `nhrp`, `pc_fifo`, `pc_lifo`, `pc_prio`, `pf_fifo`, `pix`, `prq_fifo`, `pvst_bpe`, `rpg_flow`, `rpg_onoff_source`, `rpg_source`, `rtp_session_cli`, `rtp_session_mgr`, `server_calibrate`, `services`, `sip_UAC`, `sip_UAC_mgr`, `sip_UAS`, `sip_UAS_mgr`, `starburst_edge`, `tpal_intf_fc`, `tpal_intf_fr_v2`, `tpal_intf_ncp_v2`, `tpal_intf_x25_v2`, `umts_rach`, `voice_gateway`, `x25_dce_chan`, `x25_dte_chan`.
-23. **support file does not compile: mainframe/mframe_supp.ex.c** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*, `gna_phase_cli`, `gna_phase_mcast_cli`, `gna_phase_mgr`, `gna_task_mgr`, `mframe_base`, `mframe_cluster`, `server_mgr`*.
-24. **compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_ras`, `h323_caller_signaling`, `h323_gatekeeper_ras`, `h323_terminal_ras`.
-25. **the model ended the simulation: X25: Terminating simulation See previous box for error message** -- stops `x25_dce_root`, `x25_dte_root`.
-26. **defined nowhere, declared in atc.h** -- stops `application_config`, `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*, `gna_database_mgr`, `gna_email_cli`, `gna_email_mgr`, `gna_ftp_cli`, `gna_ftp_mgr`, `gna_http_cli`, `gna_http_mgr`, `gna_print_cli`, `gna_print_mgr`, `gna_profile_mgr`*, `gna_rlogin_mgr`, `gna_video_called_mgr`*, `gna_video_calling_mgr`*, `gna_voice_called_mgr`*, `gna_voice_calling_mgr`*, `task_config`, `umts_rlc_mac`, `umts_rnc`*, `umts_rnc_ranap_nbap`*, `umts_rnc_rlc_mac`*, `umts_rnc_rrc`*.
-27. **compile: kernel header the shim does not provide: ets_api.h** -- stops `bgp`, `bridge_mac_relay_entity_v2`, `lacp_l2`.
-28. **compile: 'OPC_EV_HANDLE_INVALID' undeclared** -- stops `wlan_mac`, `wlan_mac_hcf`.
-29. **the model ended the simulation: Process Model: fc_arm Unable to determine the type of node** -- stops `fc_arm`.
-30. **the model ended the simulation: Error in process model fc_rte There must be only ONE fc_trans or ONE fc_switch module in this node** -- stops `fc_rte`.
-31. **the model ended the simulation: Error reported by Node-B process model: No RNC on this network with this Node-B's assigned Serving RNC ID. Please assign this Node-B with a Serving RN** -- stops `umts_node_b`.
-32. **compile: unknown type name 'Sar_Bitrange'** -- stops `wimax_mac`.
-33. **no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed)** -- stops `srp_mac_v2`.
-34. **the model ended the simulation: Error in process model fc_switch Exactly ONE routing module must be present in FC switches and gateways** -- stops `fc_switch`.
-35. **hang: no result within 300 s of wall time** -- stops `smart_mac`.
-36. **support file does not compile: docsis/docsis_msg_support.ex.c** -- stops `docsis_cmts`.
-37. **compile: incompatible pointer argument to 'op_pk_fd_set_ptr'** -- stops `docsis_cm`.
-38. **compile: invalid application of 'sizeof' to incomplete type 'PrgT_Vector'** -- stops `frms_atm_iwf`.
-39. **the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node** -- stops `fc_hub`.
-40. **compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'** -- stops `h323_mgr`.
-41. **the model ended the simulation: *** LAPB: FATAL ERROR lapb(INIT): The LAPB model must be installed in a queue module.** -- stops `lapb`.
-42. **the model ended the simulation: SNA-CIP Error in TN3270 server: Unable to locate TPAL transport layer interface module.** -- stops `sna_tn3270_server`.
-43. **no C: op_mko wrote nothing (Process model (bursty_multi_source) compilation failed)** -- stops `bursty_multi_source`.
-44. **no C: op_mko wrote nothing (Process model (srp_mac_interface_v2) compilation failed)** -- stops `srp_mac_interface_v2`.
-45. **no C: op_mko wrote nothing (Process model (zigbee_application) compilation failed)** -- stops `zigbee_application`.
-46. **no C: op_mko wrote nothing (Process model (zigbee_network) compilation failed)** -- stops `zigbee_network`.
-47. **the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules.** -- stops `umts_client_mgr`.
-48. **the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface** -- stops `wireless_mac_interface`.
-49. **ASan SEGV in rpg_mgr** -- stops `rpg_mgr`.
-50. **ASan SEGV in server_cpu_specs_parse** -- stops `server_cpu`.
-51. **ASan SEGV in server_disk_specs_parse** -- stops `server_disk`.
-52. **ASan SEGV in umts_client_child_sv_init** -- stops `umts_client_child`.
-53. **compile: 'OPC_ANIM_COLOR_ORANGE' undeclared** -- stops `frms_bar_graph`.
-54. **compile: 'OPC_TDA_RA_RCVD_POWER' undeclared** -- stops `wimax_bs_control`.
-55. **compile: 'SimT_Packet' undeclared** -- stops `pnni_nbr_fsm`.
-56. **compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_gateway_ras`.
-57. **compile: implicit declaration of 'prg_djk_single_source_compute_with_options'** -- stops `olsr_rte`.
-58. **compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion]** -- stops `starburst_hub`.
-59. **compile: unknown type name 'Gshandle'** -- stops `tr_sink`.
-60. **compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type'** -- stops `random_waypoint`.
-61. **no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed)** -- stops `bursty_multi_source_child`.
-62. **the model ended the simulation: Error in server_dispatch: No information was passed from the parent** -- stops `server_dispatch`.
-63. **the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters** -- stops `docsis_cmts_usg`.
-64. **child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'** -- stops `gna_clsvr_mgr`*, `gna_voice_calling_mgr`*, `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-65. **child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-66. **child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-67. **child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-68. **child model h323_gateway_ras does not compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-69. **child model h323_terminal_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-70. **defined nowhere, declared in aps.h** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*.
-71. **defined nowhere, declared in gna_ace_api.h** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*.
-72. **defined and declared nowhere: AdpS_String_Reg_Alias** -- stops `fr_pvc_conf`*, `frms_frad_conn_v2`*, `frms_frad_mgr_v2`*, `oms_fr_pvc_conf`*.
-73. **defined nowhere, declared in umts_adm_cntl_support.h** -- stops `umts_rnc`*, `umts_rnc_ranap_nbap`*, `umts_rnc_rlc_mac`*, `umts_rnc_rrc`*.
-74. **child model pnni_nbr_fsm does not compile: 'SimT_Packet' undeclared** -- stops `ams_atm_rte`*, `pnni_level_mgr`*, `pnni_node_mgr`*.
-75. **KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected** -- stops `fc_rtebrowse`*, `fc_trans`*.
-76. **defined and declared nowhere: VosI_Globals** -- stops `fc_rtebrowse`*, `fc_trans`*.
-77. **the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t** -- stops `ethernet_mac_v2`.
-78. **child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h** -- stops `bridge_dispatch_v2`.
-79. **child model olsr_rte does not compile: implicit declaration of 'prg_djk_single_source_compute_with_options'** -- stops `manet_rte_mgr`*.
-80. **the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface** -- stops `ethernet_mac_interface`.
-81. **compile: 'PrgC_Tfile_Type_Packet_Format' undeclared** -- stops `simple_source`.
-82. **the model ended the simulation: Error: either zero or several WLAN MAC processes found in the interface** -- stops `wlan_mac_interface`.
-83. **compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr'** -- stops `ip_pim_sm`.
-84. **compile: no member 'process_desc_ptr' in 'Prohandle'** -- stops `ip_rte_distrib_cpu`.
-85. **defined and declared nowhere: bgp_global_traffic_sent_stat_hndl** -- stops `bgp_conn`*.
-86. **defined and declared nowhere: bgp_sim_efficiency_enabled** -- stops `bgp_conn`*.
+3. **compile: incompatible pointer argument to 'op_pk_nfd_get_ptr'** -- stops `gdc_server`, `haipe_ike`, `tdma_mac`. Unblocks `tdma2_switch_adv`, `tdma_eth_switch_adv`.
+4. **defined nowhere, declared in haipe_support.h** -- stops `haipe_multicast_config`, `haipe_transform_config`, `ip_dispatch`*, `ip_rte_cloud`*. Unblocks `haipe_multicast_config`, `haipe_transform_config`.
+5. **compile: kernel header the shim does not provide: ovis.h** -- stops `ospf_interface_v2`, `ospf_v2`, `ovis_anim_comm_graph`, `ovis_anim_ospfv3_manet`. Unblocks `ovis_anim_comm_graph`, `ovis_anim_ospfv3_manet`.
+6. **compile: incompatible pointer argument to 'op_ici_attr_get_ptr'** -- stops `gdc_client`, `gdc_dispatch`, `ike_dispatch`. Unblocks `haipe_adv`.
+7. **compile: 'PRGC_VECTOR_INSERT_POS_HEAD' undeclared** -- stops `tdma_config`, `tdma_vnc_child`. Unblocks `tdma_config`.
+8. **compile: wrong argument count to 'op_pk_bcast_unique'** -- stops `comm_station`, `docsis_cm_mac`. Unblocks `comm_station_adv`.
+9. **compile: unknown type name 'Route'** -- stops `x25_rte`. Unblocks `x25_cloud_adv`.
+10. **KP refused at run time: op_anim_lprobe_anvid** -- stops `oms_failrec`. Unblocks `Failure Recovery`.
+11. **child model random_waypoint does not compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type'** -- stops `random_mobility_mgr`. Unblocks `random_mobility_config`.
+12. **compile: 'OPC_OBJTYPE_RA_TX_CH' undeclared** -- stops `jam_sweep_proc`. Unblocks `jam_swept_adv`.
+13. **compile: 'OPC_SIM_INFO_NETWORK_DIR' undeclared** -- stops `oms_sim_stat_collect`. Unblocks `Simulation Info Export`.
+14. **compile: 'PRGC_MEMSTATS_SHORT' undeclared** -- stops `oms_memory_usage_print`. Unblocks `Memory Usage`.
+15. **compile: kernel header the shim does not provide: libxml/tree.h** -- stops `mframe_definition`. Unblocks `Mainframe_Config`.
+16. **compile: unknown type name 'TmmT_Propagation_Model'** -- stops `receiver_group_config`. Unblocks `receiver_group_config`.
+17. **support file does not compile: servers/server_import.ex.c** -- stops `server_definer`. Unblocks `Server_Config`.
+18. **the model ended the simulation: Error loading distribution "" Please check the input string .....** -- stops `tcp_traffic_analyzer`. Unblocks `tcp_traffic_analyzer`.
+19. **the model ended the simulation: Error reported by Repeater process model: node0. Cannot find donor Node-B cell (-1) in autoaddress. Please configure repeater with valid Node-B Cell I** -- stops `umts_repeater`. Unblocks `umts_repeater`.
+20. **never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it)** -- stops `bridge_protocol_entity`, `content_switching_module`, `csma_ca`, `docsis_cmts_rtp`, `docsis_cmts_txctl`, `eth_defer_v2`, `eth_sink_v2`, `fc_fcip`, `fddi_sink_v4`, `gna_conn_cli`, `gna_conn_mcast_cli`, `gna_custom_generic`, `gna_remote_storage_client`, `gna_remote_storage_mgr`, `gna_remote_storage_server`, `mst_bpe`, `nhrp`, `pc_fifo`, `pc_lifo`, `pc_prio`, `pf_fifo`, `pix`, `prq_fifo`, `pvst_bpe`, `rtp_session_cli`, `rtp_session_mgr`, `server_calibrate`, `services`, `sip_UAC`, `sip_UAC_mgr`, `sip_UAS`, `sip_UAS_mgr`, `starburst_edge`, `tpal_intf_fc`, `tpal_intf_fr_v2`, `tpal_intf_ncp_v2`, `tpal_intf_x25_v2`, `umts_rach`, `voice_gateway`, `x25_dce_chan`, `x25_dte_chan`.
+21. **support file does not compile: mainframe/mframe_supp.ex.c** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*, `gna_phase_cli`, `gna_phase_mcast_cli`, `gna_phase_mgr`, `gna_task_mgr`, `mframe_base`, `mframe_cluster`, `server_mgr`*.
+22. **compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_ras`, `h323_caller_signaling`, `h323_gatekeeper_ras`, `h323_terminal_ras`.
+23. **the model ended the simulation: X25: Terminating simulation See previous box for error message** -- stops `x25_dce_root`, `x25_dte_root`.
+24. **defined nowhere, declared in atc.h** -- stops `application_config`, `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*, `gna_database_mgr`, `gna_email_cli`, `gna_email_mgr`, `gna_ftp_cli`, `gna_ftp_mgr`, `gna_http_cli`, `gna_http_mgr`, `gna_print_cli`, `gna_print_mgr`, `gna_profile_mgr`*, `gna_rlogin_mgr`, `gna_video_called_mgr`*, `gna_video_calling_mgr`*, `gna_voice_called_mgr`*, `gna_voice_calling_mgr`*, `task_config`, `umts_rlc_mac`, `umts_rnc`*, `umts_rnc_ranap_nbap`*, `umts_rnc_rlc_mac`*, `umts_rnc_rrc`*.
+25. **compile: kernel header the shim does not provide: ets_api.h** -- stops `bgp`, `bridge_mac_relay_entity_v2`, `lacp_l2`.
+26. **the model ended the simulation: Process Model: fc_arm Unable to determine the type of node** -- stops `fc_arm`.
+27. **the model ended the simulation: Error in process model fc_rte There must be only ONE fc_trans or ONE fc_switch module in this node** -- stops `fc_rte`.
+28. **the model ended the simulation: Error reported by Node-B process model: No RNC on this network with this Node-B's assigned Serving RNC ID. Please assign this Node-B with a Serving RN** -- stops `umts_node_b`.
+29. **compile: unknown type name 'Sar_Bitrange'** -- stops `wimax_mac`.
+30. **no C: op_mko wrote nothing (Process model (srp_mac_v2) compilation failed)** -- stops `srp_mac_v2`.
+31. **the model ended the simulation: Error in process model fc_switch Exactly ONE routing module must be present in FC switches and gateways** -- stops `fc_switch`.
+32. **hang: no result within 300 s of wall time** -- stops `smart_mac`.
+33. **support file does not compile: docsis/docsis_msg_support.ex.c** -- stops `docsis_cmts`.
+34. **compile: incompatible pointer argument to 'op_pk_fd_set_ptr'** -- stops `docsis_cm`.
+35. **compile: invalid application of 'sizeof' to incomplete type 'PrgT_Vector'** -- stops `frms_atm_iwf`.
+36. **the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node** -- stops `fc_hub`.
+37. **compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'** -- stops `h323_mgr`.
+38. **the model ended the simulation: *** LAPB: FATAL ERROR lapb(INIT): The LAPB model must be installed in a queue module.** -- stops `lapb`.
+39. **the model ended the simulation: SNA-CIP Error in TN3270 server: Unable to locate TPAL transport layer interface module.** -- stops `sna_tn3270_server`.
+40. **no C: op_mko wrote nothing (Process model (bursty_multi_source) compilation failed)** -- stops `bursty_multi_source`.
+41. **no C: op_mko wrote nothing (Process model (srp_mac_interface_v2) compilation failed)** -- stops `srp_mac_interface_v2`.
+42. **no C: op_mko wrote nothing (Process model (zigbee_application) compilation failed)** -- stops `zigbee_application`.
+43. **no C: op_mko wrote nothing (Process model (zigbee_network) compilation failed)** -- stops `zigbee_network`.
+44. **the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules.** -- stops `umts_client_mgr`.
+45. **the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface** -- stops `wireless_mac_interface`.
+46. **ASan FPE in wlan_hcf_sv_init** -- stops `wlan_mac_hcf`.
+47. **ASan SEGV in server_cpu_specs_parse** -- stops `server_cpu`.
+48. **ASan SEGV in server_disk_specs_parse** -- stops `server_disk`.
+49. **ASan SEGV in umts_client_child_sv_init** -- stops `umts_client_child`.
+50. **compile: 'OPC_ANIM_COLOR_ORANGE' undeclared** -- stops `frms_bar_graph`.
+51. **compile: 'OPC_TDA_RA_RCVD_POWER' undeclared** -- stops `wimax_bs_control`.
+52. **compile: 'SimT_Packet' undeclared** -- stops `pnni_nbr_fsm`.
+53. **compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_gateway_ras`.
+54. **compile: implicit declaration of 'prg_djk_single_source_compute_with_options'** -- stops `olsr_rte`.
+55. **compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion]** -- stops `starburst_hub`.
+56. **compile: unknown type name 'Gshandle'** -- stops `tr_sink`.
+57. **compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type'** -- stops `random_waypoint`.
+58. **no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed)** -- stops `bursty_multi_source_child`.
+59. **the model ended the simulation: Error in server_dispatch: No information was passed from the parent** -- stops `server_dispatch`.
+60. **the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters** -- stops `docsis_cmts_usg`.
+61. **child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'** -- stops `gna_clsvr_mgr`*, `gna_voice_calling_mgr`*, `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+62. **child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+63. **child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+64. **child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+65. **child model h323_gateway_ras does not compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+66. **child model h323_terminal_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+67. **defined nowhere, declared in aps.h** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*.
+68. **defined nowhere, declared in gna_ace_api.h** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*.
+69. **defined and declared nowhere: AdpS_String_Reg_Alias** -- stops `fr_pvc_conf`*, `frms_frad_conn_v2`*, `frms_frad_mgr_v2`*, `oms_fr_pvc_conf`*.
+70. **defined nowhere, declared in umts_adm_cntl_support.h** -- stops `umts_rnc`*, `umts_rnc_ranap_nbap`*, `umts_rnc_rlc_mac`*, `umts_rnc_rrc`*.
+71. **child model pnni_nbr_fsm does not compile: 'SimT_Packet' undeclared** -- stops `ams_atm_rte`*, `pnni_level_mgr`*, `pnni_node_mgr`*.
+72. **KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected** -- stops `fc_rtebrowse`*, `fc_trans`*.
+73. **defined and declared nowhere: VosI_Globals** -- stops `fc_rtebrowse`*, `fc_trans`*.
+74. **the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t** -- stops `ethernet_mac_v2`.
+75. **child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h** -- stops `bridge_dispatch_v2`.
+76. **child model olsr_rte does not compile: implicit declaration of 'prg_djk_single_source_compute_with_options'** -- stops `manet_rte_mgr`*.
+77. **the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface** -- stops `ethernet_mac_interface`.
+78. **compile: 'PrgC_Tfile_Type_Packet_Format' undeclared** -- stops `simple_source`.
+79. **the model ended the simulation: Error reported by Wireless LAN MAC process: No transmitter attached to this MAC process** -- stops `wlan_mac`.
+80. **the model ended the simulation: Error: either zero or several WLAN MAC processes found in the interface** -- stops `wlan_mac_interface`.
+81. **compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr'** -- stops `ip_pim_sm`.
+82. **compile: no member 'process_desc_ptr' in 'Prohandle'** -- stops `ip_rte_distrib_cpu`.
+83. **defined and declared nowhere: bgp_global_traffic_sent_stat_hndl** -- stops `bgp_conn`*.
+84. **defined and declared nowhere: bgp_sim_efficiency_enabled** -- stops `bgp_conn`*.
 
 A `*` marks a model this cause does not stop alone: other causes at the same stage stop it too.
+
+## Reference data files the export does not hold
+
+`~/opnet_std` holds the reference library's `.c`, `.m` and `.h` files only; its data files --
+`.gdf` read through `op_prg_gdf_read`, `.ets`, tables -- were not exported. The run alone is traced
+(`strace`, the opens of relative names, which are the model's: the harness runs in a directory of
+its own), and a model that tried to open a file that is not there has **"missing reference data
+file"** as its first blocking cause, whether or not it then reached its wait: what it reached was
+the reference's file-not-found path.
+
+No run tried to open a file that is not there.
+
+Named as a literal in the source of a candidate's closure and in no exported file (8; a reading
+of the text, not a measurement: a literal with a data extension, one assigned to a `*file*`
+variable, or the first argument of a file-reading procedure -- it can name a file the model never
+reads, and misses every name built at run time):
+
+- `-atm_addresses.gdf` (the tail of a name built at run time, `<scenario>-atm_addresses.gdf`: more likely a file the model writes than one it reads) -- `ams_atm_call_net_v3`, `ams_atm_call_src_v3`, `ams_atm_dr_v3`, `ams_atm_rte`, `ams_atm_signaling`, `ams_ipif_v4`, `pnni_hello_fsm`, `pnni_level_mgr`, `pnni_lgnhello_fsm`, `pnni_node_mgr`, `pnni_pgle_fsm`, `pnni_rte`
+- `-pnni_node_info.gdf` (the tail of a name built at run time, `<scenario>-pnni_node_info.gdf`: more likely a file the model writes than one it reads) -- `ams_atm_call_net_v3`, `ams_atm_call_src_v3`, `ams_atm_dr_v3`, `ams_atm_rte`, `ams_atm_signaling`, `ams_ipif_v4`, `pnni_node_mgr`, `pnni_rte`
+- `-pnni_routes.gdf` (the tail of a name built at run time, `<scenario>-pnni_routes.gdf`: more likely a file the model writes than one it reads) -- `ams_aal1_conn_v3`, `ams_aal2_conn_v3`, `ams_aal34_conn_v3`, `ams_aal5_conn_v3`, `ams_aal_disp_v3`, `ams_aal_sscop`, `ams_atm_call_control`, `ams_atm_call_dst_v3`, `ams_atm_call_net_v3`, `ams_atm_call_src_v3`, `ams_atm_dr_v3`, `ams_atm_layer_v3`, `ams_atm_rte`, `ams_atm_signaling`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_basetraf`, `ams_ipif_v4`, `ams_traf_gen_v3`, `ams_traf_sink_v3`, `atm_spvx_conf`, `lms_bus_v3`, `lms_lane_if_v3`, `lms_lec_join_v3`, `lms_lec_v3`, `lms_les_v3`, `oms_atm_spvx_conf`, `pnni_hello_fsm`, `pnni_level_mgr`, `pnni_lgnhello_fsm`, `pnni_node_mgr`, `pnni_pgle_fsm`, `pnni_rte`, `tpal_aal5_if_v2`, `umts_atm_iface`
+- `-vc_routes.gdf` (the tail of a name built at run time, `<scenario>-vc_routes.gdf`: more likely a file the model writes than one it reads) -- `ams_aal1_conn_v3`, `ams_aal2_conn_v3`, `ams_aal34_conn_v3`, `ams_aal5_conn_v3`, `ams_aal_disp_v3`, `ams_aal_sscop`, `ams_atm_call_control`, `ams_atm_call_dst_v3`, `ams_atm_call_net_v3`, `ams_atm_call_src_v3`, `ams_atm_dr_v3`, `ams_atm_layer_v3`, `ams_atm_rte`, `ams_atm_signaling`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_basetraf`, `ams_ipif_v4`, `ams_traf_gen_v3`, `ams_traf_sink_v3`, `atm_spvx_conf`, `lms_bus_v3`, `lms_lane_if_v3`, `lms_lec_join_v3`, `lms_lec_v3`, `lms_les_v3`, `oms_atm_spvx_conf`, `pnni_hello_fsm`, `pnni_level_mgr`, `pnni_lgnhello_fsm`, `pnni_node_mgr`, `pnni_pgle_fsm`, `pnni_rte`, `tpal_aal5_if_v2`, `umts_atm_iface`
+- `eigrp_metric_compute_support` -- `eigrp`, `eigrp_as`
+- `igrp_metric_compute_support.gdf` -- `igrp`
+- `project-scenario-ip_iface_addr.csv` -- `ip_dispatch`
+- `server_calibrate_results.txt` -- `server_calibrate`, `server_mgr`
+
+**All of them, one name per line, for one export** (the union of the two lists):
+
+```
+-atm_addresses.gdf
+-pnni_node_info.gdf
+-pnni_routes.gdf
+-vc_routes.gdf
+eigrp_metric_compute_support
+igrp_metric_compute_support.gdf
+project-scenario-ip_iface_addr.csv
+server_calibrate_results.txt
+```
 
 ## Each model
 
@@ -267,7 +301,6 @@ beside it and completes nothing.
 | `h323_mgr` | shipped | compile | compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert' | 2 | 0 |  |
 | `ike_dispatch` | generated | compile | compile: incompatible pointer argument to 'op_ici_attr_get_ptr' | 1 | 0 |  |
 | `simple_source` | generated | compile | compile: 'PrgC_Tfile_Type_Packet_Format' undeclared | 1 | 0 | native |
-| `wlan_mac` | generated | compile | compile: 'OPC_EV_HANDLE_INVALID' undeclared | 1 | 0 | native, created by `wlan_dispatch` |
 | `bridge_mac_relay_entity_v2` | shipped | compile | compile: kernel header the shim does not provide: ets_api.h | 0 | 0 | native, created by `bridge_dispatch_v2` |
 | `docsis_cm_mac` | generated | compile | compile: wrong argument count to 'op_pk_bcast_unique' | 0 | 0 | created by `docsis_cm` |
 | `frms_bar_graph` | generated | compile | compile: 'OPC_ANIM_COLOR_ORANGE' undeclared | 0 | 0 |  |
@@ -290,33 +323,31 @@ beside it and completes nothing.
 | `tdma_vnc_child` | generated | compile | compile: 'PRGC_VECTOR_INSERT_POS_HEAD' undeclared | 0 | 0 | created by `tdma_config` |
 | `tr_sink` | generated | compile | compile: unknown type name 'Gshandle' | 0 | 0 |  |
 | `wimax_bs_control` | generated | compile | compile: 'OPC_TDA_RA_RCVD_POWER' undeclared | 0 | 0 | created by `wimax_mac` |
-| `wlan_mac_hcf` | generated | compile | compile: 'OPC_EV_HANDLE_INVALID' undeclared | 0 | 0 | created by `wlan_dispatch` |
 | `serial_hub` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 4 | 4 | needs 5 support files, needs 6 headers copied, bar: -Wformat-overflow |
-| `wlan_dispatch` | generated | link | child model wlan_mac_hcf does not compile: 'OPC_EV_HANDLE_INVALID' undeclared | 17 | 2 | needs 1 header copied |
 | `igrp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 148 | 1 | being ported by another agent: not landed here, needs 2 support files, needs 1 header copied |
-| `frms_frad_mgr_v2` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined and declared nowhere: AdpS_String_Reg_Alias | 35 | 1 | being ported by another agent: not landed here, needs 4 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wshadow, creates `fr_pvc_conf` `frms_frad_conn_v2` `oms_basetraf_src` |
+| `frms_frad_mgr_v2` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined and declared nowhere: AdpS_String_Reg_Alias | 35 | 1 | being ported by another agent: not landed here, needs 1 support file, bar: -Wformat -Wformat-overflow -Wformat-security -Wshadow, creates `fr_pvc_conf` `frms_frad_conn_v2` `oms_basetraf_src` |
 | `haipe_multicast_config` | generated | link | defined nowhere, declared in haipe_support.h | 1 | 1 |  |
 | `haipe_transform_config` | generated | link | defined nowhere, declared in haipe_support.h | 1 | 1 |  |
 | `ip_attribute_definer` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 1 | 1 | needs 1 support file, needs 1 header copied, bar: -Wformat-overflow -Wrestrict -Wstringop-overread |
 | `oms_atm_spvx_conf` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 1 | 1 | needs 10 support files, needs 7 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast, creates `atm_spvx_conf` |
-| `oms_fr_pvc_conf` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined and declared nowhere: AdpS_String_Reg_Alias | 1 | 1 | needs 4 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wshadow, creates `fr_pvc_conf` `frms_frad_conn_v2` `oms_basetraf_src` |
+| `oms_fr_pvc_conf` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined and declared nowhere: AdpS_String_Reg_Alias | 1 | 1 | needs 1 support file, bar: -Wformat -Wformat-overflow -Wformat-security -Wshadow, creates `fr_pvc_conf` `frms_frad_conn_v2` `oms_basetraf_src` |
 | `qos_attribute_definer` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 1 | 1 |  |
 | `random_mobility_mgr` | generated | link | child model random_waypoint does not compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type' | 1 | 1 | needs 1 support file, needs 1 header copied |
 | `server_definer` | generated | link | support file does not compile: servers/server_import.ex.c | 1 | 1 | needs 2 support files, needs 3 headers copied, bar: -Wstringop-overflow |
-| `tpal_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 214 | 0 | native, needs 4 support files, needs 3 headers copied, creates `tpal_intf_rsvp` |
-| `ip_dispatch` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined nowhere, declared in haipe_support.h | 213 | 0 | native, needs 34 support files, needs 20 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wmisleading-indentation -Woverflow -Wpedantic -Wrestrict -Wshadow -Wswitch, creates `gna_load_balancer` `ip_grouping` `ip_observer` `ip_rte_cloud` `ip_security_demand_src` `ip_vpn` `ipv6` `ipv6_ra_gtwy` `ipv6_ra_host` `manet_mgr` `mobile_ip_mgr` `oms_basetraf_src` `mobile_ip_agent` `mobile_ip_mn` `aodv_rte` `dsr_rte` `grp_rte` `manet_tora_imep_mgr` `lacp_l3` |
+| `tpal_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 214 | 0 | native, needs 2 support files, needs 2 headers copied, creates `tpal_intf_rsvp` |
+| `ip_dispatch` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined nowhere, declared in haipe_support.h | 213 | 0 | native, needs 32 support files, needs 17 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wmisleading-indentation -Woverflow -Wpedantic -Wrestrict -Wshadow -Wswitch, creates `gna_load_balancer` `ip_grouping` `ip_observer` `ip_rte_cloud` `ip_security_demand_src` `ip_vpn` `ipv6` `ipv6_ra_gtwy` `ipv6_ra_host` `manet_mgr` `mobile_ip_mgr` `oms_basetraf_src` `mobile_ip_agent` `mobile_ip_mn` `aodv_rte` `dsr_rte` `grp_rte` `manet_tora_imep_mgr` `lacp_l3` |
 | `tcp_manager_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 203 | 0 | native, needs 5 support files, needs 1 header copied, bar: -Warray-parameter -Wformat-overflow -Wpointer-to-int-cast -Wshadow, creates `tcp_conn_tao_v3` |
 | `dhcp_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 187 | 0 | needs 1 support file, needs 3 headers copied, bar: -Wformat-overflow, creates `dhcp_client` `dhcp_server` |
-| `rsvp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 180 | 0 | native, needs 34 support files, needs 36 headers copied, bar: -Wformat -Wformat-overflow -Wpedantic -Wpointer-to-int-cast -Wrestrict -Wshadow -Wswitch |
+| `rsvp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 180 | 0 | native, needs 32 support files, needs 35 headers copied, bar: -Wformat -Wformat-overflow -Wpedantic -Wpointer-to-int-cast -Wrestrict -Wshadow -Wswitch |
 | `ip_arp_v4` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 173 | 0 | native, needs 2 support files, needs 3 headers copied, bar: -Wformat-overflow -Woverflow -Wpedantic, creates `ipv6_nd` |
 | `rip_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 171 | 0 | native, needs 3 support files, needs 4 headers copied, creates `rip_ng` |
 | `eigrp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 148 | 0 | native, needs 9 support files, needs 10 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wimplicit-fallthrough |
 | `isis` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 145 | 0 | native, needs 13 support files, needs 17 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast -Wsequence-point -Wswitch |
-| `mpls_ldp_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 132 | 0 | native, needs 18 support files, needs 15 headers copied, bar: -Wformat -Wformat-overflow -Wpedantic -Wpointer-to-int-cast -Wshadow |
+| `mpls_ldp_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 132 | 0 | native, needs 16 support files, needs 14 headers copied, bar: -Wformat -Wformat-overflow -Wpedantic -Wpointer-to-int-cast -Wshadow |
 | `rrp_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 105 | 0 | being ported by another agent: not landed here, needs 1 support file, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast -Wstringop-overread, creates `hsrp` `hsrp_group` |
-| `gna_clsvr_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'; defined nowhere, declared in atc.h (+3 more) | 79 | 0 | native, needs 30 support files, needs 35 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast -Wstringop-overflow, creates `app_demand` `gna_ace_task_cli` `gna_phase_mgr` `traffic_engine` `sip_UAC_mgr` `sip_UAS_mgr` `sip_UAS` `sip_UAC` `rtp_session_cli` `rtp_session_mgr` `gna_remote_storage_mgr` `gna_remote_storage_client` `gna_remote_storage_server` `gna_phase_mcast_cli` `gna_conn_mcast_cli` `gna_ace_task_mgr` `gna_conn_cli` |
+| `gna_clsvr_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'; defined nowhere, declared in atc.h (+3 more) | 79 | 0 | native, needs 27 support files, needs 27 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast -Wstringop-overflow, creates `app_demand` `gna_ace_task_cli` `gna_phase_mgr` `sip_UAC_mgr` `sip_UAS_mgr` `sip_UAS` `sip_UAC` `rtp_session_cli` `rtp_session_mgr` `gna_remote_storage_mgr` `gna_remote_storage_client` `gna_remote_storage_server` `gna_phase_mcast_cli` `gna_conn_mcast_cli` `gna_ace_task_mgr` `gna_conn_cli` |
 | `ams_aal_disp_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 70 | 0 | being ported by another agent: not landed here, needs 10 support files, needs 7 headers copied, bar: -Warray-parameter -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wsequence-point -Wstringop-overread, creates `ams_aal1_conn_v3` `ams_aal2_conn_v3` `ams_aal34_conn_v3` `ams_aal5_conn_v3` `ams_aal_sscop` |
-| `ams_atm_call_control` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 70 | 0 | being ported by another agent: not landed here, needs 10 support files, needs 9 headers copied, bar: -Waddress -Wformat -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast -Wshadow, creates `ams_basetraf` `atm_spvx_conf` `oms_basetraf_src` |
+| `ams_atm_call_control` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 70 | 0 | being ported by another agent: not landed here, needs 10 support files, needs 7 headers copied, bar: -Waddress -Wformat -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast -Wshadow, creates `ams_basetraf` `atm_spvx_conf` `oms_basetraf_src` |
 | `ams_atm_layer_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 70 | 0 | being ported by another agent: not landed here, needs 9 support files, needs 6 headers copied, bar: -Waddress -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wstringop-overread |
 | `ams_atm_signaling` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 70 | 0 | being ported by another agent: not landed here, needs 16 support files, needs 7 headers copied, bar: -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast, creates `ams_atm_call_dst_v3` `ams_atm_call_net_v3` `ams_atm_call_src_v3` |
 | `ams_atm_sw_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 70 | 0 | being ported by another agent: not landed here, needs 10 support files, needs 7 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast |
@@ -324,35 +355,35 @@ beside it and completes nothing.
 | `server_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); support file does not compile: mainframe/mframe_supp.ex.c | 69 | 0 | needs 5 support files, needs 5 headers copied, bar: -Wformat -Wformat-overflow -Wheader-guard -Wshadow -Wstringop-overflow, creates `mframe_base` `server_calibrate` `server_cpu` `server_disk` `server_dispatch` `mframe_cluster` |
 | `bridge_dispatch_v2` | shipped | link | child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h | 57 | 0 | native, needs 4 support files, needs 3 headers copied, bar: -Wformat-overflow -Wstringop-overread, creates `mst_bpe` `pvst_bpe` |
 | `ams_ipif_v4` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 41 | 0 | being ported by another agent: not landed here, needs 15 support files, needs 7 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast |
-| `frms_fr_ipif_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 29 | 0 | being ported by another agent: not landed here, needs 4 support files, needs 3 headers copied, bar: -Wformat-overflow |
+| `frms_fr_ipif_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 29 | 0 | being ported by another agent: not landed here, needs 1 support file, bar: -Wformat-overflow |
 | `manet_rte_mgr` | generated | link | child model olsr_rte does not compile: implicit declaration of 'prg_djk_single_source_compute_with_options'; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 14 | 0 | needs 1 header copied |
-| `fc_trans` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined and declared nowhere: VosI_Globals; KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected | 11 | 0 | needs 7 support files, needs 7 headers copied, bar: -Wformat-overflow -Wformat-security -Wshadow, creates `fc_rtebrowse` `oms_basetraf_src` |
-| `umts_nodeb_mux` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 11 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat-overflow -Wstringop-overread |
+| `fc_trans` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined and declared nowhere: VosI_Globals; KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected | 11 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat-overflow -Wformat-security -Wshadow, creates `fc_rtebrowse` `oms_basetraf_src` |
+| `umts_nodeb_mux` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 11 | 0 | needs 1 support file, needs 1 header copied, bar: -Wformat-overflow -Wstringop-overread |
 | `ams_atm_rte` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); child model pnni_nbr_fsm does not compile: 'SimT_Packet' undeclared | 9 | 0 | being ported by another agent: not landed here, needs 20 support files, needs 8 headers copied, bar: -Wenum-compare -Wformat -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast, creates `ams_atm_dr_v3` `pnni_node_mgr` `pnni_rte` `pnni_level_mgr` `pnni_hello_fsm` `pnni_pgle_fsm` `pnni_lgnhello_fsm` |
 | `llm_mac` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 9 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wimplicit-fallthrough -Wstringop-overread |
 | `lms_lane_if_v3` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 9 | 0 | needs 13 support files, needs 9 headers copied, bar: -Wempty-body -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wstringop-overread |
 | `lms_lec_v3` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 9 | 0 | needs 12 support files, needs 7 headers copied, bar: -Wempty-body -Wformat-overflow -Wimplicit-fallthrough -Wmisleading-indentation -Wpointer-to-int-cast, creates `lms_lec_join_v3` |
-| `umts_gtp` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 8 | 0 | needs 4 support files, needs 3 headers copied, bar: -Wformat-overflow |
+| `umts_gtp` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 8 | 0 | needs 1 support file, bar: -Wformat-overflow |
 | `umts_atm_iface` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 6 | 0 | needs 9 support files, needs 6 headers copied, bar: -Waddress -Wformat -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast |
 | `docsis_cmts` | generated | link | support file does not compile: docsis/docsis_msg_support.ex.c | 4 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wformat-overflow -Wstringop-overread, creates `docsis_cmts_rtp` `docsis_cmts_txctl` `docsis_cmts_usg` |
-| `frms_trans_v2` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 4 | 0 | needs 4 support files, needs 3 headers copied, bar: -Wformat-overflow |
-| `umts_sgsn` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 4 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat-overflow |
-| `frms_cloud_switch` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 3 | 0 | needs 4 support files, needs 3 headers copied, bar: -Wformat-overflow |
-| `umts_gmm` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 3 | 0 | needs 4 support files, needs 3 headers copied, bar: -Waddress -Wformat-overflow -Wstringop-overread |
-| `umts_rlc_mac` | generated | link | defined nowhere, declared in atc.h | 3 | 0 | needs 5 support files, needs 3 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast -Wshadow -Wuninitialized, creates `umts_rach` |
-| `umts_rnc` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined nowhere, declared in umts_adm_cntl_support.h; defined nowhere, declared in atc.h | 3 | 0 | needs 7 support files, needs 5 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Woverlength-strings -Wpointer-to-int-cast -Wshadow -Wstringop-overread -Wswitch -Wuninitialized, creates `umts_rnc_ranap_nbap` `umts_rnc_rlc_mac` `umts_rnc_rrc` |
+| `frms_trans_v2` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 4 | 0 | needs 1 support file, bar: -Wformat-overflow |
+| `umts_sgsn` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 4 | 0 | needs 1 support file, needs 1 header copied |
+| `frms_cloud_switch` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 3 | 0 | needs 1 support file, bar: -Wformat-overflow |
+| `umts_gmm` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 3 | 0 | needs 1 support file, bar: -Waddress -Wformat-overflow -Wstringop-overread |
+| `umts_rlc_mac` | generated | link | defined nowhere, declared in atc.h | 3 | 0 | needs 2 support files, bar: -Wformat-overflow -Wpointer-to-int-cast -Wshadow -Wuninitialized, creates `umts_rach` |
+| `umts_rnc` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined nowhere, declared in umts_adm_cntl_support.h; defined nowhere, declared in atc.h | 3 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Woverlength-strings -Wpointer-to-int-cast -Wshadow -Wstringop-overread -Wswitch -Wuninitialized, creates `umts_rnc_ranap_nbap` `umts_rnc_rlc_mac` `umts_rnc_rrc` |
 | `ams_traf_gen_v3` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 2 | 0 | being ported by another agent: not landed here, needs 9 support files, needs 6 headers copied, bar: -Wformat -Wformat-overflow -Wint-to-pointer-cast -Wmisleading-indentation -Wpointer-to-int-cast |
 | `ams_traf_sink_v3` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 2 | 0 | being ported by another agent: not landed here, needs 9 support files, needs 6 headers copied, bar: -Wformat -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast |
 | `lms_bus_v3` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 2 | 0 | needs 12 support files, needs 7 headers copied, bar: -Wempty-body -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast |
 | `lms_les_v3` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 2 | 0 | needs 12 support files, needs 7 headers copied, bar: -Wempty-body -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast |
 | `manet_dispatcher` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 2 | 0 | needs 1 support file, needs 1 header copied |
-| `tpal_aal5_if_v2` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 2 | 0 | needs 12 support files, needs 8 headers copied, bar: -Wformat -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast |
+| `tpal_aal5_if_v2` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 2 | 0 | needs 10 support files, needs 7 headers copied, bar: -Wformat -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast |
 | `ams_atm_dr_v3` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 1 | 0 | being ported by another agent: not landed here, needs 20 support files, needs 8 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast, created by `ams_atm_rte` |
-| `application_config` | shipped | link | defined nowhere, declared in atc.h | 1 | 0 | native, needs 13 support files, needs 23 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast |
+| `application_config` | shipped | link | defined nowhere, declared in atc.h | 1 | 0 | native, needs 11 support files, needs 16 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast |
 | `docsis_standalone_cm` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 1 | 0 | needs 1 support file, needs 1 header copied |
-| `frms_switch_v2` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 1 | 0 | needs 4 support files, needs 3 headers copied, bar: -Wformat-overflow |
+| `frms_switch_v2` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 1 | 0 | needs 1 support file, bar: -Wformat-overflow |
 | `mpls_config` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 1 | 0 | native |
-| `task_config` | generated | link | defined nowhere, declared in atc.h | 1 | 0 | native, needs 10 support files, needs 19 headers copied |
+| `task_config` | generated | link | defined nowhere, declared in atc.h | 1 | 0 | native, needs 8 support files, needs 12 headers copied |
 | `ams_aal1_conn_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 10 support files, needs 7 headers copied, bar: -Warray-parameter -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wsequence-point -Wstringop-overread, creates `ams_aal_sscop`, created by `ams_aal_disp_v3` |
 | `ams_aal2_conn_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 10 support files, needs 7 headers copied, bar: -Warray-parameter -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wsequence-point -Wstringop-overread, creates `ams_aal_sscop`, created by `ams_aal_disp_v3` |
 | `ams_aal34_conn_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 10 support files, needs 7 headers copied, bar: -Warray-parameter -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wsequence-point -Wstringop-overread, creates `ams_aal_sscop`, created by `ams_aal_disp_v3` |
@@ -361,47 +392,47 @@ beside it and completes nothing.
 | `ams_atm_call_dst_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 9 support files, needs 6 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast, created by `ams_atm_signaling` |
 | `ams_atm_call_net_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 15 support files, needs 6 headers copied, bar: -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast, created by `ams_atm_signaling` |
 | `ams_atm_call_src_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 15 support files, needs 6 headers copied, bar: -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast, created by `ams_atm_signaling` |
-| `ams_basetraf` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 9 support files, needs 8 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast -Wshadow, creates `oms_basetraf_src`, created by `ams_atm_call_control` |
+| `ams_basetraf` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 9 support files, needs 6 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wmisleading-indentation -Wpointer-to-int-cast -Wshadow, creates `oms_basetraf_src`, created by `ams_atm_call_control` |
 | `aodv_rte` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 6 support files, needs 1 header copied, bar: -Wformat-overflow, created by `manet_mgr` |
-| `app_demand` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 4 support files, needs 4 headers copied, created by `gna_clsvr_mgr` |
+| `app_demand` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 3 support files, needs 3 headers copied, created by `gna_clsvr_mgr` |
 | `atm_spvx_conf` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 10 support files, needs 7 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast, created by `ams_atm_call_control` `oms_atm_spvx_conf` |
 | `bgp_conn` | shipped | link | defined and declared nowhere: bgp_global_traffic_sent_stat_hndl; defined and declared nowhere: bgp_sim_efficiency_enabled; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 3 support files, needs 3 headers copied, bar: -Wdiscarded-qualifiers -Wformat-overflow -Wimplicit-fallthrough -Wswitch, created by `bgp` |
 | `dhcp_client` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 1 support file, needs 2 headers copied, bar: -Wformat-overflow, created by `dhcp_mgr` |
 | `dhcp_server` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 1 support file, needs 2 headers copied, bar: -Wformat-overflow, created by `dhcp_mgr` |
 | `dsr_rte` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 8 support files, needs 3 headers copied, bar: -Wformat-overflow, created by `manet_mgr` |
 | `eigrp_as` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 8 support files, needs 9 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wimplicit-fallthrough, created by `eigrp` |
-| `fc_rtebrowse` | generated | link | defined and declared nowhere: VosI_Globals; KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 7 support files, needs 4 headers copied, bar: -Wformat-overflow, created by `fc_trans` |
-| `fr_pvc_conf` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined and declared nowhere: AdpS_String_Reg_Alias | 0 | 0 | needs 4 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wshadow, creates `frms_frad_conn_v2` `oms_basetraf_src`, created by `frms_frad_mgr_v2` `oms_fr_pvc_conf` |
-| `frms_frad_conn_v2` | shipped | link | defined and declared nowhere: AdpS_String_Reg_Alias; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 4 support files, needs 3 headers copied, bar: -Wformat-overflow, created by `frms_frad_mgr_v2` |
-| `gna_ace_task_cli` | shipped | link | defined nowhere, declared in atc.h; defined nowhere, declared in aps.h; defined nowhere, declared in gna_ace_api.h (+1 more) | 0 | 0 | needs 11 support files, needs 15 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_conn_mcast_cli` `gna_ace_task_mgr`, created by `gna_clsvr_mgr` |
-| `gna_ace_task_mgr` | shipped | link | defined nowhere, declared in aps.h; defined nowhere, declared in gna_ace_api.h; defined nowhere, declared in atc.h (+1 more) | 0 | 0 | needs 8 support files, needs 7 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow |
-| `gna_custom_app_mgr` | shipped | link | defined nowhere, declared in atc.h; support file does not compile: mainframe/mframe_supp.ex.c; defined nowhere, declared in aps.h (+1 more) | 0 | 0 | native, needs 19 support files, needs 22 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_conn_mcast_cli` `gna_ace_task_mgr`, created by `gna_profile_mgr` |
-| `gna_database_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 6 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
-| `gna_email_cli` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 6 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_email_mgr` |
-| `gna_email_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 4 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
-| `gna_ftp_cli` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 6 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_ftp_mgr` |
-| `gna_ftp_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 4 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
-| `gna_http_cli` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 5 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_clsvr_mgr` `gna_http_mgr` |
-| `gna_http_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 5 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
+| `fc_rtebrowse` | generated | link | defined and declared nowhere: VosI_Globals; KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 4 support files, needs 3 headers copied, bar: -Wformat-overflow, created by `fc_trans` |
+| `fr_pvc_conf` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined and declared nowhere: AdpS_String_Reg_Alias | 0 | 0 | needs 1 support file, bar: -Wformat -Wformat-overflow -Wformat-security -Wshadow, creates `frms_frad_conn_v2` `oms_basetraf_src`, created by `frms_frad_mgr_v2` `oms_fr_pvc_conf` |
+| `frms_frad_conn_v2` | shipped | link | defined and declared nowhere: AdpS_String_Reg_Alias; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 1 support file, bar: -Wformat-overflow, created by `frms_frad_mgr_v2` |
+| `gna_ace_task_cli` | shipped | link | defined nowhere, declared in atc.h; defined nowhere, declared in aps.h; defined nowhere, declared in gna_ace_api.h (+1 more) | 0 | 0 | needs 9 support files, needs 8 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_conn_mcast_cli` `gna_ace_task_mgr`, created by `gna_clsvr_mgr` |
+| `gna_ace_task_mgr` | shipped | link | defined nowhere, declared in aps.h; defined nowhere, declared in gna_ace_api.h; defined nowhere, declared in atc.h (+1 more) | 0 | 0 | needs 6 support files, needs 6 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow |
+| `gna_custom_app_mgr` | shipped | link | defined nowhere, declared in atc.h; support file does not compile: mainframe/mframe_supp.ex.c; defined nowhere, declared in aps.h (+1 more) | 0 | 0 | native, needs 17 support files, needs 18 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_conn_mcast_cli` `gna_ace_task_mgr`, created by `gna_profile_mgr` |
+| `gna_database_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 4 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
+| `gna_email_cli` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 4 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_email_mgr` |
+| `gna_email_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 2 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
+| `gna_ftp_cli` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 4 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_ftp_mgr` |
+| `gna_ftp_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 2 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
+| `gna_http_cli` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 3 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_clsvr_mgr` `gna_http_mgr` |
+| `gna_http_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 3 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
 | `gna_load_balancer` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 3 support files, needs 2 headers copied, bar: -Wformat-overflow, created by `ip_dispatch` |
-| `gna_phase_cli` | shipped | link | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 0 | native, needs 11 support files, needs 10 headers copied, bar: -Wformat -Wstringop-overflow, creates `gna_phase_mcast_cli` `gna_conn_mcast_cli`, created by `gna_phase_mgr` |
-| `gna_phase_mcast_cli` | shipped | link | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 0 | needs 11 support files, needs 10 headers copied, bar: -Wformat -Wstringop-overflow, creates `gna_conn_mcast_cli` |
-| `gna_phase_mgr` | shipped | link | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 0 | needs 11 support files, needs 10 headers copied, bar: -Wformat -Wstringop-overflow, creates `gna_conn_cli` `gna_phase_mcast_cli` `gna_conn_mcast_cli`, created by `gna_clsvr_mgr` |
-| `gna_print_cli` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 6 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_print_mgr` |
-| `gna_print_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 4 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
-| `gna_profile_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined nowhere, declared in atc.h | 0 | 0 | native, needs 11 support files, needs 24 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast, created by `gna_clsvr_mgr` |
-| `gna_rlogin_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 6 support files, needs 7 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
-| `gna_task_mgr` | shipped | link | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 0 | native, needs 15 support files, needs 14 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_phase_mcast_cli` `gna_conn_mcast_cli` |
-| `gna_video_called_mgr` | shipped | link | defined nowhere, declared in atc.h; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 9 support files, needs 8 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_clsvr_mgr` |
-| `gna_video_calling_mgr` | shipped | link | defined nowhere, declared in atc.h; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 9 support files, needs 8 headers copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
-| `gna_voice_called_mgr` | shipped | link | defined nowhere, declared in atc.h; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 15 support files, needs 11 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast, creates `rtp_session_cli` `rtp_session_mgr` `gna_conn_mcast_cli`, created by `gna_clsvr_mgr` `gna_voice_called_mgr` |
-| `gna_voice_calling_mgr` | shipped | link | child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'; defined nowhere, declared in atc.h; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 19 support files, needs 16 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast, creates `sip_UAC_mgr` `sip_UAS_mgr` `sip_UAS` `sip_UAC` `rtp_session_cli` `rtp_session_mgr` `gna_conn_mcast_cli`, created by `gna_profile_mgr` |
+| `gna_phase_cli` | shipped | link | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 0 | native, needs 9 support files, needs 8 headers copied, bar: -Wformat -Wstringop-overflow, creates `gna_phase_mcast_cli` `gna_conn_mcast_cli`, created by `gna_phase_mgr` |
+| `gna_phase_mcast_cli` | shipped | link | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 0 | needs 9 support files, needs 8 headers copied, bar: -Wformat -Wstringop-overflow, creates `gna_conn_mcast_cli` |
+| `gna_phase_mgr` | shipped | link | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 0 | needs 9 support files, needs 8 headers copied, bar: -Wformat -Wstringop-overflow, creates `gna_conn_cli` `gna_phase_mcast_cli` `gna_conn_mcast_cli`, created by `gna_clsvr_mgr` |
+| `gna_print_cli` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 4 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_print_mgr` |
+| `gna_print_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 2 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
+| `gna_profile_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more); defined nowhere, declared in atc.h | 0 | 0 | native, needs 9 support files, needs 17 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast, created by `gna_clsvr_mgr` |
+| `gna_rlogin_mgr` | shipped | link | defined nowhere, declared in atc.h | 0 | 0 | native, needs 4 support files, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
+| `gna_task_mgr` | shipped | link | support file does not compile: mainframe/mframe_supp.ex.c | 0 | 0 | native, needs 13 support files, needs 12 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_phase_mcast_cli` `gna_conn_mcast_cli` |
+| `gna_video_called_mgr` | shipped | link | defined nowhere, declared in atc.h; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 7 support files, needs 1 header copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_clsvr_mgr` |
+| `gna_video_calling_mgr` | shipped | link | defined nowhere, declared in atc.h; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 7 support files, needs 1 header copied, bar: -Wformat-overflow -Wpointer-to-int-cast, created by `gna_profile_mgr` |
+| `gna_voice_called_mgr` | shipped | link | defined nowhere, declared in atc.h; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 13 support files, needs 4 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast, creates `rtp_session_cli` `rtp_session_mgr` `gna_conn_mcast_cli`, created by `gna_clsvr_mgr` `gna_voice_called_mgr` |
+| `gna_voice_calling_mgr` | shipped | link | child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'; defined nowhere, declared in atc.h; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 17 support files, needs 9 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast, creates `sip_UAC_mgr` `sip_UAS_mgr` `sip_UAS` `sip_UAC` `rtp_session_cli` `rtp_session_mgr` `gna_conn_mcast_cli`, created by `gna_profile_mgr` |
 | `grp_rte` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 5 support files, needs 4 headers copied, bar: -Wformat-overflow, created by `manet_mgr` |
-| `h323_border_element_mgr` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 6 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas, creates `h323_callee_signaling`, created by `h323_mgr` |
-| `h323_callee_signaling` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 6 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas |
-| `h323_gatekeeper_mgr` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 6 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas, creates `h323_callee_signaling`, created by `h323_mgr` |
-| `h323_gateway_mgr` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 6 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas, creates `h323_callee_signaling`, created by `h323_mgr` |
-| `h323_terminal_mgr` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 6 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas, creates `h323_callee_signaling`, created by `h323_mgr` |
+| `h323_border_element_mgr` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas, creates `h323_callee_signaling`, created by `h323_mgr` |
+| `h323_callee_signaling` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas |
+| `h323_gatekeeper_mgr` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas, creates `h323_callee_signaling`, created by `h323_mgr` |
+| `h323_gateway_mgr` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas, creates `h323_callee_signaling`, created by `h323_mgr` |
+| `h323_terminal_mgr` | shipped | link | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'; child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' (+3 more) | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat -Wformat-overflow -Wunknown-pragmas, creates `h323_callee_signaling`, created by `h323_mgr` |
 | `hsrp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 1 support file, needs 2 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast -Wstringop-overread, creates `hsrp_group`, created by `rrp_mgr` |
 | `hsrp_group` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | being ported by another agent: not landed here, needs 1 support file, bar: -Wformat-overflow -Wstringop-overread, created by `hsrp` |
 | `ip_custom_mrp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 1 support file, needs 1 header copied, created by `ip_dispatch` |
@@ -412,15 +443,15 @@ beside it and completes nothing.
 | `ip_igmp_rte_intf` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 1 support file, created by `ip_dispatch` |
 | `ip_observer` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 1 header copied, bar: -Wformat -Wpedantic, created by `ip_dispatch` |
 | `ip_output_iface` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, bar: -Wformat-overflow -Wswitch, created by `ip_dispatch` |
-| `ip_rte_central_cpu` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 1 support file, bar: -Wswitch, created by `ip_dispatch` |
+| `ip_rte_central_cpu` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, bar: -Wswitch, created by `ip_dispatch` |
 | `ip_rte_cloud` | shipped | link | defined nowhere, declared in haipe_support.h; needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | created by `ip_dispatch` |
-| `ip_rte_slot` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 1 support file, created by `ip_rte_distrib_cpu` |
+| `ip_rte_slot` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, created by `ip_rte_distrib_cpu` |
 | `ip_security_demand_src` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | created by `ip_dispatch` |
 | `ip_vpn` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 1 support file, needs 1 header copied, created by `ip_dispatch` |
 | `ipv6` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 2 support files, needs 4 headers copied, bar: -Woverflow, created by `ip_dispatch` |
 | `ipv6_nd` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wformat-overflow -Woverflow -Wpedantic, created by `ip_arp_v4` |
-| `ipv6_ra_gtwy` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 5 support files, needs 4 headers copied, bar: -Wpedantic, created by `ip_dispatch` |
-| `ipv6_ra_host` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 5 support files, needs 6 headers copied, bar: -Wpedantic, created by `ip_dispatch` |
+| `ipv6_ra_gtwy` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 3 support files, needs 3 headers copied, bar: -Wpedantic, created by `ip_dispatch` |
+| `ipv6_ra_host` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 3 support files, needs 5 headers copied, bar: -Wpedantic, created by `ip_dispatch` |
 | `isis_interface_fsm` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 11 support files, needs 15 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast -Wswitch |
 | `isis_neighbor_fsm` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 11 support files, needs 15 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast -Wswitch |
 | `lacp_l3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 1 support file, needs 1 header copied, bar: -Wformat-overflow -Wswitch, created by `ip_grouping` |
@@ -436,12 +467,12 @@ beside it and completes nothing.
 | `mobile_ip_agent` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | created by `mobile_ip_mgr` |
 | `mobile_ip_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | bar: -Wswitch, creates `mobile_ip_agent` `mobile_ip_mn`, created by `ip_dispatch` |
 | `mobile_ip_mn` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | bar: -Wswitch, created by `mobile_ip_mgr` |
-| `mpls_discovery_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 2 support files, needs 1 header copied, created by `mpls_ldp_mgr` |
-| `mpls_ldp_topo` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 3 support files, needs 1 header copied, bar: -Wformat -Wformat-overflow, created by `mpls_ldp_mgr` |
+| `mpls_discovery_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, created by `mpls_ldp_mgr` |
+| `mpls_ldp_topo` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 1 support file, bar: -Wformat -Wformat-overflow, created by `mpls_ldp_mgr` |
 | `mpls_lsp_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, bar: -Wformat-overflow, created by `mpls_ldp_mgr` |
 | `mpls_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 1 header copied, bar: -Waddress -Wformat-overflow, created by `ip_dispatch` |
-| `mpls_session_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 2 support files, needs 1 header copied, bar: -Wformat-overflow, created by `mpls_ldp_mgr` |
-| `oms_basetraf_src` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 2 headers copied, bar: -Wformat-overflow -Wformat-security -Wshadow, created by `ams_basetraf` `fc_trans` `frms_frad_mgr_v2` `ip_dispatch` |
+| `mpls_session_mgr` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, bar: -Wformat-overflow, created by `mpls_ldp_mgr` |
+| `oms_basetraf_src` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | bar: -Wformat-overflow -Wformat-security -Wshadow, created by `ams_basetraf` `fc_trans` `frms_frad_mgr_v2` `ip_dispatch` |
 | `ospf_neighbor_v2` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 15 support files, needs 14 headers copied, bar: -Wformat -Wformat-overflow -Wlogical-not-parentheses -Wpedantic -Wshadow |
 | `ospf_process` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 15 support files, needs 15 headers copied, bar: -Wformat -Wformat-overflow -Wpedantic -Wshadow, created by `ospf_v2` |
 | `ospf_virtual_interface_v2` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 15 support files, needs 14 headers copied, bar: -Wformat -Wformat-overflow -Wpedantic -Wshadow |
@@ -454,51 +485,51 @@ beside it and completes nothing.
 | `rip_ng` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 1 support file, needs 2 headers copied, created by `rip_v3` |
 | `tcp_conn_tao_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 5 support files, needs 1 header copied, bar: -Warray-parameter -Wformat-overflow -Wpointer-to-int-cast -Wshadow, created by `tcp_manager_v3` |
 | `tcp_conn_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 5 support files, needs 1 header copied, bar: -Warray-parameter -Wformat-overflow -Wpointer-to-int-cast -Wshadow, created by `tcp_manager_v3` |
-| `tpal_intf_aal5_v2` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 3 support files, needs 2 headers copied |
-| `tpal_intf_ddp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 3 support files, needs 1 header copied |
-| `tpal_intf_rsvp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 4 support files, needs 3 headers copied, created by `tpal_v3` |
-| `tpal_intf_tcp_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 4 support files, needs 1 header copied, bar: -Wformat-overflow -Wimplicit-fallthrough -Wpointer-to-int-cast |
-| `tpal_intf_udp_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 3 support files, needs 1 header copied |
-| `umts_rnc_ranap_nbap` | generated | link | defined nowhere, declared in umts_adm_cntl_support.h; defined nowhere, declared in atc.h | 0 | 0 | needs 7 support files, needs 5 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wswitch, created by `umts_rnc` |
-| `umts_rnc_rlc_mac` | generated | link | defined nowhere, declared in umts_adm_cntl_support.h; defined nowhere, declared in atc.h | 0 | 0 | needs 7 support files, needs 5 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Woverlength-strings -Wpointer-to-int-cast -Wshadow -Wswitch -Wuninitialized, created by `umts_rnc` |
-| `umts_rnc_rrc` | generated | link | defined nowhere, declared in umts_adm_cntl_support.h; defined nowhere, declared in atc.h | 0 | 0 | needs 7 support files, needs 5 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wswitch, created by `umts_rnc` |
-| `wimax_ss_control` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 10 support files, needs 7 headers copied, bar: -Wempty-body -Wformat -Wformat-overflow -Wformat-truncation -Wmisleading-indentation -Wpedantic -Wpointer-sign -Wshadow, created by `wimax_mac` |
-| `rpg_dispatcher` | generated | run | the model ended the simulation: Error: Zero or multiple MAC modules are found in the surrounding node, which also does not contain an IP module. | 3 | 3 | needs 1 header copied, creates `rpg_mgr` `rpg_flow` `rpg_onoff_source` `rpg_source`, leaks at exit |
+| `tpal_intf_aal5_v2` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 1 support file, needs 1 header copied |
+| `tpal_intf_ddp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 1 support file |
+| `tpal_intf_rsvp` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 2 support files, needs 2 headers copied, created by `tpal_v3` |
+| `tpal_intf_tcp_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 2 support files, bar: -Wformat-overflow -Wimplicit-fallthrough -Wpointer-to-int-cast |
+| `tpal_intf_udp_v3` | shipped | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | native, needs 1 support file |
+| `umts_rnc_ranap_nbap` | generated | link | defined nowhere, declared in umts_adm_cntl_support.h; defined nowhere, declared in atc.h | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wswitch, created by `umts_rnc` |
+| `umts_rnc_rlc_mac` | generated | link | defined nowhere, declared in umts_adm_cntl_support.h; defined nowhere, declared in atc.h | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Woverlength-strings -Wpointer-to-int-cast -Wshadow -Wswitch -Wuninitialized, created by `umts_rnc` |
+| `umts_rnc_rrc` | generated | link | defined nowhere, declared in umts_adm_cntl_support.h; defined nowhere, declared in atc.h | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat-overflow -Wmisleading-indentation -Wpointer-to-int-cast -Wswitch, created by `umts_rnc` |
+| `wimax_ss_control` | generated | link | needs the IP support cycle (component 26: ip_support, ip_rte_support, ip_cmn_rte_table and 21 more) | 0 | 0 | needs 2 support files, needs 1 header copied, bar: -Wempty-body -Wformat -Wformat-overflow -Wmisleading-indentation -Wpedantic -Wpointer-sign, created by `wimax_mac` |
 | `oms_failrec` | generated | run | KP refused at run time: op_anim_lprobe_anvid | 1 | 1 | needs 1 support file, needs 1 header copied |
-| `tcp_traffic_analyzer` | generated | run | the model ended the simulation: Error loading distribution "" Please check the input string ..... | 1 | 1 | leaks at exit |
-| `umts_repeater` | generated | run | the model ended the simulation: Error reported by Repeater process model: node0. Cannot find donor Node-B cell (-1) in autoaddress. Please configure repeater with valid Node-B Cell I | 1 | 1 | needs 3 support files, needs 3 headers copied, bar: -Wformat-overflow |
+| `tcp_traffic_analyzer` | generated | run | the model ended the simulation: Error loading distribution "" Please check the input string ..... | 1 | 1 |  |
+| `umts_repeater` | generated | run | the model ended the simulation: Error reported by Repeater process model: node0. Cannot find donor Node-B cell (-1) in autoaddress. Please configure repeater with valid Node-B Cell I | 1 | 1 | bar: -Wformat-overflow |
 | `ethernet_mac_v2` | shipped | run | the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t | 118 | 0 | native, needs 2 support files, needs 1 header copied, bar: -Wstringop-overread |
 | `eth_defer_v2` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 24 | 0 | native |
-| `fc_arm` | generated | run | the model ended the simulation: Process Model: fc_arm Unable to determine the type of node | 19 | 0 | needs 1 support file, needs 1 header copied, bar: -Wformat-overflow -Wformat-security, leaks at exit |
-| `fc_rte` | generated | run | the model ended the simulation: Error in process model fc_rte There must be only ONE fc_trans or ONE fc_switch module in this node | 16 | 0 | needs 7 support files, needs 6 headers copied, bar: -Wformat-overflow |
-| `umts_node_b` | generated | run | the model ended the simulation: Error reported by Node-B process model: No RNC on this network with this Node-B's assigned Serving RNC ID. Please assign this Node-B with a Serving RN | 11 | 0 | needs 3 support files, needs 4 headers copied, bar: -Wformat-overflow -Wstringop-overread, leaks at exit |
-| `fc_switch` | generated | run | the model ended the simulation: Error in process model fc_switch Exactly ONE routing module must be present in FC switches and gateways | 5 | 0 | needs 3 support files, needs 4 headers copied, bar: -Wformat-overflow, leaks at exit |
+| `fc_arm` | generated | run | the model ended the simulation: Process Model: fc_arm Unable to determine the type of node | 19 | 0 | bar: -Wformat-overflow -Wformat-security |
+| `fc_rte` | generated | run | the model ended the simulation: Error in process model fc_rte There must be only ONE fc_trans or ONE fc_switch module in this node | 16 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat-overflow |
+| `umts_node_b` | generated | run | the model ended the simulation: Error reported by Node-B process model: No RNC on this network with this Node-B's assigned Serving RNC ID. Please assign this Node-B with a Serving RN | 11 | 0 | needs 1 header copied, bar: -Wformat-overflow -Wstringop-overread |
+| `fc_switch` | generated | run | the model ended the simulation: Error in process model fc_switch Exactly ONE routing module must be present in FC switches and gateways | 5 | 0 | needs 1 support file, needs 3 headers copied, bar: -Wformat-overflow |
 | `smart_mac` | generated | run | hang: no result within 300 s of wall time | 4 | 0 | bar: -Wformat-overflow |
-| `fc_hub` | generated | run | the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node | 3 | 0 | needs 1 support file, leaks at exit |
-| `ethernet_mac_interface` | generated | run | the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface | 2 | 0 | native, leaks at exit |
-| `fc_fcip` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 2 | 0 | needs 4 support files, needs 3 headers copied, bar: -Wformat-overflow |
+| `fc_hub` | generated | run | the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node | 3 | 0 |  |
+| `ethernet_mac_interface` | generated | run | the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface | 2 | 0 | native |
+| `fc_fcip` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 2 | 0 | needs 3 support files, needs 2 headers copied, bar: -Wformat-overflow |
 | `lapb` | generated | run | the model ended the simulation: *** LAPB: FATAL ERROR lapb(INIT): The LAPB model must be installed in a queue module. | 2 | 0 | needs 1 support file, needs 2 headers copied, bar: -Wimplicit-fallthrough |
-| `sna_tn3270_server` | generated | run | the model ended the simulation: SNA-CIP Error in TN3270 server: Unable to locate TPAL transport layer interface module. | 2 | 0 | needs 3 support files, needs 3 headers copied, bar: -Wpointer-to-int-cast, leaks at exit |
+| `sna_tn3270_server` | generated | run | the model ended the simulation: SNA-CIP Error in TN3270 server: Unable to locate TPAL transport layer interface module. | 2 | 0 |  |
 | `services` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 1 | 0 |  |
-| `umts_client_mgr` | generated | run | the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules. | 1 | 0 | creates `umts_client_child`, leaks at exit |
-| `wireless_mac_interface` | generated | run | the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface | 1 | 0 | leaks at exit |
-| `wlan_mac_interface` | generated | run | the model ended the simulation: Error: either zero or several WLAN MAC processes found in the interface | 1 | 0 | native, leaks at exit |
-| `x25_dce_root` | generated | run | the model ended the simulation: X25: Terminating simulation See previous box for error message | 1 | 0 | needs 2 support files, needs 5 headers copied, creates `x25_dce_chan`, leaks at exit |
-| `x25_dte_root` | generated | run | the model ended the simulation: X25: Terminating simulation See previous box for error message | 1 | 0 | needs 2 support files, needs 6 headers copied, bar: -Wimplicit-fallthrough -Wint-to-pointer-cast, creates `x25_dte_chan` `x25_dce_chan` |
+| `umts_client_mgr` | generated | run | the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules. | 1 | 0 | creates `umts_client_child` |
+| `wireless_mac_interface` | generated | run | the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface | 1 | 0 |  |
+| `wlan_mac` | generated | run | the model ended the simulation: Error reported by Wireless LAN MAC process: No transmitter attached to this MAC process | 1 | 0 | native, needs 1 support file, bar: -Wformat-overflow -Wstringop-overread -Wswitch, creates `wlan_mac_hcf`, created by `wlan_dispatch` |
+| `wlan_mac_interface` | generated | run | the model ended the simulation: Error: either zero or several WLAN MAC processes found in the interface | 1 | 0 | native |
+| `x25_dce_root` | generated | run | the model ended the simulation: X25: Terminating simulation See previous box for error message | 1 | 0 | needs 1 support file, needs 2 headers copied, creates `x25_dce_chan` |
+| `x25_dte_root` | generated | run | the model ended the simulation: X25: Terminating simulation See previous box for error message | 1 | 0 | needs 1 support file, needs 3 headers copied, bar: -Wimplicit-fallthrough -Wint-to-pointer-cast, creates `x25_dte_chan` `x25_dce_chan` |
 | `bridge_protocol_entity` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | native, needs 3 support files, needs 3 headers copied, bar: -Wformat-overflow, created by `bridge_dispatch_v2` |
 | `content_switching_module` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 |  |
-| `csma_ca` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 header copied, created by `802_15_4_mac` |
+| `csma_ca` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | created by `802_15_4_mac` |
 | `docsis_cmts_rtp` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | created by `docsis_cmts` |
 | `docsis_cmts_txctl` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 support file, needs 1 header copied, created by `docsis_cmts` |
 | `docsis_cmts_usg` | generated | run | the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters | 0 | 0 | created by `docsis_cmts` |
 | `eth_sink_v2` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | native |
 | `fddi_sink_v4` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 |  |
-| `gna_conn_cli` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 6 support files, needs 4 headers copied, bar: -Wformat, creates `gna_conn_mcast_cli`, created by `gna_phase_mgr` |
-| `gna_conn_mcast_cli` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 6 support files, needs 4 headers copied, bar: -Wformat |
-| `gna_custom_generic` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 6 headers copied |
-| `gna_remote_storage_client` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_remote_storage_mgr` `gna_remote_storage_server`, created by `gna_remote_storage_mgr` |
-| `gna_remote_storage_mgr` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_remote_storage_client` `gna_remote_storage_server` |
-| `gna_remote_storage_server` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_remote_storage_mgr` `gna_remote_storage_client`, created by `gna_remote_storage_mgr` |
+| `gna_conn_cli` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat, creates `gna_conn_mcast_cli`, created by `gna_phase_mgr` |
+| `gna_conn_mcast_cli` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 2 headers copied, bar: -Wformat |
+| `gna_custom_generic` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 |  |
+| `gna_remote_storage_client` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_remote_storage_mgr` `gna_remote_storage_server`, created by `gna_remote_storage_mgr` |
+| `gna_remote_storage_mgr` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_remote_storage_client` `gna_remote_storage_server` |
+| `gna_remote_storage_server` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_remote_storage_mgr` `gna_remote_storage_client`, created by `gna_remote_storage_mgr` |
 | `mst_bpe` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 2 headers copied, bar: -Wformat-overflow, created by `bridge_dispatch_v2` |
 | `nhrp` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 |  |
 | `pc_fifo` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | native |
@@ -508,52 +539,50 @@ beside it and completes nothing.
 | `pix` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 |  |
 | `prq_fifo` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 |  |
 | `pvst_bpe` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 3 support files, needs 3 headers copied, bar: -Wformat-overflow, created by `bridge_dispatch_v2` |
-| `rpg_flow` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 header copied, creates `rpg_mgr` `rpg_onoff_source` `rpg_source`, created by `rpg_mgr` |
-| `rpg_mgr` | generated | run | ASan SEGV in rpg_mgr | 0 | 0 | needs 1 header copied, creates `rpg_flow` `rpg_onoff_source` `rpg_source`, created by `rpg_dispatcher` |
-| `rpg_onoff_source` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 header copied, creates `rpg_mgr` `rpg_flow` `rpg_source`, created by `rpg_mgr` |
-| `rpg_source` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 header copied, creates `rpg_mgr` `rpg_flow` `rpg_onoff_source`, created by `rpg_mgr` |
-| `rtp_session_cli` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 7 support files, needs 6 headers copied, bar: -Wformat, creates `rtp_session_mgr` `gna_conn_mcast_cli`, created by `rtp_session_mgr` |
-| `rtp_session_mgr` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 7 support files, needs 6 headers copied, bar: -Wformat, creates `rtp_session_cli` `gna_conn_mcast_cli` |
+| `rtp_session_cli` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 5 support files, needs 2 headers copied, bar: -Wformat, creates `rtp_session_mgr` `gna_conn_mcast_cli`, created by `rtp_session_mgr` |
+| `rtp_session_mgr` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 5 support files, needs 2 headers copied, bar: -Wformat, creates `rtp_session_cli` `gna_conn_mcast_cli` |
 | `server_calibrate` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 support file, needs 3 headers copied, bar: -Wheader-guard, created by `server_mgr` |
 | `server_cpu` | shipped | run | ASan SEGV in server_cpu_specs_parse | 0 | 0 | needs 2 support files, needs 2 headers copied, bar: -Wstringop-overflow, created by `server_mgr` |
 | `server_disk` | shipped | run | ASan SEGV in server_disk_specs_parse | 0 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wstringop-overflow, created by `server_mgr` |
-| `server_dispatch` | shipped | run | the model ended the simulation: Error in server_dispatch: No information was passed from the parent | 0 | 0 | needs 2 support files, needs 2 headers copied, bar: -Wformat -Wstringop-overflow, leaks at exit, created by `server_mgr` |
-| `sip_UAC` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat, creates `sip_UAC_mgr` `sip_UAS_mgr` `sip_UAS`, created by `sip_UAC_mgr` |
-| `sip_UAC_mgr` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat, creates `sip_UAC` `sip_UAS_mgr` `sip_UAS` |
-| `sip_UAS` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat, creates `sip_UAC_mgr` `sip_UAS_mgr` `sip_UAC`, created by `sip_UAS_mgr` |
-| `sip_UAS_mgr` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 4 headers copied, bar: -Wformat, creates `sip_UAS` `sip_UAC_mgr` `sip_UAC` |
+| `server_dispatch` | shipped | run | the model ended the simulation: Error in server_dispatch: No information was passed from the parent | 0 | 0 | needs 2 support files, needs 2 headers copied, bar: -Wformat -Wstringop-overflow, created by `server_mgr` |
+| `sip_UAC` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wformat, creates `sip_UAC_mgr` `sip_UAS_mgr` `sip_UAS`, created by `sip_UAC_mgr` |
+| `sip_UAC_mgr` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wformat, creates `sip_UAC` `sip_UAS_mgr` `sip_UAS` |
+| `sip_UAS` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wformat, creates `sip_UAC_mgr` `sip_UAS_mgr` `sip_UAC`, created by `sip_UAS_mgr` |
+| `sip_UAS_mgr` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 3 headers copied, bar: -Wformat, creates `sip_UAS` `sip_UAC_mgr` `sip_UAC` |
 | `starburst_edge` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 |  |
-| `tpal_intf_fc` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 6 support files, needs 5 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_remote_storage_mgr` `gna_remote_storage_client` `gna_remote_storage_server` |
-| `tpal_intf_fr_v2` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 3 support files, needs 4 headers copied |
-| `tpal_intf_ncp_v2` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 4 support files, needs 5 headers copied, bar: -Wformat-overflow -Wimplicit-fallthrough |
-| `tpal_intf_x25_v2` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 3 support files, needs 4 headers copied |
+| `tpal_intf_fc` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 3 support files, needs 4 headers copied, bar: -Wformat -Wformat-overflow -Wstringop-overflow, creates `gna_remote_storage_mgr` `gna_remote_storage_client` `gna_remote_storage_server` |
+| `tpal_intf_fr_v2` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 support file, needs 1 header copied |
+| `tpal_intf_ncp_v2` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 4 headers copied, bar: -Wformat-overflow -Wimplicit-fallthrough |
+| `tpal_intf_x25_v2` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 support file, needs 1 header copied |
 | `umts_client_child` | generated | run | ASan SEGV in umts_client_child_sv_init | 0 | 0 | created by `umts_client_mgr` |
 | `umts_rach` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | created by `umts_rlc_mac` |
 | `voice_gateway` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 |  |
-| `x25_dce_chan` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 5 headers copied, created by `x25_dce_root` |
-| `x25_dte_chan` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 6 headers copied, created by `x25_dte_root` |
+| `wlan_mac_hcf` | generated | run | ASan FPE in wlan_hcf_sv_init | 0 | 0 | needs 1 support file, bar: -Wstringop-overread -Wswitch, created by `wlan_dispatch` |
+| `x25_dce_chan` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 support file, needs 2 headers copied, created by `x25_dce_root` |
+| `x25_dte_chan` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 support file, needs 3 headers copied, created by `x25_dte_root` |
 | `rip_udp_v3` | shipped | pass | passes | 206 | 0 | native, needs 3 support files, needs 2 headers copied, leaks at exit |
 | `mobile_ip_reg_mgr` | generated | pass | landed | 25 | 0 |  |
-| `fc_mac` | generated | pass | landed | 19 | 0 | needs 2 support files, needs 1 header copied |
+| `fc_mac` | generated | pass | landed | 19 | 0 |  |
+| `wlan_dispatch` | generated | pass | landed | 17 | 0 | needs 1 support file, bar: -Wstringop-overread -Wswitch, creates `wlan_mac_hcf` |
 | `bursty_source` | generated | pass | passes | 7 | 0 | native |
 | `ethernet_hub_v2` | generated | pass | passes | 7 | 0 | native, needs 2 support files, needs 1 header copied, bar: -Wformat-overflow, leaks at exit |
-| `frms_mgmt_v2` | generated | pass | landed | 4 | 0 | needs 3 support files, needs 3 headers copied, leaks at exit |
-| `umts_layer1_mgr` | generated | pass | landed | 3 | 0 | needs 3 support files, needs 3 headers copied, bar: -Wformat-overflow |
+| `frms_mgmt_v2` | generated | pass | landed | 4 | 0 | leaks at exit |
+| `umts_layer1_mgr` | generated | pass | landed | 3 | 0 | bar: -Wformat-overflow |
 | `gna_discv_mgr` | generated | pass | landed | 2 | 0 |  |
-| `802_15_4_mac` | generated | pass | landed | 1 | 0 | needs 2 headers copied, creates `csma_ca`, leaks at exit |
-| `cloud_encap` | generated | pass | landed | 1 | 0 | needs 1 support file, needs 3 headers copied |
-| `frms_traf_gen` | generated | pass | landed | 1 | 0 | needs 2 headers copied, bar: -Wformat-overflow, leaks at exit |
-| `oms_mux_demux_mac_interface` | generated | pass | landed | 1 | 0 | needs 1 header copied, leaks at exit |
-| `profile_config` | shipped | pass | passes | 1 | 0 | native, needs 3 support files, needs 7 headers copied, bar: -Wformat-overflow |
-| `sna_host` | generated | pass | landed | 1 | 0 | needs 7 headers copied, bar: -Wformat, leaks at exit |
-| `sna_sess_cntl` | generated | pass | landed | 1 | 0 | needs 1 support file, needs 2 headers copied, bar: -Wformat -Wpointer-to-int-cast -Wstringop-overread, leaks at exit |
+| `802_15_4_mac` | generated | pass | landed | 1 | 0 | leaks at exit |
+| `cloud_encap` | generated | pass | landed | 1 | 0 |  |
+| `frms_traf_gen` | generated | pass | landed | 1 | 0 | bar: -Wformat-overflow, leaks at exit |
+| `oms_mux_demux_mac_interface` | generated | pass | landed | 1 | 0 | leaks at exit |
+| `profile_config` | shipped | pass | passes | 1 | 0 | native, needs 1 support file, bar: -Wformat-overflow |
+| `sna_host` | generated | pass | landed | 1 | 0 | bar: -Wformat, leaks at exit |
+| `sna_sess_cntl` | generated | pass | landed | 1 | 0 | bar: -Wformat -Wstringop-overread, leaks at exit |
 | `starburst_sink` | generated | pass | landed | 1 | 0 |  |
-| `wimax_attribute_definer` | generated | pass | landed | 1 | 0 | needs 8 support files, needs 6 headers copied, bar: -Wformat -Wformat-overflow -Wformat-truncation -Wpedantic -Wshadow |
+| `wimax_attribute_definer` | generated | pass | landed | 1 | 0 | leaks at exit |
 | `acb_fifo` | generated | pass | passes | 0 | 0 | native |
 | `acb_fifo_ms` | generated | pass | landed | 0 | 0 | leaks at exit |
 | `acp_fifo` | generated | pass | landed | 0 | 0 |  |
 | `cisco_aironet` | generated | pass | landed | 0 | 0 |  |
 | `fddi_ring_out_proc` | generated | pass | landed | 0 | 0 |  |
 | `tr_ring_out_proc` | generated | pass | landed | 0 | 0 |  |
-| `traffic_engine` | shipped | pass | landed | 0 | 0 | needs 3 support files, needs 2 headers copied, leaks at exit, created by `gna_clsvr_mgr` |
+| `traffic_engine` | shipped | pass | landed | 0 | 0 | leaks at exit, created by `gna_clsvr_mgr` |
 
