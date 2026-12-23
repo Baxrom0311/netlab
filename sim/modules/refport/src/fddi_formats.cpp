@@ -20,8 +20,13 @@
 // Both packet formats charge only set fields (finding K73's rule, FormatDef::unset_fields_are_free):
 // a fresh token is sfs 72 + efs 8 = 80 bits and 88 once `fc` is written, which is the 88e-8 s at
 // 1e8 bit/s the model itself names FDDIC_TOKEN_TX_TIME (ref/src/fddi_mac_v4.pr.c:89); a fresh
-// frame is sfs 72 + fcs_efs 48 = 120. THOSE TWO SIZES ARE READ FROM THE FILES, NOT MEASURED on
-// the reference; the 88 agreeing with the model's own constant is the only check there is.
+// frame is sfs 72 + fcs_efs 48 = 120. The frame's 120 is MEASURED (2026-12-23, the "made" line
+// of sim/tools/opnet/probes/k81-field-width/run.txt), as are its 136, 152 and 160 once src_addr,
+// dest_addr and fc are written; the token's 80 and 88 are read from the file, and the 88
+// agreeing with the model's own constant is the only check there is.
+// All three hold an integer wider than its field whole, as the reference's kernel does (finding
+// K81, FormatDef::integers_hold_any_value; measured by the same probe on fddi_mac_fr): a bridge
+// port's frame carries the bridge identifier, priority in the top 16 bits, in 16-bit src_addr.
 #include "netlab/packet/format.hpp"
 #include "netlab/refport/ref_process.hpp"
 
@@ -61,6 +66,7 @@ packet::Status register_fddi_formats(packet::FormatRegistry& reg) {
     ind.fields = {FieldDef::int_("src_addr", 0, 0), FieldDef::int_("dest_addr", 0, 0),
                   FieldDef::int_("protocol_type", 0, -1), FieldDef::int_("vlan_id", 0, 0)};
     packet::Status first;
+    for (FormatDef* d : {&fr, &tk, &ind}) d->integers_hold_any_value = true;
     for (FormatDef* d : {&fr, &tk, &ind})
         if (auto r = reg.add_shared(std::move(*d)); !r && first) first = std::unexpected(r.error());
     return first;

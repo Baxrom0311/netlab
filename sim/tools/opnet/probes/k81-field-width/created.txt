@@ -1,0 +1,43 @@
+# What the one K81 probe run created in the OPNET VM, and what is left (2026-12-23).
+# Producer: nlfd_capture.sh run (this directory), submitted once as agent job w1797968384454966655
+# at 00:39:44 +05; the job's own listings, kept in ~/netlab-oracles/opnet/ema/refroot/field-width-k81/.
+# nlfd_capture.sh here is the driver that ran, with one change made after it: the delete is by exact
+# name (below). NLFDmk.em.c is byte-for-byte what ran, apart from its two-line provenance comment.
+#
+# Files under C:\Program Files\OPNET\14.5.A\models before and after the run: 12277 and 12277;
+# files named NLFD* there after the run: 0.
+#
+# Created in C:\Users\Docker\op_models (mod_before.txt -> mod_after.txt), then deleted by the run:
+  NLFD0.dev32.i0.nt.dll
+  NLFD0.dev32.i0.nt.dll.manifest
+  NLFD0.dev32.i0.nt.exp
+  NLFD0.dev32.i0.nt.lib
+  NLFD0.dev32.i0.nt.pdb
+  NLFD0.nt.m
+  NLFD0N.nd.m
+  NLFD0P.dev32.i0.pr.obj
+  NLFD0P.pr.c
+  NLFD0P.pr.m
+  NLFDmk.dev32.i0.em.obj
+  NLFDmk.dev32.i0.em.pdb
+  NLFDmk.dev32.i0.em.x
+  NLFDmk.dev32.i0.em.x.manifest
+  NLFDmk.em.c
+#
+# DELETED IN ERROR by the same run's `del /q NLFD*` (mod_before.txt -> mod_cleaned.txt). The run's
+# first line shows `dir /b NLFD*` matching it before anything was created. cmd matches a wildcard
+# against 8.3 short names too, and a short name of two letters and four hex digits (NLFD..~1) is
+# the likely reason; the short name itself was not listed. It is the process model NLENDmk.em.x writes for its mode 10 (finding K70's
+# probe); its .pr.c, .pr.obj and the network NLENDm10 are still there. Not restored: restoring it
+# is a second VM submission (in op_models: NLENDmk.dev32.i0.em.x NLENDm10 10). The driver now
+# deletes by exact name.
+  NLENDm10P.pr.m
+#
+# Created in C:\Users\Docker\op_admin\tmp by op_mkema and op_runsim (admin_before.txt ->
+# admin_after.txt) and NOT removed: every earlier probe left the same kinds there (1278 files
+# before this run).
+  C:\Users\Docker\op_admin\tmp\bind_err_2624
+  C:\Users\Docker\op_admin\tmp\NLFD0P.pr.tmp.c
+  C:\Users\Docker\op_admin\tmp\NLFDmk.em.tmp.c
+  C:\Users\Docker\op_admin\tmp\so_objs.2624
+  C:\Users\Docker\op_admin\tmp\so_syms.2624
