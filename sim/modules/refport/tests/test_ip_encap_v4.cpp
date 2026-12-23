@@ -179,6 +179,14 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:wlan_mac_sv_init\n"
            "leak:wlan_mac_higher_layer_intf_sv_init\n"
            "leak:ref/src/wlan_mac.pr.c\n"
+           // The HCF MAC's state the same way: its flags, receiver-channel state, per-category
+           // queues and indication ICI (wlan_mac_hcf.pr.c:1540, :1568, :1610, :1792, :1833, :1899),
+           // allocated once in wlan_hcf_sv_init for the run; "No Termination Block" (:13721).
+           // Measured 2026-12-24 with these two lines off, the HCF case of tests/test_wlan_mac.cpp
+           // under NETLAB_EVENT_ORDER=lineage: 3242 bytes in 54 allocations, 20 of the 21 reports
+           // with a frame in wlan_mac_hcf.pr.c and the 21st indirect.
+           "leak:wlan_hcf_sv_init\n"
+           "leak:ref/src/wlan_mac_hcf.pr.c\n"
            ;
 }
 

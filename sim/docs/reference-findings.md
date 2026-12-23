@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 73
+    open findings: 74
 
 ## Settled by a reading, and NOT a finding
 
@@ -12586,3 +12586,47 @@ should not spend it again.
   Naming by the annotation would rename the series of every model that annotates (the HTTP
   client's per-object statistics among them), so the change is held for a decision.
 - **Tests:** `netlab_validate_case_wlan_dcf_two_station_refmac`.
+
+### K115 — a statistic wire's edge triggers are stored in the node model, and nothing here reads them
+
+- **Module:** model (device library), wireless (the reference-layout builder); found by running
+  the reference's `wlan_mac_hcf`
+- **Status:** open 2026-12-24, VERIFIED BY RUNNING IT for the WLAN station's `txstat` wire, and
+  answered there; the other 1284 wires are read from the files, not run, and the device library
+  is unchanged
+- **Reference:** `wireless_lan/wlan_station_adv.nd.m` (`txstat`, `radio transmitter.busy` into
+  `instat [1]`: rising edge trigger disabled, falling edge trigger enabled, both thresholds
+  -1e100); `wireless_lan/wlan_mac_hcf.pr.c:510` (`TX_COMPLETE` is any statistic interrupt on
+  instat 1), `:12186` (TRANSMIT -> WAIT FOR RESPONSE on it) and `:12281` (the response timer,
+  `eifs_time - difs_time` = SIFS + the ACK's air time); `wireless_lan/wlan_mac.pr.c:249`
+  (`TRANSMISSION_COMPLETE`, the same test) and `:8181`
+- **Ours:** `sim/modules/wireless/src/builder.cpp` (`add_reference_station`: the `txstat` wire now
+  falling edge only; `rxstat` and the native station's wires keep `StatwireTriggers{}`, both
+  edges); `sim/tools/opnet/nodelib_import.py:117` and `sim/modules/model/src/device_instance.cpp:184`
+  (a library statistic wire carries no triggers, so every device's wire gets both edges)
+- **What differs:** the reference's MACs take any interrupt on the transmitter-busy wire for the
+  end of a transmission. The node model makes that true by disabling the wire's rising edge. Our
+  builder gave the wire both edges, so the HCF MAC entered WAIT FOR RESPONSE when the frame
+  STARTED and its response timer ran out 314 us later, before the ACK (which starts 10 us after
+  the frame ends). The same is true of every shipped wire: decoded from the 404 node models'
+  bytes, 1285 of 3039 statistic wires in 156 files have the rising edge disabled
+  (`point-to-point transmitter.busy` 1092 of them, `bus transmitter.busy` 55, `radio
+  transmitter.busy` 24, ethcoax's `Frame Waiting` and `Deference Variable` 55 each), 102 have both
+  edges disabled (the radio receivers' `received power`, which use the high threshold), and 1652
+  have both enabled. The decoding is the record layout of `nd_statistic_wire`, read once and
+  checked against the one wire a probe printed: ethcoax_station_adv's `stat_0` (`Frame Waiting`)
+  decodes as rising 0, falling 1, and `sim/tools/opnet/probes/k88-k89-bus/run.txt` prints
+  "rising=0 falling=1" for it on all three nodes.
+- **Observable:** before the answer, `test_wlan_mac.cpp`'s HCF case at 0.505 s: the timer set at
+  0.100000000 (the frame's first bit, read in gdb), the HCF retrying six times a frame, and 13 of
+  41 frames delivered. After it: the timer set at 0.100304727, every frame acknowledged at the
+  first attempt, 41 of 41. The DCF MAC's timer was also set at the first bit (0.100000000) and is
+  now set at 0.100303273, but it delivered every frame with no retransmission either way, and its
+  validate case passed 29 of 29 both ways; why it survived the early timer is not traced.
+  NOT ANSWERED, a probe question: what `wlan_station_adv`'s `rxstat` wire stores for its low
+  threshold and whether its triggers fire the way ours do -- its record holds rising 0, falling
+  0, a low threshold of 0.0 and a high one of 3.16e-13 as defaults, which `wlan_mac.pr.c:1608-1613`
+  overwrites with the receiver's power threshold. Our wire keeps both edges.
+- **Tests:** `netlab_refport_wlan_lineage_tests` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
+  "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
+  13 of 41, with the rising edge on).

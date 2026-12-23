@@ -277,9 +277,15 @@ StationNode WlanBuilder::add_reference_station(StationNode st, const StationOpti
     (void)net_->add_statwire(st.rx, st.mac,
                              StatwireAttrs{std::string(stat::kRadioRxPower), kInstatRxPower, SimTime{},
                                            IntrptMethod::Scheduled, {}});
+    // `txstat` fires on the falling edge only, as wlan_station_adv.nd.m stores it (finding K115):
+    // the reference's MACs take any interrupt on this wire for the end of the transmission
+    // (wlan_mac.pr.c:249, wlan_mac_hcf.pr.c:510). `rxstat` keeps both edges: what the document
+    // stores for it is a probe question, K115 says which.
+    process::StatwireTriggers tx_triggers;
+    tx_triggers.rising = false;
     (void)net_->add_statwire(st.tx, st.mac,
                              StatwireAttrs{std::string(stat::kRadioTxBusy), kInstatTxBusy, SimTime{},
-                                           IntrptMethod::Scheduled, {}});
+                                           IntrptMethod::Scheduled, tx_triggers});
     return st;
 }
 

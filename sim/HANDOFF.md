@@ -458,7 +458,9 @@ model by name gets `ref:<name>` first (`sim/docs/process.md` section 5). The val
 `wlan-dcf-two-station-refmac` runs the reference's MAC in this kernel against the reference's
 capture, and all 29 statistics agree. The wireless module's MAC agrees on 22 of the same 29, so
 the other seven are that MAC's (W40-W43, W47). It runs under `NETLAB_EVENT_ORDER=lineage` only
-(K72). Findings K111-K114 cover it. The census: `wlan_station_adv` and `wlan_eth_bridge_adv` are
+(K72). Findings K111-K115 cover it; K115 is wider than WLAN: 1285 of the library's 3039
+statistic wires have their rising edge disabled in the reference, and the device library builds
+every wire with both edges. The census: `wlan_station_adv` and `wlan_eth_bridge_adv` are
 D1 and refused at their radio statistic wires.
 
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol

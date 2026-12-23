@@ -50,6 +50,7 @@ struct DcfScenario {
     std::uint32_t threads = 1;
     std::uint32_t partitions = 1;
     bool reference_stages = true;
+    bool hcf = false;  // `HCF Parameters` / `Status` enabled: wlan_dispatch creates wlan_mac_hcf
 };
 
 struct Result {
@@ -59,6 +60,7 @@ struct Result {
     std::vector<double> sent_a;   // a's source, one sample per packet
     std::vector<double> rcvd_b;   // b's sink, one sample per packet
     std::vector<double> delay_b;  // b's MAC, `Wireless Lan.Delay (sec)`
+    std::vector<double> retx_a;   // a's MAC, `Wireless Lan.Retransmission Attempts (packets)`
     double ack_air_s = 0;         // b's transmitter busy time per ACK (one ACK a frame)
     std::string child_model_a;
     double txch_data_rate_a = 0, txch_min_freq_a = 0, txch_bandwidth_a = 0;
@@ -133,6 +135,21 @@ Result run(const DcfScenario& sc) {
     const auto c = b.add_station("b", opts(2, sc.distance_m, sc.until_s * 10.0 + 1.0));
     net.set_attr(a.mac_if, "Destination Address", AttrValue{std::int64_t{2}});
     net.set_attr(c.mac_if, "Destination Address", AttrValue{std::int64_t{1}});
+    if (sc.hcf) {
+        // wlan_dispatch.pr.c:153-162 reads `Wireless LAN Parameters` / `HCF Parameters` / `Status`
+        // and creates wlan_mac_hcf when it is enabled. The compound exists once the declarer ran.
+        for (const ObjId mac : {a.mac, c.mac}) {
+            const auto* decl = net.models().declarer("wlan_dispatch");
+            REQUIRE(decl != nullptr);
+            REQUIRE((*decl)(net, mac).has_value());
+            const auto params = net.attr(mac, "Wireless LAN Parameters");
+            REQUIRE((params && std::holds_alternative<ObjId>(*params)));
+            const ObjId row = net.object(std::get<ObjId>(*params)).children.at(0);
+            const auto hcf = net.attr(row, "HCF Parameters");
+            REQUIRE((hcf && std::holds_alternative<ObjId>(*hcf)));
+            net.set_attr(net.object(std::get<ObjId>(*hcf)).children.at(0), "Status", AttrValue{std::int64_t{1}});
+        }
+    }
     if (sc.partitions > 1) {
         // A third WLAN MAC in the last partition: what the reference's file-scope state cannot
         // take. The radio medium keeps every radio in its own partition, so this one has none.
@@ -148,6 +165,7 @@ Result run(const DcfScenario& sc) {
     out.sent_a = sample_times(net, a.source, "Generator.Traffic Sent (packets/sec)");
     out.rcvd_b = sample_times(net, c.sink, "Traffic Sink.Traffic Received (packets)");
     out.delay_b = sample_values(net, c.mac, "Wireless Lan.Delay (sec)");
+    out.retx_a = sample_values(net, a.mac, "Wireless Lan.Retransmission Attempts (packets)");
     if (const auto* busy = net.local_stat(c.tx, "radio transmitter.busy")) {
         double on = -1, total = 0;
         std::size_t n = 0;
@@ -230,19 +248,24 @@ TEST_CASE("without the reference's wlan_txdel the reference MAC's ACK goes out a
 
 TEST_CASE("the reference's WLAN MAC: one result at every thread count", "[refport][pr][wlan]") {
     if (!reference_order()) SKIP("the two-station network is refused under the default order (K72)");
-    DcfScenario sc;
-    sc.until_s = 0.505;
-    const Result one = run(sc);
-    REQUIRE(one.ok);
-    REQUIRE(one.errors.empty());
-    REQUIRE(one.rcvd_b.size() == 41);
-    for (std::uint32_t threads : {2u, 4u}) {
-        sc.threads = threads;
-        const Result r = run(sc);
-        CHECK(r.errors.empty());
-        CHECK(r.events == one.events);
-        CHECK(r.rcvd_b == one.rcvd_b);
-        CHECK(r.delay_b == one.delay_b);
+    for (const bool hcf : {false, true}) {
+        DcfScenario sc;
+        sc.until_s = 0.505;
+        sc.hcf = hcf;
+        const Result one = run(sc);
+        REQUIRE(one.ok);
+        REQUIRE(one.errors.empty());
+        REQUIRE(one.child_model_a == (hcf ? "wlan_mac_hcf" : "wlan_mac"));
+        REQUIRE(one.rcvd_b.size() == 41);
+        for (std::uint32_t threads : {2u, 4u}) {
+            sc.threads = threads;
+            const Result r = run(sc);
+            CHECK(r.errors.empty());
+            CHECK(r.events == one.events);
+            CHECK(r.rcvd_b == one.rcvd_b);
+            CHECK(r.delay_b == one.delay_b);
+            CHECK(r.retx_a == one.retx_a);
+        }
     }
 }
 
@@ -256,4 +279,32 @@ TEST_CASE("the reference's WLAN MAC in two partitions", "[.wlan_two_abort]") {
     sc.partitions = 2;
     (void)run(sc);
     FAIL("the second partition's WLAN MAC was not refused");
+}
+
+// wlan_dispatch.pr.c:153-162 creates wlan_mac_hcf when `HCF Parameters` / `Status` is enabled.
+// The HCF MAC waits for an ACK from TX_COMPLETE (wlan_mac_hcf.pr.c:510, :12186) and times out at
+// EIFS - DIFS = SIFS + the ACK's air time (:12281), so the wait only holds when it starts at the
+// END of the transmission: wlan_station_adv.nd.m's `txstat` wire has its rising edge trigger
+// disabled (finding K115). With the rising edge on, the HCF times out before every ACK, retries
+// six times and delivered 13 of 41 frames in 0.505 s.
+TEST_CASE("with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers",
+          "[refport][pr][wlan]") {
+    if (!reference_order()) SKIP("the two-station network is refused under the default order (K72)");
+    DcfScenario sc;
+    sc.until_s = 0.505;
+    sc.hcf = true;
+    const Result r = run(sc);
+    for (const auto& e : r.errors) WARN(e);
+    if (!r.end_message.empty()) WARN("ended: " << r.end_message);
+    REQUIRE(r.ok);
+    CHECK(r.errors.empty());
+    CHECK(r.end_message.empty());
+    CHECK(r.child_model_a == "wlan_mac_hcf");
+    CHECK(r.sent_a.size() == 41);
+    REQUIRE(r.rcvd_b.size() == r.sent_a.size());
+    for (std::size_t i = 0; i < r.rcvd_b.size(); ++i) CHECK(r.rcvd_b[i] > r.sent_a[i]);
+    // Every frame acknowledged at the first attempt (wlan_mac_hcf.pr.c:7116-7117 writes the
+    // retry count when the ACK arrives).
+    CHECK(r.retx_a.size() == r.sent_a.size());
+    for (const double v : r.retx_a) CHECK(v == 0.0);
 }
