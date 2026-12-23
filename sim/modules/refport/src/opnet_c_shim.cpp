@@ -2441,7 +2441,7 @@ constexpr double kPi = 3.14159265358979323846;
 double pos_attr(np::ObjId o, const char* name) { return kp::op_ima_obj_attr_get_dbl(o, name).value_or(0.0); }
 bool grid_is_degrees(np::ObjId subnet) {
     if (auto s = kp::op_ima_obj_attr_get_str(subnet, "grid unit")) return *s == "degrees" || *s == "5";
-    if (auto i = kp::op_ima_obj_attr_get_int32(subnet, "grid unit")) return *i == OPC_GRID_UNIT_DEG;
+    if (auto i = kp::op_ima_obj_attr_get_int32(subnet, "grid unit")) return *i == 5;  // OPC_GRID_UNIT_DEG
     return false;
 }
 bool is_position_object(np::ObjType t) {
