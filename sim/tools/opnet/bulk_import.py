@@ -1756,6 +1756,10 @@ def land(args):
     write_cmake(sources, rows, models, meta, clang_classes(args.build, sources))
     write_smoke(models, rows)
     print('bulk_import: landed %d models; copied %d files: %s' % (len(models), len(copied), ' '.join(copied)))
+    # The fragment changed what refport compiles; the state audit reads that list, and the
+    # registration file does not compile until the audit has a row for every landed model.
+    print('bulk_import: next, ref_state_audit.py --propose (classify every new object in\n'
+          '  ref_state_kinds.tsv) and --write; prm_attrs.py --write if a .pr.m joined GENERATED')
     return 0
 
 
