@@ -9,6 +9,7 @@
 #include <map>
 #include <string>
 
+#include "netlab/netmodel/network.hpp"
 #include "netlab/netmodel/pipeline.hpp"
 
 using namespace netlab::netmodel;
@@ -102,4 +103,21 @@ TEST_CASE("a sampled curve steps, clamps and refuses what is not a table", "[mod
     REQUIRE(p.has_value());
     CHECK_FALSE(p->is_sampled());
     CHECK(std::abs(p->ber(5.0) - 0.01) < 1e-15);
+}
+
+TEST_CASE("W28: a Network starts with the reference's tables, and with our fsk under its own name", "[modulation][w28]") {
+    Network net(1);
+    const auto ref = ModulationTable::reference();
+    for (const char* n : {"bpsk", "qpsk", "msk", "dpsk", "qam16", "qam64", "fsk_ncoh", "cck_11"}) {
+        INFO(n);
+        const auto* ours = net.modulations().find(n);
+        REQUIRE(ours != nullptr);
+        CHECK(ours->is_sampled());
+        CHECK(ours->points() == ref.find(n)->points());
+    }
+    // The one name of the textbook set the reference does not ship stays, so a scenario naming it
+    // still attaches.
+    const auto* fsk = net.modulations().find("fsk");
+    REQUIRE(fsk != nullptr);
+    CHECK_FALSE(fsk->is_sampled());
 }
