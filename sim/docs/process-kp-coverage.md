@@ -6,11 +6,11 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 
 | status | count |
 |---|---|
-| implemented | 243 |
-| adapted | 68 |
+| implemented | 245 |
+| adapted | 71 |
 | partial | 4 |
-| unimplemented | 24 |
-| total | 339 |
+| unimplemented | 20 |
+| total | 340 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -98,6 +98,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_nfd_size_set` | unimplemented | yes | 29 | needs a per-packet width for a declared field, which lives in packet::Record; FieldSizing resolves how a width is derived, not a runtime override |
 | pk | `op_pk_nfd_name_to_index` | implemented | yes | 71 |  |
 | pk | `op_pk_nfd_type` | implemented | yes | 6 |  |
+| pk | `op_pk_fd_type` | implemented | yes | 0 | the numbered form; no reference source calls it, the K6 probe does |
 | pk | `op_pk_fd_set` | implemented | yes | 155 | four-argument form creates numbered fields outside the format (K7) |
 | pk | `op_pk_fd_get` | implemented | yes | 94 |  |
 | pk | `op_pk_fd_max_index` | implemented | yes | 33 | over the format's fields and the numbered ones (K7) |
@@ -341,13 +342,13 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | anim | `op_anim_macro_close` | unimplemented | yes | 9 | as op_anim_macro_create |
 | apptrack | `op_apptrack_create` | unimplemented | yes | 1 | the ACE application-tracking layer (include/apptrack.h), which this product has no part of. As with op_anim_macro_create, the reference's !OPD_SUPPORT_APPTRACK build prescribes (OPC_NIL) here and OPC_COMPCODE_FAILURE for the rest (op_kp_cover.h:266-280) |
 | apptrack | `op_apptrack_destroy` | unimplemented | yes | 1 | as op_apptrack_create |
-| radio | `op_radio_txch_rxgroup_get` | unimplemented | yes | 2 | radio channels and their receiver groups are netmodel's, which process may not depend on |
-| radio | `op_radio_txch_rxgroup_set` | unimplemented | yes | 2 | as op_radio_txch_rxgroup_get |
+| radio | `op_radio_txch_rxgroup_get` | adapted | yes | 2 | the group of a RATXCH object as the radio medium installed on the network keeps it (Network::set_radio_service; wireless::WirelessShared); a vector here, an array the caller frees in the C shim |
+| radio | `op_radio_txch_rxgroup_set` | implemented | yes | 2 | replaces the group until the medium next recomputes its groups |
 | rte | `op_rte_topo_print` | unimplemented | yes | 1 | prints a routing topology map object, which this module has no type for |
 | tbl | `op_tbl_modulation_get` | unimplemented | yes | 10 | modulation curves belong to netmodel |
 | tbl | `op_tbl_pat_gain` | unimplemented | yes | 8 | antenna pattern gain belongs to netmodel |
-| td | `op_td_get_dbl` | unimplemented | yes | 3 | reads a transmission data attribute a pipeline stage wrote; packet::Packet carries no TDA array |
-| td | `op_td_get_int` | unimplemented | yes | 12 | as op_td_get_dbl |
+| td | `op_td_get_dbl` | adapted | yes | 3 | packet::Attrs::tda, which the radio receiver fills when it hands a reception up; an attribute it does not set (latitude, longitude, geocentric positions, antenna pointing, modulation and code objects) answers NotFound |
+| td | `op_td_get_int` | adapted | yes | 12 | as op_td_get_dbl, truncated |
 | esys | `op_esys_interface_value_get` | unimplemented | yes | 0 | refused: the External System Interface needs an esys module and a co-simulation, and this product has neither |
 | esys | `op_esys_interface_value_set` | unimplemented | yes | 0 | as op_esys_interface_value_get |
 | esys | `op_esys_interface_array_get` | unimplemented | yes | 0 | as op_esys_interface_value_get |

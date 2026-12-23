@@ -106,6 +106,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"pk", "op_pk_nfd_size_set", U, true, 29, "needs a per-packet width for a declared field, which lives in packet::Record; FieldSizing resolves how a width is derived, not a runtime override"},
     {"pk", "op_pk_nfd_name_to_index", I, true, 71, ""},
     {"pk", "op_pk_nfd_type", I, true, 6, ""},
+    {"pk", "op_pk_fd_type", I, true, 0, "the numbered form; no reference source calls it, the K6 probe does"},
     {"pk", "op_pk_fd_set", I, true, 155, "four-argument form creates numbered fields outside the format (K7)"},
     {"pk", "op_pk_fd_get", I, true, 94, ""},
     {"pk", "op_pk_fd_max_index", I, true, 33, "over the format's fields and the numbered ones (K7)"},
