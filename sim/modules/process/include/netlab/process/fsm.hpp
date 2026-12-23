@@ -161,6 +161,10 @@ struct FsmDef {
     std::string termination_block{};
     InterruptSettings intrpts;
     std::uint32_t subqueue_count = 0;  // queue modules
+    // Commands a transmitter running this model takes through op_ima_obj_command, each with the
+    // remote-interrupt code it arrives as. The reference's `abort` on a transmitter channel
+    // (ethcoax/eth_mac_v2.pr.m, TX_ABORT) is the one this tree declares.
+    std::vector<std::pair<std::string, int>> commands;
     std::string doc;
 };
 

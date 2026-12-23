@@ -195,7 +195,7 @@ const std::vector<KpCoverageRow> kRows = {
     // oms_dim_stat_support.ex.c:381-400). Findings U1 and K5, both VERIFIED and both blocked on a
     // design decision the register states in full.
     {"stat", "op_stat_valid", A, true, 288, "true for any handle that parses; \"requested\" is not a concept here (U1/K5)"},
-    {"stat", "op_stat_local_read", I, true, 32, "OPC_DBL_INVALID before the first delivery"},
+    {"stat", "op_stat_local_read", I, true, 32, "OPC_DBL_INVALID before the first delivery; 0.0, and the level of a masked wire, under reference code (K89)"},
     {"stat", "op_stat_obj_reg", I, true, 109, "statistic owned by a topology object, not by the module"},
     {"stat", "op_stat_dim_size_get", A, true, 111, "declared dimension of a statistic; returns the number instead of writing through an int* (U5)"},
     {"stat", "op_stat_obj_dim_size_get", A, true, 3, "the same for one object, local declarations only, as the reference's does (U5)"},
@@ -277,8 +277,8 @@ const std::vector<KpCoverageRow> kRows = {
     {"ima", "op_ima_obj_hname_get", I, true, 16, "node.module"},
     {"ima", "op_ima_obj_pos_get", A, true, 66, "from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform"},
     {"ima", "op_ima_obj_pos_notification_register", U, true, 2, "nothing moves a process-module object, so no callback could ever fire"},
-    {"ima", "op_ima_obj_command", U, true, 3, "commands a transceiver channel (\"abort\"); those objects live in netmodel"},
-    {"ima", "op_ima_obj_event_notify", U, true, 7, "as op_ima_obj_command"},
+    {"ima", "op_ima_obj_command", A, true, 3, "a command the transmitter's process model declares (FsmDef::commands) arrives as a forced remote interrupt; \"abort\" on a bus transmitter channel is the one declared"},
+    {"ima", "op_ima_obj_event_notify", U, true, 7, "notifies a transceiver channel of an event; no model here takes one"},
     {"ima", "op_ima_obj_state_get", I, true, 25, "one opaque pointer per topology object, not owned"},
     {"ima", "op_ima_obj_state_set", I, true, 24, ""},
     {"ima", "op_ima_obj_svar_get", A, true, 30, "the model exposes its own state variables (Process::svar); the reference resolves them from its symbol table"},

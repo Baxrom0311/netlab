@@ -1623,3 +1623,54 @@ reference's header types and identifiers. `sim/CONTRACT.md`'s clean-room rule en
 be taken from the installation and a declaration is not on that list. The convention is in
 `sim/docs/model-authoring.md`; the change and what it was measured against are in
 `sim/docs/validation.md` section 28.
+
+## 9. The reference's own coax MAC on this bus (2026-12-22)
+
+`ethcoax/eth_mac_v2` -- the reference's coax MAC, which the library ships only as a `.pr.m` --
+is compiled into the product from the C the reference's own `op_mko` generated
+(`sim/modules/refport/ref/src/eth_mac_v2.pr.c`, verbatim with its provenance header). It runs
+on this module's bus: `EthBuilder::add_coax_station` with `StationOptions::mac_model =
+"eth_mac_v2"` wires it exactly as it wires `ethernet_mac_v2`, to the same `eth_bus_tx`,
+`eth_bus_rx`, `eth_bus_medium` and **this product's** `eth_defer_v2` (the reference's
+deference process, `ethcoax/eth_defer_v2`, is generated too and is not ported). Two things had
+to be supplied for it, neither in this module: the bus objects its INIT exit walks
+(`process.md` 8.1a, finding K88), and two statistic-wire readings its state machine needs
+(finding K89). Both are confined to reference code; nothing this module's own models see changed.
+
+**What its source says, asserted** (`model/tests/test_eth_coax_mac.cpp`, each case citing the
+lines): a frame handed over during another station's carrier starts one 9.6 us gap after that
+carrier leaves the tap, with no collision; two stations starting together each count one
+collision at the propagation delay, jam 32 bit times, abort, and back off a whole number of
+512-bit slots, `(int) uniform (0, 2)` on the first collision, both values occurring over twelve
+seeds and the same draw at both stations repeating the collision; a collision seen after more
+than a slot of the frame has gone out is late, and the frame is dropped with no second attempt
+and no `Transmission Attempts` sample.
+
+**Against `ethernet_mac_v2`: agreement, measured.** Seven scenarios -- deference, a two-station
+collision, a three-way collision with frames of 400, 1000 and 12000 bits, a late collision on
+stations 60 us apart, an 8-bit payload padded to the minimum frame, a broadcast, and a backlog
+of five frames on four stations -- each at seeds 1, 2 and 3, with each MAC on the same bus. The
+comparison is every sample of the twelve local `Ethcoax.*` statistics `eth_mac_v2` registers,
+the global `Ethcoax.Delay (sec)`, every rising and falling edge of each bus transmitter, and
+every frame each station's layer above received (time, size, source, destination, type). **All
+21 runs are identical, sample for sample** (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0
+Debug, 2026-12-22, branch `sim/bus-objects`). Every difference between the two MACs is
+therefore outside these scenarios; not compared: auto-assigned addresses (both pools are
+exercised only with explicit addresses here), promiscuous and bridge-port operation, the IP and
+IPX streams, and excessive collisions (sixteen attempts).
+
+**Same-instant order (finding K72), provisional.** One coincidence occurs in these scenarios
+and is pinned: on stations 41.6 us apart starting together, a backoff of one slot ends at the
+instant the deference process lowers deference (`44.8 + 51.2 = 2 x 41.6 + 3.2 + 9.6 = 96.0`
+us). The MAC's backoff interrupt runs first here -- it was scheduled first, which is the
+reference's rule, and its module was created before the deference process, which is this
+kernel's -- so the MAC reads deference 1, goes to DEF_WAIT raising `Frame Waiting`, and the
+falling edge sends it in the same instant: `Frame Waiting` 1 then 0 at 96.0 us. In the other
+order the transmission instant is the same and that pair of samples is absent. Pinned for both
+MACs by the `[k72]` case of the same file, as what this kernel does today; the ordering is
+being changed on another branch, and the pin is to be re-measured there.
+
+**Scope.** The five library devices `eth_mac_v2` completes (`ethcoax_station_adv`, the four
+`ethcoax<N>_bridge_adv`) are model-complete (D1) and not buildable (D2): a device document cannot
+carry a bus transceiver (`sim/docs/node-models.md`). The stations above are built by
+`EthBuilder`, not instantiated from those devices.

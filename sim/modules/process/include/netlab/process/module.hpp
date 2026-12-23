@@ -106,6 +106,23 @@ struct LinkEnds {
     ObjId rx_b = kInvalidObjId;
 };
 
+// A bus (finding K88). `medium` is the module that carries its traffic -- this product's bus
+// pipeline is a process -- and may be left invalid for a bus that is topology only. A stream
+// between the medium and a tapped transceiver is the bus's carrier and is NOT reported as a stream
+// association of either (the reference's bus transmitter has no output stream).
+struct BusAttrs {
+    double data_rate = 0.0;      // "data rate", bits/sec; 0 = not stated
+    bool condition = true;       // "condition": enabled
+    std::string packet_formats;  // "packet formats"; empty = not stated
+    ObjId medium = kInvalidObjId;
+};
+// The transceivers a tap joins to its bus: a bus transmitter, a bus receiver, or one of each in
+// one node.
+struct TapEnds {
+    ObjId tx = kInvalidObjId;
+    ObjId rx = kInvalidObjId;
+};
+
 struct NetworkConfig {
     std::uint64_t seed = 1;
     std::uint32_t partitions = 1;
@@ -351,6 +368,7 @@ public:
     // interrupt enabling (op_intrpt_disable/enable): index -1 = every index of that type
     void set_intrpt_enabled(IntrptType t, int index, bool on);
     bool intrpt_enabled(IntrptType t, int index) const;
+    void note_masked_stat(int index, double value);
     void enable_all_intrpts() { disabled_intrpts_.clear(); }
 
     // streams
@@ -550,6 +568,24 @@ public:
     // A simplex or duplex point-to-point link between PtTx / PtRx modules: an object of type
     // LinkSimplex / LinkDuplex under the top-level object. Each transceiver joins at most one link.
     KpResult<ObjId> add_link(std::string name, LinkEnds ends, LinkAttrs attrs = {});
+    // A bus link and a tap onto it (finding K88; the table is sim/docs/process.md 8.1a). A bus and
+    // everything tapped onto it share ONE partition: a tap whose node is in another is refused
+    // with KpError::CrossPartition.
+    KpResult<ObjId> add_bus(std::string name, BusAttrs attrs = {});
+    KpResult<ObjId> add_tap(std::string name, ObjId bus, TapEnds ends);
+    // Turns a processor module into a bus transmitter or receiver with its `channel` compound,
+    // which is what add_module does for ModuleKind::BuTx / BuRx at creation. For a builder that
+    // must not move the object ids of what it has already built: called from a before_start hook,
+    // the new objects take ids after every other.
+    KpStatus make_bus_transceiver(ObjId module, ModuleKind kind, std::uint32_t channels = 1);
+    // Runs `hook` once, when the run starts, before any begin-simulation interrupt and while the
+    // object tree may still grow; hooks run in the order they were added.
+    using StartHook = std::function<KpStatus(Network&)>;
+    void before_start(StartHook hook);
+    // The transceiver module and the remote-interrupt code a `command` on `obj` -- a transceiver or
+    // one of its channels -- resolves to (op_ima_obj_command): the code that transceiver's process
+    // model declares for it in FsmDef::commands. nullopt when it declares none.
+    std::optional<std::pair<ObjId, int>> command(ObjId obj, std::string_view command) const;
 
     // attributes
     // Writing an attribute of a stream or statistic wire updates the live object (its triggers,
@@ -762,6 +798,20 @@ public:
         ObjId carrier_ab = kInvalidObjId, carrier_ba = kInvalidObjId;
     };
     const LinkRec* link(ObjId id) const;
+    struct BusRec {
+        ObjId medium = kInvalidObjId;
+        std::vector<ObjId> taps;  // creation order
+        std::optional<kernel::PartitionId> partition;
+    };
+    struct TapRec {
+        ObjId bus = kInvalidObjId;
+        TapEnds ends;
+        ObjId node = kInvalidObjId;
+    };
+    const BusRec* bus(ObjId id) const;
+    const TapRec* tap(ObjId id) const;
+    // The tap a bus transmitter or receiver is attached to, or nullopt.
+    std::optional<ObjId> tap_of(ObjId transceiver) const;
     // The link a transmitter or receiver is attached to, or nullopt.
     std::optional<ObjId> link_of(ObjId transceiver) const;
     // What op_topo_assoc answers: the objects matching `type` (a type or a meta type) associated
@@ -845,6 +895,11 @@ private:
     std::map<ObjId, WireRec> wires_;
     std::map<ObjId, LinkRec> links_;
     std::map<ObjId, ObjId> link_of_;  // transceiver -> link
+    std::map<ObjId, BusRec> buses_;
+    std::map<ObjId, TapRec> taps_;
+    std::map<ObjId, ObjId> tap_of_;  // bus transceiver -> tap
+    std::vector<StartHook> start_hooks_;
+    void add_channels(ObjId module, ModuleKind kind, std::uint32_t channels);
     std::set<ObjId> rate_stated_;     // objects whose `data rate` set_attr was called for (add_link)
     std::map<std::pair<kernel::ModuleId, kernel::ModuleId>, SimTime> lookahead_;
     std::vector<packet::PacketIdGenerator> pk_ids_;
