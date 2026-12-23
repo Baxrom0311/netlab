@@ -49,7 +49,11 @@ typedef struct NetlabIpbNode {
 /* Builds the node's IpT_Rte_Module_Data, its interface table and its mirror route table, and
  * registers it through ip_support_module_data_htable_entry_add (ip_support.ex.c:839). Must run
  * inside the node's IP invocation. Returns the module data, opaque here. */
-void* netlab_ipb_build (const NetlabIpbNode* node);
+void* netlab_ipb_build (const NetlabIpbNode* node, void* shell);
+/* An IpT_Rte_Module_Data with nothing in it but its node, for a reference model that asks for its
+ * node's module data before this product's IP has built its interface table; netlab_ipb_build
+ * fills the same structure later, as ip_dispatch fills its own after publishing its address. */
+void* netlab_ipb_shell (long long node_objid);
 
 /* This product's table to the mirror: one call of ip::Fib's, made into the reference's table
  * under the same protocol (`proto` is IpT_Rte_Prot_Type, which RouteProto numbers alike) and
@@ -75,6 +79,13 @@ void netlab_ipb_native_entry_delete (long long node_objid, unsigned int dest, in
                                      long long source_id);
 /* The module data the bridge built for `node_objid`, or 0 (src/ip_rte_bridge.cpp). */
 void* netlab_ipb_module_data_of (long long node_objid);
+/* The same, and for a node that holds a client model but whose IP has not yet built its interface
+ * table, the shell its module data will be built in: what a reference reader asking at begsim
+ * gets, as from ip_dispatch (src/ip_rte_bridge.cpp). */
+void* netlab_ipb_module_data_early (long long node_objid);
+/* The reference IP observer's relay of one failure or recovery event this product's IP has
+ * classified (src/ip_rte_bridge.c says what is copied and what adapted). */
+void netlab_ipb_fail_rec (void* iprmd, int intrpt_type, int intf_index, long long fail_rec_objid);
 /* Whether `node_objid` has an IP module of this product's (src/ip_rte_bridge.cpp). */
 int netlab_ipb_node_has_ip (long long node_objid);
 

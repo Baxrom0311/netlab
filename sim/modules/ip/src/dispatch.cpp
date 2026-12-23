@@ -725,6 +725,8 @@ void IpDispatch::handle_fail_rec() {
     for (ObjId client : md.fail_rec_clients) {
         (void)op_intrpt_force_remote(code, client);
     }
+    // Then the clients of the reference's observer registry, through the bridge, in the same event.
+    if (const FailRecHook hook = fail_rec_hook()) hook(md, md.last_fail_rec);
 }
 
 }  // namespace netlab::ip

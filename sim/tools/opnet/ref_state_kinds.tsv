@@ -11,6 +11,14 @@ dhcp_pk_support.ex.c	dhcp_opt_pmo	handle	a pool or category handle from the kern
 dhcp_pk_support.ex.c	dhcp_pmo_defined	handle	once-flag: the two option pools were defined (dhcp_init_pmo, :420-426)
 dhcp_pk_support.ex.c	stat_handle_ptr.0	handle	the block of DHCP global statistic handles, registered once (:515-540); written only by dhcp_client and dhcp_server (not ported)
 dhcp_pk_support.ex.c	stat_handles_registered.1	handle	once-flag: the global statistic handles were registered
+hsrp.pr.c	hsrp_init_tasks_done	handle	once-flag: the HSRP log handles and the multicast address were set up (ref/src/hsrp.pr.c:190-196)
+hsrp_group.pr.c	intrpt_code	network	the interrupt code of the invocation in progress, file scope and shared by every hsrp_group instance (:69); the FSM's conditions read it
+hsrp_group.pr.c	intrpt_type	network	the interrupt type of the invocation in progress, file scope and shared by every hsrp_group instance (:70)
+hsrp_group.pr.c	temp_addr_str	network	a scratch string at file scope that every instance prints addresses into (:68, :2328, :2440)
+hsrp_group.pr.c	temp_ip_table_handle	handle	the IP NATO table's handle, looked up by name and cached (:2309, :2744)
+hsrp_support.ex.c	HsrpI_Mcast_Address	constant	the well-known 224.0.0.2, set at first-time setup (hsrp.pr.c:194)
+hsrp_support.ex.c	first_time.0	handle	once-flag: the configuration warning log handle was created (:39-46)
+hsrp_support.ex.c	hsrp_config_warn_log_hndl	handle	a log handle from the kernel shim
 ip_addr_v4.ex.c	InetI_Addr_Htable_Cmh	handle	a pool or category handle from the kernel shim
 ip_addr_v4.ex.c	InetI_Addr_Pmh	handle	a pool or category handle from the kernel shim
 ip_addr_v4.ex.c	InetI_Addr_Range_Invalid	constant	a well-known address, mask table or name table filled by the package initialisation
@@ -47,6 +55,7 @@ ip_addr_v4.ex.c	smask_class_C.5	constant	a well-known address, mask table or nam
 ip_addr_v4.ex.c	smask_invalid.4	constant	a well-known address, mask table or name table filled by the package initialisation
 ip_addr_v4.ex.c	std_ipv6_addresses	constant	a well-known address, mask table or name table filled by the package initialisation
 ip_encap_v4.pr.c	ip_encap_ici_print_procs_set	handle	once-flag: the ICI print procedures were registered
+ip_observer.ex.c	observer_registry_htable_ptr.0	network	the observer registry of this run: which process is to be told of which failure or recovery (:31-66)
 isakmp_support.ex.c	ISAKMP_Delete_Payload_Pmh	handle	a pool or category handle from the kernel shim
 isakmp_support.ex.c	ISAKMP_Hash_Payload_Pmh	handle	a pool or category handle from the kernel shim
 isakmp_support.ex.c	ISAKMP_ID_Payload_Pmh	handle	a pool or category handle from the kernel shim

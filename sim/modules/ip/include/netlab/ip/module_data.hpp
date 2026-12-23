@@ -289,4 +289,13 @@ using ModuleDataReadyHook = void (*)(ModuleData&);
 void set_module_data_ready_hook(ModuleDataReadyHook hook);
 ModuleDataReadyHook module_data_ready_hook();
 
+// Called inside ip_dispatch's handling of a failure or recovery, after the event is classified
+// (ModuleData::last_fail_rec) and relayed to this product's own clients: the reference's
+// ip_observer relays the same event to the clients that registered with the reference's
+// observer registry, and the bridge (sim/modules/refport/src/ip_rte_bridge.cpp) is that relay
+// here. With no hook set, nothing happens. Set once before any simulation runs.
+using FailRecHook = void (*)(ModuleData&, const FailRecEvent&);
+void set_fail_rec_hook(FailRecHook hook);
+FailRecHook fail_rec_hook();
+
 }  // namespace netlab::ip

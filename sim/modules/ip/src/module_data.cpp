@@ -73,8 +73,11 @@ FlowStats::Flow& FlowStats::row_for(netaddr::Ipv4Address src, netaddr::Ipv4Addre
 
 namespace {
 std::atomic<ModuleDataReadyHook> g_ready_hook{nullptr};
+std::atomic<FailRecHook> g_fail_rec_hook{nullptr};
 }  // namespace
 void set_module_data_ready_hook(ModuleDataReadyHook hook) { g_ready_hook.store(hook); }
 ModuleDataReadyHook module_data_ready_hook() { return g_ready_hook.load(); }
+void set_fail_rec_hook(FailRecHook hook) { g_fail_rec_hook.store(hook); }
+FailRecHook fail_rec_hook() { return g_fail_rec_hook.load(); }
 
 }  // namespace netlab::ip

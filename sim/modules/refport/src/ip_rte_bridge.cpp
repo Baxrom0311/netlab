@@ -136,26 +136,35 @@ int reference_first_loopback(const ip::IfaceTable& t) {
     return all.empty() ? ip::kIfaceInvalid : 0;
 }
 
+// Whether `node` of `net` holds a client model, and how many partitions the client models span.
+// Called with the lock held.
+bool client_node(State& s, const np::Network& net, np::ObjId node, std::size_t& partitions) {
+    epoch_check(s);
+    if (s.clients.empty()) return false;
+    if (s.census.net != &net || s.census.epoch != s.epoch) {
+        s.census = Census{&net, s.epoch, {}, {}};
+        for (const auto& m : net.modules()) {
+            if (s.clients.find(m->attrs().process_model) == s.clients.end()) continue;
+            s.census.partitions.insert(static_cast<std::uint32_t>(m->partition()));
+            s.census.nodes.insert(m->node());
+        }
+    }
+    partitions = s.census.partitions.size();
+    return s.census.nodes.find(node) != s.census.nodes.end();
+}
+
 void on_ready(ip::ModuleData& md) {
     np::ProcessorModule* self = np::kp::op_kp_module();
     if (self == nullptr) return;
     const np::Network& net = self->network();
     State& s = state();
     std::size_t partitions = 0;
+    void* shell = nullptr;
     {
         std::lock_guard lk(s.mu);
-        epoch_check(s);
-        if (s.clients.empty()) return;
-        if (s.census.net != &net || s.census.epoch != s.epoch) {
-            s.census = Census{&net, s.epoch, {}, {}};
-            for (const auto& m : net.modules()) {
-                if (s.clients.find(m->attrs().process_model) == s.clients.end()) continue;
-                s.census.partitions.insert(static_cast<std::uint32_t>(m->partition()));
-                s.census.nodes.insert(m->node());
-            }
-        }
-        if (s.census.nodes.find(md.node) == s.census.nodes.end()) return;
-        partitions = s.census.partitions.size();
+        if (!client_node(s, net, md.node, partitions)) return;
+        auto it = s.nodes.find(static_cast<long long>(md.node));
+        if (it != s.nodes.end()) shell = it->second.iprmd;
     }
     // Finding K50, the lifetime half: the module data and its tables are reference state, one set
     // per process, and belong to the Network that began while no other was alive.
@@ -198,7 +207,7 @@ void on_ready(ip::ModuleData& md) {
     n.first_loopback = reference_first_loopback(md.ifaces);
     n.num_ifaces = static_cast<int>(ifaces.size());
     n.ifaces = ifaces.data();
-    void* iprmd = netlab_ipb_build(&n);
+    void* iprmd = netlab_ipb_build(&n, shell);
     {
         std::lock_guard lk(s.mu);
         s.nodes[n.node_objid] = Bridged{&md, iprmd};
@@ -206,9 +215,23 @@ void on_ready(ip::ModuleData& md) {
     md.fib.set_call_observer([iprmd](const ip::FibCall& c) { push(iprmd, c); });
 }
 
+// This product's IP has handled a failure or recovery and relayed it to its own clients; the
+// reference's observer relays it to the clients of its registry (src/ip_rte_bridge.c,
+// netlab_ipb_fail_rec). Only a node the bridge built module data for has such clients: a
+// reference model registers through ip_observer_client_register only after asking for its
+// node's module data.
+void on_fail_rec(ip::ModuleData& md, const ip::FailRecEvent& ev) {
+    Bridged* b = find(static_cast<long long>(md.node));
+    if (b == nullptr || b->md != &md) return;
+    netlab_ipb_fail_rec(b->iprmd, ev.code, static_cast<int>(ev.iface_index), static_cast<long long>(ev.object));
+}
+
 }  // namespace
 
-void ip_bridge_install() { ip::set_module_data_ready_hook(&on_ready); }
+void ip_bridge_install() {
+    ip::set_module_data_ready_hook(&on_ready);
+    ip::set_fail_rec_hook(&on_fail_rec);
+}
 
 void ip_bridge_client(std::string_view process_model) {
     State& s = state();
@@ -218,7 +241,26 @@ void ip_bridge_client(std::string_view process_model) {
 
 void* ip_bridge_module_data(long long node) {
     Bridged* b = find(node);
-    return b == nullptr ? nullptr : b->iprmd;
+    return b == nullptr || b->md == nullptr ? nullptr : b->iprmd;
+}
+
+// ip_dispatch publishes the address of its module data when it initialises (ip_dispatch.pr.c:954)
+// and fills it over its wake-up phases; a reference model that reads the pointer at begsim --
+// hsrp_group's init_one does (ref/src/hsrp_group.pr.c:3391) -- holds it from then on. This
+// product's IP builds its interface table later in the same instant, so for a client's node the
+// first reader is given a shell, and the bridge builds the module data in that shell.
+void* ip_bridge_module_data_early(long long node) {
+    np::ProcessorModule* self = np::kp::op_kp_module();
+    State& s = state();
+    std::lock_guard lk(s.mu);
+    epoch_check(s);
+    if (auto it = s.nodes.find(node); it != s.nodes.end()) return it->second.iprmd;
+    if (self == nullptr) return nullptr;
+    std::size_t partitions = 0;
+    if (!client_node(s, self->network(), static_cast<np::ObjId>(node), partitions)) return nullptr;
+    void* shell = netlab_ipb_shell(node);
+    s.nodes[node] = Bridged{nullptr, shell};
+    return shell;
 }
 
 namespace {
@@ -285,6 +327,10 @@ void netlab_ipb_native_entry_delete(long long node_objid, unsigned int dest, int
 long long netlab_ipb_native_calls() { return netlab::refport::g_native_calls.load(std::memory_order_relaxed); }
 
 void* netlab_ipb_module_data_of(long long node_objid) { return netlab::refport::ip_bridge_module_data(node_objid); }
+
+void* netlab_ipb_module_data_early(long long node_objid) {
+    return netlab::refport::ip_bridge_module_data_early(node_objid);
+}
 
 int netlab_ipb_node_has_ip(long long node_objid) {
     using namespace netlab::process;  // NOLINT(google-build-using-namespace)

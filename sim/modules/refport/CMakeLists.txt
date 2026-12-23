@@ -34,6 +34,7 @@ add_library(netlab_refport
   src/oma_ot_shim.c
   src/ip_rte_bridge.c
   src/ip_rte_bridge.cpp
+  src/refport_rrp_models.cpp
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -153,7 +154,15 @@ add_library(netlab_refport
   ref/src/mpls_lib_support.ex.c
   ref/src/mpls_path_support.ex.c
   ref/src/mpls_support.ex.c
-  ref/src/oms_devices.ex.c)
+  ref/src/oms_devices.ex.c
+  # the router redundancy models, src/refport_rrp_models.cpp: rrp_mgr, hsrp and hsrp_group, their
+  # support file, and the IP observer registry hsrp registers with -- sim/docs/node-models.md,
+  # "The router redundancy models"
+  ref/src/rrp_mgr.pr.c
+  ref/src/hsrp.pr.c
+  ref/src/hsrp_group.pr.c
+  ref/src/hsrp_support.ex.c
+  ref/src/ip_observer.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -533,9 +542,14 @@ set_source_files_properties(ref/src/ip_ot_support.ex.c
 set_source_files_properties(ref/src/ip_qos_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-switch;$<$<C_COMPILER_ID:Clang>:-Wno-uninitialized>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# ref/src/ip_rtab_sup_v4.ex.c -- inet_rtab_network_convert renamed, on this file alone: it reads
+# the network-wide IP networks table, which this product's IP does not build yet, and
+# src/ip_rte_bridge.c refuses the call by name while the table does not exist (finding K106).
+# The file itself is byte for byte the reference's.
 set_source_files_properties(ref/src/ip_rtab_sup_v4.ex.c
   TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>"
+  COMPILE_DEFINITIONS "inet_rtab_network_convert=netlab_ref_inet_rtab_network_convert")
 set_source_files_properties(ref/src/ip_rte_map_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;-Wno-format-security;-Wno-pedantic;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
@@ -554,6 +568,33 @@ set_source_files_properties(ref/src/mpls_path_support.ex.c
 set_source_files_properties(ref/src/mpls_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-empty-body;-Wno-misleading-indentation")
+# The router redundancy models, verbatim (sim/docs/node-models.md, "The router redundancy models").
+#   * -Wformat, all three .pr.c files: a trace message prints op_pro_id's OpT_Pro_Id, 64 bits in
+#     this product's opnet.h, with %d -- rrp_mgr.pr.c :168, :234, :284; hsrp.pr.c :728, :927,
+#     :1044, :1157. Each is inside an op_prg_odb_ltrace_active test, so it runs only with a trace
+#     on. Finding K105.
+#   * -Wpointer-to-int-cast, hsrp.pr.c :1152: a list pointer printed as `(unsigned int)` with %x,
+#     also a trace. Finding K105.
+#   * -Wformat-overflow, GCC alone, hsrp.pr.c (6 sites, :907 to :1229) and hsrp_group.pr.c (6,
+#     :559 to :2453): sprintf of a name of up to 255 or 511 bytes into a buffer with less room.
+#     Finding K105.
+#   * -Wstringop-overread, GCC alone, hsrp_group.pr.c :3401: oms_aa_address_handle_get's
+#     `const char [128]` parameters given a literal, finding K40's header defect.
+set_source_files_properties(ref/src/hsrp_support.ex.c ref/src/ip_observer.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/rrp_mgr.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format")
+set_source_files_properties(ref/src/hsrp.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;-Wno-pointer-to-int-cast;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+set_source_files_properties(ref/src/hsrp_group.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+
 # ref/src/ip_cmn_rte_table.ex.c -- the four public mutators of the common route table renamed, on
 # this file alone, so that src/ip_rte_bridge.c can keep the reference's table and this product's
 # ip::Fib in step: its wrappers run the reference's and then make the same call into ip::Fib, and
@@ -973,6 +1014,7 @@ add_executable(netlab_refport_tests
   tests/k81_field_width_probe.c
   tests/ip_bridge_c_probe.c
   tests/test_ip_bridge.cpp
+  tests/test_rrp_models.cpp
   tests/test_k81_field_width.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
@@ -1094,6 +1136,14 @@ add_test(NAME netlab_refport_refuses_ip_bridge_split
           "-DNETLAB_MESSAGE=the IP support layer's bridge with reference models of the layer in more than one partition (the reference keeps its module-data table and route-table pools as C objects for the whole network)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_ip_bridge_split PROPERTIES TIMEOUT 120)
+# Finding K106: R1's IF1 fails with an HSRP group on it; its connected route is backed by R2's RIP
+# route, and the mirror's promotion of the backup reads the networks table nobody builds.
+add_test(NAME netlab_refport_refuses_rtab_network_convert
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.rrp_k106_abort]
+          "-DNETLAB_MESSAGE=inet_rtab_network_convert (the network-wide IP networks table, which this product's IP does not build: finding K106)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_rtab_network_convert PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_tr_ring_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.tr_ring_split_abort]

@@ -74,7 +74,11 @@ it in use.
 - `ModuleData` — everything the children share (spec 3.2), installed with
   `op_pro_modmem_install` and reached with `op_pro_modmem_access`. A module-data hook
   (`set_module_data_ready_hook`) is called at the end of the wake-up phase that builds the
-  interface table, before any route is installed; the same bridge is its one user.
+  interface table, before any route is installed; the same bridge is its one user. A
+  failure-recovery hook (`set_fail_rec_hook`) is called at the end of every failure or recovery
+  this IP handles, after its own clients are relayed to, with the event as classified
+  (`ModuleData::last_fail_rec`): the bridge relays it to the clients of the reference's IP
+  observer, as the reference's `ip_observer` child of `ip_dispatch` does.
 - `RteInfoPool` — the per-packet routing records of spec 3.3, addressed by generation-tagged
   handle rather than by pointer, so no pointer value can reach a result.
 - `QueueManager` / `CarPolicer` — the QoS machinery of spec 14, owning their packets so that the

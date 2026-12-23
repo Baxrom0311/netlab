@@ -128,6 +128,13 @@ extern "C" const char* __lsan_default_suppressions() {
            // (ref/src/server_mgr.pr.c:326-328) and frees nothing: its termination block deallocates
            // only the state. Measured by tests/test_host_models.cpp: 11 bytes per server_mgr.
            "leak:server_mgr_sv_init\n"
+           // hsrp and hsrp_group keep what they allocate for a configured group for the life of the
+           // run -- the group record and its strings (ref/src/hsrp.pr.c:509-710), the virtual-address
+           // array (:817, :821), the statistic handles (:1181, :1272), the UDP command ICI
+           // (ref/src/hsrp_group.pr.c:495) and the multicast registration -- and hsrp's four frees
+           // and hsrp_group's one are of other things. Measured by tests/test_rrp_models.cpp: 4218
+           // bytes in 47 allocations, every one under a procedure whose name begins hsrp.
+           "leak:hsrp\n"
            // a file distribution is kept for the run and never released: oms_dist_support.ex.c:441, :465
            "leak:oms_dist_load_from_file\n"
            // oms_buffer.ex.c:2015, :2028 and :2112 empty the three lists of a pool or a buffer with

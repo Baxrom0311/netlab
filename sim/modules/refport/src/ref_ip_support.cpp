@@ -630,20 +630,21 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
                 unimplemented("oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)");
             }
             if (p && out != nullptr) { *out = *p; rc = OPC_COMPCODE_SUCCESS; }
-            // A record of THIS product's publishes these two as integers, not pointers, and a
-            // reference reader asks for the pointer (src/ip_rte_bridge.cpp). On a node the bridge
+            // A record of THIS product's publishes these two as integers, or not at all (a native
+            // routing process has no "routing information"), and a reference reader asks for the
+            // pointer (src/ip_rte_bridge.cpp). On a node the bridge
             // built module data for, the answer is the reference's: IP's "module data" is that
             // module data (ip_dispatch.pr.c publishes the address of its own), and a routing
             // process's "routing information" is the install record the mirror's backup promotion
             // calls (src/ip_rte_bridge.c, netlab_ipb_native_rte_info). Anywhere else the answer
             // stays what it was: no pointer.
-            if (!p && p.error() == np::KpError::TypeMismatch && out != nullptr) {
+            if (!p && (p.error() == np::KpError::TypeMismatch || p.error() == np::KpError::NotFound) && out != nullptr) {
                 const std::string_view name = sv(attr_name);
                 auto node = oms::oms_pr_attr_get(h, "node objid", np::PrAttrType::Objid);
                 const np::ObjId* n = node ? std::get_if<np::ObjId>(&*node) : nullptr;
-                if (n != nullptr && netlab::refport::ip_bridge_module_data(static_cast<long long>(cid(*n))) != nullptr) {
+                if (n != nullptr && netlab::refport::ip_bridge_module_data_early(static_cast<long long>(cid(*n))) != nullptr) {
                     if (name == "module data") {
-                        *out = netlab::refport::ip_bridge_module_data(static_cast<long long>(cid(*n)));
+                        *out = netlab::refport::ip_bridge_module_data_early(static_cast<long long>(cid(*n)));
                         rc = OPC_COMPCODE_SUCCESS;
                     } else if (name == "routing information" || name.starts_with("\"routing information ")) {
                         *out = netlab_ipb_native_rte_info();

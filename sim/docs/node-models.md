@@ -275,14 +275,15 @@ this tree, and its needs were read against what the tree defines.
 | model | devices | why | where |
 |---|---:|---|---|
 | `igrp` | 148 | its own text needs some fifty procedures of the IP routing layer -- the common route table, route maps, ACLs, `ip_support_module_data_get` -- and its link closure is section 2a's 27 files and 7 `Oma_Ot_*` | `~/opnet_std/std/igrp/igrp.pr.c:609`, `:4076`, `:4850` |
-| `rrp_mgr` | 105 | its `init` creates `hsrp` unconditionally; `hsrp` calls `ip_support_dual_msfc_devices_exist` and then `ip_support_module_data_get` (`ip/ip_support.ex.c`) while it parses its interfaces, and `ip_observer_client_register` (`ip/ip_observer.ex.c`) once a group is configured; its first-time setup calls `hsrp_log_handles_init` and sets `HsrpI_Mcast_Address` (`rrp/hsrp_support.ex.c`); `rrp_mgr` itself calls `ip_rte_is_local_address` (`ip/ip_rte_support.ex.c`). A stand-in for `ip_support_module_data_get` is on `sim/tail-models-2`, not merged | `~/opnet_std/std/rrp/rrp_mgr.pr.c:363`, `:156`, `:213`; `rrp/hsrp.pr.c:343-345`, `:171`, `:188-191` |
+| `rrp_mgr` | 105 | ported 2026-12-23 ("The router redundancy models", below); completes no device without `igrp` | `~/opnet_std/std/rrp/rrp_mgr.pr.c` |
 | `frms_frad_mgr_v2`, `frms_fr_ipif_v3` | 35, 29 | complete no device without `igrp` and `rrp_mgr`, which every one of the six `fr4_*` gateways also lacks; their own text needs 18 and 13 names of `frms_support`, `frms_topo`, the frame-relay notification log and the IP layer, and the FRAD creates `fr_pvc_conf`, `frms_frad_conn_v2` and `oms_basetraf_src` | `~/opnet_std/std/frelay/frms_frad_mgr_v2.pr.c:914`, `:1861`, `:1923` |
 
 The ATM pieces of the six `atm4_*` gateways are the ATM branch's (`sim/atm-closure`). **Of the 19
 bus devices that map but lacked models** ("The bus-devices column" below), this round completes
 the two coax hosts. The remaining 17, read from `sim/modules/model/library/devices/ethcoax.json`
 against this registry:
-- the five `ethcoax*_slip*_gtwy_adv` now lack `igrp` and `rrp_mgr` only;
+- the five `ethcoax*_slip*_gtwy_adv` now lack `igrp` and `rrp_mgr` only (since the router
+  redundancy models, below, `igrp` alone);
 - the six `fr4_ethcoax*` lack those two and the two frame-relay models;
 - the six `atm4_ethcoax*` lack those two, the six `ams_atm_*` models and `ams_ipif_v4`.
 
@@ -367,6 +368,87 @@ the reference's own procedure; with the statistics left on the "nothing changes"
 statistics check fail; with the partition check off the refusal case runs. Findings K102 (module
 data only on client nodes, other IP nodes refused), K103 (interface metrics at their defaults,
 load zero) and K104 (IPv4 only, integer metrics, 32-bit process numbers).
+
+### The router redundancy models (2026-12-23)
+
+**`rrp_mgr`, `hsrp` and `hsrp_group` run, as themselves.** `rrp/rrp_mgr.pr.c`, `rrp/hsrp.pr.c`,
+`rrp/hsrp_group.pr.c` and `rrp/hsrp_support.ex.c` are copied verbatim with the provenance header
+into `ref/src`, and so is `ip/ip_observer.ex.c`, the one file of the IP layer `hsrp` needed that
+the layer's 23 did not bring (`ip_observer_client_register`). Headers: `rrp.h`, `ip_observer.h` and
+`bridge_support.h`. The three machines are read from their `.pr.c` by
+`sim/tools/opnet/pr_fsm_table.py` into `src/refport_rrp_models.cpp`. The interrupt settings
+come from the `.pr.m`s: `rrp_mgr` begsim on, the two children off. So do the nine statistics `hsrp`
+declares, with their dimensions: 100 for the traffic statistics and 200 for the local Router
+Status. Without the dimensions every `Oms_Dim_Stat_Reg` fails and no HSRP statistic is
+written; that was found by a test and is the first thing it was red for. All three are clients of
+the bridge (above), because `hsrp` asks for its node's module data while it parses its interfaces.
+
+Two pieces outside the reference files were needed, and both are ours:
+- **The early module data.** `hsrp_group` reads its node's module data at begsim
+  (`ref/src/hsrp_group.pr.c:3391`), before this product's IP has built its interface table.
+  `ip_dispatch` publishes the address of its module data when it initialises and fills the
+  structure over its wake-up phases. So the bridge gives the first reader an empty shell, and
+  later builds the module data in that same shell. Without it, `inet_rte_is_local_intf_name`
+  reads through a null pointer (`ip_rte_support.ex.c:8671`).
+- **The IP observer's relay.** The reference's `ip_dispatch` creates an `ip_observer` child
+  (`ip/ip_dispatch.pr.c:2751`). That child hands every failure and recovery to the clients
+  registered with `ip_observer_client_register` as a forced remote interrupt, with the client's
+  record as the event state. This product's IP has no such child. It now calls a hook after
+  relaying to its own clients (`sim/docs/ip.md`), and the bridge runs the reference's relay,
+  `ip_observer_fail_rec_handle` and `ip_observer_client_invoke`. Those are copied from
+  `ip/ip_observer.pr.c:81-245` and `:296-322` into `src/ip_rte_bridge.c`, fenced as a reference
+  copy, with each adaptation marked. The relay needed one kernel fix: `op_ev_state
+  (op_ev_current ())` during a forced interrupt answered nothing, because a forced interrupt has
+  no event record of the scheduler's. It now answers the state installed for it
+  (`netlab_process_tests` "op_ev_state of a forced interrupt...", shown red without the fix).
+
+**What the tests assert** (`netlab_refport_tests "[rrp]"`, on S1 of the RIP suite, with an `rrp`
+module on R1 joined to `udp` as every gateway of the library joins them):
+- With `HSRP Parameters` at the `.pr.m`'s default, `rrp_mgr` registers protocol "rrp" with its
+  "RRP Status" pointer and creates `hsrp`, which finds no group and destroys itself
+  (`hsrp.pr.c:203-212`).
+- With one group configured, the group is Standby at 29.5 s and Active at 30.5 s: three hold
+  times, as its timers give (`hsrp_group.pr.c:2290-2302`, `:3264-3280`, `:3012-3030`,
+  `:2644-2666`). It sends hellos, which write the HSRP statistics.
+- One thread and two, over one partition and over two (R2 and H2 in the second), give the same
+  global statistics and the same group state.
+- A failure of the group's interface reaches the group through the relay. The group goes to
+  Initial at the failure and is Active again three hold times after the recovery
+  (`hsrp_group.pr.c:1652-1658`, `:1751-1801`).
+
+Each case was shown red once:
+- the "not configured" case, when it first expected `hsrp` to stay: the source destroys it;
+- the group case with no shell (the null read above), and with no statistics declared;
+- the failure case with the relay but without the kernel fix (the group stays Active).
+
+**Refused, by name.** The promotion of a RIP or IGRP backup route in the mirror reads the
+reference's network-wide networks table, which this product's IP does not build. That lookup is
+refused (finding K106, `netlab_refport_refuses_rtab_network_convert`). So the failure case runs
+with no RIP process, because R1's own RIP backs every connected route. Building the two tables
+before the run, in the reference's registration order, is the next piece of work; `igrp` needs
+them throughout. Finding K105 records the three files' trace-format defects.
+
+**The census move**, measured by `netlab_device_coverage_tests` (GCC 15.2.0, Debug, ASan and
+UBSan, branch `sim/ip-support`), from the host models' figures:
+
+| | before (`sim/host-models`) | **`rrp_mgr`, `hsrp`, `hsrp_group`, this branch** |
+|---|---|---|
+| process models in the registry | 123 | **126** |
+| **D1** model-complete | 119 | 119 |
+| **D2** buildable today | 113 | 113 |
+| partially covered | 215 | 215 |
+| no model at all | 67 | 67 |
+| exactly one model short | 79 | **111** |
+| ...of which D2 the moment that model lands | 67 | **99** |
+| ...of which transceiver-free | **23** | **23** |
+
+**`rrp_mgr` completes no device on its own.** Every one of the 105 devices that name it lacks
+another model too, `igrp` first. So D1, D2 and partial do not move, and 32 devices that lacked
+`rrp_mgr` and exactly one other model arrive in "one short". `igrp` is now the model 51 devices are
+exactly one short of, the five `ethcoax*_slip*_gtwy_adv` among them. The control does not move
+(23), because none of the arrivals is transceiver-free. `hsrp` and `hsrp_group` are named by no
+device; they are `rrp_mgr`'s children, and they are what makes it run. No device moved, so no D3
+case is added; the rrp cases above are the models' tests.
 
 ### The census (2026-12-23)
 

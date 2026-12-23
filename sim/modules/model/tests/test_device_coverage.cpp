@@ -467,12 +467,18 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // model completes a device on its own, measured with the other left out: D1 stays 101 both
     // ways, one short 81 with dhcp_mgr alone and 61 with server_mgr alone (node-models.md, "The
     // host models").
-    CHECK(have.size() == 123);          // process models in the assembled registry
+    // THE ROUTER REDUNDANCY MODELS, branch sim/ip-support (2026-12-23), measured from 123 / 119 /
+    // 113 / 79: rrp_mgr, hsrp and hsrp_group (refport/src/refport_rrp_models.cpp) complete no
+    // device -- every device naming rrp_mgr lacks another model, igrp first -- so registry 123 ->
+    // 126 and D1, D2, partial and uncovered unchanged; one short 79 -> 111 and one_short_d2 67 ->
+    // 99, the 32 devices that lacked rrp_mgr and exactly one other model. one_short_txfree DID NOT
+    // MOVE, 23: the control (node-models.md, "The router redundancy models").
+    CHECK(have.size() == 126);          // process models in the assembled registry
     CHECK(c.model_complete == 119);     // D1
     CHECK(c.buildable == 113);          // D2
-    CHECK(one_short == 79);             // devices exactly one process model short
+    CHECK(one_short == 111);            // devices exactly one process model short
     CHECK(one_short_txfree == 23);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 67);          // ...of which D2 the moment that model lands, under the mapping
+    CHECK(one_short_d2 == 99);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);

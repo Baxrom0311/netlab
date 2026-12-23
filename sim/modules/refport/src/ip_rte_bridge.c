@@ -2,9 +2,12 @@
  * reference's side of the line: everything here has to name a type of ref/include, and those reach
  * vos.h, which no C++ translation unit can include (src/oma_ot_shim.c says why).
  *
- * PROVENANCE: ours. No reference code is in this file; the reference procedures it wraps are
- * compiled under renamed names on their own files alone (refport/CMakeLists.txt) and called here
- * by those names.
+ * PROVENANCE: ours, with one exception. The reference procedures it wraps are compiled under
+ * renamed names on their own files alone (refport/CMakeLists.txt) and called here by those names.
+ * The exception is netlab_ipb_fail_rec at the end of the file: its body is the reference's
+ * ip_observer_fail_rec_handle and ip_observer_client_invoke (~/opnet_std/std/ip/ip_observer.pr.c,
+ * lines 81-245 and 296-322 of the installation's copy), copied and adapted where marked
+ * "ADAPTED", and the block is fenced by REFERENCE-COPY BEGIN and END lines.
  *
  * ---- The address table nobody builds --------------------------------------------------------
  * ip/ip_support.ex.c answers "which node has this address" from the network-wide NATO table
@@ -37,14 +40,18 @@
 #include <ip_cmn_rte_table.h>
 #include <ip_rte_support.h>
 #include <oms_pr.h>
+#include <oms_tan.h>
+#include <ip_observer.h>
+#include <ip_grouping.h>
 #if defined(__clang__)
 #pragma clang diagnostic pop
 #endif
 
 #include "ip_rte_bridge.h"
 
-/* ip_rtab_sup_v4.ex.c:31; no reference header declares it. */
+/* ip_rtab_sup_v4.ex.c:30-31; no reference header declares them. */
 extern NatoT_Table_Handle ip_table_handle;
+extern NatoT_Table_Handle ip_networks_table_handle;
 
 /* The reference's, renamed on ip_support.ex.c alone (CMakeLists.txt). */
 Objid netlab_ref_inet_support_node_id_from_ip_address_get (InetT_Address node_ip_addr);
@@ -67,6 +74,24 @@ inet_address_to_nodename (const InetT_Address ip_address, char* node_name)
 		return node_name;
 		}
 	return netlab_ref_inet_address_to_nodename (ip_address, node_name);
+	}
+
+/* The reference's, renamed on ip_rtab_sup_v4.ex.c alone (CMakeLists.txt). It hands the networks
+ * table to nato_table_inet_address_to_index with no check (ip_rtab_sup_v4.ex.c:206), and the
+ * reference's callers -- the promotion of a RIP or IGRP backup route in the common route table
+ * (ip_cmn_rte_table.ex.c:3442), igrp throughout -- act on the index it gives. There is no
+ * "absent" answer that would leave them doing what the reference does, so until the table is
+ * built the call is refused by name (finding K106). */
+extern void netlab_refport_unimplemented (const char* name);
+int netlab_ref_inet_rtab_network_convert (InetT_Address addr);
+
+DLLEXPORT int
+inet_rtab_network_convert (InetT_Address addr)
+	{
+	if (ip_networks_table_handle == OPC_NIL)
+		netlab_refport_unimplemented ("inet_rtab_network_convert (the network-wide IP networks table, which this "
+			"product's IP does not build: finding K106)");
+	return netlab_ref_inet_rtab_network_convert (addr);
 	}
 
 /* ---- The module data ------------------------------------------------------------------------
@@ -192,7 +217,18 @@ ipb_iface_build (const NetlabIpbIface* f, short index)
 	}
 
 void*
-netlab_ipb_build (const NetlabIpbNode* node)
+netlab_ipb_shell (long long node_objid)
+	{
+	IpT_Rte_Module_Data* iprmd = (IpT_Rte_Module_Data*) op_prg_mem_alloc (sizeof (IpT_Rte_Module_Data));
+	memset (iprmd, 0, sizeof (IpT_Rte_Module_Data));
+	iprmd->node_id = (Objid) node_objid;
+	iprmd->first_loopback_intf_index = IPC_INTF_INDEX_INVALID;
+	iprmd->first_ipv6_loopback_intf_index = IPC_INTF_INDEX_INVALID;
+	return iprmd;
+	}
+
+void*
+netlab_ipb_build (const NetlabIpbNode* node, void* shell)
 	{
 	IpT_Rte_Module_Data*	iprmd;
 	size_t					name_len;
@@ -200,8 +236,7 @@ netlab_ipb_build (const NetlabIpbNode* node)
 	IpT_Cmn_Rte_Table*		table;
 
 	netlab_ipb_addr_pkg_ready ();
-	iprmd = (IpT_Rte_Module_Data*) op_prg_mem_alloc (sizeof (IpT_Rte_Module_Data));
-	memset (iprmd, 0, sizeof (IpT_Rte_Module_Data));
+	iprmd = (shell != OPC_NIL) ? (IpT_Rte_Module_Data*) shell : (IpT_Rte_Module_Data*) netlab_ipb_shell (node->node_objid);
 	iprmd->module_id = (Objid) node->module_objid;
 	iprmd->node_id = (Objid) node->node_objid;
 	name_len = strlen (node->node_name != OPC_NIL ? node->node_name : "");
@@ -534,6 +569,8 @@ DLLEXPORT IpT_Rte_Module_Data*
 ip_support_module_data_get (Objid node_objid)
 	{
 	IpT_Rte_Module_Data* iprmd = netlab_ref_ip_support_module_data_get (node_objid);
+	if (iprmd == OPC_NIL)
+		iprmd = (IpT_Rte_Module_Data*) netlab_ipb_module_data_early ((long long) node_objid);
 	if (iprmd == OPC_NIL && netlab_ipb_node_has_ip ((long long) node_objid))
 		netlab_refport_unimplemented ("ip_support_module_data_get (an IP node the bridge built no module data for: it holds no reference model of the IP support layer)");
 	return iprmd;
@@ -569,3 +606,179 @@ netlab_ipb_mirror_size (void* iprmd_v)
 	{
 	return ((IpT_Rte_Module_Data*) iprmd_v)->ip_route_table->num_entries;
 	}
+
+/* ---- The IP observer's relay -----------------------------------------------------------------
+ * The reference's ip_dispatch creates an ip_observer child (ip_dispatch.pr.c:2751), steers the
+ * node's failure and recovery interrupts to it, and the child hands each one to every client that
+ * registered for it with ip_observer_client_register (ip/ip_observer.ex.c), as a forced remote
+ * interrupt carrying the client's record as the event state. This product's IP is its own and has
+ * no such child: it relays to its own clients (ip::ModuleData::fail_rec_clients) and then calls the
+ * hook that brings us here (src/ip_rte_bridge.cpp, ip::set_fail_rec_hook), with the event it has
+ * already classified -- the code (IPC_INTRPT_TYPE_LINK_FAIL ... _NODE_RECOVER, the same four
+ * numbers as this product's ip::kCodeLinkFail ...), the interface index, which is the bridge's
+ * interface-table index too, and the failed object.
+ *
+ * REFERENCE-COPY BEGIN ip/ip_observer.pr.c:81-245 (ip_observer_fail_rec_handle) and :296-322
+ * (ip_observer_client_invoke). */
+static void
+ipb_observer_client_invoke (List* observer_client_info_lptr, int intrpt_code,
+	int fail_rec_link_intf_index, int fail_rec_member_intf_index, Objid fail_rec_objid)
+	{
+	IpT_Observer_Client_Info* 	observer_client_info_ptr;
+	int 						i;
+
+	FIN (ipb_observer_client_invoke (observer_client_info_lptr, intrpt_code));
+
+	for (i=0; i < op_prg_list_size (observer_client_info_lptr); i++)
+		{
+		observer_client_info_ptr = (IpT_Observer_Client_Info*)
+			op_prg_list_access (observer_client_info_lptr, i);
+
+		observer_client_info_ptr->interface_index = fail_rec_link_intf_index;
+		observer_client_info_ptr->member_intf_index = fail_rec_member_intf_index;
+		observer_client_info_ptr->fail_rec_objid = fail_rec_objid;
+
+		/* ADAPTED: the reference's ODB trace of the match is left out, and the print procedure
+		 * it installs with the state (ip_observer_clent_info_print_proc) is not: this kernel's
+		 * op_ev_state_install discards a print procedure (process/src/kp.cpp:383). */
+		op_ev_state_install (observer_client_info_ptr, OPC_NIL);
+		op_intrpt_force_remote (intrpt_code, observer_client_info_ptr->client_mod_id);
+		op_ev_state_install (NULL, OPC_NIL);
+		}
+
+	FOUT;
+	}
+
+void
+netlab_ipb_fail_rec (void* iprmd_v, int intrpt_type, int fail_rec_link_intf_index, long long fail_rec_objid_ll)
+	{
+	IpT_Rte_Module_Data*	iprmd_ptr = (IpT_Rte_Module_Data*) iprmd_v;
+	Objid					my_node_objid = iprmd_ptr->node_id;
+	Objid 					fail_rec_obj_id = (Objid) fail_rec_objid_ll;
+	int						fail_rec_link_member_intf_index;
+	char*					intf_name;
+	char					temp_str [1035];
+	List*					observer_client_info_lptr;
+	IpT_Interface_Info		*phys_intf_info_ptr, *ith_subintf_ptr;
+	IpT_Group_Intf_Info*	group_info_ptr;
+
+	FIN (netlab_ipb_fail_rec (iprmd_v, intrpt_type, fail_rec_link_intf_index, fail_rec_objid_ll));
+
+	/* ADAPTED: the reference tells a link event from a node event by the type of the failed
+	 * object, and finds the interface from the link (ip_rte_phys_intf_index_from_link_id_obtain_core);
+	 * this product's IP has made both decisions already, and an interface it could not place
+	 * comes as IPC_INTF_INDEX_INVALID, where the reference returns without relaying. */
+	if (intrpt_type == IPC_INTRPT_TYPE_LINK_FAIL || intrpt_type == IPC_INTRPT_TYPE_LINK_RECOVER)
+		{
+		if (IPC_INTF_INDEX_INVALID == fail_rec_link_intf_index ||
+			!inet_rte_intf_tbl_index_valid (iprmd_ptr, fail_rec_link_intf_index))
+			{
+			FOUT;
+			}
+
+		/* Get a pointer to the corresponding physical interface.	*/
+		phys_intf_info_ptr = inet_rte_intf_tbl_access (iprmd_ptr, fail_rec_link_intf_index);
+
+		/* Check if it is an interface group.	*/
+		if (ip_rte_intf_is_group (phys_intf_info_ptr))
+			{
+			/* ADAPTED: the reference has the member index from the link lookup; the bridge
+			 * builds no group interface (src/ip_rte_bridge.c, ipb_iface_build), so this is
+			 * not reached. */
+			fail_rec_link_member_intf_index = 0;
+			group_info_ptr = phys_intf_info_ptr->phys_intf_info_ptr->group_info_ptr;
+			intf_name = group_info_ptr->member_intf_array[fail_rec_link_member_intf_index].intf_name;
+			}
+		else
+			{
+			fail_rec_link_member_intf_index = IPC_INTF_INDEX_INVALID;
+			intf_name = ip_rte_intf_name_get (phys_intf_info_ptr);
+			}
+
+		/* Obtain clients registered against keyword "Any" and invoke them */
+		sprintf (temp_str, "%d:Any", my_node_objid);
+		observer_client_info_lptr = ip_observer_client_info_get (temp_str);
+		if (observer_client_info_lptr != OPC_NIL)
+			ipb_observer_client_invoke (observer_client_info_lptr, intrpt_type,
+				fail_rec_link_intf_index, fail_rec_link_member_intf_index, fail_rec_obj_id);
+
+		/* Obtain clients registered against keyword "Any_Link" and invoke them */
+		sprintf (temp_str, "%d:Any_Link", my_node_objid);
+		observer_client_info_lptr = ip_observer_client_info_get (temp_str);
+		if (observer_client_info_lptr != OPC_NIL)
+			ipb_observer_client_invoke (observer_client_info_lptr, intrpt_type,
+				fail_rec_link_intf_index, fail_rec_link_member_intf_index, fail_rec_obj_id);
+
+		/* Unless the link is connected to a group interface, invoke	*/
+		/* any clients registered for the nodes local interfaces.		*/
+		if (! ip_rte_intf_is_group (phys_intf_info_ptr))
+			{
+			sprintf (temp_str, "%d:Local_Links", my_node_objid);
+			observer_client_info_lptr = ip_observer_client_info_get (temp_str);
+			if (observer_client_info_lptr != OPC_NIL)
+				ipb_observer_client_invoke (observer_client_info_lptr, intrpt_type,
+					fail_rec_link_intf_index, fail_rec_link_member_intf_index, fail_rec_obj_id);
+			}
+
+		/* Obtain clients registered against particular interface-name and invoke them */
+		sprintf (temp_str, "%d:%s", my_node_objid, intf_name);
+		observer_client_info_lptr = ip_observer_client_info_get (temp_str);
+		if (observer_client_info_lptr != OPC_NIL)
+			ipb_observer_client_invoke (observer_client_info_lptr, intrpt_type,
+				fail_rec_link_intf_index, fail_rec_link_member_intf_index, fail_rec_obj_id);
+
+		/* Unless this is a group interface, obtain clients registered against	*/
+		/* the subinterfaces of the interface.									*/
+		if (! ip_rte_intf_is_group (phys_intf_info_ptr))
+			{
+			int		num_subinterfaces, ith_subintf;
+
+			num_subinterfaces = ip_rte_num_subinterfaces_get (phys_intf_info_ptr);
+			for (ith_subintf = 0; ith_subintf < num_subinterfaces; ith_subintf++)
+				{
+				ith_subintf_ptr = ip_rte_ith_subintf_info_get (phys_intf_info_ptr, ith_subintf);
+				if (ip_rte_intf_is_shutdown (ith_subintf_ptr))
+					continue;
+				intf_name = ip_rte_intf_name_get (ith_subintf_ptr);
+				sprintf (temp_str, "%d:%s", my_node_objid, intf_name);
+				observer_client_info_lptr = ip_observer_client_info_get (temp_str);
+				if (observer_client_info_lptr != OPC_NIL)
+					ipb_observer_client_invoke (observer_client_info_lptr,
+						intrpt_type, fail_rec_link_intf_index, fail_rec_link_member_intf_index, fail_rec_obj_id);
+				}
+			}
+		}
+	else
+		{
+		/* Handle node failure and recovery events */
+		char node_name [OMSC_HNAME_MAX_LEN] = "Unknown";
+
+		oms_tan_hname_get (fail_rec_obj_id, node_name);
+		if (strcmp (node_name, "Unknown"))
+			{
+			/* Obtain clients registered against keyword nodename and invoke them */
+			sprintf (temp_str, "%d:%s", my_node_objid, node_name);
+			observer_client_info_lptr = ip_observer_client_info_get (temp_str);
+			if (observer_client_info_lptr != OPC_NIL)
+				ipb_observer_client_invoke (observer_client_info_lptr, intrpt_type,
+					-1, -1, fail_rec_obj_id);
+			}
+
+		/* Obtain clients registered against keyword "Any" and invoke them */
+		sprintf (temp_str, "%d:Any", my_node_objid);
+		observer_client_info_lptr = ip_observer_client_info_get (temp_str);
+		if (observer_client_info_lptr != OPC_NIL)
+			ipb_observer_client_invoke (observer_client_info_lptr, intrpt_type,
+				-1, -1, fail_rec_obj_id);
+
+		/* Obtain clients registered against keyword "Any_Link" and invoke them */
+		sprintf (temp_str, "%d:Any_Node", my_node_objid);
+		observer_client_info_lptr = ip_observer_client_info_get (temp_str);
+		if (observer_client_info_lptr != OPC_NIL)
+			ipb_observer_client_invoke (observer_client_info_lptr, intrpt_type,
+				-1, -1, fail_rec_obj_id);
+		}
+
+	FOUT;
+	}
+/* REFERENCE-COPY END */

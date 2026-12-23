@@ -18,4 +18,8 @@ void ip_bridge_client(std::string_view process_model);
 // The reference module data the bridge built for `node` in the current Network, or nullptr.
 void* ip_bridge_module_data(long long node);
 
+// The same, or for a node that holds a client model and whose IP has not built its interface table
+// yet, the shell its module data will be built in (src/ip_rte_bridge.cpp says why).
+void* ip_bridge_module_data_early(long long node);
+
 }  // namespace netlab::refport

@@ -24,6 +24,7 @@
 #include "netlab/refport/ip_bridge.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "ref_host_models.hpp"
+#include "ref_rrp_models.hpp"
 #include "ref_tail_models.hpp"
 
 extern "C" {
@@ -1298,6 +1299,8 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     if (auto r = register_tail_models(reg); !r && first_failure) first_failure = r;
     // dhcp_mgr and server_mgr: src/refport_host_models.cpp.
     if (auto r = register_host_models(reg); !r && first_failure) first_failure = r;
+    // rrp_mgr, hsrp and hsrp_group: src/refport_rrp_models.cpp.
+    if (auto r = register_rrp_models(reg); !r && first_failure) first_failure = r;
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.
     if (auto r = reg.add_declarer("oms_resource_manager", &declare_model_attributes); !r && first_failure)
         first_failure = r;

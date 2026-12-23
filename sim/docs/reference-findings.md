@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 65
+    open findings: 67
 
 ## Settled by a reading, and NOT a finding
 
@@ -12114,3 +12114,52 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[ip_bridge]"`, "a node holding a client of the bridge gets
   module data whose route table mirrors ip::Fib" (every entry's protocol, source id, distance,
   hop count and first hop compared).
+
+### K105 — the router redundancy models' trace messages print a 64-bit process id with %d, a pointer through unsigned int, and names into buffers too small for them
+
+- **Module:** refport (the router redundancy models, `ref/src/rrp_mgr.pr.c`, `ref/src/hsrp.pr.c`,
+  `ref/src/hsrp_group.pr.c`)
+- **Status:** open 2026-12-23, VERIFIED -- by compilation, on both compilers
+- **Reference:** `rrp/rrp_mgr.pr.c:164`, `:230`, `:280` and `rrp/hsrp.pr.c:724`, `:923`, `:1040`,
+  `:1153` print `op_pro_id ()` -- an `OpT_Pro_Id`, 64 bits in this product's `opnet.h` -- with
+  `%d`; `rrp/hsrp.pr.c:1148` prints a `List*` as `(unsigned int)` with `%x`; six `sprintf`s of
+  `rrp/hsrp.pr.c` (`:903` to `:1225`) and six of `rrp/hsrp_group.pr.c` (`:555` to `:2449`) write
+  an interface or group name of up to 255 or 511 bytes into a message buffer with less room
+  (line numbers the installation's; ours are four on)
+- **Ours:** the three files verbatim (`sim/modules/refport/ref/src`), compiled with
+  `-Wno-format`, `-Wno-pointer-to-int-cast` and GCC's `-Wno-format-overflow` on those files alone
+  (`sim/modules/refport/CMakeLists.txt`, the block before `ip_cmn_rte_table.ex.c`'s)
+- **What differs:** nothing in what the models do. A trace message would print a truncated
+  process id or pointer, and an interface or group name long enough would overrun the message
+  buffer: undefined behaviour in both, the reference's own.
+- **Observable:** only with an ODB trace on (`op_prg_odb_ltrace_active ("hsrp")` and the like):
+  every one of the sites is inside such a test or builds a message only a trace prints. No test
+  or validation case turns one on, and every interface and group name in them is short.
+- **Tests:** none can be: the sites are not reached. The flow gate reads the three files
+  (`netlab_refport_flow_gate`).
+
+### K106 — the reference's network-wide IP address and network tables are not built, and the networks-table lookup is refused by name
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.c`)
+- **Status:** open 2026-12-23, VERIFIED -- by test
+- **Reference:** `ip/ip_rtab_sup_v4.ex.c:26-27`, the NATO tables `ip_networks_table_handle` and
+  `ip_table_handle`, which the reference's `ip_dispatch` creates in `ip_rtab_init`
+  (`ip/ip_dispatch.pr.c:4872-4893`) and fills in `ip_dispatch_init_phase_2`, one address and one
+  network per numbered interface (`:2177-2184`) and per subinterface (`:3121-3134`, through
+  `ip_rtab_local_network_register`, `:5427`); `inet_rtab_network_convert` (`ip_rtab_sup_v4.ex.c:185`)
+  hands the networks table to `nato_table_inet_address_to_index` with no check
+- **Ours:** this product's IP does not build either table, so both handles are `OPC_NIL` in a run
+  here. `inet_rtab_network_convert` is renamed on `ip_rtab_sup_v4.ex.c` alone and
+  `sim/modules/refport/src/ip_rte_bridge.c` refuses the call by name while the networks table does
+  not exist; the two node-from-address lookups of `ip_support.ex.c` answer "absent" while the
+  address table does not exist (the same file, since 2026-12-23).
+- **What differs:** a reference reader of the networks table ends the run with the refusal where
+  the reference would act on the network's index. The first such reader the ported models reach is
+  the common route table's promotion of a RIP or IGRP backup route (`ip/ip_cmn_rte_table.ex.c:3438`),
+  when a route with such a backup is deleted on a node the bridge built module data for; `igrp`
+  reads the table throughout (`igrp/igrp.pr.c:1140`, `:4145`, `:4839`, `:5361`).
+- **Observable:** a run in which a connected route that a RIP route backs is withdrawn on a node
+  holding `rrp_mgr` -- an interface or node failure -- ends with the refusal. No validation case
+  holds a reference model of the layer.
+- **Tests:** `netlab_refport_refuses_rtab_network_convert` (the run ends with the refusal's name);
+  `netlab_refport_tests "[rrp]"`, the failure case, fails an interface no RIP route backs.
