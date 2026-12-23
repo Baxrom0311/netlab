@@ -54,6 +54,9 @@
 #include "netlab/ethernet/stp.hpp"
 #include "netlab/process/models.hpp"
 
+// The IP module's own test harness, for the routers the serial switches are joined to.
+#include "../../ip/tests/ipnet.hpp"
+
 namespace fs = std::filesystem;
 using namespace netlab;
 using netlab::model::AvailableModels;
@@ -79,8 +82,9 @@ std::string read_file(const fs::path& p) {
 // 1552 -> 1848 by `fddi_mac_v4`: the twelve FDDI bridges and switches, 296 of each between them.
 // 1552 -> 1554 with the tail: `Packet Discarder`'s two of each.
 // Both on the merge of 2026-12-23, measured on the merged tree: 1848 + 2 = 1850.
-constexpr std::size_t kPtTxObjects = 1850;
-constexpr std::size_t kPtRxObjects = 1850;
+// 1850 -> 1978 by `serial_hub`: the four serial switches, 16 + 16 + 32 + 64 of each.
+constexpr std::size_t kPtTxObjects = 1978;
+constexpr std::size_t kPtRxObjects = 1978;
 
 // The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
@@ -126,7 +130,10 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:oms_buffer_pool_create_storage\n"
            "leak:oms_buffer_create_storage\n"
            "leak:smart_mac_config.pr.c\n"
-           "leak:docsis_attribute_definer.pr.c\n";
+           "leak:docsis_attribute_definer.pr.c\n"
+           // the third round's: serial_hub's forwarding and stream tables, kept for the run
+           // (refport/ref/src/serial_hub.pr.c:192, :592; test_ip_encap_v4.cpp says more)
+           "leak:serial_hub.pr.c\n";
 }
 
 std::vector<model::Model> load_library() {
@@ -379,12 +386,18 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // both, so the merge is the sum of the two moves -- registry 116, D1 90, D2 84, one short 52,
     // one_short_d2 38, partial 241, uncovered 70, one_short_txfree 26 -- and that it is the sum
     // was found by running this case, not assumed.
-    CHECK(have.size() == 116);          // process models in the assembled registry
-    CHECK(c.model_complete == 90);      // D1
-    CHECK(c.buildable == 84);           // D2
-    CHECK(one_short == 52);             // devices exactly one process model short
+    // Moved 2026-12-23 by the tail's third round, `serial_hub` (refport/src/refport_tail_models.cpp),
+    // the only process of serial_switch, serial16_switch, serial32_switch and serial64_switch:
+    // registry 116 -> 117, D1 90 -> 94, D2 84 -> 88, one short 52 -> 48 and one_short_d2 38 -> 34,
+    // the same four leaving and none joining, uncovered 70 -> 66 (each had no model before),
+    // partial 241 unchanged. one_short_txfree DID NOT MOVE, 26: the control, every one of the four
+    // has point-to-point transceivers.
+    CHECK(have.size() == 117);          // process models in the assembled registry
+    CHECK(c.model_complete == 94);      // D1
+    CHECK(c.buildable == 88);           // D2
+    CHECK(one_short == 48);             // devices exactly one process model short
     CHECK(one_short_txfree == 26);      // ...of which transceiver-free (the pre-mapping D2 route)
-    CHECK(one_short_d2 == 38);          // ...of which D2 the moment that model lands, under the mapping
+    CHECK(one_short_d2 == 34);          // ...of which D2 the moment that model lands, under the mapping
     // The relationships, which must hold whatever those three become.
     CHECK(c.devices == 401);
     CHECK(c.module_less == 4);
@@ -394,7 +407,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
     CHECK(c.partial == 241);
-    CHECK(c.uncovered == 70);
+    CHECK(c.uncovered == 66);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
     std::size_t complete = 0;
@@ -625,7 +638,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 84);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 88);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -733,7 +746,9 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // 65 and 1848 since `fddi_mac_v4`: the twelve FDDI bridges and switches. Here each runs its
     // unconnected branch on every port; joined to its twin, the case at the end of this file.
     // 66 and 1850 on the merge of the two, 2026-12-23: the sum, measured.
-    CHECK(ran == 66);
+    // 70 and 1978 since `serial_hub`: the four serial switches, run alone here (no link, so
+    // serial_hub.pr.c:203-204 skips every port), and joined to three routers in their own case.
+    CHECK(ran == 70);
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);
@@ -1831,5 +1846,180 @@ TEST_CASE("the token-ring device runs are the same at every thread count", "[dev
         sw.threads = st.threads = threads;
         CHECK(run_tr_lan(sw) == base_sw);
         CHECK(run_tr_lan(st) == base_st);
+    }
+}
+
+// ---- D3 for the four serial switches -----------------------------------------------------------
+// serial_switch, serial16_switch, serial32_switch and serial64_switch are one process, the
+// reference's IP-aware `serial_hub` (refport/ref/src/serial_hub.pr.c), between a point-to-point
+// receiver and transmitter per port. A switch on its own shows nothing, so each is given three
+// routers of THIS product's IP (sim/modules/ip/tests/ipnet.hpp), on its first, second and last
+// port, by duplex links to its own transceivers. The routers are the test's; the switch, its
+// wiring, its transceivers and its process are the library's, unchanged.
+//
+// The switch is instantiated AFTER the routers. Under this kernel's default order of one instant
+// a switch created first runs all four of its zero-time waits before IP builds a single interface
+// table and learns no address (finding K72; refport/tests/test_serial_hub.cpp pins that case).
+
+namespace {
+
+struct SerialRun {
+    bool ran = false;
+    std::vector<std::string> errors;
+    std::string hub_state;
+    std::map<std::string, std::vector<ip::testing::Rx>> rx;
+};
+
+ip::testing::SendSpec serial_send(double at, std::string dest) {
+    ip::testing::SendSpec s;
+    s.at = at;
+    s.dest = std::move(dest);
+    s.payload_bits = 8000;
+    return s;
+}
+
+SerialRun run_serial_switch(const NodeModel& nm, int ports, std::uint32_t partitions = 1, std::uint32_t threads = 1) {
+    namespace it = ip::testing;
+    it::Topology topo(process::NetworkConfig{.seed = 1, .partitions = partitions, .threads = threads});
+    process::Network& net = topo.net();
+    // The harness has registered this product's IP; the assembly's other models are added to it,
+    // and the names the harness already holds (ip_encap_v4 above all) are the refusals it reports.
+    (void)netlab::registry::register_all_process_models(net, std::make_shared<apps::AppsEnv>());
+    REQUIRE(net.models().find("serial_hub") != nullptr);
+
+    struct Router {
+        std::string name, addr;
+        int port;
+    };
+    const int last = ports - 1;
+    const std::vector<Router> routers = {{"r0", "10.0.0.1", 0}, {"r1", "10.0.0.2", 1}, {"rl", "10.0.0.3", last}};
+    // r0 to r1, the last port's router to r0, and a subnet broadcast from r1.
+    std::map<std::string, std::vector<it::SendSpec>> sends = {
+        {"r0", {serial_send(1.0, "10.0.0.2")}}, {"rl", {serial_send(2.0, "10.0.0.1")}}, {"r1", {serial_send(3.0, "10.0.0.255")}}};
+    struct Ends {
+        process::ObjId tx, rx;
+        int port;
+        std::string name;
+    };
+    std::vector<Ends> ends;
+    // The router's transceivers run what the switch's own do: the models the mapping gives the
+    // library's point-to-point transmitter and receiver. They are read off a throwaway copy of the
+    // device, because the switch itself must come after the routers.
+    std::string tx_model, rx_model;
+    {
+        process::Network probe(process::NetworkConfig{});
+        register_everything(probe, std::make_shared<apps::AppsEnv>());
+        auto pi = model::instantiate_device(probe, nm);
+        REQUIRE(pi.has_value());
+        tx_model = std::get<std::string>(*probe.attr(pi->module("pt_0"), "process model"));
+        rx_model = std::get<std::string>(*probe.attr(pi->module("pr_0"), "process model"));
+    }
+    for (const Router& r : routers) {
+        it::Node& n = topo.add(r.name, it::router({it::iface(r.addr, "255.255.255.0")}));
+        n.hooks->sends = sends[r.name];
+        process::ModuleAttrs a;
+        a.process_model = tx_model;
+        const process::ObjId tx = *net.add_module(n.node, "pt_0", process::ModuleKind::PtTx, a);
+        a.process_model = rx_model;
+        const process::ObjId rx = *net.add_module(n.node, "pr_0", process::ModuleKind::PtRx, a);
+        // Interface 0 is IP's stream 1 each way, and both ends name the interface's row.
+        auto out = net.add_stream(n.ip, tx, process::StreamAttrs{.src_index = 1, .dest_index = 0});
+        auto in = net.add_stream(rx, n.ip, process::StreamAttrs{.src_index = 0, .dest_index = 1});
+        REQUIRE(out.has_value());
+        REQUIRE(in.has_value());
+        net.set_attr(*out, "ip addr index", process::AttrValue{std::int64_t{0}});
+        net.set_attr(*in, "ip addr index dest", process::AttrValue{std::int64_t{0}});
+        ends.push_back({tx, rx, r.port, r.name});
+    }
+    auto inst = model::instantiate_device(net, nm);
+    REQUIRE(inst.has_value());
+    const process::ObjId hub = inst->module("ip_switch");
+    REQUIRE(net.attr(hub, "process model") == process::AttrValue{std::string("serial_hub")});
+    process::LinkAttrs la;
+    la.data_rate = 1e6;
+    la.delay = SimTime::from_ms(1);
+    for (const Ends& e : ends) {
+        const std::string p = std::to_string(e.port);
+        REQUIRE(net.add_link("l_" + e.name,
+                             process::LinkEnds{e.tx, e.rx, inst->module("pt_" + p), inst->module("pr_" + p)}, la)
+                    .has_value());
+    }
+    SerialRun out;
+    out.ran = static_cast<bool>(topo.run(SimTime::from_seconds(5.0)));
+    for (const auto& e : net.errors()) out.errors.push_back(e.message);
+    if (process::ProcessorModule* m = net.module(hub))
+        if (process::Process* p = m->process(m->root())) out.hub_state = std::string(p->engine().state_name());
+    for (const Router& r : routers) out.rx[r.name] = topo.node(r.name).hooks->rx;
+    return out;
+}
+
+const NodeModel* serial_device(const std::vector<const NodeModel*>& devices, const char* name) {
+    for (const auto* x : devices)
+        if (x->name == name) return x;
+    return nullptr;
+}
+
+constexpr std::pair<const char*, int> kSerialSwitches[] = {
+    {"serial_switch", 16}, {"serial16_switch", 16}, {"serial32_switch", 32}, {"serial64_switch", 64}};
+
+}  // namespace
+
+TEST_CASE("each library serial switch forwards by next hop to the router that owns it, and copies a broadcast",
+          "[devices][coverage][transceiver][serial_hub]") {
+    const auto lib = load_library();
+    const auto devices = devices_of(lib);
+    for (const auto& [name, ports] : kSerialSwitches) {
+        INFO("device " << name);
+        const NodeModel* nm = serial_device(devices, name);
+        REQUIRE(nm != nullptr);
+        const SerialRun r = run_serial_switch(*nm, ports);
+        for (const auto& e : r.errors) UNSCOPED_INFO("error: " << e);
+        REQUIRE(r.ran);
+        CHECK(r.errors.empty());
+        CHECK(r.hub_state == "pkt_fwd");
+        // Two hops, router to switch and switch to router, each the 8160-bit datagram (8000 bits
+        // of payload and IP's 160) at the link's 1 Mbit/s and then its 1 ms: the library's
+        // point-to-point transmitters take the time a packet takes to send, and serial_hub sends
+        // the moment it has the packet (:305-326). 2 x (8.16 + 1) ms = 18.32 ms.
+        const SimTime two_hops = SimTime::from_us(2 * (8160 + 1000));
+        // serial_hub.pr.c:279-281 the next hop's table: the destination's own address, one port.
+        REQUIRE(r.rx.at("r1").size() == 1);  // r0's datagram; its own broadcast does not come back
+        CHECK(r.rx.at("r1")[0].src.to_string() == "10.0.0.1");
+        CHECK(r.rx.at("r1")[0].time == SimTime::from_seconds(1.0) + two_hops);
+        REQUIRE(r.rx.at("r0").size() == 2);
+        CHECK(r.rx.at("r0")[0].src.to_string() == "10.0.0.3");
+        CHECK(r.rx.at("r0")[0].time == SimTime::from_seconds(2.0) + two_hops);
+        // :429-450 and :305-326: the subnet's broadcast entry holds every linked port; each
+        // other than the input gets a copy.
+        CHECK(r.rx.at("r0")[1].src.to_string() == "10.0.0.2");
+        CHECK(r.rx.at("r0")[1].time == SimTime::from_seconds(3.0) + two_hops);
+        REQUIRE(r.rx.at("rl").size() == 1);
+        CHECK(r.rx.at("rl")[0].src.to_string() == "10.0.0.2");
+        CHECK(r.rx.at("rl")[0].time == SimTime::from_seconds(3.0) + two_hops);
+    }
+}
+
+// The switch keeps network-wide C state (`node_name`, serial_hub.pr.c:673, finding K94), so a
+// network's switches and the routers it reads are in one partition; what is checked is that
+// declaring a second partition and running on 1, 2 and 4 threads changes nothing a test can see.
+TEST_CASE("a library serial switch forwards the same at every thread count", "[devices][coverage][serial_hub][determinism]") {
+    const auto lib = load_library();
+    const NodeModel* nm = serial_device(devices_of(lib), "serial_switch");
+    REQUIRE(nm != nullptr);
+    const auto key = [](const SerialRun& r) {
+        std::vector<std::string> k;
+        for (const auto& [rn, v] : r.rx)
+            for (const auto& x : v)
+                k.push_back(rn + " " + x.src.to_string() + " " + x.dest.to_string() + " " + std::to_string(x.time.ps()) +
+                            " " + std::to_string(x.bits));
+        k.push_back(r.hub_state);
+        k.push_back(std::to_string(r.errors.size()));
+        return k;
+    };
+    const auto base = key(run_serial_switch(*nm, 16));
+    REQUIRE(base.size() == 4 + 2);
+    for (unsigned threads : {1u, 2u, 4u}) {
+        INFO("threads " << threads);
+        CHECK(key(run_serial_switch(*nm, 16, 2, threads)) == base);
     }
 }
