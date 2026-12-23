@@ -111,6 +111,8 @@ StationNode WlanBuilder::add_station(const std::string& name, const StationOptio
     st.node = *net_->add_node(name, partition_);
     ++station_counter_;
 
+    if (opt.reference_layout) return add_reference_station(st, opt);
+
     // ---- the MAC ------------------------------------------------------------------------------
     ModuleAttrs mac_attrs;
     mac_attrs.process_model = "wlan_mac";
@@ -137,6 +139,54 @@ StationNode WlanBuilder::add_station(const std::string& name, const StationOptio
     net_->set_attr(st.mac, attr::kLargePacketProcessing,
                    AttrValue{static_cast<std::int64_t>(opt.large_packet_processing ? 1 : 0)});
 
+    add_radios(st, opt);
+
+    // ---- the wiring the reference's node model has ---------------------------------------------
+    (void)net_->add_stream(st.mac, st.tx, StreamAttrs{kStrmToPhy, 0, SimTime{}, IntrptMethod::Scheduled});
+    (void)net_->add_stream(st.rx, st.mac, StreamAttrs{0, kStrmFromPhy, SimTime{}, IntrptMethod::Scheduled});
+    // MEASURED (fact 6): received power to input statistic 0, transmitter busy to 1.
+    (void)net_->add_statwire(st.rx, st.mac,
+                             StatwireAttrs{std::string(stat::kRadioRxPower), kInstatRxPower, SimTime{},
+                                           IntrptMethod::Scheduled, {}});
+    (void)net_->add_statwire(st.tx, st.mac,
+                             StatwireAttrs{std::string(stat::kRadioTxBusy), kInstatTxBusy, SimTime{},
+                                           IntrptMethod::Scheduled, {}});
+
+    // ---- the higher layer ---------------------------------------------------------------------
+    if (opt.with_traffic_stack) {
+        ModuleAttrs if_attrs;
+        if_attrs.process_model = "wlan_mac_interface";
+        st.mac_if = *net_->add_module(st.node, "mac_if", ModuleKind::Processor, if_attrs);
+        net_->set_attr(st.mac_if, "Destination Address", AttrValue{opt.traffic_destination});
+
+        ModuleAttrs src_attrs;
+        src_attrs.process_model = "simple_source";
+        st.source = *net_->add_module(st.node, "source", ModuleKind::Processor, src_attrs);
+        net_->set_attr(st.source, "Packet Interarrival Time", AttrValue{opt.interarrival});
+        net_->set_attr(st.source, "Packet Size", AttrValue{opt.packet_size});
+        net_->set_attr(st.source, "Start Time", AttrValue{opt.start_time});
+        if (opt.stop_time >= 0.0)
+            net_->set_attr(st.source, "Stop Time", AttrValue{opt.stop_time});
+
+        ModuleAttrs sink_attrs;
+        sink_attrs.process_model = "sink";
+        st.sink = *net_->add_module(st.node, "sink", ModuleKind::Processor, sink_attrs);
+
+        (void)net_->add_stream(st.source, st.mac_if, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
+        (void)net_->add_stream(st.mac_if, st.mac, StreamAttrs{1, kStrmFromHigher, SimTime{}, IntrptMethod::Scheduled});
+        (void)net_->add_stream(st.mac, st.mac_if, StreamAttrs{kStrmToHigher, 1, SimTime{}, IntrptMethod::Scheduled});
+        (void)net_->add_stream(st.mac_if, st.sink, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
+    } else if (!opt.higher_model.empty()) {
+        ModuleAttrs hl;
+        hl.process_model = opt.higher_model;
+        st.mac_if = *net_->add_module(st.node, "higher", ModuleKind::Processor, hl);
+        (void)net_->add_stream(st.mac_if, st.mac, StreamAttrs{0, kStrmFromHigher, SimTime{}, IntrptMethod::Scheduled});
+        (void)net_->add_stream(st.mac, st.mac_if, StreamAttrs{kStrmToHigher, 0, SimTime{}, IntrptMethod::Scheduled});
+    }
+    return st;
+}
+
+void WlanBuilder::add_radios(StationNode& st, const StationOptions& opt) {
     // ---- the radio transceivers ---------------------------------------------------------------
     ModuleAttrs tx_attrs;
     tx_attrs.process_model = "wlan_radio_tx";
@@ -196,48 +246,46 @@ StationNode WlanBuilder::add_station(const std::string& name, const StationOptio
         shared_->antennas().set(ModuleRef{st.node, st.rx}, *opt.antenna);
     }
 
-    // ---- the wiring the reference's node model has ---------------------------------------------
-    (void)net_->add_stream(st.mac, st.tx, StreamAttrs{kStrmToPhy, 0, SimTime{}, IntrptMethod::Scheduled});
-    (void)net_->add_stream(st.rx, st.mac, StreamAttrs{0, kStrmFromPhy, SimTime{}, IntrptMethod::Scheduled});
-    // MEASURED (fact 6): received power to input statistic 0, transmitter busy to 1.
+}
+
+StationNode WlanBuilder::add_reference_station(StationNode st, const StationOptions& opt) {
+    const StationOptions::ReferenceLayout& l = *opt.reference_layout;
+    auto processor = [this, &st](const char* name, const std::string& model) {
+        ModuleAttrs a;
+        a.process_model = model;
+        return *net_->add_module(st.node, name, ModuleKind::Processor, a);
+    };
+    // The module names are the node model's.
+    st.sink = processor("sink", l.sink);
+    st.source = processor("source", l.source);
+    st.mac = processor("wireless_lan_mac", l.mac);
+    st.mac_if = processor("wlan_mac_intf", l.interface);
+    net_->set_attr(st.mac, attr::kAddress,
+                   AttrValue{opt.address == kUnsetAddr ? std::int64_t{-2} : opt.address});
+    net_->set_attr(st.source, "Packet Interarrival Time", AttrValue{opt.interarrival});
+    net_->set_attr(st.source, "Packet Size", AttrValue{opt.packet_size});
+    net_->set_attr(st.source, "Start Time", AttrValue{opt.start_time});
+    if (opt.stop_time >= 0.0) net_->set_attr(st.source, "Stop Time", AttrValue{opt.stop_time});
+    add_radios(st, opt);
+    // strm_10, strm_3, strm_13, strm_11, strm_12, strm_4, rxstat, txstat, in the document's order.
+    (void)net_->add_stream(st.source, st.mac_if, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
+    (void)net_->add_stream(st.mac, st.tx, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
+    (void)net_->add_stream(st.mac, st.mac_if, StreamAttrs{1, 1, SimTime{}, IntrptMethod::Scheduled});
+    (void)net_->add_stream(st.mac_if, st.sink, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
+    (void)net_->add_stream(st.mac_if, st.mac, StreamAttrs{1, 1, SimTime{}, IntrptMethod::Scheduled});
+    (void)net_->add_stream(st.rx, st.mac, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
     (void)net_->add_statwire(st.rx, st.mac,
                              StatwireAttrs{std::string(stat::kRadioRxPower), kInstatRxPower, SimTime{},
                                            IntrptMethod::Scheduled, {}});
+    // `txstat` fires on the falling edge only, as wlan_station_adv.nd.m stores it (finding K115):
+    // the reference's MACs take any interrupt on this wire for the end of the transmission
+    // (wlan_mac.pr.c:249, wlan_mac_hcf.pr.c:510). `rxstat` keeps both edges: what the document
+    // stores for it is a probe question, K115 says which.
+    process::StatwireTriggers tx_triggers;
+    tx_triggers.rising = false;
     (void)net_->add_statwire(st.tx, st.mac,
                              StatwireAttrs{std::string(stat::kRadioTxBusy), kInstatTxBusy, SimTime{},
-                                           IntrptMethod::Scheduled, {}});
-
-    // ---- the higher layer ---------------------------------------------------------------------
-    if (opt.with_traffic_stack) {
-        ModuleAttrs if_attrs;
-        if_attrs.process_model = "wlan_mac_interface";
-        st.mac_if = *net_->add_module(st.node, "mac_if", ModuleKind::Processor, if_attrs);
-        net_->set_attr(st.mac_if, "Destination Address", AttrValue{opt.traffic_destination});
-
-        ModuleAttrs src_attrs;
-        src_attrs.process_model = "simple_source";
-        st.source = *net_->add_module(st.node, "source", ModuleKind::Processor, src_attrs);
-        net_->set_attr(st.source, "Packet Interarrival Time", AttrValue{opt.interarrival});
-        net_->set_attr(st.source, "Packet Size", AttrValue{opt.packet_size});
-        net_->set_attr(st.source, "Start Time", AttrValue{opt.start_time});
-        if (opt.stop_time >= 0.0)
-            net_->set_attr(st.source, "Stop Time", AttrValue{opt.stop_time});
-
-        ModuleAttrs sink_attrs;
-        sink_attrs.process_model = "sink";
-        st.sink = *net_->add_module(st.node, "sink", ModuleKind::Processor, sink_attrs);
-
-        (void)net_->add_stream(st.source, st.mac_if, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
-        (void)net_->add_stream(st.mac_if, st.mac, StreamAttrs{1, kStrmFromHigher, SimTime{}, IntrptMethod::Scheduled});
-        (void)net_->add_stream(st.mac, st.mac_if, StreamAttrs{kStrmToHigher, 1, SimTime{}, IntrptMethod::Scheduled});
-        (void)net_->add_stream(st.mac_if, st.sink, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
-    } else if (!opt.higher_model.empty()) {
-        ModuleAttrs hl;
-        hl.process_model = opt.higher_model;
-        st.mac_if = *net_->add_module(st.node, "higher", ModuleKind::Processor, hl);
-        (void)net_->add_stream(st.mac_if, st.mac, StreamAttrs{0, kStrmFromHigher, SimTime{}, IntrptMethod::Scheduled});
-        (void)net_->add_stream(st.mac, st.mac_if, StreamAttrs{kStrmToHigher, 0, SimTime{}, IntrptMethod::Scheduled});
-    }
+                                           IntrptMethod::Scheduled, tx_triggers});
     return st;
 }
 
