@@ -6,6 +6,7 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -149,7 +150,6 @@ struct EndSeen {
     std::string ended;  // an op_sim_end reached from an end station's C half
 };
 EndSeen* g_end_seen = nullptr;
-int g_end_vpi = 0;
 class AtmEnd final : public process::Process {
 public:
     const process::FsmDef& fsm() const override {
@@ -177,7 +177,7 @@ private:
         }
     }
     // Module "end" counts what arrives; module "layer" registers as the node's ATM layer at
-    // begsim and sends the cells its remote interrupts ask for (code = VCI, VPI from g_end_vpi).
+    // begsim and sends the cell each remote interrupt asks for (code = VPI << 16 | VCI).
     void take_() {
         namespace kp = process::kp;
         const process::Interrupt& in = intrpt();
@@ -190,7 +190,7 @@ private:
             return;
         }
         if (layer && in.type == process::IntrptType::Remote) {
-            am_end_send_cell(g_end_vpi, in.code);
+            am_end_send_cell(in.code >> 16, in.code & 0xffff);
             return;
         }
         if (in.type != process::IntrptType::Stream) return;
@@ -363,7 +363,6 @@ TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC tab
     EndSeen seen{};
     SwitchNode n{};
     g_end_seen = &seen;
-    g_end_vpi = 2;
     Script script;
     script.setup = [&n](process::Network& net, process::ObjId node, process::ObjId) {
         REQUIRE(netlab::refport::register_atm_formats(net.formats()).has_value());
@@ -378,7 +377,7 @@ TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC tab
     script.intrpt = [&s, &n] {
         am_pvc_crossconnect("P0", 2, 33, "P2", 44, 1000.0, &s);
         for (int k = 0; k < 10; ++k)
-            (void)process::kp::op_intrpt_schedule_remote(0.002 + 1e-5 * k, 33, n.elayer[0]);
+            (void)process::kp::op_intrpt_schedule_remote(0.002 + 1e-5 * k, 2 << 16 | 33, n.elayer[0]);
     };
     ScriptRun run;
     try {
@@ -432,4 +431,100 @@ TEST_CASE("the call-control stand-in cross-connects a PVC in the switch's VC tab
     }
     INFO("arrival times (ps): " << [&] { std::string o; for (auto t : seen.at_ps[2]) o += std::to_string(t) + " "; return o; }());
     CHECK(seen.at_ps[2].size() == 10);
+}
+
+namespace {
+// What one run of the cell test leaves behind.
+struct CellRun {
+    AmPvcSeen a{}, b{}, c{};
+    EndSeen seen{};
+    std::string ended;
+    std::vector<std::string> errors;
+    // name -> samples, for every ATM Switch statistic the switch module holds, dimension 0..15
+    std::map<std::string, std::vector<process::Sample>> sw_stats;
+};
+
+constexpr const char* kSwStats[] = {
+    "ATM Switch.Buffer Usage (packets)", "ATM Switch.Buffer Usage (bytes)", "ATM Switch.Queuing Delay (sec)",
+    "ATM Switch.Queue Delay Deviation (sec)", "ATM Switch.Traffic Dropped (packets/sec)",
+    "ATM Switch.Traffic Dropped (bits/sec)", "ATM Switch.Traffic Sent (packets/sec)",
+    "ATM Switch.Traffic Sent (bits/sec)", "ATM Switch.Traffic Received (packets/sec)",
+    "ATM Switch.Traffic Received (bits/sec)"};
+
+// Two sources and two sinks across the reference switch: e0 -> e2 on A, e1 -> e2 on B and
+// e1 -> e3 on C. At 2 ms e0 and e1 each hand their transmitter a burst of ten cells, so P2 is
+// offered twice its line rate; C's five cells follow at 3 ms.
+CellRun run_cells(std::uint32_t threads) {
+    CellRun r;
+    SwitchNode n{};
+    g_end_seen = &r.seen;
+    Script script;
+    script.setup = [&n](process::Network& net, process::ObjId node, process::ObjId) {
+        REQUIRE(netlab::refport::register_atm_formats(net.formats()).has_value());
+        netlab::ethernet::register_transceiver_models(net.models());
+        REQUIRE(net.models().add("test_atm_end", [] { return std::unique_ptr<process::Process>(std::make_unique<AtmEnd>()); }));
+        n = build_switch_node(net, node);
+    };
+    script.begin = [] { (void)process::kp::op_intrpt_schedule_self(0.001, 0); };
+    script.intrpt = [&r, &n] {
+        if (process::kp::op_sim_time_sec().value_or(0.0) > 0.0015) return;
+        am_pvc_crossconnect("P0", 2, 33, "P2", 44, 100000.0, &r.a);
+        am_pvc_crossconnect("P1", 1, 40, "P2", 45, 100000.0, &r.b);
+        am_pvc_crossconnect("P1", 1, 41, "P3", 46, 100000.0, &r.c);
+        for (int k = 0; k < 10; ++k) {
+            (void)process::kp::op_intrpt_schedule_remote(0.002, 2 << 16 | 33, n.elayer[0]);
+            (void)process::kp::op_intrpt_schedule_remote(0.002, 1 << 16 | 40, n.elayer[1]);
+        }
+        for (int k = 0; k < 5; ++k) (void)process::kp::op_intrpt_schedule_remote(0.003, 1 << 16 | 41, n.elayer[1]);
+    };
+    script.after = [&r, &n](process::Network& net) {
+        for (const char* name : kSwStats)
+            for (int d = 0; d < 16; ++d) {
+                if (const auto* v = net.object_stat(n.sw, n.sw, name, d); v && !v->empty())
+                    r.sw_stats[std::string(name) + "[" + std::to_string(d) + "]"] = *v;
+                if (const auto* v = net.local_stat(n.sw, name, d); v && !v->empty())
+                    r.sw_stats[std::string(name) + " local[" + std::to_string(d) + "]"] = *v;
+            }
+    };
+    script.seconds = 0.01;
+    script.threads = threads;
+    ScriptRun run;
+    try {
+        run = run_script(script);
+    } catch (const netlab::refport::SimEnded& e) {
+        r.ended = e.message;
+    }
+    g_end_seen = nullptr;
+    r.errors = run.errors;
+    return r;
+}
+}  // namespace
+
+TEST_CASE("cells cross the reference switch on three PVCs, queue at the shared port and are counted",
+          "[refport][atm][atmcells]") {
+    const CellRun r = run_cells(1);
+    INFO("run errors: " << joined(r.errors));
+    CHECK(r.ended == "");
+    CHECK(r.seen.ended == "");
+    CHECK(r.errors.empty());
+    for (const AmPvcSeen* s : {&r.a, &r.b, &r.c}) {
+        CHECK(s->in_vc_allocated == 1);
+        CHECK(s->in_forward == 1);
+    }
+    std::string dump;
+    for (const auto& [name, v] : r.sw_stats) {
+        dump += name + ":";
+        for (const auto& smp : v) dump += " (" + std::to_string(smp.time.seconds()) + "," + std::to_string(smp.value) + ")";
+        dump += "\n";
+    }
+    for (int p = 0; p < 4; ++p) {
+        dump += "e" + std::to_string(p) + ":";
+        for (std::size_t i = 0; i < r.seen.at_ps[p].size(); ++i)
+            dump += " " + std::to_string(r.seen.at_ps[p][i]) + "@" + std::to_string(r.seen.vpi_vci[p][i].first) + "/" +
+                    std::to_string(r.seen.vpi_vci[p][i].second);
+        dump += "\n";
+    }
+    { std::ofstream("/home/user/.cache/buildtmp/atmcells-dump.txt") << dump; }
+    CHECK(r.seen.arrived[2] == 20);
+    CHECK(r.seen.arrived[3] == 5);
 }
