@@ -2546,11 +2546,11 @@ NETLAB_REFUSED(::Compcode, op_ima_obj_selfdesc_characteristic_get,
 NETLAB_REFUSED(void, op_subq_sort, (int),
                "the reference sorts by the subqueue's own configured order and takes no comparison (q_prim_prototypes.h:68-69); the KP of this name needs one, and no reference source calls it")
 NETLAB_REFUSED(::PrgT_Mutex*, op_prg_mt_mutex_create, (int, int, const char*),
-               "the reference takes options and a lock RANK (prg_prim_prototypes.h:114-115); the KP of this name has neither, and no reference source calls it")
+               "the reference takes options and a lock RANK (prg_prim_prototypes.h:114-115); the KP of this name has neither. No shipped reference source calls it; two the reference's op_mko generated do, wireless_lan/wlan_mac.pr.c:1622 and wlan_mac_hcf.pr.c:1834, in their begsim initialisation, and neither is ported")
 NETLAB_REFUSED(::Compcode, op_prg_mt_mutex_lock, (::PrgT_Mutex*, int),
-               "see op_prg_mt_mutex_create; no reference source calls it")
+               "see op_prg_mt_mutex_create; no shipped reference source calls it")
 NETLAB_REFUSED(::Compcode, op_prg_mt_mutex_unlock, (::PrgT_Mutex*),
-               "see op_prg_mt_mutex_create; no reference source calls it")
+               "see op_prg_mt_mutex_create; no shipped reference source calls it")
 NETLAB_REFUSED(void*, op_prg_random_gen_create, (int),
                "the one call site seeds it from the wall clock (h323/h323_mgr.pr.c:568, `time (OPC_NIL)`), which this product's determinism contract cannot honour; and the KP's generator is drawn through a `limit` the reference's op_prg_random_integer_gen has no parameter for")
 NETLAB_REFUSED(int, op_prg_random_integer_gen, (void*),

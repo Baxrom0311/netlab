@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 51
+    open findings: 52
 
 ## Settled by a reading, and NOT a finding
 
@@ -11535,3 +11535,36 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests`, "K81 an integer wider than its field is stored whole, as the
   reference's kernel stores it": its E line agrees with the reference's and the run's error list
   is pinned EMPTY, as known different.
+
+### K94 — op_ima_obj_pos_get places every reference network on the earth; our document's metre grid has no place there, and the C prototype puts its corner at latitude 0, longitude 0
+
+- **Module:** refport (C shim), process (KP), registry
+- **Status:** open 2026-12-23, VERIFIED on the reference by running it (one probe, eight nodes, two
+  grids); ours read and run
+- **Reference:** `ima_prim_prototypes.h:26-28` (`geo_xptr`, `geo_yptr`, `geo_zptr`). Measured with
+  `sim/tools/opnet/probes/geo-pdf/NLGQmk.em.c` (output `run.txt`, lines `NLGQ G` and `NLGQ C`): a
+  node or subnet answers latitude, longitude, altitude and the geocentric point of those on a
+  sphere of 6378137 m (`vos.h:339`), equal to `prg_geo_lat_long_alt_to_geoxyz` of the first three
+  to every printed digit; a module is "Object (N) has incorrect type (processor); node objects are
+  expected", a recoverable error, failure, nothing written. In a degree grid latitude is the `y
+  position` and longitude the `x position`. A metre subnet placed in a degree one is centred on
+  its own position with spans in its parent's units, and a child's metres run east and SOUTH of
+  its upper-left corner, the longitude divided by the cosine of the point's own latitude.
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ima_obj_pos_get`, `lat_long`) follows
+  all of that, and `sim/modules/registry/src/instantiate.cpp` (`place_node`) copies the document's
+  position onto each node. The document's x and y are metres with no grid unit and no anchor
+  (`sim/docs/netmodel.md` 2.3), so the shim reads our top level as a metre grid whose corner is
+  latitude 0, longitude 0. The KP of the same name, `kp::op_ima_obj_pos_get` in
+  `sim/modules/process/src/kp.cpp`, still answers x, y and the altitude repeated as z.
+- **What differs:** the latitude and longitude of a node of one of our networks are ours, not
+  anything the reference would say of the same document, because the reference has no network
+  that is not on its map. Distances agree to the curvature: two nodes 100 m apart in our document
+  are 100 m apart in the geocentric answer. A point at a pole is not reproduced (the reference's
+  longitude there is its libm's reading of a division by cos 90 degrees). The native KP disagrees
+  in its last three results for every caller.
+- **Observable:** a reference model that uses a node's latitude or longitude for anything other
+  than a distance -- none of the ported models does; `Plane` discards all six (`Plane.pr.c:153`).
+- **Tests:** `netlab_refport_tests`, "op_ima_obj_pos_get answers a degree-grid node as the reference
+  did" (probe node g1, all six figures), "op_ima_obj_pos_get refuses a module as the reference
+  does", "op_ima_obj_pos_get places our metre grid with its corner at 0, 0" (the choice that is
+  ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory".
