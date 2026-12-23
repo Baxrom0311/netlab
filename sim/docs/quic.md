@@ -176,8 +176,9 @@ the oracle given the 16 bytes our stream starts with (`--prefix`). GCC 15.2 Debu
 - **Q-1. The bridge adds nothing.** Against the q1 oracle, every datagram of the minute - its send
   time, its length and every byte, both directions - is the same: the wire digests (FNV-1a 64 over
   time, length and bytes of each datagram sent) and every counter agree, for all three algorithms,
-  and again at 2 and 3 partitions on 2 and 4 threads (10 s runs). Kernel time, UDP, the router and
-  the order of an instant together reproduce picoquic's own harness exactly.
+  and again at 2 and 3 partitions on 2 and 4 threads (10 s runs), and in a Clang 21.1.8 Debug
+  ASan/UBSan build as in the GCC one (both 2026-12-23, the tree of `6dbfc734`). Kernel time, UDP,
+  the router and the order of an instant together reproduce picoquic's own harness exactly.
 - **Q-2. Change Q1 changes a draw, not the transfer.** Upstream picoquic shares one public random
   state between the two endpoints (seeded by both, drawn by both in turn), so its run is a
   different draw of the same transfer: goodput within 0.08 %, the handshake to the microsecond.
