@@ -2499,9 +2499,16 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
     const np::ObjId o = oid(objid);
     auto type = kp::op_id_to_type(o);
     if (!type || !is_position_object(*type)) {
+        // The reference names the object's type in the parenthesis; "processor" is the one word
+        // measured, so another type is reported without one.
         char line[128];
-        std::snprintf(line, sizeof line, "Object (%d) has incorrect type; node objects are expected.",
-                      static_cast<int>(objid));
+        if (type && *type == np::ObjType::Processor)
+            std::snprintf(line, sizeof line,
+                          "Object (%d) has incorrect type (processor); node objects are expected.",
+                          static_cast<int>(objid));
+        else
+            std::snprintf(line, sizeof line, "Object (%d) has incorrect type; node objects are expected.",
+                          static_cast<int>(objid));
         (void)kp::op_sim_error(np::SimErrorKind::Recover, line, "KP (op_ima_obj_pos_get)");
         return OPC_COMPCODE_FAILURE;
     }

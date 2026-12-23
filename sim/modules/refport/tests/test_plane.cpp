@@ -179,7 +179,10 @@ TEST_CASE("op_ima_obj_pos_get refuses a module as the reference does", "[refport
     CHECK(got[0].rc == OPC_COMPCODE_FAILURE);
     for (double v : got[0].v) CHECK(v == -999.0);  // nothing written
     REQUIRE(errors.size() == 1);
-    CHECK(errors[0].find("has incorrect type; node objects are expected") != std::string::npos);
+    const std::string want = "Object (" + std::to_string(n.asker) +
+                             ") has incorrect type (processor); node objects are expected.";
+    INFO(errors[0]);
+    CHECK(errors[0].find(want) != std::string::npos);
 }
 
 TEST_CASE("op_ima_obj_pos_get places our metre grid with its corner at 0, 0", "[refport][plane][pos]") {
