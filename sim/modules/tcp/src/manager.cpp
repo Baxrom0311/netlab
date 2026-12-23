@@ -387,6 +387,17 @@ void TcpManager::register_conn_stats(TcpTcb& tcb, bool passive) {
         s->cc_state = reg_local("TCP Connection.Congestion Control State", i);
         s->ssthresh = reg_local("TCP Connection.Slow Start Threshold (bytes)", i);
     }
+    if (shared_->params.cc_algorithm == cc::Algorithm::bbr || shared_->params.pacing) {
+        s->pacing_rate = reg_local("TCP Connection.Pacing Rate (bits/sec)", i);
+        s->delivery_rate = reg_local("TCP Connection.Delivery Rate (bits/sec)", i);
+        s->rtt_sample = reg_local("TCP Connection.RTT Sample (sec)", i);
+    }
+    if (shared_->params.cc_algorithm == cc::Algorithm::bbr) {
+        s->bbr_mode = reg_local("TCP Connection.BBR Mode", i);
+        s->bbr_pacing_gain = reg_local("TCP Connection.BBR Pacing Gain", i);
+        s->bbr_bw = reg_local("TCP Connection.BBR Bottleneck Bandwidth (bits/sec)", i);
+        s->bbr_min_rtt = reg_local("TCP Connection.BBR Min RTT (sec)", i);
+    }
     const int app_port = passive ? tcb.local_port : tcb.rem_port;
     const std::string annotation =
         std::format("Conn {} [{}]: (Port {}) <-> {} (Port {})", tcb.conn_id, appl_name_from_port(app_port),
