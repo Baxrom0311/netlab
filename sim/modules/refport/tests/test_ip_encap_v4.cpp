@@ -148,6 +148,10 @@ extern "C" const char* __lsan_default_suppressions() {
            // docsis_attribute_definer.pr.c:254-255); a modulation row's overhead names (:1031)
            // are looked up and dropped. No termination block frees the rest.
            "leak:docsis_attribute_definer.pr.c\n"
+           // serial_hub's forwarding table, its stream tables (ref/src/serial_hub.pr.c:192, :592)
+           // and every one a duplicate address replaces (:405-424): the model has no termination
+           // block and nothing removes an entry
+           "leak:serial_hub.pr.c\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
