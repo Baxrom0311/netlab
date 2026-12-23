@@ -118,9 +118,10 @@ target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_w
 # format and the library documents and must not acquire a dependency on every protocol module.
 # Its counterpart is netlab_format_agreement_tests, which exists for the same reason.
 add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp tests/test_eth_coax_mac.cpp
-  tests/test_coax_devices.cpp)
+  tests/test_coax_devices.cpp tests/census_figures.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
-  NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
+  NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices"
+  NLM_CENSUS_EXPECTED="${CMAKE_CURRENT_SOURCE_DIR}/tests/census.expected")
 # The eighteen protocol modules that used to be listed here come in through netlab_registry, which
 # is the product's own assembly of them: the test calls register_all_process_models rather than
 # keeping its own list, so the two cannot drift. netlab_registry is a leaf above every module, and
@@ -129,6 +130,18 @@ target_link_libraries(netlab_device_coverage_tests PRIVATE
   netlab_devices netlab_model_json netlab_registry
   Catch2::Catch2WithMain)
 add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
+# The census figures are generated, not typed: `netlab_census --write` measures this tree's registry
+# against the library and writes tests/census.expected and the block between the census markers
+# in sim/docs/node-models.md 2a. netlab_device_coverage_tests compares its own measurement with
+# that file exactly, and this gate fails when either file is not what the tree measures. A merge
+# conflict in either: take either side, run `netlab_census --write`, review the diff, commit.
+add_executable(netlab_census tests/census_tool.cpp tests/census_figures.cpp)
+target_compile_definitions(netlab_census PRIVATE
+  NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices"
+  NLM_CENSUS_EXPECTED="${CMAKE_CURRENT_SOURCE_DIR}/tests/census.expected"
+  NLM_NODE_MODELS_MD="${CMAKE_SOURCE_DIR}/docs/node-models.md")
+target_link_libraries(netlab_census PRIVATE netlab_devices netlab_model_json netlab_registry)
+add_test(NAME netlab_census_current COMMAND netlab_census --check)
 # The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
 # K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
 add_test(NAME netlab_device_refuses_eth_mac_v2_split

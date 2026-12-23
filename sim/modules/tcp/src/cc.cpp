@@ -67,4 +67,18 @@ std::unique_ptr<CongestionOps> make_congestion_ops(Algorithm a, const Options& o
     return std::make_unique<Reference>();
 }
 
+namespace {
+OpsWrapperForTest& ops_wrapper() {
+    static OpsWrapperForTest w;
+    return w;
+}
+}  // namespace
+
+void set_ops_wrapper_for_test(OpsWrapperForTest w) { ops_wrapper() = std::move(w); }
+
+std::unique_ptr<CongestionOps> wrap_for_test(std::unique_ptr<CongestionOps> ops) {
+    const OpsWrapperForTest& w = ops_wrapper();
+    return w ? w(std::move(ops)) : std::move(ops);
+}
+
 }  // namespace netlab::tcp::cc

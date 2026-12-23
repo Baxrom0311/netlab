@@ -1,7 +1,7 @@
 // The ber stage's seam for ns-3's error rate models (error_rate.hpp, sim/docs/wireless.md section
 // 13): agreement with ns-3.46 itself, the equivalent bit error ratio, the dispatch and its
 // fallback, the default unchanged, one result the models move the way the physics says, and the
-// reference's processing gain that our default stage does not apply (finding W27).
+// default stage's port of the reference's wlan_ber.ps.c (finding W27, closed 2026-12-23).
 #include <cmath>
 #include <cstdint>
 #include <fstream>
@@ -147,7 +147,7 @@ TEST_CASE("the ber stage: ns-3's rate from the transmitter channel, the referenc
         return td.ber;
     };
     const auto yans = er::ber_stage(with(er::Model::Yans));
-    const auto reference = netmodel::stages::radio_ber();
+    const auto reference = stages::wlan_ber();
     for (const double rate : {1e6, 2e6, 5.5e6, 11e6, 6e6, 24e6, 54e6}) {
         const double expect = er::equivalent_ber(*er::chunk_success_rate(with(er::Model::Yans), rate, db_to_ratio(7.0), 4000), 4000);
         CHECK(run(yans, rate, 7.0, 4000) == expect);
@@ -172,35 +172,66 @@ TEST_CASE("the ber stage: ns-3's rate from the transmitter channel, the referenc
     CHECK(er::validate(er::Config{}).has_value());
 }
 
-TEST_CASE("W27: the default ber stage takes the receiver's processing gain, 0 dB, where the reference "
-          "computes 10 log10(11e6 / rate)",
+TEST_CASE("W27: the default ber stage is wlan_ber.ps.c - the curve by the transmission's rate, plus "
+          "10 log10(11e6 / rate) below 6 Mbit/s and at 11",
           "[wireless][error-rate][W27]") {
-    // wlan_ber.ps.c:56-79: the TRANSMISSION's data rate picks the curve (dpsk for 1 and 2 Mbit/s,
-    // cck_55 and cck_11 for 5.5 and 11, bpsk..qam64 for OFDM) and, for rates below 6 Mbit/s or
-    // equal to 11, adds 10 log10(11e6 / rate) dB of processing gain: 10.41 dB at 1 Mbit/s. Our
-    // default (netmodel's radio_ber) reads the receiver channel's modulation, `dpsk` for every
-    // WLAN station built here, at the receiver's processing gain, which nothing sets. This
-    // records what the default does now: at 1 Mbit/s the ber is dpsk's at the SNR itself.
+    // wlan_ber.ps.c:56-79 and :116-145. The receiver's modulation and processing gain are set to
+    // values that would change the answer if they were read; the reference's stage reads neither.
     const ModulationTable mods = stages::standard_modulations();
-    const ModulationCurve* dpsk = mods.find("dpsk");
-    REQUIRE(dpsk != nullptr);
     netmodel::TxChannelAttrs tx;
-    tx.data_rate_bps = 1e6;
     netmodel::RxChannelAttrs rx;
-    rx.modulation = "dpsk";
+    rx.modulation = "bpsk";
+    rx.processing_gain_db = 30.0;
     netmodel::StageContext ctx;
     ctx.modulations = &mods;
-    netmodel::TransmissionData td;
-    td.tx_attrs = &tx;
-    td.rx_attrs = &rx;
-    td.snr_db = 6.6;
-    td.segment_bits = 8000;
-    netmodel::stages::radio_ber()(td, ctx);
-    const double with_gain = dpsk->ber(6.6 + 10.0 * std::log10(11e6 / 1e6));
-    INFO("ber at 6.6 dB, 1 Mbit/s: ours " << td.ber << ", with the reference's 10.41 dB gain " << with_gain);
-    CHECK(td.ber == dpsk->ber(6.6));
-    CHECK(td.ber > 1e-3);
-    CHECK(with_gain < 1e-12);
+    const auto stage = er::ber_stage(er::Config{});
+    auto ber_at = [&](double rate, double snr_db) {
+        netmodel::TransmissionData td;
+        tx.data_rate_bps = rate;
+        td.tx_attrs = &tx;
+        td.rx_attrs = &rx;
+        td.snr_db = snr_db;
+        td.segment_bits = 8000;
+        stage(td, ctx);
+        return td.ber;
+    };
+    struct Row {
+        double rate;
+        const char* curve;
+        double gain_db;
+    };
+    const Row rows[] = {
+        {1e6, "dpsk", 10 * std::log10(11.0)},        {2e6, "dpsk", 10 * std::log10(5.5)},
+        {5.5e6, "cck_55", 10 * std::log10(2.0)},     {11e6, "cck_11", 0.0},
+        {6e6, "bpsk", 0.0},   {9e6, "bpsk", 0.0},    {12e6, "qpsk", 0.0},  {18e6, "qpsk", 0.0},
+        {24e6, "qam16", 0.0}, {36e6, "qam16", 0.0},  {48e6, "qam64", 0.0}, {54e6, "qam64", 0.0},
+        // Rates no 802.11 PHY has, read the way the reference's arithmetic reads them: the slot is
+        // (int) (rate / 1e6) % 55 and the gain test is rate < 6e6 || rate == 11e6.
+        {3e6, "dpsk", 10 * std::log10(11.0 / 3.0)},  {5e6, "cck_55", 10 * std::log10(2.2)},
+        {7.5e6, "dpsk", 0.0}, {11.5e6, "cck_11", 0.0}, {65e6, "dpsk", 0.0}, {110e6, "dpsk", 0.0},
+    };
+    for (const Row& r : rows) {
+        INFO(r.rate << " bit/s");
+        CHECK(stages::wlan_modulation_name(r.rate) == r.curve);
+        // Within 1e-12 dB: a folded constant against a run-time log10 can differ by an ulp.
+        CHECK(std::abs(stages::wlan_processing_gain_db(r.rate) - r.gain_db) < 1e-12);
+        const ModulationCurve* c = mods.find(r.curve);
+        REQUIRE(c != nullptr);
+        REQUIRE(c->is_sampled());  // the reference's own table, not a textbook curve
+        const double gain = stages::wlan_processing_gain_db(r.rate);
+        for (int q = -40; q <= 120; ++q) CHECK(ber_at(r.rate, q / 4.0) == c->ber(q / 4.0 + gain));
+    }
+    // The case this finding was filed on: 1 Mbit/s at 6.6 dB. Before the fix our stage read dpsk
+    // at 6.6 dB, 5.2e-3 per bit; the reference reads its dpsk table at 17.0 dB, which is 0 from
+    // 14.8 dB up (dpsk.md.m sample 87).
+    CHECK(ber_at(1e6, 6.6) == 0.0);
+    CHECK(mods.find("dpsk")->ber(6.6) > 1e-3);
+    // The degenerate rates: 0 is slot 0 (dpsk) at an infinite gain; NaN and a negative rate, where
+    // the reference's (int) cast is undefined, read slot 0 as well.
+    CHECK(stages::wlan_modulation_name(0.0) == "dpsk");
+    CHECK(stages::wlan_modulation_name(std::nan("")) == "dpsk");
+    CHECK(stages::wlan_modulation_name(-1e6) == "dpsk");
+    CHECK(ber_at(0.0, -40.0) == mods.find("dpsk")->ber(std::numeric_limits<double>::infinity()));
 }
 
 TEST_CASE("installing the default error rate config explicitly changes nothing", "[wireless][error-rate][defaults]") {
@@ -261,7 +292,8 @@ TEST_CASE("under ns-3's model a link near the reception threshold loses frames a
     // ns-3's CCK 11 decodes a 1078-byte frame with probability about 0.7 (ns3.ref: 0.40 at 6 dB,
     // 0.90 at 7 dB), and DBPSK at 1 Mbit/s -- with its 13.4 dB of spreading -- always. So at 11
     // Mbit/s data frames are lost and retried, and at 1 Mbit/s nothing is. The default stage is
-    // run beside them for section 13.6 and finding W27: it charges 1 Mbit/s dpsk at 6.6 dB.
+    // run beside them for section 13.6 and finding W27: since the fix it charges 1 Mbit/s the
+    // reference's dpsk at 6.6 + 10.41 dB, which is 0, and 11 Mbit/s the reference's cck_11 at 6.6.
     const double d = 1110.0;
     const LinkResult y1 = run_link(er::Model::Yans, 1e6, d);
     const LinkResult y11 = run_link(er::Model::Yans, 11e6, d);
@@ -269,16 +301,18 @@ TEST_CASE("under ns-3's model a link near the reception threshold loses frames a
     const LinkResult r11 = run_link(er::Model::Reference, 11e6, d);
     WARN("1110 m, 4 s, 198 MSDUs offered: ns-3 YANS 1 Mbit/s " << y1.delivered << " delivered, " << y1.retries
                                                                << " retries; 11 Mbit/s " << y11.delivered << ", "
-                                                               << y11.retries << "; default stage 1 Mbit/s "
+                                                               << y11.retries << "; default (wlan_ber) 1 Mbit/s "
                                                                << r1.delivered << ", " << r1.retries << "; 11 Mbit/s "
                                                                << r11.delivered << ", " << r11.retries);
     REQUIRE(y1.delivered > 150);
     CHECK(y1.retries == 0);
     CHECK(y11.retries > 20);
     CHECK(y11.delivered <= y1.delivered);
-    // W27: the default stage charges 1 Mbit/s with dpsk at the bare SNR, so at this distance it
-    // delivers less than ns-3's model -- and less than the reference, whose 10.41 dB of processing
-    // gain puts dpsk at 17 dB, a ber below 1e-12 (the W27 case above).
-    CHECK(r1.retries > y1.retries);
-    CHECK(r1.delivered < y1.delivered);
+    // W27, PIN MOVED 2026-12-23 towards the reference. Before the fix the default stage read dpsk
+    // at the bare 6.6 dB and delivered 0 of 198 with 300 retries; it is now the reference's own
+    // stage, which reads dpsk at 17.0 dB, a ber of exactly 0, so every MSDU is delivered first
+    // time - what ns-3's YANS model does too.
+    CHECK(r1.retries == 0);
+    CHECK(r1.delivered == y1.delivered);
+    CHECK(r1.rejected == 0);
 }
