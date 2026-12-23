@@ -1,0 +1,100 @@
+=== existing NLFD files: 
+NLENDm10P.pr.m
+=== op_mkema: 
+
+
+---------------------------------------------------------
+Ema executable program (NLFDmk.dev32.i0.em.x) produced.
+---------------------------------------------------------
+
+=== write: 
+nlfd: wrote NLFD0P.pr.m
+nlfd: wrote NLFD0N.nd.m
+nlfd: wrote network 'NLFD0'
+nlfd: ALL WRITTEN
+
+<<< Recoverable Error >>>
+  * Time:      19:38:23 Tue Dec 22 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      19:38:23 Tue Dec 22 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLFD0N
+
+=== op_runsim: 
+NLFD START success=-1 failure=0
+NLFD made fr=1 fresh total_size=120
+NLFD A: variadic set src_addr rc=-1 put=0x8000ffff00000003 got=0x8000ffff00000003 same=1 is_set=1 total_size=136
+NLFD B1: set_int64 src_addr rc=-1 put=0x0000000000007fff get rc=-1 got=0x0000000000007fff same=1 total_size=136
+NLFD B2: set_int64 src_addr rc=-1 put=0x0000000000008000 get rc=-1 got=0x0000000000008000 same=1 total_size=136
+NLFD B3: set_int64 src_addr rc=-1 put=0x000000000000ffff get rc=-1 got=0x000000000000ffff same=1 total_size=136
+NLFD B4: set_int64 src_addr rc=-1 put=0x0000000000010000 get rc=-1 got=0x0000000000010000 same=1 total_size=136
+NLFD B5: set_int64 src_addr rc=-1 put=0xffffffffffff63c0 get rc=-1 got=0xffffffffffff63c0 same=1 total_size=136
+NLFD B6: set_int64 src_addr rc=-1 put=0x8000ffff00000003 get rc=-1 got=0x8000ffff00000003 same=1 total_size=136
+NLFD B7: set_int64 dest_addr rc=-1 put=0xfffffffffffffffe get rc=-1 got=0xfffffffffffffffe same=1 total_size=152
+NLFD C1: set_int32 fc rc=-1 put=255 get rc=-1 got=255 same=1 total_size=160
+NLFD C2: set_int32 fc rc=-1 put=256 get rc=-1 got=256 same=1 total_size=160
+NLFD C3: set_int32 fc rc=-1 put=70000 get rc=-1 got=70000 same=1 total_size=160
+NLFD C4: set_int32 fc rc=-1 put=-200 get rc=-1 got=-200 same=1 total_size=160
+NLFD D1: fd_set_int32 size 8 rc=-1 put=300 got=300 total_size=8
+NLFD D2: fd_set_int64 size 16 rc=-1 put=0x8000ffff00000003 got=0x8000ffff00000003 same=1 total_size=24
+NLFD E: get_int32 of src_addr rc=0 got=23130 (0x00005a5a)
+NLFD DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLFD0                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Field (src_addr) of packet (0) is of type (OPC_FIELD_TYPE_INT64);           |
+| can't get its value as int.                                                 |
+| T (0), EV (0), MOD (top.lab.probe.pa), KP (op_pk_nfd_get_int32)             |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (4); Average Speed (0 events/sec.)                            |
+| Time  : Elapsed (17 sec.); Simulated (1.0 sec.)                             |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== created (NLFD*): 
+NLFD0.dev32.i0.nt.dll
+NLFD0.dev32.i0.nt.dll.manifest
+NLFD0.dev32.i0.nt.exp
+NLFD0.dev32.i0.nt.lib
+NLFD0.dev32.i0.nt.pdb
+NLFD0.nt.m
+NLFD0N.nd.m
+NLFD0P.dev32.i0.pr.obj
+NLFD0P.pr.c
+NLFD0P.pr.m
+NLENDm10P.pr.m
+NLFDmk.dev32.i0.em.obj
+NLFDmk.dev32.i0.em.pdb
+NLFDmk.dev32.i0.em.x
+NLFDmk.dev32.i0.em.x.manifest
+NLFDmk.em.c
+=== after delete: 
+NLFD_CAPTURE_END

@@ -409,3 +409,9 @@ serial_hub.pr.c	initialization_complete.1	handle	once-flag: the two memory-objec
 serial_hub.pr.c	ip_hub_strm_index_table_pmh	handle	a pooled-memory handle from the kernel shim, defined once a run by ip_hub_pmh_cmh_init (:656)
 serial_hub.pr.c	ip_hub_strm_index_array_cmh	handle	a categorised-memory handle from the kernel shim, defined once a run by ip_hub_pmh_cmh_init (:655)
 serial_hub.pr.c	node_name.0	network	the hierarchical name of the FIRST serial hub to record an RSVP route in the run, kept and recorded by every other hub too (:673, filled once at :689-696, passed at :701); one object for every hub of the run
+ip_vpn_support.ex.c	ip_vpn_list_ptr	network	the list of every VPN tunnel of the run, created by the first ip_vpn_config to parse (ip_vpn_config.pr.c:149-153) and read by IP's VPN child
+ip_vpn_conf_log_support.ex.c	ip_vpn_conf_log_handle	handle	a log handle from the kernel shim, created once in ip_vpn_conf_notif_log_init (:38-66) and only passed to op_prg_log_entry_write after
+ip_vpn_conf_log_support.ex.c	ip_vpn_tunneling_log_handle	handle	a log handle from the kernel shim, created once in ip_vpn_tunneling_log_init (:242-270) and only passed to op_prg_log_entry_write after
+ip_vpn_conf_log_support.ex.c	ip_vpn_conf_log_initialized.2	handle	once-flag of ip_vpn_conf_notif_log_init (:41, :49-52)
+ip_vpn_conf_log_support.ex.c	ip_vpn_tunneling_log_initialized.1	handle	once-flag of ip_vpn_tunneling_log_init (:245, :253-256)
+ip_vpn_conf_log_support.ex.c	warning_written.0	handle	once-flag: the segmented-packet warning is written once a run (:300, :307-340)

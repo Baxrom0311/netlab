@@ -1802,3 +1802,197 @@ ns-3's -- but recorded so that nobody re-derives them:
 
 The slowest case is the sweep (26.0 s); the channel-condition port takes 3.7 s
 (17 x 500 000 evaluations); the rest of the 27 together take under 12 s on that build.
+
+## 13. 802.11 frame error models imported from ns-3
+
+ns-3's YANS, NIST and table-based error rate models, and the DSSS/HR-DSSS functions all three
+share, can be selected in the `ber` stage. The reference's own stage stays the default, and with
+the default nothing changes (section 13.7). The mobility models imported in the same round are
+in `sim/docs/netmodel.md` section 2.4; the WLAN side of them is the sweep in section 13.8.
+
+### 13.1 The seam
+
+The reference splits a reception's fate over three stages:
+* `ber` computes a bit error ratio per segment (`wlan_ber.ps.c`: a modulation curve at the SNR
+  plus a processing gain);
+* `error` draws a binomial number of bit errors over the segment;
+* `ecc` accepts when errors / size is within the receiver's threshold, which is 0 for every
+  station `WlanBuilder` makes.
+
+ns-3's models answer a different question: the probability S that a chunk of nbits at a given
+SINR decodes. A frame survives with the product of its chunks' S. `error_rate::Config::model` in
+`PipelineDefaults` replaces `ber` only. It writes the per-bit ratio whose all-correct probability
+over the segment is S:
+
+    ber = 1 - S^(1/n) = -expm1(log(S) / n),    n = the segment's bits
+
+`error` then draws no errors with probability (1 - ber)^n = S, and at a threshold of 0 the frame
+is accepted with probability Π S, which is ns-3's. `error` and `ecc` are untouched. Two tests make
+this exact rather than approximate: "the equivalent bit error ratio gives back the chunk success
+rate over the segment" (to 1e-12 relative, from n = 1 to 2^20 bits), and "the binomial error stage
+draws zero errors with probability S". The second runs 200 000 frames at each of three points of
+the CCK 11 waterfall through netmodel's `sample_bit_errors`, each within 4 standard errors.
+
+A receiver with an ecc threshold above 0 tolerates some errors, so its acceptance exceeds ns-3's.
+That is the threshold's meaning, and it is left to it.
+
+**The mode** is the *transmitter* channel's data rate. `wlan_ber.ps.c:56` does the same with
+`OPC_TDA_RA_TX_DRATE`:
+* 1, 2, 5.5 and 11 Mbit/s are 802.11b DSSS/HR-DSSS;
+* 6 to 54 Mbit/s are 802.11a/g OFDM at 20 MHz;
+* a segment at any other rate gets the reference's `ber`.
+
+The SINR is `10^(0.1 snr_db)` (ns-3's DbToRatio) of the SNR our `snr` stage wrote: received power
+over background noise in the channel's bandwidth times the noise figure, plus interference.
+
+### 13.2 Provenance and placement
+
+The imported code is in four files:
+* `sim/modules/wireless/include/netlab/wireless/ns3_error_rate.hpp`;
+* `sim/modules/wireless/src/ns3_error_rate.cpp`;
+* `sim/modules/wireless/src/ns3_error_rate_tables.cpp`: the two BCC tables of
+  `src/wifi/model/reference/error-rate-tables.cc`, 269 entries for MCS 0-9, value for value;
+* `sim/modules/wireless/tests/test_error_rate_ns3.cpp`: the ported tests.
+
+Their headers name the repository, commit `8e24dcab`, every source file with its copyright
+holder, the licence (GPL-2.0-only) and what was changed. Every function cites its ns-3 lines and
+keeps ns-3's order of operations, including the integer divisions in NIST's QAM and YANS's
+binomial coefficient. The seam, `error_rate.hpp` and `error_rate.cpp`, is our own. Placement
+follows section 12.2.
+
+What was changed, and marked CHANGED where it is made:
+* **The CCK integral.** ns-3 built with GSL computes `SymbolErrorProb16Cck` with
+  `gsl_integration_qagiu` (relative tolerance 1e-7), and its result is 1 minus the integral. GSL
+  is not a dependency here. The same quantity is computed as
+  `Phi(-beta) + integral_0^inf (1 - erf(y/sqrt 2)^7) phi(y - beta) dy`, which sums the symbol
+  error probability directly instead of subtracting from 1. It uses a 16-point Gauss-Legendre
+  rule on panels of 0.5 over `[max(0, beta/2 - 7), beta/2 + 7]`, which is 448 evaluations of the
+  integrand. The bound `1 - erf^7 <= 7 exp(-y^2/2)` puts everything outside that interval below
+  e^-49 of the integrand's largest possible value. ns-3's Matlab fit, its non-GSL branch, is kept
+  as `CckMethod::MatlabFit`.
+* **DQPSK below about -18.7 dB.** There ns-3's approximation of the bit error ratio exceeds 1,
+  and ns-3 raises the negative `1 - ber` to the frame length. The result is a "success rate"
+  above 1 for an even length, or anywhere in (0, 1). The import returns 0 there.
+
+Not imported:
+* HT/VHT/HE modes, MIMO, and the LDPC table: no MAC here sends them;
+* the ns-3 Object, attribute and WifiTxVector machinery: a `Mode` is derived from the data rate.
+
+### 13.3 The models, and the known answers they pass
+
+All of `wifi-error-rate-models-test.cc` that applies is ported with its vectors and tolerances:
+* **DSSS**, all four rates, 8 points each, in the GSL branch (the installed ns-3.46 links GSL);
+* **NIST**, all 32 points over the eight OFDM rates, as OfdmRate and as ErpOfdmRate;
+* **table-based**, 959 points (SNR -4 to 30 dB in quarters, PER to 1e-5). ns-3 runs MCS 0 once
+  as HT and once as VHT, which reach the same table row, so its thirteen BCC cases are seven
+  distinct (MCS, size) computations: MCS 0 at 1458, 32, 1000, 1 and 2000 bytes, MCS 7 at 1500 and
+  MCS 8 at 1500. They cover the exact match, the interpolation, both tables and the size scaling.
+
+Also tested: the non-HT MCS map (9 Mbit/s BPSK 3/4 has no MCS and goes to YANS, as in ns-3), and
+DSSS through the table model's fallback. Not ported: the MIMO case and the HE MCS 11 fallback.
+
+### 13.4 Where this differs from ns-3
+
+None of these would fail a test, so they are stated here.
+* **One mode per frame.** This module charges a frame's whole air time as bits at the channel
+  rate (`charge_air_time`, fact 10): the PLCP preamble and header, and a control frame's longer
+  time at the control rate. So a segment covers channel-rate bits, and S is evaluated over all of
+  them at the channel rate's mode. ns-3 decodes the DSSS preamble and header at 1 Mbit/s DBPSK
+  (OFDM's SIGNAL field at 6 Mbit/s) and only the payload at the data rate. A 1078-byte data frame
+  on an 11 Mbit/s long-preamble station is therefore 10 736 CCK 11 bits here, against 192 DBPSK
+  plus 8 624 CCK 11 bits in ns-3. Near the waterfall that makes this module the more pessimistic
+  of the two, and an 11 Mbit/s station's ACKs are charged at CCK 11 too.
+* **1 and 2 Mbit/s are DSSS.** An FHSS or infra-red station at those rates is given DSSS's curves.
+* **The SINR is this module's** (sections 3 and 12): the noise is the channel bandwidth's kT0B
+  times the noise figure, which a station defaults to 0 dB, and the interference is the
+  pipeline's. ns-3's own test feeds a 7 dB noise figure (`FromRss`).
+* **CCK numbers differ from ns-3.46 in the ninth digit** (section 13.5): GSL's adaptive rule
+  against our fixed one.
+
+### 13.5 The ns-3.46 oracle
+
+Producer: `~/netlab-oracles/ns3/error-rate/error_rate_probe.cc`, outside this tree. It was built
+with `g++ -std=c++20 -O2 error_rate_probe.cc -lns3-core -lns3-network -lns3-wifi` against the
+installed ns-3.46, whose libns3-wifi links GSL, and run on 2026-12-23. It asks YANS, NIST and
+table-based for the chunk success rate of:
+* DsssRate1Mbps to DsssRate11Mbps and ErpOfdmRate6Mbps to ErpOfdmRate54Mbps;
+* SNRs from -6 to 26 dB in 1 dB steps;
+* 32- and 1078-byte chunks.
+
+The probe checked that NIST and table-based return YANS's bits for every DSSS point, which is
+ns-3's shared dispatch. The 1848 values are committed as
+`sim/validation/reference/wireless-error-rate/ns3.ref`.
+
+`netlab_wireless_tests "[oracle]"` ("the error rate models agree with ns-3.46 over 12 rates, 33
+SNRs and two frame sizes") puts every value through this seam's dispatch, the DSSS ones under all
+three models. On this machine (2026-12-23, Debug with ASan and UBSan, GCC 15.2.0):
+* **2184 of the 2376 comparisons are bit-identical**: every OFDM point of all three models, and
+  DBPSK and DQPSK;
+* the 192 that are not are the 64 CCK points times three models. Their largest relative gap is
+  1.1e-9 (CCK 5.5 at 7 dB, 1078 bytes), as printed by a scratch program built from the same three
+  source files at -O2 (g++ 15.2.0) on the same day; that program counts the same 2184 identical.
+
+The test allows 1e-12 relative for the closed forms, leaving room for another libm, and 1e-8 for
+CCK.
+
+### 13.6 One result the models move, and what it shows about the default
+
+"under ns-3's model a link near the reception threshold loses frames at 11 Mbit/s and none at 1"
+(`test_error_rate.cpp`) sets up two stations 1110 m apart. At 5 mW, through the reference's
+Friis at channel 1, the received power is about -94 dBm: 6.6 dB above the 22 MHz thermal noise
+and 1 dB above the -95 dBm reception threshold. Station a offers 198 MSDUs of 1000 bytes over 4 s.
+
+Measured (same build and date):
+
+| ber stage | rate (Mbit/s) | delivered | retries |
+|---|---|---|---|
+| ns-3 YANS | 1 | 198 | 0 |
+| ns-3 YANS | 11 | 198 | 119 |
+| default (reference curve) | 1 | 0 | 300 |
+| default (reference curve) | 11 | 0 | 690 |
+
+With ns-3's model, DBPSK's 13.4 dB of spreading decodes everything at 1 Mbit/s. CCK 11 costs
+119 retries for the 198 MSDUs (S is 0.40 at 6 dB and 0.90 at 7 dB), and every loss is recovered
+within the retry limit. The test asserts the directions, not the counts.
+
+**The default delivers nothing at either rate, and that is finding W27.** Our default `ber` is
+netmodel's `radio_ber`: the receiver channel's `dpsk` curve at the receiver's processing gain,
+which nothing sets, so at 1 Mbit/s the curve is read at 6.6 dB. `wlan_ber.ps.c:56-79` picks the
+curve by the transmission's rate and adds `10 log10(11e6 / rate)` for rates below 6 Mbit/s and
+for 11, which is 10.41 dB at 1 Mbit/s. That puts dpsk at 17 dB, a bit error ratio below 1e-12, so
+the reference would deliver this link at 1 Mbit/s. The W27 case in `test_error_rate.cpp` records
+the stage-level fact. Nothing was changed for it: the brief keeps the default as it stands, and
+changing it moves every WLAN result near the threshold.
+
+### 13.7 The default is unchanged, byte for byte
+
+**By construction.** With `error_rate::Config{}`, `ber_stage` returns
+`netmodel::stages::radio_ber()` itself, exactly as `power_stage` does for the power stage.
+"installing the default error rate config explicitly changes nothing" compares a run with and
+without an explicit default.
+
+**By measurement.** Section 12.7's hidden `[.][measure][defaults]` writer was built and run in the
+same build tree twice: against `b0cd1910` (round 1 merged with origin/main, before any of this
+round) and against `fdd74743` (this branch with the error models and the mobility of netmodel
+section 2.4, including the binary-search `Trajectory::at`). The two fingerprint files are
+**2 057 782 bytes each and identical** (`cmp`, 2026-12-23, Debug with ASan and UBSan, GCC 15.2.0).
+They cover six moving stations with a listener and cross-partition load at two seeds, a BSS with
+RTS/CTS and fragmentation, and three stations at the edge of range.
+
+### 13.8 Tests and cost
+
+`netlab_wireless_tests "[error-rate]"`: **11 test cases, 31 158 assertions, all passing** in
+5.5 s together (2026-12-23, `sim/ns3-mobility-errors` at `fdd74743`, Debug with ASan and UBSan,
+GCC 15.2.0), in two files:
+
+| File | What it establishes |
+|---|---|
+| `test_error_rate_ns3.cpp` | ns-3's known answers (section 13.3) |
+| `test_error_rate.cpp` | the ns-3.46 oracle; the equivalent ber; zero errors with probability S; the rate, fallback and infinities; W27; an explicit default; the threshold scenario |
+
+`test_mobility_wireless.cpp` runs the mobility of netmodel section 2.4 on the WLAN. Six stations
+take trajectories from random waypoint, random walk 2-D and Gauss-Markov, keyed by station name,
+with more than 60 legs between them over 0.6 s. The run is bit-identical over 1, 2 and 4
+partitions and 1, 2, 4 and 8 threads, with the filler load in the other partitions, and another
+seed gives another run (35 s on that build). The radio nodes share one partition, as the medium
+requires, so the case with moving nodes on both sides of a partition boundary is netmodel's.

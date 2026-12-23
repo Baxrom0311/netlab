@@ -128,6 +128,17 @@ target_link_libraries(netlab_device_coverage_tests PRIVATE
   netlab_devices netlab_model_json netlab_registry
   Catch2::Catch2WithMain)
 add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
+# Finding K72 for the four FDDI switches: under the two orders that run the rounds of one instant
+# in turn, their bridges read their ports after the MACs registered and complete a spanning tree.
+# Spelled out rather than looped so that each name is in the tree as the documents cite it.
+add_test(NAME netlab_device_coverage_fddi_twins_lineage
+  COMMAND ${CMAKE_COMMAND} -E env NETLAB_EVENT_ORDER=lineage
+          $<TARGET_FILE:netlab_device_coverage_tests>
+          "each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to")
+add_test(NAME netlab_device_coverage_fddi_twins_bounded
+  COMMAND ${CMAKE_COMMAND} -E env NETLAB_EVENT_ORDER=bounded
+          $<TARGET_FILE:netlab_device_coverage_tests>
+          "each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to")
 # library/devices/module_attr_presets.tsv is what sim/tools/opnet/census/nd_mac_parameter_presets.py
 # reads out of the reference's .nd.m files today: which of its two `MAC Parameters` presets each
 # token-ring MAC of each node model is given. Skipped (77) on a machine without the reference

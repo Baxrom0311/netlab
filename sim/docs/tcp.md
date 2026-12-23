@@ -323,6 +323,228 @@ heading is an item a reader of the list never sees, which is how 15 went unnotic
    partial-ACK retransmission and then lets new data follow it (finding T4). Ours had both the
    other way round. The second half of T4 has no observable of its own and is parity only.
 
+## Congestion-control hook (issue #294)
+
+`include/netlab/tcp/cc.hpp`, `src/cc.cpp`. Everything that sets the slow-start threshold or grows
+the window now asks a `cc::CongestionOps`, shaped after Linux's `struct tcp_congestion_ops`
+(`include/net/tcp.h`, `net/ipv4/tcp_cong.c`) and ns-3's `TcpCongestionOps`
+(ns-3's src/internet/model/tcp-congestion-ops.h), in bytes as the model keeps the window:
+
+| operation | Linux / ns-3 | where `conn.cpp` calls it |
+|---|---|---|
+| `init` | `.init` / `Init` | `estab_enter`, once |
+| `ssthresh` | `.ssthresh` / `GetSsThresh` | fast retransmit, retransmission timeout, SYN-ACK resend, ECN-Echo |
+| `cong_avoid` | `.cong_avoid` / `IncreaseWindow` | `cwnd_update`, the growth half (the flavour's recovery arithmetic stays the connection's) |
+| `cwnd_on_ece` | (ns-3 `EnterCwr`) | ECN-Echo reduction |
+| `set_state` | `.set_state` / `CongestionStateSet` | every change of `CaState` (Open, CWR, Recovery, Loss) |
+| `cwnd_event` | `.cwnd_event` / `CwndEvent` | first send from idle (`tx_start`), idle restart, CWR complete, loss, and for DCTCP the receiver's CE / no-CE |
+| `in_ack_event` | `.in_ack_event` | every ACK of new data, after the delivered counters moved |
+| `pkts_acked` | `.pkts_acked` / `PktsAcked` | every ACK of new data, with a Karn-clean RTT sample when the algorithm asks for one |
+
+Linux calls `.ssthresh` before `.set_state`; ns-3 the other way round. This follows Linux. The
+connection keeps a Linux-style state (`CaState`, returning to Open when SND.UNA passes the
+highest sequence sent at the last change) and `tcp_cwnd_validate`'s `is_cwnd_limited`.
+
+**The reference's arithmetic is the default algorithm, unchanged.** `cc::Algorithm::reference` is
+`tcp_conn_v3.pr.c`'s own `tcp_cwnd_update` (`:1749-1795` growth), `:2573-2577` / `:2841-2856`
+(the threshold), `:1849-1859` (ECN), moved behind the interface with no change of arithmetic or
+order. Proven before the hook was used for anything else: commit `677d1f69` added
+`tests/test_cc_neutrality.cpp`, a hidden case that dumps the full trace of 86 transfers (Basic,
+Tahoe, Reno, New Reno; SACK on and off; MSS and byte send thresholds; no loss, periodic, burst
+and retransmission loss; ECN marking; an idle restart; window scaling; a non-default initial
+window: every segment, statistic sample with 17 digits, application event and run error). Its
+86 dumps from `677d1f69` and from the hook commit `32bdcf0e` are byte-identical (`diff -rq`), as
+are the ten-seed raw vectors and the report of `netlab-validate run tcp-transfer`
+(2026-12-22, GCC 15.2 Debug ASan/UBSan). The 86 dumps were taken again on 2026-12-23 from the
+tree of the commit that adds CUBIC, PRR and DCTCP, and are identical again.
+What a non-reference algorithm changes that the reference does not have is gated on
+`cc_->id() != reference`, so the reference path cannot see it:
+
+- a retransmission timeout inside a recovery recomputes the threshold and raises the loss event
+  only from Open/Disorder (Linux `tcp_enter_loss` keeps the threshold of a recovery in progress);
+- the window does not grow in CWR or Recovery (Linux `tcp_may_raise_cwnd`), whatever the ECE bit;
+- New Reno's partial-ACK arithmetic applies in a non-SACK Recovery only: not after a timeout
+  (the reference's finding T15) and not in a SACK recovery, where the reference deflates a window
+  it never inflated (finding T20);
+- a timeout records `snd_recover` under New Reno as RFC 6582 section 3.2 step 4 says (T15 again).
+
+Two statistics exist only for a non-reference algorithm, so a reference connection publishes
+exactly its set: `TCP Connection.Congestion Control State` (the `CaState` value) and
+`TCP Connection.Slow Start Threshold (bytes)`.
+
+## CUBIC, PRR and DCTCP (issue #294)
+
+### Selection
+
+Three rows of `TCP Parameters` that the reference does not have (`params.cpp`,
+`tcp_extension_rows()`; the 38 reference rows are unchanged):
+
+| row | values | default |
+|---|---|---|
+| `Congestion Control Algorithm` | `Reference`, `CUBIC`, `DCTCP` | `Reference` |
+| `CUBIC.HyStart` | `Enabled`, `Disabled` | `Enabled` |
+| `Recovery Algorithm` | `Reference`, `PRR` | `Reference` |
+
+The flavour rows (`Fast Retransmit`, `Fast Recovery`, `Selective ACK (SACK)`) still choose the
+recovery mechanics. The tests and the oracle run CUBIC with New Reno and SACK.
+
+### CUBIC (RFC 9438) and HyStart
+
+`src/cc_cubic.cpp`, ported from Linux `net/ipv4/tcp_cubic.c` (git blob
+`a88e4bf86150f06eb3c0d3da99761e5d45c8f6a3`, GPL-2.0-only) and `tcp_slow_start` /
+`tcp_cong_avoid_ai` from `net/ipv4/tcp_cong.c` (blob `526f6ef12a4b2bf3d22c8eae14f48eaef07215aa`),
+copied on 2026-12-22 into `~/.cache/import-survey/linux-cc/`. The file's header lists every change.
+**The cube root is Linux's `cubic_root`**: a 64-entry table for the leading bits and one
+Newton-Raphson step, all integer. It was chosen over `std::cbrt` because the window has to be
+the same bits on every platform and compiler, and over an exact integer root because it is what
+Linux computes. Its error is at most one unit plus 0.2 % over CUBIC's domain (test). HZ is 1000:
+`tcp_jiffies32` is simulation time in whole milliseconds and `bictcp_clock_us` in whole
+microseconds, both truncated from integer picoseconds; nothing in the algorithm is a double.
+
+Where ns-3's `TcpCubic` (cross-read, ns-3-dev `8e24dcab`) differs from Linux, and therefore from
+this port: K and the target in `double` through `std::pow`; HyStart's ACK-train threshold
+`delayMin` where Linux halves it without pacing; `HyStartDelayMax` 1000 ms (Linux 16 ms);
+`CubicDelta` 10 ms where Linux ignores RTT samples for one second (`HZ`) after an epoch starts;
+no clamp of slow start at ssthresh. Both use the same integer Reno-friendly factor
+`beta_scale = 8 (1024 + 717) / 3 / (1024 - 717) = 15`, i.e. 8/15 = 0.533 segment a round trip
+against RFC 9438's 3 (1 - beta) / (1 + beta) = 0.529.
+
+### PRR (RFC 6937, RFC 9937)
+
+`src/cc_prr.cpp`, ported from ns-3's src/internet/model/tcp-prr-recovery.cc at ns-3-dev
+`8e24dcabcfe202dd00184eb362b56cfc3064fcd9` (GPL-2.0-only, Copyright (c) 2018 NITK Surathkal). That
+commit is newer than the ns-3.46 release and carries the RFC 9937 corrections: RecoverFS from
+SND.NXT - SND.UNA with the SACK refinement, the one-segment-per-duplicate-ACK estimate only
+without SACK, and 64-bit products. `Recovery Algorithm = PRR` replaces the reference's SACK
+recovery window (ssthresh for the whole recovery) with `pipe + sndcnt` on every ACK of the
+recovery: DeliveredData is the change in SND.UNA plus the change in SACKed bytes, `prr_out` counts
+every byte sent in the recovery, safeACK is "this ACK advanced SND.UNA", and the recovery ends with
+cwnd = ssthresh (RFC 6937, Linux `tcp_end_cwnd_reduction`, ns-3's `TcpSocketBase`). It applies to
+a SACK recovery only; without SACK the reference's recovery runs.
+
+### DCTCP (RFC 8257)
+
+`src/cc_dctcp.cpp`. The sender is Linux `net/ipv4/tcp_dctcp.c` (blob
+`5b457f68a581ba9bfa2687a13fa6f1fd4a3f115b`, GPL-2.0-or-later) with `tcp_reno_cong_avoid`: alpha in
+1/1024 with g = 1/16 updated once per window from the delivered and ECE-delivered bytes,
+`ssthresh = cwnd - cwnd * alpha / 2048`, and the loss reaction `ssthresh = cwnd / 2` on entering
+Recovery or on a timeout (RFC 8257 section 3.5). It falls back to Reno when ECN was not
+negotiated, as Linux's `dctcp-reno` does. Selecting DCTCP negotiates ECN whatever `ECN
+Capability` says (Linux `TCP_CONG_NEEDS_ECN`). The receiver half lives in Linux's `tcp_dctcp.h`,
+which the copy above does not include, so it is ns-3's `TcpDctcp::CeState0to1/1to0`
+(`tcp-dctcp.cc`, ns-3-dev `8e24dcab`, GPL-2.0-only): ECE on every ACK while the last segment was
+CE, no latching until CWR, and on a change of CE state the delayed ACK goes out first with the
+previous state and the segment is acknowledged at once (RFC 8257 section 3.2).
+
+**ECN marking.** It exists and nothing in `ip` was changed for DCTCP. `ip`'s RED
+(`sim/modules/ip/src/qos.cpp`) with `ce_marking` marks an ECT datagram CE instead of dropping it,
+TCP asks for ECT through `inet_encap_req.ECN`, and the receiver reads
+`inet_encap_ind.congestion_experienced`. DCTCP's step marker (mark when the instantaneous queue
+is at least K) is RED with exponential weight 0 (the average is the queue length at arrival) and
+minimum = maximum threshold = K. One caveat: RED's idle decay with zero elapsed slots keeps the
+previous average for under a millisecond after the queue empties. The dumbbell test uses the
+harness's own step marker (`tests/dumbbell.cpp`), not `ip`'s RED: the tests of this module do not
+link `ip`.
+
+### Refused, by name
+
+- **ECT on retransmissions, SYN, SYN-ACK and pure ACKs** (ns-3 `tcp-dctcp-test` cases 1 and 2,
+  RFC 8257's recommendation, Linux's ECN++): the model marks first transmissions of data only,
+  as the reference does (`conn.cpp`, `inet_encap_req.ECN`).
+- **DCTCP's PRR-paced CWR reduction** (Linux `tcp_cwnd_reduction`): the window is set to the new
+  threshold at once, as ns-3 does.
+- **PLB** (Protective Load Balancing, `tcp_plb_*`): there is no flow-label rehash to drive.
+- **AccECN, L4S, ECT(1)**: not ported.
+- **PRR without SACK**: the reference's recovery runs.
+- **A DCTCP oracle run**: the ns-3 program has no marking queue disc configured; not done.
+- **Linux `undo_cwnd`** (spurious-retransmission undo, for all three): there is no undo
+  machinery (no timestamps-based or D-SACK detection of a spurious recovery).
+- **HyStart++** (RFC 9406), BBR, and every other algorithm.
+
+### Oracle comparison: ns-3.46 on the dumbbell
+
+The oracle is `~/netlab-oracles/ns3/tcp-cubic-dumbbell/cubic_dumbbell.cc` (outside the
+repository: it is an oracle, not an import), built with `g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0`,
+`-std=c++20 -O2`, against the packaged `libns3-dev 3.46-2`; `make_ref.sh` beside it wrote
+`sim/validation/reference/tcp-cubic-dumbbell/ns3.ref` on 2026-12-22 (UTC; its header records the
+source's sha256). The same dumbbell here is `tests/dumbbell.cpp`: senders and receivers on
+links without serialisation (10 Gbit/s in ns-3), one router port at 10 Mbit/s and 20 ms with a
+50-packet drop-tail FIFO, frames of TCP segment + 20 + 2 bytes, MSS 1460, IW 10, delayed ACK 2
+segments / 200 ms, no timestamps, window scaling, minimum RTO 1 s, HyStart on, SACK, bulk send
+from 1 s to 60 s, measured over [20, 60) s. Ours: `netlab_tcp_cc_oracle`
+(`tests/test_cc_oracle.cpp`), GCC 15.2 Debug ASan/UBSan, 2026-12-23.
+
+| one flow, CUBIC, SACK, classic recovery | ns-3.46 | ours |
+|---|---|---|
+| goodput (bit/s) | 9 720 388 | 9 720 388 |
+| mean cwnd (bytes) | 112 202.7 | 111 377.5 (-0.74 %) |
+| max cwnd = cwnd at every loss (bytes) | 125 560 | 125 560 |
+| mean time between fast recoveries (s) | 2.8202 | 2.8395 (+0.68 %) |
+| first fast recovery (s) | 1.335099 | 1.335066 |
+| fast recoveries / timeouts / retransmissions (whole run) | 21 / 1 / 142 | 22 / 0 / 141 |
+
+| two flows, the second started at 9.90, 9.95, 10.00, 10.05, 10.10, 10.20 s (six-run means) | ns-3.46 | ours |
+|---|---|---|
+| Jain's index | 0.9778 (0.924 ... 0.993) | 0.9845 (0.957 ... 1.000) |
+| mean time between fast recoveries (s) | 2.146 | 2.233 (+4.0 %) |
+| mean cwnd at a loss (bytes) | 63 279 | 64 257 (+1.5 %) |
+| sum of goodputs | the link | the link, within 0.08 % |
+
+| one flow, CUBIC with PRR, SACK | ns-3.46 `TcpPrrRecovery` | ours |
+|---|---|---|
+| goodput (bit/s) | 9 720 388 | 9 720 388 |
+| mean cwnd (bytes) | 98 166.6 | 111 948.2 (+14.0 %) |
+| mean cwnd at a loss (bytes) | 108 040 | 125 560 (+16.2 %) |
+| mean time between fast recoveries (s) | 2.9274 | 2.8419 (-2.9 %) |
+
+Findings, each with its evidence; none is tuned away.
+
+- **C1. The single-flow sawtooth agrees.** The same loss instant at the end of slow start (33 us
+  apart), the same W_max (86 segments, the BDP of 36 plus the 50-packet buffer), the same period
+  within 0.7 % and the same mean window within 0.8 %. HyStart ends slow start in neither
+  simulator: both windows reach 171 segments and lose about half of it at 1.335 s. Where the
+  reasoning stops: why neither HyStart test fires was not traced; the delay test looks only at
+  the first 8 RTT samples of each round, which is the likely reason.
+- **C2. ns-3 times out in the recovery from that overshoot; we do not.** ns-3's window stays at
+  119 segments from 1.335 s until a timeout at 2.437 s, 1.10 s later with a 1 s minimum RTO, which
+  reads as a retransmission of that episode lost and not detected; ours leaves that recovery by
+  1.588 s and takes two further fast recoveries at 1.609 s and 1.978 s (asserted), which is the 22
+  against 21. Where the reasoning stops: the lost retransmission in ns-3 is inferred from the
+  timing, not traced.
+- **C3. ns-3.46's PRR is the pre-RFC 9937 one.** Its `tcp-prr-recovery.cc` at tag `ns-3.46`
+  (fetched from gitlab.com/nsnam/ns-3-dev on 2026-12-23 into
+  `~/.cache/import-survey/ns-3.46-prr/`) sets RecoverFS from the pipe (`:64`) and adds a segment per
+  duplicate ACK with SACK on (`:74-76`), the two defects ns-3-dev `8e24dcab` fixed and whose fixed
+  form is ported here; ns-3-dev's own comment says the first "makes PRR overshoot ssThresh at
+  recovery exit". An overshoot leaves the queue fuller after each recovery, so the next loss comes
+  at a smaller window: ns-3's cwnd at a loss is 74 segments with PRR against 86 without, ours is
+  86 in both. PLAUSIBLE: the mechanism is read, not demonstrated by running a 3.46-style PRR here.
+- **C4. ns-3.46 without SACK collapses on this dumbbell; ours does not.** `1flow-nosack-classic`
+  in `ns3.ref`: 4.71 Mbit/s, 560 fast recoveries and 9 timeouts; ns-3's window peaks at 172
+  segments in the first second and then spends most of the run at 2 to 3 segments, entering a
+  recovery about once a round trip (its cwnd trace from 20 s to 21.5 s). Ours with New Reno and
+  no SACK fills the link with no timeout (asserted in `test_cc_oracle.cpp`). Not traced into ns-3;
+  recorded, and not compared against.
+- **C5. The two-flow share is phase-sensitive in both.** One run is not evidence either way: ns-3's
+  own Jain index moves from 0.924 to 0.993 when the second flow starts 50 ms later, and ours from
+  0.957 to 1.000. The six-run means agree within 0.007.
+
+### Tests
+
+| file | what it pins |
+|---|---|
+| `test_cc_neutrality.cpp` | the hidden 86-transfer dump the hook was proven neutral with (`[.][neutrality]`, `NETLAB_TCP_DUMP_DIR`) |
+| `test_cubic.cpp` | Linux's cube root against `std::cbrt` and K for W_max 100; the window after one loss inside W(t - RTT) .. W(t + RTT) of RFC 9438 eq. 1 for 12 s, and at W_max at t = K; the Reno-friendly region growing 8/15 segment a round trip; fast convergence (W_max = cwnd (1 + beta) / 2) and its plateau; a timeout resetting the epoch |
+| `test_prr.cpp` | ns-3's `tcp-prr-recovery-test.cc`, all six rows, translated; RFC 6937's shape of a whole recovery (one segment sent for every two delivered, ending at ssthresh) |
+| `test_dctcp.cpp` | ns-3's `tcp-dctcp-test.cc` "DCTCP falls to New Reno for slowstart" and case 3 (ECE only on the ACK of a CE segment, with the delayed ACK flushed first), `tcp-dctcp-loss-test-suite.cc` (a loss halves at alpha 0); alpha's EWMA step by step and at F = 1/2; the Reno fall-back; one DCTCP flow on a K = 20 step-marking dumbbell: no drop, no recovery, the link full, the window near BDP + K |
+| `test_cc_oracle.cpp` | the three tables above against `ns3.ref`, and a two-flow CUBIC run bit-identical at 1/2/4 partitions x 1/2/4/8 threads (`[.oracle]`, ctest `netlab_tcp_cc_oracle`) |
+
+The packetdrill scripts (issue #294's optional item) were not translated.
+
+Counted 2026-12-23 on the commit that adds this section (`--list-tests`): `netlab_tcp_tests`
+runs 112 cases by default; 5 more are `[.oracle]` (ctest `netlab_tcp_cc_oracle`) and 1 is
+`[.][neutrality]`.
+
 ## Determinism
 
 `collect_data` finds the packets a segment carries by binary search over the append-ordered send
