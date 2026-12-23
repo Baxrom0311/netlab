@@ -508,6 +508,63 @@ ams_atm_sw_v3.pr.c	generic_log_written	handle	once-flag of the simplex-link noti
 ams_atm_sw_v3.pr.c	buffers_created.2	handle	once-flag of the two SAR buffers below (:2679-2683)
 ams_atm_sw_v3.pr.c	segm_buffer.1	network	one segmentation buffer shared by every switch of the run, which carries the background-utilisation cell being re-segmented (:2681, :2715)
 ams_atm_sw_v3.pr.c	reassembly_buffer.0	network	one reassembly buffer shared by every switch of the run, into which each inserts the cell it transmits (:2682, :2688-2692)
+ams_atm_call_control.pr.c	atm_dump_file_cleared	handle	once-flag: the routes dump file of a previous run is cleared once (:2277-2281)
+ams_atm_call_control.pr.c	call_block_ratio_ghandle	handle	a global statistic handle; every call control registers the one global statistic at INIT (:2252) and writes through it after (:1944, :2410)
+ams_atm_call_control.pr.c	call_setup_time_ghandle	handle	a global statistic handle; every call control registers the one global statistic at INIT (:2258) and writes through it after (:2420)
+ams_atm_call_control.pr.c	vc_parsing_pending.0	network	whether the network's ATM VC demands are still to be parsed: the first call control to get there clears it and creates atm_spvx_conf for the whole network (:1387-1435)
+ams_atm_signaling.pr.c	trunk_file_sorted.0	handle	once-flag: one end-of-run sorted trunk report is scheduled for the run (:482-487)
+pnni_rte_support.ex.c	atm_routing_protocol	config	the network's dynamic routing protocol, set by every ams_atm_rte at Init with the run's one value (:159, ams_atm_rte.pr.c:206)
+pnni_rte_support.ex.c	gbl_net_addr_htable_ptr	network	the network address table of every PNNI node of the run, created on first use (:210-215)
+pnni_rte_support.ex.c	global_atm_topology_map_ptr	network	the ATM topology of the network, built once from the objects (:85-94)
+pnni_rte_support.ex.c	global_end_stn_addr_map_ext_lptr	network	every end station's exterior address map of the run (:192-193, :256, :299)
+pnni_rte_support.ex.c	global_end_stn_addr_map_int_lptr	network	every end station's interior address map of the run (:188-189, :251, :294)
+pnni_rte_support.ex.c	global_link_failure_list_ptr	network	the failed links of the run (:111-114)
+pnni_rte_support.ex.c	global_pgl_prio_htable_ptr	network	every peer group leader priority of the run, by node id (:145-148)
+pnni_rte_support.ex.c	global_tdb_hash_table_ptr	network	the topology database of every PNNI node of the run, by node id (:128-131)
+pnni_rte_support.ex.c	pnni_node_info_file_created.2	handle	once-flag: the node information file is created once a run (:792-825)
+pnni_rte_support.ex.c	pnni_node_info_file_name.1	config	the node information file's name, from the run's output file name (:796-820)
+pnni_rte_support.ex.c	pnni_node_info_file_ptr.0	handle	a FILE opened and closed within each call (:823-825, :829, :933)
+pnni_sig_support.ex.c	dtl_PnniT_DTL_Info_pmh.0	handle	a pool or category handle from the kernel shim
+pnni_sig_support.ex.c	dtl_PnniT_DTL_Info_pmo_defined.1	handle	once-flag of the pool above (:1798-1801)
+pnni_sig_support.ex.c	dtl_PnniT_DTL_pmh.2	handle	a pool or category handle from the kernel shim
+pnni_sig_support.ex.c	dtl_PnniT_DTL_pmo_defined.3	handle	once-flag of the pool above (:879-885)
+pnni_support.ex.c	atmt_node_id_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	atmt_peer_group_id_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	first_time.0	handle	once-flag of pnni_mem_init, which defines the pools of this file (:3150-3179)
+pnni_support.ex.c	hello_state_arr.4	constant	a table of state names, initialised in the declaration and never assigned (:2617)
+pnni_support.ex.c	nbr_state_arr.3	constant	a table of state names, initialised in the declaration and never assigned (:2639)
+pnni_support.ex.c	pgle_state_arr.2	constant	a table of state names, initialised in the declaration and never assigned (:2659)
+pnni_support.ex.c	pnni_ptse_types_arr.1	constant	a table of PTSE type names, initialised in the declaration and never assigned (:2683)
+pnni_support.ex.c	pnnit_argument_mem_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_era_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_higher_level_info_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_horz_link_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_ira_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_nodal_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_nodal_state_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_process_ptse_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_ptc_mem_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_ptse_tlv_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_ra_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_raig1_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_raig2_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_raig3_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_raig4_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_tdb_ptse_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_uplink_attribute_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_uplink_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	qos_class_array	constant	the service categories in order, initialised in the declaration and never assigned (:48)
+pnni_tdb_api.ex.c	first_time.1	handle	once-flag of the pool below (:75-78)
+pnni_tdb_api.ex.c	tdb_ptse_pmh.0	handle	a pool or category handle from the kernel shim
+ams_ipif_v4.pr.c	ams_ipif_connection_ref_count	network	the counter that hands every IP over ATM connection of the run its reference (:150, :3216)
+ams_ipif_v4.pr.c	bgutil_pkt_drop_log_written.3	handle	once-flag: the background-packet drop notice is logged once a run (:1354-1357)
+ams_ipif_v4.pr.c	bgutil_vc_in_pvp_pkt_drop_log_written.2	handle	once-flag: the VC-in-PVP background drop notice is logged once a run (:1520-1523)
+ams_ipif_v4.pr.c	dest_char.0	network	the one static key buffer ams_ipif_dest_char_get returns to every caller of every node, rewritten on each call (:3383)
+ams_ipif_v4.pr.c	no_vc_in_pvp_log_written.1	handle	once-flag: the no-VC-in-PVP notice is logged once a run (:2344-2347)
+ams_traf_gen_v3.pr.c	global_actual_load_bits	constant	declared at file scope (:156) and never read or written
+ams_traf_gen_v3.pr.c	global_actual_load_pkts	constant	declared at file scope (:157) and never read or written
+ams_aal5_conn_v3.pr.c	ams_aal5_ete_data_global	network	the run's one end-to-end delay accumulator, every AAL5 connection of every node adding a sample and writing its variance (:61, :1056-1061)
+ams_aal5_conn_v3.pr.c	ams_aal5_ete_data_init	handle	once-flag: the accumulator above is initialised by the first AAL5 connection (:60, :758-761)
 pnni_overload_proc.pr.c	start_time.1	network	a row's overload start, read into a function static (:128) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
 pnni_overload_proc.pr.c	stop_time.0	network	a row's overload stop, read into a function static (:129) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
 smart_mac_support.ex.c	global_contenders_count_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config

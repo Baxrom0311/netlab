@@ -221,6 +221,28 @@ configuration models and a dozen others.
 
 ### The census (2026-12-23)
 
+**Branch `sim/atm-devices` (the ATM devices' own models), off `sim/atm-k94-k95` at `d022b7dc`,**
+measured on the branch's tree by `netlab_device_coverage_tests`, GCC 15.2.0 Debug ASan/UBSan. Two
+steps: first `ams_aal_disp_v3`, `ams_atm_call_control`, `ams_atm_signaling` and `ams_atm_rte`, then
+`ams_ipif_v4`, `ams_traf_gen_v3` and `ams_traf_sink_v3`. Six more models no document names --
+the router's distance-vector child and the five a signalled call creates -- take the registry to
+137 and move nothing else. They move `d022b7dc`'s figures (the merge paragraph under the second
+table below) as follows:
+
+| | after the seven | after the four | `d022b7dc` |
+|---|---|---|---|
+| process models in the registry | **131** (137 with the six) | 128 | 124 |
+| **D1** model-complete | **110** | 107 | 101 |
+| **D2** buildable today | **104** | 101 | 95 |
+| partially covered | 242 | 245 | 251 |
+| no model at all | 49 | 49 | 49 |
+| exactly one model short | 41 | 43 | 41 |
+| ...of which D2 the moment that model lands | 32 | 34 | 32 |
+| ...of which transceiver-free | **23** | **23** | **23** |
+
+The four complete the ATM switches and clouds, and the three the two UNI devices and the ATM
+station; "The ATM devices' own models" below has the move per model.
+
 **The merge of branch `sim/bus-devices` (bus transceivers in device documents) with `main` at
 `1fb33b5d` (#308, the tail),** measured on the merged tree on 2026-12-23 by
 `netlab_device_coverage_tests`, GCC 15.2.0 Debug ASan/UBSan, and not added up: `main`'s figures
@@ -387,6 +409,49 @@ Debug, ASan and UBSan), from the left-hand column above:
   one-short D2 32 and the control **23** where main left them.
 - **On the merge with `origin/main` `eb39edd2` (#310-#312), measured on the merged tree:** the
   same figures, and D2 95 from `sim/bus-devices`; the control **23**.
+
+**2026-12-23, branch `sim/atm-devices`: the ATM devices' own models.** Measured by
+`netlab_device_coverage_tests` on that branch's tree (GCC 15.2.0, Debug, ASan and UBSan), from
+registry 124, D1 101, D2 95:
+
+| step | registry | D1 | D2 | partial | one short | one-short D2 | control |
+|---|---|---|---|---|---|---|---|
+| `ams_aal_disp_v3`, `ams_atm_call_control`, `ams_atm_signaling`, `ams_atm_rte` | 128 | 107 | 101 | 245 | 43 | 34 | **23** |
+| `ams_ipif_v4`, `ams_traf_gen_v3`, `ams_traf_sink_v3` | 131 | 110 | 104 | 242 | 41 | 32 | **23** |
+| `ams_atm_dr_v3`, `ams_aal5_conn_v3`, `ams_aal_sscop`, `ams_atm_call_src_v3`, `ams_atm_call_net_v3`, `ams_atm_call_dst_v3` | 137 | 110 | 104 | 242 | 41 | 32 | **23** |
+
+Per model, against the registry after the step:
+
+| model | devices naming it | completes | brings to one short |
+|---|---|---|---|
+| `ams_aal_disp_v3` | 70 | 6, with the next three | 2, with the next two |
+| `ams_atm_call_control` | 70 | the same 6 | the same 2 |
+| `ams_atm_signaling` | 70 | the same 6 | the same 2 |
+| `ams_atm_rte` | 9 | the same 6 | 0 |
+| `ams_ipif_v4` | 41 | 0 | 0 |
+| `ams_traf_gen_v3` | 2 | `atm_uni_src_adv` and `atm_station_adv`, with the sink | 0 |
+| `ams_traf_sink_v3` | 2 | `atm_uni_dest_adv` and `atm_station_adv` | 0 |
+
+The six are `atm4_crossconn_adv`, `atm8_crossconn_adv`, `atm16_crossconn_adv`, `atm8_cloud_adv`,
+`atm32_cloud_adv` and `atm64_cloud_adv`: seven models each, all four of these among them, and
+point-to-point transceivers, which `instantiate_device` already maps, so all six are D2 as soon
+as they are D1. The two devices that move to one short are `atm_uni_src_adv` (short of
+`ams_traf_gen_v3` alone) and `atm_uni_dest_adv` (`ams_traf_sink_v3` alone). No model at all and the
+control did not move: every ATM device has transceivers.
+
+The second step completes those two and `atm_station_adv`, which needs both, all three D2 at once.
+`ams_ipif_v4`, IP over ATM, is in 41 devices and completes none of them. The two ATM workstations
+and servers (`atm_wkstn_adv`, `atm_server_adv`) are still short of `dhcp_mgr` and `server_mgr`,
+which are not ATM models. 21 DSL uplinks are short of `dhcp_mgr`, `igrp` and `rrp_mgr`, and the
+rest more besides. IP over ATM's eight calls into the reference's IP routing and QoS support are
+refused by name (`sim/modules/refport/src/ref_ip_support.cpp`), each where it is reached.
+
+Under this kernel's default order of one instant every one of the nine is refused by name when it
+runs (finding K72): its ATM layer waits for its switch at t = 0 by rescheduling itself, the
+documents list the layer first, and the switch never runs. The census case counts them for the
+refusal, as it counts the coax devices; the pinned point-to-point transmitter and receiver count
+goes 1853 -> 1988 with their 135 ports of each. `tests/test_atm_devices.cpp` runs them under the
+reference's order.
 
 Seventy devices name the three models, each of them all three:
 - the ATM switches, clouds, stations and gateways;

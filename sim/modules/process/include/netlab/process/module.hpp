@@ -634,6 +634,12 @@ public:
     // failure/recovery injection (between runs): node or module objid.
     KpStatus fail(ObjId obj, SimTime at);
     KpStatus recover(ObjId obj, SimTime at);
+    // A module's failure or recovery interrupt mode, and its `failure intrpts` / `recovery
+    // intrpts` attribute, written during the run by the module's own process (the reference's
+    // ams_atm_dr_v3 sets both at initialisation, ams_atm_dr_v3.pr.c:1844-1856). Which modules
+    // hear a failure is decided when it is posted, before the run (post_failure), so the write is
+    // refused once any failure or recovery has been posted: it could not take effect.
+    KpStatus set_fail_mode(ObjId module, bool recovery, FailMode mode);
     // Post a remote interrupt with a code from outside (between runs).
     KpStatus post_remote(ObjId module, SimTime at, int code);
 
@@ -870,6 +876,7 @@ private:
     KpStatus connect_kernel(ProcessorModule& a, ProcessorModule& b, SimTime delay);
     KpStatus post_type(ProcessorModule& m, SimTime at, IntrptType t, int code, ObjId source, kernel::Priority prio);
     KpStatus post_failure(ObjId obj, SimTime at, bool recover);
+    bool failures_posted_ = false;
     void apply_statwire_attr(ObjId wire, std::string_view name, const AttrValue& v);
     void apply_stream_attr(ObjId stream, std::string_view name, const AttrValue& v);
     void apply_channel_attr(ObjId obj, std::string_view name, const AttrValue& v);

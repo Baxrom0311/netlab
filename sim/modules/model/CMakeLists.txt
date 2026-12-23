@@ -118,6 +118,7 @@ target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_w
 # format and the library documents and must not acquire a dependency on every protocol module.
 # Its counterpart is netlab_format_agreement_tests, which exists for the same reason.
 add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp tests/test_eth_coax_mac.cpp
+  tests/test_atm_devices.cpp
   tests/test_coax_devices.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
@@ -135,6 +136,11 @@ add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
 # K72) -- which the run above asserts -- and what they DO on a bus is asserted here.
 add_test(NAME netlab_coax_devices_lineage_tests COMMAND netlab_device_coverage_tests "[coax]")
 set_tests_properties(netlab_coax_devices_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
+# The ATM devices from their documents (tests/test_atm_devices.cpp), likewise: each creates its ATM
+# layer before its switch, and under the default order the layer's wait for the switch never leaves
+# t = 0 (finding K72), so there the cases skip by name.
+add_test(NAME netlab_atm_devices_lineage_tests COMMAND netlab_device_coverage_tests "[atm]")
+set_tests_properties(netlab_atm_devices_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
 # The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
 # K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
 add_test(NAME netlab_device_refuses_eth_mac_v2_split

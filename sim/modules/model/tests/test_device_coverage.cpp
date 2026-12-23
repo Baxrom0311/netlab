@@ -82,8 +82,10 @@ std::string read_file(const fs::path& p) {
 // 1848 -> 1849 by `fddi_mac_interface`: fddi_station_adv, one of each.
 // 1849 -> 1851 by `ip_traf_gen`: ethernet_ip_station_adv and ppp_ip_station_adv, one of each apiece.
 // Merged 2026-12-23 with main at 0a688ca3, measured on the merged tree: 1851 + 2 = 1853.
-constexpr std::size_t kPtTxObjects = 1853;
-constexpr std::size_t kPtRxObjects = 1853;
+// 1853 -> 1988 by the ATM device models (branch sim/atm-devices): the three switches' 4 + 8 + 16,
+// the three clouds' 8 + 32 + 64 and the UNI source's, destination's and station's one apiece.
+constexpr std::size_t kPtTxObjects = 1988;
+constexpr std::size_t kPtRxObjects = 1988;
 
 // The reference's CPU never frees what a CPU is made of (finding K53 (f)): 610 bytes in 12
 // allocations over the two devices below that carry one, measured in this binary on 2026-12-22.
@@ -144,7 +146,25 @@ extern "C" const char* __lsan_default_suppressions() {
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
            // in 4 direct allocations under this line, 14216 bytes in all beneath them.
-           "leak:ip_traf_gen_dispatcher_sv_init\n";
+           "leak:ip_traf_gen_dispatcher_sv_init\n"
+           // The ATM devices under the reference's order (tests/test_atm_devices.cpp): what the
+           // layer, switch and translator keep for the run, for the reasons at the same lines of
+           // refport/tests/test_ip_encap_v4.cpp, and what the device models' initialisation
+           // allocates -- state, neighbour data, port maps, parsed attributes -- which none of
+           // them frees: five have no termination block (ref/src/ams_aal_disp_v3.pr.c:1237,
+           // ams_atm_signaling.pr.c:1852, ams_atm_rte.pr.c:350, ams_traf_gen_v3.pr.c:2276,
+           // ams_traf_sink_v3.pr.c:481) and call control's is empty (ams_atm_call_control.pr.c:3379-3385).
+           // Measured in this binary 2026-12-23 with these lines off, by the UNI source, switch and
+           // destination to 40 ms: 16562 bytes in 372 allocations, every stack under one of the nine.
+           "leak:ams_atm_layer_v3\n"
+           "leak:ams_atm_sw_v3\n"
+           "leak:ams_atm_trans_v3\n"
+           "leak:ams_aal_disp_v3\n"
+           "leak:ams_atm_call_control\n"
+           "leak:ams_atm_signaling\n"
+           "leak:ams_atm_rte\n"
+           "leak:ams_traf_gen_v3\n"
+           "leak:ams_traf_sink_v3\n";
 }
 
 std::vector<model::Model> load_library() {
@@ -468,9 +488,26 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     // the merged tree: the two paragraphs above together, registry 124, D1 101, D2 95, partial 251,
     // uncovered 49, one short 41, one_short_d2 32 and the control 23. The five coax devices
     // sim/bus-devices made D2 and the seventy ATM devices share none.
-    CHECK(have.size() == 124);          // process models in the assembled registry
-    CHECK(c.model_complete == 101);     // D1
-    CHECK(c.buildable == 95);           // D2
+    // Moved 2026-12-23 on branch sim/atm-devices by ams_aal_disp_v3, ams_atm_call_control,
+    // ams_atm_signaling and ams_atm_rte, MEASURED: registry 124 -> 128, D1 101 -> 107 and D2
+    // 95 -> 101 -- the six ATM switches and clouds (atm4/8/16_crossconn_adv, atm8/32/64_cloud_adv),
+    // whose seven models are now all in, and whose point-to-point transceivers were mapped already
+    // -- partial 251 -> 245, one short 41 -> 43 and one_short_d2 32 -> 34 (atm_uni_src_adv and
+    // atm_uni_dest_adv, now short of the traffic generator or sink alone). uncovered 49 and the
+    // control one_short_txfree 23 DID NOT MOVE: every ATM device has transceivers.
+    // Then, on the same branch, ams_ipif_v4, ams_traf_gen_v3 and ams_traf_sink_v3, MEASURED:
+    // registry 128 -> 131, D1 107 -> 110 and D2 101 -> 104 -- atm_uni_src_adv, atm_uni_dest_adv and
+    // atm_station_adv -- one short 43 -> 41 and one_short_d2 34 -> 32 (the two uni devices out),
+    // partial 245 -> 242. IP over ATM is in 41 devices and completes none: the ATM workstations
+    // and servers are still short of dhcp_mgr and server_mgr. uncovered 49 and the control 23 DID
+    // NOT MOVE.
+    // Then ams_atm_dr_v3, which the router creates, and the five children a signalled call creates
+    // by name (ams_aal5_conn_v3, ams_aal_sscop, ams_atm_call_src_v3, ams_atm_call_net_v3,
+    // ams_atm_call_dst_v3), MEASURED: registry 131 -> 137 and nothing else moving -- no document
+    // names any of the six.
+    CHECK(have.size() == 137);          // process models in the assembled registry
+    CHECK(c.model_complete == 110);     // D1
+    CHECK(c.buildable == 104);          // D2
     CHECK(one_short == 41);             // devices exactly one process model short
     CHECK(one_short_txfree == 23);      // ...of which transceiver-free (the pre-mapping D2 route)
     CHECK(one_short_d2 == 32);          // ...of which D2 the moment that model lands, under the mapping
@@ -482,7 +519,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
     CHECK(c.model_complete + c.partial + c.uncovered == c.devices);
     // The two remaining rows of the census table in node-models.md. The identity above fixes
     // their sum and not the split, so the table was published with two rows nothing asserted.
-    CHECK(c.partial == 251);
+    CHECK(c.partial == 242);
     CHECK(c.uncovered == 49);
     // Every model-complete device has an empty missing list and every other device has a non-empty
     // one: the predicate and the list say the same thing.
@@ -730,7 +767,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     // The figure the document publishes for D2. It moves only when a transceiver mapping or a new
     // model lands, and when it moves this line is what makes somebody say so.
     CHECK(buildable.size() == c.buildable);
-    CHECK(c.buildable == 95);  // pinned with the census above and with node-models.md 2a
+    CHECK(c.buildable == 104);  // pinned with the census above and with node-models.md 2a
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
@@ -824,10 +861,15 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         // A coax device under this kernel's default order of one instant is refused by name before
         // it runs (finding K72, refport/src/refport_models.cpp, eth_mac_v2_order_refusal): the
         // reference's coax MAC initialises in zero-delay steps that need the reference's order.
-        // tests/test_coax_devices.cpp runs all five on buses under that order.
+        // tests/test_coax_devices.cpp runs all five on buses under that order. An ATM device is
+        // refused the same way (refport/src/refport_atm_devices.cpp, declare_atm_layer): its layer
+        // waits for its switch at t = 0 by rescheduling itself, and under the default order the
+        // switch never runs. tests/test_atm_devices.cpp runs them under the reference's order.
         const bool coax = std::any_of(nm->modules.begin(), nm->modules.end(),
                                       [](const auto& m) { return model::medium_of(m) == model::Medium::Bus; });
-        if (coax && kernel::default_event_order() == kernel::EventOrder::Source) {
+        const bool atm = std::any_of(nm->modules.begin(), nm->modules.end(),
+                                     [](const auto& m) { return m.process_model == "ams_atm_layer_v3"; });
+        if ((coax || atm) && kernel::default_event_order() == kernel::EventOrder::Source) {
             CHECK_FALSE(net.run_until(SimTime::from_ms(10)).has_value());
             REQUIRE_FALSE(net.errors().empty());
             CHECK(net.errors().front().message.find("finding K72") != std::string::npos);
@@ -878,7 +920,10 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // 74 on the merge with sim/bus-devices (2026-12-23): the five coax devices, once a bus
     // transceiver maps (src/coverage.cpp); under the default order of one instant those five are
     // counted for the refusal asserted above.
-    CHECK(ran == 74);
+    // 83 on sim/atm-devices: the nine ATM devices the ATM models completed (the three switches,
+    // the three clouds, the UNI source and destination, the station), each counted for the K72
+    // refusal under the default order and run to 10 ms under the others.
+    CHECK(ran == 83);
     // The point transmitter and receiver objects those 36 devices hold between them.
     CHECK(pttx == kPtTxObjects);
     CHECK(ptrx == kPtRxObjects);

@@ -11277,7 +11277,11 @@ should not spend it again.
   with ASan's stack at a SIGABRT from `timeout` after 120 s (`ams_atm_layer_interrupt_steer` at
   `:368`, inside `op_intrpt_schedule_self`). `netlab_refport_tests "[atmrun]"` creates the layer
   last, the one order in which the next event of the instant under the default is the one the
-  reference would run. Not run under `lineage` or `bounded`.
+  reference would run. Since 2026-12-23 (branch `sim/atm-devices`) a layer created before its
+  switch is refused by name under the default order (`declare_atm_layer`,
+  `sim/modules/refport/src/refport_atm_devices.cpp`). All 70 ATM documents that hold a layer are
+  that shape. Under `lineage` a document-built source, switch and destination leave t = 0 and
+  configure (`netlab_atm_devices_lineage_tests`). Not run under `bounded`.
 - **What closing it needs:** the repairs of (g); the kernel cases that pin `(source, seq)` and
   the feed-forward window count rewritten; the default changed and the switch, `Bounded` and the
   two conditional refusals deleted; every pin of (b)-(e) moved to the reference's figure.
@@ -11287,7 +11291,9 @@ should not spend it again.
   `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
   reference's beside them; `netlab_device_coverage_tests "[coax]"` asserts the coax refusal of
   (4) under the default order, and `netlab_coax_devices_lineage_tests` (the same cases, under
-  `NETLAB_EVENT_ORDER=lineage`) what the five devices do.
+  `NETLAB_EVENT_ORDER=lineage`) what the five devices do. `netlab_device_coverage_tests "[atm]"`
+  asserts the ATM layer's refusal under the default order, and `netlab_atm_devices_lineage_tests`
+  what an ATM source, switch and destination do under the reference's.
   `netlab_device_coverage_fddi_twins_lineage` and `netlab_device_coverage_fddi_twins_bounded`
   run the FDDI twins under each order,
   and the same case under the default pins the four switches at -3 as known-wrong.
@@ -11541,22 +11547,26 @@ should not spend it again.
 ### K91 — two ATM formats named `atm_conn_ici`, ours and the reference's, with different fields
 
 - **Module:** atm, refport
-- **Status:** open 2026-12-23, VERIFIED -- read from both declarations
+- **Status:** closed 2026-12-23, VERIFIED -- ours renamed, the reference's declared, and a
+  document-built ATM network creates it (`sim/modules/model/tests/test_atm_devices.cpp`)
 - **Reference:** `atm/ams_atm_layer_v3.pr.c:1149` creates `atm_conn_ici`, as `AMSC_CONN_ICI`
   (`ams_atm_api.h:29`), for the data it hands up to the AAL, and sets `primitive` at once
-  (`:1152`); `atm/ams_atm_support_v3.ex.c:8342` creates one for a failure signal. The format,
+  (`:1152`); `atm/ams_atm_support_v3.ex.c:8342` creates one for a failure signal, and
+  `atm/ams_atm_api.ex.c:384` one for every connection an application asks for. The format,
   `atm/atm_conn_ici.ic.m`, declares `primitive` (integer, -1), `atm conn handle` (structure),
   `payload type` (integer), `failed port` (integer, -1) and `failed link` (integer,
   OPC_INT_INVALID).
-- **Ours:** `sim/modules/atm/src/formats.cpp:58-66` declares a format of the same name with
-  `conn_id`, `vpi`, `vci`, `category`, `clp` and `port`.
-- **What differs:** the name is the same and the layout is not, and one format registry holds one
-  declaration per name. With both modules in one network, the reference's
-  `op_ici_create ("atm_conn_ici")` gets ours, and its first `op_ici_attr_set (..., "primitive", ...)`
-  fails. `sim/modules/refport/src/atm_formats.cpp` does not declare the reference's.
-- **Observable:** no run reaches it yet. The ported models create it only on the AAL side of the
-  ATM layer, and no ported model drives that side.
-- **Tests:** none. The format is undeclared on our side, so there is nothing to run.
+- **Ours:** `sim/modules/atm/include/netlab/atm/formats.hpp` named its own connection ICI, with
+  `conn_id`, `vpi`, `vci`, `category`, `clp` and `port`, `atm_conn_ici` too. It is now
+  `netlab_atm_conn_ici`, and `sim/modules/refport/src/atm_formats.cpp` declares the reference's.
+- **What differs:** nothing now. The name was the same and the layout was not, and one format
+  registry holds one declaration per name. With both modules in one network, the reference's
+  `op_ici_create ("atm_conn_ici")` got ours, and its first
+  `op_ici_attr_set (..., "primitive", ...)` failed.
+- **Observable:** before this branch a document-built ATM UNI source ended with "Unable to
+  create/initialize interface ICI for ATM" (`ams_atm_api.ex.c:384-391`). The reference's format
+  was not declared, because it could not sit beside ours.
+- **Tests:** `sim/modules/model/tests/test_atm_devices.cpp`, which runs past that point.
 
 ### K94 — the reference's switch sends on a cell-slot grid; ours sends the moment a port is free
 
@@ -11658,6 +11668,61 @@ should not spend it again.
   meaning not taken is `Cell Latency`: the reference registers it on a cloud node only
   (`atm/ams_atm_sw_v3.pr.c:3910`), and ours writes it on every switch (`sim/docs/atm.md` open item
   21).
+
+### K120 — what the ATM devices' own models and their PNNI support get wrong in their own code
+
+- **Module:** refport (atm, pnni)
+- **Status:** open 2026-12-23, VERIFIED by a reading; (b)-(f) also by the flow gate. The reference's,
+  compiled and not patched.
+- **Reference:** `atm/ams_aal_disp_v3.pr.c`, `pnni/pnni_sig_support.ex.c`, `atm/ams_ipif_v4.pr.c`,
+  `atm/ams_traf_gen_v3.pr.m`, `atm/ams_atm_call_net_v3.pr.c`. Line numbers below are our copies' under `sim/modules/refport/ref/src`:
+  four ahead of a shipped file's own, ten ahead of what `op_mko` generated.
+  (a) `atm/ams_aal_disp_v3.pr.c:33-37`, `:611-633` and `:640-645` -- `dispatch`'s exit executives
+  read the ICI's `primitive` only for an interrupt that is neither a neighbour notification nor
+  an SSCOP PDU, and the transition chain then tests SSCOP_CONN_SIGNAL, which reads `primitive`,
+  BEFORE SSCOP_PDU. `primitive` is a temporary, so on an SSCOP PDU it holds whatever the frame
+  held: a value left by an earlier connection signal sends the PDU to `setup` instead of
+  `SAAL PDU`. Clang's flow analysis does not see it, because `primitive`'s address is taken at
+  `:626`.
+  (b) `pnni/pnni_sig_support.ex.c:1857-1877` -- `pnni_sig_simple_gcac` assigns `x = pcr/scr` only
+  for a positive SCR and compares `x` either way; a contract whose SCR is not positive, a CBR one
+  among them, leaves it unset. `c` is then `scr` times an expression of whatever `x` held: 0 for a finite value, NaN for an infinite or NaN one,
+  and the admission test at `:947` and `:981` (`AvCR < c`) is false in both cases, so the call is
+  admitted on that link whatever `x` was.
+  (c) `atm/ams_ipif_v4.pr.c:3517-3636` -- `ams_ipif_conn_find_ref` assigns `local_minor_port` only
+  for a reference its table holds (`:3561`), and when asked to remove (`remove`, from `:3154` and
+  `:3668`) indexes the interface's subinterfaces with it either way (`:3604`).
+  (d) `atm/ams_traf_gen_v3.pr.m`, generated, `:1883-1887` -- `wait` reads the application handle
+  out of the signal's connection handle only for a non-nil connection handle, and tests the
+  handle against OPC_NIL either way; a nil connection handle leaves it whatever the frame held, and
+  `:1891` reads an ICI attribute through it.
+  (e) `atm/ams_atm_call_net_v3.pr.c:3244-3446` -- `Connect Request (8)` reads the CONNECT's `dest
+  node objid` into a temporary only `if (ATM_CONNECT)` (`:3254-3277`) and sends a CONNECT on toward
+  the source with it every time it is entered (`:3439-3446`); its `default` transition loops back
+  into it, so any other interrupt in that state re-sends CONNECT with the objid unset.
+  (f) the same file, `:2577` -- `retry_on_failure` waits on a self interrupt (`:4803`) and goes on
+  through `Outgoing Call Proceeding (3)` to `Call Present (6)`, whose `!T303_FIRST_EXP` (`:88`) reads
+  the interrupt code, which no executive of that invocation assigned (`:2510` assigns only the type).
+  (g) the same file, `:2384-2394` -- at the destination switch, `route_available_flag` is set by the
+  port lookup and then overwritten by the route check whether or not the lookup found a port, under
+  an indentation that says the check belonged to the lookup.
+- **Ours:** `sim/modules/refport/ref/src/ams_aal_disp_v3.pr.c`,
+  `sim/modules/refport/ref/src/pnni_sig_support.ex.c`, `sim/modules/refport/ref/src/ams_ipif_v4.pr.c`
+  `sim/modules/refport/ref/src/ams_traf_gen_v3.pr.c` (generated by `op_mko`) and
+  `sim/modules/refport/ref/src/ams_atm_call_net_v3.pr.c`, verbatim;
+  `sim/modules/refport/tests/flow_gate_baseline.txt` (the sites of (b)-(f), counted and read);
+  `sim/modules/refport/CMakeLists.txt` (the diagnostic of (g), read)
+- **What differs:** nothing between the two sides in the text. Neither kernel initialises a
+  model's temporaries.
+- **Observable:** (a) a signalling PDU from the SAAL taken as a connection setup or release, when
+  the dispatcher's previous invocation left a matching value in the frame. (b) none in the
+  outcome: a CBR call's generic admission passes on every PNNI link. (c) removing a connection
+  whose reference is unknown looks up a subinterface by whatever was on the stack. (d) a signal
+  carrying a nil connection handle reads through whatever was on the stack. (e) a CONNECT relayed
+  again carrying a stale destination objid, which the source's call process stores for the call.
+  (f) after a reroute, a SETUP not sent when the stale code happens to be T303 and the count is one.
+  (g) a call admitted at the destination switch toward a port that was not found.
+- **Tests:** `netlab_refport_flow_gate` counts (b)-(f). (a) and (g) are read, not run.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 

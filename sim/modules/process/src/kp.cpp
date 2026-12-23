@@ -1841,6 +1841,11 @@ KpStatus op_ima_obj_attr_set(ObjId obj, std::string_view name, AttrValue v) {
     m->network().set_attr(obj, name, std::move(v));
     return {};
 }
+KpStatus own_fail_mode_set(ObjId module, bool recovery, FailMode mode) {
+    NETLAB_KP_CTX(m);
+    if (module != m->objid()) return kp_fail(KpError::Unimplemented);
+    return m->network().set_fail_mode(module, recovery, mode);
+}
 KpStatus op_ima_obj_attr_set_dbl(ObjId obj, std::string_view name, double v) { return op_ima_obj_attr_set(obj, name, AttrValue{v}); }
 KpStatus op_ima_obj_attr_set_str(ObjId obj, std::string_view name, std::string v) {
     return op_ima_obj_attr_set(obj, name, AttrValue{std::move(v)});

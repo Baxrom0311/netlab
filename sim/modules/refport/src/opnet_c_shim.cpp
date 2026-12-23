@@ -2268,6 +2268,23 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
     if (!current) return OPC_COMPCODE_FAILURE;
     std::va_list ap;
     va_start(ap, attr_name);
+    // A module's failure and recovery interrupt modes are integers in the reference, written with
+    // OPC_INTRPT_DISABLED, _LOCAL_ONLY or _NETWORK_WIDE (p_irpt_const.h:70-74), and the mode's
+    // name here (process/src/network.cpp, add_module); reading the integer as a string pointer
+    // was a fault at address 2 (ams_atm_dr_v3.pr.c:1846). Refused by name where the kernel cannot
+    // honour it (kp::own_fail_mode_set).
+    if (const std::string_view n = sv(attr_name); n == "failure intrpts" || n == "recovery intrpts") {
+        const int v = va_arg(ap, int);
+        va_end(ap);
+        if (v < 0 || v > OPC_INTRPT_NETWORK_WIDE) return OPC_COMPCODE_FAILURE;
+        const auto mode = v == 0 ? np::FailMode::Disabled : v == OPC_INTRPT_LOCAL_ONLY ? np::FailMode::LocalOnly
+                                                                                        : np::FailMode::NetworkWide;
+        const auto r = kp::own_fail_mode_set(oid(objid), n == "recovery intrpts", mode);
+        if (!r && r.error() == np::KpError::Unimplemented)
+            unimplemented("op_ima_obj_attr_set (\"failure intrpts\" or \"recovery intrpts\" of another module, or once "
+                          "a failure has been posted: which modules hear a failure is decided when it is posted)");
+        return ok_fail(r.has_value());
+    }
     ::Compcode rc = OPC_COMPCODE_FAILURE;
     if (std::holds_alternative<double>(*current)) {
         rc = ok_fail(kp::op_ima_obj_attr_set_dbl(oid(objid), sv(attr_name), va_arg(ap, double)).has_value());

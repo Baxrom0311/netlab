@@ -1,6 +1,7 @@
-// The formats the reference's ATM translator, switch and layer create, declared for the product.
+// The formats the reference's ATM translator, switch, layer and device models create, declared for
+// the product.
 // PROVENANCE: the code is ours; every field name, type, size and default is the reference's, read
-// from atm/ams_atm_cell.pk.m, atm/ams_neighbor_notify.ic.m, atm/ams_qos.ic.m and atm/ams_atm_handle.ic.m of OPNET Modeler
+// from atm/ams_atm_cell.pk.m, atm/ams_neighbor_notify.ic.m, atm/ams_qos.ic.m, atm/ams_atm_handle.ic.m and the files named below of OPNET Modeler
 // 14.5 (`strings -n 1`: name, type, size, default, set flag).
 //
 // `ams_atm_cell` is the reference's and NOT this product's `atm_cell` (sim/modules/atm,
@@ -23,9 +24,21 @@
 // as a 64-bit unsigned integer, the form op_ici_attr_set_ptr already uses (finding K58). The
 // neighbours of a module are the modules of its own node, so the pointer never leaves a partition.
 //
-// `atm_conn_ici` (atm/atm_conn_ici.ic.m: primitive, atm conn handle, payload type, failed port,
-// failed link) is NOT declared here. sim/modules/atm owns a format of that name with a different
-// layout (conn_id, vpi, vci, category, clp, port), and one registry cannot hold both. Finding K91.
+// The device models' ICIs (atm/atm_conn_ici.ic.m, ams_aal_handle, ams_aal_request,
+// ams_if_ici_v2, ams_saal_ici, ams_sscop_ici, ams_traf_src_handle, ams_aal1_parms,
+// ams_aal2_parms, ams_aal34_parms, ams_ipif_handle and pnni/pnni_change_ici.ic.m) are read the
+// same way. A `structure` attribute holds a pointer the setting module passes to another module
+// of its own node, so it is declared as `data ptr` is. `atm_conn_ici` was undeclared here until
+// sim/modules/atm's own format of that name was renamed (finding K91).
+//
+// Three of their packet formats: atm/ams_aal5_cpcs_pdu.pk.m, ams_sscop_pdu.pk.m and
+// ams_atm_dr.pk.m. `payload` of the CPCS PDU is `packet, 0`: the model sets the PDU's size itself.
+// `PDU Parameters` of the SSCOP PDU is a structure the model sets with op_pk_fd_set at a size per
+// PDU type (ref/src/ams_aal_sscop.pr.c:1383-1385), so it is declared as a structure of its default
+// 56 bits and NOT carried: op_pk_fd_set's struct form is refused by name (src/opnet_c_shim.cpp).
+#include <optional>
+#include <vector>
+
 #include "netlab/packet/format.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "struct_fields.hpp"
@@ -58,9 +71,55 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     handle.name = "ams_atm_handle";
     handle.fields = {FieldDef::uint_("call desc pointer", 64), FieldDef::uint_("AAL prohandle", 64),
                      FieldDef::int_("Payload Type", 0, 0)};
+    const auto ptr = [](const char* name) { return FieldDef::uint_(name, 64); };
+    const auto num = [](const char* name, std::optional<std::int64_t> init) { return FieldDef::int_(name, 0, init); };
+    // OPC_INT_INVALID and OPC_INT_UNDEF (ref/include/opnet.h:402-403).
+    constexpr std::int64_t kIntInvalid = -2147483645;
+    constexpr std::int64_t kIntUndef = 2147483646;
+    std::vector<FormatDef> icis;
+    icis.push_back({"atm_conn_ici", {num("primitive", -1), ptr("atm conn handle"), num("payload type", {}),
+                                     num("failed port", -1), num("failed link", kIntInvalid)}});
+    icis.push_back({"ams_aal_handle",
+                    {ptr("sscop prohandle"), num("sscop connection exists", 0), ptr("aal connection info")}});
+    icis.push_back({"ams_aal_request", {ptr("interface ICI"), num("object ID", -1)}});
+    icis.push_back({"ams_if_ici_v2",
+                    {ptr("upper layer handle"), ptr("lower layer handle"), num("address", -1),
+                     num("called party SAP", -1), num("QoS class", -1), num("AAL type", -1), ptr("traffic contract"),
+                     num("calling party address", -1), ptr("AAL parameters"), ptr("QoS parameters")}});
+    icis.push_back({"ams_saal_ici", {ptr("signal packet")}});
+    icis.push_back({"ams_sscop_ici", {ptr("sscop pdu"), ptr("sscop prohandle"), FieldDef::uint_("ptc memptr", 64, 0)}});
+    icis.push_back({"ams_traf_src_handle", {ptr("session ID")}});
+    icis.push_back({"ams_aal1_parms", {FieldDef::real("CBR rate"), num("SDT block size", 0), num("PFC payload size", 47),
+                                       num("FEC enable", 0)}});
+    icis.push_back({"ams_aal2_parms", {FieldDef::real("max bit rate")}});
+    icis.push_back({"ams_aal34_parms", {num("MID range", 1)}});
+    icis.push_back({"ams_ipif_handle", {num("dest addr", -1), num("local minor port", -1), num("connection reference", -1)}});
+    icis.push_back({"pnni_change_ici", {num("port_id", kIntUndef), num("service_category", kIntUndef)}});
+    FormatDef cpcs;
+    cpcs.name = "ams_aal5_cpcs_pdu";
+    cpcs.fields = {FieldDef::packet_sized("payload", 0), FieldDef::int_("UU", 8, 0), FieldDef::int_("CPI", 8, 0),
+                   FieldDef::int_("Length", 16, 0), FieldDef::int_("CRC", 32, 0)};
+    cpcs.unset_fields_are_free = true;
+    FormatDef sscop;
+    sscop.name = "ams_sscop_pdu";
+    sscop.fields = {FieldDef::packet("Information"), FieldDef::structure_("PDU Parameters", 56),
+                    FieldDef::int_("PDU Type", 8, 0)};
+    sscop.unset_fields_are_free = true;
+    FormatDef dr;
+    dr.name = "ams_atm_dr";
+    dr.fields = {FieldDef::int_("pk_type", 32, 3), FieldDef::int_("src_addr", 32), FieldDef::int_("dest_addr", 32)};
+    for (const char* c : {"cost_class_0", "cost_class_1", "cost_class_2", "cost_class_3", "cost_class_4"}) {
+        FieldDef f = FieldDef::real(c, 0.0);
+        f.bits = 32;
+        dr.fields.push_back(std::move(f));
+    }
+    dr.fields.push_back(FieldDef::int_("src_node_type", 8));
+    dr.unset_fields_are_free = true;
     register_pk_carried_struct("ams_atm_cell", "header fields", kCellHeaderStructBytes);
     packet::Status first;
-    for (FormatDef* d : {&cell, &notify, &qos, &handle})
+    for (FormatDef& d : icis)
+        if (auto r = reg.add_shared(std::move(d)); !r && first) first = std::unexpected(r.error());
+    for (FormatDef* d : {&cell, &notify, &qos, &handle, &cpcs, &sscop, &dr})
         if (auto r = reg.add_shared(std::move(*d)); !r && first) first = std::unexpected(r.error());
     return first;
 }

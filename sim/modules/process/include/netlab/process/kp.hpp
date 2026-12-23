@@ -604,6 +604,10 @@ KpResult<bool> op_ima_obj_attr_get_toggle(ObjId obj, std::string_view name);
 KpStatus op_ima_obj_attr_set(ObjId obj, std::string_view name, AttrValue v);
 KpStatus op_ima_obj_attr_set_dbl(ObjId obj, std::string_view name, double v);
 KpStatus op_ima_obj_attr_set_str(ObjId obj, std::string_view name, std::string v);
+// `failure intrpts` / `recovery intrpts` of the caller's own module, which the reference writes
+// as an integer symbol (p_irpt_const.h:70-74) and this product keeps as the mode's name
+// (Network::set_fail_mode says when it is refused). Another module's is refused.
+KpStatus own_fail_mode_set(ObjId module, bool recovery, FailMode mode);
 KpResult<bool> op_ima_obj_attr_exists(ObjId obj, std::string_view name);
 KpResult<AttrValue> op_ima_sim_attr_get(std::string_view name);
 KpStatus op_ima_sim_attr_get(std::string_view name, int& out);

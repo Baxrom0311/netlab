@@ -22,6 +22,7 @@
 #include "netlab/process/module.hpp"
 #include "struct_fields.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "ref_atm_device_models.hpp"
 #include "ref_tail_models.hpp"
 
 extern "C" {
@@ -1578,6 +1579,8 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     }
     // The models that each complete one or two devices: src/refport_tail_models.cpp.
     if (auto r = register_tail_models(reg); !r && first_failure) first_failure = r;
+    // The ATM devices' further models: src/refport_atm_devices.cpp.
+    if (auto r = register_atm_device_models(reg); !r && first_failure) first_failure = r;
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.
     if (auto r = reg.add_declarer("oms_resource_manager", &declare_model_attributes); !r && first_failure)
         first_failure = r;

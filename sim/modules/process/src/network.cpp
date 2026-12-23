@@ -612,6 +612,7 @@ KpStatus Network::post_failure(ObjId obj, SimTime at, bool recover) {
     const Object& o = objects_[obj];
     if (o.type != ObjType::Node && module(obj) == nullptr) return kp_fail(KpError::InvalidObject);
     const ObjId src_node = o.type == ObjType::Node ? obj : o.parent;
+    failures_posted_ = true;
     for (auto& m : mods_) {
         const FailMode mode = recover ? m->intrpts_.recovery : m->intrpts_.failure;
         if (mode == FailMode::Disabled) continue;
@@ -620,6 +621,15 @@ KpStatus Network::post_failure(ObjId obj, SimTime at, bool recover) {
         const IntrptType t = recover ? IntrptType::Recover : IntrptType::Fail;
         if (auto r = post_type(*m, at, t, 0, src_node, 0); !r) return r;
     }
+    return {};
+}
+
+KpStatus Network::set_fail_mode(ObjId module_id, bool recovery, FailMode mode) {
+    ProcessorModule* m = module(module_id);
+    if (!m) return kp_fail(KpError::InvalidObject);
+    if (failures_posted_) return kp_fail(KpError::Unimplemented);
+    (recovery ? m->intrpts_.recovery : m->intrpts_.failure) = mode;
+    attrs_->set(module_id, recovery ? "recovery intrpts" : "failure intrpts", AttrValue{std::string(to_string(mode))});
     return {};
 }
 
