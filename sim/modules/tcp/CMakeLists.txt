@@ -23,6 +23,7 @@ add_executable(netlab_tcp_tests
   tests/test_handshake.cpp
   tests/test_rtt.cpp
   tests/test_cc.cpp
+  tests/test_cc_lifecycle.cpp
   tests/test_sack.cpp
   tests/test_throughput.cpp
   tests/test_stats.cpp
