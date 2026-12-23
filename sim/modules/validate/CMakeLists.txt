@@ -27,6 +27,8 @@ target_link_libraries(netlab_validate PUBLIC
   netlab_core netlab_kernel netlab_rng netlab_results netlab_model netlab_packet netlab_netmodel netlab_process
   netlab_ethernet netlab_ip netlab_tcp netlab_udp netlab_apps netlab_rip netlab_ospf netlab_netaddr
   netlab_wireless
+  # the reference's own WLAN MAC, for wlan-dcf-two-station-refmac (src/case_wlan_dcf.cpp)
+  netlab_refport
   netlab_warnings)
 # The case files sit next to the sources and are included by name (case_ospf_convergence.hpp).
 target_include_directories(netlab_validate PRIVATE src)

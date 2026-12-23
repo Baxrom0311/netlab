@@ -111,6 +111,32 @@ const FsmDef& wlan_dispatch_table() {
         d.intrpts.begsim = prm::begsim_at(k);
         d.intrpts.endsim = prm::endsim_at(k);
         d.attributes = prm::attr_defs_at(k);
+        // The statistics the MAC children write are declared HERE, on the parent, which is the
+        // model the node runs (wireless_lan/wlan_dispatch.pr.m's two statistic lists, read in the
+        // file's order; wlan_mac.pr.m declares none). The one dimensioned entry is the global
+        // `Network Load (bits/sec)`, 8 dimensions, one per BSS: what Oms_Dim_Stat_Reg asks
+        // op_stat_dim_size_get for (oms_dim_stat_support.ex.c:147-150, wlan_mac.pr.c:1416), and
+        // without which it registers nothing and the statistic is never written.
+        for (const char* n : {"Backoff Slots (slots)", "Control Traffic Rcvd (bits/sec)",
+                              "Control Traffic Rcvd (packets/sec)", "Control Traffic Sent (bits/sec)",
+                              "Control Traffic Sent (packets/sec)", "Data Traffic Rcvd (bits/sec)",
+                              "Data Traffic Rcvd (packets/sec)", "Data Traffic Sent (bits/sec)",
+                              "Data Traffic Sent (packets/sec)", "Management Traffic Rcvd (bits/sec)",
+                              "Management Traffic Rcvd (packets/sec)", "Management Traffic Sent (bits/sec)",
+                              "Management Traffic Sent (packets/sec)", "Delay (sec)", "Queue Size (packets)",
+                              "Load (bits/sec)", "Load (packets/sec)", "Media Access Delay (sec)",
+                              "Retransmission Attempts (packets)", "Throughput (bits/sec)", "AP Connectivity",
+                              "Data Dropped (Buffer Overflow) (bits/sec)", "Data Dropped (Buffer Overflow) (packets/sec)",
+                              "Data Dropped (Retry Threshold Exceeded) (bits/sec)",
+                              "Data Dropped (Retry Threshold Exceeded) (packets/sec)",
+                              "Management Traffic Dropped (bits/sec)", "Management Traffic Dropped (packets/sec)"})
+            d.statistics.push_back(StatDef{"Wireless Lan", n, StatScope::Local, 0, ""});
+        for (const char* n : {"Delay (sec)", "Load (bits/sec)", "Media Access Delay (sec)", "Throughput (bits/sec)",
+                              "Data Dropped (Buffer Overflow) (bits/sec)",
+                              "Data Dropped (Retry Threshold Exceeded) (bits/sec)", "Network Load (bits/sec)",
+                              "Retransmission Attempts (packets)"})
+            d.statistics.push_back(StatDef{"Wireless LAN", n, StatScope::Global,
+                                           std::string_view(n) == "Network Load (bits/sec)" ? 8 : 0, ""});
         d.doc = "The reference's own wlan_dispatch, generated from wireless_lan/wlan_dispatch.pr.m by the reference's op_mko.";
         return d;
     }();
@@ -669,24 +695,27 @@ const FsmDef& wlan_mac_hcf_table() {
             "int i, j",
             "int integer_mac_address = -1",
         };
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "AC Queue Size (packets)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Backoff Slots (slots)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Buffer Overflow) (bits/sec)", StatScope::Global, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Buffer Overflow) (bits/sec)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Buffer Overflow) (packets/sec)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Retry Threshold Exceeded) (bits/sec)", StatScope::Global, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Retry Threshold Exceeded) (bits/sec)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Retry Threshold Exceeded) (packets/sec)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Delay (sec)", StatScope::Global, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Delay (sec)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Internal Collision Count", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Load (bits/sec)", StatScope::Global, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Load (bits/sec)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Load (packets/sec)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Media Access Delay (sec)", StatScope::Global, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Media Access Delay (sec)", StatScope::Local, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Throughput (bits/sec)", StatScope::Global, 0, ""});
-        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Throughput (bits/sec)", StatScope::Local, 0, ""});
+        // The per-access-category statistics are the ones wlan_mac_hcf.pr.m itself declares, with
+        // the dimensions it gives them: 4, one per access category, and 3 for Internal Collision
+        // Count. The rest are the parent's (wlan_dispatch_table).
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "AC Queue Size (packets)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Backoff Slots (slots)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Buffer Overflow) (bits/sec)", StatScope::Global, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Buffer Overflow) (bits/sec)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Buffer Overflow) (packets/sec)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Retry Threshold Exceeded) (bits/sec)", StatScope::Global, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Retry Threshold Exceeded) (bits/sec)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Data Dropped (Retry Threshold Exceeded) (packets/sec)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Delay (sec)", StatScope::Global, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Delay (sec)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Internal Collision Count", StatScope::Local, 3, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Load (bits/sec)", StatScope::Global, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Load (bits/sec)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Load (packets/sec)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Media Access Delay (sec)", StatScope::Global, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Media Access Delay (sec)", StatScope::Local, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Throughput (bits/sec)", StatScope::Global, 4, ""});
+        d.statistics.push_back(StatDef{"WLAN (Per HCF Access Category)", "Throughput (bits/sec)", StatScope::Local, 4, ""});
         d.statistics.push_back(StatDef{"WLAN Block-ACK", "Total Reordering Buffer Size (bytes)", StatScope::Local, 0, ""});
         d.statistics.push_back(StatDef{"Wireless LAN", "Data Dropped (Buffer Overflow) (bits/sec)", StatScope::Global, 0, ""});
         d.statistics.push_back(StatDef{"Wireless LAN", "Data Dropped (Retry Threshold Exceeded) (bits/sec)", StatScope::Global, 0, ""});

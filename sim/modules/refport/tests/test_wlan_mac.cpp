@@ -49,6 +49,7 @@ struct DcfScenario {
     double until_s = 1.005;
     std::uint32_t threads = 1;
     std::uint32_t partitions = 1;
+    bool reference_stages = true;
 };
 
 struct Result {
@@ -58,6 +59,7 @@ struct Result {
     std::vector<double> sent_a;   // a's source, one sample per packet
     std::vector<double> rcvd_b;   // b's sink, one sample per packet
     std::vector<double> delay_b;  // b's MAC, `Wireless Lan.Delay (sec)`
+    double ack_air_s = 0;         // b's transmitter busy time per ACK (one ACK a frame)
     std::string child_model_a;
     double txch_data_rate_a = 0, txch_min_freq_a = 0, txch_bandwidth_a = 0;
     std::uint64_t events = 0;
@@ -93,6 +95,12 @@ double attr_dbl(Network& n, ObjId obj, std::string_view name) {
 Result run(const DcfScenario& sc) {
     Result out;
     auto shared = std::make_unique<wireless::WirelessShared>();
+    // The reference's own txdel and ber, which take the rate a frame was sent at from its
+    // `Tx Data Rate` field (finding K113). `reference_stages` off is the kernel's txdel.
+    if (sc.reference_stages) {
+        REQUIRE(shared->pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
+        REQUIRE(shared->pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
+    }
     Network net({.seed = 1415, .partitions = sc.partitions, .threads = sc.threads});
     // The reference's formats first: wireless::register_models adds its own `wlan_mac` and
     // `wlan_control` only when the name is free, and the reference MAC needs the reference's.
@@ -140,6 +148,19 @@ Result run(const DcfScenario& sc) {
     out.sent_a = sample_times(net, a.source, "Generator.Traffic Sent (packets/sec)");
     out.rcvd_b = sample_times(net, c.sink, "Traffic Sink.Traffic Received (packets)");
     out.delay_b = sample_values(net, c.mac, "Wireless Lan.Delay (sec)");
+    if (const auto* busy = net.local_stat(c.tx, "radio transmitter.busy")) {
+        double on = -1, total = 0;
+        std::size_t n = 0;
+        for (const auto& sm : *busy) {
+            if (sm.value != 0.0 && on < 0) on = sm.time.seconds();
+            if (sm.value == 0.0 && on >= 0) {
+                total += sm.time.seconds() - on;
+                ++n;
+                on = -1;
+            }
+        }
+        out.ack_air_s = n > 0 ? total / static_cast<double>(n) : 0.0;
+    }
     // The root is slot 0; the child wlan_dispatch creates is slot 1, generation 1.
     if (const auto* m = net.module(a.mac); m != nullptr)
         if (const auto* p = m->process(process::ProHandle{a.mac, 1, 1})) out.child_model_a = p->fsm().model;
@@ -187,6 +208,24 @@ TEST_CASE("two reference WLAN stations exchange frames over the radio medium", "
     CHECK(r.txch_data_rate_a == 11e6);
     CHECK(r.txch_min_freq_a == 2401.0);
     CHECK(r.txch_bandwidth_a == 22000.0);
+    // b's only transmissions are ACKs, which the MAC sends at 1 Mbit/s (its control rate for an
+    // 11b station) and announces only in the frame's `Tx Data Rate`: 304 bits take 304 us.
+    CHECK(std::abs(r.ack_air_s - 304e-6) <= 1e-12);
+}
+
+TEST_CASE("without the reference's wlan_txdel the reference MAC's ACK goes out at the channel's rate",
+          "[refport][pr][wlan]") {
+    // Finding K113, as a test: the kernel's txdel divides by the transmitter channel's 11 Mbit/s,
+    // so the same 304-bit ACK is 27.6 us on the air, and the station that waits for it sees it end
+    // 276 us early. The capture measures 304 (a.ra_rx busy, 0.0304 = 100 ACKs a second x 304 us).
+    if (!reference_order()) SKIP("the two-station network is refused under the default order (K72)");
+    DcfScenario sc;
+    sc.until_s = 0.205;
+    sc.reference_stages = false;
+    const Result r = run(sc);
+    REQUIRE(r.ok);
+    CHECK(r.errors.empty());
+    CHECK(std::abs(r.ack_air_s - 304.0 / 11e6) <= 1e-12);
 }
 
 TEST_CASE("the reference's WLAN MAC: one result at every thread count", "[refport][pr][wlan]") {

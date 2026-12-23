@@ -253,7 +253,8 @@ TEST_CASE("every shipped captured reference declares the window and run length i
                                   // mm1-queue, ospf-convergence, ptp-link-throughput-delay,
                                   // rip-convergence, tcp-transfer, udp-app-throughput and
                                   // (2026-12-23) wlan-dcf-two-station - every case in the
-                                  // catalogue has a capture
+                                  // catalogue has a capture, wlan-dcf-two-station-refmac
+                                  // through the one it borrows (ValidationCase::reference_case)
 }
 
 TEST_CASE("every captured reference says what it was captured from", "[validate][reference]") {

@@ -26,6 +26,7 @@ add_library(netlab_refport
   src/refport_models.cpp
   src/refport_tail_models.cpp
   src/refport_wlan_models.cpp
+  src/ref_wlan_stages.cpp
   src/ref_prm_defaults.cpp
   src/ref_ip_support.cpp
   src/ref_state.cpp
@@ -173,6 +174,10 @@ target_link_libraries(netlab_refport PUBLIC netlab_ip)
 # the format's name and its attributes' declared kinds, not any of udp's behaviour. netlab_udp
 # depends on neither netlab_ip nor netlab_refport, so there is no cycle.
 target_link_libraries(netlab_refport PUBLIC netlab_udp)
+# netlab_wireless: src/ref_wlan_stages.cpp, the reference's wlan_txdel and wlan_ber stages, choose
+# the curve and the processing gain through the wireless module's own port of wlan_ber.ps.c
+# (wireless::stages). netlab_wireless does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_wireless)
 
 # ---- the warning bar, and the one exception to it -----------------------------------------------
 #
@@ -908,8 +913,8 @@ target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K6_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k6-struct-fields/run.txt")
-# netlab_wireless for test_wlan_mac.cpp alone: the reference's WLAN MAC over this product's radio
-# medium. The library itself does not link it.
+# netlab_wireless for test_wlan_mac.cpp: the reference's WLAN MAC over this product's radio medium
+# (the library links it too, for src/ref_wlan_stages.cpp; named here because the test uses it).
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_wireless Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
@@ -1080,7 +1085,7 @@ add_test(NAME netlab_refport_whole_archive_link
   COMMAND ${CMAKE_COMMAND}
           -DNETLAB_CXX=${CMAKE_CXX_COMPILER}
           -DNETLAB_ARCHIVE=$<TARGET_FILE:netlab_refport>
-          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
+          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_wireless>|$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/whole_archive_link.cmake)
 set_tests_properties(netlab_refport_whole_archive_link PROPERTIES TIMEOUT 600)
 

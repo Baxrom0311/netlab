@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "netlab/netmodel/pipeline.hpp"
 #include "netlab/packet/format.hpp"
 #include "netlab/process/fsm.hpp"
 #include "netlab/process/process.hpp"
@@ -176,6 +177,13 @@ packet::Status register_fddi_formats(packet::FormatRegistry& reg);
 // The four the reference's WLAN MACs create: wlan_mac, wlan_control, wlan_beacon_body and
 // wlan_action_mmpdu_body, whose headers and bodies are structure fields (src/wlan_formats.cpp).
 packet::Status register_wlan_formats(packet::FormatRegistry& reg);
+// The reference's wlan_txdel and wlan_ber pipeline stages (src/ref_wlan_stages.cpp), for a radio
+// pipeline whose MACs are the reference's: the reference's MAC sends its control frames at a rate
+// of their own (1 Mbit/s for an 11 Mbit/s station's ACK) and says so only in the frame's
+// `Tx Data Rate` field, which these two read and the kernel's txdel does not (finding K113).
+// Install with wireless::RadioPipeline::replace(StageId::TxDel, ...) and (StageId::Ber, ...).
+netmodel::Stage wlan_txdel_stage();
+netmodel::Stage wlan_ber_stage();
 
 // Declares the ICI formats the ported models create and no other module of this product owns.
 // Today that is one: `oms_job_data`, which ref/src/oms_resource_support.ex.c installs on the

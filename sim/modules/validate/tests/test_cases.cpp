@@ -20,6 +20,7 @@
 #include "netlab/validate/opnet_export.hpp"
 #include "netlab/validate/reference.hpp"
 #include "netlab/validate/runner.hpp"
+#include "netlab/validate/vm.hpp"
 
 #include "case_rip_convergence.hpp"
 
@@ -473,7 +474,7 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
                                           "eth-switched-lan", "ip-forward-chain", "mm1-queue",
                                           "ospf-convergence", "ptp-link-throughput-delay",
                                           "rip-convergence", "tcp-transfer", "udp-app-throughput",
-                                          "wlan-dcf-two-station"});
+                                          "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
     std::size_t ready = 0, pending = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -511,7 +512,7 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
             CHECK_FALSE(c.opnet_note.empty());
         }
     }
-    CHECK(ready == 12);
+    CHECK(ready == 13);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
     // is kept, because the next case to be written starts there.
@@ -538,7 +539,7 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
           std::vector<std::string>{"aloha-bus", "eth-coax-bus", "eth-coax-collisions", "eth-switched-lan",
                                    "ip-forward-chain", "mm1-queue", "nlm", "ospf-convergence", "ptp-link",
                                    "rip-convergence", "tcp-transfer", "udp-app-throughput",
-                                   "wlan-dcf-two-station"});
+                                   "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
 }
 
 TEST_CASE("each case compares the number of statistics the documents say it does", "[validate][cases]") {
@@ -554,7 +555,7 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         {"eth-switched-lan", 6},      {"ip-forward-chain", 7},     {"mm1-queue", 6},
         {"ospf-convergence", 8},      {"ptp-link-throughput-delay", 9},
         {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9},
-        {"wlan-dcf-two-station", 29}};
+        {"wlan-dcf-two-station", 29}, {"wlan-dcf-two-station-refmac", 29}};
     std::size_t in_the_suite = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -564,7 +565,8 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // eth-coax-collisions has a gate of its own (4 pass, 0 fail, 6 inconclusive of these 10).
         // wlan-dcf-two-station has one too (22 pass, 5 fail, 2 inconclusive of its 29): five open
         // findings, W40 to W43 and W47.
-        if (c.id != "eth-coax-collisions" && c.id != "wlan-dcf-two-station") in_the_suite += c.stats.size();
+        // wlan-dcf-two-station-refmac has its own, run under the reference's order of one instant.
+        if (c.id != "eth-coax-collisions" && !c.id.starts_with("wlan-dcf-two-station")) in_the_suite += c.stats.size();
     }
     CHECK(in_the_suite == 141);  // the number CMakeLists.txt passes to --require-pass
 }
@@ -574,6 +576,12 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
     const CaseCatalogue cat = builtin_cases();
     std::size_t checked = 0;
     for (const auto& c : cat.all()) {
+        // A case that borrows another's reference files is checked through that case: the file
+        // and its closed forms are the scenario's, and each is recomputed here once.
+        if (!c.reference_case.empty()) {
+            CHECK(cat.find(c.reference_case) != nullptr);
+            continue;
+        }
         const auto expected = closed_forms(c);
         if (expected.empty()) {
             CHECK(c.state == CaseState::Pending);
@@ -1561,4 +1569,40 @@ TEST_CASE("the rip case's note counts the capture channels it describes", "[vali
     const std::string claim = std::string(kNumber[probe_collected]) + " vector statistics";
     INFO(c->opnet_note);
     CHECK(c->opnet_note.find(claim) != std::string::npos);
+}
+
+TEST_CASE("a case that borrows another's reference reads that case's files and cannot capture its own",
+          "[validate][cases]") {
+    const CaseCatalogue cat = builtin_cases();
+    const ValidationCase* own = cat.find("wlan-dcf-two-station");
+    const ValidationCase* refmac = cat.find("wlan-dcf-two-station-refmac");
+    REQUIRE(own != nullptr);
+    REQUIRE(refmac != nullptr);
+    CHECK(refmac->reference_id() == "wlan-dcf-two-station");
+    CHECK(own->reference_id() == own->id);
+    // The same scenario: the window, the length, the seeds, the parameters and every statistic.
+    CHECK(refmac->seeds == own->seeds);
+    CHECK(refmac->warmup_s == own->warmup_s);
+    CHECK(refmac->duration_s == own->duration_s);
+    CHECK(refmac->model.params == own->model.params);
+    REQUIRE(refmac->stats.size() == own->stats.size());
+    for (std::size_t i = 0; i < own->stats.size(); ++i) {
+        CHECK(refmac->stats[i].key.to_string() == own->stats[i].key.to_string());
+        CHECK(refmac->stats[i].opnet_pattern == own->stats[i].opnet_pattern);
+        CHECK(refmac->stats[i].band.absolute == own->stats[i].band.absolute);
+        CHECK(refmac->stats[i].band.relative == own->stats[i].band.relative);
+    }
+    // Its reference is the other case's file, whose `case` line names the other case.
+    auto bundle = load_reference_bundle(reference_root(), refmac->reference_id());
+    REQUIRE(bundle.has_value());
+    REQUIRE(bundle->opnet.has_value());
+    CHECK(bundle->opnet->case_id == "wlan-dcf-two-station");
+    // There is one capture of a scenario.
+    auto cap = capture_reference(*refmac, reference_root());
+    REQUIRE_FALSE(cap.has_value());
+    CHECK(cap.error().message.find("capture that case instead") != std::string::npos);
+    // A case cannot borrow from itself.
+    ValidationCase self = *refmac;
+    self.reference_case = self.id;
+    CHECK_FALSE(self.validate().has_value());
 }

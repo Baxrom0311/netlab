@@ -16,4 +16,15 @@ ValidationCase wlan_dcf_two_station();
 // Builder registered as "wlan-dcf-two-station" in builtin_runners().
 Result<RunOutcome> run_wlan_dcf_two_station(const RunRequest& rq);
 
+// The same scenario with the reference's OWN MAC in this kernel: wlan_dispatch, wlan_mac and
+// wlan_mac_interface of sim/modules/refport, in the reference's wlan_station_adv node layout, over
+// this product's radio medium. Compared against `wlan-dcf-two-station`'s capture, so the three
+// columns -- the reference in its simulator, the reference's code here, our model here -- read
+// against one file, and a difference that is in both of ours and not in the capture is the
+// kernel's or the pipeline's, and one that is only in our model's is its MAC's.
+ValidationCase wlan_dcf_two_station_refmac();
+
+// Builder registered as "wlan-dcf-two-station-refmac".
+Result<RunOutcome> run_wlan_dcf_two_station_refmac(const RunRequest& rq);
+
 }  // namespace netlab::validate
