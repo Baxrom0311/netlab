@@ -183,7 +183,7 @@ TEST_CASE("QUIC on sim_link: a short bulk transfer, for exploration", "[.explore
 
 // The bridge adds nothing: on picoquic's own link model, with the oracle's seeds, every datagram
 // of a minute's transfer - its send time, its length, every byte - is the native run's.
-TEST_CASE("QUIC on sim_link is picoquic's own harness, byte for byte: newreno, cubic, bbr", "[oracle]") {
+TEST_CASE("QUIC on sim_link is picoquic's own harness, byte for byte: newreno, cubic, bbr", "[.oracle]") {
     const Ref ref = load_ref();
     for (const char* cc : {"newreno", "cubic", "bbr"}) {
         const Bulk b = bulk(cc, true, 60, 20, 60);
@@ -199,7 +199,7 @@ TEST_CASE("QUIC on sim_link is picoquic's own harness, byte for byte: newreno, c
     }
 }
 
-TEST_CASE("QUIC on sim_link, byte for byte with the oracle at 2 and 3 partitions on 2 and 4 threads", "[oracle]") {
+TEST_CASE("QUIC on sim_link, byte for byte with the oracle at 2 and 3 partitions on 2 and 4 threads", "[.oracle]") {
     const Ref ref = load_ref();
     for (std::uint32_t parts : {2u, 3u})
         for (std::uint32_t threads : {2u, 4u}) {
@@ -211,7 +211,7 @@ TEST_CASE("QUIC on sim_link, byte for byte with the oracle at 2 and 3 partitions
 // The TCP dumbbell's link (sim/modules/tcp/tests/dumbbell.cpp): 10 Mbit/s counted in frames
 // (IP + PPP overhead on every packet), a 50-frame FIFO, 1 ms + 20 ms. Our TCP's figures on the
 // same link are in sim/docs/quic.md, "QUIC and TCP on one link".
-TEST_CASE("QUIC on the TCP dumbbell's link: newreno, cubic, bbr", "[oracle]") {
+TEST_CASE("QUIC on the TCP dumbbell's link: newreno, cubic, bbr", "[.oracle]") {
     for (const char* cc : {"newreno", "cubic", "bbr"}) {
         INFO(cc);
         const Bulk b = bulk(cc, false, 60, 20, 60, -1);

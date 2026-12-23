@@ -18,8 +18,9 @@ they include, at the same paths:
     lib/cifra/aes128.c lib/cifra/aes256.c lib/cifra/chacha20.c lib/cifra/x25519.c lib/cifra/random.c
     deps/micro-ecc/uECC.c
     deps/cifra/src/{aes,blockwise,chacha20,curve25519,gcm,gf128,modes,poly1305,sha256,sha512}.c
+    deps/cifra/src/curve25519.tweetnacl.c   (not compiled: curve25519.c includes it)
 
-23 C files; 20 184 lines with headers. Left out: the OpenSSL, mbedTLS, fusion and AEGIS
+23 C files, 22 compiled; 20 184 lines with headers. Left out: the OpenSSL, mbedTLS, fusion and AEGIS
 bindings, `lib/cifra.c` (the binding's suite list, which picoquic does not use), cifra's DRBG,
 HMAC and hash-wrapper sources (only the replaced `random.c` used them) and every test.
 
