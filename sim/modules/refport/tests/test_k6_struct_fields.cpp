@@ -50,11 +50,14 @@ TEST_CASE("K6 a structure field is copied, accessed, got and freed as the refere
 
     std::string buf(8192, '\0');
     Script script;
-    script.setup = [](netlab::process::Network& net, netlab::process::ObjId, netlab::process::ObjId) {
-        (void)netlab::refport::register_wlan_formats(net.formats());
+    std::string format_error;
+    script.setup = [&format_error](netlab::process::Network& net, netlab::process::ObjId, netlab::process::ObjId) {
+        if (auto st = netlab::refport::register_wlan_formats(net.formats()); !st) format_error = st.error().message;
     };
     script.begin = [&buf] { k6_struct_probe(buf.data(), static_cast<int>(buf.size())); };
     const auto run = run_script(script);
+    INFO("register_wlan_formats: " << format_error);
+    CHECK(format_error.empty());
     const std::vector<std::string> ours = probe_lines(buf.c_str());
 
     INFO("ours:" << joined(ours));

@@ -15,7 +15,8 @@
 //   * `Type` declares no default (the file has no default token before `set`); it starts set,
 //     holding 0, as fddi_mac_fr's `type` does here. The MACs write it before anything reads it.
 //   * `information` fields carry no value in the reference, only a size, and are `set` from
-//     creation. They are bytes fields here that start set, so they are charged.
+//     creation. They are fields here that start set, so they are charged: bytes where the size is
+//     whole octets (FCS, 32), an unsigned field where it is not (the PLCP overhead, 57).
 //   * wlan_action_mmpdu_body's two integers (16 and 4 bits) are followed in the file by two
 //     tokens where the others have a set flag, and then `0`; they are read as unset, with a
 //     value of 0 until written; the K6 probe does not test that reading.
@@ -31,8 +32,10 @@ namespace netlab::refport {
 packet::Status register_wlan_formats(packet::FormatRegistry& reg) {
     using packet::FieldDef;
     using packet::FormatDef;
+    // A bytes field must be whole octets, and the PLCP overhead is 57 bits; an information field
+    // holds no value, so it is an unsigned field of its width here, which charges the same.
     const auto information = [](const char* name, unsigned bits) {
-        FieldDef d = FieldDef::bytes(name, bits);
+        FieldDef d = bits % 8 == 0 ? FieldDef::bytes(name, bits) : FieldDef::uint_(name, bits);
         d.initially_set = true;
         return d;
     };

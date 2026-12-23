@@ -22,6 +22,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <memory>
@@ -2305,16 +2306,12 @@ void op_pk_encap_flag_set(::Packet* p, int index) {
 // partition by the state audit (ref_state_audit.py, ref_network_wide_models.inc;
 // `<model> in more than one partition` is the abort) -- so, as in the reference's sequential
 // build, there is nothing for the lock to do, and doing nothing cannot depend on the thread
-// count. The value handed out is the address of one object of ours, so it is not NIL and never
-// dereferenced. Callers: wireless_lan/wlan_mac.pr.c:1622, :3819, :6951, :8889 and
-// wlan_mac_hcf.pr.c:1834 as op_mko generates them.
-namespace {
-struct PrgT_MutexToken {
-    char unused;
-} g_mutex_token{};
-}  // namespace
+// count. The value handed out is the reference's own, 0x1, measured (the K6 probe's line M,
+// sim/tools/opnet/probes/k6-struct-fields/run.txt); it is never dereferenced. Callers:
+// wireless_lan/wlan_mac.pr.c:1622, :3819, :6951, :8889 and wlan_mac_hcf.pr.c:1834 as op_mko
+// generates them.
 ::PrgT_Mutex* op_prg_mt_mutex_create(int /*options*/, int /*rank*/, const char* /*description*/) {
-    return reinterpret_cast<::PrgT_Mutex*>(&g_mutex_token);
+    return reinterpret_cast<::PrgT_Mutex*>(std::uintptr_t{1});
 }
 ::Compcode op_prg_mt_mutex_lock(::PrgT_Mutex* /*mutex*/, int /*option*/) { return OPC_COMPCODE_SUCCESS; }
 ::Compcode op_prg_mt_mutex_unlock(::PrgT_Mutex* /*mutex*/) { return OPC_COMPCODE_SUCCESS; }
