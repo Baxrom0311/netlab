@@ -265,7 +265,10 @@ ATM call control, signaling and `ams_aal_disp_v3`, and most need more besides. P
 | `ams_atm_sw_v3` | 70 | 0 | 0 |
 | `ams_atm_layer_v3` | 70 | 0 | 0 |
 
-None of the seventy is D3: the three models do not run yet (`atm.md` section 18).
+None of the seventy is D3. Since round 3 the three models do run, carrying cells across one
+switch (`atm.md` section 18), but in a node the test builds by hand after `atm4_crossconn_adv`.
+That device is not D1, so `instantiate_device` cannot build it, and D3 is defined on D2. The round
+moved no figure in the census; the control stays at 36.
 
 The three paragraphs that follow each describe one branch's move from the middle column, with
 that branch's own intermediate figures (54, 64 and 51 for D1); the left-hand column is what the
