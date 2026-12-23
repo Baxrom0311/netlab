@@ -5645,7 +5645,10 @@ should not spend it again.
   from `prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim)` (`:521-523`), i.e. the PDF files present
   in the installation. `std/` contains no `.pdf` file at all, so the 23-name attribute enumeration
   is the authority for what the shipped set is, and a census taken from the C alone would miss
-  that the set is installation-dependent.
+  that the set is installation-dependent. Measured 2026-12-23 (probe
+  `sim/tools/opnet/probes/geo-pdf/`, `run.txt` line `NLGQ P`): the reference kernel answers 22
+  names and no `.pd.s` file exists in the installation or the VM image, so the list is the
+  kernel's built-in set; `sim/modules/refport/src/prg_c_shim.cpp` answers it in that order.
 - **Observable:** A scenario whose attribute is `scripted(sizes.csv)` could not be loaded here at
   all; there it replays the file in order and perturbs no other draw. The two pareto variants are
   reachable only by name and no model uses them. **Measured 2026-12-20** (Debug + ASan/UBSan):

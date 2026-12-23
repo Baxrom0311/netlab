@@ -783,7 +783,7 @@ TEST_CASE("the tutorial's Plane device keeps its node and waits", "[devices][cov
 // D3 for the two devices the reference's own ip_traf_gen completed (2026-12-23). Standing alone,
 // with the model's default of no flows, its `init` registers it with IP and the process registry
 // and it blocks in `wait` (refport/ref/src/ip_traf_gen.pr.c:418-447); nothing is sent, so no
-// statistic of it is written. A flow is refused by name (refport/tests/test_ip_traf_gen.cpp).
+// statistic of it is written. Since 2026-12-23 a flow runs (refport/tests/test_ip_traf_gen.cpp).
 TEST_CASE("the two IP stations ip_traf_gen completed run it to its wait state", "[devices][coverage]") {
     const auto lib = load_library();
     for (const char* name : {"ethernet_ip_station_adv", "ppp_ip_station_adv"}) {
