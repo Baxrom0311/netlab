@@ -316,6 +316,18 @@ insertion" in `sim/modules/kernel/tests/test_simulation.cpp` is the smallest pic
 rule across partitions: two senders in two partitions, posted in the order s1, s0, and their
 messages for one instant arrive in that order, where `Source` gave s0 first.
 
+Two things did move outside this module's validation against the reference, and both are
+recorded where they belong. The reference's coax MAC on this product's bus stopped losing frames
+(finding K83, closed). And two figures compared with ns-3 moved, one of them away from it: the
+share between two BBR flows, which `sim/docs/tcp.md` shows to be one draw from a wide spread
+(finding BBR-4 there).
+
+The change also costs wall time outside the benchmark. UNREPRODUCIBLE (2026-12-23, `990c357f`): the loaded coax case
+(`netlab-validate run eth-coax-collisions`) took 836 s under `Source` and 1387 s under `Lineage`,
+1.66 times, GCC 15.2.0 RelWithDebInfo, one run of each side by side on a machine at load 30 to
+60 -- taken from the timestamps of the two runs' output files, with the environment switch that
+no longer exists, and not profiled.
+
 **What is left open by name.** Not measured in the reference and so not modelled: whether node,
 module and interrupt priority combine lexicographically (every probe had at most one of them
 non-zero per pair); `op_intrpt_priority_set_next`; "super priority" (accepted by
