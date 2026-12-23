@@ -210,7 +210,7 @@ ninja -C <your-own-dir> && ctest --test-dir <your-own-dir>
   `sim/modules/refport/CMakeLists.txt`; widening it, or relaxing anything for our own code, needs
   the owner. The sanitizers are never relaxed, which is why a ported file still has to be exercised
   by a test.
-- Long gates: `netlab_validate_suite` ~800 s, `netlab_validate_case_eth_coax_collisions` ~1200 s.
+- Long gates: `netlab_validate_suite_<case>` (ten tests, one per case, since 2026-12-23), `netlab_validate_case_eth_coax_collisions` ~1200 s.
   Skip with `-E "collisions|validate_suite"` while iterating; run them before merging anything that
   touches a module or reference file.
 - **Disk fills.** Other agents share it. Remove your build directory when you finish.
