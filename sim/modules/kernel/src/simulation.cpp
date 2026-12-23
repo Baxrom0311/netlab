@@ -5,6 +5,8 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
+#include <cstdio>
+#include <chrono>
 #include <map>
 #include <set>
 #include <functional>
@@ -146,6 +148,8 @@ struct Simulation::Impl {
     // EventOrder::Lineage. One rank counter for every partition; with more than one partition an
     // executed event gets its rank at a barrier (rank_before), never inside a window.
     std::uint64_t grank = 0;
+    Simulation::LineageStats lstats;
+    std::vector<std::vector<Scheduler::Segment>> rk_segs;  // rank_before's scan, per partition
     bool lineage_records = false;
     std::vector<std::int64_t> hold_min;  // per partition: earliest event it may not run yet
     void rank_before(std::int64_t limit_ps);
@@ -244,6 +248,8 @@ struct Partition {
     }
     std::uint32_t held_seq = 0;
     std::uint64_t held_total = 0;
+    std::uint64_t handed_total = 0;
+    std::vector<std::int64_t> settle_min;  // settle_handed: per outbox, earliest event left unsettled
     std::vector<TraceRecord> tbuf;
     std::uint64_t traced = 0;
     std::uint64_t remote_cancels = 0;
@@ -460,63 +466,188 @@ struct Partition {
     }
 };
 
-// The global rank of every event executed before `limit_ps` that scheduled something: a k-way
-// merge of the partitions' logs, each already in its own order of execution, by (time, priority,
-// rank of the scheduling event, call index). That is the order one queue would have run them in:
-// the next event of the whole simulation is the next of some partition, and it is the least of
-// those by exactly this key. A head's scheduling event always has its rank by the time the head
-// is compared -- it ran at an earlier instant (ranked in this pass or an earlier one, since the
-// pass goes in time order) or earlier in the same partition at the same instant (already popped).
+// The global rank of every event executed before `limit_ps` that scheduled something. The rank
+// is the event's place in the order one queue would have run everything in, and that order is,
+// among the partitions' logs (each already in its own order of execution), a merge by heads: the
+// next event of the whole simulation is the next of some partition, and it is the least of
+// those by (time, priority, rank of the scheduling event, call index) -- both heads were pending
+// when the earlier of them ran, because each one's scheduling event has its rank already and so
+// ran before every event that has none. A head's scheduling event does have its rank by then: it
+// ran at an earlier instant, or earlier in the same partition at the same instant.
 // `limit_ps` is the earliest event still to run anywhere, so every instant below it is complete.
+//
+// The merge is cut into pieces that do not depend on each other, so that it is not the one part
+// of a run that never gets faster with threads (it was half the wall time of the ring benchmark
+// at 64 partitions and 8 threads). Events of different instants do not interleave, so an instant
+// is a piece and its first rank is the number of events before it. Where no partition's
+// priorities went back down inside the instant -- an event scheduling for now at a more urgent
+// priority is what makes them -- each (time, priority) is a piece. A piece all of whose events'
+// scheduling events had their ranks before the pass reads nothing the pass writes, and those
+// run in parallel; the others follow one at a time in order. The ranks are the same numbers the
+// one-heap merge gave.
 void Simulation::Impl::rank_before(std::int64_t limit_ps) {
-    struct Head {
+    const std::size_t P = parts.size();
+    rk_segs.resize(P);
+    pool->run(P, [&](std::size_t i) {
+        rk_segs[i].clear();
+        parts[i]->sched.log_scan(limit_ps, rk_segs[i]);
+    });
+    struct Ref {
         std::int64_t time;
         Priority priority;
-        std::uint64_t parent;
-        std::uint32_t index;
+        std::uint32_t part, seg;
+    };
+    std::vector<Ref> refs;
+    for (std::uint32_t i = 0; i < P; ++i)
+        for (std::uint32_t s = 0; s < rk_segs[i].size(); ++s)
+            refs.push_back(Ref{rk_segs[i][s].time, rk_segs[i][s].priority, i, s});
+    if (refs.empty()) return;
+    std::sort(refs.begin(), refs.end(), [](const Ref& a, const Ref& b) {
+        if (a.time != b.time) return a.time < b.time;
+        if (a.part != b.part) return a.part < b.part;
+        return a.seg < b.seg;
+    });
+    struct Stream {
         std::uint32_t part;
+        std::size_t begin, count;
     };
-    const auto later = [](const Head& a, const Head& b) {
-        if (a.time != b.time) return a.time > b.time;
-        if (a.priority != b.priority) return a.priority > b.priority;
-        if (a.parent != b.parent) return a.parent > b.parent;
-        return a.index > b.index;
+    struct Task {
+        std::size_t first_stream = 0, streams = 0;
+        std::uint64_t base = 0, size = 0;
+        bool free = true;
     };
-    std::vector<Head> heads;
-    const auto push = [&](std::uint32_t i) {
-        const Scheduler::Logged* l = parts[i]->sched.log_front();
-        if (l == nullptr || l->time.ps() >= limit_ps) return;
-        const auto r = parts[i]->sched.resolve(l->ord.a);
-        if (r.first == 1) std::abort();  // a scheduling event without its rank: kernel bug
-        heads.push_back(Head{l->time.ps(), l->priority, r.second, l->ord.b, i});
-        std::push_heap(heads.begin(), heads.end(), later);
-    };
-    for (std::uint32_t i = 0; i < parts.size(); ++i) push(i);
-    bool any = false;
-    while (!heads.empty()) {
-        std::pop_heap(heads.begin(), heads.end(), later);
-        const std::uint32_t i = heads.back().part;
-        heads.pop_back();
-        parts[i]->sched.log_rank_front(++grank);
-        any = true;
-        push(i);
+    std::vector<Stream> streams;
+    std::vector<Task> tasks;
+    for (std::size_t a = 0; a < refs.size();) {
+        std::size_t b = a;
+        bool mono = true;
+        while (b < refs.size() && refs[b].time == refs[a].time) {
+            mono = mono && rk_segs[refs[b].part][refs[b].seg].mono;
+            ++b;
+        }
+        if (mono) {  // one piece per priority; a partition has at most one segment of each
+            std::sort(refs.begin() + static_cast<std::ptrdiff_t>(a), refs.begin() + static_cast<std::ptrdiff_t>(b),
+                      [](const Ref& x, const Ref& y) {
+                          if (x.priority != y.priority) return x.priority < y.priority;
+                          return x.part < y.part;
+                      });
+            for (std::size_t c = a; c < b;) {
+                Task t;
+                t.first_stream = streams.size();
+                std::size_t d = c;
+                for (; d < b && refs[d].priority == refs[c].priority; ++d) {
+                    const Scheduler::Segment& s = rk_segs[refs[d].part][refs[d].seg];
+                    streams.push_back(Stream{refs[d].part, s.begin, s.count});
+                    t.size += s.count;
+                    t.free = t.free && s.free;
+                }
+                t.streams = streams.size() - t.first_stream;
+                tasks.push_back(t);
+                c = d;
+            }
+        } else {  // the whole instant, each partition's run of it as one stream
+            Task t;
+            t.first_stream = streams.size();
+            for (std::size_t c = a; c < b; ++c) {
+                const Scheduler::Segment& s = rk_segs[refs[c].part][refs[c].seg];
+                if (c == a || refs[c].part != refs[c - 1].part) streams.push_back(Stream{refs[c].part, s.begin, 0});
+                streams.back().count += s.count;
+                t.size += s.count;
+                t.free = t.free && s.free;
+            }
+            t.streams = streams.size() - t.first_stream;
+            tasks.push_back(t);
+        }
+        a = b;
     }
-    if (any)
-        for (auto& p : parts) p->sched.log_trim();
+    for (Task& t : tasks) {
+        t.base = grank;
+        grank += t.size;
+        ++lstats.classes;
+        lstats.ranked += t.size;
+        if (t.streams > 1) {
+            ++lstats.classes_shared;
+            lstats.ranked_shared += t.size;
+        }
+    }
+    const auto run_task = [&](const Task& t) {
+        const Stream* st = &streams[t.first_stream];
+        if (t.streams == 1) {
+            Scheduler& s = parts[st->part]->sched;
+            for (std::size_t k = 0; k < st->count; ++k) s.log_rank_at(st->begin + k, t.base + k + 1);
+            return;
+        }
+        struct Head {
+            Priority priority;
+            std::uint64_t parent;
+            std::uint32_t index, stream;
+        };
+        const auto later = [](const Head& x, const Head& y) {
+            if (x.priority != y.priority) return x.priority > y.priority;
+            if (x.parent != y.parent) return x.parent > y.parent;
+            return x.index > y.index;
+        };
+        std::vector<Head> heads;
+        std::vector<std::size_t> pos(t.streams, 0);
+        heads.reserve(t.streams);
+        const auto push = [&](std::uint32_t k) {
+            if (pos[k] == st[k].count) return;
+            const Scheduler& s = parts[st[k].part]->sched;
+            const Scheduler::Logged& l = s.log_at(st[k].begin + pos[k]);
+            std::uint64_t parent = l.prank;
+            if (!l.pfree) {  // ranked earlier in this pass, by this piece or one before it
+                const auto r = s.resolve(l.ord.a);
+                if (r.first == 1) std::abort();  // a scheduling event without its rank: kernel bug
+                parent = r.second;
+            }
+            heads.push_back(Head{l.priority, parent, l.ord.b, k});
+            std::push_heap(heads.begin(), heads.end(), later);
+        };
+        for (std::uint32_t k = 0; k < t.streams; ++k) push(k);
+        std::uint64_t n = 0;
+        while (!heads.empty()) {
+            std::pop_heap(heads.begin(), heads.end(), later);
+            const std::uint32_t k = heads.back().stream;
+            heads.pop_back();
+            parts[st[k].part]->sched.log_rank_at(st[k].begin + pos[k], t.base + ++n);
+            ++pos[k];
+            push(k);
+        }
+    };
+    std::vector<std::uint32_t> free_tasks;
+    for (std::uint32_t k = 0; k < tasks.size(); ++k)
+        if (tasks[k].free) free_tasks.push_back(k);
+    pool->run(free_tasks.size(), [&](std::size_t k) { run_task(tasks[free_tasks[k]]); });
+    for (const Task& t : tasks)
+        if (!t.free) run_task(t);
+    pool->run(P, [&](std::size_t i) {
+        std::size_t n = 0;
+        for (const Scheduler::Segment& s : rk_segs[i]) n += s.count;
+        if (n == 0) return;
+        parts[i]->sched.log_advance(n);
+        parts[i]->sched.log_trim();
+    });
 }
 
 // After a ranking pass: every event handed over in the last window, and every one held since an
 // earlier one, gets its scheduling event's rank if that exists now. What is left decides how far
-// its destination may run.
+// its destination may run. The first loop is per sender and touches only the sender's records.
 void Simulation::Impl::settle_handed(std::uint32_t prev) {
+    pool->run(parts.size(), [&](std::size_t i) {
+        Partition& q = *parts[i];
+        q.settle_min.assign(q.out_buf.size(), kInf);
+        for (std::size_t k = 0; k < q.out_buf.size(); ++k)
+            for (Outgoing& o : q.out_buf[k][prev].events) {
+                ++q.handed_total;
+                if (!q.sched.settle(o.ord) && !o.dead) q.settle_min[k] = std::min(q.settle_min[k], o.key.time.ps());
+            }
+    });
     hold_min.assign(parts.size(), kInf);
     for (auto& q : parts)
-        for (std::size_t k = 0; k < q->out_buf.size(); ++k)
-            for (Outgoing& o : q->out_buf[k][prev].events)
-                if (!q->sched.settle(o.ord) && !o.dead) {
-                    std::int64_t& m = hold_min[q->out_dest[k]];
-                    m = std::min(m, o.key.time.ps());
-                }
+        for (std::size_t k = 0; k < q->out_buf.size(); ++k) {
+            std::int64_t& m = hold_min[q->out_dest[k]];
+            m = std::min(m, q->settle_min[k]);
+        }
     for (auto& p : parts)
         for (const auto& [t, hid] : p->held_by_time) {
             Partition::Held& h = p->held.at(hid);
@@ -702,7 +833,26 @@ Simulation::Simulation(Config cfg) : impl_(std::make_unique<Impl>()) {
     impl_->pool = std::make_unique<WorkerPool>(std::min(cfg.threads, cfg.partitions));
 }
 
-Simulation::~Simulation() = default;
+// NETLAB_LINEAGE_STATS=1 prints lineage_stats() to stderr when a simulation ends: the K72
+// measuring switch for real scenarios (issue #295, step 1). It goes with NETLAB_EVENT_ORDER.
+Simulation::~Simulation() {
+    static const bool print = [] {
+        const char* v = std::getenv("NETLAB_LINEAGE_STATS");
+        return v != nullptr && *v == '1';
+    }();
+    if (!print || impl_ == nullptr || !impl_->lineage_records) return;
+    const LineageStats s = lineage_stats();
+    std::uint64_t ev = 0;
+    for (const auto& p : impl_->parts) ev += p->sched.executed();
+    std::fprintf(stderr,
+                 "LINEAGE partitions=%u events=%llu ranked=%llu ranked_shared=%llu classes=%llu classes_shared=%llu "
+                 "handed=%llu held=%llu tie_compares=%llu tie_resolves=%llu barrier_ns=%llu\n",
+                 impl_->cfg.partitions, static_cast<unsigned long long>(ev), static_cast<unsigned long long>(s.ranked),
+                 static_cast<unsigned long long>(s.ranked_shared), static_cast<unsigned long long>(s.classes),
+                 static_cast<unsigned long long>(s.classes_shared), static_cast<unsigned long long>(s.handed),
+                 static_cast<unsigned long long>(s.held), static_cast<unsigned long long>(s.tie_compares),
+                 static_cast<unsigned long long>(s.tie_resolves), static_cast<unsigned long long>(s.barrier_ns));
+}
 
 std::uint32_t Simulation::partitions() const { return impl_->cfg.partitions; }
 std::uint32_t Simulation::threads() const { return impl_->cfg.threads; }
@@ -763,6 +913,17 @@ std::uint64_t Simulation::lineage_held() const {
     for (const auto& p : impl_->parts) n += p->held_total;
     return n;
 }
+Simulation::LineageStats Simulation::lineage_stats() const {
+    LineageStats s = impl_->lstats;
+    s.held = lineage_held();
+    for (const auto& p : impl_->parts) {
+        s.handed += p->handed_total;
+        s.tie_compares += p->sched.tie_compares();
+        s.tie_resolves += p->sched.tie_resolves();
+    }
+    return s;
+}
+
 std::uint64_t Simulation::lineage_ranked() const { return impl_->lineage_records ? impl_->grank : 0; }
 
 std::size_t Simulation::remote_records_live() const {
@@ -944,8 +1105,11 @@ std::expected<void, Error> Simulation::run_loop(SimTime t, bool to_completion, b
         // Lineage across partitions: everything below the earliest event still to run is complete
         // everywhere, so it can be ranked, and the events waiting on those ranks released.
         if (I.lineage_records) {
+            const auto t0 = std::chrono::steady_clock::now();
             I.rank_before(tmin);
             I.settle_handed(prev);
+            I.lstats.barrier_ns += static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count());
         }
         {  // run-ahead actually used so far, for the invariant the cap below promises
             std::int64_t hi = 0;

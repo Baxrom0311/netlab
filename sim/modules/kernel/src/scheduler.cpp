@@ -54,7 +54,11 @@ EventKey Scheduler::make_key(SimTime at, Priority prio, SourceId src) {
     return EventKey{at, prio, src, next_seq(src)};
 }
 
-bool Scheduler::before(const Entry& x, const Entry& y) const {
+// May rewrite either entry's reference to a record into that record's rank, once it has one:
+// the same place in the order, written out, so that an entry is looked up through its record
+// once and not at every comparison it takes part in. (That is why the heap below is ours and not
+// std::push_heap, whose comparison may not modify what it compares.)
+bool Scheduler::before(Entry& x, Entry& y) {
     if (x.key.time != y.key.time) return x.key.time < y.key.time;
     if (x.key.priority != y.key.priority) return x.key.priority < y.key.priority;
     switch (order_) {
@@ -64,7 +68,13 @@ bool Scheduler::before(const Entry& x, const Entry& y) const {
             if (x.ord.b != y.ord.b) return x.ord.b < y.ord.b;
             break;
         case EventOrder::Lineage:
+            ++ties_;
             if (x.ord.a != y.ord.a) {
+                if (((x.ord.a | y.ord.a) & kOrdRef) != 0) {
+                    write_out(x.ord);
+                    write_out(y.ord);
+                    if (((x.ord.a | y.ord.a) & kOrdRef) != 0) ++tie_resolves_;
+                }
                 const auto rx = resolve(x.ord.a), ry = resolve(y.ord.a);
                 if (rx != ry) return rx < ry;
             }
@@ -75,15 +85,51 @@ bool Scheduler::before(const Entry& x, const Entry& y) const {
     return x.key.seq < y.key.seq;
 }
 
+void Scheduler::write_out(EventOrd& ord) {
+    if ((ord.a & kOrdRef) == 0) return;
+    const auto s = static_cast<std::uint32_t>(ord.a & ~kOrdRef);
+    Rec& r = recs_[s];
+    if (!r.ranked) return;
+    ord.a = r.rank;
+    if (--r.refs == 0) rec_free_.push_back(s);
+}
+
+// Binary min-heap by before(). The entry on the move is held aside while the others shift.
+void Scheduler::sift_up(std::size_t i) {
+    Entry v = heap_[i];
+    while (i > 0) {
+        const std::size_t parent = (i - 1) / 2;
+        if (!before(v, heap_[parent])) break;
+        heap_[i] = heap_[parent];
+        i = parent;
+    }
+    heap_[i] = v;
+}
+
+void Scheduler::sift_down(std::size_t i) {
+    const std::size_t n = heap_.size();
+    Entry v = heap_[i];
+    for (;;) {
+        std::size_t c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && before(heap_[c + 1], heap_[c])) ++c;
+        if (!before(heap_[c], v)) break;
+        heap_[i] = heap_[c];
+        i = c;
+    }
+    heap_[i] = v;
+}
+
 void Scheduler::push(const Entry& e) {
     heap_.push_back(e);
-    std::push_heap(heap_.begin(), heap_.end(), [this](const Entry& a, const Entry& b) { return before(b, a); });
+    sift_up(heap_.size() - 1);
 }
 
 Scheduler::Entry Scheduler::pop() {
-    std::pop_heap(heap_.begin(), heap_.end(), [this](const Entry& a, const Entry& b) { return before(b, a); });
-    const Entry e = heap_.back();
+    const Entry e = heap_.front();
+    heap_.front() = heap_.back();
     heap_.pop_back();
+    if (!heap_.empty()) sift_down(0);
     return e;
 }
 
@@ -124,11 +170,33 @@ EventOrd Scheduler::child_order(SimTime at) {
     return EventOrd{kOrdRef | cur_rec_, r.next++};
 }
 
-void Scheduler::log_rank_front(std::uint64_t rank) {
-    const Logged& l = log_[log_head_++];
-    Rec& r = recs_[l.rec];
-    r.rank = rank;
-    r.ranked = true;
+void Scheduler::log_scan(std::int64_t limit_ps, std::vector<Segment>& out) {
+    std::size_t instant_first = out.size();  // first segment of the instant being scanned
+    bool instant_mono = true;
+    const auto close_instant = [&] {
+        for (std::size_t k = instant_first; k < out.size(); ++k) out[k].mono = instant_mono;
+        instant_first = out.size();
+        instant_mono = true;
+    };
+    for (std::size_t i = log_head_; i < log_.size(); ++i) {
+        Logged& l = log_[i];
+        const std::int64_t t = l.time.ps();
+        if (t >= limit_ps) break;
+        if (out.size() == instant_first || out.back().time != t) {
+            close_instant();
+            out.push_back(Segment{t, l.priority, i - log_head_, 0, true, true});
+        } else if (out.back().priority != l.priority) {
+            if (l.priority < out.back().priority) instant_mono = false;
+            out.push_back(Segment{t, l.priority, i - log_head_, 0, true, true});
+        }
+        const auto r = resolve(l.ord.a);
+        l.pfree = r.first != 1;
+        l.prank = r.second;
+        Segment& s = out.back();
+        ++s.count;
+        if (!l.pfree) s.free = false;
+    }
+    close_instant();
 }
 
 void Scheduler::log_trim() {
@@ -222,7 +290,7 @@ void Scheduler::compact() {
         }
     }
     heap_.resize(w);
-    std::make_heap(heap_.begin(), heap_.end(), [this](const Entry& a, const Entry& b) { return before(b, a); });
+    for (std::size_t i = heap_.size() / 2; i-- > 0;) sift_down(i);
 }
 
 const Scheduler::Entry* Scheduler::top_live() {
