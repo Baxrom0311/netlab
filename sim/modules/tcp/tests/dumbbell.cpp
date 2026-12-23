@@ -307,4 +307,94 @@ FlowSummary summarise(const Dumbbell& d, int flow, double t0, double t1) {
     return f;
 }
 
+std::vector<std::pair<double, double>> sender_series(const Dumbbell& d, int flow, const std::string& name) {
+    std::vector<std::pair<double, double>> out;
+    for (const Sample& s : d.b->stat(d.senders[static_cast<std::size_t>(flow)], name, 1))
+        out.emplace_back(s.time.seconds(), s.value);
+    return out;
+}
+
+double step_mean(const std::vector<std::pair<double, double>>& v, double t0, double t1) {
+    double acc = 0, pt = t0, pv = 0;
+    bool have = false;
+    for (auto [t, x] : v) {
+        if (t <= t0) {
+            pv = x;
+            have = true;
+            continue;
+        }
+        if (t >= t1) break;
+        if (have) acc += pv * (t - pt);
+        pt = t;
+        pv = x;
+        have = true;
+    }
+    if (have) acc += pv * (t1 - pt);
+    return acc / (t1 - t0);
+}
+
+BbrSummary bbr_summarise(const Dumbbell& d, int flow, double start, double t0, double t1) {
+    BbrSummary b;
+    const auto mode = sender_series(d, flow, "TCP Connection.BBR Mode");
+    const auto gain = sender_series(d, flow, "TCP Connection.BBR Pacing Gain");
+    const auto pace = sender_series(d, flow, "TCP Connection.Pacing Rate (bits/sec)");
+    double prev = -1;
+    for (auto [t, m] : mode) {
+        if (m == 1 && b.t_drain < 0) b.t_drain = t;
+        if (m == 2 && b.t_probe_bw < 0) b.t_probe_bw = t;
+        if (m == 3 && prev != 3) ++b.probe_rtts;
+        prev = m;
+    }
+    std::vector<double> up;
+    double pg = 0;
+    for (auto [t, g] : gain) {
+        if (t >= t0 && g == 1.25 && pg != 1.25) up.push_back(t);
+        pg = g;
+    }
+    for (std::size_t k = 1; k < up.size(); ++k) b.cycle_mean += up[k] - up[k - 1];
+    b.cycle_mean = up.size() > 1 ? b.cycle_mean / static_cast<double>(up.size() - 1) : 0;
+    b.cycles = static_cast<int>(up.size());
+    double sum = 0;
+    b.min_rtt = 1e9;
+    for (auto [t, r] : sender_series(d, flow, "TCP Connection.RTT Sample (sec)")) {
+        if (t < t0 || t >= t1 || r <= 0) continue;
+        sum += r;
+        ++b.rtt_samples;
+        b.min_rtt = std::min(b.min_rtt, r);
+        b.max_rtt = std::max(b.max_rtt, r);
+    }
+    b.mean_rtt = b.rtt_samples ? sum / b.rtt_samples : 0;
+    if (!b.rtt_samples) b.min_rtt = 0;
+    b.mean_pacing = step_mean(pace, t0, t1);
+    b.mean_pacing_startup = step_mean(pace, start, start + 1);
+    b.mean_pacing_2_5 = step_mean(pace, start + 1, start + 4);
+    // Cruising: mode PROBE_BW and pacing gain 1.
+    struct Ev {
+        double t;
+        int k;
+        double v;
+    };
+    std::vector<Ev> ev;
+    for (auto [t, v] : pace) ev.push_back({t, 0, v});
+    for (auto [t, v] : gain) ev.push_back({t, 1, v});
+    for (auto [t, v] : mode) ev.push_back({t, 2, v});
+    std::stable_sort(ev.begin(), ev.end(), [](const Ev& a, const Ev& c) { return a.t < c.t; });
+    double rate = 0, g = 0, m = -1, pt = t0, acc = 0, dur = 0;
+    const auto take = [&](double until) {
+        const double a = std::max(pt, t0), c = std::min(until, t1);
+        if (c > a && g == 1.0 && m == 2) {
+            acc += rate * (c - a);
+            dur += c - a;
+        }
+    };
+    for (const Ev& e : ev) {
+        take(e.t);
+        pt = e.t;
+        (e.k == 0 ? rate : e.k == 1 ? g : m) = e.v;
+    }
+    take(t1);
+    b.cruise_pacing = dur > 0 ? acc / dur : 0;
+    return b;
+}
+
 }  // namespace netlab::tcp::testing

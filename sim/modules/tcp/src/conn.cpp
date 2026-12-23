@@ -254,6 +254,7 @@ void TcpConn::init_enter() {
     sk_.ssthresh = kMaxWindowUnscaled;
     flavour_ = p_.flavour(false);
     cc_ = cc::make_congestion_ops(p_.cc_algorithm, p_.cc_options);
+    rate_setup();
     use_data_limits_ = false;
 
     if (ev_.event == ev::OPEN_ACTIVE) {
@@ -337,9 +338,24 @@ void TcpConn::estab_enter() {
     record_state("ESTAB");
     if (!estab_notified_) {
         sk_.ecn_ok = (tcb_->ecn_status & ecn::supported) != 0;
+        rate_.set_sack(sack_active_);
         cc_->init(sync_sk());
+        if (rate_on_) rate_.set_app_limited(sk_.app_limited);
+        if (pacing_on_ && !cc_->has_cong_control()) update_pacing_rate();
+        cc_inited_ = true;
         app_notify(TCPC_IND_ESTAB);
         estab_notified_ = true;
+    } else if (!cc_inited_) {
+        // The passive side is told of the establishment in SYN_RCVD, so it never ran the branch
+        // above, and until issue #298 its algorithm was never initialised: a CUBIC or DCTCP
+        // sender that had accepted its connection ran without `init` (no HyStart round, DCTCP's
+        // ECN fall-back decided on a default). The reference algorithm's `init` is empty.
+        sk_.ecn_ok = (tcb_->ecn_status & ecn::supported) != 0;
+        rate_.set_sack(sack_active_);
+        cc_->init(sync_sk());
+        if (rate_on_) rate_.set_app_limited(sk_.app_limited);
+        if (pacing_on_ && !cc_->has_cong_control()) update_pacing_rate();
+        cc_inited_ = true;
     }
     conn_estab_ = true;
     if (ev_.event == ev::ABORT) {
@@ -582,6 +598,8 @@ void TcpConn::state_exit() {
                 }
             }
             (void)op_pk_stamp(pk);
+            // Linux `tcp_sendmsg_locked` asks `tcp_rate_check_app_limited` before queueing.
+            if (rate_on_ && snd_mss_ > 0) rate_.check_app_limited(unsent_bytes(), snd_mss_, sk_.cwnd / snd_mss_);
             SndMsg msg;
             msg.start = snd_end_;
             msg.len = bytes;
@@ -749,6 +767,8 @@ void TcpConn::state_exit() {
                 (void)op_ev_cancel_if_pending(max_retrans_evh_);
                 snd_una_ = f.ack;
                 syn_acked_ = true;
+                if (rate_on_ && syn_tx_count_ == 1)
+                    rate_.syn_rtt((now() - syn_tx_time_).ps() / 1'000'000, static_cast<std::uint32_t>(now_us() / 1000));
                 ev_.event = ev::RCV_ACK_OF_SYN;
                 if (!estab_notified_) {
                     app_notify(TCPC_IND_ESTAB);
@@ -893,11 +913,14 @@ bool TcpConn::ack_check(SegFields& f) {
     const std::uint32_t snd_wnd_new = f.rcv_win << snd_scale_;
     sk_.prior_in_flight = unack_bytes();
     const std::uint32_t sacked_before = sacked_bytes();
+    rate_ack_begin(f);
 
     // ACK of our SYN (SYN_RCVD).
     if (snd_una_ == iss_ && seq_lt(iss_, f.ack) && seq_leq(f.ack, snd_nxt_)) {
         snd_una_ = iss_ + 1;
         syn_acked_ = true;
+        if (rate_on_ && syn_tx_count_ == 1)
+            rate_.syn_rtt((now() - syn_tx_time_).ps() / 1'000'000, static_cast<std::uint32_t>(now_us() / 1000));
         if (ev_.event == ev::SEG_ARRIVAL) ev_.event = ev::RCV_ACK_OF_SYN;
     }
     // Finding T1: the reference calls `tcp_ack_of_syn_check` (`tcp_conn_v3.pr.c:1224`), which
@@ -943,13 +966,14 @@ bool TcpConn::ack_check(SegFields& f) {
                     // did, let the whole send loop run on the strength of the inflation.
                     fast_retrans_this_event_ = true;
                     if (flavour_ == Flavour::new_reno && seq_lt(f.ack, snd_recover_)) {
-                        if (newreno_arith()) sk_.cwnd += snd_mss_;
+                        if (newreno_arith() && !cc_->has_cong_control()) sk_.cwnd += snd_mss_;
                     } else {
                         fast_retransmit();
                     }
                 }
             } else if (dup_ack_cnt_ > static_cast<std::uint32_t>(p_.dup_ack_threshold) &&
-                       (flavour_ == Flavour::reno || flavour_ == Flavour::new_reno) && !in_sack_recovery()) {
+                       (flavour_ == Flavour::reno || flavour_ == Flavour::new_reno) && !in_sack_recovery() &&
+                       !cc_->has_cong_control()) {
                 sk_.cwnd += snd_mss_;
             }
             if (prr_was_active && prr_active_) prr_ack(ack_delivered_, true, false);
@@ -1019,6 +1043,10 @@ bool TcpConn::ack_check(SegFields& f) {
         dup_ack_cnt_ = 0;
         reset_retrans_on_ack();
     }
+
+    // Linux `tcp_ack`: the rate sample, then `tcp_cong_control`, after the state transitions above
+    // and before anything else is sent.
+    rate_ack_end();
 
     // Window update.
     // RFC 793's rule for ignoring an old window advertisement; a zero window is re-opened by
@@ -1433,8 +1461,28 @@ std::uint32_t TcpConn::next_seg_size() {
     std::uint32_t size = 0;
     const std::uint32_t win = std::min<std::uint32_t>(snd_wnd_, sk_.cwnd);
     const Seq limit = snd_una_ + win;
-    const std::uint32_t avail = seq_gt(limit, snd_nxt_) ? seq_len(limit, snd_nxt_) : 0u;
-    if (sack_active_ && in_sack_recovery() && buf > 0) {
+    std::uint32_t avail = seq_gt(limit, snd_nxt_) ? seq_len(limit, snd_nxt_) : 0u;
+    // An algorithm that owns the window (BBR) is gated the way Linux gates it, in packets
+    // against tcp_packets_in_flight (tcp_cwnd_test, tcp_output.c), with the receive window
+    // tested on its own (tcp_snd_wnd_test). The reference's flight is SND.NXT - SND.UNA, which
+    // without SACK counts the segments duplicate ACKs reported as delivered; the reference
+    // inflates its window for them, which BBR does not, so without this the sender stalls for
+    // the whole of a New Reno recovery and BBR's bandwidth filter expires on its silence.
+    // With SACK the reference's own accounting stays: its SACK recovery gates retransmissions
+    // and new data alike by the RFC 6675 pipe, which is Linux's in-flight count there, and
+    // outside a recovery SACKed data exists only for the ACKs below the duplicate threshold.
+    // (Gating those by Linux's count too was measured: on the BBR dumbbell it turned the run's
+    // first recovery into a timeout - see tcp.md, "BBR: oracle comparison", BBR-5.)
+    const bool linux_gate = rate_on_ && cc_ && cc_->has_cong_control() && !sack_active_;
+    if (linux_gate && buf > 0) {
+        const std::uint32_t cwnd_pkts = std::max<std::uint32_t>(sk_.cwnd / std::max<std::uint32_t>(snd_mss_, 1), 1);
+        const std::uint32_t in_flight = rate_.packets_in_flight();
+        const Seq wlimit = snd_una_ + snd_wnd_;
+        const std::uint32_t by_wnd = seq_gt(wlimit, snd_nxt_) ? seq_len(wlimit, snd_nxt_) : 0u;
+        const std::uint32_t by_cwnd = in_flight < cwnd_pkts ? (cwnd_pkts - in_flight) * snd_mss_ : 0u;
+        avail = std::min(by_wnd, by_cwnd);
+    }
+    if (!linux_gate && sack_active_ && in_sack_recovery() && buf > 0) {
         if (sk_.cwnd <= static_cast<std::uint32_t>(std::max<std::int64_t>(pipe_, 0)) || snd_wnd_ <= unack_bytes())
             return 0;
         const std::uint32_t by_cwnd = sk_.cwnd - static_cast<std::uint32_t>(std::max<std::int64_t>(pipe_, 0));
@@ -1508,6 +1556,22 @@ void TcpConn::collect_data(Seq start, std::uint32_t len, std::vector<DataPiece>&
 void TcpConn::send_segment(SegFields& f, std::vector<DataPiece> data, bool is_retransmission) {
     if (!tcb_) return;
     if (cc_->wants_rtt_samples() && f.data_bytes() > 0) cc_tx_record(f.seq, f.data_bytes(), is_retransmission);
+    // Linux `__tcp_transmit_skb`: the departure time is at least now, the rate sampler stamps
+    // the packet, and `tcp_update_skb_after_send` moves the departure time of the next one.
+    std::uint64_t prior_wstamp = 0;
+    if (rate_on_ && f.data_bytes() > 0) {
+        prior_wstamp = sk_.wstamp_ns;
+        sk_.wstamp_ns = std::max(sk_.wstamp_ns, now_ns());
+        if (is_retransmission) {
+            const std::uint32_t before = rate_.retrans_out();
+            rate_.on_send(f.seq, f.seq + f.data_bytes(), now_us(), true);
+            if (rate_.retrans_out() > before) rate_ack_rtx_ += rate_.retrans_out() - before;
+        } else {
+            rate_.on_send(f.seq, f.seq + f.data_bytes(), now_us(), false);
+        }
+        ++data_segs_out_;
+        pacing_after_send(f.data_bytes(), prior_wstamp);
+    }
     if (prr_active_) prr_.bytes_sent(f.data_bytes());
     f.src_port = tcb_->local_port;
     f.dest_port = tcb_->rem_port;
@@ -1643,7 +1707,8 @@ std::uint32_t TcpConn::send_data(Seq start, std::uint32_t len, SendKind kind, bo
     if (new_data) {
         if (snd_max_ == snd_una_) cc_->cwnd_event(sync_sk(), cc::CaEvent::tx_start);
         // Idle restart (RFC 2581 section 4.1).
-        if (snd_nxt_ == snd_una_ && last_snd_time_.ps() != 0 &&
+        // Linux's `tcp_slow_start_after_idle_check` skips an algorithm with `cong_control`.
+        if (snd_nxt_ == snd_una_ && last_snd_time_.ps() != 0 && !cc_->has_cong_control() &&
             (now() - last_snd_time_).seconds() > current_rto_) {
             cc_->cwnd_event(sync_sk(), cc::CaEvent::cwnd_restart);
             sk_.ssthresh = std::max(sk_.cwnd, sk_.ssthresh);
@@ -1779,8 +1844,13 @@ void TcpConn::send_syn(bool with_ack) {
     // The SYN's window field is never scaled.
     const std::uint32_t saved_scale = rcv_scale_;
     rcv_scale_ = 0;
-    // A SYN is not timed for the round-trip estimate (only data segments are).
+    // A SYN is not timed for the round-trip estimate (only data segments are). The rate sampler
+    // takes Linux's handshake RTT from the first transmission only (Karn).
     last_snd_time_ = now();
+    if (rate_on_) {
+        ++syn_tx_count_;
+        syn_tx_time_ = now();
+    }
     send_segment(f, {}, false);
     rcv_scale_ = saved_scale;
     arm_retrans_timer();
@@ -1841,6 +1911,7 @@ void TcpConn::process_send_buffers() {
     } else if (seq_lt(snd_nxt_, snd_max_)) {
         // Go-back-N after a timeout: retransmit from the already-sent data.
         while (seq_lt(snd_nxt_, snd_max_)) {
+            if (pacing_blocked()) break;
             const std::uint32_t win = std::min<std::uint32_t>(snd_wnd_, sk_.cwnd);
             const Seq limit = snd_una_ + win;
             if (!seq_gt(limit, snd_nxt_)) break;
@@ -1854,7 +1925,9 @@ void TcpConn::process_send_buffers() {
     }
     if (!fin_sent_ && seq_geq(snd_nxt_, snd_max_)) {
         std::uint32_t size = 0;
-        while ((size = next_seg_size()) > 0) {
+        // Linux `tcp_write_xmit` tests the pacing release time first, whenever there is data to
+        // send, before the window test.
+        while (!(unsent_bytes() > 0 && pacing_blocked()) && (size = next_seg_size()) > 0) {
             const bool piggyback_fin = p_.send_fin_with_data && snd_fin_valid_ && !fin_sent_ &&
                                        snd_max_ + size == snd_fin_seq_;
             send_data(snd_max_, size, SendKind::new_data, piggyback_fin);
@@ -2038,6 +2111,7 @@ void TcpConn::cancel_timers() {
     (void)op_ev_cancel_if_pending(ack_evh_);
     (void)op_ev_cancel_if_pending(persist_evh_);
     (void)op_ev_cancel_if_pending(time_wait_evh_);
+    (void)op_ev_cancel_if_pending(pace_evh_);
 }
 
 void TcpConn::on_ack_timeout() {
@@ -2067,6 +2141,7 @@ void TcpConn::on_max_retrans_timeout() {
 
 void TcpConn::on_retrans_timeout() {
     if (shared_ && shared_->node_failed) return;
+    if (rate_on_) rate_.mark_all_lost();  // Linux tcp_enter_loss -> tcp_timeout_mark_lost
     last_snd_time_ = now();
     dup_ack_cnt_ = 0;
     prr_active_ = false;
@@ -2240,6 +2315,7 @@ cc::Sock& TcpConn::sync_sk() {
     sk_.snd_max = snd_max_;
     sk_.now = now();
     sk_.last_send = last_snd_time_;
+    if (rate_on_) rate_sync_sk();
     return sk_;
 }
 
@@ -2248,6 +2324,186 @@ void TcpConn::set_ca_state(cc::CaState s) {
     sk_.ca_state = s;
     if (cs() && cs()->cc_state.valid()) stat_write(cs()->cc_state, static_cast<double>(s));
     if (s != cc::CaState::open) cc_high_seq_ = snd_max_;
+}
+
+// ---- delivery-rate sampling and pacing (issue #298) ----------------------------------------------
+//
+// PROVENANCE. The functions from here to `write_rate_stats` are ported from the Linux kernel,
+// stable tag v6.12 (commit adc218676eef25575469234709c2d87185ca223a, fetched 2026-12-23 from
+// git.kernel.org into ~/.cache/import-survey/linux-cc/v6.12/), GPL-2.0-or-later:
+//   net/ipv4/tcp_output.c  git blob 68804fd01dafc48101ca8c3f15991dbe02a0dd6f
+//       (`tcp_pacing_check`, `tcp_update_skb_after_send`, the EDT stamp of
+//       `__tcp_transmit_skb`, `tcp_pace_kick`, `tcp_cwnd_test` in `next_seg_size`)
+//   net/ipv4/tcp_input.c   git blob 2d844e1f867f0a67187fcd7f5eed2e30156f2bd7
+//       (`tcp_update_pacing_rate`, `tcp_ack`'s order around `tcp_rate_gen` and
+//       `tcp_cong_control`)
+// Changed: Linux paces in the qdisc-less "internal pacing" mode (an hrtimer per socket), which is
+// the mode modelled; the hrtimer is the self-interrupt kTimerPacing; nanoseconds are truncated
+// from picoseconds; `sysctl_tcp_pacing_ss_ratio` / `_ca_ratio` are their defaults, 200 and 120;
+// the SO_MAX_PACING_RATE limit, TSQ, TSO autosizing and `tcp_chrono` are not modelled.
+// Retransmissions the reference's flavour forces (fast retransmit, a partial ACK, a timeout) are
+// sent at once and only move the release time on; the loops that choose what to send next (new
+// data, go-back-N, SACK hole filling) wait for it, as `tcp_write_xmit` and
+// `tcp_xmit_retransmit_queue` do.
+
+std::uint64_t TcpConn::now_us() const { return static_cast<std::uint64_t>(now().ps() / 1'000'000); }
+std::uint64_t TcpConn::now_ns() const { return static_cast<std::uint64_t>(now().ps() / 1'000); }
+
+void TcpConn::rate_setup() {
+    rate_on_ = cc_->has_cong_control() || cc_->needs_pacing() || p_.pacing;
+    pacing_on_ = cc_->needs_pacing() || p_.pacing;
+    rate_.reset();
+    rate_in_ack_ = false;
+    rate_prior_packets_ = rate_ack_rtx_ = data_segs_out_ = 0;
+    syn_tx_count_ = 0;
+    syn_tx_time_ = SimTime{};
+    cc_inited_ = false;
+    stat_pacing_ = ~std::uint64_t{0};
+    stat_bbr_.reset();
+    (void)op_ev_cancel_if_pending(pace_evh_);
+    // Linux `sock_init_data`: no pacing rate yet (~0), no limit.
+    sk_.wstamp_ns = 0;
+    sk_.pacing_rate = ~std::uint64_t{0};
+    sk_.max_pacing_rate = ~std::uint64_t{0};
+    sk_.app_limited = 0;
+    sk_.rng = &rng();
+}
+
+void TcpConn::rate_sync_sk() {
+    sk_.delivered_pkts = rate_.delivered();
+    sk_.delivered_mstamp = rate_.delivered_mstamp();
+    sk_.mstamp_us = now_us();
+    sk_.clock_ns = now_ns();
+    sk_.app_limited = rate_.app_limited();
+    sk_.lost_pkts = rate_.lost();
+    sk_.packets_out = rate_.packets_out();
+    sk_.packets_in_flight = rate_.packets_in_flight();
+    sk_.srtt_us = rate_.srtt_us();
+    sk_.min_rtt_us = rate_.min_rtt_us();
+}
+
+// The first half of Linux `tcp_ack` as far as the sampler sees it: the SACK blocks
+// (`tcp_sacktag_write_queue`), the cumulative ACK (`tcp_clean_rtx_queue`), the duplicate ACK
+// without SACK (`tcp_add_reno_sack`) and the loss marking. Old ACKs and ACKs of unsent data take
+// no part, as in Linux.
+void TcpConn::rate_ack_begin(const SegFields& f) {
+    rate_in_ack_ = false;
+    if (!rate_on_ || !tcb_) return;
+    if (seq_lt(f.ack, snd_una_) || seq_gt(f.ack, seq_max(snd_nxt_, snd_max_))) return;
+    rate_.set_sack(sack_active_);
+    rate_prior_packets_ = rate_.packets_out();
+    rate_ack_rtx_ = 0;
+    rate_.ack_begin(now_us(), snd_mss_);
+    rate_in_ack_ = true;
+    if (sack_active_)
+        for (const SackBlock& b : f.sack) rate_.on_sack_block(b.left, b.right);
+    if (seq_gt(f.ack, snd_una_)) {
+        rate_.on_cum_ack(snd_una_, f.ack);
+    } else if (!sack_active_ && f.data_len == 0 && (f.rcv_win << snd_scale_) == snd_wnd_ && seq_gt(snd_max_, snd_una_)) {
+        rate_.on_dupack_nosack();
+    }
+    if (sack_active_) rate_.mark_lost_rfc6675(snd_mss_, static_cast<std::uint32_t>(std::max<std::int64_t>(p_.dup_ack_threshold, 1)));
+}
+
+// The second half: `tcp_rate_gen`, then `tcp_cong_control` (or `tcp_update_pacing_rate` for an
+// algorithm without `cong_control`), on every ACK that found data outstanding.
+void TcpConn::rate_ack_end() {
+    if (!rate_in_ack_) return;
+    rate_in_ack_ = false;
+    if (rate_prior_packets_ == 0) return;  // Linux `no_queue`
+    const cc::RateSample& rs = rate_.gen();
+    sync_sk();
+    if (cc_->has_cong_control()) {
+        // Linux retransmits after `tcp_cong_control` (`tcp_xmit_recovery`); this model has
+        // already sent what the flavour forces on this ACK, so leave it out of the count.
+        sk_.packets_in_flight -= std::min(rate_ack_rtx_, sk_.packets_in_flight);
+        cc_->cong_control(sk_, rs);
+        rate_.set_app_limited(sk_.app_limited);
+        write_cwnd();
+    } else if (pacing_on_) {
+        update_pacing_rate();
+    }
+    write_rate_stats();
+}
+
+// Linux `tcp_update_pacing_rate` (tcp_input.c), with the default ratios 200 % and 120 %.
+void TcpConn::update_pacing_rate() {
+    if (snd_mss_ == 0) return;
+    const std::uint64_t cwnd = sk_.cwnd / snd_mss_, ssthresh = sk_.ssthresh / snd_mss_;
+    std::uint64_t rate = static_cast<std::uint64_t>(snd_mss_) * ((1'000'000 / 100) << 3);
+    rate *= cwnd < ssthresh / 2 ? 200u : 120u;
+    rate *= std::max<std::uint64_t>(cwnd, rate_.packets_out());
+    if (rate_.srtt_us()) rate /= rate_.srtt_us();
+    sk_.pacing_rate = std::min(rate, sk_.max_pacing_rate);
+}
+
+// Linux `tcp_pacing_check` (tcp_output.c): hold the transmission while the release time is in the
+// future, with the pacing timer armed for it.
+bool TcpConn::pacing_blocked() {
+    if (!pacing_on_) return false;
+    if (sk_.wstamp_ns <= now_ns()) return false;
+    if (!op_ev_pending(pace_evh_).value_or(false)) {
+        auto g = gate_;
+        auto h = op_intrpt_schedule_call(SimTime::from_ps(static_cast<std::int64_t>(sk_.wstamp_ns) * 1000), kTimerPacing,
+                                         [g](void*) {
+                                             if (g->self) g->self->on_pacing_timer();
+                                         },
+                                         nullptr);
+        if (h) pace_evh_ = *h;
+    }
+    return true;
+}
+
+// Linux `tcp_update_skb_after_send`: the next release time, `len / rate` after this one, less up
+// to half of it as credit for time the sender was idle; the first nine data segments are not
+// paced ("Original sch_fq does not pace first 10 MSS").
+void TcpConn::pacing_after_send(std::uint32_t len, std::uint64_t prior_wstamp) {
+    if (!pacing_on_) return;
+    const std::uint64_t rate = sk_.pacing_rate;
+    if (rate != ~std::uint64_t{0} && rate != 0 && data_segs_out_ >= 10) {
+        std::uint64_t len_ns = static_cast<std::uint64_t>(len) * 1'000'000'000ull / rate;
+        const std::uint64_t credit = sk_.wstamp_ns - prior_wstamp;
+        // take into account OS jitter
+        len_ns -= std::min(len_ns / 2, credit);
+        sk_.wstamp_ns += len_ns;
+    }
+}
+
+// Linux `tcp_pace_kick` -> `tcp_tsq_handler` -> `tcp_write_xmit`.
+void TcpConn::on_pacing_timer() {
+    if (shared_ && shared_->node_failed) return;
+    if (!tcb_) return;
+    const std::string& st = tcb_->state_name;
+    if (st != "ESTAB" && st != "CLOSE_WAIT" && st != "FINWAIT1") return;
+    fast_retrans_this_event_ = false;
+    process_send_buffers();
+}
+
+void TcpConn::write_rate_stats() {
+    ConnStats* s = cs();
+    if (!s) return;
+    // The step series are written when they change; the samples on every valid sample.
+    if (s->pacing_rate.valid() && sk_.pacing_rate != ~std::uint64_t{0} && sk_.pacing_rate != stat_pacing_) {
+        stat_pacing_ = sk_.pacing_rate;
+        stat_write(s->pacing_rate, static_cast<double>(sk_.pacing_rate) * 8.0);
+    }
+    const cc::RateSample& rs = rate_.sample();
+    if (s->delivery_rate.valid() && rs.delivered > 0 && rs.interval_us > 0)
+        stat_write(s->delivery_rate, static_cast<double>(rs.delivered_bytes) * 8e6 / static_cast<double>(rs.interval_us));
+    if (s->rtt_sample.valid() && rs.seq_rtt_us >= 0)
+        stat_write(s->rtt_sample, static_cast<double>(rs.seq_rtt_us) / 1e6);
+    if (s->bbr_mode.valid()) {
+        if (auto b = cc::bbr_probe_for_test(*cc_)) {
+            if (!stat_bbr_ || b->mode != stat_bbr_->mode) stat_write(s->bbr_mode, static_cast<double>(b->mode));
+            if (!stat_bbr_ || b->pacing_gain != stat_bbr_->pacing_gain)
+                stat_write(s->bbr_pacing_gain, static_cast<double>(b->pacing_gain) / 256.0);
+            if (!stat_bbr_ || b->bw != stat_bbr_->bw)
+                stat_write(s->bbr_bw, static_cast<double>(b->bw) * static_cast<double>(snd_mss_) * 8e6 / 16777216.0);
+            if (b->min_rtt_us != ~0u && (!stat_bbr_ || b->min_rtt_us != stat_bbr_->min_rtt_us))
+                stat_write(s->bbr_min_rtt, static_cast<double>(b->min_rtt_us) / 1e6);
+            stat_bbr_ = b;
+        }
+    }
 }
 
 // Linux `tcp_clean_rtx_queue`'s `ca_rtt_us`: the time since the most recently sent of the
@@ -2276,6 +2532,8 @@ std::optional<SimTime> TcpConn::cc_rtt_sample(Seq ack) {
 }
 
 void TcpConn::cwnd_update(std::uint32_t acked, bool ece, Seq ack) {
+    // An algorithm with `cong_control` sets the window itself, in `rate_ack_end`.
+    if (cc_->has_cong_control()) return;
     // Only the New Reno partial-window deflation ends the update; every other adjustment below
     // falls through to the slow-start / congestion-avoidance increment of this same ACK.
     if (flavour_ == Flavour::new_reno && seq_lt(snd_una_, snd_recover_) && newreno_arith()) {
@@ -2375,12 +2633,13 @@ void TcpConn::fast_retransmit() {
     // PRR enters here, before the retransmission it forces is counted in prr_out.
     prr_active_ = false;
     cc::RecoveryState prr_st;
-    if (p_.prr && sack_active_ && in_sack_recovery()) {
+    if (p_.prr && sack_active_ && in_sack_recovery() && !cc_->has_cong_control()) {
         prr_st = {sk_.cwnd, sk_.ssthresh, snd_mss_, static_cast<std::uint32_t>(pipe_), true, false};
         prr_.enter(prr_st, seq_len(snd_nxt_, snd_una_), ack_delivered_, sacked_bytes());
         prr_active_ = true;
     }
     const Seq saved_nxt = snd_nxt_;
+    const std::uint32_t saved_cwnd = sk_.cwnd;
     snd_nxt_ = snd_una_;
     sk_.cwnd = snd_mss_;
     // The sequence number of the last byte sent so far, cached for the ECN reaction's
@@ -2417,7 +2676,12 @@ void TcpConn::fast_retransmit() {
             sack_mark_retransmitted(snd_una_, len);
         }
     }
-    if (flavour_ == Flavour::tahoe) {
+    if (cc_->has_cong_control()) {
+        // Linux: entering Recovery leaves the window to `cong_control` (BBR's packet
+        // conservation); only the flavour's resend happens here.
+        if (flavour_ != Flavour::tahoe) snd_nxt_ = seq_max(snd_nxt_, saved_nxt);
+        sk_.cwnd = saved_cwnd;
+    } else if (flavour_ == Flavour::tahoe) {
         sk_.cwnd = snd_mss_;
     } else {
         snd_nxt_ = seq_max(snd_nxt_, saved_nxt);
@@ -2587,6 +2851,7 @@ void TcpConn::sack_retransmit_loop() {
     if (!sack_active_) return;
     int guard = 64;
     while (more_retran_ && guard-- > 0) {
+        if (pacing_blocked()) return;  // Linux `tcp_xmit_retransmit_queue` paces too
         // The first hole below recovery_end_ that has not been retransmitted yet.
         Seq hole_start = snd_una_;
         bool found = false;
@@ -2766,6 +3031,7 @@ void TcpConn::passive_reset() {
     trans_start_ = SimTime::max();
     flavour_ = p_.flavour(false);
     cc_ = cc::make_congestion_ops(p_.cc_algorithm, p_.cc_options);
+    rate_setup();
     sk_.ca_state = cc::CaState::open;
     sk_.delivered = sk_.delivered_ce = 0;
     sk_.ece_echo = sk_.ack_now = sk_.ack_prior_now = false;

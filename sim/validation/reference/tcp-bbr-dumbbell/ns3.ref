@@ -1,0 +1,114 @@
+# netlab validation reference numbers - see sim/docs/validation.md and sim/docs/tcp.md, "BBR: oracle comparison".
+# ns-3 numbers: produced by an oracle program kept outside the repository (an oracle, not an
+# import), named by its full path below. Numbers only.
+version 1
+case tcp-bbr-dumbbell
+source ns3
+meta producer ~/netlab-oracles/ns3/tcp-bbr-dumbbell/bbr_dumbbell.cc via make_ref.sh in the same directory
+meta ns3 libns3-dev 3.46-2 (Ubuntu package, headers /usr/include/ns3)
+meta build g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0, g++ -std=c++20 -O2, linked against the packaged libns3.46 (release build)
+meta sha256 5f7f8d1f3bb81fa816ef82fa188e6b2de2c7fb0c4b46b29384fdf32fae57041e  bbr_dumbbell.cc
+meta date 2026-12-22
+meta topology as tcp-cubic-dumbbell: sender_i --10 Gbit/s, 1 ms-- router --10 Mbit/s, 20 ms, DropTail 50 packets on the device, no queue disc-- sink; ACKs at 10 Gbit/s. ns3::TcpBbr (stream 4), MSS 1460, IW 10, delayed ACK 2 segments / 200 ms, no timestamps, window scaling, MinRto 1 s. Bulk send from 1 s (flow 1 from 10 s) to 60 s; goodput, cwnd, RTT and pacing over [20, 60) s; counts and mode times over the whole run. RTT samples are the socket's RTT trace (the oldest segment an ACK covers); cruise_pacing is the time-weighted pacing rate while PROBE_BW is at pacing gain 1 (cwnd gain 2).
+meta run.1flow-sack ./bbr_dumbbell --flows=1 --sack=1 -> producer ns-3.46 bbr_dumbbell.cc cc=ns3::TcpBbr recovery=ns3::TcpClassicRecovery flows=1 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "1flow-sack|flow 0|goodput_bps" 9489708.000000
+value "1flow-sack|flow 0|rx_total" 70100440
+value "1flow-sack|flow 0|mean_cwnd" 112533.768
+value "1flow-sack|flow 0|max_cwnd" 120785
+value "1flow-sack|flow 0|recoveries" 2
+value "1flow-sack|flow 0|rtos" 0
+value "1flow-sack|flow 0|retrans" 54
+value "1flow-sack|flow 0|mean_loss_period" 0.000000
+value "1flow-sack|flow 0|mean_cwnd_at_loss" 0.000
+value "1flow-sack|flow 0|first_recovery" 1.342239
+value "1flow-sack|flow 0|cruise_pacing" 9914661.111
+value "1flow-sack|flow 0|cruise_time" 29.017269
+value "1flow-sack|flow 0|t_drain" 1.502052
+value "1flow-sack|flow 0|t_probe_bw" 1.586164
+value "1flow-sack|flow 0|probe_rtts" 5
+value "1flow-sack|flow 0|cycle_mean" 0.356539
+value "1flow-sack|flow 0|cycles" 112
+value "1flow-sack|flow 0|mean_rtt" 0.085278
+value "1flow-sack|flow 0|min_rtt" 0.045495
+value "1flow-sack|flow 0|max_rtt" 0.096464
+value "1flow-sack|flow 0|rtt_samples" 16249
+value "1flow-sack|flow 0|mean_pacing" 9917993.056
+value "1flow-sack|flow 0|mean_pacing_startup" 14777797.574
+value "1flow-sack|flow 0|mean_pacing_2_5" 9925860.811
+value "1flow-sack|jain" 1.000000
+meta run.1flow-nosack ./bbr_dumbbell --flows=1 --sack=0 -> producer ns-3.46 bbr_dumbbell.cc cc=ns3::TcpBbr recovery=ns3::TcpClassicRecovery flows=1 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=0 lt=0 hystart=1 window=[20,60)
+value "1flow-nosack|flow 0|goodput_bps" 9489708.000000
+value "1flow-nosack|flow 0|rx_total" 61622220
+value "1flow-nosack|flow 0|mean_cwnd" 112533.074
+value "1flow-nosack|flow 0|max_cwnd" 252580
+value "1flow-nosack|flow 0|recoveries" 2
+value "1flow-nosack|flow 0|rtos" 2
+value "1flow-nosack|flow 0|retrans" 1786
+value "1flow-nosack|flow 0|mean_loss_period" 0.000000
+value "1flow-nosack|flow 0|mean_cwnd_at_loss" 0.000
+value "1flow-nosack|flow 0|first_recovery" 1.342236
+value "1flow-nosack|flow 0|cruise_pacing" 9914558.689
+value "1flow-nosack|flow 0|cruise_time" 29.017269
+value "1flow-nosack|flow 0|t_drain" 1.545306
+value "1flow-nosack|flow 0|t_probe_bw" 1.682289
+value "1flow-nosack|flow 0|probe_rtts" 5
+value "1flow-nosack|flow 0|cycle_mean" 0.356669
+value "1flow-nosack|flow 0|cycles" 112
+value "1flow-nosack|flow 0|mean_rtt" 0.085283
+value "1flow-nosack|flow 0|min_rtt" 0.045495
+value "1flow-nosack|flow 0|max_rtt" 0.096464
+value "1flow-nosack|flow 0|rtt_samples" 16249
+value "1flow-nosack|flow 0|mean_pacing" 9917936.498
+value "1flow-nosack|flow 0|mean_pacing_startup" 15230267.367
+value "1flow-nosack|flow 0|mean_pacing_2_5" 55466942.877
+value "1flow-nosack|jain" 1.000000
+meta run.2flow-sack ./bbr_dumbbell --flows=2 --sack=1 --start2=10 -> producer ns-3.46 bbr_dumbbell.cc cc=ns3::TcpBbr recovery=ns3::TcpClassicRecovery flows=2 queue=50 btl=10 btlDelay=20 access=10000 accessDelay=1 mss=1460 iw=10 sack=1 lt=0 hystart=1 window=[20,60)
+value "2flow-sack|flow 0|goodput_bps" 4994368.000000
+value "2flow-sack|flow 0|rx_total" 42490380
+value "2flow-sack|flow 0|mean_cwnd" 64509.104
+value "2flow-sack|flow 0|max_cwnd" 78585
+value "2flow-sack|flow 0|recoveries" 61
+value "2flow-sack|flow 0|rtos" 6
+value "2flow-sack|flow 0|retrans" 338
+value "2flow-sack|flow 0|mean_loss_period" 0.791289
+value "2flow-sack|flow 0|mean_cwnd_at_loss" 60574.468
+value "2flow-sack|flow 0|first_recovery" 1.342239
+value "2flow-sack|flow 0|cruise_pacing" 5389655.463
+value "2flow-sack|flow 0|cruise_time" 29.208489
+value "2flow-sack|flow 0|t_drain" 1.502052
+value "2flow-sack|flow 0|t_probe_bw" 1.586164
+value "2flow-sack|flow 0|probe_rtts" 4
+value "2flow-sack|flow 0|cycle_mean" 0.367256
+value "2flow-sack|flow 0|cycles" 108
+value "2flow-sack|flow 0|mean_rtt" 0.096627
+value "2flow-sack|flow 0|min_rtt" 0.045206
+value "2flow-sack|flow 0|max_rtt" 0.104975
+value "2flow-sack|flow 0|rtt_samples" 6813
+value "2flow-sack|flow 0|mean_pacing" 5388683.656
+value "2flow-sack|flow 0|mean_pacing_startup" 14777797.574
+value "2flow-sack|flow 0|mean_pacing_2_5" 9925860.811
+value "2flow-sack|flow 1|goodput_bps" 4564544.000000
+value "2flow-sack|flow 1|rx_total" 27586700
+value "2flow-sack|flow 1|mean_cwnd" 59694.087
+value "2flow-sack|flow 1|max_cwnd" 103379
+value "2flow-sack|flow 1|recoveries" 63
+value "2flow-sack|flow 1|rtos" 6
+value "2flow-sack|flow 1|retrans" 486
+value "2flow-sack|flow 1|mean_loss_period" 0.656382
+value "2flow-sack|flow 1|mean_cwnd_at_loss" 59058.431
+value "2flow-sack|flow 1|first_recovery" 10.301442
+value "2flow-sack|flow 1|cruise_pacing" 4945804.576
+value "2flow-sack|flow 1|cruise_time" 29.114869
+value "2flow-sack|flow 1|t_drain" 11.551106
+value "2flow-sack|flow 1|t_probe_bw" 12.389555
+value "2flow-sack|flow 1|probe_rtts" 4
+value "2flow-sack|flow 1|cycle_mean" 0.366592
+value "2flow-sack|flow 1|cycles" 109
+value "2flow-sack|flow 1|mean_rtt" 0.096968
+value "2flow-sack|flow 1|min_rtt" 0.048846
+value "2flow-sack|flow 1|max_rtt" 0.105023
+value "2flow-sack|flow 1|rtt_samples" 6078
+value "2flow-sack|flow 1|mean_pacing" 4945943.970
+value "2flow-sack|flow 1|mean_pacing_startup" 10548190.014
+value "2flow-sack|flow 1|mean_pacing_2_5" 10279640.029
+value "2flow-sack|jain" 0.997982
