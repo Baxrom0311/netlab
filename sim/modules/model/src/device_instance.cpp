@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <charconv>
+#include <format>
 #include <map>
+#include <set>
 
 namespace netlab::model {
 namespace {
@@ -33,7 +35,7 @@ process::ObjId DeviceInstance::module(std::string_view name) const {
 }
 
 std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& net, const NodeModel& nm,
-                                                              std::string node_name) {
+                                                              std::string node_name, kernel::PartitionId partition) {
     if (node_name.empty()) node_name = nm.name;
 
     // --- refuse before creating anything -------------------------------------------------------
@@ -101,7 +103,7 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
     }
 
     // --- build ---------------------------------------------------------------------------------
-    auto node = net.add_node(node_name);
+    auto node = net.add_node(node_name, partition);
     if (!node) return fail(DeviceErrc::Network, nm.name, "device '" + nm.name + "': add_node refused");
 
     std::vector<process::SelfdescCharacteristic> sd;
@@ -115,13 +117,25 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
     for (const Module& m : nm.modules) {
         process::ModuleAttrs a;
         a.process_model = model_of[m.name];
-        // A transmitter or receiver that got this far is point-to-point with one channel
+        // A queue's subqueues. The reference's node model gives each queue module a `subqueue`
+        // compound (the .nd.m names it for every queue; its row count is binary and the library
+        // document does not carry it), so the count is the one the process model declares it
+        // needs: only `bridge_dispatch_v2` declares more than one -- BPDUs in 0, data in 1
+        // (ethernet/src/bridge.cpp) -- and with one subqueue every data frame a document-built
+        // bridge received was dropped at the insert. One where nothing is declared, as before.
+        if (m.kind == ModuleKind::Queue && !a.process_model.empty())
+            if (const process::ProcessFactory* f = net.models().find(a.process_model))
+                if (auto probe = (*f)(); probe && probe->fsm().subqueue_count > 1)
+                    a.subqueues = probe->fsm().subqueue_count;
+        // A transmitter or receiver that got this far is point-to-point or bus with one channel
         // (transceiver_model refuses the rest above), and is created as the reference's own object
-        // type so that a model walking from a MAC to its transmitter to its link finds one.
+        // type so that a model walking from a MAC to its transmitter to its link or its tap finds
+        // one.
+        const bool bus = medium_of(m) == Medium::Bus;
         auto kind = process::ModuleKind::Processor;
         if (m.kind == ModuleKind::Queue) kind = process::ModuleKind::Queue;
-        if (m.kind == ModuleKind::Transmitter) kind = process::ModuleKind::PtTx;
-        if (m.kind == ModuleKind::Receiver) kind = process::ModuleKind::PtRx;
+        if (m.kind == ModuleKind::Transmitter) kind = bus ? process::ModuleKind::BuTx : process::ModuleKind::PtTx;
+        if (m.kind == ModuleKind::Receiver) kind = bus ? process::ModuleKind::BuRx : process::ModuleKind::PtRx;
         auto id = net.add_module(*node, m.name, kind, a);
         if (!id)
             return fail(DeviceErrc::Network, nm.name,
@@ -132,9 +146,21 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
         // link, which a standalone device has none of, so the model's own default stands. `delay`,
         // `ber` and `ecc threshold` are link properties in the reference too and are left alone.
         if (m.kind == ModuleKind::Transmitter || m.kind == ModuleKind::Receiver)
-            for (const NamedValue& nv : m.attrs)
-                if (nv.name == "data rate" && nv.value.kind == ValueKind::Double)
+            for (const NamedValue& nv : m.attrs) {
+                if (nv.name != "data rate") continue;
+                if (nv.value.kind == ValueKind::Double) {
                     net.set_attr(*id, "data rate", process::AttrValue{nv.value.d});
+                    if (bus) inst.bus_rate_stated.push_back(m.name);
+                }
+                // A bus transceiver's document states it per channel, as a list (every coax
+                // device: `[1e7]`), and one channel is all the mapping accepts. Read for the bus
+                // only, so that no point-to-point device's rate moves.
+                if (bus && nv.value.kind == ValueKind::List && nv.value.items.size() == 1 &&
+                    nv.value.items.front().kind == ValueKind::Double) {
+                    net.set_attr(*id, "data rate", process::AttrValue{nv.value.items.front().d});
+                    inst.bus_rate_stated.push_back(m.name);
+                }
+            }
         // A preset named by library/devices/module_attr_presets.tsv (apply_module_attr_presets).
         for (const NamedValue& nv : m.attrs)
             if (nv.value.kind == ValueKind::String && nv.name.ends_with(" preset"))
@@ -164,7 +190,8 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
             // `[0].point-to-point receiver.busy` -> `point-to-point receiver.busy`: the bracketed
             // number is the channel and a one-channel transceiver has only channel 0. Checked
             // above, so this cannot be empty here.
-            wa.src_stat = transceiver_statwire_source(*src_mod(c.src_module), c.src_stat).stat;
+            const StatwireSource from = transceiver_statwire_source(*src_mod(c.src_module), c.src_stat);
+            wa.src_stat = from.stat;
             // The library carries a statistic wire's instat index in `dst_stat`, as a decimal
             // string, and leaves `dst_index` at zero - see the `[devices]` case in
             // test_device_library.cpp, which asserts that the document's order IS the reference's
@@ -176,15 +203,301 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
                 dest = parsed;
             ++auto_instat[c.dst_module];
             wa.dest_index = dest;
+            if (from.on_medium) {
+                // A bus receiver's carrier or collision state: the medium's, once it is tapped.
+                inst.bus_wires.push_back(PendingBusWire{c.src_module, from.stat, c.dst_module, dest, c.name});
+                continue;
+            }
             if (!net.add_statwire(s->second, d->second, wa))
                 return fail(DeviceErrc::Network, nm.name,
                             "device '" + nm.name + "': add_statwire refused connection '" + c.name + "'");
         }
     }
     inst.modules.assign(by_name.begin(), by_name.end());
+    // Each bus transmitter's port: the receiver whose output reaches the module that feeds the
+    // transmitter. A coax MAC sends on its stream 0 to its transmitter and takes stream 0 from its
+    // receiver (ethcoax/eth_mac_v2.pr.c:758 asks for the transmitter that way), so this is the
+    // document's own pairing and not a naming convention.
+    for (const Module& m : nm.modules) {
+        if (medium_of(m) != Medium::Bus || m.kind != ModuleKind::Transmitter) continue;
+        std::string rx;
+        for (const Connection& feed : nm.connections) {
+            if (feed.kind != ConnKind::Stream || feed.dst_module != m.name) continue;
+            for (const Connection& back : nm.connections) {
+                if (back.kind != ConnKind::Stream || back.dst_module != feed.src_module) continue;
+                const Module* r = src_mod(back.src_module);
+                if (r != nullptr && r->kind == ModuleKind::Receiver && medium_of(*r) == Medium::Bus) rx = r->name;
+            }
+        }
+        inst.bus_ports.emplace_back(m.name, std::move(rx));
+    }
     return inst;
 }
 
+
+// ---- bus segments ------------------------------------------------------------------------------
+
+std::expected<BusSegment, DeviceError> add_bus_segment(process::Network& net, std::string name, double data_rate,
+                                                       kernel::PartitionId partition) {
+    if (name.empty() || !(data_rate > 0.0))
+        return fail(DeviceErrc::Document, name, "bus '" + name + "': a segment needs a name and a positive data rate");
+    if (net.models().find("eth_bus_medium") == nullptr) {
+        DeviceError e{DeviceErrc::MissingProcessModels, name, {}, {MissingModel{"medium", "eth_bus_medium"}}};
+        e.message = "bus '" + name + "': module 'medium': no process factory for 'eth_bus_medium'";
+        return std::unexpected<DeviceError>(std::move(e));
+    }
+    BusSegment seg;
+    seg.name = name;
+    seg.data_rate = data_rate;
+    auto node = net.add_node(name, partition);
+    if (!node) return fail(DeviceErrc::Network, name, "bus '" + name + "': add_node refused");
+    seg.node = *node;
+    process::ModuleAttrs a;
+    a.process_model = "eth_bus_medium";
+    auto medium = net.add_module(seg.node, "medium", process::ModuleKind::Processor, a);
+    if (!medium) return fail(DeviceErrc::Network, name, "bus '" + name + "': add_module refused the medium");
+    seg.medium = *medium;
+    net.set_attr(seg.medium, "data rate", process::AttrValue{data_rate});
+    process::BusAttrs ba;
+    ba.data_rate = data_rate;
+    ba.packet_formats = "ethernet";
+    ba.medium = seg.medium;
+    auto bus = net.add_bus(name, ba);
+    if (!bus) return fail(DeviceErrc::Network, name, "bus '" + name + "': add_bus refused");
+    seg.bus = *bus;
+    return seg;
+}
+
+std::expected<int, DeviceError> attach_to_bus(process::Network& net, BusSegment& seg, DeviceInstance& dev,
+                                              std::string_view tx_module, std::string_view rx_module,
+                                              SimTime offset) {
+    const std::string who = net.valid(dev.node) ? net.object(dev.node).name : std::string("?");
+    const auto refuse = [&](std::string why) {
+        return fail(DeviceErrc::Structure, who, "bus '" + seg.name + "': node '" + who + "': " + std::move(why));
+    };
+    std::string rx_name(rx_module);
+    if (!tx_module.empty() && rx_name.empty())
+        for (const auto& [t, r] : dev.bus_ports)
+            if (t == tx_module) rx_name = r;
+    const process::ObjId tx = tx_module.empty() ? process::kInvalidObjId : dev.module(tx_module);
+    const process::ObjId rx = rx_name.empty() ? process::kInvalidObjId : dev.module(rx_name);
+    if (!tx_module.empty() && (tx == process::kInvalidObjId || net.object(tx).type != process::ObjType::BusTx))
+        return refuse("'" + std::string(tx_module) + "' is not a bus transmitter of this device");
+    if (!rx_name.empty() && (rx == process::kInvalidObjId || net.object(rx).type != process::ObjType::BusRx))
+        return refuse("'" + rx_name + "' is not a bus receiver of this device");
+    if (tx == process::kInvalidObjId && rx == process::kInvalidObjId) return refuse("names no transceiver to tap");
+    const int index = seg.taps;
+    // The tap first: it is what refuses a transceiver already tapped and a node in another
+    // partition (KpError::CrossPartition), before anything else is made.
+    auto tap = net.add_tap(std::format("{}_tap_{}", seg.name, index), seg.bus, process::TapEnds{tx, rx});
+    if (!tap)
+        return refuse(std::string("add_tap refused: ") + std::string(process::to_string(tap.error())));
+    ++seg.taps;
+    net.set_attr(seg.medium, std::format("tap {} offset", index), process::AttrValue{offset.seconds()});
+    const auto stated = [&dev](process::ObjId id) {
+        for (const std::string& n : dev.bus_rate_stated)
+            if (dev.module(n) == id) return true;
+        return false;
+    };
+    for (process::ObjId t : {tx, rx})
+        if (t != process::kInvalidObjId && !stated(t)) net.set_attr(t, "data rate", process::AttrValue{seg.data_rate});
+    // The carrier: the transmitter hands every frame to the medium on input `index` at its first
+    // bit, and the medium hands what this tap heard without a collision to the receiver. Zero
+    // delay, which is why a segment is one partition.
+    const process::StreamAttrs up{0, index, SimTime{}, process::IntrptMethod::Scheduled};
+    const process::StreamAttrs down{index, 0, SimTime{}, process::IntrptMethod::Scheduled};
+    if (tx != process::kInvalidObjId && !net.add_stream(tx, seg.medium, up))
+        return refuse("add_stream refused the transmitter's carrier");
+    if (rx != process::kInvalidObjId && !net.add_stream(seg.medium, rx, down))
+        return refuse("add_stream refused the receiver's carrier");
+    // The receiver's statistic wires, from the medium's statistics for this tap.
+    std::vector<PendingBusWire> keep;
+    for (PendingBusWire& w : dev.bus_wires) {
+        if (rx == process::kInvalidObjId || w.rx_module != rx_name) {
+            keep.push_back(std::move(w));
+            continue;
+        }
+        process::StatwireAttrs wa;
+        wa.src_stat = std::format("{} {}", w.stat, index);
+        wa.dest_index = w.dest_index;
+        if (!net.add_statwire(seg.medium, dev.module(w.dst_module), wa))
+            return refuse("add_statwire refused connection '" + w.name + "'");
+    }
+    dev.bus_wires = std::move(keep);
+    return index;
+}
+
+// ---- a network document ------------------------------------------------------------------------
+
+const DeviceInstance* NetworkInstance::device(std::string_view name) const {
+    for (const auto& [n, d] : devices)
+        if (n == name) return &d;
+    return nullptr;
+}
+
+const BusSegment* NetworkInstance::bus(std::string_view name) const {
+    for (const BusSegment& b : buses)
+        if (b.name == name) return &b;
+    return nullptr;
+}
+
+namespace {
+
+const NamedValue* named(const std::vector<NamedValue>& attrs, std::string_view name) {
+    for (const NamedValue& nv : attrs)
+        if (nv.name == name) return &nv;
+    return nullptr;
+}
+
+std::optional<process::AttrValue> scalar(const Value& v) {
+    switch (v.kind) {
+        case ValueKind::Bool: return process::AttrValue{static_cast<std::int64_t>(v.b ? 1 : 0)};
+        case ValueKind::Int: return process::AttrValue{v.i};
+        case ValueKind::Double: return process::AttrValue{v.d};
+        case ValueKind::String:
+        case ValueKind::Enum: return process::AttrValue{v.s};
+        default: return std::nullopt;
+    }
+}
+
+// Union-find over node indices, smallest index as the root so a group is named by its first node.
+struct Groups {
+    std::vector<std::size_t> up;
+    explicit Groups(std::size_t n) : up(n) {
+        for (std::size_t i = 0; i < n; ++i) up[i] = i;
+    }
+    std::size_t find(std::size_t i) {
+        while (up[i] != i) i = up[i] = up[up[i]];
+        return i;
+    }
+    void join(std::size_t a, std::size_t b) {
+        a = find(a);
+        b = find(b);
+        if (a != b) up[std::max(a, b)] = std::min(a, b);
+    }
+};
+
+}  // namespace
+
+std::expected<NetworkInstance, DeviceError> instantiate_network(process::Network& net, const Model& doc,
+                                                                std::span<const NodeModel* const> library) {
+    const auto doc_fail = [&doc](std::string msg) { return fail(DeviceErrc::Document, doc.name, std::move(msg)); };
+    if (!doc.streams.empty())
+        return doc_fail("network '" + doc.name +
+                        "': inter-node streams are the process graph's (registry::instantiate), not built here");
+    const auto node_model = [&](std::string_view name) -> const NodeModel* {
+        for (const NodeModel& nm : doc.node_models)
+            if (nm.name == name) return &nm;
+        for (const NodeModel* nm : library)
+            if (nm != nullptr && nm->name == name) return nm;
+        return nullptr;
+    };
+    std::map<std::string, std::size_t, std::less<>> node_ix;
+    for (std::size_t i = 0; i < doc.nodes.size(); ++i) node_ix.emplace(doc.nodes[i].name, i);
+
+    // The links, read once: every one a bus, every end a node of the document.
+    struct Seg {
+        std::string name;
+        double rate = 0.0;
+        std::vector<std::pair<std::size_t, std::string>> ends;  // node index, transmitter (may be "")
+    };
+    std::vector<Seg> segs;
+    for (const Link& l : doc.links) {
+        const LinkModel* lm = nullptr;
+        for (const LinkModel& x : doc.link_models)
+            if (x.name == l.link_model) lm = &x;
+        if (lm == nullptr)
+            return doc_fail("link '" + l.name + "': unknown link model '" + l.link_model + "'");
+        if (lm->kind != LinkKind::Bus)
+            return doc_fail("link '" + l.name + "': link model '" + l.link_model +
+                            "' is not a bus; a point-to-point link between library devices is "
+                            "process::Network::add_link, and a radio link has no object");
+        std::string bus = l.name;
+        if (const NamedValue* v = named(l.attrs, "bus"); v != nullptr && v->value.kind == ValueKind::String &&
+                                                          !v->value.s.empty())
+            bus = v->value.s;
+        double rate = lm->rate_bps;
+        if (const NamedValue* v = named(l.attrs, "data rate"); v != nullptr && v->value.kind == ValueKind::Double)
+            rate = v->value.d;
+        auto it = std::find_if(segs.begin(), segs.end(), [&bus](const Seg& s) { return s.name == bus; });
+        if (it == segs.end()) {
+            segs.push_back(Seg{bus, rate, {}});
+            it = segs.end() - 1;
+        } else if (it->rate != rate) {
+            return doc_fail("link '" + l.name + "': bus '" + bus + "' is given two data rates");
+        }
+        for (const auto& [node, module] : {std::pair{l.a, l.a_module}, std::pair{l.b, l.b_module}}) {
+            const auto n = node_ix.find(node);
+            if (n == node_ix.end()) return doc_fail("link '" + l.name + "': unknown node '" + node + "'");
+            // Each node is tapped onto a bus once (netmodel's rule, build_link's `tapped` set).
+            if (std::any_of(it->ends.begin(), it->ends.end(), [&](const auto& e) { return e.first == n->second; }))
+                continue;
+            it->ends.emplace_back(n->second, module);
+        }
+    }
+
+    // Partitions: a segment's nodes are one group.
+    Groups groups(doc.nodes.size());
+    for (const Seg& sg : segs)
+        for (const auto& e : sg.ends) groups.join(sg.ends.front().first, e.first);
+    const std::uint32_t parts = std::max<std::uint32_t>(net.config().partitions, 1);
+    std::map<std::size_t, kernel::PartitionId> group_part;
+    std::vector<kernel::PartitionId> part_of(doc.nodes.size(), 0);
+    for (std::size_t i = 0, next = 0; i < doc.nodes.size(); ++i) {
+        auto [it, fresh] = group_part.emplace(groups.find(i), static_cast<kernel::PartitionId>(next % parts));
+        if (fresh) ++next;
+        part_of[i] = it->second;
+    }
+
+    NetworkInstance out;
+    for (std::size_t i = 0; i < doc.nodes.size(); ++i) {
+        const Node& node = doc.nodes[i];
+        const NodeModel* nm = node_model(node.node_model);
+        if (nm == nullptr)
+            return doc_fail("node '" + node.name + "': unknown node model '" + node.node_model + "'");
+        // Every `<module>.<attribute>` the node instance gives, onto the module before it is
+        // built would be simpler, and impossible: the modules do not exist yet. So they are
+        // checked here and written after.
+        std::vector<std::pair<std::string, std::pair<std::string, process::AttrValue>>> writes;
+        for (const NamedValue& nv : node.attrs) {
+            const auto dot = nv.name.find('.');
+            const std::string mod = dot == std::string::npos ? std::string{} : nv.name.substr(0, dot);
+            if (std::none_of(nm->modules.begin(), nm->modules.end(), [&mod](const Module& m) { return m.name == mod; }))
+                return doc_fail("node '" + node.name + "': attribute '" + nv.name + "' names no module of '" +
+                                nm->name + "'");
+            auto v = scalar(nv.value);
+            if (!v) return doc_fail("node '" + node.name + "': attribute '" + nv.name + "' is not a scalar");
+            writes.push_back({mod, {nv.name.substr(dot + 1), std::move(*v)}});
+        }
+        auto dev = instantiate_device(net, *nm, node.name, part_of[i]);
+        if (!dev) return std::unexpected(dev.error());
+        for (auto& [mod, kv] : writes) net.set_attr(dev->module(mod), kv.first, std::move(kv.second));
+        out.devices.emplace_back(node.name, std::move(*dev));
+    }
+    for (const Seg& sg : segs) {
+        if (!(sg.rate > 0.0)) return doc_fail("bus '" + sg.name + "': no data rate, on its links or its link model");
+        auto seg = add_bus_segment(net, sg.name, sg.rate, part_of[sg.ends.front().first]);
+        if (!seg) return std::unexpected(seg.error());
+        for (const auto& [ix, tx_name] : sg.ends) {
+            DeviceInstance& dev = out.devices[ix].second;
+            std::string tx = tx_name;
+            if (tx.empty()) {
+                // The node's only untapped bus transmitter; more than one is ambiguous.
+                std::vector<std::string> free;
+                for (const auto& [t, r] : dev.bus_ports)
+                    if (!net.tap_of(dev.module(t))) free.push_back(t);
+                if (free.size() != 1)
+                    return doc_fail("bus '" + sg.name + "': node '" + doc.nodes[ix].name + "' has " +
+                                    std::to_string(free.size()) +
+                                    " untapped bus transmitters; the link must name one (a_module / b_module)");
+                tx = free.front();
+            }
+            if (auto r = attach_to_bus(net, *seg, dev, tx); !r) return std::unexpected(r.error());
+        }
+        out.buses.push_back(std::move(*seg));
+    }
+    return out;
+}
 
 std::expected<std::size_t, std::string> apply_module_attr_presets(std::vector<Model>& library,
                                                                   std::string_view tsv_text) {

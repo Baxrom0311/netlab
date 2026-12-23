@@ -27,6 +27,15 @@ const Value* attr_of(const Module& m, std::string_view name) {
     return nullptr;
 }
 
+// Whether the module's `packet formats` list names `format`.
+bool carries_format(const Module& m, std::string_view format) {
+    const Value* v = attr_of(m, "packet formats");
+    if (v == nullptr || v->kind != ValueKind::List) return false;
+    return std::any_of(v->items.begin(), v->items.end(), [format](const Value& x) {
+        return (x.kind == ValueKind::String || x.kind == ValueKind::Enum) && x.s == format;
+    });
+}
+
 }  // namespace
 
 Medium medium_of(const Module& m) {
@@ -62,16 +71,28 @@ TransceiverModel transceiver_model(const Module& m) {
                 return {{}, "transceiver '" + m.name + "' declares " + std::to_string(ch) +
                                 " channels and our point-to-point transceiver models carry one"};
             return {tx ? "eth_pt_tx" : "eth_pt_rx", {}};
-        case Medium::Bus:
+        case Medium::Bus: {
             // A bus transceiver is a TAP on a shared medium, and both the carrier sense and the
-            // collision state live on the `eth_bus_medium` module, which is a network object the
-            // device document has no way to carry: the reference holds it on the bus LINK. So a bus
-            // device cannot be instantiated on its own, whatever is registered, and its statistic
-            // wires name statistics (`bus receiver.busy`) that the medium registers and the
-            // receiver does not.
-            return {{}, "transceiver '" + m.name +
-                            "' is on a bus, which needs an eth_bus_medium the device document "
-                            "cannot carry (the reference holds it on the bus link)"};
+            // collision state live on the segment's `eth_bus_medium`, a module of the bus LINK's
+            // own node: the reference holds them on the link too (its dbu_* pipeline stages). So a
+            // bus transceiver maps to `eth_bus_tx` / `eth_bus_rx` and is useless until it is
+            // tapped onto a bus (`attach_to_bus`, device_instance.hpp); the two receiver
+            // statistics its document wires are made from the medium when it is.
+            //
+            // REFUSED BY NAME: anything but one channel of Ethernet. Our medium is the coax
+            // Ethernet pipeline -- 10 Mbit/s CSMA/CD carrier and collision state -- and the 24 bus
+            // transceivers of the library that declare no packet format are the DOCSIS cable
+            // modems' and head ends', 8 and 2 channels each, whose links run another pipeline.
+            // Mapping those onto ours would be a guess.
+            if (ch != 1)
+                return {{}, "transceiver '" + m.name + "' declares " + std::to_string(ch) +
+                                " channels and our bus transceiver models carry one"};
+            if (!carries_format(m, "ethernet"))
+                return {{}, "transceiver '" + m.name +
+                                "' is on a bus that carries no `ethernet` packet format, and our bus medium "
+                                "is the coax Ethernet pipeline"};
+            return {tx ? "eth_bus_tx" : "eth_bus_rx", {}};
+        }
         case Medium::Radio:
             return {{}, "transceiver '" + m.name +
                             "' is a radio, which needs a wlan_radio_medium the device document "
@@ -87,8 +108,14 @@ std::vector<std::string> ptp_transceiver_statistics() {
     return {"point-to-point receiver.busy", "point-to-point transmitter.busy"};
 }
 
+std::vector<std::string> bus_transmitter_statistics() { return {"bus transmitter.busy"}; }
+std::vector<std::string> bus_receiver_statistics() {
+    return {"bus receiver.busy", "bus receiver.collision status"};
+}
+
 StatwireSource transceiver_statwire_source(const Module& src, std::string_view src_stat) {
-    if (medium_of(src) == Medium::None)
+    const Medium med = medium_of(src);
+    if (med == Medium::None)
         return {std::string(src_stat), {}};  // not a transceiver: the name passes through
     const std::string wire(src_stat);
     if (wire.size() < 4 || wire[0] != '[')
@@ -103,6 +130,17 @@ StatwireSource transceiver_statwire_source(const Module& src, std::string_view s
         return {{}, "statistic wire from '" + src.name + "' names channel " + channel +
                         ", and a one-channel transceiver has only channel 0"};
     std::string stat = wire.substr(close + 2);
+    if (med == Medium::Bus) {
+        // `[0].bus transmitter.busy` is the transmitter's own (eth_bus_tx registers it);
+        // `[0].bus receiver.busy` and `[0].bus receiver.collision status` are the tap's carrier
+        // and collision state, which the medium computes for every tap.
+        const bool tx = src.kind == ModuleKind::Transmitter;
+        const auto known = tx ? bus_transmitter_statistics() : bus_receiver_statistics();
+        if (std::find(known.begin(), known.end(), stat) == known.end())
+            return {{}, "statistic wire from '" + src.name + "' names '" + stat +
+                            "', which our bus transceiver models do not carry"};
+        return {std::move(stat), {}, !tx};
+    }
     const auto known = ptp_transceiver_statistics();
     if (std::find(known.begin(), known.end(), stat) == known.end())
         return {{}, "statistic wire from '" + src.name + "' names '" + stat +

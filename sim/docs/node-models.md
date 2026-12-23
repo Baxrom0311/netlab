@@ -221,6 +221,24 @@ configuration models and a dozen others.
 
 ### The census (2026-12-23)
 
+**The merge of branch `sim/bus-devices` (bus transceivers in device documents) with `main` at
+`1fb33b5d` (#308, the tail),** measured on the merged tree on 2026-12-23 by
+`netlab_device_coverage_tests`, GCC 15.2.0 Debug ASan/UBSan, and not added up: `main`'s figures
+in the left-hand column of the first table below, with D2 and D3 90 -> 95 -- the five coax
+devices, whose bus transceivers that branch maps -- and nothing else moving.
+
+| | this merge | `main` at `1fb33b5d` |
+|---|---|---|
+| process models in the registry | **121** | 121 |
+| **D1** model-complete | **101** | 101 |
+| **D2** buildable today | **95** | 90 |
+| **D3** exercised by a test | **95**; the five coax devices are exercised only under the reference's order of one instant | 90 |
+| partially covered | 233 | 233 |
+| no model at all | 67 | 67 |
+| exactly one model short | 41 | 41 |
+| ...of which D2 the moment that model lands | 32 | 32 |
+| ...of which transceiver-free | **23** | **23** |
+
 The left-hand column is the MERGE of the tail branch with main at `33f1a1ae` (after #307,
 `sim/bus-objects` and `eth_mac_v2`), measured on the merged tree on 2026-12-23 and not added up:
 the five coax devices `eth_mac_v2` completes are none of the tail's, so registry, D1, one short
@@ -260,38 +278,81 @@ On the merge of that tree with branch `sim/atm-k94-k95` (the ATM family's three 
 2026-12-23, measured): registry 124, partially covered **251**, no model at all **49**, and every
 other row of the left-hand column unchanged. The ATM paragraph below has the move.
 
-Main's own census, measured on `main` and `sim/bus-objects` before this merge (main's text,
-kept as it was written):
+The census of branch `sim/bus-devices` before this merge, measured on that branch and its merges
+with `sim/bus-objects` (kept as it was written):
 
 Measured by `netlab_device_coverage_tests` on this machine, GCC 15.2.0, the development build
-(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on). The left-hand column is the MERGE of `main` at
-`0a688ca3` (`fddi_mac_v4`, then `fddi_mac_interface`, `Plane`, `ip_traf_gen` and
-`ip_vpn_config`) with branch `sim/bus-objects` (`eth_mac_v2`), measured on the merged tree on
-2026-12-23 and not added up; the second column is `main` at `0a688ca3`, the third the same
-branch merged with `main` at `e1029afa` an hour earlier, the fourth `main` at `e1029afa`, the
-fifth the branch on its own. The test prints the whole census, so these figures are reproduced
-by running it.
+(`-DCMAKE_BUILD_TYPE=Debug`, ASan and UBSan on). The left-hand column is branch
+`sim/bus-devices` (bus transceivers in device documents) merged with the second column, which is
+the MERGE of `main` at `0a688ca3` (`fddi_mac_v4`, then `fddi_mac_interface`, `Plane`,
+`ip_traf_gen` and `ip_vpn_config`) with branch `sim/bus-objects` (`eth_mac_v2`); both were
+measured on their merged trees on 2026-12-23 and not added up. The third column is `main` at
+`0a688ca3`; the fourth `sim/bus-devices` merged with the previous `main`, `e1029afa`, earlier the
+same day; the fifth and sixth the two branches on their own. The test prints the whole census,
+so these figures are reproduced by running it.
 
-| | devices | `main` at `0a688ca3`, before the merge | merged with `main` at `e1029afa` | `main` at `e1029afa` | with `eth_mac_v2`, branch `sim/bus-objects`, alone | earlier on 2026-12-22, tree `3e82bf15` | on 2026-12-21, tree `21cbca89` |
-|---|---|---|---|---|---|---|---|
-| process models in the registry | **108** | 107 | 104 | 103 | 103 | 98 | - |
-| in the library | **401** | 401 | 401 | 401 | 401 | 401 | 401 |
-| **D0** module-less | **4** | 4 | 4 | 4 | 4 | 4 | 4 |
-| **D1** model-complete | **88** | 83 | 82 | 77 | 70 | 50 | 47 (33 before `tr_mac_op_v2`) |
-| **D2** buildable today | **79** | 79 | 73 | 73 | 61 | 46 | 44 (30; 8 before the transceiver mapping, below) |
-| **D3** exercised by a test | **79**, of which 6 have no exchange to make (below) | 79 | 73 | 73 | 61 | 46 | 44 |
-| partially covered | 234 | 239 | 237 | 242 | 249 | 255 | 257 |
-| no model at all | 79 | 79 | 82 | 82 | 82 | 96 | 97 |
-| exactly one model short | 54 | 59 | 60 | 65 | 71 | 91 | 87 |
-| ...of which D2 the moment that model lands | 43 | 43 | 49 | 49 | 60 | 75 | - |
-| ...of which transceiver-free | **33** | **33** | **36** | **36** | **36** | **36** | **36** |
+| | devices | `sim/bus-objects` merged with `main` at `0a688ca3` | `main` at `0a688ca3` | `sim/bus-devices` merged with `main` at `e1029afa` | bus transceivers in device documents, branch `sim/bus-devices`, alone | with `eth_mac_v2`, branch `sim/bus-objects`, alone | earlier on 2026-12-22, tree `3e82bf15` | on 2026-12-21, tree `21cbca89` |
+|---|---|---|---|---|---|---|---|---|
+| process models in the registry | **108** | 108 | 107 | 104 | 103 | 103 | 98 | - |
+| in the library | **401** | 401 | 401 | 401 | 401 | 401 | 401 | 401 |
+| **D0** module-less | **4** | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
+| **D1** model-complete | **88** | 88 | 83 | 82 | 70 | 70 | 50 | 47 (33 before `tr_mac_op_v2`) |
+| **D2** buildable today | **84** | 79 | 79 | 78 | 66 | 61 | 46 | 44 (30; 8 before the transceiver mapping, below) |
+| **D3** exercised by a test | **84**, of which 6 have no exchange to make and the five coax devices are exercised only under the reference's order of one instant (below) | 79 | 79 | 78 | 66 | 61 | 46 | 44 |
+| partially covered | 234 | 234 | 239 | 237 | 249 | 249 | 255 | 257 |
+| no model at all | 79 | 79 | 79 | 82 | 82 | 82 | 96 | 97 |
+| exactly one model short | 54 | 54 | 59 | 60 | 71 | 71 | 91 | 87 |
+| ...of which D2 the moment that model lands | 43 | 43 | 43 | 49 | 60 | 60 | 75 | - |
+| ...of which transceiver-free | **33** | **33** | **33** | **36** | **36** | **36** | **36** | **36** |
 
-**The merge is `main`'s figures and the five coax devices, and that it is was found by running
-it.** Against `main` at `0a688ca3`: registry 107 -> 108, D1 83 -> 88, one short 59 -> 54 and
+**The left-hand column is `sim/bus-devices` merged with the second, measured on the merged tree
+(2026-12-23), not added.** It is the second column with D2 and D3 79 -> 84, the five coax
+devices, and nothing else moving; the control 33, as on `main` (moved there by `Plane` and
+`ip_vpn_config`, which have no transceivers; the five coax devices have bus transceivers).
+
+**The second column is `main`'s figures and the five coax devices, and that it is was found by
+running it.** Against `main` at `0a688ca3`: registry 107 -> 108, D1 83 -> 88, one short 59 -> 54 and
 partially covered 239 -> 234 -- `ethcoax_station_adv` and the four `ethcoax<N>_bridge_adv`, which
 share no device with the models `main` added -- and D2, one-short D2, no model at all and the
 control (33, moved on `main` by `Plane` and `ip_vpn_config`) unchanged, because all five coax
 devices carry bus transceivers.
+
+**The bus-devices column (branch `sim/bus-devices`, 2026-12-23, measured on that branch from the
+`eth_mac_v2` column, before the merge, by `netlab_device_coverage_tests`, GCC 15.2.0 Debug ASan/UBSan; the
+coordinator re-measures on the merge).** A bus transceiver in a device document now maps
+(`model/src/coverage.cpp`, `transceiver_model`, the `Medium::Bus` case): one channel whose packet
+formats include `ethernet` is `eth_bus_tx` / `eth_bus_rx`, and anything else is refused by name
+-- a channel count other than one, or no `ethernet` format (the DOCSIS cable transceivers).
+`model::instantiate_device` builds such a device with its transceivers on no bus, and
+`model::instantiate_network` builds the bus link objects a network document names, the medium
+behind each, and the taps, putting a segment and every device tapped onto it in one partition.
+**D2 61 -> 66: exactly the five coax devices.** Nothing else moves -- D1, one short, one-short D2,
+partially covered and no model at all are unchanged, because no model landed -- and **the
+control did not move: 36.** Of the 31 library devices with bus transceivers, the other 26 are not
+model-complete: 19 have transceivers that map and lack models (`dhcp_mgr`, `igrp`, `rrp_mgr`,
+`server_mgr`, the ATM and Frame Relay stacks), and 7 are DOCSIS devices whose
+transceivers are refused as well as lacking `docsis_cm` / `docsis_cmts`. So the unlock beyond
+the five is **0 now**; when their models land, those 19 are not blocked by the transceivers. Any of
+the 276 devices `bus_calls.py` counts as naming a bus-asking model that is not among these 31 has
+no bus transceiver, and this mapping does not touch it.
+
+**D3 for the five is claimed on what they do, under one condition.** `model/tests/test_coax_devices.cpp`:
+three `ethcoax_station_adv` built from their device document on one segment from a network
+document, 50 frames each, every frame received where it was addressed, collisions on every
+station, the receive-only listener receiving nothing and its deference following the carrier;
+each of the four `ethcoax<N>_bridge_adv` between two segments, every frame from a station on the
+first segment forwarded to a station on the second, after it was sent, the bridge's own
+`Traffic Forwarded` counting each; and the bridged network identical at 1, 2, 4 and 8 threads and
+1, 2 and 4 partitions. **The condition: these run under `NETLAB_EVENT_ORDER=lineage`, the
+reference's order of one instant** (ctest `netlab_coax_devices_lineage_tests`). Under this
+kernel's default order the reference's coax MAC is refused by name before the run
+(`eth_mac_v2_order_refusal`, `sim/modules/refport/src/refport_models.cpp`; finding K72, item 4):
+in a bridge it segfaults in the address package, and in the library station the MAC interface,
+created before the MAC, ends the run for want of one. The default-order run of the same cases
+asserts that refusal. A queue now gets the subqueues its process model declares
+(`bridge_dispatch_v2`: 2), without which every data frame a document-built bridge received was
+dropped at the insert; the token-ring bridges, which also run `bridge_dispatch_v2`, kept every
+pin.
 
 **The `eth_mac_v2` column (branch `sim/bus-objects`, measured on that branch from the left-hand
 column; the coordinator re-measures on the merge).** The coax MAC, generated from
@@ -980,7 +1041,11 @@ library carries structure and no attribute values, so every MAC was a host's; wh
 presets each of the 304 token-ring MACs in 53 node models is given is now read from the `.nd.m`
 files by `sim/tools/opnet/census/nd_mac_parameter_presets.py` and committed as
 `sim/modules/model/library/devices/module_attr_presets.tsv` (46 host, 258 switch, one refused;
-`netlab_device_mac_presets_current` checks it). And an installed ICI carried what it held when
+`netlab_device_mac_presets_current` checks it). It reads `fddi_mac_v4`'s as well since
+2026-12-22 (597 MACs in 84 node models, 117 host, 480 switch, two refused) and the coax MAC
+`eth_mac_v2`'s since 2026-12-23: 652 MACs in 97 node models, 142 host and 510 switch, the two
+refusals (`fddi_cache_server_adv`, `tr_pkt_analyzer_adv`, whose parameters are assigned no symbol
+the script recognises) unchanged. And an installed ICI carried what it held when
 it was installed (finding K75).
 
 **`.pr.m` is not the end of the road: the reference's own `op_mko` turns one into C.** This
@@ -1160,7 +1225,8 @@ mapping bought: it did not only move D2 from 8 to 30, it moved what the *next* m
 4/4 for each of the three hub models, 2/2 `ip_vpn_config`, 1/2 `oms_resource_manager`, and **0/5
 `eth_mac_v2`, 0/2 `wlan_dispatch`** - those last two are the devices whose transceivers the mapping
 still refuses, so their model landing would move D1 and not D2. The test prints this breakdown and
-pins the three totals.)
+pins the three totals. The five `eth_mac_v2` devices are D2 since branch `sim/bus-devices` mapped
+a bus transceiver, above; the ranking is that of the day it was taken.)
 The 36 transceiver-free ones are still the cheapest - single-processor configuration,
 attribute-definer and visualisation nodes (`ip_attribute_definer`, `qos_attribute_definer`,
 `oms_failrec`, the eight `ovis_anim_*`) with one small model each and no media at all. Note what the two

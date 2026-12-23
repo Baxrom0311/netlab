@@ -1729,7 +1729,60 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
 // the two values as this product's flat attributes `MAC Parameters.Address` and
 // `MAC Parameters.Promiscuous Mode`, and they are what the row is made from; a device document's
 // `MAC Parameters preset` chooses between the two symbols.
+// The process model of `id`, or "".
+std::string model_of(const process::Network& net, process::ObjId id) {
+    const auto m = net.attr(id, "process model");
+    return m && std::holds_alternative<std::string>(*m) ? std::get<std::string>(*m) : std::string{};
+}
+
+// REFUSED BY NAME under this kernel's default order of one instant (finding K72), where the coax
+// MAC's initialisation depends on every module having run one zero-delay step before any runs the
+// next -- which the reference's kernel gives (one queue in insertion order, measured with
+// NLTRmk.em.c mode 0) and EventOrder::Source does not: there the module with the lowest object id
+// runs its whole chain of steps first. Two shapes, each MEASURED here before this refusal
+// (2026-12-23, model/tests/test_coax_devices.cpp, GCC 15.2.0 Debug):
+//   (a) a node with more than one eth_mac_v2 -- every `ethcoax<N>_bridge_adv`. A port MAC whose
+//       `start` state exits before the node's other MACs have resolved their addresses calls
+//       oms_aa_dest_status_set (ref/src/eth_mac_v2.pr.c:1603), whose search reads the last of the
+//       addresses counted so far through a nil entry: a segmentation fault at
+//       ref/src/oms_auto_addr_support.ex.c:860 -- the same package and the same fault as
+//       tr_mac_op_v2's (declare_tr_mac_attributes above).
+//   (b) a node in which an `ethernet_mac_interface` was created before the MAC --
+//       `ethcoax_station_adv`, whose document lists `eth_mac_intf` before `mac`. The interface
+//       looks for its MAC in the process registry two zero-delay steps after begin-simulation
+//       (ethernet/src/station.cpp, `wait_exit`; three in the reference's, generated
+//       ethernet_mac_interface.pr.c:245-300), the MAC registers in its INIT exit, one step after
+//       (ref/src/eth_mac_v2.pr.c:757-763), and the interface's two steps run first: it ends the
+//       run with "the node must contain exactly one MAC process".
+// A station built by ethernet::EthBuilder creates its MAC first, so (b) does not reach it and
+// model/tests/test_eth_coax_mac.cpp runs as it did. Under EventOrder::Lineage or Bounded, which
+// agree with the reference on these steps, nothing is refused.
+std::string eth_mac_v2_order_refusal(const process::Network& net, process::ObjId module) {
+    if (kernel::default_event_order() != kernel::EventOrder::Source) return {};
+    const process::ObjId node = net.object(module).parent;
+    for (const process::ObjId sib : net.object(node).children) {
+        if (sib == module) continue;
+        const std::string m = model_of(net, sib);
+        if (m == "eth_mac_v2")
+            return "eth_mac_v2: this node holds more than one coax MAC (a bridge), which is refused under this "
+                   "kernel's default order of one instant: the reference's address package needs every MAC to "
+                   "resolve its address before any port MAC leaves its start state, and this kernel orders one "
+                   "instant by source module (finding K72; run with NETLAB_EVENT_ORDER=lineage)";
+        if (m == "ethernet_mac_interface" && sib < module)
+            return "eth_mac_v2: this node's ethernet_mac_interface was created before its MAC, which is refused "
+                   "under this kernel's default order of one instant: the interface looks for the MAC in the "
+                   "registry two zero-delay steps after begin-simulation, before the MAC's one step has "
+                   "registered it, because this kernel orders one instant by source module (finding K72; run "
+                   "with NETLAB_EVENT_ORDER=lineage)";
+    }
+    return {};
+}
+
 process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::ObjId module) {
+    if (const std::string why = eth_mac_v2_order_refusal(net, module); !why.empty()) {
+        net.report(process::RunError{process::RunError::Kind::Kp, module, why, SimTime{}});
+        return process::kp_fail(process::KpError::Unimplemented);
+    }
     if (net.attr_exists(module, "MAC Parameters")) return {};
     std::int64_t address = -2;
     std::int64_t promiscuous = 0;

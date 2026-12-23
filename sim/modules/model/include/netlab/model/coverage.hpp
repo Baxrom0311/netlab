@@ -95,10 +95,20 @@ std::vector<std::string> ptp_transceiver_statistics();
 // 2929 transceiver-sourced wires in the library names channel 0. Channel 0 is the only channel a
 // one-channel transceiver has, so the prefix is stripped and the remainder must be a statistic the
 // model registers.
+//
+// A BUS transceiver's wires name `[0].bus transmitter.busy` (the transmitter's own, registered by
+// `eth_bus_tx`) or `[0].bus receiver.busy` / `[0].bus receiver.collision status`, which are the
+// tap's carrier and collision state and are computed by the segment's medium: `on_medium` says
+// so, and the wire is made from the medium, with the tap's index appended to the name, when the
+// receiver is tapped (`attach_to_bus` in device_instance.hpp).
 struct StatwireSource {
     std::string stat;     // the name to give process::StatwireAttrs::src_stat
     std::string refusal;  // non-empty exactly when `stat` is empty
+    bool on_medium = false;
 };
+// The statistics our bus transceivers' wires may name, in name order.
+std::vector<std::string> bus_transmitter_statistics();
+std::vector<std::string> bus_receiver_statistics();
 StatwireSource transceiver_statwire_source(const Module& src, std::string_view src_stat);
 
 // Every reason `nm`'s structure cannot be realised in a `process::Network`, in name order and

@@ -117,7 +117,8 @@ target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_w
 # memory. It is deliberately separate from netlab_model_tests, which must stay a test of the file
 # format and the library documents and must not acquire a dependency on every protocol module.
 # Its counterpart is netlab_format_agreement_tests, which exists for the same reason.
-add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp tests/test_eth_coax_mac.cpp)
+add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp tests/test_eth_coax_mac.cpp
+  tests/test_coax_devices.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
 # The eighteen protocol modules that used to be listed here come in through netlab_registry, which
@@ -128,6 +129,12 @@ target_link_libraries(netlab_device_coverage_tests PRIVATE
   netlab_devices netlab_model_json netlab_registry
   Catch2::Catch2WithMain)
 add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
+# The five library coax devices on bus segments, under the reference's order of one instant: the
+# reference's coax MAC initialises in zero-delay steps that this kernel's default order runs in
+# another order, so under the default a bridge and a library station are refused by name (finding
+# K72) -- which the run above asserts -- and what they DO on a bus is asserted here.
+add_test(NAME netlab_coax_devices_lineage_tests COMMAND netlab_device_coverage_tests "[coax]")
+set_tests_properties(netlab_coax_devices_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
 # The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
 # K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
 add_test(NAME netlab_device_refuses_eth_mac_v2_split
@@ -149,7 +156,7 @@ add_test(NAME netlab_device_coverage_fddi_twins_bounded
           "each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to")
 # library/devices/module_attr_presets.tsv is what sim/tools/opnet/census/nd_mac_parameter_presets.py
 # reads out of the reference's .nd.m files today: which of its two `MAC Parameters` presets each
-# token-ring MAC of each node model is given. Skipped (77) on a machine without the reference
+# token-ring or coax MAC of each node model is given. Skipped (77) on a machine without the reference
 # library, where there is nothing to read it from.
 add_test(NAME netlab_device_mac_presets_current
   COMMAND ${CMAKE_COMMAND} -E env python3 -I

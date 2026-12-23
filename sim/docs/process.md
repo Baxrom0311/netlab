@@ -642,7 +642,7 @@ as the error it is; none answers a default nobody stated.
   objects are reachable from `process::Network` and from `model::instantiate_device`, which no
   product code calls yet (`node-models.md` 2a, "What these figures measure").
 
-### 8.1a Bus links, taps and bus transceivers (finding K88, 2026-12-22)
+### 8.1a Bus links, taps and bus transceivers (finding K88, 2026-12-22; measured 2026-12-23)
 
 Section 8.1 refused these by name; they are created now, beside the point-to-point family and
 in the same shape. `ModuleKind::BuTx` / `BuRx` make `OPC_OBJTYPE_BUTX` (19) / `BURX` (20) modules
@@ -676,21 +676,27 @@ A type passed through a variable is not seen, so every figure is a lower bound.
 | bus transmitter `BUTX` | the node | `op_topo_assoc (mac, OUT, BUTX, 0)`; `op_topo_child (node, BUTX, i)` | `ethcoax/eth_mac_v2.pr.c:758` (generated), `bridges/bridge_dispatch_v2.pr.c:1906-1918`, `ip/ip_auto_addr_sup_v4.ex.c:1868-1874` |
 | bus receiver `BURX` | the node | `op_topo_child (node, BURX, i)` | `ip/ip_auto_addr_sup_v4.ex.c:1883-1889` |
 | transmitter channel `BUTXCH` | the `channel` compound | `op_ima_obj_attr_get (tx, "channel", &comp)`, `op_topo_child (comp, BUTXCH, 0)`, then its `data rate` | `ethcoax/eth_mac_v2.pr.c:768-784` (generated) |
-| receiver channel `BURXCH` | the `channel` compound | nothing in the sources asks | **a reading**, by symmetry with the transmitter |
-| bus `LKBUS` | the top-level subnet | `op_topo_assoc (tx, OUT, LKBUS, 0)` | `docsis/docsis_support.ex.c:338-342`; `docsis_cm.pr.c:225` (generated). The parent is **a reading**, as a point link's |
-| tap `LKTAP` | the top-level subnet | `op_topo_assoc_count (tx, OUT, LKTAP)`; `(rx, IN, LKTAP)` | `bridges/bridge_dispatch_v2.pr.c:1933`, `bridges/bridge_gw.ex.c:145`, `:170`. The parent is **a reading** |
+| receiver channel `BURXCH` | the `channel` compound | nothing in the sources asks | **measured** (`NLBU CHAN`) |
+| bus `LKBUS` | the subnet that holds it (here the one top-level subnet) | `op_topo_assoc (tx, OUT, LKBUS, 0)` | `docsis/docsis_support.ex.c:338-342`; `docsis_cm.pr.c:225` (generated). The parent **measured**: `seg`, the subnet the probe built it in |
+| tap `LKTAP` | the subnet that holds it | `op_topo_assoc_count (tx, OUT, LKTAP)`; `(rx, IN, LKTAP)` | `bridges/bridge_dispatch_v2.pr.c:1933`, `bridges/bridge_gw.ex.c:145`, `:170`. The parent **measured**, as the bus's |
 
 | question | answer here | from |
 |---|---|---|
 | a MAC's bus transmitter | its out stream's far end, `BUTX`, `XMIT` | `eth_mac_v2.pr.c:758` (generated) |
 | a stream's bus transmitter | its destination | `docsis/docsis_support.ex.c:329-334` |
-| a transmitter's tap / bus (OUT) | its tap / the tap's bus | `bridge_dispatch_v2.pr.c:1933`, `docsis_support.ex.c:338` |
+| a transmitter's tap / bus (OUT) | its tap / the tap's bus; for `LINK`, the bus alone | `bridge_dispatch_v2.pr.c:1933`, `docsis_support.ex.c:338`; `LINK` measured |
+| a transmitter's receivers (OUT, `BURX` / `RECV` / `MODULE`) | every receiver tapped onto its bus, its own included, object order; none of the statistic wires it sources | **measured** |
+| a receiver's transmitters (IN, `BUTX` / `XMIT` / `MODULE`) | every transmitter tapped onto its bus, object order | **measured** |
 | a receiver's tap (IN) | its tap | `bridge_gw.ex.c:170` |
-| a receiver's bus (IN) | the tap's bus | **a reading**, the mirror of the row above |
+| a receiver's bus (IN) | the tap's bus | **measured** |
 | `op_topo_connect (tx, bus, LKTAP)` / `(bus, rx, LKTAP)` | the tap | `ip/ip_auto_addr_sup_v4.ex.c:1877`, `:1892` |
-| a node's links (OUT / IN, `LINK` meta type) | its buses and **not** its taps: OUT if it transmits onto one, IN if it listens | `ip_auto_addr_sup_v4.ex.c:4876-4899` ("finds all types of links except taps"), `:1971` |
+| a node's links (OUT / IN, `LINK` meta type) | its buses and **not** its taps: OUT if it transmits onto one, IN if it listens | `ip_auto_addr_sup_v4.ex.c:4876-4899` ("finds all types of links except taps"), `:1971`; measured |
+| a node's nodes (OUT / IN, `NDFIX`) | the other nodes with a receiver on a bus it transmits onto (OUT) / with a transmitter on a bus it listens to (IN), object order | **measured** |
+| anything a node answers THROUGH | nothing | **measured** |
 | `op_topo_connect (node_a, node_b, LINK)` | the bus, from a node that transmits onto it to one that listens | `ip_auto_addr_sup_v4.ex.c:4323` |
-| a bus's or a tap's own ends (transceivers, nodes, taps) | transmitting ends IN, receiving ends OUT, object-id order | **a reading**: no source asks; by analogy with the point link measured in 8.1 |
+| a bus's own ends (transceivers, nodes, taps) | transmitting ends IN, receiving ends OUT, object order | **measured** |
+| a bus THROUGH | its taps in object order, then their nodes in tap order; no transceiver | **measured** |
+| a tap's ends | its receiver OUT and its transmitter IN; the bus IN always and OUT only if the tap has a transmitter | **measured** |
 
 `process/tests/test_bus_objects.cpp` asserts every row. `bridges/bridge_gw.ex.c:139-145` deserves
 a note: for a tap-connected port it asks a transmitter found as `OUT, PTTX` -- a point
@@ -707,26 +713,31 @@ medium's own check never saw the stream. The tap refusal now ends `run_until` be
 runs. Asserted by `model/tests/test_eth_coax_mac.cpp`; determinism of the walk and the carriage
 at 1 and 2 partitions, 1/2/4/8 threads, by `test_bus_objects.cpp` `[determinism]`.
 
-**What a VM probe would settle (not run; the VM is not used this round).** The rows marked as
-readings, and the parents. The probe is `NLTRmk.em.c`'s mode 0 extended
-(`~/netlab-oracles/opnet/ema/src/`): a node model with a queue `mac`, a bus transmitter and a bus
-receiver (streams `mac -> bus_tx`, `bus_rx -> mac`), a second node of the same model, a
-receive-only third node, one bus link and three taps -- the first node's `a` end created after
-the second's, as 8.1's probe did for duplex links. Each module prints `op_topo_parent` of
-itself, of its channels and of every link object; `op_topo_assoc_count` and each
-`op_topo_assoc` for OUT, IN and THROUGH against `BUTX`, `BURX`, `BUTXCH`, `LKBUS`, `LKTAP`,
-`LINK`, `NDFIX`, `STRM`, `XMIT`, `RECV`; and `op_topo_connect_count` for every ordered pair of
-{each node, each transceiver, the bus} against `LKTAP` and `LINK`. It also prints
-`op_stat_local_read` of an input statistic nothing has written yet (finding K89), and, with
-that wire's interrupt disabled, its value after the source writes it.
+**The probe, run once (2026-12-23).** `sim/tools/opnet/probes/k88-k89-bus/NLBUmk.em.c` built
+three `ethcoax_station_adv` nodes in a subnet `seg`, every module given the probe's process, on
+one `eth_coax` bus: s1's tap made first, then s0's, then s2's with a receiver only. Each module
+printed `op_topo_parent` of itself, its channels and the link objects; `op_topo_assoc_count`
+and every `op_topo_assoc` for OUT, IN and THROUGH against fifteen object types; and
+`op_topo_connect` for the ordered pairs. Its output is `run.txt` beside it, and what it created
+in `C:\Users\Docker\op_models` and the compiler's temporary directory, all removed by name, is
+`created.txt`; the installation's file count was the same before and after. Every row above
+marked "measured" is a line of that output, and `test_bus_objects.cpp` `[k88-probe]` builds the
+same network here and asserts each answer -- 26 of its 99 assertions failed on the associations
+as they stood, which were the readings this section published on 2026-12-22. The run also
+answered finding K89 (`reference-findings.md`).
 
-**Not done, by name.** A device document still cannot carry a bus transceiver:
-`model/src/coverage.cpp` (`transceiver_model`, the `Medium::Bus` case) refuses it, because the
-medium is a network object the document has no way to hold, so the five coax devices
-`eth_mac_v2` completes are D1 and not D2 (`node-models.md`). A bus registers no statistics of its
-own, cannot be failed, and its `condition` is stored and not acted on, as for point links.
-`op_topo_object (OPC_OBJTYPE_BUTXCH, i)`, which five generated `ovis_anim_*` models call, is not
-tested here.
+**Not done, by name.** A bus registers no statistics of its own, cannot be failed, and its
+`condition` is stored and not acted on, as for point links. `op_topo_object
+(OPC_OBJTYPE_BUTXCH, i)`, which five generated `ovis_anim_*` models call, is not tested here.
+Unlike the reference, measured and not followed, none reached by a ported model: (1) an
+association type an object does not support -- a bus asked for `MODULE` or `STRM`, a tap for
+`NDFIX` or `LKTAP`, `op_topo_connect (tx, bus, LINK)` -- is a recoverable error answering
+-2147483645 there and an empty answer here; (2) a module's THROUGH there is its OUT set in reverse
+(the MAC: `bus_tx0`, `eth_mac_intf`, `defer`), here the union of IN and OUT; (3) the statistic
+wires a bus receiver feeds come, here, from the bus medium (`eth_bus_medium`, which computes the
+carrier per tap), so a MAC's or a deference process's IN set holds the medium where the
+reference's holds `bus_rx0`. A device document's bus transceivers are built since 2026-12-23
+(`model/src/coverage.cpp`, `transceiver_model`; `sim/docs/node-models.md`).
 
 ### 8.2 Pointer attributes in the process registry, and what one partition may touch of another (findings K49, K50; 2026-12-22)
 
