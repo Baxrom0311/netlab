@@ -433,6 +433,22 @@ uncovered 79, control 33); with no tunnel it publishes the per-router tunnel max
 model as well (`rpg_mgr`; `wlan_mac_hcf`, and `wlan_mac`, of which this product has its own
 and not the reference's).
 
+Then, on `sim/dist-and-dispatch` (2026-12-23): **the distribution loader runs.** The
+installation has no `.pd.s` file (searched in `~/opnet_std/` and the VM image), so
+`prg_tfile_name_list_get` for the simulation PDFs answers the kernel's 22 built-in names, the
+list and order a probe of the reference returned (`tools/opnet/probes/geo-pdf/run.txt`); every
+reference model that loads an `oms_dist` distribution gets past `oms_dist_support.ex.c:525`
+(callers: 3 ported files, 26 of 183 generated and 31 of 172 shipped `.pr.c`, 5 of 383 shipped
+`.ex.c`). `ip_traf_gen`'s configured flows run. **The Raw Packet Generator** -- `rpg_dispatcher`,
+`rpg_mgr`, `rpg_flow`, `rpg_source`, `rpg_onoff_source` -- completes three devices (registry
+112, D1 86, D2 81, one short 56, partial 236, control 33, `ran` 70 and 1853). And
+**`op_ima_obj_pos_get` is no longer refused** in the C shim: it answers the reference's six
+results, measured on the reference by the same probe, from the position the registry now copies
+from the document onto each node (finding K94). `wlan_dispatch` stays blocked: the reference's
+`wlan_mac` and `wlan_mac_hcf` call `op_prg_mt_mutex_create` (`wlan_mac.pr.c:1622`,
+`wlan_mac_hcf.pr.c:1834`) and `op_pk_fd_set_ptr` (K6), both refused, so the comparison with ours
+was not made.
+
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
 `ip_sim_attr_cache` -- which is K50's subject and was left to the change that owns it.

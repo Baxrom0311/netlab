@@ -275,7 +275,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"ima", "op_ima_sim_attr_get_str", I, true, 2, ""},
     {"ima", "op_ima_sim_attr_exists", I, true, 209, ""},
     {"ima", "op_ima_obj_hname_get", I, true, 16, "node.module"},
-    {"ima", "op_ima_obj_pos_get", A, true, 66, "from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform"},
+    {"ima", "op_ima_obj_pos_get", A, true, 66, "from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform. The C prototype in refport answers the reference's six results instead (finding K94)"},
     {"ima", "op_ima_obj_pos_notification_register", U, true, 2, "nothing moves a process-module object, so no callback could ever fire"},
     {"ima", "op_ima_obj_command", U, true, 3, "commands a transceiver channel (\"abort\"); those objects live in netmodel"},
     {"ima", "op_ima_obj_event_notify", U, true, 7, "as op_ima_obj_command"},
