@@ -302,7 +302,8 @@ set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
 # adf99bab (after K115): 299.56, 322.07 and 368.76 s wall, 853 376 to 857 580 kB peak resident,
 # 1-minute load averages of 14 to 26 from other work while they ran (the first measurement, at
 # 9cb17b23 before K115, was 389.90 s and 872 568 kB at a load of 27). Twenty runs of 100 s; the
-# one counted (seed 1415) is 259 789 events. The budget is nearly ten times the slowest run.
+# one counted (seed 1415) was 259 789 events at 9cb17b23, not counted again after K115, which
+# takes the rising-edge interrupts off the transmitter wire. The budget is nearly ten times the slowest run.
 add_test(NAME netlab_validate_case_wlan_dcf_two_station_refmac
   COMMAND netlab-validate run wlan-dcf-two-station-refmac
           --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
