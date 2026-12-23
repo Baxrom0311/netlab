@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 61
+    open findings: 62
 
 ## Settled by a reading, and NOT a finding
 
@@ -11956,3 +11956,41 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests [serial_hub]` and `netlab_device_coverage_tests [serial_hub]`
   run the switch; LeakSanitizer reports (b)'s tables until `leak:serial_hub.pr.c` names them
   (`tests/test_ip_encap_v4.cpp`, `model/tests/test_device_coverage.cpp`).
+
+### K130 — oms_failrec's information record leaves the next event's handle and the node failure mode unset
+
+- **Module:** refport (utilities)
+- **Status:** open 2026-12-23, VERIFIED BY READING -- the reference's own support file, run here
+  and not patched; on this product's allocator neither field is read uninitialised
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c`, verbatim at
+  `sim/modules/refport/ref/src/oms_failrec_support.ex.c`, its header at
+  `sim/modules/refport/ref/include/oms_failrec_support.h`.
+  (a) `oms_failrec_info_record_create` (`:320-341`) allocates the record with `op_prg_mem_alloc`
+  (`:329`) and sets the list, `current_size` and `next_action_time`, but not `next_action_evh`
+  (header `:81`). The first row earlier than the schedule's earliest time -- every first row,
+  since that time starts at `OPC_DBL_INFINITY` (`:124`, `:359`) -- asks
+  `op_ev_valid (next_action_evh)` and cancels it if valid (`:275-279`, `:427-431`), before anything
+  has set it.
+  (b) The same record's `node_failure_mode` (header `:74`) is read from the node's `Node Failure
+  Mode` only on the attribute path (`:89`); the file path (`oms_failrec_info_record_init_from_file`,
+  `:162`) never reads it, and `oms_failrec_object_status_update` reads it for every action
+  (`:547`, `:563`).
+  (c) The two paths keep two records (two function statics named `oms_failrec_info_ptr`, `:69`
+  and `:109`) and two earliest times (`:124`, `:359`), so a network with both attribute rows and a
+  configuration file runs two independent schedules.
+- **Ours:** `op_prg_mem_alloc` is `calloc` (`sim/modules/process/src/kp.cpp:1481`), so (a) reads an
+  all-zero `Evhandle`, which is not valid (`id == 0`,
+  `sim/modules/process/include/netlab/process/types.hpp:187`), and (b) reads 0,
+  `OmsC_Failrec_Failure_Mode_Node_Only` (header `:46`).
+- **What differs:** nothing in the text. In the reference, (a) asks the kernel about whatever bytes
+  the allocator returned, and (b) fails a node read from a file by whatever mode those bytes
+  spell; this product answers "not valid" and "node only" every time. Whether the reference's
+  allocator zeroes is not measured (no VM this round). Every action is refused here before it
+  takes effect anyway: it writes `condition` (`:549`, `:567`, `:656-695`), which the C shim
+  refuses by name for nodes and links.
+- **Observable:** (a) a spurious cancel of an unrelated event, if the garbage spells one that is
+  pending. (b) a node failed from a configuration file fails with its links, or without the node,
+  depending on memory. (c) two rows, one in each source, at times out of order still each act.
+- **Tests:** `netlab_refport_tests [oms_failrec]` schedules a first row through (a) and sees
+  nothing happen before its time; `ctest -R refuses_failrec_condition` runs past it and sees the
+  action, at its time, refused by name.

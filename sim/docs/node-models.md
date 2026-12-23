@@ -872,6 +872,8 @@ the C shim, for nodes and links and no other object (`ctest -R refuses_failrec_c
 Porting it found a gap of ours: `op_id_from_name` compared the object type exactly, so the
 metatype lookups of `oms_failrec_support.ex.c:238`, `:1026` and `oms_tan.ex.c:493` all answered
 not found, and a row was silently skipped; it now takes a metatype, as `op_topo_child` does.
+The support file's information record leaves two fields unset, finding K130; here both read
+zero, which is harmless.
 Tests: `netlab_refport_tests "[oms_failrec],[anim]"` (each no-animation answer; the defaults; a
 row ignored with modeling disabled, a row naming nothing skipped, a row acting only at its time)
 and `netlab_device_coverage_tests` (the library's `Failure Recovery`, D3), each shown red once.
