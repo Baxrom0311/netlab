@@ -111,7 +111,7 @@ static AtmT_Connection_Handle am_pvc_out_half(AtmT_ATM_State* atm_state_ptr, int
     AtmT_Connection_Handle atm_connection_handle;
     Boolean vp_supported;
 
-    /* :2936-2957: a hop creates the outgoing VC, rev_dir_flag FALSE, the VP checked first because
+    /* :2938-2957: a hop creates the outgoing VC, rev_dir_flag FALSE, the VP checked first because
      * outg_vpi is the default VP. */
     vp_supported = ams_atm_vp_supports_traffic (atm_state_ptr, out_port, outg_vpi, traf_cont_ptr, qos_parms_ptr,
         AMSC_QOS_CLASS_UBR, OPC_FALSE);
@@ -126,10 +126,10 @@ static AtmT_Connection_Handle am_pvc_out_half(AtmT_ATM_State* atm_state_ptr, int
         return OPC_NIL;
     /* :2971 */
     ams_atm_port_call_count_increment (atm_state_ptr, out_port);
-    /* :3023-3026 */
+    /* :3025-3028 */
     atm_connection_handle = ams_atm_conn_handle_create (OPC_NIL);
     call_desc_ptr = ams_atm_call_add (atm_state_ptr->call_mapping, AMSC_ATM_CALL_REF_NONE);
-    /* :3028-3038 */
+    /* :3030-3041 */
     call_desc_ptr->status = AMSC_ATM_CALL_STATUS_ACTIVE;
     call_desc_ptr->qos_parms_ptr = qos_parms_ptr;
     call_desc_ptr->traf_contract_ptr = traf_cont_ptr;
@@ -140,28 +140,30 @@ static AtmT_Connection_Handle am_pvc_out_half(AtmT_ATM_State* atm_state_ptr, int
     call_desc_ptr->to_src_vpi = in_vpi;
     call_desc_ptr->to_src_vci = in_vci;
     call_desc_ptr->qos_desc.the_class = AMSC_QOS_CLASS_UBR;
-    /* :3040-3044, pvx_type 0 */
+    /* :3043-3047, pvx_type 0 */
     call_desc_ptr->conn_type = AtmC_Conn_Type_PVC;
     atm_connection_handle->conn_type = AtmC_Conn_Type_PVC;
-    /* :3052-3055 */
+    /* :3054-3057 */
     atm_connection_handle->aal_type = 0;
     atm_connection_handle->qos_params_ptr = qos_parms_ptr;
     atm_connection_handle->traffic_contract_ptr = traf_cont_ptr;
     atm_connection_handle->conn_stat_handles_ptr = OPC_NIL;
-    /* :3070-3075 */
+    /* :3069-3073, and :3081-3086 for a node that is not the destination */
     atm_connection_handle->port_value = out_port;
     atm_connection_handle->vpi_value = outg_vpi;
     atm_connection_handle->vci_value = out_vci;
     atm_connection_handle->qos_class = AMSC_QOS_CLASS_UBR;
     atm_connection_handle->conn_status = AtmC_Conn_Status_Established;
-    /* :3176-3181, a transit node */
+    /* :3177-3183, a transit node */
     vc_desc_ptr->forward_flag = OPC_TRUE;
     vc_desc_ptr->next_output_port = in_port;
     vc_desc_ptr->next_output_vpi = in_vpi;
     vc_desc_ptr->next_output_vci = in_vci;
-    /* :3184-3194 */
+    /* :3186-3198 */
     call_desc_ptr->vc_handle_ptr = op_ici_create ("ams_atm_handle");
-    op_ici_attr_set (call_desc_ptr->vc_handle_ptr, "call desc pointer", call_desc_ptr);
+    if (call_desc_ptr->vc_handle_ptr == OPC_NIL ||
+        op_ici_attr_set (call_desc_ptr->vc_handle_ptr, "call desc pointer", call_desc_ptr) == OPC_COMPCODE_FAILURE)
+        op_sim_end ("Unable to create or initialize AAL handle ICI.", "", "", "");
     ams_atm_conn_param_set (atm_connection_handle, AMSC_CONN_PARAM_VC_HANDLE_ICIPTR, call_desc_ptr->vc_handle_ptr);
     vc_desc_ptr->connection_handle = atm_connection_handle;
     vc_desc_ptr->call_desc_ptr = call_desc_ptr;
@@ -183,7 +185,7 @@ static void am_pvc_in_half(AtmT_ATM_State* atm_state_ptr, AtmT_Connection_Handle
         return;
     if (port_num == atm_conn_hndl->port_value)
         return;
-    /* :1225-1229 */
+    /* :1227-1231 */
     s->in_vp_was_free = (ams_atm_vp_is_free (atm_state_ptr, port_num, vpi_value) == OPC_TRUE);
     if (s->in_vp_was_free)
         {
@@ -191,7 +193,7 @@ static void am_pvc_in_half(AtmT_ATM_State* atm_state_ptr, AtmT_Connection_Handle
             atm_conn_hndl->traffic_contract_ptr, atm_conn_hndl->qos_params_ptr, rev_dir_flag);
         s->in_vp_allocated = (ams_atm_vp_is_free (atm_state_ptr, port_num, vpi_value) == OPC_FALSE);
         }
-    /* :1232-1245 */
+    /* :1234-1246 */
     s->in_vc_was_free = (ams_atm_vp_vc_is_free (atm_state_ptr, port_num, vpi_value, vci_value, &other_call_ref) == OPC_TRUE);
     if (s->in_vc_was_free)
         {
@@ -202,7 +204,7 @@ static void am_pvc_in_half(AtmT_ATM_State* atm_state_ptr, AtmT_Connection_Handle
             vc_desc_ptr = ams_atm_vp_vc_alloc (atm_state_ptr, port_num, vpi_value, vci_value, atm_conn_hndl->qos_class,
                 atm_conn_hndl->traffic_contract_ptr, atm_conn_hndl->qos_params_ptr, rev_dir_flag);
         }
-    /* :1250-1260 */
+    /* :1251-1260 */
     if (vc_desc_ptr == OPC_NIL)
         {
         ams_atm_duplicate_vc_log_write (vpi_value, vci_value, ams_atm_obtain_port_name_from_int_port (atm_state_ptr, port_num),
@@ -222,7 +224,7 @@ static void am_pvc_in_half(AtmT_ATM_State* atm_state_ptr, AtmT_Connection_Handle
     call_desc_ptr->qos_desc.the_class = atm_conn_hndl->qos_class;
     if (rev_dir_flag == AMSC_DIR_FORWARD)
         {
-        /* :1276-1290 */
+        /* :1279-1291 */
         call_desc_ptr->to_dest_port = atm_conn_hndl->port_value;
         call_desc_ptr->to_dest_vpi = atm_conn_hndl->vpi_value;
         call_desc_ptr->to_dest_vci = atm_conn_hndl->vci_value;
@@ -239,7 +241,7 @@ static void am_pvc_in_half(AtmT_ATM_State* atm_state_ptr, AtmT_Connection_Handle
         }
     else
         {
-        /* :1292-1305 */
+        /* :1296-1308 */
         call_desc_ptr->to_dest_port = port_num;
         call_desc_ptr->to_dest_vpi = vpi_value;
         call_desc_ptr->to_dest_vci = vci_value;
@@ -254,7 +256,7 @@ static void am_pvc_in_half(AtmT_ATM_State* atm_state_ptr, AtmT_Connection_Handle
         atm_connection_handle->vpi_value = atm_conn_hndl->vpi_value;
         atm_connection_handle->vci_value = atm_conn_hndl->vci_value;
         }
-    /* :1320-1323, a hard PVC */
+    /* :1321-1325, a hard PVC */
     call_desc_ptr->conn_type = AtmC_Conn_Type_PVC;
     atm_connection_handle->conn_type = AtmC_Conn_Type_PVC;
     /* :1326-1334 */
@@ -264,9 +266,11 @@ static void am_pvc_in_half(AtmT_ATM_State* atm_state_ptr, AtmT_Connection_Handle
     atm_connection_handle->conn_stat_handles_ptr = OPC_NIL;
     atm_connection_handle->qos_class = atm_conn_hndl->qos_class;
     atm_connection_handle->conn_status = AtmC_Conn_Status_Established;
-    /* :1346-1358 */
+    /* :1347-1359 */
     call_desc_ptr->vc_handle_ptr = op_ici_create ("ams_atm_handle");
-    op_ici_attr_set (call_desc_ptr->vc_handle_ptr, "call desc pointer", call_desc_ptr);
+    if (call_desc_ptr->vc_handle_ptr == OPC_NIL ||
+        op_ici_attr_set (call_desc_ptr->vc_handle_ptr, "call desc pointer", call_desc_ptr) == OPC_COMPCODE_FAILURE)
+        op_sim_end ("Unable to create or initialize AAL handle ICI.", "", "", "");
     ams_atm_conn_param_set (atm_connection_handle, AMSC_CONN_PARAM_VC_HANDLE_ICIPTR, call_desc_ptr->vc_handle_ptr);
     vc_desc_ptr->connection_handle = atm_connection_handle;
     vc_desc_ptr->call_desc_ptr = call_desc_ptr;

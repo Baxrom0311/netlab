@@ -44,8 +44,16 @@ typedef struct AmPvcSeen {
 } AmPvcSeen;
 
 /* Cross-connects (in_port, in_vpi, in_vci) to (out_port, AMSC_ATM_DEFAULT_VPI, out_vci) for one
- * UBR PVC with the given peak cell rate, the way ams_atm_call_control.pr.c does on a transit node.
- * Called from a process on the switch's node, after the ATM layer has registered its state. */
+ * UBR PVC with the given peak cell rate, the way ams_atm_call_control.pr.c does on a transit node
+ * (:2742-3209 for the hard-PVX row, :1187-1364 for the incoming half). Called from a process on the
+ * switch's node, after the ATM layer has registered its state. Not reproduced, and not reachable
+ * through this interface, which is UBR, a hard PVC and the forward direction only: the soft-PVC
+ * branch (:1316-1320), the two ATM addresses (:1311-1312) and the party addresses (:1331-1332),
+ * which a transit hard PVC copies and nothing on this path reads, the vc_objid reset
+ * (:1341-1344), already invalid here, and ABR initialisation (:1362-1363, :3201-3202). In the
+ * outgoing half: the addresses (:3039-3040, :3066-3067), the VC objid and circuit name
+ * (:3060-3064), the source- and destination-only setup (:3088-3152) and the PVP and destination
+ * branches (:2980-3021, :3048-3052, :3163-3176). */
 void am_pvc_crossconnect(const char* in_port_name, int in_vpi, int in_vci, const char* out_port_name, int out_vci, double pcr, AmPvcSeen* s);
 
 /* The far end of a switch port, a stand-in for an ATM end system. The switch accepts a port only

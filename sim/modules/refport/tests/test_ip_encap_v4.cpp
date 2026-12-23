@@ -114,6 +114,19 @@ extern "C" const char* __lsan_default_suppressions() {
            // each, per pool and per buffer destroyed. The reference's own defect (finding K67).
            "leak:oms_buffer_pool_create_storage\n"
            "leak:oms_buffer_create_storage\n"
+           // The ATM switch node of test_atm_models.cpp (2026-12-23), the first kind again: the
+           // three models allocate the node's ATM state, neighbour data, switch and port maps and
+           // the attributes they parse for the life of the run, and free none of it. Their only
+           // termination code frees the state block (ams_atm_layer_v3.pr.c:1610,
+           // ams_atm_sw_v3.pr.c:6411, ams_atm_trans_v3.pr.c:1386). Measured by the first full
+           // GCC suite that ran those cases, which failed on this and nothing else: 3808 bytes in
+           // 105 allocations directly, each under one of the three, and 224524 bytes in 2782
+           // reachable only from them. The VC tables, call descriptors and cells they hold are
+           // the reference's support procedures' allocations, called from the test's
+           // call-control stand-in.
+           "leak:ams_atm_layer_v3\n"
+           "leak:ams_atm_sw_v3\n"
+           "leak:ams_atm_trans_v3\n"
            ;
 }
 
