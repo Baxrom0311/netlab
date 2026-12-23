@@ -698,7 +698,7 @@ flow from 10 s) to 60 s, measured over [20, 60) s; mode times and counts over th
 modes are read from its gains (DRAIN: pacing gain below 1/2; PROBE_BW: cwnd gain 2; PROBE_RTT:
 cwnd gain 1). "Cruise" is the time-weighted pacing rate while PROBE_BW is at pacing gain 1.
 Ours: `netlab_tcp_cc_oracle` (`tests/test_bbr_oracle.cpp`), GCC 15.2 Debug ASan/UBSan,
-2026-12-23, commit COMMIT.
+2026-12-23, the tree of `7550ad08`.
 
 The bottleneck's payload rate is 10 Mbit/s x 1460 / 1502 = 9.7204 Mbit/s.
 
@@ -753,19 +753,20 @@ Findings, each with its evidence; none is tuned away.
   STARTUP ends in two timeouts. Ours recovers that episode by New Reno in 1.2 s with no timeout,
   gated by Linux's in-flight count ("The window test", above). This is the same ns-3 weakness as
   finding C4 without the collapse - BBR does not halve - and is not compared further.
-- **BBR-4. Two BBR flows over a 50-packet buffer lose far more here than in ns-3.** Two BBRv1 flows
-  each keep up to 2 x their own estimate of the BDP in flight, about 4 BDP = 144 packets against
-  36 + 50 the path holds, so both simulators run a persistent loss regime (that much is BBRv1, well
-  known). Ours retransmits 2.8 times as many segments as ns-3, times out 2.6 times as often and
-  delivers 7.2 % less in sum, and its share is less even. Each of our timeouts falls 1 s (the
-  minimum RTO) after the recovery it ends began, which is a lost retransmission found only by the
-  timer - in both simulators, neither has RACK. Measured on this run: 26 % (flow 0) and 30 %
+- **BBR-4. Two BBR flows over a 50-packet buffer lose far more here than in ns-3.** Each BBRv1
+  flow keeps up to twice its own estimate of the BDP in flight, and the two estimates sum above the
+  link in both simulators (their mean pacing rates add to 10.3 Mbit/s in ns-3 and 11.2 here,
+  against 9.72), so both run with the 36 + 50 packets the path holds overflowing at every probe.
+  Ours retransmits 3.4 times as many segments as ns-3, times out 2.6 times as often and delivers
+  7.2 % less in sum, and its share is less even. Each of our timeouts falls 1 s (the minimum RTO)
+  after the recovery it ends began, which is a lost retransmission found only by the timer - in
+  both simulators, neither has RACK. Measured on this run from 10 s: 26 % (flow 0) and 30 %
   (flow 1) of our retransmissions fall in the 0.3 s after a timeout. That part has a named cause:
   after a timeout the reference forgets the SACK scoreboard (RFC 2018's SHOULD) and resends
   everything from SND.UNA by go-back-N, where ns-3 keeps it (`SetSentListLost(false)`, RFC 6675
   section 5.1's erratum 1610) and Linux keeps it unless the receiver reneged. The rest is more
-  loss in fast recovery, from a higher sum of bandwidth estimates (ours pace at 6.8 + 4.4 = 11.2
-  Mbit/s on average against ns-3's 10.3) and longer gain cycles. Where the reasoning stops: why our
+  loss in fast recovery, from the higher sum of bandwidth estimates (6.8 + 4.4 Mbit/s of pacing)
+  and longer gain cycles. Where the reasoning stops: why our
   estimates sum higher was not traced. Pinned as measured (sum within 12 % of ns-3's, Jain above
   0.9, more timeouts than ns-3), not as agreement.
 - **BBR-5. With SACK, the window test stays the reference's.** Gating BBR with SACK by Linux's
