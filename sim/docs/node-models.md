@@ -618,7 +618,8 @@ missing model that completes a device, by devices completed, less what other bra
 | `jam_sweep_proc`, `mframe_definition`, `oms_memory_usage_print`, `oms_sim_stat_collect`, `receiver_group_config`, `tdma_config` | 1 each | no | - | - | refused in the second round (above) |
 
 **Animation, counted** (the third request of this round; a proposal, nothing built). 15 of the
-730 reference sources call an `op_anim_*` KP, 20 distinct names between them, most often
+905 reference sources the ranking reads call an `op_anim_*` KP -- 11 of the 730 that ship and 4
+of the 175 generated (`comm_station`, `frms_bar_graph`, `lms_lane_if_v3`, `lms_les_v3`) -- 20 distinct names between them, most often
 `op_anim_lprobe_anvid` (12 sources) and `op_anim_ime_nobj_update` (11): `bridges/`
 `bridge_mac_relay_entity_v2.pr.c`, `bridge_protocol_entity.pr.c`, `bridge_support.ex.c`,
 `mst_bpe.pr.c`, `pvst_bpe.pr.c`; `jammers/comm_station.pr.c`; `frelay/frms_bar_graph.pr.c`,
