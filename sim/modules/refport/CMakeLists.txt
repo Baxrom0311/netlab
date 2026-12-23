@@ -1013,6 +1013,21 @@ add_test(NAME netlab_refport_refuses_fddi_ring_two_partitions
           "-DNETLAB_MESSAGE=fddi_mac_v4 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_fddi_ring_two_partitions PROPERTIES TIMEOUT 120)
+# The reference's WLAN MAC keeps network-wide state too (wlan_support.ex.c's BSS mapping, the field
+# indices wlan_dispatch.pr.c defines): a WLAN MAC in a second partition. It runs under the
+# reference's order of one instant, without which two WLAN MACs are refused first (K72).
+add_test(NAME netlab_refport_refuses_wlan_two_partitions
+  COMMAND ${CMAKE_COMMAND} -E env NETLAB_EVENT_ORDER=lineage
+          ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.wlan_two_abort]
+          "-DNETLAB_MESSAGE=wlan_dispatch in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_wlan_two_partitions PROPERTIES TIMEOUT 120)
+# The reference's WLAN MAC under the reference's order of one instant (finding K72): the
+# two-station exchange and its determinism. netlab_refport_tests runs the same cases under the
+# default order, where they assert the refusal.
+add_test(NAME netlab_refport_wlan_lineage_tests COMMAND netlab_refport_tests "[wlan]")
+set_tests_properties(netlab_refport_wlan_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage" TIMEOUT 600)
 # Finding K50, the lifetime half: one set of reference statics per process, so reference processes
 # in a Network that began while another was alive are refused (src/ref_state.cpp).
 add_test(NAME netlab_refport_refuses_second_live_network

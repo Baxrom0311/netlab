@@ -22,6 +22,8 @@
 #include <string>
 #include <string_view>
 
+#include "netlab/kernel/event.hpp"
+
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
@@ -802,9 +804,36 @@ NETLAB_REF_WLAN_MODEL(kWlanMacHcf, "wlan_mac_hcf", wlan_mac_hcf);
 NETLAB_REF_WLAN_MODEL(kWlanMacInterface, "ref:wlan_mac_interface", wlan_mac_interface);
 #undef NETLAB_REF_WLAN_MODEL
 
+// Finding K72, the WLAN MAC's shape. The reference's wlan_mac initialises in three zero-delay
+// steps, each ending in `op_intrpt_schedule_self (op_sim_time (), 0)` "to wait for mac interface to
+// move to next state after registering" (ref/src/wlan_mac.pr.c:7276, :8372): INIT's enter adds the
+// station's BSS to the run's BSS list (:1316), INIT's exit looks its index up (:1686) and BSS_INIT's
+// exit DESTROYS the list (:8398). That is right only if every station's INIT exit runs before any
+// station's BSS_INIT exit -- the reference's order of one instant, one queue in insertion order.
+// Under this kernel's default order the first station runs both steps before the second runs
+// its first, the second's lookup fails, and the reference ends the run with "Index of an unknown
+// BSS ID requested (internal error)" (wlan_support.ex.c:624, measured 2026-12-23). So two WLAN
+// MACs in one network are refused by name under the default order, before anything runs.
+std::string wlan_order_refusal(const process::Network& net, process::ObjId module) {
+    if (kernel::default_event_order() != kernel::EventOrder::Source) return {};
+    for (const auto& m : net.modules()) {
+        if (m->objid() == module || m->attrs().process_model != "wlan_dispatch") continue;
+        return "wlan_dispatch: this network holds more than one WLAN MAC, which is refused under this kernel's "
+               "default order of one instant: the reference's MAC builds the run's BSS list in one zero-delay step, "
+               "reads it in the next and destroys it in the third, so every MAC must take the first two before any "
+               "takes the third, and this kernel orders one instant by source module (finding K72; run with "
+               "NETLAB_EVENT_ORDER=lineage)";
+    }
+    return {};
+}
+
 // `Wireless LAN Parameters` with the one row of defaults the .pr.m declares ("Default"), on a
 // module that does not already carry it (ref_prm_defaults.inc).
 process::KpStatus declare_wlan_dispatch(process::Network& net, process::ObjId module) {
+    if (const std::string why = wlan_order_refusal(net, module); !why.empty()) {
+        net.report(process::RunError{process::RunError::Kind::Kp, module, why, SimTime{}});
+        return process::kp_fail(process::KpError::Unimplemented);
+    }
     return prm::declare_compounds_at(net, module, prm::index_of("wlan_dispatch"));
 }
 
