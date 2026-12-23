@@ -12,6 +12,7 @@
 // LLC interface model it creates first. Those are driven directly, from inside a process, which is
 // where the reference calls them from.
 
+#include <unistd.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -508,7 +509,11 @@ struct Ran {
 
 Ran run_once() {
     g = Seen{};
-    const auto dir = std::filesystem::temp_directory_path() / "netlab-wired";
+    // One directory per process: TMPDIR is shared by every worktree on the machine, and a fixed
+    // name let another tree's run rewrite the file between this one's write and its read
+    // (2026-12-23: a heap-buffer-overflow in oms_dist_scripted_file_outcome, the outcome count
+    // read from one file and the table from another; the binary passes alone).
+    const auto dir = std::filesystem::temp_directory_path() / ("netlab-wired-" + std::to_string(::getpid()));
     std::filesystem::create_directories(dir);
     g_gdf_path = (dir / "scripted.gdf").string();
     {
