@@ -1881,7 +1881,9 @@ ns-3's 3GPP condition models do; a custom condition function returns a LOS state
 **The ns-3.46 oracle** (`sim/validation/reference/wireless-fading-o2i/ns3.ref`, produced by
 `~/netlab-oracles/ns3/fading-o2i/jakes_probe.cc` and `o2i_probe.cc` against the installed ns-3.46,
 2026-12-23). Our side from `netlab_wireless_tests "[measure][oracle]"`, Debug with ASan and UBSan,
-GCC 15.2.0, 2026-12-23, branch `sim/ns3-jakes-o2i` at `5b007041`.
+GCC 15.2.0, 2026-12-23, branch `sim/ns3-jakes-o2i` (then on main #310; the branch was rebased onto
+#312 afterwards, which changes no file under `sim/modules/wireless`, `netmodel` or `rng`, so its
+wireless sources are those of `185e0cea`).
 
 * **Jakes, exactly.** The probe replays the uniform draws ns-3's model consumed (a twin
   `UniformRandomVariable` on the same stream) and records the gain at 40 instants, for four
@@ -1918,8 +1920,8 @@ ThreeGppO2iBuildingTypeChangeTestCase and ThreeGppRmaO2iSub6GhzTestCase. ns-3's
 FixedConditionModel becomes a `LinkCondition` handed to `ThreeGppModel::o2i_loss_db`.
 
 **The default is unchanged, byte for byte.** `[.][measure][defaults]` was built and run in one
-build tree against origin/main's wireless sources (`b23756e2`; #310 touches no wireless file) and
-against this branch (`a9a8af8c`): 2 057 782 bytes each, and `cmp` reports no difference
+build tree against origin/main's wireless sources (`b23756e2`; neither #310 nor #312 touches a
+wireless file) and against this branch's (those of `d2389d69`): 2 057 782 bytes each, and `cmp` reports no difference
 (2026-12-23, Debug with ASan and UBSan, GCC 15.2.0). With O2I off the 3GPP model draws nothing
 new and takes no new branch: "O2I off is the model as it was" checks 1 000 links over five
 scenarios against `tx - loss - shadowing` and against the LOS draw of the Condition stream alone.
@@ -1932,7 +1934,7 @@ its loss across condition updates while its state holds" pins ns-3's caching rul
 stage case pins reciprocity, the keying by node rather than channel, and the value at `start_tx`.
 
 **Tests.** `test_propagation_jakes_o2i.cpp`: 14 cases. `netlab_wireless_tests "[propagation]"` is
-now 41 cases and 188 630 assertions, all passing (2026-12-23, `5b007041`, Debug with ASan and
+now 41 cases and 188 630 assertions, all passing (2026-12-23, the wireless sources of `185e0cea`, Debug with ASan and
 UBSan, GCC 15.2.0).
 
 ## 13. 802.11 frame error models imported from ns-3
