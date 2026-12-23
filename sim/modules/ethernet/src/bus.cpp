@@ -56,7 +56,7 @@ void BusTransmitter::init_enter() {
     self_ = op_id_self().value_or(process::kInvalidObjId);
     rate_ = attr_dbl(self_, "data rate", kRate10M);
     if (auto s = out_stream_to_peer(self_)) medium_ = s->module;
-    if (auto h = op_stat_reg(stat_name::kTxBusy, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)) busy_stat_ = *h;
+    if (auto h = op_stat_reg(stat_name::kBusTxBusy, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)) busy_stat_ = *h;
     (void)op_stat_write(busy_stat_, 0.0);
 }
 
@@ -486,7 +486,9 @@ void DeferProcess::init_enter() {
     def_on_time_ = SimTime{};
     def_off_time_ = SimTime{};
     total_deference_ = SimTime{};
-    if (auto h = op_stat_reg("deference", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)) deference_ = *h;
+    // The reference's name for it (ethcoax/eth_defer_v2.pr.c:472), which is what every coax node
+    // model's statistic wire to the MAC names. It was `deference` here until 2026-12-23.
+    if (auto h = op_stat_reg(stat_name::kDeference, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)) deference_ = *h;
     if (auto h = op_stat_reg("Ethcoax.Deference Time (sec)", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)) def_time_ = *h;
     // Neither statistic is written here: the reference writes the deference variable only where
     // it changes, in DEF_ON and DEF_OFF, so a station that never hears a carrier publishes no
