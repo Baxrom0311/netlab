@@ -22,6 +22,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <unistd.h>
 
 #include "netlab/process/models.hpp"
 #include "netlab/process/module.hpp"
@@ -508,7 +509,9 @@ struct Ran {
 
 Ran run_once() {
     g = Seen{};
-    const auto dir = std::filesystem::temp_directory_path() / "netlab-wired";
+    // A directory of this run's own: TMPDIR is shared by every build tree on the machine, and two
+    // runs writing one fixed name let a reader see the other's half-written file.
+    const auto dir = std::filesystem::temp_directory_path() / ("netlab-wired-" + std::to_string(::getpid()));
     std::filesystem::create_directories(dir);
     g_gdf_path = (dir / "scripted.gdf").string();
     {
