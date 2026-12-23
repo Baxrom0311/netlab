@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "netlab/testing/bottleneck_router.hpp"
 #include "test_helpers.hpp"
 
 namespace netlab::tcp::testing {
@@ -37,10 +38,7 @@ struct DumbbellOpts {
     std::function<kernel::PartitionId(int node)> partition;
 };
 
-struct RouterCounters {
-    std::atomic<std::uint64_t> drops{0};
-    std::atomic<std::uint64_t> marks{0};
-};
+using RouterCounters = netlab::testing::bottleneck::RouterCounters;
 
 struct Dumbbell {
     std::unique_ptr<NetBuilder> b;

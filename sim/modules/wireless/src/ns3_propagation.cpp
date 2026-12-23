@@ -3,6 +3,7 @@
 //   src/propagation/model/propagation-loss-model.cc       Copyright (c) 2005,2006,2007 INRIA
 //   src/propagation/model/three-gpp-propagation-loss-model.cc
 //   src/propagation/model/channel-condition-model.cc      Copyright (c) 2019 SIGNET Lab, University of Padova
+//   src/propagation/model/jakes-process.cc                Copyright (c) 2012 Telum (www.telum.ru)
 // SPDX-License-Identifier: GPL-2.0-only. Not our work except for the changes listed in
 // ns3_propagation.hpp; each function names the ns-3 function and line it was taken from.
 #include "netlab/wireless/ns3_propagation.hpp"
@@ -228,16 +229,17 @@ double inh_shadowing_correlation_distance(LosCondition c) { return c == LosCondi
 
 // ---- LOS probabilities: channel-condition-model.cc ----------------------------------------------
 
-double rma_plos(const Position& a, const Position& b) {
-    // :965-998 (ComputePlos, which calls ComputePlosO2i at :973 with no indoor distance)
-    const double d = distance_2d(a, b);
+double rma_plos(const Position& a, const Position& b, double d_in) {
+    // :965-998 (ComputePlos, which calls ComputePlosO2i at :973 with no indoor distance;
+    // ComputePlosO2i subtracts the indoor part and floors at 0, :978-979)
+    const double d = std::max(distance_2d(a, b) - d_in, 0.0);
     if (d <= 10.0) return 1.0;
     return std::exp(-(d - 10.0) / 1000.0);
 }
 
-double uma_plos(const Position& a, const Position& b) {
-    // :1028-1088 (ComputePlos -> ComputePlosO2i at :1036)
-    const double d = distance_2d(a, b);
+double uma_plos(const Position& a, const Position& b, double d_in) {
+    // :1028-1088 (ComputePlos -> ComputePlosO2i at :1036; the indoor part at :1041-1042)
+    const double d = std::max(distance_2d(a, b) - d_in, 0.0);
     const double h_ut = bs_ut(a, b).h_ut;
     if (d <= 18.0) return 1.0;
     double c = 0.0;
@@ -246,9 +248,9 @@ double uma_plos(const Position& a, const Position& b) {
            (1.0 + c * 5.0 / 4.0 * std::pow(d / 100.0, 3.0) * std::exp(-d / 150.0));
 }
 
-double umi_plos(const Position& a, const Position& b) {
-    // :1118-1158 (ComputePlos -> ComputePlosO2i at :1126)
-    const double d = distance_2d(a, b);
+double umi_plos(const Position& a, const Position& b, double d_in) {
+    // :1118-1158 (ComputePlos -> ComputePlosO2i at :1126; the indoor part at :1131-1132)
+    const double d = std::max(distance_2d(a, b) - d_in, 0.0);
     if (d <= 18.0) return 1.0;
     return 18.0 / d + std::exp(-d / 36.0) * (1.0 - 18.0 / d);
 }
@@ -267,6 +269,72 @@ double inh_open_office_plos(const Position& a, const Position& b) {
     if (d <= 5.0) return 1.0;
     if (d > 5.0 && d <= 49.0) return std::exp(-(d - 5.0) / 70.8);
     return std::exp(-(d - 49.0) / 211.7) * 0.54;
+}
+
+// ---- O2I building penetration loss: three-gpp-propagation-loss-model.cc ---------------------------
+
+double o2i_low_loss_tw(double frequency_hz) {
+    // :60-66, O2iLowLossTw
+    const double l_glass = 2 + 0.2 * frequency_hz / 1e9;
+    const double l_concrete = 5 + 4 * frequency_hz / 1e9;
+    return 5 - 10 * std::log10(0.3 * std::pow(10, -l_glass / 10) + 0.7 * std::pow(10, -l_concrete / 10));
+}
+
+double o2i_high_loss_tw(double frequency_hz) {
+    // :73-80, O2iHighLossTw
+    const double l_iir_glass = 23 + 0.3 * frequency_hz / 1e9;
+    const double l_concrete = 5 + 4 * frequency_hz / 1e9;
+    return 5 - 10 * std::log10(0.7 * std::pow(10, -l_iir_glass / 10) + 0.3 * std::pow(10, -l_concrete / 10));
+}
+
+double o2i_sub6ghz_loss(double d_in) {
+    // :639-652: lossTw = 20, lossIn = 0.5 * distance2dIn, no normal deviation.
+    const double loss_tw = 20;
+    const double loss_in = 0.5 * d_in;
+    const double loss_normal_variate = 0;
+    return loss_tw + loss_in + loss_normal_variate;
+}
+
+double o2i_low_high_loss(bool low, double frequency_hz, double d_in, double normal) {
+    // :719-735 (low) and :804-820 (high): Tw + 0.5 * distance2dIn + a normal deviation, the
+    // deviation drawn by m_normalO2iLowLossVar / m_normalO2iHighLossVar (mean 0, std 4.4 / 6.5,
+    // :390-396), here the caller's standard normal times that std.
+    const double tw = low ? o2i_low_loss_tw(frequency_hz) : o2i_high_loss_tw(frequency_hz);
+    const double loss_in = 0.5 * d_in;
+    const double normal_variate = (low ? kO2iLowLossStd : kO2iHighLossStd) * normal;
+    return tw + loss_in + normal_variate;
+}
+
+// ---- Jakes fading: jakes-process.cc ---------------------------------------------------------------
+
+std::vector<JakesOscillator> jakes_oscillators(double doppler_hz, double phi, double theta,
+                                               std::span<const double> psi) {
+    // SetDopplerFrequencyHz (:83-86): m_omegaDopplerMax = 2 * dopplerFrequencyHz * M_PI.
+    const double omega_doppler_max = 2 * doppler_hz * kPi;
+    const auto n_oscillators = static_cast<unsigned int>(psi.size());
+    std::vector<JakesOscillator> out;
+    out.reserve(psi.size());
+    // ConstructOscillators (:89-112), the three draws supplied by the caller.
+    for (unsigned int i = 0; i < n_oscillators; i++) {
+        const unsigned int n = i + 1;
+        // 1a. alpha_n = (2 pi n - pi + theta) / (4 M)
+        const double alpha = (2.0 * kPi * n - kPi + theta) / (4.0 * n_oscillators);
+        // 1b. rotation speed
+        const double omega = omega_doppler_max * std::cos(alpha);
+        // 2. complex amplitude
+        const std::complex<double> amplitude =
+            std::complex<double>(std::cos(psi[i]), std::sin(psi[i])) * 2.0 / std::sqrt(n_oscillators);
+        // 3. the oscillator; the initial phase is common to all
+        out.push_back(JakesOscillator{amplitude, phi, omega});
+    }
+    return out;
+}
+
+double jakes_gain_db(std::span<const JakesOscillator> oscillators, double t_s) {
+    // GetComplexGain (:133-141) with Oscillator::GetValueAt (:35-38), then GetChannelGainDb (:144-149).
+    std::complex<double> sum_amplitude = std::complex<double>(0, 0);
+    for (const JakesOscillator& o : oscillators) sum_amplitude += o.amplitude * std::cos(t_s * o.omega + o.phase);
+    return 10 * std::log10((std::pow(sum_amplitude.real(), 2) + std::pow(sum_amplitude.imag(), 2)) / 2);
 }
 
 Position vector_difference(std::uint64_t id_a, const Position& a, std::uint64_t id_b, const Position& b) {

@@ -276,7 +276,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"ima", "op_ima_sim_attr_get_str", I, true, 2, ""},
     {"ima", "op_ima_sim_attr_exists", I, true, 209, ""},
     {"ima", "op_ima_obj_hname_get", I, true, 16, "node.module"},
-    {"ima", "op_ima_obj_pos_get", A, true, 66, "from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform"},
+    {"ima", "op_ima_obj_pos_get", A, true, 66, "from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform. The C prototype in refport answers the reference's six results instead (finding K84)"},
     {"ima", "op_ima_obj_pos_notification_register", U, true, 2, "nothing moves a process-module object, so no callback could ever fire"},
     {"ima", "op_ima_obj_command", A, true, 3, "a command the transmitter's process model declares (FsmDef::commands) arrives as a forced remote interrupt; \"abort\" on a bus transmitter channel is the one declared"},
     {"ima", "op_ima_obj_event_notify", U, true, 7, "notifies a transceiver channel of an event; no model here takes one"},
