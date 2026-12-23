@@ -13,8 +13,9 @@
 #include <string>
 #include <vector>
 
-#include <catch2/catch_test_macros.hpp>
 #include <unistd.h>
+
+#include <catch2/catch_test_macros.hpp>
 
 #include "netlab/results/reader.hpp"
 #include "test_helpers.hpp"
@@ -41,7 +42,8 @@ std::vector<Row> rows_of(const results::RunReader& r, const std::string& owner, 
 
 struct Written {
     std::filesystem::path dir;
-    // Named for this run as well as the tag: TMPDIR is shared by every build tree on the machine.
+    // Per process: TMPDIR is shared by every tree and run on the machine, and two runs of this
+    // binary would remove each other's directory.
     explicit Written(const std::string& tag)
         : dir(std::filesystem::temp_directory_path() / (tag + "_" + std::to_string(::getpid()))) {
         std::filesystem::remove_all(dir);

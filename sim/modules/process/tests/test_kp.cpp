@@ -7,7 +7,6 @@
 #include <fstream>
 #include <string>
 #include <vector>
-#include <unistd.h>
 
 #include "netlab/results/reader.hpp"
 #include "testnet.hpp"
@@ -1474,7 +1473,7 @@ TEST_CASE("K10 op_pk_total_size_set solves for the bulk and refuses a total belo
 
 namespace {
 std::filesystem::path write_gdf(const std::string& name, const std::string& body) {
-    // Named for this run: TMPDIR is shared by every build tree on the machine.
+    // Per process, as test_kp_wired.cpp's: TMPDIR is shared by every tree and run on the machine.
     const auto p = std::filesystem::temp_directory_path() / (std::to_string(::getpid()) + "_" + name);
     std::ofstream(p) << body;
     return p;

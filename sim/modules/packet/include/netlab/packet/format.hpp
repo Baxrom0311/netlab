@@ -13,7 +13,9 @@
 namespace netlab::packet {
 
 // Order matches the alternative order of Value (value.hpp).
-enum class FieldKind : unsigned { UInt = 0, Int = 1, Double = 2, String = 3, Bytes = 4, Packet = 5 };
+// Struct is the reference's `structure` field (finding K6): a block the model owns through a copy
+// and a deallocation procedure it hands the setter, carried as packet::StructRef.
+enum class FieldKind : unsigned { UInt = 0, Int = 1, Double = 2, String = 3, Bytes = 4, Packet = 5, Struct = 6 };
 
 // How much a field contributes to the enclosing packet's size. The reference's format files state
 // a size per field and it is independent of the field's kind and of what the field stores:
@@ -110,7 +112,7 @@ struct FieldDef {
     // bytes (refport/src/struct_fields.hpp). Bytes kind only; the format is not serializable.
     // `atm/ams_atm_cell.pk.m` declares `header fields` as structure, 40 bits, over a 40-byte
     // struct. Declared last, for the same reason as `sizing`.
-    bool structure = false;
+    bool carried_bytes = false;
 
     static FieldDef uint_(std::string n, unsigned bits, std::optional<std::uint64_t> init = {}) {
         FieldDef d{std::move(n), FieldKind::UInt, bits, {}};
@@ -158,10 +160,10 @@ struct FieldDef {
         FieldDef d{std::move(n), FieldKind::Bytes, bits, {}};
         return d;
     }
-    static FieldDef structure_(std::string n, unsigned bits) {
+    static FieldDef carried_structure(std::string n, unsigned bits) {
         FieldDef d{std::move(n), FieldKind::Bytes, bits, {}};
         d.sizing = FieldSizing::Declared;
-        d.structure = true;
+        d.carried_bytes = true;
         return d;
     }
     // A real field the packet is charged NOTHING for, holding a full IEEE-754 double:
@@ -204,6 +206,13 @@ struct FieldDef {
     // payload's size to `op_pk_bulk_size_set`. Finding K4.
     static FieldDef packet_sized(std::string n, unsigned bits) {
         FieldDef d{std::move(n), FieldKind::Packet, bits, {}};
+        d.sizing = FieldSizing::Declared;
+        return d;
+    }
+    // A `structure` field of a declared size (finding K6): charged `bits` whatever it holds, as
+    // the reference charges a structure field its declared size.
+    static FieldDef structure(std::string n, unsigned bits) {
+        FieldDef d{std::move(n), FieldKind::Struct, bits, {}};
         d.sizing = FieldSizing::Declared;
         return d;
     }

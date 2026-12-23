@@ -7,7 +7,8 @@
 // pipeline stage models in the attribute order rxgroup, txdel, closure, chanmatch, tagain,
 // propdel, and the receiver module in the order ragain, power, bkgnoise, inoise, snr, ber,
 // error, ecc; see sim/docs/wireless.md section 9, fact 1 and fact 2). The *behaviour* of each
-// stage is this module's own, written from the physics and from IEEE 802.11.
+// stage is this module's own, written from the physics and from IEEE 802.11, except `ber`, which
+// is ported from the reference's wlan_ber.ps.c (finding W27; provenance in src/pipeline.cpp).
 //
 // The record passed between stages is netmodel::TransmissionData: netmodel owns the vocabulary
 // of a radio transmission and its stage signature, this module owns the stage set the 802.11
@@ -196,7 +197,8 @@ struct PipelineDefaults {
     // fills it; a pipeline built without it uses seed 1 and the TransmissionData positions.
     std::function<propagation::RunContext*()> propagation_run;
     // The frame error model in the `ber` stage (error_rate.hpp, wireless.md section 13). The
-    // default is the reference's own stage, and then `ber` is netmodel's radio_ber.
+    // default is the reference's own stage, and then `ber` is stages::wlan_ber, the port of
+    // wlan_ber.ps.c (finding W27).
     error_rate::Config error_rate{};
 };
 
@@ -302,8 +304,18 @@ Stage inoise();
 // 10 log10(rcvd_power / (bkg_noise + noise_accum)). Writes snr_db.
 Stage snr();
 
-// Modulation curve lookup at snr_db + the receiver's processing gain. Writes ber.
+// The reference's `wlan_ber.ps.c` (finding W27): the curve is chosen by the rate the frame was
+// sent at - the transmitter channel's data rate - and read at snr_db plus that rate's processing
+// gain. The receiver's `modulation` and `processing_gain_db` are not read, as the reference's
+// stage reads neither. Writes ber. ber() is the same stage.
+Stage wlan_ber();
 Stage ber();
+// The curve wlan_ber reads at a rate: dpsk, except cck_55 at 5.x and cck_11 at 11.x Mbit/s,
+// bpsk at 6 and 9, qpsk at 12 and 18, qam16 at 24 and 36, qam64 at 48 and 54; the slot is the
+// whole number of Mbit/s modulo 55.
+std::string_view wlan_modulation_name(double data_rate_bps);
+// 10 log10(11e6 / rate) below 6 Mbit/s and at exactly 11 Mbit/s, 0 otherwise.
+double wlan_processing_gain_db(double data_rate_bps);
 
 // Binomial(segment_bits, ber) drawn from the receiver channel's own RNG stream, accumulated
 // into num_errors; actual_ber is num_errors / size_bits.
@@ -322,7 +334,9 @@ Stage ecc(double rx_power_threshold_w,
 double free_space_pathloss_db(double distance_m, double frequency_hz);
 // Centre frequency of a band given as (min frequency, bandwidth), both in Hz.
 double band_centre_hz(double min_frequency_hz, double bandwidth_hz);
-// The modulation table every wireless scenario starts from: netmodel's seven textbook curves.
+// The modulation table every wireless scenario starts from: the reference's nineteen shipped
+// curves (netmodel::ModulationTable::reference), plus netmodel's textbook `fsk`, the one name of
+// its textbook set the reference does not ship.
 // MEASURED (fact 4): the reference's WLAN station uses `dpsk` on both its transmitter and its
 // receiver channel, not the kernel's `bpsk` default, so that is this module's default too.
 inline constexpr std::string_view kDefaultModulation = "dpsk";

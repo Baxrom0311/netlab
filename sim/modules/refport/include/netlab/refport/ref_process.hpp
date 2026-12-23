@@ -173,6 +173,9 @@ packet::Status register_tr_formats(packet::FormatRegistry& reg);
 packet::Status register_ethcoax_formats(packet::FormatRegistry& reg);
 // The same for the ported FDDI MAC: fddi_mac_fr, fddi_mac_tk, fddi_mac_ind (src/fddi_formats.cpp).
 packet::Status register_fddi_formats(packet::FormatRegistry& reg);
+// The four the reference's WLAN MACs create: wlan_mac, wlan_control, wlan_beacon_body and
+// wlan_action_mmpdu_body, whose headers and bodies are structure fields (src/wlan_formats.cpp).
+packet::Status register_wlan_formats(packet::FormatRegistry& reg);
 
 // The formats the ported ATM translator, switch and layer create -- ams_atm_cell,
 // ams_neighbor_notify, ams_qos -- from the reference's format files (src/atm_formats.cpp).
@@ -235,6 +238,13 @@ const RefModel& fddi_mac_interface_model();
 const RefModel& Plane_model();
 // ip/ip_traf_gen.pr.m, the raw-IP source and sink of ethernet_ip_station_adv and ppp_ip_station_adv.
 const RefModel& ip_traf_gen_model();
+// traf_gen/rpg_dispatcher.pr.m, the Raw Packet Generator of ethernet_rpg_station_adv,
+// ethernet_rpg_wkstn_adv and ppp_rpg_wkstn_adv, and the four models below it.
+const RefModel& rpg_dispatcher_model();
+const RefModel& rpg_mgr_model();
+const RefModel& rpg_flow_model();
+const RefModel& rpg_source_model();
+const RefModel& rpg_onoff_source_model();
 // ip/ip_vpn_config.pr.m, the process of the VPN configuration object (`ip_vpn_config`, `IP VPN Config`).
 const RefModel& ip_vpn_config_model();
 

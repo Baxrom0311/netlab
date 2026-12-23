@@ -22,6 +22,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+
 #include <unistd.h>
 
 #include "netlab/process/models.hpp"
@@ -509,8 +510,10 @@ struct Ran {
 
 Ran run_once() {
     g = Seen{};
-    // A directory of this run's own: TMPDIR is shared by every build tree on the machine, and two
-    // runs writing one fixed name let a reader see the other's half-written file.
+    // One directory per process: TMPDIR is shared by every tree and run on the machine, and a
+    // second netlab_refport_tests truncating this file between the write and the read below left
+    // oms_dist_scripted_file_outcome an empty table to index (an ASan heap-buffer-overflow at
+    // oms_dist_support.ex.c:678, seen 2026-12-23 while another tree ran the same binary).
     const auto dir = std::filesystem::temp_directory_path() / ("netlab-wired-" + std::to_string(::getpid()));
     std::filesystem::create_directories(dir);
     g_gdf_path = (dir / "scripted.gdf").string();
@@ -556,6 +559,8 @@ Ran run_once() {
     r.odb_result = odb ? *odb : -1;
     for (const auto& c : net.odb_commands()) r.odb_listed = r.odb_listed || c == "wired_status";
     r.seen.odb_ran_with = g.odb_ran_with;
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);  // the run read it at its start; it is this process's own
     return r;
 }
 

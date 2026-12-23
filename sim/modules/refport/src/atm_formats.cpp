@@ -55,7 +55,7 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     using packet::FormatDef;
     FormatDef cell;
     cell.name = "ams_atm_cell";
-    cell.fields = {FieldDef::structure_("header fields", 40), FieldDef::packet("payload"),
+    cell.fields = {FieldDef::carried_structure("header fields", 40), FieldDef::packet("payload"),
                    FieldDef::int_("payload_bits", 384, 0)};
     cell.unset_fields_are_free = true;
     FormatDef notify;
@@ -102,7 +102,7 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     cpcs.unset_fields_are_free = true;
     FormatDef sscop;
     sscop.name = "ams_sscop_pdu";
-    sscop.fields = {FieldDef::packet("Information"), FieldDef::structure_("PDU Parameters", 56),
+    sscop.fields = {FieldDef::packet("Information"), FieldDef::carried_structure("PDU Parameters", 56),
                     FieldDef::int_("PDU Type", 8, 0)};
     sscop.unset_fields_are_free = true;
     FormatDef dr;

@@ -505,7 +505,7 @@ TEST_CASE("K73 a format carrying the reference's set tokens charges only the fie
 // `atm/ams_atm_cell.pk.m` declares `header fields` as structure, 40 bits, unset, over a 40-byte C
 // struct; a port carries the struct's bytes (refport/src/struct_fields.hpp).
 TEST_CASE("a structure field is charged its declared width whatever it holds", "[format][structure]") {
-    FormatDef d{"cell_like", {FieldDef::structure_("header fields", 40), FieldDef::int_("payload_bits", 384, 0)}};
+    FormatDef d{"cell_like", {FieldDef::carried_structure("header fields", 40), FieldDef::int_("payload_bits", 384, 0)}};
     d.unset_fields_are_free = true;
     auto f = Format::make(d);
     REQUIRE(f);

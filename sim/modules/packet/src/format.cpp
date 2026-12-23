@@ -17,6 +17,8 @@ FieldSizing resolved_sizing(const FieldDef& fd) {
         case FieldKind::Bytes: return fd.bits ? FieldSizing::Declared : FieldSizing::FromValue;
         // The reference's `inherited`.
         case FieldKind::Packet: return FieldSizing::FromValue;
+        // A structure is charged its declared size (finding K6).
+        case FieldKind::Struct: return FieldSizing::Declared;
     }
     return FieldSizing::Declared;
 }
@@ -89,7 +91,7 @@ Result<std::shared_ptr<const Format>> Format::make(FormatDef def) {
                 // `app name` -- is a fixed contribution of zero, so the format keeps a fixed width
                 // even though it cannot be packed into bits.
                 if (fd.bits == 0) ser = false;
-                if (fd.structure) {
+                if (fd.carried_bytes) {
                     if (fd.sizing != FieldSizing::Declared)
                         return bad("a structure field is bytes of a declared width");
                     ser = false;
@@ -104,6 +106,12 @@ Result<std::shared_ptr<const Format>> Format::make(FormatDef def) {
                 if (fd.sizing == FieldSizing::FromValue && fd.bits != 0)
                     return bad("inherited packet field has no declared width");
                 if (fd.sizing == FieldSizing::FromValue) variable = true;
+                ser = false;
+                break;
+            case FieldKind::Struct:
+                // Finding K6: charged its declared size; never serializable, a model's block is
+                // not a bit field.
+                if (fd.sizing != FieldSizing::Declared) return bad("a structure field is charged its declared size");
                 ser = false;
                 break;
             default: return bad("unknown kind");
@@ -131,6 +139,7 @@ const char* kind_name(FieldKind k) {
         case FieldKind::String: return "string";
         case FieldKind::Bytes: return "bytes";
         case FieldKind::Packet: return "packet";
+        case FieldKind::Struct: return "structure";
     }
     return "unknown";
 }
@@ -156,7 +165,7 @@ std::optional<std::string> definition_disagreement(const FormatDef& a, const For
             return std::format("field '{}' is charged its declared {} bits in one and what its value occupies"
                                " in the other",
                                a.fields[i].name, a.fields[i].bits);
-        if (a.fields[i].structure != bf[i].structure)
+        if (a.fields[i].carried_bytes != bf[i].carried_bytes)
             return std::format("field '{}' is a structure in one and not in the other", a.fields[i].name);
     }
     if (a.fields.size() != bf.size()) {

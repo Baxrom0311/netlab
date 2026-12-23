@@ -41,8 +41,35 @@ std::expected<ModulationCurve, std::string> ModulationCurve::from_points(std::ve
     return c;
 }
 
+std::expected<ModulationCurve, std::string> ModulationCurve::sampled(double ebno_min_db, double ebno_spacing_db,
+                                                                     std::vector<double> ber) {
+    if (ber.empty()) return std::unexpected("sampled modulation curve needs at least one sample");
+    if (!std::isfinite(ebno_min_db) || !std::isfinite(ebno_spacing_db) || !(ebno_spacing_db > 0.0))
+        return std::unexpected("sampled modulation curve needs a finite start and a positive spacing");
+    for (const double b : ber)
+        if (!std::isfinite(b) || b < 0.0 || b > 1.0)
+            return std::unexpected("sampled modulation curve BER values must be in [0,1]");
+    ModulationCurve c;
+    c.min_db_ = ebno_min_db;
+    c.spacing_db_ = ebno_spacing_db;
+    c.pts_.reserve(ber.size());
+    for (std::size_t i = 0; i < ber.size(); ++i)
+        c.pts_.emplace_back(ebno_min_db + static_cast<double>(i) * ebno_spacing_db, ber[i]);
+    return c;
+}
+
 double ModulationCurve::ber(double snr_db) const {
     if (pts_.empty()) return 0.0;
+    if (spacing_db_ > 0.0) {
+        // The reference kernel's op_tbl_mod_ber, MEASURED (see the class comment): the sample
+        // index is (int) ((snr - min) / spacing) in double arithmetic, clamped to the table, and
+        // the sample's BER is returned as it stands. A NaN SNR reads the first sample (a choice:
+        // the kernel's (int) of a NaN is undefined, and no stage of ours produces one).
+        if (!(snr_db > min_db_)) return pts_.front().second;
+        const double r = (snr_db - min_db_) / spacing_db_;
+        if (!(r < static_cast<double>(pts_.size() - 1))) return pts_.back().second;
+        return pts_[static_cast<std::size_t>(r)].second;
+    }
     if (snr_db <= pts_.front().first) return pts_.front().second;
     if (snr_db >= pts_.back().first) return pts_.back().second;
     auto hi = std::upper_bound(pts_.begin(), pts_.end(), snr_db,
@@ -99,6 +126,14 @@ ModulationTable ModulationTable::standard() {
     return t;
 }
 
+ModulationTable ModulationTable::defaults() {
+    ModulationTable t = reference();
+    for (const char* n : {"bpsk", "qpsk", "msk", "dpsk", "fsk", "qam16", "qam64"})
+        if (!t.find(n))
+            if (auto c = ModulationCurve::theoretical(n)) t.add(n, std::move(*c));
+    return t;
+}
+
 const ModulationCurve* ModulationTable::find(std::string_view name) const {
     auto it = curves_.find(name);
     return it == curves_.end() ? nullptr : &it->second;
@@ -137,6 +172,14 @@ double background_noise_w(double noise_figure, double bandwidth_hz) {
     // Receiver noise (nf - 1) * T0 plus the background itself at T0: the thermal floor k T0 B is
     // always present (an ideal receiver with nf == 1 still sees k T0 B), then the ambient term.
     return nf * bkg_temp_k * k_boltzmann * bandwidth_hz + ambient_w_per_hz * bandwidth_hz;
+}
+
+double processing_gain_db(const RxChannelAttrs& rx) {
+    if (rx.processing_gain_db) return *rx.processing_gain_db;
+    // dra_ber.ps.c:35 reads OPC_TDA_RA_PROC_GAIN, which the kernel fills for a disabled attribute;
+    // its value is this quotient form, MEASURED (see the declaration).
+    if (!(rx.bandwidth_hz > 0.0) || !(rx.data_rate_bps > 0.0)) return 0.0;
+    return 10.0 * std::log10(rx.bandwidth_hz / rx.data_rate_bps);
 }
 
 double band_overlap(double tx_min, double tx_bw, double rx_min, double rx_bw) {
@@ -343,7 +386,7 @@ Stage radio_snr() {
 
 Stage radio_ber() {
     return [](TransmissionData& td, const StageContext& c) {
-        const double eff = td.snr_db + (td.rx_attrs ? td.rx_attrs->processing_gain_db : 0.0);
+        const double eff = td.snr_db + (td.rx_attrs ? processing_gain_db(*td.rx_attrs) : 0.0);
         const ModulationCurve* curve = nullptr;
         if (c.modulations && td.rx_attrs) curve = c.modulations->find(td.rx_attrs->modulation);
         if (!curve) {

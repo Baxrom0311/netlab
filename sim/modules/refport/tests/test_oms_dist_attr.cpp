@@ -6,13 +6,12 @@
 // PROVENANCE: ours. Nothing here is copied from the reference. Every expected value was worked out
 // from the reference's own control flow in ref/src/ and is cited by line.
 //
-// What is NOT driven, and why. oms_dist_support's main entry point, oms_dist_load, calls
-// prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim) on its first call -- the typed-file tree, one
-// of the subsystems src/prg_c_shim.cpp refuses by name -- so every procedure that reaches it
-// aborts, and that includes oms_dist_load_from_string for any real distribution. What IS driven is
-// the eight procedures that compute an outcome from their arguments and the process's own random
-// stream, which is the part of the file a model actually spends its time in, plus both of the
-// procedures that read a simulation attribute.
+// oms_dist_load and oms_dist_load_from_string are driven since 2026-12-23, when
+// prg_tfile_name_list_get (PrgC_Tfile_Type_Pdf_Sim), which oms_dist_load asks on its first call
+// (:525), came to answer the kernel's 22 distribution names (src/prg_c_shim.cpp). The loader
+// cases below assert the three ways :572-616 can go: a kernel name is loaded by op_dist_load, one
+// of the file's own two (`oms_pareto`, `smoothed pareto`) gets its own outcome procedure, and any
+// other name is loaded as constant (arg0) with a message.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -28,6 +27,7 @@
 extern "C" {
 #include "opnet.h"
 
+#include "oms_dist_support.h"
 #include "oms_sim_attr_cache.h"
 }
 
@@ -144,6 +144,50 @@ Collected drive(std::uint64_t seed) {
     return g_collected;
 }
 
+
+// The loader's three paths, from inside a process (op_dist_load needs one). Each name is used by no
+// other case in this binary: the file keeps every handle it loads in a mapping that outlives the
+// network (known_dist_handle_mapping, :517-544), so a name loaded before is answered from there and
+// prints nothing.
+struct Loaded {
+    std::vector<double> kernel_expon, kernel_powerfn, smoothed, unknown;
+    OmsT_Dist_Handle a = nullptr, a_again = nullptr;
+    std::vector<double> again;
+};
+Loaded g_loaded;
+class Loader final : public Process {
+public:
+    const FsmDef& fsm() const override {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_dist_loader";
+            d.initial = "init";
+            d.states = {{"init", false, "init", "", "loads and draws"}};
+            d.transitions = {{"init", "init", "", "", "tr_0"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(Binder& b) override { b.exec("init", &Loader::init_enter); }
+
+private:
+    void init_enter() {
+        OmsT_Dist_Handle e = oms_dist_load_from_string("exponential (2.75)");
+        OmsT_Dist_Handle p = oms_dist_load_from_string("powerfunction (2.0, 3.25)");
+        OmsT_Dist_Handle s = oms_dist_load("smoothed pareto", 2.0, 1.25);
+        OmsT_Dist_Handle u = oms_dist_load_from_string("no_such_pdf (4.25)");
+        for (int i = 0; i < 32; ++i) {
+            g_loaded.kernel_expon.push_back(oms_dist_outcome(e));
+            g_loaded.kernel_powerfn.push_back(oms_dist_outcome(p));
+            g_loaded.smoothed.push_back(oms_dist_outcome(s));
+            g_loaded.unknown.push_back(oms_dist_outcome(u));
+        }
+        g_loaded.a = e;
+        g_loaded.a_again = oms_dist_load("exponential", 2.75, 0.0);
+        for (int i = 0; i < 8; ++i) g_loaded.again.push_back(oms_dist_outcome(g_loaded.a_again));
+    }
+};
 }  // namespace
 
 TEST_CASE("oms_dist_lognormal_parameters_get inverts the lognormal moments",
@@ -253,4 +297,57 @@ TEST_CASE("Oms_Sim_Attr_* read the simulation attributes and cache them",
     // name in our shim while the KP behind it was implemented.
     CHECK(c.run_name_present);
     CHECK(c.run_name == "tier_probe-base-DES-1");
+}
+
+TEST_CASE("oms_dist_load finds the kernel's names, its own two, and falls back to constant", "[refport][ex][omsdist][dist]") {
+    g_loaded = Loaded{};
+    Network net({.seed = 3});
+    (void)net.models().add("test_dist_loader", [] { return std::unique_ptr<Process>(std::make_unique<Loader>()); });
+    const ObjId node = *net.add_node("n");
+    ModuleAttrs a;
+    a.process_model = "test_dist_loader";
+    (void)net.add_module(node, "loader", ModuleKind::Processor, a);
+    REQUIRE(net.run_until(SimTime::from_seconds(1.0)).has_value());
+    REQUIRE(g_loaded.kernel_expon.size() == 32);
+    // A kernel name: op_dist_load's exponential, so outcomes vary and are >= 0. Had the name not
+    // been in the list, :604-615 would have loaded constant (2.75) and every outcome would be 2.75.
+    bool varies = false;
+    for (double v : g_loaded.kernel_expon) {
+        CHECK(v >= 0.0);
+        if (v != g_loaded.kernel_expon.front()) varies = true;
+    }
+    CHECK(varies);
+    // `powerfunction` is the installation's file name (sim/tools/opnet/probes/geo-pdf/run.txt,
+    // `NLGQ P 16`); op_dist_load loads it -- shape 2.0, scale 3.25 -- and its outcomes lie in
+    // [0, 3.25].
+    varies = false;
+    for (double v : g_loaded.kernel_powerfn) {
+        CHECK(v >= 0.0);
+        CHECK(v <= 3.25);
+        if (v != g_loaded.kernel_powerfn.front()) varies = true;
+    }
+    CHECK(varies);
+    // `smoothed pareto` is not a kernel name; it gets the file's own outcome procedure (:595-599).
+    varies = false;
+    for (double v : g_loaded.smoothed) {
+        CHECK(std::isfinite(v));
+        if (v != g_loaded.smoothed.front()) varies = true;
+    }
+    CHECK(varies);
+    // Anything else: constant (arg0), and a message saying so (:604-615).
+    for (double v : g_loaded.unknown) CHECK(v == 4.25);
+    bool said = false;
+    for (const std::string& line : net.logs())
+        if (line.find("Unable to load specified distribution \"no_such_pdf (4.25, 0.00)\".") != std::string::npos) said = true;
+    CHECK(said);
+    // The same name and arguments a second time is NOT pinned to give the same handle. :528-544
+    // looks it up in the mapping, but the mapping's order, oms_dist_mapping_lessthan (:95-112),
+    // answers "less" when ANY of name, arg0, arg1 is less -- not a strict weak order -- so whether
+    // a lookup finds an earlier handle depends on what else the mapping holds. Here, after the
+    // other loads of this binary, it did not (a second handle, the same distribution). What is
+    // pinned is that the second load is the kernel's exponential too.
+    REQUIRE(g_loaded.a_again != nullptr);
+    REQUIRE(g_loaded.again.size() == 8);
+    for (double v : g_loaded.again) CHECK(v >= 0.0);
+    CHECK(g_loaded.again.front() != g_loaded.again.back());
 }
