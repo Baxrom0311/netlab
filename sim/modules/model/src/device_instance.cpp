@@ -122,15 +122,18 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
             if (const process::ProcessFactory* f = net.models().find(a.process_model))
                 if (auto probe = (*f)(); probe && probe->fsm().subqueue_count > 1)
                     a.subqueues = probe->fsm().subqueue_count;
-        // A transmitter or receiver that got this far is point-to-point or bus with one channel
-        // (transceiver_model refuses the rest above), and is created as the reference's own object
-        // type so that a model walking from a MAC to its transmitter to its link or its tap finds
-        // one.
+        // A transmitter or receiver that got this far is point-to-point, bus or radio with one
+        // channel (transceiver_model refuses the rest above), and is created as the reference's
+        // own object type so that a model walking from a MAC to its transmitter to its link, its
+        // tap or its radio channel finds one.
         const bool bus = medium_of(m) == Medium::Bus;
+        const bool radio = medium_of(m) == Medium::Radio;
         auto kind = process::ModuleKind::Processor;
         if (m.kind == ModuleKind::Queue) kind = process::ModuleKind::Queue;
-        if (m.kind == ModuleKind::Transmitter) kind = bus ? process::ModuleKind::BuTx : process::ModuleKind::PtTx;
-        if (m.kind == ModuleKind::Receiver) kind = bus ? process::ModuleKind::BuRx : process::ModuleKind::PtRx;
+        if (m.kind == ModuleKind::Transmitter)
+            kind = bus ? process::ModuleKind::BuTx : radio ? process::ModuleKind::RaTx : process::ModuleKind::PtTx;
+        if (m.kind == ModuleKind::Receiver)
+            kind = bus ? process::ModuleKind::BuRx : radio ? process::ModuleKind::RaRx : process::ModuleKind::PtRx;
         auto id = net.add_module(*node, m.name, kind, a);
         if (!id)
             return fail(DeviceErrc::Network, nm.name,
