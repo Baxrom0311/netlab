@@ -233,16 +233,20 @@ each measured on the tree it names; a later move adds a paragraph that cites the
 a column.
 
 **The bulk import (`sim/bulk-import`, on its merge with main at `baab1e51`), 2026-12-24:** the block
-above is `netlab_census --write` on the merged tree. `sim/tools/opnet/bulk_import.py` measured all
-316 reference process models not in refport (GCC 15.2.0 Debug ASan/UBSan): 25 compile, link, run
-alone for 10 ms and give identical results at 1 and 2 threads, 5 of them already registered by the
-product, and the other 20 are landed unchanged, with the two child models they create (`csma_ca`,
-`wlan_mac_hcf`). Before it the registry had 126 models and D1 was 104; with them, 148 and 108: `sna_mainframe`, `wimax_attr_definer_adv`, `wlan_eth_bridge_adv` and
-`wlan_station_adv` become model-complete. **Those 21 models, and the devices they complete, are
-smoke-tested only**: each reaches its wait state with no error, and nothing asserts what it does.
-No run opened a reference data file the export lacks (the document lists the eight its sources
-name).
-The figures beside D1 are the block's; `sim/docs/bulk-import.md` holds every model's cause.
+above is `netlab_census --write` on the merged tree (`c70792c1`, GCC 15.2.0 Debug ASan/UBSan).
+`sim/tools/opnet/bulk_import.py` measured all 316 reference process models not in refport: 25
+compile, link, run alone for 10 ms and give identical results at 1 and 2 threads, 5 of them already
+registered by the product, and the other 20 are landed unchanged, with the two child models they
+create (`csma_ca`, `wlan_mac_hcf`). On main at `baab1e51` the block read registry 126, D1 104, D2
+97, 76 devices run with 1855 point-to-point objects, refused 7, partial 230, no model 67, one short
+38 (30 of them D2 at once), transceiver-free 23; with the landing it reads 148, 108, 99, 77 with
+1856, 9, 242, 51, 37 (31), 22. `sna_mainframe`, `wimax_attr_definer_adv`, `wlan_eth_bridge_adv` and
+`wlan_station_adv` become model-complete; the first two are D2, and the two wireless LAN devices
+are refused by name, each for a statistic wire naming `radio receiver.received power (W)`, which our
+transceivers do not register. **Those 22 models, and
+the devices they complete, are smoke-tested only**: each reaches its wait state with no error, and
+nothing asserts what it does. No run opened a reference data file the export lacks
+(`sim/docs/bulk-import.md` lists the eight its sources name, and every model's cause).
 
 **The merge of `sim/dist-and-dispatch` (staged at `1c2e7649`, with main #316-#318) with main #319,
 2026-12-23:** the block above is `netlab_census --write` on the merged tree, and it is the
