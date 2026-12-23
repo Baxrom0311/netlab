@@ -42,6 +42,7 @@
 // one.
 #include "netlab/apps/config.hpp"
 #include "netlab/registry/all_models.hpp"
+#include "netlab/refport/bulk_models.hpp"
 // Four cases below build a DELIBERATELY PARTIAL registry -- `register_std_models` alone, `apps`
 // alone, `ethernet` alone -- to show what a device census says against one, and two of them need
 // EthShared installed because the hub and bridge models read it at init. Those are the only
@@ -809,6 +810,48 @@ TEST_CASE("the two VPN configuration objects run to their parse state", "[device
         CHECK(root->engine().state_name() == "parse");
         CHECK(root->engine().invocations() == 6);
     }
+}
+
+// D3 for every device a bulk-imported model completed (sim/docs/bulk-import.md). Those models are
+// SMOKE-TESTED ONLY: refport/tests/test_bulk_smoke.cpp runs each alone to its wait, and this runs
+// each buildable device that names one for 10 ms, in its own Network, and requires that the run
+// completes with no error and that nothing ended the simulation. It is the device-level form of
+// the same claim and asserts nothing about what any of those models does. The devices with
+// transceivers among them are run a second time, with their transceivers asked, by the case above.
+TEST_CASE("every device a bulk-imported model completed runs 10 ms with no error", "[devices][coverage][bulk]") {
+    const auto lib = load_library();
+    const auto devices = devices_of(lib);
+    const auto c = model::census(devices, product_models());
+    const auto& bulk = netlab::refport::bulk_model_names();
+    std::size_t ran = 0;
+    for (const auto& d : c.per_device) {
+        if (!d.buildable()) continue;
+        if (std::none_of(d.required.begin(), d.required.end(), [&bulk](const std::string& r) {
+                return std::find(bulk.begin(), bulk.end(), r) != bulk.end();
+            }))
+            continue;
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices)
+            if (x->name == d.name) nm = x;
+        REQUIRE(nm != nullptr);
+        INFO("device " << d.name);
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        ethernet::EthShared shared;
+        ethernet::EthShared::install(net, shared);
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        CHECK(net.run_until(SimTime::from_ms(10), false).has_value());
+        for (const auto& e : net.errors()) {
+            INFO("error: " << e.message);
+            CHECK(false);
+        }
+        CHECK_FALSE(net.sim_ended());
+        ++ran;
+    }
+    std::cout << "bulk-completed devices run: " << ran << '\n';
+    CHECK(ran == expected("bulk_devices_run"));
 }
 
 TEST_CASE("the devices oms_resource_manager completed run the reference's CPU",

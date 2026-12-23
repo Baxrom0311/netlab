@@ -58,6 +58,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import textwrap
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -178,6 +179,8 @@ def refport_models():
     return have
 
 
+# Every compile runs here, so the relative paths ccache's base_dir writes into a depfile resolve.
+COMPILE_CWD = os.path.dirname(SIM)
 KERNEL_INCLUDE = os.path.join(os.path.dirname(STD), 'kernel_include')
 BULK_CMAKE = os.path.join(REFPORT, 'cmake', 'bulk_models.cmake')
 
@@ -360,6 +363,24 @@ def classify_compile_error(msg):
     return re.sub(r"\s+", ' ', msg)[:110]
 
 
+def headers_of(path, dep):
+    """Every reference header the compile took from outside ref/include -- std/include, the model's
+    own directory, the generated tree -- by its path in the reference, read off the depfile."""
+    if not os.path.exists(dep):
+        return []
+    deps = open(dep).read().replace('\\\n', ' ').split(':', 1)[-1].split()
+    hs = set()
+    for d in deps:
+        d = os.path.normpath(os.path.join(COMPILE_CWD, d))  # ccache's base_dir makes them relative
+        if d == os.path.normpath(path) or not d.endswith('.h'):
+            continue
+        if (d.startswith(STD + os.sep) or d.startswith(GEN + os.sep)) and \
+                not os.path.exists(os.path.join(REF_INCLUDE, os.path.basename(d))) and \
+                not os.path.exists(os.path.join(REFPORT, 'include', os.path.basename(d))):
+            hs.add(rel_std(d))
+    return sorted(hs)
+
+
 def compile_one(args):
     """Compile one reference source to an object, strictly and then leniently.
 
@@ -375,7 +396,7 @@ def compile_one(args):
     cc = base_cmd[0]
     strict = ['sh', LAUNCHER, 'ccache', cc] + base_cmd[1:] + inc + ['-MD', '-MF', dep, '-c', path, '-o', obj]
     res = {'ok': False, 'obj': obj, 'error': '', 'error_text': '', 'warnings': {}, 'headers': [], 'strict': False}
-    rc, out, err = sh(strict, timeout=900, env=env)
+    rc, out, err = sh(strict, timeout=900, env=env, cwd=COMPILE_CWD)
     text = out + err
     if rc == 0:
         res.update(ok=True, strict=True)
@@ -393,7 +414,7 @@ def compile_one(args):
                 slot[0] += 1
         lenient = ['sh', LAUNCHER, 'ccache', cc] + [a for a in base_cmd[1:] if a != '-Werror'] + ['-w'] + inc + \
             ['-MD', '-MF', dep, '-c', path, '-o', obj]
-        rc2, out2, err2 = sh(lenient, timeout=900, env=env)
+        rc2, out2, err2 = sh(lenient, timeout=900, env=env, cwd=COMPILE_CWD)
         if rc2 == 0:
             res['ok'] = True
         else:
@@ -409,15 +430,8 @@ def compile_one(args):
                 res['error'] = 'compiler failed: ' + (tail[-1][:100] if tail else 'no output')
                 res['error_text'] = res['error']
             res['warnings'] = {}
-    if res['ok'] and os.path.exists(dep):
-        deps = open(dep).read().replace('\\\n', ' ').split(':', 1)[-1].split()
-        std_inc = os.path.join(STD, 'include') + os.sep
-        hs = set()
-        for d in deps:
-            d = os.path.normpath(d)
-            if d.startswith(std_inc) and not os.path.exists(os.path.join(REF_INCLUDE, os.path.basename(d))):
-                hs.add(os.path.basename(d))
-        res['headers'] = sorted(hs)
+    if res['ok']:
+        res['headers'] = headers_of(path, dep)
     return path, res
 
 
@@ -869,6 +883,9 @@ def measure(args):
                 print('  compiled %d of %d' % (n, len(todo)), flush=True)
     for w in work:
         cache[key_of(w)] = compiled[w[0]]
+    for path, res in compiled.items():  # not cached: the reading is the script's, not the compiler's
+        if res['ok']:
+            res['headers'] = headers_of(path, res['obj'] + '.d')
     with open(cache_path, 'w') as fh:
         json.dump(cache, fh)
     print('  %d of %d compile (%d of them only with -w)' % (
@@ -1533,25 +1550,76 @@ def land(args):
             strip = False
         copy_in(f, os.path.join(REF_SRC, base), hdr, strip)
         copied.append(base)
+    taken = {}
     for h in sorted(headers):
-        if h in have_inc:
+        base = os.path.basename(h)
+        if base in have_inc:
             continue
-        src = os.path.join(STD, 'include', h)
+        if base in taken and taken[base] != h:
+            raise SystemExit('bulk_import: two headers named %s (%s, %s): ref/include holds one' % (base, taken[base], h))
+        taken[base] = h
+        src = os.path.join(GEN, h[10:]) if h.startswith('generated:') else os.path.join(STD, h)
         users = sorted(m for m in models if h in rows[m]['headers'])
         data = open(src, 'rb').read()
         hdr = ('/* PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5 standard\n'
-               ' * model library, ~/opnet_std/std/include/%s (%d bytes). Not our work. Used under the\n'
+               ' * model library, ~/opnet_std/std/%s (%d bytes). Not our work. Used under the\n'
                ' * permission recorded in sim/CONTRACT.md. The only change is this header.\n'
                ' * In the include closure of %s, taken in by the bulk import (sim/tools/opnet/bulk_import.py).\n'
                ' */\n' % (h, len(data), ', '.join(users)))
-        copy_in(src, os.path.join(REF_INCLUDE, h), hdr, False)
-        copied.append(h)
+        copy_in(src, os.path.join(REF_INCLUDE, base), hdr, False)
+        copied.append(base)
     sources = sorted(set(os.path.basename(f) for f in ordered))
+    record_flow_sites([c for c in copied if c.endswith('.c')], models)
     write_landed_cpp(models, rows, uni)
     write_cmake(sources, rows, models, meta)
     write_smoke(models, rows)
     print('bulk_import: landed %d models; copied %d files: %s' % (len(models), len(copied), ' '.join(copied)))
     return 0
+
+
+FLOW_BASELINE = os.path.join(REFPORT, 'tests', 'flow_gate_baseline.txt')
+
+
+def record_flow_sites(files, models):
+    """Measure the flow gate's four classes over each newly copied ref/src file with the gate's own
+    function and flags, and add one baseline line per file under a block that names every site, as
+    the hand-landed entries do. The sites are the reference's; nothing is patched."""
+    if not files:
+        return
+    clang = shutil.which('clang') or shutil.which('clang-21')
+    if not clang:
+        raise SystemExit('bulk_import: land needs clang to record the flow gate baseline')
+    sys.path.insert(0, os.path.join(REFPORT, 'tests'))
+    import flow_gate
+    rc, ver, _ = sh([clang, '--version'])
+    expected = flow_gate.parse_baseline(FLOW_BASELINE)
+    lines, sites = [], []
+    for f in sorted(files):
+        if f in expected:
+            continue
+        found, err = flow_gate.counts_for(clang, os.path.join(REF_SRC, f),
+                                          [os.path.join(REFPORT, 'include'), REF_INCLUDE],
+                                          ['HOST_PC_INTEL_LINUX', 'OPD_PARALLEL'])
+        if found is None:
+            raise SystemExit('bulk_import: clang does not compile %s, so the flow gate measures nothing' % f)
+        lines.append(('%-30s %s' % (f, ' '.join('%s=%d' % (k, found[k]) for k in flow_gate.CLASSES if k in found))).rstrip())
+        for m in re.finditer(r'^(?:.*/)?([^/:]+):(\d+):\d+: warning: (.*) \[-W([a-z-]+)\]$', err, re.M):
+            if m.group(4) in flow_gate.CLASSES:
+                sites.append('#   %s:%s -W%s: %s' % (m.group(1), m.group(2), m.group(4), m.group(3)[:70]))
+    if not lines:
+        return
+    block = ['',
+             '# The bulk import (sim/tools/opnet/bulk_import.py land, %s, %s): the files it took in for'
+             % (datetime.date.today().isoformat(), ver.splitlines()[0].strip()),
+             ] + textwrap.wrap(', '.join(models) + '.', 98, initial_indent='# ', subsequent_indent='# ') + [
+             '# Measured by flow_gate.counts_for itself. Every site below is the reference\'s own and is NOT',
+             '# patched; each model behind them has a smoke test only (sim/docs/bulk-import.md), so none of',
+             '# them is known to be reached by any test.' if sites else
+             '# None of them has a site.']
+    block += sites
+    block += lines
+    with open(FLOW_BASELINE, 'a') as fh:
+        fh.write('\n'.join(block) + '\n')
 
 
 def prm_generated():
