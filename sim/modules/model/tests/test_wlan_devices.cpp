@@ -1,0 +1,284 @@
+// The library's WLAN devices -- `wlan_station_adv` and `wlan_eth_bridge_adv` -- built from their
+// device documents, their radios put on the radio medium, and run (D3).
+//
+// Until 2026-12-24 both were model-complete (D1) and refused at D2: a radio transceiver mapped to
+// nothing, and the receiver's `radio receiver.received power (W)` wire was checked against the
+// point-to-point statistics (src/coverage.cpp). A radio of a WLAN MAC now maps to the wireless
+// module's `wlan_radio_tx` / `wlan_radio_rx`, which register what the documents' wires name, and
+// is created as the reference's RATX / RARX object (device_instance.cpp). The medium is outside
+// the device, as a bus is: wireless::attach_to_radio_medium (wireless/device_radio.hpp) registers
+// a device's radios with it.
+//
+// What each case asserts is what the reference's source says the device does, with the line.
+//
+// Our own code; the models it runs are the reference's (`wlan_dispatch`, `wlan_mac`,
+// `wlan_mac_interface`, ported verbatim in refport) and ours (`bursty_source`, `sink`, the radio
+// pipeline with the reference's wlan_txdel and wlan_ber stages, finding K113).
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include "json_codec.hpp"
+#include "netlab/apps/config.hpp"
+#include "netlab/kernel/event.hpp"
+#include "netlab/model/coverage.hpp"
+#include "netlab/model/device_instance.hpp"
+#include "netlab/model/model.hpp"
+#include "netlab/process/module.hpp"
+#include "netlab/refport/ref_process.hpp"
+#include "netlab/registry/all_models.hpp"
+#include "netlab/wireless/device_radio.hpp"
+#include "netlab/wireless/pipeline.hpp"
+
+namespace fs = std::filesystem;
+using namespace netlab;
+using model::NodeModel;
+using process::AttrValue;
+using process::ObjId;
+using process::ObjType;
+
+namespace {
+
+std::string slurp(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    REQUIRE(in.good());
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+const std::vector<model::Model>& library() {
+    static const std::vector<model::Model> lib = [] {
+        const fs::path dir(NLM_DEVICE_LIB_DIR);
+        std::vector<fs::path> files;
+        for (const auto& e : fs::directory_iterator(dir))
+            if (e.is_regular_file() && e.path().extension() == ".json") files.push_back(e.path());
+        std::sort(files.begin(), files.end());
+        std::vector<model::Model> out;
+        for (const auto& f : files) {
+            auto m = model::json::from_json(slurp(f));
+            REQUIRE(m.has_value());
+            out.push_back(std::move(*m));
+        }
+        return out;
+    }();
+    return lib;
+}
+
+const NodeModel& device(std::string_view name) {
+    for (const auto& m : library())
+        for (const auto& nm : m.node_models)
+            if (nm.name == name) return nm;
+    FAIL("no device " << name);
+    throw;  // unreachable
+}
+
+bool reference_order() { return kernel::default_event_order() != kernel::EventOrder::Source; }
+
+std::vector<double> nonzero_times(const process::Network& net, ObjId module, std::string_view stat) {
+    std::vector<double> out;
+    if (const auto* s = net.local_stat(module, stat))
+        for (const auto& sm : *s)
+            if (sm.value != 0.0) out.push_back(sm.time.seconds());
+    return out;
+}
+
+// Two `wlan_station_adv` built from the document, `a` at the origin sending one 1000-bit packet
+// every 10 ms from t = 0.1 s to `b` ten metres away, at 11 Mbit/s on channel 1 -- the operating
+// point of validation case wlan-dcf-two-station, whose reference-MAC twin built the same node
+// through WlanBuilder.
+struct Stations {
+    std::unique_ptr<wireless::WirelessShared> shared = std::make_unique<wireless::WirelessShared>();
+    std::unique_ptr<process::Network> net;
+    std::shared_ptr<apps::AppsEnv> env = std::make_shared<apps::AppsEnv>();
+    model::DeviceInstance a, b;
+    wireless::RadioPort pa, pb;
+    std::string attach_error;
+
+    explicit Stations(process::NetworkConfig cfg, bool attach_b_rx = true) {
+        REQUIRE(shared->pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
+        REQUIRE(shared->pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
+        net = std::make_unique<process::Network>(cfg);
+        // The reference's packet formats first: the wireless module registers its own `wlan_mac`
+        // and `wlan_control` only when the name is free, and the reference's MAC writes the
+        // reference's (refport/tests/test_wlan_mac.cpp does the same).
+        REQUIRE(refport::register_wlan_formats(net->formats()).has_value());
+        const auto r = registry::register_all_process_models(*net, env);
+        REQUIRE(r.refusals.empty());
+        net->set_sim_attr("WLAN Beacon Transmission Count", AttrValue{std::int64_t{-1}});
+        net->set_sim_attr("Closure Method (non-TMM)", AttrValue{std::string("No Occlusion")});
+        net->set_sim_attr("WLAN Transmission Candidacy", AttrValue{std::string("Objects Across Entire Network")});
+        auto medium = wireless::add_radio_medium(*net, *shared);
+        REQUIRE(medium.has_value());
+        const NodeModel& nm = device("wlan_station_adv");
+        auto ia = model::instantiate_device(*net, nm, "a");
+        INFO((ia ? std::string() : ia.error().message));
+        REQUIRE(ia.has_value());
+        a = std::move(*ia);
+        auto ib = model::instantiate_device(*net, nm, "b");
+        REQUIRE(ib.has_value());
+        b = std::move(*ib);
+        wireless::StationOptions oa;
+        oa.phy = wireless::PhyType::DsssLong;
+        oa.data_rate_bps = 11e6;
+        oa.channel = 1;
+        oa.position = wireless::Position{0.0, 0.0, 0.0};
+        wireless::StationOptions ob = oa;
+        ob.position = wireless::Position{10.0, 0.0, 0.0};
+        auto ra = wireless::attach_to_radio_medium(*net, *shared, *medium, nm, a, "wlan_port_tx0", "wlan_port_rx0", oa);
+        INFO((ra ? std::string() : ra.error()));
+        REQUIRE(ra.has_value());
+        pa = *ra;
+        if (attach_b_rx) {
+            auto rb = wireless::attach_to_radio_medium(*net, *shared, *medium, nm, b, "wlan_port_tx0", "wlan_port_rx0", ob);
+            REQUIRE(rb.has_value());
+            pb = *rb;
+        }
+        // The node model gives the MAC no address and the interface no destination; a scenario
+        // does, as the reference's own capture did.
+        net->set_attr(a.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{1}});
+        net->set_attr(b.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{2}});
+        net->set_attr(a.module("wlan_mac_intf"), "Destination Address", AttrValue{std::int64_t{2}});
+        net->set_attr(b.module("wlan_mac_intf"), "Destination Address", AttrValue{std::int64_t{1}});
+        // The library's station runs bursty_source: always ON here, one 125-byte packet every 10 ms.
+        const ObjId sa = a.module("source");
+        net->set_attr(sa, "Start Time", AttrValue{std::string("constant (0.1)")});
+        net->set_attr(sa, "ON State Time", AttrValue{std::string("constant (1000)")});
+        net->set_attr(sa, "OFF State Time", AttrValue{std::string("constant (1)")});
+        net->set_attr(sa, "Interarrival Time", AttrValue{std::string("constant (0.01)")});
+        net->set_attr(sa, "Packet Size", AttrValue{std::string("constant (125)")});
+        net->set_attr(b.module("source"), "Start Time", AttrValue{std::string("constant (1000)")});
+    }
+};
+
+}  // namespace
+
+TEST_CASE("the WLAN devices map their radios and their radio wires", "[devices][wlan_devices]") {
+    for (const char* name : {"wlan_station_adv", "wlan_eth_bridge_adv"}) {
+        INFO(name);
+        const NodeModel& nm = device(name);
+        CHECK(model::unbuildable_reasons(nm).empty());
+        for (const auto& m : nm.modules) {
+            if (model::medium_of(m) != model::Medium::Radio) continue;
+            const auto t = model::transceiver_model(nm, m);
+            CHECK(t.refusal.empty());
+            CHECK(t.process_model == (m.kind == model::ModuleKind::Transmitter ? "wlan_radio_tx" : "wlan_radio_rx"));
+            // Asked of the module alone, a radio is refused: only the device says which MAC it serves.
+            CHECK_FALSE(model::transceiver_model(m).refusal.empty());
+        }
+    }
+    // A radio that serves no WLAN MAC is refused by the MAC's name (jam_pulsed_adv's transmitter
+    // is fed by jam_pulse_proc, whose pipeline is the reference's generic dra_* one).
+    const NodeModel& jam = device("jam_pulsed_adv");
+    bool refused = false;
+    for (const auto& m : jam.modules)
+        if (model::medium_of(m) == model::Medium::Radio) {
+            const auto t = model::transceiver_model(jam, m);
+            CHECK(t.process_model.empty());
+            refused = refused || t.refusal.find("WLAN pipeline") != std::string::npos;
+        }
+    CHECK(refused);
+}
+
+// D3 for wlan_station_adv. What the reference says the pair does:
+//   * wlan_dispatch creates the DCF MAC as its child when HCF is disabled, the default
+//     (refport/ref/src/wlan_dispatch.pr.c:153-170);
+//   * the MAC writes its data rate onto its transmitter's channel (wlan_mac.pr.c:1505-1509
+//     reads the channel compound, and the .pr.m's 11 Mbit/s default is what it writes);
+//   * every MSDU a's source hands down is delivered to b's sink after it was sent, b acknowledging
+//     each (wlan_mac.pr.c:6199, wlan_rcvd_pkt_higher_layer_forward; wlan_support.ex.c:871-904).
+TEST_CASE("two library wlan_station_adv devices exchange frames on the radio medium",
+          "[devices][wlan_devices]") {
+    Stations w({.seed = 11});
+    // The transceivers are the reference's object kinds, with one channel each.
+    for (const auto& [mod, type, ch] : {std::tuple{"wlan_port_tx0", ObjType::RaTx, ObjType::RaTxCh},
+                                        std::tuple{"wlan_port_rx0", ObjType::RaRx, ObjType::RaRxCh}}) {
+        const ObjId id = w.a.module(mod);
+        REQUIRE(w.net->object(id).type == type);
+        const auto comp = w.net->attr(id, "channel");
+        REQUIRE(comp.has_value());
+        const auto& chans = w.net->object(std::get<ObjId>(*comp)).children;
+        REQUIRE(chans.size() == 1);
+        CHECK(w.net->object(chans[0]).type == ch);
+    }
+    const bool ok = w.net->run_until(SimTime::from_seconds(0.505)).has_value();
+    if (!reference_order()) {
+        // Finding K72: two of the reference's WLAN MACs are refused by name under the default
+        // order (refport/src/refport_wlan_models.cpp, wlan_order_refusal).
+        CHECK_FALSE(ok);
+        bool k72 = false;
+        for (const auto& e : w.net->errors()) k72 = k72 || e.message.find("finding K72") != std::string::npos;
+        CHECK(k72);
+        return;
+    }
+    for (const auto& e : w.net->errors()) WARN(e.message);
+    REQUIRE(ok);
+    CHECK(w.net->errors().empty());
+    CHECK_FALSE(w.net->sim_ended());
+    const auto sent = nonzero_times(*w.net, w.a.module("source"), "Traffic Source.Traffic Sent (packets)");
+    const auto rcvd = nonzero_times(*w.net, w.b.module("sink"), "Traffic Sink.Traffic Received (packets)");
+    CHECK(sent.size() == 41);  // 0.1, 0.11, ..., 0.5
+    REQUIRE(rcvd.size() == sent.size());
+    for (std::size_t i = 0; i < rcvd.size(); ++i) CHECK(rcvd[i] > sent[i]);
+    // The MAC wrote the 802.11b rate onto its transmitter's channel object.
+    const auto comp = w.net->attr(w.a.module("wlan_port_tx0"), "channel");
+    REQUIRE(comp.has_value());
+    const ObjId ch = w.net->object(std::get<ObjId>(*comp)).children.at(0);
+    const auto rate = w.net->attr(ch, "data rate");
+    REQUIRE(rate.has_value());
+    CHECK(std::get<double>(*rate) == 11e6);
+    // Nothing reaches a's sink: b sends nothing.
+    CHECK(nonzero_times(*w.net, w.a.module("sink"), "Traffic Sink.Traffic Received (packets)").empty());
+}
+
+TEST_CASE("a library wlan_station_adv whose receiver is not on the medium hears nothing", "[devices][wlan_devices]") {
+    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
+    Stations w({.seed = 11}, /*attach_b_rx=*/false);
+    (void)w.net->run_until(SimTime::from_seconds(0.205));
+    CHECK(nonzero_times(*w.net, w.b.module("sink"), "Traffic Sink.Traffic Received (packets)").empty());
+}
+
+TEST_CASE("the library wlan_station_adv pair: one result at every thread count", "[devices][wlan_devices]") {
+    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
+    auto run = [](std::uint32_t threads) {
+        Stations w({.seed = 11, .threads = threads});
+        REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());
+        return std::pair{w.net->sim().events_executed(),
+                         nonzero_times(*w.net, w.b.module("sink"), "Traffic Sink.Traffic Received (packets)")};
+    };
+    const auto one = run(1);
+    REQUIRE(one.second.size() == 21);
+    for (std::uint32_t t : {2u, 4u}) {
+        const auto r = run(t);
+        CHECK(r.first == one.first);
+        CHECK(r.second == one.second);
+    }
+}
+
+TEST_CASE("a library radio device is refused away from the medium's partition", "[devices][wlan_devices]") {
+    auto shared = std::make_unique<wireless::WirelessShared>();
+    process::Network net({.seed = 1, .partitions = 2, .threads = 1});
+    auto env = std::make_shared<apps::AppsEnv>();
+    REQUIRE(refport::register_wlan_formats(net.formats()).has_value());
+    REQUIRE(registry::register_all_process_models(net, env).refusals.empty());
+    auto medium = wireless::add_radio_medium(net, *shared, "radio_medium", 0);
+    REQUIRE(medium.has_value());
+    const NodeModel& nm = device("wlan_station_adv");
+    auto d = model::instantiate_device(net, nm, "far", 1);
+    REQUIRE(d.has_value());
+    auto r = wireless::attach_to_radio_medium(net, *shared, *medium, nm, *d, "wlan_port_tx0", "wlan_port_rx0", {});
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error().find("partition") != std::string::npos);
+    // And a module that is not a radio of the device.
+    auto r2 = wireless::attach_to_radio_medium(net, *shared, *medium, nm, *d, "source", "wlan_port_rx0", {});
+    REQUIRE_FALSE(r2.has_value());
+    CHECK(r2.error().find("not a radio transmitter") != std::string::npos);
+}

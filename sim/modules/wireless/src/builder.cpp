@@ -194,7 +194,13 @@ void WlanBuilder::add_radios(StationNode& st, const StationOptions& opt) {
     ModuleAttrs rx_attrs;
     rx_attrs.process_model = "wlan_radio_rx";
     st.rx = *net_->add_module(st.node, "ra_rx", ModuleKind::Processor, rx_attrs);
+    const auto [txi, rxi] = register_station_radios(*shared_, st.node, st.tx, st.rx, st.mac, opt);
+    st.tx_radio = txi;
+    st.rx_radio = rxi;
+}
 
+std::pair<std::size_t, std::size_t> register_station_radios(WirelessShared& shared, ObjId node, ObjId tx, ObjId rx,
+                                                            ObjId mac, const StationOptions& opt) {
     const PhyParams phy = phy_params(opt.phy, opt.data_rate_bps);
     const double min_freq = opt.phy == PhyType::Ofdm11a
                                 ? phy.first_channel_min_freq_hz +
@@ -219,18 +225,18 @@ void WlanBuilder::add_radios(StationNode& st, const StationOptions& opt) {
     rxc.packet_formats = {std::string(fmt_name::kWlanControl), std::string(fmt_name::kWlanMac)};
 
     RadioRegistration txreg;
-    txreg.node = st.node;
-    txreg.module = st.tx;
-    txreg.mac = st.mac;
+    txreg.node = node;
+    txreg.module = tx;
+    txreg.mac = mac;
     txreg.initial_position = opt.position;
     txreg.trajectory = opt.trajectory;
     txreg.tx = txc;
-    st.tx_radio = shared_->add_radio(std::move(txreg));
+    const std::size_t txi = shared.add_radio(std::move(txreg));
 
     RadioRegistration rxreg;
-    rxreg.node = st.node;
-    rxreg.module = st.rx;
-    rxreg.mac = st.mac;
+    rxreg.node = node;
+    rxreg.module = rx;
+    rxreg.mac = mac;
     rxreg.initial_position = opt.position;
     rxreg.trajectory = opt.trajectory;
     rxreg.rx = rxc;
@@ -239,13 +245,13 @@ void WlanBuilder::add_radios(StationNode& st, const StationOptions& opt) {
     // state. Without this the field was dead and every builder-made scenario ran with a 0 W
     // reception threshold, so a station would decode a frame at any power the SNR curve allowed.
     rxreg.rx_power_threshold_w = std::pow(10.0, opt.rx_power_threshold_dbm / 10.0) / 1000.0;
-    st.rx_radio = shared_->add_radio(std::move(rxreg));
+    const std::size_t rxi = shared.add_radio(std::move(rxreg));
 
     if (opt.antenna) {
-        shared_->antennas().set(ModuleRef{st.node, st.tx}, *opt.antenna);
-        shared_->antennas().set(ModuleRef{st.node, st.rx}, *opt.antenna);
+        shared.antennas().set(ModuleRef{node, tx}, *opt.antenna);
+        shared.antennas().set(ModuleRef{node, rx}, *opt.antenna);
     }
-
+    return {txi, rxi};
 }
 
 StationNode WlanBuilder::add_reference_station(StationNode st, const StationOptions& opt) {

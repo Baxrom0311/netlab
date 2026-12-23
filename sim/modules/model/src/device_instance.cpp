@@ -52,7 +52,7 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
         switch (m.kind) {
             case ModuleKind::Transmitter:
             case ModuleKind::Receiver: {
-                auto t = transceiver_model(m);
+                auto t = transceiver_model(nm, m);
                 if (t.process_model.empty()) {
                     // Collected, not returned: a device can be short of process models AND carry a
                     // transceiver we cannot realise, and the models are the primary report. Every
