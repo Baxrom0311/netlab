@@ -325,12 +325,14 @@ day, by `netlab_device_coverage_tests` under GCC 15 Debug:
   control 35 (both have transceivers; `ran` -> 68, 1851 point transmitters and receivers). D3:
   each device runs with the model in its `wait` state after registering, and
   `refport/tests/test_ip_traf_gen.cpp` asserts what it does with what IP hands up (one delay
-  sample per packet, creation to arrival; the size, then 0). Its default is no flows, and **a flow
-  is refused by name**: reading one loads two distributions through `oms_dist_load`, whose first
-  call asks the kernel for the installation's PDF file names, `prg_tfile_name_list_get`
-  (`refport/ref/src/oms_dist_support.ex.c:525`), which this product does not have
-  (`netlab_refport_refuses_ip_traf_gen_flow`). Every model that loads an `oms_dist` distribution
-  through the reference's own `oms_dist_support` meets the same refusal.
+  sample per packet, creation to arrival; the size, then 0). Its default is no flows. On `sim/fddi-stp`
+  **a flow was refused by name**: reading one loads two distributions through `oms_dist_load`,
+  whose first call asks the kernel for the installation's PDF file names, `prg_tfile_name_list_get`
+  (`refport/ref/src/oms_dist_support.ex.c:525`). The tail branch answers that call with the 22
+  names the library's model files enumerate (finding K85), so on the merge of the two (2026-12-23,
+  main at `0a688ca3`) the refusal's gate failed -- the flow ran -- and it was replaced by a case
+  that runs one: `refport/tests/test_ip_traf_gen.cpp` asserts a `constant (0.5)` flow sends at its
+  start time and every 0.5 s after it (`:222`, `:270-282`).
 - **`ip_vpn_config`**, the VPN configuration object (`refport/ref/src/ip_vpn_config.pr.c`, with the
   reference's `ip_vpn_support.ex.c` and `ip_vpn_conf_log_support.ex.c` taken verbatim): registry
   -> 107, **D1 -> 83, D2 -> 79** -- the utility nodes `ip_vpn_config` and `IP VPN Config`, one

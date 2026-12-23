@@ -157,6 +157,9 @@ extern "C" const char* __lsan_default_suppressions() {
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
            // in 4 direct allocations under this line, 14216 bytes in all beneath them.
            "leak:ip_traf_gen_dispatcher_sv_init\n"
+           // and its flow table (ref/src/ip_traf_gen.pr.c:214), read once at init and kept for the
+           // run, with no termination block to free it
+           "leak:ip_traf_gen_packet_flow_info_read\n"
            ;
 }
 
