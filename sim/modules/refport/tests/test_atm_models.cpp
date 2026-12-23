@@ -689,10 +689,17 @@ TEST_CASE("the same cells through sim/modules/atm, and every difference from the
 
     // K94. Ours sends a cell the moment its port is free; the reference waits for the port's next
     // cell slot. So every cell is later in the reference by the wait to the next slot boundary,
-    // the same for a whole backlog because the backlog leaves one slot a cell on both: 131687 ps
-    // for A and B, 697530 ps for C. With no queue on P3 our cell is not held at all.
-    for (int k = 0; k < 20; ++k) CHECK(ref.seen.at_ps[2][k] - ours_at[2][k] == 131687);
-    for (int k = 0; k < 5; ++k) CHECK(ref.seen.at_ps[3][k] - ours_at[3][k] == 697530);
+    // the same for a whole backlog because the backlog leaves one slot a cell on both: 131688 ps
+    // for A and B, 697531 ps for C. With no queue on P3 our cell is not held at all.
+    // And a second, smaller difference rides on it: the reference's slots are k * T in double,
+    // ours adds a cell time rounded to a whole picosecond (2726337 ps for 2726337.4486 ps) once
+    // a cell, so ours gains 0.4486 ps a cell on the reference.
+    constexpr double kDrift = 424.0 / 155.52e6 * 1e12 - 2726337.0;
+    const auto lag = [&](int p, int k) { return ref.seen.at_ps[p][k] - ours_at[p][k]; };
+    CHECK(lag(2, 0) == 131688);
+    CHECK(lag(3, 0) == 697531);
+    for (int k = 0; k < 20; ++k) CHECK(std::abs(static_cast<double>(lag(2, k) - lag(2, 0)) - kDrift * k) <= 1.0);
+    for (int k = 0; k < 5; ++k) CHECK(std::abs(static_cast<double>(lag(3, k) - lag(3, 0)) - kDrift * k) <= 1.0);
     // The held cell is in the reference's buffer until its slot, so the shared queue peaks one
     // higher, and the queue on P3 holds each cell for a while where ours never holds one.
     CHECK(max_of(stat_of(ref, "ATM Switch.Buffer Usage (packets)[0]")) == 11.0);
@@ -735,7 +742,7 @@ TEST_CASE("the same cells through sim/modules/atm, and every difference from the
     const auto& ref_sent = stat_of(ref, "ATM Switch.Traffic Sent (packets/sec)[0]");
     const auto ours_sent = ours_stat("ATM Switch.Traffic Sent (packets/sec)", 2);
     REQUIRE((!ref_sent.empty() && !ours_sent.empty()));
-    CHECK(ref.seen.at_ps[2][0] - ref_sent.front().time.ps() == 3726337);  // T + 1 us after
+    CHECK(std::abs(ref.seen.at_ps[2][0] - ref_sent.front().time.ps() - 3726337) <= 1);  // T + 1 us after
     CHECK(ours_at[2][0] - ours_sent.front().time.ps() == 1000000);        // 1 us after
     // (e) The dimension: per queue in the order queues are first used there (P2's is 0, P3's is
     // 1), per port here, with every port's buffer statistics written 0 at t = 0.
