@@ -18,3 +18,4 @@ endif()
 
 add_subdirectory(picotls)
 add_subdirectory(picoquic)
+add_subdirectory(ns3)

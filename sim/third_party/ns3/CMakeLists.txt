@@ -1,0 +1,40 @@
+# ns-3.46, reduced to the link closure of netlab's two hosted models (a point-to-point link and an
+# 802.11ax AP/station pair): 248 of ns-3's source files and the 302 headers they reach, with the
+# changes that give every simulation its own copy of ns-3's global state. PROVENANCE.md lists the
+# repository, the commit, how the closure was measured, and every change; LICENSE is ns-3's.
+#
+# Upstream's paths are kept (src/<module>/...). ns-3 code includes its headers as "ns3/<name>.h";
+# as ns-3's own build does, a forwarding header per source header is generated under
+# include/ns3/, plus the four headers upstream's configure writes (generated/ns3/).
+include(sources.cmake)
+
+file(GLOB_RECURSE NETLAB_NS3_HEADERS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS src/*.h)
+set(NETLAB_NS3_FWD ${CMAKE_CURRENT_BINARY_DIR}/include)
+foreach(h ${NETLAB_NS3_HEADERS})
+  get_filename_component(n ${h} NAME)
+  file(CONFIGURE OUTPUT ${NETLAB_NS3_FWD}/ns3/${n}
+       CONTENT "#include \"${CMAKE_CURRENT_SOURCE_DIR}/${h}\"\n" @ONLY)
+endforeach()
+
+add_library(netlab_ns3_objects OBJECT ${NETLAB_NS3_SOURCES} src/core/model/netlab-world.cc)
+target_include_directories(netlab_ns3_objects SYSTEM PUBLIC ${NETLAB_NS3_FWD} ${CMAKE_CURRENT_SOURCE_DIR}/generated)
+# Upstream's release profile, which the native oracle build used: no NS_LOG, no NS_ASSERT.
+target_compile_definitions(netlab_ns3_objects PUBLIC NS3_BUILD_PROFILE_RELEASE)
+# netlab_third_party_flags' sanitizers, except UBSan's vptr check: it makes every object that
+# names a polymorphic class refer to its typeinfo, which lives with the class's key function, and
+# for QueueLimits, SpectrumChannel and EnergySource that is in a file the closure does not need.
+target_compile_options(netlab_ns3_objects PRIVATE -w)
+if(NETLAB_TSAN)
+  target_compile_options(netlab_ns3_objects PRIVATE -fsanitize=thread -g)
+elseif(NETLAB_SANITIZE)
+  target_compile_options(netlab_ns3_objects PRIVATE
+    -fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer -g)
+endif()
+
+# What a library built on ns-3 links: the headers and definitions. The objects reach only
+# the executables that link such a library (sim/modules/ns3host attaches them as its interface
+# sources), and all of them are linked, as from upstream's shared libraries, because most of ns-3
+# is reached only through static registrars (TypeIds looked up by name).
+add_library(netlab_ns3 INTERFACE)
+target_include_directories(netlab_ns3 SYSTEM INTERFACE ${NETLAB_NS3_FWD} ${CMAKE_CURRENT_SOURCE_DIR}/generated)
+target_compile_definitions(netlab_ns3 INTERFACE NS3_BUILD_PROFILE_RELEASE)

@@ -8,9 +8,29 @@
 // 1.4 ms from node 0 (above the link rate, so the 100-packet drop-tail queue overflows) and a
 // 300-byte flow every 3 ms back, a RateErrorModel dropping 2 % of what node 1 receives (the
 // RandomVariableStream path: seed, run and stream index). Stop at 2 s.
-#include "ns3/core-module.h"
-#include "ns3/network-module.h"
-#include "ns3/point-to-point-module.h"
+// Headers by name, not the *-module.h aggregates, so that the vendored subset needs only what
+// the model uses (sim/third_party/ns3/PROVENANCE.md).
+#include "ns3/callback.h"
+#include "ns3/config.h"
+#include "ns3/double.h"
+#include "ns3/error-model.h"
+#include "ns3/net-device-container.h"
+#include "ns3/node-container.h"
+#include "ns3/nstime.h"
+#include "ns3/packet-socket-address.h"
+#include "ns3/packet-socket-client.h"
+#include "ns3/packet-socket-helper.h"
+#include "ns3/packet-socket-server.h"
+#include "ns3/packet.h"
+#include "ns3/point-to-point-helper.h"
+#include "ns3/pointer.h"
+#include "ns3/rng-seed-manager.h"
+#include "ns3/simulator.h"
+#include "ns3/string.h"
+#include "ns3/uinteger.h"
+
+#include <cstdio>
+#include <string>
 
 #include "trace_recorder.hpp"
 

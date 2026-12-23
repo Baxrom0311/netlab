@@ -1,0 +1,1669 @@
+diff -ruN a/core/model/attribute.cc b/core/model/attribute.cc
+--- a/core/model/attribute.cc	2026-12-23 14:57:18.389429662 +0500
++++ b/core/model/attribute.cc	2026-12-23 14:57:25.414647794 +0500
+@@ -175,7 +175,7 @@
+ Ptr<AttributeValue>
+ EmptyAttributeChecker::Create() const
+ {
+-    static EmptyAttributeValue t;
++    static thread_local EmptyAttributeValue t; // NETLAB MODIFICATION (ns3host): per thread (its count is touched)
+     return Ptr<AttributeValue>(&t, false);
+ }
+ 
+diff -ruN a/core/model/config.cc b/core/model/config.cc
+--- a/core/model/config.cc	2026-12-23 14:57:39.004974784 +0500
++++ b/core/model/config.cc	2026-12-23 14:57:39.007069835 +0500
+@@ -7,6 +7,8 @@
+  */
+ #include "config.h"
+ 
++#include "netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "global-value.h"
+ #include "log.h"
+ #include "names.h"
+@@ -847,6 +849,18 @@
+     return m_roots[i];
+ }
+ 
++// NETLAB MODIFICATION (ns3host): the selected world's configuration root (World::config).
++static ConfigImpl*
++WorldConfig()
++{
++    host::World& w = host::CurrentWorld();
++    if (!w.config)
++    {
++        w.config = std::make_shared<ConfigImpl>();
++    }
++    return static_cast<ConfigImpl*>(w.config.get());
++}
++
+ void
+ Reset()
+ {
+@@ -872,14 +886,14 @@
+ Set(std::string path, const AttributeValue& value)
+ {
+     NS_LOG_FUNCTION(path << &value);
+-    ConfigImpl::Get()->Set(path, value);
++    WorldConfig()->Set(path, value);
+ }
+ 
+ bool
+ SetFailSafe(std::string path, const AttributeValue& value)
+ {
+     NS_LOG_FUNCTION(path << &value);
+-    return ConfigImpl::Get()->SetFailSafe(path, value);
++    return WorldConfig()->SetFailSafe(path, value);
+ }
+ 
+ void
+@@ -956,14 +970,14 @@
+ ConnectWithoutContextFailSafe(std::string path, const CallbackBase& cb)
+ {
+     NS_LOG_FUNCTION(path << &cb);
+-    return ConfigImpl::Get()->ConnectWithoutContextFailSafe(path, cb);
++    return WorldConfig()->ConnectWithoutContextFailSafe(path, cb);
+ }
+ 
+ void
+ DisconnectWithoutContext(std::string path, const CallbackBase& cb)
+ {
+     NS_LOG_FUNCTION(path << &cb);
+-    ConfigImpl::Get()->DisconnectWithoutContext(path, cb);
++    WorldConfig()->DisconnectWithoutContext(path, cb);
+ }
+ 
+ void
+@@ -980,49 +994,49 @@
+ ConnectFailSafe(std::string path, const CallbackBase& cb)
+ {
+     NS_LOG_FUNCTION(path << &cb);
+-    return ConfigImpl::Get()->ConnectFailSafe(path, cb);
++    return WorldConfig()->ConnectFailSafe(path, cb);
+ }
+ 
+ void
+ Disconnect(std::string path, const CallbackBase& cb)
+ {
+     NS_LOG_FUNCTION(path << &cb);
+-    ConfigImpl::Get()->Disconnect(path, cb);
++    WorldConfig()->Disconnect(path, cb);
+ }
+ 
+ MatchContainer
+ LookupMatches(std::string path)
+ {
+     NS_LOG_FUNCTION(path);
+-    return ConfigImpl::Get()->LookupMatches(path);
++    return WorldConfig()->LookupMatches(path);
+ }
+ 
+ void
+ RegisterRootNamespaceObject(Ptr<Object> obj)
+ {
+     NS_LOG_FUNCTION(obj);
+-    ConfigImpl::Get()->RegisterRootNamespaceObject(obj);
++    WorldConfig()->RegisterRootNamespaceObject(obj);
+ }
+ 
+ void
+ UnregisterRootNamespaceObject(Ptr<Object> obj)
+ {
+     NS_LOG_FUNCTION(obj);
+-    ConfigImpl::Get()->UnregisterRootNamespaceObject(obj);
++    WorldConfig()->UnregisterRootNamespaceObject(obj);
+ }
+ 
+ std::size_t
+ GetRootNamespaceObjectN()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    return ConfigImpl::Get()->GetRootNamespaceObjectN();
++    return WorldConfig()->GetRootNamespaceObjectN();
+ }
+ 
+ Ptr<Object>
+ GetRootNamespaceObject(uint32_t i)
+ {
+     NS_LOG_FUNCTION(i);
+-    return ConfigImpl::Get()->GetRootNamespaceObject(i);
++    return WorldConfig()->GetRootNamespaceObject(i);
+ }
+ 
+ } // namespace Config
+diff -ruN a/core/model/fatal-impl.cc b/core/model/fatal-impl.cc
+--- a/core/model/fatal-impl.cc	2026-12-23 14:57:39.227999177 +0500
++++ b/core/model/fatal-impl.cc	2026-12-23 14:57:39.229242254 +0500
+@@ -7,6 +7,8 @@
+  */
+ #include "fatal-impl.h"
+ 
++#include "netlab-world.h" // NETLAB MODIFICATION (ns3host): AssertSetup
++
+ #include "log.h"
+ 
+ #include <csignal>
+@@ -124,6 +126,7 @@
+ void
+ RegisterStream(std::ostream* stream)
+ {
++    host::AssertSetup("FatalImpl stream list"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(stream);
+     GetStreamList()->push_back(stream);
+ }
+@@ -131,6 +134,7 @@
+ void
+ UnregisterStream(std::ostream* stream)
+ {
++    host::AssertSetup("FatalImpl stream list"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(stream);
+     std::list<std::ostream*>** pl = PeekStreamList();
+     if (*pl == nullptr)
+diff -ruN a/core/model/global-value.cc b/core/model/global-value.cc
+--- a/core/model/global-value.cc	2026-12-23 14:57:39.248863895 +0500
++++ b/core/model/global-value.cc	2026-12-23 14:57:39.250072270 +0500
+@@ -7,6 +7,8 @@
+  */
+ #include "global-value.h"
+ 
++#include "netlab-world.h" // NETLAB MODIFICATION (ns3host): AssertSetup
++
+ #include "attribute.h"
+ #include "environment-variable.h"
+ #include "fatal-error.h"
+@@ -111,6 +113,7 @@
+ bool
+ GlobalValue::SetValue(const AttributeValue& value)
+ {
++    host::AssertSetup("GlobalValue write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(&value);
+ 
+     Ptr<AttributeValue> v = m_checker->CreateValidValue(value);
+@@ -174,6 +177,7 @@
+ void
+ GlobalValue::ResetInitialValue()
+ {
++    host::AssertSetup("GlobalValue write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(this);
+     m_currentValue = m_initialValue;
+ }
+diff -ruN a/core/model/hash.cc b/core/model/hash.cc
+--- a/core/model/hash.cc	2026-12-23 14:57:39.269164877 +0500
++++ b/core/model/hash.cc	2026-12-23 14:57:39.270193082 +0500
+@@ -24,7 +24,7 @@
+ Hasher&
+ GetStaticHash()
+ {
+-    static Hasher g_hasher = Hasher();
++    static thread_local Hasher g_hasher = Hasher(); // NETLAB MODIFICATION (ns3host): per thread
+     g_hasher.clear();
+     return g_hasher;
+ }
+diff -ruN a/core/model/names.cc b/core/model/names.cc
+--- a/core/model/names.cc	2026-12-23 14:57:40.647276323 +0500
++++ b/core/model/names.cc	2026-12-23 14:57:40.652120914 +0500
+@@ -6,6 +6,8 @@
+ 
+ #include "names.h"
+ 
++#include "netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "abort.h"
+ #include "assert.h"
+ #include "log.h"
+@@ -114,6 +116,7 @@
+  */
+ class NamesPriv : public Singleton<NamesPriv>
+ {
++    // NETLAB MODIFICATION (ns3host): one NamesPriv per world (WorldNames below), not a singleton.
+   public:
+     /** Constructor. */
+     NamesPriv();
+@@ -760,11 +763,23 @@
+     }
+ }
+ 
++// NETLAB MODIFICATION (ns3host): the selected world's names (World::names).
++static NamesPriv*
++WorldNames()
++{
++    host::World& w = host::CurrentWorld();
++    if (!w.names)
++    {
++        w.names = std::make_shared<NamesPriv>();
++    }
++    return static_cast<NamesPriv*>(w.names.get());
++}
++
+ void
+ Names::Add(std::string name, Ptr<Object> object)
+ {
+     NS_LOG_FUNCTION(name << object);
+-    bool result = NamesPriv::Get()->Add(name, object);
++    bool result = WorldNames()->Add(name, object);
+     NS_ABORT_MSG_UNLESS(result, "Names::Add(): Error adding name " << name);
+ }
+ 
+@@ -772,7 +787,7 @@
+ Names::Rename(std::string oldpath, std::string newname)
+ {
+     NS_LOG_FUNCTION(oldpath << newname);
+-    bool result = NamesPriv::Get()->Rename(oldpath, newname);
++    bool result = WorldNames()->Rename(oldpath, newname);
+     NS_ABORT_MSG_UNLESS(result, "Names::Rename(): Error renaming " << oldpath << " to " << newname);
+ }
+ 
+@@ -780,7 +795,7 @@
+ Names::Add(std::string path, std::string name, Ptr<Object> object)
+ {
+     NS_LOG_FUNCTION(path << name << object);
+-    bool result = NamesPriv::Get()->Add(path, name, object);
++    bool result = WorldNames()->Add(path, name, object);
+     NS_ABORT_MSG_UNLESS(result, "Names::Add(): Error adding " << path << " " << name);
+ }
+ 
+@@ -788,7 +803,7 @@
+ Names::Rename(std::string path, std::string oldname, std::string newname)
+ {
+     NS_LOG_FUNCTION(path << oldname << newname);
+-    bool result = NamesPriv::Get()->Rename(path, oldname, newname);
++    bool result = WorldNames()->Rename(path, oldname, newname);
+     NS_ABORT_MSG_UNLESS(result,
+                         "Names::Rename (): Error renaming " << path << " " << oldname << " to "
+                                                             << newname);
+@@ -798,7 +813,7 @@
+ Names::Add(Ptr<Object> context, std::string name, Ptr<Object> object)
+ {
+     NS_LOG_FUNCTION(context << name << object);
+-    bool result = NamesPriv::Get()->Add(context, name, object);
++    bool result = WorldNames()->Add(context, name, object);
+     NS_ABORT_MSG_UNLESS(result,
+                         "Names::Add(): Error adding name " << name << " under context "
+                                                            << &context);
+@@ -808,7 +823,7 @@
+ Names::Rename(Ptr<Object> context, std::string oldname, std::string newname)
+ {
+     NS_LOG_FUNCTION(context << oldname << newname);
+-    bool result = NamesPriv::Get()->Rename(context, oldname, newname);
++    bool result = WorldNames()->Rename(context, oldname, newname);
+     NS_ABORT_MSG_UNLESS(result,
+                         "Names::Rename (): Error renaming " << oldname << " to " << newname
+                                                             << " under context " << &context);
+@@ -818,42 +833,42 @@
+ Names::FindName(Ptr<Object> object)
+ {
+     NS_LOG_FUNCTION(object);
+-    return NamesPriv::Get()->FindName(object);
++    return WorldNames()->FindName(object);
+ }
+ 
+ std::string
+ Names::FindPath(Ptr<Object> object)
+ {
+     NS_LOG_FUNCTION(object);
+-    return NamesPriv::Get()->FindPath(object);
++    return WorldNames()->FindPath(object);
+ }
+ 
+ void
+ Names::Clear()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    return NamesPriv::Get()->Clear();
++    return WorldNames()->Clear();
+ }
+ 
+ Ptr<Object>
+ Names::FindInternal(std::string name)
+ {
+     NS_LOG_FUNCTION(name);
+-    return NamesPriv::Get()->Find(name);
++    return WorldNames()->Find(name);
+ }
+ 
+ Ptr<Object>
+ Names::FindInternal(std::string path, std::string name)
+ {
+     NS_LOG_FUNCTION(path << name);
+-    return NamesPriv::Get()->Find(path, name);
++    return WorldNames()->Find(path, name);
+ }
+ 
+ Ptr<Object>
+ Names::FindInternal(Ptr<Object> context, std::string name)
+ {
+     NS_LOG_FUNCTION(context << name);
+-    return NamesPriv::Get()->Find(context, name);
++    return WorldNames()->Find(context, name);
+ }
+ 
+ } // namespace ns3
+diff -ruN a/core/model/netlab-world.cc b/core/model/netlab-world.cc
+--- a/core/model/netlab-world.cc	1970-01-01 06:00:00.000000000 +0600
++++ b/core/model/netlab-world.cc	2026-12-23 14:57:40.675121628 +0500
+@@ -0,0 +1,100 @@
++/*
++ * NETLAB ADDITION - not part of ns-3.46. See netlab-world.h and sim/third_party/ns3/PROVENANCE.md.
++ * GPL-2.0-only.
++ */
++#include "netlab-world.h"
++
++#include "nstime.h"
++
++#include <atomic>
++#include <cstdio>
++#include <cstdlib>
++
++namespace ns3
++{
++namespace host
++{
++
++namespace
++{
++thread_local World* t_world = nullptr;
++thread_local int t_dispatch = 0;
++std::atomic<int> g_dispatching{0};
++} // namespace
++
++World::World() = default;
++
++World::~World() = default;
++
++World&
++CurrentWorld()
++{
++    if (t_world != nullptr)
++    {
++        return *t_world;
++    }
++    if (g_dispatching.load(std::memory_order_acquire) > 0)
++    {
++        std::fprintf(stderr,
++                     "ns-3 (netlab): ns-3 state used on a thread with no world selected while a "
++                     "hosted ns-3 event is executing; every call into a hosted ns-3 must run "
++                     "inside netlab::ns3host::World::Scope\n");
++        std::abort();
++    }
++    // The process's own world: made on first use, which may be during static initialisation,
++    // and never destroyed (other static destructors may still reach it).
++    static World* process = new World();
++    return *process;
++}
++
++bool
++HasWorld()
++{
++    return t_world != nullptr;
++}
++
++World*
++SelectWorld(World* w)
++{
++    World* old = t_world;
++    t_world = w;
++    return old;
++}
++
++void
++EnterDispatch()
++{
++    ++t_dispatch;
++    g_dispatching.fetch_add(1, std::memory_order_acq_rel);
++}
++
++void
++LeaveDispatch()
++{
++    --t_dispatch;
++    g_dispatching.fetch_sub(1, std::memory_order_acq_rel);
++}
++
++void
++AssertSetup(const char* what)
++{
++    if (t_dispatch > 0 || g_dispatching.load(std::memory_order_acquire) > 0)
++    {
++        std::fprintf(stderr,
++                     "ns-3 (netlab): %s while a hosted ns-3 event is executing: this state is "
++                     "shared by every world and must be complete before any of them runs "
++                     "(sim/docs/ns3host.md, \"Shared state\")\n",
++                     what);
++        std::abort();
++    }
++}
++
++void
++PrepareProcess()
++{
++    AssertSetup("host::PrepareProcess");
++    Time::ClearMarkedTimes();
++}
++
++} // namespace host
++} // namespace ns3
+diff -ruN a/core/model/netlab-world.h b/core/model/netlab-world.h
+--- a/core/model/netlab-world.h	1970-01-01 06:00:00.000000000 +0600
++++ b/core/model/netlab-world.h	2026-12-23 14:57:40.684445598 +0500
+@@ -0,0 +1,118 @@
++/*
++ * NETLAB ADDITION - not part of ns-3.46. Written for netlab's sim/modules/ns3host (issue #297);
++ * GPL-2.0-only like the code around it. See sim/third_party/ns3/PROVENANCE.md.
++ *
++ * ns-3 keeps one simulation per process in globals: the simulator implementation, the RNG seed,
++ * run and stream counter, NodeList, ChannelList, Names, the Config root, the packet and PPDU uid
++ * counters, the MAC address allocators. netlab hosts many ns-3 simulations ("worlds") in one
++ * process, each inside one module of its kernel, several of them running at once on different
++ * threads. Every such global of the vendored subset is moved into a World, and the code that
++ * used it reads the world selected on the calling thread instead (each place is marked
++ * NETLAB MODIFICATION in the source and listed in PROVENANCE.md).
++ *
++ * What stays process-wide is filled in before any world runs and only read afterwards: the
++ * TypeId registry, the GlobalValue list, the WifiMode factory, the address-type registry, the
++ * log components. Each place that writes one of them calls AssertSetup(), which aborts while a
++ * hosted event is executing anywhere in the process, so "read-only once running" is checked on
++ * every run rather than argued.
++ */
++#ifndef NS3_NETLAB_WORLD_H
++#define NS3_NETLAB_WORLD_H
++
++#include "event-id.h"
++
++#include <cstdint>
++#include <memory>
++#include <optional>
++
++namespace ns3
++{
++
++class SimulatorImpl;
++
++namespace host
++{
++
++/** A source of uniform deviates in (0,1) standing in for RngStream's own MRG32k3a code. */
++class UniformSource
++{
++  public:
++    virtual ~UniformSource() = default;
++    virtual double RandU01() = 0;
++    virtual std::unique_ptr<UniformSource> Clone() const = 0;
++};
++
++/** Makes the source for RngStream(seed, stream, substream); `ctx` is World::uniformContext. */
++using UniformSourceFactory = std::unique_ptr<UniformSource> (*)(uint32_t seed,
++                                                                uint64_t stream,
++                                                                uint64_t substream,
++                                                                void* ctx);
++
++/** One ns-3 simulation's share of what ns-3.46 keeps in globals. */
++struct World
++{
++    World();
++    ~World();
++    World(const World&) = delete;
++    World& operator=(const World&) = delete;
++
++    // core/model/simulator.cc: PeekImpl()::impl and Simulator::m_stopEvent
++    SimulatorImpl* simulator = nullptr;
++    EventId stopEvent;
++    // core/model/rng-seed-manager.cc: the seed and run set by SetSeed/SetRun (unset: the global
++    // values g_rngSeed and g_rngRun, as upstream), and g_nextStreamIndex
++    std::optional<uint32_t> rngSeed;
++    std::optional<uint64_t> rngRun;
++    uint64_t nextStreamIndex = 0;
++    // core/model/rng-stream.cc: when set, RngStream draws from this instead of its own code
++    UniformSourceFactory uniformFactory = nullptr;
++    void* uniformContext = nullptr;
++    // core/model/names.cc: Singleton<NamesPriv>; core/model/config.cc: Singleton<ConfigImpl>
++    std::shared_ptr<void> names;
++    std::shared_ptr<void> config;
++    // network/model/node-list.cc, channel-list.cc: NodeListPriv::DoGet()::ptr and the like
++    // (each a Ptr<NodeListPriv> or Ptr<ChannelListPriv>, held type-erased)
++    std::shared_ptr<void> nodeListSlot;
++    std::shared_ptr<void> channelListSlot;
++    // network/model/packet.cc: Packet::m_globalUid (32 bits, as upstream); packet-metadata.cc:
++    // m_chunkUid
++    uint32_t packetUid = 0;
++    uint16_t chunkUid = 0;
++    // network/utils/mac{8,16,48,64}-address.cc: m_allocationIndex
++    uint64_t mac8Index = 0;
++    uint64_t mac16Index = 0;
++    uint64_t mac48Index = 0;
++    uint64_t mac64Index = 0;
++    // spectrum/model/spectrum-model.cc: SpectrumModel::m_uidCount
++    uint32_t spectrumModelUid = 0;
++    // wifi/model/wifi-spectrum-value-helper.cc: g_wifiSpectrumModelMap
++    std::shared_ptr<void> wifiSpectrumModels;
++    // wifi/model/phy-entity.cc: PhyEntity::m_globalPpduUid
++    uint64_t ppduUid = 0;
++};
++
++/** The world selected on this thread. A thread with none selected uses the process's own world
++ * (what static initialisation and a plain ns-3 program see), except while a hosted event is
++ * executing anywhere: then it aborts, because that access would race with the hosted worlds. */
++World& CurrentWorld();
++/** Whether a world is selected on this thread. */
++bool HasWorld();
++/** Selects `w` on this thread (nullptr: none) and returns the previous selection. */
++World* SelectWorld(World* w);
++
++/** Brackets the execution of one hosted event on this thread (sim/modules/ns3host). */
++void EnterDispatch();
++void LeaveDispatch();
++
++/** Once per process, before the first hosted world: what Simulator::Run does to the process
++ * before running (Time::ClearMarkedTimes). Must run outside any dispatch. */
++void PrepareProcess();
++
++/** Aborts, naming `what`, if a hosted event is executing on any thread: `what` writes state
++ * that every world shares and reads while it runs. */
++void AssertSetup(const char* what);
++
++} // namespace host
++} // namespace ns3
++
++#endif /* NS3_NETLAB_WORLD_H */
+diff -ruN a/core/model/nstime.h b/core/model/nstime.h
+--- a/core/model/nstime.h	2026-12-23 14:57:40.716395964 +0500
++++ b/core/model/nstime.h	2026-12-23 14:57:40.717590660 +0500
+@@ -33,6 +33,12 @@
+ namespace ns3
+ {
+ 
++// NETLAB MODIFICATION (ns3host): forward declaration of the host's process preparation (netlab-world.h).
++namespace host
++{
++void PrepareProcess();
++} // namespace host
++
+ class TimeWithUnit;
+ 
+ /**
+@@ -780,6 +786,8 @@
+      * ClearMarkedTimes ()
+      */
+     friend class Simulator;
++    // NETLAB MODIFICATION (ns3host): host::PrepareProcess calls ClearMarkedTimes, as Simulator::Run does.
++    friend void host::PrepareProcess();
+     /** @endcond */
+ 
+     /**
+diff -ruN a/core/model/rng-seed-manager.cc b/core/model/rng-seed-manager.cc
+--- a/core/model/rng-seed-manager.cc	2026-12-23 14:57:40.887128210 +0500
++++ b/core/model/rng-seed-manager.cc	2026-12-23 14:57:40.890178850 +0500
+@@ -7,6 +7,8 @@
+ 
+ #include "rng-seed-manager.h"
+ 
++#include "netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "attribute-helper.h"
+ #include "config.h"
+ #include "global-value.h"
+@@ -63,6 +65,11 @@
+ RngSeedManager::GetSeed()
+ {
+     NS_LOG_FUNCTION_NOARGS();
++    // NETLAB MODIFICATION (ns3host): the selected world's seed, if SetSeed gave it one.
++    if (const auto& s = host::CurrentWorld().rngSeed)
++    {
++        return *s;
++    }
+     UintegerValue seedValue;
+     g_rngSeed.GetValue(seedValue);
+     return static_cast<uint32_t>(seedValue.Get());
+@@ -72,20 +79,27 @@
+ RngSeedManager::SetSeed(uint32_t seed)
+ {
+     NS_LOG_FUNCTION(seed);
+-    Config::SetGlobal("RngSeed", UintegerValue(seed));
++    // NETLAB MODIFICATION (ns3host): sets the selected world's seed, not the global value.
++    host::CurrentWorld().rngSeed = seed;
+ }
+ 
+ void
+ RngSeedManager::SetRun(uint64_t run)
+ {
+     NS_LOG_FUNCTION(run);
+-    Config::SetGlobal("RngRun", UintegerValue(run));
++    // NETLAB MODIFICATION (ns3host): sets the selected world's run, not the global value.
++    host::CurrentWorld().rngRun = run;
+ }
+ 
+ uint64_t
+ RngSeedManager::GetRun()
+ {
+     NS_LOG_FUNCTION_NOARGS();
++    // NETLAB MODIFICATION (ns3host): the selected world's run, if SetRun gave it one.
++    if (const auto& r = host::CurrentWorld().rngRun)
++    {
++        return *r;
++    }
+     UintegerValue value;
+     g_rngRun.GetValue(value);
+     uint64_t run = value.Get();
+@@ -96,15 +110,14 @@
+ RngSeedManager::GetNextStreamIndex()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    uint64_t next = g_nextStreamIndex;
+-    g_nextStreamIndex++;
+-    return next;
++    // NETLAB MODIFICATION (ns3host): the selected world's stream counter.
++    return host::CurrentWorld().nextStreamIndex++;
+ }
+ 
+ void
+ RngSeedManager::ResetNextStreamIndex()
+ {
+-    g_nextStreamIndex = 0;
++    host::CurrentWorld().nextStreamIndex = 0; // NETLAB MODIFICATION (ns3host): per world
+ }
+ 
+ } // namespace ns3
+diff -ruN a/core/model/rng-stream.cc b/core/model/rng-stream.cc
+--- a/core/model/rng-stream.cc	2026-12-23 14:57:40.910408065 +0500
++++ b/core/model/rng-stream.cc	2026-12-23 14:57:40.920129235 +0500
+@@ -10,6 +10,8 @@
+ 
+ #include "rng-stream.h"
+ 
++#include "netlab-world.h" // NETLAB MODIFICATION (ns3host): external uniform source
++
+ #include "fatal-error.h"
+ #include "log.h"
+ 
+@@ -329,6 +331,10 @@
+ double
+ RngStream::RandU01()
+ {
++    if (m_source) // NETLAB MODIFICATION (ns3host): the world's uniform source
++    {
++        return m_source->RandU01();
++    }
+     int32_t k;
+     double p1;
+     double p2;
+@@ -376,14 +382,27 @@
+     }
+     AdvanceNthBy(stream, 127, m_currentState);
+     AdvanceNthBy(substream, 76, m_currentState);
++    // NETLAB MODIFICATION (ns3host): a world that names a uniform source draws from it.
++    if (host::HasWorld() && host::CurrentWorld().uniformFactory != nullptr)
++    {
++        host::World& w = host::CurrentWorld();
++        m_source = w.uniformFactory(seedNumber, stream, substream, w.uniformContext);
++    }
+ }
+ 
++// NETLAB MODIFICATION (ns3host): out of line, for the external source's type.
++RngStream::~RngStream() = default;
++
+ RngStream::RngStream(const RngStream& r)
+ {
+     for (int i = 0; i < 6; ++i)
+     {
+         m_currentState[i] = r.m_currentState[i];
+     }
++    if (r.m_source) // NETLAB MODIFICATION (ns3host): a copy continues the same source
++    {
++        m_source = r.m_source->Clone();
++    }
+ }
+ 
+ void
+diff -ruN a/core/model/rng-stream.h b/core/model/rng-stream.h
+--- a/core/model/rng-stream.h	2026-12-23 14:57:41.127135663 +0500
++++ b/core/model/rng-stream.h	2026-12-23 14:57:41.836157678 +0500
+@@ -7,6 +7,7 @@
+ 
+ #ifndef RNGSTREAM_H
+ #define RNGSTREAM_H
++#include <memory>
+ #include <stdint.h>
+ #include <string>
+ 
+@@ -19,6 +20,12 @@
+ namespace ns3
+ {
+ 
++// NETLAB MODIFICATION (ns3host): forward declaration for the external uniform source.
++namespace host
++{
++class UniformSource;
++} // namespace host
++
+ /**
+  * @ingroup randomvariable
+  * @defgroup rngimpl RNG Implementation
+@@ -52,6 +59,8 @@
+      * @param [in] r The RngStream to copy.
+      */
+     RngStream(const RngStream& r);
++    // NETLAB MODIFICATION (ns3host): out of line, for the external source's type.
++    ~RngStream();
+     /**
+      * Generate the next random number for this stream.
+      * Uniformly distributed between 0 and 1.
+@@ -72,6 +81,9 @@
+ 
+     /** The RNG state vector. */
+     double m_currentState[6];
++    // NETLAB MODIFICATION (ns3host): when the selected world names a uniform source, draws come from
++    // it instead (sim/docs/ns3host.md, "Random numbers").
++    std::unique_ptr<host::UniformSource> m_source;
+ };
+ 
+ } // namespace ns3
+diff -ruN a/core/model/simple-ref-count.h b/core/model/simple-ref-count.h
+--- a/core/model/simple-ref-count.h	2026-12-23 14:57:52.566328338 +0500
++++ b/core/model/simple-ref-count.h	2026-12-23 14:57:52.567346348 +0500
+@@ -13,6 +13,7 @@
+ #include "assert.h"
+ #include "default-deleter.h"
+ 
++#include <atomic>
+ #include <limits>
+ #include <stdint.h>
+ 
+@@ -103,7 +104,7 @@
+     inline void Ref() const
+     {
+         NS_ASSERT(m_count < std::numeric_limits<uint32_t>::max());
+-        m_count++;
++        m_count.fetch_add(1, std::memory_order_relaxed); // NETLAB MODIFICATION (ns3host): atomic, see m_count
+     }
+ 
+     /**
+@@ -114,8 +115,8 @@
+      */
+     inline void Unref() const
+     {
+-        m_count--;
+-        if (m_count == 0)
++        // NETLAB MODIFICATION (ns3host): atomic, see m_count
++        if (m_count.fetch_sub(1, std::memory_order_acq_rel) == 1)
+         {
+             DELETER::Delete(static_cast<T*>(const_cast<SimpleRefCount*>(this)));
+         }
+@@ -129,7 +130,7 @@
+      */
+     inline uint32_t GetReferenceCount() const
+     {
+-        return m_count;
++        return m_count.load(std::memory_order_relaxed); // NETLAB MODIFICATION (ns3host):
+     }
+ 
+   private:
+@@ -140,7 +141,10 @@
+      * Note we make this mutable so that the const methods can still
+      * change it.
+      */
+-    mutable uint32_t m_count;
++    // NETLAB MODIFICATION (ns3host): atomic: what the TypeId and GlobalValue registries hold (attribute
++    // values, checkers, accessors, constructor callbacks) is shared by every world, and worlds on
++    // different threads copy those Ptrs concurrently.
++    mutable std::atomic<uint32_t> m_count;
+ };
+ 
+ } // namespace ns3
+diff -ruN a/core/model/simulator.cc b/core/model/simulator.cc
+--- a/core/model/simulator.cc	2026-12-23 14:57:52.574787087 +0500
++++ b/core/model/simulator.cc	2026-12-23 14:57:52.577491194 +0500
+@@ -20,6 +20,7 @@
+ #include "string.h"
+ 
+ #include "ns3/core-config.h"
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
+ 
+ #include <cmath>
+ #include <fstream>
+@@ -79,8 +80,8 @@
+ static SimulatorImpl**
+ PeekImpl()
+ {
+-    static SimulatorImpl* impl = nullptr;
+-    return &impl;
++    // NETLAB MODIFICATION (ns3host): the implementation belongs to the selected world, not the process.
++    return &host::CurrentWorld().simulator;
+ }
+ 
+ /**
+@@ -121,8 +122,8 @@
+         // Simulator::Now which would call Simulator::GetImpl, and, thus, get us
+         // in an infinite recursion until the stack explodes.
+         //
+-        LogSetTimePrinter(&DefaultTimePrinter);
+-        LogSetNodePrinter(&DefaultNodePrinter);
++        // NETLAB MODIFICATION (ns3host): LogSetTimePrinter/LogSetNodePrinter not called: they write
++        // process globals that only NS_LOG reads, and NS_LOG is compiled out (no NS3_LOG_ENABLE).
+     }
+     return *pimpl;
+ }
+@@ -142,8 +143,7 @@
+      * legal), Simulator::GetImpl will trigger again an infinite recursion until
+      * the stack explodes.
+      */
+-    LogSetTimePrinter(nullptr);
+-    LogSetNodePrinter(nullptr);
++    // NETLAB MODIFICATION (ns3host): LogSetTimePrinter/LogSetNodePrinter(nullptr) not called (see GetImpl).
+     (*pimpl)->Destroy();
+     (*pimpl)->Unref();
+     *pimpl = nullptr;
+@@ -183,14 +183,15 @@
+ Simulator::Stop(const Time& delay)
+ {
+     NS_LOG_FUNCTION(delay);
+-    m_stopEvent = GetImpl()->Stop(delay);
+-    return m_stopEvent;
++    // NETLAB MODIFICATION (ns3host): the stop event belongs to the selected world.
++    host::CurrentWorld().stopEvent = GetImpl()->Stop(delay);
++    return host::CurrentWorld().stopEvent;
+ }
+ 
+ EventId
+ Simulator::GetStopEvent()
+ {
+-    return m_stopEvent;
++    return host::CurrentWorld().stopEvent; // NETLAB MODIFICATION (ns3host): per world
+ }
+ 
+ Time
+@@ -354,8 +355,7 @@
+     // Simulator::Now which would call Simulator::GetImpl, and, thus, get us
+     // in an infinite recursion until the stack explodes.
+     //
+-    LogSetTimePrinter(&DefaultTimePrinter);
+-    LogSetNodePrinter(&DefaultNodePrinter);
++    // NETLAB MODIFICATION (ns3host): LogSetTimePrinter/LogSetNodePrinter not called (see GetImpl).
+ }
+ 
+ Ptr<SimulatorImpl>
+diff -ruN a/core/model/time.cc b/core/model/time.cc
+--- a/core/model/time.cc	2026-12-23 14:57:52.626045517 +0500
++++ b/core/model/time.cc	2026-12-23 14:57:52.630492839 +0500
+@@ -11,6 +11,8 @@
+ #include "log.h"
+ #include "nstime.h"
+ 
++#include "netlab-world.h" // NETLAB MODIFICATION (ns3host): AssertSetup
++
+ #include <cmath>   // pow
+ #include <iomanip> // showpos
+ #include <mutex>
+@@ -209,6 +211,7 @@
+ void
+ Time::SetResolution(Unit unit, Resolution* resolution, const bool convert /* = true */)
+ {
++    host::AssertSetup("Time::SetResolution"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(resolution);
+     if (convert)
+     {
+diff -ruN a/core/model/type-id.cc b/core/model/type-id.cc
+--- a/core/model/type-id.cc	2026-12-23 14:57:52.681714053 +0500
++++ b/core/model/type-id.cc	2026-12-23 14:57:52.682494454 +0500
+@@ -7,6 +7,8 @@
+  */
+ #include "type-id.h"
+ 
++#include "netlab-world.h" // NETLAB MODIFICATION (ns3host): AssertSetup
++
+ #include "hash.h"
+ #include "log.h" // NS_ASSERT and NS_LOG
+ #include "singleton.h"
+@@ -365,7 +367,7 @@
+ TypeId::hash_t
+ IidManager::Hasher(const std::string name)
+ {
+-    static ns3::Hasher hasher(Create<Hash::Function::Murmur3>());
++    static thread_local ns3::Hasher hasher(Create<Hash::Function::Murmur3>()); // NETLAB MODIFICATION (ns3host): per thread
+     return hasher.clear().GetHash32(name);
+ }
+ 
+@@ -385,6 +387,7 @@
+ uint16_t
+ IidManager::AllocateUid(std::string name)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << name);
+     // Type names are definitive: equal names are equal types
+     NS_ABORT_MSG_UNLESS(m_namemap.count(name) == 0,
+@@ -470,6 +473,7 @@
+ void
+ IidManager::AddDeprecatedName(uint16_t uid, const std::string& name)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << uid << name);
+     IidInformation* info = LookupInformation(uid);
+     NS_ASSERT_MSG(info->deprecatedName.empty(),
+@@ -483,6 +487,7 @@
+ void
+ IidManager::SetParent(uint16_t uid, uint16_t parent)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << uid << parent);
+     NS_ASSERT(parent <= m_information.size());
+     IidInformation* information = LookupInformation(uid);
+@@ -492,6 +497,7 @@
+ void
+ IidManager::SetGroupName(uint16_t uid, std::string groupName)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << uid << groupName);
+     IidInformation* information = LookupInformation(uid);
+     information->groupName = groupName;
+@@ -500,6 +506,7 @@
+ void
+ IidManager::SetSize(uint16_t uid, std::size_t size)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << uid << size);
+     IidInformation* information = LookupInformation(uid);
+     information->size = size;
+@@ -508,6 +515,7 @@
+ void
+ IidManager::HideFromDocumentation(uint16_t uid)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << uid);
+     IidInformation* information = LookupInformation(uid);
+     information->mustHideFromDocumentation = true;
+@@ -516,6 +524,7 @@
+ void
+ IidManager::AddConstructor(uint16_t uid, Callback<ObjectBase*> callback)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << uid << &callback);
+     IidInformation* information = LookupInformation(uid);
+     if (information->hasConstructor)
+@@ -688,6 +697,7 @@
+                          TypeId::SupportLevel supportLevel,
+                          const std::string& supportMsg)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << uid << name << help << flags << initialValue << accessor << checker
+                         << supportLevel << supportMsg);
+     IidInformation* information = LookupInformation(uid);
+@@ -721,6 +731,7 @@
+                                      std::size_t i,
+                                      Ptr<const AttributeValue> initialValue)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << uid << i << initialValue);
+     IidInformation* information = LookupInformation(uid);
+     NS_ASSERT(i < information->attributes.size());
+@@ -785,6 +796,7 @@
+                            TypeId::SupportLevel supportLevel,
+                            const std::string& supportMsg)
+ {
++    host::AssertSetup("TypeId registry write"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(IID << uid << name << help << accessor << callback << supportLevel
+                         << supportMsg);
+     IidInformation* information = LookupInformation(uid);
+diff -ruN a/network/model/address.cc b/network/model/address.cc
+--- a/network/model/address.cc	2026-12-23 14:57:52.924042856 +0500
++++ b/network/model/address.cc	2026-12-23 14:57:52.924888651 +0500
+@@ -8,6 +8,8 @@
+ 
+ #include "address.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): AssertSetup
++
+ #include "ns3/assert.h"
+ #include "ns3/log.h"
+ 
+@@ -134,6 +136,7 @@
+ uint8_t
+ Address::Register()
+ {
++    host::AssertSetup("Address::Register"); // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION_NOARGS();
+     static uint8_t type = 1;
+     type++;
+diff -ruN a/network/model/buffer.cc b/network/model/buffer.cc
+--- a/network/model/buffer.cc	2026-12-23 14:57:52.951267780 +0500
++++ b/network/model/buffer.cc	2026-12-23 14:57:52.952127388 +0500
+@@ -43,7 +43,7 @@
+ 
+ NS_LOG_COMPONENT_DEFINE("Buffer");
+ 
+-uint32_t Buffer::g_recommendedStart = 0;
++thread_local uint32_t Buffer::g_recommendedStart = 0; // NETLAB MODIFICATION (ns3host): per thread (buffer.h)
+ #ifdef BUFFER_FREE_LIST
+ /* The following macros are pretty evil but they are needed to allow us to
+  * keep track of 3 possible states for the g_freeList variable:
+@@ -68,9 +68,10 @@
+ #define IS_INITIALIZED(x) (!IS_UNINITIALIZED(x) && !IS_DESTROYED(x))
+ #define DESTROYED ((Buffer::FreeList*)MAGIC_DESTROYED)
+ #define UNINITIALIZED ((Buffer::FreeList*)0)
+-uint32_t Buffer::g_maxSize = 0;
+-Buffer::FreeList* Buffer::g_freeList = nullptr;
+-Buffer::LocalStaticDestructor Buffer::g_localStaticDestructor;
++// NETLAB MODIFICATION (ns3host): per thread (buffer.h).
++thread_local uint32_t Buffer::g_maxSize = 0;
++thread_local Buffer::FreeList* Buffer::g_freeList = nullptr;
++thread_local Buffer::LocalStaticDestructor Buffer::g_localStaticDestructor;
+ 
+ Buffer::LocalStaticDestructor::~LocalStaticDestructor()
+ {
+diff -ruN a/network/model/buffer.h b/network/model/buffer.h
+--- a/network/model/buffer.h	2026-12-23 14:57:52.958240845 +0500
++++ b/network/model/buffer.h	2026-12-23 14:57:52.959334863 +0500
+@@ -758,7 +758,7 @@
+      * writing data. i.e., m_start should be initialized to this
+      * value.
+      */
+-    static uint32_t g_recommendedStart;
++    static thread_local uint32_t g_recommendedStart; // NETLAB MODIFICATION (ns3host): per thread
+ 
+     /**
+      * offset to the start of the virtual zero area from the start
+@@ -791,9 +791,10 @@
+         ~LocalStaticDestructor();
+     };
+ 
+-    static uint32_t g_maxSize;                            //!< Max observed data size
+-    static FreeList* g_freeList;                          //!< Buffer data container
+-    static LocalStaticDestructor g_localStaticDestructor; //!< Local static destructor
++    // NETLAB MODIFICATION (ns3host): the free list and its bookkeeping are per thread.
++    static thread_local uint32_t g_maxSize;                            //!< Max observed data size
++    static thread_local FreeList* g_freeList;                          //!< Buffer data container
++    static thread_local LocalStaticDestructor g_localStaticDestructor; //!< Local static destructor
+ #endif
+ };
+ 
+diff -ruN a/network/model/byte-tag-list.cc b/network/model/byte-tag-list.cc
+--- a/network/model/byte-tag-list.cc	2026-12-23 14:57:52.968503334 +0500
++++ b/network/model/byte-tag-list.cc	2026-12-23 14:57:52.970415418 +0500
+@@ -45,16 +45,20 @@
+  *
+  * Internal use only.
+  */
++// NETLAB MODIFICATION (ns3host): the free list is per thread; once a thread's list is destroyed,
++// that thread frees directly (g_freeListGone).
+ static class ByteTagListDataFreeList : public std::vector<ByteTagListData*>
+ {
+   public:
+     ~ByteTagListDataFreeList();
+-} g_freeList; //!< Container for struct ByteTagListData
++} thread_local g_freeList; //!< Container for struct ByteTagListData
+ 
+-static uint32_t g_maxSize = 0; //!< maximum data size (used for allocation)
++static thread_local uint32_t g_maxSize = 0; //!< maximum data size (used for allocation)
++static thread_local bool g_freeListGone = false; // NETLAB MODIFICATION (ns3host):
+ 
+ ByteTagListDataFreeList::~ByteTagListDataFreeList()
+ {
++    g_freeListGone = true; // NETLAB MODIFICATION (ns3host):
+     NS_LOG_FUNCTION(this);
+     for (auto i = begin(); i != end(); i++)
+     {
+@@ -344,7 +348,7 @@
+ ByteTagList::Allocate(uint32_t size)
+ {
+     NS_LOG_FUNCTION(this << size);
+-    while (!g_freeList.empty())
++    while (!g_freeListGone && !g_freeList.empty()) // NETLAB MODIFICATION (ns3host):
+     {
+         ByteTagListData* data = g_freeList.back();
+         g_freeList.pop_back();
+@@ -378,7 +382,7 @@
+     data->count--;
+     if (data->count == 0)
+     {
+-        if (g_freeList.size() > FREE_LIST_SIZE || data->size < g_maxSize)
++        if (g_freeListGone || g_freeList.size() > FREE_LIST_SIZE || data->size < g_maxSize) // NETLAB MODIFICATION (ns3host):
+         {
+             auto buffer = (uint8_t*)data;
+             delete[] buffer;
+diff -ruN a/network/model/channel-list.cc b/network/model/channel-list.cc
+--- a/network/model/channel-list.cc	2026-12-23 14:57:53.010246399 +0500
++++ b/network/model/channel-list.cc	2026-12-23 14:57:53.011505103 +0500
+@@ -6,6 +6,8 @@
+ 
+ #include "channel-list.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "channel.h"
+ 
+ #include "ns3/assert.h"
+@@ -119,14 +121,22 @@
+ ChannelListPriv::DoGet()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    static Ptr<ChannelListPriv> ptr = nullptr;
+-    if (!ptr)
++    // NETLAB MODIFICATION (ns3host): the list belongs to the selected world. World::channelList is a
++    // Ptr<Object>; this keeps a typed Ptr beside it so that callers can take its address.
++    host::World& w = host::CurrentWorld();
++    auto* ptr = static_cast<Ptr<ChannelListPriv>*>(w.channelListSlot.get());
++    if (ptr == nullptr)
++    {
++        w.channelListSlot = std::make_shared<Ptr<ChannelListPriv>>(nullptr);
++        ptr = static_cast<Ptr<ChannelListPriv>*>(w.channelListSlot.get());
++    }
++    if (!*ptr)
+     {
+-        ptr = CreateObject<ChannelListPriv>();
+-        Config::RegisterRootNamespaceObject(ptr);
++        *ptr = CreateObject<ChannelListPriv>();
++        Config::RegisterRootNamespaceObject(*ptr);
+         Simulator::ScheduleDestroy(&ChannelListPriv::Delete);
+     }
+-    return &ptr;
++    return ptr;
+ }
+ 
+ void
+diff -ruN a/network/model/node-list.cc b/network/model/node-list.cc
+--- a/network/model/node-list.cc	2026-12-23 14:57:53.133898808 +0500
++++ b/network/model/node-list.cc	2026-12-23 14:57:53.138508613 +0500
+@@ -9,6 +9,8 @@
+ 
+ #include "node-list.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "node.h"
+ 
+ #include "ns3/assert.h"
+@@ -122,14 +124,22 @@
+ NodeListPriv::DoGet()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    static Ptr<NodeListPriv> ptr = nullptr;
+-    if (!ptr)
++    // NETLAB MODIFICATION (ns3host): the list belongs to the selected world. World::nodeList is a
++    // Ptr<Object>; this keeps a typed Ptr beside it so that callers can take its address.
++    host::World& w = host::CurrentWorld();
++    auto* ptr = static_cast<Ptr<NodeListPriv>*>(w.nodeListSlot.get());
++    if (ptr == nullptr)
++    {
++        w.nodeListSlot = std::make_shared<Ptr<NodeListPriv>>(nullptr);
++        ptr = static_cast<Ptr<NodeListPriv>*>(w.nodeListSlot.get());
++    }
++    if (!*ptr)
+     {
+-        ptr = CreateObject<NodeListPriv>();
+-        Config::RegisterRootNamespaceObject(ptr);
++        *ptr = CreateObject<NodeListPriv>();
++        Config::RegisterRootNamespaceObject(*ptr);
+         Simulator::ScheduleDestroy(&NodeListPriv::Delete);
+     }
+-    return &ptr;
++    return ptr;
+ }
+ 
+ void
+diff -ruN a/network/model/packet.cc b/network/model/packet.cc
+--- a/network/model/packet.cc	2026-12-23 14:57:53.158852095 +0500
++++ b/network/model/packet.cc	2026-12-23 14:57:53.160085783 +0500
+@@ -7,6 +7,8 @@
+  */
+ #include "packet.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "ns3/assert.h"
+ #include "ns3/log.h"
+ #include "ns3/simulator.h"
+@@ -20,6 +22,8 @@
+ NS_LOG_COMPONENT_DEFINE("Packet");
+ 
+ uint32_t Packet::m_globalUid = 0;
++// NETLAB MODIFICATION (ns3host): the packet uid counter is the selected world's.
++#define m_globalUid (host::CurrentWorld().packetUid)
+ 
+ TypeId
+ ByteTagIterator::Item::GetTypeId() const
+diff -ruN a/network/model/packet-metadata.cc b/network/model/packet-metadata.cc
+--- a/network/model/packet-metadata.cc	2026-12-23 14:57:53.179292917 +0500
++++ b/network/model/packet-metadata.cc	2026-12-23 14:57:53.188022602 +0500
+@@ -7,6 +7,8 @@
+  */
+ #include "packet-metadata.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "buffer.h"
+ #include "header.h"
+ #include "trailer.h"
+@@ -25,10 +27,15 @@
+ 
+ bool PacketMetadata::m_enable = false;
+ bool PacketMetadata::m_enableChecking = false;
+-bool PacketMetadata::m_metadataSkipped = false;
+-uint32_t PacketMetadata::m_maxSize = 0;
++thread_local bool PacketMetadata::m_metadataSkipped = false; // NETLAB MODIFICATION (ns3host): per thread
++thread_local uint32_t PacketMetadata::m_maxSize = 0; // NETLAB MODIFICATION (ns3host): per thread
+ uint16_t PacketMetadata::m_chunkUid = 0;
+-PacketMetadata::DataFreeList PacketMetadata::m_freeList;
++// NETLAB MODIFICATION (ns3host): the chunk uid counter is the selected world's.
++#define m_chunkUid (host::CurrentWorld().chunkUid)
++// NETLAB MODIFICATION (ns3host): per thread; the destructor marks this thread's list gone instead of
++// clearing the process-wide m_enable.
++thread_local PacketMetadata::DataFreeList PacketMetadata::m_freeList;
++thread_local bool PacketMetadata::m_freeListGone = false;
+ 
+ PacketMetadata::DataFreeList::~DataFreeList()
+ {
+@@ -37,13 +44,14 @@
+     {
+         PacketMetadata::Deallocate(*i);
+     }
+-    PacketMetadata::m_enable = false;
++    PacketMetadata::m_freeListGone = true;
+ }
+ 
+ void
+ PacketMetadata::Enable()
+ {
+     NS_LOG_FUNCTION_NOARGS();
++    host::AssertSetup("PacketMetadata::Enable"); // NETLAB MODIFICATION (ns3host):
+     NS_ASSERT_MSG(!m_metadataSkipped,
+                   "Error: attempting to enable the packet metadata "
+                   "subsystem too late in the simulation, which is not allowed.\n"
+@@ -559,7 +567,7 @@
+     {
+         m_maxSize = size;
+     }
+-    while (!m_freeList.empty())
++    while (!m_freeListGone && !m_freeList.empty()) // NETLAB MODIFICATION (ns3host):
+     {
+         PacketMetadata::Data* data = m_freeList.back();
+         m_freeList.pop_back();
+@@ -580,7 +588,7 @@
+ PacketMetadata::Recycle(PacketMetadata::Data* data)
+ {
+     NS_LOG_FUNCTION(data);
+-    if (!m_enable)
++    if (!m_enable || m_freeListGone) // NETLAB MODIFICATION (ns3host):
+     {
+         PacketMetadata::Deallocate(data);
+         return;
+diff -ruN a/network/model/packet-metadata.h b/network/model/packet-metadata.h
+--- a/network/model/packet-metadata.h	2026-12-23 14:57:53.197474581 +0500
++++ b/network/model/packet-metadata.h	2026-12-23 14:57:53.198485716 +0500
+@@ -664,7 +664,10 @@
+      */
+     static void Deallocate(PacketMetadata::Data* data);
+ 
+-    static DataFreeList m_freeList; //!< the metadata data storage
++    // NETLAB MODIFICATION (ns3host): the free list, its high-water mark and the skipped flag are per
++    // thread; m_freeListGone marks a thread whose list is destroyed.
++    static thread_local DataFreeList m_freeList; //!< the metadata data storage
++    static thread_local bool m_freeListGone;
+     static bool m_enable;           //!< Enable the packet metadata
+     static bool m_enableChecking;   //!< Enable the packet metadata checking
+ 
+@@ -673,9 +676,9 @@
+      * m_enable is false; used to detect enabling of metadata in the
+      * middle of a simulation, which isn't allowed.
+      */
+-    static bool m_metadataSkipped;
++    static thread_local bool m_metadataSkipped; // NETLAB MODIFICATION (ns3host): per thread
+ 
+-    static uint32_t m_maxSize;  //!< maximum metadata size
++    static thread_local uint32_t m_maxSize; // NETLAB MODIFICATION (ns3host): per thread  //!< maximum metadata size
+     static uint16_t m_chunkUid; //!< Chunk Uid
+ 
+     Data* m_data; //!< Metadata storage
+diff -ruN a/network/model/socket.cc b/network/model/socket.cc
+--- a/network/model/socket.cc	2026-12-23 14:57:53.228375469 +0500
++++ b/network/model/socket.cc	2026-12-23 14:57:53.230511470 +0500
+@@ -604,6 +604,9 @@
+ }
+ 
+ NS_OBJECT_ENSURE_REGISTERED(SocketIpTtlTag);
++NS_OBJECT_ENSURE_REGISTERED(SocketIpTosTag); // NETLAB MODIFICATION (ns3host): registered eagerly
++NS_OBJECT_ENSURE_REGISTERED(SocketPriorityTag); // NETLAB MODIFICATION (ns3host): registered eagerly
++NS_OBJECT_ENSURE_REGISTERED(SocketIpv6TclassTag); // NETLAB MODIFICATION (ns3host): registered eagerly
+ 
+ TypeId
+ SocketIpTtlTag::GetTypeId()
+diff -ruN a/network/utils/inet6-socket-address.cc b/network/utils/inet6-socket-address.cc
+--- a/network/utils/inet6-socket-address.cc	2026-12-23 14:58:04.958776976 +0500
++++ b/network/utils/inet6-socket-address.cc	2026-12-23 14:58:04.961875726 +0500
+@@ -119,7 +119,7 @@
+ Inet6SocketAddress::GetType()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    static uint8_t type = Address::Register();
++    static uint8_t type = 9; // NETLAB MODIFICATION (ns3host): fixed, not Address::Register()
+     return type;
+ }
+ 
+diff -ruN a/network/utils/inet-socket-address.cc b/network/utils/inet-socket-address.cc
+--- a/network/utils/inet-socket-address.cc	2026-12-23 14:58:04.983973655 +0500
++++ b/network/utils/inet-socket-address.cc	2026-12-23 14:58:04.987876533 +0500
+@@ -120,7 +120,7 @@
+ InetSocketAddress::GetType()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    static uint8_t type = Address::Register();
++    static uint8_t type = 8; // NETLAB MODIFICATION (ns3host): fixed, not Address::Register()
+     return type;
+ }
+ 
+diff -ruN a/network/utils/ipv4-address.cc b/network/utils/ipv4-address.cc
+--- a/network/utils/ipv4-address.cc	2026-12-23 14:58:05.002488924 +0500
++++ b/network/utils/ipv4-address.cc	2026-12-23 14:58:05.007877154 +0500
+@@ -361,7 +361,7 @@
+ Ipv4Address::GetType()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    static uint8_t type = Address::Register();
++    static uint8_t type = 6; // NETLAB MODIFICATION (ns3host): fixed, not Address::Register()
+     return type;
+ }
+ 
+diff -ruN a/network/utils/ipv6-address.cc b/network/utils/ipv6-address.cc
+--- a/network/utils/ipv6-address.cc	2026-12-23 14:58:05.021888368 +0500
++++ b/network/utils/ipv6-address.cc	2026-12-23 14:58:05.023177123 +0500
+@@ -681,7 +681,7 @@
+ Ipv6Address::GetType()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    static uint8_t type = Address::Register();
++    static uint8_t type = 7; // NETLAB MODIFICATION (ns3host): fixed, not Address::Register()
+     return type;
+ }
+ 
+diff -ruN a/network/utils/mac16-address.cc b/network/utils/mac16-address.cc
+--- a/network/utils/mac16-address.cc	2026-12-23 14:58:05.056421413 +0500
++++ b/network/utils/mac16-address.cc	2026-12-23 14:58:05.059878769 +0500
+@@ -8,6 +8,8 @@
+ 
+ #include "mac16-address.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "ns3/address.h"
+ #include "ns3/assert.h"
+ #include "ns3/log.h"
+@@ -24,7 +26,8 @@
+ 
+ ATTRIBUTE_HELPER_CPP(Mac16Address);
+ 
+-uint64_t Mac16Address::m_allocationIndex = 0;
++// NETLAB MODIFICATION (ns3host): the allocation index is the selected world's World::mac16Index.
++#define m_allocationIndex (host::CurrentWorld().mac16Index)
+ 
+ Mac16Address::Mac16Address(const char* str)
+ {
+@@ -129,7 +132,7 @@
+ {
+     NS_LOG_FUNCTION_NOARGS();
+ 
+-    static uint8_t type = Address::Register();
++    static uint8_t type = 4; // NETLAB MODIFICATION (ns3host): fixed, not Address::Register()
+     return type;
+ }
+ 
+diff -ruN a/network/utils/mac48-address.cc b/network/utils/mac48-address.cc
+--- a/network/utils/mac48-address.cc	2026-12-23 14:58:05.075879266 +0500
++++ b/network/utils/mac48-address.cc	2026-12-23 14:58:05.077889516 +0500
+@@ -7,6 +7,8 @@
+  */
+ #include "mac48-address.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "ns3/address.h"
+ #include "ns3/assert.h"
+ #include "ns3/log.h"
+@@ -23,7 +25,8 @@
+ 
+ ATTRIBUTE_HELPER_CPP(Mac48Address);
+ 
+-uint64_t Mac48Address::m_allocationIndex = 0;
++// NETLAB MODIFICATION (ns3host): the allocation index is the selected world's World::mac48Index.
++#define m_allocationIndex (host::CurrentWorld().mac48Index)
+ 
+ Mac48Address::Mac48Address(const char* str)
+ {
+@@ -123,7 +126,7 @@
+ Mac48Address::GetType()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    static uint8_t type = Address::Register();
++    static uint8_t type = 2; // NETLAB MODIFICATION (ns3host): fixed, not Address::Register()
+     return type;
+ }
+ 
+diff -ruN a/network/utils/mac64-address.cc b/network/utils/mac64-address.cc
+--- a/network/utils/mac64-address.cc	2026-12-23 14:58:05.091507863 +0500
++++ b/network/utils/mac64-address.cc	2026-12-23 14:58:05.092466716 +0500
+@@ -7,6 +7,8 @@
+  */
+ #include "mac64-address.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "ns3/address.h"
+ #include "ns3/assert.h"
+ #include "ns3/log.h"
+@@ -23,7 +25,8 @@
+ 
+ ATTRIBUTE_HELPER_CPP(Mac64Address);
+ 
+-uint64_t Mac64Address::m_allocationIndex = 0;
++// NETLAB MODIFICATION (ns3host): the allocation index is the selected world's World::mac64Index.
++#define m_allocationIndex (host::CurrentWorld().mac64Index)
+ 
+ Mac64Address::Mac64Address(const char* str)
+ {
+@@ -157,7 +160,7 @@
+ Mac64Address::GetType()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    static uint8_t type = Address::Register();
++    static uint8_t type = 5; // NETLAB MODIFICATION (ns3host): fixed, not Address::Register()
+     return type;
+ }
+ 
+diff -ruN a/network/utils/mac8-address.cc b/network/utils/mac8-address.cc
+--- a/network/utils/mac8-address.cc	2026-12-23 14:58:05.106976775 +0500
++++ b/network/utils/mac8-address.cc	2026-12-23 14:58:05.107755488 +0500
+@@ -8,6 +8,8 @@
+ 
+ #include "mac8-address.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "ns3/address.h"
+ #include "ns3/log.h"
+ #include "ns3/simulator.h"
+@@ -17,7 +19,8 @@
+ 
+ NS_LOG_COMPONENT_DEFINE("Mac8Address");
+ 
+-uint8_t Mac8Address::m_allocationIndex = 0;
++// NETLAB MODIFICATION (ns3host): the allocation index is the selected world's World::mac8Index.
++#define m_allocationIndex (host::CurrentWorld().mac8Index)
+ 
+ Mac8Address::Mac8Address(uint8_t addr)
+     : m_address(addr)
+@@ -31,7 +34,7 @@
+ uint8_t
+ Mac8Address::GetType()
+ {
+-    static uint8_t type = Address::Register();
++    static uint8_t type = 3; // NETLAB MODIFICATION (ns3host): fixed, not Address::Register()
+     return type;
+ }
+ 
+diff -ruN a/network/utils/net-device-queue-interface.cc b/network/utils/net-device-queue-interface.cc
+--- a/network/utils/net-device-queue-interface.cc	2026-12-23 14:58:05.119880632 +0500
++++ b/network/utils/net-device-queue-interface.cc	2026-12-23 14:58:05.126880849 +0500
+@@ -161,6 +161,7 @@
+ }
+ 
+ NS_OBJECT_ENSURE_REGISTERED(NetDeviceQueueInterface);
++NS_OBJECT_ENSURE_REGISTERED(NetDeviceQueue); // NETLAB MODIFICATION (ns3host): registered eagerly
+ 
+ TypeId
+ NetDeviceQueueInterface::GetTypeId()
+diff -ruN a/network/utils/packet-socket-address.cc b/network/utils/packet-socket-address.cc
+--- a/network/utils/packet-socket-address.cc	2026-12-23 14:58:05.184984655 +0500
++++ b/network/utils/packet-socket-address.cc	2026-12-23 14:58:05.186882712 +0500
+@@ -145,7 +145,7 @@
+ PacketSocketAddress::GetType()
+ {
+     NS_LOG_FUNCTION_NOARGS();
+-    static uint8_t type = Address::Register();
++    static uint8_t type = 10; // NETLAB MODIFICATION (ns3host): fixed, not Address::Register()
+     return type;
+ }
+ 
+diff -ruN a/spectrum/model/spectrum-model.cc b/spectrum/model/spectrum-model.cc
+--- a/spectrum/model/spectrum-model.cc	2026-12-23 14:58:05.569718155 +0500
++++ b/spectrum/model/spectrum-model.cc	2026-12-23 14:58:05.570784427 +0500
+@@ -8,6 +8,8 @@
+ 
+ #include "spectrum-model.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "ns3/assert.h"
+ #include "ns3/log.h"
+ 
+@@ -26,6 +28,8 @@
+ }
+ 
+ SpectrumModelUid_t SpectrumModel::m_uidCount = 0;
++// NETLAB MODIFICATION (ns3host): the uid counter is the selected world's.
++#define m_uidCount (host::CurrentWorld().spectrumModelUid)
+ 
+ SpectrumModel::SpectrumModel(const std::vector<double>& centerFreqs)
+ {
+diff -ruN a/wifi/model/he/he-phy.cc b/wifi/model/he/he-phy.cc
+--- a/wifi/model/he/he-phy.cc	2026-12-23 14:59:10.073897439 +0500
++++ b/wifi/model/he/he-phy.cc	2026-12-23 14:59:10.082897719 +0500
+@@ -10,6 +10,8 @@
+ 
+ #include "he-phy.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "he-configuration.h"
+ #include "obss-pd-algorithm.h"
+ 
+@@ -1280,7 +1282,7 @@
+     }
+     else
+     {
+-        uid = m_globalPpduUid++;
++        uid = host::CurrentWorld().ppduUid++; // NETLAB MODIFICATION (ns3host): per world
+     }
+     m_previouslyTxPpduUid = uid; // to be able to identify solicited HE TB PPDUs
+     return uid;
+diff -ruN a/wifi/model/mgt-action-headers.cc b/wifi/model/mgt-action-headers.cc
+--- a/wifi/model/mgt-action-headers.cc	2026-12-23 14:59:10.447909052 +0500
++++ b/wifi/model/mgt-action-headers.cc	2026-12-23 14:59:10.452909208 +0500
+@@ -720,6 +720,7 @@
+  ****************************************************/
+ 
+ NS_OBJECT_ENSURE_REGISTERED(MgtAddBaRequestHeader);
++NS_OBJECT_ENSURE_REGISTERED(WifiActionHeader); // NETLAB MODIFICATION (ns3host): registered eagerly
+ 
+ TypeId
+ MgtAddBaRequestHeader::GetTypeId()
+diff -ruN a/wifi/model/phy-entity.cc b/wifi/model/phy-entity.cc
+--- a/wifi/model/phy-entity.cc	2026-12-23 14:59:10.750918461 +0500
++++ b/wifi/model/phy-entity.cc	2026-12-23 14:59:10.753918554 +0500
+@@ -11,6 +11,8 @@
+ 
+ #include "phy-entity.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "frame-capture-model.h"
+ #include "interference-helper.h"
+ #include "preamble-detection-model.h"
+@@ -72,7 +74,7 @@
+  *       Abstract base class for PHY entities
+  *******************************************************/
+ 
+-uint64_t PhyEntity::m_globalPpduUid = 0;
++uint64_t PhyEntity::m_globalPpduUid = 0; // NETLAB MODIFICATION (ns3host): unused: World::ppduUid
+ 
+ PhyEntity::~PhyEntity()
+ {
+@@ -1374,7 +1376,7 @@
+ PhyEntity::ObtainNextUid(const WifiTxVector& /* txVector */)
+ {
+     NS_LOG_FUNCTION(this);
+-    return m_globalPpduUid++;
++    return host::CurrentWorld().ppduUid++; // NETLAB MODIFICATION (ns3host): per world
+ }
+ 
+ Time
+diff -ruN a/wifi/model/wifi-mode.cc b/wifi/model/wifi-mode.cc
+--- a/wifi/model/wifi-mode.cc	2026-12-23 14:59:30.098576882 +0500
++++ b/wifi/model/wifi-mode.cc	2026-12-23 14:59:30.100519261 +0500
+@@ -9,6 +9,8 @@
+ 
+ #include "wifi-mode.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): AssertSetup
++
+ #include "wifi-tx-vector.h"
+ 
+ #include "ns3/log.h"
+@@ -263,6 +265,7 @@
+                                 DataRateCallback dataRateCallback,
+                                 AllowedCallback isAllowedCallback)
+ {
++    host::AssertSetup("WifiMode registry write"); // NETLAB MODIFICATION (ns3host):
+     WifiModeFactory* factory = GetFactory();
+     uint32_t uid = factory->AllocateUid(uniqueName);
+     WifiModeItem* item = factory->Get(uid);
+@@ -313,6 +316,7 @@
+                                NonHtReferenceRateCallback nonHtReferenceRateCallback,
+                                AllowedCallback isAllowedCallback)
+ {
++    host::AssertSetup("WifiMode registry write"); // NETLAB MODIFICATION (ns3host):
+     WifiModeFactory* factory = GetFactory();
+     uint32_t uid = factory->AllocateUid(uniqueName);
+     WifiModeItem* item = factory->Get(uid);
+diff -ruN a/wifi/model/wifi-spectrum-value-helper.cc b/wifi/model/wifi-spectrum-value-helper.cc
+--- a/wifi/model/wifi-spectrum-value-helper.cc	2026-12-23 14:59:55.094350946 +0500
++++ b/wifi/model/wifi-spectrum-value-helper.cc	2026-12-23 14:59:55.103295592 +0500
+@@ -12,6 +12,8 @@
+ 
+ #include "wifi-spectrum-value-helper.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (ns3host): per-world state
++
+ #include "wifi-utils.h"
+ 
+ #include "ns3/assert.h"
+@@ -76,8 +78,22 @@
+     // compilers
+ }
+ 
+-static std::map<WifiSpectrumModelId, Ptr<SpectrumModel>>
+-    g_wifiSpectrumModelMap; ///< static initializer for the class
++// NETLAB MODIFICATION (ns3host): the cache of spectrum models is the selected world's: its models
++// carry uids drawn from World::spectrumModelUid.
++using WifiSpectrumModelMap = std::map<WifiSpectrumModelId, Ptr<SpectrumModel>>;
++
++static WifiSpectrumModelMap&
++WorldWifiSpectrumModels()
++{
++    host::World& w = host::CurrentWorld();
++    if (!w.wifiSpectrumModels)
++    {
++        w.wifiSpectrumModels = std::make_shared<WifiSpectrumModelMap>();
++    }
++    return *static_cast<WifiSpectrumModelMap*>(w.wifiSpectrumModels.get());
++}
++
++#define g_wifiSpectrumModelMap (WorldWifiSpectrumModels())
+ 
+ Ptr<SpectrumModel>
+ WifiSpectrumValueHelper::GetSpectrumModel(const std::vector<MHz_u>& centerFrequencies,
