@@ -126,9 +126,9 @@ sim/AGENTS.md	37	C	nodate	register quality tallies: 30+ wrong citations, eleven 
 sim/AGENTS.md	75	B	-	figure-provenance sweep: 87 figure blocks across 29 documents with no producer; one stale MD5 after 17 commits; 73 D rows after the repair round and 76 after round 4, all labelled	python3 sim/tools/audit/figure_provenance.py prints both; updated from the round-1 partial count (60 / 16) when the sweep finished
 sim/AGENTS.md	126	C	-	measured over all twenty -Wno-* flags refport passes: one is GCC-only	source of K45; no command recorded here
 sim/AGENTS.md	212	B	treewide,nodate	long gates: validate suite ~800 s, collisions ~1200 s	ctest names given; a tree-level document, which is where a tree-wide figure belongs, but undated
-sim/CONTRACT.md	103	C	nodate	Open vSwitch tests/ofp-print.at ships 234 ready-made vector cases	upstream checkout outside the tree; the vectors README records 260 extracted
-sim/CONTRACT.md	218	C	outside-tree	reference installation table, measured 2026-12-18: files and sizes per extension (383 .ex.c 15 MB, 172 .pr.c, 525 .h, 353 .pr.m, 404 .nd.m, 205 .pk.m, 138 .ic.m)	counts over ~/opnet_std/std/, outside the tree; dated, no command recorded
-sim/CONTRACT.md	245	C	outside-tree,nodate	utilities/oms/ holds 48 .ex.c files, 1.9 MB; oms_qm.ex.c 185 KB	same corpus; no command
+sim/CONTRACT.md	109	C	nodate	Open vSwitch tests/ofp-print.at ships 234 ready-made vector cases	upstream checkout outside the tree; the vectors README records 260 extracted
+sim/CONTRACT.md	224	C	outside-tree	reference installation table, measured 2026-12-18: files and sizes per extension (383 .ex.c 15 MB, 172 .pr.c, 525 .h, 353 .pr.m, 404 .nd.m, 205 .pk.m, 138 .ic.m)	counts over ~/opnet_std/std/, outside the tree; dated, no command recorded
+sim/CONTRACT.md	251	C	outside-tree,nodate	utilities/oms/ holds 48 .ex.c files, 1.9 MB; oms_qm.ex.c 185 KB	same corpus; no command
 sim/HANDOFF.md	69	C	nodate	findings wave tallies: 145 open to 54; 91 closed (68 by a fix, nine refuted, six no observable, eight declined); 25 claims corrected	hand tallies over the register's history; the register's current count is asserted by netlab_reference_findings_tests, the history is not
 sim/HANDOFF.md	119	B	dup	DCF curve 0.859557 / 0.841732 / 0.808063, re-measured on the merged tree, bit-identical; hidden-terminal 0.1436	restates wireless.md / validation.md section 30 (netlab_wireless_tests command there)
 sim/HANDOFF.md	170	C	nodate	killed runs: 76 of 77 and 47 of 48 cases passed; clean alone in 161.75 s and 412.83 s	which suites is given in context only; no command
