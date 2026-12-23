@@ -394,7 +394,10 @@ void WirelessShared::write_tda(packet::Packet& pk, const TransmissionData& td) c
         set(kRxBw, rx->bandwidth_hz / 1e3);
         set(kRxDrate, rx->data_rate_bps);
         set(kRxNoisefig, rx->noise_figure);
-        set(kProcGain, rx->processing_gain_db);
+        // `processing gain` became a toggle-double in W29 (#320's sibling, sim/w28-w29). When it
+        // is disabled, which value the reference's kernel puts in this slot is not measured, so the
+        // slot is left unset and a stage that reads it stops the run naming the index.
+        if (rx->processing_gain_db) set(kProcGain, *rx->processing_gain_db);
         set(kEccThresh, rx->ecc_threshold);
     }
     set(kTxAlt, td.tx_pos.altitude);
