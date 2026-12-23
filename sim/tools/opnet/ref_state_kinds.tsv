@@ -412,16 +412,3 @@ rpg_dispatcher.pr.c	rpg_start_time	config	the simulation attribute RPG Start Tim
 rpg_flow.pr.c	rpg_flow_sim_attrs_read	handle	once-flag: the first rpg_flow of a run reads the flow-recording simulation attribute (:370-409)
 rpg_flow.pr.c	rpg_flow_info_file	config	whether the run records every flow to a file, from that simulation attribute (:383, :525, :631-638)
 rpg_flow.pr.c	rpg_flow_file_ptr	handle	the flow-record file the first rpg_flow opens (:395) and the termination block closes (:634); holds nothing about the network
-wlan_mac_hcf.pr.c	WLANC_AC_BITMAP_ARRAY	constant	initialised in its declaration and never assigned in this file
-wlan_mac_hcf.pr.c	WLANC_AC_NAME_ARRAY	constant	initialised in its declaration and never assigned in this file
-wlan_mac_hcf.pr.c	WLANC_UP_TO_AC_MAPPING_ARRAY	constant	initialised in its declaration and never assigned in this file
-wlan_mac_hcf.pr.c	functions_already_set.0	config	set once when the print procedures of the 11e structure fields are installed
-wlan_mac_hcf.pr.c	globals_annotated.1	network	which access categories' global statistics have been annotated in this run
-wlan_support.ex.c	SV_init_done.1	network	whether the run's BSS mapping has been created
-wlan_support.ex.c	SV_wlan_bss_mapping_hndl.0	network	the BSS mapping of the run: the stations of every BSS
-wlan_support.ex.c	bss_id_11a_lptr.4	network	the BSS ids of the 11a BSSs, during initialisation
-wlan_support.ex.c	bss_id_11b_lptr.3	network	the BSS ids of the other BSSs, during initialisation
-wlan_support.ex.c	rxgroup_config_count.2	network	how many receiver group configuration objects the network holds, counted once
-wlan_support.ex.c	wlan_pk_bbstruct_pmh	handle	a pool or category handle from the kernel shim
-wlan_support.ex.c	wlan_pk_chstruct_pmh	handle	a pool or category handle from the kernel shim
-wlan_support.ex.c	wlan_pk_dhstruct_pmh	handle	a pool or category handle from the kernel shim
