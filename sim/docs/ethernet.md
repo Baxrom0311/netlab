@@ -1733,3 +1733,15 @@ forwarding between two. Four things in this module changed for it:
   kernel's default order of one instant it does not matter either: the interface, created
   before the MAC in `ethcoax_station_adv`, runs every round before the MAC's first (finding
   K72), and that device is refused by name under that order.
+
+**The two coax hosts (2026-12-23, branch `sim/host-models`).** `ethcoax_wkstn_adv` and
+`ethcoax_server_adv` became model-complete when `dhcp_mgr` and `server_mgr` landed
+(`sim/docs/node-models.md`, "The host models"). They are the first devices to put the reference's
+coax MAC beside this product's IP stack. `eth_mac_v2` discovers the node's `arp` record and asks
+it for its "module objid" to find its streams to IP (`ref/src/eth_mac_v2.pr.c:921-951`); this
+product's `ip_arp_v4` record had no such attribute, and the MAC ended the run in its `INIT` exit.
+The process registry now sets the reference's standard record attributes for every caller
+(`sim/modules/process/src/kp.cpp`, `oms_pr_process_register`). Under the reference's order the two
+run one second with IP, TCP and the applications beside the MAC, with no error
+(`netlab_coax_devices_lineage_tests`, "the two coax hosts"); under the default order they are
+refused by name with the other coax MACs (finding K83).
