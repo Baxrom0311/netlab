@@ -12648,7 +12648,15 @@ should not spend it again.
   of received power. Delivery did not depend on it: the DCF case delivered 91 of 91 and the HCF
   case 41 of 41 either way, and `wlan-dcf-two-station-refmac` (below) passes with it. A library
   device's wires are still built with both edges (`device_instance.cpp`, the device-library half
-  of this finding, which another branch carries).
+  of this finding, which another branch carries). What that half costs, measured on a library
+  `wlan_station_adv` broadcasting to an access-point `wlan_eth_bridge_adv`
+  (`sim/modules/model/tests/test_wlan_devices.cpp`, which sets the two wires' document triggers
+  itself until the import lands): every other frame of the station's starts at the instant of a
+  beacon. With the document's triggers the access point marks that frame bad, because an rxstat
+  interrupt comes while it transmits (`wlan_mac.pr.c:7912-7925`), and acknowledges 21 frames,
+  one per frame it took. With both edges on both wires it leaves TRANSMIT at its beacon's first
+  bit, takes the colliding frame and acknowledges it after the beacon, too late for the
+  station's timer, so it sends 32. The station retries the same 11 frames either way.
 - **Tests:** `netlab_refport_wlan_lineage_tests` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
   "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
   13 of 41, with the rising edge on; "two reference WLAN stations exchange frames over the radio

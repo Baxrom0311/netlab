@@ -97,6 +97,27 @@ std::vector<double> nonzero_times(const process::Network& net, ObjId module, std
 // every 10 ms from t = 0.1 s to `b` ten metres away, at 11 Mbit/s on channel 1 -- the operating
 // point of validation case wlan-dcf-two-station, whose reference-MAC twin built the same node
 // through WlanBuilder.
+// The triggers both WLAN devices' documents store on their MAC's two statistic wires, which the
+// device library does not import yet (finding K115; sim/statwire-triggers imports them, and then
+// this is a no-op): `rxstat` on its thresholds only, low 0.0 and high 3.16e-13 W, `txstat` on the
+// falling edge only -- what a probe read on wlan_station_adv at run time
+// (~/netlab-oracles/opnet/ema/refroot/wlan-statwire-triggers/NLTG1.out.head.txt) and what the
+// decoded records of both .nd.m files hold. The reference's MAC needs both: it takes any
+// interrupt on txstat for the end of its transmission (wlan_mac.pr.c:249), and it marks a frame
+// bad only by an rxstat interrupt that comes while it transmits (:7912-7925).
+void document_wire_triggers(process::Network& net, ObjId mac) {
+    const auto* m = net.module(mac);
+    REQUIRE(m != nullptr);
+    const auto& in = m->in_statwires();
+    REQUIRE(in.size() == 2);
+    const AttrValue off{std::int64_t{0}};
+    net.set_attr(in[0].wire, "rising edge trigger", off);
+    net.set_attr(in[0].wire, "falling edge trigger", off);
+    net.set_attr(in[0].wire, "low threshold trigger", AttrValue{0.0});
+    net.set_attr(in[0].wire, "high threshold trigger", AttrValue{3.16e-13});
+    net.set_attr(in[1].wire, "rising edge trigger", off);
+}
+
 struct Stations {
     std::unique_ptr<wireless::WirelessShared> shared = std::make_unique<wireless::WirelessShared>();
     std::unique_ptr<process::Network> net;
@@ -144,6 +165,7 @@ struct Stations {
         pb = *rb;
         // The node model gives the MAC no address and the interface no destination; a scenario
         // does, as the reference's own capture did.
+        for (ObjId mac : {a.module("wireless_lan_mac"), b.module("wireless_lan_mac")}) document_wire_triggers(*net, mac);
         net->set_attr(a.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{1}});
         net->set_attr(b.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{2}});
         net->set_attr(a.module("wlan_mac_intf"), "Destination Address", AttrValue{std::int64_t{2}});
@@ -382,6 +404,7 @@ struct StationAndBridge {
                                                    "wlan_port_rx_1_0", ob);
         INFO((rb ? std::string() : rb.error()));
         REQUIRE(rb.has_value());
+        for (ObjId mac : {a.module("wireless_lan_mac"), br.module("wireless_lan_mac")}) document_wire_triggers(*net, mac);
         net->set_attr(a.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{1}});
         net->set_attr(br.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{2}});
         if (access_point) set_wlan_param(*net, br.module("wireless_lan_mac"), "Access Point Functionality",
@@ -466,6 +489,39 @@ TEST_CASE("a library wlan_eth_bridge_adv as an access point bridges the WLAN's b
     }
     CHECK(count(*w.net, w.br.module("stb_bridge_functions"), "Bridge.Traffic Forwarded (packets)") == 21);
     CHECK(count(*w.net, w.br.module("stb_bridge_functions"), "Bridge.Traffic Dropped (packets)") == 0);
+
+    // Eleven of a's 21 frames are retried once, and those are the eleven a starts at the instant
+    // the access point starts a beacon. In an infrastructure BSS a station's frame goes to the
+    // access point, a broadcast included (address1 is the AP's, wlan_mac.pr.c:3046-3051), so it is
+    // directed and acknowledged (:3096-3129). The beacons are every 20 ms from 20 ms
+    // (`AP Beacon Interval`, :8856, :4507-4510) and a sends every 10 ms from 0.1 s, so every other
+    // frame starts with a beacon, on an idle medium for both. The access point is transmitting
+    // when that frame reaches it and marks it bad (:7912-7925), sends no ACK, a's response timer
+    // runs out and a retransmits (:4723-4760), and the retry count goes into the statistic when
+    // the retransmission is acknowledged (:5610-5615).
+    const auto retried = nonzero_times(*w.net, w.a.module("wireless_lan_mac"),
+                                       "Wireless Lan.Retransmission Attempts (packets)");
+    CHECK(retried.size() == 11);
+    if (const auto* r = w.net->local_stat(w.a.module("wireless_lan_mac"), "Wireless Lan.Retransmission Attempts (packets)"))
+        for (const auto& sm : *r) CHECK((sm.value == 0.0 || sm.value == 1.0));
+    std::vector<double> beacons;
+    for (double t : nonzero_times(*w.net, w.br.module("wireless_lan_mac"), "Wireless Lan.Management Traffic Sent (packets/sec)"))
+        if (t > 0.099 && t < 0.301) beacons.push_back(t);
+    REQUIRE(beacons.size() == 11);
+    std::vector<double> a_starts;  // a's transmitter going busy
+    if (const auto* b = w.net->local_stat(w.a.module("wlan_port_tx0"), "radio transmitter.busy"))
+        for (const auto& sm : *b)
+            if (sm.value == 1.0) a_starts.push_back(sm.time.seconds());
+    for (std::size_t i = 0; i < beacons.size(); ++i) {
+        CHECK_THAT(beacons[i], Catch::Matchers::WithinAbs(0.1 + 0.02 * static_cast<double>(i), 1e-12));
+        CHECK(std::find(a_starts.begin(), a_starts.end(), beacons[i]) != a_starts.end());
+        CHECK(retried[i] > beacons[i]);
+        if (i + 1 < beacons.size()) CHECK(retried[i] < beacons[i + 1]);
+    }
+    // 21 + 11 data frames from a, and one ACK from the access point for each frame it took: 21,
+    // none for a frame that reached it during its beacon.
+    CHECK(count(*w.net, w.a.module("wireless_lan_mac"), "Wireless Lan.Data Traffic Sent (packets/sec)") == 32);
+    CHECK(count(*w.net, w.br.module("wireless_lan_mac"), "Wireless Lan.Control Traffic Sent (packets/sec)") == 21);
 }
 
 TEST_CASE("the library station and access-point bridge: one result at every thread count", "[devices][wlan_devices]") {
