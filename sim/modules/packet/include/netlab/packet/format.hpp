@@ -230,6 +230,14 @@ struct FormatDef {
     // field of 1-63 bits refuses a value outside its range (Errc::out_of_range), which the wire
     // codecs of this tree rely on: a value that does not fit cannot be serialised.
     bool integers_hold_any_value = false;
+    // THE REFERENCE'S INTEGER TYPES ARE STATED (finding K69). The reference's untyped accessors
+    // pass an `integer` field's value as an int and an `integer (64 bit)` one's as a long long,
+    // whatever the declared size: `atm/ams_atm_setup_v2.pk.m` declares `called party address` as
+    // a plain integer of 40 bits, and ams_atm_signaling.pr.c reads it into an int. A format says
+    // so here when every FieldDef::int64_type of it is the reference file's type. Left false, an
+    // integer field of 33 to 64 bits is taken as the 64-bit type, which the formats written
+    // before int64_type existed depend on (refport/src/opnet_c_shim.cpp, wide_value).
+    bool integer_types_stated = false;
 };
 
 // Validated, immutable format. Shared via shared_ptr<const Format>.
@@ -241,6 +249,7 @@ public:
     const std::vector<FieldDef>& fields() const { return def_.fields; }
     bool unset_fields_are_free() const { return def_.unset_fields_are_free; }
     bool integers_hold_any_value() const { return def_.integers_hold_any_value; }
+    bool integer_types_stated() const { return def_.integer_types_stated; }
     std::optional<std::size_t> index_of(std::string_view field) const;
     // True if every field has a fixed width and a bit-packable kind.
     bool serializable() const { return serializable_; }

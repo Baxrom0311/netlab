@@ -1073,6 +1073,33 @@ TEST_CASE("failure interrupts: disabled, local only and network wide") {
                                             {"na.a<-na", 1.0}, {"na.a<-nb", 2.0}, {"na.a<-nb", 3.0}});
 }
 
+TEST_CASE("a module's failure mode written during setup takes effect, and once a failure is posted is refused") {
+    // ams_atm_dr_v3.pr.c:1844-1856 sets its own module's `failure intrpts` to network wide and
+    // `recovery intrpts` to local only. Which modules hear a failure is decided when it is posted
+    // (Network::post_failure), so a write after that is refused rather than quietly not heard.
+    Network net({.seed = 1});
+    std::vector<Event> log;
+    add_scripted(net, "a", &log);  // failure interrupts off, as the model declares them
+    add_scripted(net, "b");
+    const ObjId am = add_proc(net, "na", "a", "a");
+    add_proc(net, "nb", "b", "b");
+    const ObjId nb = *net.find_child(0, ObjType::Node, "nb");
+    REQUIRE(net.set_fail_mode(am, false, FailMode::NetworkWide));
+    CHECK(*net.attr(am, "failure intrpts") == AttrValue{std::string("network wide")});
+    CHECK(*net.attr(am, "recovery intrpts") == AttrValue{std::string("disabled")});
+    REQUIRE(net.fail(nb, sec(2)));
+    const auto late = net.set_fail_mode(am, true, FailMode::LocalOnly);
+    REQUIRE_FALSE(late.has_value());
+    CHECK(late.error() == KpError::Unimplemented);
+    CHECK(*net.attr(am, "recovery intrpts") == AttrValue{std::string("disabled")});
+    REQUIRE(net.run_until(sec(3)));
+    std::vector<std::pair<std::string, double>> got;
+    for (const Event& e : log)
+        if (e.type == IntrptType::Fail || e.type == IntrptType::Recover)
+            got.emplace_back(e.module + "<-" + net.hname(e.source), e.time.seconds());
+    CHECK(got == std::vector<std::pair<std::string, double>>{{"na.a<-nb", 2.0}});
+}
+
 TEST_CASE("module interrupt settings are readable as attributes") {
     Network net({.seed = 1});
     auto a = add_scripted(net, "a");

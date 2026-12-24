@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_fc_devices",
  "description": "Device structures of the OPNET Modeler 14.5 fc node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -832,7 +832,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Server - Ethernet (1 Port) and FC (4 Ports)"
+   "description": "Server - Ethernet (1 Port) and FC (4 Ports)",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet_fc1_server_adv",
@@ -1332,7 +1344,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Fibre Channel Server"
+   "description": "Ethernet Fibre Channel Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fc16_hub_adv",
@@ -3108,7 +3132,24 @@
      "dst_index": 1
     }
    ],
-   "description": "FC Hub (16 Port)"
+   "description": "FC Hub (16 Port)",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "fc16_server_adv",
@@ -4948,7 +4989,24 @@
      "dst_index": 0
     }
    ],
-   "description": "FC Server (16 Port)"
+   "description": "FC Server (16 Port)",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    }
+   ]
   },
   {
    "name": "fc16_switch_adv",
@@ -6732,7 +6790,24 @@
      "dst_index": 1
     }
    ],
-   "description": "FC Switch (16 Port)"
+   "description": "FC Switch (16 Port)",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "fc16_wkstn_adv",
@@ -8572,7 +8647,24 @@
      "dst_index": 0
     }
    ],
-   "description": "FC Workstation (16 Port)"
+   "description": "FC Workstation (16 Port)",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    }
+   ]
   },
   {
    "name": "fc4_hub_adv",
@@ -9028,7 +9120,24 @@
      "dst_index": 1
     }
    ],
-   "description": "FC Hub (4 Port)"
+   "description": "FC Hub (4 Port)",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "fc4_server_adv",
@@ -9548,7 +9657,24 @@
      "dst_index": 0
     }
    ],
-   "description": "FC Server (4 Port)"
+   "description": "FC Server (4 Port)",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    }
+   ]
   },
   {
    "name": "fc4_switch_adv",
@@ -10012,7 +10138,24 @@
      "dst_index": 1
     }
    ],
-   "description": "FC Switch (4 Port)"
+   "description": "FC Switch (4 Port)",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "fc4_wkstn_adv",
@@ -10532,7 +10675,24 @@
      "dst_index": 0
     }
    ],
-   "description": "FC Workstation (4 Port)"
+   "description": "FC Workstation (4 Port)",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    }
+   ]
   },
   {
    "name": "fc8_hub_adv",
@@ -11428,7 +11588,24 @@
      "dst_index": 1
     }
    ],
-   "description": "FC Hub (8 Port)"
+   "description": "FC Hub (8 Port)",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "fc8_server_adv",
@@ -12388,7 +12565,24 @@
      "dst_index": 0
     }
    ],
-   "description": "FC Server (8 Port)"
+   "description": "FC Server (8 Port)",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    }
+   ]
   },
   {
    "name": "fc8_switch_adv",
@@ -13292,7 +13486,24 @@
      "dst_index": 1
     }
    ],
-   "description": "FC Switch (8 Port)"
+   "description": "FC Switch (8 Port)",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "fc8_wkstn_adv",
@@ -14252,7 +14463,24 @@
      "dst_index": 0
     }
    ],
-   "description": "FC Workstation (8 Port)"
+   "description": "FC Workstation (8 Port)",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    }
+   ]
   },
   {
    "name": "fc_server_adv",
@@ -14442,7 +14670,24 @@
      "dst_index": 0
     }
    ],
-   "description": "FC Server (1 Port)"
+   "description": "FC Server (1 Port)",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    }
+   ]
   },
   {
    "name": "fc_wkstn_adv",
@@ -14632,7 +14877,24 @@
      "dst_index": 0
     }
    ],
-   "description": "FC Workstation (1 Port)"
+   "description": "FC Workstation (1 Port)",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    }
+   ]
   },
   {
    "name": "fcip_1fc_1eth_gateway_adv",
@@ -15340,7 +15602,24 @@
      "dst_stat": "1"
     }
    ],
-   "description": "FCIP (Ethernet) Gateway"
+   "description": "FCIP (Ethernet) Gateway",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "fcip_fc1_slip1_gateway_adv",
@@ -15984,7 +16263,24 @@
      "dst_index": 0
     }
    ],
-   "description": "FCIP (SLIP) Gateway"
+   "description": "FCIP (SLIP) Gateway",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   }
  ],
  "process_models": [

@@ -74,6 +74,7 @@ EnqueueResult PortQueues::enqueue(std::int32_t conn_ref, packet::Packet cell, Si
         if (used_ >= cfg_.capacity_cells) return drop(EnqueueOutcome::DroppedFull, drop_full_);
         v.cells.emplace_back(std::move(cell), now);
         ++used_;
+        ++used_cat_[static_cast<std::size_t>(v.category)];
         if (used_ > peak_) peak_ = used_;
         ++in_;
         ++c.cells_in;
@@ -147,6 +148,7 @@ EnqueueResult PortQueues::enqueue(std::int32_t conn_ref, packet::Packet cell, Si
 
     v.cells.emplace_back(std::move(cell), now);
     ++used_;
+    ++used_cat_[static_cast<std::size_t>(v.category)];
     if (used_ > peak_) peak_ = used_;
     const std::uint32_t vq = static_cast<std::uint32_t>(v.cells.size());
     if (vq > c.peak_cells) c.peak_cells = vq;
@@ -220,6 +222,12 @@ std::array<std::size_t, kServiceCategoryCount> PortQueues::category_order() cons
 }
 
 std::optional<packet::Packet> PortQueues::dequeue(SimTime now) {
+    auto d = dequeue_departure(now);
+    if (!d) return std::nullopt;
+    return std::move(d->cell);
+}
+
+std::optional<PortQueues::Departure> PortQueues::dequeue_departure(SimTime now) {
     if (used_ == 0) return std::nullopt;
     const std::array<std::size_t, kServiceCategoryCount> order = category_order();
     for (std::size_t k = 0; k < kServiceCategoryCount; ++k) {
@@ -239,6 +247,7 @@ std::optional<packet::Packet> PortQueues::dequeue(SimTime now) {
             auto [pk, queued] = std::move(v.cells.front());
             v.cells.pop_front();
             --used_;
+            --used_cat_[ci];
             ++out_;
             mark_efci_on_departure(pk, v);
             VcCounters& c = vcs_[vi];
@@ -263,7 +272,7 @@ std::optional<packet::Packet> PortQueues::dequeue(SimTime now) {
             if (cfg_.scheme != ServiceScheme::PriorityQueuing) {
                 cat_cursor_ = (ci + 1) % kServiceCategoryCount;
             }
-            return pk;
+            return Departure{std::move(pk), queued, static_cast<ServiceCategory>(ci)};
         }
     }
     return std::nullopt;

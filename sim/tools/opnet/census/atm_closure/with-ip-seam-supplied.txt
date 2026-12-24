@@ -1,0 +1,86 @@
+reference /home/user/opnet_std/std; generated /home/user/netlab-oracles/opnet/generated-pr; compiler gcc
+sources 730, 611 compile, 119 do not; product archives 37 (111612 symbols); registry 105 names
+
+== per root model: the closure it needs beyond what the product carries
+root                   src    files   lines  no-comp  unres refused  statics formats  icis  bus/ra   xptr
+ams_atm_sw_v3          pr.c       0       0        0      0       0        0       0     0       0      0
+ams_atm_signaling      pr.c       7   18967        0      0       2       16       0     2       0      4
+ams_atm_trans_v3       pr.c       0       0        0      0       0        0       0     0       0      0
+ams_atm_layer_v3       pr.c       0       0        0      0       0        0       0     0       0      0
+ams_atm_call_control   pr.c       4   14286        0      0       1       21       2     3       0      1
+ams_aal_disp_v3        pr.c       6   12628        0      0       1       11       9     5       0      0
+ams_atm_rte            gen       15   43122        1      0       2       51       6     3       0     11
+ams_traf_gen_v3        gen        1    2578        0      0       0        2       0     4       0      2
+ams_traf_sink_v3       gen        1     621        0      0       0        0       0     0       0      0
+ams_atm_dr_v3          gen        7   13514        0      0       2       43       1     0       0      4
+ams_ipif_v4            pr.c       4   12145        0      0       2       20       0     1       0      6
+UNION                            32   92395        1              4       91      17    17       0     18
+(beyond these, the closure calls into 35 reference files the product already carries, 59428 lines)
+
+unresolved symbols (0): -
+children created by name with nothing to follow (0): -
+refused procedures called (4): op_rte_topo_from_objids_mask op_rte_topo_print op_sar_buf_print prg_profile_unload
+formats no source of ours names (17): Pnni_Database_Summary Pnni_Hello Pnni_PTSE_Ack Pnni_PTSE_Request Pnni_PTSP ams_aal1_sar_p_pdu ams_aal1_sar_pdu ams_aal1_sar_sdu ams_aal2_cps_packet ams_aal2_sar_pdu ams_aal34_cpcs_pdu ams_aal34_sar_pdu ams_aal5_cpcs_pdu ams_atm_dr ams_sscop_pdu ams_tracer_encap fc_tracer_encap
+ICIs no source of ours names (17): ams_aal1_parms ams_aal2_parms ams_aal34_parms ams_aal_handle ams_aal_request ams_atm_handle ams_if_ici_v2 ams_ipif_handle ams_saal_ici ams_sscop_ici ams_traf_src_handle lgn_horz_link_ici oms_atm_pvx_config oms_atm_spvx_config pnni_change_ici pnni_hello_handle pnni_nhl_ici
+bus/radio object types named (0): -
+
+== landing order: tiers of files that need only the product and the tiers above them
+   (models created by name are not edges here: a parent links without its child and stops when it creates it)
+   tier 1  atm/ams_aal1_conn_v3.pr.c[1895]  
+   tier 1  atm/ams_aal2_conn_v3.pr.c[1881]  
+   tier 1  atm/ams_aal34_conn_v3.pr.c[2207]  
+   tier 1  atm/ams_aal5_conn_v3.pr.c[1762]  
+   tier 1  atm/ams_aal_disp_v3.pr.c[1383]  
+   tier 1  atm/ams_aal_sscop.pr.c[3500]  
+   tier 1  atm/ams_atm_call_control.pr.c[3641]  
+   tier 1  atm/ams_atm_call_dst_v3.pr.c[2149]  
+   tier 1  pnni/pnni_rte_djk.ex.c[1106] pnni/pnni_rte_support.ex.c[974] pnni/pnni_sig_support.ex.c[3896]  together (3 files, 5976 lines)
+   tier 1  atm/ams_atm_signaling.pr.c[2052]  
+   tier 1  atm/ams_basetraf.pr.c[951]  
+   tier 1  atm/atm_spvx_conf.pr.c[6561]  
+   tier 1  pnni/pnni_support.ex.c[3189] pnni/pnni_tdb_api.ex.c[1112] pnni/pnni_tdb_translate.ex.c[735]  together (3 files, 5036 lines)
+   tier 1  generated:atm/ams_traf_gen_v3.pr.c[2578]  
+   tier 1  generated:atm/ams_traf_sink_v3.pr.c[621]  
+   tier 1  generated:pnni/pnni_nbr_fsm.pr.c[7265]  
+   tier 1  utilities/oms/oms_basetraf_src.pr.c[3133]  
+   tier 2  atm/ams_atm_call_net_v3.pr.c[5307]  
+   tier 2  atm/ams_atm_call_src_v3.pr.c[3483]  
+   tier 2  atm/ams_ipif_v4.pr.c[6169]  
+   tier 2  generated:atm/ams_atm_dr_v3.pr.c[2502]  
+   tier 2  generated:atm/ams_atm_rte.pr.c[436]  
+   tier 2  generated:pnni/pnni_hello_fsm.pr.c[5722]  
+   tier 2  generated:pnni/pnni_level_mgr.pr.c[4399]  
+   tier 2  generated:pnni/pnni_lgnhello_fsm.pr.c[1269]  
+   tier 2  generated:pnni/pnni_node_mgr.pr.c[2667]  
+   tier 2  generated:pnni/pnni_pgle_fsm.pr.c[3212]  
+   tier 2  generated:pnni/pnni_rte.pr.c[4638]  
+
+== the seam into ip,mpls,mobile_ip: symbols a closure file outside needs of one inside (0)
+   (this run ASSUMES the product supplies: inet_rtab_unique_addr_convert inet_rte_intf_tbl_access inet_rte_is_local_address ip_basetraf_protocol_parse ip_characteristic_match ip_characteristic_match_info_create ip_characteristic_match_info_destroy ip_characteristic_match_info_init ip_dgram_fdstruct_copy ip_dgram_fdstruct_destroy ip_rtab_intf_lower_layer_address_register ip_rte_arp_req_ici_destroy ip_rte_interfaces_are_compatible ip_rte_local_interface_pick ip_rte_minor_port_from_intf_table_index_get ip_rte_next_hop_address_is_broadcast_for_interface ip_rte_subintf_from_layer2_mapping_get ip_support_demand_addresses_reresolve_if_v6ll ip_support_demand_info_read ip_support_ip_pkt_socket_info_contents_destroy ip_support_ip_pkt_socket_info_extract ip_support_mcast_demand_info_read ip_support_module_data_get ip_support_tracer_pk_info_copy_proc ip_support_tracer_pk_info_dealloc_proc ip_support_traf_characteristic_copy ip_support_traf_characteristic_destroy ip_vrf_index_for_intf_index_get)
+
+== op_pro_create with a name that is not a literal (not followed)
+
+== OMSC_PR_POINTER gets and sets
+   atm/ams_atm_sw_v3.pr.c:4059  oms_pr_attr_get
+   atm/ams_atm_signaling.pr.c:1480  oms_pr_attr_get
+   pnni/pnni_rte_support.ex.c:460  oms_pr_attr_get
+   pnni/pnni_sig_support.ex.c:1763  oms_pr_attr_get
+   pnni/pnni_sig_support.ex.c:1764  oms_pr_attr_get
+   atm/ams_atm_layer_v3.pr.c:870  oms_pr_attr_set
+   atm/ams_atm_call_control.pr.c:263  oms_pr_attr_set
+   generated:atm/ams_atm_dr_v3.pr.c:2099  oms_pr_attr_set
+   generated:pnni/pnni_node_mgr.pr.c:373  oms_pr_attr_get
+   generated:pnni/pnni_node_mgr.pr.c:590  oms_pr_attr_get
+   generated:pnni/pnni_node_mgr.pr.c:497  oms_pr_attr_set
+   generated:pnni/pnni_rte.pr.c:423  oms_pr_attr_get
+   generated:pnni/pnni_rte.pr.c:1761  oms_pr_attr_get
+   generated:pnni/pnni_rte.pr.c:1764  oms_pr_attr_get
+   generated:pnni/pnni_rte.pr.c:561  oms_pr_attr_set
+   generated:atm/ams_traf_gen_v3.pr.c:1463  oms_pr_attr_get
+   generated:atm/ams_traf_gen_v3.pr.c:1640  oms_pr_attr_get
+   atm/ams_ipif_v4.pr.c:4208  oms_pr_attr_get
+   atm/ams_ipif_v4.pr.c:4345  oms_pr_attr_get
+   atm/ams_ipif_v4.pr.c:4351  oms_pr_attr_get
+
+== files that do not compile against our headers
+   generated:pnni/pnni_nbr_fsm.pr.c

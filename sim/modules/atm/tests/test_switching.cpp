@@ -386,6 +386,8 @@ TEST_CASE("A7 the fabric delay is charged to every cell on top of its lookup del
         const PortId b0 = bare.add_port(SwFix::port("B0"));
         const PortId b1 = bare.add_port(SwFix::port("B1"));
         SwitchDelays only_fabric;
+        only_fabric.vc_lookup = SimTime{};
+        only_fabric.vp_lookup = SimTime{};
         only_fabric.fabric = SimTime::from_us(4);
         bare.set_delays(only_fabric);
         REQUIRE(bare.add_connection(vc_entry(1, b0, 1, 100, b1, 2, 200), SimTime{}));

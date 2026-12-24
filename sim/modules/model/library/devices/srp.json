@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_srp_devices",
  "description": "Device structures of the OPNET Modeler 14.5 srp node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -1732,7 +1732,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "Vendor",
+     "comparator": "equals",
+     "value": "Cisco Systems"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    }
+   ]
   },
   {
    "name": "ethernet4_slip4_srp_router_adv",
@@ -3240,7 +3252,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "Vendor",
+     "comparator": "equals",
+     "value": "Cisco Systems"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    }
+   ]
   },
   {
    "name": "srp_ethernet_router_adv",
@@ -3954,7 +3978,14 @@
      "dst_stat": "1"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    }
+   ]
   },
   {
    "name": "srp_station",
@@ -4118,7 +4149,19 @@
      "dst_index": 2
     }
    ],
-   "description": "SRP Traffic Source"
+   "description": "SRP Traffic Source",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "vendor",
+     "comparator": "equals",
+     "value": "Cisco Systems"
+    }
+   ]
   },
   {
    "name": "srp_tos_station",
@@ -4314,7 +4357,19 @@
      "dst_index": 2
     }
    ],
-   "description": "SRP Traffic Source"
+   "description": "SRP Traffic Source",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "vendor",
+     "comparator": "equals",
+     "value": "Cisco Systems"
+    }
+   ]
   }
  ],
  "process_models": [

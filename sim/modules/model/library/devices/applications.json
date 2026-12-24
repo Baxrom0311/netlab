@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_applications_devices",
  "description": "Device structures of the OPNET Modeler 14.5 applications node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -3966,7 +3966,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Multi-homed Server"
+   "description": "Multi-homed Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Creation Utility",
+     "comparator": "is",
+     "value": "Device Creator"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "eth4_slip4_discovery_server_adv",
@@ -5246,7 +5268,24 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Multi-homed Server"
+   "description": "Multi-homed Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "ethernet_ace_wkstn_adv",
@@ -5604,7 +5643,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Workstation"
+   "description": "Ethernet Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "gna_attrib_definer_adv",
@@ -5619,7 +5670,19 @@
     }
    ],
    "connections": [],
-   "description": "Application Definition"
+   "description": "Application Definition",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "utility"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   },
   {
    "name": "gna_custom_task_config_adv",
@@ -5634,7 +5697,19 @@
     }
    ],
    "connections": [],
-   "description": "Custom Application Task Definiton"
+   "description": "Custom Application Task Definiton",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "gna_profile_config_adv",
@@ -5649,7 +5724,19 @@
     }
    ],
    "connections": [],
-   "description": "Profile Configuration"
+   "description": "Profile Configuration",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "load_balancer_e16",
@@ -8417,7 +8504,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Load Balancer"
+   "description": "Load Balancer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ppp_ace_wkstn_adv",
@@ -8711,7 +8810,19 @@
      "dst_index": 3
     }
    ],
-   "description": "PPP Workstation"
+   "description": "PPP Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

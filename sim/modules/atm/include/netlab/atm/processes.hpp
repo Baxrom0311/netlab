@@ -12,6 +12,7 @@
 //               input stream 0, segments them and clocks the cells out of its single port;
 //               reassembles cells arriving on input stream 1 and delivers SDUs up on output
 //               stream 0.
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -20,6 +21,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "netlab/atm/aal5.hpp"
@@ -47,6 +49,9 @@ inline constexpr int kSegmentReady = 0x42'00;
 inline constexpr int kReassemblyTimer = 0x43'00;
 inline constexpr std::size_t kMaxHostConnections = static_cast<std::size_t>(kReassemblyTimer - kSegmentReady);
 inline constexpr int kLookupDone = 0x44'00;
+// + port index: the port's queue processor may take its next cell (the reference's dequeue
+// interrupt, `ams_atm_sw_cell_dequeue_schedule`, whose code is the port).
+inline constexpr int kPortDequeue = 0x45'00;
 // `kPortTransmitDone + port` must stay below `kLookupDone`, or a high-numbered port's
 // transmit-done interrupt would be read as a finished connection lookup. `atm_switch` checks it
 // when it initialises.
@@ -130,7 +135,9 @@ private:
     void arrival_enter();
     void lookup_done_enter();
     void transmit_enter();
+    void dequeue_enter();
     bool cond_transmit();
+    bool cond_dequeue();
     bool cond_lookup_done();
     bool cond_arrival();
     bool cond_lookup();
@@ -142,24 +149,45 @@ private:
     // out of `arrival_enter` because the connection lookup takes the switch's configured lookup
     // time, after which this runs - at the same instant when that time is zero.
     void process_cell(packet::Packet cell, PortId in_port, SimTime arrived, SimTime now);
-    void start_port_if_idle(PortId p);
+    // Takes the next cell off port `p`'s queues, writes its queue's departure statistics and
+    // hands it to the transmitter: at `now` from a dequeue interrupt, at its cell slot when the
+    // cell found the processor idle (`immediate`). Marks the processor idle when nothing is queued.
+    void extract_and_send(PortId p, SimTime now, bool immediate);
+    void hand_to_transmitter(PortId p, packet::Packet cell, SimTime at);
     void register_statistics();
-    void write_port_statistics(PortId p);
+
+    // One output queue's statistics: a port's queue of one service category, registered the
+    // first time a cell is offered to it and numbered in that order, as the reference's are.
+    struct QueueStats {
+        process::Stathandle buf_pkts, buf_bytes, qdelay, qdev, drop_pkts, drop_bits, sent_pkts, sent_bits,
+            rcvd_pkts, rcvd_bits;
+        double delay_sum = 0.0;  // of the queuing delays written so far, for the deviation
+        std::uint64_t delay_count = 0;
+    };
+    QueueStats& queue_stats(PortId p, ServiceCategory c);
+    void write_buffer_usage(QueueStats& qs, PortId p, ServiceCategory c);
+
+    // One output port: the reference's queue processor and the transmitter it hands cells to.
+    struct PortServer {
+        bool busy = false;            // from a dequeue until a dequeue finds every queue empty
+        double prev_departure = 0.0;  // the reference's prev_pkt_departure_time, in seconds
+        double cell_time = 0.0;       // 424 bits over the port rate, in double
+        SimTime tx_free{};            // when the transmitter has clocked out what it holds
+        std::deque<packet::Packet> on_wire;  // cells the transmitter holds, first out first
+    };
 
     std::shared_ptr<const SwitchSetup> setup_;
     AtmSwitch sw_;
-    std::vector<bool> port_busy_;
-    // The cell a port is clocking out right now. A port is a serialiser: the cell is handed to
-    // the link when its last bit has gone, which is what charges one cell time per hop.
-    std::vector<std::optional<packet::Packet>> in_flight_;
-    std::vector<process::Stathandle> st_sent_pkts_, st_sent_bits_, st_rcvd_pkts_, st_rcvd_bits_;
-    std::vector<process::Stathandle> st_drop_pkts_, st_drop_bits_, st_buf_pkts_, st_buf_bytes_;
-    std::vector<process::Stathandle> st_qdelay_, st_qdev_, st_latency_;
+    std::vector<PortServer> port_;
+    std::map<std::pair<PortId, ServiceCategory>, QueueStats> queue_stats_;
+    int next_queue_dim_ = 0;
+    process::Stathandle st_latency_;
     std::array<process::Stathandle, kServiceCategoryCount> st_clr_{};
     // Set by the exit executive of `idle`, read by the enter executives that follow it.
     int intrpt_strm_ = -1;
     int intrpt_code_ = 0;
     bool is_transmit_ = false;
+    bool is_dequeue_ = false;
     bool is_lookup_ = false;
     PortId transmit_port_ = kNoPort;
     std::map<packet::PacketId, SimTime> arrival_time_;

@@ -8,6 +8,7 @@
 // Everything about the run is a function of the configuration and the seed, so the same
 // configuration must give bit-identical results for any partition count and any thread count.
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -49,7 +50,7 @@ struct ScenarioConfig {
     // connection's SAR is paced by its own PCR.
     double segmentation_rate = 0.0;
     SimTime link_delay = SimTime::from_us(100);
-    // Per-switch connection-lookup times. Zero by default, as the module's default is.
+    // Per-switch connection-lookup times: the module's default, the reference's 1e-10 s and 1e-11 s.
     SwitchDelays delays{};
     // The kernel's run-ahead cap, through process::NetworkConfig::end_lookahead. The process
     // module's default is zero, which makes the kernel run only SIMULTANEOUS events of different
@@ -123,5 +124,57 @@ struct ScenarioResult {
 };
 
 ScenarioResult run_scenario(const ScenarioConfig& cfg);
+
+// The cell delays, SDU creation to arrival, of `pdus` SDUs of `cells` cells each, one every
+// `interarrival` from t = 0, sent unpaced by a host and VC-switched by `switches` switches in a
+// chain of links of `link`, every port at `rate` bits/s: what the reference's cell-slot grid gives.
+// Each switch holds a cell `held` (its lookup, and any fabric delay) before its queue. A cell that
+// finds the port idle leaves at the next whole cell time counted from the previous departure
+// (ams_qm_dequeue_time_get, atm/ams_qm_support.ex.c:594-651), one that finds it busy at the
+// previous departure (oms_qm_packet_extract_handler, utilities/oms/oms_qm.ex.c:3437-3459), and
+// the transmitter then clocks it out. Times are the kernel's picoseconds and the grid the
+// reference's doubles, as in the run, so a cell that lands within a picosecond of a slot boundary
+// is predicted on the same side of it.
+inline std::vector<double> slotted_chain_delays(int switches, SimTime link, SimTime held, SimTime interarrival,
+                                                int pdus, int cells, double rate = kRateOc3) {
+    const double cell_time = static_cast<double>(kCellBits) / rate;
+    const SimTime tx = SimTime::from_seconds(cell_time);
+    struct Port {
+        double prev = 0.0;          // the previous departure's service completion
+        SimTime busy_until{};       // when that dequeue fires
+        SimTime tx_free{};          // when the transmitter is free
+    };
+    std::vector<Port> port(static_cast<std::size_t>(switches));
+    std::vector<double> out;
+    for (int k = 0; k < pdus; ++k) {
+        const SimTime t = SimTime::from_ps(interarrival.ps() * k);
+        for (int i = 0; i < cells; ++i) {
+            SimTime at = t + SimTime::from_ps(tx.ps() * (i + 1)) + link;
+            for (Port& p : port) {
+                const SimTime q = at + held;
+                const double queued = q.seconds();
+                SimTime handed;
+                double deq;
+                if (q >= p.busy_until) {
+                    // The processor is idle: the cell is taken at once and handed over at its slot.
+                    deq = p.prev <= queued ? (std::floor((queued - p.prev) / cell_time) + 1.0) * cell_time + p.prev
+                                           : p.prev;
+                    handed = q + SimTime::from_seconds(deq - queued);
+                } else {
+                    // Busy: it is taken by the dequeue at the previous service completion.
+                    deq = p.prev;
+                    handed = p.busy_until;
+                }
+                p.prev = deq + cell_time;
+                p.busy_until = SimTime::from_seconds(p.prev);
+                const SimTime start = handed > p.tx_free ? handed : p.tx_free;
+                p.tx_free = start + tx;
+                at = p.tx_free + link;
+            }
+            out.push_back((at - t).seconds());
+        }
+    }
+    return out;
+}
 
 }  // namespace netlab::atm::testing

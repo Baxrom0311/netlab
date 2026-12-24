@@ -31,6 +31,7 @@
 extern "C" {
 #include "opnet.h"
 #include "oms_ext_file_support.h"
+#include "prg_file_funcs.h"
 }
 
 namespace {
@@ -186,4 +187,25 @@ TEST_CASE("FINDING K28: prepending duplicates the file's last byte and renames t
     CHECK(read_all(h.name()) == "header\nbody\n\n\n");
     // The temporary is removed, under the name with its last character replaced.
     CHECK_FALSE(std::filesystem::exists(dir.file("pre.gd$")));
+}
+
+TEST_CASE("Oms_Ext_File_Clear on a GDF the model directories do not hold clears nothing and returns",
+          "[refport][ex][extfile]") {
+    // ams_atm_call_control.pr.c:2279 clears "<scenario>-atm_vc_routes_dump" at INIT, every run.
+    // The lookup (:392) is prg_tfile_path_get, and a run of this product has no model directories:
+    // not found, the function returns (:394-399) without opening anything, as the reference does
+    // for a scenario that has never dumped. Before src/prg_c_shim.cpp answered the lookup, this
+    // aborted by name, and with it every document-built ATM switch at t = 0.
+    char buf[16] = "untouched";
+    CHECK(prg_tfile_path_get("atm_vc_routes_dump", PrgC_Tfile_Type_Gdf, buf, sizeof buf) == PrgC_Compcode_Failure);
+    CHECK(std::string(buf) == "untouched");
+
+    const TempDir dir;
+    const auto cwd = std::filesystem::current_path();
+    std::filesystem::current_path(dir.file(""));
+    Oms_Ext_File_Clear(OMSC_EXT_FILE_PROJ_SCEN_NAME, "atm_vc_routes_dump", OMSC_EXT_FILE_GDF);
+    Oms_Ext_File_Clear("scenario", "atm_vc_routes_dump", OMSC_EXT_FILE_GDF);
+    const bool empty = std::filesystem::is_empty(dir.file(""));
+    std::filesystem::current_path(cwd);
+    CHECK(empty);
 }

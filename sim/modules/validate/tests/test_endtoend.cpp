@@ -269,7 +269,7 @@ TEST_CASE("the switched-LAN builder refuses an operating point its reference can
         RunRequest rq;
         rq.kase = &c;
         rq.seed = 1;
-        rq.out_dir = std::filesystem::temp_directory_path() / "netlab-switch-refuse";
+        rq.out_dir = std::filesystem::temp_directory_path() / ("netlab-switch-refuse-" + std::to_string(::getpid()));
         auto r = (*run)(rq);
         REQUIRE_FALSE(r.has_value());
         return r.error().message;

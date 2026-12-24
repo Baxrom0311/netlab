@@ -235,9 +235,11 @@ ScenarioResult run_scenario(const ScenarioConfig& cfg) {
         const std::string owner = std::format("sw{}", i);
         const AtmSwitchProcess* p = switch_process_of(net, sws[i].module);
         const int nports = p != nullptr ? static_cast<int>(p->fabric().port_count()) : 0;
+        // One dimension per queue used, a port's queue for each service category at most.
+        const int nqueues = nports * static_cast<int>(kServiceCategoryCount);
         for (std::string_view name : stat::switch_statistics) {
             collect(sws[i].module, owner, name, process::kStatIndexNone);
-            for (int q = 0; q < nports; ++q) collect(sws[i].module, owner, name, q);
+            for (int q = 0; q < nqueues; ++q) collect(sws[i].module, owner, name, q);
         }
         if (p != nullptr) {
             std::array<double, kServiceCategoryCount> row{};

@@ -203,18 +203,30 @@ TEST_CASE("the configured connection-lookup delay is charged to every cell") {
         std::vector<double> d;
         for (const process::Sample& s : r.flows.front().cell_delays) d.push_back(s.value);
         REQUIRE(d.size() == r.flows.front().cells_sent);
+        // Two links of 100 us and two cell serialisations (the host's port and the switch's),
+        // plus the lookup, plus the wait for the switch port's next cell slot (finding K94): each
+        // cell's delay is what the slot grid gives it.
+        const std::vector<double> want = slotted_chain_delays(1, SimTime::from_us(100), vc_lookup, SimTime::from_ms(10),
+                                                              static_cast<int>(d.size() / 2), 2);
+        REQUIRE(want.size() == d.size());
+        for (std::size_t i = 0; i < d.size(); ++i) CHECK_THAT(d[i], Catch::Matchers::WithinAbs(want[i], 5e-9));
         return *std::min_element(d.begin(), d.end());
     };
 
-    // Two links of 100 us and two cell serialisations (the host's port and the switch's).
+    // With no lookup at all the first cell of the first SDU lands on a slot boundary, so the
+    // smallest delay is the bare journey.
     const double without = floor_of(SimTime{});
     REQUIRE_THAT(without, Catch::Matchers::WithinAbs(2 * 100e-6 + 2 * tx, 1e-12));
 
-    // The same journey plus one connection lookup, because the cell crosses one switch.
+    // The same journey plus one connection lookup, because the cell crosses one switch, and the
+    // slot wait it then has. The smallest moves by 20.113 us and 6.070 us, not by the lookup
+    // alone as it did before 2026-12-23, when a cell left the moment the port was free.
     const double with20 = floor_of(SimTime::from_us(20));
-    CHECK_THAT(with20 - without, Catch::Matchers::WithinAbs(20e-6, 1e-12));
+    CHECK_THAT(with20 - without, Catch::Matchers::WithinAbs(20.113169e-6, 1e-12));
+    CHECK(with20 - without > 20e-6);
     const double with6 = floor_of(SimTime::from_us(6));
-    CHECK_THAT(with6 - without, Catch::Matchers::WithinAbs(6e-6, 1e-12));
+    CHECK_THAT(with6 - without, Catch::Matchers::WithinAbs(6.069959e-6, 1e-12));
+    CHECK(with6 - without > 6e-6);
 }
 
 TEST_CASE("a lookup delay does not break determinism over partitions and threads") {

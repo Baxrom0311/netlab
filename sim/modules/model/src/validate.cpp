@@ -373,6 +373,14 @@ Res check_node_model(const Path& p, const NodeModel& nm, const Index& proc_idx) 
         // coordinates either way and a NaN in a file is a NaN whatever it is supposed to mean.
         if (!finite(m.x) || !finite(m.y)) return fail(mp, "coordinates must be finite");
     }
+    if (auto e = check_unique_names(p, "selfdesc", nm.selfdesc)) return e;
+    for (std::size_t i = 0; i < nm.selfdesc.size(); ++i) {
+        const auto& s = nm.selfdesc[i];
+        const auto sp = at(p, "selfdesc", i);
+        if (static_cast<std::uint8_t>(s.comparator) > static_cast<std::uint8_t>(SelfdescComparator::Is))
+            return fail(dot(sp, "comparator"), "unknown self-description comparator");
+        if (auto e = check_text(dot(sp, "value"), s.value)) return e;
+    }
     if (auto e = check_unique_names(p, "connections", nm.connections)) return e;
     for (std::size_t i = 0; i < nm.connections.size(); ++i) {
         const auto& c = nm.connections[i];

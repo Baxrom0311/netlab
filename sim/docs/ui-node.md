@@ -878,6 +878,9 @@ This plugin does not support propagateSizeHints()
 exit=124
 ```
 
+(Since 2026-12-23 that file is `netlab-ui-node-fixture-<pid>.nlm` under TMPDIR, named for the test
+process, as the hostile one below is.)
+
 Exit 124 is `timeout` killing a window that is up and running; the one line on stderr is the
 offscreen platform plugin's own, not NetLab's, and nothing was written to stdout.
 
@@ -906,6 +909,10 @@ $ QT_QPA_PLATFORM=offscreen timeout 15 ./ui/app/frame/netlab-studio \
 This plugin does not support propagateSizeHints()
 exit=124
 ```
+
+(Since 2026-12-23 the test names the file `netlab-ui-node-hostile-<pid>.nlm`, the test process's
+id, because TMPDIR is shared by every build tree on the machine and two runs writing one fixed
+name could each read the other's half-written file. The transcript is the run it was.)
 
 Again exit 124 with the platform plugin's own line and nothing else: 451 KiB of node model opens,
 lays out and paints with no diagnostic. The same open through `File > Open`, with every editor

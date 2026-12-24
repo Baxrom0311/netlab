@@ -92,6 +92,7 @@ ArrivalResult AtmSwitch::arrive(PortId in_port, packet::Packet cell, SimTime now
     }
     const ConnEntry& e = **found;
     r.conn_ref = e.conn_ref;
+    r.category = e.category;
     if (ConnCounters* cc = conn_counter(e.conn_ref)) ++cc->cells_in;
     // Offered on a known connection: the denominator of that class's cell loss ratio.
     clr_.offered(e.category);
@@ -175,10 +176,17 @@ ArrivalResult AtmSwitch::arrive(PortId in_port, packet::Packet cell, SimTime now
 }
 
 std::optional<packet::Packet> AtmSwitch::dequeue(PortId p, SimTime now) {
+    auto d = dequeue_departure(p, now);
+    if (!d) return std::nullopt;
+    return std::move(d->cell);
+}
+
+std::optional<PortQueues::Departure> AtmSwitch::dequeue_departure(PortId p, SimTime now) {
     if (p < 0 || static_cast<std::size_t>(p) >= ports_.size()) return std::nullopt;
     Port& port = ports_[static_cast<std::size_t>(p)];
-    auto pk = port.q.dequeue(now);
-    if (!pk) return std::nullopt;
+    auto d = port.q.dequeue_departure(now);
+    if (!d) return std::nullopt;
+    packet::Packet* pk = &d->cell;
     ++port.c.cells_sent;
     port.c.bits_sent += kCellBits;
     if (auto h = read_cell(*pk)) {
@@ -191,7 +199,7 @@ std::optional<packet::Packet> AtmSwitch::dequeue(PortId p, SimTime now) {
             if (ConnCounters* cc = conn_counter(e->conn_ref)) ++cc->cells_out;
         }
     }
-    return pk;
+    return d;
 }
 
 }  // namespace netlab::atm

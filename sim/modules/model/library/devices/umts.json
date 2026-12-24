@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_umts_devices",
  "description": "Device structures of the OPNET Modeler 14.5 umts node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -4250,7 +4250,24 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS GGSN Node/IP Router"
+   "description": "UMTS GGSN Node/IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_ggsn_ethernet2_slip8_adv",
@@ -5630,7 +5647,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS GGSN Node/IP Router"
+   "description": "UMTS GGSN Node/IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "umts_ggsn_slip8_adv",
@@ -6710,7 +6739,19 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS GGSN Node/IP Router"
+   "description": "UMTS GGSN Node/IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "umts_node_b_3sector_adv",
@@ -7419,7 +7460,19 @@
      "dst_index": 4
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "umts_node_b_3sector_atm_adv",
@@ -8528,7 +8581,29 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_node_b_3sector_eth_adv",
@@ -9541,7 +9616,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_node_b_3sector_slip_adv",
@@ -10490,7 +10587,29 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_node_b_6sector_atm_adv",
@@ -12070,7 +12189,29 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_node_b_6sector_eth_adv",
@@ -13554,7 +13695,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_node_b_6sector_slip_adv",
@@ -14974,7 +15137,29 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_node_b_adv",
@@ -15369,7 +15554,19 @@
      "dst_index": 4
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "umts_node_b_atm_adv",
@@ -16164,7 +16361,29 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_node_b_eth_adv",
@@ -16863,7 +17082,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_node_b_slip_adv",
@@ -17498,7 +17739,29 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS Node-B Node"
+   "description": "UMTS Node-B Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS NodeB"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_repeater",
@@ -19660,7 +19923,19 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS RNC Node"
+   "description": "UMTS RNC Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS RNC"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "umts_rnc_atm2_eth2_slip2_adv",
@@ -21944,7 +22219,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS RNC Node"
+   "description": "UMTS RNC Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS RNC"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "12.0.A-January19-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_rnc_ethernet_atm_slip_adv",
@@ -24634,7 +24931,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS RNC Node"
+   "description": "UMTS RNC Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS RNC"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_server_adv",
@@ -25127,7 +25446,19 @@
      "dst_index": 3
     }
    ],
-   "description": "UMTS UE Server"
+   "description": "UMTS UE Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "umts_sgsn_adv",
@@ -26919,7 +27250,19 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS CN Node"
+   "description": "UMTS CN Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS SGSN"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "umts_sgsn_ethernet9_atm_slip_adv",
@@ -29017,7 +29360,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS SGSN Node/IP Router"
+   "description": "UMTS SGSN Node/IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS SGSN"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_sgsn_ethernet_atm9_slip_adv",
@@ -31883,7 +32248,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS SGSN Node/IP Router"
+   "description": "UMTS SGSN Node/IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS SGSN"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "equals",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_sgsn_ethernet_atm_slip9_adv",
@@ -33469,7 +33856,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "UMTS SGSN Node/IP Router"
+   "description": "UMTS SGSN Node/IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "UMTS SGSN"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "umts_station",
@@ -33770,7 +34179,19 @@
      "dst_index": 8
     }
    ],
-   "description": "UMTS UE Station Node"
+   "description": "UMTS UE Station Node",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    }
+   ]
   },
   {
    "name": "umts_wkstn_adv",
@@ -34287,7 +34708,19 @@
      "dst_index": 0
     }
    ],
-   "description": "UMTS UE Workstation"
+   "description": "UMTS UE Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

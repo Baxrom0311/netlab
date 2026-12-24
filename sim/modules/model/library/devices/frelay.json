@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_frelay_devices",
  "description": "Device structures of the OPNET Modeler 14.5 frelay node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -2570,7 +2570,24 @@
      "dst_index": 0
     }
    ],
-   "description": "Frame Relay / ATM Switch"
+   "description": "Frame Relay / ATM Switch",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "fr atm switch"
+    }
+   ]
   },
   {
    "name": "fr32_cloud",
@@ -4610,7 +4627,19 @@
      "dst_index": 31
     }
    ],
-   "description": "Frame Relay Cloud"
+   "description": "Frame Relay Cloud",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr4_atm4_switch_adv",
@@ -5402,7 +5431,24 @@
      "dst_index": 0
     }
    ],
-   "description": "Frame Relay / ATM Switch"
+   "description": "Frame Relay / ATM Switch",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "fr atm switch"
+    }
+   ]
   },
   {
    "name": "fr4_station_adv",
@@ -5690,7 +5736,19 @@
      "dst_index": 3
     }
    ],
-   "description": "Frame Relay Station"
+   "description": "Frame Relay Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr64_cloud",
@@ -9714,7 +9772,19 @@
      "dst_index": 63
     }
    ],
-   "description": "Frame Relay Switch"
+   "description": "Frame Relay Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr8_atm8_switch_adv",
@@ -11098,7 +11168,24 @@
      "dst_index": 0
     }
    ],
-   "description": "Frame Relay / ATM Switch"
+   "description": "Frame Relay / ATM Switch",
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "fr atm switch"
+    }
+   ]
   },
   {
    "name": "fr8_cloud",
@@ -11650,7 +11737,19 @@
      "dst_index": 7
     }
    ],
-   "description": "Frame Relay Cloud"
+   "description": "Frame Relay Cloud",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr8_switch_adv",
@@ -12202,7 +12301,19 @@
      "dst_index": 7
     }
    ],
-   "description": "Frame Relay Switch"
+   "description": "Frame Relay Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr_server_adv",
@@ -12520,7 +12631,19 @@
      "dst_index": 3
     }
    ],
-   "description": "Frame Relay Server"
+   "description": "Frame Relay Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr_uni_client_adv",
@@ -12654,7 +12777,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Frame Relay Uni Client"
+   "description": "Frame Relay Uni Client",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr_uni_server_adv",
@@ -12788,7 +12923,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Frame Relay Uni Server"
+   "description": "Frame Relay Uni Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr_wkstn_adv",
@@ -13106,7 +13253,19 @@
      "dst_index": 3
     }
    ],
-   "description": "Frame Relay Workstation"
+   "description": "Frame Relay Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "pvc_conf_base",
@@ -13121,7 +13280,19 @@
     }
    ],
    "connections": [],
-   "description": "Frame Relay PVC Configuration"
+   "description": "Frame Relay PVC Configuration",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

@@ -33,6 +33,7 @@ struct ArrivalResult {
     CellAction action = CellAction::Queued;
     PortId out_port = kNoPort;
     std::int32_t conn_ref = -1;
+    ServiceCategory category = ServiceCategory::Ubr;  // the connection's, once it is known
     bool tagged = false;        // the policer demoted the cell to CLP=1
     std::optional<packet::Packet> cell;  // set for DeliveredUp
 };
@@ -51,9 +52,14 @@ struct SwitchPortConfig {
 // The reference's attribute default is AMSC_UNSPECIFIED, which that function turns into a delay
 // of zero, so a default switch charges nothing and agrees with one that has no such attribute at
 // all (A7).
+//
+// The two lookup delays default to the reference's declared defaults, 1e-10 s for a VC and 1e-11 s
+// for a VP (atm/ams_atm_layer_v3.pr.m, decoded into refport/src/ref_prm_defaults.inc; read by the
+// translator at ams_atm_trans_v3.pr.c:218-219, chosen for a VC at :492 and charged at :549).
+// Finding K94 (c).
 struct SwitchDelays {
-    SimTime vc_lookup{};  // "VC Lookup Delay"
-    SimTime vp_lookup{};  // "VP Lookup Delay"
+    SimTime vc_lookup = SimTime::from_seconds(1e-10);  // "VC Lookup Delay"
+    SimTime vp_lookup = SimTime::from_seconds(1e-11);  // "VP Lookup Delay"
     SimTime fabric{};     // 1 / "Switching Speed", zero when the speed is unspecified
 };
 
@@ -93,6 +99,8 @@ public:
 
     // Next cell to transmit on `p`, with its payload type already reflecting any EFCI marking.
     std::optional<packet::Packet> dequeue(PortId p, SimTime now);
+    // The same, with the instant the cell was queued and the category whose queue it left.
+    std::optional<PortQueues::Departure> dequeue_departure(PortId p, SimTime now);
 
     // ---- counters the process model turns into statistics ------------------------------------
     struct PortCounters {

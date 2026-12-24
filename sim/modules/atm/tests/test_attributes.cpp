@@ -125,10 +125,20 @@ TEST_CASE("a lookup delay set through the attribute interface charges the same a
     REQUIRE(attr_d.size() == none_d.size());
     // Bit-identical, not merely close: the two paths end in the same `SwitchSetup`.
     CHECK(attr_d == struct_d);
-    const double want = 3 * SimTime::from_us(6).seconds();
+    // Every cell is held 6 us at each of the three switches before its queue, where it waited
+    // the reference's 1e-10 s by default, and then for its port's next cell slot (finding K94):
+    // each cell's delay is what the slot grid gives it, and the smallest moves by 16.770 us, not
+    // by the 18 us it moved before 2026-12-23, when a cell left the moment the port was free.
+    const int n = static_cast<int>(none_d.size());
+    const std::vector<double> want_none = slotted_chain_delays(3, SimTime::from_us(100), SimTime::from_seconds(1e-10), SimTime::from_ms(10), n, 1);
+    const std::vector<double> want_six = slotted_chain_delays(3, SimTime::from_us(100), SimTime::from_us(6), SimTime::from_ms(10), n, 1);
+    for (int i = 0; i < n; ++i) {
+        CHECK_THAT(none_d[static_cast<std::size_t>(i)], WithinAbs(want_none[static_cast<std::size_t>(i)], 5e-9));
+        CHECK_THAT(attr_d[static_cast<std::size_t>(i)], WithinAbs(want_six[static_cast<std::size_t>(i)], 5e-9));
+    }
     CHECK_THAT(*std::min_element(attr_d.begin(), attr_d.end()) -
                    *std::min_element(none_d.begin(), none_d.end()),
-               WithinAbs(want, 1e-12));
+               WithinAbs(16.769547e-6, 1e-12));
 }
 
 TEST_CASE("A7 a configured Switching Speed holds every cell for its reciprocal, at every hop") {
@@ -167,11 +177,18 @@ TEST_CASE("A7 a configured Switching Speed holds every cell for its reciprocal, 
     REQUIRE(attr_d.size() == none_d.size());
     // The attribute and the C++ field end in the same `SwitchSetup`, so bit-identical.
     CHECK(attr_d == struct_d);
-    // Three switches, 4 us each, charged to every cell whatever its lookup cost -- and the
-    // lookup delays are zero here, so the fabric delay is the whole of the difference.
+    // Three switches, 4 us each on top of the default 1e-10 s lookup, charged to every cell
+    // before its queue, which then holds it for its port's next cell slot (finding K94). So each
+    // cell's delay is what the slot grid gives it, and the smallest moves by 14.712 us, not by
+    // the 12 us it moved before 2026-12-23.
+    const int n = static_cast<int>(none_d.size());
+    const std::vector<double> want = slotted_chain_delays(3, SimTime::from_us(100), SimTime::from_seconds(1e-10) + SimTime::from_us(4), SimTime::from_ms(10), n, 1);
+    for (int i = 0; i < n; ++i) {
+        CHECK_THAT(attr_d[static_cast<std::size_t>(i)], WithinAbs(want[static_cast<std::size_t>(i)], 5e-9));
+    }
     CHECK_THAT(*std::min_element(attr_d.begin(), attr_d.end()) -
                    *std::min_element(none_d.begin(), none_d.end()),
-               WithinAbs(3 * SimTime::from_us(4).seconds(), 1e-12));
+               WithinAbs(14.711934e-6, 1e-12));
 
     SECTION("the declared default is the reference's unspecified and charges nothing") {
         const std::vector<process::AttrDef>& sw = attr::switch_attribute_defs();
@@ -189,8 +206,10 @@ TEST_CASE("A7 a configured Switching Speed holds every cell for its reciprocal, 
 }
 
 TEST_CASE("an attribute left at its declared default leaves the C++ setup in charge") {
-    // `SwitchOptions` configures a 6 us lookup; writing the attribute's own declared default of
-    // zero over it must NOT undo that, which is the whole point of the override rule.
+    // `SwitchOptions` configures a 6 us lookup; writing the attribute's own declared default
+    // over it must NOT undo that, which is the whole point of the override rule. The declared
+    // default is the reference's 1e-10 s since 2026-12-23 (finding K94), and zero, which it was
+    // until then, is now a value like any other and does override.
     ScenarioConfig base;
     base.horizon = 0.3;
     base.switches = 3;
@@ -202,14 +221,22 @@ TEST_CASE("an attribute left at its declared default leaves the C++ setup in cha
     base.flows = {f};
     base.delays.vc_lookup = SimTime::from_us(6);
 
+    const process::AttrDef* vc = find_attr(attr::switch_attribute_defs(), attr::vc_lookup_delay);
+    REQUIRE(vc != nullptr);
+    CHECK(std::get<double>(vc->default_value) == SimTime::from_seconds(1e-10).seconds());
     ScenarioConfig with_default = base;
-    with_default.switch_attrs = {{std::string(attr::vc_lookup_delay), process::AttrValue{0.0}}};
+    with_default.switch_attrs = {{std::string(attr::vc_lookup_delay), vc->default_value}};
+    ScenarioConfig with_zero = base;
+    with_zero.switch_attrs = {{std::string(attr::vc_lookup_delay), process::AttrValue{0.0}}};
 
     const ScenarioResult plain = run_scenario(base);
     const ScenarioResult defaulted = run_scenario(with_default);
+    const ScenarioResult zeroed = run_scenario(with_zero);
     REQUIRE(plain.errors == 0);
     REQUIRE(defaulted.errors == 0);
+    REQUIRE(zeroed.errors == 0);
     CHECK(values(defaulted.flows.front().cell_delays) == values(plain.flows.front().cell_delays));
+    CHECK(values(zeroed.flows.front().cell_delays) != values(plain.flows.front().cell_delays));
 }
 
 TEST_CASE("the host's reassembly timeout and AAL5 trailer octets are reachable as attributes") {

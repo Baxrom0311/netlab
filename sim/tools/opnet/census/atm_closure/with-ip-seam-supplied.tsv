@@ -1,0 +1,36 @@
+file	lines	carried	compiles	unresolved	refused	topo_ok	topo_bus_radio	statics	formats	formats_undeclared	icis	icis_undeclared	pr_pointer_sites	roots	first_pulled_by	via	needed_by_files	symbols_needed_of_it	format_or_ici_names_not_resolved
+atm/ams_aal1_conn_v3.pr.c	1895	no	yes	-	-	STRM	-	3	ams_aal1_sar_p_pdu ams_aal1_sar_pdu ams_aal1_sar_sdu	ams_aal1_sar_p_pdu ams_aal1_sar_pdu ams_aal1_sar_sdu	ams_sscop_ici atm_conn_ici	ams_sscop_ici	0	ams_aal_disp_v3	atm/ams_aal_disp_v3.pr.c	op_pro_create "ams_aal1_conn_v3"	0	0	0
+atm/ams_aal2_conn_v3.pr.c	1881	no	yes	-	op_sar_buf_print	STRM	-	3	ams_aal2_cps_packet ams_aal2_sar_pdu	ams_aal2_cps_packet ams_aal2_sar_pdu	ams_sscop_ici atm_conn_ici	ams_sscop_ici	0	ams_aal_disp_v3	atm/ams_aal_disp_v3.pr.c	op_pro_create "ams_aal2_conn_v3"	0	0	0
+atm/ams_aal34_conn_v3.pr.c	2207	no	yes	-	op_sar_buf_print	STRM	-	3	ams_aal34_cpcs_pdu ams_aal34_sar_pdu	ams_aal34_cpcs_pdu ams_aal34_sar_pdu	ams_sscop_ici atm_conn_ici	ams_sscop_ici	0	ams_aal_disp_v3	atm/ams_aal_disp_v3.pr.c	op_pro_create "ams_aal34_conn_v3"	0	0	0
+atm/ams_aal5_conn_v3.pr.c	1762	no	yes	-	-	STRM	-	2	ams_aal5_cpcs_pdu	ams_aal5_cpcs_pdu	ams_saal_ici ams_sscop_ici atm_conn_ici	ams_saal_ici ams_sscop_ici	0	ams_aal_disp_v3	atm/ams_aal_disp_v3.pr.c	op_pro_create "ams_aal5_conn_v3"	0	0	0
+atm/ams_aal_disp_v3.pr.c	1383	no	yes	-	-	GENERIC STRM	-	0	-	-	ams_aal_handle ams_aal_request ams_if_ici_v2	ams_aal_handle ams_aal_request ams_if_ici_v2	0	ams_aal_disp_v3	root	-	0	0	0
+atm/ams_aal_sscop.pr.c	3500	no	yes	-	-	GENERIC STRM	-	0	ams_sscop_pdu	ams_sscop_pdu	atm_conn_ici	-	0	ams_aal_disp_v3	atm/ams_aal_disp_v3.pr.c	op_pro_create "ams_aal_sscop"	0	0	0
+atm/ams_atm_call_control.pr.c	3641	no	yes	-	-	DEMAND_CONN DEMAND_FLOW STRM	-	4	-	-	ams_atm_handle atm_conn_ici	ams_atm_handle	1	ams_atm_call_control	root	-	0	0	0
+atm/ams_atm_call_dst_v3.pr.c	2149	no	yes	-	-	-	-	0	-	-	ams_atm_handle pnni_change_ici	ams_atm_handle pnni_change_ici	0	ams_atm_signaling	atm/ams_atm_signaling.pr.c	op_pro_create "ams_atm_call_dst_v3"	0	0	0
+atm/ams_atm_call_net_v3.pr.c	5307	no	yes	-	-	-	-	0	-	-	pnni_change_ici	pnni_change_ici	0	ams_atm_signaling	atm/ams_atm_signaling.pr.c	op_pro_create "ams_atm_call_net_v3"	0	0	0
+atm/ams_atm_call_src_v3.pr.c	3483	no	yes	-	-	-	-	0	-	-	ams_atm_handle pnni_change_ici	ams_atm_handle pnni_change_ici	0	ams_atm_signaling	atm/ams_atm_signaling.pr.c	op_pro_create "ams_atm_call_src_v3"	0	0	0
+atm/ams_atm_layer_v3.pr.c	1866	yes	yes	-	op_ima_obj_selfdesc_characteristic_get	GENERIC	-	5	ams_atm_cell	-	atm_conn_ici	-	1	ams_atm_layer_v3	root	-	0	0	0
+atm/ams_atm_signaling.pr.c	2052	no	yes	-	-	GENERIC LKDUP NODE_FIX PTRX STRM	-	1	-	-	-	-	1	ams_atm_signaling	root	-	0	0	0
+atm/ams_atm_sw_v3.pr.c	6841	yes	yes	-	-	GENERIC LINK LKSIMP PTRX PTTX QPS RECV STRM XMIT	-	5	-	-	ams_qos	-	1	ams_atm_sw_v3	root	-	0	0	0
+atm/ams_atm_trans_v3.pr.c	1588	yes	yes	-	-	GENERIC	-	1	-	-	-	-	0	ams_atm_trans_v3	root	-	0	0	0
+atm/ams_basetraf.pr.c	951	no	yes	-	-	-	-	0	-	-	atm_conn_ici	-	0	ams_atm_call_control	atm/ams_atm_call_control.pr.c	op_pro_create "ams_basetraf"	0	0	0
+atm/ams_ipif_v4.pr.c	6169	no	yes	-	-	GENERIC	-	5	-	-	ams_ipif_handle ip_arp_ind_v4	ams_ipif_handle	3	ams_ipif_v4	root	-	0	0	0
+atm/atm_spvx_conf.pr.c	6561	no	yes	-	-	DEMAND_CONN GENERIC NDFIX PROC STRM	-	2	-	-	oms_atm_pvx_config oms_atm_spvx_config	oms_atm_pvx_config oms_atm_spvx_config	0	ams_atm_call_control	atm/ams_atm_call_control.pr.c	op_pro_create "atm_spvx_conf"	0	0	0
+generated:atm/ams_atm_dr_v3.pr.c	2502	no	yes	-	-	GENERIC	-	0	ams_atm_dr	ams_atm_dr	-	-	1	ams_atm_rte ams_atm_dr_v3	generated:atm/ams_atm_rte.pr.c	op_pro_create "ams_atm_dr_v3"	0	0	0
+generated:atm/ams_atm_rte.pr.c	436	no	yes	-	-	-	-	0	-	-	-	-	0	ams_atm_rte	root	-	0	0	0
+generated:atm/ams_traf_gen_v3.pr.c	2578	no	yes	-	-	GENERIC	-	2	-	-	ams_aal1_parms ams_aal2_parms ams_aal34_parms ams_traf_src_handle	ams_aal1_parms ams_aal2_parms ams_aal34_parms ams_traf_src_handle	2	ams_traf_gen_v3	root	-	0	0	0
+generated:atm/ams_traf_sink_v3.pr.c	621	no	yes	-	-	-	-	0	-	-	-	-	0	ams_traf_sink_v3	root	-	0	0	0
+generated:pnni/pnni_hello_fsm.pr.c	5722	no	yes	-	-	-	-	3	Pnni_Hello	Pnni_Hello	pnni_hello_handle	pnni_hello_handle	0	ams_atm_rte	generated:pnni/pnni_level_mgr.pr.c	op_pro_create "pnni_hello_fsm"	0	0	0
+generated:pnni/pnni_level_mgr.pr.c	4399	no	yes	-	-	-	-	0	-	-	pnni_hello_handle	pnni_hello_handle	0	ams_atm_rte	generated:pnni/pnni_node_mgr.pr.c	op_pro_create "pnni_level_mgr"	0	0	0
+generated:pnni/pnni_lgnhello_fsm.pr.c	1269	no	yes	-	-	-	-	1	-	-	-	-	0	ams_atm_rte	generated:pnni/pnni_hello_fsm.pr.c	op_pro_create "pnni_lgnhello_fsm"	0	0	0
+generated:pnni/pnni_nbr_fsm.pr.c	7265	no	no	-	-	-	-	-1	Pnni_Database_Summary Pnni_PTSE_Ack Pnni_PTSE_Request Pnni_PTSP	Pnni_Database_Summary Pnni_PTSE_Ack Pnni_PTSE_Request Pnni_PTSP	-	-	0	ams_atm_rte	generated:pnni/pnni_level_mgr.pr.c	op_pro_create "pnni_nbr_fsm"	0	0	0
+generated:pnni/pnni_node_mgr.pr.c	2667	no	yes	-	-	GENERIC PTRX STRM	-	0	-	-	-	-	3	ams_atm_rte	generated:atm/ams_atm_rte.pr.c	op_pro_create "pnni_node_mgr"	0	0	0
+generated:pnni/pnni_pgle_fsm.pr.c	3212	no	yes	-	-	-	-	0	-	-	-	-	0	ams_atm_rte	generated:pnni/pnni_level_mgr.pr.c	op_pro_create "pnni_pgle_fsm"	0	0	0
+generated:pnni/pnni_rte.pr.c	4638	no	yes	-	-	GENERIC	-	4	-	-	lgn_horz_link_ici pnni_nhl_ici	lgn_horz_link_ici pnni_nhl_ici	4	ams_atm_rte	generated:atm/ams_atm_rte.pr.c	op_pro_create "pnni_rte"	0	0	0
+pnni/pnni_rte_djk.ex.c	1106	no	yes	-	-	-	-	0	-	-	-	-	0	ams_atm_signaling ams_atm_rte ams_atm_dr_v3 ams_ipif_v4	pnni/pnni_sig_support.ex.c	pnni_rte_djk_ancestor_check	1	7	0
+pnni/pnni_rte_support.ex.c	974	no	yes	-	op_rte_topo_from_objids_mask op_rte_topo_print	GENERIC PTRX STRM	-	11	-	-	-	-	1	ams_atm_signaling ams_atm_rte ams_atm_dr_v3 ams_ipif_v4	atm/ams_atm_call_src_v3.pr.c	pnni_rte_destination_nni_node_info_set	9	19	0
+pnni/pnni_sig_support.ex.c	3896	no	yes	-	-	-	-	4	-	-	-	-	2	ams_atm_signaling ams_atm_rte ams_atm_dr_v3 ams_ipif_v4	atm/ams_atm_call_src_v3.pr.c	pnni_sig_crankback_ie_init	4	14	0
+pnni/pnni_support.ex.c	3189	no	yes	-	-	GENERIC	-	26	-	-	-	-	0	ams_atm_rte ams_atm_dr_v3	generated:atm/ams_atm_rte.pr.c	pnni_mem_init	9	29	0
+pnni/pnni_tdb_api.ex.c	1112	no	yes	-	-	-	-	2	-	-	-	-	0	ams_atm_rte ams_atm_dr_v3	pnni/pnni_support.ex.c	pnni_tdb_entry_get	5	11	0
+pnni/pnni_tdb_translate.ex.c	735	no	yes	-	-	-	-	0	-	-	-	-	0	ams_atm_rte ams_atm_dr_v3	pnni/pnni_tdb_api.ex.c	pnni_tdb_translate_ptse_to_djk_tdb	1	1	0
+utilities/oms/oms_basetraf_src.pr.c	3133	no	yes	-	prg_profile_unload	GENERIC	-	15	ams_tracer_encap bgutil_tracer demand_info fc_tracer_encap ip_dgram_v4	ams_tracer_encap fc_tracer_encap	-	-	0	ams_atm_call_control	atm/ams_basetraf.pr.c	op_pro_create "oms_basetraf_src"	0	0	0

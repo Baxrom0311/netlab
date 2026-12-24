@@ -117,20 +117,25 @@ TEST_CASE("the cell delay over a three-switch PVC is the serialisation and propa
     CHECK(fl.sdus_delivered == fl.sdus_sent);
     CHECK(fl.reassembly_errors == 0);
 
-    // Four links of 100 us plus four cell serialisations at OC-3 (2.726 us each): the host's
-    // port, then one per switch, because a port hands the cell over when its last bit has gone.
-    // The load is tiny, so queueing adds nothing and the minimum cell delay is exactly that sum.
+    // Four links of 100 us plus four cell serialisations at OC-3 (2.726 us each), the host's port
+    // and one per switch, are the floor. On top of it each switch charges its 1e-10 s VC lookup
+    // and holds the cell for its port's next cell slot (finding K94), and the second cell of a
+    // PDU leaves each switch one cell time after the first. Every cell's delay is what that grid
+    // gives these cells, smallest 412.706 us and largest 418.107 us; until 2026-12-23, without
+    // the grid, they were the floor itself and the floor plus one cell time.
     const double tx = static_cast<double>(kCellBits) / kRateOc3;
     const double floor_delay = 4 * 100e-6 + 4 * tx;
     const std::vector<double> cd = values(fl.cell_delays);
     REQUIRE(cd.size() == fl.cells_sent);
+    const std::vector<double> want = slotted_chain_delays(3, SimTime::from_us(100), SimTime::from_seconds(1e-10), SimTime::from_ms(10), 51, 2);
+    REQUIRE(want.size() == cd.size());
+    for (std::size_t i = 0; i < cd.size(); ++i) CHECK_THAT(cd[i], WithinAbs(want[i], 5e-9));
     const double smallest = *std::min_element(cd.begin(), cd.end());
     const double largest = *std::max_element(cd.begin(), cd.end());
     INFO("floor " << floor_delay << " smallest " << smallest << " largest " << largest);
-    CHECK_THAT(smallest, WithinAbs(floor_delay, 5e-9));
-    // The second cell of each PDU waits one extra serialisation behind the first, and no more:
-    // the whole point of a bounded-delay path.
-    CHECK_THAT(largest, WithinAbs(floor_delay + tx, 5e-9));
+    CHECK(smallest > floor_delay);
+    CHECK_THAT(smallest, WithinAbs(412.705761e-6, 1e-12));
+    CHECK_THAT(largest, WithinAbs(418.106996e-6, 1e-12));
 }
 
 TEST_CASE("CBR is protected from UBR when the switch port is the bottleneck") {
@@ -210,8 +215,21 @@ TEST_CASE("CBR is protected from UBR when the switch port is the bottleneck") {
     // the second cell of a CBR PDU waits for three slow slots and not two: the cell already in
     // the server, the UBR cell that takes the turn between the PDU's two cells, and the PDU's
     // own first cell. Derived, not fitted -- and it is an equality, not just a ceiling.
+    // **Re-derived 2026-12-23 for finding K94.** The port takes a cell at each of its 106 us
+    // slots, which the UBR backlog keeps busy, and a cell joins the queue after the 1e-10 s VC
+    // lookup. So the three slots are counted from the last slot boundary before the PDU's first
+    // cell joined, and the worst PDU is the one whose first cell joined closest after a boundary:
+    // `eps` below, 0.7264 us. RR 626.000 us and PQ 520.000 us, where they were 626.726 us and
+    // 520.726 us when a cell went out the moment the port was free.
+    const double lookup = 1e-10;
+    double eps = tx_slow;
+    for (std::uint64_t k = 0; k < cbr_r.sdus_sent; ++k) {
+        eps = std::min(eps, std::fmod(static_cast<double>(k) * cbr.interarrival + tx_fast + cfg.link_delay.seconds() + lookup,
+                                      tx_slow));
+    }
+    INFO("closest after a slot boundary " << eps);
     CHECK(worst_cbr <= floor_delay + 3 * tx_slow + 1e-9);
-    CHECK_THAT(worst_cbr, WithinAbs(floor_delay + 3 * tx_slow, 5e-9));
+    CHECK_THAT(worst_cbr, WithinAbs(floor_delay + lookup + 3 * tx_slow - eps, 5e-9));
     // The UBR flow, by contrast, ends up waiting behind a nearly full buffer.
     CHECK(worst_ubr > 0.9 * cfg.switch_buffer_cells * tx_slow);
     CHECK(worst_ubr > 100 * worst_cbr);
@@ -235,7 +253,7 @@ TEST_CASE("CBR is protected from UBR when the switch port is the bottleneck") {
     REQUIRE(pq_cbr.size() > 800);
     const double pq_worst = *std::max_element(pq_cbr.begin(), pq_cbr.end());
     INFO("PQ CBR worst " << pq_worst << " RR CBR worst " << worst_cbr);
-    CHECK_THAT(pq_worst, WithinAbs(floor_delay + 2 * tx_slow, 5e-9));
+    CHECK_THAT(pq_worst, WithinAbs(floor_delay + lookup + 2 * tx_slow - eps, 5e-9));
     CHECK(pq_worst < worst_cbr);
     CHECK(p.clr[static_cast<std::size_t>(ServiceCategory::Cbr)] == 0.0);
 }
@@ -311,12 +329,21 @@ TEST_CASE("a switch charges its VP/VC lookup delay to every cell it forwards") {
     const std::vector<double> slow_d = values(slow_r.flows.front().cell_delays);
     REQUIRE(fast_d.size() > 10);
     REQUIRE(slow_d.size() == fast_d.size());
-    // Every hop is VC-switched here, and there are three of them.
-    const double want = 3 * SimTime::from_us(6).seconds();
+    // Every hop is VC-switched here, and there are three of them. The base run has the
+    // reference's 1e-10 s VC lookup, and either way a cell then waits for its port's next cell
+    // slot (finding K94): every cell's delay is what the slot grid gives it. The smallest moves
+    // by 16.770 us, where it moved by exactly 3 x 6 us before 2026-12-23.
+    const int n = static_cast<int>(fast_d.size());
+    const std::vector<double> want_fast = slotted_chain_delays(3, SimTime::from_us(100), SimTime::from_seconds(1e-10), SimTime::from_ms(10), n, 1);
+    const std::vector<double> want_slow = slotted_chain_delays(3, SimTime::from_us(100), SimTime::from_us(6), SimTime::from_ms(10), n, 1);
+    for (int i = 0; i < n; ++i) {
+        CHECK_THAT(fast_d[static_cast<std::size_t>(i)], WithinAbs(want_fast[static_cast<std::size_t>(i)], 5e-9));
+        CHECK_THAT(slow_d[static_cast<std::size_t>(i)], WithinAbs(want_slow[static_cast<std::size_t>(i)], 5e-9));
+    }
     const double fast_min = *std::min_element(fast_d.begin(), fast_d.end());
     const double slow_min = *std::min_element(slow_d.begin(), slow_d.end());
     INFO("floor without lookup " << fast_min << " with lookup " << slow_min);
-    CHECK_THAT(slow_min - fast_min, WithinAbs(want, 1e-12));
+    CHECK_THAT(slow_min - fast_min, WithinAbs(16.769547e-6, 1e-12));
     // And no cell is left behind in the switch when the run ends.
     for (std::uint32_t b : slow_r.switch_backlog) CHECK(b == 0);
     CHECK(slow_r.flows.front().sdus_delivered == slow_r.flows.front().sdus_sent);

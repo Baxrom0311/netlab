@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_fddi_devices",
  "description": "Device structures of the OPNET Modeler 14.5 fddi node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -1010,7 +1010,19 @@
      "dst_index": 15
     }
    ],
-   "description": "FDDI Hub"
+   "description": "FDDI Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi16_switch_adv",
@@ -2402,7 +2414,19 @@
      "dst_index": 0
     }
    ],
-   "description": "FDDI Switch"
+   "description": "FDDI Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi32_hub_adv",
@@ -4402,7 +4426,19 @@
      "dst_index": 31
     }
    ],
-   "description": "FDDI Hub"
+   "description": "FDDI Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi4_hub_adv",
@@ -4666,7 +4702,19 @@
      "dst_index": 3
     }
    ],
-   "description": "FDDI Hub"
+   "description": "FDDI Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi64_switch_adv",
@@ -10186,7 +10234,19 @@
      "dst_index": 0
     }
    ],
-   "description": "FDDI Switch"
+   "description": "FDDI Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi8_hub_adv",
@@ -10698,7 +10758,19 @@
      "dst_index": 7
     }
    ],
-   "description": "FDDI Hub"
+   "description": "FDDI Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi_cache_server_adv",
@@ -11040,7 +11112,19 @@
      "dst_index": 0
     }
    ],
-   "description": "FDDI Server"
+   "description": "FDDI Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi_server_adv",
@@ -11382,7 +11466,19 @@
      "dst_index": 0
     }
    ],
-   "description": "FDDI Server"
+   "description": "FDDI Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi_station_adv",
@@ -11514,6 +11610,18 @@
      "src_index": 0,
      "dst_module": "fddi_mac",
      "dst_index": 0
+    }
+   ],
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
     }
    ]
   },
@@ -11857,7 +11965,19 @@
      "dst_index": 0
     }
    ],
-   "description": "FDDI Workstation"
+   "description": "FDDI Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

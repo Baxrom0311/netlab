@@ -1,13 +1,20 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_pricing_devices",
  "description": "Device structures of the OPNET Modeler 14.5 pricing node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
   {
    "name": "pricing_preference",
    "modules": [],
-   "connections": []
+   "connections": [],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "telecom_cell_site",
@@ -1227,7 +1234,19 @@
      "dst_index": 9
     }
    ],
-   "description": "Telecom Cell Site (BSC)"
+   "description": "Telecom Cell Site (BSC)",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "is",
+     "value": ""
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   },
   {
    "name": "telecom_mux",
@@ -4369,7 +4388,19 @@
      "dst_index": 9
     }
    ],
-   "description": "Telecom Multiplexer"
+   "description": "Telecom Multiplexer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "is",
+     "value": ""
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   },
   {
    "name": "telecom_optical_amp",
@@ -4557,7 +4588,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Circuit-Switch SSP Node"
+   "description": "Circuit-Switch SSP Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": ""
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   },
   {
    "name": "telecom_pbx",
@@ -5777,7 +5820,19 @@
      "dst_index": 9
     }
    ],
-   "description": "Telecom PBX"
+   "description": "Telecom PBX",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "is",
+     "value": ""
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   },
   {
    "name": "telecom_switch",
@@ -8919,7 +8974,19 @@
      "dst_index": 9
     }
    ],
-   "description": "Telecom Switch"
+   "description": "Telecom Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "is",
+     "value": ""
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   },
   {
    "name": "telecom_wireless_node",
@@ -12061,7 +12128,19 @@
      "dst_index": 9
     }
    ],
-   "description": "Telecom Wireless Node"
+   "description": "Telecom Wireless Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "is",
+     "value": ""
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   }
  ],
  "process_models": [

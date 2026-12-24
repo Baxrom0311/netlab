@@ -160,9 +160,18 @@ public:
 
     // Removes the next cell to transmit, or nullopt when every queue is empty.
     std::optional<packet::Packet> dequeue(SimTime now);
+    // The same, with the instant the cell joined its queue and the category whose queue it left.
+    struct Departure {
+        packet::Packet cell;
+        SimTime enqueued{};
+        ServiceCategory category = ServiceCategory::Ubr;
+    };
+    std::optional<Departure> dequeue_departure(SimTime now);
 
     bool empty() const { return used_ == 0; }
     std::uint32_t used_cells() const { return used_; }
+    // The cells queued in one service category's VCs: the reference's per-class queue.
+    std::uint32_t used_cells(ServiceCategory c) const { return used_cat_[static_cast<std::size_t>(c)]; }
     std::uint64_t used_bits() const { return std::uint64_t{used_} * kCellBits; }
     std::uint32_t capacity_cells() const { return cfg_.capacity_cells; }
     double occupancy() const {
@@ -233,6 +242,7 @@ private:
     std::array<std::size_t, kServiceCategoryCount> category_order() const;
 
     std::uint32_t used_ = 0, peak_ = 0;
+    std::array<std::uint32_t, kServiceCategoryCount> used_cat_{};
     std::uint64_t in_ = 0, out_ = 0, drop_full_ = 0, drop_epd_ = 0, drop_ppd_ = 0, efci_ = 0;
     std::uint64_t dn_ = 0;
     double dsum_ = 0, dsq_ = 0;

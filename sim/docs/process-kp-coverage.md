@@ -6,11 +6,11 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 
 | status | count |
 |---|---|
-| implemented | 246 |
-| adapted | 81 |
+| implemented | 247 |
+| adapted | 82 |
 | partial | 4 |
-| unimplemented | 18 |
-| total | 349 |
+| unimplemented | 17 |
+| total | 350 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -95,7 +95,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_nfd_exists` | implemented | yes | 11 |  |
 | pk | `op_pk_nfd_strip` | implemented | yes | 2 | resets to the default value |
 | pk | `op_pk_nfd_size` | implemented | yes | 16 |  |
-| pk | `op_pk_nfd_size_set` | unimplemented | yes | 29 | needs a per-packet width for a declared field, which lives in packet::Record; FieldSizing resolves how a width is derived, not a runtime override |
+| pk | `op_pk_nfd_size_set` | implemented | yes | 29 | the packet's own size for a declared field, packet::Record::resize_at; the struct form of op_pk_fd_set sets it too |
 | pk | `op_pk_nfd_name_to_index` | implemented | yes | 71 |  |
 | pk | `op_pk_nfd_type` | implemented | yes | 6 |  |
 | pk | `op_pk_fd_type` | implemented | yes | 0 | the numbered form; no reference source calls it, the K6 probe does |
@@ -103,6 +103,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_fd_get` | implemented | yes | 94 |  |
 | pk | `op_pk_fd_max_index` | implemented | yes | 33 | over the format's fields and the numbered ones (K7) |
 | pk | `op_pk_fd_size` | implemented | yes | 4 |  |
+| pk | `op_pk_fd_size_set` | adapted | no | 0 | our addition: op_pk_nfd_size_set by index, and a numbered field's size |
 | pk | `op_pk_fd_strip` | implemented | yes | 10 | deletes a numbered field outright (K7) |
 | pk | `op_pk_fd_is_set` | adapted | yes | 30 | for a numbered field the flag is its presence (K7) |
 | pk | `op_pk_encap` | adapted | no | 0 | our name: OPNET encapsulates through a packet-type field |
@@ -269,7 +270,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ima | `op_ima_obj_state_get` | implemented | yes | 25 | one opaque pointer per topology object, not owned |
 | ima | `op_ima_obj_state_set` | implemented | yes | 24 |  |
 | ima | `op_ima_obj_svar_get` | adapted | yes | 30 | the model exposes its own state variables (Process::svar); the reference resolves them from its symbol table |
-| ima | `op_ima_obj_selfdesc_characteristic_get` | adapted | yes | 13 | read from the attributes of the object or an ancestor; no search-type out-parameter |
+| ima | `op_ima_obj_selfdesc_characteristic_get` | adapted | yes | 13 | the node model's self description (Network::set_selfdesc); answers value and comparator, the refport shim maps the comparator to the type out-parameter; a non-node object is refused |
 | ima | `op_ima_sim_attr_get_dbl` | implemented | yes | 1 |  |
 | ima | `op_ima_obj_attr_get_color` | unimplemented | yes | 12 | objects carry no colour |
 | id | `op_id_self` | implemented | yes | 939 |  |

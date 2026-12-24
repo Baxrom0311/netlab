@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_jammers_devices",
  "description": "Device structures of the OPNET Modeler 14.5 jammers node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -136,7 +136,19 @@
      "dst_stat": "0"
     }
    ],
-   "description": "Communication Station"
+   "description": "Communication Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "jammer"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "9.1.A-Dec27-2002"
+    }
+   ]
   },
   {
    "name": "jam_pulsed_adv",
@@ -215,7 +227,19 @@
      "dst_stat": "0"
     }
    ],
-   "description": "Pulsed Jammer"
+   "description": "Pulsed Jammer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "jammer"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "9.1.A-Dec27-2002"
+    }
+   ]
   },
   {
    "name": "jam_sb_adv",
@@ -286,7 +310,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Single Band Jammer"
+   "description": "Single Band Jammer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "jammer"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "9.1.A-Dec27-2002"
+    }
+   ]
   },
   {
    "name": "jam_swept_adv",
@@ -365,7 +401,19 @@
      "dst_stat": "0"
     }
    ],
-   "description": "Frequency-swept Jammer"
+   "description": "Frequency-swept Jammer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "jammer"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "9.1.A-Dec27-2002"
+    }
+   ]
   }
  ],
  "process_models": [

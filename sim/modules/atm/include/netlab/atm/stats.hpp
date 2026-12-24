@@ -55,7 +55,7 @@ inline constexpr std::array<std::string_view, 9> vc_statistics{
 inline constexpr std::string_view aal5_delay = "ATM.AAL5 Delay (sec)";
 inline constexpr std::string_view aal5_delay_variation = "ATM.AAL5 Delay Variation";
 
-// ---- switch (group "ATM Switch"), dimensioned by port ----------------------------------------
+// ---- switch (group "ATM Switch"): Cell Latency once a switch, the rest once a queue -------------
 inline constexpr std::string_view sw_cell_latency = "ATM Switch.Cell Latency (secs)";
 inline constexpr std::string_view sw_traffic_sent_pkts = "ATM Switch.Traffic Sent (packets/sec)";
 inline constexpr std::string_view sw_traffic_sent_bits = "ATM Switch.Traffic Sent (bits/sec)";

@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_bridges_devices",
  "description": "Device structures of the OPNET Modeler 14.5 bridges node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -16146,7 +16146,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet16_bridge_adv",
@@ -18178,7 +18190,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Bridge"
+   "description": "Ethernet Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet16_layer4_switch_adv",
@@ -20210,7 +20234,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet2_bridge_adv",
@@ -20478,7 +20514,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Bridge"
+   "description": "Ethernet Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet32_layer4_switch_adv",
@@ -24526,7 +24574,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet4_bridge_adv",
@@ -25046,7 +25106,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Bridge"
+   "description": "Ethernet Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet4_layer4_switch_adv",
@@ -25566,7 +25638,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet64_layer4_switch_adv",
@@ -33646,7 +33730,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet8_bridge_adv",
@@ -34670,7 +34766,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Bridge"
+   "description": "Ethernet Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet8_layer4_switch_adv",
@@ -35694,7 +35802,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi16_bridge_adv",
@@ -37086,7 +37206,19 @@
      "dst_index": 1
     }
    ],
-   "description": "FDDI Bridge"
+   "description": "FDDI Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi16_layer4_switch_adv",
@@ -38478,7 +38610,19 @@
      "dst_index": 0
     }
    ],
-   "description": "FDDI Switch"
+   "description": "FDDI Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi2_bridge_adv",
@@ -38666,7 +38810,19 @@
      "dst_index": 1
     }
    ],
-   "description": "FDDI Bridge"
+   "description": "FDDI Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi4_bridge_adv",
@@ -39026,7 +39182,19 @@
      "dst_index": 1
     }
    ],
-   "description": "FDDI Bridge"
+   "description": "FDDI Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi64_layer4_switch_adv",
@@ -44546,7 +44714,19 @@
      "dst_index": 0
     }
    ],
-   "description": "FDDI Switch"
+   "description": "FDDI Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fddi8_bridge_adv",
@@ -45250,7 +45430,19 @@
      "dst_index": 1
     }
    ],
-   "description": "FDDI Bridge"
+   "description": "FDDI Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr16_bridge_adv",
@@ -46642,7 +46834,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Bridge"
+   "description": "Token Ring Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr16_layer4_switch_adv",
@@ -48034,7 +48238,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr2_bridge_adv",
@@ -48222,7 +48438,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Bridge"
+   "description": "Token Ring Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr4_bridge_adv",
@@ -48582,7 +48810,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Bridge"
+   "description": "Token Ring Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr4_layer4_switch_adv",
@@ -48942,7 +49182,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr64_layer4_switch_adv",
@@ -54462,7 +54714,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr8_bridge_adv",
@@ -55166,7 +55430,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Bridge"
+   "description": "Token Ring Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr8_layer4_switch_adv",
@@ -55870,7 +56146,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

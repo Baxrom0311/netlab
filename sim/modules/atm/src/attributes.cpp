@@ -142,11 +142,13 @@ const std::vector<AttrDef>& switch_attribute_defs() {
         std::vector<AttrDef> d;
         d.push_back(a_dbl(vp_lookup_delay, s.delays.vp_lookup.seconds(), "sec",
                           "the delay a cell switched on its virtual path alone is held for before "
-                          "it reaches an output queue. At the default of zero no extra event is "
-                          "created and the cell is handled on arrival."));
+                          "it reaches an output queue. The default is the reference's declared "
+                          "1e-11 s; at zero no extra event is created and the cell is handled on "
+                          "arrival."));
         d.push_back(a_dbl(vc_lookup_delay, s.delays.vc_lookup.seconds(), "sec",
                           "the same for a cell switched on its virtual channel, which the "
-                          "reference charges separately because it is the costlier lookup"));
+                          "reference charges separately because it is the costlier lookup; the "
+                          "default is the reference's declared 1e-10 s"));
         d.push_back(a_dbl(switching_speed, kSwitchingSpeedUnspecified, "cells/sec",
                           "how many cells the fabric can move per second. Every cell is held for "
                           "the reciprocal of this, on top of its lookup delay. The declared "

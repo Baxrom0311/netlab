@@ -364,6 +364,207 @@ fddi_notif_log_support.ex.c	log_message_written.0	network	this run already wrote
 fddi_notif_log_support.ex.c	log_message_written.1	network	this run already wrote that log message: the other of :362 and :478
 fddi_support.ex.c	Fddi_Tx_Accelerate	config	the simulation attribute "FDDI Transmission Efficiency", written at :27 and nowhere else; default OPC_TRUE (:17)
 fddi_support.ex.c	first_time.0	constant	meant as a once-flag and never cleared: :21 initialises it OPC_TRUE, :24 reads it and nothing writes it, so every call re-reads the attribute
+ams_atm_gw.ex.c	final_objid	network	the result slot of the graph walk: cleared at :81, :162 and :243, written by the collection handler at :662 and returned by the same call at :144, :225 and :306; nothing is kept between calls, but two partitions walking at once write and read the one slot
+ams_atm_ima_support.ex.c	IMA_Sim_Log_Handle	handle	a log handle from the kernel shim, created once at :296 behind error_log_initialized and only passed to op_prg_log_entry_write (:337, :401)
+ams_atm_ima_support.ex.c	IMA_Port_Lptr	network	every IMA logical port of the network: created at :369, one entry inserted per merged group at :259, and walked across all nodes' ports by ams_atm_ima_sup_global_check (:699-712)
+ams_atm_ima_support.ex.c	atm_qos_class_string	constant	the five service-class names, initialised at :33-34 and only read (:314); nothing writes it
+ams_atm_ima_support.ex.c	error_log_initialized.0	handle	once-flag: the log handle at :296 was created (:292-294)
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.12	config	the "ATM Routing Stop Time" simulation attribute, read once (:38-59); its own sentinel -1.0 is the once-flag
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.10	config	the "ATM VC Routes Export" simulation attribute, read once (:89-112)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.11	handle	once-flag guarding the read at :89-112
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.8	config	the "ATM Address Information" simulation attribute, read once (:118-141)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.9	handle	once-flag guarding the read at :118-141
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.6	config	the "ATM SSCOP Sim Efficiency Mode" simulation attribute, read once (:148-171)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.7	handle	once-flag guarding the read at :148-171
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.4	config	the "ATM Dynamic Routing Protocol" simulation attribute, read once (:178-201)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.5	handle	once-flag guarding the read at :178-201
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.2	config	the "ATM_Sim_Efficiency" simulation attribute, read once (:207-230)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.3	handle	once-flag guarding the read at :207-230
+ams_atm_sim_attr_cache.ex.c	sim_attr_val.0	config	the "compound_cell_enabled" simulation attribute, read once (:237-260)
+ams_atm_sim_attr_cache.ex.c	val_already_obtained.1	handle	once-flag guarding the read at :237-260
+ams_pk_support.ex.c	pk_fdstruct_pmo_defined	handle	once-flag: the "ATM packet fields" pool was defined (:52-55)
+ams_pk_support.ex.c	atm_pk_fdstruct_pmh	handle	a pooled-memory handle from the kernel shim, defined once at :57 and only passed to op_prg_pmo_alloc (:63, :100)
+ams_pk_support.ex.c	ams_atm_cell_fdstruct_pmo_defined	handle	once-flag: the "ATM cell fields" pool was defined (:195-198)
+ams_pk_support.ex.c	ams_atm_cell_fdstruct_pmh	handle	a pooled-memory handle from the kernel shim, defined once at :200 and only passed to op_prg_pmo_alloc (:207, :240)
+ams_qm_support.ex.c	queue_config_pmh.2	handle	a pooled-memory handle, defined on first use in ams_qm_queue_config_mem_alloc (:295-306) and only passed to op_prg_pmo_alloc (:321)
+ams_qm_support.ex.c	vc_id_pmh.1	handle	a pooled-memory handle, defined on first use in ams_qm_vc_id_array_update (:352-363) and only passed to op_prg_pmo_alloc (:384)
+ams_qm_support.ex.c	functions_registered.0	handle	once-flag: the ATM row of oms_qm's procedure table was written (:441-449 and the assignments beneath); the row holds procedure addresses, the same for every network
+ams_sscop_support.ex.c	ams_sscop_sd_pdu_params_pmh	handle	a pooled-memory handle from the kernel shim, defined once in ams_sscop_sup_init (:62) and only passed to op_prg_pmo_alloc
+ams_sscop_support.ex.c	ams_sscop_poll_pdu_params_pmh	handle	a pooled-memory handle from the kernel shim, defined once in ams_sscop_sup_init (:64) and only passed to op_prg_pmo_alloc
+ams_sscop_support.ex.c	ams_sscop_stat_pdu_params_pmh	handle	a pooled-memory handle from the kernel shim, defined once in ams_sscop_sup_init (:66) and only passed to op_prg_pmo_alloc
+ams_sscop_support.ex.c	ams_sscop_ustat_pdu_params_pmh	handle	a pooled-memory handle from the kernel shim, defined once in ams_sscop_sup_init (:68) and only passed to op_prg_pmo_alloc
+ams_sscop_support.ex.c	sup_initialized.2	handle	once-flag: the print procedure and the four pools were set up (:42-55)
+ams_sscop_support.ex.c	pdu_name.0	network	the buffer ams_sscop_sup_pdu_type_to_name_convert copies a PDU name into and RETURNS (:161, :188-195): the caller reads it after the call, so two partitions converting at once read each other's name
+ams_sscop_support.ex.c	sscop_pdu_names_array.1	constant	the sixteen PDU names, initialised at :162-180 and only read (:188)
+oms_atm_pvc_notif_log_support.ex.c	oms_atm_pvc_log_handle	handle	a log handle from the kernel shim, created once in oms_atm_pvc_notif_log_init (:66-72) and only passed to op_prg_log_entry_write after
+oms_atm_pvc_notif_log_support.ex.c	oms_atm_results_log_handle	handle	a log handle from the kernel shim, created once in oms_atm_pvc_notif_log_init (:66-72) and only passed to op_prg_log_entry_write after
+oms_atm_pvc_notif_log_support.ex.c	oms_atm_pvc_log_initialized.2	handle	once-flag: the two log handles were created (:43-55)
+oms_atm_pvc_notif_log_support.ex.c	message_buffer.1	network	the text of every provisioned SPVx of the network, appended to by each call with flag true (:594-696) and written to the log by the one call with flag false (:707); never emptied
+oms_atm_pvc_notif_log_support.ex.c	msg_buffer_len.0	network	the allocated length of message_buffer, grown with it (:591, :606)
+pnni_gbl_support.ex.c	global_end_station_address_map_lptr	network	the address-to-port map of every end station of the network, created on first request (:61-62) and filled by the models that call for it
+pnni_gbl_support.ex.c	gbl_node_name_hash_tbl_ptr	network	ATM node id to node name for every node of the network, created on first request (:73-74)
+pnni_gbl_support.ex.c	gbl_djk_tdb_hash_tbl_ptr	network	one Dijkstra topology database per node, keyed by the node's object id (:130-145)
+pnni_gbl_support.ex.c	gbl_load_balancing_hash_tbl_ptr	network	the load-balancing scheme of every node, keyed by its ATM node id (:90-95, :109-110)
+pnni_gbl_support.ex.c	hello_eff_mode_log_flag	handle	once-flag kept for the hello-efficiency log entry: set at :159 and read at :172, written once a run
+pnni_rte_notif_log_support.ex.c	pnni_conf_log_handle	handle	a log handle from the kernel shim, created once in pnni_rte_notification_log_init (:74-80) and only passed to op_prg_log_entry_write after
+pnni_rte_notif_log_support.ex.c	pnni_prot_log_handle	handle	a log handle from the kernel shim, created once in pnni_rte_notification_log_init (:74-80) and only passed to op_prg_log_entry_write after
+pnni_rte_notif_log_support.ex.c	pnni_notif_log_initialized.1	handle	once-flag: the log handles were created (:47-59)
+pnni_rte_notif_log_support.ex.c	first_time.0	handle	once-flag: the unsupported-load-balancing entry is written once a run (:367-385); a second network in one process gets no entry
+ams_atm_address_support.ex.c	atm_addr_info_file_name.1	config	the export file name built once from the "ATM Address Information" directory or file attribute (:398-427)
+ams_atm_address_support.ex.c	atm_address_export_file_created.2	handle	once-flag guarding the creation of the export file (:385, :398)
+ams_atm_address_support.ex.c	atm_address_export_fptr.0	handle	the FILE* of the address export file, opened once (:386)
+ams_atm_global_support.ex.c	atm_spvx_routed_conn_export	config	atm spvx routed conn export: a scenario value set from atm_spvx_conf's attribute (atm_spvx_conf.pr.c:786)
+ams_atm_global_support.ex.c	atm_spvx_unrouted_conn_export	config	atm spvx unrouted conn export: a scenario value set from atm_spvx_conf's attribute (atm_spvx_conf.pr.c:787)
+ams_atm_global_support.ex.c	atm_vc_record_routes	config	atm vc record routes: a scenario value set from atm_spvx_conf's "record routes" attribute (atm_spvx_conf.pr.c:788)
+ams_atm_global_support.ex.c	atm_vc_routes_export	config	atm vc routes export: a scenario value set from atm_spvx_conf's attribute (atm_spvx_conf.pr.c:785)
+ams_atm_global_support.ex.c	spvx_setup_mode	config	spvx setup mode: a scenario value set from atm_spvx_conf's attribute (atm_spvx_conf.pr.c:5928)
+ams_atm_global_support.ex.c	spvx_demand_sequencing_output	config	spvx demand sequencing output: a scenario value set from atm_spvx_conf's attribute (atm_spvx_conf.pr.c:5929)
+ams_atm_global_support.ex.c	calls_attempted_global_count	network	calls attempted in the whole network, incremented by every call control (ams_atm_call_control.pr.c:1762; :167-178)
+ams_atm_global_support.ex.c	calls_rejected_global_count	network	calls rejected in the whole network, incremented by every call control (:191-202)
+ams_atm_global_support.ex.c	demands_parsed_flag	network	set at run time by the ATM configuration node when its demands are parsed (atm_spvx_conf.pr.c:6177) and read by the others (:312-336)
+ams_atm_global_support.ex.c	first_time_check.0	handle	once-flag of ams_atm_check_missing_spvx_conf (:340, :352-404)
+ams_atm_global_support.ex.c	per_vc_with_vsvd_mode_required_log_flag	handle	once-flag for one log message (:288-310)
+ams_atm_global_support.ex.c	routing_sim_efficiency_log_flag	handle	once-flag for one log message (:264-286)
+ams_atm_notif_log_support_v2.ex.c	atm_UPC_cell_loss_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_bgutil_pvc_conf_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_buff_overflow_cell_loss_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_butil_conn_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_cell_loss_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_conf_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_duplicate_vc_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_feedback_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_invalid_dest_conf_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_prot_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_results_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_sscop_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_svc_disabled_log_handle	handle	a log handle made once by ams_atm_notification_log_init (:58-138)
+ams_atm_notif_log_support_v2.ex.c	atm_notif_log_initialized.2	handle	once-flag of ams_atm_notification_log_init (:64, :73-76)
+ams_atm_notif_log_support_v2.ex.c	bw_alloc_scheme.1	constant	{"DYNAMIC", "FIXED"}, initialised in its declaration (:783) and never assigned
+ams_atm_notif_log_support_v2.ex.c	message_logged_once.0	handle	once-flag for one log message (:1879, :1892)
+ams_atm_support_v3.ex.c	AmsI_Atm_Call_Failure_Info_Call_Reference_List_Ptr	network	the call failures of the run, appended by every node (:8155-8203) and printed in the link failure report
+ams_atm_support_v3.ex.c	AmsI_Atm_Call_Failure_Info_List_Ptr	network	the call failures of the run, appended by every node (:8155-8203) and printed in the link failure report
+ams_atm_support_v3.ex.c	AmsI_Atm_Trunk_Report_List_Ptr	network	the trunks of the run, appended by every node (:7938-7941)
+ams_atm_support_v3.ex.c	AmsI_CF_CLP_Index	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_CLP_Size	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_CLP_Type	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_PT_Index	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_PT_Size	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_PT_Type	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_Payload_Index	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_Payload_Size	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_Payload_Type	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_Port_Index	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_Port_Size	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_Port_Type	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_VCI_Index	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_VCI_Size	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_VCI_Type	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_VPI_Index	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_VPI_Size	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_CF_VPI_Type	constant	a field index, type or size of the ams_atm_cell format, filled once by ams_atm_cell_field_indices_get (:4932-4990); the same for every network
+ams_atm_support_v3.ex.c	AmsI_Call_Count	network	the counter that hands out call references, incremented by every node (:1509)
+ams_atm_support_v3.ex.c	address_list.10	network	the ATM addresses resolved so far in the network, appended by every ATM layer (:5030-5132)
+ams_atm_support_v3.ex.c	list_init.11	handle	once-flag initialising address_list (:5031, :5045-5051)
+ams_atm_support_v3.ex.c	max_address.9	network	the next dynamic ATM address to hand out (:5032, :5067-5098)
+ams_atm_support_v3.ex.c	ams_atm_CLR_global_stat_shandle	handle	global statistic handles registered once (:5245)
+ams_atm_support_v3.ex.c	ams_atm_CLR_global_stat_shandle_per_call	constant	declared by AMS_ATM_CLR_STAT_BASE_DECS (ams_atm_interfaces_v3.h:315) and named by no reference source
+ams_atm_support_v3.ex.c	ams_atm_CLR_stat_enabled	constant	declared by AMS_ATM_CLR_STAT_BASE_DECS (ams_atm_interfaces_v3.h:318) and named by no reference source
+ams_atm_support_v3.ex.c	ams_atm_CLR_stat_name	constant	the five statistic names, initialised in the declaration (ams_atm_interfaces_v3.h:319) and never assigned
+ams_atm_support_v3.ex.c	ams_atm_total_cells_discarded	network	cells discarded in the whole network per QoS class, summed by every node (:5174-5194)
+ams_atm_support_v3.ex.c	ams_atm_total_cells_discarded_per_call	constant	declared by AMS_ATM_CLR_STAT_BASE_DECS (ams_atm_interfaces_v3.h:314) and named by no reference source
+ams_atm_support_v3.ex.c	ams_atm_total_cells_sent	network	cells sent in the whole network per QoS class, summed by every node (:5179-5216)
+ams_atm_support_v3.ex.c	ams_atm_total_cells_sent_per_call	constant	declared by AMS_ATM_CLR_STAT_BASE_DECS (ams_atm_interfaces_v3.h:313) and named by no reference source
+ams_atm_support_v3.ex.c	dpt_atm_ecc_link_CLR_gshandle	handle	a global statistic handle registered once (:5251)
+ams_atm_support_v3.ex.c	ext_file_handle.17	handle	an export file handle opened once (:806)
+ams_atm_support_v3.ex.c	ext_file_handle.18	handle	an export file handle opened once (:884)
+ams_atm_support_v3.ex.c	ext_file_handle.19	handle	an export file handle opened once (:917)
+ams_atm_support_v3.ex.c	fd_dtl_index.14	constant	the index of the "DTL Structure" field of the signalling format, found once (:3800, :3927-3929)
+ams_atm_support_v3.ex.c	first_time.4	handle	once-flag creating pvx_source_info_list_ptr (:7360-7371)
+ams_atm_support_v3.ex.c	pvx_source_info_list_ptr.3	network	per node of the network, whether it is an SPVx source; written at run time by each node (:7359-7400)
+ams_atm_support_v3.ex.c	init_stats.8	handle	once-flag of ams_atm_CLR_stats_init (:5226-5255)
+ams_atm_support_v3.ex.c	last_printed_time.2	network	the time of the last trunk report line, written by every caller at run time (:7637, :7699-7701)
+ams_atm_support_v3.ex.c	link_fail_report_file_finished.1	handle	once-flag closing the link failure report (:7950, :7975, :8113)
+ams_atm_support_v3.ex.c	link_fail_report_handle.0	handle	the link failure report file, opened once (:7951-7988)
+ams_atm_support_v3.ex.c	trunk_report_file_handle	handle	the trunk report file, opened once (:7669-7676)
+ams_atm_support_v3.ex.c	output_port_ptr.13	network	one int allocated once (:4579-4585) that every caller of ams_atm_call_route writes its port into and hands to the routing lookup (:4587-4590)
+ams_atm_support_v3.ex.c	pnni_route_file_created.22	handle	once-flag creating the PNNI route file (:513, :541)
+ams_atm_support_v3.ex.c	pnni_route_info_file_name.21	config	the PNNI route file name, built once from a simulation attribute (:519, :570-582)
+ams_atm_support_v3.ex.c	pnni_routes_file_ptr.20	handle	the FILE* of the PNNI route file, opened once (:514, :582-597)
+ams_atm_support_v3.ex.c	pvc_type_array.6	constant	six literals, initialised in the declaration (:5604) and never assigned
+ams_atm_support_v3.ex.c	dir_array.7	constant	two literals, initialised in the declaration (:5605) and never assigned
+ams_atm_support_v3.ex.c	qos_class_name.5	constant	five literals, initialised in the declaration (:5603) and never assigned
+ams_atm_support_v3.ex.c	qos_class_name.16	constant	five literals, initialised in the declaration (:987) and never assigned
+ams_atm_support_v3.ex.c	bw_alloc_scheme.15	constant	{"DYNAMIC", "FIXED"}, initialised in the declaration (:2767) and never assigned
+ams_atm_support_v3.ex.c	values_init.12	handle	once-flag of ams_atm_cell_field_indices_get (:4935-4943)
+ams_atm_support_v3.ex.c	vc_desc_pmh.23	handle	a pooled-memory handle defined once (:223-234)
+ams_atm_layer_v3.pr.c	ams_atm_CDV_global_stat_name	constant	statistic names, a string table of ams_atm_interfaces_v3.h:366, never written
+ams_atm_layer_v3.pr.c	ams_atm_CDV_local_stat_name	constant	statistic names, a string table of ams_atm_interfaces_v3.h, never written
+ams_atm_layer_v3.pr.c	ams_atm_ETE_global_stat_name	constant	statistic names, a string table of ams_atm_interfaces_v3.h:348, never written
+ams_atm_layer_v3.pr.c	ams_atm_ETE_local_stat_name	constant	statistic names, a string table of ams_atm_interfaces_v3.h, never written
+ams_atm_layer_v3.pr.c	do_bgutil	config	whether the run routes background demands (oms_basetraf_set_bgutil_for_demands, :841-852), written by every instance with the run's one value
+ams_atm_trans_v3.pr.c	do_bgutil	config	whether the run routes background demands (oms_basetraf_set_bgutil_for_demands, :758-765), written by every instance with the run's one value
+ams_atm_sw_v3.pr.c	do_bgutil	config	whether the run routes background demands (oms_basetraf_set_bgutil_for_demands), written by every instance at Init with the run's one value
+ams_atm_sw_v3.pr.c	generic_log_written	handle	once-flag of the simplex-link notice (:824-830), one log entry per run
+ams_atm_sw_v3.pr.c	buffers_created.2	handle	once-flag of the two SAR buffers below (:2679-2683)
+ams_atm_sw_v3.pr.c	segm_buffer.1	network	one segmentation buffer shared by every switch of the run, which carries the background-utilisation cell being re-segmented (:2681, :2715)
+ams_atm_sw_v3.pr.c	reassembly_buffer.0	network	one reassembly buffer shared by every switch of the run, into which each inserts the cell it transmits (:2682, :2688-2692)
+ams_atm_call_control.pr.c	atm_dump_file_cleared	handle	once-flag: the routes dump file of a previous run is cleared once (:2277-2281)
+ams_atm_call_control.pr.c	call_block_ratio_ghandle	handle	a global statistic handle; every call control registers the one global statistic at INIT (:2252) and writes through it after (:1944, :2410)
+ams_atm_call_control.pr.c	call_setup_time_ghandle	handle	a global statistic handle; every call control registers the one global statistic at INIT (:2258) and writes through it after (:2420)
+ams_atm_call_control.pr.c	vc_parsing_pending.0	network	whether the network's ATM VC demands are still to be parsed: the first call control to get there clears it and creates atm_spvx_conf for the whole network (:1387-1435)
+ams_atm_signaling.pr.c	trunk_file_sorted.0	handle	once-flag: one end-of-run sorted trunk report is scheduled for the run (:482-487)
+pnni_rte_support.ex.c	atm_routing_protocol	config	the network's dynamic routing protocol, set by every ams_atm_rte at Init with the run's one value (:159, ams_atm_rte.pr.c:206)
+pnni_rte_support.ex.c	gbl_net_addr_htable_ptr	network	the network address table of every PNNI node of the run, created on first use (:210-215)
+pnni_rte_support.ex.c	global_atm_topology_map_ptr	network	the ATM topology of the network, built once from the objects (:85-94)
+pnni_rte_support.ex.c	global_end_stn_addr_map_ext_lptr	network	every end station's exterior address map of the run (:192-193, :256, :299)
+pnni_rte_support.ex.c	global_end_stn_addr_map_int_lptr	network	every end station's interior address map of the run (:188-189, :251, :294)
+pnni_rte_support.ex.c	global_link_failure_list_ptr	network	the failed links of the run (:111-114)
+pnni_rte_support.ex.c	global_pgl_prio_htable_ptr	network	every peer group leader priority of the run, by node id (:145-148)
+pnni_rte_support.ex.c	global_tdb_hash_table_ptr	network	the topology database of every PNNI node of the run, by node id (:128-131)
+pnni_rte_support.ex.c	pnni_node_info_file_created.2	handle	once-flag: the node information file is created once a run (:792-825)
+pnni_rte_support.ex.c	pnni_node_info_file_name.1	config	the node information file's name, from the run's output file name (:796-820)
+pnni_rte_support.ex.c	pnni_node_info_file_ptr.0	handle	a FILE opened and closed within each call (:823-825, :829, :933)
+pnni_sig_support.ex.c	dtl_PnniT_DTL_Info_pmh.0	handle	a pool or category handle from the kernel shim
+pnni_sig_support.ex.c	dtl_PnniT_DTL_Info_pmo_defined.1	handle	once-flag of the pool above (:1798-1801)
+pnni_sig_support.ex.c	dtl_PnniT_DTL_pmh.2	handle	a pool or category handle from the kernel shim
+pnni_sig_support.ex.c	dtl_PnniT_DTL_pmo_defined.3	handle	once-flag of the pool above (:879-885)
+pnni_support.ex.c	atmt_node_id_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	atmt_peer_group_id_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	first_time.0	handle	once-flag of pnni_mem_init, which defines the pools of this file (:3150-3179)
+pnni_support.ex.c	hello_state_arr.4	constant	a table of state names, initialised in the declaration and never assigned (:2617)
+pnni_support.ex.c	nbr_state_arr.3	constant	a table of state names, initialised in the declaration and never assigned (:2639)
+pnni_support.ex.c	pgle_state_arr.2	constant	a table of state names, initialised in the declaration and never assigned (:2659)
+pnni_support.ex.c	pnni_ptse_types_arr.1	constant	a table of PTSE type names, initialised in the declaration and never assigned (:2683)
+pnni_support.ex.c	pnnit_argument_mem_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_era_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_higher_level_info_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_horz_link_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_ira_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_nodal_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_nodal_state_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_process_ptse_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_ptc_mem_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_ptse_tlv_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_ra_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_raig1_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_raig2_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_raig3_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_raig4_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_tdb_ptse_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_uplink_attribute_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	pnnit_uplink_ig_pmh	handle	a pool or category handle from the kernel shim
+pnni_support.ex.c	qos_class_array	constant	the service categories in order, initialised in the declaration and never assigned (:48)
+pnni_tdb_api.ex.c	first_time.1	handle	once-flag of the pool below (:75-78)
+pnni_tdb_api.ex.c	tdb_ptse_pmh.0	handle	a pool or category handle from the kernel shim
+ams_ipif_v4.pr.c	ams_ipif_connection_ref_count	network	the counter that hands every IP over ATM connection of the run its reference (:150, :3216)
+ams_ipif_v4.pr.c	bgutil_pkt_drop_log_written.3	handle	once-flag: the background-packet drop notice is logged once a run (:1354-1357)
+ams_ipif_v4.pr.c	bgutil_vc_in_pvp_pkt_drop_log_written.2	handle	once-flag: the VC-in-PVP background drop notice is logged once a run (:1520-1523)
+ams_ipif_v4.pr.c	dest_char.0	network	the one static key buffer ams_ipif_dest_char_get returns to every caller of every node, rewritten on each call (:3383)
+ams_ipif_v4.pr.c	no_vc_in_pvp_log_written.1	handle	once-flag: the no-VC-in-PVP notice is logged once a run (:2344-2347)
+ams_traf_gen_v3.pr.c	global_actual_load_bits	constant	declared at file scope (:156) and never read or written
+ams_traf_gen_v3.pr.c	global_actual_load_pkts	constant	declared at file scope (:157) and never read or written
+ams_aal5_conn_v3.pr.c	ams_aal5_ete_data_global	network	the run's one end-to-end delay accumulator, every AAL5 connection of every node adding a sample and writing its variance (:61, :1056-1061)
+ams_aal5_conn_v3.pr.c	ams_aal5_ete_data_init	handle	once-flag: the accumulator above is initialised by the first AAL5 connection (:60, :758-761)
 pnni_overload_proc.pr.c	start_time.1	network	a row's overload start, read into a function static (:128) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
 pnni_overload_proc.pr.c	stop_time.0	network	a row's overload stop, read into a function static (:129) and used in the same row; a row whose read fails keeps the previous row's value, and two instances in two partitions would share it
 smart_mac_support.ex.c	global_contenders_count_handle	handle	a global statistic handle; written only by smart_mac (not ported), never by smart_mac_config

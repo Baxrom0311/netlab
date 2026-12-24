@@ -282,7 +282,9 @@ KpResult<bool> op_pk_nfd_is_set(const packet::Packet& pk, std::string_view field
 KpResult<bool> op_pk_nfd_exists(const packet::Packet& pk, std::string_view field);
 KpStatus op_pk_nfd_strip(packet::Packet& pk, std::string_view field);  // resets to the default value
 KpResult<std::uint64_t> op_pk_nfd_size(const packet::Packet& pk, std::string_view field);
-KpStatus op_pk_nfd_size_set();  // Unimplemented (field widths are fixed by the format)
+// The size this packet gives a field its format declares, in bits, from now on: charged whatever
+// the field holds, set or got, and copied with the packet (packet::Record::resize_at).
+KpStatus op_pk_nfd_size_set(packet::Packet& pk, std::string_view field, unsigned bits);
 KpResult<std::size_t> op_pk_nfd_name_to_index(const packet::Packet& pk, std::string_view field);
 KpResult<packet::FieldKind> op_pk_nfd_type(const packet::Packet& pk, std::string_view field);
 // The kind of field `index` holds: the format's declaration, or a numbered field's own.
@@ -301,13 +303,16 @@ KpResult<std::size_t> op_pk_name_to_index(std::string_view format, std::string_v
 // recorder -- so a setter creates a field at any index, a strip deletes it, and `is_set` reports
 // presence. Every setter below therefore has a second form carrying the field's SIZE IN BITS, which
 // is the reference's own signature; `0` is its "pseudo-field, no size", a field the packet carries
-// and is charged nothing for. For an index the format declares, the declaration wins and the size
-// argument is ignored (see `op_pk_nfd_size_set`, still unimplemented). Finding K7.
+// and is charged nothing for. For an index the format declares, these setters keep the field's
+// size and ignore the argument; op_pk_fd_size_set sets it, as op_pk_nfd_size_set does by name. The
+// refport shim's struct form of `op_pk_fd_set` does both, as the reference's does. Finding K7.
 KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v);
 KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v, unsigned bits);
 KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index);
 KpResult<std::size_t> op_pk_fd_max_index(const packet::Packet& pk);
 KpResult<std::uint64_t> op_pk_fd_size(const packet::Packet& pk, std::size_t index);
+// A declared index: what op_pk_nfd_size_set does. A numbered one: its size, as its setter's would.
+KpStatus op_pk_fd_size_set(packet::Packet& pk, std::size_t index, unsigned bits);
 KpStatus op_pk_fd_strip(packet::Packet& pk, std::size_t index);
 KpResult<bool> op_pk_fd_is_set(const packet::Packet& pk, std::size_t index);
 KpStatus op_pk_fd_set_int32(packet::Packet& pk, std::size_t index, std::int32_t v);
@@ -623,6 +628,10 @@ KpResult<bool> op_ima_obj_attr_get_toggle(ObjId obj, std::string_view name);
 KpStatus op_ima_obj_attr_set(ObjId obj, std::string_view name, AttrValue v);
 KpStatus op_ima_obj_attr_set_dbl(ObjId obj, std::string_view name, double v);
 KpStatus op_ima_obj_attr_set_str(ObjId obj, std::string_view name, std::string v);
+// `failure intrpts` / `recovery intrpts` of the caller's own module, which the reference writes
+// as an integer symbol (p_irpt_const.h:70-74) and this product keeps as the mode's name
+// (Network::set_fail_mode says when it is refused). Another module's is refused.
+KpStatus own_fail_mode_set(ObjId module, bool recovery, FailMode mode);
 KpResult<bool> op_ima_obj_attr_exists(ObjId obj, std::string_view name);
 KpResult<AttrValue> op_ima_sim_attr_get(std::string_view name);
 KpStatus op_ima_sim_attr_get(std::string_view name, int& out);
@@ -659,10 +668,11 @@ KpStatus op_ima_obj_state_set(ObjId obj, void* state);
 // Address of a named state variable of a module's ROOT process. The model decides what it exposes
 // (Process::svar); KpError::NotFound when it exposes nothing by that name.
 KpResult<void*> op_ima_obj_svar_get(ObjId module, std::string_view name);
-// A characteristic of a device's self-description ("Vendor", "System Object ID", "machine type").
-// Read from the object's attributes, or the nearest ancestor's: our device models declare them
-// there rather than in a separate self-description file.
-KpResult<std::string> op_ima_obj_selfdesc_characteristic_get(ObjId obj, std::string_view characteristic);
+// A characteristic of a node's self description ("Vendor", "System Object ID", "machine type"), as
+// its node model stores it (Network::set_selfdesc): value and comparator. The name is matched
+// exactly. NotFound when the node has no characteristic by that name; Unimplemented for an
+// object that is not a node, whose self description (a link's, a demand's) is not carried.
+KpResult<SelfdescCharacteristic> op_ima_obj_selfdesc_characteristic_get(ObjId obj, std::string_view characteristic);
 
 // ---- op_id_* / op_topo_* ---------------------------------------------------------------------
 KpResult<ObjId> op_id_self();

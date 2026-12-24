@@ -7,16 +7,22 @@
 // K6, closed): the reference's own structure fields -- a block the model allocated, with its copy
 // and deallocation procedures -- are stored as they are, compared by the identity of the block
 // (which is all the reference's pointer is), refused by serialization as a nested packet is, and
-// copied by op_pk_copy through the model's procedure, which runs no stream. Nothing in the results
-// path compares two packets' values. What follows is the OTHER case, and it stands: a field that
-// THIS PRODUCT's models fill with typed values (the IP datagram's `fields`, ICIs' structure
-// attributes) and that reference code reads as a C struct.
+// copied by op_pk_copy through the model's procedure, which runs no stream, and charged the size
+// its packet gives it -- the size argument of op_pk_fd_set's struct form, or op_pk_nfd_size_set
+// (packet::Record::resize_at) -- or else its declared size. Nothing in the results path compares
+// two packets' values, and a StructRef has no order. The second form this file had until
+// 2026-12-24, a plain-data struct carried as its bytes beside StructRef for the ATM cell header,
+// is gone: the cell header, SSCOP's PDU parameters with the lists inside STAT and USTAT, and the
+// UNI signalling messages' structures are all StructRef. What follows is the OTHER case, and it
+// stands: a field that THIS PRODUCT's models fill with typed values (the IP datagram's `fields`,
+// ICIs' structure attributes) and that reference code reads as a C struct.
 //
 // Such a field is MATERIALISED: on access the seam builds the reference's struct
 // out of the named fields this product does carry, and on set it takes the struct apart into them.
 // For such a field nothing opaque is stored in the packet or the ICI. Registration is per (format, field), from
 // the module that owns the struct -- src/ref_ip_support.cpp for the two ip_encap_v4 needs -- so
 // this file knows no protocol.
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>

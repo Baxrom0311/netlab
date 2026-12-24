@@ -15,6 +15,7 @@ using J = nlohmann::ordered_json;
 constexpr std::array<const char*, 7> kValueKinds{"bool", "int", "double", "string", "enum", "list", "compound"};
 constexpr std::array<const char*, 7> kModuleKinds{"processor", "queue", "transmitter", "receiver", "generator", "sink", "other"};
 constexpr std::array<const char*, 2> kConnKinds{"stream", "statwire"};
+constexpr std::array<const char*, 5> kSelfdescComparators{"equals", "oneof", "range", "contains", "is"};
 constexpr std::array<const char*, 3> kLinkKinds{"point_to_point", "bus", "radio"};
 constexpr std::array<const char*, 3> kErrorKinds{"none", "ber", "per"};
 constexpr std::array<const char*, 4> kFieldTypes{"integer", "float", "bytes", "packet"};
@@ -280,6 +281,12 @@ std::string to_json(const Model& m, int indent) {
             cons.push_back(J{{"name", c.name}, {"kind", to_name(c.kind, kConnKinds)}, {"src_module", c.src_module}, {"src_index", c.src_index},
                              {"dst_module", c.dst_module}, {"dst_index", c.dst_index}, {"src_stat", c.src_stat}, {"dst_stat", c.dst_stat}});
         o["connections"] = std::move(cons);
+        if (!n.selfdesc.empty()) {
+            J sds = J::array();
+            for (const auto& s : n.selfdesc)
+                sds.push_back(J{{"name", s.name}, {"comparator", to_name(s.comparator, kSelfdescComparators)}, {"value", s.value}});
+            o["selfdesc"] = std::move(sds);
+        }
         nms.push_back(std::move(o));
     }
     r["node_models"] = std::move(nms);
@@ -376,7 +383,7 @@ std::expected<Model, Error> from_json(std::string_view text) {
         const J& nms = get_arr(o, "node_models", p, empty);
         for (std::size_t i = 0; i < nms.size(); ++i) {
             const auto ip = idx("node_models", i);
-            const J& n = as_obj(nms[i], ip, {"name", "description", "attributes", "modules", "connections"});
+            const J& n = as_obj(nms[i], ip, {"name", "description", "attributes", "modules", "connections", "selfdesc"});
             NodeModel nm;
             nm.name = get_str(n, "name", ip);
             nm.description = get_str(n, "description", ip);
@@ -425,6 +432,19 @@ std::expected<Model, Error> from_json(std::string_view text) {
                 c.dst_stat = get_str(x, "dst_stat", cp);
                 nm.connections.push_back(std::move(c));
             }
+            const J& sds = get_arr(n, "selfdesc", ip, empty);
+            for (std::size_t k = 0; k < sds.size(); ++k) {
+                const auto sp = idx(sub(ip, "selfdesc"), k);
+                const J& x = as_obj(sds[k], sp, {"name", "comparator", "value"});
+                SelfdescCharacteristic s;
+                s.name = get_str(x, "name", sp);
+                s.comparator = get_enum(x, "comparator", sp, kSelfdescComparators, SelfdescComparator::Equals);
+                s.value = get_str(x, "value", sp);
+                nm.selfdesc.push_back(std::move(s));
+            }
+            if (!nm.selfdesc.empty() && m.format_minor < kSelfdescMinor)
+                throw JErr{sub(ip, "selfdesc"), "a node model carries a self description in a document that declares format "
+                                                "minor " + std::to_string(m.format_minor) + ", which predates it"};
             m.node_models.push_back(std::move(nm));
         }
 
