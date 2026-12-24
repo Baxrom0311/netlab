@@ -315,7 +315,7 @@ ValidationCase atm_uni_svc_call() {
     c.opnet_note =
         "Not captured yet. No ATM process model of the installation has ever been compiled (none "
         "has an object file), so the scenario has to run on private copies under the prefix NLAC: "
-        "26 process models and 16 external files, the three node models pointed at them, a link "
+        "27 process models and 15 external files, the three node models pointed at them, a link "
         "model written from scratch with the installation's own dpt_txdel, dpt_propdel, "
         "error_zero_err and ecc_zero_err, the network NLAC1 and its probe list. The plan is section 4 "
         "of sim/validation/cases/atm-uni-svc-call.md. The six ATM simulation attributes are NOT "
