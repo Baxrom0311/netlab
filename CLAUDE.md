@@ -109,6 +109,27 @@ overwrote the archive the Clang tree had already linked against -- one tree's te
 another compiler's Catch2, and two `ninja` runs write the same objects. With `SOURCE_DIR` the same
 `build.ninja` names no path under the shared directory's `*-build`.
 
+**The optimised build has to build too, and nothing in ctest checks that it does.** An interface
+ships optimised, and GCC at `-O3` reports warnings it never reports at `-O0` (inlining,
+`_FORTIFY_SOURCE`, `NDEBUG`), so a tree green in Debug can fail to compile in Release under
+`-Werror` -- main did, until 2026-12-24. Before merging anything that touches compile flags, a
+header many modules include, or a reference file, run:
+
+```bash
+cmake -S sim -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF && ninja -C build-release
+```
+
+with the same `TMPDIR` and `FETCHCONTENT_SOURCE_DIR_*` as above. It must end with ninja's exit
+status 0 and no `FAILED:` line; add `-DCMAKE_C_COMPILER=clang-21 -DCMAKE_CXX_COMPILER=clang++-21`
+for the Clang half, which CONTRACT.md requires as well. Warnings the reference's verbatim C raises
+only when optimised are switched off per file, each named, at the end of
+`sim/modules/refport/CMakeLists.txt`; our own code is fixed instead. Measured 2026-12-24 on
+`sim/release-build` at `093433ce`, with the machine shared (load 12-28) and every object compiled
+(the `-ffp-contract=off` of that branch changed every command line, so ccache served none): GCC
+15.2 built in 479 s with no warning, and `ctest --test-dir build-release -j6` then passed 86 of 86
+in 453 s (`netlab_validate_case_eth_coax_collisions` 91 s, the slowest `netlab_validate_suite_*`
+case 17 s); Clang 21.1.8 built in 287 s with no warning and passed 86 of 86 in 384 s (90 s, 19 s).
+
 Add `-DNETLAB_BUILD_UI=ON` for the Qt interface and its four suites; the default is OFF, and then
 the configure never calls `find_package(Qt6)`, so the simulator still builds on a machine with no
 Qt at all. UI tests run headless under `QT_QPA_PLATFORM=offscreen`.

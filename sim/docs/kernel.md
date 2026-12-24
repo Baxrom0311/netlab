@@ -547,7 +547,9 @@ Higher layers prove thread-count independence of their own models with one `trac
   print `same` (run 2026-12-24 on this machine). It was a defect in what our build asked of the
   compiler, not in the reference's arithmetic or ours, and a result that differs between an
   optimised and an unoptimised build of the same source is the platform dependence the contract
-  rules out. With the flag, RB3_T23.
+  rules out. With the flag, the Clang 21.1.8 Release build of `093433ce` passes
+  `netlab_refport_tests` and its whole ctest, 86 of 86, and so does GCC 15.2's (2026-12-24); every
+  one of either tree's 1364 compile commands carries the flag.
 
 ## Benchmark (`netlab_kernel_bench`, Release, `-DNETLAB_SANITIZE=OFF`)
 Scenarios on the ring workload, 2048 modules, 64 partitions, 16 tokens/module, 4 ms, 10 us lookahead:
