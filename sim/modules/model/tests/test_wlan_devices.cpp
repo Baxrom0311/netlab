@@ -104,7 +104,7 @@ struct Stations {
     wireless::RadioPort pa, pb;
     std::string attach_error;
 
-    explicit Stations(process::NetworkConfig cfg, bool attach_b_rx = true) {
+    explicit Stations(process::NetworkConfig cfg, double distance_m = 10.0) {
         REQUIRE(shared->pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
         REQUIRE(shared->pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
         net = std::make_unique<process::Network>(cfg);
@@ -133,16 +133,14 @@ struct Stations {
         oa.channel = 1;
         oa.position = wireless::Position{0.0, 0.0, 0.0};
         wireless::StationOptions ob = oa;
-        ob.position = wireless::Position{10.0, 0.0, 0.0};
+        ob.position = wireless::Position{distance_m, 0.0, 0.0};
         auto ra = wireless::attach_to_radio_medium(*net, *shared, *medium, nm, a, "wlan_port_tx0", "wlan_port_rx0", oa);
         INFO((ra ? std::string() : ra.error()));
         REQUIRE(ra.has_value());
         pa = *ra;
-        if (attach_b_rx) {
-            auto rb = wireless::attach_to_radio_medium(*net, *shared, *medium, nm, b, "wlan_port_tx0", "wlan_port_rx0", ob);
-            REQUIRE(rb.has_value());
-            pb = *rb;
-        }
+        auto rb = wireless::attach_to_radio_medium(*net, *shared, *medium, nm, b, "wlan_port_tx0", "wlan_port_rx0", ob);
+        REQUIRE(rb.has_value());
+        pb = *rb;
         // The node model gives the MAC no address and the interface no destination; a scenario
         // does, as the reference's own capture did.
         net->set_attr(a.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{1}});
@@ -153,7 +151,8 @@ struct Stations {
         const ObjId sa = a.module("source");
         net->set_attr(sa, "Start Time", AttrValue{std::string("constant (0.1)")});
         net->set_attr(sa, "ON State Time", AttrValue{std::string("constant (1000)")});
-        net->set_attr(sa, "OFF State Time", AttrValue{std::string("constant (1)")});
+        // START goes to OFF first (bursty_source's tr_start), so an OFF of 0 is ON at the start.
+        net->set_attr(sa, "OFF State Time", AttrValue{std::string("constant (0)")});
         net->set_attr(sa, "Interarrival Time", AttrValue{std::string("constant (0.01)")});
         net->set_attr(sa, "Packet Size", AttrValue{std::string("constant (125)")});
         net->set_attr(b.module("source"), "Start Time", AttrValue{std::string("constant (1000)")});
@@ -164,10 +163,10 @@ struct Stations {
 
 // A document's module runs `ref:<name>` where the registry holds both that and the bare name
 // (model::document_process_model). The names that rule moves are pinned here, so that a new one is
-// a decision and not a side effect of registering a model: today only the WLAN MAC's interface,
-// whose bare name is the wireless module's own and which the reference's MAC cannot find
-// (it discovers its interface by the `arp` process record the reference's registers,
-// ref/src/wlan_mac.pr.c:7416-7418, ref/src/wlan_mac_interface.pr.c:160-166).
+// a decision and not a side effect of registering a model: today the WLAN MAC and its interface,
+// whose bare names are the wireless module's own models. The reference's MAC cannot find ours: it
+// discovers its interface by the `arp` process record the reference's registers
+// (ref/src/wlan_mac.pr.c:7416-7418, ref/src/wlan_mac_interface.pr.c:160-166).
 TEST_CASE("a device document runs the reference's model where ours shares its name", "[devices][wlan_devices]") {
     process::Network net(process::NetworkConfig{});
     auto env = std::make_shared<apps::AppsEnv>();
@@ -179,7 +178,9 @@ TEST_CASE("a device document runs the reference's model where ours shares its na
                 if (!mod.process_model.empty() && net.models().find(mod.process_model) != nullptr &&
                     net.models().find("ref:" + mod.process_model) != nullptr)
                     moved.insert(mod.process_model);
-    CHECK(moved == std::set<std::string>{"wlan_mac_interface"});
+    // wlan_mac_interface in both WLAN devices; wlan_mac in the one document that runs the MAC as a
+    // module of its own, a4_eth4_f2_fr4_slip4_tr4_w4_discovery_server_adv (four `wlan_mac_<n>_0`).
+    CHECK(moved == std::set<std::string>{"wlan_mac", "wlan_mac_interface"});
     CHECK(model::document_process_model(net.models(), "wlan_mac_interface") == "ref:wlan_mac_interface");
     CHECK(model::document_process_model(net.models(), "sink") == "sink");
     CHECK(model::document_process_model(net.models(), "no_such_model") == "no_such_model");
@@ -269,10 +270,13 @@ TEST_CASE("two library wlan_station_adv devices exchange frames on the radio med
     CHECK(nonzero_times(*w.net, w.a.module("sink"), "Traffic Sink.Traffic Received (packets)").empty());
 }
 
-TEST_CASE("a library wlan_station_adv whose receiver is not on the medium hears nothing", "[devices][wlan_devices]") {
+// The medium is what delivers: with b fifty kilometres away its receiver never rises above the
+// reception threshold, a's frames go unacknowledged and b's sink gets nothing.
+TEST_CASE("a library wlan_station_adv out of range hears nothing", "[devices][wlan_devices]") {
     if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
-    Stations w({.seed = 11}, /*attach_b_rx=*/false);
-    (void)w.net->run_until(SimTime::from_seconds(0.205));
+    Stations w({.seed = 11}, 50'000.0);
+    REQUIRE(w.net->run_until(SimTime::from_seconds(0.205)).has_value());
+    CHECK(nonzero_times(*w.net, w.a.module("source"), "Traffic Source.Traffic Sent (packets)").size() == 11);
     CHECK(nonzero_times(*w.net, w.b.module("sink"), "Traffic Sink.Traffic Received (packets)").empty());
 }
 
