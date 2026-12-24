@@ -280,13 +280,22 @@ StationNode WlanBuilder::add_reference_station(StationNode st, const StationOpti
     (void)net_->add_stream(st.mac_if, st.sink, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
     (void)net_->add_stream(st.mac_if, st.mac, StreamAttrs{1, 1, SimTime{}, IntrptMethod::Scheduled});
     (void)net_->add_stream(st.rx, st.mac, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
+    // The two statwires carry the triggers wlan_station_adv.nd.m stores, as the reference reads
+    // them at run time (probe wlan-statwire-triggers, 2026-12-24; finding K115). `rxstat` fires on
+    // threshold crossings only: no edge, a low threshold of 0.0 (the received power falls to
+    // nothing) and a high threshold the document stores as 3.16e-13 W, which the MAC overwrites at
+    // init with its reception-power threshold (wlan_mac.pr.c:1598-1614, wlan_mac_hcf.pr.c:1814-1830);
+    // the MAC finds the receiver's wire by that threshold being enabled. `txstat` fires on the
+    // falling edge only: the reference's MACs take any interrupt on it for the end of the
+    // transmission (wlan_mac.pr.c:249, wlan_mac_hcf.pr.c:510).
+    process::StatwireTriggers rx_triggers;
+    rx_triggers.rising = false;
+    rx_triggers.falling = false;
+    rx_triggers.low = 0.0;
+    rx_triggers.high = 3.16e-13;
     (void)net_->add_statwire(st.rx, st.mac,
                              StatwireAttrs{std::string(stat::kRadioRxPower), kInstatRxPower, SimTime{},
-                                           IntrptMethod::Scheduled, {}});
-    // `txstat` fires on the falling edge only, as wlan_station_adv.nd.m stores it (finding K115):
-    // the reference's MACs take any interrupt on this wire for the end of the transmission
-    // (wlan_mac.pr.c:249, wlan_mac_hcf.pr.c:510). `rxstat` keeps both edges: what the document
-    // stores for it is a probe question, K115 says which.
+                                           IntrptMethod::Scheduled, rx_triggers});
     process::StatwireTriggers tx_triggers;
     tx_triggers.rising = false;
     (void)net_->add_statwire(st.tx, st.mac,
