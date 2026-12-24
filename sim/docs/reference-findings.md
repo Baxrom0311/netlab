@@ -12796,12 +12796,16 @@ should not spend it again.
 - **What differs:** in the reference ARP finds the node's IP and runs; here a node with our IP and
   our ARP stops at t = 0. Measured on the merge of `sim/dist-and-dispatch` with origin/main
   `33f1a1ae`: `ethernet_ip_station_adv`, `ethernet_lan_probe_adv`, `ethernet_rpg_wkstn_adv` and
-  `tr_pkt_analyzer_adv`, four of the 70 devices `netlab_device_coverage_tests` runs.
-- **Observable:** every one of those four devices' D3 is claimed from what its models do at t = 0,
+  `tr_pkt_analyzer_adv`, four of the 70 devices `netlab_device_coverage_tests` runs. Measured
+  2026-12-25 on the merge of `sim/ip-support` with origin/main `2b2585c8`, where the host, IGRP and
+  RRP models and the ATM devices made more IP devices model-complete: 74 of the 181 it runs, every
+  one that holds both `ip_dispatch` and `ip_arp_v4`, and no other.
+- **Observable:** every one of those devices' D3 is claimed from what its models do at t = 0,
   before the end; no IP traffic over Ethernet or token ring through our ARP is possible in a
   library device until IP publishes the record ARP knows (or ARP reads IP's).
 - **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
-  through the kernel", which pins the four devices and the message.
+  through the kernel", which asserts that every device holding both ends on the message, that no
+  other does, and pins the count.
 
 ### K92 — docsis_attribute_definer's "Suppress Ethernet" symbol has the value of "Not Suppressed"
 

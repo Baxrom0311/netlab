@@ -164,6 +164,13 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:ams_atm_dr_v3\n"
            "leak:ams_traf_gen_v3\n"
            "leak:ams_traf_sink_v3\n"
+           // IP over ATM, since its node is a client of the IP support layer's bridge and the
+           // gateways run it past its ARP configuration: its connection tables and lists
+           // (ref/src/ams_ipif_v4.pr.c:512-544), the parsed traffic contracts (:691-707) and the
+           // neighbour data it queries, all for the run; it has no termination block (:5867).
+           // Measured in this binary 2026-12-24 with this line off: 161276 bytes in 3604
+           // allocations, every stack under ams_ipif_v4.
+           "leak:ams_ipif_v4\n"
            // the third round's: serial_hub's forwarding and stream tables, kept for the run
            // (refport/ref/src/serial_hub.pr.c:192, :592; test_ip_encap_v4.cpp says more)
            "leak:serial_hub.pr.c\n"
@@ -680,6 +687,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
 
     std::size_t ran = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0;
     std::vector<std::pair<std::string, std::string>> ended;  // devices whose run a model ended
+    std::vector<std::string> ip_and_arp;  // devices that hold our ip_dispatch and our ip_arp_v4 (I23)
     for (const auto& d : c.per_device) {
         if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
         const NodeModel* nm = nullptr;
@@ -687,6 +695,11 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
             if (x->name == d.name) nm = x;
         REQUIRE(nm != nullptr);
         INFO("device " << d.name);
+        {
+            const auto req = model::required_process_models(*nm);
+            const auto holds = [&req](std::string_view m) { return std::find(req.begin(), req.end(), m) != req.end(); };
+            if (holds("ip_dispatch") && holds("ip_arp_v4")) ip_and_arp.push_back(d.name);
+        }
 
         process::Network net(process::NetworkConfig{});
         auto env = std::make_shared<apps::AppsEnv>();
@@ -753,28 +766,48 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // documents (netlab_census), and this counts them off the running modules. The history of the
     // figure is in node-models.md 2a.
     CHECK(ran == expected("run_with_transceivers"));
-    // Which of them a model ended inside the 10 ms, and why, measured 2026-12-23 on the merge with
-    // origin/main 33f1a1ae, and the same six on the merge with 1b2e0c4f. Four by OUR ip_arp_v4, which does not know the module-data record our
-    // ip_dispatch publishes, so every device holding both ends at t = 0 on ARP's diagnosis (finding
-    // I23). Two by the reference's interface layer standing alone, its MAC discovery finding no
-    // MAC process: the reference's own behaviour -- its MAC registers only when its transmitter
-    // has a link (ref/src/fddi_mac_v4.pr.c:4447-4460, ref/src/tr_mac_op_v2.pr.c:3077-3088) and the
-    // interface ends the run on finding none (fddi_mac_interface.pr.c:516-535,
-    // tr_mac_interface.pr.c:501-525); reference-findings.md, "Settled by a reading".
+    // Which of them a model ended inside the 10 ms, and why.
+    //
+    // By OUR ip_arp_v4, which does not know the module-data record our ip_dispatch publishes: every
+    // device holding both ends at t = 0 on ARP's diagnosis (finding I23), and no other device ends
+    // on it. Four on the merge with origin/main 33f1a1ae; 74 on the merge of sim/ip-support with
+    // origin/main 2b2585c8 (measured 2026-12-25), where the host, IGRP and RRP models made 69 more
+    // IP devices model-complete and the ATM gateways joined them. The rule is asserted, and the
+    // count pinned.
+    //
+    // By the reference's own code, three:
+    //  - the token-ring and FDDI interface layers standing alone, their MAC discovery finding no
+    //    MAC process: the MAC registers only when its transmitter has a link
+    //    (ref/src/fddi_mac_v4.pr.c:4447-4460, ref/src/tr_mac_op_v2.pr.c:3077-3088) and the
+    //    interface ends the run on finding none (fddi_mac_interface.pr.c:516-535,
+    //    tr_mac_interface.pr.c:501-525); reference-findings.md, "Settled by a reading".
+    //  - DSLAM_atm8_ip8_adv, whose document holds eight ATM ports, each with its own
+    //    ams_atm_call_control and its own ams_ipif_v4. Each IP-over-ATM process looks for THE call
+    //    control of its node by node and protocol alone (ref/src/ams_ipif_v4.pr.c:4201-4204), finds
+    //    eight, and ends the run with the model's own error (:4206-4207). The one-port DSLAM
+    //    (DSLAM_atm1_ip32_adv) finds one and runs on.
     std::map<std::string, std::string, std::less<>> got_ended(ended.begin(), ended.end());
+    for (const auto& [name, why] : got_ended) UNSCOPED_INFO("ended: " << name << ": " << why);
+    constexpr std::string_view kI23 = "module data record this model does not know";
+    std::size_t by_i23 = 0;
+    for (const auto& name : ip_and_arp) {
+        INFO("holds ip_dispatch and ip_arp_v4: " << name);
+        REQUIRE(got_ended.count(name) == 1);
+        CHECK(got_ended[name].find(kI23) != std::string::npos);
+        ++by_i23;
+    }
+    CHECK(by_i23 == 74);
     const std::map<std::string, std::string, std::less<>> want_ended{
-        {"ethernet_ip_station_adv", "module data record this model does not know"},
-        {"ethernet_lan_probe_adv", "module data record this model does not know"},
-        {"ethernet_rpg_wkstn_adv", "module data record this model does not know"},
-        {"tr_pkt_analyzer_adv", "module data record this model does not know"},
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
+        {"DSLAM_atm8_ip8_adv", "None or more than one call control module attached to IPAL"},
     };
-    CHECK(got_ended.size() == want_ended.size());
+    CHECK(got_ended.size() == want_ended.size() + by_i23);
     for (const auto& [name, why] : want_ended) {
         INFO(name);
         REQUIRE(got_ended.count(name) == 1);
         CHECK(got_ended[name].find(why) != std::string::npos);
+        CHECK(got_ended[name].find(kI23) == std::string::npos);
     }
     // The point-to-point and bus transmitter and receiver objects those devices hold between them
     // (the bus ones: the coax station's one port and the bridges' 2 + 4 + 8 + 16).

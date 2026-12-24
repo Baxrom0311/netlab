@@ -577,6 +577,7 @@ void* prg_list_elem_find(const PrgT_List* list_ptr, PrgT_List_Compare_Proc compa
 // which acquires and releases the same lock (:470, :501) -- on every networks table with a subnet
 // in it. So the reference's lock lets its holder in again. The int holds the holder's token, a
 // per-thread number that is never 0, and each thread counts how deep it holds each lock.
+extern "C++" {  // helpers returning C++ types: C++ language linkage inside the extern "C" block
 namespace {
 int spinlock_token() {
     static std::atomic<int> next{1};
@@ -588,6 +589,7 @@ std::vector<std::pair<PrgT_Mt_Spinlock*, int>>& spinlock_depths() {
     return d;
 }
 }  // namespace
+}  // extern "C++"
 
 void prg_mt_spinlock_acquire(PrgT_Mt_Spinlock* lock_ptr) {
     if (lock_ptr == nullptr) return;

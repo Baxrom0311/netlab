@@ -772,6 +772,12 @@ well: 23 ATM devices and the MANET gateway. That gateway is D1 and not D2, the t
 name: its first radio statistic wire ("radio receiver.received power (W)") is refused as the two
 WLAN devices' are. One short 31 -> 79 and its D2 share 25 -> 54; the control, transceiver-free
 one-short devices, DID NOT MOVE, 22.
+Running them (2026-12-25, GCC 15.2.0 Debug ASan/UBSan, `netlab_device_coverage_tests`, "every
+device the transceiver mapping unlocked runs through the kernel"): within the case's 10 ms, 74 of
+the 181 end at t = 0 on our ARP, every one holding both our `ip_dispatch` and our `ip_arp_v4`
+(finding I23, four before this merge); the token-ring and FDDI stations end as before; and
+`DSLAM_atm8_ip8_adv` ends by `ams_ipif_v4`'s own check, which finds eight call controls on its node
+(`ams_ipif_v4.pr.c:4201-4207`; `sim/docs/atm.md`, "Where IP over ATM finds IP's module data").
 
 **The merge of `sim/ip-support` (over `sim/host-models` and `sim/bus-k83`) with main #326,
 2026-12-24:** the block above is `netlab_census --write` on the merged tree, from main's 128 / 109 /

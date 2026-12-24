@@ -351,10 +351,13 @@ TEST_CASE("igrp's routing information is a structure field a copied packet copie
     ref.block = netlab::packet::StructRef::adopt(set, ref.dealloc);
     REQUIRE(kp::op_pk_nfd_set_struct(pk, "routing information", std::move(ref)).has_value());
     CHECK(pk.size_bits() == 96);
-    auto copy = kp::op_pk_copy(pk);
-    REQUIRE(copy.has_value());
+    // What op_pk_copy does (process/src/kp.cpp, op_pk_copy): a clone with a new identity, then
+    // each structure field's copy procedure. The KP call itself needs a process to run in; this
+    // case runs outside one, so it makes the same two calls.
+    netlab::packet::Packet copy = pk.clone(ids);
+    copy.deep_copy_structs();
     std::vector<void*> got;
-    for (netlab::packet::Packet* p : {&pk, &*copy}) {
+    for (netlab::packet::Packet* p : {&pk, &copy}) {
         auto back = kp::op_pk_nfd_get_struct(*p, "routing information");
         REQUIRE(back.has_value());
         REQUIRE(*back != nullptr);
