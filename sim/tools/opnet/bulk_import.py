@@ -1221,7 +1221,7 @@ def measure(args):
 
     def run_harness(model, row, mdir, exe):
         env = {'ASAN_OPTIONS': 'detect_leaks=1:allocator_may_return_null=1',
-               'UBSAN_OPTIONS': 'print_stacktrace=1', 'NETLAB_EVENT_ORDER': ''}
+               'UBSAN_OPTIONS': 'print_stacktrace=1'}
         # The run alone is traced for the files it tries to open: the reference library was
         # exported as .c/.m/.h only, so a data file it reads (.gdf through op_prg_gdf_read, .ets,
         # tables) is absent here, and the model takes its file-not-found path. strace and
