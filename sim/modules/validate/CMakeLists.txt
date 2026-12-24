@@ -74,11 +74,20 @@ add_test(NAME netlab_validate_tests COMMAND netlab_validate_tests)
 # only check in the tree that looks at all of them at once, so it is the only target that links
 # every module that registers a format; it is deliberately separate from netlab_validate_tests,
 # which must stay a test of the reference cases.
-add_executable(netlab_format_agreement_tests tests/test_format_agreement.cpp)
+#
+# The second file holds every ICI format that carries a reference file's name to the defaults
+# that file declares (sim/tools/opnet/ici_reference_defaults.tsv, generated from the installation
+# by sim/tools/opnet/ici_default_check.py). It also walks `rip` and the formats the ported
+# reference models register, which is why netlab_rip and netlab_refport are linked.
+add_executable(netlab_format_agreement_tests
+  tests/test_format_agreement.cpp
+  tests/test_ici_reference_defaults.cpp)
+target_compile_definitions(netlab_format_agreement_tests PRIVATE
+  NETLAB_ICI_REFERENCE_DEFAULTS="${CMAKE_CURRENT_SOURCE_DIR}/../../tools/opnet/ici_reference_defaults.tsv")
 target_link_libraries(netlab_format_agreement_tests PRIVATE
   netlab_apps netlab_arp netlab_atm netlab_bgp netlab_eigrp netlab_ethernet netlab_framerelay
   netlab_ip netlab_isis netlab_mpls netlab_multicast netlab_netaddr netlab_ospf netlab_packet
-  netlab_process netlab_rtesupport netlab_tcp netlab_udp netlab_wireless
+  netlab_process netlab_refport netlab_rip netlab_rtesupport netlab_tcp netlab_udp netlab_wireless
   Catch2::Catch2WithMain)
 add_test(NAME netlab_format_agreement_tests COMMAND netlab_format_agreement_tests)
 

@@ -19,28 +19,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "netlab/apps/common.hpp"
-#include "netlab/apps/tpal.hpp"
-#include "netlab/arp/formats.hpp"
-#include "netlab/atm/formats.hpp"
-#include "netlab/bgp/formats.hpp"
-#include "netlab/eigrp/message.hpp"
-#include "netlab/ethernet/formats.hpp"
-#include "netlab/framerelay/formats.hpp"
-#include "netlab/ip/formats.hpp"
-#include "netlab/ip/forwarding.hpp"
-#include "netlab/isis/formats.hpp"
-#include "netlab/mpls/ldp.hpp"
-#include "netlab/mpls/processes.hpp"
-#include "netlab/mpls/rsvp.hpp"
-#include "netlab/multicast/formats.hpp"
-#include "netlab/netaddr/formats.hpp"
-#include "netlab/ospf/formats.hpp"
-#include "netlab/process/module.hpp"
-#include "netlab/rtesupport/registry.hpp"
-#include "netlab/tcp/formats.hpp"
-#include "netlab/udp/formats.hpp"
-#include "netlab/wireless/frames.hpp"
+#include "format_census.hpp"
 
 #include <type_traits>
 
@@ -100,37 +79,8 @@ using Census = std::map<std::string, std::map<std::string, std::vector<std::stri
 
 Census take_census() {
     Census seen;
-    const auto take = [&seen](const char* who, auto&& fn) {
-        packet::FormatRegistry reg;
-        fn(reg);
-        for (const auto& f : reg.all()) seen[f->name()][signature(*f)].push_back(who);
-    };
-
-    take("apps", [](packet::FormatRegistry& r) { apps::register_formats(r); });
-    take("apps::tpal", [](packet::FormatRegistry& r) { apps::tpal::register_formats(r); });
-    take("arp", [](packet::FormatRegistry& r) { arp::register_arp_formats(r); });
-    take("atm", [](packet::FormatRegistry& r) { atm::register_formats(r); });
-    take("bgp", [](packet::FormatRegistry& r) { (void)bgp::register_formats(r); });
-    take("eigrp", [](packet::FormatRegistry& r) { eigrp::register_formats(r); });
-    take("ethernet", [](packet::FormatRegistry& r) { ethernet::register_formats(r); });
-    take("framerelay", [](packet::FormatRegistry& r) { framerelay::register_formats(r); });
-    take("ip", [](packet::FormatRegistry& r) { ip::register_formats(r); });
-    take("ip(segment)", [](packet::FormatRegistry& r) { ip::fwd::register_segment_format(r); });
-    take("isis", [](packet::FormatRegistry& r) { isis::register_formats(r); });
-    take("mpls::ldp", [](packet::FormatRegistry& r) { mpls::register_formats(r); });
-    take("mpls", [](packet::FormatRegistry& r) { mpls::register_all_formats(r); });
-    take("mpls::rsvp", [](packet::FormatRegistry& r) { mpls::rsvp::register_formats(r); });
-    take("multicast", [](packet::FormatRegistry& r) { multicast::register_formats(r); });
-    take("netaddr", [](packet::FormatRegistry& r) { (void)netaddr::formats::register_all(r); });
-    take("ospf", [](packet::FormatRegistry& r) { ospf::register_formats(r); });
-    take("rtesupport", [](packet::FormatRegistry& r) { rtesupport::register_formats(r); });
-    take("udp", [](packet::FormatRegistry& r) { (void)udp::formats::register_all(r); });
-    take("wireless", [](packet::FormatRegistry& r) { wireless::register_formats(r); });
-    {  // tcp registers through a Network rather than a bare registry.
-        process::Network net({.seed = 1, .partitions = 1, .threads = 1});
-        tcp::register_tcp_formats(net);
-        for (const auto& f : net.formats().all()) seen[f->name()][signature(*f)].push_back("tcp");
-    }
+    format_census::for_each_module_format(
+        [&seen](const char* who, const packet::Format& f) { seen[f.name()][signature(f)].push_back(who); });
     return seen;
 }
 
