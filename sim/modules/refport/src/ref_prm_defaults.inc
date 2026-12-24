@@ -964,6 +964,19 @@ NETLAB_PRM_MODEL("oms_failrec", true, false,
     {Op::Str, 0, "Link Failure/Recovery Configuration File", "NOT_USED", 0, 0.0, nullptr},
 )
 
+// manet/manet_rte_mgr.pr.m
+NETLAB_PRM_MODEL("manet_rte_mgr", true, false,
+    {Op::Compound, 0, "OLSR Parameters", nullptr, 1, 0.0, nullptr},
+    {Op::Row, 1, nullptr, nullptr, 0, 0.0, nullptr},
+    {Op::Int, 2, "Willingness", nullptr, 3, 0.0, nullptr},
+    {Op::Dbl, 2, "Hello Interval", nullptr, 0, 2.0, nullptr},
+    {Op::Dbl, 2, "TC Interval", nullptr, 0, 5.0, nullptr},
+    {Op::Dbl, 2, "Neighbor Hold Time", nullptr, 0, 6.0, nullptr},
+    {Op::Dbl, 2, "Topology Hold Time", nullptr, 0, 15.0, nullptr},
+    {Op::Dbl, 2, "Duplicate Message Hold Time", nullptr, 0, 30.0, nullptr},
+    {Op::Int, 2, "Addressing Mode", nullptr, 0, 0.0, nullptr},
+)
+
 // wireless_lan/wlan_dispatch.pr.m
 NETLAB_PRM_MODEL("wlan_dispatch", true, false,
     {Op::Compound, 0, "Wireless LAN Parameters", nullptr, 1, 0.0, nullptr},

@@ -54,6 +54,7 @@ add_library(netlab_refport
   ref/src/docsis_log_support.ex.c
   ref/src/serial_hub.pr.c
   ref/src/oms_failrec.pr.c
+  ref/src/manet_rte_mgr.pr.c
   ref/src/oms_failrec_support.ex.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
@@ -481,6 +482,7 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/docsis_attribute_definer.pr.c
   ref/src/serial_hub.pr.c
   ref/src/oms_failrec.pr.c
+  ref/src/manet_rte_mgr.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
