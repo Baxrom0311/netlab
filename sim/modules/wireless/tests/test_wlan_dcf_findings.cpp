@@ -163,28 +163,65 @@ TEST_CASE("W43, W46: AP Connectivity is the BSS identifier or -1, and Management
     }
 }
 
-TEST_CASE("W44, W45: the transceivers' statistics", "[findings][w44][w45]") {
+TEST_CASE("W44, W45: the transceivers' statistics have the reference's names and shapes",
+          "[findings][w44][w45]") {
+    // REWRITTEN 2026-12-24 when W44 and W45 were fixed. Until then this pinned the nine
+    // statistics as absent and the SNR vector as one held sample a frame (40 entries, not 80).
+    // Every shape below is the capture's, channel 0 of `lan.b.wlan_port_rx0` and of
+    // `lan.a.wlan_port_tx0` in the staged export of seed 1415.
     Scenario s(1415);
     auto a = s.b().add_station("a", dcf_station(0.0, 1, 2, "constant (0.01)", 0.1));
     auto b = s.b().add_station("b", dcf_station(10.0, 2, 1, "constant (1)", 1000.0));
     REQUIRE(s.n().run_until(SimTime::from_seconds(0.5)).has_value());
 
-    // W44: a reference radio receiver channel also produces these six, and a transmitter channel
-    // the three after them; this module's transceivers register busy, received power and SNR, and busy.
-    for (const char* name : {"radio receiver.bit error rate", "radio receiver.bit errors per packet",
-                             "radio receiver.packet loss ratio", "radio receiver.collision status",
-                             "radio receiver.throughput (bits/sec)",
-                             "radio receiver.throughput (packets/sec)"}) {
-        INFO(name);
-        CHECK(s.n().local_stat(b.rx, name) == nullptr);                      // reference: present
-    }
-    for (const char* name : {"radio transmitter.throughput (bits/sec)",
-                             "radio transmitter.throughput (packets/sec)", "radio transmitter.utilization"}) {
-        INFO(name);
-        CHECK(s.n().local_stat(a.tx, name) == nullptr);                      // reference: present
-    }
+    const auto series = [&](ObjId m, std::string_view name) {
+        const auto* v = s.n().local_stat(m, name);
+        REQUIRE(v != nullptr);
+        return *v;
+    };
+    // The first data frame: first bit at 0.1 s + 10 m / 3e8 m/s, last at that + 3336 / 11e6 s.
+    const double start = 0.10000003333333334, end = 0.10030330606060606;
+    const auto at = [](const process::Sample& x, double t) { return x.time.seconds() == Catch::Approx(t).margin(1e-12); };
 
-    // W45: the reference's SNR vector is one value at the start of each reception and UNDEFINED
-    // from its end, so it has two entries a frame; ours is one sample a frame, held.
-    CHECK(s.stat_count(b.rx, stat::kRadioRxSnr) == 40);                      // reference: 80 entries
+    // W45: two entries a frame, the value dated the start and `Undefined` at the end.
+    const auto snr = series(b.rx, stat::kRadioRxSnr);
+    REQUIRE(snr.size() == 80);                                                // reference: 80
+    CHECK(at(snr[0], start));
+    CHECK(snr[0].value == Catch::Approx(47.456521479187998).margin(1e-9));
+    CHECK(at(snr[1], end));
+    CHECK(std::isnan(snr[1].value));                                          // reference: Undefined
+    // W44, the receiver.
+    const auto ber = series(b.rx, stat::kRadioRxBer);
+    REQUIRE(ber.size() == 80);
+    CHECK((at(ber[0], start) && ber[0].value == 0.0));
+    CHECK((at(ber[1], end) && std::isnan(ber[1].value)));
+    const auto errs = series(b.rx, stat::kRadioRxBitErrors);
+    REQUIRE(errs.size() == 40);
+    CHECK((at(errs[0], end) && errs[0].value == 0.0));
+    const auto loss = series(b.rx, stat::kRadioRxLoss);
+    REQUIRE(loss.size() == 40);
+    CHECK((at(loss[0], end) && loss[0].value == 0.0));
+    const auto coll = series(b.rx, stat::kRadioRxCollision);
+    REQUIRE(coll.size() == 1);                                                // reference: one 0 at t = 0
+    CHECK((coll[0].time == SimTime{} && coll[0].value == 0.0));
+    const auto rx_bits = series(b.rx, stat::kRadioRxThroughputBits);
+    REQUIRE(rx_bits.size() == 81);
+    CHECK((rx_bits[0].time == SimTime{} && rx_bits[0].value == 0.0));
+    CHECK((at(rx_bits[1], start) && rx_bits[1].value == 3336.0));
+    CHECK((at(rx_bits[2], end) && rx_bits[2].value == 0.0));
+    const auto rx_pk = series(b.rx, stat::kRadioRxThroughputPackets);
+    REQUIRE(rx_pk.size() == 81);
+    CHECK((rx_pk[1].value == 1.0 && rx_pk[2].value == 0.0));
+    CHECK(largest(s.stat_values(a.rx, stat::kRadioRxThroughputBits)) == 304.0);  // the ACK
+    // W44, the transmitter: from 0.1 s exactly to 3336 / 11e6 s later.
+    for (const auto& [name, v] : {std::pair{stat::kRadioTxThroughputBits, 3336.0},
+                                  std::pair{stat::kRadioTxThroughputPackets, 1.0},
+                                  std::pair{stat::kRadioTxUtilization, 100.0}}) {
+        INFO(name);
+        const auto tx = series(a.tx, name);
+        REQUIRE(tx.size() == 81);
+        CHECK((tx[0].time == SimTime{} && tx[0].value == 0.0));
+        CHECK((at(tx[1], 0.1) && tx[1].value == v));
+        CHECK((at(tx[2], 0.10030327272727273) && tx[2].value == 0.0));
+    }
 }

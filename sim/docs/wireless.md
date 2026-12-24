@@ -22,8 +22,8 @@ pipeline of independently replaceable named stages, and mobility as a function o
 |---|---|---|
 | `wlan_mac` (`WlanMac`) | queue, 1 subqueue | the MAC: DCF, NAV, backoff, ACK, RTS/CTS, fragmentation, beacons, association, relaying |
 | `wlan_mac_interface` (`WlanMacInterface`) | processor | generic higher-layer glue: attaches the `wlan_mac_request` ICI downwards, passes indications up |
-| `wlan_radio_tx` (`RadioTransmitter`) | processor | one transmitter channel: serialises frames, reports `radio transmitter.busy` |
-| `wlan_radio_rx` (`RadioReceiver`) | processor | one receiver channel: segments, noise, SNR, the ecc decision, `received power (W)` |
+| `wlan_radio_tx` (`RadioTransmitter`) | processor | one transmitter channel: serialises frames, reports `radio transmitter.busy`, the two throughputs and `utilization` |
+| `wlan_radio_rx` (`RadioReceiver`) | processor | one receiver channel: segments, noise, SNR, the ecc decision, `received power (W)` and the other eight statistics of a reference receiver channel |
 | `wlan_radio_medium` (`RadioMedium`) | processor | the medium: runs the transmitter-side stages per (tx, rx) pair and posts the two propagated interrupts |
 
 `WlanBuilder` assembles the station node model - MAC, transceivers, the two measured statistic
@@ -471,11 +471,30 @@ The twelve traffic-volume statistics (data / control / management x sent / recei
 and packets) are RECTANGLES, not impulses: on transmit the value is written now and the zero at
 the end of the transmission, on receive the value is written at the instant the frame's first bit
 arrived and the zero now (finding W2, closed 2026-12-20; `wlan_mac.pr.m` extracted lines 2950-2957
-and 4523-4540 of `strings -n 1`, nine transmit sites and seven receive sites). The span used is
-this module's own charged air time rather than the reference's `total_pk_size / rate`, which
-excludes the preamble - see section 7.1 for why the two differ. A receiving MAC reads the air time
-off a zero-width `air_ps` field of the frame, which stands in for the reference's zero-width
+and 4523-4540 of `strings -n 1`, nine transmit sites and seven receive sites). The value is the
+frame's total, PLCP bits included, and the span `total / rate` is its whole air time, as in the
+reference (findings W41 and W42, closed 2026-12-24; section 7.1). A receiving MAC reads the air
+time off a zero-width `air_ps` field of the frame, which stands in for the reference's zero-width
 `Tx Data Rate`.
+
+`AP Connectivity` is written once at initialisation: -1 for a station of an independent BSS, the
+BSS identifier for any member of an infrastructure one, and again only when a station takes a
+different access point of its BSS (finding W43, `wlan_mac.pr.c:8576-8598`, `:8979`). The two
+`Management Traffic Sent` statistics exist on access points only (finding W46, `:1388-1392`).
+
+The transceivers produce the thirteen statistics of a reference radio channel (finding W44,
+closed 2026-12-24; the shapes are those the capture of `wlan-dcf-two-station` exports, and the
+comment above `RadioReceiver::write_reception_stats` in `sim/modules/wireless/src/medium.cpp`
+gives each one's measured instants). The transmitter's `busy`, `throughput (bits/sec)`,
+`throughput (packets/sec)` and `utilization` hold 1, the frame's bits, 1 and 100 over its air
+time. For a reception the receiver locked on to, `signal/noise ratio (dB)` and `bit error rate`
+are a value dated the reception's start and *no value* (a quiet NaN, the reference's `Undefined`)
+at its end, so each has two entries a frame (finding W45); `bit errors per packet` and `packet
+loss ratio` are written at the end, the latter always 0 because `wlan_ecc` makes the kernel
+accept every packet and leaves the verdict to the MAC; the two throughputs are the frame's bits
+and 1 from its first bit to its last; `collision status` is 0 from t = 0. What the capture could
+not show - a reception of several segments, two receptions locked on to at once (finding W19),
+the collision status under overlap - is this module's own choice, and the comment says which.
 
 An access point keeps the ORIGINAL sender's stamp on a relayed MSDU, so the Delay the far station
 writes measures both hops.

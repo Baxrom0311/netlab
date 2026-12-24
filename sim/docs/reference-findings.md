@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 65
+    open findings: 63
 
 ## Settled by a reading, and NOT a finding
 
@@ -4395,8 +4395,9 @@ should not spend it again.
 ### W44 — the WLAN transceivers produce four of the reference's thirteen channel statistics
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED by the capture on the reference's side and by the
-  registrations on ours. Nothing is wrong in what is produced; nine statistics are missing.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED by the capture on the
+  reference's side and by the registrations on ours. All nine now exist, each with the shape the
+  capture shows. See **Fixed**, which also says what the capture could not show.
 - **Reference:** `wlan_station_adv.nd.m`, the node model: channel 0 of its `wlan_port_rx0` and
   `wlan_port_tx0`. The statistics are the kernel's own for any radio channel, not the MAC's. The
   result file of one run of the capture holds, per receiver channel, `received power (W)`,
@@ -4419,13 +4420,32 @@ should not spend it again.
   1 packet), utilization is 100 while the transmitter is busy, bit error rate is the errors
   drawn over the packet's bits, 1/3336 on the two frames that had one, and collision status is a
   single 0 at t = 0 where nothing ever overlapped.
-- **Tests:** `netlab_wireless_tests "[w44]"` pins the nine as absent.
+- **Fixed:** `sim/modules/wireless/src/medium.cpp` registers the nine and writes them as the
+  capture's export of seed 1415 shows them (channel 0 of `lan.a.wlan_port_tx0` and
+  `lan.b.wlan_port_rx0`): the transmitter's throughputs and utilization hold 3336, 1 and 100 from
+  0.1 s to 0.10030327272727273 s, opening at 0; the receiver's throughputs hold 3336 and 1 from
+  the first bit to the last of a reception it locked on to, opening at 0; `bit error rate` is the
+  drawn errors over the packet's bits dated the reception's start and no value at its end (seed
+  3846's 1/3336 at 93.170000033344095 s); `bit errors per packet` and `packet loss ratio` are
+  written at the end, the ratio 0 even for seed 3846's errored frame, because `wlan_ecc.ps.c`
+  sets the kernel's accept flag for every packet but a jammer's; `collision status` is a 0 at
+  t = 0 and nothing more. NOT MEASURED, and this module's own choices, said so in the code: the
+  SNR of a reception of several segments (the first segment's); two receptions locked on to at
+  once, which the reference's receiver lock never allows (finding W19) - the second's values are
+  dated no earlier than the first one's end, to keep the vectors in time order; and what
+  `collision status` writes when receptions overlap, of which the capture had none. No line of
+  the case moved (2026-12-24, `netlab-validate run wlan-dcf-two-station`, Debug build with ASan
+  and UBSan, GCC 15.2.0: 29 pass, the same per-run values).
+- **Tests:** `netlab_wireless_tests "[w44]"`, rewritten to the fixed behaviour (it pinned the
+  nine as absent): every series' length, its opening row, and the first frame's instants and
+  values. The determinism review's dump (`test_determinism_review.cpp`) now holds all thirteen.
+  Falsified: see W45.
 
 ### W45 — the reference's SNR and bit-error-rate vectors return to undefined at the end of each reception; ours holds the last value
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED by measurement on both sides. Low consequence, recorded
-  because a time-average of the two vectors differs by a factor of thirty.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED by measurement on both
+  sides. See **Fixed**.
 - **Reference:** `wlan_station_adv.nd.m`, channel 0 of `wlan_port_rx0`, statistic `radio
   receiver.signal/noise ratio (dB)`, as the capture's export shows it: a value at the instant a
   reception starts and an `Undefined` entry at the instant it ends (0.10000003333333334 s
@@ -4439,7 +4459,20 @@ should not spend it again.
 - **Observable:** the time-average of `radio receiver.signal/noise ratio (dB)`: 1.4392 dB in the
   reference at `b` over the case's window, the value weighted by the 3.03 % of the time a frame is
   arriving, and 47.4565 dB here. Also what a plot of the vector looks like.
-- **Tests:** `netlab_wireless_tests "[w45]"` pins one sample a frame.
+- **Fixed:** for a reception the receiver locked on to, the SNR is written dated the reception's
+  start and a quiet NaN - this tree's `Undefined`, `results::kNoValue` - at its end, as is the
+  bit error rate (finding W44). A reception that is only noise writes neither any more; until
+  this change the SNR vector had an entry for those too. The sample mean is unchanged, because
+  `netlab-validate` drops a NaN as it drops `Undefined`: the case's SNR line is 47.4565 dB on both
+  sides still (2026-12-24, the run under W44). `netlab-validate`'s time-average drops both too,
+  so it cannot show the difference either way; a reader that treats the no-value rows as the
+  vector being undefined, as the 1.4392 dB of **Observable** does, now sees the same shape on both
+  sides. That figure was not recomputed on ours.
+- **Tests:** `netlab_wireless_tests "[w45]"` (the same test as W44), rewritten: 80 entries over
+  40 frames, the first at 0.10000003333333334 s with 47.456521479187998 dB and the second a NaN at
+  0.10030330606060606 s. Falsified together with W44: with `medium.cpp` and `medium.hpp`
+  reverted it fails at its first requirement, 40 SNR entries for 80 (the nine statistics' checks
+  come after it); restored, its 44 assertions pass.
 
 ### W46 — Management Traffic Sent is registered on every station here, and only on access points in the reference
 

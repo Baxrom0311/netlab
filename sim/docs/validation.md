@@ -5128,6 +5128,10 @@ wlan-dcf-two-station`, Debug build with ASan and UBSan, GCC 15.2.0, on this mach
   identifier for a member of an infrastructure BSS, and `Management Traffic Sent` exists on access
   points only. **29 pass, 0 fail, 0 inconclusive**; the one line moved, 0 to -1, and no other
   figure of any of the twenty runs changed.
+* 2026-12-24, **W44 and W45** closed: the transceivers produce all thirteen statistics of a
+  reference radio channel, and the SNR and bit-error-rate vectors are a value dated each
+  reception's start and no value at its end. Still 29 pass; not one per-run value of the case
+  changed, the SNR line included, because a no-value row is dropped on both sides.
 
 **The error curve has a floor, so this is not a deterministic case.** `cck_11` ends at 5.6e-9 at
 10 dB and the kernel holds the last sample: at 47 dB a 3336-bit frame still fails once in 53 000.

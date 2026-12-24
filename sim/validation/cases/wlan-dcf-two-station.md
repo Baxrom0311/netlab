@@ -199,8 +199,10 @@ kept below, marked closed.
 Three more findings came out of the capture and are not lines of the case, because there is
 nothing on our side to reduce: **W44** (nine of the thirteen statistics a reference radio channel
 produces do not exist on our transceivers), **W45** (the reference's SNR vector is undefined
-between receptions) and **W46** (`Management Traffic Sent` is registered on access points only;
-closed 2026-12-24).
+between receptions) and **W46** (`Management Traffic Sent` is registered on access points only).
+All three are closed since 2026-12-24: the nine statistics exist with the shapes the capture
+shows, the SNR vector is a value dated each reception's start and no value at its end, and no
+line of the case moved for either (the same per-run values).
 
 **W40 is the one that changes behaviour**, and this operating point hides it: 10 ms is longer
 than any contention window, so apart from the statistic the two sides agree. The probe - the same
