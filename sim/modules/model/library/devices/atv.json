@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_atv_devices",
  "description": "Device structures of the OPNET Modeler 14.5 atv node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -16,7 +16,14 @@
      "has_position": true
     }
    ],
-   "connections": []
+   "connections": [],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   }
  ],
  "process_models": [

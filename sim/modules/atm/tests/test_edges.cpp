@@ -219,10 +219,11 @@ TEST_CASE("a run of no duration carries nothing off the node it started on") {
     CHECK(s->sdus_sent() == 1);
     CHECK(s->cells_sent() == 0);
     CHECK(p->fabric().counters(0).cells_rcvd == 0);
-    // The one statistic a switch writes at time zero is its buffer occupancy, and it is empty.
+    // And the switch has no queue statistic at all: a queue's are registered when a cell is first
+    // offered to it, as the reference's are (atm/ams_atm_sw_v3.pr.c:4139, finding K95 (e)), so a
+    // queue nothing has reached writes nothing, not even an empty occupancy.
     const auto* buf = t.net.local_stat(t.sw.module, std::string(stat::sw_buffer_usage_pkts), 0);
-    REQUIRE(buf != nullptr);
-    for (const process::Sample& v : *buf) CHECK(v.value == 0.0);
+    CHECK((buf == nullptr || buf->empty()));
 }
 
 TEST_CASE("a host with nothing attached to its line keeps its cells instead of losing count") {

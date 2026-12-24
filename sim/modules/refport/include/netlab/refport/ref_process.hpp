@@ -75,6 +75,10 @@ struct RefModel {
     bool network_wide_state = false;
 };
 
+// Calls `fn (arg, code)` as the current module's current process when that is a reference
+// process, so a procedure interrupt reads the state block of the process that scheduled it.
+void run_as_current_process(void (*fn)(void*, int), void* arg, int code);
+
 class RefProcess final : public process::Process {
 public:
     explicit RefProcess(const RefModel& model);
@@ -185,6 +189,10 @@ packet::Status register_wlan_formats(packet::FormatRegistry& reg);
 netmodel::Stage wlan_txdel_stage();
 netmodel::Stage wlan_ber_stage();
 
+// The formats the ported ATM translator, switch and layer create -- ams_atm_cell,
+// ams_neighbor_notify, ams_qos -- from the reference's format files (src/atm_formats.cpp).
+packet::Status register_atm_formats(packet::FormatRegistry& reg);
+
 // Declares the ICI formats the ported models create and no other module of this product owns.
 // Today that is one: `oms_job_data`, which ref/src/oms_resource_support.ex.c installs on the
 // interrupt that tells a process its job on the CPU has completed. A network that runs
@@ -230,6 +238,10 @@ const RefModel& tr_hub_proc_model();
 // empty process of the six telecom_* devices.
 const RefModel& fddi_hub_proc_model();
 const RefModel& telecom_switch_model();
+// atm/ams_atm_trans_v3, ams_atm_sw_v3 and ams_atm_layer_v3: the ATM translator, switch fabric and layer.
+const RefModel& ams_atm_trans_v3_model();
+const RefModel& ams_atm_sw_v3_model();
+const RefModel& ams_atm_layer_v3_model();
 // fddi/fddi_mac_v4.pr.m, the FDDI MAC (C form made by op_mko).
 const RefModel& fddi_mac_v4_model();
 // fddi/fddi_mac_interface.pr.m, the layer above the MAC in fddi_station_adv (C form made by op_mko).
