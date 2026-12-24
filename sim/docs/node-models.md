@@ -240,20 +240,19 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **120** |
-| **D2** buildable today | **113** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 91, holding 2119 / 2119 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
-| model-complete and refused by name | 7 |
+| **D2** buildable today | **117** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 95, holding 2130 / 2130 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
+| model-complete and refused by name | 3 |
 | partially covered | 237 |
 | no model at all | 44 |
 | exactly one model short | 31 |
 | ...of which D2 the moment that model lands | 25 |
 | ...of which transceiver-free | **22** |
 
-Refused by name although model-complete: `ethernet2_bridge_adv`,
-`ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
-`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
-would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0. The registry's
-names, every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
+Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
+model short, by the model, where it would complete more than one device (devices/of which D2 at
+once): `tdma_mac` 2/0. The registry's names, every D1 device and each refusal's reason are in
+`sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
@@ -279,6 +278,22 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**Branch `sim/ptp-multichannel` (point-to-point transceivers of several channels), 2026-12-24.**
+The block above is `netlab_census --write` on this branch at its tip, off main `cd13ea2c`. Against
+main's block (D2 113, refused 7, 91 devices run, 2119 / 2119 point-to-point objects): **D2 +4 and
+refused -4**, the four devices whose point-to-point transceivers declare four channels and were
+refused at `coverage.cpp:72` until this branch -- `ethernet_station_adv`, `ethernet_rpg_station_adv`,
+`ethernet_pkt_analyzer_adv`, `ethernet8_switched_pkt_analyzer_adv`; **run with transceivers 91 ->
+95**, and **2130 / 2130 point-to-point objects** (+11: one transmitter and one receiver object per
+port, 1 + 1 + 1 + 8 ports; each object holds four channels). Registry, D1, partial, uncovered and
+one short do not move: no process model was added. D3, each linked to a station, is
+`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`: the two stations and the RPG station
+take every frame on channel 0, the switched analyzer forwards a station's frames to another on
+channel 0 only, at one result for 1/2 partitions and 1/2/4 threads, and the packet analyzer's IP
+stack ends the run at t = 0 (finding I23, as the device loop records for four other devices); on
+every one, channels 1 to 3 are registered and never busy, which is what section 3 reads off the
+reference's MAC. Refused 3 left: `ethernet2_bridge_adv` and the two jammers.
 
 **The merge of `sim/wlan-devices` with main at `2b2585c8` (#329 `manet_rte_mgr`, #330 the ATM
 devices), 2026-12-24:** the block above is `netlab_census --write` on the merged tree. Against

@@ -821,7 +821,8 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // figure is in node-models.md 2a.
     CHECK(ran == expected("run_with_transceivers"));
     // Which of them a model ended inside the 10 ms, and why, measured 2026-12-23 on the merge with
-    // origin/main 33f1a1ae, and the same six on the merge with 1b2e0c4f. Four by OUR ip_arp_v4, which does not know the module-data record our
+    // origin/main 33f1a1ae, and the same six on the merge with 1b2e0c4f; seven since the packet
+    // analyzer became buildable (2026-12-24). Five by OUR ip_arp_v4, which does not know the module-data record our
     // ip_dispatch publishes, so every device holding both ends at t = 0 on ARP's diagnosis (finding
     // I23). Two by the reference's interface layer standing alone, its MAC discovery finding no
     // MAC process: the reference's own behaviour -- its MAC registers only when its transmitter
@@ -832,6 +833,8 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"ethernet_ip_station_adv", "module data record this model does not know"},
         {"ethernet_lan_probe_adv", "module data record this model does not know"},
+        // Since branch sim/ptp-multichannel (its four-channel transceivers were refused before).
+        {"ethernet_pkt_analyzer_adv", "module data record this model does not know"},
         {"ethernet_rpg_wkstn_adv", "module data record this model does not know"},
         {"tr_pkt_analyzer_adv", "module data record this model does not know"},
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
