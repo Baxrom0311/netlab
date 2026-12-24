@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 79
+    open findings: 80
 
 ## Settled by a reading, and NOT a finding
 
@@ -4581,6 +4581,33 @@ should not spend it again.
   New Reno, so a default configuration does not reach it; any preset or override with New Reno
   and SACK does.
 - **Tests:** `netlab_tcp_tests "T20*"` (`tests/test_cubic.cpp`).
+### T21 — our IP's indication reached the reference's DECAP as a null structure, so a datagram delivered up crashed the run
+
+- **Module:** refport / ip (filed under the T block issued for this wave; it is a refport-seam
+  defect of ours and may be re-filed in the K series)
+- **Status:** closed 2026-12-23, VERIFIED BY RUNNING IT -- the defect is ours, not the reference's
+- **Reference:** `ip/ip_encap_v4.pr.c:754-755` (`ll_iciptr = op_pk_ici_get (ip_pkptr)`, then
+  `op_ici_attr_get (ll_iciptr, "rte_info_fields", &intf_ici_fdstruct_ptr)`), `:758-778` (eight
+  reads through the pointer, no test for null)
+- **Ours:** `sim/modules/ip/src/forwarding.cpp` `deliver_to_higher_layer` (our IP hands a datagram
+  up with an `ip_encap_ind_v4` ICI that carries the values, deviation 20.27 of
+  `spec-ip-icmp.md`); `sim/modules/refport/src/ref_ip_support.cpp` (the structure crossings)
+- **What differs:** the reference's `ip_dispatch` leaves `ip_rte_ind_v4` on the datagram, whose
+  `rte_info_fields` points at its routing record; the seam materialises that structure for an
+  `ip_rte_ind_v4` ICI only. The registry pairs OUR `ip_dispatch` with the reference's
+  `ip_encap_v4` (which wins registration over ours), and our IP's ICI is `ip_encap_ind_v4`, for
+  which nothing was registered: the get failed, the pointer stayed null, and DECAP read through it.
+- **Observable:** `ip_encap_v4.pr.c:759:27: runtime error: member access within null pointer of
+  type 'struct IpT_Rte_Ind_Ici_Fields'`, then SEGV, the first time a datagram reached an IP host's
+  traffic generator through our IP: the document of `sim/docs/ns3dev.md` (IP host, 802.11ax AP and
+  station, IP host), GCC 15.2 Debug, 2026-12-23. Every device test before it sent and none
+  received, so no case had crossed this path. Now the seam materialises the structure from the ICI's
+  own fields - exactly the eight DECAP reads - and a set of `rte_info_fields` on that format is
+  refused by name.
+- **Tests:** `netlab_refport_tests "the reference's ip_encap_v4 decapsulates a datagram our IP hands up (finding T21)"`
+  (`refport/tests/test_ip_encap_v4.cpp`); `netlab_ns3dev_tests "[native]"`, whose IP host receives
+  every datagram the radio delivers.
+
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
@@ -13107,8 +13134,8 @@ should not spend it again.
   `eifs_time - difs_time` = SIFS + the ACK's air time); `wireless_lan/wlan_mac.pr.c:249`
   (`TRANSMISSION_COMPLETE`, the same test) and `:8181`
 - **Ours:** `sim/modules/wireless/src/builder.cpp` (`add_reference_station`: the `txstat` wire now
-  falling edge only; `rxstat` and the native station's wires keep `StatwireTriggers{}`, both
-  edges); `sim/tools/opnet/nodelib_import.py:117` and `sim/modules/model/src/device_instance.cpp:184`
+  falling edge only, `rxstat` on its two thresholds only; the native station's wires keep
+  `StatwireTriggers{}`, both edges); `sim/tools/opnet/nodelib_import.py:117` and `sim/modules/model/src/device_instance.cpp:184`
   (a library statistic wire carries no triggers, so every device's wire gets both edges)
 - **What differs:** the reference's MACs take any interrupt on the transmitter-busy wire for the
   end of a transmission. The node model makes that true by disabling the wire's rising edge. Our
@@ -13129,13 +13156,32 @@ should not spend it again.
   first attempt, 41 of 41. The DCF MAC's timer was also set at the first bit (0.100000000) and is
   now set at 0.100303273, but it delivered every frame with no retransmission either way, and its
   validate case passed 29 of 29 both ways; why it survived the early timer is not traced.
-  NOT ANSWERED, a probe question: what `wlan_station_adv`'s `rxstat` wire stores for its low
-  threshold and whether its triggers fire the way ours do -- its record holds rising 0, falling
-  0, a low threshold of 0.0 and a high one of 3.16e-13 as defaults, which `wlan_mac.pr.c:1608-1613`
-  overwrites with the receiver's power threshold. Our wire keeps both edges.
+  ANSWERED 2026-12-24 by a probe for `rxstat` (`~/netlab-oracles/opnet/ema/refroot/
+  wlan-statwire-triggers/`, `NLTG1.out.head.txt`, `gen.out.txt`): on `wlan_station_adv` at
+  run time the wire has rising 0, falling 0, a low threshold ENABLED at 0.0 and a high one enabled
+  that already reads 3.1622776601683797e-13 at begsim, the MAC's -95 dBm (the document stores
+  3.16e-13); `txstat` has rising 0, falling 1 and both thresholds disabled (-1e+100). The
+  reference-layout builder now gives `rxstat` exactly that: no edge, low 0.0, high 3.16e-13, and
+  the MAC finds it by its enabled high threshold and overwrites it as the reference's does.
+  Before, with both edges and no threshold, the MAC skipped the overwrite
+  (`wlan_mac.pr.c:1611`, `threshold != OPC_BOOLDBL_DISABLED`) and was interrupted on every change
+  of received power. Delivery did not depend on it: the DCF case delivered 91 of 91 and the HCF
+  case 41 of 41 either way, and `wlan-dcf-two-station-refmac` (below) passes with it. A library
+  device's wires are still built with both edges (`device_instance.cpp`, the device-library half
+  of this finding, which another branch carries). What that half costs, measured on a library
+  `wlan_station_adv` broadcasting to an access-point `wlan_eth_bridge_adv`
+  (`sim/modules/model/tests/test_wlan_devices.cpp`, which sets the two wires' document triggers
+  itself until the import lands): every other frame of the station's starts at the instant of a
+  beacon. With the document's triggers the access point marks that frame bad, because an rxstat
+  interrupt comes while it transmits (`wlan_mac.pr.c:7912-7925`), and acknowledges 21 frames,
+  one per frame it took. With both edges on both wires it leaves TRANSMIT at its beacon's first
+  bit, takes the colliding frame and acknowledges it after the beacon, too late for the
+  station's timer, so it sends 32. The station retries the same 11 frames either way.
 - **Tests:** `netlab_refport_tests "[wlan]"` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
   "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
-  13 of 41, with the rising edge on).
+  13 of 41, with the rising edge on; "two reference WLAN stations exchange frames over the radio
+  medium" checks both wires' triggers after the run, the high threshold the MAC's: red with
+  `rxstat` given the default triggers, which leaves it at -1e100).
 
 ### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
 
@@ -13167,3 +13213,38 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[manet_rte_mgr]"`
   (`sim/modules/refport/tests/test_tail_models.cpp`) pin the waiting; nothing pins the missing
   refusal.
+
+### K141 — a SAR segment's bit ranges: the kernel names four properties, and what their values are is read here, not measured
+
+- **Module:** process (the SAR buffers and the KP layer), refport (the C entry points)
+- **Status:** open 2026-12-24, unverified: the names are the kernel headers' own, the values and
+  the print layout are our reading of them, and no run of the reference has been compared
+- **Reference:** `wimax/wimax_mac.pr.m` (the only caller in the model library, twice, both in
+  trace printing: `op_sar_seg_bitrange_list_get` and `op_sar_bitrange_print`; `:1236-1245` and
+  `:2683-2692` of its generated C form). The kernel's side is its headers only:
+  `kernel_include/p_sr_type.h:33` (`Sar_Bitrange`, opaque) and `:45-54` (the properties LABEL,
+  STARTBIT, COUNT, PKSIZE and their `_INT64` forms), `kernel_include/sar_prim_prototypes.h:39-54`
+  (`prim_sar_bitrange_create (start, count, total_size, label)`, `_info_get`, `_print`,
+  `prim_sar_seg_bitrange_list_get`)
+- **Ours:** `sim/modules/process/include/netlab/process/sar.hpp` (`SarBitrange`),
+  `sim/modules/process/src/sar.cpp` (`SarBuffer::bitranges`), `sim/modules/process/src/kp.cpp`
+  (`op_sar_seg_bitrange_list_get`, `op_sar_bitrange_print`),
+  `sim/modules/refport/src/opnet_c_shim.cpp` (the C entry points)
+- **What differs:** nothing is known to. Four things are assumed: (1) `start_bit` counts from 0 at
+  the packet's first bit; (2) `label` is the label `op_sar_segbuf_pk_insert` was given, 0
+  included, and not the packet's id; (3) a segment that crosses from one packet into the next
+  carries one range of each, in that order; (4) the text `op_sar_bitrange_print` writes -- ours is
+  one log line, "bitrange: label L, start bit S, count C, packet size P", and the kernel's layout
+  is in its binary. Also unread: who owns the list's elements (the one caller removes them and
+  never destroys one), and the destination width of the four properties without the `_INT64`
+  suffix, which are refused by name for that reason.
+- **Observable:** none in a simulation's results: the one caller prints them under a trace label.
+  A model that READ a range's start to place bits would be off by one if (1) is wrong.
+- **What would settle it:** one probe in the reference: a process that inserts a 1000-bit packet
+  under label 7 and a 600-bit one under label 0 into a segmentation buffer, removes 400-bit
+  segments, and for each calls `op_sar_seg_bitrange_list_get`, `op_sar_bitrange_info_get` with
+  the four `_INT64` properties, and `op_sar_bitrange_print`. Our answers to the same sequence are
+  pinned below. Not run: the only caller is WiMAX's trace printing, and WiMAX is deferred.
+- **Tests:** `netlab_process_tests` ("op_sar_seg_bitrange_list_get: the ranges of each segment of
+  two labelled packets") and `netlab_refport_tests "[bitrange]"`
+  (`sim/modules/refport/tests/test_kp_wired.cpp`) pin OUR reading, not the reference's answer.

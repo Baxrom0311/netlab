@@ -81,9 +81,10 @@ struct World::Impl {
         bool removed = false;
     };
 
-    Impl(kernel::Simulation& s, WorldOptions o) : sim(s), opt(std::move(o)) {}
+    Impl(kernel::Simulation* s, EventPort* p, WorldOptions o) : sim(s), port(p), opt(std::move(o)) {}
 
-    kernel::Simulation& sim;
+    kernel::Simulation* sim;  // a world that is a kernel module of its own
+    EventPort* port;          // a world whose events a port runs
     WorldOptions opt;
     kernel::ModuleId module = 0;
     SimTime origin{};
@@ -132,13 +133,19 @@ struct World::Impl {
     }
 
     void enqueue(std::uint32_t i) {
+        if (port != nullptr) {
+            SimTime at;
+            if (!kernel_time(slots[i].ts, at)) return;  // beyond the end of time: stays until teardown
+            port->schedule(i, at);
+            return;
+        }
         if (ctx != nullptr) {
             enqueue_now(i);
             return;
         }
         pending.push_back(i);
         if (!flush_posted) {
-            auto h = sim.post(module, sim.now(), kernel::Message{module, kFlush, 0, 0, nullptr}, kFlushPriority);
+            auto h = sim->post(module, sim->now(), kernel::Message{module, kFlush, 0, 0, nullptr}, kFlushPriority);
             if (!h) die("an ns-3 event was scheduled outside the world's dispatch while the kernel runs");
             flush_posted = true;
         }
@@ -203,7 +210,11 @@ public:
             s.ev->Unref();
             s.removed = true;
             --unscheduled_;
-            if (w_->ctx != nullptr && s.handle.valid() && w_->ctx->cancel(s.handle)) w_->release(i);
+            if (w_->port != nullptr) {
+                if (w_->port->cancel(i)) w_->release(i);
+            } else if (w_->ctx != nullptr && s.handle.valid() && w_->ctx->cancel(s.handle)) {
+                w_->release(i);
+            }
             return;
         }
     }
@@ -254,6 +265,18 @@ public:
         s.ev->Unref();
     }
     bool stopped() const { return stop_; }
+    // World::call: ns-3 code run at step `ts` outside any event. Events of `ts` that have run keep
+    // counting as expired; if none has, none does.
+    std::uint32_t begin_call(std::uint64_t ts, std::uint32_t context) {
+        if (ts != current_ts_) {
+            current_ts_ = ts;
+            current_uid_ = ns3::EventId::UID::INVALID;
+        }
+        const std::uint32_t previous = current_context_;
+        current_context_ = context;
+        return previous;
+    }
+    void end_call(std::uint32_t previous_context) { current_context_ = previous_context; }
 
 protected:
     void DoDispose() override {
@@ -307,6 +330,8 @@ void start_world(ns3::host::World& w, Uniform uniform) {
     w.mac64Index = proc.mac64Index;
     w.spectrumModelUid = proc.spectrumModelUid;
     w.ppduUid = proc.ppduUid;
+    w.phasedArrayIdCounter = proc.phasedArrayIdCounter;
+    w.nrRaPreambleId = proc.nrRaPreambleId;
     switch (uniform) {
         case Uniform::mrg32k3a: w.uniformFactory = &make_mrg; break;
         case Uniform::xoshiro: w.uniformFactory = &make_xoshiro; break;
@@ -358,7 +383,7 @@ void World::Impl::handle(kernel::Context& c, const kernel::Message& m) {
 }
 
 World::World(kernel::Simulation& sim, kernel::PartitionId partition, WorldOptions options)
-    : impl_(std::make_unique<Impl>(sim, std::move(options))) {
+    : impl_(std::make_unique<Impl>(&sim, nullptr, std::move(options))) {
     Impl& w = *impl_;
     start_world(w.state, w.opt.uniform);
 
@@ -377,6 +402,61 @@ World::World(kernel::Simulation& sim, kernel::PartitionId partition, WorldOption
     w.impl = ns3::PeekPointer(impl);
     w.impl->Ref();  // the reference ns-3 keeps for the simulator slot (Simulator::Destroy drops it)
     w.state.simulator = w.impl;
+}
+
+World::World(EventPort& port, WorldOptions options) : impl_(std::make_unique<Impl>(nullptr, &port, std::move(options))) {
+    Impl& w = *impl_;
+    start_world(w.state, w.opt.uniform);
+    const ns3::Time one = ns3::TimeStep(1);
+    const std::int64_t fs = one.GetFemtoSeconds();
+    if (fs < 1000 || fs % 1000 != 0) die("ns-3's time resolution is finer than netlab's picosecond");
+    w.pps = fs / 1000;
+    w.origin = port.now();
+    Scope s(*this);
+    ns3::Ptr<KernelSimulatorImpl> impl = ns3::CreateObject<KernelSimulatorImpl>(impl_.get());
+    w.impl = ns3::PeekPointer(impl);
+    w.impl->Ref();
+    w.state.simulator = w.impl;
+}
+
+void World::fire(std::uint32_t slot) {
+    Impl& w = *impl_;
+    if (w.port == nullptr) die("World::fire on a world that is a kernel module of its own");
+    if (w.destroyed || slot >= w.slots.size() || w.slots[slot].ev == nullptr) return;
+    ns3::host::World* previous = ns3::host::SelectWorld(&w.state);
+    ns3::host::EnterDispatch();
+    w.impl->fire(slot);
+    ns3::host::LeaveDispatch();
+    ns3::host::SelectWorld(previous);
+}
+
+bool World::on_grid(SimTime t) const {
+    const std::int64_t d = t.ps() - impl_->origin.ps();
+    return d >= 0 && d % impl_->pps == 0;
+}
+
+SimTime World::next_step(SimTime t) const {
+    const std::int64_t d = t.ps() - impl_->origin.ps();
+    if (d <= 0) return impl_->origin;
+    const std::int64_t steps = (d + impl_->pps - 1) / impl_->pps;
+    return SimTime::from_ps(impl_->origin.ps() + steps * impl_->pps);
+}
+
+World::Call::Call(World& w, std::uint32_t context) : w_(w), previous_(nullptr), context_(0) {
+    Impl& i = *w.impl_;
+    if (i.port == nullptr) die("World::call on a world that is a kernel module of its own");
+    if (i.destroyed) die("World::call on a destroyed world");
+    const SimTime now = i.port->now();
+    if (!w.on_grid(now)) die("World::call off ns-3's step grid (wait for World::next_step)");
+    previous_ = ns3::host::SelectWorld(&i.state);
+    ns3::host::EnterDispatch();
+    context_ = i.impl->begin_call(static_cast<std::uint64_t>((now.ps() - i.origin.ps()) / i.pps), context);
+}
+
+World::Call::~Call() {
+    w_.impl_->impl->end_call(context_);
+    ns3::host::LeaveDispatch();
+    ns3::host::SelectWorld(previous_);
 }
 
 World::~World() { destroy(); }

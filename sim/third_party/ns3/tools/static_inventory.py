@@ -10,6 +10,8 @@ define, and requires each to match a rule in static-inventory.tsv that says what
           thread-safe one-time initialisation of a function-local static, or by a write that
           calls host::AssertSetup
   const   written once at initialisation and never again (tables, constants)
+  refused written only by a class that refuses to be made while a world is selected
+          (ns3::host::HasWorld), so never by a hosted simulation
   tool    compiler, sanitizer or standard-library bookkeeping
 
 A writable static that no rule matches fails the check: it is ns-3 state nobody has decided
@@ -67,7 +69,8 @@ def main():
         rules.append((cls, re.compile(rx), why[0] if why else ""))
     counts, bad = {}, []
     for obj in sys.argv[2:]:
-        short = re.sub(r".*/netlab_ns3_objects\.dir/(\./)?src/", "", obj)
+        # src/<module>/... is spelled <module>/...; contrib/nr/... keeps its contrib/ (5G-LENA).
+        short = re.sub(r".*/netlab_ns3_objects\.dir/(\./)?(src/)?", "", obj)
         for typ, s, name in symbols(obj):
             # GCC and Clang spell the same symbol differently: Clang tags variables too.
             key = f"{short}: {unpiece(name).replace('[abi:cxx11]', '')}"
