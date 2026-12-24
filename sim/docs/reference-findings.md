@@ -13129,9 +13129,9 @@ should not spend it again.
 - **Module:** model (device library presets), ethernet (`ethernet_mac_v2`); found by
   branch `sim/ptp-multichannel` running `ethernet8_switched_pkt_analyzer_adv` linked to two stations
 - **Status:** open 2026-12-24, VERIFIED by reading both sides and by running the library device
-- **Reference:** the node models give each `ethernet_mac_v2` port MAC the `Default (Switch)` row
-  of `MAC Parameters`: `strings -n 1` of `utilities/packet_analyzer/ethernet8_switched_pkt_analyzer_adv.nd.m`
-  shows eight `mac_<p>.MAC Parameters` promotions and eight `Default (Switch)` assignments, and
+- **Reference:** `utilities/packet_analyzer/ethernet8_switched_pkt_analyzer_adv.nd.m` and
+  `ethernet/ethernet4_switch_adv.nd.m` give each `ethernet_mac_v2` port MAC the `Default (Switch)`
+  row of `MAC Parameters`: `strings -n 1` of the first shows eight `mac_<p>.MAC Parameters` promotions and eight `Default (Switch)` assignments, and
   `ethernet/ethernet4_switch_adv.nd.m` four and four. `ethernet/ethernet_mac_v2.pr.m` declares that
   symbol as the row with `Promiscuous Mode` = `Enabled` (its strings, after `Default (Switch)`), and
   the MAC reads it (`ethernet_mac_v2.pr.c:541`, `op_ima_obj_attr_get (..., "Promiscuous Mode", ...)`).
