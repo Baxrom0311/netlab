@@ -228,6 +228,36 @@ Everything from here to "The tail" is history, kept as written. The tables in it
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
 
+**Branch `sim/wlan-devices` (the library's WLAN devices), 2026-12-24.** The block above is
+`netlab_census --write` on this branch at `9ce09339`: `sim/wlan-mac` at `627374eb` with main at
+`85aeb705` (#324, #325) merged in. Before it, main's block at `85aeb705`: registry 128, D1 109, D2
+102, partial 230, one short 33, refused 7, 80 devices run, 1983 / 1983 point-to-point objects.
+- **Registry +4 and D1 +2 are `sim/wlan-mac`'s** (its paragraph below): `wlan_dispatch`,
+  `wlan_mac_hcf`, `ref:wlan_mac`, `ref:wlan_mac_interface`, and the two WLAN devices
+  model-complete. Partial -2 and one short -2 are the same two devices leaving those rows.
+- **D2 +2, and neither device is refused, where on `sim/wlan-mac` both were:**
+  `wlan_station_adv` and `wlan_eth_bridge_adv`. A radio transceiver whose stream peer runs
+  `wlan_dispatch` or `wlan_mac` maps to `wlan_radio_tx` / `wlan_radio_rx`, which register what the
+  documents' radio statistic wires name (`radio transmitter.busy`, `radio receiver.received power
+  (W)`, `.busy`, `.signal/noise ratio (dB)`), and it is created as a RATX / RARX object. Refused
+  stays 7: the jammers' two reasons are reworded (below).
+- **Run with transceivers 80 -> 82; 1984 / 1984 point-to-point (the bridge's Ethernet port) and a
+  new column, 2 / 2 radio transmitters / receivers.** The D3 loop puts each WLAN device's radios
+  on a radio medium of its own and runs it.
+- **D3, each from its device document** (`sim/modules/model/tests/test_wlan_devices.cpp`): two
+  `wlan_station_adv` deliver 41 of 41 frames over the medium, out of range deliver none, and give
+  one result at 1, 2 and 4 threads; `wlan_eth_bridge_adv` is no destination of its own
+  (`wlan_mac.pr.c:8415-8420`, the run ends in `oms_auto_addr_support` as the reference's does),
+  drops what its WLAN port receives when it is no access point (`:6202-6219`), and as an access
+  point bridges a station's 21 broadcasts to a library `ethernet4_switch_adv` (`:6094-6199`; the
+  bridge's WLAN port, `ethernet.md` section 10), at one result per thread count. Under the
+  reference's order of one instant only, as for every reference WLAN MAC (K72).
+- **Rule (A), `process.md` section 5:** a device document's module runs `ref:<name>` where the
+  registry holds it beside ours. It moves `wlan_mac_interface` and `wlan_mac`, pinned by a test;
+  no figure moves, both names being registered either way.
+- **Refused, by name, unchanged:** the two jammers (`jam_pulsed_adv`, `jam_sb_adv`), whose radio
+  is served by a jammer process with the generic `dra_*` stages, not the WLAN pipeline.
+
 **Branch `sim/wlan-mac` (the reference's WLAN MAC), 2026-12-24.** The block above is
 `netlab_census --write` on this branch, which is `main` at `d9088eb6` (#322) plus
 `sim/wlan-dcf-two-station` at `eef8adf2`. Before it: registry 126, D1 104, D2 97, refused 7.
@@ -1592,7 +1622,8 @@ the *link* that differs between them, and a link is not part of a device. The ma
 | `ptp` | 1 | `eth_pt_tx` / `eth_pt_rx` | the point-to-point pipeline, which is what the attribute names |
 | `ptp` | > 1 | **refused** | our models carry one channel (`data rate` names channel 0); and for `ethernet_station_adv` why the reference declares four is a recorded open question (§3) |
 | `bus` | any | **refused** | a bus transceiver is a tap, and both the carrier sense and the collision state live on `eth_bus_medium`, a network object the device document cannot carry - the reference holds it on the bus *link*. Its statistic wires name statistics the medium registers and the receiver does not. |
-| `radio` | any | **refused** | the same, for `wlan_radio_medium`; the reference holds the `dra_*` stages on the transmitter *channel*, and `sim/modules/wireless/` is a separate module from this one |
+| `radio` | 1, its stream peer running `wlan_dispatch` or `wlan_mac` | `wlan_radio_tx` / `wlan_radio_rx`, created as the reference's RATX / RARX objects (2026-12-24) | the wireless module's pipeline is the WLAN one, which is what the reference gives the radios of those two MACs (every node model that names `wlan_txdel` runs one of them); the medium is outside the device, as a bus is, and `wireless::attach_to_radio_medium` (`sim/modules/wireless/include/netlab/wireless/device_radio.hpp`) puts a device's radios on it |
+| `radio` | otherwise | **refused** | a radio served by any other process (the jammers', TDMA's, WiMAX's) has stages of its own (`dra_*`, `tdma_*`, `wimax_*`), which this product does not carry; refused by the serving model's name |
 | not recorded | - | **refused** | no module in the library is this today, and the refusal exists so that one arriving is reported rather than assumed |
 
 **Statistic wires, where a silent no-op was waiting.** The library spells a transceiver-sourced
