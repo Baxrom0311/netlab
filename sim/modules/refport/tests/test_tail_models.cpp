@@ -1266,3 +1266,168 @@ TEST_CASE("docsis_attribute_definer publishes the same at every thread count",
         CHECK(std::memcmp(&got, &base, sizeof base) == 0);
     }
 }
+
+// ---- manet_rte_mgr ------------------------------------------------------------------------------
+// The reference's own manet_rte_mgr (manet/manet_rte_mgr.pr.m, C form by op_mko): the module above
+// UDP in the fourteen library devices that can run a MANET routing protocol. PROVENANCE of these
+// cases: ours. What is asserted is what ref/src/manet_rte_mgr.pr.c says.
+//
+// What its default configuration does is wait: `init` registers the process and goes to
+// `wait_for_ip` (:74-104, :281-294), and IP's notification comes only on a node with OLSR enabled
+// (ip/ip_dispatch.pr.c:4436-4446). What is NOT run here, because nothing in this product reaches
+// it: the notification itself (our IP does not send it, and the reference-layout view of IP's
+// module data carries no MANET information), and so the creation of the child `olsr_rte`, which
+// is not ported.
+
+namespace {
+
+// What another module of the node sees of manet_rte_mgr in the model-wide registry, read at 1 s.
+struct ManetSeen {
+    std::size_t found = 0;
+    ObjId module_id = kInvalidObjId;
+    bool operator==(const ManetSeen&) const = default;
+};
+ManetSeen g_manet_seen;
+
+class ManetReader final : public Process {
+public:
+    const FsmDef& fsm() const override {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_tail_manet_reader";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", "ask for the reading"}, {"idle", false, "", "", "read"}};
+            d.transitions = {{"init", "idle", "", "", "tr_0"}, {"idle", "idle", "", "read", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(Binder& b) override {
+        b.exec("init", &ManetReader::init);
+        b.exec("read", &ManetReader::read);
+    }
+
+private:
+    void init() { (void)kp::op_intrpt_schedule_self(1.0, 0); }
+    void read() {
+        // As ip_manet_rte_mgr_init looks for it (ip/ip_dispatch.pr.c:10589-10592, :10610).
+        const ObjId node = *kp::op_id_parent(*kp::op_id_self());
+        auto found = oms::oms_pr_process_discover(kInvalidObjId, "",
+                                                  {{"node objid", AttrValue{node}},
+                                                   {"protocol", AttrValue{std::string("manet_rte_mgr")}}});
+        REQUIRE(found.has_value());
+        g_manet_seen.found = found->size();
+        if (found->size() == 1) {
+            auto id = oms::oms_pr_attr_get(found->front(), "module id");
+            REQUIRE(id.has_value());
+            g_manet_seen.module_id = std::get<ObjId>(*id);
+        }
+    }
+};
+
+Run manet_run(std::uint32_t partitions = 1, std::uint32_t threads = 1, std::vector<double> kicks = {},
+              std::vector<Feed> feeds = {}) {
+    g_manet_seen = {};
+    return run({.model = "manet_rte_mgr", .seconds = 5.0, .kicks = std::move(kicks), .feeds = std::move(feeds),
+                .partitions = partitions, .threads = threads,
+                .setup = [](Network& net, ObjId mod) {
+                    REQUIRE(net.models()
+                                .add("test_tail_manet_reader",
+                                     [] { return std::unique_ptr<Process>(std::make_unique<ManetReader>()); })
+                                .has_value());
+                    ModuleAttrs a;
+                    a.process_model = "test_tail_manet_reader";
+                    REQUIRE(net.add_module(net.object(mod).parent, "reader", ModuleKind::Processor, a).has_value());
+                }});
+}
+
+}  // namespace
+
+TEST_CASE("manet_rte_mgr with its defaults registers itself and waits for IP for the whole run",
+          "[refport][tail][manet_rte_mgr]") {
+    const Run r = manet_run();
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    // One invocation, the begin-simulation interrupt: `init` is forced and falls into wait_for_ip.
+    CHECK(r.invocations == 1);
+    CHECK(r.state == "wait_for_ip");
+    CHECK(r.ends == 0);
+    // :97-102 -- one record for the node, under protocol "manet_rte_mgr", carrying the module's id.
+    CHECK(g_manet_seen.found == 1);
+    CHECK(g_manet_seen.module_id == r.module);
+}
+
+TEST_CASE("manet_rte_mgr declares the .pr.m's OLSR Parameters with their defaults",
+          "[refport][tail][manet_rte_mgr]") {
+    std::vector<AttrValue> got;
+    std::size_t rows = 0;
+    (void)run({.model = "manet_rte_mgr", .seconds = 1.0,
+               .setup = [&](Network& net, ObjId mod) {
+                   REQUIRE((*net.models().declarer("manet_rte_mgr"))(net, mod).has_value());
+                   const ObjId olsr = std::get<ObjId>(*net.attr(mod, "OLSR Parameters"));
+                   rows = net.object(olsr).children.size();
+                   REQUIRE(rows == 1);
+                   const ObjId row = net.object(olsr).children.at(0);
+                   for (const char* name : {"Willingness", "Hello Interval", "TC Interval", "Neighbor Hold Time",
+                                            "Topology Hold Time", "Duplicate Message Hold Time", "Addressing Mode"})
+                       got.push_back(*net.attr(row, name));
+               }});
+    REQUIRE(got.size() == 7);
+    CHECK(std::get<std::int64_t>(got[0]) == 3);
+    CHECK(std::get<double>(got[1]) == 2.0);
+    CHECK(std::get<double>(got[2]) == 5.0);
+    CHECK(std::get<double>(got[3]) == 6.0);
+    CHECK(std::get<double>(got[4]) == 15.0);
+    CHECK(std::get<double>(got[5]) == 30.0);
+    CHECK(std::get<std::int64_t>(got[6]) == 0);
+}
+
+TEST_CASE("manet_rte_mgr before IP's notification has no transition for anything but failure and recovery",
+          "[refport][tail][manet_rte_mgr]") {
+    // :369-372 -- wait_for_ip tests IP_NOTIFICATION (a remote interrupt of code 0) and
+    // FAILURE_RECOVERY and nothing else. The harness's remote interrupt has code 100, and a packet
+    // from UDP is a stream interrupt: each is the reference's "no transition" stop, reported here
+    // by the state's name.
+    auto named = [](const Run& r) {
+        for (const auto& e : r.errors)
+            if (e.find("wait_for_ip") != std::string::npos) return true;
+        return false;
+    };
+    {
+        const Run r = manet_run(1, 1, {2.0});
+        INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+        CHECK(r.calls == 2);
+        CHECK(named(r));
+    }
+    {
+        const Run r = manet_run(1, 1, {}, {{2.0, 0, 64}});
+        INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+        CHECK(r.calls == 2);
+        CHECK(named(r));
+    }
+}
+
+TEST_CASE("manet_rte_mgr does the same at every thread count and partitioning",
+          "[refport][tail][manet_rte_mgr][determinism]") {
+    struct Key {
+        std::string state;
+        std::uint64_t invocations, calls;
+        std::size_t found;
+        bool own_module;
+        std::vector<std::string> errors;
+        bool operator==(const Key&) const = default;
+    };
+    auto once = [](std::uint32_t partitions, std::uint32_t threads) {
+        const Run r = manet_run(partitions, threads);
+        return Key{r.state, r.invocations, r.calls, g_manet_seen.found, g_manet_seen.module_id == r.module, r.errors};
+    };
+    const Key base = once(1, 1);
+    REQUIRE(base.state == "wait_for_ip");
+    for (std::uint32_t partitions : {1u, 2u})
+        for (std::uint32_t threads : {1u, 2u, 4u}) {
+            INFO("partitions " << partitions << ", threads " << threads);
+            CHECK(once(partitions, threads) == base);
+        }
+}
