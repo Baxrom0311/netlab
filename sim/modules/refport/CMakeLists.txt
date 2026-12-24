@@ -1483,16 +1483,17 @@ add_test(NAME netlab_refport_entry_point_types
           ${CMAKE_CURRENT_SOURCE_DIR}/tests/entry_point_types.py
           ${CMAKE_CURRENT_SOURCE_DIR})
 
-# ---- the optimised build: what GCC 15 says only at -O2 and above, about the reference's C ---------
+# ---- the optimised build: what GCC 15 says only at -O2 and above, about the reference's C --------
 #
 # A Release tree (-O3, the build an interface ships in) did not build with -Werror until
 # 2026-12-24: GCC 15.2 reports four classes over ref/src/ that it never reports at -O0, because
 # they come from inlining, from _FORTIFY_SOURCE (which Ubuntu's GCC turns on whenever it
 # optimises) or from NDEBUG. Measured on that day over main at 0726a5b9, `ninja -k 0` of a Release
 # tree: 45 -Wmaybe-uninitialized, 7 -Wstringop-truncation, 2 -Wunused-result and one redefinition
-# of NDEBUG, in 20 files of ref/src/ and in nothing else of the reference's. The reference's C stays
-# verbatim (CONTRACT.md); each class is switched off for the files that raise it and for nothing
-# else, and APPENDED, so the per-file options above are kept. This block is last so that no
+# of NDEBUG, in 20 files of ref/src/ and in nothing else of the reference's; over main at ffccb44b
+# (#329) five more -Wmaybe-uninitialized, in the three wlan files #328 brought. The reference's C
+# stays verbatim (CONTRACT.md); each class is switched off for the files that raise it and for
+# nothing else, and APPENDED, so the per-file options above are kept. This block is last so that no
 # set_source_files_properties call can replace what it appends.
 #
 # NDEBUG. ref/src/oms_ptree.ex.c:22 defines it itself, to turn its own assert()s off, and the
@@ -1509,17 +1510,20 @@ set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
 # 15 at -O0 reports none of these. Every site is a read of a local the reference leaves unassigned
 # on some path, and they fall in three kinds:
 #   (a) The variable Clang's flow analysis already reports in that file, so the site is counted and
-#       ratcheted by netlab_refport_flow_gate (tests/flow_gate_baseline.txt), the check this
-#       product holds the reference's uninitialised reads to; GCC names the line it inlined the read
-#       into, Clang the line it is made on. fddi_addr_resolve_sup_v4.ex.c `temp_addr_list_ptr`;
+#       ratcheted by netlab_refport_flow_gate (tests/flow_gate_baseline.txt), the check this product
+#       holds the reference's uninitialised reads to; GCC names the line it inlined the read into,
+#       Clang the line it is made on. fddi_addr_resolve_sup_v4.ex.c `temp_addr_list_ptr`;
 #       fddi_mac_v4.pr.c `next_mac_node_objid`, `tk_usable`, `pkptr`, `fddi_trace_active`,
-#       `accum_bandwidth`; oms_basetraf.ex.c `tpal_objid`, `pps_profile_hndl`; oms_bgutil.ex.c `time`,
-#       `bg_pk_delay`, `background_work_in_q`; oms_buffer.ex.c `del_dev`; oms_dist_support.ex.c
-#       `dist_handle`; oms_packet_discarder.pr.c `list_reordering_required`; oms_pkt_analyzer.ex.c
-#       `frag_segptr`; oms_ptree.ex.c `curr_node_ptr`; oms_qm.ex.c `num_packets`;
-#       pnni_overload_proc.pr.c `pnni_pr_handle` (K87 b); rpg_flow.pr.c `current_time` and
-#       rpg_mgr.pr.c `k` (K96), `arrival_proc_objid`; tr_addr_resolve_sup.ex.c `temp_addr_list_ptr`;
-#       tr_mac_op_v2.pr.c `next_mac_node_objid`.
+#       `accum_bandwidth`; oms_basetraf.ex.c `tpal_objid`, `pps_profile_hndl`; oms_bgutil.ex.c
+#       `time`, `bg_pk_delay`, `background_work_in_q`; oms_buffer.ex.c `del_dev`;
+#       oms_dist_support.ex.c `dist_handle`; oms_packet_discarder.pr.c `list_reordering_required`;
+#       oms_pkt_analyzer.ex.c `frag_segptr`; oms_ptree.ex.c `curr_node_ptr`; oms_qm.ex.c
+#       `num_packets`; pnni_overload_proc.pr.c `pnni_pr_handle` (K87 b); rpg_flow.pr.c
+#       `current_time` and rpg_mgr.pr.c `k` (K96), `arrival_proc_objid`; tr_addr_resolve_sup.ex.c
+#       `temp_addr_list_ptr`; tr_mac_op_v2.pr.c `next_mac_node_objid`; wlan_mac.pr.c
+#       `wlan_transmit_frame_ptr`, `ap_phy_char_flag`; wlan_mac_hcf.pr.c `ap_phy_char_flag`,
+#       `max_cw_ac`; wlan_mac_interface.pr.c `pkptr` (the three wlan files came with #328 and raised
+#       these five the day this block was written).
 #   (b) A switch over every enumerator of its type with no default, which GCC reads as open to a
 #       value outside the enumeration and Clang does not: oms_bgutil.ex.c:5154 `new_dist_handle`
 #       (oms_bgutil_distribution_update) and :5384 `new_dist_ptr` (the service-time update), each
@@ -1537,7 +1541,8 @@ set_property(SOURCE
   ref/src/oms_packet_discarder.pr.c ref/src/oms_pkt_analyzer.ex.c ref/src/oms_ptree.ex.c
   ref/src/oms_qm.ex.c ref/src/oms_rr.ex.c ref/src/oms_sv.ex.c ref/src/pnni_overload_proc.pr.c
   ref/src/rpg_flow.pr.c ref/src/rpg_mgr.pr.c ref/src/tr_addr_resolve_sup.ex.c
-  ref/src/tr_mac_op_v2.pr.c
+  ref/src/tr_mac_op_v2.pr.c ref/src/wlan_mac.pr.c ref/src/wlan_mac_hcf.pr.c
+  ref/src/wlan_mac_interface.pr.c
   TARGET_DIRECTORY netlab_refport
   APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>)
 #
