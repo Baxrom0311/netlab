@@ -58,3 +58,45 @@ of the difference of the two twenty-run means, each side's standard error being 
 per-run standard deviation over sqrt(20), the two added in quadrature, rounded UP to one
 significant figure, relative to the reference's mean. The numbers can only be filled in when both
 sides have run; the rule is fixed now and a band is never loosened afterwards.
+
+## 3. The reference side, captured (2026-12-24)
+
+Twenty runs, one per seed, of a private copy of the scenario (`NLVC5`: the nine nodes' `model`
+renamed to a private copy of `wlan_station_adv` that runs private copies of the WLAN process
+models, because the installation holds no compiled object of them; the copy's dump differs from
+the installed scenario's only in those names). Each run was bounded from inside its batch and ended
+by itself, 5 256 067 to 5 362 663 events; the installation's listing did not change. The probe list
+is the scenario's own 28 probes with capture mode `normal`. The 21 vectors of every run were
+exported with `op_cvov -vector_data` at 17 digits. Everything is outside this repository
+(`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap5-2026-12-24/`), and `opnet.ref` is
+not written yet: `netlab-validate parse-export --case` needs the case, which needs the owners our
+side gives these statistics.
+
+Reduced over [10 s, 60 s) by a script of ours over the exported series (not by the harness, so
+these are a preview and not the reference file): the mean over the twenty runs, and the per-run
+standard deviation the band rule will use.
+
+| statistic | mean of 20 runs | per-run sd |
+|---|---|---|
+| `Wireless LAN.Load (bits/sec)` | 331 341 | 0.89 % |
+| `Wireless LAN.Throughput (bits/sec)` | 331 336 | 0.90 % |
+| `Wireless LAN.Delay (sec)` | 0.026188 | 9.8 % |
+| `Wireless LAN.Media Access Delay (sec)` | 0.012765 | 10.5 % |
+| `PCF_wkstn 1` delay / media access delay | 0.013393 / 0.003820 | 3.0 % / 1.8 % |
+| `PCF_wkstn 2` | 0.010315 / 0.003680 | 2.7 % / 3.3 % |
+| `PCF_wkstn 5` | 0.016280 / 0.003693 | 2.9 % / 2.5 % |
+| `PCF_wkstn 6` | 0.012608 / 0.003972 | 3.1 % / 3.9 % |
+| `PCF_wkstn 7` | 0.024150 / 0.004858 | 3.8 % / 5.6 % |
+| `PCF_wkstn 8` | 0.034382 / 0.006291 | 10.8 % / 6.5 % |
+| `DCF_wkstn 3` | 0.049989 / 0.012589 | 18.4 % / 9.1 % |
+| `DCF_wkstn 4` | 0.048569 / 0.013293 | 18.6 % / 9.3 % |
+| `AP` media access delay | 0.018322 | 12.9 % |
+
+The scenario's point is in the table: a contending station waits about 0.049 s end to end where a
+polled one waits 0.010 to 0.034 s, and three times as long for the medium.
+
+## 4. What is left
+
+The builder and the `ValidationCase` on our side (the reference's `wlan_dispatch` as access point
+with `PCF Parameters`, frequency hopping at 2 Mbit/s, and the on/off source the node model names),
+then `opnet.ref` from the staging files, the bands by the rule of section 2, and the gate.
