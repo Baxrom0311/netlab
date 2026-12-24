@@ -26,8 +26,26 @@ TEST_CASE("events run in time order") {
     CHECK(s.now() == us(100));
 }
 
-TEST_CASE("tie-break: priority, then source, then sequence") {
+TEST_CASE("tie-break: priority, then the order of insertion") {
+    // The reference's rule and this kernel's default (EventOrder::Lineage, finding K72): among
+    // events of one time, the higher priority first, and then the one scheduled first -- whichever
+    // source it has.
     Scheduler s;
+    REQUIRE(s.order() == EventOrder::Lineage);
+    std::vector<std::string> out;
+    REQUIRE(s.schedule(us(5), 0, 7, [&] { out.push_back("p0 s7 #0"); }));
+    REQUIRE(s.schedule(us(5), 0, 7, [&] { out.push_back("p0 s7 #1"); }));
+    REQUIRE(s.schedule(us(5), 0, 2, [&] { out.push_back("p0 s2 #0"); }));
+    REQUIRE(s.schedule(us(5), 1, 1, [&] { out.push_back("p1 s1 #0"); }));
+    REQUIRE(s.schedule(us(5), -3, 9, [&] { out.push_back("p-3 s9 #0"); }));
+    REQUIRE(s.schedule(us(5), 0, 2, [&] { out.push_back("p0 s2 #1"); }));
+    s.run_until(us(5));
+    CHECK(out == std::vector<std::string>{"p-3 s9 #0", "p0 s7 #0", "p0 s7 #1", "p0 s2 #0", "p0 s2 #1", "p1 s1 #0"});
+}
+
+TEST_CASE("tie-break under EventOrder::Source: priority, then source, then sequence") {
+    Scheduler s;
+    s.set_order(EventOrder::Source);
     std::vector<std::string> out;
     // same time; scheduled in scrambled order
     REQUIRE(s.schedule(us(5), 0, 7, [&] { out.push_back("p0 s7 #0"); }));
@@ -151,8 +169,11 @@ TEST_CASE("next_time skips cancelled events") {
 }
 
 TEST_CASE("scheduler matches a sorted reference under random schedule/cancel") {
+    // The reference here is the full key of EventOrder::Source, which a set can sort. The same
+    // exercise in the default order follows this case.
     testing::SplitMix rng{42};
     Scheduler s;
+    s.set_order(EventOrder::Source);
     using Rec = std::tuple<std::int64_t, int, std::uint32_t, std::uint64_t>;
     std::set<Rec> expected;           // reference: ordered set of live keys
     std::vector<Rec> executed;
@@ -166,6 +187,37 @@ TEST_CASE("scheduler matches a sorted reference under random schedule/cancel") {
             auto key = s.make_key(SimTime::from_ps(t), prio, src);
             Rec rec{t, prio, src, key.seq};
             auto h = s.insert(key, [&executed, rec] { executed.push_back(rec); });
+            REQUIRE(h);
+            handles.emplace_back(*h, rec);
+            expected.insert(rec);
+        } else {
+            auto idx = static_cast<std::size_t>((r >> 8) % handles.size());
+            const bool was = expected.erase(handles[idx].second) == 1;
+            CHECK(s.cancel(handles[idx].first) == was);
+        }
+    }
+    s.run_until(SimTime::from_ps(1000));
+    CHECK(executed == std::vector<Rec>(expected.begin(), expected.end()));
+    CHECK(s.size() == 0);
+}
+
+TEST_CASE("scheduler matches a sorted reference under random schedule/cancel, in insertion order") {
+    // The default order: (time, priority, the order of insertion).
+    testing::SplitMix rng{42};
+    Scheduler s;
+    REQUIRE(s.order() == EventOrder::Lineage);
+    using Rec = std::tuple<std::int64_t, int, int>;  // time, priority, index of the insertion
+    std::set<Rec> expected;
+    std::vector<Rec> executed;
+    std::vector<std::pair<EventHandle, Rec>> handles;
+    for (int i = 0; i < 20000; ++i) {
+        const auto r = rng.next();
+        if (r % 4 != 0 || handles.empty()) {
+            const auto t = static_cast<std::int64_t>(r >> 8) % 500;
+            const int prio = static_cast<int>((r >> 20) % 3) - 1;
+            const auto src = static_cast<std::uint32_t>((r >> 30) % 8);
+            const Rec rec{t, prio, i};
+            auto h = s.schedule(SimTime::from_ps(t), prio, src, [&executed, rec] { executed.push_back(rec); });
             REQUIRE(h);
             handles.emplace_back(*h, rec);
             expected.insert(rec);

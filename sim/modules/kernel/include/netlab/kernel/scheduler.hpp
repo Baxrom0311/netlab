@@ -81,9 +81,28 @@ public:
         Priority priority = 0;
         EventOrd ord{};         // the event's OWN place: (its scheduling event, call index)
         std::uint32_t rec = 0;  // its record
+        bool pfree = false;     // log_scan: its scheduling event had its rank before this pass
+        std::uint64_t prank = 0;  // ... and this is it
     };
-    const Logged* log_front() const { return log_head_ < log_.size() ? &log_[log_head_] : nullptr; }
-    void log_rank_front(std::uint64_t rank);  // gives the front its rank and steps past it
+    // A run of the log with one (time, priority), as log_scan finds it.
+    struct Segment {
+        std::int64_t time = 0;
+        Priority priority = 0;
+        std::size_t begin = 0, count = 0;  // log_at() indices
+        bool free = true;  // every event in it is pfree
+        bool mono = true;  // within its instant this queue's priorities never went back down
+    };
+    // The barrier's ranking pass, in three steps (simulation.cpp, rank_before). log_scan may run
+    // for every partition at once: it reads other partitions' records and writes none.
+    void log_scan(std::int64_t limit_ps, std::vector<Segment>& out);
+    const Logged& log_at(std::size_t i) const { return log_[log_head_ + i]; }
+    // Gives entry i its rank. Distinct entries may be ranked from distinct threads.
+    void log_rank_at(std::size_t i, std::uint64_t rank) {
+        Rec& r = recs_[log_[log_head_ + i].rec];
+        r.rank = rank;
+        r.ranked = true;
+    }
+    void log_advance(std::size_t n) { log_head_ += n; }
     void log_trim();                          // after a ranking pass: frees what nothing refers to
     // (0, rank) once ranked, (1, local sequence) before, (2, number) for a post from outside:
     // comparable inside one partition always, across partitions unless both are (1, ...).
@@ -99,6 +118,10 @@ public:
     bool settle(EventOrd& ord);
     std::size_t records_live() const { return recs_.size() - rec_free_.size(); }
     std::size_t log_pending() const { return log_.size() - log_head_; }
+    // Lineage: comparisons that tied on (time, priority), and those of them that had to look at
+    // a record. Counted in the tie branch only.
+    std::uint64_t tie_compares() const { return ties_; }
+    std::uint64_t tie_resolves() const { return tie_resolves_; }
 
 private:
     struct Slot {
@@ -121,7 +144,10 @@ private:
     };
     static constexpr std::uint32_t kNoRec = 0xFFFFFFFFu;
 
-    bool before(const Entry& a, const Entry& b) const;
+    bool before(Entry& a, Entry& b);
+    void write_out(EventOrd& ord);
+    void sift_up(std::size_t i);
+    void sift_down(std::size_t i);
     const Entry* top_live();  // live top entry, purging cancelled ones; nullptr if empty
     void release(std::uint32_t slot);
     void compact();  // drop cancelled entries when they dominate the heap
@@ -156,6 +182,7 @@ private:
     std::vector<Logged> log_;
     std::size_t log_head_ = 0;
     std::size_t log_trim_from_ = 0;
+    std::uint64_t ties_ = 0, tie_resolves_ = 0;
 };
 
 }  // namespace netlab::kernel

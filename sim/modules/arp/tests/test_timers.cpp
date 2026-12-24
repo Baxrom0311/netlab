@@ -180,23 +180,23 @@ TEST_CASE("a resolved entry expires at the Age Timeout and resolution starts aga
     CHECK(bb->cache().at(0).ip_addr == ip("10.0.0.1"));
 }
 
-TEST_CASE("a request issued in the same instant as a sweep is retried at once", "[arp][timer]") {
-    // Not a special rule but a consequence of two events sharing a timestamp: the pending entry
-    // is created with a wait of 5 and the sweep of that same instant takes it straight to 0, so
-    // a second request goes out immediately. Which of the two events runs first is fixed by the
-    // kernel's total order (time, priority, source module, sequence), so the outcome is the same
-    // in every run and for every partition count - but it is not the FIFO-by-scheduling order
-    // the reference simulator uses, where the sweep would run first and only one request would
-    // go out. Recorded as a deviation in the spec.
+TEST_CASE("a request issued in the same instant as a sweep is not retried by that sweep", "[arp][timer]") {
+    // Two events share a timestamp: the request, which creates the pending entry with a wait of
+    // 5, and the periodic sweep. The sweep was scheduled first (five seconds earlier), so in the
+    // reference's order of one instant - the kernel's since 2026-12-23, finding K72 - it runs
+    // first, the entry is created after it, and one request goes out. Until then the kernel
+    // ordered one instant by source module, the request ran first, the sweep of the same instant
+    // took the new entry's wait straight to 0 and a second request went out at once; this case
+    // pinned those two requests and recorded them as a deviation from the reference.
     LoneHost h;
     h.fx.script(*h.a, {IpRequest{sec(10.0), ip("10.0.0.9"), 800}});
     REQUIRE(h.fx.run(sec(12.0)));
-    const std::vector<double> want = {10.0, 10.0};
+    const std::vector<double> want = {10.0};
     CHECK(request_times(h.a->mac_hooks->sent) == want);
     IpArpV4* a = h.fx.arp_of(*h.a);
     REQUIRE(a);
     REQUIRE(a->cache().size() == 1);
-    CHECK(a->cache().at(0).num_attempts == 2);
+    CHECK(a->cache().at(0).num_attempts == 1);
 }
 
 TEST_CASE("with efficiency enabled no sweep is ever scheduled", "[arp][timer]") {

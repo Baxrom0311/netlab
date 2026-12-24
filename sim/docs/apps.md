@@ -128,6 +128,25 @@ the `tpal_req` / `tpal_ind` ICIs). The transport below it is a `tpal::TpalTransp
   reconciled** with the parallel wave-3 work. Until then, a node's
   `Application: Transport Protocol Specification` is set to `ddp` in every test of this module.
 
+**One passive session per port, and what that means for sessions opened in one instant
+(2026-12-23, finding K72).** A server holds one passive session per port. The first packet of a
+new peer binds it, the application is told by an interrupt for the current instant, and only on
+that interrupt does it open the next passive session (`tpal/tpal_intf_ddp.pr.c`: the session
+lookup returns the one unused passive session or nothing, and the `data_rcv` state schedules
+`TPALC_EV_IND_OPEN` with `op_intrpt_schedule_remote (op_sim_time (), ...)`; ours
+`sim/modules/apps/src/tpal.cpp`, `session_for_incoming`, and `sim/modules/apps/src/clsvr.cpp`,
+`open_enter`). In the reference's order of one instant a second first-packet already pending for
+that instant runs before the re-open, finds no session and is dropped: of several sessions a
+client opens in one instant over bare Direct Delivery, one is served. That reading is from the
+reference's code and this module's run under that order; **it was not run in the reference**
+(building an application network over `ddp` there is a probe nobody has written). Under TCP or UDP the node's IP is a server
+and packets sent in one instant are 20 µs apart on the wire (measured for BGP, `sim/docs/bgp.md`),
+which is why no reference application network shows it. The tests whose subject is several
+concurrent sessions — HTTP 1.0's parallel connections, an email send and receive group started
+together, two custom phases that start with the application — therefore select `SpacedDelivery`
+(`sim/modules/apps/tests/appnet.hpp`): Direct Delivery with that spacing and nothing else, test
+scaffolding and not a transport of the product.
+
 `TpalTransport` grew two virtuals for that interface, and they are what makes a transport whose
 peer module sits in the **same node** possible at all:
 

@@ -52,6 +52,11 @@ struct RingConfig {
     // Also post, before the run, tokens for instants at which events scheduled inside the run
     // arrive: a post from outside against scheduled events of the same time and priority.
     bool colliding_posts = false;
+    // Some events also schedule a short chain of events for the instant they run in, each at a
+    // priority drawn anew: an instant in which a queue's priorities go back down, and events
+    // whose scheduling event ran in the same instant -- the two cases the barrier's ranking
+    // cannot cut into independent pieces (simulation.cpp, rank_before).
+    bool zero_delay = false;
 };
 
 inline SimTime ring_link_lookahead(const RingConfig& cfg, std::uint32_t i, std::uint32_t j) {
@@ -71,6 +76,7 @@ struct RingResult {
     std::uint64_t cancels = 0;  // successful token cancellations (any partition)
     std::int64_t run_ahead_ps = 0;  // Simulation::observed_run_ahead()
     std::uint64_t held = 0;         // Simulation::lineage_held()
+    Simulation::LineageStats lineage;
 };
 
 inline RingResult run_ring(const RingConfig& cfg) {
@@ -121,6 +127,12 @@ inline RingResult run_ring(const RingConfig& cfg) {
                 }
                 return;
             }
+            if (msg.kind == 3) {  // a link of a zero-delay chain
+                if (msg.b > 0 &&
+                    !ctx.schedule_self(SimTime{}, Message{0, 3, msg.a, msg.b - 1, nullptr}, static_cast<Priority>(s.rng.next() % 3) - 1))
+                    errors++;
+                return;
+            }
             if (msg.kind != 0) return;  // decoy timers just fire
             const std::uint64_t r = s.rng.next();
             ModuleId target;
@@ -143,6 +155,9 @@ inline RingResult run_ring(const RingConfig& cfg) {
                 if (!ctx.schedule_self(SimTime::from_ps(quantum.ps() * static_cast<std::int64_t>((r >> 32) % 6)), Message{0, 2, msg.a, 0, nullptr}))
                     errors++;
             }
+            if (cfg.zero_delay && (r >> 40) % 4 == 0 &&
+                !ctx.schedule_self(SimTime{}, Message{0, 3, msg.a, 2, nullptr}, static_cast<Priority>((r >> 44) % 3) - 1))
+                errors++;
             if ((r >> 20) % 5 == 0) {  // decoy timer, cancelled half the time
                 auto h = ctx.schedule_self(SimTime::from_ps(cfg.lookahead.ps() * 3), Message{0, 1, msg.a, 0, nullptr});
                 if (!h) errors++;
@@ -192,6 +207,7 @@ inline RingResult run_ring(const RingConfig& cfg) {
     res.windows = sim.windows_executed();
     res.run_ahead_ps = sim.observed_run_ahead().ps();
     res.held = sim.lineage_held();
+    res.lineage = sim.lineage_stats();
     res.errors = errors.load();
     return res;
 }

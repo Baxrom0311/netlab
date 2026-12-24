@@ -83,9 +83,12 @@ add_subdirectory(ui)
 # ctest replaces these figures with its own once a tree has run. They are that run's seconds,
 # rounded. Each row names the module directory that adds the test; a test that does not exist
 # in this configuration is skipped.
+# ONE ROW IS FROM A LATER RUN: the collisions case, 3357 s in the full run of 2026-12-24 at
+# `ed2e9ef9` (GCC 15.2 Debug + ASan/UBSan, `ctest -j 6`, load falling from 50 to 10), the first
+# on the tip after the kernel's order of one instant became the reference's (finding K72).
 set(NETLAB_TEST_COSTS
     tcp netlab_tcp_cc_oracle 2480
-    validate netlab_validate_case_eth_coax_collisions 2440
+    validate netlab_validate_case_eth_coax_collisions 3360
     model netlab_device_coverage_tests 1930
     quic netlab_quic_oracle 1780
     refport netlab_refport_flow_gate_cxx 990

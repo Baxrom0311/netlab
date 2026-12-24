@@ -153,6 +153,29 @@ The network tests put two or more real speakers on the real `tcp` module with a 
 (see the open items). Everything above the transport — both FSMs, the timers, the collision
 resolution, the import and export pipelines and the statistics — is the real thing.
 
+**The relay hands datagrams up one at a time, 20 µs apart (2026-12-23, finding K72).** A speaker's
+passive open is single-shot and is re-armed by a procedure call for the current instant
+(`bgp.pr.m`: `op_intrpt_schedule_call (op_sim_time (), 0, bgp_passive_transport_conn_open,
+OPC_NIL)`; ours `sim/modules/bgp/src/bgp_proc.cpp`, `open_indication_enter`). In the reference's
+order of one instant a second SYN already pending for that instant runs before the re-arm and
+finds no listener, and under that order the triangle of test 3.6 — three speakers, all started at
+1.0 s — came up with one session of two at r2 and at r3. **The reference was run on the same
+triangle and brings up all three sessions.** Three `slip2_gtwy_adv` in a full mesh of `PPP_DS3`
+links with 10 ms delay, AS 65001 to 65003, BGP `Start Time` `constant (1.0)`, 300 s, seed 11,
+2,122 events; built by `~/netlab-oracles/opnet/ema/src/NLTRbgp.em.c`, capture and its reading in
+`~/netlab-oracles/opnet/ema/refroot/k72-bgp-triangle/`. Every router opens four TCP connections
+and closes two at 11.06 s, sends four OPENs (two at 1.0201 s, two at 1.0302 s) and two
+NOTIFICATIONs (1.0402 to 1.0403 s), and then sends and receives two KEEPALIVEs every keepalive
+period to the end of the run. What lets it accept both inbound connections is its IP layer, which
+is a server: `TCP.Active Connection Count` records the two at 1.0100491 s and 1.0100691 s, 20 µs
+apart, where the two SYNs were sent in one instant over equal links. The relay in
+`sim/modules/bgp/tests/bgpnet.hpp` delivered both in one instant, which no reference network does,
+and the old `(source, seq)` order happened to run the re-arm first. It now spaces simultaneous
+arrivals by those 20 µs and delays a lone datagram not at all, so no pinned time moved;
+`netlab_bgp_tests` is 205 of 205 under either order (GCC 15.2.0 Debug ASan/UBSan, one run each,
+commit `9722f753`). This is the first reference capture of a BGP network; the four scenarios of
+test 75 are still not captured.
+
 ## Corrections this module made to `spec-bgp.md`
 
 Nine of them. Each one was checked against the reference model (read-only) before the spec was

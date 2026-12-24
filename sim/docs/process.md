@@ -278,7 +278,8 @@ lookahead widens the cutoff by the same amount for every partitioning` run a fou
 1/2/4 partitions x 1/2/4/8 threads, built so that the upstream partitions would overrun without the
 cap.
 
-Simultaneous interrupts: kernel key `(time, priority, source, seq)`. The module attribute
+Simultaneous interrupts: time, then priority, then the order they were scheduled in (the kernel's
+`EventOrder::Lineage` since 2026-12-23; `(time, priority, source, seq)` before). The module attribute
 `priority` (higher runs first) maps to the kernel priority `-priority`; `super priority` subtracts
 another 1,000,000. Begsim is posted with the minimum priority, endsim with the maximum, both from the
 kernel's external source, so at the end time every model event runs before endsim.
@@ -1212,15 +1213,14 @@ than the lookahead being refused deterministically while the event still fires.
   `shared_ptr`), and priority insertion into a subqueue is a linear scan plus a middle insert:
   both are accepted, the second because OPNET's positional semantics (FIFO among equals, explicit
   indices) are what a heap would lose.
-* Event ordering within one time is the kernel key `(time, priority, source, seq)`, i.e. FIFO per
-  source rather than globally; accepted per `CONTRACT.md`. **Measured 2026-12-22 to differ from
-  the reference, with consequences** (finding K72): the reference runs the events of one instant
-  in the order they were scheduled, whichever module owns them, and its token-ring MAC is written
-  to that. A shared ring's timing is wrong here because of it, and a network of token-ring
-  bridges on more than one ring is refused by name. The reference's order is built in the kernel
-  as `EventOrder::Lineage` and measured, but is not the default (`sim/docs/kernel.md`, "The
-  reference's order of one instant, measured"). What this module does by default since
-  2026-12-22: an interrupt carries its destination's node, module and interrupt priority, in
+* Event ordering within one time is the reference's since 2026-12-23: the events of one instant
+  run in the order they were scheduled, whichever module owns them (finding K72, closed; the
+  kernel's `EventOrder::Lineage`, `sim/docs/kernel.md`, "The reference's order of one instant,
+  measured"). Until then it was the kernel key `(time, priority, source, seq)`, FIFO per source
+  rather than globally, which was measured on 2026-12-22 to differ from the reference with
+  consequences: the reference's token-ring MAC is written to its own kernel's order, a shared
+  ring's timing was wrong here, and a network of token-ring bridges on more than one ring had to
+  be refused by name. What this module has done since 2026-12-22, under either order: an interrupt carries its destination's node, module and interrupt priority, in
   that order (`ProcessorModule::kernel_priority`; `op_intrpt_priority_set` for self interrupts
   only), and begin-simulation interrupts go out by node priority, module priority, processors
   before queues, then object id -- the measured order. A transceiver that runs a model starts

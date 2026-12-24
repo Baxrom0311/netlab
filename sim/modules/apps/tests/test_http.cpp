@@ -122,6 +122,8 @@ TEST_CASE("HTTP 1.0 opens at most Max Connections sessions per server", "[http]"
     app.http.max_idle_period = "None";
     Options o = http_options(app, 50);
     o.services = {ServiceRow{"All Services", true, 10000, 0.0}};  // 0.1 s per object: overlap
+    // Four connections opened in one instant: see `SpacedDelivery` in appnet.hpp.
+    o.transport = kProtoSpaced;
     AppScenario sc(o);
     sc.run(300);
     CHECK(sc.net().errors().empty());

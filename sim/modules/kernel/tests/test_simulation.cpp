@@ -87,7 +87,7 @@ TEST_CASE("cross-partition send validation") {
     CHECK(got == 1);
 }
 
-TEST_CASE("cross-partition delivery time, sender id and ordering by source") {
+TEST_CASE("cross-partition delivery time, sender id and ordering by insertion") {
     Simulation sim({3, 3});
     struct Rec {
         std::int64_t t;
@@ -108,17 +108,20 @@ TEST_CASE("cross-partition delivery time, sender id and ordering by source") {
     });
     REQUIRE(sim.connect(s0, sink, us(10)));
     REQUIRE(sim.connect(s1, sink, us(10)));
-    // both senders fire at t=5us -> both arrive at t=15us; lower source id first
+    // Both senders fire at t=5us -> both arrive at t=15us, and in the order their senders ran:
+    // s1 was posted first, so it ran first and its message was scheduled first. The two senders
+    // are in different partitions, so this is the order one queue would have given, kept across
+    // the partitioning (finding K72); under EventOrder::Source it was the lower module id, s0.
     REQUIRE(sim.post(s1, us(5), msg()));
     REQUIRE(sim.post(s0, us(5), msg()));
     REQUIRE(sim.run_until(us(50)));
     REQUIRE(got.size() == 2);
     CHECK(got[0].t == us(15).ps());
     CHECK(got[1].t == us(15).ps());
-    CHECK(got[0].from == s0);
-    CHECK(got[1].from == s1);
-    CHECK(got[0].a == 100);
-    CHECK(got[1].a == 200);
+    CHECK(got[0].from == s1);
+    CHECK(got[1].from == s0);
+    CHECK(got[0].a == 200);
+    CHECK(got[1].a == 100);
 }
 
 TEST_CASE("self-scheduling timers, cancellation through Context") {

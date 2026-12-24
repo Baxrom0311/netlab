@@ -116,10 +116,12 @@ TEST_CASE("a voice call's CLOSE packet leaves the node and reaches the called pa
     // caller's CLOSE arrives (`receive_enter`'s kCmdClose branch, which was dead code on the
     // wire before the fix).
     CHECK(one_byte(sc.server.tpal, "DDP.Session Send Rate (bytes)") == 0);
-    // At most one packet can still be in flight when the caller's session closes (the called
-    // party stops as soon as the CLOSE arrives, one link delay later); before the fix the
-    // called party kept streaming for the whole first_delay + link_delay tail.
-    CHECK(count_logs(sc.net(), "no session for an arriving packet") <= 1);
+    // The called party stops as soon as the CLOSE arrives, one link delay later; before the fix
+    // it kept streaming for the whole first_delay + link_delay tail. What can still arrive at
+    // the caller's closed session is the packet in flight, plus - in the reference's order of
+    // one instant (finding K72) - the one the called party sends in the very instant the CLOSE
+    // arrives: its frame timer was scheduled before the CLOSE was sent, so it runs first.
+    CHECK(count_logs(sc.net(), "no session for an arriving packet") <= 2);
 }
 
 TEST_CASE("a video call's CLOSE packet leaves the node and reaches the called party",
@@ -355,10 +357,13 @@ TEST_CASE("a Previous Phase phase starts only after its predecessor completed",
     app.name = "custom";
     app.kind = AppKind::Custom;
     app.symbolic_server = "Custom Server";
-    app.custom.transport = "ddp";
+    // Phases 0 and 2 both start with the application, each on its own session opened in that
+    // instant: see `SpacedDelivery` in appnet.hpp.
+    app.custom.transport = kProtoSpaced;
     app.custom.tasks = {CustomTaskRow{"task1", 10}};
 
     Options o;
+    o.transport = kProtoSpaced;
     o.apps = {app};
     ProfileDef prof = one_app_profile("P", app.name, "constant (100)", "constant (0)");
     prof.apps[0].duration = "End of Last Task";

@@ -747,24 +747,24 @@ TEST_CASE("K49 a switched-mode pair takes SWITCHED_MODE, creates its LLC child a
 // 0.100078000 here until finding K73: the frame weighed 248 bits, not 168, because its unset
 // 80-bit `tag` was charged.
 //
-// The two shared figures are NOT the reference's, and finding K72 is why. Round_Trip_Time is the
-// sum of every station's Tk_Hop_Delay (tr_mac_op_v2.pr.c:1478-1497); the token-spawning station
-// computes it in one zero-delay step of its initialisation, after every station has stored its
-// own delay in the step before. The reference runs the events of one instant in the order they
-// were scheduled, so that holds there: 8.1 us for two stations (3.3 + 3.3 + the token's 24 bits),
-// 11.4 us for three -- and with those the token walk of tr_forward_token (:1436-1466) puts the
-// frame at station 1 at the reference's figures exactly (worked through in
-// sim/docs/reference-findings.md, K72). This kernel orders one instant by source module, the
-// spawning station runs all its steps before the others have run their first, and the sum is
-// 4.8 us: its own delay alone. Measured here with a debugger on this case, 2026-12-22.
-// The pins below are therefore regression pins of a KNOWN-WRONG figure and move when K72 closes.
+// The two shared figures are the reference's to the nanosecond since finding K72 closed
+// (2026-12-23): 0.100016099375 s for three stations and 0.100017899375 s for two, measured there.
+// Round_Trip_Time is the sum of every station's Tk_Hop_Delay (tr_mac_op_v2.pr.c:1478-1497); the
+// token-spawning station computes it in one zero-delay step of its initialisation, after every
+// station has stored its own delay in the step before. The reference runs the events of one
+// instant in the order they were scheduled, so that holds there, and now here: 8.1 us for two
+// stations (3.3 + 3.3 + the token's 24 bits), 11.4 us for three -- and with those the token walk
+// of tr_forward_token (:1436-1466) puts the frame at station 1 at these figures (worked through
+// in sim/docs/reference-findings.md, K72). Until then this kernel ordered one instant by source
+// module, the spawning station ran all its steps before the others had run their first, the sum
+// was 4.8 us, and the pins here were the known-wrong 100025099 and 100021799.
 TEST_CASE("K69 a frame from the layer above one station reaches the layer above the next, in both modes",
           "[refport][pr][tr][k69]") {
     struct Want {
         int mode, stations;
         std::int64_t at_ns;
     };
-    for (const Want w : {Want{kShared, 3, 100025099}, Want{kShared, 2, 100021799}, Want{kSwitched, 2, 100073000}}) {
+    for (const Want w : {Want{kShared, 3, 100016099}, Want{kShared, 2, 100017899}, Want{kSwitched, 2, 100073000}}) {
         Cfg c;
         c.mode = w.mode;
         c.stations = w.stations;

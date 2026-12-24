@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -32,22 +33,37 @@ void run_scenario(const Scenario& sc) {
     std::printf("   %u modules, %u partitions, %u tokens/module, work=%u, lookahead=%s%s%s\n", cfg.modules, cfg.partitions,
                 cfg.tokens_per_module, cfg.work, to_string(cfg.lookahead).c_str(), cfg.hetero_lookahead ? " (x1..5 per link)" : "",
                 cfg.cancel_tokens ? ", with cancellations" : "");
-    std::printf("%8s %12s %10s %14s %8s %9s  %s\n", "threads", "events", "sec", "events/sec", "speedup", "windows", "trace hash");
+    std::printf("%8s %12s %10s %14s %8s %9s %8s  %s\n", "threads", "events", "sec", "events/sec", "speedup", "windows", "cpu sec",
+                "trace hash");
     double base = 0;
     std::uint64_t ref_hash = 0;
     for (std::uint32_t t = 1; t <= 8; ++t) {
         cfg.threads = t;
         auto t0 = std::chrono::steady_clock::now();
+        const std::clock_t c0 = std::clock();
         RingResult r = run_ring(cfg);
         double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        // Processor time of the whole process, every thread: what the run cost, which a loaded
+        // machine distorts far less than it distorts the wall clock.
+        const double cpu = static_cast<double>(std::clock() - c0) / CLOCKS_PER_SEC;
         double eps = static_cast<double>(r.events) / sec;
         if (t == 1) {
             base = eps;
             ref_hash = r.hash;
         }
-        std::printf("%8u %12llu %10.3f %14.0f %8.2f %9llu  %016llx%s%s\n", t, static_cast<unsigned long long>(r.events), sec, eps,
-                    eps / base, static_cast<unsigned long long>(r.windows), static_cast<unsigned long long>(r.hash),
+        std::printf("%8u %12llu %10.3f %14.0f %8.2f %9llu %8.3f  %016llx%s%s\n", t, static_cast<unsigned long long>(r.events), sec,
+                    eps, eps / base, static_cast<unsigned long long>(r.windows), cpu, static_cast<unsigned long long>(r.hash),
                     r.hash == ref_hash ? "" : "  MISMATCH!", r.errors ? "  ERRORS!" : "");
+        if (cfg.order == netlab::kernel::EventOrder::Lineage && (t == 1 || t == 8)) {
+            const auto& l = r.lineage;
+            std::printf("         lineage: barrier %.3f s; ranked %llu, %llu in shared classes (%llu of %llu classes); handed %llu, "
+                        "held %llu; tie compares %llu, through a record %llu\n",
+                        static_cast<double>(l.barrier_ns) * 1e-9, static_cast<unsigned long long>(l.ranked),
+                        static_cast<unsigned long long>(l.ranked_shared), static_cast<unsigned long long>(l.classes_shared),
+                        static_cast<unsigned long long>(l.classes), static_cast<unsigned long long>(l.handed),
+                        static_cast<unsigned long long>(l.held), static_cast<unsigned long long>(l.tie_compares),
+                        static_cast<unsigned long long>(l.tie_resolves));
+        }
     }
 }
 }  // namespace

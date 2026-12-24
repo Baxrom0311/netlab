@@ -419,16 +419,18 @@ TEST_CASE("eth_mac_v2 and ethernet_mac_v2: auto-assigned addresses and promiscuo
         }
 }
 
-// A comparison that does NOT agree, pinned as measured (2026-12-23, finding K83). Six stations
-// 1 us apart are each handed 8 frames at the same instant. Every station of either MAC sends
-// all 8 -- no frame reaches the sixteen attempts of ATTEMPT_LIMIT (ref/src/eth_mac_v2.pr.c:54,
-// :1407) -- but with the reference's MAC on this bus most of them are never received: the
-// medium does not deliver a frame that overlapped another at the receiving tap
-// (ethernet/src/bus.cpp, carrier_off), and the reference's MAC finished those transmissions as
-// successful. With this product's MAC every one of the 48 arrives. Which side is wrong is not
-// established; that the counts cannot change unnoticed is what this case is for.
-TEST_CASE("eth_mac_v2 under a burst on six stations loses frames ethernet_mac_v2 delivers (K83)", "[eth_mac_v2][bus][compare][k83]") {
-    const std::size_t ref_received[] = {15, 3, 4};
+// A burst: six stations 1 us apart are each handed 8 frames at the same instant. Every station of
+// either MAC sends all 8 -- no frame reaches the sixteen attempts of ATTEMPT_LIMIT
+// (ref/src/eth_mac_v2.pr.c:54, :1407) -- and with either MAC all 48 arrive.
+//
+// Finding K83, CLOSED BY FINDING K72 (2026-12-23). Until the kernel's order of one instant became
+// the reference's, most of the frames the reference's MAC sent on this bus were never received --
+// 15, 3 and 4 of 48 at seeds 1, 2 and 3: the medium does not deliver a frame that overlapped
+// another at the receiving tap (ethernet/src/bus.cpp, carrier_off), and the reference's MAC had
+// finished those transmissions as successful. Nothing in the MAC, the bus or this case changed;
+// the order of one instant did, and the reference's MAC, run in the order its own kernel runs
+// it, sees its collisions. Which events of which instant were in the wrong order was not traced.
+TEST_CASE("eth_mac_v2 under a burst on six stations delivers every frame, as ethernet_mac_v2 does (K83)", "[eth_mac_v2][bus][compare][k83]") {
     for (std::uint64_t seed : {1u, 2u, 3u})
         for (int k = 0; k < 2; ++k) {
             INFO((k == 0 ? kRef : kOurs) << " seed " << seed);
@@ -444,7 +446,7 @@ TEST_CASE("eth_mac_v2 under a burst on six stations loses frames ethernet_mac_v2
                 CHECK(c.state(i) == "TX_WAIT");
             }
             CHECK(sent == 48);
-            CHECK(got == (k == 0 ? ref_received[seed - 1] : 48u));
+            CHECK(got == 48);
         }
 }
 
@@ -512,9 +514,10 @@ TEST_CASE("eth_mac_v2 on a bus: a station in another partition is refused", "[et
     CHECK(net.objects_of(process::ObjType::LinkTap).size() == 1);  // the station in partition 0 has one
 }
 
-// Finding K72 (the order of one instant's events), PROVISIONAL: the reference runs the events of
-// one instant in the order they were scheduled, this kernel by source module, and that ordering is
-// being changed on another branch. Two stations 41.6 us apart both start at once; the collision
+// Finding K72 (the order of one instant's events): the reference runs the events of one instant in
+// the order they were scheduled, and since 2026-12-23 so does this kernel, which until then ordered
+// them by source module. This case was pinned under the old order and holds unchanged under the
+// new one, for the reason given below. Two stations 41.6 us apart both start at once; the collision
 // is seen at 41.6 us, both abort at 44.8 us, and the other's carrier has left each tap at 86.4 us,
 // so the deference process lowers deference one gap later, at 96.0 us -- which is exactly
 // 44.8 + one slot. A station that drew one slot (seed 1: S1) therefore meets, at one instant, its
@@ -524,8 +527,8 @@ TEST_CASE("eth_mac_v2 on a bus: a station in another partition is refused", "[et
 // deference 1, goes to DEF_WAIT raising Frame Waiting (ref/src/eth_mac_v2.pr.c:1519), and the
 // falling edge sends it in the same instant: Frame Waiting 1 then 0 at 96.0 us. In the other order
 // it would read 0 and go straight to TX_START: the same transmission instant, without that pair of
-// samples. What this pins is what this kernel does today, for both MACs.
-TEST_CASE("eth_mac_v2 on a bus: a backoff ending as deference falls (K72, provisional)", "[eth_mac_v2][bus][k72]") {
+// samples. Pinned for both MACs.
+TEST_CASE("eth_mac_v2 on a bus: a backoff ending as deference falls (K72)", "[eth_mac_v2][bus][k72]") {
     for (const char* mac : {kRef, kOurs}) {
         INFO(mac);
         Coax c(mac, 2, us(41.6), 1);

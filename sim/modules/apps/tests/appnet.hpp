@@ -77,6 +77,63 @@ private:
     std::map<ObjId, int> peer_count_;
 };
 
+// ---- Direct Delivery with the spacing an IP layer gives -----------------------------------------
+
+// The transport name a test selects with `Options::transport = kProtoSpaced`.
+inline constexpr const char* kProtoSpaced = "ddp-spaced";
+
+// Direct Delivery, except that two packets a node sends in one instant leave it 20 us apart.
+//
+// WHY A TEST NEEDS IT. A server keeps ONE passive session per port; the first packet of a new
+// peer binds it, the application is told with an interrupt for the current instant, and only
+// then opens the next passive session (the reference: `tpal_intf_ddp.pr.c`, session lookup and
+// the `data_rcv` state; `gna_clsvr_mgr` re-opens on the OPEN indication). In the reference's
+// order of one instant (finding K72) a second first-packet that is already pending for that
+// instant runs BEFORE the re-open and finds no session: over bare Direct Delivery, of several
+// sessions a client opens in one instant, one is served. That is the reference's behaviour too,
+// and `test_tpal.cpp` pins it. No reference network that carries applications is built that
+// way: under TCP or UDP every packet passes the node's IP, which is a server, so packets
+// sent in one instant are 20 us apart on the wire (measured 2026-12-23, three `slip2_gtwy_adv`:
+// two SYNs sent in one instant are counted at 1.0100491 s and 1.0100691 s). A test whose
+// subject is several concurrent sessions - HTTP 1.0's parallel connections, an email send and
+// receive group started together, two custom phases that start with the application - selects
+// this transport so that it tests the application and not the absence of an IP layer.
+//
+// Only the SPACING is modelled: a packet that finds the "server" idle is not delayed at all, so
+// a lone packet arrives exactly when it would over `ddp`.
+class SpacedDelivery final : public tpal::TpalTransport {
+public:
+    std::string protocol() const override { return kProtoSpaced; }
+    bool open(tpal::TpalRoot& root, tpal::Session& s) override {
+        return !s.active || root.peer_stream(s.remote_address) >= 0;
+    }
+    process::KpStatus send(tpal::TpalRoot& root, const tpal::Session& s, packet::Packet wrapper) override {
+        namespace kp = process::kp;
+        const int strm = s.peer_out_stream >= 0 ? s.peer_out_stream : root.peer_stream(s.remote_address);
+        if (strm < 0) {
+            (void)kp::op_pk_destroy(wrapper);
+            return process::kp_fail(process::KpError::InvalidStream);
+        }
+        auto ici = kp::op_ici_create(tpal::kFmtDdpCmd);
+        if (!ici) return process::kp_fail(ici.error());
+        (void)kp::op_ici_attr_set_str(*ici, "src_addr", root.address());
+        (void)kp::op_ici_attr_set_int32(*ici, "src_port", s.local_port);
+        (void)kp::op_ici_attr_set_int32(*ici, "dest_port", s.remote_port);
+        (void)kp::op_ici_attr_set_int32(*ici, "Type of Service", s.tos);
+        if (auto st = kp::op_ici_install(*ici); !st) return st;
+        const SimTime now = kp::op_sim_time().value_or(SimTime{});
+        const SimTime start = now > free_at_ ? now : free_at_;
+        free_at_ = start + SimTime::from_us(20);
+        auto st = start == now ? kp::op_pk_send(std::move(wrapper), strm)
+                               : kp::op_pk_send_delayed(std::move(wrapper), strm, start - now);
+        (void)kp::op_ici_install(std::nullopt);
+        return st;
+    }
+
+private:
+    SimTime free_at_{};
+};
+
 // ---- a complete client/server scenario --------------------------------------------------------
 
 struct Options {
@@ -153,6 +210,11 @@ public:
     // (see load_configuration): `run()` does it, so a test only calls it when it inspects the
     // registries before running.
     void configure() {
+        if (opt_.transport == kProtoSpaced && !spaced_attached_) {
+            spaced_attached_ = true;
+            for (const Station& s : sc_.stations())
+                if (tpal::TpalRoot* root = tpal_root(s)) root->attach_transport(std::make_unique<SpacedDelivery>());
+        }
         if (!sc_.env().configured()) load_configuration(sc_.net(), sc_.env());
     }
 
@@ -193,6 +255,7 @@ public:
 
 private:
     Options opt_;
+    bool spaced_attached_ = false;
     Scenario sc_;
     ObjId appcfg_ = kInvalidObjId, profcfg_ = kInvalidObjId;
 };

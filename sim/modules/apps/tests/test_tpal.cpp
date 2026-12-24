@@ -162,7 +162,10 @@ TEST_CASE("TPAL results are identical across partitions and thread counts", "[tp
         return out;
     };
     const auto base = run(1, 1);
-    REQUIRE(base.size() >= 9);
+    // A floor, so that the comparison is not one of empty vectors. Three sessions opened in one
+    // instant against one passive port: over bare Direct Delivery the reference's order of one
+    // instant serves one of them (see `SpacedDelivery` in appnet.hpp), (source, seq) all three.
+    REQUIRE(base.size() >= 8);
     for (auto [p, t] : {std::pair{1u, 2u}, std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{2u, 4u}, std::pair{2u, 8u}}) {
         INFO("partitions " << p << " threads " << t);
         CHECK(run(p, t) == base);
