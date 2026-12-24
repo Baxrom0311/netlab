@@ -102,6 +102,7 @@ struct World {
         auto d = model::instantiate_device(*net, device(model_name), node, part);
         INFO((d ? std::string() : d.error().message));
         REQUIRE(d.has_value());
+        models.emplace_back(node, std::string(model_name));
         devs.emplace_back(std::move(node), std::move(*d));
         return devs.back().second;
     }
@@ -125,11 +126,49 @@ struct World {
         REQUIRE(net->add_link(std::move(name), process::LinkEnds{mod(a, tx_a), mod(a, rx_a), mod(b, tx_b), mod(b, rx_b)}, la)
                     .has_value());
     }
+    // Every ethernet_mac_v2 of every device, registered with the network's address pool before
+    // the run, as the product's own builder registers the MACs it makes
+    // (ethernet/src/builder.cpp:369). A MAC otherwise registers at its begsim, and with its node in
+    // a second partition the pool may already have been resolved by then: the MAC then ends the
+    // run by name (ethernet/src/mac.cpp:294-297; sim/docs/ethernet.md section 4). `connected` is
+    // what the MAC computes: whether the transmitter its channel-0 stream feeds has a link.
+    void preregister() {
+        for (const auto& [node, d] : devs) {
+            const NodeModel* nm = &device(model_of(node));
+            for (const auto& m : nm->modules) {
+                if (m.process_model != "ethernet_mac_v2") continue;
+                std::string tx;
+                for (const auto& c : nm->connections)
+                    if (c.kind == model::ConnKind::Stream && c.src_module == m.name && c.dst_index == 0)
+                        for (const auto& t : nm->modules)
+                            if (t.name == c.dst_module && model::medium_of(t) == model::Medium::Ptp &&
+                                t.kind == model::ModuleKind::Transmitter)
+                                tx = t.name;
+                REQUIRE_FALSE(tx.empty());
+                std::int64_t address = -1;
+                if (auto v = net->attr(d.module(m.name), "MAC Parameters.Address"))
+                    if (const auto* i = std::get_if<std::int64_t>(&*v)) address = *i;
+                shared->addresses().register_mac(d.module(m.name), address, net->link_of(d.module(tx)).has_value());
+            }
+        }
+    }
+    std::string model_of(std::string_view node) const {
+        for (const auto& [n, m] : models)
+            if (n == node) return m;
+        FAIL("no node " << node);
+        throw;
+    }
+    std::vector<std::pair<std::string, std::string>> models;  // node -> device model
     // Channel k's busy statistic: channel 0's is registered under no index, channel k's under k.
     std::vector<process::Sample> busy(std::string_view node, std::string_view module, bool tx, int k) const {
         const auto* s = net->local_stat(mod(node, module), tx ? kTxBusy : kRxBusy, k == 0 ? process::kStatIndexNone : k);
         REQUIRE(s != nullptr);
         return {s->begin(), s->end()};
+    }
+    // Packets the node's `sink` took: one sample of 1 each (process/src/models.cpp, Sink).
+    std::size_t sunk(std::string_view node) const {
+        const auto* s = net->local_stat(mod(node, "sink"), "Traffic Sink.Traffic Received (packets)");
+        return s ? s->size() : 0;
     }
     // Frames channel k of a transceiver took: one rising edge of its busy statistic each.
     std::size_t frames(std::string_view node, std::string_view module, bool tx, int k) const {
@@ -248,6 +287,7 @@ TEST_CASE("two library Ethernet stations send every frame on channel 0, and chan
     CHECK(sent >= 40);
     CHECK(w.frames("b", "hub_rx0", false, 0) == sent);
     CHECK(w.frames("b", "hub_tx0", true, 0) == 0);
+    CHECK(w.sunk("b") == sent);  // and b's MAC delivered every one of them up to its sink
     channels_1_to_3_idle(w, "a", device("ethernet_station_adv"));
     channels_1_to_3_idle(w, "b", device("ethernet_station_adv"));
 }
@@ -269,24 +309,33 @@ TEST_CASE("an RPG station takes a station's frames on channel 0, and channels 1 
     channels_1_to_3_idle(w, "rpg", device("ethernet_rpg_station_adv"));
 }
 
-TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
+TEST_CASE("a packet analyzer's IP stack ends the run at t = 0, before any frame, on any channel",
           "[devices][ptp_multichannel][links]") {
+    // ethernet_pkt_analyzer_adv holds ip_dispatch and OUR ip_arp_v4, which does not know the
+    // module-data record our ip_dispatch publishes: every device holding both ends the run at
+    // t = 0 on ARP's diagnosis (finding I23; the device loop of tests/test_device_coverage.cpp
+    // records the same end for this device and four others). So linked to a sending station it
+    // takes nothing, and its four channels are built, registered and idle when the run stops.
     World w;
     w.add("ethernet_station_adv", "st");
     w.add("ethernet_pkt_analyzer_adv", "pa");
     w.link("st_pa", "st", "hub_tx0", "hub_rx0", "pa", "hub_tx_0_0", "hub_rx_0_0");
     configure_station(w, "st", 1, 2, 0.001);
     REQUIRE(w.net->run_until(SimTime::from_ms(50)));
-    INFO(w.net->end_message());
-    const std::size_t sent = w.frames("st", "hub_tx0", true, 0);
-    CHECK(w.frames("pa", "hub_rx_0_0", false, 0) == sent);
+    REQUIRE(w.net->sim_ended());
+    CHECK(w.net->end_message().find("module data record this model does not know") != std::string::npos);
+    for (int k = 0; k < 4; ++k) {
+        INFO("channel " << k);
+        CHECK(w.frames("st", "hub_tx0", true, k) == 0);
+        CHECK(w.frames("pa", "hub_rx_0_0", false, k) == 0);
+    }
     channels_1_to_3_idle(w, "st", device("ethernet_station_adv"));
     channels_1_to_3_idle(w, "pa", device("ethernet_pkt_analyzer_adv"));
 }
 
 namespace {
 // Two stations on ports 0 and 1 of a library ethernet8_switched_pkt_analyzer_adv, the first
-// sending to the second. Returns every busy statistic of the switch and the two stations, in
+// sending to the second; with two partitions the switch is in the second. Returns every busy statistic of the switch and the two stations, in
 // order, for the determinism case.
 std::vector<std::vector<process::Sample>> switched(World& w, kernel::PartitionId parts) {
     w.add("ethernet_station_adv", "a", 0);
@@ -294,9 +343,20 @@ std::vector<std::vector<process::Sample>> switched(World& w, kernel::PartitionId
     w.add("ethernet_station_adv", "b", 0);
     w.link("a_sw", "a", "hub_tx0", "hub_rx0", "sw", "hub_tx_0", "hub_rx_0");
     w.link("b_sw", "b", "hub_tx0", "hub_rx0", "sw", "hub_tx_1", "hub_rx_1");
-    configure_station(w, "a", 1, 2, 0.001);
+    // The bridge forwards once its ports have been through two forward delays of 2 s (`Switch Sim
+    // Efficiency`, ethernet/src/bridge.cpp:334-340), so a sends from 4.5 s, every 10 ms.
+    configure_station(w, "a", 1, 2, 4.5, 0.01);
     configure_station(w, "b", 2, 1, -1);
-    REQUIRE(w.net->run_until(SimTime::from_ms(50)));
+    // The node model gives each port MAC the "Default (Switch)" row of `MAC Parameters`, which is
+    // the host row with Promiscuous Mode enabled (the .nd.m's strings: eight `Default (Switch)`
+    // assignments, one per `mac_<p>.MAC Parameters`). The library's preset table does not carry it
+    // for ethernet_mac_v2 (sim/tools/opnet/census/nd_mac_parameter_presets.py reads eth_mac_v2,
+    // fddi_mac_v4 and tr_mac_op_v2 only), so it is set here, on the switch's eight MACs.
+    for (int p = 0; p < 8; ++p)
+        w.net->set_attr(w.mod("sw", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode",
+                        process::AttrValue{std::int64_t{1}});
+    w.preregister();
+    REQUIRE(w.net->run_until(SimTime::from_seconds(5.0)));
     INFO(w.net->end_message());
     REQUIRE_FALSE(w.net->sim_ended());
     std::vector<std::vector<process::Sample>> all;
@@ -319,8 +379,10 @@ TEST_CASE("a switched packet analyzer forwards a station's frames to another on 
     const std::size_t sent = w.frames("a", "hub_tx0", true, 0);
     CHECK(sent >= 40);
     CHECK(w.frames("sw", "hub_rx_0", false, 0) == sent);
-    CHECK(w.frames("sw", "hub_tx_1", true, 0) == sent);
-    CHECK(w.frames("b", "hub_rx0", false, 0) == sent);
+    // Port 1 sends a's frames and the bridge's own BPDUs, all on channel 0, and b takes them all.
+    CHECK(w.frames("sw", "hub_tx_1", true, 0) > sent);
+    CHECK(w.frames("b", "hub_rx0", false, 0) == w.frames("sw", "hub_tx_1", true, 0));
+    CHECK(w.sunk("b") == sent);
     channels_1_to_3_idle(w, "a", device("ethernet_station_adv"));
     channels_1_to_3_idle(w, "sw", device("ethernet8_switched_pkt_analyzer_adv"));
     channels_1_to_3_idle(w, "b", device("ethernet_station_adv"));
