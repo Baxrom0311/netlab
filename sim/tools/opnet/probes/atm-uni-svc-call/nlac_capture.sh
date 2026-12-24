@@ -110,8 +110,13 @@ atm_uni_dest_adv NLACdst"
 target() { case $1 in ams_traf_gen_v3) echo NLACtrafgen ;; ams_atm_signaling) echo NLACatmsig ;; *) echo "NLAC$1" ;; esac; }
 renames() { local n; for n in $(echo "$PROCS" | awk '{print $1}') $PNNI_RENAME_ONLY $EXS; do n=${n##*/}; printf ' %s=%s' "$n" "$(target "$n")"; done; }
 
-# The case's sixteen and the ATM VC/Switch groups. The dimensioned ones end in `...`: what the
-# reference names a vector annotated by Oms_Dim_Stat_Annotate is what `try` shows.
+# The case's sixteen. op_cvov exports nothing for a pattern that is not the EXACT hierarchical
+# name after the leading `...` (oracle README, "Two facts that file carries"), and says nothing:
+# batch 3 (2026-12-24) wrote the three ATM VC series empty with a trailing `...`. Their names are
+# copied from that batch's own vector header (NLAChdr-try.txt), annotation and all; cmd.exe does
+# not read `<` and `>` inside double quotes as redirection.
+VCSRC='<[SVC (UBR / VPI : 0 / VCI : 0 / Call# : 0)] net_src --> net_dst>'
+VCDST='<[SVC (UBR / VPI : 0 / VCI : 0 / Call# : 0)] net_dst <-- net_src>'
 PATTERNS=(
   "...src.ATM_call_control.ATM.Call Setup Time (sec)"
   "...src.ATM_call_control.ATM.Call Blocking Ratio (%)"
@@ -120,9 +125,9 @@ PATTERNS=(
   "...dst.traf_sink.ATM.Throughput (bits)"
   "...dst.AAL.ATM.AAL5 Delay (sec)"
   "...dst.ATM_layer.ATM.UBR Cell Delay (sec)"
-  "...src.ATM_layer.ATM VC.Load (cells)..."
-  "...dst.ATM_layer.ATM VC.Throughput (cells)..."
-  "...dst.ATM_layer.ATM VC.Throughput (bits)..."
+  "...src.ATM_layer.ATM VC.Load (cells) $VCSRC"
+  "...dst.ATM_layer.ATM VC.Throughput (cells) $VCDST"
+  "...dst.ATM_layer.ATM VC.Throughput (bits) $VCDST"
 )
 FORMAT='HOS#'; HDRFORMAT='HOSF#tT-vsmM'
 
@@ -205,11 +210,12 @@ try)
       "echo === header: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_header -vector_header_format $HDRFORMAT -output_file_path \"$SRC\\NLAChdr-try.txt\" -time_precision 17 -data_precision 17" \
       "echo === setup: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-setup.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[0]}\"" \
       "echo === packets: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-pkts.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[3]}\"" \
+      "echo === vc: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-vc.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[9]}\"" \
       "echo NLAC_TRY_END"; } | sed 's/$/\r/' > "$bat"
   TMO=$((DEADLINE + 600)) submit "copy /y \"$SRC\\NLACtry.bat\" \"$MOD\\NLACtry.bat\" >nul & cd /d \"$MOD\" & call NLACtry.bat" | tr -d '\r' | tee "$HOSTDIR/try.txt"
   same_inst inst_before_try.txt inst_after_try.txt
   echo "=== the gate (case notes 4.4, step 7):"; grep -a "NLAK D[12]" "$HOSTDIR/try.txt" | head -2
-  for f in NLACtry-setup.txt NLACtry-pkts.txt; do echo "--- $f: $(tr -d '\r' < "$HOSTDIR/$f" 2>/dev/null | grep -c .) lines"; tr -d '\r' < "$HOSTDIR/$f" 2>/dev/null | head -4; done
+  for f in NLACtry-setup.txt NLACtry-pkts.txt NLACtry-vc.txt; do echo "--- $f: $(tr -d '\r' < "$HOSTDIR/$f" 2>/dev/null | grep -c .) lines"; tr -d '\r' < "$HOSTDIR/$f" 2>/dev/null | head -4; done
   ;;
 seeds|stage)
   phase=$1; shift; SEEDS="$*"; [ -n "$SEEDS" ] || { echo "no seeds"; exit 64; }
