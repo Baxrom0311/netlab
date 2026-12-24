@@ -12,7 +12,7 @@ Everything is decided; do not re-open design questions. Decisions (all confirmed
 - C++23 everywhere (kernel, models, CLI, UI). No Python in the new product. Old Python NetLab
   (`lab/`) stays as a separate "real mode" (Mininet/FRR) service and is not touched.
 - Partitioned conservative parallel DES from the start; same seed ⇒ bit-identical results for
-  any thread count. Time = int64 picoseconds. Event order (time, priority, source, seq).
+  any thread count. Time = int64 picoseconds. Event order (time, priority, order of scheduling): the reference's, since 2026-12-23 (finding K72; `sim/docs/kernel.md`).
 - Model format: FlatBuffers binary `.nlm` (JSON only for `nlmdump`). Results: binary
   `scalars.bin` + columnar `vectors/*.bin`, mmap readers. No OPNET `.ov/.os`.
 - Process models: C++ class + FSM data table, JSON export for diagrams. `op_*` KP layer with
@@ -411,8 +411,9 @@ rings of its own and behind the reference's FDDI hub (`refport/tests/test_fddi_r
 twelve devices joined to their twins bring their linked MACs up. Eight complete a spanning
 tree since 2026-12-23 (finding K81, closed: one VM probe, `sim/tools/opnet/probes/k81-field-width/`,
 measured that the reference stores an integer wider than its field whole, and the six reference
-formats of the refport now do); the four FDDI switches stop earlier in our bridge at a duplicate
-address -3, which is finding K72 (the bridge module precedes the MACs in those node models).
+formats of the refport now do); the four FDDI switches stopped earlier in our bridge at a duplicate
+address -3 until finding K72 closed on 2026-12-23 (the bridge module precedes the MACs in those
+node models, and the kernel now runs one instant in the reference's order), and complete it too.
 Findings K80 (what the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID`
 for a handle `op_ev_valid` rejects -- read, not measured) and K82 (a 32-bit read of a 64-bit field,
 found by the same probe) are open.
@@ -457,8 +458,8 @@ was not made.
 model by name gets `ref:<name>` first (`sim/docs/process.md` section 5). The validation case
 `wlan-dcf-two-station-refmac` runs the reference's MAC in this kernel against the reference's
 capture, and all 29 statistics agree. The wireless module's MAC agrees on 22 of the same 29, so
-the other seven are that MAC's (W40-W43, W47). It runs under `NETLAB_EVENT_ORDER=lineage` only
-(K72). Findings K111-K115 cover it; K115 is wider than WLAN: 1285 of the library's 3039
+the other seven are that MAC's (W40-W43, W47). It needs the reference's order of one instant,
+the kernel's since K72 closed. Findings K111-K115 cover it; K115 is wider than WLAN: 1285 of the library's 3039
 statistic wires have their rising edge disabled in the reference, and the device library builds
 every wire with both edges. The census: `wlan_station_adv` and `wlan_eth_bridge_adv` are
 D1 and refused at their radio statistic wires.

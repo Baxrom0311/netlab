@@ -1590,85 +1590,15 @@ namespace {
 //     sim/modules/model/library/devices/module_attr_presets.tsv. Absent, the model's own default.
 //   `pkt_capture_mode`: no rows, which is no capture (ref/src/oms_pkt_analyzer.ex.c:54-57).
 // Each is created only if the module does not already carry it.
-// HOW MANY TOKEN RINGS A NETWORK HAS: its tr_mac_op_v2 modules joined by links, counted as the
-// connected groups of two or more. Three stations on three simplex links are one ring; two
-// switches on one link are one; a station, two switches and a station in a row are three.
-std::size_t token_rings(const process::Network& net) {
-    using process::ObjId;
-    using process::ObjType;
-    using process::TopoAssoc;
-    std::map<ObjId, ObjId> group;  // MAC -> the lowest MAC id of its group; ordered, and only counted
-    for (ObjId q : net.objects_of(ObjType::MetaQps)) {
-        const auto model = net.attr(q, "process model");
-        if (model && std::holds_alternative<std::string>(*model) && std::get<std::string>(*model) == "tr_mac_op_v2")
-            group.emplace(q, q);
-    }
-    const auto root = [&](ObjId x) {
-        while (group.at(x) != x) x = group.at(x);
-        return x;
-    };
-    for (const auto& [mac, unused] : group) {
-        (void)unused;
-        for (ObjId tx : net.associations(mac, TopoAssoc::Out, ObjType::PtTx))
-            for (ObjId rx : net.associations(tx, TopoAssoc::Out, ObjType::PtRx))
-                for (ObjId peer : net.associations(rx, TopoAssoc::Out, ObjType::MetaQps)) {
-                    if (!group.contains(peer)) continue;
-                    const ObjId a = root(mac), b = root(peer);
-                    if (a != b) group[std::max(a, b)] = std::min(a, b);
-                }
-    }
-    std::map<ObjId, std::size_t> members;
-    for (const auto& [mac, unused] : group) {
-        (void)unused;
-        ++members[root(mac)];
-    }
-    std::size_t rings = 0;
-    for (const auto& [r, n] : members) {
-        (void)r;
-        if (n >= 2) ++rings;
-    }
-    return rings;
-}
-
-// Whether some node holds two or more tr_mac_op_v2 modules: a bridge or a switch does, a station
-// does not.
-bool has_multi_mac_node(const process::Network& net) {
-    std::map<process::ObjId, std::size_t> per_node;
-    for (process::ObjId q : net.objects_of(process::ObjType::MetaQps)) {
-        const auto model = net.attr(q, "process model");
-        if (model && std::holds_alternative<std::string>(*model) && std::get<std::string>(*model) == "tr_mac_op_v2")
-            if (++per_node[net.object(q).parent] >= 2) return true;
-    }
-    return false;
-}
-
 process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjId module) {
-    // REFUSED BY NAME: more than one token ring in a network that has a node with several
-    // token-ring MACs -- a bridge or a switch (finding K72). tr_mac_op_v2 steps through its
-    // initialisation with zero-delay self interrupts and relies on EVERY MAC having run one step
-    // before any runs the next: the reference's kernel runs the events of one instant in the
-    // order they were scheduled, measured with NLTRmk.em.c mode 0. This kernel orders one instant
-    // by source module, so the MAC with the lowest object id runs all its steps first, and the
-    // address package it shares with the others sizes its array from the MACs counted so far
-    // (ref/src/oms_auto_addr_support.ex.c:190-198). MEASURED here before this refusal, each a
-    // segmentation fault at :859 of that file: two switches joined by two links (two rings); a
-    // station, two switches and a station in a row (three); the same without the last link (two).
-    // What is NOT refused, because it runs: one ring of any devices, and several rings of
-    // single-MAC stations (refport/tests/test_tr_ring.cpp builds two and three). That the
-    // boundary is the multi-MAC node is what those measurements fit, not something derived.
-    // Under the reference's own order of one instant (EventOrder::Lineage, or Bounded, which
-    // agrees with it on this) the registration runs as written and nothing is refused.
-    if (const std::size_t rings = token_rings(net);
-        kernel::default_event_order() == kernel::EventOrder::Source && rings > 1 && has_multi_mac_node(net)) {
-        net.report(process::RunError{process::RunError::Kind::Kp, module,
-                                     "tr_mac_op_v2: this network has " + std::to_string(rings) +
-                                         " token rings and a node with more than one token-ring MAC, which is "
-                                         "refused: the reference's ring registration needs every MAC to run each "
-                                         "zero-delay step of its initialisation before any runs the next, and this "
-                                         "kernel orders one instant by source module (finding K72)",
-                                     SimTime{}});
-        return process::kp_fail(process::KpError::Unimplemented);
-    }
+    // Nothing is refused here since finding K72 closed (2026-12-23). Until then a network with more
+    // than one token ring and a node holding several token-ring MACs was refused by name: the
+    // model steps through its initialisation with zero-delay self interrupts and relies on every
+    // MAC having run one step before any runs the next (the address package the MACs share sizes
+    // its array from the MACs counted so far, ref/src/oms_auto_addr_support.ex.c:190-198, and a
+    // later MAC read through a nil entry at :859). The kernel now runs the events of one instant
+    // in the order they were scheduled, as the reference does, and the registration runs as
+    // written.
     if (!net.attr_exists(module, "pkt_capture_mode")) {
         if (auto c = net.add_compound(module, "pkt_capture_mode"); !c) return process::kp_fail(c.error());
     }
@@ -1706,60 +1636,7 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
 // the two values as this product's flat attributes `MAC Parameters.Address` and
 // `MAC Parameters.Promiscuous Mode`, and they are what the row is made from; a device document's
 // `MAC Parameters preset` chooses between the two symbols.
-// The process model of `id`, or "".
-std::string model_of(const process::Network& net, process::ObjId id) {
-    const auto m = net.attr(id, "process model");
-    return m && std::holds_alternative<std::string>(*m) ? std::get<std::string>(*m) : std::string{};
-}
-
-// REFUSED BY NAME under this kernel's default order of one instant (finding K72), where the coax
-// MAC's initialisation depends on every module having run one zero-delay step before any runs the
-// next -- which the reference's kernel gives (one queue in insertion order, measured with
-// NLTRmk.em.c mode 0) and EventOrder::Source does not: there the module with the lowest object id
-// runs its whole chain of steps first. Two shapes, each MEASURED here before this refusal
-// (2026-12-23, model/tests/test_coax_devices.cpp, GCC 15.2.0 Debug):
-//   (a) a node with more than one eth_mac_v2 -- every `ethcoax<N>_bridge_adv`. A port MAC whose
-//       `start` state exits before the node's other MACs have resolved their addresses calls
-//       oms_aa_dest_status_set (ref/src/eth_mac_v2.pr.c:1603), whose search reads the last of the
-//       addresses counted so far through a nil entry: a segmentation fault at
-//       ref/src/oms_auto_addr_support.ex.c:860 -- the same package and the same fault as
-//       tr_mac_op_v2's (declare_tr_mac_attributes above).
-//   (b) a node in which an `ethernet_mac_interface` was created before the MAC --
-//       `ethcoax_station_adv`, whose document lists `eth_mac_intf` before `mac`. The interface
-//       looks for its MAC in the process registry two zero-delay steps after begin-simulation
-//       (ethernet/src/station.cpp, `wait_exit`; three in the reference's, generated
-//       ethernet_mac_interface.pr.c:245-300), the MAC registers in its INIT exit, one step after
-//       (ref/src/eth_mac_v2.pr.c:757-763), and the interface's two steps run first: it ends the
-//       run with "the node must contain exactly one MAC process".
-// A station built by ethernet::EthBuilder creates its MAC first, so (b) does not reach it and
-// model/tests/test_eth_coax_mac.cpp runs as it did. Under EventOrder::Lineage or Bounded, which
-// agree with the reference on these steps, nothing is refused.
-std::string eth_mac_v2_order_refusal(const process::Network& net, process::ObjId module) {
-    if (kernel::default_event_order() != kernel::EventOrder::Source) return {};
-    const process::ObjId node = net.object(module).parent;
-    for (const process::ObjId sib : net.object(node).children) {
-        if (sib == module) continue;
-        const std::string m = model_of(net, sib);
-        if (m == "eth_mac_v2")
-            return "eth_mac_v2: this node holds more than one coax MAC (a bridge), which is refused under this "
-                   "kernel's default order of one instant: the reference's address package needs every MAC to "
-                   "resolve its address before any port MAC leaves its start state, and this kernel orders one "
-                   "instant by source module (finding K72; run with NETLAB_EVENT_ORDER=lineage)";
-        if (m == "ethernet_mac_interface" && sib < module)
-            return "eth_mac_v2: this node's ethernet_mac_interface was created before its MAC, which is refused "
-                   "under this kernel's default order of one instant: the interface looks for the MAC in the "
-                   "registry two zero-delay steps after begin-simulation, before the MAC's one step has "
-                   "registered it, because this kernel orders one instant by source module (finding K72; run "
-                   "with NETLAB_EVENT_ORDER=lineage)";
-    }
-    return {};
-}
-
 process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::ObjId module) {
-    if (const std::string why = eth_mac_v2_order_refusal(net, module); !why.empty()) {
-        net.report(process::RunError{process::RunError::Kind::Kp, module, why, SimTime{}});
-        return process::kp_fail(process::KpError::Unimplemented);
-    }
     if (net.attr_exists(module, "MAC Parameters")) return {};
     std::int64_t address = -2;
     std::int64_t promiscuous = 0;
@@ -1804,10 +1681,9 @@ process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::
 // defaults -- FDDI Station Latency 1E-07 (:4095), FDDI Hop Propagation Delay 3.3E-06 (:4111),
 // FDDI Spawn Station Offset 0 (:1953-1957).
 //
-// NOT REFUSED HERE, and that is a measurement still owed: tr_mac_op_v2's refusal of several
-// rings with a multi-MAC node (finding K72) rests on a crash measured for token ring. This
-// model registers through the same address package in the same zero-delay steps, so the same
-// order dependence is to be expected; sim/docs/node-models.md says what was and was not run.
+// This model registers through the same address package as tr_mac_op_v2, in the same zero-delay
+// steps, and so depended on the order of one instant in the same way (finding K72, closed
+// 2026-12-23: the kernel runs one instant in the order the reference does).
 process::KpStatus declare_fddi_mac_attributes(process::Network& net, process::ObjId module) {
     if (net.attr_exists(module, "MAC Parameters")) return {};
     bool promiscuous = false;

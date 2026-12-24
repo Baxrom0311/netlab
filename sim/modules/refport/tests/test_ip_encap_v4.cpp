@@ -177,7 +177,7 @@ extern "C" const char* __lsan_default_suppressions() {
            // :8562), and the interface's request ICI (wlan_mac_interface.pr.c:138), allocated
            // once for the run; both termination blocks are empty (wlan_mac.pr.c:9159-9166).
            // Measured 2026-12-23 with these lines off, tests/test_wlan_mac.cpp under
-           // NETLAB_EVENT_ORDER=lineage: 16660 bytes in 220 allocations, every direct one under
+           // the reference's order of one instant: 16660 bytes in 220 allocations, every direct one under
            // the first two names and the peer table's under the MAC's FSM (the file name, since
            // the FSM function's name is a prefix of every procedure of the file).
            "leak:wlan_mac_sv_init\n"
@@ -187,7 +187,7 @@ extern "C" const char* __lsan_default_suppressions() {
            // queues and indication ICI (wlan_mac_hcf.pr.c:1540, :1568, :1610, :1792, :1833, :1899),
            // allocated once in wlan_hcf_sv_init for the run; "No Termination Block" (:13721).
            // Measured 2026-12-24 with these two lines off, the HCF case of tests/test_wlan_mac.cpp
-           // under NETLAB_EVENT_ORDER=lineage: 3242 bytes in 54 allocations, 20 of the 21 reports
+           // under the reference's order of one instant: 3242 bytes in 54 allocations, 20 of the 21 reports
            // with a frame in wlan_mac_hcf.pr.c and the 21st indirect.
            "leak:wlan_hcf_sv_init\n"
            "leak:ref/src/wlan_mac_hcf.pr.c\n"

@@ -16,8 +16,9 @@
 //     (wlan_mac.pr.c:1487-1565, 1686-1765): the data rate, and channel 1's band;
 //   * the run is the same at every thread count; a WLAN MAC in a second partition is refused by
 //     name (file-scope state, finding K50);
-//   * under this kernel's default order of one instant two WLAN MACs are refused by name
-//     (finding K72); ctest runs this file under both orders.
+//   * two WLAN MACs in one network need the reference's order of one instant (finding K72,
+//     closed: it is the kernel's, and the refusal by name that stood here under the old order
+//     went with the finding).
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -38,8 +39,6 @@ using process::Network;
 using process::ObjId;
 
 namespace {
-
-bool reference_order() { return kernel::default_event_order() != kernel::EventOrder::Source; }
 
 struct DcfScenario {
     double distance_m = 10.0;
@@ -204,13 +203,6 @@ TEST_CASE("two reference WLAN stations exchange frames over the radio medium", "
     const Result r = run(sc);
     for (const auto& e : r.errors) WARN(e);
     if (!r.end_message.empty()) WARN("ended: " << r.end_message);
-    if (!reference_order()) {
-        // Finding K72: refused by name before anything runs.
-        REQUIRE_FALSE(r.errors.empty());
-        for (const auto& e : r.errors) CHECK(e.find("finding K72") != std::string::npos);
-        CHECK(r.sent_a.empty());
-        return;
-    }
     REQUIRE(r.ok);
     CHECK(r.errors.empty());
     CHECK(r.end_message.empty());
@@ -254,7 +246,6 @@ TEST_CASE("without the reference's wlan_txdel the reference MAC's ACK goes out a
     // Finding K113, as a test: the kernel's txdel divides by the transmitter channel's 11 Mbit/s,
     // so the same 304-bit ACK is 27.6 us on the air, and the station that waits for it sees it end
     // 276 us early. The capture measures 304 (a.ra_rx busy, 0.0304 = 100 ACKs a second x 304 us).
-    if (!reference_order()) SKIP("the two-station network is refused under the default order (K72)");
     DcfScenario sc;
     sc.until_s = 0.205;
     sc.reference_stages = false;
@@ -265,7 +256,6 @@ TEST_CASE("without the reference's wlan_txdel the reference MAC's ACK goes out a
 }
 
 TEST_CASE("the reference's WLAN MAC: one result at every thread count", "[refport][pr][wlan]") {
-    if (!reference_order()) SKIP("the two-station network is refused under the default order (K72)");
     for (const bool hcf : {false, true}) {
         DcfScenario sc;
         sc.until_s = 0.505;
@@ -307,7 +297,6 @@ TEST_CASE("the reference's WLAN MAC in two partitions", "[.wlan_two_abort]") {
 // six times and delivered 13 of 41 frames in 0.505 s.
 TEST_CASE("with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers",
           "[refport][pr][wlan]") {
-    if (!reference_order()) SKIP("the two-station network is refused under the default order (K72)");
     DcfScenario sc;
     sc.until_s = 0.505;
     sc.hcf = true;

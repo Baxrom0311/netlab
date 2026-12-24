@@ -294,11 +294,12 @@ set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
 # the kernel's or the medium's. Two differences of ours had to be answered first, each a finding:
 # the reference's MAC sends its ACK at 1 Mbit/s and says so only in the frame, which the kernel's
 # txdel does not read (K113; the reference's wlan_txdel and wlan_ber stages are installed), and
-# this product names a statistic's dimension by its index, not its annotation (K114). It runs
-# under the reference's order of one instant, without which two of these MACs are refused (K72).
+# this product names a statistic's dimension by its index, not its annotation (K114). It needs
+# the reference's order of one instant, which is the kernel's since finding K72 closed.
 #
 # MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
-# wlan-dcf-two-station-refmac` alone under NETLAB_EVENT_ORDER=lineage, three runs in a row at
+# wlan-dcf-two-station-refmac` alone under the environment switch for the reference's order that
+# existed until finding K72 closed (NETLAB_EVENT_ORDER=lineage), three runs in a row at
 # adf99bab (after K115): 299.56, 322.07 and 368.76 s wall, 853 376 to 857 580 kB peak resident,
 # 1-minute load averages of 14 to 26 from other work while they ran (the first measurement, at
 # 9cb17b23 before K115, was 389.90 s and 872 568 kB at a load of 27). Twenty runs of 100 s; the
@@ -310,7 +311,6 @@ add_test(NAME netlab_validate_case_wlan_dcf_two_station_refmac
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-refmac-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-refmac-report.json")
 set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
-  ENVIRONMENT "NETLAB_EVENT_ORDER=lineage"
   PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 3600)
 

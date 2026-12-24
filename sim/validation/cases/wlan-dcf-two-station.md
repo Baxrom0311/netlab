@@ -264,9 +264,11 @@ The answer to K113 is the reference's own `wlan_txdel` and `wlan_ber` stages
 module's MAC sets its channel's rate for the ACK, so it does not need them. Since K115 the stations'
 transmitter-busy wire fires on its falling edge only, as `wlan_station_adv.nd.m` stores it; the
 case agreed on all 29 before and after that change (gate runs at `9cb17b23` and `adf99bab`), and
-it is what lets the reference's HCF MAC wait for its ACK at all. The run takes the
-reference's order of one instant (`NETLAB_EVENT_ORDER=lineage`). Under the default order two
-reference WLAN MACs are refused by name (K72, observable 5). The default order is what stopped the
-first run: station b looked up a BSS list that station a had already destroyed.
+it is what lets the reference's HCF MAC wait for its ACK at all. The run needs the
+reference's order of one instant, which is the kernel's since finding K72 closed (2026-12-23).
+When this case was written it was not: the old order is what stopped the first run -- station b
+looked up a BSS list that station a had already destroyed -- two reference WLAN MACs were
+refused by name under it (K72, the WLAN MAC among its observables), and the case ran under an
+environment switch that no longer exists.
 
-    NETLAB_EVENT_ORDER=lineage netlab-validate run wlan-dcf-two-station-refmac
+    netlab-validate run wlan-dcf-two-station-refmac

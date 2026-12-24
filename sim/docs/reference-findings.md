@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 76
+    open findings: 74
 
 ## Settled by a reading, and NOT a finding
 
@@ -4303,8 +4303,8 @@ should not spend it again.
   receiver.`, and per transmitter channel `busy`, `throughput (bits/sec)`, `throughput
   (packets/sec)` and `utilization` under `radio transmitter.`. (A receiver `utilization` was
   probed too and the result file holds none.)
-- **Ours:** `sim/modules/wireless/src/medium.cpp:513` registers `radio transmitter.busy` and
-  `:744-753` register `radio receiver.received power (W)`, `busy` and `signal/noise ratio (dB)`.
+- **Ours:** `sim/modules/wireless/src/medium.cpp:517` registers `radio transmitter.busy` and
+  `:748-757` register `radio receiver.received power (W)`, `busy` and `signal/noise ratio (dB)`.
   netmodel's own radio pipeline has the rest (`sim/docs/netmodel.md`, the statistics table); this
   module's transceivers do not go through it.
 - **What differs:** nine statistics a reference WLAN node produces have no counterpart: the
@@ -4329,7 +4329,7 @@ should not spend it again.
   reception starts and an `Undefined` entry at the instant it ends (0.10000003333333334 s
   47.456521479187998, 0.10030330606060606 s Undefined, and so on: two entries a frame).
   `bit error rate` has the same shape.
-- **Ours:** `sim/modules/wireless/src/medium.cpp:871` writes one sample a reception and nothing at
+- **Ours:** `sim/modules/wireless/src/medium.cpp:875` writes one sample a reception and nothing at
   its end.
 - **What differs:** the reference's vector is defined only while a packet is being received.
   `netlab-validate`'s reader drops `Undefined` entries, so a sample mean agrees (47.4565 dB on
@@ -4366,7 +4366,7 @@ should not spend it again.
   from that, and `:63` the processing gain. An ACK of an 11 Mbit/s station goes out at
   1 Mbit/s (MEASURED: 304 bits in 304 us), so it is read off `dpsk` at SNR + 10.4 dB, and that
   curve is exactly 0 from 14.8 dB.
-- **Ours:** `sim/modules/wireless/src/pipeline.cpp:206` takes `td.tx_attrs->data_rate_bps`, the
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:203` takes `td.tx_attrs->data_rate_bps`, the
   transmitter CHANNEL's rate, with the comment that "the MAC sends every frame at its station's
   channel rate". It does not: `sim/modules/wireless/src/mac.cpp:1192` sends a response at
   `control_rate_`.
@@ -11568,12 +11568,12 @@ should not spend it again.
 - **Closes when:** `mac_request` is the reference file's eleven attributes and our Ethernet
   modules carry their VLAN state the way `ethernet_mac_v2` does.
 
-### K72 — the reference runs the events of one instant in the order they were scheduled; this kernel orders them by source module
+### K72 — the reference runs the events of one instant in the order they were scheduled; this kernel ordered them by source module
 
 - **Module:** kernel, process; found from refport
-- **Status:** open 2026-12-22, VERIFIED BY RUNNING IT -- measured on the reference, three
-  consequences measured here, one of them refused by name; the reference's order is built
-  and measured behind a switch, and the default is not changed
+- **Status:** closed 2026-12-23, VERIFIED BY RUNNING IT -- the kernel's order of one instant is
+  the reference's (branch `sim/k72-lineage-default`); opened 2026-12-22, measured on the
+  reference, the consequences measured here, and every one of them re-measured after the change
 - **Reference:** `tr/tr_mac_op_v2.pr.c:2229`, `:2605`, `:3132`, `:3244` are the shape -- a state
   that ends with `op_intrpt_schedule_self (op_sim_time (), 0)` to reach the next step of the
   initialisation "after everybody else has done this one"; `:1478-1497` sums what every station
@@ -11623,20 +11623,23 @@ should not spend it again.
   library station `ethcoax_station_adv` the `eth_mac_intf` module precedes `mac` in object order,
   so the interface runs its zero-delay start to the end before the MAC registers in its INIT exit
   (`eth_mac_v2.pr.c:757-763`), finds no MAC, and ends the run ("the node must contain exactly one
-  MAC process"). Both are refused before the run starts, under the default order only
-  (`eth_mac_v2_order_refusal`, `sim/modules/refport/src/refport_models.cpp`); under `lineage` all
-  five coax devices run, and `netlab_coax_devices_lineage_tests` is that run.
-  (5) **The reference's WLAN MAC, refused by name (2026-12-24, branch `sim/wlan-mac`).**
-  `wireless_lan/wlan_mac` builds the run's BSS list in three zero-delay steps. Every MAC adds
-  itself in INIT (`ref/src/wlan_mac.pr.c:1316`), looks its BSS up in INIT's exit (`:1686`), and
-  the first to reach BSS_INIT's exit destroys the list (`:8398`). With two stations, station a ran
-  both of its exits before station b ran its first. b's `get_index` then failed, and
-  `wlan_error_print` ended the run at t = 0 ("Index of an unknown BSS ID requested", through
-  `ref/src/wlan_support.ex.c:624`). This was read with a debugger. A network with more than one
-  `wlan_dispatch` is refused before it runs, under the default order only (`wlan_order_refusal`,
-  `sim/modules/refport/src/refport_wlan_models.cpp:846`). Under `lineage` the two-station exchange
-  runs and agrees with the reference's capture on all 29 statistics
-  (`netlab_validate_case_wlan_dcf_two_station_refmac`, `netlab_refport_wlan_lineage_tests`).
+  MAC process"). Both were refused before the run started, under the old order only (a refusal in
+  `sim/modules/refport/src/refport_models.cpp`, deleted with the finding's closing); under the
+  reference's order all five coax devices run.
+  (5) **The reference's WLAN MAC, refused by name (2026-12-24, branch `sim/wlan-mac`) and no
+  longer.** `wireless_lan/wlan_mac` builds the run's BSS list in three zero-delay steps. Every
+  MAC adds itself in INIT (`ref/src/wlan_mac.pr.c:1316`), looks its BSS up in INIT's exit
+  (`:1686`), and the first to reach BSS_INIT's exit destroys the list (`:8398`). With two
+  stations, under the old order, station a ran both of its exits before station b ran its first.
+  b's `get_index` then failed, and `wlan_error_print` ended the run at t = 0 ("Index of an
+  unknown BSS ID requested", through `ref/src/wlan_support.ex.c:624`). This was read with a
+  debugger. A network with more than one `wlan_dispatch` was refused before it ran, under the old
+  order only; the refusal was written while this finding was closing on another branch and was
+  deleted on the merge of the two (`sim/modules/refport/src/refport_wlan_models.cpp` keeps the
+  account as a comment), since nothing above the kernel can select the old order. Under the
+  reference's order the two-station exchange runs and agrees with the reference's capture on
+  all 29 statistics (`netlab_validate_case_wlan_dcf_two_station_refmac`; `netlab_refport_tests
+  "[wlan]"`).
 - **The rule, pinned down (2026-12-22, second probe,** `NLTRmk.em.c` mode 5, output
   `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/o-mode5.txt`**):** eleven shapes -- one future
   instant scheduled from five earlier ones against object order, `op_intrpt_priority_set`, a
@@ -11651,7 +11654,7 @@ should not spend it again.
   decision, because the exact one changes what a comparison costs and the cheap one is not exact.
 - **Built and measured, behind a switch (2026-12-22, branch `sim/k72-instant-order`):** the
   kernel has three orders (`EventOrder` in `sim/modules/kernel/include/netlab/kernel/event.hpp`);
-  the default is still the old one and `NETLAB_EVENT_ORDER` selects another for a whole process.
+  the default was still the old one and `NETLAB_EVENT_ORDER` selected another for a whole process.
   `lineage` is the reference's rule and gives one result at every partitioning (`sim/docs/kernel.md`
   has how, and what it costs). Separately and by default: an interrupt is queued with its
   destination's node, module and interrupt priority in that order, `op_intrpt_priority_set`
@@ -11694,28 +11697,71 @@ should not spend it again.
   the same spanning tree as the eight FDDI bridges (bridge addresses 0xFFFF00000000 and ...01,
   root path cost 19, both ports forwarding, three BPDUs each way in a second), and nothing else
   in that case moves.
-- **What closing it needs:** the repairs of (g); the kernel cases that pin `(source, seq)` and
-  the feed-forward window count rewritten; the default changed and the switch, `Bounded` and the
-  two conditional refusals deleted; every pin of (b)-(e) moved to the reference's figure.
+- **Closed 2026-12-23 (branch `sim/k72-lineage-default`).** `kDefaultEventOrder` is
+  `EventOrder::Lineage`; the environment switch `NETLAB_EVENT_ORDER` and its ctest variants are
+  deleted, and so are both refusals by name (the multi-ring token-ring network and the coax
+  MAC's). `Source` and `Bounded` remain values of the kernel's `Config::order` for its own tests
+  and benchmark and for `sim/modules/ns3host/tests/test_p2p.cpp`; nothing else sets them. What
+  it took, each measured with GCC 15.2.0 Debug ASan/UBSan unless it says otherwise:
+  (1) **The ranking made affordable** (issue #295): the barrier's merge is cut into independent
+  pieces and run in parallel, the ranks being the same numbers; `sim/docs/kernel.md` ("Making it
+  affordable") has the counts of ties, the cost and what was not done.
+  (2) **The BGP triangle of (g) was run in the reference** (one VM probe,
+  `~/netlab-oracles/opnet/ema/src/NLTRbgp.em.c`, capture in
+  `~/netlab-oracles/opnet/ema/refroot/k72-bgp-triangle/`): three `slip2_gtwy_adv` in a full
+  mesh, all speakers started at 1.0 s, and all three sessions come up. The reference's IP is a
+  server, so two SYNs sent in one instant reach TCP 20 us apart (inbound connections counted at
+  1.0100491 s and 1.0100691 s) and BGP's single-shot passive open has been re-armed for the
+  second. The defect was in the test's stand-in IP relay, which delivered both in one instant;
+  it now spaces them (`sim/modules/bgp/tests/bgpnet.hpp`), `sim/docs/bgp.md` has the capture's
+  reading, and `netlab_bgp_tests` is 205 of 205 under either order.
+  (3) **The six application cases of (g)** were each a scenario decided by the order of one
+  instant, none a defect of the module: four open several sessions in one instant against one
+  passive port over bare Direct Delivery, where by the reference's code
+  (`tpal/tpal_intf_ddp.pr.c`) the reference serves one too -- read, not run there
+  (`sim/docs/apps.md`, "One passive session per port"); two were ties the scenario did not
+  need. `netlab_apps_tests` is 106 of 106 under either order.
+  (4) **Finding W7's argument was re-derived** from the reference's rule in place of this
+  kernel's key, and its limit stated (`sim/modules/wireless/tests/test_wireless_findings.cpp`);
+  its three counts moved (35, 702, 661 to 36, 711, 652) and have no reference figure.
+  (5) **Pins moved, each toward the reference:** the two shared-ring arrival times of (b), now
+  the reference's to the nanosecond (`sim/modules/refport/tests/test_tr_ring.cpp`); all 15
+  shapes of `sim/modules/process/tests/test_instant_order.cpp` equal the reference's (3 before);
+  the ARP request issued in the instant of a sweep is sent once, which is what the reference's
+  order gives (`sim/modules/arp/tests/test_timers.cpp`; 2 before, recorded then as a
+  deviation). **Pins moved with no reference figure to move toward:** the token-ring twins'
+  second bridge counts all three of the root's BPDUs (2 before, pinned then "as measured, not
+  as right"); the three multi-ring topologies and the four FDDI switches run where they were
+  refused or stopped; a token-ring station left on no link ends the run from its interface
+  (measured, not right or wrong: `sim/docs/node-models.md`); the kernel's own cases
+  (`sim/modules/kernel/tests/test_scheduler.cpp`, `test_simulation.cpp`) pin insertion order
+  where they pinned `(source, seq)`, and the feed-forward case pins 401 windows where it pinned
+  2 -- the one cost of the rule that is structural (`sim/docs/kernel.md`).
+  And one disagreement nobody had tied to the order went away with it: **finding K83**, the
+  reference's coax MAC losing 33 to 45 of 48 frames in a burst on this product's bus, where it
+  now delivers all 48 as this product's MAC does.
+  (6) **No validation statistic moved:** `sim/tools/opnet/validation_moves.py` over the ten
+  suite cases and the loaded-coax case, the tree at commit `990c357f` run under each order with
+  the switch it still had, GCC 15.2.0 RelWithDebInfo: 0 of 141 and 0 of 10, and the same
+  verdicts (141 pass; 4 pass and 6 inconclusive).
 - **Tests:** `netlab_kernel_tests "[order]"` (each order on one queue, and one result at every
   partitioning and thread count); `netlab_process_tests "[k72]"` (the measured shapes, ours beside
-  the reference's); `netlab_device_coverage_tests "[k72]"` (the three refused topologies);
-  `netlab_refport_tests "[k69]"` pins the two shared-ring figures as known-wrong, with the
-  reference's beside them; `netlab_device_coverage_tests "[coax]"` asserts the coax refusal of
-  (4) under the default order, and `netlab_coax_devices_lineage_tests` (the same cases, under
-  `NETLAB_EVENT_ORDER=lineage`) what the five devices do.
-  `netlab_device_coverage_fddi_twins_lineage` and `netlab_device_coverage_fddi_twins_bounded`
-  run the FDDI twins under each order,
-  and the same case under the default pins the four switches at -3 as known-wrong.
-- **A fifth observable, 2026-12-23: `serial_hub`.** The switch waits four zero-time self
-  interrupts for IP to finish initialising (`refport/ref/src/serial_hub.pr.c:806-836`) and then
-  reads every linked router's interface table. Under the default order a switch whose module has
-  the lower id runs all four before IP's first: it finds three empty tables, learns no address,
-  and destroys every datagram as having no next hop. Under `NETLAB_EVENT_ORDER=lineage` the waits
-  interleave with IP's and the same network delivers (GCC 15.2.0 Debug, one run each). Pinned as
-  known-wrong by `netlab_refport_tests "[serial_hub][K72]"` under the default; the other cases,
-  and the four library switches in `netlab_device_coverage_tests "[serial_hub]"`, create the
-  switch after its routers.
+  the reference's); `netlab_device_coverage_tests "[k72]"` (the topologies that were refused, running);
+  `netlab_refport_tests "[k69]"` pins the two shared-ring figures at the reference's;
+  `netlab_device_coverage_tests "[coax]"` is what the five coax devices do, and the FDDI twins
+  case of the same binary has all twelve devices complete a spanning tree. (Until the finding
+  closed these ran a second time under the environment switch, as ctest entries of their own.)
+- **A fifth observable, found 2026-12-23 on another branch while this was being closed:
+  `serial_hub`.** The switch waits four zero-time self interrupts for IP to finish initialising
+  (`refport/ref/src/serial_hub.pr.c:806-836`) and then reads every linked router's interface
+  table. Under the old default order a switch whose module had the lower id ran all four before
+  IP's first: it found three empty tables, learned no address, and destroyed every datagram as
+  having no next hop; it was pinned as known-wrong, and every other case created the switch after
+  its routers. Under the reference's order, the default since this finding closed, the waits
+  interleave with IP's and the same network delivers whichever is created first:
+  `netlab_refport_tests "[serial_hub][K72]"` (`sim/modules/refport/tests/test_serial_hub.cpp`)
+  asserts the delivery with the switch created first, and the four library switches of
+  `netlab_device_coverage_tests "[serial_hub]"` are run in both orders of creation.
 
 ### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged
 
@@ -12340,8 +12386,10 @@ should not spend it again.
 ### K83 — under a burst, the reference's coax MAC on this bus finishes as sent frames that never arrive
 
 - **Module:** ethernet (the bus medium), refport (`ethcoax/eth_mac_v2`)
-- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT on this product only -- measured and pinned;
-  the cause is not established and nothing has been changed for it
+- **Status:** closed 2026-12-23 by finding K72, VERIFIED BY RUNNING IT on this product only --
+  with the kernel's order of one instant changed to the reference's, and nothing else, the
+  reference's MAC delivers all 48 frames at all three seeds; opened the same day, measured and
+  pinned, with the cause not established
 - **Reference:** `ref/src/eth_mac_v2.pr.c` (generated by the reference's op_mko): a transmission
   ends in TXEV_WAIT on `XMITTING_LOW`, and is aborted only on `COLL_DET_HIGH` (`:1299-1300`), an EDGE of the
   collision-status wire (`:90-92`), with all three statistic interrupts disabled in TX_WAIT,
@@ -12366,8 +12414,16 @@ should not spend it again.
 - **Observable:** frame loss of the reference's coax MAC under contention, on this product's bus.
   The seven light scenarios of `sim/docs/ethernet.md` section 9 agree sample for sample; this
   load does not. Nothing in `netlab_validate_case_eth_coax_collisions` runs the reference's MAC.
-- **Tests:** `netlab_device_coverage_tests "[k83]"` (`model/tests/test_eth_coax_mac.cpp`) pins the
-  counts for both MACs.
+- **Closed (2026-12-23, branch `sim/k72-lineage-default`):** the loss was the order of one
+  instant. With `kDefaultEventOrder` changed to the reference's order (finding K72) and no change
+  to the MAC, the bus or the case, 48 of 48 arrive with `eth_mac_v2` at seeds 1, 2 and 3, as with
+  `ethernet_mac_v2` (GCC 15.2.0 Debug ASan/UBSan). The "leading reading" above -- a missing
+  rising edge at a tap already in collision -- was never tested and is not what changed. Which
+  events of which instant ran in the wrong order under the old rule was not traced, so the
+  mechanism is known only as far as "the reference's MAC, run in its own kernel's order, sees its
+  collisions".
+- **Tests:** `netlab_device_coverage_tests "[k83]"` (`model/tests/test_eth_coax_mac.cpp`) pins
+  48 of 48 for both MACs.
 
 ### I23 — OUR ip_arp_v4 does not know the module-data record OUR ip_dispatch publishes, and ends every run that holds both
 
@@ -12485,6 +12541,82 @@ should not spend it again.
   Identical at 1, 2 and 4 threads.
 - **Tests:** `netlab_wireless_tests [radio_objects]` (`wireless/tests/test_radio_objects.cpp`).
 
+### K97 — serial_hub records the first switch's name for every switch, and keeps what a duplicate address replaces
+
+- **Module:** refport (ip)
+- **Status:** open 2026-12-23, VERIFIED BY READING -- the reference's own generated code, run here
+  and not patched; (a) is on a path this product refuses before it is reached
+- **Reference:** `ip/serial_hub.pr.m`, as generated by `op_mko` (no `.pr.c` ships). Line numbers are
+  our copy's, `sim/modules/refport/ref/src/serial_hub.pr.c`.
+  (a) `ip_hub_record_route_in_rsvp_packet`, `:673`: `static char node_name [...] = "\0"`, filled
+  once, the first time any switch records itself into an RSVP Path message that sets up an LSP
+  (`:689-696`), and passed to `rsvp_hop_in_record_route_set` by every switch after it (`:701`).
+  The other statics of the file (`init_flag` and the two log handles, `:459-460`, `:495-496`;
+  the pool and categorised-memory handles, `:75`, `:78`, `:640-656`) are one per simulation by
+  intent.
+  (b) `ip_hub_interface_ip_addrs_add`: a stream table is created for every physical interface
+  before its subinterfaces are looked at (`:377`), and is never freed when none has an address
+  (`:393`); an address already in the table is replaced by the new interface's stream table
+  (`:405-424`, `prg_string_hash_table_item_insert` with no old-value pointer), and the old table
+  is dropped, not freed, after the duplicate-address log entry (`:456-488`).
+  (c) The model attribute `Lookup Table Size` (default 256, symbols 32 to 1024, `serial_hub.pr.m`)
+  is read nowhere in the file: the forwarding table is sized from the node's link count
+  (`:191-192`).
+- **Ours:** the model verbatim; `sim/modules/refport/src/ref_ip_rte_view.c` and
+  `sim/modules/refport/src/ref_ip_support.cpp` (`ip_support_module_data_get`) give it our IP's
+  interface table; `sim/tools/opnet/ref_state_kinds.tsv` says
+  `node_name.0` is network-wide, which makes `RefProcess` refuse switches in two partitions.
+- **What differs:** nothing in the text. (a) is not reached here: an RSVP datagram through the
+  switch aborts by name at `op_pk_nfd_access (..., "fields", ...)` on our RSVP packet
+  (`:683`), and `rsvp_hop_in_record_route_set` is itself refused by name
+  (`src/ref_ip_rte_view.c`). In the reference, a network of two switches on one LSP's path would
+  record the first switch's name twice; not measured (no VM this round).
+- **Observable:** (a) the RSVP record-route object of an LSP through two serial switches. (b)
+  memory: one stream table per unaddressed interface and per replaced address, for the rest of
+  the run; and a duplicate address forwards to the LAST interface read (receiver order), not the
+  first. (c) none: setting the attribute changes nothing.
+- **Tests:** `netlab_refport_tests [serial_hub]` and `netlab_device_coverage_tests [serial_hub]`
+  run the switch; LeakSanitizer reports (b)'s tables until `leak:serial_hub.pr.c` names them
+  (`tests/test_ip_encap_v4.cpp`, `model/tests/test_device_coverage.cpp`).
+
+### K130 — oms_failrec's information record leaves the next event's handle and the node failure mode unset
+
+- **Module:** refport (utilities)
+- **Status:** open 2026-12-23, VERIFIED BY READING -- the reference's own support file, run here
+  and not patched; on this product's allocator neither field is read uninitialised
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c`, verbatim at
+  `sim/modules/refport/ref/src/oms_failrec_support.ex.c`, its header at
+  `sim/modules/refport/ref/include/oms_failrec_support.h`.
+  (a) `oms_failrec_info_record_create` (`:320-341`) allocates the record with `op_prg_mem_alloc`
+  (`:329`) and sets the list, `current_size` and `next_action_time`, but not `next_action_evh`
+  (header `:81`). The first row earlier than the schedule's earliest time -- every first row,
+  since that time starts at `OPC_DBL_INFINITY` (`:124`, `:359`) -- asks
+  `op_ev_valid (next_action_evh)` and cancels it if valid (`:275-279`, `:427-431`), before anything
+  has set it.
+  (b) The same record's `node_failure_mode` (header `:74`) is read from the node's `Node Failure
+  Mode` only on the attribute path (`:89`); the file path (`oms_failrec_info_record_init_from_file`,
+  `:162`) never reads it, and `oms_failrec_object_status_update` reads it for every action
+  (`:547`, `:563`).
+  (c) The two paths keep two records (two function statics named `oms_failrec_info_ptr`, `:69`
+  and `:109`) and two earliest times (`:124`, `:359`), so a network with both attribute rows and a
+  configuration file runs two independent schedules.
+- **Ours:** `op_prg_mem_alloc` is `calloc` (`sim/modules/process/src/kp.cpp:1481`), so (a) reads an
+  all-zero `Evhandle`, which is not valid (`id == 0`,
+  `sim/modules/process/include/netlab/process/types.hpp:187`), and (b) reads 0,
+  `OmsC_Failrec_Failure_Mode_Node_Only` (header `:46`).
+- **What differs:** nothing in the text. In the reference, (a) asks the kernel about whatever bytes
+  the allocator returned, and (b) fails a node read from a file by whatever mode those bytes
+  spell; this product answers "not valid" and "node only" every time. Whether the reference's
+  allocator zeroes is not measured (no VM this round). Every action is refused here before it
+  takes effect anyway: it writes `condition` (`:549`, `:567`, `:656-695`), which the C shim
+  refuses by name for nodes and links.
+- **Observable:** (a) a spurious cancel of an unrelated event, if the garbage spells one that is
+  pending. (b) a node failed from a configuration file fails with its links, or without the node,
+  depending on memory. (c) two rows, one in each source, at times out of order still each act.
+- **Tests:** `netlab_refport_tests [oms_failrec]` schedules a first row through (a) and sees
+  nothing happen before its time; `ctest -R refuses_failrec_condition` runs past it and sees the
+  action, at its time, refused by name.
+
 ### K111 — sixteen flow-analysis sites in the reference's WLAN MAC, each read and none reachable
 
 - **Module:** refport (wireless_lan)
@@ -12566,7 +12698,7 @@ should not spend it again.
   average) 0.0341 against the capture's 0.0617, and `a.ra_rx` / `b.ra_tx` busy 0.00276 against
   0.0304. After it, all three agree and the case is 29 pass of 29.
   `test_wlan_mac.cpp` asserts the 304 us ACK with the stages and the 27.6 us one without them.
-- **Tests:** `netlab_refport_wlan_lineage_tests` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
+- **Tests:** `netlab_refport_tests "[wlan]"` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
   "without the reference's wlan_txdel ..."), `netlab_validate_case_wlan_dcf_two_station_refmac`.
 
 ### K114 — a dimensioned statistic's series is named by its index here and by its annotation in the reference
@@ -12657,84 +12789,9 @@ should not spend it again.
   one per frame it took. With both edges on both wires it leaves TRANSMIT at its beacon's first
   bit, takes the colliding frame and acknowledges it after the beacon, too late for the
   station's timer, so it sends 32. The station retries the same 11 frames either way.
-- **Tests:** `netlab_refport_wlan_lineage_tests` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
+- **Tests:** `netlab_refport_tests "[wlan]"` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
   "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
   13 of 41, with the rising edge on; "two reference WLAN stations exchange frames over the radio
   medium" checks both wires' triggers after the run, the high threshold the MAC's: red with
   `rxstat` given the default triggers, which leaves it at -1e100).
 
-### K97 — serial_hub records the first switch's name for every switch, and keeps what a duplicate address replaces
-
-- **Module:** refport (ip)
-- **Status:** open 2026-12-23, VERIFIED BY READING -- the reference's own generated code, run here
-  and not patched; (a) is on a path this product refuses before it is reached
-- **Reference:** `ip/serial_hub.pr.m`, as generated by `op_mko` (no `.pr.c` ships). Line numbers are
-  our copy's, `sim/modules/refport/ref/src/serial_hub.pr.c`.
-  (a) `ip_hub_record_route_in_rsvp_packet`, `:673`: `static char node_name [...] = "\0"`, filled
-  once, the first time any switch records itself into an RSVP Path message that sets up an LSP
-  (`:689-696`), and passed to `rsvp_hop_in_record_route_set` by every switch after it (`:701`).
-  The other statics of the file (`init_flag` and the two log handles, `:459-460`, `:495-496`;
-  the pool and categorised-memory handles, `:75`, `:78`, `:640-656`) are one per simulation by
-  intent.
-  (b) `ip_hub_interface_ip_addrs_add`: a stream table is created for every physical interface
-  before its subinterfaces are looked at (`:377`), and is never freed when none has an address
-  (`:393`); an address already in the table is replaced by the new interface's stream table
-  (`:405-424`, `prg_string_hash_table_item_insert` with no old-value pointer), and the old table
-  is dropped, not freed, after the duplicate-address log entry (`:456-488`).
-  (c) The model attribute `Lookup Table Size` (default 256, symbols 32 to 1024, `serial_hub.pr.m`)
-  is read nowhere in the file: the forwarding table is sized from the node's link count
-  (`:191-192`).
-- **Ours:** the model verbatim; `sim/modules/refport/src/ref_ip_rte_view.c` and
-  `sim/modules/refport/src/ref_ip_support.cpp` (`ip_support_module_data_get`) give it our IP's
-  interface table; `sim/tools/opnet/ref_state_kinds.tsv` says
-  `node_name.0` is network-wide, which makes `RefProcess` refuse switches in two partitions.
-- **What differs:** nothing in the text. (a) is not reached here: an RSVP datagram through the
-  switch aborts by name at `op_pk_nfd_access (..., "fields", ...)` on our RSVP packet
-  (`:683`), and `rsvp_hop_in_record_route_set` is itself refused by name
-  (`src/ref_ip_rte_view.c`). In the reference, a network of two switches on one LSP's path would
-  record the first switch's name twice; not measured (no VM this round).
-- **Observable:** (a) the RSVP record-route object of an LSP through two serial switches. (b)
-  memory: one stream table per unaddressed interface and per replaced address, for the rest of
-  the run; and a duplicate address forwards to the LAST interface read (receiver order), not the
-  first. (c) none: setting the attribute changes nothing.
-- **Tests:** `netlab_refport_tests [serial_hub]` and `netlab_device_coverage_tests [serial_hub]`
-  run the switch; LeakSanitizer reports (b)'s tables until `leak:serial_hub.pr.c` names them
-  (`tests/test_ip_encap_v4.cpp`, `model/tests/test_device_coverage.cpp`).
-
-### K130 — oms_failrec's information record leaves the next event's handle and the node failure mode unset
-
-- **Module:** refport (utilities)
-- **Status:** open 2026-12-23, VERIFIED BY READING -- the reference's own support file, run here
-  and not patched; on this product's allocator neither field is read uninitialised
-- **Reference:** `utilities/oms/oms_failrec_support.ex.c`, verbatim at
-  `sim/modules/refport/ref/src/oms_failrec_support.ex.c`, its header at
-  `sim/modules/refport/ref/include/oms_failrec_support.h`.
-  (a) `oms_failrec_info_record_create` (`:320-341`) allocates the record with `op_prg_mem_alloc`
-  (`:329`) and sets the list, `current_size` and `next_action_time`, but not `next_action_evh`
-  (header `:81`). The first row earlier than the schedule's earliest time -- every first row,
-  since that time starts at `OPC_DBL_INFINITY` (`:124`, `:359`) -- asks
-  `op_ev_valid (next_action_evh)` and cancels it if valid (`:275-279`, `:427-431`), before anything
-  has set it.
-  (b) The same record's `node_failure_mode` (header `:74`) is read from the node's `Node Failure
-  Mode` only on the attribute path (`:89`); the file path (`oms_failrec_info_record_init_from_file`,
-  `:162`) never reads it, and `oms_failrec_object_status_update` reads it for every action
-  (`:547`, `:563`).
-  (c) The two paths keep two records (two function statics named `oms_failrec_info_ptr`, `:69`
-  and `:109`) and two earliest times (`:124`, `:359`), so a network with both attribute rows and a
-  configuration file runs two independent schedules.
-- **Ours:** `op_prg_mem_alloc` is `calloc` (`sim/modules/process/src/kp.cpp:1481`), so (a) reads an
-  all-zero `Evhandle`, which is not valid (`id == 0`,
-  `sim/modules/process/include/netlab/process/types.hpp:187`), and (b) reads 0,
-  `OmsC_Failrec_Failure_Mode_Node_Only` (header `:46`).
-- **What differs:** nothing in the text. In the reference, (a) asks the kernel about whatever bytes
-  the allocator returned, and (b) fails a node read from a file by whatever mode those bytes
-  spell; this product answers "not valid" and "node only" every time. Whether the reference's
-  allocator zeroes is not measured (no VM this round). Every action is refused here before it
-  takes effect anyway: it writes `condition` (`:549`, `:567`, `:656-695`), which the C shim
-  refuses by name for nodes and links.
-- **Observable:** (a) a spurious cancel of an unrelated event, if the garbage spells one that is
-  pending. (b) a node failed from a configuration file fails with its links, or without the node,
-  depending on memory. (c) two rows, one in each source, at times out of order still each act.
-- **Tests:** `netlab_refport_tests [oms_failrec]` schedules a first row through (a) and sees
-  nothing happen before its time; `ctest -R refuses_failrec_condition` runs past it and sees the
-  action, at its time, refused by name.

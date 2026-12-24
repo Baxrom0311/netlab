@@ -127,14 +127,6 @@ Result<RunOutcome> run_wlan_dcf_two_station_refmac(const RunRequest& rq) {
         return fail(Errc::InvalidArgument,
                     "the two-station reference-MAC case needs positive distance_m, payload_bits and interval_s "
                     "and a non-negative start_s");
-    // Finding K72: the reference's MAC needs every MAC of an instant to take its first two
-    // zero-delay steps before any takes the third, which this kernel's default order of one
-    // instant does not give. The MAC's own declarer refuses the network then; this says why first.
-    if (kernel::default_event_order() == kernel::EventOrder::Source)
-        return fail(Errc::InvalidArgument,
-                    "the reference's WLAN MAC runs only under the reference's order of one instant: set "
-                    "NETLAB_EVENT_ORDER=lineage (finding K72)");
-
     auto shared = std::make_unique<wireless::WirelessShared>();
     // The reference's MAC sends its ACK at 1 Mbit/s and says so only in the frame's `Tx Data Rate`
     // field, so the pipeline's txdel and ber are the reference's WLAN ones, which read it
@@ -392,8 +384,8 @@ ValidationCase wlan_dcf_two_station_refmac() {
         "verbatim in sim/modules/refport, in the reference's wlan_station_adv node layout, over "
         "this product's radio medium and pipeline. Read beside the other case it separates what "
         "the kernel and the pipeline do from what the MAC does: a statistic both of ours get wrong "
-        "is not the MAC's. It runs only under the reference's order of one instant "
-        "(NETLAB_EVENT_ORDER=lineage, finding K72).";
+        "is not the MAC's. It needs the reference's order of one instant, which is "
+        "this kernel's since finding K72 closed.";
     c.model.builder = "wlan-dcf-two-station-refmac";
     c.reference_case = "wlan-dcf-two-station";
     // The capture is the other case's; this one cannot make one (capture_reference refuses it).

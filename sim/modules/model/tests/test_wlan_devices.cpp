@@ -30,7 +30,6 @@
 #include "json_codec.hpp"
 #include "netlab/apps/config.hpp"
 #include "netlab/ethernet/shared.hpp"
-#include "netlab/kernel/event.hpp"
 #include "netlab/model/coverage.hpp"
 #include "netlab/model/device_instance.hpp"
 #include "netlab/model/model.hpp"
@@ -82,8 +81,6 @@ const NodeModel& device(std::string_view name) {
     FAIL("no device " << name);
     throw;  // unreachable
 }
-
-bool reference_order() { return kernel::default_event_order() != kernel::EventOrder::Source; }
 
 std::vector<double> nonzero_times(const process::Network& net, ObjId module, std::string_view stat) {
     std::vector<double> out;
@@ -263,17 +260,8 @@ TEST_CASE("two library wlan_station_adv devices exchange frames on the radio med
         CHECK(w.net->object(chans[0]).type == ch);
     }
     const bool ok = w.net->run_until(SimTime::from_seconds(0.505)).has_value();
-    if (!reference_order()) {
-        // Finding K72: two of the reference's WLAN MACs are refused by name under the default
-        // order (refport/src/refport_wlan_models.cpp, wlan_order_refusal).
-        CHECK_FALSE(ok);
-        bool k72 = false;
-        for (const auto& e : w.net->errors()) k72 = k72 || e.message.find("finding K72") != std::string::npos;
-        CHECK(k72);
-        return;
-    }
-    for (const auto& e : w.net->errors()) WARN(e.message);
-    if (w.net->sim_ended()) WARN("ended: " << w.net->end_message());
+    for (const auto& e : w.net->errors()) UNSCOPED_INFO("error: " << e.message);
+    if (w.net->sim_ended()) UNSCOPED_INFO("ended: " << w.net->end_message());
     REQUIRE(ok);
     CHECK(w.net->errors().empty());
     CHECK_FALSE(w.net->sim_ended());
@@ -296,7 +284,6 @@ TEST_CASE("two library wlan_station_adv devices exchange frames on the radio med
 // The medium is what delivers: with b fifty kilometres away its receiver never rises above the
 // reception threshold, a's frames go unacknowledged and b's sink gets nothing.
 TEST_CASE("a library wlan_station_adv out of range hears nothing", "[devices][wlan_devices]") {
-    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
     Stations w({.seed = 11}, 50'000.0);
     REQUIRE(w.net->run_until(SimTime::from_seconds(0.205)).has_value());
     CHECK(nonzero_times(*w.net, w.a.module("source"), "Traffic Source.Traffic Sent (packets)").size() == 11);
@@ -304,7 +291,6 @@ TEST_CASE("a library wlan_station_adv out of range hears nothing", "[devices][wl
 }
 
 TEST_CASE("the library wlan_station_adv pair: one result at every thread count", "[devices][wlan_devices]") {
-    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
     auto run = [](std::uint32_t threads) {
         Stations w({.seed = 11, .threads = threads});
         REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());
@@ -441,7 +427,6 @@ constexpr const char* kBridgeRcvd = "Bridge.Traffic Received (packets/sec)";
 // interface changes it to Random (wlan_mac_interface.pr.c:455-485), and with no other station there
 // is nothing to choose: oms_auto_addr_support.ex.c:776-781 ends the simulation at a's first packet.
 TEST_CASE("a library wlan_eth_bridge_adv is no destination", "[devices][wlan_devices]") {
-    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
     StationAndBridge w(false, 2);
     REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());
     REQUIRE(w.net->sim_ended());
@@ -454,7 +439,6 @@ TEST_CASE("a library wlan_eth_bridge_adv is no destination", "[devices][wlan_dev
 // port receives, broadcasts included; nothing reaches the bridge, nothing leaves by Ethernet.
 TEST_CASE("a library wlan_eth_bridge_adv that is no access point keeps the WLAN's frames off its bridge",
           "[devices][wlan_devices]") {
-    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
     StationAndBridge w(false, -1);
     REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());
     for (const auto& e : w.net->errors()) UNSCOPED_INFO("error: " << e.message);
@@ -471,7 +455,6 @@ TEST_CASE("a library wlan_eth_bridge_adv that is no access point keeps the WLAN'
 // its Ethernet port, so the switch at the far end receives each of a's 21.
 TEST_CASE("a library wlan_eth_bridge_adv as an access point bridges the WLAN's broadcasts to Ethernet",
           "[devices][wlan_devices]") {
-    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
     StationAndBridge w(true, -1);
     REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());
     for (const auto& e : w.net->errors()) UNSCOPED_INFO("error: " << e.message);
@@ -525,7 +508,6 @@ TEST_CASE("a library wlan_eth_bridge_adv as an access point bridges the WLAN's b
 }
 
 TEST_CASE("the library station and access-point bridge: one result at every thread count", "[devices][wlan_devices]") {
-    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
     auto run = [](std::uint32_t threads) {
         StationAndBridge w(true, -1, threads);
         REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());

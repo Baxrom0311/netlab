@@ -128,11 +128,37 @@ private:
             (void)op_ici_destroy(*ind);
             return;
         }
-        // From the peer relay: hand it to the local TCP module with the indication ICI.
+        // From the peer relay: hand it to the local TCP module with the indication ICI -- ONE
+        // DATAGRAM AT A TIME. The reference's IP is a server: two datagrams that reach a router
+        // in the same instant leave its IP 20 us apart (measured 2026-12-23 on three
+        // `slip2_gtwy_adv` in a full mesh, ~/netlab-oracles/opnet/ema/refroot/k72-bgp-triangle:
+        // the two inbound TCP connections of every router are counted at 1.0100491 s and
+        // 1.0100691 s). That spacing is what lets a BGP speaker accept both, because its passive
+        // open is single-shot and is re-armed by a procedure call for the current instant
+        // (`bgp.pr.c`, `op_intrpt_schedule_call (op_sim_time (), 0,
+        // bgp_passive_transport_conn_open, OPC_NIL)`): in the reference's order of one instant a
+        // second SYN already pending for that instant runs BEFORE the re-arm and finds no
+        // listener. This stand-in used to hand both up in one instant, which no reference
+        // network does; under the (source, seq) order the re-arm happened to run first for some
+        // module ids and not for others (finding K72).
+        const SimTime now = op_sim_time().value_or(SimTime{});
+        //
+        // Only the SPACING is modelled, not the service time itself: a datagram that finds the
+        // relay idle goes up at once, so every pinned time of a lone datagram stays what it was,
+        // and one that arrives while another is "in service" goes up 20 us after it.
+        const SimTime start = now > free_at_ ? now : free_at_;
+        free_at_ = start + kIpServiceTime;
         if (in.ici) (void)op_ici_install(*in.ici);
-        (void)op_pk_send(std::move(*pk), 0);
+        if (start == now) {
+            (void)op_pk_send(std::move(*pk), 0);
+        } else {
+            (void)op_pk_send_delayed(std::move(*pk), 0, start - now);
+        }
         (void)op_ici_install(std::nullopt);
     }
+
+    static constexpr SimTime kIpServiceTime = SimTime::from_us(20);
+    SimTime free_at_{};
 
     std::shared_ptr<RelayScript> script_;
     process::FsmDef def_;

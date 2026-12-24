@@ -977,7 +977,8 @@ all correct. What was wrong was narrower than any of them.
 A deferring station is released by its own deference-off self interrupt, one interframe gap after
 the carrier left its tap. When the other station's carrier reaches that tap at **exactly** the
 instant the deference expires, the two events carry the same simulation time and our event order -
-`(time, priority, source module, sequence)` - decides which wins. Every one of these modules runs
+then `(time, priority, source module, sequence)`; since 2026-12-23 the order of scheduling, finding
+K72 - decides which wins. Every one of these modules runs
 at priority 0, so the tie fell through to the source module, and the medium is created before any
 station: the carrier won, the deference process cleared its own pending release, the station
 deferred again, and the collision never happened.
@@ -1657,7 +1658,7 @@ every frame each station's layer above received (time, size, source, destination
 Debug, 2026-12-22, branch `sim/bus-objects`). Every difference between the two MACs is
 therefore outside these scenarios; four comparisons not made then are taken up below.
 
-**Same-instant order (finding K72), provisional.** One coincidence occurs in these scenarios
+**Same-instant order (finding K72).** One coincidence occurs in these scenarios
 and is pinned: on stations 41.6 us apart starting together, a backoff of one slot ends at the
 instant the deference process lowers deference (`44.8 + 51.2 = 2 x 41.6 + 3.2 + 9.6 = 96.0`
 us). The MAC's backoff interrupt runs first here -- it was scheduled first, which is the
@@ -1665,8 +1666,9 @@ reference's rule, and its module was created before the deference process, which
 kernel's -- so the MAC reads deference 1, goes to DEF_WAIT raising `Frame Waiting`, and the
 falling edge sends it in the same instant: `Frame Waiting` 1 then 0 at 96.0 us. In the other
 order the transmission instant is the same and that pair of samples is absent. Pinned for both
-MACs by the `[k72]` case of the same file, as what this kernel does today; the ordering is
-being changed on another branch, and the pin is to be re-measured there.
+MACs by the `[k72]` case of the same file. Re-measured 2026-12-23 with the kernel's order of
+one instant changed to the reference's (finding K72, closed): the same pair of samples, as the
+argument says it must be, since the MAC's interrupt was scheduled first.
 
 **Three more comparisons (2026-12-23, branch `sim/bus-devices`),** made the same way, each at
 seeds 1, 2 and 3 (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0 Debug):
@@ -1680,10 +1682,12 @@ seeds 1, 2 and 3 (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0 Debug):
   0 it hears none -- the case shown red once. Bridge-port operation is the bridges of
   `model/tests/test_coax_devices.cpp`, run under the reference's MAC alone: our bridge has no
   coax MAC of ours to compare with.
-- **A burst does NOT agree: finding K83.** Six stations 1 us apart, 8 frames each handed over at
-  one instant. Both MACs finish all 48 without reaching the sixteen attempts; all 48 arrive
-  with this product's MAC, and 15, 3 and 4 with the reference's. Pinned for both by the `[k83]`
-  case; the cause is not established.
+- **A burst agrees since 2026-12-23 (finding K83, closed by finding K72).** Six stations 1 us
+  apart, 8 frames each handed over at one instant. Both MACs finish all 48 without reaching the
+  sixteen attempts, and all 48 arrive with either. Under the kernel's old order of one instant
+  15, 3 and 4 arrived with the reference's MAC; the only thing that changed is that order, which
+  is now the one the reference's MAC was written to. Pinned for both by the `[k83]` case; which
+  events of which instant were out of order was not traced.
 
 Not compared, by name: **excessive collisions** -- no load measured here brought a frame past 9
 attempts, and forcing sixteen in a row needs a jammer or a rigged backoff draw, which is not a
@@ -1719,10 +1723,10 @@ forwarding between two. Four things in this module changed for it:
   `~/netlab-oracles/opnet/generated-pr/ethernet/ethernet_mac_interface.pr.c:245-300` and
   `:570-589`). A MAC that registered in its second round would be found there and not here;
   `eth_mac_v2` registers in its INIT exit, the first round (`ref/src/eth_mac_v2.pr.c:757-763`),
-  so no coax run shows it. Under this
-  kernel's default order of one instant it does not matter either: the interface, created
-  before the MAC in `ethcoax_station_adv`, runs every round before the MAC's first (finding
-  K72), and that device is refused by name under that order.
+  so no coax run shows it. (Under the
+  kernel's order of one instant before 2026-12-23 the interface, created before the MAC in
+  `ethcoax_station_adv`, ran every round before the MAC's first and that device was refused by
+  name; finding K72, closed.)
 
 ## 10. A WLAN port on the bridge (2026-12-24)
 
