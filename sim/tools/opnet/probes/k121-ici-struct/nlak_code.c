@@ -47,7 +47,7 @@ if (strcmp (myname, "pa") == 0)
 		iv = (int) op_ima_sim_attr_exists ("ATM Dynamic Routing Protocol");
 		printf ("NLAK D1: simulation attribute ATM Dynamic Routing Protocol exists=%d\n", iv);
 		fflush (stdout);
-		iv = (int) ams_atm_DRP_sim_attr_get (OPC_FALSE);
+		iv = NLAK_DRP ();
 		printf ("NLAK D2: ams_atm_DRP_sim_attr_get=%d (0 distance vector, 1 explicit PNNI, 2 fast-mode PNNI)\n", iv);
 		fflush (stdout);
 		}

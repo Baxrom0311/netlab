@@ -113,6 +113,11 @@ write_probe_process (const char* out_base, const char* which_line)
 		"#include <stdio.h>",
 		"#include <string.h>",
 		which_line,
+		/* Only the `d` process links ams_atm_sim_attr_cache: in any other the call must not
+		   exist, or the binder fails on the unresolved symbol (measured 2026-12-24, all three
+		   ICI networks). */
+		nlak_which == 'd' ? "#define NLAK_DRP() ((int) ams_atm_DRP_sim_attr_get (OPC_FALSE))"
+		                  : "#define NLAK_DRP() (-99)",
 		PRGC_NIL);
 
 	fb  = (Prg_List *) prg_list_create ();
@@ -185,7 +190,7 @@ write_probe_process (const char* out_base, const char* which_line)
 		"\t\tiv = (int) op_ima_sim_attr_exists (\"ATM Dynamic Routing Protocol\");",
 		"\t\tprintf (\"NLAK D1: simulation attribute ATM Dynamic Routing Protocol exists=%d\\n\", iv);",
 		"\t\tfflush (stdout);",
-		"\t\tiv = (int) ams_atm_DRP_sim_attr_get (OPC_FALSE);",
+		"\t\tiv = NLAK_DRP ();",
 		"\t\tprintf (\"NLAK D2: ams_atm_DRP_sim_attr_get=%d (0 distance vector, 1 explicit PNNI, 2 fast-mode PNNI)\\n\", iv);",
 		"\t\tfflush (stdout);",
 		"\t\t}",
