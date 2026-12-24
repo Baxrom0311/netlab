@@ -147,6 +147,9 @@ TEST_CASE("the shipped reference files are well formed and canonical", "[validat
     const CaseCatalogue cat = builtin_cases();
     std::size_t analytic_files = 0;
     for (const auto& c : cat.all()) {
+        // A case that borrows another's reference (ValidationCase::reference_case) ships no file
+        // of its own; what it borrows is checked here under the owner's id.
+        if (!c.reference_case.empty()) continue;
         auto bundle = load_reference_bundle(reference_root(), c.id);
         REQUIRE(bundle.has_value());
         if (!bundle->analytic) {
@@ -253,7 +256,8 @@ TEST_CASE("every shipped captured reference declares the window and run length i
                                   // mm1-queue, ospf-convergence, ptp-link-throughput-delay,
                                   // rip-convergence, tcp-transfer, udp-app-throughput and
                                   // (2026-12-23) wlan-dcf-two-station - every case in the
-                                  // catalogue has a capture
+                                  // catalogue has a capture, wlan-dcf-two-station-refmac
+                                  // through the one it borrows (ValidationCase::reference_case)
 }
 
 TEST_CASE("every captured reference says what it was captured from", "[validate][reference]") {

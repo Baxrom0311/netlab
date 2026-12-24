@@ -395,6 +395,8 @@ GENERATED = [
     'docsis/docsis_attribute_definer.pr.m',
     'ip/serial_hub.pr.m',
     'utilities/oms/oms_failrec.pr.m',
+    'wireless_lan/wlan_dispatch.pr.m',
+    'wireless_lan/wlan_mac_interface.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's

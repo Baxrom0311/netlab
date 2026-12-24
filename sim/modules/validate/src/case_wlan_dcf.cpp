@@ -6,7 +6,9 @@
 #include <string>
 #include <vector>
 
+#include "netlab/kernel/event.hpp"
 #include "netlab/process/module.hpp"
+#include "netlab/refport/ref_process.hpp"
 #include "netlab/wireless/builder.hpp"
 #include "netlab/wireless/constants.hpp"
 #include "netlab/wireless/medium.hpp"
@@ -25,6 +27,8 @@ StatTarget stat(std::string owner, std::string name, Reduction red, std::string 
     t.comment = std::move(comment);
     return t;
 }
+
+Result<RunOutcome> finish_run(process::Network& net, const RunRequest& rq);
 
 }  // namespace
 
@@ -80,11 +84,22 @@ Result<RunOutcome> run_wlan_dcf_two_station(const RunRequest& rq) {
     (void)b.add_station("a", oa);
     (void)b.add_station("b", ob);
 
+    return finish_run(net, rq);
+}
+
+namespace {
+Result<RunOutcome> finish_run(process::Network& net, const RunRequest& rq) {
+    const ValidationCase& c = *rq.kase;
     if (auto r = net.run_until(SimTime::from_seconds(c.duration_s)); !r)
         return fail(Errc::Run, "the two-station WLAN run was refused by the engine");
     const auto errors = net.errors();
     if (!errors.empty())
         return fail(Errc::Run, "the two-station WLAN run reported an error: " + errors.front().message);
+    // The reference's MAC ends a run it cannot continue with op_sim_end (wlan_support.ex.c:1264,
+    // wlan_error_print) and no error: a run that stopped early measured something else.
+    if (net.sim_ended() && net.end_time() < SimTime::from_seconds(c.duration_s))
+        return fail(Errc::Run, "the two-station WLAN run ended at " + std::to_string(net.end_time().seconds()) +
+                                   " s: " + net.end_message());
 
     auto w = make_run_writer(rq);
     if (!w) return std::unexpected(w.error());
@@ -99,6 +114,71 @@ Result<RunOutcome> run_wlan_dcf_two_station(const RunRequest& rq) {
     out.partitions = 1;
     out.threads = rq.threads == 0 ? 1u : rq.threads;
     return out;
+}
+}  // namespace
+
+Result<RunOutcome> run_wlan_dcf_two_station_refmac(const RunRequest& rq) {
+    const ValidationCase& c = *rq.kase;
+    const double distance = param_or(c.model.params, "distance_m", 10.0);
+    const double payload = param_or(c.model.params, "payload_bits", 1000.0);
+    const double interval = param_or(c.model.params, "interval_s", 0.01);
+    const double start = param_or(c.model.params, "start_s", 0.1);
+    if (!(distance > 0 && payload > 0 && interval > 0 && start >= 0))
+        return fail(Errc::InvalidArgument,
+                    "the two-station reference-MAC case needs positive distance_m, payload_bits and interval_s "
+                    "and a non-negative start_s");
+    auto shared = std::make_unique<wireless::WirelessShared>();
+    // The reference's MAC sends its ACK at 1 Mbit/s and says so only in the frame's `Tx Data Rate`
+    // field, so the pipeline's txdel and ber are the reference's WLAN ones, which read it
+    // (finding K113): without them the ACK takes 27.6 us on the air instead of 304.
+    if (auto r = shared->pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()); !r)
+        return fail(Errc::Run, "installing the reference's wlan_txdel failed: " + r.error());
+    if (auto r = shared->pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()); !r)
+        return fail(Errc::Run, "installing the reference's wlan_ber failed: " + r.error());
+    process::Network net({.seed = rq.seed, .partitions = rq.partitions == 0 ? 1u : rq.partitions,
+                          .threads = rq.threads});
+    // The reference's packet formats before the wireless module's: wireless registers its own
+    // `wlan_mac` and `wlan_control` only when the name is free, and the reference MAC writes the
+    // reference's.
+    if (auto r = refport::register_wlan_formats(net.formats()); !r)
+        return fail(Errc::Run, "registering the reference's WLAN formats failed: " + r.error().message);
+    if (auto r = refport::register_ref_models(net.models()); !r)
+        return fail(Errc::Run, "registering the reference's process models failed");
+    // The three the capture was run with (opnet_sim_attrs of `wlan-dcf-two-station`). The MAC
+    // reads the beacon count (wlan_mac.pr.c:1004), whose "Periodic" is -1 (wlan_support.h:184); the
+    // other two configure the reference's pipeline stages, which are not the ones that run here.
+    net.set_sim_attr("WLAN Beacon Transmission Count", process::AttrValue{std::int64_t{-1}});
+    net.set_sim_attr("Closure Method (non-TMM)", process::AttrValue{std::string("No Occlusion")});
+    net.set_sim_attr("WLAN Transmission Candidacy", process::AttrValue{std::string("Objects Across Entire Network")});
+    wireless::WlanBuilder b(net, *shared);
+
+    char ia[64], pk[64];
+    std::snprintf(ia, sizeof ia, "constant (%.17g)", interval);
+    std::snprintf(pk, sizeof pk, "constant (%.17g)", payload);
+    // Every `Wireless LAN Parameters` field at the dispatcher's declared default
+    // (ref/src/wlan_dispatch.pr.c's .pr.m, src/ref_prm_defaults.inc), which is the capture's: the
+    // radio is told the same 11 Mbit/s and channel 1 as the other case's.
+    wireless::StationOptions base;
+    base.phy = wireless::PhyType::DsssLong;
+    base.data_rate_bps = 11e6;
+    base.channel = 1;
+    base.interarrival = ia;
+    base.packet_size = pk;
+    base.reference_layout = wireless::StationOptions::ReferenceLayout{
+        .mac = "wlan_dispatch", .interface = "ref:wlan_mac_interface", .source = "simple_source", .sink = "sink"};
+    wireless::StationOptions oa = base;
+    oa.address = 1;
+    oa.start_time = start;
+    oa.position = wireless::Position{0.0, 0.0, 0.0};
+    wireless::StationOptions ob = base;
+    ob.address = 2;
+    ob.start_time = c.duration_s * 10.0 + 1.0;
+    ob.position = wireless::Position{distance, 0.0, 0.0};
+    const auto a = b.add_station("a", oa);
+    const auto bb = b.add_station("b", ob);
+    net.set_attr(a.mac_if, "Destination Address", process::AttrValue{std::int64_t{2}});
+    net.set_attr(bb.mac_if, "Destination Address", process::AttrValue{std::int64_t{1}});
+    return finish_run(net, rq);
 }
 
 // ---- the case --------------------------------------------------------------------------------
@@ -289,6 +369,50 @@ ValidationCase wlan_dcf_two_station() {
         "in). The installation's listing - 13 101 lines of name, size and write time - is "
         "byte-identical before and after every run of the capture. The runs use `-kernel_type "
         "development`, the kernel the installed dependencies are compiled for.";
+    return c;
+}
+
+// ---- the same scenario, the reference's own MAC -----------------------------------------------
+ValidationCase wlan_dcf_two_station_refmac() {
+    ValidationCase c = wlan_dcf_two_station();
+    c.id = "wlan-dcf-two-station-refmac";
+    c.title = "Two WLAN stations, no access point: the reference's own MAC in this kernel";
+    c.description =
+        "The scenario of wlan-dcf-two-station, compared against that case's capture, with the "
+        "reference's own MAC in place of the wireless module's: the reference's wlan_dispatch, "
+        "which creates the reference's wlan_mac by name, and the reference's wlan_mac_interface, "
+        "verbatim in sim/modules/refport, in the reference's wlan_station_adv node layout, over "
+        "this product's radio medium and pipeline. Read beside the other case it separates what "
+        "the kernel and the pipeline do from what the MAC does: a statistic both of ours get wrong "
+        "is not the MAC's. It needs the reference's order of one instant, which is "
+        "this kernel's since finding K72 closed.";
+    c.model.builder = "wlan-dcf-two-station-refmac";
+    c.reference_case = "wlan-dcf-two-station";
+    // The capture is the other case's; this one cannot make one (capture_reference refuses it).
+    c.opnet_scenario.clear();
+    c.opnet_probe.clear();
+    c.opnet_sim_attrs.clear();
+    c.opnet_note = "No capture of its own: it is compared against wlan-dcf-two-station's opnet.ref, "
+                   "and that case's note says how the capture was made.";
+    // The other case's comments describe the wireless module's MAC; what this one measured is said
+    // per statistic below, where it differs.
+    for (auto& t : c.stats) {
+        if (t.comment.find("finding W4") == std::string::npos) continue;
+        // Keep the reason a statistic has no closed form, which is the scenario's, not the MAC's.
+        const auto why = t.comment.find("No closed form:");
+        t.comment = why == std::string::npos ? std::string() : t.comment.substr(why);
+    }
+    for (auto& t : c.stats) {
+        if (t.key.name != "Wireless LAN.Network Load (bits/sec)") continue;
+        // The reference's MAC registers it through oms_dim_stat_support as dimension 0 of the
+        // 8 wlan_dispatch.pr.m declares, one per BSS (wlan_mac.pr.c:1416), and annotates the
+        // dimension with the subnet's name (:6805-6824). This product's results name a dimension
+        // by its index, " [0]", and not by its annotation (finding K114); the wireless module's
+        // MAC writes the statistic undimensioned, which is why the other case needs no alias.
+        t.results_name = "Wireless LAN.Network Load (bits/sec) [0]";
+        t.comment = "Dimension 0 of 8, the one BSS; read under this product's name for a dimension, "
+                    "finding K114.";
+    }
     return c;
 }
 

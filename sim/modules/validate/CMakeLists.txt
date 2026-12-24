@@ -27,6 +27,8 @@ target_link_libraries(netlab_validate PUBLIC
   netlab_core netlab_kernel netlab_rng netlab_results netlab_model netlab_packet netlab_netmodel netlab_process
   netlab_ethernet netlab_ip netlab_tcp netlab_udp netlab_apps netlab_rip netlab_ospf netlab_netaddr
   netlab_wireless
+  # the reference's own WLAN MAC, for wlan-dcf-two-station-refmac (src/case_wlan_dcf.cpp)
+  netlab_refport
   netlab_warnings)
 # The case files sit next to the sources and are included by name (case_ospf_convergence.hpp).
 target_include_directories(netlab_validate PRIVATE src)
@@ -281,6 +283,33 @@ add_test(NAME netlab_validate_case_wlan_dcf_two_station
 set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
+
+# `wlan-dcf-two-station-refmac`: the same scenario and the same capture, with the reference's OWN
+# wlan_dispatch, wlan_mac and wlan_mac_interface (sim/modules/refport) in place of the wireless
+# module's MAC, over this product's radio medium. All 29 agree, the seven the line above fails
+# among them: those seven are therefore the wireless module's MAC (W40-W43, W47), and nothing of
+# the kernel's or the medium's. Two differences of ours had to be answered first, each a finding:
+# the reference's MAC sends its ACK at 1 Mbit/s and says so only in the frame, which the kernel's
+# txdel does not read (K113; the reference's wlan_txdel and wlan_ber stages are installed), and
+# this product names a statistic's dimension by its index, not its annotation (K114). It needs
+# the reference's order of one instant, which is the kernel's since finding K72 closed.
+#
+# MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
+# wlan-dcf-two-station-refmac` alone under the environment switch for the reference's order that
+# existed until finding K72 closed (NETLAB_EVENT_ORDER=lineage), three runs in a row at
+# adf99bab (after K115): 299.56, 322.07 and 368.76 s wall, 853 376 to 857 580 kB peak resident,
+# 1-minute load averages of 14 to 26 from other work while they ran (the first measurement, at
+# 9cb17b23 before K115, was 389.90 s and 872 568 kB at a load of 27). Twenty runs of 100 s; the
+# one counted (seed 1415) was 259 789 events at 9cb17b23, not counted again after K115, which
+# takes the rising-edge interrupts off the transmitter wire. The budget is nearly ten times the slowest run.
+add_test(NAME netlab_validate_case_wlan_dcf_two_station_refmac
+  COMMAND netlab-validate run wlan-dcf-two-station-refmac
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-refmac-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-refmac-report.json")
+set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 3600)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.

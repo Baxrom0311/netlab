@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 62
+    open findings: 67
 
 ## Settled by a reading, and NOT a finding
 
@@ -11310,6 +11310,10 @@ should not spend it again.
   means zero" and silently set the field's size to nothing -- no compiled source passes it;
   `ip_dgram_sup.ex.c`, `ip_icmp_pk_support.ex.c` and `dhcp_pk_support.ex.c` will) and the
   kernel's `OPC_QSTAT_IN_PKSIZE` / `OPC_QSTAT_IN_BITSIZE`, which this product does not keep.
+  (Since 2026-12-24 the six typed `op_pk_fd_set_*` and the structure setters answer
+  `OPC_FIELD_SIZE_UNCHANGED` with the size the field already has -- `sized_bits` in
+  `opnet_c_shim.cpp`, for the reference's WLAN MAC, which passes it on 140 calls; the variadic
+  `op_pk_fd_set` still refuses it by name for a number.)
   **A wrong constant was hiding a wrong declaration:** `Prg_Geo_Degrees_To_Distances_Convert`
   was declared here with seven arguments in an order of our own, and the one reference call
   (`umts/umts_pathloss_file_support.ex.c:379`) compiled against it only because
@@ -11811,6 +11815,20 @@ should not spend it again.
   MAC process"). Both were refused before the run started, under the old order only (a refusal in
   `sim/modules/refport/src/refport_models.cpp`, deleted with the finding's closing); under the
   reference's order all five coax devices run.
+  (5) **The reference's WLAN MAC, refused by name (2026-12-24, branch `sim/wlan-mac`) and no
+  longer.** `wireless_lan/wlan_mac` builds the run's BSS list in three zero-delay steps. Every
+  MAC adds itself in INIT (`ref/src/wlan_mac.pr.c:1316`), looks its BSS up in INIT's exit
+  (`:1686`), and the first to reach BSS_INIT's exit destroys the list (`:8398`). With two
+  stations, under the old order, station a ran both of its exits before station b ran its first.
+  b's `get_index` then failed, and `wlan_error_print` ended the run at t = 0 ("Index of an
+  unknown BSS ID requested", through `ref/src/wlan_support.ex.c:624`). This was read with a
+  debugger. A network with more than one `wlan_dispatch` was refused before it ran, under the old
+  order only; the refusal was written while this finding was closing on another branch and was
+  deleted on the merge of the two (`sim/modules/refport/src/refport_wlan_models.cpp` keeps the
+  account as a comment), since nothing above the kernel can select the old order. Under the
+  reference's order the two-station exchange runs and agrees with the reference's capture on
+  all 29 statistics (`netlab_validate_case_wlan_dcf_two_station_refmac`; `netlab_refport_tests
+  "[wlan]"`).
 - **The rule, pinned down (2026-12-22, second probe,** `NLTRmk.em.c` mode 5, output
   `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/o-mode5.txt`**):** eleven shapes -- one future
   instant scheduled from five earlier ones against object order, `op_intrpt_priority_set`, a
@@ -12677,8 +12695,9 @@ should not spend it again.
 - **Module:** process, wireless; found from refport (`wireless_lan/wlan_mac`, `wlan_support`)
 - **Status:** open 2026-12-23, PLAUSIBLE -- the objects, the four channel attributes, the receiver
   group and the transmission data exist and are asserted against what the reference's sources
-  ask of them; the reference's own MAC has not yet run over them, and where a radio's channel
-  compound and the `RATXCH` children hang is read from the MAC's walk, not measured on the VM
+  ask of them; where a radio's channel compound and the `RATXCH` children hang is read from the
+  MAC's walk, not measured on the VM. Since 2026-12-24 the reference's own MAC runs over them and
+  agrees with the reference's capture (`wlan-dcf-two-station-refmac`, K113)
 - **Reference:** `wireless_lan/wlan_mac.pr.m` as the reference's op_mko generates it,
   `wlan_mac.pr.c:1487-1509` (`op_topo_assoc (my_objid, OUT, OPC_OBJTYPE_RATX, 0)`, `channel`,
   `op_topo_child (comp, OPC_OBJTYPE_RATXCH, 0)`), `:1510` (`power`), `:1521-1547` (the receiver),
@@ -12786,3 +12805,162 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests [oms_failrec]` schedules a first row through (a) and sees
   nothing happen before its time; `ctest -R refuses_failrec_condition` runs past it and sees the
   action, at its time, refused by name.
+
+### K111 — sixteen flow-analysis sites in the reference's WLAN MAC, each read and none reachable
+
+- **Module:** refport (wireless_lan)
+- **Status:** open 2026-12-24, VERIFIED that GCC 15 and Clang 21 report the sixteen sites in the
+  reference's own code, compiled and not patched; that none is reachable is a reading of the
+  source, PLAUSIBLE
+- **Reference:** `wireless_lan/wlan_mac.pr.m`, `wlan_mac_hcf.pr.m` and `wlan_mac_interface.pr.m` as
+  op_mko generated them, and `wireless_lan/wlan_support.ex.c` (line numbers ours, in
+  `sim/modules/refport/ref/src/`): `wlan_mac.pr.c:1826` (`dest_addr`), `:4177`
+  (`wlan_transmit_frame_ptr`), `:4828` (`rcvd_frame_phy_char`), `:6253` (`current_index`), `:8599`
+  (`ap_phy_char_flag`); `wlan_mac_hcf.pr.c:2991` (`frame_size`), `:4368` (`total_pk_size`,
+  `wlan_transmit_frame_ptr`), `:6560`, `:8162`, `:10127` (`ba_state_info_ptr`), `:12656`, `:13324`
+  (`min_backoff_ac`), `:13330` (`max_cw_ac`); `wlan_support.ex.c:621` (`medium`);
+  `wlan_mac_interface.pr.c:322` (`pkptr`)
+- **Ours:** none. The files are compiled as the reference wrote them, and
+  `sim/modules/refport/tests/flow_gate_baseline.txt` records the sixteen with the reading of each.
+- **What differs:** nothing observable.
+  - Nine are reads after an `else` that calls `wlan_error_print`, which ends the run through
+    `op_sim_end` and does not return (K42).
+  - `rcvd_frame_phy_char` is read for an 11g PHY only after the `accept && 11g` read, and every
+    frame that is not accepted has returned first.
+  - `current_index` is set to -1 in the one branch that makes `defrag_ptr` non-nil.
+  - `ap_phy_char_flag` is read only behind `bss_flag`, which is set in the same iteration.
+  - `frame_size` is set in each of the three cases its seven callers pass.
+  - `ba_state_info_ptr` and `min_backoff_ac` are read only behind the flag set beside them.
+  - `medium` is returned only when the search that assigns it found the identifier.
+  - `pkptr` is K96's shape: assigned in an unforced state's exit and read in the forced state the
+    same invocation moves to.
+  - **`max_cw_ac` is the one with a condition:** some access category must have an AIFSN plus
+    backoff slots above zero. Every default AIFSN is 2 or more, and the reference refuses an AIFSN
+    of 1 on a non-AP station, but it does not refuse 0.
+- **Observable:** none on any path the models take. With an AIFSN of 0 on every access category,
+  which the attribute allows, `max_cw_ac` would be read unset at `wlan_mac_hcf.pr.c:13330`.
+- **Tests:** `netlab_refport_flow_gate` and `netlab_refport_flow_gate_cxx`, which fail if any count
+  moves.
+
+### K112 — the HCF MAC's Block-ACK retransmission buffer is sized by a precedence mistake
+
+- **Module:** refport (wireless_lan)
+- **Status:** open 2026-12-24, VERIFIED that Clang 21 reports it (`-Wparentheses`) in the reference's
+  own code; that it changes nothing observable is a reading of the source, PLAUSIBLE
+- **Reference:** `wireless_lan/wlan_mac_hcf.pr.m` as op_mko generated it, `wlan_mac_hcf.pr.c:9637-9638`
+  (`retx_arr_size = block_size + (ba_policy == WlanC_Delayed_BA) ? max_frags_per_msdu *
+  DELAYED_BA_BK_SIZE_ADJ : 0`) and `:4837-4846` (the buffer grows when it is full)
+- **Ours:** none -- compiled as written; `sim/modules/refport/CMakeLists.txt` switches Clang's
+  `-Wparentheses` off for this one file and names this finding.
+- **What differs:** the expression parses as `(block_size + (policy == Delayed)) ? ... : 0`. The
+  comment above it intends a buffer of the block size, plus a margin for a delayed Block-ACK. Since
+  `block_size` is positive, the buffer is `max_frags_per_msdu * DELAYED_BA_BK_SIZE_ADJ` entries for
+  both policies.
+- **Observable:** none on a run. When a block outgrows the buffer it is enlarged by half a block
+  (`:4837-4846`), so the only effect is an extra allocation and copy; no MPDU is lost.
+- **Tests:** `netlab_refport_flow_gate_cxx` (the per-file option is part of what it compiles).
+
+### K113 — the reference's WLAN MAC states a frame's rate only in the frame, and this product's txdel reads the channel's
+
+- **Module:** wireless (pipeline), refport; found by running the reference's `wlan_mac` against
+  the `wlan-dcf-two-station` capture
+- **Status:** open 2026-12-24, VERIFIED BY RUNNING IT -- measured against the capture, and answered
+  by the reference's own two stages for a pipeline that carries the reference's MAC; the wireless
+  module's standard pipeline is unchanged
+- **Reference:** `pipeline_stages/wlan_txdel.ps.c:41-62` (`op_pk_nfd_get_dbl (pkptr, "Tx Data
+  Rate", &tx_drate)`, `tx_delay = pklen / tx_drate`, and `OPC_TDA_RA_TX_DRATE` set from the
+  frame) and `pipeline_stages/wlan_ber.ps.c:52-82` (the curve and the processing gain are chosen
+  by that rate); `wireless_lan/wlan_mac.pr.c:4855` (the receiving MAC reads the same field)
+- **Ours:** `sim/modules/netmodel/src/pipeline.cpp:270` (`radio_txdel`: size over the transmitter
+  channel's `data_rate_bps`), `sim/modules/wireless/src/pipeline.cpp` (`wlan_ber`, the channel's
+  rate); the answer, `sim/modules/refport/src/ref_wlan_stages.cpp` (`wlan_txdel_stage`,
+  `wlan_ber_stage`)
+- **What differs:** the reference's MAC never changes its transmitter channel's rate. Each frame
+  carries its rate in a 0-bit `Tx Data Rate` field, and the reference's WLAN pipeline reads it
+  from there. An 11 Mbit/s station sends its ACK at 1 Mbit/s that way. This product's txdel
+  divides by the channel's rate, so the reference MAC's 304-bit ACK took 304 / 11e6 s = 27.6 us
+  on the air, not 304 us. The station waiting for the ACK saw it end 276 us early and took the
+  frame off its queue that much sooner. The wireless module's own MAC is not affected: it sets the
+  channel's rate before it sends an ACK. The ber half is W47 seen from the other MAC: the
+  wireless module's `wlan_ber` reads the channel's rate.
+- **Observable:** in `wlan-dcf-two-station-refmac`, before the answer: `a` Queue Size (time
+  average) 0.0341 against the capture's 0.0617, and `a.ra_rx` / `b.ra_tx` busy 0.00276 against
+  0.0304. After it, all three agree and the case is 29 pass of 29.
+  `test_wlan_mac.cpp` asserts the 304 us ACK with the stages and the 27.6 us one without them.
+- **Tests:** `netlab_refport_tests "[wlan]"` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
+  "without the reference's wlan_txdel ..."), `netlab_validate_case_wlan_dcf_two_station_refmac`.
+
+### K114 — a dimensioned statistic's series is named by its index here and by its annotation in the reference
+
+- **Module:** process (results)
+- **Status:** open 2026-12-24, VERIFIED BY RUNNING IT -- the reference's name is in the capture,
+  ours in the run; not changed, and read around in the one case that meets it
+- **Reference:** `wireless_lan/wlan_mac.pr.c:1416` (`Oms_Dim_Stat_Reg (my_objid, "Wireless LAN",
+  "Network Load (bits/sec)", stat_info, OPC_STAT_GLOBAL)`) and `:6805-6829`
+  (`Oms_Dim_Stat_Annotate` with the subnet's name, or `BSS <id>`);
+  `utilities/oms/oms_dim_stat_support.ex.c:147-150` (the dimension count asked of the
+  declaration), `:242-250` (`op_stat_annotate`); the capture's series
+  `Wireless LAN.Network Load (bits/sec) <lan>`
+  (`sim/validation/reference/wlan-dcf-two-station/opnet.ref`)
+- **Ours:** `sim/modules/process/src/network.cpp:1522` (a global dimension is written as
+  `name [i]`), `sim/modules/process/src/module.cpp` (`stat_annotate` keeps the annotation, which
+  nothing reads); `sim/modules/validate/src/case_wlan_dcf.cpp` (`results_name`)
+- **What differs:** the reference names an annotated dimension's series after its annotation.
+  This product names every dimension after its index and keeps the annotation unread. The
+  reference MAC's one BSS is therefore `... [0]` here and `... <lan>` in the capture. A second
+  defect, ours, came first: the statistic's 8 dimensions are declared on `wlan_dispatch.pr.m`, the
+  model the node runs, not on `wlan_mac.pr.m`. Our table had taken its statistics from the MAC's
+  `op_stat_reg` calls, so the declared size was 0 and `Oms_Dim_Stat_Reg` registered nothing.
+  `wlan_dispatch`'s table now holds the dispatcher's declarations. The HCF's per-category
+  statistics now carry the dimensions `wlan_mac_hcf.pr.m` gives them (4, and 3 for Internal
+  Collision Count).
+- **Observable:** `(global)|Wireless LAN.Network Load (bits/sec)` was "not in the results" in
+  every run of `wlan-dcf-two-station-refmac`. With the declarations it is in the results as
+  `[0]`, and the case reads it through `StatTarget::results_name`: 100 000 bit/s, as captured.
+  Naming by the annotation would rename the series of every model that annotates (the HTTP
+  client's per-object statistics among them), so the change is held for a decision.
+- **Tests:** `netlab_validate_case_wlan_dcf_two_station_refmac`.
+
+### K115 — a statistic wire's edge triggers are stored in the node model, and nothing here reads them
+
+- **Module:** model (device library), wireless (the reference-layout builder); found by running
+  the reference's `wlan_mac_hcf`
+- **Status:** open 2026-12-24, VERIFIED BY RUNNING IT for the WLAN station's `txstat` wire, and
+  answered there; the other 1284 wires are read from the files, not run, and the device library
+  is unchanged
+- **Reference:** `wireless_lan/wlan_station_adv.nd.m` (`txstat`, `radio transmitter.busy` into
+  `instat [1]`: rising edge trigger disabled, falling edge trigger enabled, both thresholds
+  -1e100); `wireless_lan/wlan_mac_hcf.pr.c:510` (`TX_COMPLETE` is any statistic interrupt on
+  instat 1), `:12186` (TRANSMIT -> WAIT FOR RESPONSE on it) and `:12281` (the response timer,
+  `eifs_time - difs_time` = SIFS + the ACK's air time); `wireless_lan/wlan_mac.pr.c:249`
+  (`TRANSMISSION_COMPLETE`, the same test) and `:8181`
+- **Ours:** `sim/modules/wireless/src/builder.cpp` (`add_reference_station`: the `txstat` wire now
+  falling edge only; `rxstat` and the native station's wires keep `StatwireTriggers{}`, both
+  edges); `sim/tools/opnet/nodelib_import.py:117` and `sim/modules/model/src/device_instance.cpp:184`
+  (a library statistic wire carries no triggers, so every device's wire gets both edges)
+- **What differs:** the reference's MACs take any interrupt on the transmitter-busy wire for the
+  end of a transmission. The node model makes that true by disabling the wire's rising edge. Our
+  builder gave the wire both edges, so the HCF MAC entered WAIT FOR RESPONSE when the frame
+  STARTED and its response timer ran out 314 us later, before the ACK (which starts 10 us after
+  the frame ends). The same is true of every shipped wire: decoded from the 404 node models'
+  bytes, 1285 of 3039 statistic wires in 156 files have the rising edge disabled
+  (`point-to-point transmitter.busy` 1092 of them, `bus transmitter.busy` 55, `radio
+  transmitter.busy` 24, ethcoax's `Frame Waiting` and `Deference Variable` 55 each), 102 have both
+  edges disabled (the radio receivers' `received power`, which use the high threshold), and 1652
+  have both enabled. The decoding is the record layout of `nd_statistic_wire`, read once and
+  checked against the one wire a probe printed: ethcoax_station_adv's `stat_0` (`Frame Waiting`)
+  decodes as rising 0, falling 1, and `sim/tools/opnet/probes/k88-k89-bus/run.txt` prints
+  "rising=0 falling=1" for it on all three nodes.
+- **Observable:** before the answer, `test_wlan_mac.cpp`'s HCF case at 0.505 s: the timer set at
+  0.100000000 (the frame's first bit, read in gdb), the HCF retrying six times a frame, and 13 of
+  41 frames delivered. After it: the timer set at 0.100304727, every frame acknowledged at the
+  first attempt, 41 of 41. The DCF MAC's timer was also set at the first bit (0.100000000) and is
+  now set at 0.100303273, but it delivered every frame with no retransmission either way, and its
+  validate case passed 29 of 29 both ways; why it survived the early timer is not traced.
+  NOT ANSWERED, a probe question: what `wlan_station_adv`'s `rxstat` wire stores for its low
+  threshold and whether its triggers fire the way ours do -- its record holds rising 0, falling
+  0, a low threshold of 0.0 and a high one of 3.16e-13 as defaults, which `wlan_mac.pr.c:1608-1613`
+  overwrites with the receiver's power threshold. Our wire keeps both edges.
+- **Tests:** `netlab_refport_tests "[wlan]"` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
+  "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
+  13 of 41, with the rising edge on).
