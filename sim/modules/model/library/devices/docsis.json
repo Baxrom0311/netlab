@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_docsis_devices",
  "description": "Device structures of the OPNET Modeler 14.5 docsis node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -780,7 +780,19 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "CS_uBR7246_docsis4_slip2_gtwy_adv",
@@ -1992,7 +2004,19 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "DOCSIS_Attribute_Config",
@@ -2007,7 +2031,19 @@
     }
    ],
    "connections": [],
-   "description": "DOCSIS Attribute Definer"
+   "description": "DOCSIS Attribute Definer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "docsis2_slip8_gtwy_adv",
@@ -3395,7 +3431,19 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "docsis_cm_server_adv",
@@ -3801,7 +3849,19 @@
      "dst_index": 0
     }
    ],
-   "description": "DOCSIS Server"
+   "description": "DOCSIS Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "docsis_cm_wkstn_adv",
@@ -4207,7 +4267,19 @@
      "dst_index": 0
     }
    ],
-   "description": "DOCSIS Workstation"
+   "description": "DOCSIS Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "docsis_cmts_server_adv",
@@ -4613,7 +4685,19 @@
      "dst_index": 0
     }
    ],
-   "description": "DOCSIS CMTS Server"
+   "description": "DOCSIS CMTS Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "docsis_ethernet_cable_modem_adv",
@@ -4921,7 +5005,19 @@
      }
     }
    ],
-   "description": "Cable Modem (1 Ethernet and 1 DOCSIS port)"
+   "description": "Cable Modem (1 Ethernet and 1 DOCSIS port)",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cable modem"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

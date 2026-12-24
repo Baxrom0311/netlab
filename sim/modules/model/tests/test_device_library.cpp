@@ -133,10 +133,9 @@ TEST_CASE("every device library document loads and round-trips through the binar
         auto back = load(*bytes);
         REQUIRE(back.has_value());
         // "Read the old, write the new": the writer always stamps the CURRENT format minor, which
-        // test_roundtrip.cpp asserts directly. These documents declare minor 1 and carry nothing
-        // from a later one, so the stamp is the one field a round trip is expected to change, and
-        // comparing it made this case pass only for as long as the current minor happened to be
-        // theirs. It is checked explicitly and then normalised, instead of being left to coincide.
+        // test_roundtrip.cpp asserts directly. These documents declare the minor they were imported
+        // at (3, the first with a self description), which a later minor will leave behind, so the
+        // stamp is checked explicitly and then normalised, instead of being left to coincide.
         CHECK(back->format_minor == kFormatMinor);
         Model want = l.model;
         want.format_minor = kFormatMinor;
@@ -145,6 +144,34 @@ TEST_CASE("every device library document loads and round-trips through the binar
     }
     // The library is the reference's device census, not a handful of samples.
     CHECK(devices >= 100);
+}
+
+// The self description is the node model's own, in its order and with its comparator: read from the
+// EMA export of each .nd.m and checked against the .nd.m bytes for the 382 models both cover
+// (sim/docs/node-models.md 1b). The four Cisco models are the ones whose characteristics a ported
+// caller reads (ams_atm_layer_v3.pr.c:254, bridge_dispatch_v2.pr.c:1721, ospf_lsa_v3.ex.c:294).
+TEST_CASE("the node models' self descriptions are carried as the reference stores them",
+          "[model][devices][selfdesc]") {
+    const auto lib = load_library();
+    std::map<std::string, std::vector<SelfdescCharacteristic>> sd;
+    std::size_t with = 0, without = 0;
+    for (const auto& l : lib)
+        for (const auto& nm : l.model.node_models) {
+            sd[nm.name] = nm.selfdesc;
+            (nm.selfdesc.empty() ? without : with) += 1;
+        }
+    using C = SelfdescComparator;
+    CHECK(sd.at("ethernet4_slip4_srp_router_adv") ==
+          std::vector<SelfdescCharacteristic>{{"Vendor", C::Equals, "Cisco Systems"}, {"machine type", C::Equals, "router"}});
+    CHECK(sd.at("atm_ethernet4_slip4_srp_router_adv") == sd.at("ethernet4_slip4_srp_router_adv"));
+    CHECK(sd.at("srp_station") ==
+          std::vector<SelfdescCharacteristic>{{"machine type", C::Equals, "station"}, {"vendor", C::Equals, "Cisco Systems"}});
+    CHECK(sd.at("srp_tos_station") == sd.at("srp_station"));
+    CHECK(sd.at("atm4_crossconn_adv") ==
+          std::vector<SelfdescCharacteristic>{{"machine type", C::Equals, "switch"}, {"Model Attributes", C::Is, "14.5.A-January18-2008"}});
+    CHECK(sd.at("zigbee_station_adv").empty());
+    CHECK(with == 390);
+    CHECK(without == 11);
 }
 
 TEST_CASE("every device is structurally well formed", "[model][devices]") {

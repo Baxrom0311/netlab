@@ -409,7 +409,7 @@ Result<void> build_node(Ctx& c, const model::Node& node, const ProcessRegistry& 
             if (auto r = c.net.add_stream(n, s); !r) return fail(Errc::Model, "node '" + node.name + "': connection '" + conn.name + "': " + r.error().message);
         } else {
             // netmodel's wires have no triggers: a wire whose document says it fires on something
-            // other than both edges (format minor 3, finding K115) is refused by name rather than
+            // other than both edges (format minor 4, finding K115) is refused by name rather than
             // run as if it fired on every change. model::instantiate_device honours them.
             if (!conn.triggers.is_default())
                 return fail(Errc::Model, "node '" + node.name + "': connection '" + conn.name +

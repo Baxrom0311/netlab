@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_x25_devices",
  "description": "Device structures of the OPNET Modeler 14.5 x25 node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -1050,7 +1050,19 @@
      "dst_index": 9
     }
    ],
-   "description": "X25 Cloud"
+   "description": "X25 Cloud",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "x25_dce_adv",
@@ -1936,7 +1948,19 @@
      }
     }
    ],
-   "description": "X25 DCE"
+   "description": "X25 DCE",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "dce"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "x25_dte_adv",
@@ -2110,7 +2134,19 @@
      }
     }
    ],
-   "description": "X25 DTE"
+   "description": "X25 DTE",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

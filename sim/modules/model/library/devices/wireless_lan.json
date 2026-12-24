@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_wireless_lan_devices",
  "description": "Device structures of the OPNET Modeler 14.5 wireless_lan node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -782,7 +782,19 @@
      }
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "wlan_eth_bridge_adv",
@@ -1082,7 +1094,19 @@
      }
     }
    ],
-   "description": "Ethernet Bridge"
+   "description": "Ethernet Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "wlan_ethernet_router_adv",
@@ -1854,7 +1878,19 @@
      }
     }
    ],
-   "description": "Wireless LAN and Ethernet IP Router"
+   "description": "Wireless LAN and Ethernet IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "wlan_ethernet_slip4_adv",
@@ -2945,6 +2981,18 @@
       "high": null
      }
     }
+   ],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
    ]
   },
   {
@@ -3967,7 +4015,19 @@
      }
     }
    ],
-   "description": "Wireless LAN and FDDI IP Router"
+   "description": "Wireless LAN and FDDI IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "wlan_fr2_a_router_adv",
@@ -4998,6 +5058,18 @@
       "high": null
      }
     }
+   ],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
    ]
   },
   {
@@ -5420,7 +5492,19 @@
      }
     }
    ],
-   "description": "Wireless LAN Server"
+   "description": "Wireless LAN Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "wlan_station_adv",
@@ -5610,7 +5694,19 @@
      }
     }
    ],
-   "description": "Wireless LAN station"
+   "description": "Wireless LAN station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "wlan_wkstn_adv",
@@ -6032,7 +6128,19 @@
      }
     }
    ],
-   "description": "Wireless LAN Workstation"
+   "description": "Wireless LAN Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

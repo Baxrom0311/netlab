@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_traf_gen_devices",
  "description": "Device structures of the OPNET Modeler 14.5 traf_gen node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -160,7 +160,19 @@
      }
     }
    ],
-   "description": "Ethernet Station"
+   "description": "Ethernet Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet_rpg_wkstn_adv",
@@ -398,7 +410,19 @@
      }
     }
    ],
-   "description": "Ethernet Workstation"
+   "description": "Ethernet Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ppp_rpg_wkstn_adv",
@@ -556,7 +580,19 @@
      "dst_index": 1
     }
    ],
-   "description": "PPP Workstation"
+   "description": "PPP Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

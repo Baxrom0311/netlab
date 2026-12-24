@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_atm_devices",
  "description": "Device structures of the OPNET Modeler 14.5 atm node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -17,7 +17,19 @@
     }
    ],
    "connections": [],
-   "description": "ATM PVC Configuration"
+   "description": "ATM PVC Configuration",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm16_crossconn_adv",
@@ -1161,7 +1173,19 @@
      "dst_index": 9
     }
    ],
-   "description": "ATM Switch"
+   "description": "ATM Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm32_cloud_adv",
@@ -4065,7 +4089,19 @@
      "dst_index": 31
     }
    ],
-   "description": "ATM Cloud"
+   "description": "ATM Cloud",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm4_crossconn_adv",
@@ -4465,7 +4501,19 @@
      "dst_index": 3
     }
    ],
-   "description": "ATM Switch"
+   "description": "ATM Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm64_cloud_adv",
@@ -10121,7 +10169,19 @@
      "dst_index": 63
     }
    ],
-   "description": "ATM Switch"
+   "description": "ATM Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm8_cloud_adv",
@@ -10769,7 +10829,19 @@
      "dst_index": 7
     }
    ],
-   "description": "ATM Switch"
+   "description": "ATM Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm8_crossconn_adv",
@@ -11417,7 +11489,19 @@
      "dst_index": 7
     }
    ],
-   "description": "ATM Switch"
+   "description": "ATM Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm_server_adv",
@@ -11871,7 +11955,19 @@
      "dst_index": 3
     }
    ],
-   "description": "ATM Server"
+   "description": "ATM Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm_station_adv",
@@ -12109,7 +12205,19 @@
      "dst_index": 1
     }
    ],
-   "description": "ATM Station"
+   "description": "ATM Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm_uni_client_adv",
@@ -12403,7 +12511,19 @@
      "dst_index": 0
     }
    ],
-   "description": "ATM Uni Client"
+   "description": "ATM Uni Client",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm_uni_dest_adv",
@@ -12641,7 +12761,19 @@
      "dst_index": 2
     }
    ],
-   "description": "ATM Destination"
+   "description": "ATM Destination",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm_uni_server_adv",
@@ -12935,7 +13067,19 @@
      "dst_index": 0
     }
    ],
-   "description": "ATM Uni Server"
+   "description": "ATM Uni Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm_uni_src_adv",
@@ -13173,7 +13317,19 @@
      "dst_index": 1
     }
    ],
-   "description": "ATM Source"
+   "description": "ATM Source",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm_wkstn_adv",
@@ -13627,7 +13783,19 @@
      "dst_index": 3
     }
    ],
-   "description": "ATM Workstation"
+   "description": "ATM Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

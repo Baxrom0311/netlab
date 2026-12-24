@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_tr_devices",
  "description": "Device structures of the OPNET Modeler 14.5 tr node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -1010,7 +1010,19 @@
      "dst_index": 15
     }
    ],
-   "description": "Token Ring Hub"
+   "description": "Token Ring Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr16_switch_adv",
@@ -2402,7 +2414,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr2_switch_adv",
@@ -2590,7 +2614,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr32_hub_adv",
@@ -4590,7 +4626,19 @@
      "dst_index": 31
     }
    ],
-   "description": "Token Ring Hub"
+   "description": "Token Ring Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr4_hub_adv",
@@ -4854,7 +4902,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Token Ring Hub"
+   "description": "Token Ring Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr4_slip8_cloud_adv",
@@ -6334,7 +6394,24 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Cloud"
+   "description": "IP Cloud",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "tr4_switch_adv",
@@ -6694,7 +6771,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr64_switch_adv",
@@ -12214,7 +12303,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr8_hub_adv",
@@ -12726,7 +12827,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Token Ring Hub"
+   "description": "Token Ring Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr8_switch_adv",
@@ -13430,7 +13543,19 @@
      "dst_index": 1
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr8_switched_pkt_analyzer_adv",
@@ -14134,7 +14259,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Token Ring Switch"
+   "description": "Token Ring Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr_printer_adv",
@@ -14452,7 +14589,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Token Ring Printer"
+   "description": "Token Ring Printer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "printer"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr_server_adv",
@@ -14794,7 +14943,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Token Ring Server"
+   "description": "Token Ring Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "tr_station_adv",
@@ -14926,6 +15087,18 @@
      "src_index": 3,
      "dst_module": "tr_mac",
      "dst_index": 2
+    }
+   ],
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
     }
    ]
   },
@@ -15269,7 +15442,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Token Ring Workstation"
+   "description": "Token Ring Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

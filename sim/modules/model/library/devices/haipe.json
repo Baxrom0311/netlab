@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_haipe_devices",
  "description": "Device structures of the OPNET Modeler 14.5 haipe node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -478,7 +478,19 @@
      }
     }
    ],
-   "description": "HAIPE"
+   "description": "HAIPE",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "haipe_gateway"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "haipe_multicast_config",

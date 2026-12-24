@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_ip_devices",
  "description": "Device structures of the OPNET Modeler 14.5 ip node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -17,7 +17,14 @@
     }
    ],
    "connections": [],
-   "description": "IP-layer Attribute Definer"
+   "description": "IP-layer Attribute Definer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "IP VPN Config",
@@ -31,7 +38,14 @@
      "has_position": true
     }
    ],
-   "connections": []
+   "connections": [],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "QoS Attribute Config",
@@ -46,7 +60,14 @@
     }
    ],
    "connections": [],
-   "description": "IP-layer Attribute Definer"
+   "description": "IP-layer Attribute Definer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "ethernet_ip_station_adv",
@@ -284,7 +305,14 @@
      }
     }
    ],
-   "description": "Ethernet IP Station"
+   "description": "Ethernet IP Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    }
+   ]
   },
   {
    "name": "ip32_cloud_adv",
@@ -3396,7 +3424,19 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Cloud"
+   "description": "IP Cloud",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ip64_cloud_adv",
@@ -9260,7 +9300,19 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Cloud"
+   "description": "IP Cloud",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ip8_cloud_adv",
@@ -10308,7 +10360,19 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "cloud"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ip_vpn_config",
@@ -10322,7 +10386,19 @@
      "has_position": true
     }
    ],
-   "connections": []
+   "connections": [],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ppp_ip_station_adv",
@@ -10480,7 +10556,14 @@
      "dst_index": 1
     }
    ],
-   "description": "PPP IP Station"
+   "description": "PPP IP Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    }
+   ]
   },
   {
    "name": "ppp_printer_adv",
@@ -10750,7 +10833,19 @@
      "dst_index": 3
     }
    ],
-   "description": "PPP Printer"
+   "description": "PPP Printer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "printer"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ppp_server_adv",
@@ -11068,7 +11163,19 @@
      "dst_index": 0
     }
    ],
-   "description": "PPP Server"
+   "description": "PPP Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ppp_wkstn_adv",
@@ -11386,7 +11493,19 @@
      "dst_index": 0
     }
    ],
-   "description": "PPP Workstation"
+   "description": "PPP Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "serial16_switch",
@@ -12776,6 +12895,18 @@
      "src_index": 0,
      "dst_module": "ip_switch",
      "dst_index": 9
+    }
+   ],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "serial switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
     }
    ]
   },
@@ -15544,6 +15675,18 @@
      "dst_module": "ip_switch",
      "dst_index": 9
     }
+   ],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "serial switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
    ]
   },
   {
@@ -16232,7 +16375,19 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Concentrator"
+   "description": "IP Concentrator",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "serial64_hub_adv",
@@ -22056,7 +22211,19 @@
      "dst_index": 2
     }
    ],
-   "description": "IP Concentrator"
+   "description": "IP Concentrator",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "serial64_switch",
@@ -27575,6 +27742,18 @@
      "dst_module": "ip_switch",
      "dst_index": 9
     }
+   ],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "serial switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
    ]
   },
   {
@@ -28965,6 +29144,18 @@
      "src_index": 0,
      "dst_module": "ip_switch",
      "dst_index": 9
+    }
+   ],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "serial switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
     }
    ]
   },
@@ -30710,7 +30901,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Serial LAN"
+   "description": "Serial LAN",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "LAN"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "sl16_shared_llm_adv",
@@ -32454,7 +32657,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Serial LAN"
+   "description": "Serial LAN",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "shared LAN"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "sl64_llm_adv",
@@ -38326,7 +38541,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Serial LAN"
+   "description": "Serial LAN",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "LAN"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "sl64_shared_llm_adv",
@@ -44198,7 +44425,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Serial LAN"
+   "description": "Serial LAN",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "shared LAN"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

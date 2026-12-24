@@ -68,8 +68,8 @@ station's two wires decode as the VM probe of 2026-12-24 read them at run time
 | 0x10 | high threshold | 55 | `bus receiver.collision status`, high threshold 1 |
 | 0x30 | low and high thresholds | 22 | `radio receiver.received power`, a low threshold of 0 and a high one |
 
-**Format.** The triggers are format minor 3 (`sim/docs/model.md`): a document that declares an
-older minor reads every wire as both edges, and one that declares an older minor and carries
+**Format.** The triggers are format minor 4 (`sim/docs/model.md`; minor 3 is the self description,
+1b): a document that declares an older minor reads every wire as both edges, and one that declares an older minor and carries
 other triggers is refused. A stream carrying triggers, and a non-finite threshold, are refused by
 `validate`.
 
@@ -93,7 +93,51 @@ suite's 141 statistics are unchanged (`validation_moves.py`: 0 moved), and every
 device cases held on main holds on the branch. The WLAN AP's case (`wlan_eth_bridge_adv`) is the
 device-level consequence: with both edges on its `txstat` wire it takes the wire's rising edge for
 the end of its beacon and acknowledges frames that collided with it, 32 ACKs instead of the 21 the
-probe's triggers give (`sim/wlan-devices`, the radio branch).
+probe's triggers give (measured on `sim/wlan-devices`, the radio branch). With the library's own
+triggers and no help from the test, the access point acknowledges 21
+(`netlab_device_coverage_tests "[wlan_devices]"`, `tests/test_wlan_devices.cpp`).
+
+## 1b. The self description (2026-12-23)
+
+A node model also carries a *self description*: characteristics such as `machine type` and
+`Vendor`, each stored with a comparator code and a value. `op_ima_obj_selfdesc_characteristic_get`
+answers from it, and five reference sources ask (`ams_atm_layer_v3.pr.c:254`,
+`bridge_dispatch_v2.pr.c:1721`, `bridge_mac_relay_entity_v2.pr.c:3133`, `ospf_lsa_v3.ex.c:294`,
+`ip_dispatch.pr.c:909-916`).
+
+**Where it is.** In the EMA export the model attribute `selfdescription` names an
+`OBJ_ND_SELFDESC`, whose `selfdesc core` (`OBJ_SELFDESC_CORE`) lists `requirements`
+(`OBJ_SELFDESC_REQ`), each with `characteristic`, `comparator` and `value`. The port groups
+(`OBJ_ND_SELFDESC_PORTGROUP`, `interface type` and the like) are per port group and are not
+carried; the call takes a node and a name, not a port. `ndstruct.py` prints the core's
+requirements as `selfdesc`, `nodelib_import.py` writes them into the library as
+`NodeModel.selfdesc` (format minor 3), `instantiate_device` copies them onto the node
+(`process::Network::set_selfdesc`), and the KP and the refport shim read them there.
+
+**Checked against the bytes.** In the `.nd.m` the same block is a big-endian count followed by
+(length-prefixed name, u32 comparator, length-prefixed value). A scanner over all 384 `.nd.m`
+files agrees with the EMA reading on 381 of the 382 models that both cover. The one
+disagreement is the scanner's own: it looked only for lower-case `machine type`, and
+`Mainframe_Config` says `Machine Type`. 390 library models carry a self description and 11
+carry none (`zigbee_station_adv` among them). The four that carry a vendor are
+`ethernet4_slip4_srp_router_adv` and `atm_ethernet4_slip4_srp_router_adv` (`Vendor`), and
+`srp_station` and `srp_tos_station` (lower-case `vendor`); all four say `Cisco Systems`.
+
+**The comparator is the type.** The stored u32 is the comparator code: `ema.h:291-296` and
+`opnet_constants.h:284-289` give equals, one of, range, contains and is (0-4).
+`OpT_Sim_Selfdesc_Characteristic_Type` (`p_ima_const.h:49-56`) has the first four, in the same
+order. The library uses `equals` and `is`; `is` appears 326 times, mostly on `Model Attributes`
+and five times on an empty `machine type`.
+
+**What the headers do not settle, and what we do.**
+- *A missing characteristic.* `ima_prim_prototypes.h:133-135` documents only the Compcode. Every
+  caller reads the buffers only after SUCCESS, and `ip_dispatch.pr.c:909-916` writes `""` after
+  FAILURE. We answer FAILURE and touch neither buffer.
+- *Case.* The name is matched exactly. `srp_station` says `vendor`, and a `Vendor` lookup on it
+  fails. Whether the reference ignores case is not documented.
+- *Refused by name:* an object that is not a node; a characteristic stored with `is`, for which
+  the type enum has no member; and a value that does not fit `dest_buffer_len`, because the
+  reference's truncation is not documented.
 
 ## 2. The device census (2026-12-20)
 
@@ -256,25 +300,24 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **132** |
+| process models in the registry | **149** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **111** |
-| **D2** buildable today | **102** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 80, holding 1983 / 1983 point-to-point and 31 / 31 bus transmitters / receivers |
-| model-complete and refused by name | 9 |
-| partially covered | 228 |
-| no model at all | 62 |
+| **D1** model-complete | **120** |
+| **D2** buildable today | **113** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 91, holding 2119 / 2119 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
+| model-complete and refused by name | 7 |
+| partially covered | 237 |
+| no model at all | 44 |
 | exactly one model short | 31 |
 | ...of which D2 the moment that model lands | 25 |
 | ...of which transceiver-free | **22** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
 `ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
-`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`, `wlan_eth_bridge_adv`, `wlan_station_adv`.
-One model short, by the model, where it would complete more than one device (devices/of which D2 at
-once): `tdma_mac` 2/0. The registry's names, every D1 device and each refusal's reason are in
-`sim/modules/model/tests/census.expected`.
+`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
+would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0. The registry's
+names, every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
@@ -285,12 +328,144 @@ kernel"), the five coax devices on buses by the `[coax]` cases of the same binar
 (`sim/modules/model/tests/test_coax_devices.cpp`; they needed the reference's order of one instant,
 which is the kernel's since finding K72 closed), and each transceiver-free device by the case its own
 paragraph below names. A change that makes a device D2 without a test that runs it says so here.
+**The nine ATM devices are D2 and D3.** Since K72 closed, the case the table names runs all nine
+for 10 ms, where under the old default it counted them for a refusal by name. `[atm]`
+(`sim/modules/model/tests/test_atm_devices.cpp`) runs `atm_uni_src_adv`, `atm4_crossconn_adv` and
+`atm_uni_dest_adv` linked, and asserts where each of their modules stands at 40 ms. Since
+2026-12-24 it also asserts what they do. The source's call goes through the switch and completes,
+and its packets reach the destination's sink: one call setup sample at 100.043705 ms, and three
+packets by 300 ms (`sim/docs/atm.md`, "A call completes and its packets arrive"). The other six
+(`atm8_crossconn_adv`, `atm16_crossconn_adv`, the three clouds and `atm_station_adv`) are run
+only by the census case.
 
 #### How the census moved (by hand)
 
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The merge of `sim/wlan-devices` with main at `2b2585c8` (#329 `manet_rte_mgr`, #330 the ATM
+devices), 2026-12-24:** the block above is `netlab_census --write` on the merged tree. Against
+main's block at `2b2585c8` (registry 149, D1 120, D2 111, refused 9, 89 devices run, 2118 / 2118
+point-to-point objects) exactly this branch's moves, the same as in the paragraph below: D2 +2
+and refused -2 (`wlan_station_adv`, `wlan_eth_bridge_adv`), run with transceivers +2, one more
+point-to-point pair (the bridge's Ethernet port) and the 2 / 2 radio objects. Registry, D1,
+partial, uncovered and one short are main's: this branch adds no model main lacks.
+
+**Branch `sim/wlan-devices` (the library's WLAN devices), 2026-12-24.** Its figures are
+`netlab_census --write` on this branch at `9ce09339`, before the merge above: `sim/wlan-mac` at
+`627374eb` with main at `85aeb705` (#324, #325) merged in. Before it, main's block at `85aeb705`: registry 128, D1 109, D2
+102, partial 230, one short 33, refused 7, 80 devices run, 1983 / 1983 point-to-point objects.
+- **Registry +4 and D1 +2 are `sim/wlan-mac`'s** (its paragraph below): `wlan_dispatch`,
+  `wlan_mac_hcf`, `ref:wlan_mac`, `ref:wlan_mac_interface`, and the two WLAN devices
+  model-complete. Partial -2 and one short -2 are the same two devices leaving those rows.
+- **D2 +2, and neither device is refused, where on `sim/wlan-mac` both were:**
+  `wlan_station_adv` and `wlan_eth_bridge_adv`. A radio transceiver whose stream peer runs
+  `wlan_dispatch` or `wlan_mac` maps to `wlan_radio_tx` / `wlan_radio_rx`, which register what the
+  documents' radio statistic wires name (`radio transmitter.busy`, `radio receiver.received power
+  (W)`, `.busy`, `.signal/noise ratio (dB)`), and it is created as a RATX / RARX object. Refused
+  stays 7: the jammers' two reasons are reworded (below).
+- **Run with transceivers 80 -> 82; 1984 / 1984 point-to-point (the bridge's Ethernet port) and a
+  new column, 2 / 2 radio transmitters / receivers.** The D3 loop puts each WLAN device's radios
+  on a radio medium of its own and runs it.
+- **D3, each from its device document** (`sim/modules/model/tests/test_wlan_devices.cpp`): two
+  `wlan_station_adv` deliver 41 of 41 frames over the medium, out of range deliver none, and give
+  one result at 1, 2 and 4 threads; `wlan_eth_bridge_adv` is no destination of its own
+  (`wlan_mac.pr.c:8415-8420`, the run ends in `oms_auto_addr_support` as the reference's does),
+  drops what its WLAN port receives when it is no access point (`:6202-6219`), and as an access
+  point bridges a station's 21 broadcasts to a library `ethernet4_switch_adv` (`:6094-6199`; the
+  bridge's WLAN port, `ethernet.md` section 10), at one result per thread count. All of it under
+  the kernel's default order of one instant, which since #326 is the reference's (K72, closed).
+- **Rule (A), `process.md` section 5:** a device document's module runs `ref:<name>` where the
+  registry holds it beside ours. It moves `wlan_mac_interface` and `wlan_mac`, pinned by a test;
+  no figure moves, both names being registered either way.
+- **Refused, by name, unchanged:** the two jammers (`jam_pulsed_adv`, `jam_sb_adv`), whose radio
+  is served by a jammer process with the generic `dra_*` stages, not the WLAN pipeline.
+- **The rest of the WLAN family, per model** (the registry of this block, 149 models, on the
+  merge with main `2b2585c8`; `ref:<name>` counts): what each device still lacks before it is
+  model-complete, and how many distinct process models it names.
+
+  | device | models | lacks |
+  |---|---|---|
+  | `wlan_server_adv`, `wlan_wkstn_adv` | 13 | `dhcp_mgr`, `mobile_ip_reg_mgr`, `server_mgr` |
+  | `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `mip_wlan_ethernet_slip4_adv`, `wlan_ethernet_router_adv`, `wlan2_router_adv` | 21-23 | `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
+  | `manet_gtwy_wlan_ethernet_slip4_adv`, `tdma_wlan_router_adv` | 20-21 | `igrp`, `rrp_mgr` |
+  | `wimax_ss_wlan_router_adv`, `wimax3_bs_atm2_ethernet2_slip4_wlan_router_adv` | 21, 28 | `igrp`, `rrp_mgr`, `wimax_mac` |
+  | `wimax_ss_ethernet_slip_wlan_router_adv` | 22 | `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr`, `wimax_mac` |
+  | `wimax_3sector_bs_atm2_ethernet2_slip4_wlan_router_adv` | 30 | the same and `oms_mux_demux_mac_interface` |
+  | `wlan_fr2_a_router_adv` | 30 | the two frame-relay models (`frms_fr_ipif_v3`, `frms_frad_mgr_v2`), `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
+  | `a4_eth4_f2_fr4_slip4_tr4_w4_discovery_server_adv` | 26 | the two frame-relay models, `dhcp_mgr`, `gna_discv_mgr`, `igrp`, `server_mgr` |
+
+  The IP stack, TCP, the routing protocols, the WLAN MAC and (since #330) the ATM models are all
+  there; what is left is mostly the managers, and `manet_rte_mgr` is no longer among them (#329).
+  Across the whole library on this registry, `dhcp_mgr` with `server_mgr` would complete 22
+  devices, with `mobile_ip_reg_mgr` too 30, with `rrp_mgr` and `igrp` instead 98, and with all
+  five 112. `dhcp_mgr` and `server_mgr` are ported on `sim/host-models`, which `sim/ip-support`
+  carries with `igrp` and `rrp_mgr`; none of the four is on main at `2b2585c8`. In the reference,
+  `mobile_ip_reg_mgr` is 620 lines with `mobile_ip_support.ex.c` 1570.
+
+**The merge of `sim/atm-devices` with main at `ffccb44b` (#329, `manet_rte_mgr`), 2026-12-24:** the
+block above is `netlab_census --write` on the merged tree. Main's block had registry 133 and the
+rest as at `bbf9565e`; the branch's sixteen ATM models add what they added there, so registry 149
+and every other figure as in the paragraph below.
+
+**The merge of `sim/atm-devices` with main at `bbf9565e` (#327-#328, `sim/wlan-mac` among them),
+2026-12-24:** the block above is `netlab_census --write` on the merged tree, GCC 15.2.0 Debug
+ASan/UBSan. Main's block had registry 132, D1 111, D2 102, refused 9, partially covered 228, no
+model at all 62, 80 devices run with 1983 / 1983. The branch's sixteen ATM models add what they
+added on the earlier merges and nothing else: registry 148, D1 120, D2 111, partially covered 237,
+no model at all 44, 89 devices run with 2118 / 2118. The one-short figures (31, 25, 22) and the
+nine refused are main's.
+
+**The merge of `sim/atm-devices` with main at `0726a5b9` (#326, finding K72 closed), 2026-12-24:**
+`netlab_census --write` on the merged tree gives the same block as the merge below. Main's #326
+moved no census figure of its own (registry 128, D1 109, D2 102, 80 devices run). What changed is
+how the nine ATM devices are counted among the 89 run: under the lineage order, now the default,
+the census case runs them for 10 ms instead of counting their layer's refusal by name.
+
+**The merge of `sim/atm-devices` with main at `85aeb705` (#324-#325, `sim/tail-models-2` among
+them), 2026-12-24:** the block above is `netlab_census --write` on the merged tree, GCC 15.2.0
+Debug ASan/UBSan. Main's block had registry 128, D1 109, D2 102, partially covered 230, no model at
+all 62, 80 devices run with 1983 / 1983 point-to-point objects. The branch's sixteen ATM models add
+what they added on the merge below and nothing else: registry 144, D1 118, D2 111, partially
+covered 239, no model at all 44, 89 devices run with 2118 / 2118. The one-short figures (33, 25,
+22) are main's.
+
+**The merge of `sim/atm-devices` with main at `baab1e51` (#320-#323), 2026-12-24:** the block
+above is `netlab_census --write` on the merged tree, GCC 15.2.0 Debug ASan/UBSan. Main's block
+had registry 126, D1 104, D2 97, 76 devices run with 1855 / 1855 point-to-point objects. The
+branch adds its sixteen ATM models (the three of `sim/atm-k94-k95` and the thirteen of
+`sim/atm-devices`) and nothing else: registry 142, D1 113, D2 106, partially covered 239, no model
+at all 49, 85 devices run with 1990 / 1990. The nine are the ATM devices of
+"The ATM devices' own models" below. The one-short figures (38, 30, 23) are main's: the
+branch's models moved none of them on its own tree either (41, 32, 23 before and after them).
+
+**Branch `sim/llm-manet` (`manet_rte_mgr`), 2026-12-24.** The block above is `netlab_census
+--write` on this branch, which is `main` at `bbf9565e` (#328) plus the port (GCC 15 Debug).
+Before it: registry 132, D1 111, D2 102, refused 9.
+- **Registry +1:** `manet_rte_mgr`, generated by `op_mko` from `manet/manet_rte_mgr.pr.m` and
+  carried verbatim (`sim/modules/refport/ref/src/manet_rte_mgr.pr.c`; its table and what this
+  product does with it in `sim/modules/refport/src/refport_tail_models.cpp`). Its include closure
+  added one header, `ip_observer.h`, and no support file.
+- **Nothing else moves: D1 111, D2 102, one short 31, refused 9.** Fourteen library devices name
+  the model and every one of them lacks at least two more: `dhcp_mgr`, `igrp`, `rrp_mgr`,
+  `server_mgr` (branch `sim/ip-support`), `mobile_ip_reg_mgr`, `manet_dispatcher`, `wimax_mac`,
+  `smart_mac`, `tdma_mac` (no branch). The nearest is `manet_gtwy_wlan_ethernet_slip4_adv`, which
+  lacks only `igrp` and `rrp_mgr` beside it and is complete once `sim/ip-support` lands. So **no
+  device document builds the model yet and it is not D3**: it is run on a node built by hand.
+- **What it does with its defaults is wait.** `init` registers the process under protocol
+  "manet_rte_mgr" and it blocks in `wait_for_ip` until IP notifies it, which the reference's IP
+  does only on a node with OLSR enabled (`ip/ip_dispatch.pr.c:4436-4446`); with `AD-HOC Routing
+  Protocol` None it stays there for the run. `netlab_refport_tests [manet_rte_mgr]`
+  (`sim/modules/refport/tests/test_tail_models.cpp`) asserts that, the registry record as IP
+  looks for it, the `.pr.m`'s `OLSR Parameters` defaults, the no-transition stop for any other
+  interrupt in that state, and the same result at 1, 2 and 4 threads over one and two partitions.
+- **Not reached, by name.** The child `olsr_rte` is not ported, and op_pro_create of it would be
+  refused by the registry; but nothing in this product gets that far: our IP does not read
+  `manet_mgr.AD-HOC Routing Protocol` and sends no notification, and the reference-layout view of
+  its module data (`sim/modules/refport/src/ref_ip_rte_view.c`) leaves `manet_info_ptr` nil, which
+  `manet_rte_mgr.pr.c:122` dereferences unchecked. OLSR on a device is therefore not refused by
+  name today, it is silently not started -- the open item of this port.
 
 **Branch `sim/wlan-mac` (the reference's WLAN MAC), 2026-12-24.** The block above is
 `netlab_census --write` on this branch, which is `main` at `d9088eb6` (#322) plus
@@ -340,6 +515,34 @@ nothing else moving. The refused list is seven.
 **Main's own account of #312:** the merge of branch `sim/bus-devices` (bus transceivers in device
 documents) with `main` at `1fb33b5d` (#308, the tail), measured on that merged tree, had main's
 figures of the day with D2 and D3 90 -> 95 -- the five coax devices -- and nothing else moving.
+
+**Branch `sim/atm-devices` (the ATM devices' own models), off `sim/atm-k94-k95` at `d022b7dc`,**
+measured on the branch's tree by `netlab_device_coverage_tests`, GCC 15.2.0 Debug ASan/UBSan. Two
+steps: first `ams_aal_disp_v3`, `ams_atm_call_control`, `ams_atm_signaling` and `ams_atm_rte`, then
+`ams_ipif_v4`, `ams_traf_gen_v3` and `ams_traf_sink_v3`. Six more models no document names --
+the router's distance-vector child and the five a signalled call creates -- take the registry to
+137 and move nothing else. They move `d022b7dc`'s figures (the merge paragraph under the second
+table below) as follows:
+
+| | after the seven | after the four | `d022b7dc` |
+|---|---|---|---|
+| process models in the registry | **131** (137 with the six) | 128 | 124 |
+| **D1** model-complete | **110** | 107 | 101 |
+| **D2** buildable today | **104** | 101 | 95 |
+| partially covered | 242 | 245 | 251 |
+| no model at all | 49 | 49 | 49 |
+| exactly one model short | 41 | 43 | 41 |
+| ...of which D2 the moment that model lands | 32 | 34 | 32 |
+| ...of which transceiver-free | **23** | **23** | **23** |
+
+The four complete the ATM switches and clouds, and the three the two UNI devices and the ATM
+station; "The ATM devices' own models" below has the move per model.
+
+**The merge of branch `sim/bus-devices` (bus transceivers in device documents) with `main` at
+`1fb33b5d` (#308, the tail),** measured on the merged tree on 2026-12-23 by
+`netlab_device_coverage_tests`, GCC 15.2.0 Debug ASan/UBSan, and not added up: `main`'s figures
+in the left-hand column of the first table below, with D2 and D3 90 -> 95 -- the five coax
+devices, whose bus transceivers that branch maps -- and nothing else moving.
 
 | | this merge | `main` at `1fb33b5d` |
 |---|---|---|
@@ -393,6 +596,12 @@ test prints the whole census, so these figures are reproduced by running it.
 | no model at all | **67** | 67 | 67 | 70 | 70 | 74 | 82 | 96 | 97 |
 | exactly one model short | **38** | 41 | 46 | 52 (the 65 of `fddi_mac_v4` less the tail's 13) | 63 | 68 | 76 | 91 | 87 |
 | ...of which transceiver-free | **23** | 23 | 23 (26 less main's three: `Plane`, `ip_vpn_config`, `IP VPN Config`) | 26 | 26 (31 less the five the second round completed) | 31 | 36 | **36** | **36** |
+
+On the merge of that tree with branch `sim/atm-k94-k95` (the ATM family's three models,
+2026-12-23, measured): registry 124, partially covered **251**, no model at all **49**, and every
+other row of the left-hand column unchanged. Merged again with `main` at `eb39edd2` (#310-#312,
+`sim/bus-devices` among them), measured: the same, and D2 **95** from `sim/bus-devices`' five coax
+devices, which share none with the ATM family's seventy. The ATM paragraph below has the move.
 
 The tail's third round (`sim/tail-models-2`, `serial_hub` and then `oms_failrec`) had its own
 left-hand column in this table on its branch, measured on its merge with `main` at `eb39edd2`; when
@@ -1659,7 +1868,8 @@ the *link* that differs between them, and a link is not part of a device. The ma
 | `ptp` | 1 | `eth_pt_tx` / `eth_pt_rx` | the point-to-point pipeline, which is what the attribute names |
 | `ptp` | > 1 | **refused** | our models carry one channel (`data rate` names channel 0); and for `ethernet_station_adv` why the reference declares four is a recorded open question (§3) |
 | `bus` | any | **refused** | a bus transceiver is a tap, and both the carrier sense and the collision state live on `eth_bus_medium`, a network object the device document cannot carry - the reference holds it on the bus *link*. Its statistic wires name statistics the medium registers and the receiver does not. |
-| `radio` | any | **refused** | the same, for `wlan_radio_medium`; the reference holds the `dra_*` stages on the transmitter *channel*, and `sim/modules/wireless/` is a separate module from this one |
+| `radio` | 1, its stream peer running `wlan_dispatch` or `wlan_mac` | `wlan_radio_tx` / `wlan_radio_rx`, created as the reference's RATX / RARX objects (2026-12-24) | the wireless module's pipeline is the WLAN one, which is what the reference gives the radios of those two MACs (every node model that names `wlan_txdel` runs one of them); the medium is outside the device, as a bus is, and `wireless::attach_to_radio_medium` (`sim/modules/wireless/include/netlab/wireless/device_radio.hpp`) puts a device's radios on it |
+| `radio` | otherwise | **refused** | a radio served by any other process (the jammers', TDMA's, WiMAX's) has stages of its own (`dra_*`, `tdma_*`, `wimax_*`), which this product does not carry; refused by the serving model's name |
 | not recorded | - | **refused** | no module in the library is this today, and the refusal exists so that one arriving is reported rather than assumed |
 
 **Statistic wires, where a silent no-op was waiting.** The library spells a transceiver-sourced
@@ -1988,7 +2198,7 @@ twenty-five we lack, with how many of them need each:
 | `ip_system_management` | 5 | the `sysmgt` module of the gateways and layer-3 switches |
 | `legacy_protocols` | 4 | the `legacy` module of the same devices |
 | `rrp_mgr` | 3 | the `rrp` module of the same devices |
-| `ams_atm_layer_v3`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_aal_disp_v3`, `ams_atm_call_control`, `ams_atm_signaling` | 3 each | the ATM stack of the gateway, the cross-connect and the ATM cloud |
+| `ams_atm_layer_v3`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_aal_disp_v3`, `ams_atm_call_control`, `ams_atm_signaling` | 3 each | the ATM stack of the gateway, the cross-connect and the ATM cloud; the first three have been registered since 2026-12-23 (section 2a) |
 | `ams_atm_rte` | 2 | ATM routing, on the cross-connect and the cloud |
 | `ams_ipif_v4` | 1 | the ATM gateway's IP interface |
 | `frms_frad_mgr_v2`, `frms_traf_gen` | 1 each | the Frame Relay station's FRAD and generator |

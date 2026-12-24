@@ -89,7 +89,7 @@ Two levels, both in the file:
   from the identifier *before* verification, since a new major may change the layout). A major bump is
   required for removing/reordering/retyping a field, changing semantics of an existing field, or
   tightening validation so previously valid files break.
-* **Minor** (`format_minor`, currently **3**) — backwards-compatible additions only: new table fields
+* **Minor** (`format_minor`, currently **4**) — backwards-compatible additions only: new table fields
   appended at the end of a table, new enum values appended, new tables. FlatBuffers ignores unknown
   fields, so an older reader of a newer minor loads what it understands. Consequences, by design:
   - unknown fields are dropped when such a file is re-written (the writer always emits the *current*
@@ -108,16 +108,20 @@ absent scalar from one written at its default, so "the version and the fields mu
 checkable in that direction — and it is the direction that catches a hand-edited or
 wrongly-generated file. `kModulePositionMinor` in `model.hpp` is the constant.
 
-**What minor 3 added (2026-12-24, finding K115):** a statistic wire's triggers,
+**What minor 3 added (2026-12-24):** a node model's self description, `NodeModel.selfdesc`
+(`SelfdescCharacteristic` in `model.hpp`), by the same rule; `kSelfdescMinor` is the constant and
+`sim/docs/node-models.md` 1b says what it holds.
+
+**What minor 4 added (2026-12-24, finding K115):** a statistic wire's triggers,
 `Connection.triggers` (`WireTriggers` in `model.hpp`; schema fields `trig_rising` ... `trig_high`):
 the reference's six statistic-wire triggers -- rising edge, falling edge, repeated value, zero
 crossing, and a low and a high threshold, each threshold a value when its trigger is enabled and
 absent when it is not. In JSON a statistic wire always writes them as `"triggers": {"rising",
 "falling", "repeated", "zero_crossing", "low", "high"}` (`null` for a disabled threshold) and a
-stream never does. The two edge fields default to true in the schema, so a wire of a minor-2 file,
+stream never does. The two edge fields default to true in the schema, so a wire of an older file,
 which carries none of them, reads as both edges and nothing else -- what every wire fired on
 before. The other direction is refused, by the position rule: a document that declares a minor
-below 3 and carries a wire whose triggers are not that default is `UnsupportedVersion` at
+below 4 and carries a wire whose triggers are not that default is `UnsupportedVersion` at
 `...connections[i].triggers`, from the loader and from the JSON decoder alike; the validator
 refuses a stream that carries triggers and a threshold that is not finite.
 `kStatwireTriggerMinor` in `model.hpp` is the constant. Of the two instantiation paths,

@@ -1,6 +1,6 @@
 {
   "format_major": 1,
-  "format_minor": 3,
+  "format_minor": 4,
   "name": "sample",
   "description": "sample model covering every record kind",
   "node_models": [

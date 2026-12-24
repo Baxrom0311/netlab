@@ -94,6 +94,14 @@ struct DeviceInstance {
 std::expected<std::size_t, std::string> apply_module_attr_presets(std::vector<Model>& library,
                                                                   std::string_view tsv_text);
 
+// The process model a document's module naming `name` runs: `ref:<name>` when `reg` holds it, the
+// reference's own model registered beside one of ours under the bare name, and `name` otherwise.
+// A device document is the reference's node model, so it runs the reference's model -- the rule
+// the C shim's op_pro_create applies when reference code creates a model by name
+// (sim/docs/process.md section 5). Which names it moves today is pinned by
+// tests/test_wlan_devices.cpp.
+std::string document_process_model(const process::ProcessModelRegistry& reg, std::string_view name);
+
 // Builds `nm` as one node of `net`, named `node_name` (its own name when empty). Every module,
 // every packet stream and every statistic wire the document holds, or nothing -- except a bus
 // receiver's wires, which are held in `bus_wires` until it is tapped.

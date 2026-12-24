@@ -198,6 +198,28 @@ TEST_CASE("a placed module in a document that predates positions is refused",
     CHECK(r.error().message.find("predates module positions") != std::string::npos);
 }
 
+TEST_CASE("a self description in a document that predates it is refused", "[model][hostile][version]") {
+    for (const std::uint16_t minor : {static_cast<std::uint16_t>(kSelfdescMinor - 1), kSelfdescMinor}) {
+        flatbuffers::FlatBufferBuilder b;
+        std::vector<flatbuffers::Offset<fb::SelfdescCharacteristic>> sds{
+            fb::CreateSelfdescCharacteristic(b, b.CreateString("Vendor"), fb::SelfdescComparator::Equals,
+                                             b.CreateString("Cisco Systems"))};
+        auto nm = fb::CreateNodeModel(b, b.CreateString("n"), 0, 0, 0, 0, b.CreateVector(sds));
+        std::vector<flatbuffers::Offset<fb::NodeModel>> nms{nm};
+        auto root = fb::CreateModel(b, kFormatMajor, minor, b.CreateString("doc"), 0, b.CreateVector(nms));
+        const auto r = load(finish(b, root));
+        if (minor < kSelfdescMinor) {
+            REQUIRE_FALSE(r.has_value());
+            CHECK(r.error().code == ErrorCode::UnsupportedVersion);
+            CHECK(r.error().path == "node_models[0].selfdesc");
+        } else {
+            REQUIRE(r.has_value());
+            CHECK(r->node_models[0].selfdesc ==
+                  std::vector<SelfdescCharacteristic>{{"Vendor", SelfdescComparator::Equals, "Cisco Systems"}});
+        }
+    }
+}
+
 TEST_CASE("the same document at format minor 1 loads", "[model][hostile][version]") {
     flatbuffers::FlatBufferBuilder b;
     auto pm = fb::CreateProcessModel(b, b.CreateString("p"));
@@ -217,9 +239,9 @@ TEST_CASE("the same document at format minor 1 loads", "[model][hostile][version
     CHECK(r->node_models[0].modules[0].y == 9.0);
 }
 
-// The same rule for a statistic wire's triggers (format minor 3, finding K115): a wire that says it
-// fires on its falling edge only is refused in a document that declares minor 2, and the same
-// wire with no trigger fields -- what a minor-2 writer produced -- reads as both edges.
+// The same rule for a statistic wire's triggers (format minor 4, finding K115): a wire that says it
+// fires on its falling edge only is refused in a document that declares minor 3, and the same
+// wire with no trigger fields -- what an older writer produced -- reads as both edges.
 namespace {
 std::vector<std::uint8_t> one_wire_document(std::uint16_t minor, bool falling_only) {
     flatbuffers::FlatBufferBuilder b;
@@ -245,7 +267,7 @@ std::vector<std::uint8_t> one_wire_document(std::uint16_t minor, bool falling_on
 }  // namespace
 
 TEST_CASE("a statistic wire's triggers in a document that predates them are refused", "[model][hostile][version]") {
-    const auto r = load(one_wire_document(2, true));
+    const auto r = load(one_wire_document(kStatwireTriggerMinor - 1, true));
     REQUIRE_FALSE(r.has_value());
     CHECK(r.error().code == ErrorCode::UnsupportedVersion);
     CHECK(r.error().path == "node_models[0].connections[0].triggers");
@@ -256,8 +278,8 @@ TEST_CASE("a statistic wire's triggers in a document that predates them are refu
     CHECK(ok->node_models[0].connections[0].triggers.falling);
 }
 
-TEST_CASE("a minor-2 statistic wire reads as both edges", "[model][hostile][version]") {
-    const auto r = load(one_wire_document(2, false));
+TEST_CASE("a statistic wire older than its triggers reads as both edges", "[model][hostile][version]") {
+    const auto r = load(one_wire_document(kStatwireTriggerMinor - 1, false));
     REQUIRE(r.has_value());
     CHECK(r->node_models[0].connections[0].triggers == WireTriggers{});
     CHECK(r->node_models[0].connections[0].triggers.rising);

@@ -98,14 +98,36 @@ TEST_CASE("json carries a statistic wire's triggers, and refuses them where the 
     REQUIRE(old.has_value());
     CHECK(old->node_models[0].connections[0].triggers == WireTriggers{});
 
-    m.format_minor = 2;
+    m.format_minor = kStatwireTriggerMinor - 1;
     const auto refused = json::from_json(json::to_json(m));
     REQUIRE_FALSE(refused.has_value());
     CHECK(refused.error().path == "node_models[0].connections[2].triggers");
     CHECK(refused.error().message.find("predates them") != std::string::npos);
-    // The same document with default triggers at minor 2 is an ordinary old document.
+    // The same document with default triggers at that minor is an ordinary old document.
     w.triggers = {};
     CHECK(json::from_json(json::to_json(m)).has_value());
+}
+
+TEST_CASE("json carries a node model's self description, and refuses one the version cannot hold",
+          "[model][json][selfdesc]") {
+    Model m = nlmtest::make_sample_model();
+    m.node_models[0].selfdesc = {{"machine type", SelfdescComparator::Equals, "router"},
+                                 {"Model Attributes", SelfdescComparator::Is, ""}};
+    const auto back = json::from_json(json::to_json(m));
+    REQUIRE(back.has_value());
+    CHECK(*back == m);
+    const auto bin = load(*write(m));
+    REQUIRE(bin.has_value());
+    CHECK(bin->node_models[0].selfdesc == m.node_models[0].selfdesc);
+
+    // The sample's statistic wire carries triggers, which postdate the self description and would
+    // be refused first; this case is about the self description alone.
+    for (auto& c : m.node_models[0].connections) c.triggers = {};
+    m.format_minor = kSelfdescMinor - 1;
+    const auto refused = json::from_json(json::to_json(m));
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error().path == "node_models[0].selfdesc");
+    CHECK(refused.error().message.find("predates it") != std::string::npos);
 }
 
 TEST_CASE("json carries a module's position, and refuses one the version cannot hold",

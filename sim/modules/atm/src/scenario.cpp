@@ -369,7 +369,7 @@ private:
         if (*ports > kMaxPorts) return err(l, "a switch may have at most 1024 ports");
         SwitchOptions o;
         std::string scheme = "rr";
-        SimTime vc_lookup{}, vp_lookup{};
+        SimTime vc_lookup = SwitchDelays{}.vc_lookup, vp_lookup = SwitchDelays{}.vp_lookup;
         if (auto e = opt(l, *k, "rate", o.rate_bps, number, "a rate in bits/s"); !e) return e;
         if (auto e = opt(l, *k, "buffer", o.buffer_cells, number, "a number of cells"); !e) return e;
         if (auto e = opt(l, *k, "epd0", o.thresholds.clp0_epd, number, "a fraction"); !e) return e;

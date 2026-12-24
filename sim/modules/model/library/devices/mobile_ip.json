@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_mobile_ip_devices",
  "description": "Device structures of the OPNET Modeler 14.5 mobile_ip node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -9406,7 +9406,24 @@
      }
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "mip_ppp_wkstn_adv",
@@ -9748,7 +9765,19 @@
      "dst_index": 0
     }
    ],
-   "description": "PPP Workstation"
+   "description": "PPP Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "mip_wlan_ethernet_slip4_adv",
@@ -10839,6 +10868,18 @@
       "high": null
      }
     }
+   ],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
    ]
   },
   {
@@ -11261,7 +11302,19 @@
      }
     }
    ],
-   "description": "Ethernet Server"
+   "description": "Ethernet Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "mipv6_ethernet_wkstn_adv",
@@ -11683,7 +11736,19 @@
      }
     }
    ],
-   "description": "Ethernet Workstation"
+   "description": "Ethernet Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "mipv6_ppp_server_adv",
@@ -12025,7 +12090,19 @@
      "dst_index": 0
     }
    ],
-   "description": "PPP Server"
+   "description": "PPP Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "mipv6_ppp_wkstn_adv",
@@ -12367,7 +12444,19 @@
      "dst_index": 0
     }
    ],
-   "description": "PPP Workstation"
+   "description": "PPP Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

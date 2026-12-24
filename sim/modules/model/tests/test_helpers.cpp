@@ -79,7 +79,7 @@ Model make_sample_model() {
     host.connections.push_back(Connection{"s_gen_tx", ConnKind::Stream, "gen", 0, "tx", 0, "", ""});
     host.connections.push_back(Connection{"s_rx_sink", ConnKind::Stream, "rx", 0, "sink", 0, "", ""});
     // Falling edge and a high threshold, not the default, so that every round trip of the sample
-    // carries a wire's triggers (format minor 3, finding K115).
+    // carries a wire's triggers (format minor 4, finding K115).
     host.connections.push_back(Connection{"w_busy", ConnKind::StatWire, "tx", 0, "gen", 0, "channel busy", "rate hint",
                                           WireTriggers{.rising = false, .high = 0.5}});
     b.node_model(host);

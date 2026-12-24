@@ -100,8 +100,8 @@ def check_triggers():
             if con.get('triggers') != {'rising': False, 'falling': True, 'repeated': False,
                                        'zero_crossing': False, 'low': None, 'high': None}:
                 fail.append(f'the imported wire carries {con.get("triggers")}')
-            if doc['format_minor'] != 3:
-                fail.append(f'the document declares minor {doc["format_minor"]}, not 3')
+            if doc['format_minor'] != 4:
+                fail.append(f'the document declares minor {doc["format_minor"]}, not 4')
         bad = nd('probe_station', mods)
         bad['stat_wires'] = [dict(wire, trigger=0x41)]
         with open(os.path.join(src, 'probe_station.json'), 'w') as f:

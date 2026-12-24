@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 4,
  "name": "opnet_utilities_devices",
  "description": "Device structures of the OPNET Modeler 14.5 utilities node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -17,7 +17,14 @@
     }
    ],
    "connections": [],
-   "description": "Node/Link Failure-Recovery Specification"
+   "description": "Node/Link Failure-Recovery Specification",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "Memory Usage",
@@ -32,7 +39,14 @@
     }
    ],
    "connections": [],
-   "description": "Memory Usage Monitor"
+   "description": "Memory Usage Monitor",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "Packet Discarder",
@@ -172,7 +186,14 @@
      "dst_index": 0
     }
    ],
-   "description": "Packet Discarder"
+   "description": "Packet Discarder",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "Simulation Info Export",
@@ -187,7 +208,14 @@
     }
    ],
    "connections": [],
-   "description": "Memory Usage Monitor"
+   "description": "Memory Usage Monitor",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "ethernet8_switched_pkt_analyzer_adv",
@@ -1723,7 +1751,14 @@
      }
     }
    ],
-   "description": "8 port Ethernet Switch/Packet Analyzer"
+   "description": "8 port Ethernet Switch/Packet Analyzer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    }
+   ]
   },
   {
    "name": "ethernet_pkt_analyzer_adv",
@@ -1985,12 +2020,26 @@
      }
     }
    ],
-   "description": "Ethernet Packet Analyzer"
+   "description": "Ethernet Packet Analyzer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "LAN probe"
+    }
+   ]
   },
   {
    "name": "import_info",
    "modules": [],
-   "connections": []
+   "connections": [],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "lightweight_node",
@@ -2019,7 +2068,14 @@
     }
    ],
    "connections": [],
-   "description": "Background Traffic Configuration"
+   "description": "Background Traffic Configuration",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "utilities"
+    }
+   ]
   },
   {
    "name": "oms_buffer_pool_demo",
@@ -2240,7 +2296,14 @@
      "dst_index": 0
     }
    ],
-   "description": "Token Ring Workstation"
+   "description": "Token Ring Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    }
+   ]
   }
  ],
  "process_models": [
