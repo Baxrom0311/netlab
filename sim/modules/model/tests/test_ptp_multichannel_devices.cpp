@@ -462,3 +462,109 @@ TEST_CASE("a document's wire from channel k is bound to channel k's statistic", 
     CHECK(txm->stats()[static_cast<std::size_t>(bound)].name == kTxBusy);
     CHECK(txm->stats()[static_cast<std::size_t>(bound)].dim_index == 2);
 }
+
+// ---- the transceivers' channels, one by one ---------------------------------------------------------
+
+TEST_CASE("a frame on channel 2 is timed at channel 2's rate and delivered on stream 2", "[devices][ptp_multichannel][transceiver]") {
+    // A four-channel eth_pt_tx fed on its input stream 2, linked to a four-channel eth_pt_rx whose
+    // output stream 2 reaches a sink. Channel 2 of the transmitter runs at 1 Mbit/s, which the
+    // link does not override because it was stated; the other channels take the link's 100 Mbit/s.
+    process::Network net(process::NetworkConfig{});
+    const auto r = registry::register_all_process_models(net, std::make_shared<apps::AppsEnv>());
+    REQUIRE(r.refusals.empty());
+    const ObjId na = *net.add_node("a");
+    const ObjId nb = *net.add_node("b");
+    process::ModuleAttrs src{};
+    src.process_model = "simple_source";
+    const ObjId source = *net.add_module(na, "source", process::ModuleKind::Processor, src);
+    net.set_attr(source, "Start Time", process::AttrValue{0.001});
+    net.set_attr(source, "Stop Time", process::AttrValue{0.0015});
+    net.set_attr(source, "Packet Interarrival Time", process::AttrValue{std::string("constant (0.01)")});
+    net.set_attr(source, "Packet Size", process::AttrValue{std::string("constant (1000)")});
+    process::ModuleAttrs t{};
+    t.process_model = "eth_pt_tx";
+    t.channels = 4;
+    const ObjId tx = *net.add_module(na, "tx", process::ModuleKind::PtTx, t);
+    process::ModuleAttrs rcv{};
+    rcv.process_model = "eth_pt_rx";
+    rcv.channels = 4;
+    const ObjId rx = *net.add_module(nb, "rx", process::ModuleKind::PtRx, rcv);
+    process::ModuleAttrs sk{};
+    sk.process_model = "sink";
+    const ObjId sink = *net.add_module(nb, "sink", process::ModuleKind::Processor, sk);
+    REQUIRE(net.add_stream(source, tx, process::StreamAttrs{0, 2, SimTime{}, process::IntrptMethod::Scheduled}));
+    REQUIRE(net.add_stream(rx, sink, process::StreamAttrs{2, 0, SimTime{}, process::IntrptMethod::Scheduled}));
+    const auto comp = net.attr(tx, "channel");
+    REQUIRE(comp.has_value());
+    const ObjId ch2 = net.object(std::get<ObjId>(*comp)).children.at(2);
+    net.set_attr(ch2, "data rate", process::AttrValue{1e6});
+    process::LinkAttrs la;
+    la.data_rate = 1e8;
+    la.delay = SimTime::from_us(1);
+    REQUIRE(net.add_link("ab", process::LinkEnds{tx, process::kInvalidObjId, process::kInvalidObjId, rx}, la).has_value());
+    REQUIRE(net.run_until(SimTime::from_ms(5)));
+
+    const auto busy = [&](ObjId m, std::string_view name, int k) {
+        const auto* s = net.local_stat(m, name, k == 0 ? process::kStatIndexNone : k);
+        REQUIRE(s != nullptr);
+        return std::vector<process::Sample>(s->begin(), s->end());
+    };
+    // Channel 2 of the transmitter: busy from 1 ms for 1000 bits at 1 Mbit/s, 1 ms.
+    const auto tx2 = busy(tx, kTxBusy, 2);
+    REQUIRE(tx2.size() == 3);  // the init write, then up and down
+    CHECK(tx2[1].value == 1.0);
+    CHECK(tx2[1].time == SimTime::from_ms(1));
+    CHECK(tx2[2].value == 0.0);
+    CHECK(tx2[2].time == SimTime::from_ms(2));
+    // The receiver's channel 2 took it one link delay later, at its own rate, the link's
+    // 100 Mbit/s: 10 us of reception.
+    const auto rx2 = busy(rx, kRxBusy, 2);
+    REQUIRE(rx2.size() == 3);
+    CHECK(rx2[1].time == SimTime::from_ms(1) + SimTime::from_us(1));
+    CHECK(rx2[2].time == SimTime::from_ms(1) + SimTime::from_us(11));
+    // ... and handed it to the sink on its output stream 2.
+    const auto* sunk = net.local_stat(sink, "Traffic Sink.Traffic Received (packets)");
+    REQUIRE(sunk != nullptr);
+    CHECK(sunk->size() == 1);
+    // Channels 0, 1 and 3 at both ends never moved.
+    for (int k : {0, 1, 3}) {
+        INFO("channel " << k);
+        CHECK(busy(tx, kTxBusy, k).size() == 1);
+        CHECK(busy(rx, kRxBusy, k).size() == 1);
+    }
+}
+
+TEST_CASE("the station's MAC sends on the stream into channel 0, wherever that stream is numbered",
+          "[devices][ptp_multichannel][links]") {
+    // The reference's ethernet_mac_v2 takes the stream whose index at the transmitter is 0, not its
+    // own first stream to it (ethernet/ethernet_mac_v2.pr.c:824-834; :849-858 for the receiver).
+    // The station's document numbers them in step (MAC stream 2 is channel 0); here they are
+    // renumbered the other way round, MAC stream 2 to channel 3 and MAC stream 5 to channel 0, on
+    // both sides, and a's frames must still travel on channel 0 and reach b's MAC.
+    NodeModel nm = device("ethernet_station_adv");
+    for (auto& c : nm.connections) {
+        if (c.kind != model::ConnKind::Stream) continue;
+        if (c.src_module == "mac" && c.dst_module == "hub_tx0") c.dst_index = 3 - c.dst_index;
+        if (c.src_module == "hub_rx0" && c.dst_module == "mac") c.src_index = 3 - c.src_index;
+    }
+    World w;
+    for (const char* node : {"a", "b"}) {
+        auto d = model::instantiate_device(*w.net, nm, node);
+        INFO((d ? std::string() : d.error().message));
+        REQUIRE(d.has_value());
+        w.models.emplace_back(node, "ethernet_station_adv");
+        w.devs.emplace_back(node, std::move(*d));
+    }
+    w.link("ab", "a", "hub_tx0", "hub_rx0", "b", "hub_tx0", "hub_rx0");
+    configure_station(w, "a", 1, 2, 0.001);
+    configure_station(w, "b", 2, 1, -1);
+    REQUIRE(w.net->run_until(SimTime::from_ms(50)));
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    const std::size_t sent = w.frames("a", "hub_tx0", true, 0);
+    CHECK(sent >= 40);
+    CHECK(w.frames("b", "hub_rx0", false, 0) == sent);
+    CHECK(w.sunk("b") == sent);
+    channels_1_to_3_idle(w, "a", device("ethernet_station_adv"));
+    channels_1_to_3_idle(w, "b", device("ethernet_station_adv"));
+}
