@@ -4652,6 +4652,9 @@ first attempt at this change did renumber it, which that case would have caught.
 **What it opened.** `ethernet_station_adv`'s transceivers declare four channels each and wire all
 four into MAC streams 2..5; ours build one. Nothing read so far says why, or whether traffic can
 reach channels 1 to 3, and `node-models.md` section 3 records it as open rather than resolved.
+*(Settled 2026-12-24, `node-models.md` section 3: the reference's `ethernet_mac_v2` uses channel 0
+only, so channels 1 to 3 are wired and never fed; our transceivers carry all four since branch
+`sim/ptp-multichannel`.)*
 
 **What it measured.** The thirty-one devices name 44 process models and we have 19. Thirteen of the
 twenty-five absences are genuine -- `dhcp_mgr` (eleven devices), `server_mgr` (six),
