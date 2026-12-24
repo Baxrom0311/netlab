@@ -442,11 +442,11 @@ std::expected<Model, Error> from_json(std::string_view text) {
                     c.triggers.falling = get_bool(to, "falling", tp, true);
                     c.triggers.repeated = get_bool(to, "repeated", tp, false);
                     c.triggers.zero_crossing = get_bool(to, "zero_crossing", tp, false);
-                    for (const char* k : {"low", "high"}) {
-                        const J* v = find(to, k);
+                    for (const char* key : {"low", "high"}) {
+                        const J* v = find(to, key);
                         if (v == nullptr || v->is_null()) continue;
-                        if (!v->is_number()) throw JErr{sub(tp, k), "expected number or null"};
-                        (std::string_view(k) == "low" ? c.triggers.low : c.triggers.high) = v->get<double>();
+                        if (!v->is_number()) throw JErr{sub(tp, key), "expected number or null"};
+                        (std::string_view(key) == "low" ? c.triggers.low : c.triggers.high) = v->get<double>();
                     }
                     if (!c.triggers.is_default() && m.format_minor < kStatwireTriggerMinor)
                         throw JErr{tp, "a connection carries statistic-wire triggers in a document that declares "

@@ -315,7 +315,7 @@ TEST_CASE("index.tsv counts what the device documents hold", "[model][devices]")
 TEST_CASE("every library statistic wire carries the reference's triggers", "[model][devices][k115]") {
     std::size_t wires = 0, both = 0, falling_only = 0, neither = 0, ptp_busy_falling = 0, none = 0, high_only = 0,
                 low_high = 0, other = 0;
-    const Connection* probe_wire = nullptr;
+    std::optional<Connection> probe_wire, wlan_tx, wlan_rx;
     for (const auto& l : load_library()) {
         CHECK(l.model.format_minor == kStatwireTriggerMinor);
         for (const auto& nm : l.model.node_models)
@@ -341,7 +341,9 @@ TEST_CASE("every library statistic wire carries the reference's triggers", "[mod
                 } else {
                     ++other;
                 }
-                if (nm.name == "ethcoax_station_adv" && c.name == "stat_0") probe_wire = &c;
+                if (nm.name == "ethcoax_station_adv" && c.name == "stat_0") probe_wire = c;
+                if (nm.name == "wlan_station_adv" && c.name == "txstat") wlan_tx = c;
+                if (nm.name == "wlan_station_adv" && c.name == "rxstat") wlan_rx = c;
             }
     }
     CHECK(wires == 3039);
@@ -355,8 +357,19 @@ TEST_CASE("every library statistic wire carries the reference's triggers", "[mod
     CHECK(other == 0);
     // The one wire a reference run printed: ethcoax_station_adv's stat_0 (`Frame Waiting`),
     // "rising=0 falling=1" on all three nodes of sim/tools/opnet/probes/k88-k89-bus/run.txt.
-    REQUIRE(probe_wire != nullptr);
+    REQUIRE(probe_wire.has_value());
     CHECK(probe_wire->src_stat == "Ethcoax.Frame Waiting");
     CHECK_FALSE(probe_wire->triggers.rising);
     CHECK(probe_wire->triggers.falling);
+    // The two wires a second reference run printed at begsim, every trigger attribute of each
+    // (wlan_station_adv, node a; sim/tools/opnet/probes/statwire-triggers-wlan/begsim-node-a.txt):
+    // txstat rising 0, falling 1, both thresholds OPC_BOOLDBL_DISABLED; rxstat rising 0, falling
+    // 0, a LIVE low threshold at 0.0, and a high one at the MAC's reception threshold (the node
+    // model stores 3.16e-13, and wlan_mac.pr.c:1608-1613 has already written 3.1622776601683797e-13
+    // over it by begsim). A threshold of 0.0 is a trigger at zero, not one that is off.
+    REQUIRE(wlan_tx.has_value());
+    CHECK(wlan_tx->triggers == WireTriggers{.rising = false, .falling = true});
+    REQUIRE(wlan_rx.has_value());
+    CHECK(wlan_rx->triggers == WireTriggers{.rising = false, .falling = false, .low = 0.0, .high = 3.16e-13});
+    CHECK(wlan_rx->triggers.low.has_value());
 }

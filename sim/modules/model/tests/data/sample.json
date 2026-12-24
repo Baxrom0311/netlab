@@ -1,6 +1,6 @@
 {
   "format_major": 1,
-  "format_minor": 2,
+  "format_minor": 3,
   "name": "sample",
   "description": "sample model covering every record kind",
   "node_models": [
@@ -280,7 +280,15 @@
           "dst_module": "gen",
           "dst_index": 0,
           "src_stat": "channel busy",
-          "dst_stat": "rate hint"
+          "dst_stat": "rate hint",
+          "triggers": {
+            "rising": false,
+            "falling": true,
+            "repeated": false,
+            "zero_crossing": false,
+            "low": null,
+            "high": 0.5
+          }
         }
       ]
     }

@@ -146,8 +146,8 @@ struct WireTriggers {
     bool falling = true;
     bool repeated = false;
     bool zero_crossing = false;
-    std::optional<double> low;   // low threshold trigger
-    std::optional<double> high;  // high threshold trigger
+    std::optional<double> low{};   // low threshold trigger
+    std::optional<double> high{};  // high threshold trigger
     bool is_default() const { return *this == WireTriggers{}; }
     bool operator==(const WireTriggers&) const = default;
 };

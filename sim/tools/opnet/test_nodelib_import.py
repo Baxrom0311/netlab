@@ -13,7 +13,9 @@ opnet_constants.h:141-147) with its two thresholds beside it. The one wire a ref
 printed is ethcoax_station_adv's stat_0, `Frame Waiting`: its node model stores the bit set 2 and
 both thresholds 0 (the extractor's view of ethcoax_station_adv.nd.m), and the K88 probe's run
 printed "rising=0 falling=1" for it on all three nodes (sim/tools/opnet/probes/k88-k89-bus/
-run.txt). The decoder has to agree with that run, and with the bit values for the rest.
+run.txt). The decoder has to agree with that run, with a second one that printed every trigger attribute of
+wlan_station_adv's two wires (probes/statwire-triggers-wlan/begsim-node-a.txt: a low threshold of
+0.0 is live), and with the bit values for the rest.
 
     python3 -I sim/tools/opnet/test_nodelib_import.py
 """
@@ -61,8 +63,15 @@ def check_triggers():
     # bus receiver collision status (55 wires): a high threshold of 1 and nothing else.
     want({'trigger': 16, 'low thresh': 0, 'high thresh': 1}, high=1.0)
     want({'trigger': 32, 'low thresh': 0.25, 'high thresh': 1}, low=0.25)
-    # wlan_station_adv rxstat: received power on a low threshold of 0 and a high one of 3.16e-13.
+    # wlan_station_adv, as a second reference run printed both its wires at begsim
+    # (probes/statwire-triggers-wlan/begsim-node-a.txt): txstat (bit set 2 in the node model)
+    # rising 0, falling 1, both thresholds OPC_BOOLDBL_DISABLED; rxstat (bit set 48, both stored
+    # thresholds beside it) rising 0, falling 0, a LIVE low threshold at 0.0 -- a trigger at zero,
+    # not one that is off -- and a high one. The stored value beside a clear bit is not a threshold.
+    want({'trigger': 2, 'low thresh': 0, 'high thresh': 0}, falling=True)
     want({'trigger': 48, 'low thresh': 0, 'high thresh': 3.16e-13}, low=0.0, high=3.16e-13)
+    if ni.wire_triggers({'trigger': 48, 'low thresh': 0, 'high thresh': 3.16e-13})['low'] is None:
+        fail.append('a low threshold of 0.0 with its bit set decoded as disabled')
     want({'trigger': 63, 'low thresh': -1, 'high thresh': 2}, rising=True, falling=True, repeated=True,
          zero_crossing=True, low=-1.0, high=2.0)
     refused({'trigger': 64, 'low thresh': 0, 'high thresh': 0}, 'no OPC_TRIG_* constant names')
