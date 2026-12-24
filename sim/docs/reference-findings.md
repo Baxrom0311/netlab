@@ -6158,6 +6158,9 @@ should not spend it again.
 - **What differs:** Ours draws the gamma distribution: at (1, 1) the exponential of mean 1,
   unbounded above. The reference's outcomes for the same string are bounded and their mean is
   lower.
+- **Observable:** Yes. Every outcome of a `gamma (1, 1)` is at most 6.1894 there and unbounded
+  here, and the mean of ten thousand of them differs by 1.5 %; `dist-outcome-visualizer` measures
+  it on both sides.
 - **The measurement, 2026-12-24.** The reference's own example scenario
   `Distributions/dist_outcome_visualizer` (validation case `dist-outcome-visualizer`), twenty runs
   of the reference simulator (OPNET Modeler 14.5, development kernel), seeds the first twenty
