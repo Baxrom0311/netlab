@@ -236,7 +236,7 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **149** |
+| process models in the registry | **151** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **120** |
