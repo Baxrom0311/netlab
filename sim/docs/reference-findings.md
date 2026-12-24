@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 77
+    open findings: 78
 
 ## Settled by a reading, and NOT a finding
 
@@ -13104,3 +13104,34 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[wlan]"` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
   "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
   13 of 41, with the rising edge on).
+
+### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
+
+- **Module:** ip (dispatch), refport (`manet_rte_mgr`); found by porting the reference's
+  `manet_rte_mgr`
+- **Status:** open 2026-12-24, VERIFIED by reading both sides and by running the ported model with
+  its defaults; the OLSR path itself is not run, because nothing here reaches it
+- **Reference:** `ip/ip_dispatch.pr.c:827-828` (reads `manet_mgr.AD-HOC Routing Protocol`),
+  `:2026-2055` (an interface with OLSR, DSR, TORA, AODV or GRP calls `ip_manet_enable`),
+  `:4436-4453` (OLSR: `ip_manet_rte_mgr_init`; any other: creates and invokes `manet_mgr`),
+  `:10569-10624` (finds the process registered under protocol "manet_rte_mgr" and sends its
+  module a remote interrupt of code 0); `manet/manet_rte_mgr.pr.c:106-150` (on that interrupt
+  reads `manet_info_ptr->rte_protocol` and creates `olsr_rte`)
+- **Ours:** `sim/modules/ip/src/dispatch.cpp` (no MANET attribute is read and no notification is
+  sent); `sim/modules/refport/src/ref_ip_rte_view.c` (the reference-layout view of IP's module
+  data leaves `manet_info_ptr` nil); `sim/modules/refport/src/refport_tail_models.cpp`
+  (`manet_rte_mgr_table`)
+- **What differs:** in the reference a node whose interface names OLSR gets an OLSR process, and
+  one that names another MANET protocol gets `manet_mgr`. Here `manet_rte_mgr` registers itself
+  and waits in `wait_for_ip` for the whole run whatever the device is configured with, and no
+  error says so. The child `olsr_rte` is not ported, so the right answer today is a refusal by
+  name in our IP when a MANET protocol is configured, and that refusal does not exist. A remote
+  interrupt of code 0 from anything else would dereference the nil `manet_info_ptr` (or a nil
+  module data pointer on a node with no IP) at `manet_rte_mgr.pr.c:122`, which the reference
+  does not check either.
+- **Observable:** none in a library device yet: each of the fourteen devices that name
+  `manet_rte_mgr` lacks at least two other process models, so no device document builds it. On a
+  node built by hand the model is in `wait_for_ip` after 5 s with one invocation.
+- **Tests:** `netlab_refport_tests "[manet_rte_mgr]"`
+  (`sim/modules/refport/tests/test_tail_models.cpp`) pin the waiting; nothing pins the missing
+  refusal.

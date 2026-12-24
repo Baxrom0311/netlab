@@ -116,6 +116,14 @@ void* _op_tcp_traffic_analyzer_alloc(::VosT_Poolmem_Class_Desc* obtype, int init
 void _op_tcp_traffic_analyzer_terminate(void);
 void _op_tcp_traffic_analyzer_diag(void);
 void _op_tcp_traffic_analyzer_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/manet_rte_mgr.pr.c defines.
+void manet_rte_mgr(void);
+::VosT_Poolmem_Class_Desc* _op_manet_rte_mgr_init(int* init_block_ptr);
+void* _op_manet_rte_mgr_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_manet_rte_mgr_terminate(void);
+void _op_manet_rte_mgr_diag(void);
+void _op_manet_rte_mgr_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/oms_failrec.pr.c defines.
 void oms_failrec(void);
 ::VosT_Poolmem_Class_Desc* _op_oms_failrec_init(int* init_block_ptr);
@@ -644,6 +652,56 @@ const FsmDef& pnni_overload_proc_table() {
     return def;
 }
 
+// manet/manet_rte_mgr: the module above UDP in the fourteen library devices that can run a MANET
+// routing protocol. `init` registers the process under protocol "manet_rte_mgr" with its module
+// id (ref/src/manet_rte_mgr.pr.c:74-104) and goes to `wait_for_ip`, where it stays until IP sends
+// it a remote interrupt of code 0. The reference's IP sends that only on a node with OLSR enabled
+// on an interface and no routing-table import (ip/ip_dispatch.pr.c:4436-4446, :10569-10624); with
+// the default `AD-HOC Routing Protocol` of None it never does, and the process does nothing more
+// for the whole run. On the notification it reads the node's MANET protocol from IP's module data
+// and creates, invokes and registers for failure and recovery the one child it knows, `olsr_rte`
+// (:106-150); any other protocol ends the simulation ("Invalid MANET routing protocol specified").
+// In `wait` it hands each packet from UDP to the child, destroys it when there is no child, and
+// destroys the child on a process interrupt of code -10 (:152-185, :309-338).
+//
+// What this product does with it:
+//  - `olsr_rte` is not ported. op_pro_create of it is refused by name by the process registry.
+//  - OUR IP does not read `manet_mgr.AD-HOC Routing Protocol` and never sends the notification,
+//    so the child is not reached from a device's configuration at all today, and the reference-
+//    layout view of IP's module data (src/ref_ip_rte_view.c) leaves `manet_info_ptr` OPC_NIL:
+//    a remote interrupt of code 0 sent by anything else dereferences it at :122, exactly as it
+//    would in the reference on a node where IP has not enabled MANET.
+//  - A stream interrupt in `wait_for_ip` matches neither condition and is the engine's
+//    no-transition error, as it is the reference's (:369-372).
+const FsmDef& manet_rte_mgr_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/manet_rte_mgr.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "manet_rte_mgr";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", ""},
+            {"wait", false, "e1", "x1", ""},
+            {"wait_for_ip", false, "e2", "x2", ""},
+        };
+        d.transitions = {
+            {"init", "wait_for_ip", "default", "", "tr_2"},
+            {"wait", "wait", "default", "", "tr_12"},
+            {"wait_for_ip", "wait", "c2_0", "", "tr_6"},  // IP_NOTIFICATION
+            {"wait_for_ip", "wait_for_ip", "c2_1", "", "tr_3"},  // FAILURE_RECOVERY
+        };
+        d.state_vars = {"Prohandle child_prohandle", "int child_pro_id"};
+        d.temp_vars = {"int intrpt_type = -99", "int intrpt_code = -99"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("manet_rte_mgr"));
+        d.doc = "The reference's own manet_rte_mgr, generated from manet/manet_rte_mgr.pr.m by the "
+                "reference's op_mko: waits for IP's notification that OLSR is enabled, then runs "
+                "olsr_rte as its child and hands it every packet from UDP.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -663,6 +721,7 @@ NETLAB_REF_MODEL(kSmartMacConfig, smart_mac_config);
 NETLAB_REF_MODEL(kDocsisAttributeDefiner, docsis_attribute_definer);
 NETLAB_REF_MODEL(kSerialHub, serial_hub);
 NETLAB_REF_MODEL(kOmsFailrec, oms_failrec);
+NETLAB_REF_MODEL(kManetRteMgr, manet_rte_mgr);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -682,7 +741,8 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kTestFlowParameters, &kNoAttributes, &kAtAttributeDefiner, &kDistSource,
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
                               &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo,
-                              &kSmartMacConfig, &kDocsisAttributeDefiner, &kSerialHub, &kOmsFailrec}) {
+                              &kSmartMacConfig, &kDocsisAttributeDefiner, &kSerialHub, &kOmsFailrec,
+                              &kManetRteMgr}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
@@ -698,6 +758,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
         {"oms_bgutil_attr_definer", &declare_from_prm<prm::index_of("oms_bgutil_attr_definer")>},
         {"smart_mac_config", &declare_from_prm<prm::index_of("smart_mac_config")>},
         {"docsis_attribute_definer", &declare_from_prm<prm::index_of("docsis_attribute_definer")>},
+        {"manet_rte_mgr", &declare_from_prm<prm::index_of("manet_rte_mgr")>},
     };
     for (const Declarer& dc : kDeclarers)
         if (auto r = reg.add_declarer(dc.model, dc.fn); !r && first_failure) first_failure = r;
