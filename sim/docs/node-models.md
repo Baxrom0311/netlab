@@ -194,25 +194,24 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **128** |
+| process models in the registry | **132** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **109** |
-| **D2** buildable today | **102** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 80, holding 1983 / 1983 point-to-point and 31 / 31 bus transmitters / receivers |
+| **D1** model-complete | **111** |
+| **D2** buildable today | **104** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 82, holding 1984 / 1984 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
 | model-complete and refused by name | 7 |
-| partially covered | 230 |
+| partially covered | 228 |
 | no model at all | 62 |
-| exactly one model short | 33 |
+| exactly one model short | 31 |
 | ...of which D2 the moment that model lands | 25 |
 | ...of which transceiver-free | **22** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
 `ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
 `ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
-would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0, `wlan_dispatch`
-2/0. The registry's names, every D1 device and each refusal's reason are in
-`sim/modules/model/tests/census.expected`.
+would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0. The registry's
+names, every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
