@@ -10,8 +10,8 @@
 extern "C" {
 #endif
 
-/* Runs the probe from a process's executive, as processor `pa' with NLAK_WHICH = which ('s' or
- * 'i'), and leaves what it printed in buf (NUL-terminated, truncated at cap). Needs the ATM
+/* Runs the probe from a process's executive, as processor `pa' with NLAK_WHICH = which ('s', 'i'
+ * or 'k'), and leaves what it printed in buf (NUL-terminated, truncated at cap). Needs the ATM
  * formats registered (register_atm_formats). */
 void k121_ici_probe (char which, char* buf, int cap);
 

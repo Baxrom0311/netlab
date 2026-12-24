@@ -16,6 +16,18 @@
  * and would hide whatever came after it:
  *     NLAKmk.dev32.i0.em.x <base> s      the structure questions (S lines)
  *     NLAKmk.dev32.i0.em.x <base> i      the integer questions   (I lines)
+ *     NLAKmk.dev32.i0.em.x <base> k      K2's other kinds        (K lines, added 2026-12-24 after
+ *                                         I2 read SUCCESS and 0): a second and third integer from
+ *                                         ip_encap_req_v4, a double of ip_encap_ind_v4 with a set-
+ *                                         and-got control, and udp_command_inet's empty structure
+ *                                         beside its OPC_NIL one. The installation's 138 .ic.m
+ *                                         declare only integer, double and structure attributes, so
+ *                                         no string, toggle or objid kind exists to probe.
+ *     NLAKmk.dev32.i0.em.x <base> d      the routing-protocol question, for a probe NODE inside
+ *                                         the ATM capture's network (D lines): does the simulation
+ *                                         attribute exist, and what does the ATM models' own
+ *                                         ams_atm_DRP_sim_attr_get answer. Its own network is not
+ *                                         run: nothing in it links the ATM support files.
  *     op_runsim -net_name <base> -duration 1 -seed 11 -noprompt
  *
  * The process code is nlak_code.c beside this file (the WHICH constant aside); the function block
@@ -35,6 +47,7 @@
 EMA_EXT_DECS
 
 static EmaT_Model_Id	M;
+static char				nlak_which = 's';
 
 static EmaT_Object_Id
 pr_position (double x, double y)
@@ -91,6 +104,7 @@ write_probe_process (const char* out_base, const char* which_line)
 		"Ici*\t\t\tici;",
 		"void*\t\t\tp;",
 		"int\t\t\tiv;",
+		"double\t\t\tdv;",
 		"Compcode\t\trc; Compcode rc2;",
 		PRGC_NIL);
 
@@ -105,6 +119,7 @@ write_probe_process (const char* out_base, const char* which_line)
 	prg_list_strings_append (fb,
 		"static int nlak_sentinel = 0;",
 		"static int nlak_target = 0;",
+		"int ams_atm_DRP_sim_attr_get (int trace_active);",
 		PRGC_NIL);
 	db  = (Prg_List *) prg_list_create ();
 	tb  = (Prg_List *) prg_list_create ();
@@ -114,6 +129,10 @@ write_probe_process (const char* out_base, const char* which_line)
 		"netlab ICI attribute probe (K121, K2).  Not a model: a measurement harness.",
 		PRGC_NIL);
 	ef  = (Prg_List *) prg_list_create ();
+	/* 'd': the ATM models' own cache of the routing-protocol attribute, installed and compiled
+	   (ams_atm_sim_attr_cache has a dev32 object); only in a network that carries the ATM models. */
+	if (nlak_which == 'd')
+		prg_list_strings_append (ef, "ams_atm_sim_attr_cache", PRGC_NIL);
 	pf  = (Prg_List *) prg_list_create ();
 	od  = (Prg_List *) prg_list_create ();
 	odd = (Prg_List *) prg_list_create ();
@@ -146,7 +165,7 @@ write_probe_process (const char* out_base, const char* which_line)
 		"\t\tfflush (stdout);",
 		"\t\top_ici_destroy (ici);",
 		"\t\t}",
-		"\telse",
+		"\telse if (NLAK_WHICH == 'i')",
 		"\t\t{",
 		"\t\tici = op_ici_create (\"atm_conn_ici\");",
 		"\t\tprintf (\"NLAK I0: ici_create atm_conn_ici nil=%d\\n\", (int) (ici == OPC_NIL));",
@@ -158,6 +177,63 @@ write_probe_process (const char* out_base, const char* which_line)
 		"\t\tiv = -7;",
 		"\t\trc = op_ici_attr_get (ici, \"payload type\", &iv);",
 		"\t\tprintf (\"NLAK I2: unset integer, empty default: rc=%d untouched=%d value=%d\\n\", (int) rc, (int) (iv == -7), iv);",
+		"\t\tfflush (stdout);",
+		"\t\top_ici_destroy (ici);",
+		"\t\t}",
+		"\telse if (NLAK_WHICH == 'd')",
+		"\t\t{",
+		"\t\tiv = (int) op_ima_sim_attr_exists (\"ATM Dynamic Routing Protocol\");",
+		"\t\tprintf (\"NLAK D1: simulation attribute ATM Dynamic Routing Protocol exists=%d\\n\", iv);",
+		"\t\tfflush (stdout);",
+		"\t\tiv = (int) ams_atm_DRP_sim_attr_get (OPC_FALSE);",
+		"\t\tprintf (\"NLAK D2: ams_atm_DRP_sim_attr_get=%d (0 distance vector, 1 explicit PNNI, 2 fast-mode PNNI)\\n\", iv);",
+		"\t\tfflush (stdout);",
+		"\t\t}",
+		"\telse",
+		"\t\t{",
+		"\t\tici = op_ici_create (\"ip_encap_req_v4\");",
+		"\t\tprintf (\"NLAK K0: ici_create ip_encap_req_v4 nil=%d\\n\", (int) (ici == OPC_NIL));",
+		"\t\tfflush (stdout);",
+		"\t\tiv = -7;",
+		"\t\trc = op_ici_attr_get (ici, \"dest_addr\", &iv);",
+		"\t\tprintf (\"NLAK K1: unset integer, empty default, ip_encap_req_v4 dest_addr: rc=%d untouched=%d value=%d\\n\", (int) rc, (int) (iv == -7), iv);",
+		"\t\tfflush (stdout);",
+		"\t\tiv = -7;",
+		"\t\trc = op_ici_attr_get (ici, \"multicast_major_port\", &iv);",
+		"\t\tprintf (\"NLAK K2: unset integer, empty default, ip_encap_req_v4 multicast_major_port: rc=%d untouched=%d value=%d\\n\", (int) rc, (int) (iv == -7), iv);",
+		"\t\tfflush (stdout);",
+		"\t\tiv = -7;",
+		"\t\trc = op_ici_attr_get (ici, \"TTL\", &iv);",
+		"\t\tprintf (\"NLAK K3: unset integer, default 32: rc=%d value=%d\\n\", (int) rc, iv);",
+		"\t\tfflush (stdout);",
+		"\t\top_ici_destroy (ici);",
+		"\t\tici = op_ici_create (\"ip_encap_ind_v4\");",
+		"\t\tprintf (\"NLAK K4: ici_create ip_encap_ind_v4 nil=%d\\n\", (int) (ici == OPC_NIL));",
+		"\t\tfflush (stdout);",
+		"\t\tdv = -7.5;",
+		"\t\trc = op_ici_attr_get (ici, \"iface_load\", &dv);",
+		"\t\tprintf (\"NLAK K5: unset double, empty default, ip_encap_ind_v4 iface_load: rc=%d untouched=%d value=%.17g\\n\", (int) rc, (int) (dv == -7.5), dv);",
+		"\t\tfflush (stdout);",
+		"\t\trc = op_ici_attr_set (ici, \"iface_speed\", 1.5e6);",
+		"\t\tdv = -7.5;",
+		"\t\trc2 = op_ici_attr_get (ici, \"iface_speed\", &dv);",
+		"\t\tprintf (\"NLAK K6: double set then got: rc_set=%d rc_get=%d value=%.17g\\n\", (int) rc, (int) rc2, dv);",
+		"\t\tfflush (stdout);",
+		"\t\tiv = -7;",
+		"\t\trc = op_ici_attr_get (ici, \"Type of Service\", &iv);",
+		"\t\tprintf (\"NLAK K7: unset integer, default 0: rc=%d value=%d\\n\", (int) rc, iv);",
+		"\t\tfflush (stdout);",
+		"\t\top_ici_destroy (ici);",
+		"\t\tici = op_ici_create (\"udp_command_inet\");",
+		"\t\tprintf (\"NLAK K8: ici_create udp_command_inet nil=%d\\n\", (int) (ici == OPC_NIL));",
+		"\t\tfflush (stdout);",
+		"\t\tp = (void *) &nlak_sentinel;",
+		"\t\trc = op_ici_attr_get (ici, \"rem_addr\", &p);",
+		"\t\tprintf (\"NLAK K9: unset structure, empty default, udp_command_inet rem_addr: rc=%d untouched=%d nil=%d\\n\", (int) rc, (int) (p == (void *) &nlak_sentinel), (int) (p == OPC_NIL));",
+		"\t\tfflush (stdout);",
+		"\t\tp = (void *) &nlak_sentinel;",
+		"\t\trc = op_ici_attr_get (ici, \"src_addr\", &p);",
+		"\t\tprintf (\"NLAK K10: unset structure, default OPC_NIL: rc=%d untouched=%d nil=%d\\n\", (int) rc, (int) (p == (void *) &nlak_sentinel), (int) (p == OPC_NIL));",
 		"\t\tfflush (stdout);",
 		"\t\top_ici_destroy (ici);",
 		"\t\t}",
@@ -397,9 +473,9 @@ main (int argc, char* argv [])
 	{
 	char	base [64], proc [80], node [80], which_line [64];
 
-	if (argc < 3 || (strcmp (argv [2], "s") != 0 && strcmp (argv [2], "i") != 0))
+	if (argc < 3 || (strcmp (argv [2], "s") != 0 && strcmp (argv [2], "i") != 0 && strcmp (argv [2], "k") != 0 && strcmp (argv [2], "d") != 0))
 		{
-		printf ("usage: NLAKmk.em.x <base> s|i\n");
+		printf ("usage: NLAKmk.em.x <base> s|i|k|d\n");
 		return 1;
 		}
 	if (strncmp (argv [1], "NLAK", 4) != 0)
@@ -413,6 +489,7 @@ main (int argc, char* argv [])
 	sprintf (proc, "%sP", base);
 	sprintf (node, "%sN", base);
 	sprintf (which_line, "#define NLAK_WHICH '%c'", argv [2][0]);
+	nlak_which = argv [2][0];
 
 	if (!write_probe_process (proc, which_line))	return 1;
 	if (!write_node_model (node, proc))				return 1;

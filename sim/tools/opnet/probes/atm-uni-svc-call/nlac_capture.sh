@@ -79,21 +79,22 @@ atm/ams_atm_call_net_v3 6
 atm/ams_atm_call_src_v3 6
 atm/ams_atm_dr_v3 4
 atm/ams_atm_layer_v3 1
-atm/ams_atm_rte 8
+atm/ams_atm_rte 6 drop=pnni_node_mgr drop=pnni_rte
 atm/ams_atm_signaling 7
 atm/ams_atm_sw_v3 1
 atm/ams_atm_trans_v3 1
 atm/ams_basetraf 0
 atm/ams_traf_gen_v3 0
 atm/ams_traf_sink_v3 0
-atm/atm_spvx_conf 2
-pnni/pnni_hello_fsm 5
-pnni/pnni_level_mgr 10
-pnni/pnni_lgnhello_fsm 0
-pnni/pnni_nbr_fsm 5
-pnni/pnni_node_mgr 8
-pnni/pnni_pgle_fsm 2
-pnni/pnni_rte 3"
+atm/atm_spvx_conf 2"
+# The seven PNNI process models are PROTECTED: Ema_Model_Read refuses them ("This model is a
+# protected model, and it cannot be read", measured 2026-12-24), so they cannot be copied. They
+# stay in the rename list, so every op_pro_create of one names an NLAC copy that does not exist,
+# and the two that ams_atm_rte declares are dropped from its child list (the README's rule-2
+# allowance of 2026-12-24; case notes, section 4.5): routing is distance vector here, which the
+# drp probe node shows in the run's own output.
+PNNI_RENAME_ONLY="pnni/pnni_hello_fsm pnni/pnni_level_mgr pnni/pnni_lgnhello_fsm pnni/pnni_nbr_fsm
+pnni/pnni_node_mgr pnni/pnni_pgle_fsm pnni/pnni_rte"
 EXS="atm/ams_arp_sup_v2 atm/ams_atm_address_support atm/ams_atm_ima_support atm/ams_atm_rte_support
 atm/ams_sscop_support ip/ipv6_dest_cache utilities/oms/oms_atm_pvc_notif_log_support pnni/pnni_gbl_support
 pnni/pnni_rte_djk pnni/pnni_rte_notif_log_support pnni/pnni_rte_support pnni/pnni_sig_support pnni/pnni_support
@@ -107,7 +108,7 @@ atm_uni_dest_adv NLACdst"
 # ams_atm_signaling.pr.c:135 `char proc_model_name[20]` (copy lines of sim/modules/refport/ref/src).
 # "NLAC" + the full name would run 4 and 2 bytes into the next member.
 target() { case $1 in ams_traf_gen_v3) echo NLACtrafgen ;; ams_atm_signaling) echo NLACatmsig ;; *) echo "NLAC$1" ;; esac; }
-renames() { local n; for n in $(echo "$PROCS" | awk '{print $1}') $EXS; do n=${n##*/}; printf ' %s=%s' "$n" "$(target "$n")"; done; }
+renames() { local n; for n in $(echo "$PROCS" | awk '{print $1}') $PNNI_RENAME_ONLY $EXS; do n=${n##*/}; printf ' %s=%s' "$n" "$(target "$n")"; done; }
 
 # The case's sixteen and the ATM VC/Switch groups. The dimensioned ones end in `...`: what the
 # reference names a vector annotated by Oms_Dim_Stat_Annotate is what `try` shows.
@@ -157,7 +158,7 @@ base)
   ;;
 gen)
   # One .bat on the share, called in one submission: 27 process lines each carry all 42 renames.
-  cp "$HERE/NLACmk.em.c" "$HOSTDIR/"
+  cp "$HERE/NLACmk.em.c" "$HERE/../k121-ici-struct/NLAKmk.em.c" "$HOSTDIR/"
   R=$(renames)
   bat="$HOSTDIR/NLACgen.bat"
   { printf '%s\n' "@echo off" "cd /d \"$MOD\"" "echo === existing NLAC files: & dir /b NLAC* 2>nul" \
@@ -166,15 +167,18 @@ gen)
     for e in $EXS; do n=${e##*/}; w=${e//\//\\}
       printf '%s\n' "copy /y \"$INST\\std\\$w.ex.c\" NLAC$n.ex.c >nul" \
         "fc /b \"$INST\\std\\$w.ex.c\" NLAC$n.ex.c >nul && echo IDENTICAL NLAC$n.ex.c || echo DIFFERENT NLAC$n.ex.c"; done
-    printf '%s\n' "echo === op_mkema: & \"$BIN\\op_mkema.exe\" -m NLACmk -num_err 30"
-    while read -r p w; do n=${p##*/}; printf '%s\n' "echo === proc $n: & NLACmk.dev32.i0.em.x proc $n $(target "$n") $w$R"; done <<< "$PROCS"
+    printf '%s\n' "echo === op_mkema: & \"$BIN\\op_mkema.exe\" -m NLACmk -num_err 30" \
+      "copy /y \"$SRC\\NLAKmk.em.c\" . >nul" \
+      "echo === op_mkema NLAK: & \"$BIN\\op_mkema.exe\" -m NLAKmk -num_err 30" \
+      "echo === drp probe node: & NLAKmk.dev32.i0.em.x NLAK3 d"
+    while read -r p w d; do n=${p##*/}; printf '%s\n' "echo === proc $n: & NLACmk.dev32.i0.em.x proc $n $(target "$n") $w$R${d:+ $d}"; done <<< "$PROCS"
     while read -r nd out; do printf '%s\n' "echo === node $nd: & NLACmk.dev32.i0.em.x node $nd $out 7$R"; done <<< "$NODES"
     printf '%s\n' "echo === link: & NLACmk.dev32.i0.em.x link NLAClk" \
-      "echo === net: & NLACmk.dev32.i0.em.x net $NET NLACsrc NLACsw NLACdst NLAClk 155520000 1e-06 \"constant (0.1)\" \"constant (0.01)\" \"constant (125)\"" \
+      "echo === net: & NLACmk.dev32.i0.em.x net $NET NLACsrc NLACsw NLACdst NLAClk 155520000 1e-06 \"constant (0.1)\" \"constant (0.01)\" \"constant (125)\" NLAK3N" \
       "echo === probe: & NLACmk.dev32.i0.em.x probe $NET" \
       "echo === NLAC files now: & dir /a-d NLAC*" "echo NLAC_GEN_END"; } | sed 's/$/\r/' > "$bat"
   TMO=3600 submit "copy /y \"$SRC\\NLACgen.bat\" \"$MOD\\NLACgen.bat\" >nul & cd /d \"$MOD\" & call NLACgen.bat" | tr -d '\r' | tee "$HOSTDIR/gen.txt"
-  printf 'IDENTICAL: %s of 15; NLACmk DONE: %s of 33 (27 proc, 3 node, link, net, probe)\n' \
+  printf 'IDENTICAL: %s of 15; NLACmk DONE: %s of 26 (20 proc, 3 node, link, net, probe)\n' \
     "$(grep -c '^IDENTICAL' "$HOSTDIR/gen.txt")" "$(grep -c 'NLACmk: DONE' "$HOSTDIR/gen.txt")"
   ;;
 try)
@@ -185,9 +189,13 @@ try)
     run_lines "$s"
     printf '%s\n' "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_after_try.txt\"" \
       "echo === header: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_header -vector_header_format $HDRFORMAT -output_file_path \"$SRC\\NLAChdr-try.txt\" -time_precision 17 -data_precision 17" \
+      "echo === setup: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-setup.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[0]}\"" \
+      "echo === packets: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-pkts.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[3]}\"" \
       "echo NLAC_TRY_END"; } | sed 's/$/\r/' > "$bat"
   TMO=$((DEADLINE + 600)) submit "copy /y \"$SRC\\NLACtry.bat\" \"$MOD\\NLACtry.bat\" >nul & cd /d \"$MOD\" & call NLACtry.bat" | tr -d '\r' | tee "$HOSTDIR/try.txt"
   same_inst inst_before_try.txt inst_after_try.txt
+  echo "=== the gate (case notes 4.4, step 7):"; grep -a "NLAK D[12]" "$HOSTDIR/try.txt" | head -2
+  for f in NLACtry-setup.txt NLACtry-pkts.txt; do echo "--- $f: $(tr -d '\r' < "$HOSTDIR/$f" 2>/dev/null | grep -c .) lines"; tr -d '\r' < "$HOSTDIR/$f" 2>/dev/null | head -4; done
   ;;
 seeds|stage)
   phase=$1; shift; SEEDS="$*"; [ -n "$SEEDS" ] || { echo "no seeds"; exit 64; }
@@ -233,8 +241,9 @@ k121)
   bat="$HOSTDIR/NLAKrun.bat"
   { printf '%s\n' "@echo off" "cd /d \"$MOD\"" "copy /y \"$SRC\\NLAKmk.em.c\" . >nul" \
       "echo === op_mkema: & \"$BIN\\op_mkema.exe\" -m NLAKmk -num_err 30" \
-      "echo === write s: & NLAKmk.dev32.i0.em.x NLAK0 s" "echo === write i: & NLAKmk.dev32.i0.em.x NLAK1 i"
-    for k in 0 1; do
+      "echo === write s: & NLAKmk.dev32.i0.em.x NLAK0 s" "echo === write i: & NLAKmk.dev32.i0.em.x NLAK1 i" \
+      "echo === write k: & NLAKmk.dev32.i0.em.x NLAK2 k"
+    for k in 0 1 2; do
       bounded "K$k" op_runsim.exe 300 "\"$BIN\\op_runsim.exe\" -net_name NLAK$k -duration 1 -seed 11 -noprompt >\"$MOD\\NLAK$k.run.out\" 2>&1"
       printf '%s\n' "echo === NLAK$k output: & type \"$MOD\\NLAK$k.run.out\""
     done

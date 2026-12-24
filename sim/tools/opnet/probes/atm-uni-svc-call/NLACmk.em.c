@@ -11,13 +11,16 @@
  * nt_position from ~/netlab-oracles/opnet/ema/src/nlptpq.em.c (ours).  app_params is written by
  * gen_app_compound.py beside this file.  The rest is new.
  *
- *   NLACmk.em.x proc  <in> <out> <want> [from=to ...]   a process model, the names it calls others
+ *   NLACmk.em.x proc  <in> <out> <want> [from=to ...] [drop=<child> ...]
+ *                                                       a process model, the names it calls others
  *                                                       by renamed (child processes, external
- *                                                       files, op_pro_create strings); nothing else
+ *                                                       files, op_pro_create strings); nothing else,
+ *                                                       except that a drop= child is left out of the
+ *                                                       declared list (see `drops` below)
  *   NLACmk.em.x node  <in> <out> <want> [from=to ...]   a node model, every module's process model
  *                                                       renamed; begsim toggle kept as read
  *   NLACmk.em.x link  <out>                             the point-to-point link model (see below)
- *   NLACmk.em.x net   <out> <src> <sw> <dst> <link> <rate bps> <delay s> <call start> <interarrival> <size>
+ *   NLACmk.em.x net   <out> <src> <sw> <dst> <link> <rate bps> <delay s> <call start> <interarrival> <size> [<probe node>]
  *                                                       the network: nodes src, sw, dst, duplex links
  *                                                       src_sw and sw_dst, the source's application
  *   NLACmk.em.x probe <out>                             the probe list, same base name as the network
@@ -59,6 +62,13 @@ check (const char* what)
 /* ------------------------------------------------------------ process copies */
 
 struct Rename { const char* from; const char* to; };
+
+/* Declared children to leave out of a process copy (`drop=<name>`, the ORIGINAL name). The one
+   allowance of rule 2 beyond renaming (oracle README, 2026-12-24): only a child the run provably
+   never creates, and its op_pro_create strings are still renamed, so a reach fails by name. Each
+   must be found exactly once in the list, or nothing is written. */
+static const char*	drops [8];
+static int			ndrops = 0;
 
 /* A copy of `list` in which every element EQUAL to a `from` is its `to`. */
 static Prg_List*
@@ -149,6 +159,35 @@ copy_process (const char* in, const char* out, const struct Rename* r, int nr, i
 	Ema_Model_Attr_Get (m, "child processes", COMP_CONTENTS, &l, EMAC_EOL);
 	check ("reading child processes");
 	printf ("NLACmk:   child processes: %d\n", l ? prg_list_size (l) : -1);
+	if (ndrops > 0)
+		{
+		Prg_List*	kept = (Prg_List *) prg_list_create ();
+		int			k, found [8] = { 0 }, cn = l ? prg_list_size (l) : 0;
+
+		for (i = 0; i < cn; i++)
+			{
+			const char*	c = (const char *) prg_list_access (l, i);
+			int			dropped = 0;
+
+			for (k = 0; k < ndrops; k++)
+				if (strcmp (c, drops [k]) == 0)
+					{
+					found [k]++;
+					dropped = 1;
+					printf ("NLACmk:   child process: '%s' DROPPED from the declared list\n", c);
+					}
+			if (!dropped)
+				prg_list_strings_append (kept, (char *) c, PRGC_NIL);
+			}
+		for (k = 0; k < ndrops; k++)
+			if (found [k] != 1)
+				{
+				printf ("NLACmk: drop '%s' matched %d declared children, not 1\n", drops [k], found [k]);
+				errors++;
+				}
+		l = kept;
+		printf ("NLACmk:   child processes kept: %d\n", prg_list_size (l));
+		}
 	Ema_Model_Attr_Set (m, "child processes", COMP_CONTENTS,
 		list_renamed (l, r, nr, "child process", &changed), EMAC_EOL);
 	check ("writing child processes");
@@ -900,7 +939,8 @@ write_link_model (const char* base)
 
 static int
 write_network (const char* base, const char* srcm, const char* swm, const char* dstm, const char* lkm,
-	double rate, double delay, const char* call_start, const char* interarrival, const char* pksize)
+	double rate, double delay, const char* call_start, const char* interarrival, const char* pksize,
+	const char* drpm)
 	{
 	EmaT_Object_Id	top, topview, net, netview, nd [3], lk;
 	static const char*	names [3] = { "src", "sw", "dst" };
@@ -956,6 +996,22 @@ write_network (const char* base, const char* srcm, const char* swm, const char* 
 			"subnet",		COMP_CONTENTS,	net,
 			EMAC_EOL);
 		check (names [i]);
+		}
+
+	/* The routing-protocol probe (NLAKmk `d`): a node of ours with no transceiver, no stream and
+	   no link, whose processor prints at begsim what the ATM models' routing choice reads. */
+	if (drpm != 0)
+		{
+		EmaT_Object_Id	dp = Ema_Object_Create (M, OBJ_NT_NODE_FIXED);
+
+		Ema_Object_Attr_Set (M, dp,
+			"name",			COMP_CONTENTS,	"drp",
+			"model",		COMP_CONTENTS,	(char *) drpm,
+			"x position",	COMP_CONTENTS,	(double) 100,
+			"y position",	COMP_CONTENTS,	(double) 100,
+			"subnet",		COMP_CONTENTS,	net,
+			EMAC_EOL);
+		check ("drp");
 		}
 
 	/* The source's one application, the case's three values in the model's own defaults.  The
@@ -1111,9 +1167,9 @@ int main (int argc, char* argv[])
 			ok = write_probes (argv [2]);
 		else
 			{
-			if (argc != 12)
+			if (argc != 12 && argc != 13)
 				{
-				printf ("NLACmk: net <out> <src> <sw> <dst> <link> <rate> <delay> <call start> <interarrival> <size>\n");
+				printf ("NLACmk: net <out> <src> <sw> <dst> <link> <rate> <delay> <call start> <interarrival> <size> [<probe node>]\n");
 				return 1;
 				}
 			for (i = 3; i <= 6; i++)
@@ -1122,8 +1178,13 @@ int main (int argc, char* argv[])
 					printf ("NLACmk: model '%s' does not start NLAC - refused\n", argv [i]);
 					return 1;
 					}
+			if (argc == 13 && strncmp (argv [12], "NLAK", 4) != 0)
+				{
+				printf ("NLACmk: probe node model '%s' does not start NLAK - refused\n", argv [12]);
+				return 1;
+				}
 			ok = write_network (argv [2], argv [3], argv [4], argv [5], argv [6], atof (argv [7]), atof (argv [8]),
-				argv [9], argv [10], argv [11]);
+				argv [9], argv [10], argv [11], argc == 13 ? argv [12] : 0);
 			}
 		}
 	else
@@ -1143,6 +1204,11 @@ int main (int argc, char* argv[])
 			{
 			char*	eq;
 
+			if (strncmp (argv [i], "drop=", 5) == 0 && strcmp (argv [1], "proc") == 0 && ndrops < 8)
+				{
+				drops [ndrops++] = argv [i] + 5;
+				continue;
+				}
 			strncpy (buf [nr], argv [i], 511);
 			eq = strchr (buf [nr], '=');
 			if (eq == 0 || !prefixed (eq + 1))
