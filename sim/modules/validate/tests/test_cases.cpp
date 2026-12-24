@@ -351,6 +351,9 @@ std::map<std::string, double> closed_forms(const ValidationCase& c) {
         out["dst.traf_sink|ATM.Throughput (bits)|sum-per-time"] = packets * bits / window;
         out["dst.ATM_layer|ATM.UBR Cell Delay (sec)|count"] = packets * cells;
         out["src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean"] = 0.0;
+        // The data VC's own cell counts, one sample of 1 a cell at each end (finding K122).
+        out["src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time"] = packets * cells / window;
+        out["dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time"] = packets * cells / window;
     } else if (c.id == "aloha-bus-collisions") {
         // All twelve numbers have a closed form, four per load point. The survival probability
         // carries the self-exclusion factor (N-1)/N: a station's own packets are serialised by its
@@ -410,11 +413,12 @@ std::map<std::string, std::string> no_closed_form(const ValidationCase& c) {
         return out;
     }
     if (c.id == "atm-uni-svc-call") {
-        // Eight of its thirteen: the call's setup time, the first packet's instant and the six
+        // Nine of its sixteen: the call's setup time, the first packet's instant and the six
         // delay figures are what the reference's signalling and cell scheduling make of a
-        // deterministic scenario, and no closed form is derived for them; the capture is their
-        // reference (sim/validation/cases/atm-uni-svc-call.md).
-        const std::string why = "set by the reference's signalling and cell scheduling, derived nowhere";
+        // deterministic scenario, and the VC's bits are the cell size the reference's packet
+        // kernel charges; no closed form is derived for them, and the capture is their reference
+        // (sim/validation/cases/atm-uni-svc-call.md).
+        const std::string why = "set by the reference's signalling, cell scheduling or packet sizes, derived nowhere";
         std::map<std::string, std::string> out;
         for (const auto& t : c.stats)
             if (t.no_closed_form) out[t.key.to_string()] = why;
@@ -543,8 +547,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
             CHECK_FALSE(c.opnet_note.empty());
         }
     }
-    // 14 since 2026-12-24: atm-uni-svc-call, ready although no capture exists yet. Its five counts
-    // have closed forms; its eight times and delays are reported without a reference until then.
+    // 14 since 2026-12-24: atm-uni-svc-call, ready although no capture exists yet. Its seven
+    // counts have closed forms; its other nine are reported without a reference until then.
     CHECK(ready == 14);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
@@ -590,7 +594,7 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         {"ospf-convergence", 8},      {"ptp-link-throughput-delay", 9},
         {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9},
         {"wlan-dcf-two-station", 29}, {"wlan-dcf-two-station-refmac", 29},
-        {"atm-uni-svc-call", 13}};
+        {"atm-uni-svc-call", 16}};
     std::size_t in_the_suite = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -601,8 +605,8 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // wlan-dcf-two-station has one too (22 pass, 5 fail, 2 inconclusive of its 29): five open
         // findings, W40 to W43 and W47.
         // wlan-dcf-two-station-refmac has its own, run under the reference's order of one instant.
-        // atm-uni-svc-call has one too: no capture yet, so its eight times and delays are without
-        // a reference and its five counts are compared against their closed forms.
+        // atm-uni-svc-call has one too: no capture yet, so its nine times, delays and sizes are
+        // without a reference and its seven counts are compared against their closed forms.
         if (c.id != "eth-coax-collisions" && !c.id.starts_with("wlan-dcf-two-station") && c.id != "atm-uni-svc-call")
             in_the_suite += c.stats.size();
     }
@@ -664,8 +668,8 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
     // the link's `queuing delay (sec) -->` became the same quantity on both sides: its mean and
     // its max are the service time, and both have a closed form.
     // 151 since 2026-12-23: wlan-dcf-two-station's 19.
-    // 156 since 2026-12-24: atm-uni-svc-call's 5.
-    CHECK(checked == 156);
+    // 158 since 2026-12-24: atm-uni-svc-call's 7.
+    CHECK(checked == 158);
 }
 
 TEST_CASE("the coax case's captured reference is paired with our seeds and exact",

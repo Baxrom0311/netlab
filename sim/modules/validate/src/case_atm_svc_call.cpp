@@ -235,6 +235,12 @@ ValidationCase atm_uni_svc_call() {
         t.comment = t.comment.empty() ? why : t.comment + " " + why;
         return t;
     };
+    // Not a time, and still no closed form: a size the reference's packet kernel decides.
+    const auto no_closed = [](StatTarget t) {
+        t.no_closed_form = true;
+        t.comment += " No closed form: the capture is its reference.";
+        return t;
+    };
     c.stats = {
         // ---- the call ----
         timed(stat("src.ATM_call_control", "ATM.Call Setup Time (sec)", Reduction::Mean, "call setup time", "s",
@@ -261,6 +267,27 @@ ValidationCase atm_uni_svc_call() {
              "...dst.ATM_layer.ATM.UBR Cell Delay (sec)",
              "Three cells a packet: 125 bytes and the 8-byte AAL5 trailer are 133, three 48-byte "
              "payloads. The one VC is the class's only one, so the class statistic is the VC's."),
+        // ---- the VC's own statistics (finding K122) ----
+        // The reference keeps no per-VC delay: its ATM VC group is load, throughput and
+        // utilization (atm/ams_atm_layer_v3.pr.m), and the cell delay is per class, which on this
+        // one-VC network is the VC's. The data VC is dimension 0 at both ends: the signalling
+        // channel takes none. The reference names the vector by the annotation
+        // ref/src/ams_atm_support_v3.ex.c:5733-5735 composes, so the patterns end in `...`: UNVERIFIED
+        // until the capture.
+        stat("src.ATM_layer", "ATM VC.Load (cells) [0]", Reduction::SumPerTime, "VC load", "cell/s", exact,
+             "...src.ATM_layer.ATM VC.Load (cells)...",
+             "One sample of 1 per cell the source's layer sends on the VC (ref/src/ams_atm_support_v3.ex.c:5934, :5980): "
+             "2970 cells in the 10 s window."),
+        stat("dst.ATM_layer", "ATM VC.Throughput (cells) [0]", Reduction::SumPerTime, "VC throughput", "cell/s",
+             exact, "...dst.ATM_layer.ATM VC.Throughput (cells)...",
+             "One sample of 1 per cell the destination's layer takes off the VC."),
+        no_closed(stat("dst.ATM_layer", "ATM VC.Throughput (bits) [0]", Reduction::SumPerTime, "VC throughput",
+                       "bit/s", exact, "...dst.ATM_layer.ATM VC.Throughput (bits)...",
+                       "op_pk_total_size_get of each cell (ref/src/ams_atm_support_v3.ex.c:5881). Ours is 808 bits "
+                       "a cell: the 40-bit header, the 384-bit segment the layer puts in `payload` "
+                       "(ref/src/ams_atm_layer_v3.pr.c:1417) and the 384-bit `payload_bits` the format declares "
+                       "set. A 53-byte cell is 424. Which the reference's kernel charges is what this "
+                       "number settles.")),
         // ---- the delays ----
         timed(stat("dst.AAL", "ATM.AAL5 Delay (sec)", Reduction::Mean, "AAL5 PDU delay, mean", "s", tick,
                    "...dst.AAL.ATM.AAL5 Delay (sec)",
@@ -288,7 +315,7 @@ ValidationCase atm_uni_svc_call() {
     c.opnet_note =
         "Not captured yet. No ATM process model of the installation has ever been compiled (none "
         "has an object file), so the scenario has to run on private copies under the prefix NLAC: "
-        "26 process models and 13 external files, the three node models pointed at them, a link "
+        "26 process models and 16 external files, the three node models pointed at them, a link "
         "model written from scratch with the installation's own dpt_txdel, dpt_propdel, "
         "error_zero_err and ecc_zero_err, the network NLAC1 and its probe list. The plan is section 4 "
         "of sim/validation/cases/atm-uni-svc-call.md. The six ATM simulation attributes are NOT "

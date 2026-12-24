@@ -1,7 +1,7 @@
 // atm-uni-svc-call: what this product's side of the case measures, pinned while the reference's side
 // does not exist yet, and its determinism over threads.
 //
-// The case's eight times and delays have no closed form (src/case_atm_svc_call.cpp) and are
+// The case's eight times and delays and its one size have no closed form (src/case_atm_svc_call.cpp) and are
 // reported without a reference until the reference simulator's capture
 // (sim/validation/cases/atm-uni-svc-call.md, section 4). Until then nothing would notice if one of
 // them moved, so the values one seed gives are pinned here: a change to any of them is a change to
@@ -89,12 +89,16 @@ TEST_CASE("the ATM call case measures the call, the first packet and the delays 
     CHECK_THAT(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean"), WithinRel(2.1179904938049078e-05, 1e-13));
     CHECK(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|min") == 1.4392391999962229e-05);
     CHECK(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|max") == 2.7970639000507447e-05);
-    // And the five the analytic file holds, as the run gives them.
+    // And the seven the analytic file holds, as the run gives them, and the VC's bits.
     CHECK(at("dst.traf_sink|ATM.Throughput (pkts)|count") == 990.0);
     CHECK(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|count") == 2970.0);
     CHECK(at("src.traf_src|ATM.Load (bits)|sum-per-time") == 99000.0);
     CHECK(at("dst.traf_sink|ATM.Throughput (bits)|sum-per-time") == 99000.0);
     CHECK(at("src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean") == 0.0);
+    CHECK(at("src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time") == 297.0);
+    CHECK(at("dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time") == 297.0);
+    // 808 bits a cell, 2970 cells over the 10 s window: the size the capture settles.
+    CHECK(at("dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time") == 239976.0);
 }
 
 TEST_CASE("the ATM call case is the same at every thread count", "[validate][cases][atm][determinism]") {

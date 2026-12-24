@@ -12277,6 +12277,37 @@ should not spend it again.
 - **Tests:** `netlab_device_coverage_tests "[atm]"`, "an ATM UNI source's call through the switch
   completes and its packets reach the destination".
 
+### K122 — the ATM models' per-VC and switch-queue statistics were never written, their dimensions undeclared
+
+- **Module:** refport (atm)
+- **Status:** closed 2026-12-24, VERIFIED on ours: the declarations are read off the reference's
+  `.pr.m` files and the statistics are measured written. What the reference NAMES each vector
+  (`Oms_Dim_Stat_Annotate`) is not measured; the capture of `atm-uni-svc-call` settles it.
+- **Reference:** `atm/ams_atm_support_v3.ex.c:5739-5801` (our copy's line numbers) registers the
+  nine `ATM VC` statistics of a connection through `Oms_Dim_Stat_Reg`, against the ATM layer's
+  module, from the layer itself and from the switch and the translator
+  (`ams_atm_sw_v3.pr.c:6113`, `ams_atm_trans_v3.pr.c:547`); `ams_atm_sw_v3.pr.c:3847` and
+  `:4626-4710` register the eleven dimensioned `ATM Switch` statistics the same way.
+  `oms_dim_stat_support.ex.c:147-150` sizes each from its declaration and `:350` registers nothing
+  past that size. `atm/ams_atm_layer_v3.pr.m` declares the nine with a dimension of 1000 and
+  every other statistic of the layer with 0; `atm/ams_atm_sw_v3.pr.m` declares the eleven with 1000
+  and `Cell Latency (secs)`, which `:3914` registers with `op_stat_reg`, with 0 (the int32 after
+  each name, `sim/docs/process.md` section 1).
+- **Ours:** `sim/modules/refport/src/refport_models.cpp` (`ams_atm_layer_v3_table`,
+  `ams_atm_sw_v3_table`: their `statistics`)
+- **What differs:** nothing now. Until this change neither descriptor declared a statistic, so
+  every one of the twenty had dimension 0, every `Oms_Dim_Stat_Reg` returned the nil handle, and
+  every write through it was discarded in silence (`oms_dim_stat_support.ex.c:196-200`), as
+  finding U5 describes for the general case.
+- **Observable:** measured on ours, `netlab-validate run-stats atm-uni-svc-call --seed 1415`, GCC
+  15.2.0 Debug ASan/UBSan: before, no `ATM VC.*` and no `ATM Switch.*` vector in the run at all;
+  after, the data VC's `ATM VC.Load (cells) [0]` at the source's layer and `ATM VC.Throughput
+  (cells) [0]` at the destination's, 2970 samples each, and the switches' queue statistics, one
+  dimension per used queue. Every published ATM figure before this date had none of them.
+- **Tests:** `netlab_validate_tests "[atm]"`, "the ATM call case measures the call, the first
+  packet and the delays it did on 2026-12-24" (fails with the declarations removed: the case's
+  three `ATM VC` statistics are not in the run).
+
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
 - **Module:** process (link set-up), model (device instantiation)

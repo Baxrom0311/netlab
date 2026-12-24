@@ -322,11 +322,11 @@ set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
 # `atm-uni-svc-call`: one ATM switched virtual circuit through one switch, the reference's own ATM
 # process models (sim/modules/refport) in the library's atm_uni_src_adv, atm4_crossconn_adv and
 # atm_uni_dest_adv. No capture of the reference exists yet (the plan is section 4 of
-# sim/validation/cases/atm-uni-svc-call.md), so of its 13 numbers the five counts are compared
-# against their closed forms and the eight times and delays are reported without a reference; this
-# test demands exactly that line. When the capture lands, the eight move to pass or fail and the line
-# moves with them, in the same commit as opnet.ref. Until then tests/test_case_atm_svc_call.cpp pins
-# what the eight are on our side.
+# sim/validation/cases/atm-uni-svc-call.md), so of its 16 numbers the seven counts are compared
+# against their closed forms and the nine times, delays and sizes are reported without a reference;
+# this test demands exactly that line. When the capture lands, the nine move to pass or fail and the
+# line moves with them, in the same commit as opnet.ref. Until then tests/test_case_atm_svc_call.cpp
+# pins what the nine are on our side.
 #
 # MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run atm-uni-svc-call`
 # alone: 23.8 s wall, 18.7 s user, four runs of 10 s and 52 905 events each. The budget is
@@ -337,7 +337,7 @@ add_test(NAME netlab_validate_case_atm_uni_svc_call
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/atm-call-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/atm-call-report.json")
 set_tests_properties(netlab_validate_case_atm_uni_svc_call PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 5 pass, 0 fail, 0 inconclusive, 8 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: 7 pass, 0 fail, 0 inconclusive, 9 without reference, 0 error"
   TIMEOUT 600)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
