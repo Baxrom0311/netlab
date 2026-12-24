@@ -1,0 +1,129 @@
+What the VM runs of nlwd_capture.sh created, and what was removed (2026-12-23).
+PROVENANCE: ours. The listings are in ~/netlab-oracles/opnet/ema/refroot/wlan-dcf-two-station/:
+listing_before_clean.txt (the VM's own answer, taken immediately before the deletion), clean.bat
+(what was submitted), clean_result.txt, and under share/ the listings each run wrote of the
+installation and of the model directory.
+
+THE INSTALLATION. `dir /s /a-d /t:w "C:\Program Files\OPNET\14.5.A\models"` - 13 101 lines of
+name, size and write time - was taken before the first simulation, before and after every
+simulation submission, and after the deletion. Every one of those listings is byte-identical to
+the first (compared with the "bytes free" line removed). Before `gen`, which runs no simulation,
+only the installation's object files were listed (`dir /s /b *.obj*`): the 981 names ending .obj
+then are the 981 in the first full listing. Nothing was compiled into the installation and nothing
+in it was touched.
+
+Created in C:\Users\Docker\op_models: 75 files and 21 directories, every name starting NLWD,
+none of them in the listing taken before the first gen (868 names, no NLWD among them). All 96
+were deleted by exact name in one submission - 75 `del`, 21 `rmdir`, no wildcard - and the
+listing of the directory afterwards equals the listing from before the first gen, line for line.
+The files:
+  NLWD2.dev32.i0.nt.dll
+  NLWD2.dev32.i0.nt.dll.manifest
+  NLWD2.dev32.i0.nt.exp
+  NLWD2.dev32.i0.nt.lib
+  NLWD2.dev32.i0.nt.pdb
+  NLWD2.nt.m
+  NLWD2.pb.m
+  NLWD3.dev32.i0.nt.dll
+  NLWD3.dev32.i0.nt.dll.manifest
+  NLWD3.dev32.i0.nt.exp
+  NLWD3.dev32.i0.nt.lib
+  NLWD3.dev32.i0.nt.pdb
+  NLWD3.nt.m
+  NLWD3.pb.m
+  NLWDber.dev32.i0.ps.obj
+  NLWDber.ps.c
+  NLWDcap.bat
+  NLWDchanmatch.dev32.i0.ps.obj
+  NLWDchanmatch.ps.c
+  NLWDdisp.dev32.i0.pr.obj
+  NLWDdisp.pr.c
+  NLWDdisp.pr.m
+  NLWDecc.dev32.i0.ps.obj
+  NLWDecc.ps.c
+  NLWDerror.dev32.i0.ps.obj
+  NLWDerror.ps.c
+  NLWDhcf.dev32.i0.pr.obj
+  NLWDhcf.pr.c
+  NLWDhcf.pr.m
+  NLWDinoise.dev32.i0.ps.obj
+  NLWDinoise.ps.c
+  NLWDintf.dev32.i0.pr.obj
+  NLWDintf.pr.c
+  NLWDintf.pr.m
+  NLWDmac.dev32.i0.pr.obj
+  NLWDmac.pr.c
+  NLWDmac.pr.m
+  NLWDmk.dev32.i0.em.obj
+  NLWDmk.dev32.i0.em.pdb
+  NLWDmk.dev32.i0.em.x
+  NLWDmk.dev32.i0.em.x.manifest
+  NLWDmk.em.c
+  NLWDpower.dev32.i0.ps.obj
+  NLWDpower.ps.c
+  NLWDpropdel.dev32.i0.ps.obj
+  NLWDpropdel.ps.c
+  NLWDrxgroup.dev32.i0.ps.obj
+  NLWDrxgroup.ps.c
+  NLWDsink.dev32.i0.pr.obj
+  NLWDsink.pr.c
+  NLWDsink.pr.m
+  NLWDsta.nd.m
+  NLWDsup.dev32.i0.ex.obj
+  NLWDsup.ex.c
+  NLWDt.ov
+  NLWDtxdel.dev32.i0.ps.obj
+  NLWDtxdel.ps.c
+The directories, one per -log_file name, all empty but NLWDs1415.olf.dir (which held a log of the
+800 us probe: 2468_12-24-2026_01.15.10.ot and log_info, deleted by name first):
+  NLWDs1058.olf.dir
+  NLWDs1415.olf.dir
+  NLWDs1971.olf.dir
+  NLWDs2097.olf.dir
+  NLWDs2643.olf.dir
+  NLWDs2862.olf.dir
+  NLWDs2884.olf.dir
+  NLWDs3589.olf.dir
+  NLWDs3832.olf.dir
+  NLWDs3846.olf.dir
+  NLWDs4944.olf.dir
+  NLWDs5923.olf.dir
+  NLWDs6406.olf.dir
+  NLWDs6939.olf.dir
+  NLWDs781.olf.dir
+  NLWDs7932.olf.dir
+  NLWDs7950.olf.dir
+  NLWDs899.olf.dir
+  NLWDs9265.olf.dir
+  NLWDs9375.olf.dir
+  NLWDt.olf.dir
+Twenty result files NLWDs<seed>.ov were also created there, one per run, and each was deleted by
+exact name inside the capture submission as soon as it had been exported.
+
+Created in C:\Users\Docker\op_admin\tmp, the compilers' temporary copies, deleted by exact name
+in the same submission (`dir /s /b op_admin | findstr /i NLWD` afterwards: nothing):
+  NLWDber.ps.tmp.c
+  NLWDchanmatch.ps.tmp.c
+  NLWDdisp.pr.tmp.c
+  NLWDecc.ps.tmp.c
+  NLWDerror.ps.tmp.c
+  NLWDhcf.pr.tmp.c
+  NLWDinoise.ps.tmp.c
+  NLWDintf.pr.tmp.c
+  NLWDmac.pr.tmp.c
+  NLWDmk.em.tmp.c
+  NLWDpower.ps.tmp.c
+  NLWDpropdel.ps.tmp.c
+  NLWDrxgroup.ps.tmp.c
+  NLWDsink.pr.tmp.c
+  NLWDsup.ex.tmp.c
+  NLWDtxdel.ps.tmp.c
+
+Created outside both: C:\Users\Docker\nlwd_stage, a private directory the converter wrote the
+series into before they were copied to the share (writing them straight to the share took about
+1.5 ms a row). Each file in it was deleted by exact name after its copy and the directory removed
+with `rmdir` at the end of each capture submission; it does not exist now.
+
+On the host: the three export directories on the share (export/nlwd, export/nlwd-cw and
+export/nlwd-aborted-1) were removed after their listings and logs had been copied to share/ above.
+The twenty staged exports (357 MB) are kept in staging/, and the probe run's in staging-cw/.

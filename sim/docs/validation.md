@@ -353,6 +353,7 @@ ones and the parsers now check their own column labels against the declared form
 | `aloha-bus-collisions` | 120 transmit-only stations and one receive-only monitor on a shared bus, all taps at the same position and the medium's per-metre delay zero, at THREE offered loads on three independent buses in one network: `G` = 0.25 (below the throughput peak), 0.5 (at it) and 1 (past it, where 86 % of receptions are destroyed). The stations have no receiver and no MAC, so carrier sense is not disabled but physically impossible and the medium is unslotted ALOHA - which is established from the node models' behaviour rather than from any name (`sim/validation/cases/aloha-bus-collisions.md` section 1). Four numbers per load: the offered packet count as the CONTROL, the loss ratio, and the accepted packets and bits. It is the second independent reading on collision behaviour after `eth-coax-collisions`, and the first with no deference machinery in the picture at all | **the reference simulator, 24 sampled seeds** (`opnet.ref`, scenario `NLAL-aloha3`), and analytic underneath for all twelve - the finite-`N` closed form `1 - exp(-2G(N-1)/N)` and `G exp(-2G(N-1)/N)` | **pass** - 12 of 12, the two simulators within 0.31 % on every number and both within 0.72 % of the closed form. It does NOT reproduce E-V6 (destroyed receptions per offered packet, ours/reference = 0.99986, 0.99955, 0.99936, against 0.149 and 0.155 in `eth-coax-collisions`), which confines that defect to the deference machinery; section 19 |
 | `eth-coax-bus-csmacd` | four stations on one 10Base2 coaxial segment, built from the ethernet module's own process models through `EthBuilder` (bus MAC, deference process, bus transceivers, bus medium). Collision-free by construction - the periodic streams are staggered by interval/stations and the runner refuses the case if that stops holding - so the frame delay, the offered and carried load and the attempts per frame are all exact. Checks the frame geometry (payload + 208 bits, preamble included), the tap-to-tap propagation, the span of the delay statistic, that nothing is lost or duplicated, and that an idle medium costs one attempt per frame | **the reference simulator, 10 seeds** (`opnet.ref`), and analytic underneath | **pass** - see below |
 | `eth-coax-collisions` | the LOADED coaxial segment, and the first case that exercises contention: two independent 10Base2 segments in one model, six stations each, Poisson traffic at about 30 % and 69 % of the channel, so deference, collisions, the truncated binary exponential backoff, the jam and the 16-attempt retransmission limit all fire. Nothing in it is exact: the backoff draws random numbers, so only the aggregate over the seed list is comparable. Compares the collision count, the attempts per frame, the mean frame delay, the carried load and - as the control - the offered load, at both operating points | **the reference simulator, 20 seeds** (`opnet.ref`); analytic only for the two offered loads | **4 pass, 0 fail, 6 inconclusive** since the seven-state deference model of 2026-12-17 (case notes section 13); **6 pass, 0 fail, 4 inconclusive** from the E-V6 fix of 2026-12-11 until then (section 11), and 4 pass, 1 inconclusive, 5 fail before that - the traffic agreed and the contention did not - with the audit of 2026-12-10 (section 10) locating the cause well enough to fix it. One residual, and it is the same one: the loaded-point frame delay is about a tenth low (-10.33 % on two states, -12.13 % on seven, a move the 20-seed noise cannot distinguish from zero). The two lines that slipped from pass to inconclusive in 2026-12-17 stay inside their bands and moved because a new statistic wire shifted same-time event ordering, not because anything about deference changed; section 13 measures that. Still not in the suite gate, because an inconclusive verdict is not an agreement |
+| `wlan-dcf-two-station` | two 802.11b stations ten metres apart with no access point, one sending a 1000-bit MSDU every 10 ms to the other at 11 Mbit/s: the first comparison of the `wireless` module against the reference simulator's own WLAN models. Offered load, throughput, MAC delay, media access delay, retransmissions, queue size, the twelve traffic-volume rectangles' rates, the backoff count, AP connectivity, the seven global statistics that move, and the radio's received power, SNR and busy fractions - 29 numbers | **20 runs of the reference simulator** (2026-12-23), through private copies of its WLAN models (section 34); closed forms for 19 of the 29 | **22 pass, 5 fail, 2 inconclusive** (2026-12-23, section 34). Every one of the seven is a named open finding: W40 (no contention window after an acknowledged frame when the queue is empty), W41 and W42 (what the traffic statistics count as a frame's size), W43 (AP Connectivity's value) and W47 (an ACK judged by the 11 Mbit/s error curve). In a gate of its own that demands exactly that line |
 | `eth-switched-lan` | four stations on four full-duplex 10 Mbit/s links into the four ports of one learning bridge, built through `EthBuilder` (station MAC in full duplex, point-to-point transceivers, bridge dispatch + MAC relay entity + spanning-tree entity). The stations talk in pairs, so every frame crosses the switch between two different ports; the streams are staggered and the runner refuses the case if the switch could ever be busy when a frame arrives, so all six numbers are exact. Checks the store-and-forward delay (two transmissions, two propagations, one relay service time - 244.6 us), that the delay statistic is NOT restarted at the bridge port, what `Load` counts on each side of the bridge (payload at the station, whole frame at the switch port) and that one forwarded copy per frame means nothing was flooded and nothing was lost | **the reference simulator, 10 seeds** (`opnet.ref`), and analytic underneath | **pass** - see below |
 | `ip-forward-chain` | one CBR flow over four point-to-point hops and three statically routed `ip_dispatch` routers, built from the `ip` module's own process models with a raw IP traffic generator above `ip_encap`. Below congestion by construction (21.1 % of a link, 0.05 % of a forwarding CPU, and the runner refuses the case if that stops holding), so the end-to-end delay, the per-hop forwarding delay, the hop count and the four packet/bit rates are all exact. Checks the forwarding path itself: the static-route lookup, the TTL decrement (as `IP.Number of Hops` = 33 - TTL), the per-hop forwarding-CPU service, per-hop losslessness and that the end-to-end delay accumulates exactly four hops and three services. It does NOT check our own PPP framing or per-hop serialisation: with no transmitter module the per-hop delay is a constant the case computes, so 99.86 % of the compared delay is that constant (section 14; `sim/modules/ip/tests/test_ppp_framing.cpp` guards the framing instead). The seven statistics carry four quantities. Runs on 4 partitions / 4 threads, so it is the first *protocol* model the gate cuts four ways | **the reference simulator, 10 seeds** (`opnet.ref`), and analytic underneath | **pass** - 7 of 7, 5 of them bit-identical; see below |
 | `tcp-transfer` | one 584008-byte TCP transfer over a 1 Mbit/s serial link with a 25 ms one-way propagation delay, lossless by construction: the delivered and offered byte counts, the window throughput, the number of segments the server sent, the highest sequence number it sent, the peak congestion window, the TCP-level duration of the transfer and the application-level response time. Exercises the handshake, segmentation, the delayed-ACK clock, slow start to `ssthresh` = 65535 and congestion avoidance beyond it, the receive-window limit and the graceful close. Exercises nothing a loss triggers | **the reference simulator, 10 seeds** (`opnet.ref`), and analytic underneath for four of the seven | **pass** - see below |
@@ -437,6 +438,7 @@ OPNET had a choice. The reports say which of the two each line rests on.
 Eleven cases cover `netmodel`, `process`, `ethernet`, `ip`, `tcp`, `udp`, `apps`, `rip` and `ospf`.
 **Nine modules have no comparison case of any kind**, and coverage is not fidelity: `bgp`, `eigrp`,
 `isis`, `mpls`, `multicast`, `arp`, `atm`, `framerelay`, `wireless` are pure coverage today.
+(`wireless` left this list on 2026-12-23: section 34.)
 
 One **specification** per module is now written, in `sim/validation/cases/`, each labelled as a
 specification in its own first line. A specification is not case notes: it is written *before* any
@@ -457,7 +459,7 @@ from the band to the whole case definition.
 | `arp-resolution-and-ageing` | `arp` | **specified, blocked** | `eth-switched-lan`'s four stations and bridge with a real IP stack, the cache timing out repeatedly. Built entirely out of Ethernet and IP statistics |
 | `atm-aal5-pvc-switching` | `atm` | **specified, not yet measured** | two hosts, one switch, one CBR PVC, AAL5, lossless and uncongested. Cell and AAL5 delays, the per-class delays, the cell-loss ratio and the switch's per-port rates |
 | `framerelay-pvc-cir-policing` | `framerelay` | **specified, not yet measured** | two FRADs and one switch, offered at 1.675x CIR so the policer tags and discards nothing. Seventeen per-PVC numbers |
-| `wlan-dcf-two-station` | `wireless` | **specified, not yet measured** | two stations ten metres apart, no access point, clean channel. Load and throughput, one transmission attempt per frame, and the backoff distribution against the standard's 15.5 slots |
+| `wlan-dcf-two-station` | `wireless` | **measured 2026-12-23** (section 34): 22 pass, 5 fail, 2 inconclusive | two stations ten metres apart, no access point, clean channel. The specification's predictions of the media access delay (360 us) and of one transmission attempt per frame were both wrong, and its backoff comparison has no counterpart on our side yet (finding W40); the case notes say so |
 
 **Five of the nine are blocked only by mechanical work** - `eigrp`, `isis`, `atm`, `framerelay`,
 `wireless` - which is the same list in each file: the module's library on `netlab_validate`'s link
@@ -1568,6 +1570,16 @@ a capture: three of them are counts of jittered Hellos, have no closed form at a
 `eth-coax-collisions` is not in that total and not in that gate: it disagrees on purpose, and its
 own ctest asserts its exact verdict instead (section 10 below, and the comment in
 `sim/modules/validate/CMakeLists.txt`).
+`wlan-dcf-two-station` (2026-12-23) is outside it in the same way and for the same reason: its
+gate, `netlab_validate_case_wlan_dcf_two_station`, asserts `22 pass, 5 fail, 2 inconclusive`.
+`wlan-dcf-two-station-refmac` (2026-12-24) is the same scenario compared against the same
+capture (`ValidationCase::reference_case`), with the reference's own `wlan_dispatch`, `wlan_mac`
+and `wlan_mac_interface` in this kernel in place of the wireless module's MAC. Its gate,
+`netlab_validate_case_wlan_dcf_two_station_refmac`, runs it in the kernel's order of one instant
+(the reference's, since finding K72 closed; the case needs it) and asserts `29 pass, 0 fail, 0 inconclusive`: the seven lines the other gate holds
+as failures or inconclusive agree here, so they are the wireless module's MAC and not the kernel
+or the medium. Findings K113 and K114 are what had to be answered on our side first
+(`sim/validation/cases/wlan-dcf-two-station.md`, section 9).
 
 It counts **comparisons, not independent agreements**, and the two are not the same number: a
 case may compare two reductions that are each other's arithmetic image. `tcp-transfer` does -
@@ -2412,6 +2424,7 @@ the stated provenance is true and anyone can regenerate the lists.
 | `mm1-queue` | 60 | e, blocks 1-60 - sampled |
 | `rip-convergence` | 60 | pi, blocks 1-60 - sampled |
 | `ptp-link-throughput-delay` | 10 | pi, blocks 1-10 - sampled |
+| `wlan-dcf-two-station` | 20 | pi, blocks 1-20 - sampled (added 2026-12-23) |
 | `eth-coax-collisions` | 20 | 1 + 4000k - arithmetic, justified |
 | `eth-coax-bus-csmacd`, `eth-switched-lan`, `ospf-convergence`, `tcp-transfer`, `udp-app-throughput` | 10 each | 1 + 8000k - arithmetic, justified |
 | `ip-forward-chain` | 10 | 2 + 8000k - arithmetic, justified |
@@ -5136,3 +5149,48 @@ in-process native world, and eight hosted worlds give the same digests alone and
 8 partitions on up to 8 threads under each of the three event orders. Hosting costs 2-6 % of run
 time on the wifi model against upstream's shared libraries. Details, the seam and the shared-state
 inventory are in `sim/docs/ns3host.md`.
+
+## 34. The first wireless comparison: `wlan-dcf-two-station` (measured 2026-12-23)
+
+Until this section the `wireless` module had been compared with the reference's source, with
+ns-3 (section 30) and with theory, and never with a run of the reference simulator: no WLAN
+simulation had ever been run in the VM. The case is two 802.11b stations ten metres apart and one
+frame exchange repeated 180 000 times in twenty runs a side. Its notes are
+`sim/validation/cases/wlan-dcf-two-station.md`; what follows is what belongs in this document.
+
+**The verdict: 22 pass, 5 fail, 2 inconclusive, 0 without reference, 0 error**, from
+`netlab-validate run wlan-dcf-two-station` on the branch `sim/wlan-dcf-two-station`, Debug build
+with ASan and UBSan, GCC 15.2.0, on this machine, 2026-12-23, against
+`sim/validation/reference/wlan-dcf-two-station/opnet.ref`. The seven lines that do not pass are
+five open findings (W40, W41, W42, W43, W47), and three more (W44, W45, W46) came out of the
+capture without being lines of the case. Section 5 of the case notes maps each line to its
+finding with both sides' figures.
+
+**What agreed is the part that was hardest to get right by reading**: the frame's 3336 bits and
+the ACK's 304, the 33.333 ns crossing at the reference's 3.0e8 m/s, the received power and the
+47.4565 dB SNR to the last digit the converter prints, a media access delay of exactly zero, the
+queue's 617.339 us a frame, and the delay to within the 0.61 ps our picosecond clock rounds away.
+
+**Three things about the reference side that the next capture needs.**
+
+* *A model the installation has never compiled is compiled INTO the installation.* None of the
+  WLAN process models, stages or support files had an object file. The capture therefore runs
+  private copies under the prefix `NLWD`, changed in nothing but the names they call each other
+  by, and lists the installation - 13 101 lines of name, size and write time - before and after
+  every run: byte-identical each time. `sim/tools/opnet/probes/wlan-dcf-two-station/` holds the
+  generator, the script, and the record of the 96 names created and deleted.
+* *A simulation attribute that is not on the `op_runsim` command line does not exist.* The WLAN
+  models' defaults are not applied in a batch run. Without `Closure Method (non-TMM)` the two
+  stations never heard each other. `ValidationCase::opnet_sim_attrs` carries the three this case
+  needs.
+* *The converter writes about 1.5 ms a row to the share.* A 20 000-row vector took 30 s, which is about 35
+  minutes a seed. Writing to a private local directory and copying brought a seed to 16 s, run included.
+
+**The converter's `-data_precision 17` is decimal places, not digits.** The received power,
+4.898e-9 W, comes out as `4.89821878e-09`: nine digits. Its band is 1e-8 for that reason and no
+other. Any statistic much below 1 has this.
+
+**The error curve has a floor, so this is not a deterministic case.** `cck_11` ends at 5.6e-9 at
+10 dB and the kernel holds the last sample: at 47 dB a 3336-bit frame still fails once in 53 000.
+The reference retransmitted twice in its 180 000 frames. Ten of the 29 numbers are moved by that
+and carry `no_closed_form`; the bands of section 4 of the notes are sized from it.

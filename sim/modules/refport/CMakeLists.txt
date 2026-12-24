@@ -25,12 +25,16 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/refport_tail_models.cpp
+  src/refport_wlan_models.cpp
+  src/ref_wlan_stages.cpp
   src/ref_prm_defaults.cpp
   src/ref_ip_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
   src/fddi_formats.cpp
+  src/wlan_formats.cpp
   src/oma_ot_shim.c
+  src/ref_ip_rte_view.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -48,6 +52,9 @@ add_library(netlab_refport
   ref/src/docsis_attribute_definer.pr.c
   ref/src/smart_mac_support.ex.c
   ref/src/docsis_log_support.ex.c
+  ref/src/serial_hub.pr.c
+  ref/src/oms_failrec.pr.c
+  ref/src/oms_failrec_support.ex.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -89,6 +96,11 @@ add_library(netlab_refport
   ref/src/rpg_flow.pr.c
   ref/src/rpg_source.pr.c
   ref/src/rpg_onoff_source.pr.c
+  ref/src/wlan_support.ex.c
+  ref/src/wlan_mac.pr.c
+  ref/src/wlan_mac_hcf.pr.c
+  ref/src/wlan_dispatch.pr.c
+  ref/src/wlan_mac_interface.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -166,6 +178,10 @@ target_link_libraries(netlab_refport PUBLIC netlab_ip)
 # the format's name and its attributes' declared kinds, not any of udp's behaviour. netlab_udp
 # depends on neither netlab_ip nor netlab_refport, so there is no cycle.
 target_link_libraries(netlab_refport PUBLIC netlab_udp)
+# netlab_wireless: src/ref_wlan_stages.cpp, the reference's wlan_txdel and wlan_ber stages, choose
+# the curve and the processing gain through the wireless module's own port of wlan_ber.ps.c
+# (wireless::stages). netlab_wireless does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_wireless)
 
 # ---- the warning bar, and the one exception to it -----------------------------------------------
 #
@@ -279,6 +295,11 @@ set_source_files_properties(
   ref/src/rpg_flow.pr.c
   ref/src/rpg_source.pr.c
   ref/src/rpg_onoff_source.pr.c
+  ref/src/wlan_support.ex.c
+  ref/src/wlan_mac.pr.c
+  ref/src/wlan_mac_hcf.pr.c
+  ref/src/wlan_dispatch.pr.c
+  ref/src/wlan_mac_interface.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -286,6 +307,41 @@ set_source_files_properties(
   ref/src/oms_pipeline.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# The wireless LAN MAC's three files that need more than the block above. Counts from a pass on this
+# machine, GCC 15.2 and Clang 21.1.8, 2026-12-23, with the target's own flags; each flag is spelled
+# for the compiler that raises the class (K45). wlan_dispatch.pr.c and wlan_support.ex.c need none.
+#
+# ref/src/wlan_mac.pr.c
+#   * -Wstringop-overread, 2 diagnostics at 1 site (:911), GCC alone: oms_aa_address_handle_get
+#     declares its parameters `const char x [128]` (oms_auto_addr_support.h:99) and is handed two
+#     shorter literals; it reads them as strings. The shape of oms_resource_support.ex.c above.
+#   * -Wformat-overflow, 1 site (:5049), GCC alone: "%s is received from AP" of a 256-byte buffer
+#     into 120 bytes; wlan_frame_type_conv writes only short literals into it (wlan_support.ex.c).
+#   * -Wsometimes-uninitialized, 1 site (:4177), Clang alone. Recorded in tests/flow_gate_baseline.txt
+#     and read in finding K111.
+#
+# ref/src/wlan_mac_interface.pr.c
+#   * -Wsometimes-uninitialized, 1 site (:322), Clang alone: `pkptr`, K96's shape (K111).
+#
+# ref/src/wlan_mac_hcf.pr.c
+#   * -Wstringop-overread, 2 diagnostics at 1 site (:1199), GCC alone: as wlan_mac.pr.c:911.
+#   * -Wswitch, 1 site (:2924), both compilers: the switch over WlanT_Act_Mgmt_Action has no case for
+#     WlanC_Action_Bit_Map, a mask value; all seven callers pass one of the three cases (K111).
+#   * -Wparentheses, 1 site (:9638), Clang alone: `block_size + (policy == Delayed) ? x : 0` -- the
+#     reference's defect, finding K112, compiled as written.
+#   * -Wsometimes-uninitialized, 2 sites (:4368), Clang alone: K111 and the flow gate's baseline.
+set_source_files_properties(ref/src/wlan_mac.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/wlan_mac_interface.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/wlan_mac_hcf.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-parentheses>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 # ref/src/rpg_flow.pr.c and ref/src/rpg_mgr.pr.c: -Wsometimes-uninitialized, one site each, Clang
 # alone (finding K96). rpg_flow.pr.c:567 `current_time` is the fddi_mac_v4 shape below: the switch
 # case is the generated FSM's entry for a FORCED state's enter block (GENERATE), never resumed, and
@@ -423,6 +479,8 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/starburst_end_sim_info.pr.c
   ref/src/smart_mac_config.pr.c
   ref/src/docsis_attribute_definer.pr.c
+  ref/src/serial_hub.pr.c
+  ref/src/oms_failrec.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
@@ -441,11 +499,12 @@ set_source_files_properties(ref/src/pnni_overload_proc.pr.c
 #   OmsC_Buffer_Enqueue_Memory_Alloc_Failed, which our oms_buffer.ex.c returns only when an
 #   allocation fails. The reference's code, kept as written.
 # ref/src/smart_mac_support.ex.c, ref/src/docsis_log_support.ex.c -- nothing beyond the relaxation
-#   block; measured, each also compiles clean without it.
+#   block; measured, each also compiles clean without it. ref/src/oms_failrec_support.ex.c the same.
 set_source_files_properties(ref/src/oms_buffer_pool_demo.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
 set_source_files_properties(ref/src/smart_mac_support.ex.c ref/src/docsis_log_support.ex.c
+  ref/src/oms_failrec_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(
@@ -790,6 +849,7 @@ set_source_files_properties(
 # what was taken from the reference (the form) and what was not (any line of it). It is compiled
 # as C, under the same warning set and sanitizers as ref/src, with no relaxation.
 add_executable(netlab_refport_tests
+  tests/test_wlan_mac.cpp
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
   tests/test_isakmp_support.cpp
@@ -825,8 +885,12 @@ add_executable(netlab_refport_tests
   tests/tail_c_probe.c
   tests/test_tail_models.cpp
   tests/test_prm_defaults.cpp
+  tests/test_serial_hub.cpp
+  tests/test_oms_failrec.cpp
   tests/k81_field_width_probe.c
   tests/test_k81_field_width.cpp
+  tests/k6_struct_probe.c
+  tests/test_k6_struct_fields.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
   tests/test_ip_vpn_config.cpp
@@ -850,10 +914,17 @@ set_source_files_properties(tests/tail_c_probe.c
 # is in the reference headers it includes.
 set_source_files_properties(tests/k81_field_width_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/k6_struct_probe.c is OURS: the process code of the K6 VM probe, the same way.
+set_source_files_properties(tests/k6_struct_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # What the reference printed for that probe, which the test compares against line for line.
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
-target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NETLAB_K6_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k6-struct-fields/run.txt")
+# netlab_wireless for test_wlan_mac.cpp: the reference's WLAN MAC over this product's radio medium
+# (the library links it too, for src/ref_wlan_stages.cpp; named here because the test uses it).
+target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_wireless Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
 # The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*
@@ -956,6 +1027,17 @@ add_test(NAME netlab_refport_refuses_fddi_ring_two_partitions
           "-DNETLAB_MESSAGE=fddi_mac_v4 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_fddi_ring_two_partitions PROPERTIES TIMEOUT 120)
+# The reference's WLAN MAC keeps network-wide state too (wlan_support.ex.c's BSS mapping, the field
+# indices wlan_dispatch.pr.c defines): a WLAN MAC in a second partition.
+add_test(NAME netlab_refport_refuses_wlan_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.wlan_two_abort]
+          "-DNETLAB_MESSAGE=wlan_dispatch in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_wlan_two_partitions PROPERTIES TIMEOUT 120)
+# The reference's WLAN MAC -- the two-station exchange and its determinism -- is the "[wlan]"
+# cases of netlab_refport_tests. Until finding K72 closed they ran a second time as a ctest entry
+# of their own that set the reference's order of one instant, which is now the kernel's.
 # Finding K50, the lifetime half: one set of reference statics per process, so reference processes
 # in a Network that began while another was alive are refused (src/ref_state.cpp).
 add_test(NAME netlab_refport_refuses_second_live_network
@@ -998,6 +1080,23 @@ add_test(NAME netlab_refport_refuses_starburst_two_partitions
           "-DNETLAB_MESSAGE=op_sim_info_get (OPC_SIM_INFO_EXECUTED_EVENTS) with more than one partition"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_starburst_two_partitions PROPERTIES TIMEOUT 120)
+# serial_hub reads each linked router's IP interface table at its initialisation, which in another
+# partition that partition's thread is building concurrently: ip_support_module_data_get refuses it
+# by name (src/ref_ip_support.cpp).
+add_test(NAME netlab_refport_refuses_serial_hub_cross_partition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.serial_hub_cross_partition_abort]
+          "-DNETLAB_MESSAGE=ip_support_module_data_get (node of another partition)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_serial_hub_cross_partition PROPERTIES TIMEOUT 120)
+# oms_failrec fails a node by writing its `condition` (ref/src/oms_failrec_support.ex.c:549), which
+# this product's nodes and links do not act on; the write is refused by name (src/opnet_c_shim.cpp).
+add_test(NAME netlab_refport_refuses_failrec_condition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.failrec_condition_abort]
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (condition of a node or link: failing one during a run)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_failrec_condition PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
@@ -1008,7 +1107,7 @@ add_test(NAME netlab_refport_whole_archive_link
   COMMAND ${CMAKE_COMMAND}
           -DNETLAB_CXX=${CMAKE_CXX_COMPILER}
           -DNETLAB_ARCHIVE=$<TARGET_FILE:netlab_refport>
-          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
+          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_wireless>|$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/whole_archive_link.cmake)
 set_tests_properties(netlab_refport_whole_archive_link PROPERTIES TIMEOUT 600)
 

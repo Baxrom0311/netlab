@@ -1,0 +1,56 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case wlan-dcf-two-station
+source analytic
+meta derivation Closed form. Two 802.11b stations 10 m apart, no access point; `a` offers one 1000-bit MSDU every 10 ms to `b` at 11 Mbit/s from t = 0.1 s and nothing contends. Nineteen of the case's twenty-nine numbers are constants of the parameters and of the reference's own definitions; the other ten are moved by a retransmission and are declared in `no-closed-form`.
+meta sizes A 1000-bit MSDU becomes 1000 + 224 bits of MAC frame, and the reference's packet also carries the 192 us long PLCP preamble and header AS BITS at the frame's own rate (bulk size = overhead x rate, `wlan_mac` function wlan_frame_transmit): 192e-6 x 11e6 = 2112, so 3336 bits and 3336 / 11e6 s on the air. The ACK is 112 bits sent at 1 Mbit/s: 112 + 192e-6 x 1e6 = 304 bits, 304 us. MEASURED in the capture as the values of Data Traffic Sent/Rcvd (3336) and Control Traffic Sent/Rcvd (304).
+meta delay Wireless Lan.Delay at the receiver is the frame's air time plus the crossing: 3336 / 11e6 + 10 / 3.0e8 s. 3.0e8 m/s is the reference's own constant in every pipeline stage (finding W21), not the speed of light. `min` is the delay of a frame that was not retransmitted.
+meta rates Load, Throughput and Network Load are 1000 bits x 100 a second. One ACK per delivered MSDU, received and sent: 100 a second and 304 x 100 bits a second, whatever was retransmitted, because a frame with a bit error is not acknowledged and its retransmission is. Data Traffic Rcvd is 3336 x 100 for the same reason: the frame that failed is not counted.
+meta busy The ACKs occupy `b`'s transmitter and `a`'s receiver for 304 us in every 10 ms: 0.0304.
+meta media-access-delay Zero. The reference writes it when the frame is first handed to the transmitter, and every MSDU arrives at a station that is idle and has finished its post-transmission backoff.
+meta ap-connectivity -1, WLANC_AP_UNCONNECTED: what the reference's MAC writes once at initialisation for a station of an independent BSS. This is the reference's definition, and ours writes 0 (finding W43).
+meta radio Received power 0.005 W x (lambda / (4 pi d))^2 with lambda = 3.0e8 / 2.412e9 m (channel 1, 2401 to 2423 MHz, the whole transmit band inside the receive band, both antennas isotropic). Noise (290 K x 22e6 Hz x 1.379e-23 J/K) + 22e6 Hz x 1.0e-26 W/Hz, the constants of the reference's dra_bkgnoise stage at a noise figure of 1 with nothing interfering. SNR = 10 log10 of the ratio.
+meta no-closed-form "(global)|Wireless LAN.Delay (sec)|mean" "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" "a.ra_tx|radio transmitter.busy|time-average" "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" "b.ra_rx|radio receiver.busy|time-average" "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" - each is moved by a retransmission, and the reference's cck_11 curve ends at 5.6e-9 and is held there, so a 3336-bit frame carries an error with probability 1.9e-5 and a 9000-frame window holds one in about one run in six. Their EXPECTATIONS have closed forms; a run's value does not, and an expectation is not shipped as a reference number.
+meta window The measurement window is [10.005, 100.005) s, half a millisecond off the 10 ms arrival grid.
+meta checked-by sim/modules/validate/tests/test_cases.cpp recomputes all nineteen numbers from the case parameters.
+meta author netlab validate module, 2026-12-23
+
+value "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 100000
+
+value "(global)|Wireless LAN.Media Access Delay (sec)|max" 0
+
+value "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 100000
+
+value "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 100000
+
+value "a.ra_rx|radio receiver.busy|time-average" 0.0304
+
+value "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" -1
+
+value "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 30400
+
+value "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 100
+
+value "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 100000
+
+value "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 100
+
+value "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 0
+
+value "b.ra_rx|radio receiver.received power (W)|max" 4.8982187767986175e-09
+
+value "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 47.456521479187188
+
+value "b.ra_tx|radio transmitter.busy|time-average" 0.0304
+
+value "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 30400
+
+value "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 100
+
+value "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 333600
+
+value "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 0.00030330606060606063
+
+value "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 100000

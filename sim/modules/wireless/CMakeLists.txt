@@ -34,6 +34,7 @@ add_executable(netlab_wireless_tests
   tests/test_review_fidelity.cpp
   tests/test_determinism_review.cpp
   tests/test_wireless_findings.cpp
+  tests/test_wlan_dcf_findings.cpp
   tests/test_propagation.cpp
   tests/test_propagation_ns3.cpp
   tests/test_propagation_jakes_o2i.cpp
@@ -41,7 +42,8 @@ add_executable(netlab_wireless_tests
   tests/test_propagation_defaults.cpp
   tests/test_mobility_wireless.cpp
   tests/test_error_rate_ns3.cpp
-  tests/test_error_rate.cpp)
+  tests/test_error_rate.cpp
+  tests/test_radio_objects.cpp)
 target_include_directories(netlab_wireless_tests PRIVATE tests)
 # The ns-3.46 oracle numbers the "[oracle]" cases compare against (sim/docs/wireless.md 12.6,
 # 12.11 and 13.5).

@@ -1,0 +1,101 @@
+=== existing NLSX files: 
+=== op_mkema: 
+
+
+---------------------------------------------------------
+Ema executable program (NLSXmk.dev32.i0.em.x) produced.
+---------------------------------------------------------
+
+=== write: 
+nlsx: wrote NLSX0P.pr.m
+nlsx: wrote NLSX0N.nd.m
+nlsx: wrote network 'NLSX0'
+nlsx: ALL WRITTEN
+
+<<< Recoverable Error >>>
+  * Time:      09:39:10 Wed Dec 23 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      09:39:10 Wed Dec 23 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLSX0N
+
+=== op_runsim: 
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLSX0                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object repository construction failed                                       |
+| due to errors encountered by the binder program (bind_so_msvc)              |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_rebuild)                    |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Errors reported by the binder program follow                                |
+| (these messages have been saved in (C:\Users\Docker\op_admin\tmp\bind_err_2864): |
+|    Creating library C:\Users\Docker\op_models\NLSX0.dev32.i0.nt.lib and object C:\Users\Docker\op_models\NLSX0.dev32.i0.nt.exp |
+| NLSX0P.dev32.i0.pr.obj : error LNK2019: unresolved external symbol _op_pk_nfd_access_ptr referenced in function _NLSX0P |
+| C:\Users\Docker\op_models\NLSX0.dev32.i0.nt.dll : fatal error LNK1120: 1 unresolved externals |
+| Microsoft (R) Manifest Tool version 5.2.3790.2014                         |
+| Copyright (c) Microsoft Corporation 2005.                                 |
+| All rights reserved.                                                      |
+|                                                                            |
+| mt.exe : general error c10100b1: Failed to load file "C:\Users\Docker\op_models\NLSX0.dev32.i0.nt.dll". The system cannot find the file specified. |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Program Abort >>>                                                       |
+| Error encountered rebuilding repository -- unable to proceed                |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)                       |
+|-----------------------------------------------------------------------------|
+
+<<< Program Abort >>>
+  * Time:      09:39:57 Wed Dec 23 2026
+  * Product:   modeler (32-bit)
+  * Package:   Simulation Kernel
+  * Function:  sim_load_repos_load
+  * Error:     Error encountered rebuilding repository -- unable to proceed
+               T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)
+
+=== created (NLSX*): 
+NLSX0.dev32.i0.nt.dll.manifest
+NLSX0.dev32.i0.nt.exp
+NLSX0.dev32.i0.nt.lib
+NLSX0.dev32.i0.nt.pdb
+NLSX0.nt.m
+NLSX0N.nd.m
+NLSX0P.dev32.i0.pr.obj
+NLSX0P.pr.c
+NLSX0P.pr.m
+NLSXmk.dev32.i0.em.obj
+NLSXmk.dev32.i0.em.pdb
+NLSXmk.dev32.i0.em.x
+NLSXmk.dev32.i0.em.x.manifest
+NLSXmk.em.c
+Could Not Find C:\Users\Docker\op_models\NLSX0.dev32.i0.nt.dll
+=== after delete: 
+NLSX_CAPTURE_END
+rc=0 DONE

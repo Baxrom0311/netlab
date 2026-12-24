@@ -148,6 +148,10 @@ extern "C" const char* __lsan_default_suppressions() {
            // docsis_attribute_definer.pr.c:254-255); a modulation row's overhead names (:1031)
            // are looked up and dropped. No termination block frees the rest.
            "leak:docsis_attribute_definer.pr.c\n"
+           // serial_hub's forwarding table, its stream tables (ref/src/serial_hub.pr.c:192, :592)
+           // and every one a duplicate address replaces (:405-424): the model has no termination
+           // block and nothing removes an entry
+           "leak:serial_hub.pr.c\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
@@ -168,6 +172,25 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:rpg_source\n"
            "leak:rpg_onoff_source\n"
            "leak:rpg_flow\n"
+           // The WLAN MAC's flags, receiver-channel state, queues and indication ICI
+           // (wlan_mac.pr.c:1269, :1345, :1355, :1576, :1617), its table of peers (:8469, :8552,
+           // :8562), and the interface's request ICI (wlan_mac_interface.pr.c:138), allocated
+           // once for the run; both termination blocks are empty (wlan_mac.pr.c:9159-9166).
+           // Measured 2026-12-23 with these lines off, tests/test_wlan_mac.cpp under
+           // the reference's order of one instant: 16660 bytes in 220 allocations, every direct one under
+           // the first two names and the peer table's under the MAC's FSM (the file name, since
+           // the FSM function's name is a prefix of every procedure of the file).
+           "leak:wlan_mac_sv_init\n"
+           "leak:wlan_mac_higher_layer_intf_sv_init\n"
+           "leak:ref/src/wlan_mac.pr.c\n"
+           // The HCF MAC's state the same way: its flags, receiver-channel state, per-category
+           // queues and indication ICI (wlan_mac_hcf.pr.c:1540, :1568, :1610, :1792, :1833, :1899),
+           // allocated once in wlan_hcf_sv_init for the run; "No Termination Block" (:13721).
+           // Measured 2026-12-24 with these two lines off, the HCF case of tests/test_wlan_mac.cpp
+           // under the reference's order of one instant: 3242 bytes in 54 allocations, 20 of the 21 reports
+           // with a frame in wlan_mac_hcf.pr.c and the 21st indirect.
+           "leak:wlan_hcf_sv_init\n"
+           "leak:ref/src/wlan_mac_hcf.pr.c\n"
            ;
 }
 
