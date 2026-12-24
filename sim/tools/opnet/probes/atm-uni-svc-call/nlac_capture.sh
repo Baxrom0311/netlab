@@ -152,7 +152,7 @@ base)
     "dir /b /ad \"$MOD\" >\"$SRC\\moddirs_$t.txt\"" \
     "dir /s /b /a-d \"$ADM\" >\"$SRC\\admin_$t.txt\" 2>nul" \
     "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_$t.txt\"" \
-    "(for /d %%d in (NLAC* NLAK*) do (echo [%%d] & dir /b /a \"%%d\")) >\"$SRC\\tree_$t.txt\" 2>nul" \
+    "(for /d %%d in (NLAC* NLAK*) do (echo [%%d] & dir /b /a-d \"%%d\")) >\"$SRC\\tree_$t.txt\" 2>nul" \
     "echo === NLAC/NLAK names: & dir /b NLAC* NLAK* 2>nul" \
     "echo NLAC_BASE_END" | tr -d '\r'
   ;;
@@ -289,7 +289,7 @@ clean)
     while IFS= read -r f; do
       [[ "$f" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "REFUSED (inside $d): $f"; bad=1; continue; }
       L+=( "if exist \"$MOD\\$d\\$f\" del /q \"$MOD\\$d\\$f\"" )
-    done < <(tr -d '\r' <"$HOSTDIR/tree_$t-pre.txt" | awk -v d="[$d]" '/^\[/{on=($0==d); next} on && NF')
+    done < <(tr -d '\r' <"$HOSTDIR/tree_$t-pre.txt" | awk -v d="[$d]" '{sub(/[ \t]+$/, "")} /^\[/{on=($0==d); next} on && NF')
     L+=( "if exist \"$MOD\\$d\" rmdir \"$MOD\\$d\"" )
   done < <(LC_ALL=C comm -13 <(tr -d '\r' <"$HOSTDIR/moddirs_$b.txt" | LC_ALL=C sort) <(tr -d '\r' <"$HOSTDIR/moddirs_$t-pre.txt" | LC_ALL=C sort))
   [ $bad = 1 ] && { echo "nothing deleted"; exit 1; }
