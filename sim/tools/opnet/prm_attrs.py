@@ -308,9 +308,11 @@ def resolve(a, v=None, sym=None):
     return v
 
 
-def rows(a, v=None):
+def rows(a, v=None, omitted=None, path=()):
     """A compound attribute's default rows, each a {row attribute: effective value} map, with
-    every attribute a row does not set at that attribute's own effective default."""
+    every attribute a row does not set at that attribute's own effective default. A row field of
+    a public type raises Unresolved; given a list `omitted`, it is left out of its row instead and
+    its path appended there."""
     v = resolve(a) if v is None else v
     count_def, list_def = a['children']
     entries = {e['name']: e for e in v['entries']}
@@ -319,11 +321,16 @@ def rows(a, v=None):
         got = {e['name']: e for e in row}
         r = {}
         for child in list_def['row']:
+            here = path + (child['name'],)
+            if 'public' in child and omitted is not None:
+                if here not in omitted:
+                    omitted.append(here)
+                continue
             e = got.get(child['name'])
             if e is None:
-                r[child['name']] = rows(child) if child['type'] == 'compound' else resolve(child)
+                r[child['name']] = rows(child, None, omitted, here) if child['type'] == 'compound' else resolve(child)
             elif child['type'] == 'compound':
-                r[child['name']] = rows(child, resolve(child, e['value']))
+                r[child['name']] = rows(child, resolve(child, e['value']), omitted, here)
             else:
                 r[child['name']] = resolve(child, e['value'], e['symbol'])
         out.append(r)
@@ -379,6 +386,19 @@ GENERATED = [
     # First, so that a branch appending its own models below does not touch these lines: the
     # ATM layer's `ATM Parameters` tree, for the ATM branch.
     'atm/ams_atm_layer_v3.pr.m',
+    'atm/ams_aal_disp_v3.pr.m',
+    'atm/ams_atm_call_control.pr.m',
+    'atm/ams_atm_signaling.pr.m',
+    'atm/ams_atm_rte.pr.m',
+    'atm/ams_ipif_v4.pr.m',
+    'atm/ams_traf_gen_v3.pr.m',
+    'atm/ams_traf_sink_v3.pr.m',
+    'atm/ams_atm_dr_v3.pr.m',
+    'atm/ams_aal5_conn_v3.pr.m',
+    'atm/ams_aal_sscop.pr.m',
+    'atm/ams_atm_call_src_v3.pr.m',
+    'atm/ams_atm_call_net_v3.pr.m',
+    'atm/ams_atm_call_dst_v3.pr.m',
     'base/test_flow_parameters.pr.m',
     'utilities/import/vnes/no_attributes.pr.m',
     'atv/at_attribute_definer.pr.m',
@@ -395,6 +415,7 @@ GENERATED = [
     'docsis/docsis_attribute_definer.pr.m',
     'ip/serial_hub.pr.m',
     'utilities/oms/oms_failrec.pr.m',
+    'manet/manet_rte_mgr.pr.m',
     'wireless_lan/wlan_dispatch.pr.m',
     'wireless_lan/wlan_mac_interface.pr.m',
 ]
@@ -444,6 +465,12 @@ def emit_value(out, name, kind, v, depth, units=None):
         out.append('    {Op::Int, %d, %s, nullptr, %s, 0.0, %s},' % (depth, c_str(name), c_num(kind, v), c_str(units)))
 
 
+def public_of(a, path):
+    for name in path:
+        a = next(c for c in a['children'][1]['row'] if c['name'] == name)
+    return a['public']
+
+
 def emit_rows(out, a, rows_, depth):
     out.append('    {Op::Compound, %d, %s, nullptr, %d, 0.0, nullptr},' % (depth, c_str(a['name']), len(rows_)))
     row_defs = {c['name']: c for c in a['children'][1]['row']}
@@ -478,7 +505,19 @@ def generate(root):
                            % (a['name'], a['public']))
                 continue
             if a['type'] == 'compound':
-                emit_rows(out, a, rows(a), 0)
+                try:
+                    r = rows(a)
+                except Unresolved:
+                    # A field of a row is of a public type, whose definition is not in the model
+                    # tree (ams_atm_rte's `ATM Routing Parameters` holds `CBR` of
+                    # atm_load_balancing_parameters, four levels down): the compound is declared
+                    # without that field, and the field is named here. A read of it fails.
+                    omitted = []
+                    r = rows(a, None, omitted)
+                    for o in omitted:
+                        out.append('    // %s: of public type %s, whose definition is not in the model tree; not declared.'
+                                   % (' / '.join((a['name'],) + o), public_of(a, o)))
+                emit_rows(out, a, r, 0)
                 continue
             kind = CPP_TYPES[a['type']]
             emit_value(out, a['name'], kind, resolve(a), 0, a['units'])
@@ -600,7 +639,8 @@ def main(argv):
             print('no reference library at %s: skipped' % root)
             return 77
         if argv[0] == '--write':
-            open(INC, 'w').write(generate(root))
+            text = generate(root)  # before the open: a failure must not leave the .inc empty
+            open(INC, 'w').write(text)
             return 0
         return 1 if check(root) else 0
     full = argv[:1] == ['--full']

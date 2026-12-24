@@ -9,6 +9,7 @@
 //
 // The IP module and its test harness are used exactly as they are, which is the point: no part
 // of `ip` was changed to make this work.
+#include <cmath>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -159,11 +160,16 @@ TEST_CASE("an IP datagram crosses an ATM cloud as AAL5 cells and arrives intact"
     CHECK(sw->fabric().counters(1).cells_dropped == 0);
     CHECK(sw->fabric().counters(0).unknown_vc == 0);
 
-    // End-to-end delay: 22 cells clocked out of A's line, then the last cell crosses the
-    // switch. The last cell leaves A at t + 22 * tx, reaches the switch at + 50 us, leaves the
-    // switch at + tx and reaches C at + 50 us.
+    // End-to-end delay: 22 cells clocked out of A's line from t = 1 s. The first reaches the
+    // switch at + tx + 50 us, joins the queue after the reference's 1e-10 s VC lookup and leaves
+    // at the port's next cell slot (finding K94); the 21 behind it follow one cell time apart,
+    // and the last reaches C 50 us after it is out. 163.272 us, where it was 162.706 us -- the
+    // whole journey with no wait -- before 2026-12-23.
     const double tx = static_cast<double>(kCellBits) / kRateOc3;
-    const double expected = 23 * tx + 2 * 50e-6;
+    const double queued = 1.0 + tx + 50e-6 + 1e-10;
+    const double first_out = (std::floor(queued / tx) + 1.0) * tx;
+    const double expected = first_out + 22 * tx + 50e-6 - 1.0;
+    CHECK_THAT(expected, WithinAbs(163.271605e-6, 1e-12));
     CHECK_THAT((got[0].time - SimTime::from_seconds(1.0)).seconds(), WithinAbs(expected, 5e-9));
 }
 

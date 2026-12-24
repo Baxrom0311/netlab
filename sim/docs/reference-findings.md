@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 74
+    open findings: 78
 
 ## Settled by a reading, and NOT a finding
 
@@ -8309,9 +8309,11 @@ should not spend it again.
   `below_structure_refused`, `payload_counted` and `with_payload_refused` all read false -- the
   revert accepts 159 bits against a 160-bit structure, reports no bulk after a total that should
   leave 8 bits over a 240-bit payload, and accepts 399. Restored, and every suite is green again.
-- **Not reached, and recorded rather than guessed.** `op_pk_nfd_size_set` is still unimplemented
-  (29 reference call sites), so a model cannot re-declare a declared field's width at runtime the
-  way `rsvp_msg_support.ex.c:331-332` does. `sim/modules/process/src/models.cpp:120` and
+- **Not reached, and recorded rather than guessed.** `op_pk_nfd_size_set` was unimplemented
+  (29 reference call sites) when this was written, so a model could not re-declare a declared
+  field's width at runtime the way `rsvp_msg_support.ex.c:331-332` does; it is implemented since
+  2026-12-24 (K6, "The packet's own size of a field"), and the total this finding solves for is
+  taken over the sizes the packet set. `sim/modules/process/src/models.cpp:120` and
   `sim/modules/apps/src/traf_gen.cpp:132` install a total on a user-named format, which will now
   fail for any format whose declared fields exceed the generated size -- correctly, and the way the
   reference would, but no case in this tree exercises it.
@@ -8540,6 +8542,28 @@ should not spend it again.
   strips the field; a numbered structure field is charged its size; serialization refuses one.
   `netlab_refport_tests [k6]` (`refport/tests/test_k6_struct_fields.cpp`) runs the probe's process
   code against this kernel and compares its 19 lines with the reference's, one by one.
+- **The packet's own size of a field, 2026-12-24 (branch `sim/atm-devices`).** The reference keeps
+  a size per field of each packet: `op_pk_fd_set`'s struct form takes one, and SSCOP sets
+  `PDU Parameters` of `ams_sscop_pdu` (declared 56 bits) to the size of each PDU type with it,
+  "fd_set is used to set the correct size of the field" (`ref/src/ams_aal_sscop.pr.c:1399-1400`,
+  one of its seven); `ams_atm_support_v3.ex.c:3956` sets the setup message's `DTL Structure`,
+  declared 0 bits, to the DTL's; `op_pk_nfd_size_set` does the same by name. Ours had the
+  declaration win. Now `packet::Record::resize_at` keeps the packet's size of a declared field
+  (empty, and free, for a packet that never sets one), copied with the record and so by
+  `op_pk_copy`; the field is charged it set or not set by the format's rules, a value is held to
+  it, and a packet that has one is not serialized, because the layout is the format's. `kp::op_pk_nfd_size_set`
+  and `kp::op_pk_fd_size_set` set it, `op_pk_nfd_size` and `op_pk_fd_size` report it, and the C
+  shim's struct forms of `op_pk_fd_set` and `op_pk_fd_set_ptr` set it unless the size is
+  `OPC_FIELD_SIZE_UNCHANGED`. The K6 probe set its declared field with `OPC_FIELD_SIZE_UNCHANGED`
+  only, so a size given for a declared field is not measured on the reference; it is what the
+  reference's own source says the call does. The plain-data struct this tree's ATM work carried
+  as bytes beside StructRef (`ams_atm_cell`'s `header fields`) is a StructRef now, and the
+  carrying mechanism is gone. **Tests:** `netlab_process_tests [k6]`, "a declared structure field
+  is charged the size its packet sets, and a copy keeps it" (a block holding its own list, as
+  SSCOP's STAT does, copied through its procedure, each block and list freed once under ASan) and
+  "a structure field's block decides no order and appears in no output"; `netlab_refport_tests
+  [k6]`, "the struct form of op_pk_fd_set sets the field's size in the packet, as SSCOP sets it",
+  through the C shim on the reference's `ams_sscop_pdu`.
 
 
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
@@ -8591,9 +8615,10 @@ should not spend it again.
   the width of a field the format already declares -- `rsvp/rsvp_msg_support.ex.c:331-332` sets
   indices 0 and 1 of the `rsvp` format to `RSVP_MSG_HEADER_SIZE * 8` and
   `(packet_size - RSVP_MSG_HEADER_SIZE) * 8`. Ours ignores the size for a declared index and the
-  declaration wins. That is the separately recorded `op_pk_nfd_size_set` gap (unimplemented, 29
-  reference call sites, `sim/docs/process-kp-coverage.md`), not part of this finding, and it is not
-  filed again here. The three-argument setters are ours, not the reference's, and still refuse an
+  field keeps its size. Setting it is `op_pk_nfd_size_set`, implemented since 2026-12-24 with
+  `kp::op_pk_fd_size_set` by index (K6, "The packet's own size of a field"); only the struct form
+  of `op_pk_fd_set` passes its size argument on to it, and the scalar forms' size on a declared
+  index is still not honoured. That is not part of this finding and is not filed again here. The three-argument setters are ours, not the reference's, and still refuse an
   index past the format: creating a field without stating its size would turn a model's off-by-one
   into a silent new field.
 - **Falsified 2026-12-20.** With `Record::set_sparse` stubbed back to the old "field index out of
@@ -8629,6 +8654,14 @@ should not spend it again.
   the callback then runs exactly as it did before -- no new failure mode. The second argument the
   reference's callbacks take (`(void* input_ptr, int code)`) is still absent from our signature,
   and is still compensated: `op_intrpt_code()` works inside the callback.
+- **The reference's own C, 2026-12-24.** The fix above made the scheduling process current for the
+  process module, and refport's procedure interrupts did not follow it. A ported model reads its
+  state through `op_sv_ptr`, which is the current reference process's, and refport ran the
+  function with none set. `ams_traf_gen_v3`'s call start (`ams_traf_gen_v3.pr.c:617`, scheduled as
+  a procedure interrupt) faulted on a nil state pointer. `run_scheduled_call` now runs it as the
+  module's current process (`netlab::refport::run_as_current_process`,
+  `sim/modules/refport/src/refport_fsm.cpp`). Shown by the ATM D3 case in
+  `sim/modules/model/tests/test_atm_devices.cpp`, which faulted there before it.
 
 ### K9 — op_pk_tree_id returns the immediate parent's id, not the root of the copy tree
 
@@ -10870,6 +10903,10 @@ should not spend it again.
   | refused, no caller the product can honour (5) | `op_prg_mt_mutex_create`, `op_prg_mt_mutex_lock`, `op_prg_mt_mutex_unlock` (options and a lock rank the KP lacks; no reference source calls them), `op_prg_random_gen_create`, `op_prg_random_integer_gen` (the one call site, `h323/h323_mgr.pr.c:568`, seeds from the wall clock, and the KP draws below a limit the reference has no parameter for) |
   | never the reference's (2) | `op_prg_insert_sorted` (a word in a comment at `ip/ip_rte_support.ex.c:2775`), `op_subq_priority_set` -- both declarations are gone from `opnet.h` |
 
+  2026-12-23: `op_ima_obj_selfdesc_characteristic_get` is no longer refused. It answers from the
+  node model's self description and writes the stored comparator as the type
+  (`sim/docs/node-models.md` 1b). The signature refusals are four.
+
   The count of wired names is 34 with `op_prg_pmo_dealloc` and `op_prg_cmo_dealloc` both in it;
   the 52 were 33 + 17 + 2 because `op_sim_at_end` was wired in the first round (K54) and is
   listed here for completeness. Each refusal aborts with its reason
@@ -11503,6 +11540,14 @@ should not spend it again.
   say which type their integers are, so one of them that is `integer (64 bit)` at 32 bits or
   fewer, or at more than 64, is still passed as four bytes. The same question for an ICI
   attribute read through the untyped `op_ici_attr_get` has not been looked at.
+  **2026-12-24: the width rule was wrong for a format that states its types.** The UNI SETUP's
+  `called party address` (`atm/ams_atm_setup_v2.pk.m`) is a plain `integer` of 40 bits, and the
+  rule passed it as eight bytes into an `int`. ASan stopped it (stack-buffer-overflow in
+  `op_pk_nfd_get`). A format can now say its integer types are all stated
+  (`packet::FormatDef::integer_types_stated`), and then only `int64_type` is wide. The six ATM
+  signalling formats say so (`sim/modules/refport/src/atm_formats.cpp`). The same rule decides
+  the untyped `op_pk_nfd_access` and `op_pk_fd_get`, which until this date decided by width alone
+  and by a field type no reference source passes.
 - **Tests:** `netlab_refport_tests "[k69]"` in `tests/test_tr_ring.cpp`; the determinism case
   there, which now carries a frame across each ring and compares its arrival to the nanosecond.
 
@@ -11762,6 +11807,18 @@ should not spend it again.
   `netlab_refport_tests "[serial_hub][K72]"` (`sim/modules/refport/tests/test_serial_hub.cpp`)
   asserts the delivery with the switch created first, and the four library switches of
   `netlab_device_coverage_tests "[serial_hub]"` are run in both orders of creation.
+- **A sixth observable, found 2026-12-23 on branch `sim/atm-closure`: a livelock at t = 0 in the
+  ATM family.** The ATM layer waits for the switch to configure by rescheduling itself for the
+  current instant until the switch sets `vp_state_configured` (`atm/ams_atm_layer_v3.pr.c:326-368`,
+  copy numbers :330-372). In the reference each reschedule runs after the switch's and the
+  translator's pending notifications. Under the old default a layer whose module id was below the
+  switch's always ran first, and the run never left t = 0; all 70 ATM documents that hold a layer
+  list it before their switch. Branch `sim/atm-devices` refused that shape by name under the old
+  default (`declare_atm_layer`, `sim/modules/refport/src/refport_atm_devices.cpp`) and ran the
+  devices under the environment switch. On its merge with main #326 (2026-12-24) the refusal and
+  its ctest variant are deleted. `netlab_device_coverage_tests "[atm]"` runs a document-built
+  source, switch and destination by default, to a completed call and delivered packets, and the
+  census case runs all nine ATM devices for 10 ms.
 
 ### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged
 
@@ -11947,6 +12004,278 @@ should not spend it again.
   two objects, each writing its own zero. `netlab_refport_flow_gate` counts the sites of (d) and
   (e) and fails if the count moves. (b) and (c) have no test: the case here registers no queue
   statistics and asks for no convergence file.
+
+### K90 — what the ATM family's support files get wrong in their own code
+
+- **Module:** refport (atm, pnni)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched; (b), (c) and
+  (d) by running them under ASan, (a) by the flow gate and a reading, (e) by LeakSanitizer
+- **Reference:** `atm/ams_atm_ima_support.ex.c`, `pnni/pnni_gbl_support.ex.c`,
+  `atm/ams_sscop_support.ex.c`, `atm/ams_atm_gw.ex.c`, `atm/ams_atm_notif_log_support_v2.ex.c`,
+  `atm/ams_atm_support_v3.ex.c`, `atm/ams_atm_layer_v3.pr.c`, `atm/ams_atm_sw_v3.pr.c`. Line
+  numbers below are our copies' under
+  `sim/modules/refport/ref/src`, four ahead of the reference's own.
+  (a) `atm/ams_atm_ima_support.ex.c:806-817` -- `ams_atm_ima_num_active_ports_get` assigns
+  `num_active_ports` only when the member port bandwidth is above zero (`:811-814`) and returns it
+  either way (`:817`).
+  (b) `pnni/pnni_gbl_support.ex.c:109-114` -- `pnni_gbl_support_load_balancing_scheme_get`, once
+  the table exists, takes the item for the node (`:110`) and dereferences it (`:114`) without a
+  nil test, so a node nobody set reads address zero.
+  (c) `pnni/pnni_gbl_support.ex.c:93-95` -- `pnni_gbl_support_load_balancing_scheme_set`
+  allocates a new `int` on every call and hands `prg_string_hash_table_item_insert` an
+  `old_contents` it never reads or frees: setting a node's scheme twice loses the first.
+  (d) `atm/ams_sscop_support.ex.c:608` and `:541` -- copying a STAT PDU's parameters copies its
+  element list with `op_prg_list_elems_copy`, which puts the SAME element pointers in the copy's
+  list, and destroying a STAT frees its list's elements with `op_prg_list_free`; destroying a STAT
+  and its copy frees every element twice.
+  (e) `atm/ams_atm_gw.ex.c:296`, `:301` and `:699` -- every graph walk frees the records it
+  visited, then frees the collection LIST with `op_prg_mem_free`, which leaves the list's cells:
+  24 bytes per module walked, per walk.
+  (f) `atm/ams_atm_notif_log_support_v2.ex.c:1315-1336` -- `ams_ipif_bgutil_over_non_pvc_log_write`
+  assigns `protocol_str` (and the four address and port strings) only for a non-nil
+  `pvx_matching_info_ptr` and prints them either way. No source in the installation calls it.
+  (g) `atm/ams_atm_support_v3.ex.c:7721-7734` -- `ams_atm_trunk_report_print` assigns `port_num`
+  only for a receiver of the trunk's link that is in the trunk's source node, and indexes the port
+  array with it either way.
+  (h) `atm/ams_atm_layer_v3.pr.c:1362` -- the check `&pdesc_ptr->vp_data.vp_array[vpi_value] ==
+  OPC_NIL` compares the address of an array element with nil, so it never fires (GCC -Waddress);
+  `:1364-1365` then index the VP and VC arrays without a bound.
+  (i) `atm/ams_atm_sw_v3.pr.c:2614-2721` -- `ams_atm_sw_transmit_bgutil_cell` declares
+  `bgutil_pkptr` without an initialiser, writes it only when a PDU came out of the reassembly
+  buffer (`:2699-2702`), and tests it against OPC_NIL either way (`:2721`). The comment at
+  `:2719-2720` says it "will be NIL" in that case.
+  (j) `atm/ams_atm_sw_v3.pr.c:5796` -- the `Source_R1` state prints the temporary `CCR`, which only
+  `VD/D` writes (`:5580`); `Cell_Arrival` also enters `Source_R1` directly (case 1, APP_TRAFFIC).
+- **Ours:** the sixteen files and the three process models verbatim; `sim/modules/refport/tests/flow_gate_baseline.txt` (the
+  sites of (a), (f) and (g), counted and read); `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the LeakSanitizer
+  suppression for (e), which is global to the test executable)
+- **What differs:** nothing between the two sides in the text. Whether the reference's kernel
+  behaves differently on (b) -- a read of address zero -- was not measured.
+- **Observable:** (a) a caller that asks an IMA group with a zero member bandwidth gets whatever
+  was on the stack. (b) a PNNI node that asks its load-balancing scheme before any was set for it,
+  after another node set one, ends the run with a SEGV here (run: `pnni_gbl_support.ex.c:114`).
+  (c) 4 bytes per repeated set (run: LeakSanitizer, allocated at `:93`). (d) a double free (run:
+  ASan, `attempting double-free` from `prg_list_free`). (e) 168 bytes in seven cells over the
+  `[atmgw]` case. (f) whatever was on the stack, in a log no reference model writes. (g) a trunk
+  report for a link not attached to the trunk's source node indexes the port array with whatever
+  was on the stack. (h) an AAL cell on a VPI past the port's VP array reads past it. (i) a
+  background-utilisation cell whose PDU did not reassemble at once is tested against whatever was
+  on the stack. (j) the `abr_rules_port_<n>` trace prints whatever was on the stack.
+- **Tests:** `netlab_refport_tests "[atm]"` drives all sixteen files (seventeen cases, 224
+  assertions) and stays off (a)-(d), (f) and (g) on purpose; `netlab_refport_flow_gate` counts
+  (a), (f), (g), (i) and (j), and the build reads (h) (GCC -Waddress, recorded in
+  `sim/modules/refport/CMakeLists.txt`). (h)-(j) were read, not run.
+
+### K91 — two ATM formats named `atm_conn_ici`, ours and the reference's, with different fields
+
+- **Module:** atm, refport
+- **Status:** closed 2026-12-23, VERIFIED -- ours renamed, the reference's declared, and a
+  document-built ATM network creates it (`sim/modules/model/tests/test_atm_devices.cpp`)
+- **Reference:** `atm/ams_atm_layer_v3.pr.c:1149` creates `atm_conn_ici`, as `AMSC_CONN_ICI`
+  (`ams_atm_api.h:29`), for the data it hands up to the AAL, and sets `primitive` at once
+  (`:1152`); `atm/ams_atm_support_v3.ex.c:8342` creates one for a failure signal, and
+  `atm/ams_atm_api.ex.c:384` one for every connection an application asks for. The format,
+  `atm/atm_conn_ici.ic.m`, declares `primitive` (integer, -1), `atm conn handle` (structure),
+  `payload type` (integer), `failed port` (integer, -1) and `failed link` (integer,
+  OPC_INT_INVALID).
+- **Ours:** `sim/modules/atm/include/netlab/atm/formats.hpp` named its own connection ICI, with
+  `conn_id`, `vpi`, `vci`, `category`, `clp` and `port`, `atm_conn_ici` too. It is now
+  "netlab_atm_conn_ici", and `sim/modules/refport/src/atm_formats.cpp` declares the reference's.
+- **What differs:** nothing now. The name was the same and the layout was not, and one format
+  registry holds one declaration per name. With both modules in one network, the reference's
+  `op_ici_create ("atm_conn_ici")` got ours, and its first
+  `op_ici_attr_set (..., "primitive", ...)` failed.
+- **Observable:** before this branch a document-built ATM UNI source ended with "Unable to
+  create/initialize interface ICI for ATM" (`ams_atm_api.ex.c:384-391`). The reference's format
+  was not declared, because it could not sit beside ours.
+- **Tests:** `sim/modules/model/tests/test_atm_devices.cpp`, which runs past that point.
+
+### K94 — the reference's switch sends on a cell-slot grid; ours sends the moment a port is free
+
+- **Module:** atm
+- **Status:** closed 2026-12-23 (branch `sim/atm-k94-k95`), VERIFIED -- the reference's switch
+  run through our kernel and ours run on the same cells, and every cell reaches its sink at the
+  same picosecond on both. Opened the same day on `sim/atm-closure` with the measurements below.
+- **Reference:** `atm/ams_qm_support.ex.c:594-651` (`ams_qm_dequeue_time_get`,
+  `ams_qm_delta_slots_get`) puts each dequeue `delta_num_slots + 1` cell times after the previous
+  departure, and `atm/ams_atm_sw_v3.pr.c:3176-3236` (`ams_atm_sw_cell_dequeue_schedule`) starts the
+  previous departure at 0. So a port's departures fall on whole multiples of its cell time
+  counted from t = 0, and a cell that finds the port idle still waits for the next one. The cell
+  is then handed to the point-to-point transmitter, which clocks it out.
+- **Ours:** `sim/modules/atm/src/proc_switch.cpp:238-292` (`extract_and_send`) is the
+  reference's extract handler and dequeue schedule, with `dequeue_time_get` at `:30-42` its slot
+  arithmetic, in double seconds; `:296-302` (`hand_to_transmitter`) clocks the cell out;
+  `:423-431` takes a cell at once when the port's processor is idle.
+  `sim/modules/atm/include/netlab/atm/switch.hpp:60-62` defaults the lookups to the reference's
+  1e-10 s and 1e-11 s. Until 2026-12-23 `start_port_if_idle` dequeued on arrival and held the
+  cell for one cell time, rounded to a whole picosecond (`sim/modules/atm/src/switch.cpp:52-56`),
+  and `vc_lookup` was 0.
+- **What differs:** (a) the wait for the slot. On the test's 155.52 Mbit/s ports (T =
+  2.7263374 us), every cell reaches its sink later through the reference by the time from its
+  arrival to the next slot: 131688 ps for each of the twenty cells of two bursts sharing a port,
+  and 697531 ps for each of five cells on a port of their own. A cell that finds the port idle is
+  dequeued on arrival and sent with that wait as its send delay (`atm/ams_atm_sw_v3.pr.c:2575`);
+  later cells are dequeued at their slots. (b) The cell time. Ours adds 2726337 ps once per cell,
+  while the reference's slot is k * T in double, so ours gains 0.4486 ps per cell. (c) The lookup.
+  The reference's translator charges `VC Lookup Delay` before the queue
+  (`atm/ams_atm_trans_v3.pr.c:218` reads it, `:492` charges it), and its declared default is 1e-10
+  s, decoded from `atm/ams_atm_layer_v3.pr.m`. Ours defaults `vc_lookup` to 0
+  (`sim/docs/atm.md` section 5), so its cells reach the queue 100 ps earlier.
+- **Observable:** cell arrival times at every sink; `ATM Switch.Buffer Usage`, because the
+  reference holds a cell until its slot (the shared queue peaks at 11 there and 10 here, and an
+  unshared port shows 1 there and never more than 0 here); and `ATM Switch.Queuing Delay`, which is
+  never 0 there for a cell arriving off the grid.
+- **Tests:** `sim/modules/refport/tests/test_atm_models.cpp` `[atmcells]` asserts the grid on the
+  reference: every departure is a whole slot, slots 735-754 and 1102-1106. `[atmcompare]`
+  asserted (a), (b), (c) and the buffer peaks against `sim/modules/atm` on the same cells; it now
+  asserts that both sides agree, and fails 24 of its checks against the module as it was.
+  `[atmcompare][determinism]` runs our side over 1, 2 and 4 partitions and threads. Debug build,
+  ASan and UBSan, GCC 15.2.
+- **Closed:** every pin the fix moved in `sim/modules/atm/tests` moved toward the reference's
+  column, and none away. Each now asserts every cell's delay against what the reference's slot
+  grid gives those cells (`slotted_chain_delays` in `sim/modules/atm/tests/atmnet.hpp`), where it
+  used to assert the bare journey. Smallest and largest over three switches 410.905 and 413.632 us
+  before, 412.706 and 418.107 us now. A 6 us VC lookup adds 16.770 us there (18 us before), 20 us
+  and 6 us on one switch add 20.113 and 6.070 us, and a 4 us fabric delay on three switches adds
+  14.712 us (12 us). The worst CBR cell behind a UBR backlog is 626.000 us under RR and 520.000 us
+  under PQ (626.726 and 520.726 us). IP over ATM takes 163.272 us (162.706), and UDP over ATM
+  164.763 us (162.706). The `vc_lookup` attribute's declared default is now 1e-10 s, so writing 0
+  over a configured lookup overrides it. No ATM case exists in `netlab_validate_suite`, so no
+  validation statistic moved (`sim/tools/opnet/validation_moves.py`, both reports, 0 moved).
+
+### K95 — the switch's queue statistics share the reference's names and not its meaning
+
+- **Module:** atm
+- **Status:** closed 2026-12-23 (branch `sim/atm-k94-k95`), VERIFIED -- on the same cells all
+  ten series of both queues are identical on both sides, sample for sample in time and value.
+  Opened the same day on `sim/atm-closure` with the measurements below.
+- **Reference:** `utilities/oms/oms_qm.ex.c:2877-2919` writes them at a cell's dequeue:
+  `Traffic Sent` 1 then 0, `Queuing Delay` that cell's own wait, and `Queue Delay Deviation` the
+  value of `oms_stat_point_deviance_obtain` (`utilities/oms/oms_stat_support.ex.c:216-241`). That
+  value is the distance of the wait from the mean of the waits before it, and `OPC_DBL_INVALID`
+  (3e100) when there are none. The deviation is written before the sample is added, so the first
+  sample a queue writes is the sentinel. `atm/ams_atm_sw_v3.pr.c:4599-4718` registers all ten per
+  queue, and `Oms_Dim_Stat_Reg` (`utilities/oms/oms_dim_stat_support.ex.c:87-186`) numbers the
+  dimensions in the order the queues register, which is the order they are first used. `Traffic
+  Received` is counted as a cell joins the output queue.
+- **Ours:** `sim/modules/atm/src/proc_switch.cpp:142-173` (`queue_stats`) registers the ten per
+  queue on first use, annotated and renamed as the reference does; `:255-278` writes the cell's
+  own wait, the point deviance with `OPC_DBL_INVALID` first, `Traffic Sent` and the buffer at the
+  dequeue; `:408-421` writes `Traffic Received`, `Traffic Dropped` and the buffer as a cell is
+  offered to its output queue. Until 2026-12-23 they were registered per port and the buffer
+  statistics wrote 0 at t = 0; the delay was the running mean and the deviation the running
+  standard deviation, both at the dequeue; `Traffic Received` was counted on the input port and
+  `Traffic Sent` when the last bit left the port.
+- **What differs:** (a) `Queuing Delay` is a per-cell sample there and a running mean here: the
+  shared queue's last sample is its worst wait there (27.395 us) and under 0.6 of it here. (b)
+  `Queue Delay Deviation` is the point deviance with the sentinel first there, and a standard
+  deviation starting at 0 here. (c) `Traffic Received` is counted per output queue there (twenty
+  on the shared queue) and per input port here (ten, ten and five). (d) `Traffic Sent` is written
+  at the dequeue there. That is at the cell's arrival for a cell that finds the port idle, and
+  T + 1 us before the sink for a queued one. Here it is written 1 us before the sink for every
+  cell. (e) The dimension is per
+  queue, by first use, there, and per port here. `sim/docs/atm.md` section 9.3 described (e) and
+  left (b) open as open item 21; (b) is now read and run.
+- **Observable:** every series under `ATM Switch.` other than `Cell Latency`, for any switch with
+  traffic.
+- **Tests:** `sim/modules/refport/tests/test_atm_models.cpp` `[atmcompare]` asserts (a)-(e) on
+  the same cells, including the reference's deviation sample by sample against the formula.
+  `[atmcells]` asserts the sentinel and the per-queue counts on the reference. `[atmcompare]`
+  now asserts all ten series equal on both sides. Debug build, ASan and UBSan, GCC 15.2.
+- **Closed:** the pins the fix moved in `sim/modules/atm/tests` moved toward the reference. The
+  buffer statistics no longer write 0 at t = 0 (`test_edges.cpp`, citing `:4139`), and the
+  collected switch series are per queue (`atmnet.cpp`). A cell the policer or an unknown VC
+  loses no longer reaches a queue statistic, only its class's cell loss ratio, as in the
+  reference, whose policer is in its translator (`atm/ams_atm_trans_v3.pr.c:1173-1182`). The one
+  meaning not taken is `Cell Latency`: the reference registers it on a cloud node only
+  (`atm/ams_atm_sw_v3.pr.c:3910`), and ours writes it on every switch (`sim/docs/atm.md` open item
+  21).
+
+### K120 — what the ATM devices' own models and their PNNI support get wrong in their own code
+
+- **Module:** refport (atm, pnni)
+- **Status:** open 2026-12-23, VERIFIED by a reading; (b)-(f) also by the flow gate. The reference's,
+  compiled and not patched.
+- **Reference:** `atm/ams_aal_disp_v3.pr.c`, `pnni/pnni_sig_support.ex.c`, `atm/ams_ipif_v4.pr.c`,
+  `atm/ams_traf_gen_v3.pr.m`, `atm/ams_atm_call_net_v3.pr.c`. Line numbers below are our copies' under `sim/modules/refport/ref/src`:
+  four ahead of a shipped file's own, ten ahead of what `op_mko` generated.
+  (a) `atm/ams_aal_disp_v3.pr.c:33-37`, `:611-633` and `:640-645` -- `dispatch`'s exit executives
+  read the ICI's `primitive` only for an interrupt that is neither a neighbour notification nor
+  an SSCOP PDU, and the transition chain then tests SSCOP_CONN_SIGNAL, which reads `primitive`,
+  BEFORE SSCOP_PDU. `primitive` is a temporary, so on an SSCOP PDU it holds whatever the frame
+  held: a value left by an earlier connection signal sends the PDU to `setup` instead of
+  `SAAL PDU`. Clang's flow analysis does not see it, because `primitive`'s address is taken at
+  `:626`.
+  (b) `pnni/pnni_sig_support.ex.c:1857-1877` -- `pnni_sig_simple_gcac` assigns `x = pcr/scr` only
+  for a positive SCR and compares `x` either way; a contract whose SCR is not positive, a CBR one
+  among them, leaves it unset. `c` is then `scr` times an expression of whatever `x` held: 0 for a finite value, NaN for an infinite or NaN one,
+  and the admission test at `:947` and `:981` (`AvCR < c`) is false in both cases, so the call is
+  admitted on that link whatever `x` was.
+  (c) `atm/ams_ipif_v4.pr.c:3517-3636` -- `ams_ipif_conn_find_ref` assigns `local_minor_port` only
+  for a reference its table holds (`:3561`), and when asked to remove (`remove`, from `:3154` and
+  `:3668`) indexes the interface's subinterfaces with it either way (`:3604`).
+  (d) `atm/ams_traf_gen_v3.pr.m`, generated, `:1883-1887` -- `wait` reads the application handle
+  out of the signal's connection handle only for a non-nil connection handle, and tests the
+  handle against OPC_NIL either way; a nil connection handle leaves it whatever the frame held, and
+  `:1891` reads an ICI attribute through it.
+  (e) `atm/ams_atm_call_net_v3.pr.c:3244-3446` -- `Connect Request (8)` reads the CONNECT's `dest
+  node objid` into a temporary only `if (ATM_CONNECT)` (`:3254-3277`) and sends a CONNECT on toward
+  the source with it every time it is entered (`:3439-3446`); its `default` transition loops back
+  into it, so any other interrupt in that state re-sends CONNECT with the objid unset.
+  (f) the same file, `:2577` -- `retry_on_failure` waits on a self interrupt (`:4803`) and goes on
+  through `Outgoing Call Proceeding (3)` to `Call Present (6)`, whose `!T303_FIRST_EXP` (`:88`) reads
+  the interrupt code, which no executive of that invocation assigned (`:2510` assigns only the type).
+  (g) the same file, `:2384-2394` -- at the destination switch, `route_available_flag` is set by the
+  port lookup and then overwritten by the route check whether or not the lookup found a port, under
+  an indentation that says the check belonged to the lookup.
+- **Ours:** `sim/modules/refport/ref/src/ams_aal_disp_v3.pr.c`,
+  `sim/modules/refport/ref/src/pnni_sig_support.ex.c`, `sim/modules/refport/ref/src/ams_ipif_v4.pr.c`
+  `sim/modules/refport/ref/src/ams_traf_gen_v3.pr.c` (generated by `op_mko`) and
+  `sim/modules/refport/ref/src/ams_atm_call_net_v3.pr.c`, verbatim;
+  `sim/modules/refport/tests/flow_gate_baseline.txt` (the sites of (b)-(f), counted and read);
+  `sim/modules/refport/CMakeLists.txt` (the diagnostic of (g), read)
+- **What differs:** nothing between the two sides in the text. Neither kernel initialises a
+  model's temporaries.
+- **Observable:** (a) a signalling PDU from the SAAL taken as a connection setup or release, when
+  the dispatcher's previous invocation left a matching value in the frame. (b) none in the
+  outcome: a CBR call's generic admission passes on every PNNI link. (c) removing a connection
+  whose reference is unknown looks up a subinterface by whatever was on the stack. (d) a signal
+  carrying a nil connection handle reads through whatever was on the stack. (e) a CONNECT relayed
+  again carrying a stale destination objid, which the source's call process stores for the call.
+  (f) after a reroute, a SETUP not sent when the stale code happens to be T303 and the count is one.
+  (g) a call admitted at the destination switch toward a port that was not found.
+- **Tests:** `netlab_refport_flow_gate` counts (b)-(f). (a) and (g) are read, not run.
+
+### K121 — an ICI's structure attribute with an empty default reads as nil in the reference; K2 made ours fail
+
+- **Module:** refport (atm), process
+- **Status:** open 2026-12-24, PLAUSIBLE by a reading of the reference's code; ours measured. Not
+  measured on the reference's kernel. Changed for the twelve ATM ICIs only.
+- **Reference:** `atm/ams_aal_disp_v3.pr.c:919-924` (our copy's line numbers, four ahead of the
+  shipped file), `:1154-1170`; `atm/ams_aal_handle.ic.m` (`aal prohandle@structure@@`,
+  `sscop prohandle@structure@@`); the only writes of `sscop prohandle` are
+  `atm/ams_aal_sscop.pr.c:308`, when an SSCOP child is created, and `ams_aal5_conn_v3.pr.c:1024`,
+  which writes another ICI.
+- **Ours:** `sim/modules/refport/src/atm_formats.cpp` (`ptr`, the structure attributes of the ATM
+  ICIs); `sim/modules/process/src/kp.cpp` (`ici_get`, finding K2)
+- **What differs:** at every connection interrupt (`conn irpt`, `:919-924`) and at every release
+  (`:1154-1160`), the AAL dispatcher reads both `aal prohandle` and `sscop prohandle` of the
+  connection's `ams_aal_handle`. It ends the run if either get fails. A data VC has no SSCOP, and
+  nothing writes its `sscop prohandle`, so the reference's get must succeed on an attribute that
+  holds no value. The code then tests the pointer it read against OPC_NIL (`:1166-1170`). K2 made
+  every attribute with an empty default fail the get, a rule read off the `.ic.m` files and the
+  ICI call sites, not measured. For a structure attribute, this code says the reference answers
+  nil.
+- **Observable:** measured on ours. With K2's rule, the source's dispatcher ends the run at the
+  data VC's first connection interrupt with "Unable to get AAL process handle from ICI.", and
+  no packet reaches the sink by 300 ms (0 of 3; `netlab_device_coverage_tests "[atm]"`, the D3 case,
+  shown failing with the default removed on 2026-12-24, GCC 15.2.0 Debug ASan/UBSan). The ATM
+  ICIs' structure attributes now default to nil. Every other format's structure attribute with an
+  empty default still fails the get. Which is right for those depends on whether this reading
+  holds for every structure attribute. **What would settle it:** one `op_ici_attr_get` of a
+  structure attribute that was never set, on the reference's kernel.
+- **Tests:** `netlab_device_coverage_tests "[atm]"`, "an ATM UNI source's call through the switch
+  completes and its packets reach the destination".
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
@@ -12795,3 +13124,33 @@ should not spend it again.
   medium" checks both wires' triggers after the run, the high threshold the MAC's: red with
   `rxstat` given the default triggers, which leaves it at -1e100).
 
+### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
+
+- **Module:** ip (dispatch), refport (`manet_rte_mgr`); found by porting the reference's
+  `manet_rte_mgr`
+- **Status:** open 2026-12-24, VERIFIED by reading both sides and by running the ported model with
+  its defaults; the OLSR path itself is not run, because nothing here reaches it
+- **Reference:** `ip/ip_dispatch.pr.c:827-828` (reads `manet_mgr.AD-HOC Routing Protocol`),
+  `:2026-2055` (an interface with OLSR, DSR, TORA, AODV or GRP calls `ip_manet_enable`),
+  `:4436-4453` (OLSR: `ip_manet_rte_mgr_init`; any other: creates and invokes `manet_mgr`),
+  `:10569-10624` (finds the process registered under protocol "manet_rte_mgr" and sends its
+  module a remote interrupt of code 0); `manet/manet_rte_mgr.pr.c:106-150` (on that interrupt
+  reads `manet_info_ptr->rte_protocol` and creates `olsr_rte`)
+- **Ours:** `sim/modules/ip/src/dispatch.cpp` (no MANET attribute is read and no notification is
+  sent); `sim/modules/refport/src/ref_ip_rte_view.c` (the reference-layout view of IP's module
+  data leaves `manet_info_ptr` nil); `sim/modules/refport/src/refport_tail_models.cpp`
+  (`manet_rte_mgr_table`)
+- **What differs:** in the reference a node whose interface names OLSR gets an OLSR process, and
+  one that names another MANET protocol gets `manet_mgr`. Here `manet_rte_mgr` registers itself
+  and waits in `wait_for_ip` for the whole run whatever the device is configured with, and no
+  error says so. The child `olsr_rte` is not ported, so the right answer today is a refusal by
+  name in our IP when a MANET protocol is configured, and that refusal does not exist. A remote
+  interrupt of code 0 from anything else would dereference the nil `manet_info_ptr` (or a nil
+  module data pointer on a node with no IP) at `manet_rte_mgr.pr.c:122`, which the reference
+  does not check either.
+- **Observable:** none in a library device yet: each of the fourteen devices that name
+  `manet_rte_mgr` lacks at least two other process models, so no device document builds it. On a
+  node built by hand the model is in `wait_for_ip` after 5 s with one invocation.
+- **Tests:** `netlab_refport_tests "[manet_rte_mgr]"`
+  (`sim/modules/refport/tests/test_tail_models.cpp`) pin the waiting; nothing pins the missing
+  refusal.

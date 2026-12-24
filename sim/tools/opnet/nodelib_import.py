@@ -5,7 +5,8 @@ Input: the staging directory written by ~/netlab-oracles/opnet/ema/tools/nd-json
 file per reference node model holding the structural facts `ndstruct.py` prints -- the module
 list, the process model each module runs, the stream wiring with its source and destination
 indices, the statistic wires with their source statistic and destination instat index, the
-transceiver channel counts, and the promoted attributes.  The extractor and the generated EMA
+transceiver channel counts, the promoted attributes, and the node's self description (its
+characteristics, comparators and values, format minor 3).  The extractor and the generated EMA
 sources it reads stay outside this repository (sim/docs/node-models.md section 1).
 
 Output: one .nlm JSON document per reference model family, plus index.json, the census the
@@ -42,6 +43,9 @@ STREAM_SINK = ('transmitter', 'processor', 'queue', 'sink')
 # default for the object, which is `sink` -- the reason ~/netlab-oracles/opnet/ema/src/nlfix.em.c
 # has to repoint the station's `sink` module at a repaired copy before a run.
 DEFAULT_PROCESS_MODEL = 'sink'
+
+# A self-description characteristic's comparator code, ema.h EmaC_Selfdesc_Comparator_*.
+COMPARATOR = ['equals', 'oneof', 'range', 'contains', 'is']
 
 
 def value(kind, v):
@@ -133,6 +137,9 @@ def node_model_json(r, problems, omitted):
           'connections': connections_json(r, problems, name, omitted)}
     if r.get('tooltip'):
         nm['description'] = r['tooltip']
+    if r.get('selfdesc'):
+        nm['selfdesc'] = [{'name': c['characteristic'], 'comparator': COMPARATOR[c['comparator']],
+                           'value': c['value']} for c in r['selfdesc']]
     return nm
 
 
@@ -197,7 +204,7 @@ def main():
         procs = sorted({m['process_model'] for nm in nms for m in nm['modules']
                         if m.get('process_model')})
         doc = {
-            'format_major': 1, 'format_minor': 1,
+            'format_major': 1, 'format_minor': 3,
             'name': f'opnet_{family}_devices',
             'description': f'Device structures of the OPNET Modeler 14.5 {family} node models, '
                            f'extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).',
