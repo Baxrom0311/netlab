@@ -271,8 +271,10 @@ TEST_CASE("a write the wire does not trigger on still moves the level it reads (
             if (e.type == IntrptType::Stat) fired.push_back(e.stat_value);
         CHECK(fired == std::vector<double>{0.0, 0.0});  // the two falling edges, and nothing else
         REQUIRE(reads.size() == 4);
-        // 105 ms: the 1 of 100 ms is there on a wire without delay, and not yet on one of 10 ms.
-        CHECK(reads[0] == (delay == SimTime{} ? 1.0 : -999));
+        // 105 ms: the 1 of 100 ms is there on a wire without delay, and not yet on one of 10 ms,
+        // whose level is then still the unwritten one: OPC_DBL_INVALID for a process that is not
+        // reference code (kp.hpp, op_stat_local_read), a value and not an error.
+        CHECK(reads[0] == (delay == SimTime{} ? 1.0 : OPC_DBL_INVALID));
         CHECK(reads[1] == 1.0);  // 150 ms: the probe's "reads 1 at 1.5 s"
         CHECK(reads[2] == 0.0);  // 250 ms: the falling edge of 200 ms
         CHECK(reads[3] == 1.0);  // 450 ms: the last write of 400 ms, not the 0 before it
