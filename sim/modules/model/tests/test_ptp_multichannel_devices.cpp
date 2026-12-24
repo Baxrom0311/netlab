@@ -1,0 +1,402 @@
+// The four devices of the library whose point-to-point transceivers declare four channels --
+// `ethernet_station_adv`, `ethernet_rpg_station_adv`, `ethernet_pkt_analyzer_adv` and
+// `ethernet8_switched_pkt_analyzer_adv` -- built from their device documents, linked, and run.
+//
+// Until branch sim/ptp-multichannel they were model-complete (D1) and refused at D2: our
+// point-to-point transceivers carried one channel (src/coverage.cpp). They carry what they declare
+// now (ethernet/src/transceiver.cpp), and a link between two four-channel ends joins channel i to
+// channel i (process::Network::add_link). What the reference does with channels 1 to 3 is settled
+// from its own sources (sim/docs/node-models.md section 3): each device's MAC is ethernet_mac_v2,
+// which takes as its lower-layer streams only the one INTO the transmitter's channel 0 and the one
+// OUT of the receiver's channel 0 (ethernet/ethernet_mac_v2.pr.c:824-834 and :849-858) and sends
+// on nothing else (:1669, :2494, :2499). So the four devices' channels 1 to 3 are wired and never
+// fed: every frame travels on channel 0, and channels 1 to 3 stay idle at both ends of a link even
+// when the far end has them too. That is what each case asserts, of the running modules.
+//
+// Our own code; the models it runs are ours (`ethernet_mac_v2`, `ethernet_mac_interface`,
+// `bursty_source`, `bridge_dispatch_v2`, `eth_pt_*`) and, for the RPG station, the reference's
+// rpg_dispatcher.
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "json_codec.hpp"
+#include "netlab/apps/config.hpp"
+#include "netlab/ethernet/shared.hpp"
+#include "netlab/model/coverage.hpp"
+#include "netlab/model/device_instance.hpp"
+#include "netlab/model/model.hpp"
+#include "netlab/process/module.hpp"
+#include "netlab/registry/all_models.hpp"
+
+namespace fs = std::filesystem;
+using namespace netlab;
+using model::NodeModel;
+using process::ObjId;
+using process::ObjType;
+
+namespace {
+
+std::string slurp(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    REQUIRE(in.good());
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+const std::vector<model::Model>& library() {
+    static const std::vector<model::Model> lib = [] {
+        const fs::path dir(NLM_DEVICE_LIB_DIR);
+        std::vector<fs::path> files;
+        for (const auto& e : fs::directory_iterator(dir))
+            if (e.is_regular_file() && e.path().extension() == ".json") files.push_back(e.path());
+        std::sort(files.begin(), files.end());
+        std::vector<model::Model> out;
+        for (const auto& f : files) {
+            auto m = model::json::from_json(slurp(f));
+            REQUIRE(m.has_value());
+            out.push_back(std::move(*m));
+        }
+        REQUIRE(model::apply_module_attr_presets(out, slurp(dir / "module_attr_presets.tsv")).has_value());
+        return out;
+    }();
+    return lib;
+}
+
+const NodeModel& device(std::string_view name) {
+    for (const auto& m : library())
+        for (const auto& nm : m.node_models)
+            if (nm.name == name) return nm;
+    FAIL("no device " << name);
+    throw;  // unreachable
+}
+
+constexpr const char* kFour[] = {"ethernet_station_adv", "ethernet_rpg_station_adv", "ethernet_pkt_analyzer_adv",
+                                 "ethernet8_switched_pkt_analyzer_adv"};
+
+constexpr std::string_view kTxBusy = "point-to-point transmitter.busy";
+constexpr std::string_view kRxBusy = "point-to-point receiver.busy";
+
+struct World {
+    std::unique_ptr<process::Network> net;
+    std::shared_ptr<apps::AppsEnv> env = std::make_shared<apps::AppsEnv>();
+    std::unique_ptr<ethernet::EthShared> shared = std::make_unique<ethernet::EthShared>();
+    std::vector<std::pair<std::string, model::DeviceInstance>> devs;
+
+    explicit World(process::NetworkConfig cfg = {}) {
+        net = std::make_unique<process::Network>(cfg);
+        const auto r = registry::register_all_process_models(*net, env);
+        REQUIRE(r.refusals.empty());
+        ethernet::EthShared::install(*net, *shared);  // the bridge reads it at init
+    }
+    model::DeviceInstance& add(std::string_view model_name, std::string node, kernel::PartitionId part = 0) {
+        auto d = model::instantiate_device(*net, device(model_name), node, part);
+        INFO((d ? std::string() : d.error().message));
+        REQUIRE(d.has_value());
+        devs.emplace_back(std::move(node), std::move(*d));
+        return devs.back().second;
+    }
+    const model::DeviceInstance& dev(std::string_view node) const {
+        for (const auto& [n, d] : devs)
+            if (n == node) return d;
+        FAIL("no node " << node);
+        throw;
+    }
+    ObjId mod(std::string_view node, std::string_view module) const {
+        const ObjId id = dev(node).module(module);
+        REQUIRE(id != process::kInvalidObjId);
+        return id;
+    }
+    // A duplex 100 Mbit/s link, 1 us, between port (tx_a, rx_a) of `a` and (tx_b, rx_b) of `b`.
+    void link(std::string name, std::string_view a, std::string_view tx_a, std::string_view rx_a, std::string_view b,
+              std::string_view tx_b, std::string_view rx_b) {
+        process::LinkAttrs la;
+        la.data_rate = 1e8;
+        la.delay = SimTime::from_us(1);
+        REQUIRE(net->add_link(std::move(name), process::LinkEnds{mod(a, tx_a), mod(a, rx_a), mod(b, tx_b), mod(b, rx_b)}, la)
+                    .has_value());
+    }
+    // Channel k's busy statistic: channel 0's is registered under no index, channel k's under k.
+    std::vector<process::Sample> busy(std::string_view node, std::string_view module, bool tx, int k) const {
+        const auto* s = net->local_stat(mod(node, module), tx ? kTxBusy : kRxBusy, k == 0 ? process::kStatIndexNone : k);
+        REQUIRE(s != nullptr);
+        return {s->begin(), s->end()};
+    }
+    // Frames channel k of a transceiver took: one rising edge of its busy statistic each.
+    std::size_t frames(std::string_view node, std::string_view module, bool tx, int k) const {
+        std::size_t n = 0;
+        for (const auto& s : busy(node, module, tx, k))
+            if (s.value == 1.0) ++n;
+        return n;
+    }
+};
+
+// A library ethernet_station_adv with MAC address `address` whose bursty source sends `size`
+// bytes to `dest` every `every` seconds from `start` (held ON for the run), or never when `start`
+// is negative. The attributes are the ones the coax case sets on the coax station's identical
+// upper layers (tests/test_coax_devices.cpp, `station`).
+void configure_station(World& w, std::string_view node, std::int64_t address, std::int64_t dest, double start,
+                       double every = 0.001, int size = 100) {
+    auto& net = *w.net;
+    net.set_attr(w.mod(node, "mac"), "MAC Parameters.Address", process::AttrValue{address});
+    net.set_attr(w.mod(node, "eth_mac_intf"), "low dest address", process::AttrValue{dest});
+    net.set_attr(w.mod(node, "eth_mac_intf"), "high dest address", process::AttrValue{dest});
+    net.set_attr(w.mod(node, "bursty_gen"), "Start Time",
+                 process::AttrValue{start < 0 ? std::string("constant (1000000)") : std::format("constant ({})", start)});
+    net.set_attr(w.mod(node, "bursty_gen"), "OFF State Time", process::AttrValue{std::string("constant (0)")});
+    net.set_attr(w.mod(node, "bursty_gen"), "ON State Time", process::AttrValue{std::string("constant (1000000)")});
+    net.set_attr(w.mod(node, "bursty_gen"), "Interarrival Time",
+                 process::AttrValue{std::format("constant ({})", every)});
+    net.set_attr(w.mod(node, "bursty_gen"), "Packet Size", process::AttrValue{std::format("constant ({})", size)});
+}
+
+// Every channel k >= 1 of every point-to-point transceiver of `node`: registered, and never busy.
+void channels_1_to_3_idle(const World& w, std::string_view node, const NodeModel& nm) {
+    for (const auto& m : nm.modules) {
+        if (model::medium_of(m) != model::Medium::Ptp) continue;
+        const bool tx = m.kind == model::ModuleKind::Transmitter;
+        for (int k = 1; k < 4; ++k) {
+            INFO(node << "." << m.name << " channel " << k);
+            const auto s = w.busy(node, m.name, tx, k);
+            REQUIRE_FALSE(s.empty());  // the init write: the channel exists and registered its statistic
+            CHECK(std::all_of(s.begin(), s.end(), [](const process::Sample& x) { return x.value == 0.0; }));
+        }
+    }
+}
+
+}  // namespace
+
+// ---- structure -------------------------------------------------------------------------------
+
+TEST_CASE("each of the four devices is built with four channels per point-to-point transceiver",
+          "[devices][ptp_multichannel]") {
+    for (const char* name : kFour) {
+        INFO(name);
+        World w;
+        const NodeModel& nm = device(name);
+        auto& d = w.add(name, "d");
+        std::size_t seen = 0;
+        for (const auto& m : nm.modules) {
+            if (model::medium_of(m) != model::Medium::Ptp) continue;
+            ++seen;
+            const ObjId id = d.module(m.name);
+            const bool tx = m.kind == model::ModuleKind::Transmitter;
+            REQUIRE(w.net->object(id).type == (tx ? ObjType::PtTx : ObjType::PtRx));
+            const auto comp = w.net->attr(id, "channel");
+            REQUIRE(comp.has_value());
+            const auto& chans = w.net->object(std::get<ObjId>(*comp)).children;
+            REQUIRE(chans.size() == 4);
+            for (ObjId c : chans) CHECK(w.net->object(c).type == (tx ? ObjType::PtTxCh : ObjType::PtRxCh));
+        }
+        CHECK(seen == (std::string_view(name) == "ethernet8_switched_pkt_analyzer_adv" ? 16u : 2u));
+    }
+}
+
+TEST_CASE("a link between two four-channel ports carries each channel to the same channel",
+          "[devices][ptp_multichannel][links]") {
+    World w;
+    w.add("ethernet_station_adv", "a");
+    w.add("ethernet_station_adv", "b");
+    w.link("ab", "a", "hub_tx0", "hub_rx0", "b", "hub_tx0", "hub_rx0");
+    // Four carriers each way: the transmitter's output stream i reaches the far receiver's input
+    // stream i.
+    for (const auto& [from, to] : {std::pair{"a", "b"}, std::pair{"b", "a"}}) {
+        const auto* tx = w.net->module(w.mod(from, "hub_tx0"));
+        REQUIRE(tx != nullptr);
+        REQUIRE(tx->out_streams().size() == 4);
+        for (int i = 0; i < 4; ++i) {
+            INFO(from << " channel " << i);
+            CHECK(tx->out_streams()[i].dest_module == w.mod(to, "hub_rx0"));
+            CHECK(tx->out_streams()[i].dest_index == i);
+        }
+    }
+    // A four-channel port linked to a one-channel port (a library switch's) shares channel 0 only.
+    World v;
+    v.add("ethernet_station_adv", "st");
+    v.add("ethernet4_switch_adv", "sw");
+    v.link("st_sw", "st", "hub_tx0", "hub_rx0", "sw", "hub_tx_0", "hub_rx_0");
+    const auto* tx = v.net->module(v.mod("st", "hub_tx0"));
+    REQUIRE(tx->out_streams().size() == 1);
+    CHECK(tx->out_streams()[0].dest_module == v.mod("sw", "hub_rx_0"));
+}
+
+// ---- what the devices do ----------------------------------------------------------------------
+
+TEST_CASE("two library Ethernet stations send every frame on channel 0, and channels 1 to 3 stay idle",
+          "[devices][ptp_multichannel][links]") {
+    World w;
+    w.add("ethernet_station_adv", "a");
+    w.add("ethernet_station_adv", "b");
+    w.link("ab", "a", "hub_tx0", "hub_rx0", "b", "hub_tx0", "hub_rx0");
+    configure_station(w, "a", 1, 2, 0.001);
+    configure_station(w, "b", 2, 1, -1);  // b only receives
+    REQUIRE(w.net->run_until(SimTime::from_ms(50)));
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    // a's MAC sent on its stream 2, the one into its transmitter's channel 0, and b's receiver
+    // took every frame on its channel 0 and handed it to b's MAC on stream 2.
+    const std::size_t sent = w.frames("a", "hub_tx0", true, 0);
+    CHECK(sent >= 40);
+    CHECK(w.frames("b", "hub_rx0", false, 0) == sent);
+    CHECK(w.frames("b", "hub_tx0", true, 0) == 0);
+    channels_1_to_3_idle(w, "a", device("ethernet_station_adv"));
+    channels_1_to_3_idle(w, "b", device("ethernet_station_adv"));
+}
+
+TEST_CASE("an RPG station takes a station's frames on channel 0, and channels 1 to 3 stay idle",
+          "[devices][ptp_multichannel][links]") {
+    World w;
+    w.add("ethernet_station_adv", "st");
+    w.add("ethernet_rpg_station_adv", "rpg");
+    w.link("st_rpg", "st", "hub_tx0", "hub_rx0", "rpg", "hub_tx0", "hub_rx0");
+    configure_station(w, "st", 1, 2, 0.001);
+    w.net->set_attr(w.mod("rpg", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{2}});
+    REQUIRE(w.net->run_until(SimTime::from_ms(50)));
+    INFO(w.net->end_message());
+    const std::size_t sent = w.frames("st", "hub_tx0", true, 0);
+    CHECK(sent >= 40);
+    CHECK(w.frames("rpg", "hub_rx0", false, 0) == sent);
+    channels_1_to_3_idle(w, "st", device("ethernet_station_adv"));
+    channels_1_to_3_idle(w, "rpg", device("ethernet_rpg_station_adv"));
+}
+
+TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
+          "[devices][ptp_multichannel][links]") {
+    World w;
+    w.add("ethernet_station_adv", "st");
+    w.add("ethernet_pkt_analyzer_adv", "pa");
+    w.link("st_pa", "st", "hub_tx0", "hub_rx0", "pa", "hub_tx_0_0", "hub_rx_0_0");
+    configure_station(w, "st", 1, 2, 0.001);
+    REQUIRE(w.net->run_until(SimTime::from_ms(50)));
+    INFO(w.net->end_message());
+    const std::size_t sent = w.frames("st", "hub_tx0", true, 0);
+    CHECK(w.frames("pa", "hub_rx_0_0", false, 0) == sent);
+    channels_1_to_3_idle(w, "st", device("ethernet_station_adv"));
+    channels_1_to_3_idle(w, "pa", device("ethernet_pkt_analyzer_adv"));
+}
+
+namespace {
+// Two stations on ports 0 and 1 of a library ethernet8_switched_pkt_analyzer_adv, the first
+// sending to the second. Returns every busy statistic of the switch and the two stations, in
+// order, for the determinism case.
+std::vector<std::vector<process::Sample>> switched(World& w, kernel::PartitionId parts) {
+    w.add("ethernet_station_adv", "a", 0);
+    w.add("ethernet8_switched_pkt_analyzer_adv", "sw", parts > 1 ? 1 : 0);
+    w.add("ethernet_station_adv", "b", 0);
+    w.link("a_sw", "a", "hub_tx0", "hub_rx0", "sw", "hub_tx_0", "hub_rx_0");
+    w.link("b_sw", "b", "hub_tx0", "hub_rx0", "sw", "hub_tx_1", "hub_rx_1");
+    configure_station(w, "a", 1, 2, 0.001);
+    configure_station(w, "b", 2, 1, -1);
+    REQUIRE(w.net->run_until(SimTime::from_ms(50)));
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    std::vector<std::vector<process::Sample>> all;
+    for (const char* node : {"a", "sw", "b"}) {
+        const NodeModel& nm = device(std::string_view(node) == "sw" ? "ethernet8_switched_pkt_analyzer_adv"
+                                                                     : "ethernet_station_adv");
+        for (const auto& m : nm.modules) {
+            if (model::medium_of(m) != model::Medium::Ptp) continue;
+            for (int k = 0; k < 4; ++k) all.push_back(w.busy(node, m.name, m.kind == model::ModuleKind::Transmitter, k));
+        }
+    }
+    return all;
+}
+}  // namespace
+
+TEST_CASE("a switched packet analyzer forwards a station's frames to another on channel 0 only",
+          "[devices][ptp_multichannel][links]") {
+    World w;
+    (void)switched(w, 1);
+    const std::size_t sent = w.frames("a", "hub_tx0", true, 0);
+    CHECK(sent >= 40);
+    CHECK(w.frames("sw", "hub_rx_0", false, 0) == sent);
+    CHECK(w.frames("sw", "hub_tx_1", true, 0) == sent);
+    CHECK(w.frames("b", "hub_rx0", false, 0) == sent);
+    channels_1_to_3_idle(w, "a", device("ethernet_station_adv"));
+    channels_1_to_3_idle(w, "sw", device("ethernet8_switched_pkt_analyzer_adv"));
+    channels_1_to_3_idle(w, "b", device("ethernet_station_adv"));
+}
+
+TEST_CASE("the switched run is the same at every thread count and partitioning",
+          "[devices][ptp_multichannel][links][determinism]") {
+    std::vector<std::vector<process::Sample>> base;
+    {
+        World w;
+        base = switched(w, 1);
+    }
+    REQUIRE_FALSE(base.empty());
+    for (std::uint32_t parts : {1u, 2u})
+        for (std::uint32_t threads : {1u, 2u, 4u}) {
+            INFO(parts << " partitions, " << threads << " threads");
+            World w(process::NetworkConfig{.partitions = parts, .threads = threads});
+            CHECK(switched(w, parts) == base);
+        }
+}
+
+// ---- a statistic wire on channel k ----------------------------------------------------------------
+
+TEST_CASE("a statistic wire may name any channel a point-to-point transceiver declares",
+          "[devices][ptp_multichannel][statwire]") {
+    const NodeModel& st = device("ethernet_station_adv");
+    const model::Module* tx = nullptr;
+    for (const auto& m : st.modules)
+        if (m.name == "hub_tx0") tx = &m;
+    REQUIRE(tx != nullptr);
+    REQUIRE(model::channel_count(*tx) == 4);
+    // `[0].` is channel 0, whose statistic carries no index, as it always has.
+    auto r = model::transceiver_statwire_source(*tx, "[0].point-to-point transmitter.busy");
+    CHECK(r.refusal.empty());
+    CHECK(r.stat == "point-to-point transmitter.busy");
+    CHECK(r.index == -1);
+    // `[3].` is channel 3, registered under the index 3.
+    r = model::transceiver_statwire_source(*tx, "[3].point-to-point transmitter.busy");
+    CHECK(r.refusal.empty());
+    CHECK(r.stat == "point-to-point transmitter.busy");
+    CHECK(r.index == 3);
+    // A channel it does not declare is refused by number.
+    r = model::transceiver_statwire_source(*tx, "[4].point-to-point transmitter.busy");
+    CHECK(r.stat.empty());
+    CHECK(r.refusal.find("declares 4 channels") != std::string::npos);
+    // A one-channel transceiver still has channel 0 only.
+    const NodeModel& hub = device("ethernet4_hub_adv");
+    for (const auto& m : hub.modules)
+        if (model::medium_of(m) == model::Medium::Ptp) {
+            r = model::transceiver_statwire_source(m, "[1].point-to-point receiver.busy");
+            CHECK(r.stat.empty());
+            CHECK(r.refusal.find("only channel 0") != std::string::npos);
+        }
+}
+
+TEST_CASE("a document's wire from channel k is bound to channel k's statistic", "[devices][ptp_multichannel][statwire]") {
+    // The station's document, with its transmitter wire moved from channel 0 to channel 2: the
+    // MAC's instat 0 then follows channel 2's busy statistic, not channel 0's.
+    NodeModel nm = device("ethernet_station_adv");
+    bool moved = false;
+    for (auto& c : nm.connections)
+        if (c.kind == model::ConnKind::StatWire && c.src_module == "hub_tx0") {
+            c.src_stat = "[2].point-to-point transmitter.busy";
+            moved = true;
+        }
+    REQUIRE(moved);
+    World w;
+    auto d = model::instantiate_device(*w.net, nm, "st");
+    INFO((d ? std::string() : d.error().message));
+    REQUIRE(d.has_value());
+    REQUIRE(w.net->run_until(SimTime::from_us(1)));  // begsim: the transceivers register
+    const auto* txm = w.net->module(d->module("hub_tx0"));
+    REQUIRE(txm != nullptr);
+    REQUIRE(txm->out_statwires().size() == 1);
+    const int bound = txm->out_statwires()[0].stat_index;
+    REQUIRE(bound >= 0);
+    CHECK(txm->stats()[static_cast<std::size_t>(bound)].name == kTxBusy);
+    CHECK(txm->stats()[static_cast<std::size_t>(bound)].dim_index == 2);
+}

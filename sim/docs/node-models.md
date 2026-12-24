@@ -1802,7 +1802,7 @@ the *link* that differs between them, and a link is not part of a device. The ma
 | `transceiver` | channels | becomes | why |
 |---|---|---|---|
 | `ptp` | 1 | `eth_pt_tx` / `eth_pt_rx` | the point-to-point pipeline, which is what the attribute names |
-| `ptp` | > 1 | **refused** | our models carry one channel (`data rate` names channel 0); and for `ethernet_station_adv` why the reference declares four is a recorded open question (§3) |
+| `ptp` | > 1 | `eth_pt_tx` / `eth_pt_rx` with that many channels (since 2026-12-24, branch `sim/ptp-multichannel`; refused before) | channel i is the transmitter's input stream i and the receiver's output stream i, and a link joins channel i to channel i; what the reference does with channels 1 to 3 of the four devices that declare four is §3 |
 | `bus` | any | **refused** | a bus transceiver is a tap, and both the carrier sense and the collision state live on `eth_bus_medium`, a network object the device document cannot carry - the reference holds it on the bus *link*. Its statistic wires name statistics the medium registers and the receiver does not. |
 | `radio` | 1, its stream peer running `wlan_dispatch` or `wlan_mac` | `wlan_radio_tx` / `wlan_radio_rx`, created as the reference's RATX / RARX objects (2026-12-24) | the wireless module's pipeline is the WLAN one, which is what the reference gives the radios of those two MACs (every node model that names `wlan_txdel` runs one of them); the medium is outside the device, as a bus is, and `wireless::attach_to_radio_medium` (`sim/modules/wireless/include/netlab/wireless/device_radio.hpp`) puts a device's radios on it |
 | `radio` | otherwise | **refused** | a radio served by any other process (the jammers', TDMA's, WiMAX's) has stages of its own (`dra_*`, `tdma_*`, `wimax_*`), which this product does not carry; refused by the serving model's name |
@@ -1825,8 +1825,8 @@ for a stated capability gap rather than an avoided guess:
 
 | device | why |
 |---|---|
-| `ethernet_station_adv` | its transmitter and receiver each declare **4 channels** (§3's open question) |
-| `ethernet8_switched_pkt_analyzer_adv` | the same, 4 channels on three receivers |
+| `ethernet_station_adv` | its transmitter and receiver each declare **4 channels** (§3; built since 2026-12-24) |
+| `ethernet8_switched_pkt_analyzer_adv` | the same, 4 channels on three receivers (built since 2026-12-24) |
 | `ethernet2_bridge_adv` | its wires want `point-to-point transmitter.queue size (packets)`, which our transceiver models do not register |
 
 **What exercising one device can and cannot show.** All 22 newly buildable devices are instantiated
@@ -2090,18 +2090,41 @@ pipeline stages; we compute it in one medium process per segment (`ethernet.md` 
 of a coax station's input wires leave a module of the medium's node. A per-node comparison cannot
 see them, and the test says so rather than quietly leaving them out.
 
-### Open question: the station's four channels
+### Settled: the four-channel devices' channels 1 to 3 are wired and never fed (2026-12-24)
 
-`ethernet_station_adv`'s single transmitter and receiver each declare **four channels**, and all
-four are wired: `hub_rx0[0..3]` into MAC streams 2..5, and MAC streams 2..5 out to
-`hub_tx0[0..3]`. Our `add_station` builds one channel and one stream each way.
+*Was an open question.* `ethernet_station_adv`'s single transmitter and receiver each declare
+**four channels**, and so do the transceivers of three more devices of the library
+(`ethernet_rpg_station_adv`, `ethernet_pkt_analyzer_adv`, and the sixteen of
+`ethernet8_switched_pkt_analyzer_adv`); every other point-to-point transceiver of the library
+declares one. What feeds channels 1 to 3, read off the device documents (the streams' indices at
+the transceiver are the channel) and the reference's MAC:
 
-The spec says the MAC reads "channel 0 of the point-to-point transmitter" and finds its
-transceiver streams as those whose remote index is 0, so channel 0 is the only one the described
-behaviour touches, and a one-channel station is equivalent for everything measured so far. Why the
-shipped station declares four, and whether any traffic can reach channels 1 to 3, is not settled
-here and is not yet answered by anything we have read. It is recorded as open rather than
-dismissed.
+| device | into tx channels 1-3 | out of rx channels 1-3 |
+|---|---|---|
+| `ethernet_station_adv` | `mac` streams 3, 4, 5 | `mac` streams 3, 4, 5 |
+| `ethernet_pkt_analyzer_adv` | `mac` streams 2, 3, 4 | `mac` streams 2, 3, 4 |
+| `ethernet8_switched_pkt_analyzer_adv` | `mac_<p>` streams 3, 4, 5, on each of the eight ports | `mac_<p>` streams 3, 4, 5 |
+| `ethernet_rpg_station_adv` | nothing: only channel 0 has a stream (`mac` stream 2) | nothing |
+
+Every one of those streams is the MAC's, and every one of those MACs is `ethernet_mac_v2`. The
+reference's `ethernet_mac_v2` takes as its lower-layer output the stream whose index at the far
+end is 0 -- "the stream index that maps to channel 0 ... a channel the receiver is capable of
+listening on" -- and as its lower-layer input the stream from channel 0
+(`ethernet/ethernet_mac_v2.pr.c:824-834` and `:849-858`), and it sends frames on that stream and no
+other (`:1669`, `:2494`, `:2499`). So **nothing ever feeds a transmitter's channels 1 to 3**, and a
+receiver's channels 1 to 3 receive only what a far transmitter's channels 1 to 3 send, which is
+nothing either: every point-to-point transceiver that can be at the other end is one of these four
+devices' (fed on channel 0 only) or declares one channel. The extra channels are wiring the node
+models carry, not a path a frame takes. (An arrival on one of them would be handled as a frame from
+the physical layer: the MAC treats every stream that is not its higher layer's that way, `:1698-1710`.)
+
+What this product does, since branch `sim/ptp-multichannel`: our point-to-point transceivers carry
+the channels a document declares (`sim/modules/ethernet/src/transceiver.cpp`), a link joins channel
+i to channel i for the channels both ends have (`process::Network::add_link`), and our
+`ethernet_mac_v2` picks its lower-layer streams by the same channel-0 rule
+(`sim/modules/ethernet/src/topology.cpp`, `*_channel0`). `sim/modules/model/tests/test_ptp_multichannel_devices.cpp`
+runs all four devices linked to stations and asserts what the reading above says: every frame on
+channel 0, and channels 1 to 3 of every transceiver registered and never busy.
 
 ### Transceiver naming is not consistent in the reference
 
