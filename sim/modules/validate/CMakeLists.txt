@@ -111,6 +111,12 @@ add_test(NAME netlab_figure_provenance_tool_tests
   COMMAND ${CMAKE_COMMAND} -E env python3 -I
           ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/audit/test_figure_provenance.py)
 
+# The register's declared count: the recount tool and its merge driver, in throwaway repositories,
+# and the committed register against the tool's count (the same rule as netlab_reference_findings_tests).
+add_test(NAME netlab_findings_count_tool_tests
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/audit/test_findings_count.py)
+
 # The validation suite itself, as a test: every ready case over its full seed list against the
 # checked-in reference numbers. This is the one that would notice a protocol regression, so it runs
 # in ctest and not only by hand. Exit status 0 = every compared statistic passed.

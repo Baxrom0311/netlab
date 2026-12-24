@@ -123,9 +123,9 @@
 # narrowed (r2's sd), 1 had a ledger summary that contradicted its document, and 1 exposed two wrong document rows.
 sim/AGENTS.md	8	C	outside-tree,nodate	reference census: 383 .ex.c, 172 .pr.c, 525 headers; 199 kernel headers	counts over ~/opnet_std/, outside the tree; no command recorded (a find | wc would do)	c8fae676f792
 sim/AGENTS.md	37	C	nodate	register quality tallies: 30+ wrong citations, eleven findings refuted, 23 tests rewritten, four of the last five closed by a vanished blocker	hand tallies over the register's history; no script	787a7548677d
-sim/AGENTS.md	75	B	-	figure-provenance sweep: 87 figure blocks across 29 documents with no producer; one stale MD5 after 17 commits; 73 D rows after the repair round and 76 after round 4, all labelled	python3 sim/tools/audit/figure_provenance.py prints both; updated from the round-1 partial count (60 / 16) when the sweep finished	6c54e102382c
-sim/AGENTS.md	127	C	-	measured over all twenty -Wno-* flags refport passes: one is GCC-only	source of K45; no command recorded here	15f4bb85f315
-sim/AGENTS.md	213	B	treewide,nodate	long gates: validate suite ~800 s, collisions ~1200 s	ctest names given; a tree-level document, which is where a tree-wide figure belongs, but undated	6aeff0687ac5
+sim/AGENTS.md	79	B	-	figure-provenance sweep: 87 figure blocks across 29 documents with no producer; one stale MD5 after 17 commits; 73 D rows after the repair round and 76 after round 4, all labelled	python3 sim/tools/audit/figure_provenance.py prints both; updated from the round-1 partial count (60 / 16) when the sweep finished	6c54e102382c
+sim/AGENTS.md	137	C	-	measured over all twenty -Wno-* flags refport passes: one is GCC-only	source of K45; no command recorded here	15f4bb85f315
+sim/AGENTS.md	223	B	treewide,nodate	long gates: validate suite ~800 s, collisions ~1200 s	ctest names given; a tree-level document, which is where a tree-wide figure belongs, but undated	6aeff0687ac5
 sim/CONTRACT.md	109	C	nodate	Open vSwitch tests/ofp-print.at ships 234 ready-made vector cases	upstream checkout outside the tree; the vectors README records 260 extracted	09485c86476b
 sim/CONTRACT.md	223	C	outside-tree	reference installation table, measured 2026-12-18: files and sizes per extension (383 .ex.c 15 MB, 172 .pr.c, 525 .h, 353 .pr.m, 404 .nd.m, 205 .pk.m, 138 .ic.m)	counts over ~/opnet_std/std/, outside the tree; dated, no command recorded	593085d5e3c1
 sim/CONTRACT.md	252	C	outside-tree,nodate	utilities/oms/ holds 48 .ex.c files, 1.9 MB; oms_qm.ex.c 185 KB	same corpus; no command	e799b7ff487e
