@@ -1066,6 +1066,39 @@ matched, because `rng` refuses a non-positive exponential mean anyway
 (`sim/modules/rng/src/pdf_spec.cpp:177-178`), so for that name the two agree on the outcome and
 differ only on where the error comes from. Recorded in the N7 entry rather than guessed at.
 
+### 9.1 A segment's bit ranges (`op_sar_seg_bitrange_list_get`, 2026-12-24)
+
+A segment taken from a segmentation buffer says which bits of which inserted packets it carries.
+The reference's kernel calls one such range a `Sar_Bitrange`; its headers name the type and four
+properties and nothing else (`p_sr_type.h:33`, `:45-54`; `sar_prim_prototypes.h:39-54`). The model
+library asks for them in one model, `wimax/wimax_mac.pr.m`, twice, both times to print them in a
+trace.
+
+- **KP layer** (`sim/modules/process/include/netlab/process/sar.hpp`, `SarBitrange`):
+  `kp::op_sar_seg_bitrange_list_get(segment)` returns one `{label, start_bit, count, pk_size}` per
+  packet the segment took bits from, in the order it was filled; `kp::op_sar_bitrange_print`
+  writes one to the module's log as one line.
+- **C side** (`sim/modules/refport/include/opnet.h`, `sim/modules/refport/src/opnet_c_shim.cpp`):
+  `op_sar_seg_bitrange_list_get` returns a list the caller owns, `op_sar_bitrange_print`,
+  `op_sar_bitrange_destroy`, and `op_sar_bitrange_info_get` for the four `*_INT64` properties.
+- **What the values are is our reading of the kernel's names, not a measurement of the kernel.**
+  `label` is the label `op_sar_segbuf_pk_insert` was given (0 when the caller gave 0; reassembly
+  goes on matching by the packet's own id in that case, and the label is carried beside it),
+  `start_bit` counts from 0 at the packet's first bit, `count` is the bits of that packet in this
+  segment, `pk_size` the packet's whole size. Whether the reference counts the start from 0, and
+  what its print looks like, would take a probe in the reference to settle; none has been run
+  (finding K141, open, which says what the probe is).
+- **Refused by name:** a packet that is not a segment; and the four properties without the
+  `_INT64` suffix, whose destination width no header states. **Not declared:**
+  `op_sar_bitrange_create` and `op_sar_seg_create_vvec`, which nothing in the model library calls.
+
+The known-answer case: 1000 bits inserted under label 7 and 600 under label 0, taken 400 at a
+time, give `{7,0,400,1000}`, `{7,400,400,1000}`, `{7,800,200,1000}` with `{0,0,200,600}` in one
+segment, then `{0,200,400,600}`; with `PK_BNDRY` the third segment stops at 200 bits and there
+are five. Asserted through the KP layer by `netlab_process_tests` (`tests/test_kp_more.cpp`) and
+through the C entry points by `netlab_refport_tests "[bitrange]"`
+(`sim/modules/refport/tests/test_kp_wired.cpp`).
+
 ## 10. Textbook models rebuilt in C++ (`netlab::process::models`)
 
 | model | states (F = forced) | transitions, in stored order (OPNET's labels) |
