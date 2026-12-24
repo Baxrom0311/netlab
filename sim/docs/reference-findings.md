@@ -13185,3 +13185,38 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[manet_rte_mgr]"`
   (`sim/modules/refport/tests/test_tail_models.cpp`) pin the waiting; nothing pins the missing
   refusal.
+
+### K141 — a SAR segment's bit ranges: the kernel names four properties, and what their values are is read here, not measured
+
+- **Module:** process (the SAR buffers and the KP layer), refport (the C entry points)
+- **Status:** open 2026-12-24, unverified: the names are the kernel headers' own, the values and
+  the print layout are our reading of them, and no run of the reference has been compared
+- **Reference:** `wimax/wimax_mac.pr.m` (the only caller in the model library, twice, both in
+  trace printing: `op_sar_seg_bitrange_list_get` and `op_sar_bitrange_print`; `:1236-1245` and
+  `:2683-2692` of its generated C form). The kernel's side is its headers only:
+  `kernel_include/p_sr_type.h:33` (`Sar_Bitrange`, opaque) and `:45-54` (the properties LABEL,
+  STARTBIT, COUNT, PKSIZE and their `_INT64` forms), `kernel_include/sar_prim_prototypes.h:39-54`
+  (`prim_sar_bitrange_create (start, count, total_size, label)`, `_info_get`, `_print`,
+  `prim_sar_seg_bitrange_list_get`)
+- **Ours:** `sim/modules/process/include/netlab/process/sar.hpp` (`SarBitrange`),
+  `sim/modules/process/src/sar.cpp` (`SarBuffer::bitranges`), `sim/modules/process/src/kp.cpp`
+  (`op_sar_seg_bitrange_list_get`, `op_sar_bitrange_print`),
+  `sim/modules/refport/src/opnet_c_shim.cpp` (the C entry points)
+- **What differs:** nothing is known to. Four things are assumed: (1) `start_bit` counts from 0 at
+  the packet's first bit; (2) `label` is the label `op_sar_segbuf_pk_insert` was given, 0
+  included, and not the packet's id; (3) a segment that crosses from one packet into the next
+  carries one range of each, in that order; (4) the text `op_sar_bitrange_print` writes -- ours is
+  one log line, "bitrange: label L, start bit S, count C, packet size P", and the kernel's layout
+  is in its binary. Also unread: who owns the list's elements (the one caller removes them and
+  never destroys one), and the destination width of the four properties without the `_INT64`
+  suffix, which are refused by name for that reason.
+- **Observable:** none in a simulation's results: the one caller prints them under a trace label.
+  A model that READ a range's start to place bits would be off by one if (1) is wrong.
+- **What would settle it:** one probe in the reference: a process that inserts a 1000-bit packet
+  under label 7 and a 600-bit one under label 0 into a segmentation buffer, removes 400-bit
+  segments, and for each calls `op_sar_seg_bitrange_list_get`, `op_sar_bitrange_info_get` with
+  the four `_INT64` properties, and `op_sar_bitrange_print`. Our answers to the same sequence are
+  pinned below. Not run: the only caller is WiMAX's trace printing, and WiMAX is deferred.
+- **Tests:** `netlab_process_tests` ("op_sar_seg_bitrange_list_get: the ranges of each segment of
+  two labelled packets") and `netlab_refport_tests "[bitrange]"`
+  (`sim/modules/refport/tests/test_kp_wired.cpp`) pin OUR reading, not the reference's answer.
