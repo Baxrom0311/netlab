@@ -240,9 +240,9 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **120** |
-| **D2** buildable today | **111** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 89, holding 2118 / 2118 point-to-point and 31 / 31 bus transmitters / receivers |
-| model-complete and refused by name | 9 |
+| **D2** buildable today | **113** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 91, holding 2119 / 2119 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
+| model-complete and refused by name | 7 |
 | partially covered | 237 |
 | no model at all | 44 |
 | exactly one model short | 31 |
@@ -280,9 +280,17 @@ Everything from here to "The tail" is history, kept as written. The tables in it
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
 
-**Branch `sim/wlan-devices` (the library's WLAN devices), 2026-12-24.** The block above is
-`netlab_census --write` on this branch at `9ce09339`: `sim/wlan-mac` at `627374eb` with main at
-`85aeb705` (#324, #325) merged in. Before it, main's block at `85aeb705`: registry 128, D1 109, D2
+**The merge of `sim/wlan-devices` with main at `2b2585c8` (#329 `manet_rte_mgr`, #330 the ATM
+devices), 2026-12-24:** the block above is `netlab_census --write` on the merged tree. Against
+main's block at `2b2585c8` (registry 149, D1 120, D2 111, refused 9, 89 devices run, 2118 / 2118
+point-to-point objects) exactly this branch's moves, the same as in the paragraph below: D2 +2
+and refused -2 (`wlan_station_adv`, `wlan_eth_bridge_adv`), run with transceivers +2, one more
+point-to-point pair (the bridge's Ethernet port) and the 2 / 2 radio objects. Registry, D1,
+partial, uncovered and one short are main's: this branch adds no model main lacks.
+
+**Branch `sim/wlan-devices` (the library's WLAN devices), 2026-12-24.** Its figures are
+`netlab_census --write` on this branch at `9ce09339`, before the merge above: `sim/wlan-mac` at
+`627374eb` with main at `85aeb705` (#324, #325) merged in. Before it, main's block at `85aeb705`: registry 128, D1 109, D2
 102, partial 230, one short 33, refused 7, 80 devices run, 1983 / 1983 point-to-point objects.
 - **Registry +4 and D1 +2 are `sim/wlan-mac`'s** (its paragraph below): `wlan_dispatch`,
   `wlan_mac_hcf`, `ref:wlan_mac`, `ref:wlan_mac_interface`, and the two WLAN devices
@@ -309,31 +317,28 @@ a column.
   no figure moves, both names being registered either way.
 - **Refused, by name, unchanged:** the two jammers (`jam_pulsed_adv`, `jam_sb_adv`), whose radio
   is served by a jammer process with the generic `dra_*` stages, not the WLAN pipeline.
-- **The rest of the WLAN family, per model** (the registry of this block; `ref:<name>` counts):
-  what each device still lacks before it is model-complete.
+- **The rest of the WLAN family, per model** (the registry of this block, 149 models, on the
+  merge with main `2b2585c8`; `ref:<name>` counts): what each device still lacks before it is
+  model-complete, and how many distinct process models it names.
 
   | device | models | lacks |
   |---|---|---|
-  | `wlan_server_adv`, `wlan_wkstn_adv` | 13 | `dhcp_mgr`, `manet_rte_mgr`, `mobile_ip_reg_mgr`, `server_mgr` |
-  | `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `mip_wlan_ethernet_slip4_adv` | 22-23 | `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
-  | `wlan2_router_adv`, `wlan_ethernet_router_adv` | 23 | `dhcp_mgr`, `igrp`, `manet_rte_mgr`, `mobile_ip_reg_mgr`, `rrp_mgr` |
-  | `manet_gtwy_wlan_ethernet_slip4_adv` | 22 | `igrp`, `manet_rte_mgr`, `rrp_mgr` |
-  | `tdma_wlan_router_adv` | 21 | `igrp`, `rrp_mgr`, `tdma_mac` |
-  | `wimax_ss_wlan_router_adv` | 21 | `igrp`, `rrp_mgr`, `wimax_mac` |
-  | `wimax_ss_ethernet_slip_wlan_router_adv` | 23 | `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr`, `wimax_mac` |
-  | `wimax3_bs_atm2_ethernet2_slip4_wlan_router_adv` | 29 | the seven ATM models, `igrp`, `rrp_mgr`, `wimax_mac` |
-  | `wimax_3sector_bs_atm2_ethernet2_slip4_wlan_router_adv` | 31 | the same, `mobile_ip_reg_mgr`, `oms_mux_demux_mac_interface` |
-  | `wlan_fr2_a_router_adv` | 30 | the seven ATM models, the two frame-relay models (`frms_fr_ipif_v3`, `frms_frad_mgr_v2`), `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
-  | `a4_eth4_f2_fr4_slip4_tr4_w4_discovery_server_adv` | 29 | the seven ATM models, the two frame-relay models, `dhcp_mgr`, `gna_discv_mgr`, `igrp`, `server_mgr` |
+  | `wlan_server_adv`, `wlan_wkstn_adv` | 13 | `dhcp_mgr`, `mobile_ip_reg_mgr`, `server_mgr` |
+  | `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `mip_wlan_ethernet_slip4_adv`, `wlan_ethernet_router_adv`, `wlan2_router_adv` | 21-23 | `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
+  | `manet_gtwy_wlan_ethernet_slip4_adv`, `tdma_wlan_router_adv` | 20-21 | `igrp`, `rrp_mgr` |
+  | `wimax_ss_wlan_router_adv`, `wimax3_bs_atm2_ethernet2_slip4_wlan_router_adv` | 21, 28 | `igrp`, `rrp_mgr`, `wimax_mac` |
+  | `wimax_ss_ethernet_slip_wlan_router_adv` | 22 | `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr`, `wimax_mac` |
+  | `wimax_3sector_bs_atm2_ethernet2_slip4_wlan_router_adv` | 30 | the same and `oms_mux_demux_mac_interface` |
+  | `wlan_fr2_a_router_adv` | 30 | the two frame-relay models (`frms_fr_ipif_v3`, `frms_frad_mgr_v2`), `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
+  | `a4_eth4_f2_fr4_slip4_tr4_w4_discovery_server_adv` | 26 | the two frame-relay models, `dhcp_mgr`, `gna_discv_mgr`, `igrp`, `server_mgr` |
 
-  The IP stack, TCP, the routing protocols and the WLAN MAC are all there; what is left is the
-  managers. Across the whole library, `dhcp_mgr` with `server_mgr` would complete 18 devices
-  (the Ethernet and coax servers and workstations), with `mobile_ip_reg_mgr` 23, and with
-  `manet_rte_mgr` too 25, the two WLAN end nodes among them. None of the four is on `main` at
-  `0726a5b9`, nor in any branch's census. Their sizes in the reference: `dhcp_mgr.pr.c` 384 lines
-  (two states, reading whether a client or a server is enabled and spawning `dhcp_client` or
-  `dhcp_server`), `manet_rte_mgr` 502, `mobile_ip_reg_mgr` 620 with `mobile_ip_support.ex.c` 1570,
-  `server_mgr` 3195 with `server_support`; `rrp_mgr` 572 with `hsrp`/`rrp` support, `igrp` 6540.
+  The IP stack, TCP, the routing protocols, the WLAN MAC and (since #330) the ATM models are all
+  there; what is left is mostly the managers, and `manet_rte_mgr` is no longer among them (#329).
+  Across the whole library on this registry, `dhcp_mgr` with `server_mgr` would complete 22
+  devices, with `mobile_ip_reg_mgr` too 30, with `rrp_mgr` and `igrp` instead 98, and with all
+  five 112. `dhcp_mgr` and `server_mgr` are ported on `sim/host-models`, which `sim/ip-support`
+  carries with `igrp` and `rrp_mgr`; none of the four is on main at `2b2585c8`. In the reference,
+  `mobile_ip_reg_mgr` is 620 lines with `mobile_ip_support.ex.c` 1570.
 
 **The merge of `sim/atm-devices` with main at `ffccb44b` (#329, `manet_rte_mgr`), 2026-12-24:** the
 block above is `netlab_census --write` on the merged tree. Main's block had registry 133 and the
