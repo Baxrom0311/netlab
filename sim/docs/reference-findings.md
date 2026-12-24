@@ -4303,8 +4303,8 @@ should not spend it again.
   receiver.`, and per transmitter channel `busy`, `throughput (bits/sec)`, `throughput
   (packets/sec)` and `utilization` under `radio transmitter.`. (A receiver `utilization` was
   probed too and the result file holds none.)
-- **Ours:** `sim/modules/wireless/src/medium.cpp:513` registers `radio transmitter.busy` and
-  `:744-753` register `radio receiver.received power (W)`, `busy` and `signal/noise ratio (dB)`.
+- **Ours:** `sim/modules/wireless/src/medium.cpp:517` registers `radio transmitter.busy` and
+  `:748-757` register `radio receiver.received power (W)`, `busy` and `signal/noise ratio (dB)`.
   netmodel's own radio pipeline has the rest (`sim/docs/netmodel.md`, the statistics table); this
   module's transceivers do not go through it.
 - **What differs:** nine statistics a reference WLAN node produces have no counterpart: the
@@ -4329,7 +4329,7 @@ should not spend it again.
   reception starts and an `Undefined` entry at the instant it ends (0.10000003333333334 s
   47.456521479187998, 0.10030330606060606 s Undefined, and so on: two entries a frame).
   `bit error rate` has the same shape.
-- **Ours:** `sim/modules/wireless/src/medium.cpp:871` writes one sample a reception and nothing at
+- **Ours:** `sim/modules/wireless/src/medium.cpp:875` writes one sample a reception and nothing at
   its end.
 - **What differs:** the reference's vector is defined only while a packet is being received.
   `netlab-validate`'s reader drops `Undefined` entries, so a sample mean agrees (47.4565 dB on
@@ -4366,7 +4366,7 @@ should not spend it again.
   from that, and `:63` the processing gain. An ACK of an 11 Mbit/s station goes out at
   1 Mbit/s (MEASURED: 304 bits in 304 us), so it is read off `dpsk` at SNR + 10.4 dB, and that
   curve is exactly 0 from 14.8 dB.
-- **Ours:** `sim/modules/wireless/src/pipeline.cpp:206` takes `td.tx_attrs->data_rate_bps`, the
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:203` takes `td.tx_attrs->data_rate_bps`, the
   transmitter CHANNEL's rate, with the comment that "the MAC sends every frame at its station's
   channel rate". It does not: `sim/modules/wireless/src/mac.cpp:1192` sends a response at
   `control_rate_`.
