@@ -1,0 +1,31 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case dist-outcome-visualizer
+source analytic
+meta derivation Closed form. Each compared mean is the expectation of the distribution the row names, and each count is the row's `Number of Samples/Distribution`: every outcome is written once, at time 0, and the window [0 s, 3600 s) holds all of them.
+meta gamma gamma (1, 1) is stated by the reference as (scale, shape); its mean is scale * shape = 1, and at (1, 1) it is the exponential of mean 1 under either reading of the argument order.
+meta exponential exponential (1): the argument is the mean, 1.
+meta normal normal (0.0132162747, 0.00609651861): the arguments are the mean and the VARIANCE, so sigma = 0.078080206262534937. The unrestricted row has mean mu = 0.0132162747.
+meta normal-nonnegative The restricted row redraws until the outcome is not negative (oms_dist_nonnegative_outcome), so its outcomes are the normal conditioned on X >= 0: mean mu + sigma * phi(mu/sigma) / Phi(mu/sigma) = 0.067352595276488431, with phi and Phi the standard normal density and distribution function and Phi(mu/sigma) = 0.56720604165282007 the fraction of draws accepted.
+meta caveat The means are expectations, compared with a twenty-run mean of per-run sample means; a per-run number has standard deviation sd / sqrt(n) (0.01, 0.01, 1.565e-4 and 2.469e-4 in the order gamma, exponential, restricted normal, normal).
+meta bands Declared 2026-12-24 before any reference run over the seed list, by the rule of sim/validation/cases/mm1-queue.md with one change stated in sim/validation/cases/dist-outcome-visualizer.md: four times the standard error of the difference of the two twenty-run means, the per-run sd taken from the closed form above, rounded up to one significant figure: 2 %, 2 %, 0.3 % and 3 % relative. The counts are exact: 0.5 absolute.
+meta checked-by sim/modules/validate/tests/test_cases.cpp recomputes all eight numbers from the case parameters.
+meta author netlab validate module, 2026-12-24
+
+value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 10000
+
+value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 1
+
+value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 10000
+
+value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 1
+
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 100000
+
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 0.06735259527648843
+
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 100000
+
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 0.0132162747

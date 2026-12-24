@@ -17,6 +17,7 @@
 #include <system_error>
 
 #include "case_aloha_bus_collisions.hpp"
+#include "case_dist_outcome_visualizer.hpp"
 #include "case_eth_coax_collisions.hpp"
 #include "case_ospf_convergence.hpp"
 #include "netlab/ethernet/builder.hpp"
@@ -476,6 +477,7 @@ RunnerRegistry builtin_runners() {
     r.add("ptp-link", run_ptp_link);
     r.add("mm1-queue", run_mm1);
     r.add("aloha-bus", run_aloha_bus);  // src/case_aloha_bus_collisions.cpp
+    r.add("dist-outcome-visualizer", run_dist_outcome_visualizer);  // src/case_dist_outcome_visualizer.cpp
     r.add("eth-coax-bus", run_eth_coax_bus);
     r.add("eth-coax-collisions", run_eth_coax_collisions);  // src/case_eth_coax_collisions.cpp
     r.add("eth-switched-lan", run_eth_switched_lan);  // src/case_eth_switched_lan.cpp

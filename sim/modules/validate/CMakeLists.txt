@@ -9,6 +9,7 @@ add_library(netlab_validate
   src/cases.cpp
   src/case_tcp_transfer.cpp
   src/case_aloha_bus_collisions.cpp
+  src/case_dist_outcome_visualizer.cpp
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
   src/case_ip_forward_chain.cpp
@@ -26,6 +27,10 @@ target_link_libraries(netlab_validate PUBLIC
   netlab_core netlab_kernel netlab_rng netlab_results netlab_model netlab_packet netlab_netmodel netlab_process
   netlab_ethernet netlab_ip netlab_tcp netlab_udp netlab_apps netlab_rip netlab_ospf netlab_netaddr
   netlab_warnings)
+# netlab_refport: `dist-outcome-visualizer` runs the reference's own dist_source.pr.c, which that
+# module compiles and registers under the reference's model name. netlab_refport does not link
+# netlab_validate, so there is no cycle.
+target_link_libraries(netlab_validate PUBLIC netlab_refport)
 # The case files sit next to the sources and are included by name (case_ospf_convergence.hpp).
 target_include_directories(netlab_validate PRIVATE src)
 
