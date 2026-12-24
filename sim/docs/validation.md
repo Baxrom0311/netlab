@@ -5194,3 +5194,36 @@ other. Any statistic much below 1 has this.
 10 dB and the kernel holds the last sample: at 47 dB a 3336-bit frame still fails once in 53 000.
 The reference retransmitted twice in its 180 000 frames. Ten of the 29 numbers are moved by that
 and carry `no_closed_form`; the bands of section 4 of the notes are sized from it.
+
+## 35. ns-3 devices in a network document, and 5G-LENA hosted (measured 2026-12-23)
+
+Two steps past section 33, both measured against native ns-3.
+
+**An 802.11ax access point and station placed by a network document** (`sim/modules/ns3dev`,
+`sim/docs/ns3dev.md`). The document - our IP host, a 1 us stream, an ns-3.46 802.11ax access
+point (`ns3_wifi_ax_ap`), the radio, a station (`ns3_wifi_ax_sta`) under our IP host - is written
+and loaded through the file format (minor 4) and built by `registry::instantiate`. The radio's
+trace equals, line for line, native ns-3.46's for the same BSS with packet-socket traffic (the
+802.11ax gate's digests at 5, 20 and 40 m), and the goodput the product's statistics report is
+native's to the byte: 112.008, 68.100 and 40.788 Mbit/s at the station's MAC (MCS 11, 7, 4),
+110.515, 67.192 and 40.244 Mbit/s at the receiving IP host (the same packets, 1480 of their 1500
+bytes). The document gives the same statistics, trace and event count on 1, 2 and 4 partitions
+and 1, 2 and 4 threads. Measured in the Debug build (ASan, UBSan), GCC 15.2,
+`netlab_ns3dev_tests`.
+
+**5G NR through 5G-LENA v4.1.1** (`sim/docs/ns3host.md`, "5G NR"). Scoped first: v4.1.1 is the
+release for ns-3.46; natively it needs 18 of ns-3's modules (20 libraries, 29.7 MB of text, a
+7-minute build); the minimal gNB+UE scenario's link closure is 253 objects, of which 169 (127 of
+5G-LENA) were new to the subset, 160 948 non-blank lines with their headers. Hosted, the scenario
+equals native ns-3.46 + 5G-LENA trace for trace at 20, 300 and 600 m (40.000, 8.224 and
+1.040 Mbit/s at MCS 28, 6 and 0; at 600 m half the transport blocks are lost), and NR worlds
+beside each other or beside an 802.11ax world on two threads give what each gives alone.
+Measured in the Debug build (ASan, UBSan), GCC 15.2, `netlab_ns3host_tests "[nr]"`, against
+native Release shared libraries.
+
+**Cost** (Release, `-O3`, GCC 15.2, at `106ebdb0`, best of 7 on one core of the shared machine).
+Hosting costs about 2 % over the same ns-3 code run natively in the same process, for NR as for
+802.11ax (nr 20 m 0.0755 s against 0.0741 s; `sim/docs/ns3host.md`, "Cost"). The whole
+document - two IP hosts and the hosted BSS - runs 2.8 times (5 m) and 3.1 times (40 m) as long
+as the native BSS alone (`sim/docs/ns3dev.md`, "Cost"). The 418 vendored objects are one
+library of 21.5 MB of text in Release.

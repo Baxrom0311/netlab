@@ -234,6 +234,15 @@ const std::map<std::string, Digest> kDigests = {
     {"aa2ba0fe92684aea", {Kind::Producer, "netlab_ns3host_tests"}},  // wifi 20 m model
     {"aca84cf273944976", {Kind::Producer, "netlab_ns3host_tests"}},  // wifi 40 m events
     {"ffa3dc140e467d92", {Kind::Producer, "netlab_ns3host_tests"}},  // wifi 40 m model
+    // ns3host.md, "5G NR" (issue #297 item 2): the minimal 5G-LENA scenario's digests, which
+    // netlab_ns3host_tests "[nr]" asserts against native ns-3.46 + 5G-LENA v4.1.1's.
+    {"fc43c695a9a5a283", {Kind::Producer, "netlab_ns3host_tests"}},  // nr 20 m events
+    {"891ef234132c3ed7", {Kind::Producer, "netlab_ns3host_tests"}},  // nr 20 m model
+    {"87afb3921d5f0c4a", {Kind::Producer, "netlab_ns3host_tests"}},  // nr 300 m events
+    {"a9911eb639a0cfca", {Kind::Producer, "netlab_ns3host_tests"}},  // nr 300 m model
+    {"00be5384b100a52b", {Kind::Producer, "netlab_ns3host_tests"}},  // nr 600 m events
+    {"a2a72e4756af4f9f", {Kind::Producer, "netlab_ns3host_tests"}},  // nr 600 m model
+    {"f29ebd33450c49af934ea5dde8606f855c22c2a6", {Kind::NotADigest, "5G-LENA v4.1.1 upstream commit id"}},
     {"ea50b72ab79b1ec5912c66d5b384effa829f18bc", {Kind::NotADigest, "ns-3.46 upstream commit id"}},
     {"284c77fda5f48b43808fa218eb9ecc4c303a3a77a7b5bf89e3de5d82cef880c8",
      {Kind::NotADigest, "sha256 of the ns-3.46 source archive"}},
