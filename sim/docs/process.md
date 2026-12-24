@@ -371,9 +371,22 @@ kernel's external source, so at the end time every model event runs before endsi
   registered as `ref:wlan_mac` and `ref:wlan_mac_interface`. The rule is in the C shim's
   `op_pro_create` (`sim/modules/refport/src/opnet_c_shim.cpp`): a name given by reference code
   resolves to `ref:<name>` when the registry holds one, and to `<name>` when it does not. Code of
-  ours calls `kp::op_pro_create` and never takes the prefix. A device document that names
-  `wlan_mac_interface` gets ours. `netlab_refport_tests "[wlan]"` asserts the child's model is
-  the reference's, and fails if the rule is removed.
+  ours calls `kp::op_pro_create` and never takes the prefix. `netlab_refport_tests "[wlan]"`
+  asserts the child's model is the reference's, and fails if the rule is removed.
+* **The same rule for a device document (2026-12-24).** A library device document is the
+  reference's node model, so a module it builds runs `ref:<name>` wherever the registry holds one
+  (`model::document_process_model`, `sim/modules/model/src/device_instance.cpp`). Until then a
+  `wlan_station_adv` built from its document got our `wlan_mac_interface`, and the reference's MAC,
+  which finds its interface by the `arp` process record the reference's registers
+  (`refport/ref/src/wlan_mac.pr.c:7416-7418`, `wlan_mac_interface.pr.c:160-166`), ended the run at
+  t = 0. The names the rule moves are pinned by `tests/test_wlan_devices.cpp` ("a device document
+  runs the reference's model where ours shares its name"): `wlan_mac_interface` (both WLAN
+  devices) and `wlan_mac` (the one document that runs the MAC as a module of its own rather than
+  through `wlan_dispatch`, `a4_eth4_f2_fr4_slip4_tr4_w4_discovery_server_adv`, whose four
+  `wlan_mac_<n>_0`), and nothing else.
+  A model registered as `ref:<name>` beside one of ours is a decision about every document that
+  names it, and that test is where it is made. The census does not move: both names are
+  registered.
 
 ## 6. Subqueues (queue modules)
 

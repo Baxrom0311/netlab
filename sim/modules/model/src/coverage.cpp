@@ -94,14 +94,69 @@ TransceiverModel transceiver_model(const Module& m) {
             return {tx ? "eth_bus_tx" : "eth_bus_rx", {}};
         }
         case Medium::Radio:
+            // A radio's pipeline is chosen per transceiver in the node model, and the document
+            // does not carry it: only the device does, through the MAC the radio serves.
+            // transceiver_model(nm, m) below reads that; asked of the module alone, it refuses.
             return {{}, "transceiver '" + m.name +
-                            "' is a radio, which needs a wlan_radio_medium the device document "
-                            "cannot carry (the reference holds the 14 dra_* stages on the channel)"};
+                            "' is a radio, whose pipeline is named by the MAC of its device and not by "
+                            "the module (ask transceiver_model with the device)"};
         case Medium::Unrecorded:
             return {{}, "transceiver '" + m.name + "' does not record its medium"};
         case Medium::None: break;
     }
     return {{}, "transceiver '" + m.name + "': unreachable"};
+}
+
+namespace {
+// The process models of the module(s) a radio transceiver exchanges packets with: the one feeding
+// a transmitter, or the ones a receiver feeds.
+std::vector<std::string> radio_peers(const NodeModel& nm, const Module& m) {
+    std::vector<std::string> out;
+    const bool tx = m.kind == ModuleKind::Transmitter;
+    for (const Connection& c : nm.connections) {
+        if (c.kind != ConnKind::Stream) continue;
+        const std::string& peer = tx ? (c.dst_module == m.name ? c.src_module : std::string{})
+                                     : (c.src_module == m.name ? c.dst_module : std::string{});
+        if (peer.empty()) continue;
+        for (const Module& p : nm.modules)
+            if (p.name == peer) out.push_back(p.process_model);
+    }
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+}  // namespace
+
+std::vector<std::string> wlan_radio_macs() { return {"wlan_dispatch", "wlan_mac"}; }
+
+TransceiverModel transceiver_model(const NodeModel& nm, const Module& m) {
+    if (medium_of(m) != Medium::Radio) return transceiver_model(m);
+    // The one radio pipeline this product has is the WLAN one (wireless::WirelessShared: the
+    // reference's wlan_* stages over dra_closure, dra_bkgnoise and dra_snr). In the reference it is
+    // what the radios of a WLAN MAC carry: of the 405 node models in ~/opnet_std, the 18 that name
+    // `wlan_txdel` are exactly those with a module running wlan_dispatch (17) or wlan_mac (1, the
+    // discovery server), and the radios of tdma_mac and wimax_mac in the five that carry both take
+    // their own (`tdma_txdel`, `wimax_*`). A jammer's are the generic dra_* stages
+    // (jam_pulsed_adv.nd.m). So a radio is mapped when a WLAN MAC is what it serves, and refused by
+    // the MAC's name otherwise: mapping a jammer onto the WLAN pipeline would be a guess.
+    if (const std::int64_t ch = channel_count(m); ch != 1)
+        return {{}, "transceiver '" + m.name + "' declares " + std::to_string(ch) +
+                        " channels and our radio transceiver models carry one"};
+    const auto peers = radio_peers(nm, m);
+    const auto macs = wlan_radio_macs();
+    for (const std::string& p : peers)
+        if (std::find(macs.begin(), macs.end(), p) != macs.end())
+            return {m.kind == ModuleKind::Transmitter ? "wlan_radio_tx" : "wlan_radio_rx", {}};
+    std::string names;
+    for (const std::string& p : peers) names += (names.empty() ? "'" : ", '") + (p.empty() ? "(none)" : p) + "'";
+    return {{}, "transceiver '" + m.name + "' is a radio served by " + (names.empty() ? "no module" : names) +
+                    ", and our radio medium is the WLAN pipeline, which the reference gives only to the "
+                    "radios of wlan_dispatch and wlan_mac"};
+}
+
+std::vector<std::string> radio_transmitter_statistics() { return {"radio transmitter.busy"}; }
+std::vector<std::string> radio_receiver_statistics() {
+    return {"radio receiver.busy", "radio receiver.received power (W)", "radio receiver.signal/noise ratio (dB)"};
 }
 
 std::vector<std::string> ptp_transceiver_statistics() {
@@ -141,6 +196,17 @@ StatwireSource transceiver_statwire_source(const Module& src, std::string_view s
                             "', which our bus transceiver models do not carry"};
         return {std::move(stat), {}, !tx};
     }
+    if (med == Medium::Radio) {
+        // What wlan_radio_tx and wlan_radio_rx register (wireless/src/medium.cpp, op_stat_reg of
+        // stat::kRadioTxBusy, kRadioRxPower, kRadioRxBusy and kRadioRxSnr): the library's radio
+        // wires name the first three, 24, 23 and 1 times.
+        const bool tx = src.kind == ModuleKind::Transmitter;
+        const auto known = tx ? radio_transmitter_statistics() : radio_receiver_statistics();
+        if (std::find(known.begin(), known.end(), stat) == known.end())
+            return {{}, "statistic wire from '" + src.name + "' names '" + stat +
+                            "', which our radio transceiver models do not register"};
+        return {std::move(stat), {}};
+    }
     const auto known = ptp_transceiver_statistics();
     if (std::find(known.begin(), known.end(), stat) == known.end())
         return {{}, "statistic wire from '" + src.name + "' names '" + stat +
@@ -158,7 +224,7 @@ std::vector<std::string> unbuildable_reasons(const NodeModel& nm) {
             case ModuleKind::Queue: continue;
             case ModuleKind::Transmitter:
             case ModuleKind::Receiver: {
-                if (auto t = transceiver_model(m); t.process_model.empty()) out.push_back(t.refusal);
+                if (auto t = transceiver_model(nm, m); t.process_model.empty()) out.push_back(t.refusal);
                 continue;
             }
             default:
@@ -207,7 +273,7 @@ DeviceCoverage device_coverage(const NodeModel& nm, const AvailableModels& have)
         // model is reported here, by name, rather than discovered at instantiation.
         AvailableModels want;
         for (const Module& m : nm.modules)
-            if (auto t = transceiver_model(m); !t.process_model.empty()) want.insert(t.process_model);
+            if (auto t = transceiver_model(nm, m); !t.process_model.empty()) want.insert(t.process_model);
         for (const std::string& n : want) {
             d.transceiver_models.push_back(n);
             if (have.find(n) == have.end())
