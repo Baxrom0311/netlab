@@ -44,10 +44,28 @@ struct WorldOptions {
     std::function<void(const EventRecord&)> on_event;
 };
 
+// Who runs a world's events when the world is not a kernel module of its own: a module that
+// already is one (a process model, sim/modules/ns3dev) owns the world and runs its events as its
+// own. The port must call World::fire(slot) at the time it was given, and must run the calls of
+// one time in the order schedule() was called for them - which is what one module's own events of
+// one time do under every kernel event order - so that ns-3's (timestamp, uid) order is kept.
+class EventPort {
+public:
+    virtual ~EventPort() = default;
+    // The kernel's present time, as the port's owner sees it.
+    virtual SimTime now() const = 0;
+    // Arrange for World::fire(slot) at `at` (never before now()). One pending call per slot.
+    virtual void schedule(std::uint32_t slot, SimTime at) = 0;
+    // Cancel the pending call for `slot`: true iff it was pending, and then it is never made.
+    virtual bool cancel(std::uint32_t slot) = 0;
+};
+
 class World {
 public:
     // Registers the world's module in `partition`. ns-3 time 0 is sim.now() at this call.
     World(kernel::Simulation& sim, kernel::PartitionId partition, WorldOptions options = {});
+    // A world whose events `port` runs; no kernel module is registered. ns-3 time 0 is port.now().
+    explicit World(EventPort& port, WorldOptions options = {});
     ~World();  // destroy(), if it has not run
     World(const World&) = delete;
     World& operator=(const World&) = delete;
@@ -75,6 +93,22 @@ public:
     // Simulator::Destroy() in this world: runs the ScheduleDestroy events and releases the model.
     void destroy();
 
+    // ---- a world on an EventPort
+    // Runs the event of `slot`; the port calls it. A slot that is no longer in flight (the world
+    // was destroyed, or the event released) is ignored.
+    void fire(std::uint32_t slot);
+    // Runs f() as ns-3 code at the port's present time, in the context of ns-3 node `context`:
+    // what an ns-3 event of that node at that time would be, except that it takes no uid and is
+    // not counted (sim/docs/ns3dev.md, "Time"). The present time must lie on ns-3's step grid
+    // (on_grid); the caller waits for the next step (next_step) if it does not.
+    template <class F>
+    decltype(auto) call(std::uint32_t context, F&& f) {
+        Call c(*this, context);
+        return std::forward<F>(f)();
+    }
+    bool on_grid(SimTime t) const;
+    SimTime next_step(SimTime t) const;  // the first time >= t on the grid
+
     kernel::ModuleId module() const;
     // ns-3's Simulator::GetEventCount(): executed events, cancelled ones included.
     std::uint64_t event_count() const;
@@ -86,6 +120,15 @@ public:
     struct Impl;  // defined in world.cpp
 
 private:
+    struct Call {
+        Call(World& w, std::uint32_t context);
+        ~Call();
+        Call(const Call&) = delete;
+        Call& operator=(const Call&) = delete;
+        World& w_;
+        ns3::host::World* previous_;
+        std::uint32_t context_;
+    };
     std::unique_ptr<Impl> impl_;
 };
 
