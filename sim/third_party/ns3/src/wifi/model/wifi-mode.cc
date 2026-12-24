@@ -265,6 +265,24 @@ WifiModeFactory::CreateWifiMode(std::string uniqueName,
                                 DataRateCallback dataRateCallback,
                                 AllowedCallback isAllowedCallback)
 {
+    // NETLAB MODIFICATION (ns3dev): a mode that exists is returned as it is, unwritten.
+    // Every PHY entity rebuilds its mode list on construction (HePhy::BuildModeList), so
+    // upstream rewrites each item with the values it already holds whenever a device is
+    // made; a device built while worlds run (sim/docs/ns3dev.md, "Shared state") must only
+    // read. Names are unique per definition upstream, so the item is the one it would
+    // have rewritten.
+    {
+        const WifiModeFactory* existing = GetFactory();
+        uint32_t j = 0;
+        for (const auto& item : existing->m_itemList)
+        {
+            if (item.uniqueUid == uniqueName)
+            {
+                return WifiMode(j);
+            }
+            j++;
+        }
+    }
     host::AssertSetup("WifiMode registry write"); // NETLAB MODIFICATION (ns3host):
     WifiModeFactory* factory = GetFactory();
     uint32_t uid = factory->AllocateUid(uniqueName);
@@ -316,6 +334,24 @@ WifiModeFactory::CreateWifiMcs(std::string uniqueName,
                                NonHtReferenceRateCallback nonHtReferenceRateCallback,
                                AllowedCallback isAllowedCallback)
 {
+    // NETLAB MODIFICATION (ns3dev): a mode that exists is returned as it is, unwritten.
+    // Every PHY entity rebuilds its mode list on construction (HePhy::BuildModeList), so
+    // upstream rewrites each item with the values it already holds whenever a device is
+    // made; a device built while worlds run (sim/docs/ns3dev.md, "Shared state") must only
+    // read. Names are unique per definition upstream, so the item is the one it would
+    // have rewritten.
+    {
+        const WifiModeFactory* existing = GetFactory();
+        uint32_t j = 0;
+        for (const auto& item : existing->m_itemList)
+        {
+            if (item.uniqueUid == uniqueName)
+            {
+                return WifiMode(j);
+            }
+            j++;
+        }
+    }
     host::AssertSetup("WifiMode registry write"); // NETLAB MODIFICATION (ns3host):
     WifiModeFactory* factory = GetFactory();
     uint32_t uid = factory->AllocateUid(uniqueName);

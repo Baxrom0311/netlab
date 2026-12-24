@@ -92,10 +92,13 @@ Buffer::Recycle(Buffer::Data* data)
 {
     NS_LOG_FUNCTION(data);
     NS_ASSERT(data->m_count == 0);
-    NS_ASSERT(!IS_UNINITIALIZED(g_freeList));
+    // NETLAB MODIFICATION (ns3host, finding T22): a buffer made on one thread may be freed on
+    // another - a world runs on whichever thread runs its partition - and on a thread that has
+    // not made one the list is still uninitialised (null). Upstream, with one thread, asserted
+    // that could not happen and then read through it; such a buffer is freed directly.
     g_maxSize = std::max(g_maxSize, data->m_size);
     /* feed into free list */
-    if (data->m_size < g_maxSize || IS_DESTROYED(g_freeList) || g_freeList->size() > 1000)
+    if (data->m_size < g_maxSize || !IS_INITIALIZED(g_freeList) || g_freeList->size() > 1000)
     {
         Buffer::Deallocate(data);
     }

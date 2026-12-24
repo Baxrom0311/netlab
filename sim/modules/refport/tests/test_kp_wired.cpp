@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -112,6 +113,9 @@ struct Seen {
     int    sar_flush_rc = -1;
     int    rsm_count_before = -1, rsm_count_after = -1;
     bool   sar_is_segment = false;
+    // the bit ranges of three segments: {label, start bit, count, packet size} each
+    std::vector<std::vector<std::array<long long, 4>>> sar_ranges;
+    int    sar_ranges_list_left = -1;
     // the kernel's numbers across the C boundary (finding K57)
     int    type_self = -1, type_node = -1, type_top = -1, type_queue = -1, type_invalid = -1;
     std::string top_name;
@@ -464,6 +468,36 @@ private:
         g.rsm_count_after = static_cast<int>(op_sar_buf_size(rsm));
         op_sar_buf_destroy(seg);
         g.sar_after_destroy = op_sar_buf_size(seg);
+
+        // -- the bit ranges of a segment ------------------------------------------------------------
+        // A 1000-bit packet inserted under label 7 and a 600-bit one under label 0, taken off in
+        // 400-bit segments, each read as wimax_mac reads one (its C form :1236-1248): take the
+        // list, remove every element from the head, print it, free the list.
+        ::Sbhandle two = op_sar_buf_create(OPC_SAR_BUF_TYPE_SEGMENT, OPC_SAR_BUF_OPT_DEFAULT);
+        op_sar_segbuf_pk_insert(two, op_pk_create(1000), 7);
+        op_sar_segbuf_pk_insert(two, op_pk_create(600), 0);
+        while (op_sar_buf_size(two) > 0) {
+            Packet* s = op_sar_srcbuf_seg_remove(two, 400);
+            if (s == OPC_NIL) break;
+            List* ranges = op_sar_seg_bitrange_list_get(s);
+            std::vector<std::array<long long, 4>> seen;
+            while (op_prg_list_size(ranges) > 0) {
+                auto* range = static_cast<Sar_Bitrange*>(op_prg_list_remove(ranges, OPC_LISTPOS_HEAD));
+                OpT_Int64 label = -1, start = -1, count = -1, size = -1;
+                (void)op_sar_bitrange_info_get(range, OPC_SAR_BITRANGE_PROPERTY_LABEL_INT64, &label);
+                (void)op_sar_bitrange_info_get(range, OPC_SAR_BITRANGE_PROPERTY_STARTBIT_INT64, &start);
+                (void)op_sar_bitrange_info_get(range, OPC_SAR_BITRANGE_PROPERTY_COUNT_INT64, &count);
+                (void)op_sar_bitrange_info_get(range, OPC_SAR_BITRANGE_PROPERTY_PKSIZE_INT64, &size);
+                seen.push_back({label, start, count, size});
+                op_sar_bitrange_print(range);
+                op_sar_bitrange_destroy(range);
+            }
+            g.sar_ranges_list_left = op_prg_list_size(ranges);
+            op_prg_mem_free(ranges);
+            g.sar_ranges.push_back(seen);
+            op_pk_destroy(s);
+        }
+        op_sar_buf_destroy(two);
     }
 
 public:
@@ -736,6 +770,32 @@ TEST_CASE("a segmentation buffer is measured, read, drained and destroyed", "[re
     CHECK(r.seen.rsm_count_after == 0);
     // :36-37 -- a destroyed buffer has no size to report.
     CHECK(r.seen.sar_after_destroy == 0);
+}
+
+TEST_CASE("a segment's bit ranges cross the C boundary: label, start bit, count and packet size",
+          "[refport][wired][sar][bitrange]") {
+    // sar_prim_prototypes.h:39-54 and p_sr_type.h:45-54 name the four properties; the values are
+    // our reading of those names (process/include/netlab/process/sar.hpp, SarBitrange). 1000 bits
+    // under label 7 and 600 under label 0, in 400-bit segments: the third segment crosses from
+    // the first packet into the second and carries one range of each.
+    const Ran r = run_once();
+    using R = std::vector<std::array<long long, 4>>;
+    REQUIRE(r.seen.sar_ranges.size() == 4);
+    CHECK(r.seen.sar_ranges[0] == R{{7, 0, 400, 1000}});
+    CHECK(r.seen.sar_ranges[1] == R{{7, 400, 400, 1000}});
+    CHECK(r.seen.sar_ranges[2] == R{{7, 800, 200, 1000}, {0, 0, 200, 600}});
+    CHECK(r.seen.sar_ranges[3] == R{{0, 200, 400, 600}});
+    CHECK(r.seen.sar_ranges_list_left == 0);
+    // op_sar_bitrange_print: one log line a range, the same four numbers.
+    std::size_t printed = 0;
+    bool crossing = false;
+    for (const std::string& l : r.logs) {
+        if (l.find("bitrange: label ") == std::string::npos) continue;
+        ++printed;
+        if (l.find("bitrange: label 0, start bit 0, count 200, packet size 600") != std::string::npos) crossing = true;
+    }
+    CHECK(printed == 5);
+    CHECK(crossing);
 }
 
 TEST_CASE("object types, positions, sizes and queue statistics cross the C boundary as the kernel's numbers",

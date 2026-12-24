@@ -89,6 +89,20 @@ struct World
     std::shared_ptr<void> wifiSpectrumModels;
     // wifi/model/phy-entity.cc: PhyEntity::m_globalPpduUid
     uint64_t ppduUid = 0;
+
+    // The 5G-LENA import (sim/third_party/ns3/PROVENANCE.md, "5G-LENA"):
+    // antenna/model/phased-array-model.cc: PhasedArrayModel::m_idCounter and
+    // m_outOfDateAntennaPairChannel (a SymmetricAdjacencyMatrix<bool>, held type-erased)
+    uint32_t phasedArrayIdCounter = 0;
+    std::shared_ptr<void> phasedArrayOutOfDate;
+    // buildings/model/building-list.cc: BuildingListPriv::DoGet()::ptr
+    std::shared_ptr<void> buildingListSlot;
+    // contrib/nr/helper/nr-spectrum-value-helper.cc: g_nrSpectrumModelMap
+    std::shared_ptr<void> nrSpectrumModels;
+    // contrib/nr/model/nr-ue-mac.cc: NrUeMac::g_raPreambleId
+    uint8_t nrRaPreambleId = 0;
+    // contrib/nr/model/nr-rrc-protocol-ideal.cc: the two handover message maps and their counters
+    std::shared_ptr<void> nrIdealRrcHandover;
 };
 
 /** The world selected on this thread. A thread with none selected uses the process's own world

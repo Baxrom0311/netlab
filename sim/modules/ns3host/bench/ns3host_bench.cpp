@@ -1,4 +1,4 @@
-// Run time of the two gate scenarios: hosted on netlab's kernel, and native (DefaultSimulatorImpl)
+// Run time of the gate scenarios (point-to-point, 802.11ax, 5G-LENA NR): hosted on netlab's kernel, and native (DefaultSimulatorImpl)
 // in a NativeWorld of the same binary. "run" is the simulation alone (the kernel's
 // run_to_completion, or Simulator::Run), as the native drivers' run_s measures it; "all" adds
 // building the model and destroying it. Digests are printed so that a timing is never of a run
@@ -48,8 +48,10 @@ Digests hosted(const P& p, Best& b) {
     return d;
 }
 
-template <class Build>
-Digests native(Build&& build, Best& b) {
+// `release` runs in the world after the simulation and before it is destroyed (the NR
+// scenario's helpers are let go there, as its native driver does before Simulator::Destroy).
+template <class Build, class Release = void (*)()>
+Digests native(Build&& build, Best& b, Release release = [] {}) {
     const auto t0 = Clock::now();
     TraceRecorder ev, model;
     netlab::ns3host::NativeWorld w({netlab::ns3host::Uniform::ns3, event_hook(ev)});
@@ -57,6 +59,7 @@ Digests native(Build&& build, Best& b) {
     const auto t1 = Clock::now();
     w.run();
     const auto t2 = Clock::now();
+    w.run_in(release);
     w.destroy();
     b.add(secs(t1, t2), secs(t0, Clock::now()));
     return digests(ev, w.event_count(), model);
@@ -91,6 +94,24 @@ int main(int argc, char** argv) {
         char a[64], b[64];
         std::snprintf(a, sizeof a, "wifi %.0f m hosted", dist);
         std::snprintf(b, sizeof b, "wifi %.0f m native (in-process)", dist);
+        report(a, bh, h);
+        report(b, bn, n);
+    }
+    for (double dist : {20.0, 600.0}) {
+        ns3host_scenario::NrParams p;
+        p.distance_m = dist;
+        Best bh, bn;
+        Digests h, n;
+        for (int i = 0; i < reps; ++i) {
+            h = hosted<HostedNr>(p, bh);
+            ns3host_scenario::NrResult res;
+            ns3host_scenario::NrCtx ctx{};
+            n = native([&](TraceRecorder& m) { ns3host_scenario::BuildNr(p, m, res, ctx); }, bn,
+                       [&] { ctx = {}; });
+        }
+        char a[64], b[64];
+        std::snprintf(a, sizeof a, "nr %.0f m hosted", dist);
+        std::snprintf(b, sizeof b, "nr %.0f m native (in-process)", dist);
         report(a, bh, h);
         report(b, bn, n);
     }

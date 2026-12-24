@@ -77,6 +77,8 @@ Model make_sample_model() {
     host.modules.push_back(Module{"rx", ModuleKind::Receiver, "", {}});
     host.modules.push_back(Module{"sink", ModuleKind::Processor, "sink_proc", {}});
     host.connections.push_back(Connection{"s_gen_tx", ConnKind::Stream, "gen", 0, "tx", 0, "", ""});
+    // A stream's own attribute (format minor 4), as IP's interface streams carry them.
+    host.connections.back().attrs = {NamedValue{"ip addr index", Value::integer(0)}};
     host.connections.push_back(Connection{"s_rx_sink", ConnKind::Stream, "rx", 0, "sink", 0, "", ""});
     host.connections.push_back(Connection{"w_busy", ConnKind::StatWire, "tx", 0, "gen", 0, "channel busy", "rate hint"});
     b.node_model(host);

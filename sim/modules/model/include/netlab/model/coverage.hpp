@@ -83,6 +83,15 @@ struct TransceiverModel {
     std::string refusal;  // non-empty exactly when process_model is empty
 };
 TransceiverModel transceiver_model(const Module& m);
+// The same, for a module of `nm`: a RADIO transceiver's pipeline is named by the MAC it serves,
+// which only the device says. One channel serving wlan_dispatch or wlan_mac (wlan_radio_macs)
+// becomes `wlan_radio_tx` / `wlan_radio_rx`, the wireless module's radios over its WLAN pipeline;
+// any other radio is refused by its MAC's name. Every other module answers as above.
+TransceiverModel transceiver_model(const NodeModel& nm, const Module& m);
+std::vector<std::string> wlan_radio_macs();
+// What wlan_radio_tx / wlan_radio_rx register, in name order.
+std::vector<std::string> radio_transmitter_statistics();
+std::vector<std::string> radio_receiver_statistics();
 
 // The statistics our point-to-point transceiver models actually register, in name order. A
 // statistic wire whose source is a transceiver names one of these after its channel prefix is

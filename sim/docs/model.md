@@ -89,7 +89,7 @@ Two levels, both in the file:
   from the identifier *before* verification, since a new major may change the layout). A major bump is
   required for removing/reordering/retyping a field, changing semantics of an existing field, or
   tightening validation so previously valid files break.
-* **Minor** (`format_minor`, currently **1**) — backwards-compatible additions only: new table fields
+* **Minor** (`format_minor`, currently **3**) — backwards-compatible additions only: new table fields
   appended at the end of a table, new enum values appended, new tables. FlatBuffers ignores unknown
   fields, so an older reader of a newer minor loads what it understands. Consequences, by design:
   - unknown fields are dropped when such a file is re-written (the writer always emits the *current*
@@ -107,6 +107,21 @@ path of the field, from the loader and from the JSON decoder alike. FlatBuffers 
 absent scalar from one written at its default, so "the version and the fields must agree" is only
 checkable in that direction — and it is the direction that catches a hand-edited or
 wrongly-generated file. `kModulePositionMinor` in `model.hpp` is the constant.
+
+**What minor 4 added (2026-12-23):** `Connection.attrs` and `Stream.attrs` — a stream object's own
+attributes, which `process::Network` always had (`set_attr` on a stream's objid) and a file could not
+say. Our IP layer finds its interfaces by them: the stream that reaches an interface carries
+`ip addr index` (`ip/src/dispatch.cpp`, `discover_streams`), so until minor 4 no IP node could be
+written in a document at all. Plain values only (a compound is refused by the instantiator with the
+stream's name); a statistic wire carries none (refused by the validator). The JSON form writes
+`attrs` only when there are some, so a document without any reads and writes as before. The version
+rule is minor 1's: a file that declares a minor below 4 and carries a stream attribute is
+`UnsupportedVersion` with the path, from both decoders (`kStreamAttrsMinor`). Minor 2 added
+`Model.streams` (`sim/docs/cli.md`), and minor 3 `NodeModel.selfdesc` (`sim/docs/node-models.md`);
+this was written as minor 3 on its branch and became 4 when it met main's self description. The
+same day `registry::instantiate` learnt to write a Compound or List attribute value as the compound
+objects a process model reads (`op_ima_obj_attr_get` on a compound, rows as children) instead of
+skipping it: see `sim/docs/ns3dev.md`, "A network document".
 
 Extension points that need no version bump: `Model.extensions`, `ProcessModel.extensions` and the
 opaque `ProcessModel.state_table` / module `attrs` value trees.

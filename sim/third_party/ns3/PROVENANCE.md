@@ -49,7 +49,7 @@ Lines (non-blank): sources 97 980, headers 80 275.
 
 Every change is marked `NETLAB MODIFICATION (ns3host)` at the place it is made, and
 `netlab-changes.patch` is the whole difference from upstream (`diff -ruN` of the 550 taken files
-against the archive). One file is new: `src/core/model/netlab-world.h/.cc` (`NETLAB ADDITION`).
+against the archive; since the 5G-LENA import, of all 937, the 5G-LENA ones against v4.1.1). One file is new: `src/core/model/netlab-world.h/.cc` (`NETLAB ADDITION`).
 
 ns-3 runs one simulation per process and keeps it in globals. netlab hosts several, each inside
 one kernel module, on several threads at once. The changes do one of three things to each global
@@ -74,7 +74,9 @@ the closure has (the inventory is `sim/docs/ns3host.md`, "Shared state"):
      spectrum models, whose uids are per world).
 2. **Per thread** — caches whose content never shows in results: the free lists of
    `network/model/buffer.{h,cc}`, `byte-tag-list.cc`, `packet-metadata.{h,cc}` (with a flag
-   marking a thread's list destroyed, in place of clearing the process-wide `m_enable`);
+   marking a thread's list destroyed, in place of clearing the process-wide `m_enable`; a
+   buffer freed on a thread that has not made one is deallocated directly, finding T22 of
+   `sim/docs/ns3host.md`, "Shared state");
    the hashers of `core/model/hash.cc` and `type-id.cc`; `EmptyAttributeChecker`'s value
    (`core/model/attribute.cc`).
 3. **Shared, read-only once running, and checked** — the TypeId registry
@@ -82,7 +84,11 @@ the closure has (the inventory is `sim/docs/ns3host.md`, "Shared state"):
    (`time.cc`), the fatal-stream list (`fatal-impl.cc`), the address-type registry
    (`network/model/address.cc`), the WifiMode factory (`wifi/model/wifi-mode.cc`),
    `PacketMetadata::Enable`: every write calls `host::AssertSetup`, which aborts while any
-   hosted event is executing.
+   hosted event is executing. One change makes a write that upstream repeats a read
+   (2026-12-23, for `sim/modules/ns3dev`, marked `NETLAB MODIFICATION (ns3dev)`):
+   `WifiModeFactory::CreateWifiMode`/`CreateWifiMcs` return a mode whose name exists without
+   rewriting it, since every PHY rebuilds its mode list on construction and a device may be
+   built while other worlds run.
 
 And two that serve the above:
 
@@ -91,3 +97,68 @@ And two that serve the above:
   counted and copied by worlds on different threads at once.
 - `core/model/nstime.h`: `host::PrepareProcess` is a friend, to clear the marked times once as
   `Simulator::Run` does.
+
+## 5G-LENA
+
+| | |
+|---|---|
+| repository | https://gitlab.com/cttc-lena/nr (CTTC's 5G-LENA, ns-3's `nr` contrib module) |
+| release | `v4.1.1`, commit `f29ebd33450c49af934ea5dde8606f855c22c2a6` (2025-10-16), the release its notes give as compatible with ns-3.46; v5.x is for ns-3.47 and later |
+| licence | GPL-2.0-only (272 of the files taken), MIT (9: the traffic generators' and a few utilities'), each by its `SPDX-License-Identifier`; `contrib/nr/LICENSE` and `contrib/nr/LICENSES/` are upstream's, unchanged |
+| taken | 2026-12-23, for issue #297 item 2 (sim/modules/ns3host, "5G NR") |
+| used by | `sim/modules/ns3host` (`tests/test_nr.cpp`) |
+
+**What was taken.** The link closure of `sim/modules/ns3host/tests/scenarios/nr_scenario.hpp`
+(one gNB, one UE, no EPC), measured as for the first import: `tools/closure.py` with
+`NS3_CLOSURE_SRC` set to ns-3.46 with v4.1.1 in `contrib/nr`, `NS3_CLOSURE_BLD` to its Release
+build (GCC 15.2, Eigen and SQLite off, all of ns-3's modules that `nr` needs: antenna,
+applications, bridge, buildings, config-store, core, csma, flow-monitor, internet, internet-apps,
+mobility, network, point-to-point, propagation, spectrum, stats, traffic-control,
+virtual-net-device), `NS3_CLOSURE_CONTRIB=nr`, and the runs `--stop=0.6` and
+`--stop=0.6 --distance=600` (which asked for `ns3::NrNoOpHandoverAlgorithm` by name). The closure
+is **253 objects**: nr 127, core 41, network 34, spectrum 16, internet 11, mobility 8, antenna 5,
+buildings 5, propagation 5, stats 1. 84 of them were already here; **169 are new**: the 127 of
+5G-LENA (`contrib/nr/{model,helper,utils}/...`) and 42 of ns-3 (antenna 5, buildings 5, core 1,
+internet 11, mobility 3, network 1, propagation 3, spectrum 12, stats 1). `tools/headers.py`
+(same variables) gives the headers they and the scenario reach: **218 new** (5G-LENA 154, ns-3
+64). Upstream's paths are kept: `contrib/nr/<dir>/<file>`, as in an ns-3 tree. A static program
+linked from exactly the closure's objects gives native's traces (20 m: event digest
+`fc43c695a9a5a283`, model digest `891ef234132c3ed7`).
+
+Lines (non-blank, as taken): 5G-LENA sources 94 183, headers 37 249; ns-3's new sources 14 391,
+headers 15 125. `sources.cmake` puts `internet` and `nr` after `point-to-point`, in the order the
+loader initialises them for the NR driver, so the first import's order is unchanged.
+
+**What was changed**, each marked `NETLAB MODIFICATION (5G-LENA import)`:
+
+1. **Per world**, as the first import's (kind 1 above): `antenna/model/phased-array-model.cc`
+   (the array id counter and the matrix of out-of-date antenna pairs, which the channel model
+   reads and clears while running), `buildings/model/building-list.cc` (the list, as NodeList's),
+   `contrib/nr/helper/nr-spectrum-value-helper.cc` (the spectrum-model cache, as wifi's),
+   `contrib/nr/model/nr-ue-mac.cc` (`NrUeMac::g_raPreambleId`, the random-access preamble
+   counter every UE takes from), `contrib/nr/model/nr-rrc-protocol-ideal.cc` (the handover
+   message maps and their counters). The upstream statics stay defined and unused.
+2. **Refused in a world**: `contrib/nr/helper/nr-{phy,mac}-rx-trace.cc`, NrHelper's file traces,
+   keep their files and file names in static members written by trace sinks while running; their
+   constructors end the program with a message naming them when a world is selected. A plain
+   ns-3 program has them as upstream.
+3. **A shared write made a read**: `contrib/nr/helper/nr-channel-helper.cc`'s four name tables
+   and the TDD pattern's three (`contrib/nr/model/nr-{gnb-phy,ue-phy,phy}.cc`) are `const` and
+   read with `find` (upstream's `operator[]` inserts into a static on a missing key; a missing
+   key still gives the default value); `internet/model/tcp-option.cc`'s
+   `CreateOption` uses a factory of its own call instead of a static one it sets the TypeId of.
+4. **Includes only**: `contrib/nr/model/nr-initial-association.{h,cc}` included `nr-module.h`
+   (every header of 5G-LENA, and through them ns-3's internet and internet-apps modules), and
+   `contrib/nr/model/nr-fh-control.cc` `core-module.h`; each now includes the headers it uses,
+   so the header closure is what the code reaches (with them it was 671 new headers, not 218).
+5. **Registered eagerly**: twelve classes registered their TypeId on first use, which can be
+   inside an event (`NrDataRadioBearerInfo`, made by the gNB RRC when a bearer is set up, was
+   the first the hosted run met); each now has `NS_OBJECT_ENSURE_REGISTERED`:
+   `NrChannelHelper`, `IdealBeamformingAlgorithm`, `NrEpcGnbApplication`, `NrInterferenceBase`,
+   `NrInterference`, `NrDataRadioBearerInfo`, `NrSignalingRadioBearerInfo`,
+   `NrRrcConnectionRequestHeader`, `NrIdealHandoverPreparationInfoHeader`,
+   `NrIdealHandoverCommandHeader`, `NYUPropagationLossModel` and ns-3's
+   `stats/model/data-calculator.cc` `DataCalculator`.
+
+`tools/static-inventory.tsv` classifies the new objects' statics; the class `refused` is new.
+`netlab-changes.patch` includes these files (paths `a/contrib/nr/...` against v4.1.1).

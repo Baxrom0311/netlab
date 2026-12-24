@@ -63,11 +63,38 @@ remove in the scheduling event, destroy events (one removed), an event after the
 and in a `NativeWorld`, and requires the two traces, the expiry answers and the counts to be
 equal line for line.
 
+## A world on an EventPort
+
+A world need not be a kernel module of its own. `World(EventPort&)` makes one whose events are
+run by an owner that already is one - a process model, in `sim/modules/ns3dev` - through three
+calls: `now()`, `schedule(slot, at)` and `cancel(slot)`. The owner runs a due event with
+`World::fire(slot)`. Everything above is unchanged: the same `KernelSimulatorImpl`, the same uid
+order (the owner's events of one time run in the order it scheduled them, which the kernel
+guarantees for one module's self-scheduled events), the same flush of what is scheduled outside a
+dispatch. `origin` is the owner's time when the world is made.
+
+`World::call(context, f)` runs `f` as ns-3 code at the port's present time: the world is selected
+on the calling thread, a dispatch is open (so a shared-state write aborts, as in an event), and
+`Simulator::Now()` and `GetContext()` answer for that time and context. It is how an owner hands
+ns-3 a packet that arrived at it. The present time must be on ns-3's grid (`on_grid`;
+`next_step` gives the next time that is); `call` off the grid aborts. An event `f` schedules
+for the present time runs after `f`, as one scheduled by an event would.
+
+`tests/test_seam.cpp` runs the seam program on a port and requires native's lines and counts;
+`tests/test_port.cpp` runs the point-to-point gate (two seed/run pairs) and the 802.11ax gate at
+5 m on a port and requires the digests of the world that is its own module.
+
+**One copy of ns-3 per process.** The subset is linked as one shared library,
+`libnetlab_ns3.so` (`netlab_ns3_shared`, from the same objects, compiled position-independent),
+not as objects in each executable. Since `sim/modules/registry` links `ns3dev`, every program
+that links the registry links ns-3; as objects, each such executable carried its own 8.5 MB of
+ns-3 text and every test binary relinked them.
+
 ## Shared state
 
 ns-3 keeps one simulation per process in globals. Each global of the subset is one of five
 kinds, and `netlab_ns3_static_inventory` (ctest) checks every writable or thread-local static
-object of the 249 objects against `sim/third_party/ns3/tools/static-inventory.tsv`; one that no
+object of the 249 objects (418 since the 5G-LENA import, "5G NR") against `sim/third_party/ns3/tools/static-inventory.tsv`; one that no
 rule classifies fails it, so a new global is a decision, not an accident. Measured 2026-12-23 in
 the Debug builds (ASan, UBSan): GCC 15.2, 2 591 symbols; Clang 21.1.8, 3 372 (Clang's sanitizer
 emits more bookkeeping symbols, and tags variable names with `[abi:cxx11]`, which the check
@@ -92,6 +119,17 @@ habits that break it, both now fixed and both invisible to a model:
 - **Address types numbered in first-use order** (`Address::Register`), at run time - a
   `PacketSocketServer` starting, for one. Across worlds on several threads that order is a race;
   each address type has a fixed number now. Nothing in the subset orders addresses by type.
+
+A third was ours, found by `sim/modules/ns3dev`'s determinism case (**finding T22**, 2026-12-23;
+kept here and not in `reference-findings.md`, which registers disagreements with the reference
+and has no side for it): the buffer free list made per thread above is, upstream, a pointer made
+on the first `Buffer::Create`, and `Buffer::Recycle` assumed it existed. A world runs on whichever
+thread runs its partition, so a packet made on one thread can be freed on a worker that has never
+made one, and read through a null list - `AddressSanitizer: SEGV` in `Buffer::Recycle` on a
+kernel worker, from a `WifiMpdu` freeing its packet, on 4 partitions and 4 threads, once in four
+runs (GCC 15.2 Debug). The gate's multi-thread cases had passed because each worker happened to
+make a packet first. Such a buffer is deallocated directly now; `test_seam.cpp` frees a packet on
+a fresh thread (SEGV without the change, passes with it).
 
 The reference count of `SimpleRefCount` is atomic: what the shared registries hold (attribute
 values, checkers, accessors, constructor callbacks) is reference counted and copied by worlds on
@@ -154,6 +192,71 @@ bytes, goodput, dominant MCS, the event digest and the model digest:
 hosted runs give the same numbers.) Two wifi worlds in two partitions on two threads give what
 each gives alone.
 
+## 5G NR through 5G-LENA (#297, item 2)
+
+**Scope, measured first.** 5G-LENA is CTTC's `nr` module, an ns-3 contrib module built by ns-3's
+own CMake. The release for ns-3.46 is **v4.1.1** (tag `v4.1.1`, commit
+`f29ebd33450c49af934ea5dde8606f855c22c2a6`, 2025-10-16; its release notes name ns-3.46; the
+v5.x releases are for ns-3.47 and 3.48). Built natively with ns-3.46 (Release, GCC 15.2, Eigen
+and SQLite off), `nr` needs 18 of ns-3's modules (antenna, applications, bridge, buildings,
+config-store, core, csma, flow-monitor, internet, internet-apps, mobility, network,
+point-to-point, propagation, spectrum, stats, traffic-control, virtual-net-device): 20 shared
+libraries, 29.7 MB of text (38.9 MB on disk), of which `libns3.46-nr.so` is 11.6 MB; the build
+took 6 min 58 s wall and 1.57 GB peak memory. 5G-LENA's `model`, `helper` and `utils` are 410
+files, 120 897 lines of `.cc` and 52 480 of headers.
+
+A minimal gNB+UE scenario needs much less than the modules: `tests/scenarios/nr_scenario.hpp`
+is one gNB and one UE, no EPC (so none of ns-3's IP stack runs: IPv4 datagrams are handed to the
+gNB's `NetDevice` with the bearer tag, as 5G-LENA's RAN-only examples do), 3.5 GHz, 20 MHz,
+numerology 1, 3GPP UMi with LOS forced and no shadowing, ideal direct-path beamforming,
+isotropic 1x1 antennas, 1000-byte datagrams every 200 us from 0.4 s; goodput is counted from
+0.5 s to 1 s. Without an EPC two of NrHelper's defaults have to be set by hand, as it sets them
+itself when it has one: RLC UM on the gNB's bearers (its default, RLC saturation mode, has no
+PDCP and carries nothing) and no RLC saturation mode at the UE (it generates uplink filler the
+gNB cannot hand up). Its link closure (`sim/third_party/ns3/PROVENANCE.md`, "5G-LENA") is 253
+objects, 169 of them not already vendored - 127 of 5G-LENA, 42 of ns-3 - and 218 new headers:
+**160 948 non-blank lines** added to the subset (5G-LENA 131 432, ns-3 29 516).
+
+What hosting it took, beyond copying: five more globals per world (the phased-array id counter
+and its matrix of out-of-date antenna pairs, BuildingList, the NR spectrum-model cache, the UE
+MAC's random-access preamble counter, the ideal RRC's handover maps); NrHelper's file traces
+(`NrPhyRxTrace`, `NrMacRxTrace`, whose files are static members written while running) refused
+in a world by name; seven name tables made `const` and read with `find` instead of `operator[]`;
+a static `ObjectFactory` in `TcpOption::CreateOption` made the call's own; two includes of
+`*-module.h` aggregates replaced by the headers used (with them the header closure was 671, not
+218). Every static of the 169 new objects is classified in `tools/static-inventory.tsv`.
+
+Two more upstream habits of the kind "Shared state" describes turned up on the first hosted run
+and are fixed the same way: twelve classes registered their TypeId on first use (the gNB RRC
+makes an `NrDataRadioBearerInfo` when the bearer is set up, inside an event) and are registered at
+static initialisation now; and three of the seven name tables above (the TDD pattern's, which a
+UE's PHY reads when the gNB's pattern reaches it) were found by the inventory of the Debug build,
+where they are not inlined away.
+
+**The result.** `test_nr.cpp` requires hosted to equal native ns-3.46 + 5G-LENA v4.1.1 in
+datagrams sent, transport blocks decoded and lost, packets and bytes received, goodput, dominant
+MCS, the event digest and the model digest (every downlink transport block the gNB's MAC
+schedules, every one the UE's PHY decodes with its SINR and TBLER, every datagram handed to the
+gNB and up from the UE):
+
+| distance | goodput | MCS | TBs lost | events | event digest | model lines | model digest |
+|---|---|---|---|---|---|---|---|
+| 20 m | 40.000 Mbit/s (all offered) | 28 | 0 of 1 198 | 53 318 | `fc43c695a9a5a283` | 8 386 | `891ef234132c3ed7` |
+| 300 m | 8.224 Mbit/s | 6 | 0 of 1 198 | 53 314 | `87afb3921d5f0c4a` | 6 010 | `a9911eb639a0cfca` |
+| 600 m | 1.040 Mbit/s | 0 | 600 of 1 198 | 52 139 | `00be5384b100a52b` | 4 875 | `a2a72e4756af4f9f` |
+
+(native: `~/netlab-oracles/ns3/nr/minimal/nr_native --distance=<d>`, seed 1 run 1, ns-3.46 +
+5G-LENA v4.1.1 Release shared libraries, GCC 15.2, run 2026-12-23; the hosted runs, GCC 15.2 Debug
+with ASan and UBSan, give the same numbers.) Two NR worlds in two partitions on two threads give
+what each gives alone, and so do an NR world and an 802.11ax world side by side. The three cases
+take 57.9 s in the Debug build (17.0, 15.2 and 25.1 s).
+
+**What it cost.** The import is 937 vendored files (was 550) and one shared library for all
+three models: `libnetlab_ns3.so` is 281 MB of text in the Debug build (ASan, UBSan, `-g`). The
+static inventory now checks 418 objects and 4 532 symbols (GCC 15.2 Debug), none unclassified.
+Run time against native is in "Cost".
+
+
 ## Cost
 
 Measured 2026-12-23 at `0f83686f` plus the timing program as committed with this text, on this
@@ -183,13 +286,48 @@ In the Debug build with ASan and UBSan (the development build), `netlab_ns3host_
 104 s, almost all of it the 802.11ax worlds (26 s and 22 s for the two wifi cases) and the 128
 p2p worlds of the partition test (9 s).
 
+**With 5G-LENA** (measured 2026-12-24 at `106ebdb0`, the same way: `netlab_ns3host_bench 7` twice,
+each scenario's figure the best of 7 runs on core 6, the machine shared at load average about 21).
+netlab: Release (`-O3`, no sanitizers), GCC 15.2; for this timing tree GCC's `-O3`-only
+warnings were not errors (see the note below). Native: ns-3.46 + 5G-LENA v4.1.1 Release, GCC
+15.2, upstream's shared libraries (`nr_native`, best of 7, interleaved with the two bench runs).
+
+| scenario | native ns-3.46 + 5G-LENA (shared libraries) | native, in-process (`NativeWorld`) | hosted | hosted / in-process |
+|---|---|---|---|---|
+| nr 20 m (53 318 events) | 0.066-0.139 s | 0.0741-0.0752 s | 0.0755-0.0767 s | 1.02 |
+| nr 600 m (52 139 events) | 0.099-0.111 s | 0.0619-0.0629 s | 0.0628-0.0639 s | 1.02 |
+| wifi 40 m (90 909 events) | | 0.1169-0.1173 s | 0.1198-0.1206 s | 1.03 |
+| p2p (7 393 events) | | 0.0115-0.0122 s | 0.0118-0.0125 s | 1.02-1.03 |
+
+Hosting the NR model costs about 2 % over the same code run natively in the same process, as for
+wifi. Against upstream's shared libraries the machine was too loaded to resolve a ratio: the same
+native binary gave 0.066 s and 0.139 s for the 20 m run in two batches minutes apart (wifi 5 m
+was as unstable in the bench itself and is left out). Every timed run gave the digests of
+"5G NR" and "802.11ax".
+
+Size: the 418 vendored objects are one library, `libnetlab_ns3.so`, of 21.50 MB of text (27.3 MB
+on disk) in Release; native ns-3.46 with 5G-LENA is 20 shared libraries of 29.7 MB of text
+(38.9 MB). Building the 418 objects took 241 s of wall time with 8 jobs on the shared machine
+(Release); in the Debug build the library is 281 MB of text. `netlab_ns3host_tests` took 310 s
+in the Debug suite run with five other suites beside it, of which the three NR cases are 58 s
+alone.
+
+A note on the Release build: GCC 15.2 at `-O3` reports warnings `-O0` does not, and `-Werror`
+makes them errors - `maybe-uninitialized` in `sim/modules/atm/src/attributes.cpp`,
+`stringop-overflow` in `sim/modules/bgp/src/formats.cpp`, and in the reference C of
+`sim/modules/refport` `maybe-uninitialized`, `stringop-truncation`, `unused-result` and a
+redefinition of `NDEBUG` (the reference defines it; CMake's Release flags do too). None is in this module. The timing tree was
+configured with those warnings demoted and the reference C built without `-DNDEBUG`.
+
 ## Not done
 
-- One world per kernel module; ns-3 models do not yet exchange packets with netlab models. A
-  bridge would be a kernel link between the world's module and a netlab module, with ns-3 events
-  crossing it as messages - the seam already makes every ns-3 event a kernel event.
-- The subset is the closure of the two gate models. A model that reaches further (a TCP/IP stack,
-  `SpectrumWifiPhy` with a spectrum channel, mobility) needs the closure measured again with
-  `tools/closure.py` and its globals classified.
+- ns-3 models exchange packets with netlab models only as `sim/modules/ns3dev`'s devices do:
+  one world per owning process model, packets crossing as sizes over packet streams.
+- The subset is the closure of the three gate models. A model that reaches further (a TCP/IP
+  stack, `SpectrumWifiPhy` with a spectrum channel, mobility, 5G-LENA with an EPC, handover, or
+  its file traces) needs the closure measured again with `tools/closure.py` and its globals
+  classified; NrHelper's file traces are refused in a world by name.
+- 5G-LENA is hosted at the ns-3 level only: there is no `sim/modules/ns3dev` device for a gNB or
+  a UE yet, so a network document cannot place one.
 - `ScheduleWithContext` from another thread (ns-3's real-time path) has no meaning here: a world
   runs on whichever thread runs its partition, one event at a time.

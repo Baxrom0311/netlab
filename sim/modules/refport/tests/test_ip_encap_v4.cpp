@@ -621,6 +621,10 @@ struct DecapProto {
 constexpr DecapProto kDecapV4{"icmp", ip::proto::icmp, false};
 constexpr DecapProto kDecapInet{"udp", ip::proto::udp, true};
 DecapProto g_decap_proto = kDecapV4;
+// true: the datagram carries the indication OUR IP hands up (ip/src/forwarding.cpp,
+// deliver_to_higher_layer), an ip_encap_ind_v4 ICI with the values in it, not the reference's
+// ip_rte_ind_v4 with a structure attribute. Finding T21.
+bool g_decap_ours = false;
 
 struct Delivered {
     bool arrived = false;
@@ -755,6 +759,24 @@ private:
         REQUIRE(ip::dgram_set(*pk, d));
         REQUIRE(kp::op_pk_nfd_set_pkt(*pk, "data", std::move(*payload)).has_value());
 
+        if (g_decap_ours) {
+            auto ours = kp::op_ici_create(ip::fmt_name::encap_ind_v4);
+            REQUIRE(ours.has_value());
+            REQUIRE(kp::op_ici_attr_set_int64(*ours, "src_addr", static_cast<std::int64_t>(kDecapSrc)).has_value());
+            REQUIRE(kp::op_ici_attr_set_int64(*ours, "dest_addr", static_cast<std::int64_t>(kDecapDst)).has_value());
+            REQUIRE(kp::op_ici_attr_set_int32(*ours, "Type of Service", static_cast<std::int32_t>(kDecapTos)).has_value());
+            REQUIRE(kp::op_ici_attr_set_int64(*ours, "interface_received", static_cast<std::int64_t>(kDecapIntf)).has_value());
+            REQUIRE(kp::op_ici_attr_set_int32(*ours, "major_port_received", kDecapMajorPort).has_value());
+            REQUIRE(kp::op_ici_attr_set_int32(*ours, "minor_port_received", kDecapMinorPort).has_value());
+            REQUIRE(kp::op_ici_attr_set_int32(*ours, "incoming_intf_index", 0).has_value());
+            REQUIRE(kp::op_ici_attr_set_int32(*ours, "iface_mtu", kDecapMtu).has_value());
+            REQUIRE(kp::op_ici_attr_set_dbl(*ours, "iface_load", 0.25).has_value());
+            REQUIRE(kp::op_ici_attr_set_dbl(*ours, "iface_speed", 1e7).has_value());
+            REQUIRE(kp::op_ici_attr_set_dbl(*ours, "iface_reliability", 0.99).has_value());
+            REQUIRE(kp::op_pk_ici_set(*pk, std::move(*ours)).has_value());
+            (void)kp::op_pk_send(std::move(*pk), 0);
+            return;
+        }
         auto ind = kp::op_ici_create(ip::fmt_name::rte_ind_v4);
         REQUIRE(ind.has_value());
         ::IpT_Rte_Ind_Ici_Fields* f = ::ip_rte_ind_ici_fdstruct_create();
@@ -781,9 +803,10 @@ private:
 };
 
 Delivered run_decap(unsigned threads = 1, std::size_t partitions = 1,
-                    DecapProto proto = kDecapV4) {
+                    DecapProto proto = kDecapV4, bool ours = false) {
     g_delivered = Delivered{};
     g_decap_proto = proto;
+    g_decap_ours = ours;
     Network net({.seed = 1,
                  .partitions = static_cast<std::uint32_t>(partitions),
                  .threads = threads});
@@ -836,6 +859,25 @@ TEST_CASE("the reference's ip_encap_v4 decapsulates a datagram from the network 
     CHECK(got.minor_port == kDecapMinorPort);
     CHECK(got.tos == kDecapTos);
     CHECK(got.clashes == 0);
+}
+
+TEST_CASE("the reference's ip_encap_v4 decapsulates a datagram our IP hands up (finding T21)",
+          "[refport][pr][ip]") {
+    // Our IP delivers with an ip_encap_ind_v4 ICI carrying the values (deviation 20.27), and the
+    // reference's DECAP asks it for `rte_info_fields`: until the seam materialised the struct from
+    // those values, the get failed and DECAP dereferenced a null pointer.
+    const Delivered ref = run_decap();
+    const Delivered got = run_decap(1, 1, kDecapV4, true);
+    REQUIRE(got.arrived);
+    CHECK(got.count == 1);
+    CHECK(got.bits == kDecapPdu);
+    REQUIRE(got.has_ici);
+    CHECK(got.src_addr == ref.src_addr);
+    CHECK(got.dest_addr == ref.dest_addr);
+    CHECK(got.intf_recvd == static_cast<std::int64_t>(kDecapIntf));
+    CHECK(got.major_port == kDecapMajorPort);
+    CHECK(got.minor_port == kDecapMinorPort);
+    CHECK(got.tos == ref.tos);
 }
 
 TEST_CASE("ip_encap_v4's DECAP gives the same answer on every partitioning",

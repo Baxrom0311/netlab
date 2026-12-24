@@ -7,6 +7,7 @@
 
 #include "netlab/kernel/simulation.hpp"
 #include "netlab/ns3host/world.hpp"
+#include "nr_scenario.hpp"
 #include "p2p_scenario.hpp"
 #include "trace_recorder.hpp"
 #include "wifi_he_scenario.hpp"
@@ -91,6 +92,41 @@ inline WifiRun hosted_wifi(ns3host_scenario::WifiHeParams p, netlab::kernel::Con
                            netlab::ns3host::Uniform u = netlab::ns3host::Uniform::mrg32k3a) {
     netlab::kernel::Simulation sim(cfg);
     HostedWifi h(sim, 0, p, u);
+    if (!sim.run_to_completion()) return {};
+    return h.finish();
+}
+
+struct NrRun {
+    Digests d;
+    ns3host_scenario::NrResult res;
+};
+
+// The minimal 5G-LENA scenario (nr_scenario.hpp) hosted in `sim`'s partition `part`.
+struct HostedNr {
+    ns3host_scenario::NrParams params;  // the scenario keeps pointers into it
+    TraceRecorder ev, model;
+    ns3host_scenario::NrResult res;
+    ns3host_scenario::NrCtx ctx{};
+    std::unique_ptr<netlab::ns3host::World> w;
+    HostedNr(netlab::kernel::Simulation& sim, netlab::kernel::PartitionId part, ns3host_scenario::NrParams p,
+             netlab::ns3host::Uniform u = netlab::ns3host::Uniform::mrg32k3a)
+        : params(p) {
+        w = std::make_unique<netlab::ns3host::World>(sim, part, netlab::ns3host::WorldOptions{u, event_hook(ev)});
+        w->run_in([&] { ns3host_scenario::BuildNr(params, model, res, ctx); });
+    }
+    NrRun finish() {
+        // The helpers are released inside the world, before it is destroyed, as the native
+        // driver releases them before Simulator::Destroy.
+        w->run_in([&] { ctx = {}; });
+        w->destroy();
+        return {digests(ev, w->event_count(), model), res};
+    }
+};
+
+inline NrRun hosted_nr(ns3host_scenario::NrParams p, netlab::kernel::Config cfg = {},
+                       netlab::ns3host::Uniform u = netlab::ns3host::Uniform::mrg32k3a) {
+    netlab::kernel::Simulation sim(cfg);
+    HostedNr h(sim, 0, p, u);
     if (!sim.run_to_completion()) return {};
     return h.finish();
 }

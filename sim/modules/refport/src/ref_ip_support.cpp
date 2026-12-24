@@ -14,6 +14,7 @@
 // has not, introduce no ordering or rng draw of its own.
 
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -249,6 +250,41 @@ void* rte_ind_materialise(const npk::Ici& ic, std::string_view attr) {
     return out;
 }
 
+// The indication OUR IP hands up (ip/src/forwarding.cpp, deliver_to_higher_layer) is not the
+// reference's. The reference's ip_dispatch leaves `ip_rte_ind_v4` on the datagram, whose
+// `rte_info_fields` points at its routing record; ours copies the values a higher layer reads into
+// an `ip_encap_ind_v4` ICI instead, because a module may not follow a pointer into another's
+// memory in a partitioned run (deviation 20.27 of sim/docs/spec-ip-icmp.md). The reference's
+// ip_encap_v4 DECAP asks that ICI for `rte_info_fields` (ip_encap_v4.pr.c:754-755) and reads eight
+// members through what it gets (:758-778). Unregistered, the get failed, the pointer stayed null and
+// DECAP dereferenced it: every datagram our IP delivered to the reference's encap crashed the run
+// (finding T21, found 2026-12-23 by the first document whose IP host RECEIVES - sim/docs/ns3dev.md).
+// So the struct is materialised from the ICI's own fields, exactly the eight DECAP reads; nothing
+// ever sets `rte_info_fields` on this format, and a set is refused.
+bool encap_ind_rte_store(npk::Ici&, std::string_view, const void*) {
+    unimplemented("op_ici_attr_set (rte_info_fields on ip_encap_ind_v4: our IP's indication carries values)");
+}
+
+void* encap_ind_rte_materialise(const npk::Ici& ic, std::string_view) {
+    auto* out = ip_rte_ind_ici_fdstruct_create();
+    if (out == OPC_NIL) return nullptr;
+    ip_addr_pkg_ready();
+    const auto i64 = [&](std::string_view a, std::int64_t dflt) { return kp::op_ici_attr_get_int64(ic, a).value_or(dflt); };
+    const auto i32 = [&](std::string_view a, int dflt) { return static_cast<int>(i64(a, dflt)); };
+    const auto dbl = [&](std::string_view a, double dflt) { return kp::op_ici_attr_get_dbl(ic, a).value_or(dflt); };
+    if (kp::op_ici_attr_exists(ic, "interface_received").value_or(false))
+        out->interface_received =
+            ::inet_address_from_ipv4_address_create(static_cast<::IpT_Address>(i64("interface_received", 0)));
+    out->major_port_received = i32("major_port_received", out->major_port_received);
+    out->minor_port_received = i32("minor_port_received", out->minor_port_received);
+    out->intf_recvd_index = i32("incoming_intf_index", out->intf_recvd_index);
+    out->mtu = i32("iface_mtu", out->mtu);
+    out->iface_load = dbl("iface_load", out->iface_load);
+    out->iface_speed = dbl("iface_speed", out->iface_speed);
+    out->iface_reliability = dbl("iface_reliability", out->iface_reliability);
+    return out;
+}
+
 // inet_encap_ind's three structure attributes. The format is NOT this module's: `udp` owns it
 // (udp/src/formats.cpp) and `tcp` adopted that declaration on 2026-12-17, and it declares each of
 // the three as ONE STRING attribute carrying the address as canonical text -- deliberately, because
@@ -300,6 +336,8 @@ const bool rte_structs_registered = [] {
                                        &ip_dgram_fields_materialise);
     netlab::refport::register_ici_struct(std::string(netlab::ip::fmt_name::rte_ind_v4),
                                          "rte_info_fields", &rte_ind_materialise, &rte_ind_store);
+    netlab::refport::register_ici_struct(std::string(netlab::ip::fmt_name::encap_ind_v4),
+                                         "rte_info_fields", &encap_ind_rte_materialise, &encap_ind_rte_store);
     for (const char* attr : {"src_addr", "interface_received", "dest_addr"}) {
         netlab::refport::register_ici_struct(std::string(netlab::udp::formats::inet_encap_ind_name),
                                              attr, &inet_addr_attr_materialise, &inet_addr_attr_store);

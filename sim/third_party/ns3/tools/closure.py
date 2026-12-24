@@ -11,19 +11,24 @@ separated list of argument strings.
 usage: closure.py <modules,comma> <out-prefix> <driver.cc> [extra -I dirs...]
 """
 import re, subprocess, sys, os, pathlib
-SRC = pathlib.Path("/home/user/.cache/import-survey/ns-3.46-src")
-BLD = pathlib.Path("/home/user/netlab-oracles/ns3/ns-3.46-build")
+# The tree and build to measure. The defaults are the first import's (plain ns-3.46); the 5G-LENA
+# import set NS3_CLOSURE_SRC to ns-3.46 with nr v4.1.1 in contrib/nr, NS3_CLOSURE_BLD to its
+# build, and NS3_CLOSURE_CONTRIB=nr (sim/third_party/ns3/PROVENANCE.md, "5G-LENA").
+SRC = pathlib.Path(os.environ.get("NS3_CLOSURE_SRC", "/home/user/.cache/import-survey/ns-3.46-src"))
+BLD = pathlib.Path(os.environ.get("NS3_CLOSURE_BLD", "/home/user/netlab-oracles/ns3/ns-3.46-build"))
+CONTRIB = set(filter(None, os.environ.get("NS3_CLOSURE_CONTRIB", "").split(",")))
+def mdir(m): return ("contrib/" if m in CONTRIB else "src/") + m
 mods = sys.argv[1].split(","); out = sys.argv[2]; driver = sys.argv[3]; incs = sys.argv[4:]
 objs = {}  # "mod/rel.cc" -> object path
 for m in mods:
-    for o in (BLD / "src" / m).rglob("*.o"):
+    for o in (BLD / mdir(m)).rglob("*.o"):
         rel = str(o).split("/CMakeFiles/")[1].split("/", 1)[1][:-2]  # model/x.cc
         objs[f"{m}/{rel}"] = o
 # TypeId name -> source
 tid = {}
 pat = re.compile(r'(?<![A-Za-z_])TypeId\s*\(\s*"(ns3::[A-Za-z0-9_:<>, ]+)"|NS_OBJECT_TEMPLATE_CLASS(?:_TWO)?_DEFINE\s*\(\s*([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_:, ]+)\)')
 for k in objs:
-    txt = (SRC / "src" / k).read_text(errors="ignore")
+    txt = (SRC / mdir(k.split("/")[0]) / k.split("/", 1)[1]).read_text(errors="ignore")
     for a, b, c in pat.findall(txt):
         if a: tid.setdefault(a, k)
         else: tid.setdefault(f"ns3::{b}<{c.strip()}>", k); tid.setdefault(f"ns3::{b}", k)
@@ -67,7 +72,7 @@ for it in range(20):
     new = closure - seen_src
     if not new and not added: break
     for k in new:
-        names |= names_in(SRC / "src" / k)
+        names |= names_in(SRC / mdir(k.split("/")[0]) / k.split("/", 1)[1])
         seen_src.add(k)
 with open(f"{out}.closure", "w") as f:
     for k in sorted(closure): f.write(k + "\n")

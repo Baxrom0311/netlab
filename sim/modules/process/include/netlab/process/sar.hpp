@@ -46,6 +46,22 @@ inline constexpr unsigned OPC_SAR_BUF_OPT_SEG_PAD = 1u << 1;     // a short segm
 inline constexpr unsigned OPC_SAR_BUF_OPT_FLUSH_AUTO = 1u << 2;   // the expiry is checked on insert
 inline constexpr unsigned OPC_SAR_BUF_OPT_FLUSH_TIMED = 1u << 3;  // partials expire after a timeout
 
+// One range of bits of one inserted packet, as a segment carries it: what the reference's kernel
+// calls a Sar_Bitrange. Its four properties are the kernel's own names (kernel_include/p_sr_type.h:45-54,
+// OPC_SAR_BITRANGE_PROPERTY_LABEL / _STARTBIT / _COUNT / _PKSIZE) and the four arguments of its
+// constructor (sar_prim_prototypes.h:39-41, `prim_sar_bitrange_create (start, count, total_size,
+// label)`). What each VALUE is in the reference's kernel is not readable -- the kernel is a binary
+// -- so the reading here is ours: `label` is the label op_sar_segbuf_pk_insert was given for the
+// packet (0 when the caller gave 0), `start_bit` is counted from 0 at the packet's first bit,
+// `count` is the bits of that packet this segment carries and `pk_size` is the packet's whole size.
+struct SarBitrange {
+    std::int64_t label = 0;
+    std::int64_t start_bit = 0;
+    std::int64_t count = 0;
+    std::int64_t pk_size = 0;
+    bool operator==(const SarBitrange&) const = default;
+};
+
 class SarBuffer {
 public:
     // Field 0 of this format is the segment's own bit count, which nothing reads back: AAL5 writes
@@ -60,6 +76,9 @@ public:
     // The segment format, registered in `reg` on first use.
     static KpResult<std::shared_ptr<const packet::Format>> segment_format(packet::FormatRegistry& reg);
     static bool is_segment(const packet::Packet& pk);
+    // The ranges a segment carries, in the order the segment was filled: one per packet it took
+    // bits from. InvalidArgument for a packet that is not a segment.
+    static KpResult<std::vector<SarBitrange>> bitranges(const packet::Packet& seg);
 
     SarBuffer(SarBufType type, unsigned options) : type_(type), options_(options) {}
 
@@ -97,6 +116,7 @@ private:
     struct Sdu {
         packet::Packet pk;
         packet::PacketId id = 0;
+        std::uint64_t label = 0;  // as the caller gave it, 0 included
         std::uint64_t total = 0;
         std::uint64_t consumed = 0;  // bits already handed out in segments
     };

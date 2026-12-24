@@ -28,6 +28,7 @@ setup	ns3::Address::Register\(\)::type$	calls AssertSetup; no longer called (fix
 setup	ns3::Time::(PeekResolution|SetDefaultNsResolution)\(\)::resolution$	the time resolution: SetResolution calls AssertSetup
 setup	ns3::Time::StaticInit\(\)::(firstTime|markingTimes)$|ns3::Time::g_markingTimes$|ns3::g_markingMutex$	marked times: cleared by host::PrepareProcess before any world; nothing is marked after
 const	Address::GetType\(\)::type$	a fixed address type number
+const	stats/model/data-calculator\.cc\.o: ns3::NaN$	`const double NaN = std::nan("")`: std::nan is not constexpr, so Clang initialises it at static initialisation in writable storage (GCC folds it); never written after
 const	::(mcs|mode)$	a WifiMode, made once at static initialisation
 const	ns3::Get(Ack|Cts|Rts)Size\(\)::size$|ns3::Ipv[46](Address|Mask|Prefix)::\w+\(\)( const)?::\w+$|ns3::Mac(16|48)Address::Get\w+\(\)::(broadcast|multicast)$	an immutable value, made once
 const	MRG32k3a::PowerOfTwoMatrix\(.*\)::constants$	MRG32k3a's matrix powers, computed once
@@ -35,3 +36,19 @@ const	ns3::\(anonymous namespace\)::(InitUnitValue\(\)::values|UNIT_VALUE)$	time
 const	::m_\w+PpduFormats$|LookupTable(\[abi:cxx11\])?$|Ru::m_\w+$|::m_frequencyChannels$|::m_exceptionsMap$|s_ofdmRatesBpsList$|::wifiAcList$|::wifiStandards|SecondaryChannels$|channelTypeToScalingFactor$|channelization320MHzMap$|WIFI_STANDARDS_NAME_MAP$|AwgnErrorTable\w+$	a const table with a dynamic initialiser
 const	DEFAULT_N_SLOTS_LEFT_MIN_DELAY$|(DSSS|OFDM)_\w+_TIME\w*$|EMLSR_RX_PHY_START_DELAY$|MAX_PROPAGATION_DELAY$|MEDIUM_SYNC_THRESHOLD$|ns3::WIFI_TU$|WLAN_SIR_\w+$|NormalRandomVariable::INFINITE_VALUE$	a const value with a dynamic initialiser
 const	\(anonymous namespace\)::(g_zeroes|printFrequencies)$	a zero buffer; a stateless lambda
+# The 5G-LENA import (sim/third_party/ns3/PROVENANCE.md, "5G-LENA"): ns-3's antenna, buildings, internet, propagation, spectrum additions and contrib/nr.
+world	antenna/model/phased-array-model\.cc\.o: ns3::PhasedArrayModel::m_(idCounter|outOfDateAntennaPairChannel)$|buildings/model/building-list\.cc\.o: ns3::BuildingListPriv::DoGet\(\)::ptr$|ns3::g_nrSpectrumModelMap$|ns3::NrUeMac::g_raPreambleId$|ns3::g_handover(PreparationInfo|Command)Msg(Map|IdCounter)$	upstream's definition, left unused: the array id counter and out-of-date matrix, BuildingList, the NR spectrum-model cache, the RA preamble counter and the ideal RRC's handover maps are in host::World
+refused	contrib/nr/helper/nr-(phy|mac)-rx-trace\.cc\.o: ns3::Nr(Phy|Mac)RxTrace::m_\w+$	NrHelper's file traces: their constructors refuse while a world is selected
+const	ns3::Angles::m_printDeg$	printing angles in degrees: nothing in the subset writes it (a program that does, does so before any world)
+const	ns3::TcpOption::CreateOption\(unsigned char\)::toTid$	the option kinds' TypeIds, made once (the factory beside it is now the call's own)
+const	ns3::TcpTxBuffer::m_nullCb$	a null callback
+const	ns3::NrChannelHelper::Get\w+\(\) const::lookupTable$	the channel helper's name tables: const, read with find
+const	ns3::(OMNI|PREDEFINED)_BEAM_ID$|ns3::(nr::)?RRC_(IDEAL|REAL)_MSG_DELAY$|ns3::NR_UE_MEASUREMENT_REPORT_DELAY$|ns3::NR_DEFAULT_PMI_INTERVAL_(WB|SB)$	a constant made at static initialisation
+const	ns3::(McsEcrTable|McsMTable|SpectralEfficiencyForCqi|SpectralEfficiencyForMcs|BlerForSinr|BetaTable)[12]$|ns3::LiftingSizeTableBG$|ns3::NrEesmErrorModel::m_bgTypeName$|ns3::cbSizeTable$	the error models' tables: only read
+const	ns3::g_ue(Nas|Manager|Rrc)StateName$|ns3::NrEpsBearer::GetRequirementsRel\d+\(\)::ret$|ns3::NrMacHeaderVs::m_allowedLcId$|ns3::NrMacSchedulerSrsDefault::StandardPeriodicity$|ns3::NrMacShortBsrCe::From\w+\(.*\)::lookupVector$	state names, QoS tables, LCID and SRS periodicity lists, BSR levels: only read
+const	ns3::LenaErrorModel::GetPayloadSize\(.*\) const::lenaAmc$	a function-local NrLteAmc: one-time construction; its TBS lookups only read tables
+const	ns3::ParseVBarSeparatedValuesStringToVector\(.*\)::delim$	a const regex
+const	\(anonymous namespace\)::(DenseUrbanLOSProb|UrbanLOSProb|SuburbanRuralLOSProb|troposphericScintillationLoss|SFCL_\w+)$|ns3::sqrtC_NTN_\w+$|ns3::NTN\w+(LOS|NLOS)$|ns3::WRAPPING_COEFF_CLUSTER\d+$|ns3::SIM_PARAMS_TO_FTR_PARAMS_TABLE$	3GPP and wraparound tables: only read
+tool	std::__detail::_AnyMatcher<.*>::operator\(\)\(char\) const::__nul$|std::(__cxx11::)?regex_traits<char>::lookup_collatename<.*::__collatenames$	standard library (regex)
+const	ns3::Nr(GnbPhy|UePhy)::SetPattern\(.*\)::lookupTable$|ns3::NrPhy::GetPattern\(.*\)::lookupTable$	the TDD pattern's name tables: const, read with find
+const	ns3::TcpHeader::FlagsToString\(.*\)::flagNames$|mobility/model/geographic-positions\.cc\.o: \(anonymous namespace\)::curvature$|ns3::NrMacSchedulerHarqRr::SortDlHarq\(.*\) const::CompareNumSym$	a flag-name table; stateless lambdas and comparators

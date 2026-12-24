@@ -19,6 +19,12 @@ target_link_libraries(netlab_wireless PUBLIC
   netlab_core netlab_kernel netlab_packet netlab_rng netlab_results
   netlab_netaddr netlab_netmodel netlab_process netlab_warnings)
 
+# A device document's radios on the radio medium (include/netlab/wireless/device_radio.hpp): the
+# radio analogue of model::attach_to_bus. Its own target so that netlab_wireless does not link the
+# device library and netlab_model / netlab_devices do not link the wireless module.
+add_library(netlab_wireless_devices src/device_radio.cpp)
+target_link_libraries(netlab_wireless_devices PUBLIC netlab_wireless netlab_devices netlab_warnings)
+
 add_executable(netlab_wireless_tests
   tests/test_helpers.cpp
   tests/test_antenna.cpp

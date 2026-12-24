@@ -1,6 +1,740 @@
+diff -ruN a/antenna/model/phased-array-model.cc b/antenna/model/phased-array-model.cc
+--- a/antenna/model/phased-array-model.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/antenna/model/phased-array-model.cc	2026-12-23 20:32:03.974499308 +0500
+@@ -11,6 +11,7 @@
+ #include "ns3/boolean.h"
+ #include "ns3/double.h"
+ #include "ns3/log.h"
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (5G-LENA import): per-world state
+ #include "ns3/pointer.h"
+ #include "ns3/uinteger.h"
+ 
+@@ -20,6 +21,24 @@
+ uint32_t PhasedArrayModel::m_idCounter = 0;
+ SymmetricAdjacencyMatrix<bool> PhasedArrayModel::m_outOfDateAntennaPairChannel;
+ 
++// NETLAB MODIFICATION (5G-LENA import): the array id counter and the matrix of out-of-date
++// antenna pairs belong to the selected world (host::World::phasedArrayIdCounter and
++// phasedArrayOutOfDate); the two statics above stay defined and unused. Every array's id is an
++// index into that world's matrix, as upstream's ids are into the process's.
++namespace
++{
++SymmetricAdjacencyMatrix<bool>&
++OutOfDatePairs()
++{
++    host::World& w = host::CurrentWorld();
++    if (!w.phasedArrayOutOfDate)
++    {
++        w.phasedArrayOutOfDate = std::make_shared<SymmetricAdjacencyMatrix<bool>>();
++    }
++    return *static_cast<SymmetricAdjacencyMatrix<bool>*>(w.phasedArrayOutOfDate.get());
++}
++} // namespace
++
+ NS_LOG_COMPONENT_DEFINE("PhasedArrayModel");
+ 
+ NS_OBJECT_ENSURE_REGISTERED(PhasedArrayModel);
+@@ -27,9 +46,9 @@
+ PhasedArrayModel::PhasedArrayModel()
+     : m_isBfVectorValid{false}
+ {
+-    m_id = m_idCounter++;
+-    m_outOfDateAntennaPairChannel.AddRow();
+-    m_outOfDateAntennaPairChannel.SetValueAdjacent(m_id, true);
++    m_id = host::CurrentWorld().phasedArrayIdCounter++; // NETLAB MODIFICATION (5G-LENA import)
++    OutOfDatePairs().AddRow();
++    OutOfDatePairs().SetValueAdjacent(m_id, true);
+ }
+ 
+ PhasedArrayModel::~PhasedArrayModel()
+@@ -144,17 +163,17 @@
+ PhasedArrayModel::IsChannelOutOfDate(Ptr<const PhasedArrayModel> antennaB) const
+ {
+     // Check that channel needs update
+-    bool needsUpdate = m_outOfDateAntennaPairChannel.GetValue(m_id, antennaB->m_id);
++    bool needsUpdate = OutOfDatePairs().GetValue(m_id, antennaB->m_id); // NETLAB MODIFICATION
+ 
+     // Assume the channel will be updated (needsUpdate == true), reset these
+-    m_outOfDateAntennaPairChannel.SetValue(m_id, antennaB->m_id, false);
++    OutOfDatePairs().SetValue(m_id, antennaB->m_id, false); // NETLAB MODIFICATION
+     return needsUpdate;
+ }
+ 
+ void
+ PhasedArrayModel::InvalidateChannels() const
+ {
+-    m_outOfDateAntennaPairChannel.SetValueAdjacent(m_id, true);
++    OutOfDatePairs().SetValueAdjacent(m_id, true); // NETLAB MODIFICATION (5G-LENA import)
+ }
+ 
+ } /* namespace ns3 */
+diff -ruN a/buildings/model/building-list.cc b/buildings/model/building-list.cc
+--- a/buildings/model/building-list.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/buildings/model/building-list.cc	2026-12-23 20:32:21.804592395 +0500
+@@ -9,6 +9,8 @@
+  */
+ #include "building-list.h"
+ 
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (5G-LENA import): per-world state
++
+ #include "building.h"
+ 
+ #include "ns3/assert.h"
+@@ -116,14 +118,22 @@
+ Ptr<BuildingListPriv>*
+ BuildingListPriv::DoGet()
+ {
+-    static Ptr<BuildingListPriv> ptr = nullptr;
+-    if (!ptr)
++    // NETLAB MODIFICATION (5G-LENA import): the list belongs to the selected world
++    // (host::World::buildingListSlot), as NodeList's does (network/model/node-list.cc).
++    host::World& w = host::CurrentWorld();
++    auto* ptr = static_cast<Ptr<BuildingListPriv>*>(w.buildingListSlot.get());
++    if (ptr == nullptr)
++    {
++        w.buildingListSlot = std::make_shared<Ptr<BuildingListPriv>>(nullptr);
++        ptr = static_cast<Ptr<BuildingListPriv>*>(w.buildingListSlot.get());
++    }
++    if (!*ptr)
+     {
+-        ptr = CreateObject<BuildingListPriv>();
+-        Config::RegisterRootNamespaceObject(ptr);
++        *ptr = CreateObject<BuildingListPriv>();
++        Config::RegisterRootNamespaceObject(*ptr);
+         Simulator::ScheduleDestroy(&BuildingListPriv::Delete);
+     }
+-    return &ptr;
++    return ptr;
+ }
+ 
+ void
+diff -ruN a/contrib/nr/helper/nr-channel-helper.cc b/contrib/nr/helper/nr-channel-helper.cc
+--- a/contrib/nr/helper/nr-channel-helper.cc	2026-12-23 18:05:58.570975274 +0500
++++ b/contrib/nr/helper/nr-channel-helper.cc	2026-12-23 22:07:19.380491878 +0500
+@@ -29,6 +29,10 @@
+ 
+ NS_LOG_COMPONENT_DEFINE("NrChannelHelper");
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NrChannelHelper);
++
+ TypeId
+ NrChannelHelper::GetTypeId()
+ {
+@@ -233,7 +237,7 @@
+ std::string
+ NrChannelHelper::GetScenario() const
+ {
+-    static std::map<Scenario, std::string> lookupTable{
++    static const std::map<Scenario, std::string> lookupTable{
+         {Scenario::RMa, "RMa"},
+         {Scenario::UMa, "UMa"},
+         {Scenario::InH_OfficeOpen, "InH-OfficeOpen"},
+@@ -250,30 +254,38 @@
+         {Scenario::Custom, "Custom"},
+     };
+ 
+-    return lookupTable[m_scenario];
++    // NETLAB MODIFICATION (5G-LENA import): the table is const and read with find, not with
++    // operator[], which inserts a default value for a missing key and so writes a static every
++    // world shares; a missing key gives the same default value as upstream.
++    auto it = lookupTable.find(m_scenario);
++    return it != lookupTable.end() ? it->second : std::string();
+ }
+ 
+ TypeId
+ NrChannelHelper::GetChannelModelTypeId() const
+ {
+-    static std::map<ChannelModel, TypeId> lookupTable{
++    static const std::map<ChannelModel, TypeId> lookupTable{
+         {ChannelModel::ThreeGpp, ThreeGppSpectrumPropagationLossModel::GetTypeId()},
+         {ChannelModel::TwoRay, TwoRaySpectrumPropagationLossModel::GetTypeId()},
+         {ChannelModel::NYU, NYUSpectrumPropagationLossModel::GetTypeId()},
+     };
+-    return lookupTable[m_channelModel];
++    // NETLAB MODIFICATION (5G-LENA import): as in GetScenario.
++    auto it = lookupTable.find(m_channelModel);
++    return it != lookupTable.end() ? it->second : TypeId();
+ }
+ 
+ TypeId
+ NrChannelHelper::GetConditionTypeId() const
+ {
+-    static std::map<Condition, TypeId> lookupTable{
++    static const std::map<Condition, TypeId> lookupTable{
+         {Condition::NLOS, NeverLosChannelConditionModel::GetTypeId()},
+         {Condition::LOS, AlwaysLosChannelConditionModel::GetTypeId()},
+         {Condition::Buildings, BuildingsChannelConditionModel::GetTypeId()},
+         {Condition::Default, TypeId()},
+     };
+-    return lookupTable[m_condition];
++    // NETLAB MODIFICATION (5G-LENA import): as in GetScenario.
++    auto it = lookupTable.find(m_condition);
++    return it != lookupTable.end() ? it->second : TypeId();
+ }
+ 
+ std::pair<TypeId, TypeId>
+@@ -282,7 +294,7 @@
+     // FTR uses the same propagation model as 3GPP
+     auto currentModel =
+         (m_channelModel == ChannelModel::TwoRay) ? ChannelModel::ThreeGpp : m_channelModel;
+-    static std::map<std::pair<ChannelModel, Scenario>, std::pair<TypeId, TypeId>> lookupTable{
++    static const std::map<std::pair<ChannelModel, Scenario>, std::pair<TypeId, TypeId>> lookupTable{
+         {{ChannelModel::ThreeGpp, Scenario::RMa},
+          {ThreeGppRmaPropagationLossModel::GetTypeId(),
+           ThreeGppRmaChannelConditionModel::GetTypeId()}},
+@@ -326,7 +338,9 @@
+          {NYUInHPropagationLossModel::GetTypeId(), NYUInHChannelConditionModel::GetTypeId()}},
+         {{ChannelModel::NYU, Scenario::InF},
+          {NYUInFPropagationLossModel::GetTypeId(), NYUInFChannelConditionModel::GetTypeId()}}};
+-    return lookupTable[std::make_pair(currentModel, m_scenario)];
++    // NETLAB MODIFICATION (5G-LENA import): as in GetScenario.
++    auto it = lookupTable.find(std::make_pair(currentModel, m_scenario));
++    return it != lookupTable.end() ? it->second : std::pair<TypeId, TypeId>();
+ }
+ 
+ void
+diff -ruN a/contrib/nr/helper/nr-mac-rx-trace.cc b/contrib/nr/helper/nr-mac-rx-trace.cc
+--- a/contrib/nr/helper/nr-mac-rx-trace.cc	2026-12-23 18:05:58.571975306 +0500
++++ b/contrib/nr/helper/nr-mac-rx-trace.cc	2026-12-23 20:34:01.565960626 +0500
+@@ -5,6 +5,7 @@
+ #include "nr-mac-rx-trace.h"
+ 
+ #include "ns3/log.h"
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (5G-LENA import)
+ #include "ns3/simulator.h"
+ 
+ #include <fstream>
+@@ -28,6 +29,15 @@
+ 
+ NrMacRxTrace::NrMacRxTrace()
+ {
++    // NETLAB MODIFICATION (5G-LENA import): this class keeps its output files and their names in
++    // static members, one set for the process, written by trace sinks while the simulation runs.
++    // In a world (sim/modules/ns3host) several simulations may be running at once, so it is
++    // refused there by name; a plain ns-3 program, which has no world selected, has it as upstream.
++    if (host::HasWorld())
++    {
++        NS_FATAL_ERROR("NrMacRxTrace (NrHelper's file traces) is not supported in a hosted ns-3 world: "
++                       "its files are static members every world would share");
++    }
+ }
+ 
+ NrMacRxTrace::~NrMacRxTrace()
+diff -ruN a/contrib/nr/helper/nr-phy-rx-trace.cc b/contrib/nr/helper/nr-phy-rx-trace.cc
+--- a/contrib/nr/helper/nr-phy-rx-trace.cc	2026-12-23 18:05:58.572846261 +0500
++++ b/contrib/nr/helper/nr-phy-rx-trace.cc	2026-12-23 20:33:58.762364578 +0500
+@@ -6,6 +6,7 @@
+ #include "nr-phy-rx-trace.h"
+ 
+ #include "ns3/log.h"
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (5G-LENA import)
+ #include "ns3/nr-gnb-net-device.h"
+ #include "ns3/nr-ue-net-device.h"
+ #include "ns3/simulator.h"
+@@ -56,6 +57,15 @@
+ 
+ NrPhyRxTrace::NrPhyRxTrace()
+ {
++    // NETLAB MODIFICATION (5G-LENA import): this class keeps its output files and their names in
++    // static members, one set for the process, written by trace sinks while the simulation runs.
++    // In a world (sim/modules/ns3host) several simulations may be running at once, so it is
++    // refused there by name; a plain ns-3 program, which has no world selected, has it as upstream.
++    if (host::HasWorld())
++    {
++        NS_FATAL_ERROR("NrPhyRxTrace (NrHelper's file traces) is not supported in a hosted ns-3 world: "
++                       "its files are static members every world would share");
++    }
+ }
+ 
+ NrPhyRxTrace::~NrPhyRxTrace()
+diff -ruN a/contrib/nr/helper/nr-spectrum-value-helper.cc b/contrib/nr/helper/nr-spectrum-value-helper.cc
+--- a/contrib/nr/helper/nr-spectrum-value-helper.cc	2026-12-23 18:05:58.572975337 +0500
++++ b/contrib/nr/helper/nr-spectrum-value-helper.cc	2026-12-23 20:33:02.472228971 +0500
+@@ -7,6 +7,7 @@
+ #include "ns3/abort.h"
+ #include "ns3/fatal-error.h"
+ #include "ns3/log.h"
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (5G-LENA import): per-world state
+ #include "ns3/simulator.h"
+ 
+ #include <cmath>
+@@ -58,6 +59,23 @@
+ static std::map<NrSpectrumModelId, Ptr<SpectrumModel>>
+     g_nrSpectrumModelMap; ///< nr spectrum model map
+ 
++// NETLAB MODIFICATION (5G-LENA import): the cache of spectrum models belongs to the selected
++// world (host::World::nrSpectrumModels), as wifi's does (wifi-spectrum-value-helper.cc); a
++// SpectrumModel's uid comes from its world's counter, so a model made in one world must not be
++// found by another. The static above stays defined and unused.
++using NrSpectrumModelMap = std::map<NrSpectrumModelId, Ptr<SpectrumModel>>;
++
++static NrSpectrumModelMap&
++NrSpectrumModels()
++{
++    host::World& w = host::CurrentWorld();
++    if (!w.nrSpectrumModels)
++    {
++        w.nrSpectrumModels = std::make_shared<NrSpectrumModelMap>();
++    }
++    return *static_cast<NrSpectrumModelMap*>(w.nrSpectrumModels.get());
++}
++
+ Ptr<const SpectrumModel>
+ NrSpectrumValueHelper::GetSpectrumModel(uint32_t numRbs,
+                                         double centerFrequency,
+@@ -75,7 +93,7 @@
+                     "and 480000 Hz.");
+ 
+     NrSpectrumModelId modelId = NrSpectrumModelId(centerFrequency, numRbs, subcarrierSpacing);
+-    if (g_nrSpectrumModelMap.find(modelId) == g_nrSpectrumModelMap.end())
++    if (NrSpectrumModels().find(modelId) == NrSpectrumModels().end())
+     {
+         NS_ASSERT_MSG(centerFrequency != 0, "The carrier frequency cannot be set to 0");
+         double f = centerFrequency - (numRbs * subcarrierSpacing * SUBCARRIERS_PER_RB / 2.0);
+@@ -93,14 +111,14 @@
+ 
+         Ptr<SpectrumModel> model = Create<SpectrumModel>(rbs);
+         // save this model to the map of spectrum models
+-        g_nrSpectrumModelMap.insert(
++        NrSpectrumModels().insert(
+             std::pair<NrSpectrumModelId, Ptr<SpectrumModel>>(modelId, model));
+         Simulator::ScheduleDestroy(&NrSpectrumValueHelper::DeleteSpectrumValues);
+         NS_LOG_INFO("Created SpectrumModel with frequency: "
+                     << f << " NumRB: " << rbs.size() << " subcarrier spacing: " << subcarrierSpacing
+                     << ", and global UID: " << model->GetUid());
+     }
+-    return g_nrSpectrumModelMap.find(modelId)->second;
++    return NrSpectrumModels().find(modelId)->second;
+ }
+ 
+ Ptr<SpectrumValue>
+@@ -195,7 +213,7 @@
+ void
+ NrSpectrumValueHelper::DeleteSpectrumValues()
+ {
+-    g_nrSpectrumModelMap.clear();
++    NrSpectrumModels().clear();
+ }
+ 
+ } // namespace ns3
+diff -ruN a/contrib/nr/model/ideal-beamforming-algorithm.cc b/contrib/nr/model/ideal-beamforming-algorithm.cc
+--- a/contrib/nr/model/ideal-beamforming-algorithm.cc	2026-12-23 18:05:58.574099288 +0500
++++ b/contrib/nr/model/ideal-beamforming-algorithm.cc	2026-12-23 22:07:20.209172455 +0500
+@@ -30,6 +30,10 @@
+ NS_OBJECT_ENSURE_REGISTERED(KroneckerBeamforming);
+ NS_OBJECT_ENSURE_REGISTERED(KroneckerQuasiOmniBeamforming);
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(IdealBeamformingAlgorithm);
++
+ TypeId
+ IdealBeamformingAlgorithm::GetTypeId()
+ {
+diff -ruN a/contrib/nr/model/nr-epc-gnb-application.cc b/contrib/nr/model/nr-epc-gnb-application.cc
+--- a/contrib/nr/model/nr-epc-gnb-application.cc	2026-12-23 18:05:58.578975526 +0500
++++ b/contrib/nr/model/nr-epc-gnb-application.cc	2026-12-23 22:07:20.209437604 +0500
+@@ -43,6 +43,10 @@
+     return ((a.m_rnti < b.m_rnti) || ((a.m_rnti == b.m_rnti) && (a.m_bid < b.m_bid)));
+ }
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NrEpcGnbApplication);
++
+ TypeId
+ NrEpcGnbApplication::GetTypeId()
+ {
+diff -ruN a/contrib/nr/model/nr-fh-control.cc b/contrib/nr/model/nr-fh-control.cc
+--- a/contrib/nr/model/nr-fh-control.cc	2026-12-23 18:05:58.580975590 +0500
++++ b/contrib/nr/model/nr-fh-control.cc	2026-12-23 20:25:44.399954371 +0500
+@@ -4,7 +4,15 @@
+ 
+ #include "nr-fh-control.h"
+ 
+-#include "ns3/core-module.h"
++// NETLAB MODIFICATION (5G-LENA import): ns-3's core-module.h, the whole core module's headers,
++// is replaced by the ones this file uses, so that the vendored header closure stays what the
++// code reaches (sim/third_party/ns3/PROVENANCE.md, "5G-LENA").
++#include "ns3/boolean.h"
++#include "ns3/enum.h"
++#include "ns3/log.h"
++#include "ns3/simulator.h"
++#include "ns3/trace-source-accessor.h"
++#include "ns3/uinteger.h"
+ 
+ namespace ns3
+ {
+diff -ruN a/contrib/nr/model/nr-gnb-phy.cc b/contrib/nr/model/nr-gnb-phy.cc
+--- a/contrib/nr/model/nr-gnb-phy.cc	2026-12-23 18:05:58.581975621 +0500
++++ b/contrib/nr/model/nr-gnb-phy.cc	2026-12-23 21:18:27.922444559 +0500
+@@ -2053,7 +2053,7 @@
+ {
+     NS_LOG_FUNCTION(this);
+ 
+-    static std::unordered_map<std::string, LteNrTddSlotType> lookupTable = {
++    static const std::unordered_map<std::string, LteNrTddSlotType> lookupTable = {
+         {"DL", LteNrTddSlotType::DL},
+         {"UL", LteNrTddSlotType::UL},
+         {"S", LteNrTddSlotType::S},
+@@ -2076,7 +2076,10 @@
+         {
+             NS_FATAL_ERROR("Pattern type " << v << " not valid. Valid values are: DL UL F S");
+         }
+-        vector.push_back(lookupTable[v]);
++        // NETLAB MODIFICATION (5G-LENA import): the table is const and read with find, not with
++        // operator[], which would insert into a static every world shares (a missing key gives the
++        // default value, as upstream's operator[] does).
++        vector.push_back(lookupTable.find(v)->second); // present: checked above
+     }
+ 
+     SetTddPattern(vector);
+diff -ruN a/contrib/nr/model/nr-initial-association.cc b/contrib/nr/model/nr-initial-association.cc
+--- a/contrib/nr/model/nr-initial-association.cc	2026-12-23 18:05:58.582975653 +0500
++++ b/contrib/nr/model/nr-initial-association.cc	2026-12-23 20:25:44.448292669 +0500
+@@ -6,7 +6,27 @@
+ 
+ #include "beamforming-vector.h"
+ 
+-#include "ns3/nr-module.h"
++// NETLAB MODIFICATION (5G-LENA import): nr-module.h, every header of 5G-LENA and through them
++// most of ns-3's internet module, is replaced by the ones this file uses, so that the vendored
++// header closure stays what the code reaches (sim/third_party/ns3/PROVENANCE.md, "5G-LENA").
++#include "ns3/distance-based-three-gpp-spectrum-propagation-loss-model.h"
++#include "ns3/double.h"
++#include "ns3/log.h"
++#include "ns3/mobility-model.h"
++#include "ns3/net-device-container.h"
++#include "ns3/nr-channel-helper.h"
++#include "ns3/nr-gnb-net-device.h"
++#include "ns3/nr-gnb-phy.h"
++#include "ns3/nr-spectrum-phy.h"
++#include "ns3/nr-spectrum-value-helper.h"
++#include "ns3/nr-ue-net-device.h"
++#include "ns3/nr-ue-phy.h"
++#include "ns3/spectrum-channel.h"
++#include "ns3/three-gpp-channel-model.h"
++#include "ns3/three-gpp-propagation-loss-model.h"
++#include "ns3/three-gpp-spectrum-propagation-loss-model.h"
++#include "ns3/uinteger.h"
++#include "ns3/uniform-planar-array.h"
+ #include "ns3/nr-wraparound-utils.h"
+ #include "ns3/object.h"
+ #include "ns3/parse-string-to-vector.h"
+diff -ruN a/contrib/nr/model/nr-initial-association.h b/contrib/nr/model/nr-initial-association.h
+--- a/contrib/nr/model/nr-initial-association.h	2026-12-23 18:05:58.582975653 +0500
++++ b/contrib/nr/model/nr-initial-association.h	2026-12-23 20:25:57.600316553 +0500
+@@ -4,7 +4,21 @@
+ 
+ #ifndef NR_INITIAL_ASSOC_H
+ #define NR_INITIAL_ASSOC_H
+-#include "ns3/nr-module.h"
++// NETLAB MODIFICATION (5G-LENA import): nr-module.h, every header of 5G-LENA and through them
++// most of ns-3's internet module, is replaced by the ones this header names, so that the
++// vendored header closure stays what the code reaches (sim/third_party/ns3/PROVENANCE.md,
++// "5G-LENA").
++#include "ns3/matrix-array.h"
++#include "ns3/mobility-model.h"
++#include "ns3/net-device-container.h"
++#include "ns3/nr-spectrum-phy.h"
++#include "ns3/phased-array-model.h"
++#include "ns3/spectrum-model.h"
++#include "ns3/spectrum-signal-parameters.h"
++#include "ns3/three-gpp-channel-model.h"
++#include "ns3/three-gpp-propagation-loss-model.h"
++#include "ns3/three-gpp-spectrum-propagation-loss-model.h"
++#include "ns3/uniform-planar-array.h"
+ #include "ns3/object.h"
+ 
+ namespace ns3
+diff -ruN a/contrib/nr/model/nr-interference-base.cc b/contrib/nr/model/nr-interference-base.cc
+--- a/contrib/nr/model/nr-interference-base.cc	2026-12-23 18:05:58.582975653 +0500
++++ b/contrib/nr/model/nr-interference-base.cc	2026-12-23 22:07:20.313005455 +0500
+@@ -42,6 +42,10 @@
+     Object::DoDispose();
+ }
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NrInterferenceBase);
++
+ TypeId
+ NrInterferenceBase::GetTypeId()
+ {
+diff -ruN a/contrib/nr/model/nr-interference.cc b/contrib/nr/model/nr-interference.cc
+--- a/contrib/nr/model/nr-interference.cc	2026-12-23 18:05:58.583975684 +0500
++++ b/contrib/nr/model/nr-interference.cc	2026-12-23 22:07:20.313321841 +0500
+@@ -41,6 +41,10 @@
+     NrInterferenceBase::DoDispose();
+ }
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NrInterference);
++
+ TypeId
+ NrInterference::GetTypeId()
+ {
+diff -ruN a/contrib/nr/model/nr-phy.cc b/contrib/nr/model/nr-phy.cc
+--- a/contrib/nr/model/nr-phy.cc	2026-12-23 18:05:58.589975874 +0500
++++ b/contrib/nr/model/nr-phy.cc	2026-12-23 21:18:36.846504080 +0500
+@@ -412,7 +412,7 @@
+ std::string
+ NrPhy::GetPattern(const std::vector<LteNrTddSlotType>& pattern)
+ {
+-    static std::unordered_map<LteNrTddSlotType, std::string, std::hash<int>> lookupTable = {
++    static const std::unordered_map<LteNrTddSlotType, std::string, std::hash<int>> lookupTable = {
+         {LteNrTddSlotType::DL, "DL"},
+         {LteNrTddSlotType::UL, "UL"},
+         {LteNrTddSlotType::S, "S"},
+@@ -422,7 +422,11 @@
+ 
+     for (const auto& v : pattern)
+     {
+-        ss << lookupTable[v] << "|";
++        // NETLAB MODIFICATION (5G-LENA import): the table is const and read with find, not with
++        // operator[], which would insert into a static every world shares (a missing key gives the
++        // default value, as upstream's operator[] does).
++        auto it = lookupTable.find(v);
++        ss << (it != lookupTable.end() ? it->second : std::string()) << "|";
+     }
+ 
+     return ss.str();
+diff -ruN a/contrib/nr/model/nr-radio-bearer-info.cc b/contrib/nr/model/nr-radio-bearer-info.cc
+--- a/contrib/nr/model/nr-radio-bearer-info.cc	2026-12-23 18:05:58.590975905 +0500
++++ b/contrib/nr/model/nr-radio-bearer-info.cc	2026-12-23 22:07:20.313661099 +0500
+@@ -32,6 +32,10 @@
+     return tid;
+ }
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NrDataRadioBearerInfo);
++
+ TypeId
+ NrDataRadioBearerInfo::GetTypeId()
+ {
+@@ -70,6 +74,10 @@
+     return tid;
+ }
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NrSignalingRadioBearerInfo);
++
+ TypeId
+ NrSignalingRadioBearerInfo::GetTypeId()
+ {
+diff -ruN a/contrib/nr/model/nr-rrc-header.cc b/contrib/nr/model/nr-rrc-header.cc
+--- a/contrib/nr/model/nr-rrc-header.cc	2026-12-23 18:05:58.591975937 +0500
++++ b/contrib/nr/model/nr-rrc-header.cc	2026-12-23 22:08:00.937921438 +0500
+@@ -4768,6 +4768,10 @@
+ {
+ }
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NrRrcConnectionRequestHeader);
++
+ TypeId
+ NrRrcConnectionRequestHeader::GetTypeId()
+ {
+diff -ruN a/contrib/nr/model/nr-rrc-protocol-ideal.cc b/contrib/nr/model/nr-rrc-protocol-ideal.cc
+--- a/contrib/nr/model/nr-rrc-protocol-ideal.cc	2026-12-23 18:05:58.592975968 +0500
++++ b/contrib/nr/model/nr-rrc-protocol-ideal.cc	2026-12-23 22:07:21.251382756 +0500
+@@ -11,6 +11,7 @@
+ 
+ #include "ns3/fatal-error.h"
+ #include "ns3/log.h"
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (5G-LENA import): per-world state
+ #include "ns3/node-list.h"
+ #include "ns3/node.h"
+ #include "ns3/nstime.h"
+@@ -374,6 +375,31 @@
+ static std::map<uint32_t, NrRrcSap::HandoverPreparationInfo> g_handoverPreparationInfoMsgMap;
+ static uint32_t g_handoverPreparationInfoMsgIdCounter = 0;
+ 
++// NETLAB MODIFICATION (5G-LENA import): the two message maps and their counters belong to the
++// selected world (host::World::nrIdealRrcHandover); a key sent between two gNBs is looked up in
++// their world, not in every world's. The four statics stay defined and unused.
++namespace
++{
++struct NrIdealHandoverMaps
++{
++    std::map<uint32_t, NrRrcSap::HandoverPreparationInfo> preparationInfo;
++    uint32_t preparationInfoId = 0;
++    std::map<uint32_t, NrRrcSap::RrcConnectionReconfiguration> command;
++    uint32_t commandId = 0;
++};
++
++NrIdealHandoverMaps&
++HandoverMaps()
++{
++    host::World& w = host::CurrentWorld();
++    if (!w.nrIdealRrcHandover)
++    {
++        w.nrIdealRrcHandover = std::make_shared<NrIdealHandoverMaps>();
++    }
++    return *static_cast<NrIdealHandoverMaps*>(w.nrIdealRrcHandover.get());
++}
++} // namespace
++
+ /*
+  * This header encodes the map key discussed above. We keep this
+  * private since it should not be used outside this file.
+@@ -407,6 +433,10 @@
+     m_msgId = id;
+ }
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NrIdealHandoverPreparationInfoHeader);
++
+ TypeId
+ NrIdealHandoverPreparationInfoHeader::GetTypeId()
+ {
+@@ -450,12 +480,12 @@
+ Ptr<Packet>
+ NrGnbRrcProtocolIdeal::DoEncodeHandoverPreparationInformation(NrRrcSap::HandoverPreparationInfo msg)
+ {
+-    uint32_t msgId = ++g_handoverPreparationInfoMsgIdCounter;
+-    NS_ASSERT_MSG(g_handoverPreparationInfoMsgMap.find(msgId) ==
+-                      g_handoverPreparationInfoMsgMap.end(),
++    uint32_t msgId = ++HandoverMaps().preparationInfoId;
++    NS_ASSERT_MSG(HandoverMaps().preparationInfo.find(msgId) ==
++                      HandoverMaps().preparationInfo.end(),
+                   "msgId " << msgId << " already in use");
+     NS_LOG_INFO(" encoding msgId = " << msgId);
+-    g_handoverPreparationInfoMsgMap.insert(
++    HandoverMaps().preparationInfo.insert(
+         std::pair<uint32_t, NrRrcSap::HandoverPreparationInfo>(msgId, msg));
+     NrIdealHandoverPreparationInfoHeader h;
+     h.SetMsgId(msgId);
+@@ -471,10 +501,10 @@
+     p->RemoveHeader(h);
+     uint32_t msgId = h.GetMsgId();
+     NS_LOG_INFO(" decoding msgId = " << msgId);
+-    auto it = g_handoverPreparationInfoMsgMap.find(msgId);
+-    NS_ASSERT_MSG(it != g_handoverPreparationInfoMsgMap.end(), "msgId " << msgId << " not found");
++    auto it = HandoverMaps().preparationInfo.find(msgId);
++    NS_ASSERT_MSG(it != HandoverMaps().preparationInfo.end(), "msgId " << msgId << " not found");
+     NrRrcSap::HandoverPreparationInfo msg = it->second;
+-    g_handoverPreparationInfoMsgMap.erase(it);
++    HandoverMaps().preparationInfo.erase(it);
+     return msg;
+ }
+ 
+@@ -514,6 +544,10 @@
+     m_msgId = id;
+ }
+ 
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NrIdealHandoverCommandHeader);
++
+ TypeId
+ NrIdealHandoverCommandHeader::GetTypeId()
+ {
+@@ -557,11 +591,11 @@
+ Ptr<Packet>
+ NrGnbRrcProtocolIdeal::DoEncodeHandoverCommand(NrRrcSap::RrcConnectionReconfiguration msg)
+ {
+-    uint32_t msgId = ++g_handoverCommandMsgIdCounter;
+-    NS_ASSERT_MSG(g_handoverCommandMsgMap.find(msgId) == g_handoverCommandMsgMap.end(),
++    uint32_t msgId = ++HandoverMaps().commandId;
++    NS_ASSERT_MSG(HandoverMaps().command.find(msgId) == HandoverMaps().command.end(),
+                   "msgId " << msgId << " already in use");
+     NS_LOG_INFO(" encoding msgId = " << msgId);
+-    g_handoverCommandMsgMap.insert(
++    HandoverMaps().command.insert(
+         std::pair<uint32_t, NrRrcSap::RrcConnectionReconfiguration>(msgId, msg));
+     NrIdealHandoverCommandHeader h;
+     h.SetMsgId(msgId);
+@@ -577,10 +611,10 @@
+     p->RemoveHeader(h);
+     uint32_t msgId = h.GetMsgId();
+     NS_LOG_INFO(" decoding msgId = " << msgId);
+-    auto it = g_handoverCommandMsgMap.find(msgId);
+-    NS_ASSERT_MSG(it != g_handoverCommandMsgMap.end(), "msgId " << msgId << " not found");
++    auto it = HandoverMaps().command.find(msgId);
++    NS_ASSERT_MSG(it != HandoverMaps().command.end(), "msgId " << msgId << " not found");
+     NrRrcSap::RrcConnectionReconfiguration msg = it->second;
+-    g_handoverCommandMsgMap.erase(it);
++    HandoverMaps().command.erase(it);
+     return msg;
+ }
+ 
+diff -ruN a/contrib/nr/model/nr-ue-mac.cc b/contrib/nr/model/nr-ue-mac.cc
+--- a/contrib/nr/model/nr-ue-mac.cc	2026-12-23 18:05:58.593976000 +0500
++++ b/contrib/nr/model/nr-ue-mac.cc	2026-12-23 20:33:18.609129435 +0500
+@@ -19,6 +19,7 @@
+ 
+ #include "ns3/boolean.h"
+ #include "ns3/log.h"
++#include "ns3/netlab-world.h" // NETLAB MODIFICATION (5G-LENA import): per-world state
+ #include "ns3/random-variable-stream.h"
+ #include "ns3/uinteger.h"
+ 
+@@ -1225,10 +1226,13 @@
+     if (contention)
+     {
+         // m_raPreambleId = m_raPreambleUniformVariable->GetInteger (0, 64 - 1);
+-        m_raPreambleId = g_raPreambleId++;
++        // NETLAB MODIFICATION (5G-LENA import): the preamble counter belongs to the selected
++        // world (host::World::nrRaPreambleId); NrUeMac::g_raPreambleId stays defined and unused.
++        uint8_t& raPreambleId = host::CurrentWorld().nrRaPreambleId;
++        m_raPreambleId = raPreambleId++;
+         bool preambleOverflow = m_raPreambleId == 255;
+         m_raPreambleId += preambleOverflow;
+-        g_raPreambleId += preambleOverflow;
++        raPreambleId += preambleOverflow;
+     }
+     /*raRnti should be subframeNo -1 */
+     m_raRnti = 1;
+diff -ruN a/contrib/nr/model/nr-ue-phy.cc b/contrib/nr/model/nr-ue-phy.cc
+--- a/contrib/nr/model/nr-ue-phy.cc	2026-12-23 18:05:58.594976031 +0500
++++ b/contrib/nr/model/nr-ue-phy.cc	2026-12-23 21:18:35.864448112 +0500
+@@ -429,7 +429,7 @@
+ {
+     NS_LOG_FUNCTION(this);
+ 
+-    static std::unordered_map<std::string, LteNrTddSlotType> lookupTable = {
++    static const std::unordered_map<std::string, LteNrTddSlotType> lookupTable = {
+         {"DL", LteNrTddSlotType::DL},
+         {"UL", LteNrTddSlotType::UL},
+         {"S", LteNrTddSlotType::S},
+@@ -449,7 +449,11 @@
+     vector.reserve(extracted.size());
+     for (const auto& v : extracted)
+     {
+-        vector.push_back(lookupTable[v]);
++        // NETLAB MODIFICATION (5G-LENA import): the table is const and read with find, not with
++        // operator[], which would insert into a static every world shares (a missing key gives the
++        // default value, as upstream's operator[] does).
++        auto it = lookupTable.find(v);
++        vector.push_back(it != lookupTable.end() ? it->second : LteNrTddSlotType{});
+     }
+ 
+     m_tddPattern = vector;
+diff -ruN a/contrib/nr/utils/channels/nyu/nyu-propagation-loss-model.cc b/contrib/nr/utils/channels/nyu/nyu-propagation-loss-model.cc
+--- a/contrib/nr/utils/channels/nyu/nyu-propagation-loss-model.cc	2026-12-23 18:05:58.604850210 +0500
++++ b/contrib/nr/utils/channels/nyu/nyu-propagation-loss-model.cc	2026-12-23 22:07:21.276971052 +0500
+@@ -117,6 +117,10 @@
+ };
+ 
+ // ------------------------------------------------------------------------- //
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(NYUPropagationLossModel);
++
+ TypeId
+ NYUPropagationLossModel::GetTypeId()
+ {
 diff -ruN a/core/model/attribute.cc b/core/model/attribute.cc
---- a/core/model/attribute.cc	2026-12-23 15:23:46.702042574 +0500
-+++ b/core/model/attribute.cc	2026-12-23 15:23:46.703058820 +0500
+--- a/core/model/attribute.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/attribute.cc	2026-12-23 17:32:55.006583486 +0500
 @@ -175,7 +175,7 @@
  Ptr<AttributeValue>
  EmptyAttributeChecker::Create() const
@@ -11,8 +745,8 @@ diff -ruN a/core/model/attribute.cc b/core/model/attribute.cc
  }
  
 diff -ruN a/core/model/config.cc b/core/model/config.cc
---- a/core/model/config.cc	2026-12-23 15:23:46.790241303 +0500
-+++ b/core/model/config.cc	2026-12-23 15:23:46.791068226 +0500
+--- a/core/model/config.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/config.cc	2026-12-23 17:32:55.007231733 +0500
 @@ -7,6 +7,8 @@
   */
  #include "config.h"
@@ -133,8 +867,8 @@ diff -ruN a/core/model/config.cc b/core/model/config.cc
  
  } // namespace Config
 diff -ruN a/core/model/fatal-impl.cc b/core/model/fatal-impl.cc
---- a/core/model/fatal-impl.cc	2026-12-23 15:23:47.016807402 +0500
-+++ b/core/model/fatal-impl.cc	2026-12-23 15:23:47.018011601 +0500
+--- a/core/model/fatal-impl.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/fatal-impl.cc	2026-12-23 17:32:55.008051529 +0500
 @@ -7,6 +7,8 @@
   */
  #include "fatal-impl.h"
@@ -161,8 +895,8 @@ diff -ruN a/core/model/fatal-impl.cc b/core/model/fatal-impl.cc
      std::list<std::ostream*>** pl = PeekStreamList();
      if (*pl == nullptr)
 diff -ruN a/core/model/global-value.cc b/core/model/global-value.cc
---- a/core/model/global-value.cc	2026-12-23 15:23:47.038422319 +0500
-+++ b/core/model/global-value.cc	2026-12-23 15:23:47.039206918 +0500
+--- a/core/model/global-value.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/global-value.cc	2026-12-23 17:32:55.008814704 +0500
 @@ -7,6 +7,8 @@
   */
  #include "global-value.h"
@@ -189,8 +923,8 @@ diff -ruN a/core/model/global-value.cc b/core/model/global-value.cc
      m_currentValue = m_initialValue;
  }
 diff -ruN a/core/model/hash.cc b/core/model/hash.cc
---- a/core/model/hash.cc	2026-12-23 15:23:47.059815459 +0500
-+++ b/core/model/hash.cc	2026-12-23 15:23:47.060659990 +0500
+--- a/core/model/hash.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/hash.cc	2026-12-23 17:32:55.008814704 +0500
 @@ -24,7 +24,7 @@
  Hasher&
  GetStaticHash()
@@ -201,8 +935,8 @@ diff -ruN a/core/model/hash.cc b/core/model/hash.cc
      return g_hasher;
  }
 diff -ruN a/core/model/names.cc b/core/model/names.cc
---- a/core/model/names.cc	2026-12-23 15:23:47.274031400 +0500
-+++ b/core/model/names.cc	2026-12-23 15:23:47.275263662 +0500
+--- a/core/model/names.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/names.cc	2026-12-23 17:32:55.010377488 +0500
 @@ -6,6 +6,8 @@
  
  #include "names.h"
@@ -341,7 +1075,7 @@ diff -ruN a/core/model/names.cc b/core/model/names.cc
  } // namespace ns3
 diff -ruN a/core/model/netlab-world.cc b/core/model/netlab-world.cc
 --- a/core/model/netlab-world.cc	1970-01-01 06:00:00.000000000 +0600
-+++ b/core/model/netlab-world.cc	2026-12-23 15:23:47.292959225 +0500
++++ b/core/model/netlab-world.cc	2026-12-23 17:32:55.010657817 +0500
 @@ -0,0 +1,100 @@
 +/*
 + * NETLAB ADDITION - not part of ns-3.46. See netlab-world.h and sim/third_party/ns3/PROVENANCE.md.
@@ -445,8 +1179,8 @@ diff -ruN a/core/model/netlab-world.cc b/core/model/netlab-world.cc
 +} // namespace ns3
 diff -ruN a/core/model/netlab-world.h b/core/model/netlab-world.h
 --- a/core/model/netlab-world.h	1970-01-01 06:00:00.000000000 +0600
-+++ b/core/model/netlab-world.h	2026-12-23 15:23:47.299348235 +0500
-@@ -0,0 +1,118 @@
++++ b/core/model/netlab-world.h	2026-12-23 20:30:50.299271630 +0500
+@@ -0,0 +1,132 @@
 +/*
 + * NETLAB ADDITION - not part of ns-3.46. Written for netlab's sim/modules/ns3host (issue #297);
 + * GPL-2.0-only like the code around it. See sim/third_party/ns3/PROVENANCE.md.
@@ -538,6 +1272,20 @@ diff -ruN a/core/model/netlab-world.h b/core/model/netlab-world.h
 +    std::shared_ptr<void> wifiSpectrumModels;
 +    // wifi/model/phy-entity.cc: PhyEntity::m_globalPpduUid
 +    uint64_t ppduUid = 0;
++
++    // The 5G-LENA import (sim/third_party/ns3/PROVENANCE.md, "5G-LENA"):
++    // antenna/model/phased-array-model.cc: PhasedArrayModel::m_idCounter and
++    // m_outOfDateAntennaPairChannel (a SymmetricAdjacencyMatrix<bool>, held type-erased)
++    uint32_t phasedArrayIdCounter = 0;
++    std::shared_ptr<void> phasedArrayOutOfDate;
++    // buildings/model/building-list.cc: BuildingListPriv::DoGet()::ptr
++    std::shared_ptr<void> buildingListSlot;
++    // contrib/nr/helper/nr-spectrum-value-helper.cc: g_nrSpectrumModelMap
++    std::shared_ptr<void> nrSpectrumModels;
++    // contrib/nr/model/nr-ue-mac.cc: NrUeMac::g_raPreambleId
++    uint8_t nrRaPreambleId = 0;
++    // contrib/nr/model/nr-rrc-protocol-ideal.cc: the two handover message maps and their counters
++    std::shared_ptr<void> nrIdealRrcHandover;
 +};
 +
 +/** The world selected on this thread. A thread with none selected uses the process's own world
@@ -566,8 +1314,8 @@ diff -ruN a/core/model/netlab-world.h b/core/model/netlab-world.h
 +
 +#endif /* NS3_NETLAB_WORLD_H */
 diff -ruN a/core/model/nstime.h b/core/model/nstime.h
---- a/core/model/nstime.h	2026-12-23 15:23:47.320383600 +0500
-+++ b/core/model/nstime.h	2026-12-23 15:23:47.321244186 +0500
+--- a/core/model/nstime.h	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/nstime.h	2026-12-23 17:32:55.010895737 +0500
 @@ -33,6 +33,12 @@
  namespace ns3
  {
@@ -591,8 +1339,8 @@ diff -ruN a/core/model/nstime.h b/core/model/nstime.h
  
      /**
 diff -ruN a/core/model/rng-seed-manager.cc b/core/model/rng-seed-manager.cc
---- a/core/model/rng-seed-manager.cc	2026-12-23 15:23:47.491248824 +0500
-+++ b/core/model/rng-seed-manager.cc	2026-12-23 15:23:47.492354655 +0500
+--- a/core/model/rng-seed-manager.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/rng-seed-manager.cc	2026-12-23 17:32:55.012399735 +0500
 @@ -7,6 +7,8 @@
  
  #include "rng-seed-manager.h"
@@ -664,8 +1412,8 @@ diff -ruN a/core/model/rng-seed-manager.cc b/core/model/rng-seed-manager.cc
  
  } // namespace ns3
 diff -ruN a/core/model/rng-stream.cc b/core/model/rng-stream.cc
---- a/core/model/rng-stream.cc	2026-12-23 15:23:47.512656443 +0500
-+++ b/core/model/rng-stream.cc	2026-12-23 15:23:47.513314811 +0500
+--- a/core/model/rng-stream.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/rng-stream.cc	2026-12-23 17:32:55.012896173 +0500
 @@ -10,6 +10,8 @@
  
  #include "rng-stream.h"
@@ -715,8 +1463,8 @@ diff -ruN a/core/model/rng-stream.cc b/core/model/rng-stream.cc
  
  void
 diff -ruN a/core/model/rng-stream.h b/core/model/rng-stream.h
---- a/core/model/rng-stream.h	2026-12-23 15:23:47.519414671 +0500
-+++ b/core/model/rng-stream.h	2026-12-23 15:23:47.520204996 +0500
+--- a/core/model/rng-stream.h	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/rng-stream.h	2026-12-23 17:32:55.012896173 +0500
 @@ -7,6 +7,7 @@
  
  #ifndef RNGSTREAM_H
@@ -758,8 +1506,8 @@ diff -ruN a/core/model/rng-stream.h b/core/model/rng-stream.h
  
  } // namespace ns3
 diff -ruN a/core/model/simple-ref-count.h b/core/model/simple-ref-count.h
---- a/core/model/simple-ref-count.h	2026-12-23 15:23:47.569515098 +0500
-+++ b/core/model/simple-ref-count.h	2026-12-23 15:23:47.570754984 +0500
+--- a/core/model/simple-ref-count.h	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/simple-ref-count.h	2026-12-23 17:32:55.012896173 +0500
 @@ -13,6 +13,7 @@
  #include "assert.h"
  #include "default-deleter.h"
@@ -810,8 +1558,8 @@ diff -ruN a/core/model/simple-ref-count.h b/core/model/simple-ref-count.h
  
  } // namespace ns3
 diff -ruN a/core/model/simulator.cc b/core/model/simulator.cc
---- a/core/model/simulator.cc	2026-12-23 15:23:47.580984288 +0500
-+++ b/core/model/simulator.cc	2026-12-23 15:23:47.581959050 +0500
+--- a/core/model/simulator.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/simulator.cc	2026-12-23 17:32:55.012896173 +0500
 @@ -20,6 +20,7 @@
  #include "string.h"
  
@@ -882,8 +1630,8 @@ diff -ruN a/core/model/simulator.cc b/core/model/simulator.cc
  
  Ptr<SimulatorImpl>
 diff -ruN a/core/model/time.cc b/core/model/time.cc
---- a/core/model/time.cc	2026-12-23 15:23:47.648823762 +0500
-+++ b/core/model/time.cc	2026-12-23 15:23:47.650212981 +0500
+--- a/core/model/time.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/time.cc	2026-12-23 17:32:55.013676691 +0500
 @@ -11,6 +11,8 @@
  #include "log.h"
  #include "nstime.h"
@@ -902,8 +1650,8 @@ diff -ruN a/core/model/time.cc b/core/model/time.cc
      if (convert)
      {
 diff -ruN a/core/model/type-id.cc b/core/model/type-id.cc
---- a/core/model/type-id.cc	2026-12-23 15:23:47.723260852 +0500
-+++ b/core/model/type-id.cc	2026-12-23 15:23:47.724243055 +0500
+--- a/core/model/type-id.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/core/model/type-id.cc	2026-12-23 17:32:55.014365408 +0500
 @@ -7,6 +7,8 @@
   */
  #include "type-id.h"
@@ -1002,9 +1750,25 @@ diff -ruN a/core/model/type-id.cc b/core/model/type-id.cc
      NS_LOG_FUNCTION(IID << uid << name << help << accessor << callback << supportLevel
                          << supportMsg);
      IidInformation* information = LookupInformation(uid);
+diff -ruN a/internet/model/tcp-option.cc b/internet/model/tcp-option.cc
+--- a/internet/model/tcp-option.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/internet/model/tcp-option.cc	2026-12-23 20:34:03.208027370 +0500
+@@ -50,8 +50,10 @@
+         TypeId tid;
+     };
+ 
+-    static ObjectFactory objectFactory;
+-    static KindToTid toTid[] = {
++    // NETLAB MODIFICATION (5G-LENA import): a factory of the call's own, not a static one every
++    // world would set the TypeId of at once; what it creates is the same.
++    ObjectFactory objectFactory;
++    static const KindToTid toTid[] = {
+         {TcpOption::END, TcpOptionEnd::GetTypeId()},
+         {TcpOption::MSS, TcpOptionMSS::GetTypeId()},
+         {TcpOption::NOP, TcpOptionNOP::GetTypeId()},
 diff -ruN a/network/model/address.cc b/network/model/address.cc
---- a/network/model/address.cc	2026-12-23 15:23:48.059868691 +0500
-+++ b/network/model/address.cc	2026-12-23 15:23:48.060666325 +0500
+--- a/network/model/address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/address.cc	2026-12-23 17:32:55.016909909 +0500
 @@ -8,6 +8,8 @@
  
  #include "address.h"
@@ -1023,8 +1787,8 @@ diff -ruN a/network/model/address.cc b/network/model/address.cc
      static uint8_t type = 1;
      type++;
 diff -ruN a/network/model/buffer.cc b/network/model/buffer.cc
---- a/network/model/buffer.cc	2026-12-23 15:23:48.096002212 +0500
-+++ b/network/model/buffer.cc	2026-12-23 15:23:48.096758058 +0500
+--- a/network/model/buffer.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/buffer.cc	2026-12-23 23:52:32.388689632 +0500
 @@ -43,7 +43,7 @@
  
  NS_LOG_COMPONENT_DEFINE("Buffer");
@@ -1048,7 +1812,23 @@ diff -ruN a/network/model/buffer.cc b/network/model/buffer.cc
  
  Buffer::LocalStaticDestructor::~LocalStaticDestructor()
  {
-@@ -113,6 +114,9 @@
+@@ -91,10 +92,13 @@
+ {
+     NS_LOG_FUNCTION(data);
+     NS_ASSERT(data->m_count == 0);
+-    NS_ASSERT(!IS_UNINITIALIZED(g_freeList));
++    // NETLAB MODIFICATION (ns3host, finding T22): a buffer made on one thread may be freed on
++    // another - a world runs on whichever thread runs its partition - and on a thread that has
++    // not made one the list is still uninitialised (null). Upstream, with one thread, asserted
++    // that could not happen and then read through it; such a buffer is freed directly.
+     g_maxSize = std::max(g_maxSize, data->m_size);
+     /* feed into free list */
+-    if (data->m_size < g_maxSize || IS_DESTROYED(g_freeList) || g_freeList->size() > 1000)
++    if (data->m_size < g_maxSize || !IS_INITIALIZED(g_freeList) || g_freeList->size() > 1000)
+     {
+         Buffer::Deallocate(data);
+     }
+@@ -113,6 +117,9 @@
      if (IS_UNINITIALIZED(g_freeList))
      {
          g_freeList = new Buffer::FreeList();
@@ -1059,8 +1839,8 @@ diff -ruN a/network/model/buffer.cc b/network/model/buffer.cc
      else if (IS_INITIALIZED(g_freeList))
      {
 diff -ruN a/network/model/buffer.h b/network/model/buffer.h
---- a/network/model/buffer.h	2026-12-23 15:23:48.103155861 +0500
-+++ b/network/model/buffer.h	2026-12-23 15:23:48.103886137 +0500
+--- a/network/model/buffer.h	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/buffer.h	2026-12-23 17:32:55.017169593 +0500
 @@ -758,7 +758,7 @@
       * writing data. i.e., m_start should be initialized to this
       * value.
@@ -1085,8 +1865,8 @@ diff -ruN a/network/model/buffer.h b/network/model/buffer.h
  };
  
 diff -ruN a/network/model/byte-tag-list.cc b/network/model/byte-tag-list.cc
---- a/network/model/byte-tag-list.cc	2026-12-23 15:23:48.112638519 +0500
-+++ b/network/model/byte-tag-list.cc	2026-12-23 15:23:48.112795044 +0500
+--- a/network/model/byte-tag-list.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/byte-tag-list.cc	2026-12-23 17:32:55.017650711 +0500
 @@ -45,16 +45,20 @@
   *
   * Internal use only.
@@ -1129,8 +1909,8 @@ diff -ruN a/network/model/byte-tag-list.cc b/network/model/byte-tag-list.cc
              auto buffer = (uint8_t*)data;
              delete[] buffer;
 diff -ruN a/network/model/channel-list.cc b/network/model/channel-list.cc
---- a/network/model/channel-list.cc	2026-12-23 15:23:48.149750560 +0500
-+++ b/network/model/channel-list.cc	2026-12-23 15:23:48.150583057 +0500
+--- a/network/model/channel-list.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/channel-list.cc	2026-12-23 17:32:55.017650711 +0500
 @@ -6,6 +6,8 @@
  
  #include "channel-list.h"
@@ -1169,8 +1949,8 @@ diff -ruN a/network/model/channel-list.cc b/network/model/channel-list.cc
  
  void
 diff -ruN a/network/model/node-list.cc b/network/model/node-list.cc
---- a/network/model/node-list.cc	2026-12-23 15:23:48.267658620 +0500
-+++ b/network/model/node-list.cc	2026-12-23 15:23:48.268645805 +0500
+--- a/network/model/node-list.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/node-list.cc	2026-12-23 17:32:55.018408725 +0500
 @@ -9,6 +9,8 @@
  
  #include "node-list.h"
@@ -1209,8 +1989,8 @@ diff -ruN a/network/model/node-list.cc b/network/model/node-list.cc
  
  void
 diff -ruN a/network/model/packet.cc b/network/model/packet.cc
---- a/network/model/packet.cc	2026-12-23 15:23:48.286061321 +0500
-+++ b/network/model/packet.cc	2026-12-23 15:23:48.287191855 +0500
+--- a/network/model/packet.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/packet.cc	2026-12-23 17:32:55.019358663 +0500
 @@ -7,6 +7,8 @@
   */
  #include "packet.h"
@@ -1230,8 +2010,8 @@ diff -ruN a/network/model/packet.cc b/network/model/packet.cc
  TypeId
  ByteTagIterator::Item::GetTypeId() const
 diff -ruN a/network/model/packet-metadata.cc b/network/model/packet-metadata.cc
---- a/network/model/packet-metadata.cc	2026-12-23 15:23:48.304027010 +0500
-+++ b/network/model/packet-metadata.cc	2026-12-23 15:23:48.304831965 +0500
+--- a/network/model/packet-metadata.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/packet-metadata.cc	2026-12-23 17:32:55.018408725 +0500
 @@ -7,6 +7,8 @@
   */
  #include "packet-metadata.h"
@@ -1295,8 +2075,8 @@ diff -ruN a/network/model/packet-metadata.cc b/network/model/packet-metadata.cc
          PacketMetadata::Deallocate(data);
          return;
 diff -ruN a/network/model/packet-metadata.h b/network/model/packet-metadata.h
---- a/network/model/packet-metadata.h	2026-12-23 15:23:48.310710617 +0500
-+++ b/network/model/packet-metadata.h	2026-12-23 15:23:48.311352081 +0500
+--- a/network/model/packet-metadata.h	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/packet-metadata.h	2026-12-23 17:32:55.018408725 +0500
 @@ -664,7 +664,10 @@
       */
      static void Deallocate(PacketMetadata::Data* data);
@@ -1322,8 +2102,8 @@ diff -ruN a/network/model/packet-metadata.h b/network/model/packet-metadata.h
  
      Data* m_data; //!< Metadata storage
 diff -ruN a/network/model/socket.cc b/network/model/socket.cc
---- a/network/model/socket.cc	2026-12-23 15:23:48.334509621 +0500
-+++ b/network/model/socket.cc	2026-12-23 15:23:48.335665902 +0500
+--- a/network/model/socket.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/model/socket.cc	2026-12-23 17:32:55.019358663 +0500
 @@ -604,6 +604,9 @@
  }
  
@@ -1335,8 +2115,8 @@ diff -ruN a/network/model/socket.cc b/network/model/socket.cc
  TypeId
  SocketIpTtlTag::GetTypeId()
 diff -ruN a/network/utils/inet6-socket-address.cc b/network/utils/inet6-socket-address.cc
---- a/network/utils/inet6-socket-address.cc	2026-12-23 15:23:48.510901822 +0500
-+++ b/network/utils/inet6-socket-address.cc	2026-12-23 15:23:48.511872206 +0500
+--- a/network/utils/inet6-socket-address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/inet6-socket-address.cc	2026-12-23 17:32:55.020946392 +0500
 @@ -119,7 +119,7 @@
  Inet6SocketAddress::GetType()
  {
@@ -1347,8 +2127,8 @@ diff -ruN a/network/utils/inet6-socket-address.cc b/network/utils/inet6-socket-a
  }
  
 diff -ruN a/network/utils/inet-socket-address.cc b/network/utils/inet-socket-address.cc
---- a/network/utils/inet-socket-address.cc	2026-12-23 15:23:48.529024217 +0500
-+++ b/network/utils/inet-socket-address.cc	2026-12-23 15:23:48.529742500 +0500
+--- a/network/utils/inet-socket-address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/inet-socket-address.cc	2026-12-23 17:32:55.020407627 +0500
 @@ -120,7 +120,7 @@
  InetSocketAddress::GetType()
  {
@@ -1359,8 +2139,8 @@ diff -ruN a/network/utils/inet-socket-address.cc b/network/utils/inet-socket-add
  }
  
 diff -ruN a/network/utils/ipv4-address.cc b/network/utils/ipv4-address.cc
---- a/network/utils/ipv4-address.cc	2026-12-23 15:23:48.543737686 +0500
-+++ b/network/utils/ipv4-address.cc	2026-12-23 15:23:48.544773521 +0500
+--- a/network/utils/ipv4-address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/ipv4-address.cc	2026-12-23 17:32:55.020946392 +0500
 @@ -361,7 +361,7 @@
  Ipv4Address::GetType()
  {
@@ -1371,8 +2151,8 @@ diff -ruN a/network/utils/ipv4-address.cc b/network/utils/ipv4-address.cc
  }
  
 diff -ruN a/network/utils/ipv6-address.cc b/network/utils/ipv6-address.cc
---- a/network/utils/ipv6-address.cc	2026-12-23 15:23:48.564820628 +0500
-+++ b/network/utils/ipv6-address.cc	2026-12-23 15:23:48.565832702 +0500
+--- a/network/utils/ipv6-address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/ipv6-address.cc	2026-12-23 17:32:55.021227539 +0500
 @@ -681,7 +681,7 @@
  Ipv6Address::GetType()
  {
@@ -1383,8 +2163,8 @@ diff -ruN a/network/utils/ipv6-address.cc b/network/utils/ipv6-address.cc
  }
  
 diff -ruN a/network/utils/mac16-address.cc b/network/utils/mac16-address.cc
---- a/network/utils/mac16-address.cc	2026-12-23 15:23:48.597575746 +0500
-+++ b/network/utils/mac16-address.cc	2026-12-23 15:23:48.598655917 +0500
+--- a/network/utils/mac16-address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/mac16-address.cc	2026-12-23 17:32:55.021227539 +0500
 @@ -8,6 +8,8 @@
  
  #include "mac16-address.h"
@@ -1414,8 +2194,8 @@ diff -ruN a/network/utils/mac16-address.cc b/network/utils/mac16-address.cc
  }
  
 diff -ruN a/network/utils/mac48-address.cc b/network/utils/mac48-address.cc
---- a/network/utils/mac48-address.cc	2026-12-23 15:23:48.616905879 +0500
-+++ b/network/utils/mac48-address.cc	2026-12-23 15:23:48.618083175 +0500
+--- a/network/utils/mac48-address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/mac48-address.cc	2026-12-23 17:32:55.021754018 +0500
 @@ -7,6 +7,8 @@
   */
  #include "mac48-address.h"
@@ -1445,8 +2225,8 @@ diff -ruN a/network/utils/mac48-address.cc b/network/utils/mac48-address.cc
  }
  
 diff -ruN a/network/utils/mac64-address.cc b/network/utils/mac64-address.cc
---- a/network/utils/mac64-address.cc	2026-12-23 15:23:48.637811350 +0500
-+++ b/network/utils/mac64-address.cc	2026-12-23 15:23:48.639349985 +0500
+--- a/network/utils/mac64-address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/mac64-address.cc	2026-12-23 17:32:55.021870970 +0500
 @@ -7,6 +7,8 @@
   */
  #include "mac64-address.h"
@@ -1476,8 +2256,8 @@ diff -ruN a/network/utils/mac64-address.cc b/network/utils/mac64-address.cc
  }
  
 diff -ruN a/network/utils/mac8-address.cc b/network/utils/mac8-address.cc
---- a/network/utils/mac8-address.cc	2026-12-23 15:23:48.657563631 +0500
-+++ b/network/utils/mac8-address.cc	2026-12-23 15:23:48.658485992 +0500
+--- a/network/utils/mac8-address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/mac8-address.cc	2026-12-23 17:32:55.021870970 +0500
 @@ -8,6 +8,8 @@
  
  #include "mac8-address.h"
@@ -1507,8 +2287,8 @@ diff -ruN a/network/utils/mac8-address.cc b/network/utils/mac8-address.cc
  }
  
 diff -ruN a/network/utils/net-device-queue-interface.cc b/network/utils/net-device-queue-interface.cc
---- a/network/utils/net-device-queue-interface.cc	2026-12-23 15:23:48.671416124 +0500
-+++ b/network/utils/net-device-queue-interface.cc	2026-12-23 15:23:48.672178935 +0500
+--- a/network/utils/net-device-queue-interface.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/net-device-queue-interface.cc	2026-12-23 17:32:55.021870970 +0500
 @@ -161,6 +161,7 @@
  }
  
@@ -1518,8 +2298,8 @@ diff -ruN a/network/utils/net-device-queue-interface.cc b/network/utils/net-devi
  TypeId
  NetDeviceQueueInterface::GetTypeId()
 diff -ruN a/network/utils/packet-socket-address.cc b/network/utils/packet-socket-address.cc
---- a/network/utils/packet-socket-address.cc	2026-12-23 15:23:48.708177185 +0500
-+++ b/network/utils/packet-socket-address.cc	2026-12-23 15:23:48.709110757 +0500
+--- a/network/utils/packet-socket-address.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/network/utils/packet-socket-address.cc	2026-12-23 17:32:55.022342811 +0500
 @@ -145,7 +145,7 @@
  PacketSocketAddress::GetType()
  {
@@ -1530,8 +2310,8 @@ diff -ruN a/network/utils/packet-socket-address.cc b/network/utils/packet-socket
  }
  
 diff -ruN a/spectrum/model/spectrum-model.cc b/spectrum/model/spectrum-model.cc
---- a/spectrum/model/spectrum-model.cc	2026-12-23 15:23:54.808115517 +0500
-+++ b/spectrum/model/spectrum-model.cc	2026-12-23 15:23:54.809265617 +0500
+--- a/spectrum/model/spectrum-model.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/spectrum/model/spectrum-model.cc	2026-12-23 17:32:55.025530249 +0500
 @@ -8,6 +8,8 @@
  
  #include "spectrum-model.h"
@@ -1550,9 +2330,23 @@ diff -ruN a/spectrum/model/spectrum-model.cc b/spectrum/model/spectrum-model.cc
  
  SpectrumModel::SpectrumModel(const std::vector<double>& centerFreqs)
  {
+diff -ruN a/stats/model/data-calculator.cc b/stats/model/data-calculator.cc
+--- a/stats/model/data-calculator.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/stats/model/data-calculator.cc	2026-12-23 22:07:21.277809791 +0500
+@@ -32,6 +32,10 @@
+ }
+ 
+ /* static */
++// NETLAB MODIFICATION (5G-LENA import): registered at static initialisation, not on first use
++// inside an event (sim/docs/ns3host.md, "Shared state").
++NS_OBJECT_ENSURE_REGISTERED(DataCalculator);
++
+ TypeId
+ DataCalculator::GetTypeId()
+ {
 diff -ruN a/wifi/model/he/he-phy.cc b/wifi/model/he/he-phy.cc
---- a/wifi/model/he/he-phy.cc	2026-12-23 15:24:18.627742763 +0500
-+++ b/wifi/model/he/he-phy.cc	2026-12-23 15:24:18.629477902 +0500
+--- a/wifi/model/he/he-phy.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/wifi/model/he/he-phy.cc	2026-12-23 17:32:55.034718231 +0500
 @@ -10,6 +10,8 @@
  
  #include "he-phy.h"
@@ -1572,8 +2366,8 @@ diff -ruN a/wifi/model/he/he-phy.cc b/wifi/model/he/he-phy.cc
      m_previouslyTxPpduUid = uid; // to be able to identify solicited HE TB PPDUs
      return uid;
 diff -ruN a/wifi/model/mgt-action-headers.cc b/wifi/model/mgt-action-headers.cc
---- a/wifi/model/mgt-action-headers.cc	2026-12-23 15:24:18.943515428 +0500
-+++ b/wifi/model/mgt-action-headers.cc	2026-12-23 15:24:18.944544735 +0500
+--- a/wifi/model/mgt-action-headers.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/wifi/model/mgt-action-headers.cc	2026-12-23 17:32:55.038318691 +0500
 @@ -720,6 +720,7 @@
   ****************************************************/
  
@@ -1583,8 +2377,8 @@ diff -ruN a/wifi/model/mgt-action-headers.cc b/wifi/model/mgt-action-headers.cc
  TypeId
  MgtAddBaRequestHeader::GetTypeId()
 diff -ruN a/wifi/model/phy-entity.cc b/wifi/model/phy-entity.cc
---- a/wifi/model/phy-entity.cc	2026-12-23 15:24:19.206788904 +0500
-+++ b/wifi/model/phy-entity.cc	2026-12-23 15:24:19.207845495 +0500
+--- a/wifi/model/phy-entity.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/wifi/model/phy-entity.cc	2026-12-23 17:32:55.040654319 +0500
 @@ -11,6 +11,8 @@
  
  #include "phy-entity.h"
@@ -1613,8 +2407,8 @@ diff -ruN a/wifi/model/phy-entity.cc b/wifi/model/phy-entity.cc
  
  Time
 diff -ruN a/wifi/model/wifi-mode.cc b/wifi/model/wifi-mode.cc
---- a/wifi/model/wifi-mode.cc	2026-12-23 15:24:20.055868362 +0500
-+++ b/wifi/model/wifi-mode.cc	2026-12-23 15:24:20.056910552 +0500
+--- a/wifi/model/wifi-mode.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/wifi/model/wifi-mode.cc	2026-12-23 19:11:08.506028588 +0500
 @@ -9,6 +9,8 @@
  
  #include "wifi-mode.h"
@@ -1624,25 +2418,61 @@ diff -ruN a/wifi/model/wifi-mode.cc b/wifi/model/wifi-mode.cc
  #include "wifi-tx-vector.h"
  
  #include "ns3/log.h"
-@@ -263,6 +265,7 @@
+@@ -263,6 +265,25 @@
                                  DataRateCallback dataRateCallback,
                                  AllowedCallback isAllowedCallback)
  {
++    // NETLAB MODIFICATION (ns3dev): a mode that exists is returned as it is, unwritten.
++    // Every PHY entity rebuilds its mode list on construction (HePhy::BuildModeList), so
++    // upstream rewrites each item with the values it already holds whenever a device is
++    // made; a device built while worlds run (sim/docs/ns3dev.md, "Shared state") must only
++    // read. Names are unique per definition upstream, so the item is the one it would
++    // have rewritten.
++    {
++        const WifiModeFactory* existing = GetFactory();
++        uint32_t j = 0;
++        for (const auto& item : existing->m_itemList)
++        {
++            if (item.uniqueUid == uniqueName)
++            {
++                return WifiMode(j);
++            }
++            j++;
++        }
++    }
 +    host::AssertSetup("WifiMode registry write"); // NETLAB MODIFICATION (ns3host):
      WifiModeFactory* factory = GetFactory();
      uint32_t uid = factory->AllocateUid(uniqueName);
      WifiModeItem* item = factory->Get(uid);
-@@ -313,6 +316,7 @@
+@@ -313,6 +334,25 @@
                                 NonHtReferenceRateCallback nonHtReferenceRateCallback,
                                 AllowedCallback isAllowedCallback)
  {
++    // NETLAB MODIFICATION (ns3dev): a mode that exists is returned as it is, unwritten.
++    // Every PHY entity rebuilds its mode list on construction (HePhy::BuildModeList), so
++    // upstream rewrites each item with the values it already holds whenever a device is
++    // made; a device built while worlds run (sim/docs/ns3dev.md, "Shared state") must only
++    // read. Names are unique per definition upstream, so the item is the one it would
++    // have rewritten.
++    {
++        const WifiModeFactory* existing = GetFactory();
++        uint32_t j = 0;
++        for (const auto& item : existing->m_itemList)
++        {
++            if (item.uniqueUid == uniqueName)
++            {
++                return WifiMode(j);
++            }
++            j++;
++        }
++    }
 +    host::AssertSetup("WifiMode registry write"); // NETLAB MODIFICATION (ns3host):
      WifiModeFactory* factory = GetFactory();
      uint32_t uid = factory->AllocateUid(uniqueName);
      WifiModeItem* item = factory->Get(uid);
 diff -ruN a/wifi/model/wifi-spectrum-value-helper.cc b/wifi/model/wifi-spectrum-value-helper.cc
---- a/wifi/model/wifi-spectrum-value-helper.cc	2026-12-23 15:24:20.473912545 +0500
-+++ b/wifi/model/wifi-spectrum-value-helper.cc	2026-12-23 15:24:20.474944086 +0500
+--- a/wifi/model/wifi-spectrum-value-helper.cc	2025-10-02 06:15:22.000000000 +0500
++++ b/wifi/model/wifi-spectrum-value-helper.cc	2026-12-23 17:32:55.052468031 +0500
 @@ -12,6 +12,8 @@
  
  #include "wifi-spectrum-value-helper.h"
