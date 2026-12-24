@@ -182,7 +182,7 @@ ValidationCase dist_outcome_visualizer() {
     const std::string pos = " [Only Positive Outcomes]";
     const EquivalenceBand exact{.absolute = 0.5};
     c.stats = {
-        stat(kNodeA, 0, Reduction::Mean, "gamma (1, 1), mean outcome", "", EquivalenceBand{.relative = 0.02}, g + pos,
+        stat(kNodeA, 0, Reduction::Mean, "gamma (1, 1), mean outcome", "outcome", EquivalenceBand{.relative = 0.02}, g + pos,
              "scale * shape = 1. The reference states gamma's arguments as (scale, shape) "
              "(base/dist_source.pr.m), and at (1, 1) both readings give the exponential of mean 1, so this row "
              "does not test the order - it tests the sampler. Per-run sd 1 / sqrt(10000) = 0.01, standard error "
@@ -192,13 +192,13 @@ ValidationCase dist_outcome_visualizer() {
         stat(kNodeA, 0, Reduction::Count, "gamma (1, 1), outcomes written", "samples", exact, g + pos,
              "`Number of Samples/Distribution` exactly: one write per draw, and a redrawn outcome is not "
              "written. No spread on either side."),
-        stat(kNodeA, 1, Reduction::Mean, "exponential (1), mean outcome", "", EquivalenceBand{.relative = 0.02},
+        stat(kNodeA, 1, Reduction::Mean, "exponential (1), mean outcome", "outcome", EquivalenceBand{.relative = 0.02},
              e + pos,
              "the mean, 1. Same arithmetic as the gamma row: per-run sd 0.01, band 2 % relative, decidable up "
              "to a difference of 0.0147."),
         stat(kNodeA, 1, Reduction::Count, "exponential (1), outcomes written", "samples", exact, e + pos,
              "`Number of Samples/Distribution` exactly."),
-        stat(kNodeB, 0, Reduction::Mean, "normal, non-negative outcomes only, mean", "",
+        stat(kNodeB, 0, Reduction::Mean, "normal, non-negative outcomes only, mean", "outcome",
              EquivalenceBand{.relative = 0.003}, n + pos,
              "the mean of the normal conditioned on a non-negative outcome, mu + sigma * phi(mu / sigma) / "
              "Phi(mu / sigma) = 0.0673525953 for mu = 0.0132162747 and sigma^2 = 0.00609651861 (the second "
@@ -209,7 +209,7 @@ ValidationCase dist_outcome_visualizer() {
              "relative, decidable up to a difference of 1.19e-4 (0.18 %)."),
         stat(kNodeB, 0, Reduction::Count, "normal, non-negative outcomes only, outcomes written", "samples", exact,
              n + pos, "`Number of Samples/Distribution` exactly: the redrawn 43.3 % are not written."),
-        stat(kNodeB, 1, Reduction::Mean, "normal, every outcome, mean", "", EquivalenceBand{.relative = 0.03}, n,
+        stat(kNodeB, 1, Reduction::Mean, "normal, every outcome, mean", "outcome", EquivalenceBand{.relative = 0.03}, n,
              "mu = 0.0132162747. Per-run sd sigma / sqrt(100000) = 2.469e-4, which is 1.87 % of a mean this "
              "close to zero; standard error of the difference 7.81e-5, four of them 2.36 % of the mean: band 3 % "
              "relative, decidable up to a difference of 2.65e-4 (2.0 %)."),
