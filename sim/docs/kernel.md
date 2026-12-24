@@ -530,6 +530,24 @@ Higher layers prove thread-count independence of their own models with one `trac
   partitions must interact only through messages. Handlers must not throw.
 * The trace *file* order is window-major, hence partitioning-dependent; compare with `trace_diff`, not bytes,
   across partitionings (bytes are identical across thread counts).
+* **Floating-point contraction is off on every target** (`-ffp-contract=off`, `sim/CMakeLists.txt`;
+  `CONTRACT.md`, Engineering rules). **Finding T23** (2026-12-24, closed; kept here and not in
+  `reference-findings.md`, which registers disagreements with the reference: this one has no
+  reference side). Clang contracts `a * b + c` within an expression by default, and where it can
+  evaluate the operands at compile time it folds the contraction *fused*, one rounding, even for an
+  x86-64 target with no FMA; at run time the same expression is a multiply and a subtract, two
+  roundings. So one expression had two answers in one binary. `refport/tests/test_oms_stat_support.cpp`
+  computes the population variance `(sq / n) - (avg * avg)` of five constant samples in the test,
+  which Clang folded, and compares it bit for bit with `oms_stat_variance_obtain`, which computes it
+  at run time: `0x1.528f5c28f5c27p+0` against `0x1.528f5c28f5c28p+0`, and `:75` and `:76`
+  ("unweighted average and variance") failed in the Clang 21.1.8 Release build and in no other
+  (`sim/release-build` at `a8947cdf`, 2026-12-24; GCC Debug, GCC Release and Clang Debug passed).
+  `sim/tools/audit/fp_contract_fold.cpp` is the five lines that show it and says how to run them:
+  `clang++-21 -O3` prints `DIFFER`, and `-O0`, `-O3 -ffp-contract=off`, `g++ -O0` and `g++ -O3`
+  print `same` (run 2026-12-24 on this machine). It was a defect in what our build asked of the
+  compiler, not in the reference's arithmetic or ours, and a result that differs between an
+  optimised and an unoptimised build of the same source is the platform dependence the contract
+  rules out. With the flag, RB3_T23.
 
 ## Benchmark (`netlab_kernel_bench`, Release, `-DNETLAB_SANITIZE=OFF`)
 Scenarios on the ring workload, 2048 modules, 64 partitions, 16 tokens/module, 4 ms, 10 us lookahead:
