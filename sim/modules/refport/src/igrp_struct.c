@@ -5,10 +5,21 @@
  *
  * PROVENANCE: ours. Nothing is copied from the reference; the field names are its header's. */
 #include <opnet.h>
+
+/* The reference's headers declare without prototypes (ip_dgram_sup.h:284, llm_support.h:208,
+ * udp_dgram_sup.h:41, oms_basetraf_ext.h:337, reached through the IP headers below), which Clang's
+ * -Wpedantic refuses in a file of ours; as src/ip_rte_bridge.c does, only around those headers. */
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wstrict-prototypes"
+#endif
 #include <ip_addr_v4.h>
 #include <ip_rte_v4.h>
 #include <ip_cmn_rte_table.h>
 #include <igrp.h>
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
 #include "igrp_struct.h"
 
