@@ -240,9 +240,9 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **120** |
-| **D2** buildable today | **111** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 89, holding 2118 / 2118 point-to-point and 31 / 31 bus transmitters / receivers |
-| model-complete and refused by name | 9 |
+| **D2** buildable today | **113** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 91, holding 2119 / 2119 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
+| model-complete and refused by name | 7 |
 | partially covered | 237 |
 | no model at all | 44 |
 | exactly one model short | 31 |
@@ -251,10 +251,9 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
 `ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
-`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`, `wlan_eth_bridge_adv`, `wlan_station_adv`.
-One model short, by the model, where it would complete more than one device (devices/of which D2 at
-once): `tdma_mac` 2/0. The registry's names, every D1 device and each refusal's reason are in
-`sim/modules/model/tests/census.expected`.
+`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
+would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0. The registry's
+names, every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
@@ -280,6 +279,66 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The merge of `sim/wlan-devices` with main at `2b2585c8` (#329 `manet_rte_mgr`, #330 the ATM
+devices), 2026-12-24:** the block above is `netlab_census --write` on the merged tree. Against
+main's block at `2b2585c8` (registry 149, D1 120, D2 111, refused 9, 89 devices run, 2118 / 2118
+point-to-point objects) exactly this branch's moves, the same as in the paragraph below: D2 +2
+and refused -2 (`wlan_station_adv`, `wlan_eth_bridge_adv`), run with transceivers +2, one more
+point-to-point pair (the bridge's Ethernet port) and the 2 / 2 radio objects. Registry, D1,
+partial, uncovered and one short are main's: this branch adds no model main lacks.
+
+**Branch `sim/wlan-devices` (the library's WLAN devices), 2026-12-24.** Its figures are
+`netlab_census --write` on this branch at `9ce09339`, before the merge above: `sim/wlan-mac` at
+`627374eb` with main at `85aeb705` (#324, #325) merged in. Before it, main's block at `85aeb705`: registry 128, D1 109, D2
+102, partial 230, one short 33, refused 7, 80 devices run, 1983 / 1983 point-to-point objects.
+- **Registry +4 and D1 +2 are `sim/wlan-mac`'s** (its paragraph below): `wlan_dispatch`,
+  `wlan_mac_hcf`, `ref:wlan_mac`, `ref:wlan_mac_interface`, and the two WLAN devices
+  model-complete. Partial -2 and one short -2 are the same two devices leaving those rows.
+- **D2 +2, and neither device is refused, where on `sim/wlan-mac` both were:**
+  `wlan_station_adv` and `wlan_eth_bridge_adv`. A radio transceiver whose stream peer runs
+  `wlan_dispatch` or `wlan_mac` maps to `wlan_radio_tx` / `wlan_radio_rx`, which register what the
+  documents' radio statistic wires name (`radio transmitter.busy`, `radio receiver.received power
+  (W)`, `.busy`, `.signal/noise ratio (dB)`), and it is created as a RATX / RARX object. Refused
+  stays 7: the jammers' two reasons are reworded (below).
+- **Run with transceivers 80 -> 82; 1984 / 1984 point-to-point (the bridge's Ethernet port) and a
+  new column, 2 / 2 radio transmitters / receivers.** The D3 loop puts each WLAN device's radios
+  on a radio medium of its own and runs it.
+- **D3, each from its device document** (`sim/modules/model/tests/test_wlan_devices.cpp`): two
+  `wlan_station_adv` deliver 41 of 41 frames over the medium, out of range deliver none, and give
+  one result at 1, 2 and 4 threads; `wlan_eth_bridge_adv` is no destination of its own
+  (`wlan_mac.pr.c:8415-8420`, the run ends in `oms_auto_addr_support` as the reference's does),
+  drops what its WLAN port receives when it is no access point (`:6202-6219`), and as an access
+  point bridges a station's 21 broadcasts to a library `ethernet4_switch_adv` (`:6094-6199`; the
+  bridge's WLAN port, `ethernet.md` section 10), at one result per thread count. All of it under
+  the kernel's default order of one instant, which since #326 is the reference's (K72, closed).
+- **Rule (A), `process.md` section 5:** a device document's module runs `ref:<name>` where the
+  registry holds it beside ours. It moves `wlan_mac_interface` and `wlan_mac`, pinned by a test;
+  no figure moves, both names being registered either way.
+- **Refused, by name, unchanged:** the two jammers (`jam_pulsed_adv`, `jam_sb_adv`), whose radio
+  is served by a jammer process with the generic `dra_*` stages, not the WLAN pipeline.
+- **The rest of the WLAN family, per model** (the registry of this block, 149 models, on the
+  merge with main `2b2585c8`; `ref:<name>` counts): what each device still lacks before it is
+  model-complete, and how many distinct process models it names.
+
+  | device | models | lacks |
+  |---|---|---|
+  | `wlan_server_adv`, `wlan_wkstn_adv` | 13 | `dhcp_mgr`, `mobile_ip_reg_mgr`, `server_mgr` |
+  | `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `mip_wlan_ethernet_slip4_adv`, `wlan_ethernet_router_adv`, `wlan2_router_adv` | 21-23 | `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
+  | `manet_gtwy_wlan_ethernet_slip4_adv`, `tdma_wlan_router_adv` | 20-21 | `igrp`, `rrp_mgr` |
+  | `wimax_ss_wlan_router_adv`, `wimax3_bs_atm2_ethernet2_slip4_wlan_router_adv` | 21, 28 | `igrp`, `rrp_mgr`, `wimax_mac` |
+  | `wimax_ss_ethernet_slip_wlan_router_adv` | 22 | `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr`, `wimax_mac` |
+  | `wimax_3sector_bs_atm2_ethernet2_slip4_wlan_router_adv` | 30 | the same and `oms_mux_demux_mac_interface` |
+  | `wlan_fr2_a_router_adv` | 30 | the two frame-relay models (`frms_fr_ipif_v3`, `frms_frad_mgr_v2`), `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
+  | `a4_eth4_f2_fr4_slip4_tr4_w4_discovery_server_adv` | 26 | the two frame-relay models, `dhcp_mgr`, `gna_discv_mgr`, `igrp`, `server_mgr` |
+
+  The IP stack, TCP, the routing protocols, the WLAN MAC and (since #330) the ATM models are all
+  there; what is left is mostly the managers, and `manet_rte_mgr` is no longer among them (#329).
+  Across the whole library on this registry, `dhcp_mgr` with `server_mgr` would complete 22
+  devices, with `mobile_ip_reg_mgr` too 30, with `rrp_mgr` and `igrp` instead 98, and with all
+  five 112. `dhcp_mgr` and `server_mgr` are ported on `sim/host-models`, which `sim/ip-support`
+  carries with `igrp` and `rrp_mgr`; none of the four is on main at `2b2585c8`. In the reference,
+  `mobile_ip_reg_mgr` is 620 lines with `mobile_ip_support.ex.c` 1570.
 
 **The merge of `sim/atm-devices` with main at `ffccb44b` (#329, `manet_rte_mgr`), 2026-12-24:** the
 block above is `netlab_census --write` on the merged tree. Main's block had registry 133 and the
@@ -1745,7 +1804,8 @@ the *link* that differs between them, and a link is not part of a device. The ma
 | `ptp` | 1 | `eth_pt_tx` / `eth_pt_rx` | the point-to-point pipeline, which is what the attribute names |
 | `ptp` | > 1 | **refused** | our models carry one channel (`data rate` names channel 0); and for `ethernet_station_adv` why the reference declares four is a recorded open question (§3) |
 | `bus` | any | **refused** | a bus transceiver is a tap, and both the carrier sense and the collision state live on `eth_bus_medium`, a network object the device document cannot carry - the reference holds it on the bus *link*. Its statistic wires name statistics the medium registers and the receiver does not. |
-| `radio` | any | **refused** | the same, for `wlan_radio_medium`; the reference holds the `dra_*` stages on the transmitter *channel*, and `sim/modules/wireless/` is a separate module from this one |
+| `radio` | 1, its stream peer running `wlan_dispatch` or `wlan_mac` | `wlan_radio_tx` / `wlan_radio_rx`, created as the reference's RATX / RARX objects (2026-12-24) | the wireless module's pipeline is the WLAN one, which is what the reference gives the radios of those two MACs (every node model that names `wlan_txdel` runs one of them); the medium is outside the device, as a bus is, and `wireless::attach_to_radio_medium` (`sim/modules/wireless/include/netlab/wireless/device_radio.hpp`) puts a device's radios on it |
+| `radio` | otherwise | **refused** | a radio served by any other process (the jammers', TDMA's, WiMAX's) has stages of its own (`dra_*`, `tdma_*`, `wimax_*`), which this product does not carry; refused by the serving model's name |
 | not recorded | - | **refused** | no module in the library is this today, and the refusal exists so that one arriving is reported rather than assumed |
 
 **Statistic wires, where a silent no-op was waiting.** The library spells a transceiver-sourced
