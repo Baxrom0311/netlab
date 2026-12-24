@@ -49,6 +49,7 @@
 #endif
 
 #include "ip_rte_bridge.h"
+#include "ref_ip_rte_view.h"
 
 /* ip_rtab_sup_v4.ex.c:30-31; no reference header declares them. */
 extern NatoT_Table_Handle ip_table_handle;
@@ -701,10 +702,12 @@ Inet_Cmn_Rte_Table_Entry_Update (IpT_Cmn_Rte_Table* route_table, IpT_Dest_Prefix
  * ip_support_module_data_get answers OPC_NIL for a node with no entry, which the reference means
  * as "not an IP node" (ip_support.ex.c:873-876). Here a node can have this product's IP and no
  * entry, because the bridge builds module data only for a node that holds a reference model of
- * the layer; answering OPC_NIL for it would tell the caller something false. So that case is
- * refused by name. */
+ * the layer; answering OPC_NIL for it would tell the caller something false. Such a node is
+ * answered with a VIEW of its IP module data in the reference's layout, built from this product's
+ * interface table (src/ref_ip_support.cpp, netlab_ref_ip_rte_view_get; src/ref_ip_rte_view.c says
+ * which members it fills), which is OPC_NIL only while that IP has no interface table yet. Finding
+ * K102. */
 IpT_Rte_Module_Data* netlab_ref_ip_support_module_data_get (Objid node_objid);
-extern void netlab_refport_unimplemented (const char* name);
 
 DLLEXPORT IpT_Rte_Module_Data*
 ip_support_module_data_get (Objid node_objid)
@@ -713,7 +716,7 @@ ip_support_module_data_get (Objid node_objid)
 	if (iprmd == OPC_NIL)
 		iprmd = (IpT_Rte_Module_Data*) netlab_ipb_module_data_early ((long long) node_objid);
 	if (iprmd == OPC_NIL && netlab_ipb_node_has_ip ((long long) node_objid))
-		netlab_refport_unimplemented ("ip_support_module_data_get (an IP node the bridge built no module data for: it holds no reference model of the IP support layer)");
+		iprmd = netlab_ref_ip_rte_view_get (node_objid);
 	return iprmd;
 	}
 

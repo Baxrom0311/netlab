@@ -334,7 +334,7 @@ the window now asks a `cc::CongestionOps`, shaped after Linux's `struct tcp_cong
 
 | operation | Linux / ns-3 | where `conn.cpp` calls it |
 |---|---|---|
-| `init` | `.init` / `Init` | `estab_enter`, once |
+| `init` | `.init` / `Init` | `cc_start`, once, on every way out of the handshake ("Congestion-control lifecycle" below) |
 | `ssthresh` | `.ssthresh` / `GetSsThresh` | fast retransmit, retransmission timeout, SYN-ACK resend, ECN-Echo |
 | `cong_avoid` | `.cong_avoid` / `IncreaseWindow` | `cwnd_update`, the growth half (the flavour's recovery arithmetic stays the connection's) |
 | `cwnd_on_ece` | (ns-3 `EnterCwr`) | ECN-Echo reduction |
@@ -476,7 +476,9 @@ links without serialisation (10 Gbit/s in ns-3), one router port at 10 Mbit/s an
 50-packet drop-tail FIFO, frames of TCP segment + 20 + 2 bytes, MSS 1460, IW 10, delayed ACK 2
 segments / 200 ms, no timestamps, window scaling, minimum RTO 1 s, HyStart on, SACK, bulk send
 from 1 s to 60 s, measured over [20, 60) s. Ours: `netlab_tcp_cc_oracle`
-(`tests/test_cc_oracle.cpp`), GCC 15.2 Debug ASan/UBSan, 2026-12-23.
+(`tests/test_cc_oracle.cpp`), GCC 15.2 Debug ASan/UBSan, 2026-12-23, at `895079f3` -- the kernel's
+order of one instant is the reference's from that commit (finding K72), and the two-flow table
+moved with it; what it was before is given beside each figure.
 
 | one flow, CUBIC, SACK, classic recovery | ns-3.46 | ours |
 |---|---|---|
@@ -489,9 +491,9 @@ from 1 s to 60 s, measured over [20, 60) s. Ours: `netlab_tcp_cc_oracle`
 
 | two flows, the second started at 9.90, 9.95, 10.00, 10.05, 10.10, 10.20 s (six-run means) | ns-3.46 | ours |
 |---|---|---|
-| Jain's index | 0.9778 (0.924 ... 0.993) | 0.9845 (0.957 ... 1.000) |
-| mean time between fast recoveries (s) | 2.146 | 2.233 (+4.0 %) |
-| mean cwnd at a loss (bytes) | 63 279 | 64 257 (+1.5 %) |
+| Jain's index | 0.9778 (0.924 ... 0.993) | 0.9708 (0.897 ... 1.000); was 0.9845 (0.957 ... 1.000) |
+| mean time between fast recoveries (s) | 2.146 | 2.213 (+3.1 %); was 2.233 (+4.0 %) |
+| mean cwnd at a loss (bytes) | 63 279 | 64 747 (+2.3 %); was 64 257 (+1.5 %) |
 | sum of goodputs | the link | the link, within 0.08 % |
 
 | one flow, CUBIC with PRR, SACK | ns-3.46 `TcpPrrRecovery` | ours |
@@ -539,7 +541,10 @@ Findings, each with its evidence; none is tuned away.
   recorded, and not compared against.
 - **C5. The two-flow share is phase-sensitive in both.** One run is not evidence either way: ns-3's
   own Jain index moves from 0.924 to 0.993 when the second flow starts 50 ms later, and ours from
-  0.957 to 1.000. The six-run means agree within 0.007.
+  0.897 to 1.000. The six-run means agree within 0.007. The order of one instant is one more
+  phase: changing it (finding K72, 2026-12-23) changed four of our six runs -- 9.90, 9.95, 10.00
+  and 10.20 s, by up to 0.094 in the index -- and moved the mean from 0.007 above ns-3's to 0.007
+  below it.
 
 ### Tests
 
@@ -731,12 +736,36 @@ The bottleneck's payload rate is 10 Mbit/s x 1460 / 1502 = 9.7204 Mbit/s.
 
 | two flows, SACK, the second from 10 s | ns-3.46 | ours |
 |---|---|---|
-| goodput, flow 0 / flow 1 (bit/s) | 4 994 368 / 4 564 544 | 5 522 304 / 3 348 364 |
-| sum | 9 558 912 | 8 870 668 (-7.2 %) |
-| Jain's index | 0.9980 | 0.9433 |
-| timeouts, flow 0 / flow 1 | 6 / 6 | 14 / 17 |
-| retransmissions, flow 0 / flow 1 | 338 / 486 | 1612 / 1227 |
-| gain cycle, flow 0 / flow 1 (s) | 0.367 / 0.367 | 0.437 / 0.544 |
+| goodput, flow 0 / flow 1 (bit/s) | 4 994 368 / 4 564 544 | 6 573 504 / 2 174 816 |
+| sum | 9 558 912 | 8 748 320 (-8.5 %) |
+| Jain's index | 0.9980 | 0.7982 |
+| timeouts, flow 0 / flow 1 | 6 / 6 | 11 / 19 |
+| retransmissions, flow 0 / flow 1 | 338 / 486 | 1963 / 1122 |
+| gain cycle, flow 0 / flow 1 (s) | 0.367 / 0.367 | 0.397 / 0.682 |
+
+**This table moved AWAY from ns-3 on 2026-12-23 (`895079f3`, `netlab_tcp_cc_oracle`, GCC 15.2 Debug
+ASan/UBSan), with no change to TCP.** Until then it read 5 522 304 / 3 348 364, sum 8 870 668
+(-7.2 %), Jain 0.9433, timeouts 14 / 17, retransmissions 1612 / 1227, gain cycle 0.437 / 0.544.
+What changed is the kernel's order of one instant (finding K72). The share between two BBR flows
+here is not a stable quantity of the model -- with the second flow's start varied
+(`netlab_tcp_tests "[bbr-sweep]"`, `tests/test_bbr_oracle.cpp`, a case `netlab_tcp_cc_oracle` runs;
+GCC 15.2.0 Release, same commit):
+
+| second flow from (s) | 9.90 | 9.95 | 10.00 | 10.05 | 10.10 | 10.20 |
+|---|---|---|---|---|---|---|
+| Jain's index, ours | 0.9245 | 0.9370 | 0.7982 | 0.9287 | 0.9935 | 0.8606 |
+| sum (Mbit/s), ours | 9.209 | 9.144 | 8.748 | 9.315 | 9.364 | 9.161 |
+| timeouts, both flows | 33 | 26 | 30 | 36 | 19 | 27 |
+
+ns-3 was run at 10.00 s only, so there is one ns-3 figure and no ns-3 spread to set beside this.
+UNREPRODUCIBLE (2026-12-23, `895079f3`): under the old order the row read the same at five of the
+six starts and 0.9433 / 8.871 / 31 at 10.00 s -- measured with an environment switch for the order
+that was added for the measurement and is not committed. So the old 0.943 was one draw from this
+spread, and 10.20 s was already below the 0.9 the test then required. A bound at a single start
+was never the right test, so there are two over the sweep: the **mean** of the six is at least
+0.90 (0.907 measured, against ns-3's 0.998 at its one start) and no start is under 0.75. If the
+mean falls under 0.90 the bound is not tuned; it is reported. Finding BBR-4 stands and is larger at 10.00 s than
+it was; the trace below was taken under the old order and has not been repeated.
 
 Findings, each with its evidence; none is tuned away.
 
@@ -772,9 +801,61 @@ Findings, each with its evidence; none is tuned away.
   everything from SND.UNA by go-back-N, where ns-3 keeps it (`SetSentListLost(false)`, RFC 6675
   section 5.1's erratum 1610) and Linux keeps it unless the receiver reneged. The rest is more
   loss in fast recovery, from the higher sum of bandwidth estimates (6.8 + 4.4 Mbit/s of pacing)
-  and longer gain cycles. Where the reasoning stops: why our
-  estimates sum higher was not traced. Pinned as measured (sum within 12 % of ns-3's, Jain above
-  0.9, more timeouts than ns-3), not as agreement.
+  and longer gain cycles. Pinned as measured (sum within 12 % of ns-3's, Jain at least 0.90 as a mean over six starts and 0.75 at each, more
+  timeouts than ns-3), not as agreement. The figures in this paragraph and in the trace below are
+  from before 2026-12-23, when the kernel's order of one instant changed and this run with it (the
+  table above has both).
+
+  **Traced (2026-12-23, on `sim/quic` at `4d5d5200`, GCC 15.2 Debug ASan/UBSan, in scratch builds
+  whose patch is kept outside the tree as
+  `~/netlab-oracles/ns3/tcp-bbr-dumbbell/bbr4-scratch.patch`).** Every rate sample BBR consumed
+  was dumped from both simulators: ours from `rate_ack_end`, ns-3's through the
+  `TcpRateSampleUpdated` trace of `TcpSocketBase::m_rateOps` with `TcpBbr`'s filter and round count
+  read beside it (`~/netlab-oracles/ns3/tcp-bbr-dumbbell/bbr_samples.cc`, which reaches the two
+  private members by compiling ns-3's headers with `private` made public; the run reproduces
+  `ns3.ref` exactly). Per flow and interval, mean bandwidth estimate in Mbit/s, ours / ns-3:
+
+  | | 2 - 10 s | 10 - 11 s | 11 - 12 s | 12 - 15 s | 15 - 20 s | 20 - 40 s | 40 - 60 s |
+  |---|---|---|---|---|---|---|---|
+  | flow 0 | 9.75 / 10.01 | 9.72 / 9.98 | 9.71 / 9.72 | 8.46 / 8.20 | 7.19 / 6.80 | 8.17 / 5.62 | 6.12 / 5.30 |
+  | flow 1 | - | 2.71 / 5.43 | (no sample) / 9.38 | 2.86 / 7.73 | 3.59 / 3.89 | 3.95 / 4.95 | 5.59 / 5.08 |
+
+  The **first sample that differs in kind** is at the second flow's arrival. Before 10 s the one
+  flow differs only by BBR-2 (ns-3's estimate 3 % above the link, hence its standing queue). The
+  second flow therefore starts into a full buffer in ns-3 and a nearly empty one here, and the
+  drops of 10.0 - 10.6 s fall differently: in ns-3 the incumbent loses 72 segments and the
+  newcomer 23, here the incumbent 7 and the newcomer 18. The flow that takes the drops times out:
+  in ns-3 the incumbent (32 samples, 1.8 Mbit/s in 11 - 12 s), here the newcomer, which has **no
+  sample at all from 11 to 12 s** and an estimate of under 3 Mbit/s until 15 s, while the
+  incumbent, alone on the link for that second, keeps 9.72 Mbit/s in its ten-round max filter.
+  From there each of our flows' filter keeps catching the other's silences: ours reports samples
+  at the full payload rate (9.721 Mbit/s) in 12 - 15 s and in 20 - 40 s, ns-3's never above 9.26
+  after 12 s, and the estimates sum to 12.1 Mbit/s against ns-3's 10.6 over 20 - 40 s. It is a
+  feedback loop - an over-estimate fills the buffer, the buffer loses retransmissions, a lost
+  retransmission is a 1 s silence, a silence is an over-estimate - entered on the arrival.
+
+  Two candidate causes were tested by switching them off in a scratch build, and neither is it:
+
+  | two flows, SACK | sum (Mbit/s) | Jain | timeouts | retransmissions |
+  |---|---|---|---|---|
+  | ns-3.46 | 9.559 | 0.998 | 6 + 6 | 338 + 486 |
+  | ours, as committed | 8.871 | 0.943 | 14 + 17 | 1612 + 1227 |
+  | ours, SACK scoreboard kept across a timeout and skipped by go-back-N | 8.264 | 0.951 | 19 + 15 | 1120 + 1161 |
+  | ours, Linux's long-term ("policer") bandwidth sampler off | 9.094 | 0.859 | 8 + 12 | 1608 + 1044 |
+
+  - **The reference forgetting SACK after a timeout is not the cause.** Keeping the scoreboard
+    and skipping what it covers cuts the retransmissions by a fifth and changes nothing else in
+    the direction of ns-3: the sum is lower, the timeouts as many.
+  - **Linux's long-term sampler is a part.** ns-3's `TcpBbr` has none. In this run it engages
+    (`lt_use_bw`) after 20 s - 511 samples of the newcomer in 20 - 40 s, 576 and 647 of the two
+    flows in 40 - 60 s - and while it is in use BBR paces at gain 1 with no 5/4 probe, which is
+    our longer gain cycle (0.44 / 0.54 s against 0.38 / 0.47 s without it). Off, the sum moves to
+    within 4.9 % of ns-3 and the timeouts from 31 to 20; the share gets less even, because the
+    flow that lost the arrival keeps losing.
+  - Where the reasoning stops: that our newcomer's 10.3 s recovery ends in a timeout because a
+    retransmission was lost is inferred from the 1 s spacing (the minimum RTO), not traced
+    segment by segment; and the arrival-into-an-empty-buffer account of who takes the drops is
+    the measured loss split, not a counterfactual run. The reference's behaviour is unchanged.
 - **BBR-5. With SACK, the window test stays the reference's.** Gating BBR with SACK by Linux's
   in-flight count as well (outside a SACK recovery, where the reference has no pipe) was measured
   on the one-flow run: the first recovery, at the end of STARTUP, ended in a timeout at 2.61 s,
@@ -812,6 +893,31 @@ Findings, each with its evidence; none is tuned away.
 Counted 2026-12-23 on the commit that adds this section (`--list-tests`): `netlab_tcp_tests`
 runs 128 cases by default; 9 more are `[.oracle]` (ctest `netlab_tcp_cc_oracle`) and 1 is
 `[.][neutrality]`.
+
+## Congestion-control lifecycle (review of #304, 2026-12-23)
+
+An independent review of `conn.cpp` at `19120d41` found, besides the passive-side defect above,
+four ways an algorithm behind the hook ran before, or without, its `init`. Each was confirmed with
+a test that fails on `origin/main` at `97278149` (with only the test seam added, below) and passes
+here: `tests/test_cc_lifecycle.cpp`, five cases. The test seam is
+`cc::set_ops_wrapper_for_test`: each connection hands the algorithm it creates through it, and the
+tests wrap it in a recorder that forwards every call and logs which hook ran with which window.
+
+| # | what the review said | on main | now |
+|---|---|---|---|
+| 1 | transitions that bypass ESTAB never `init`: SYN_RCVD -> FINWAIT1 (tr_8), SYN_RCVD -> CLOSE_WAIT (tr_10, tr_11), SYN_SENT -> CLOSE_WAIT (tr_16) | real for tr_8 and tr_11: the server's CUBIC or DCTCP sent 5000 bytes with no `init` at all (`ssthresh ev_loss set_state ev_tx_start pkts_acked cong_avoid ...`), and `ecn_ok` stayed false. tr_16 and tr_10 are not reachable from this TCP as the peer: it never puts a FIN on a SYN-ACK (`arc_rsnd_syn_fin` sends the FIN as its own segment behind the resent SYN-ACK) and never sends a FIN without ACK | `init` once, before any other hook, on tr_8 and tr_11; `close_wait_enter` and `finwait1_enter` start the algorithm for the unreachable two as well |
+| 2 | the ECE of the SYN-ACK runs `ssthresh`, `cwnd_on_ece` and `set_state(cwr)` before `init` | real: an active CUBIC or DCTCP open against an ECN peer entered ESTAB with the window halved (1000 for 2000), state CWR, and CWR on its first data segment | RFC 3168 section 6.1.1 makes that ECE the ECN-setup marker, and Linux ignores ECE on any SYN (`tcp_ecn_rcv_ecn_echo`: `th->ece && !th->syn`); an algorithm behind the hook now does too. **The reference algorithm keeps reacting to it** - that is the reference's own behaviour, finding T1, and its test is unchanged |
+| 3 | a SYN or SYN-ACK timeout, or the simultaneous-open SYN-ACK (tr_13), leaves `ca_state = loss` into ESTAB, so a later timeout skips the loss reaction; a simultaneous open enters with cwnd = 1 MSS | real: after a lost SYN (client) or SYN-ACK (server) the algorithm was initialised in Loss (and the server with cwnd = 1 MSS), and the first data timeout raised no `ssthresh` / `CA_EVENT_LOSS` | `cc_start` is Linux's `tcp_init_transfer`: state Open, ssthresh its initial value, the window the initial window - one segment only after more than one SYN or SYN-ACK retransmission (`tp->total_retrans > 1`). Before `init` the handshake's timeouts ask the algorithm nothing |
+| 4 | `dctcp_receive_ce` on a data-carrying SYN/SYN-ACK before `init` | real, by another path: this TCP never sends data on a SYN or SYN-ACK, but it does on the ACK that completes the handshake when the application queued data before it, and that segment is received in SYN_RCVD. CE-marked, its mark was lost altogether: `init` reset DCTCP's CE state after it was recorded, and the ACK covering it went out delayed, two segments late and without ECE | the ACK of our SYN starts the algorithm before the data it carries is received (Linux `tcp_rcv_state_process`, TCP_SYN_RECV): the marked segment is acknowledged alone with ECE, the next at once without it (RFC 8257 section 3.2) |
+
+Where the algorithm starts (`TcpConn::cc_start`, idempotent): for an algorithm behind the hook,
+at the acknowledgement of our SYN - in `ack_check` before that acknowledgement's ECN and window
+processing (active side and the synchronised states), and in SYN_RCVD before the data the segment
+carries; for every algorithm, failing that, in `estab_enter`, `finwait1_enter` or
+`close_wait_enter`. The reference algorithm's `init` is empty and it keeps the enter executives'
+timing, so its path is unchanged: the 86 neutrality dumps (above) taken from the tree with only
+the test seam and from the fixed tree are byte-identical (`diff -r`, 2026-12-23, GCC 15.2 Debug
+ASan/UBSan). `netlab_tcp_tests` runs 133 cases by default on this commit.
 
 ## Determinism
 

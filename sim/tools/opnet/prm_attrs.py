@@ -401,6 +401,8 @@ GENERATED = [
     'dhcp/dhcp_mgr.pr.m',
     'servers/server_mgr.pr.m',
     'igrp/igrp.pr.m',
+    'ip/serial_hub.pr.m',
+    'utilities/oms/oms_failrec.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's

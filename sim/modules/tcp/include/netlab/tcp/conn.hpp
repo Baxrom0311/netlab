@@ -164,6 +164,7 @@ private:
     void dctcp_receive_ce();
     bool dctcp_ack_now_ = false;
     void set_ca_state(cc::CaState s);
+    void cc_start();
     void cc_tx_record(Seq start, std::uint32_t len, bool retransmission);
     // Delivery-rate sampling and pacing (issue #298).
     void rate_setup();
@@ -293,6 +294,7 @@ private:
     int syn_tx_count_ = 0;
     process::Evhandle pace_evh_{};
     bool cc_inited_ = false;
+    std::uint32_t handshake_tx_ = 0;  // SYNs or SYN-ACKs this connection has sent
     std::uint64_t stat_pacing_ = ~std::uint64_t{0};
     std::optional<cc::BbrProbe> stat_bbr_;
 

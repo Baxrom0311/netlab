@@ -2,15 +2,19 @@
 // Structure-valued packet fields and ICI attributes, which the reference reads and writes as
 // pointers to its own C structs.
 //
-// This product has no opaque alternative in packet::Value and must not grow one: Value's
-// alternative index IS FieldKind (packet/value.hpp, packet/format.hpp), and the one heap-owning
-// alternative it has -- NestedPacket -- is heap-owning AND FULLY KNOWN, so a packet can be copied,
-// sized and compared. A reference struct behind a void* with its own copy and destroy procedures
-// cannot be compared, and comparison is what determinism and the results path rest on.
+// Until 2026-12-23 this said packet::Value had no opaque alternative and must not grow one,
+// because a struct behind a void* cannot be compared. It has one now, packet::StructRef (finding
+// K6, closed): the reference's own structure fields -- a block the model allocated, with its copy
+// and deallocation procedures -- are stored as they are, compared by the identity of the block
+// (which is all the reference's pointer is), refused by serialization as a nested packet is, and
+// copied by op_pk_copy through the model's procedure, which runs no stream. Nothing in the results
+// path compares two packets' values. What follows is the OTHER case, and it stands: a field that
+// THIS PRODUCT's models fill with typed values (the IP datagram's `fields`, ICIs' structure
+// attributes) and that reference code reads as a C struct.
 //
-// So a structure field is MATERIALISED instead: on access the seam builds the reference's struct
+// Such a field is MATERIALISED: on access the seam builds the reference's struct
 // out of the named fields this product does carry, and on set it takes the struct apart into them.
-// Nothing opaque is ever stored in a packet or an ICI. Registration is per (format, field), from
+// For such a field nothing opaque is stored in the packet or the ICI. Registration is per (format, field), from
 // the module that owns the struct -- src/ref_ip_support.cpp for the two ip_encap_v4 needs -- so
 // this file knows no protocol.
 #include <cstdint>
@@ -58,19 +62,6 @@ void* materialise_ici_struct(const packet::Ici& ici, std::string_view attr);
 // pointer as an int.
 bool has_ici_struct(const packet::Ici& ici, std::string_view attr);
 bool store_ici_struct(packet::Ici& ici, std::string_view attr, const void* fdstruct);
-
-// A structure field the model SETS and later GETS, as igrp's `routing information`
-// (ref/src/igrp.pr.c:1378, :1427, :3909, :5891). `store` takes the model's struct apart into the
-// fields this product carries, and returns false when it cannot; `take` builds a new struct, owned
-// by the CALLER and allocated with op_prg_mem_alloc so that the model's own destroy procedure frees
-// it, and empties the field, as the reference's get form leaves it. Both return a failure rather
-// than a plausible zero.
-using PkStructStore = bool (*)(packet::Packet& pk, std::string_view field, const void* fdstruct);
-using PkStructTake = void* (*)(packet::Packet& pk, std::string_view field);
-void register_pk_struct_owned(std::string format, std::string field, PkStructStore store, PkStructTake take);
-// nullptr when no store/take pair is registered for that (format, field).
-PkStructStore pk_struct_store(const packet::Packet& pk, std::string_view field);
-PkStructTake pk_struct_take(const packet::Packet& pk, std::string_view field);
 
 // The handle an ICI structure attribute carries. Deterministic by construction: the high half is
 // the setting module's own object id and the low half a per-module sequence number, so it depends

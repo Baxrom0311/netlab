@@ -126,6 +126,41 @@ void _op_fddi_hub_proc_terminate(void);
 void _op_fddi_hub_proc_diag(void);
 void _op_fddi_hub_proc_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/rpg_dispatcher.pr.c defines.
+void rpg_dispatcher(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_dispatcher_init(int* init_block_ptr);
+void* _op_rpg_dispatcher_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_dispatcher_terminate(void);
+void _op_rpg_dispatcher_diag(void);
+void _op_rpg_dispatcher_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/rpg_mgr.pr.c defines.
+void rpg_mgr(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_mgr_init(int* init_block_ptr);
+void* _op_rpg_mgr_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_mgr_terminate(void);
+void _op_rpg_mgr_diag(void);
+void _op_rpg_mgr_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/rpg_flow.pr.c defines.
+void rpg_flow(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_flow_init(int* init_block_ptr);
+void* _op_rpg_flow_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_flow_terminate(void);
+void _op_rpg_flow_diag(void);
+void _op_rpg_flow_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/rpg_source.pr.c defines.
+void rpg_source(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_source_init(int* init_block_ptr);
+void* _op_rpg_source_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_source_terminate(void);
+void _op_rpg_source_diag(void);
+void _op_rpg_source_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/rpg_onoff_source.pr.c defines.
+void rpg_onoff_source(void);
+::VosT_Poolmem_Class_Desc* _op_rpg_onoff_source_init(int* init_block_ptr);
+void* _op_rpg_onoff_source_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_rpg_onoff_source_terminate(void);
+void _op_rpg_onoff_source_diag(void);
+void _op_rpg_onoff_source_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 // The entry points ref/src/ip_vpn_config.pr.c defines.
 void ip_vpn_config(void);
 ::VosT_Poolmem_Class_Desc* _op_ip_vpn_config_init(int* init_block_ptr);
@@ -1126,11 +1161,10 @@ const FsmDef& Plane_table() {
 // Its one model attribute, `Traffic Generation Parameters`, is compound and defaults to the symbol
 // "None", no rows: see declare_model_attributes. It declares five LOCAL statistics in group
 // "IP Traffic Generator" and four global ones that the code never registers (not declared here).
-// A FLOW IS REFUSED BY NAME: reading one loads two distributions through oms_dist_load_from_string
-// (:222-226), and oms_dist_load's first call asks the kernel for the names of the installation's
-// PDF files, prg_tfile_name_list_get (ref/src/oms_dist_support.ex.c:525), which has no analogue
-// here (src/prg_c_shim.cpp). So the model runs with its default, as the devices carry it, and a
-// configured flow stops the run in that procedure's name (tests/test_ip_traf_gen.cpp).
+// A flow loads two distributions through oms_dist_load_from_string (:222-226). oms_dist_load's
+// first call asks the kernel for the names of the installation's PDF files,
+// prg_tfile_name_list_get (ref/src/oms_dist_support.ex.c:525): refused by name until 2026-12-23,
+// answered since with the 22 names measured from the reference's installation (src/prg_c_shim.cpp).
 const FsmDef& ip_traf_gen_table() {
     static const FsmDef def = [] {
         FsmDef d;
@@ -1206,6 +1240,218 @@ const FsmDef& ip_vpn_config_table() {
     return def;
 }
 
+// traf_gen/rpg_dispatcher.pr.m: the Raw Packet Generator, the self-similar source of
+// ethernet_rpg_station_adv, ethernet_rpg_wkstn_adv and ppp_rpg_wkstn_adv. Shipped as a .pr.m only
+// (ref/src/rpg_dispatcher.pr.c is op_mko's). Five states (:357-640): `init`, unforced, registers
+// the five RPG statistics, takes a higher-layer protocol id "rpg" from IP, registers itself in the
+// process registry (protocol "rpg", location "mac_if", :116-150), reads the simulation attribute
+// `RPG Start Time` once per run (default 100 s; the flag and the value are file-scope globals,
+// :27-31) and schedules itself at t = now; `wait` waits one more wave; `discover` finds the layer
+// below through the registry -- exactly one "ip_encap" in the node means over IP, else exactly one
+// "mac" (its address and auto-address handle) means over MAC, anything else ends the run -- and
+// `dispatch`, forced, spawns one rpg_mgr per row of `Traffic Generation Parameters`; `sink`
+// destroys what arrives from below and writes its size and delay. rpg_pk_send (:170-256), the one
+// procedure every child sends through, rounds the size DOWN to a multiple of 8 bits after taking
+// the ceiling, and over MAC cuts anything above 12000 bits into 12000-bit pieces.
+// The .pr.m sets `begsim intrpt` (the bytes of tr_mac_interface.pr.m's). Its one model attribute,
+// `Traffic Generation Parameters`, is compound and defaults to the symbol "None", no rows: see
+// declare_model_attributes.
+const FsmDef& rpg_dispatcher_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_dispatcher";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", "state variables, register with IP and the registry, read RPG Start Time"},
+            {"dispatch", true, "e1", "", "spawn one rpg_mgr per row of Traffic Generation Parameters"},
+            {"sink", false, "e2", "x2", "destroy what arrives from below, write its size and delay"},
+            {"discover", false, "e3", "x3", "find the layer below: one ip_encap, else one mac"},
+            {"wait", false, "e4", "x4", "one more wave of zero-delay interrupts"},
+        };
+        d.transitions = {
+            {"init", "wait", "default", "", "tr_31"},
+            {"dispatch", "sink", "default", "", "tr_1"},
+            {"sink", "sink", "default", "", "tr_17"},
+            {"discover", "dispatch", "default", "", "tr_29"},
+            {"wait", "discover", "default", "", "tr_32"},
+        };
+        d.state_vars = {
+            "Objid my_objid", "Objid my_node_objid", "Objid my_subnet_objid", "RpgT_Dispatch_Info* dispatch_info_ptr",
+            "int instrm_from_low", "OmsT_Aa_Address_Handle aa_addr_handle", "Stathandle local_packets_received_hndl",
+            "Stathandle local_bits_received_hndl", "Stathandle local_delay_hndl",
+            "Stathandle global_packets_received_hndl", "Stathandle global_bits_received_hndl",
+            "RpgT_Operation_Mode mode",
+        };
+        d.temp_vars = {
+            "List* proc_record_handle_lptr", "int proc_record_handle_list_size", "OmsT_Pr_Handle low_prh",
+            "double net_address", "int low_address", "int outstrm_to_low", "Objid low_module_objid",
+            "Objid trafgen_params_comp_objid", "int row_count", "int i", "Prohandle rpg_mgr_prh", "Packet* pkptr",
+            "double pk_size", "int higher_layer_proto_id",
+        };
+        for (const char* name : {"Delay (secs)", "Traffic Received (bits/sec)", "Traffic Received (packets/sec)",
+                                 "Traffic Sent (bits/sec)", "Traffic Sent (packets/sec)"})
+            d.statistics.push_back(StatDef{"RPG", name, StatScope::Local, 0, ""});
+        d.intrpts.begsim = true;
+        d.doc = "The reference's own rpg_dispatcher, generated from traf_gen/rpg_dispatcher.pr.m by the reference's "
+                "op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// traf_gen/rpg_mgr.pr.m: one arrival process of an rpg_dispatcher, a child of it. `init`
+// (:1173-1365) schedules itself at the row's `Start Time` (-1: the dispatcher's RPG Start Time)
+// and, on that interrupt, reads the row's `Arrival Process`, computes the fractal point process's
+// parameters (Sup-FRP: :147-246; the ON-OFF kinds :249-540; the shot-noise kinds :542-735),
+// builds the destination table from `Destination Information` (:737-795; over IP an `IP Address`
+// other than "Not Used" is taken as written, :940-947), loads `Packet Size` through
+// oms_dist_load_from_string and leaves for `spawn_sources` -- M rpg_source or rpg_onoff_source
+// children, all handed one shared RpgT_Process_State, and no transition after (FSM_TRANSIT_MISSING,
+// :1410) -- or for the shot-noise states, which spawn rpg_flow children per flow.
+const FsmDef& rpg_mgr_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_mgr";
+        d.initial = "init";
+        d.states = {
+            {"init", false, "e0", "x0", "wait for the start time, then read the arrival process"},
+            {"spawn_sources", false, "e1", "x1", "spawn the M sources -- NO TRANSITION"},
+            {"FSNDP_init", true, "e2", "", "shot-noise: the input process and the flow lists"},
+            {"generate_flows", false, "e3", "x3", "shot-noise: a flow starts or ends"},
+        };
+        d.transitions = {
+            {"init", "spawn_sources", "Sup_FRP || ON_OFF", "", "tr_0"},
+            {"init", "FSNDP_init", "SHOT_NOISE", "", "tr_3"},
+            {"FSNDP_init", "generate_flows", "default", "", "tr_9"},
+            {"generate_flows", "generate_flows", "FLOW_START || FLOW_END", "", "tr_11"},
+        };
+        d.state_vars = {
+            "RpgT_Process_State* process_state_ptr", "OmsT_Dist_Handle in_proc_dist_ptr",
+            "OmsT_Dist_Handle filter_height_dist_ptr", "List* flow_child_prh_lptr", "List* idle_child_index_lptr",
+            "Stathandle flow_arrival_hndl", "RpgT_Dispatch_Info* dispatch_info_ptr", "Objid traffic_gen_params_objid",
+        };
+        d.temp_vars = {
+            "double start_time", "Objid arrival_proc_comp_objid", "Objid arrival_proc_objid",
+            "Objid in_proc_params_comp_objid", "Objid in_proc_params_objid", "char pksize_pdf_info [256]",
+            "RpgT_Destination_Array* dest_table_ptr", "char proc_name [64]", "double average_arrival_rate",
+            "double hurst_parameter", "double fractal_onset_time_scale", "double source_activity_ratio",
+            "double peak_to_mean_ratio", "double average_flow_duration", "char filter_height_pdf_str [256]", "int tos",
+            "int num_sources = 1", "double location_parameter = 0.0", "double shape_parameter = 0.0",
+            "double rate_parameter = 0.0", "double exp_mean = 0.0", "double exp_rate = 0.0",
+            "RpgT_Process_Type type = RpgC_ExpON_PowOFF_PP", "int i", "int* index_ptr", "Prohandle source_prh",
+            "Prohandle* prh_ptr",
+        };
+        d.statistics.push_back(StatDef{"RPG", "Flow Arrival Rate (flows/sec)", StatScope::Local, 0, ""});
+        d.doc = "The reference's own rpg_mgr, generated from traf_gen/rpg_mgr.pr.m by the reference's op_mko, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// traf_gen/rpg_flow.pr.m: one flow of a shot-noise arrival process, a child of rpg_mgr.
+const FsmDef& rpg_flow_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_flow";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", "state variables and statistics"},
+            {"FLOW_ON", false, "e1", "x1", "a flow is on"},
+            {"FLOW_OFF", false, "e2", "x2", "idle, waiting for the parent's next flow"},
+            {"GENERATE", true, "e3", "", "send a packet"},
+        };
+        d.transitions = {
+            {"init", "FLOW_ON", "default", "FLOW_START", "tr_0"},
+            {"FLOW_ON", "FLOW_OFF", "FLOW_END", "", "tr_1"},
+            {"FLOW_ON", "GENERATE", "PACKET_GENERATE", "", "tr_6"},
+            {"FLOW_ON", "FLOW_ON", "default", "", "tr_10"},
+            {"FLOW_OFF", "FLOW_ON", "default", "FLOW_START", "tr_2"},
+            {"GENERATE", "FLOW_ON", "default", "", "tr_7"},
+        };
+        d.state_vars = {
+            "int index", "RpgT_Process_State* process_state_ptr", "Evhandle next_pk_evh", "double mean_pk_arrival",
+            "Stathandle flow_duration_hndl", "Stathandle flow_packet_count_hndl", "Stathandle filter_height_hndl",
+            "Stathandle one_pk_flow_hndl", "int flow_packet_count", "double flow_bit_count",
+            "double time_last_packet_sent", "double time_next_packet_send", "double flow_duration", "double flow_end",
+            "unsigned int dest_addr", "OmsT_Dist_Handle pk_size_dist_ptr", "RpgT_Destination_Array* dest_recs_ptr",
+            "RpgT_Operation_Mode op_mode", "RpgT_Process_Type pr_type", "int outstrm", "Ici* pk_fwd_iciptr",
+            "RpgT_Sent_Stathandles* sent_stats_hndl_ptr", "int tos",
+        };
+        d.temp_vars = {"Boolean extended_flow", "int intrpt_type", "int intrpt_code", "double current_time",
+                       "char filename [64]", "char dirname [512]", "char ip_addr_str [IPC_ADDR_STR_LEN]"};
+        d.doc = "The reference's own rpg_flow, generated from traf_gen/rpg_flow.pr.m by the reference's op_mko, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// traf_gen/rpg_source.pr.m: one Sup-FRP source, a child of rpg_mgr. `init`, forced (:139-187),
+// loads "smoothed pareto" (location, shape) -- oms_dist_support's own distribution, not one of
+// the kernel's -- schedules the first packet at its `first outcome`, creates the request ICI
+// (mac_request over MAC, ip_encap_req_v4 over IP) and registers the four Traffic Sent
+// statistics; `create` sends one packet through rpg_pk_send per interrupt and schedules the next
+// one an outcome later (:200-222).
+const FsmDef& rpg_source_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_source";
+        d.initial = "init";
+        d.states = {
+            {"init", true, "e0", "", "load the arrival distribution, schedule the first packet"},
+            {"create", false, "e1", "x1", "send a packet, schedule the next"},
+        };
+        d.transitions = {
+            {"init", "create", "default", "", "tr_2"},
+            {"create", "create", "default", "", "tr_0"},
+        };
+        d.state_vars = {
+            "OmsT_Dist_Handle pk_arrival_dist_ptr", "OmsT_Dist_Handle pk_size_dist_ptr", "unsigned int dest_addr",
+            "RpgT_Operation_Mode op_mode", "RpgT_Process_Type pr_type", "int outstrm", "Ici* pk_fwd_iciptr",
+            "RpgT_Sent_Stathandles* sent_stats_hndl_ptr", "int tos",
+        };
+        d.temp_vars = {"double first_packet_arrival", "RpgT_Process_State* process_state_ptr"};
+        d.doc = "The reference's own rpg_source, generated from traf_gen/rpg_source.pr.m by the reference's op_mko, "
+                "driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
+// traf_gen/rpg_onoff_source.pr.m: one ON-OFF source, a child of rpg_mgr.
+const FsmDef& rpg_onoff_source_table() {
+    static const FsmDef def = [] {
+        FsmDef d;
+        d.model = "rpg_onoff_source";
+        d.initial = "INIT";
+        d.states = {
+            {"INIT", true, "e0", "", "load the ON and OFF distributions, start ON or OFF"},
+            {"ON", false, "e1", "x1", "sending"},
+            {"OFF", false, "e2", "x2", "silent"},
+        };
+        d.transitions = {
+            {"INIT", "OFF", "START_OFF", "", "tr_4"},
+            {"INIT", "ON", "START_ON", "", "tr_12"},
+            {"ON", "ON", "PACKET_GENERATE", "", "tr_0"},
+            {"ON", "OFF", "SOURCE_OFF", "", "tr_7"},
+            {"OFF", "ON", "SOURCE_ON", "", "tr_14"},
+        };
+        d.state_vars = {
+            "RpgT_Process_State* process_state_ptr", "Objid own_id", "OmsT_Dist_Handle on_period_dist_ptr",
+            "OmsT_Dist_Handle off_period_dist_ptr", "OmsT_Dist_Handle pk_gen_rate_dist_ptr", "Boolean source_on",
+            "Evhandle next_pk_evh", "OmsT_Dist_Handle pk_size_dist_ptr", "unsigned int dest_addr",
+            "RpgT_Operation_Mode op_mode", "RpgT_Process_Type pr_type", "int outstrm", "Ici* pk_fwd_iciptr",
+            "RpgT_Sent_Stathandles* sent_stats_hndl_ptr", "int tos",
+        };
+        d.temp_vars = {"double on_probability", "OmsT_Dist_Handle on_off_dist_ptr"};
+        d.doc = "The reference's own rpg_onoff_source, generated from traf_gen/rpg_onoff_source.pr.m by the "
+                "reference's op_mko, driven by this engine.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -1225,6 +1471,11 @@ NETLAB_REF_MODEL(kFddiMacInterface, fddi_mac_interface);
 NETLAB_REF_MODEL(kPlane, Plane);
 NETLAB_REF_MODEL(kIpTrafGen, ip_traf_gen);
 NETLAB_REF_MODEL(kIpVpnConfig, ip_vpn_config);
+NETLAB_REF_MODEL(kRpgDispatcher, rpg_dispatcher);
+NETLAB_REF_MODEL(kRpgMgr, rpg_mgr);
+NETLAB_REF_MODEL(kRpgFlow, rpg_flow);
+NETLAB_REF_MODEL(kRpgSource, rpg_source);
+NETLAB_REF_MODEL(kRpgOnoffSource, rpg_onoff_source);
 #undef NETLAB_REF_MODEL
 
 // oms_resource_manager keeps network-wide state (finding K50) on behalf of the child it spawns:
@@ -1270,6 +1521,11 @@ const RefModel& fddi_mac_interface_model() { return kFddiMacInterface; }
 const RefModel& Plane_model() { return kPlane; }
 const RefModel& ip_traf_gen_model() { return kIpTrafGen; }
 const RefModel& ip_vpn_config_model() { return kIpVpnConfig; }
+const RefModel& rpg_dispatcher_model() { return kRpgDispatcher; }
+const RefModel& rpg_mgr_model() { return kRpgMgr; }
+const RefModel& rpg_flow_model() { return kRpgFlow; }
+const RefModel& rpg_source_model() { return kRpgSource; }
+const RefModel& rpg_onoff_source_model() { return kRpgOnoffSource; }
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
@@ -1293,7 +1549,7 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,
                               &kTrMacInterface, &kEthMacV2, &kFddiMacV4, &kFddiMacInterface, &kPlane, &kIpTrafGen,
-                              &kIpVpnConfig}) {
+                              &kIpVpnConfig, &kRpgDispatcher, &kRpgMgr, &kRpgFlow, &kRpgSource, &kRpgOnoffSource}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
     // The models that each complete one or two devices: src/refport_tail_models.cpp.
@@ -1313,6 +1569,11 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
         first_failure = r;
     if (auto r = reg.add_declarer("fddi_mac_v4", &declare_model_attributes); !r && first_failure)
         first_failure = r;
+    // ip_traf_gen's, ip_vpn_config's and rpg_dispatcher's compound defaults. The first two had a
+    // branch in declare_model_attributes from 2026-12-23 and were never registered as declarers, so
+    // the branch never ran; it did not show because a missing compound reads as no rows.
+    for (const char* name : {"ip_traf_gen", "ip_vpn_config", "rpg_dispatcher"})
+        if (auto r = reg.add_declarer(name, &declare_model_attributes); !r && first_failure) first_failure = r;
     return first_failure;
 }
 
@@ -1339,85 +1600,15 @@ namespace {
 //     sim/modules/model/library/devices/module_attr_presets.tsv. Absent, the model's own default.
 //   `pkt_capture_mode`: no rows, which is no capture (ref/src/oms_pkt_analyzer.ex.c:54-57).
 // Each is created only if the module does not already carry it.
-// HOW MANY TOKEN RINGS A NETWORK HAS: its tr_mac_op_v2 modules joined by links, counted as the
-// connected groups of two or more. Three stations on three simplex links are one ring; two
-// switches on one link are one; a station, two switches and a station in a row are three.
-std::size_t token_rings(const process::Network& net) {
-    using process::ObjId;
-    using process::ObjType;
-    using process::TopoAssoc;
-    std::map<ObjId, ObjId> group;  // MAC -> the lowest MAC id of its group; ordered, and only counted
-    for (ObjId q : net.objects_of(ObjType::MetaQps)) {
-        const auto model = net.attr(q, "process model");
-        if (model && std::holds_alternative<std::string>(*model) && std::get<std::string>(*model) == "tr_mac_op_v2")
-            group.emplace(q, q);
-    }
-    const auto root = [&](ObjId x) {
-        while (group.at(x) != x) x = group.at(x);
-        return x;
-    };
-    for (const auto& [mac, unused] : group) {
-        (void)unused;
-        for (ObjId tx : net.associations(mac, TopoAssoc::Out, ObjType::PtTx))
-            for (ObjId rx : net.associations(tx, TopoAssoc::Out, ObjType::PtRx))
-                for (ObjId peer : net.associations(rx, TopoAssoc::Out, ObjType::MetaQps)) {
-                    if (!group.contains(peer)) continue;
-                    const ObjId a = root(mac), b = root(peer);
-                    if (a != b) group[std::max(a, b)] = std::min(a, b);
-                }
-    }
-    std::map<ObjId, std::size_t> members;
-    for (const auto& [mac, unused] : group) {
-        (void)unused;
-        ++members[root(mac)];
-    }
-    std::size_t rings = 0;
-    for (const auto& [r, n] : members) {
-        (void)r;
-        if (n >= 2) ++rings;
-    }
-    return rings;
-}
-
-// Whether some node holds two or more tr_mac_op_v2 modules: a bridge or a switch does, a station
-// does not.
-bool has_multi_mac_node(const process::Network& net) {
-    std::map<process::ObjId, std::size_t> per_node;
-    for (process::ObjId q : net.objects_of(process::ObjType::MetaQps)) {
-        const auto model = net.attr(q, "process model");
-        if (model && std::holds_alternative<std::string>(*model) && std::get<std::string>(*model) == "tr_mac_op_v2")
-            if (++per_node[net.object(q).parent] >= 2) return true;
-    }
-    return false;
-}
-
 process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjId module) {
-    // REFUSED BY NAME: more than one token ring in a network that has a node with several
-    // token-ring MACs -- a bridge or a switch (finding K72). tr_mac_op_v2 steps through its
-    // initialisation with zero-delay self interrupts and relies on EVERY MAC having run one step
-    // before any runs the next: the reference's kernel runs the events of one instant in the
-    // order they were scheduled, measured with NLTRmk.em.c mode 0. This kernel orders one instant
-    // by source module, so the MAC with the lowest object id runs all its steps first, and the
-    // address package it shares with the others sizes its array from the MACs counted so far
-    // (ref/src/oms_auto_addr_support.ex.c:190-198). MEASURED here before this refusal, each a
-    // segmentation fault at :859 of that file: two switches joined by two links (two rings); a
-    // station, two switches and a station in a row (three); the same without the last link (two).
-    // What is NOT refused, because it runs: one ring of any devices, and several rings of
-    // single-MAC stations (refport/tests/test_tr_ring.cpp builds two and three). That the
-    // boundary is the multi-MAC node is what those measurements fit, not something derived.
-    // Under the reference's own order of one instant (EventOrder::Lineage, or Bounded, which
-    // agrees with it on this) the registration runs as written and nothing is refused.
-    if (const std::size_t rings = token_rings(net);
-        kernel::default_event_order() == kernel::EventOrder::Source && rings > 1 && has_multi_mac_node(net)) {
-        net.report(process::RunError{process::RunError::Kind::Kp, module,
-                                     "tr_mac_op_v2: this network has " + std::to_string(rings) +
-                                         " token rings and a node with more than one token-ring MAC, which is "
-                                         "refused: the reference's ring registration needs every MAC to run each "
-                                         "zero-delay step of its initialisation before any runs the next, and this "
-                                         "kernel orders one instant by source module (finding K72)",
-                                     SimTime{}});
-        return process::kp_fail(process::KpError::Unimplemented);
-    }
+    // Nothing is refused here since finding K72 closed (2026-12-23). Until then a network with more
+    // than one token ring and a node holding several token-ring MACs was refused by name: the
+    // model steps through its initialisation with zero-delay self interrupts and relies on every
+    // MAC having run one step before any runs the next (the address package the MACs share sizes
+    // its array from the MACs counted so far, ref/src/oms_auto_addr_support.ex.c:190-198, and a
+    // later MAC read through a nil entry at :859). The kernel now runs the events of one instant
+    // in the order they were scheduled, as the reference does, and the registration runs as
+    // written.
     if (!net.attr_exists(module, "pkt_capture_mode")) {
         if (auto c = net.add_compound(module, "pkt_capture_mode"); !c) return process::kp_fail(c.error());
     }
@@ -1455,74 +1646,7 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
 // the two values as this product's flat attributes `MAC Parameters.Address` and
 // `MAC Parameters.Promiscuous Mode`, and they are what the row is made from; a device document's
 // `MAC Parameters preset` chooses between the two symbols.
-// The process model of `id`, or "".
-std::string model_of(const process::Network& net, process::ObjId id) {
-    const auto m = net.attr(id, "process model");
-    return m && std::holds_alternative<std::string>(*m) ? std::get<std::string>(*m) : std::string{};
-}
-
-// REFUSED BY NAME under this kernel's default order of one instant (finding K72), where the coax
-// MAC's initialisation depends on every module having run one zero-delay step before any runs the
-// next -- which the reference's kernel gives (one queue in insertion order, measured with
-// NLTRmk.em.c mode 0) and EventOrder::Source does not: there the module with the lowest object id
-// runs its whole chain of steps first. Two shapes, each MEASURED here before this refusal
-// (2026-12-23, model/tests/test_coax_devices.cpp, GCC 15.2.0 Debug):
-//   (a) a node with more than one eth_mac_v2 -- every `ethcoax<N>_bridge_adv`. A port MAC whose
-//       `start` state exits before the node's other MACs have resolved their addresses calls
-//       oms_aa_dest_status_set (ref/src/eth_mac_v2.pr.c:1603), whose search reads the last of the
-//       addresses counted so far through a nil entry: a segmentation fault at
-//       ref/src/oms_auto_addr_support.ex.c:860 -- the same package and the same fault as
-//       tr_mac_op_v2's (declare_tr_mac_attributes above).
-//   (b) a node in which an `ethernet_mac_interface` was created before the MAC --
-//       `ethcoax_station_adv`, whose document lists `eth_mac_intf` before `mac`. The interface
-//       looks for its MAC in the process registry two zero-delay steps after begin-simulation
-//       (ethernet/src/station.cpp, `wait_exit`; three in the reference's, generated
-//       ethernet_mac_interface.pr.c:245-300), the MAC registers in its INIT exit, one step after
-//       (ref/src/eth_mac_v2.pr.c:757-763), and the interface's two steps run first: it ends the
-//       run with "the node must contain exactly one MAC process".
-//   (c) since 2026-12-23 (finding K83), every other eth_mac_v2 as well, a lone station built by
-//       ethernet::EthBuilder included. The MAC knows a collision only by the rising edge of its
-//       tap's collision status (COLL_DET_HIGH, ref/src/eth_mac_v2.pr.c:90-92), which the bus
-//       holds at 1 for as long as the collision lasts. When a station's interframe gap ends at
-//       the instant other stations' carriers reach its tap, this kernel's default order runs the
-//       arrivals first: the edge reaches the MAC in DEF_WAIT, whose only transition is
-//       DEFERENCE_LOW (:1168), and is spent; the MAC then transmits into a level already at 1,
-//       sees no edge, and finishes the frame as sent while every receiver discards it. Six
-//       stations each handed 8 frames delivered 15, 3 and 4 of 48 that way at seeds 1-3. Under
-//       the reference's order the MAC's own release runs first, it is in TXEV_WAIT when the edge
-//       comes, and all 48 arrive at all three seeds, as with ethernet_mac_v2.
-// Under EventOrder::Lineage or Bounded, which agree with the reference on these steps, nothing is
-// refused.
-std::string eth_mac_v2_order_refusal(const process::Network& net, process::ObjId module) {
-    if (kernel::default_event_order() != kernel::EventOrder::Source) return {};
-    const process::ObjId node = net.object(module).parent;
-    for (const process::ObjId sib : net.object(node).children) {
-        if (sib == module) continue;
-        const std::string m = model_of(net, sib);
-        if (m == "eth_mac_v2")
-            return "eth_mac_v2: this node holds more than one coax MAC (a bridge), which is refused under this "
-                   "kernel's default order of one instant: the reference's address package needs every MAC to "
-                   "resolve its address before any port MAC leaves its start state, and this kernel orders one "
-                   "instant by source module (finding K72; run with NETLAB_EVENT_ORDER=lineage)";
-        if (m == "ethernet_mac_interface" && sib < module)
-            return "eth_mac_v2: this node's ethernet_mac_interface was created before its MAC, which is refused "
-                   "under this kernel's default order of one instant: the interface looks for the MAC in the "
-                   "registry two zero-delay steps after begin-simulation, before the MAC's one step has "
-                   "registered it, because this kernel orders one instant by source module (finding K72; run "
-                   "with NETLAB_EVENT_ORDER=lineage)";
-    }
-    return "eth_mac_v2: refused under this kernel's default order of one instant: the reference's coax MAC "
-           "knows a collision only by its tap's rising edge, and when its gap ends as other carriers reach "
-           "the tap this kernel delivers the edge before the MAC transmits, which the reference's order "
-           "does not, so the MAC finishes as sent frames that never arrive (finding K83, of K72; run with "
-           "NETLAB_EVENT_ORDER=lineage)";
-}
-
 process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::ObjId module) {
-    if (const std::string why = eth_mac_v2_order_refusal(net, module); !why.empty()) {
-        net.report(process::RunError{process::RunError::Kind::Kp, module, why, SimTime{}});
-        return process::kp_fail(process::KpError::Unimplemented);
-    }
     if (net.attr_exists(module, "MAC Parameters")) return {};
     std::int64_t address = -2;
     std::int64_t promiscuous = 0;
@@ -1567,10 +1691,9 @@ process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::
 // defaults -- FDDI Station Latency 1E-07 (:4095), FDDI Hop Propagation Delay 3.3E-06 (:4111),
 // FDDI Spawn Station Offset 0 (:1953-1957).
 //
-// NOT REFUSED HERE, and that is a measurement still owed: tr_mac_op_v2's refusal of several
-// rings with a multi-MAC node (finding K72) rests on a crash measured for token ring. This
-// model registers through the same address package in the same zero-delay steps, so the same
-// order dependence is to be expected; sim/docs/node-models.md says what was and was not run.
+// This model registers through the same address package as tr_mac_op_v2, in the same zero-delay
+// steps, and so depended on the order of one instant in the same way (finding K72, closed
+// 2026-12-23: the kernel runs one instant in the order the reference does).
 process::KpStatus declare_fddi_mac_attributes(process::Network& net, process::ObjId module) {
     if (net.attr_exists(module, "MAC Parameters")) return {};
     bool promiscuous = false;
@@ -1607,6 +1730,15 @@ process::KpStatus declare_model_attributes(process::Network& net, process::ObjId
         // of 0 -- no tunnel (ref/src/ip_vpn_config.pr.c:182-185).
         if (!net.attr_exists(module, "VPN Configuration"))
             if (auto c = net.add_compound(module, "VPN Configuration"); !c) return process::kp_fail(c.error());
+        return {};
+    }
+    if (std::get<std::string>(*model) == "rpg_dispatcher") {
+        // traf_gen/rpg_dispatcher.pr.m: `Traffic Generation Parameters`, compound, default the
+        // symbol "None", a count of 0 -- no arrival process, so no rpg_mgr is spawned
+        // (ref/src/rpg_dispatcher.pr.c:418-428).
+        if (!net.attr_exists(module, "Traffic Generation Parameters"))
+            if (auto c = net.add_compound(module, "Traffic Generation Parameters"); !c)
+                return process::kp_fail(c.error());
         return {};
     }
     if (std::get<std::string>(*model) == "ip_traf_gen") {

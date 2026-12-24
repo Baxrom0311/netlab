@@ -17,7 +17,6 @@
 
 #include "../src/igrp_struct.h"
 #include "../src/ref_igrp_models.hpp"
-#include "../src/struct_fields.hpp"
 #include "../src/ref_prm_defaults.hpp"
 #include "netlab/ip/processes.hpp"
 #include "netlab/packet/format.hpp"
@@ -322,53 +321,62 @@ TEST_CASE("igrp's route tables and the forwarding they drive do not depend on th
     CHECK(c.forwarding == a.forwarding);
 }
 
-// igrp's `routing information` is a structure the model sets and gets (ref/src/igrp.pr.c:1378,
-// :1427, :3909, :5891); this product's packet carries it as its content (src/igrp_formats.cpp).
-// A copy of the packet carries the same content, the get builds a struct the model's own destroy
-// procedure frees and leaves the field empty, and the field is charged nothing: the packet's size
-// is the format's 4 + 92 bits whatever it holds. Run outside igrp, so that the leak checker sees
-// this product's half on its own.
-TEST_CASE("igrp's routing information survives a copied packet and comes back as the model's struct",
+// igrp's `routing information` is a structure the model sets with its own copy and destroy
+// procedures and gets back (ref/src/igrp.pr.c:1378, :1427, :2502, :3909): a structure field here
+// (src/igrp_formats.cpp, finding K6). The packet owns the set from the set on; a copied packet
+// holds a copy of its own, made by the copy procedure; each get hands the caller a set of its own
+// and empties the field; the field is charged nothing -- the packet's size is the format's 4 + 92
+// bits whatever it holds. Run outside igrp, with igrp_struct.c standing in for the model's static
+// procedures, so that the leak checker sees this product's half on its own.
+TEST_CASE("igrp's routing information is a structure field a copied packet copies and a get hands back",
           "[refport][igrp]") {
+    namespace kp = netlab::process::kp;
     netlab::packet::FormatRegistry reg;
     REQUIRE(netlab::refport::register_igrp_formats(reg).has_value());
     netlab::packet::PacketIdGenerator ids;
     netlab::packet::Packet pk = netlab::packet::Packet::create(ids, netlab::SimTime{}, reg.find("igrp_message"));
     REQUIRE(pk.valid());
     CHECK(pk.size_bits() == 96);
-    const auto store = netlab::refport::pk_struct_store(pk, "routing information");
-    const auto take = netlab::refport::pk_struct_take(pk, "routing information");
-    REQUIRE(store != nullptr);
-    REQUIRE(take != nullptr);
-    CHECK(take(pk, "routing information") == nullptr);  // nothing set yet
+    CHECK(kp::op_pk_nfd_type(pk, "routing information") == netlab::packet::FieldKind::Struct);
+    CHECK(!kp::op_pk_nfd_get_struct(pk, "routing information"));  // nothing set yet
     void* set = netlab_igrp_updates_create(2);
     const double v0[5] = {2110.0, 6476.683937823834, 1500.0, 255.0, 1.0};
     const double v1[5] = {0.1, 1e300, -0.0, 3.0, 256.0};
     netlab_igrp_update_write(set, 0, 0xC0A80400u, v0, 2);
     netlab_igrp_update_write(set, 1, 0xAC100000u, v1, 0x7FFFFFFF);
-    REQUIRE(store(pk, "routing information", set));
-    netlab_igrp_updates_destroy(set);
+    netlab::packet::StructRef ref;
+    ref.copy = &netlab_igrp_updates_copy;
+    ref.dealloc = &netlab_igrp_updates_destroy;
+    ref.alloc_size = 16;
+    ref.block = netlab::packet::StructRef::adopt(set, ref.dealloc);
+    REQUIRE(kp::op_pk_nfd_set_struct(pk, "routing information", std::move(ref)).has_value());
     CHECK(pk.size_bits() == 96);
-    netlab::packet::Packet copy = pk.clone(ids);
-    for (netlab::packet::Packet* p : {&pk, &copy}) {
-        void* back = take(*p, "routing information");
-        REQUIRE(back != nullptr);
-        REQUIRE(netlab_igrp_updates_count(back) == 2);
+    auto copy = kp::op_pk_copy(pk);
+    REQUIRE(copy.has_value());
+    std::vector<void*> got;
+    for (netlab::packet::Packet* p : {&pk, &*copy}) {
+        auto back = kp::op_pk_nfd_get_struct(*p, "routing information");
+        REQUIRE(back.has_value());
+        REQUIRE(*back != nullptr);
+        got.push_back(*back);
+        REQUIRE(netlab_igrp_updates_count(*back) == 2);
         unsigned int dest = 0;
         double v[5] = {};
         int hops = 0;
-        netlab_igrp_update_read(back, 0, &dest, v, &hops);
+        netlab_igrp_update_read(*back, 0, &dest, v, &hops);
         CHECK(dest == 0xC0A80400u);
         CHECK(hops == 2);
         for (int k = 0; k < 5; ++k) CHECK(v[k] == v0[k]);
-        netlab_igrp_update_read(back, 1, &dest, v, &hops);
+        netlab_igrp_update_read(*back, 1, &dest, v, &hops);
         CHECK(dest == 0xAC100000u);
         CHECK(hops == 0x7FFFFFFF);
         for (int k = 0; k < 5; ++k) CHECK(v[k] == v1[k]);
         CHECK(std::signbit(v[2]));
-        netlab_igrp_updates_destroy(back);
-        CHECK(take(*p, "routing information") == nullptr);  // the get emptied it
+        CHECK(!kp::op_pk_nfd_get_struct(*p, "routing information"));  // the get emptied it
     }
+    CHECK(got[0] == set);     // the packet that was set hands back the model's own set
+    CHECK(got[1] != got[0]);  // the copy's is a copy of its own
+    for (void* g : got) netlab_igrp_updates_destroy(g);
 }
 
 // igrp in two partitions: R3 with the hosts. igrp keeps 20 objects of the reference's

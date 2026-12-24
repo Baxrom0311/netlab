@@ -29,7 +29,6 @@
 #include "netlab/ethernet/bus.hpp"
 #include "netlab/ethernet/formats.hpp"
 #include "netlab/ethernet/transceiver.hpp"
-#include "netlab/kernel/event.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
@@ -245,18 +244,6 @@ constexpr double kGap = 9.6;          // the deference process's interframe spac
 // pads a frame below 576 bits; this one is above it).
 constexpr double kFrame = 1208 * kBit;
 
-// The reference's MAC runs under the reference's order of one instant only: under this kernel's
-// default it is refused by name (finding K83, refport/src/refport_models.cpp,
-// eth_mac_v2_order_refusal). Every case that runs it skips under the default order, and
-// netlab_eth_mac_v2_lineage_tests (model/CMakeLists.txt) runs them under NETLAB_EVENT_ORDER=lineage.
-bool reference_order() { return kernel::default_event_order() != kernel::EventOrder::Source; }
-#define NEEDS_REFERENCE_ORDER()                                                                    \
-    do {                                                                                           \
-        if (!reference_order())                                                                    \
-            SKIP("eth_mac_v2 is refused under the default order of one instant (finding K83); "    \
-                 "netlab_eth_mac_v2_lineage_tests runs this case");                               \
-    } while (false)
-
 }  // namespace
 
 // ethcoax/eth_mac_v2's FRM_START goes to TX_START only on DEFERENCE_OFF (ref/src/eth_mac_v2.pr.c
@@ -264,7 +251,6 @@ bool reference_order() { return kernel::default_event_order() != kernel::EventOr
 // time and sends (:1189-1222). So a station handed a frame while another's carrier is at its tap
 // starts one interframe gap after that carrier has passed, and nobody collides.
 TEST_CASE("eth_mac_v2 on a bus defers to a carrier and starts one gap after it", "[eth_mac_v2][bus]") {
-    NEEDS_REFERENCE_ORDER();
     for (const char* mac : {kRef, kOurs}) {
         INFO(mac);
         Coax c(mac, 3, us(2));
@@ -302,7 +288,6 @@ TEST_CASE("eth_mac_v2 on a bus defers to a carrier and starts one gap after it",
 // and, on the backoff's end, sends at once if deference is off or raises Frame Waiting and waits
 // for it otherwise (:1518-1519).
 TEST_CASE("eth_mac_v2 on a bus detects a collision, jams, aborts and backs off in slots", "[eth_mac_v2][bus]") {
-    NEEDS_REFERENCE_ORDER();
     std::set<int> slots_seen;
     int repeats = 0;
     for (std::uint64_t seed = 1; seed <= 12; ++seed) {
@@ -353,7 +338,6 @@ TEST_CASE("eth_mac_v2 on a bus detects a collision, jams, aborts and backs off i
 // Stations 60 us apart: S1 starts 55 us after S0, before S0's carrier reaches it; S1 hears S0 at
 // 60 us (a 5 us fragment, retried) and S0 hears S1 at 115 us (a 115 us fragment, late).
 TEST_CASE("eth_mac_v2 on a bus gives up a frame after a late collision", "[eth_mac_v2][bus]") {
-    NEEDS_REFERENCE_ORDER();
     Coax c(kRef, 2, us(60));
     c.inject(0, at(0), 101);
     c.inject(1, at(55), 100);
@@ -373,7 +357,6 @@ TEST_CASE("eth_mac_v2 on a bus gives up a frame after a late collision", "[eth_m
 // The comparison. Each scenario is run with the reference's MAC and with this product's on the
 // same bus, deference process and transceivers; sim/docs/ethernet.md section 9 lists each result.
 TEST_CASE("eth_mac_v2 and ethernet_mac_v2 on the same bus", "[eth_mac_v2][bus][compare]") {
-    NEEDS_REFERENCE_ORDER();
     struct Scenario {
         const char* name;
         int n;
@@ -411,7 +394,6 @@ TEST_CASE("eth_mac_v2 and ethernet_mac_v2 on the same bus", "[eth_mac_v2][bus][c
 //  * Promiscuous mode: a third station with `Promiscuous Mode` enabled hears a unicast exchange
 //    between the other two (ref/src/eth_mac_v2.pr.c:319-321 accepts a frame not sent by itself).
 TEST_CASE("eth_mac_v2 and ethernet_mac_v2: auto-assigned addresses and promiscuous mode", "[eth_mac_v2][bus][compare]") {
-    NEEDS_REFERENCE_ORDER();
     struct Scenario {
         const char* name;
         std::function<void(int, ethernet::StationOptions&)> tweak;
@@ -440,19 +422,18 @@ TEST_CASE("eth_mac_v2 and ethernet_mac_v2: auto-assigned addresses and promiscuo
         }
 }
 
-// Finding K83. Six stations 1 us apart, each handed 8 frames to the next at one instant: a load
-// that releases stations at the end of their interframe gaps at instants where other stations'
-// carriers reach their taps (the deference process lowers deference with a frame waiting whatever
-// the carrier: the reference's eth_defer_v2, DEF_OFF -> FRM_WAIT on FRAME_WAITING, in the C its
-// op_mko generates, and this product's DeferProcess, ethernet/src/bus.cpp, alike). What the
-// reference's MAC must do there is what its source says: it knows a collision by
-// COLL_DET_HIGH in TXEV_WAIT (ref/src/eth_mac_v2.pr.c:1290-1300), so a frame it finishes as
-// sent (`Transmission Attempts` written on XMITTING_LOW, :1281-1284) is one no other carrier
-// overlapped -- and every such frame must arrive. Under the reference's order of one instant
-// all 48 do, at seeds 1-3, as with ethernet_mac_v2, and under sixteen attempts. Under this
-// kernel's default order they did not (15, 3 and 4 of 48): the MAC was refused there for it.
-TEST_CASE("eth_mac_v2 under a burst on six stations: every frame finished as sent arrives (K83)", "[eth_mac_v2][bus][compare][k83]") {
-    NEEDS_REFERENCE_ORDER();
+// A burst: six stations 1 us apart are each handed 8 frames at the same instant. Every station of
+// either MAC sends all 8 -- no frame reaches the sixteen attempts of ATTEMPT_LIMIT
+// (ref/src/eth_mac_v2.pr.c:54, :1407) -- and with either MAC all 48 arrive.
+//
+// Finding K83, CLOSED BY FINDING K72 (2026-12-23). Until the kernel's order of one instant became
+// the reference's, most of the frames the reference's MAC sent on this bus were never received --
+// 15, 3 and 4 of 48 at seeds 1, 2 and 3: the medium does not deliver a frame that overlapped
+// another at the receiving tap (ethernet/src/bus.cpp, carrier_off), and the reference's MAC had
+// finished those transmissions as successful. Nothing in the MAC, the bus or this case changed;
+// the order of one instant did, and the reference's MAC, run in the order its own kernel runs
+// it, sees its collisions. Which events of which instant were in the wrong order was not traced.
+TEST_CASE("eth_mac_v2 under a burst on six stations delivers every frame, as ethernet_mac_v2 does (K83)", "[eth_mac_v2][bus][compare][k83]") {
     for (std::uint64_t seed : {1u, 2u, 3u})
         for (int k = 0; k < 2; ++k) {
             INFO((k == 0 ? kRef : kOurs) << " seed " << seed);
@@ -475,31 +456,10 @@ TEST_CASE("eth_mac_v2 under a burst on six stations: every frame finished as sen
         }
 }
 
-// Under the default order the reference's coax MAC is refused by name, before the run starts, in
-// a lone station as in a bridge (refport/src/refport_models.cpp, eth_mac_v2_order_refusal).
-TEST_CASE("eth_mac_v2 is refused by name under the default order of one instant (K83)", "[eth_mac_v2][bus][k83]") {
-    Coax c(kRef, 2, us(1), 1);
-    c.inject(0, at(0), 101);
-    const auto r = c.net->run_until(SimTime::from_seconds(1.01));
-    if (reference_order()) {
-        REQUIRE(r.has_value());
-        CHECK(c.net->errors().empty());
-        CHECK(c.rx(1).size() == 1);
-        return;
-    }
-    bool named = false;
-    for (const auto& e : c.net->errors())
-        named = named || (e.message.find("eth_mac_v2: refused under this kernel's default order") != std::string::npos &&
-                          e.message.find("finding K83") != std::string::npos);
-    CHECK(named);
-    CHECK(c.rx(1).empty());
-}
-
 // K83, the trace: every edge of both MACs' burst, as one timeline per run, written to the file
 // NETLAB_K83_TRACE names (one file per MAC: <name>.ref, <name>.ours; NETLAB_K83_SEED picks the
-// seed). Hidden; run by hand, under NETLAB_EVENT_ORDER=lineage since the reference's MAC is
-// refused under the default order. Taken under the default order before that refusal (tree
-// 4ba7a8dc), it is what found K83's cause: at seed 1, of the 48 transmissions the reference's MAC
+// seed). Hidden; run by hand. Taken under the order of one instant by source module, this
+// kernel's default before finding K72 closed (tree 4ba7a8dc), it is what found K83's cause: at seed 1, of the 48 transmissions the reference's MAC
 // finished as sent, the 15 that arrived were the 15 during which its tap never went into
 // collision, and the 33 that did not were the 33 it began with its tap's collision status
 // already at 1.
@@ -538,7 +498,6 @@ TEST_CASE("K83 trace: the burst on six stations, every edge of both MACs", "[.k8
 // two partitions are refused (the case after this one). Every statistic sample and every delivery
 // is the same under 1 partition and under 2 at 1, 2, 4 and 8 threads.
 TEST_CASE("eth_mac_v2 on a bus: identical across partitions and threads", "[eth_mac_v2][bus][determinism]") {
-    NEEDS_REFERENCE_ORDER();
     const auto run = [](std::uint32_t parts, std::uint32_t threads) {
         Coax c(kRef, 3, us(2), 7, parts, threads, 2, {}, kOurs);
         for (int s = 0; s < 2; ++s) {
@@ -597,9 +556,10 @@ TEST_CASE("eth_mac_v2 on a bus: a station in another partition is refused", "[et
     CHECK(net.objects_of(process::ObjType::LinkTap).size() == 1);  // the station in partition 0 has one
 }
 
-// Finding K72 (the order of one instant's events), PROVISIONAL: the reference runs the events of
-// one instant in the order they were scheduled, this kernel by source module, and that ordering is
-// being changed on another branch. Two stations 41.6 us apart both start at once; the collision
+// Finding K72 (the order of one instant's events): the reference runs the events of one instant in
+// the order they were scheduled, and since 2026-12-23 so does this kernel, which until then ordered
+// them by source module. This case was pinned under the old order and holds unchanged under the
+// new one, for the reason given below. Two stations 41.6 us apart both start at once; the collision
 // is seen at 41.6 us, both abort at 44.8 us, and the other's carrier has left each tap at 86.4 us,
 // so the deference process lowers deference one gap later, at 96.0 us -- which is exactly
 // 44.8 + one slot. A station that drew one slot (seed 1: S1) therefore meets, at one instant, its
@@ -609,9 +569,8 @@ TEST_CASE("eth_mac_v2 on a bus: a station in another partition is refused", "[et
 // deference 1, goes to DEF_WAIT raising Frame Waiting (ref/src/eth_mac_v2.pr.c:1519), and the
 // falling edge sends it in the same instant: Frame Waiting 1 then 0 at 96.0 us. In the other order
 // it would read 0 and go straight to TX_START: the same transmission instant, without that pair of
-// samples. What this pins is what this kernel does today, for both MACs.
-TEST_CASE("eth_mac_v2 on a bus: a backoff ending as deference falls (K72, provisional)", "[eth_mac_v2][bus][k72]") {
-    NEEDS_REFERENCE_ORDER();
+// samples. Pinned for both MACs.
+TEST_CASE("eth_mac_v2 on a bus: a backoff ending as deference falls (K72)", "[eth_mac_v2][bus][k72]") {
     for (const char* mac : {kRef, kOurs}) {
         INFO(mac);
         Coax c(mac, 2, us(41.6), 1);

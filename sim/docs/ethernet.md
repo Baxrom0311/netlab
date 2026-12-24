@@ -977,7 +977,8 @@ all correct. What was wrong was narrower than any of them.
 A deferring station is released by its own deference-off self interrupt, one interframe gap after
 the carrier left its tap. When the other station's carrier reaches that tap at **exactly** the
 instant the deference expires, the two events carry the same simulation time and our event order -
-`(time, priority, source module, sequence)` - decides which wins. Every one of these modules runs
+then `(time, priority, source module, sequence)`; since 2026-12-23 the order of scheduling, finding
+K72 - decides which wins. Every one of these modules runs
 at priority 0, so the tie fell through to the source module, and the medium is created before any
 station: the carrier won, the deference process cleared its own pending release, the station
 deferred again, and the collision never happened.
@@ -1654,12 +1655,11 @@ comparison is every sample of the twelve local `Ethcoax.*` statistics `eth_mac_v
 the global `Ethcoax.Delay (sec)`, every rising and falling edge of each bus transmitter, and
 every frame each station's layer above received (time, size, source, destination, type). **All
 21 runs are identical, sample for sample** (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0
-Debug, 2026-12-22, branch `sim/bus-objects`; under the reference's order since 2026-12-23, when the
-reference's MAC was refused under the default one, finding K83 -- all 21 identical there too,
-`netlab_eth_mac_v2_lineage_tests`, GCC 15.2.0 Debug, branch `sim/bus-k83`). Every difference between the two MACs is
+Debug, 2026-12-22, branch `sim/bus-objects`; all 21 identical again under the reference's order
+of one instant, GCC 15.2.0 Debug, branch `sim/bus-k83`, 2026-12-23). Every difference between the two MACs is
 therefore outside these scenarios; four comparisons not made then are taken up below.
 
-**Same-instant order (finding K72), provisional.** One coincidence occurs in these scenarios
+**Same-instant order (finding K72).** One coincidence occurs in these scenarios
 and is pinned: on stations 41.6 us apart starting together, a backoff of one slot ends at the
 instant the deference process lowers deference (`44.8 + 51.2 = 2 x 41.6 + 3.2 + 9.6 = 96.0`
 us). The MAC's backoff interrupt runs first here -- it was scheduled first, which is the
@@ -1667,12 +1667,12 @@ reference's rule, and its module was created before the deference process, which
 kernel's -- so the MAC reads deference 1, goes to DEF_WAIT raising `Frame Waiting`, and the
 falling edge sends it in the same instant: `Frame Waiting` 1 then 0 at 96.0 us. In the other
 order the transmission instant is the same and that pair of samples is absent. Pinned for both
-MACs by the `[k72]` case of the same file, as what this kernel does today; the ordering is
-being changed on another branch, and the pin is to be re-measured there.
+MACs by the `[k72]` case of the same file. Re-measured 2026-12-23 with the kernel's order of
+one instant changed to the reference's (finding K72, closed): the same pair of samples, as the
+argument says it must be, since the MAC's interrupt was scheduled first.
 
 **Three more comparisons (2026-12-23, branch `sim/bus-devices`),** made the same way, each at
-seeds 1, 2 and 3 (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0 Debug; under the
-reference's order, `netlab_eth_mac_v2_lineage_tests`, since finding K83):
+seeds 1, 2 and 3 (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0 Debug):
 
 - **Auto-assigned addresses agree.** Every station Auto Assigned (-2): the reference's MAC takes
   its address from the reference's own package (`oms_aa_address_resolve`,
@@ -1683,17 +1683,12 @@ reference's order, `netlab_eth_mac_v2_lineage_tests`, since finding K83):
   0 it hears none -- the case shown red once. Bridge-port operation is the bridges of
   `model/tests/test_coax_devices.cpp`, run under the reference's MAC alone: our bridge has no
   coax MAC of ours to compare with.
-- **A burst agrees under the reference's order of one instant, and did not under this kernel's
-  default: finding K83, closed.** Six stations 1 us apart, 8 frames each handed over at one
-  instant. Both MACs finish all 48 without reaching the sixteen attempts, and all 48 arrive with
-  both under `NETLAB_EVENT_ORDER=lineage`. Under the default order 15, 3 and 4 arrived with the
-  reference's: a station whose gap ends as other carriers reach its tap got the collision's
-  rising edge before it transmitted, in DEF_WAIT, which ignores it, and then transmitted into a
-  collision level that never rose again. The reference's MAC is refused by name under the default
-  order since (`eth_mac_v2_order_refusal`), and every case of this section that runs it runs in
-  `netlab_eth_mac_v2_lineage_tests`. This product's MAC raises its own collision when it starts
-  into a tap already in collision (section 7, "Two latent defects the fix exposed"), so it delivers all 48 under
-  either order.
+- **A burst agrees since 2026-12-23 (finding K83, closed by finding K72).** Six stations 1 us
+  apart, 8 frames each handed over at one instant. Both MACs finish all 48 without reaching the
+  sixteen attempts, and all 48 arrive with either. Under the kernel's old order of one instant
+  15, 3 and 4 arrived with the reference's MAC; the only thing that changed is that order, which
+  is now the one the reference's MAC was written to. Pinned for both by the `[k83]` case; which
+  events of which instant were out of order was not traced.
 
 Not compared, by name: **excessive collisions** -- no load measured here brought a frame past 9
 attempts, and forcing sixteen in a row needs a jammer or a rigged backoff draw, which is not a
@@ -1729,10 +1724,10 @@ forwarding between two. Four things in this module changed for it:
   `~/netlab-oracles/opnet/generated-pr/ethernet/ethernet_mac_interface.pr.c:245-300` and
   `:570-589`). A MAC that registered in its second round would be found there and not here;
   `eth_mac_v2` registers in its INIT exit, the first round (`ref/src/eth_mac_v2.pr.c:757-763`),
-  so no coax run shows it. Under this
-  kernel's default order of one instant it does not matter either: the interface, created
-  before the MAC in `ethcoax_station_adv`, runs every round before the MAC's first (finding
-  K72), and that device is refused by name under that order.
+  so no coax run shows it. (Under the
+  kernel's order of one instant before 2026-12-23 the interface, created before the MAC in
+  `ethcoax_station_adv`, ran every round before the MAC's first and that device was refused by
+  name; finding K72, closed.)
 
 **The two coax hosts (2026-12-23, branch `sim/host-models`).** `ethcoax_wkstn_adv` and
 `ethcoax_server_adv` became model-complete when `dhcp_mgr` and `server_mgr` landed
@@ -1741,7 +1736,6 @@ coax MAC beside this product's IP stack. `eth_mac_v2` discovers the node's `arp`
 it for its "module objid" to find its streams to IP (`ref/src/eth_mac_v2.pr.c:921-951`); this
 product's `ip_arp_v4` record had no such attribute, and the MAC ended the run in its `INIT` exit.
 The process registry now sets the reference's standard record attributes for every caller
-(`sim/modules/process/src/kp.cpp`, `oms_pr_process_register`). Under the reference's order the two
-run one second with IP, TCP and the applications beside the MAC, with no error
-(`netlab_coax_devices_lineage_tests`, "the two coax hosts"); under the default order they are
-refused by name with the other coax MACs (finding K83).
+(`sim/modules/process/src/kp.cpp`, `oms_pr_process_register`). The two run one second with IP,
+TCP and the applications beside the MAC, with no error (`netlab_device_coverage_tests`, "the two
+coax hosts").

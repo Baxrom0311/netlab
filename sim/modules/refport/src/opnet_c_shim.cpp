@@ -18,9 +18,11 @@
 //     already make. The shim owns heap blocks for Packet/Ici/Distribution handles, which is
 //     ordinary malloc traffic and does not reach the event ordering or the rng streams.
 
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <memory>
@@ -34,6 +36,7 @@
 #include <variant>
 #include <vector>
 
+#include "netlab/netmodel/geometry.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "netlab/refport/unimplemented.hpp"
@@ -309,6 +312,10 @@ np::ProHandle in_ph(::Prohandle h) { return np::ProHandle{h.module, h.slot, h.ge
 // tell the compiler this is a byte copy of a type whose layout the static_asserts above pin.
 np::Evhandle in_ev(::Evhandle h) {
     np::Evhandle o{};
+    // All zero is OPC_EV_HANDLE_INVALID (opnet.h): the default handle, which names no event.
+    bool zero = true;
+    for (unsigned char b : h._opaque.bytes) zero = zero && b == 0;
+    if (zero) return o;
     std::memcpy(static_cast<void*>(&o), static_cast<const void*>(h._opaque.bytes), sizeof o);
     return o;
 }
@@ -804,18 +811,37 @@ void refuse_foreign_write(::Objid objid) {
     if (mine && free && !*free)
         unimplemented("op_ima_obj_attr_set (object another partition has read during the run)");
 }
+// A node's or a link's `condition` is how the reference FAILS it during a run: the kernel takes a
+// disabled link out of service and interrupts the modules that asked for failure interrupts
+// (oms_failrec_support.ex.c:549-591 and :656-695 write it for exactly that). This product's links carry on
+// whatever the attribute says, and its failure interrupts are injected between runs
+// (process::Network::fail); writing the attribute would change nothing a model could see but
+// the value, so the write is refused by name. Writing it on any other object is not refused.
+void refuse_condition_write(::Objid objid, const char* attr_name) {
+    if (attr_name == nullptr || std::string_view(attr_name) != "condition") return;
+    switch (kp::op_id_to_type(oid(objid)).value_or(np::ObjType::Invalid)) {
+        case np::ObjType::Node: case np::ObjType::NodeMobile: case np::ObjType::NodeSat:
+        case np::ObjType::LinkSimplex: case np::ObjType::LinkDuplex: case np::ObjType::LinkBus:
+        case np::ObjType::LinkTap:
+            unimplemented("op_ima_obj_attr_set (condition of a node or link: failing one during a run)");
+        default: return;
+    }
+}
 }  // namespace
 ::Compcode op_ima_obj_attr_set_dbl(::Objid objid, const char* attr_name, double value) {
     refuse_foreign_write(objid);
+    refuse_condition_write(objid, attr_name);
     return ok_fail(kp::op_ima_obj_attr_set_dbl(oid(objid), sv(attr_name), value).has_value());
 }
 ::Compcode op_ima_obj_attr_set_int32(::Objid objid, const char* attr_name, OpT_Int32 value) {
     refuse_foreign_write(objid);
+    refuse_condition_write(objid, attr_name);
     return ok_fail(kp::op_ima_obj_attr_set(oid(objid), sv(attr_name), np::AttrValue{static_cast<std::int64_t>(value)})
                        .has_value());
 }
 ::Compcode op_ima_obj_attr_set_str(::Objid objid, const char* attr_name, const char* value) {
     refuse_foreign_write(objid);
+    refuse_condition_write(objid, attr_name);
     return ok_fail(kp::op_ima_obj_attr_set_str(oid(objid), sv(attr_name), sv(value)).has_value());
 }
 ::Boolean op_ima_obj_attr_exists(::Objid objid, const char* attr_name) {
@@ -1191,19 +1217,29 @@ int op_pk_nfd_name_to_index(const ::Packet* p, const char* f) {
     auto r = kp::op_pk_nfd_name_to_index(*pk(p), sv(f));
     return r ? static_cast<int>(*r) : OPC_FIELD_INDEX_INVALID;
 }
-int op_pk_nfd_type(const ::Packet* p, const char* f) {
-    if (!p) return OPC_FIELD_TYPE_UNSPEC;
-    auto r = kp::op_pk_nfd_type(*pk(p), sv(f));
-    if (!r) return OPC_FIELD_TYPE_UNSPEC;
-    switch (*r) {
+namespace {
+int field_type_code(npk::FieldKind k) {
+    switch (k) {
         case npk::FieldKind::UInt:
         case npk::FieldKind::Int: return OPC_FIELD_TYPE_INTEGER;
         case npk::FieldKind::Double: return OPC_FIELD_TYPE_DOUBLE;
         case npk::FieldKind::Packet: return OPC_FIELD_TYPE_PACKET;
         case npk::FieldKind::String:
-        case npk::FieldKind::Bytes: return OPC_FIELD_TYPE_STRUCT;
+        case npk::FieldKind::Bytes:
+        case npk::FieldKind::Struct: return OPC_FIELD_TYPE_STRUCT;
     }
     return OPC_FIELD_TYPE_UNSPEC;
+}
+}  // namespace
+int op_pk_nfd_type(const ::Packet* p, const char* f) {
+    if (!p) return OPC_FIELD_TYPE_UNSPEC;
+    auto r = kp::op_pk_nfd_type(*pk(p), sv(f));
+    return r ? field_type_code(*r) : OPC_FIELD_TYPE_UNSPEC;
+}
+int op_pk_fd_type(const ::Packet* p, int i) {
+    if (!p || i < 0) return OPC_FIELD_TYPE_UNSPEC;
+    auto r = kp::op_pk_fd_type(*pk(p), static_cast<std::size_t>(i));
+    return r ? field_type_code(*r) : OPC_FIELD_TYPE_UNSPEC;
 }
 int op_pk_name_to_index(const char* format_name, const char* field_name) {
     auto r = kp::op_pk_name_to_index(sv(format_name), sv(field_name));
@@ -1740,13 +1776,34 @@ void* op_pro_modmem_access(void) { return kp::op_pro_modmem_access().value_or(nu
 // eight bytes into the four of `value`, and `dest_addr` -- `integer (64 bit)` of 0 bits -- was
 // written as four bytes into an eight-byte local whose upper half stayed stack garbage, so no
 // station ever recognised its own address.
+extern "C++" {  // helpers returning C++ types: C++ language linkage inside the extern "C" block
 namespace {
 bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits) {
     for (const npk::FieldDef& fd : p.format()->fields())
         if (fd.name == field_name && fd.int64_type) return true;
     return bits > 32 && bits <= 64;
 }
+// A structure field's value as the reference's setters hand it over (finding K6): the block, its
+// copy and deallocation procedures, and the size the copy procedure is called with.
+npk::StructRef struct_ref(void* value, ::SimT_Pk_Fd_Struct_Copy_Proc copy, ::SimT_Pk_Fd_Struct_Dealloc_Proc dealloc,
+                          int alloc_size) {
+    npk::StructRef r;
+    r.copy = reinterpret_cast<npk::StructRef::CopyProc>(copy);
+    r.dealloc = reinterpret_cast<npk::StructRef::DeallocProc>(dealloc);
+    r.alloc_size = alloc_size > 0 ? static_cast<std::size_t>(alloc_size) : 0;
+    r.block = npk::StructRef::adopt(value, r.dealloc);
+    return r;
+}
+// A numbered structure field's size, from a setter's `field_size`: OPC_FIELD_SIZE_UNCHANGED keeps
+// what the field had (0 for a new one); a declared field's size is its declaration either way.
+unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size size, const char* who) {
+    if (size != OPC_FIELD_SIZE_UNCHANGED) return field_bits(size, who);
+    if (const auto* sp = p.rec().find_sparse(index)) return sp->def.bits;
+    return 0;
+}
 }  // namespace
+}  // extern "C++"
+
 ::Compcode op_pk_nfd_set(::Packet* p, const char* field_name, ...) {
     if (!p) return OPC_COMPCODE_FAILURE;
     auto kind = kp::op_pk_nfd_type(*pk(p), sv(field_name));
@@ -1774,27 +1831,21 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
             }
             break;
         }
-        case npk::FieldKind::String:
-        case npk::FieldKind::Bytes: {
-            // The struct form: value, copy proc, destroy proc, size. Those procs are what makes a
-            // copied packet deep-copy the field, and this product's Packet has no hook for them.
-            // A field with a registered store is taken apart into what the packet carries
-            // (struct_fields.hpp), and the struct, which the packet would have owned from here on,
-            // is freed at once with the model's own destroy procedure: the packet holds its
-            // content, and the model does not touch the pointer again.
-            auto store = netlab::refport::pk_struct_store(*pk(p), sv(field_name));
-            if (store == nullptr) {
-                va_end(ap);
-                unimplemented("op_pk_nfd_set (struct form)");
-            }
-            void* value = va_arg(ap, void*);
-            (void) va_arg(ap, void*);  // the copy procedure
-            auto destroy = reinterpret_cast<void (*)(void*)>(va_arg(ap, void*));
-            (void) va_arg(ap, int);    // the size
-            rc = ok_fail(value != nullptr && store(*pk(p), sv(field_name), value));
-            if (value != nullptr && destroy != nullptr) destroy(value);
+        case npk::FieldKind::Struct: {
+            // The struct form: value, copy proc, destroy proc, size (finding K6).
+            void* v = va_arg(ap, void*);
+            auto copy = va_arg(ap, ::SimT_Pk_Fd_Struct_Copy_Proc);
+            auto dealloc = va_arg(ap, ::SimT_Pk_Fd_Struct_Dealloc_Proc);
+            const int size = va_arg(ap, int);
+            rc = ok_fail(kp::op_pk_nfd_set_struct(*pk(p), sv(field_name), struct_ref(v, copy, dealloc, size)).has_value());
             break;
         }
+        case npk::FieldKind::String:
+        case npk::FieldKind::Bytes:
+            va_end(ap);
+            // A field this product declares as bytes where the reference's is a structure
+            // (tr_formats.cpp, fddi_formats.cpp): it has no block to hold.
+            unimplemented("op_pk_nfd_set (struct form, on a field declared as bytes)");
     }
     va_end(ap);
     return rc;
@@ -1833,21 +1884,16 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
             if (r && out) { *out = cpk(new npk::Packet(std::move(*r))); rc = OPC_COMPCODE_SUCCESS; }
             break;
         }
-        case npk::FieldKind::String:
-        case npk::FieldKind::Bytes: {
-            auto take = netlab::refport::pk_struct_take(*pk(p), sv(field_name));
-            if (take == nullptr) {
-                va_end(ap);
-                unimplemented("op_pk_nfd_get (struct form)");
-            }
+        case npk::FieldKind::Struct: {
+            auto r = kp::op_pk_nfd_get_struct(*const_cast<npk::Packet*>(pk(p)), sv(field_name));
             auto** out = va_arg(ap, void**);
-            void* built = take(*const_cast<npk::Packet*>(pk(p)), sv(field_name));
-            if (built != nullptr && out != nullptr) {
-                *out = built;
-                rc = OPC_COMPCODE_SUCCESS;
-            }
+            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
             break;
         }
+        case npk::FieldKind::String:
+        case npk::FieldKind::Bytes:
+            va_end(ap);
+            unimplemented("op_pk_nfd_get (struct form, on a field declared as bytes)");
     }
     va_end(ap);
     return rc;
@@ -1880,6 +1926,17 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
         va_end(ap);
         if (!out) return OPC_COMPCODE_FAILURE;
         *out = cpk(new npk::Packet(std::move(*r)));
+        return OPC_COMPCODE_SUCCESS;
+    }
+    if (*kind == npk::FieldKind::Struct) {
+        auto r = kp::op_pk_nfd_access_struct(*const_cast<npk::Packet*>(pk(p)), sv(field_name), true);
+        if (!r) return OPC_COMPCODE_FAILURE;
+        std::va_list ap;
+        va_start(ap, field_name);
+        auto** out = va_arg(ap, void**);
+        va_end(ap);
+        if (!out) return OPC_COMPCODE_FAILURE;
+        *out = *r;
         return OPC_COMPCODE_SUCCESS;
     }
     if (*kind == npk::FieldKind::String || *kind == npk::FieldKind::Bytes)
@@ -1952,9 +2009,21 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
             }
             break;
         }
+        case OPC_FIELD_TYPE_STRUCT: {
+            // (value, size_bits, copy_proc, destroy_proc, size_bytes), finding K6.
+            void* v = va_arg(ap, void*);
+            const int bits = va_arg(ap, int);  // an int, as the other forms of this call read it
+            auto copy = va_arg(ap, ::SimT_Pk_Fd_Struct_Copy_Proc);
+            auto dealloc = va_arg(ap, ::SimT_Pk_Fd_Struct_Dealloc_Proc);
+            const int size = va_arg(ap, int);
+            rc = ok_fail(kp::op_pk_fd_set_struct(*pk(p), i, struct_ref(v, copy, dealloc, size),
+                                                 struct_bits(*pk(p), i, bits, "op_pk_fd_set"))
+                             .has_value());
+            break;
+        }
         default:
             va_end(ap);
-            unimplemented("op_pk_fd_set (struct form)");
+            unimplemented("op_pk_fd_set (a field type this product has no kind for)");
     }
     va_end(ap);
     return rc;
@@ -1998,9 +2067,15 @@ bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits
             if (r && out) { *out = cpk(new npk::Packet(std::move(*r))); rc = OPC_COMPCODE_SUCCESS; }
             break;
         }
+        case OPC_FIELD_TYPE_STRUCT: {
+            auto r = kp::op_pk_fd_get_struct(*const_cast<npk::Packet*>(pk(p)), i);
+            auto** out = va_arg(ap, void**);
+            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
+            break;
+        }
         default:
             va_end(ap);
-            unimplemented("op_pk_fd_get (struct form)");
+            unimplemented("op_pk_fd_get (a field type this product has no kind for)");
     }
     va_end(ap);
     return rc;
@@ -2146,6 +2221,7 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
 
 ::Compcode op_ima_obj_attr_set(::Objid objid, const char* attr_name, ...) {
     refuse_foreign_write(objid);
+    refuse_condition_write(objid, attr_name);
     auto current = kp::op_ima_obj_attr_get(oid(objid), sv(attr_name));
     if (!current) return OPC_COMPCODE_FAILURE;
     std::va_list ap;
@@ -2255,6 +2331,72 @@ void op_pk_encap_flag_set(::Packet* p, int index) {
 ::Boolean op_pk_encap_flag_is_set(const ::Packet* p, int index) {
     if (p == nullptr) return OPC_FALSE;
     return kp::op_pk_encap_flag_is_set(*pk(p), index).value_or(false) ? OPC_TRUE : OPC_FALSE;
+}
+
+// -- the model mutexes (prg_prim_prototypes.h:114-124), as the reference's kernel defines them for
+// a SEQUENTIAL run: op_kp_cover.h:1488-1516, "These are NO-OP if in sequential mode" -- create
+// answers `(PrgT_Mutex *)(0x1)`, "an arbitrary value, but not OPC_NIL", and lock and unlock
+// expand to nothing. What a model's mutex must guarantee is that no other process touches what it
+// guards while it is held. Here that holds without one: the kernel runs one module's code at a
+// time within a partition, and a model that keeps state other processes reach is confined to one
+// partition by the state audit (ref_state_audit.py, ref_network_wide_models.inc;
+// `<model> in more than one partition` is the abort) -- so, as in the reference's sequential
+// build, there is nothing for the lock to do, and doing nothing cannot depend on the thread
+// count. The value handed out is the reference's own, 0x1, measured (the K6 probe's line M,
+// sim/tools/opnet/probes/k6-struct-fields/run.txt); it is never dereferenced. Callers:
+// wireless_lan/wlan_mac.pr.c:1622, :3819, :6951, :8889 and wlan_mac_hcf.pr.c:1834 as op_mko
+// generates them.
+::PrgT_Mutex* op_prg_mt_mutex_create(int /*options*/, int /*rank*/, const char* /*description*/) {
+    return reinterpret_cast<::PrgT_Mutex*>(std::uintptr_t{1});
+}
+::Compcode op_prg_mt_mutex_lock(::PrgT_Mutex* /*mutex*/, int /*option*/) { return OPC_COMPCODE_SUCCESS; }
+::Compcode op_prg_mt_mutex_unlock(::PrgT_Mutex* /*mutex*/) { return OPC_COMPCODE_SUCCESS; }
+
+// -- a radio transmitter channel's receiver group, and a delivered packet's transmission data
+// (finding K110; sim/docs/process.md 8.1b). The group is the radio medium's
+// (wireless::WirelessShared); the array op_radio_txch_rxgroup_get hands out is the CALLER'S, freed
+// with op_prg_mem_free (wireless_lan/wlan_support.ex.c:695 gets it, :802 frees it), and
+// op_radio_txch_rxgroup_set copies what it is given (the same caller frees its array at :804
+// straight after the set).
+::Compcode op_radio_txch_rxgroup_get(::Objid txch, unsigned int* count, ::Objid** objids) {
+    auto g = kp::op_radio_txch_rxgroup_get(static_cast<np::ObjId>(txch));
+    if (!g) unimplemented("op_radio_txch_rxgroup_get (an object that is not a radio transmitter channel of this product's radio medium)");
+    if (count) *count = static_cast<unsigned int>(g->size());
+    if (objids) {
+        *objids = nullptr;
+        if (!g->empty()) {
+            auto* a = static_cast<::Objid*>(kp::op_prg_mem_alloc(g->size() * sizeof(::Objid)));
+            for (std::size_t i = 0; i < g->size(); ++i) a[i] = static_cast<::Objid>((*g)[i]);
+            *objids = a;
+        }
+    }
+    return OPC_COMPCODE_SUCCESS;
+}
+::Compcode op_radio_txch_rxgroup_set(::Objid txch, unsigned int count, const ::Objid* objids) {
+    std::vector<np::ObjId> g;
+    for (unsigned int i = 0; i < count && objids != nullptr; ++i) g.push_back(static_cast<np::ObjId>(objids[i]));
+    if (!kp::op_radio_txch_rxgroup_set(static_cast<np::ObjId>(txch), g))
+        unimplemented("op_radio_txch_rxgroup_set (an object that is not a radio transmitter channel, or a list naming one that is not a receiver channel, of this product's radio medium)");
+    return OPC_COMPCODE_SUCCESS;
+}
+// An attribute the radio medium leaves unset (WirelessShared::write_tda names them) aborts naming
+// its index: the reference's kernel would hand back a value this product does not have.
+double op_td_get_dbl(const ::Packet* p, int attr) {
+    if (p == nullptr) unimplemented("op_td_get_dbl (a NIL packet)");
+    auto v = kp::op_td_get_dbl(*pk(p), attr);
+    if (!v)
+        unimplemented(("op_td_get_dbl (transmission data attribute " + std::to_string(attr) +
+                       ", which this packet's transmission did not set)").c_str());
+    return *v;
+}
+int op_td_get_int(const ::Packet* p, int attr) { return static_cast<int>(op_td_get_dbl(p, attr)); }
+void op_td_set_dbl(::Packet* p, int attr, double v) {
+    if (p == nullptr || !kp::op_td_set_dbl(*pk(p), attr, v))
+        unimplemented("op_td_set_dbl (a NIL packet, or an index outside 0..OPC_TDA_RA_MAX_INDEX)");
+}
+void op_td_set_int(::Packet* p, int attr, int v) {
+    if (p == nullptr || !kp::op_td_set_int(*pk(p), attr, v))
+        unimplemented("op_td_set_int (a NIL packet, or an index outside 0..OPC_TDA_RA_MAX_INDEX)");
 }
 
 // -- three questions about the run (sim_prim_prototypes.h:51, :55, :89; PrgT_Date is a double,
@@ -2485,20 +2627,196 @@ void op_sar_rsmbuf_pk_flush(::Sbhandle buf, double flush_time) {
     if (buf != nullptr) (void) kp::op_sar_rsmbuf_pk_flush(sb(buf), flush_time);
 }
 
-// -- the seventeen that stay refused. The KP of each name has a body; it is the wrong body for
+// ---- op_ima_obj_pos_get ------------------------------------------------------------------------
+// PROVENANCE: ours, from a measurement of the reference (2026-12-23, one run of
+// sim/tools/opnet/probes/geo-pdf/NLGQmk.em.c; output in that directory's run.txt).
+//
+// What the reference answers, measured:
+//   * a NODE or a SUBNET: latitude, longitude and altitude, then the geocentric x, y, z of that
+//     point (ima_prim_prototypes.h:26-28 names the last three geo_xptr, geo_yptr, geo_zptr). The
+//     three are prg_geo_lat_long_alt_to_geoxyz of the first three, to every printed digit, and that
+//     is a SPHERE of radius 6378137 m (VOSC_EARTH_RADIUS_METERS, vos.h:339) plus the altitude:
+//     (R + alt) cos(lat) cos(lon), (R + alt) cos(lat) sin(lon), (R + alt) sin(lat), within 5e-6 m
+//     of all eight nodes' figures.
+//   * anything else, a module for one: "Object (N) has incorrect type (processor); node objects
+//     are expected", a recoverable error, OPC_COMPCODE_FAILURE, and nothing written through the
+//     six pointers.
+//   * in a subnet whose grid unit is DEGREES, the latitude is the object's `y position` and the
+//     longitude its `x position`.
+//   * in a subnet whose grid unit is METRES, placed in a degree subnet: the subnet's `x position`,
+//     `y position` are its CENTRE and its `x span`, `y span` are in the PARENT's units; a child's
+//     x and y are metres east and SOUTH of the subnet's upper-left corner. The latitude is the
+//     corner's less y / (R pi / 180), and the longitude the corner's plus
+//     x / (R pi / 180 cos(latitude)) -- the cosine of the point's own latitude, which is how
+//     (100, 100) m from a corner at the pole comes out at longitude 37.2957795157.
+// What this product does with that. Our network document has no grid unit and no span: its x and
+// y are metres (sim/docs/netmodel.md 2.3), its y grows downward as the reference's metre grid
+// does, and a node's position is the document's (registry::instantiate copies `x position`,
+// `y position` and `altitude` onto the node, and its trajectory as the compound `trajectory`).
+// So the top of our network is read as a metre grid, and THE ONE CHOICE HERE THAT IS OURS AND NOT
+// THE REFERENCE'S: its upper-left corner is latitude 0, longitude 0. Two nodes 100 m apart are then
+// 100 m apart in geocentric x, y, z as well, to the curvature of the earth, which is what every
+// caller that measures a distance needs. An object whose parent carries a `grid unit` of 5
+// (OPC_GRID_UNIT_DEG, opnet_constants.h:35) or "degrees" is read the reference's other way.
+// A node that moves is where its trajectory puts it at the current time, by the rule
+// netmodel::Trajectory states (linear between waypoints, at its own position before the first).
+// Not reproduced: a point AT a pole, where the reference's longitude is whatever its libm makes
+// of a division by cos(90 degrees) (m1 in run.txt); ours is the same formula on this machine's.
+// C++ linkage: these return C++ types, and this file's definitions are inside extern "C".
+extern "C++" {
+namespace {
+constexpr double kRefEarthRadius = 6378137.0;  // VOSC_EARTH_RADIUS_METERS, vos.h:339
+constexpr double kPi = 3.14159265358979323846;
+double pos_attr(np::ObjId o, const char* name) { return kp::op_ima_obj_attr_get_dbl(o, name).value_or(0.0); }
+bool grid_is_degrees(np::ObjId subnet) {
+    if (auto s = kp::op_ima_obj_attr_get_str(subnet, "grid unit")) return *s == "degrees" || *s == "5";
+    if (auto i = kp::op_ima_obj_attr_get_int32(subnet, "grid unit")) return *i == 5;  // OPC_GRID_UNIT_DEG
+    return false;
+}
+bool is_position_object(np::ObjType t) {
+    return t == np::ObjType::Node || t == np::ObjType::NodeMobile || t == np::ObjType::NodeSat ||
+           t == np::ObjType::SubnetFix || t == np::ObjType::SubnetMobile || t == np::ObjType::SubnetSat;
+}
+// x, y, altitude of `o` in its parent's grid, at the current time.
+netlab::netmodel::Position local_position(np::ObjId o) {
+    netlab::netmodel::Position p{pos_attr(o, "x position"), pos_attr(o, "y position"), pos_attr(o, "altitude")};
+    auto traj = kp::op_ima_obj_attr_get_objid(o, "trajectory");
+    if (!traj) return p;
+    std::vector<netlab::netmodel::Waypoint> wps;
+    const int n = kp::op_topo_child_count(*traj, np::ObjType::Generic).value_or(0);
+    for (int i = 0; i < n; ++i) {
+        auto row = kp::op_topo_child(*traj, np::ObjType::Generic, i);
+        if (!row) continue;
+        wps.push_back(netlab::netmodel::Waypoint{netlab::SimTime::from_seconds(pos_attr(*row, "time")),
+                                         netlab::netmodel::Position{pos_attr(*row, "x"), pos_attr(*row, "y"),
+                                                            pos_attr(*row, "altitude")}});
+    }
+    auto t = netlab::netmodel::Trajectory::make(std::move(wps));
+    if (!t) unimplemented("op_ima_obj_pos_get (a trajectory netmodel::Trajectory refuses)");
+    return t->at(kp::op_sim_time().value_or(netlab::SimTime{}), p);
+}
+// Latitude and longitude of `o`: see above.
+void lat_long(np::ObjId o, double& lat, double& lon) {
+    const netlab::netmodel::Position p = local_position(o);
+    const np::ObjId parent = kp::op_topo_parent(o).value_or(np::kInvalidObjId);
+    if (parent != np::kInvalidObjId && grid_is_degrees(parent)) {
+        lat = p.y;
+        lon = p.x;
+        return;
+    }
+    // A metre grid. Its upper-left corner: the reference's rule for a subnet that has a degree
+    // parent and spans, else ours (0, 0).
+    double corner_lat = 0.0, corner_lon = 0.0;
+    if (parent != np::kInvalidObjId) {
+        const np::ObjId grand = kp::op_topo_parent(parent).value_or(np::kInvalidObjId);
+        if (grand != np::kInvalidObjId && grid_is_degrees(grand) &&
+            kp::op_ima_obj_attr_exists(parent, "x span").value_or(false)) {
+            double c_lat = 0.0, c_lon = 0.0;
+            lat_long(parent, c_lat, c_lon);
+            corner_lat = c_lat + pos_attr(parent, "y span") / 2.0;
+            corner_lon = c_lon - pos_attr(parent, "x span") / 2.0;
+        }
+    }
+    const double metres_per_degree = kRefEarthRadius * kPi / 180.0;
+    lat = corner_lat - p.y / metres_per_degree;
+    lon = corner_lon + p.x / (metres_per_degree * std::cos(lat * kPi / 180.0));
+}
+}  // namespace
+}  // extern "C++"
+
+::Compcode op_ima_obj_pos_get(::Objid objid, double* lat_ptr, double* long_ptr, double* alt_ptr, double* geo_xptr,
+                              double* geo_yptr, double* geo_zptr) {
+    const np::ObjId o = oid(objid);
+    auto type = kp::op_id_to_type(o);
+    if (!type || !is_position_object(*type)) {
+        // The reference names the object's type in the parenthesis; "processor" is the one word
+        // measured, so another type is reported without one.
+        char line[128];
+        if (type && *type == np::ObjType::Processor)
+            std::snprintf(line, sizeof line,
+                          "Object (%d) has incorrect type (processor); node objects are expected.",
+                          static_cast<int>(objid));
+        else
+            std::snprintf(line, sizeof line, "Object (%d) has incorrect type; node objects are expected.",
+                          static_cast<int>(objid));
+        (void)kp::op_sim_error(np::SimErrorKind::Recover, line, "KP (op_ima_obj_pos_get)");
+        return OPC_COMPCODE_FAILURE;
+    }
+    double lat = 0.0, lon = 0.0;
+    lat_long(o, lat, lon);
+    const double alt = local_position(o).altitude;
+    const double r = kRefEarthRadius + alt;
+    const double la = lat * kPi / 180.0, lo = lon * kPi / 180.0;
+    if (lat_ptr) *lat_ptr = lat;
+    if (long_ptr) *long_ptr = lon;
+    if (alt_ptr) *alt_ptr = alt;
+    if (geo_xptr) *geo_xptr = r * std::cos(la) * std::cos(lo);
+    if (geo_yptr) *geo_yptr = r * std::cos(la) * std::sin(lo);
+    if (geo_zptr) *geo_zptr = r * std::sin(la);
+    return OPC_COMPCODE_SUCCESS;
+}
+
+// -- the five that stay refused (fifteen until 2026-12-23: the three mutex names were given the reference's sequential definition and the seven pointer-field names were implemented, finding K6). The KP of each name has a body; it is the wrong body for
 // the reference's prototype, and the reason is what the abort prints.
-#define NETLAB_K6 "finding K6: the reference's field owns the block through the copy and dealloc procedures it is given; the KP of this name stores a bare pointer and has neither, so a copied packet would share the block and two destroys would free it twice"
-NETLAB_REFUSED(::Compcode, op_pk_nfd_set_ptr,
-               (::Packet*, const char*, void*, ::SimT_Pk_Fd_Struct_Copy_Proc, ::SimT_Pk_Fd_Struct_Dealloc_Proc, int), NETLAB_K6)
-NETLAB_REFUSED(::Compcode, op_pk_nfd_get_ptr, (const ::Packet*, const char*, void**), NETLAB_K6)
-NETLAB_REFUSED(::Compcode, op_pk_nfd_access_read_only_ptr, (const ::Packet*, const char*, const void**), NETLAB_K6)
-NETLAB_REFUSED(::Compcode, op_pk_fd_set_ptr,
-               (::Packet*, int, void*, OpT_Packet_Size, ::SimT_Pk_Fd_Struct_Copy_Proc, ::SimT_Pk_Fd_Struct_Dealloc_Proc, int),
-               NETLAB_K6)
-NETLAB_REFUSED(::Compcode, op_pk_fd_get_ptr, (const ::Packet*, int, void**), NETLAB_K6)
-NETLAB_REFUSED(::Compcode, op_pk_fd_access_ptr, (const ::Packet*, int, void**), NETLAB_K6)
-NETLAB_REFUSED(::Compcode, op_pk_fd_access_read_only_ptr, (const ::Packet*, int, const void**), NETLAB_K6)
-#undef NETLAB_K6
+// The seven pointer-field names (finding K6, closed 2026-12-23): a structure field is a
+// packet::StructRef, which owns the block through the model's deallocation procedure and is
+// deep-copied through its copy procedure by op_pk_copy (kp::op_pk_*_struct).
+::Compcode op_pk_nfd_set_ptr(::Packet* p, const char* f, void* value, ::SimT_Pk_Fd_Struct_Copy_Proc copy,
+                             ::SimT_Pk_Fd_Struct_Dealloc_Proc dealloc, int alloc_size) {
+    if (!p) return OPC_COMPCODE_FAILURE;
+    return ok_fail(kp::op_pk_nfd_set_struct(*pk(p), sv(f), struct_ref(value, copy, dealloc, alloc_size)).has_value());
+}
+::Compcode op_pk_nfd_get_ptr(const ::Packet* p, const char* f, void** out) {
+    if (!p || !out) return OPC_COMPCODE_FAILURE;
+    auto r = kp::op_pk_nfd_get_struct(*const_cast<npk::Packet*>(pk(p)), sv(f));
+    if (!r) return OPC_COMPCODE_FAILURE;
+    *out = *r;
+    return OPC_COMPCODE_SUCCESS;
+}
+::Compcode op_pk_nfd_access_read_only_ptr(const ::Packet* p, const char* f, const void** out) {
+    if (!p || !out) return OPC_COMPCODE_FAILURE;
+    // A materialised structure (struct_fields.hpp) first, as op_pk_nfd_access does: `fields` of
+    // ip_dgram_v4 is one (wireless_lan/wlan_mac_hcf.pr.c:2392 as op_mko generates it reads it).
+    if (netlab::refport::has_pk_struct(*pk(p), sv(f))) {
+        void* built = netlab::refport::materialise_pk_struct(*pk(p), sv(f));
+        if (built == nullptr) return OPC_COMPCODE_FAILURE;
+        *out = built;
+        return OPC_COMPCODE_SUCCESS;
+    }
+    auto r = kp::op_pk_nfd_access_struct(*const_cast<npk::Packet*>(pk(p)), sv(f), false);
+    if (!r) return OPC_COMPCODE_FAILURE;
+    *out = *r;
+    return OPC_COMPCODE_SUCCESS;
+}
+::Compcode op_pk_fd_set_ptr(::Packet* p, int index, void* value, ::OpT_Packet_Size field_size,
+                            ::SimT_Pk_Fd_Struct_Copy_Proc copy, ::SimT_Pk_Fd_Struct_Dealloc_Proc dealloc, int alloc_size) {
+    if (!p || index < 0) return OPC_COMPCODE_FAILURE;
+    const auto i = static_cast<std::size_t>(index);
+    return ok_fail(kp::op_pk_fd_set_struct(*pk(p), i, struct_ref(value, copy, dealloc, alloc_size),
+                                           struct_bits(*pk(p), i, field_size, "op_pk_fd_set_ptr"))
+                       .has_value());
+}
+::Compcode op_pk_fd_get_ptr(const ::Packet* p, int index, void** out) {
+    if (!p || index < 0 || !out) return OPC_COMPCODE_FAILURE;
+    auto r = kp::op_pk_fd_get_struct(*const_cast<npk::Packet*>(pk(p)), static_cast<std::size_t>(index));
+    if (!r) return OPC_COMPCODE_FAILURE;
+    *out = *r;
+    return OPC_COMPCODE_SUCCESS;
+}
+::Compcode op_pk_fd_access_ptr(const ::Packet* p, int index, void** out) {
+    if (!p || index < 0 || !out) return OPC_COMPCODE_FAILURE;
+    auto r = kp::op_pk_fd_access_struct(*const_cast<npk::Packet*>(pk(p)), static_cast<std::size_t>(index), true);
+    if (!r) return OPC_COMPCODE_FAILURE;
+    *out = *r;
+    return OPC_COMPCODE_SUCCESS;
+}
+::Compcode op_pk_fd_access_read_only_ptr(const ::Packet* p, int index, const void** out) {
+    if (!p || index < 0 || !out) return OPC_COMPCODE_FAILURE;
+    auto r = kp::op_pk_fd_access_struct(*const_cast<npk::Packet*>(pk(p)), static_cast<std::size_t>(index), false);
+    if (!r) return OPC_COMPCODE_FAILURE;
+    *out = *r;
+    return OPC_COMPCODE_SUCCESS;
+}
 NETLAB_REFUSED(::Compcode, op_pk_fd_set_info, (::Packet*, int, OpT_Packet_Size),
                "the reference's third argument is a field SIZE (pk_prim_prototypes.h:180-181); the KP of this name takes a pointer and stores it as the field's value")
 // op_pk_format_print_proc_set is NOT in this list any more, though K52 refused it for a true
@@ -2506,19 +2824,11 @@ NETLAB_REFUSED(::Compcode, op_pk_fd_set_info, (::Packet*, int, OpT_Packet_Size),
 // registers a print procedure the first time a tag is created (ref/src/oms_vlan_support.ex.c:43);
 // the registration is recorded above and the procedure is never called, because nothing in this
 // product prints a structure field.
-NETLAB_REFUSED(::Compcode, op_ima_obj_pos_get, (::Objid, double*, double*, double*, double*, double*, double*),
-               "the reference's last three results are GEOCENTRIC x, y, z (ima_prim_prototypes.h:26-28 names them geo_xptr, geo_yptr, geo_zptr); the KP of this name answers the subnet x and y positions and repeats the altitude as z")
 NETLAB_REFUSED(::Compcode, op_ima_obj_selfdesc_characteristic_get,
                (::Objid, const char*, int, char*, OpT_Sim_Selfdesc_Characteristic_Type*),
                "the reference writes the characteristic's TYPE through its fifth argument (p_ima_const.h:49-56, four kinds); the KP of this name reads an attribute and knows no type, and two of the five call sites keep what is written")
 NETLAB_REFUSED(void, op_subq_sort, (int),
                "the reference sorts by the subqueue's own configured order and takes no comparison (q_prim_prototypes.h:68-69); the KP of this name needs one, and no reference source calls it")
-NETLAB_REFUSED(::PrgT_Mutex*, op_prg_mt_mutex_create, (int, int, const char*),
-               "the reference takes options and a lock RANK (prg_prim_prototypes.h:114-115); the KP of this name has neither, and no reference source calls it")
-NETLAB_REFUSED(::Compcode, op_prg_mt_mutex_lock, (::PrgT_Mutex*, int),
-               "see op_prg_mt_mutex_create; no reference source calls it")
-NETLAB_REFUSED(::Compcode, op_prg_mt_mutex_unlock, (::PrgT_Mutex*),
-               "see op_prg_mt_mutex_create; no reference source calls it")
 NETLAB_REFUSED(void*, op_prg_random_gen_create, (int),
                "the one call site seeds it from the wall clock (h323/h323_mgr.pr.c:568, `time (OPC_NIL)`), which this product's determinism contract cannot honour; and the KP's generator is drawn through a `limit` the reference's op_prg_random_integer_gen has no parameter for")
 NETLAB_REFUSED(int, op_prg_random_integer_gen, (void*),
@@ -2561,14 +2871,8 @@ NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_event_notify, (::Objid, int, double, d
 NETLAB_NO_ANALOGUE(::Qwhandle, op_dist_qwait_mg1_handle_create,
                   (double, SimT_Qwait_Job_Work_Proc, SimT_Qwait_Long_Interval_Work_Proc, double,
                    int, int))
-NETLAB_NO_ANALOGUE(void, op_anim_ime_nobj_update, (int, ...))
-NETLAB_NO_ANALOGUE(int, op_anim_macro_create, (const char*))
-NETLAB_NO_ANALOGUE(::Anvid, op_anim_lprobe_anvid, (const char*))
-NETLAB_NO_ANALOGUE(void, op_anim_macro_close, (int))
 NETLAB_NO_ANALOGUE(::Apptrackhandle, op_apptrack_create, (const char*, const char*))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_destroy, (::Apptrackhandle))
-NETLAB_NO_ANALOGUE(::Compcode, op_radio_txch_rxgroup_get, (::Objid, int*, ::Objid**))
-NETLAB_NO_ANALOGUE(::Compcode, op_radio_txch_rxgroup_set, (::Objid, int, ::Objid*))
 NETLAB_NO_ANALOGUE(void, op_rte_topo_print, (::Topology*))
 NETLAB_NO_ANALOGUE(::Topology*, op_rte_topo_from_objids_mask, (const char*, const char*))
 NETLAB_NO_ANALOGUE(void, op_sar_buf_print, (::Sbhandle))
@@ -2576,10 +2880,6 @@ NETLAB_NO_ANALOGUE(void, op_sar_buf_print, (::Sbhandle))
  * generated .pr.c needed them to allocate its state block; src/refport_fsm.cpp defines them. */
 NETLAB_NO_ANALOGUE(void*, op_tbl_modulation_get, (const char*))
 NETLAB_NO_ANALOGUE(double, op_tbl_pat_gain, (void*, double, double))
-NETLAB_NO_ANALOGUE(double, op_td_get_dbl, (const ::Packet*, int))
-NETLAB_NO_ANALOGUE(int, op_td_get_int, (const ::Packet*, int))
-NETLAB_NO_ANALOGUE(void, op_td_set_dbl, (::Packet*, int, double))
-NETLAB_NO_ANALOGUE(void, op_td_set_int, (::Packet*, int, int))
 // The External System Interface, refused by name (issue #249): no caller and no esys module in the
 // studied installation. opnet.h says where the signatures came from; kp:: declares the same seven
 // as KpError::Unimplemented, and these do not forward to them because a C caller that ignores a
@@ -2592,20 +2892,40 @@ NETLAB_NO_ANALOGUE(::Esys_Compcode, op_esys_interface_vector_get, (::Esys_Interf
 NETLAB_NO_ANALOGUE(::Evhandle, op_esys_interface_vector_set, (::Esys_Interface, double, ::SimT_Vvec_Vector, int))
 NETLAB_NO_ANALOGUE(::Esys_Interface, op_intrpt_esys_interface, (void))
 
-// Animation, apptrack, segmentation-and-reassembly, antenna pattern: declared in opnet.h from the
+// Animation: the reference's own kernel built WITHOUT animation support. op_kp_cover.h:172-226 is
+// the `#else /* !defined (SUPPORT_ANIMATION) */` arm of the kernel's cover header, and in it every
+// op_anim_* is a macro that does nothing: a viewer or probe is OPC_ANIM_ANVID_NONE (:175-176, :185),
+// a macro and every igp drawing OPC_ANIM_ID_NIL (:182, :187-202), and the rest expand to nothing
+// (:179-184, :204-224) -- op_anim_ime_gen_pos included, which therefore leaves the two positions
+// it is handed UNWRITTEN (:223). Each function below is that macro, as a function so that a call
+// through opnet.h's prototype links. Approved 2026-12-23 over refusing them by name: fifteen
+// reference sources call these, and Failure Recovery (oms_failrec_support.ex.c:90, :163) was
+// blocked by nothing else. Two are not macros there: op_anim_igp_macro_draw and
+// op_anim_igp_macro_redraw are the kernel's prim_anim_dummy_vararg_proc_andid / _void
+// (anim_prim_prototypes.h:166-170), whose bodies are not in the headers. _void is a no-op by its
+// type; _andid's value is NOT KNOWN, and OPC_ANIM_ID_NIL is taken from every other drawing of the
+// same arm. Its one caller (frelay/frms_frad_conn_v2.pr.c:717-726) only hands the value back to
+// op_anim_igp_macro_redraw (:2337-2363), which ignores it, so no caller can tell. op_sim_anim is
+// not this arm's constant OPC_FALSE (:1808-1812) when a run sets its `animation` attribute; these
+// answer the same either way, as a kernel without animation would.
+::Anvid op_anim_lprobe_anvid(const char*) { return OPC_ANIM_ANVID_NONE; }
+int op_anim_macro_create(const char*) { return OPC_ANIM_ID_NIL; }
+void op_anim_macro_close(int) {}
+void op_anim_ime_nobj_update(int, ...) {}
+::Andid op_anim_igp_circle_draw(::Anvid, int, int, int, int) { return OPC_ANIM_ID_NIL; }
+void op_anim_igp_drawing_erase(::Anvid, ::Andid, int) {}
+::Andid op_anim_igp_line_draw(::Anvid, int, int, int, int, int) { return OPC_ANIM_ID_NIL; }
+::Andid op_anim_igp_rect_draw(::Anvid, int, int, int, int, int) { return OPC_ANIM_ID_NIL; }
+::Andid op_anim_igp_text_draw(::Anvid, int, int, int, const char*) { return OPC_ANIM_ID_NIL; }
+::Andid op_anim_igp_macro_draw(int, ...) { return OPC_ANIM_ID_NIL; }
+void op_anim_igp_macro_redraw(int, int, int, ...) {}
+void op_anim_ime_gen_pos(::Anvid, double, double, int*, int*) {}
+void op_anim_ime_nmod_draw(::Anvid, ::OpT_Anim_Modtype, const char*, const char*, int, int) {}
+void op_anim_mgp_text_draw(::Anmid, int, int, int, const char*) {}
+void op_anim_mgp_reg_set(int, ...) {}
+
+// Apptrack, segmentation-and-reassembly, antenna pattern: declared in opnet.h from the
 // reference's own *_prim_prototypes.h so that reference sources compile. None has an analogue.
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_circle_draw, (::Anvid, int, int, int, int))
-NETLAB_NO_ANALOGUE(void, op_anim_igp_drawing_erase, (::Anvid, ::Andid, int))
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_line_draw, (::Anvid, int, int, int, int, int))
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_rect_draw, (::Anvid, int, int, int, int, int))
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_text_draw, (::Anvid, int, int, int, const char*))
-NETLAB_NO_ANALOGUE(::Andid, op_anim_igp_macro_draw, (int, ...))
-NETLAB_NO_ANALOGUE(void, op_anim_igp_macro_redraw, (int, int, int, ...))
-NETLAB_NO_ANALOGUE(void, op_anim_ime_gen_pos, (::Anvid, double, double, int*, int*))
-NETLAB_NO_ANALOGUE(void, op_anim_ime_nmod_draw,
-                   (::Anvid, ::OpT_Anim_Modtype, const char*, const char*, int, int))
-NETLAB_NO_ANALOGUE(void, op_anim_mgp_text_draw, (::Anmid, int, int, int, const char*))
-NETLAB_NO_ANALOGUE(void, op_anim_mgp_reg_set, (int, ...))
 NETLAB_NO_ANALOGUE(::OpT_uInt32, op_apptrack_type_register, (::Apptrackhandle, const char*))
 NETLAB_NO_ANALOGUE(char*, op_apptrack_type_name_get, (::Apptrackhandle, ::OpT_uInt32))
 NETLAB_NO_ANALOGUE(::OpT_uInt32, op_apptrack_instance_create,

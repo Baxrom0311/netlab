@@ -32,14 +32,6 @@ std::map<Key, IciEntry>& ici_registry() {
     static std::map<Key, IciEntry> r;
     return r;
 }
-struct PkOwnedEntry {
-    PkStructStore store = nullptr;
-    PkStructTake take = nullptr;
-};
-std::map<Key, PkOwnedEntry>& pk_owned_registry() {
-    static std::map<Key, PkOwnedEntry> r;
-    return r;
-}
 
 }  // namespace
 
@@ -52,30 +44,6 @@ void register_ici_struct(std::string format, std::string attr, IciStructMaterial
                          IciStructStore set) {
     const std::lock_guard lk(registry_mutex());
     ici_registry()[Key{std::move(format), std::move(attr)}] = IciEntry{get, set};
-}
-
-void register_pk_struct_owned(std::string format, std::string field, PkStructStore store, PkStructTake take) {
-    const std::lock_guard lk(registry_mutex());
-    pk_owned_registry()[Key{std::move(format), std::move(field)}] = PkOwnedEntry{store, take};
-}
-
-namespace {
-const PkOwnedEntry* pk_owned(const packet::Packet& pk, std::string_view field) {
-    auto fmt = kp::op_pk_format(pk);
-    if (!fmt) return nullptr;
-    const std::lock_guard lk(registry_mutex());
-    const auto it = pk_owned_registry().find(Key{*fmt, std::string(field)});
-    return it == pk_owned_registry().end() ? nullptr : &it->second;
-}
-}  // namespace
-
-PkStructStore pk_struct_store(const packet::Packet& pk, std::string_view field) {
-    const PkOwnedEntry* e = pk_owned(pk, field);
-    return e == nullptr ? nullptr : e->store;
-}
-PkStructTake pk_struct_take(const packet::Packet& pk, std::string_view field) {
-    const PkOwnedEntry* e = pk_owned(pk, field);
-    return e == nullptr ? nullptr : e->take;
 }
 
 bool has_pk_struct(const packet::Packet& pk, std::string_view field) {

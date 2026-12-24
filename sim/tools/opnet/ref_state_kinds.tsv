@@ -455,6 +455,14 @@ fddi_mac_v4.pr.c	str1	handle	scratch for one trace line, written and printed wit
 fddi_mac_v4.pr.c	token_wait_start_time	network	when that one measurement began (:1917, :1931)
 fddi_mac_v4.pr.c	total_packets_in_system	network	frames queued at every FDDI MAC of every ring in the run, one count (:3241, :3372, :3518): file scope in the reference, not per ring
 fddi_mac_v4.pr.c	val_already_obtained.1	handle	once-flag for sim_attr_val (:1947-1950)
+serial_hub.pr.c	dup_addr_log_handle.4	handle	a log handle from the kernel shim, created once a run behind init_flag.5 (:464-467)
+serial_hub.pr.c	init_flag.5	handle	once-flag: dup_addr_log_handle has been created (:459, :464-466)
+serial_hub.pr.c	ip_switch_log_handle.2	handle	a log handle from the kernel shim, created once a run behind init_flag.3 (:502-505)
+serial_hub.pr.c	init_flag.3	handle	once-flag: ip_switch_log_handle has been created (:495, :502-504)
+serial_hub.pr.c	initialization_complete.1	handle	once-flag: the two memory-object handles below have been defined (:640, :648-653)
+serial_hub.pr.c	ip_hub_strm_index_table_pmh	handle	a pooled-memory handle from the kernel shim, defined once a run by ip_hub_pmh_cmh_init (:656)
+serial_hub.pr.c	ip_hub_strm_index_array_cmh	handle	a categorised-memory handle from the kernel shim, defined once a run by ip_hub_pmh_cmh_init (:655)
+serial_hub.pr.c	node_name.0	network	the hierarchical name of the FIRST serial hub to record an RSVP route in the run, kept and recorded by every other hub too (:673, filled once at :689-696, passed at :701); one object for every hub of the run
 ip_vpn_support.ex.c	ip_vpn_list_ptr	network	the list of every VPN tunnel of the run, created by the first ip_vpn_config to parse (ip_vpn_config.pr.c:149-153) and read by IP's VPN child
 ip_vpn_conf_log_support.ex.c	ip_vpn_conf_log_handle	handle	a log handle from the kernel shim, created once in ip_vpn_conf_notif_log_init (:38-66) and only passed to op_prg_log_entry_write after
 ip_vpn_conf_log_support.ex.c	ip_vpn_tunneling_log_handle	handle	a log handle from the kernel shim, created once in ip_vpn_tunneling_log_init (:242-270) and only passed to op_prg_log_entry_write after
@@ -752,3 +760,14 @@ igrp.pr.c	spec_file_name.0	config	the delay table's file name, the simulation at
 igrp.pr.c	spec_file_name_read.1	handle	once-flag guarding spec_file_name (:659-662)
 igrp_ot_support.ex.c	igrp_rte_table_columns_name_array	constant	the column names of the exported route table, an initialised array of literals (:38)
 igrp_ot_support.ex.c	ot_igrp_rte_table_template.0	network	the output-table template of igrp's route table, created during the run (:61, :86-87)
+oms_failrec_support.ex.c	oms_failrec_info_ptr.5	network	the run's one failure/recovery schedule, created by the first oms_failrec_info_record_init of any Failure Recovery node and added to by every later one (:69, :80-95)
+oms_failrec_support.ex.c	oms_failrec_info_ptr.4	network	a SECOND schedule, oms_failrec_info_record_init_from_file's own, created by its first call and separate from the one above (:109, :157-164)
+oms_failrec_support.ex.c	previous_event_schedule_time.3	network	the earliest time init_from_file has scheduled a call for, across every Failure Recovery node of the run (:124, :270-288)
+oms_failrec_support.ex.c	previous_event_schedule_time.2	network	the earliest time oms_failrec_info_record_update has scheduled a call for, across every Failure Recovery node of the run (:359, :422-440)
+oms_failrec_support.ex.c	failed_links_list_ptr.1	network	the links failed so far in the run, with how many node and link failures hold each one down (:602, :615-698)
+oms_failrec_support.ex.c	failed_links_pmh.0	handle	a pooled-memory handle from the kernel shim, defined once a run behind failed_links_list_ptr (:603, :615-618)
+rpg_dispatcher.pr.c	rpg_sim_attrs_read	handle	once-flag: the first rpg_dispatcher of a run reads RPG Start Time (:375-386)
+rpg_dispatcher.pr.c	rpg_start_time	config	the simulation attribute RPG Start Time, default 100 s, read once by the first rpg_dispatcher (:379-380) and handed to every rpg_mgr through the dispatch record (:597, :629)
+rpg_flow.pr.c	rpg_flow_sim_attrs_read	handle	once-flag: the first rpg_flow of a run reads the flow-recording simulation attribute (:370-409)
+rpg_flow.pr.c	rpg_flow_info_file	config	whether the run records every flow to a file, from that simulation attribute (:383, :525, :631-638)
+rpg_flow.pr.c	rpg_flow_file_ptr	handle	the flow-record file the first rpg_flow opens (:395) and the termination block closes (:634); holds nothing about the network

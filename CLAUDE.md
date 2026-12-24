@@ -41,6 +41,12 @@ moved off `main` on 2026-12-12. Do not re-add it here.
   `sim/tools/opnet/cleanroom_scan.py` is now an inventory of what overlaps, not a gate that must
   report zero. The third-party copyleft rule is untouched: Riverbed can permit Riverbed's code and
   nothing else.
+- **Licensing of the reference is settled; do not raise it (owner, 2026-12-23).** The owner has a
+  cooperation agreement with Riverbed/OPNET. It covers the use of OPNET Modeler: its source, the
+  installation in the oracle VM and that installation's licence. How the reference or its install is
+  licensed is not a question for this project's contributors. Do not investigate it, flag it or
+  re-open it in documents, findings, pull requests or reports. Treat the installation and its licence
+  file as given. Provenance marking, above, stays the one condition.
 - **Third party: the copyleft rule is lifted (changed 2026-12-21).** The rule that stood here —
   never copy from ns-3, OMNeT++, INET, FRR or Linux — is withdrawn at the owner's instruction,
   stated twice and reaffirmed when the consequence was put to them. The owner's position is that
@@ -111,7 +117,13 @@ The long gates are the validation suite and the loaded coax case. Since 2026-12-
 ten tests, one per case (`netlab_validate_suite_<case>`), so `ctest -j` spreads it over cores: on
 2026-12-23 at load 57-73 the slowest case took 739 s, where the one-process suite took 2013-3959 s
 that week. `netlab_validate_case_eth_coax_collisions` (2500-3330 s under load) and
-`netlab_validate_tests` (~2000 s) are now the longest. Exclude the long ones with
+`netlab_validate_tests` (~2000 s) are now the longest. Since the kernel's order of one instant
+became the reference's (2026-12-23, finding K72) the coax gate measured, Debug ASan/UBSan under
+`ctest -j 6`: 3254 s (GCC 15.2, `895079f3`, load 40-75), 3165 s (Clang 21.1.8, `fe9554a7`) and
+3357 s (GCC 15.2, `ed2e9ef9`, load falling from 50 to 10) -- the top of the old range, not above
+it. Optimised it is another matter: RelWithDebInfo GCC, 836 s under the old order against 1387 s
+under the new, and 531 s -> 314 s for the same build once small barrier passes stopped going to
+the worker pool (`sim/docs/kernel.md`, "The default changed"). Exclude the long ones with
 `-E "collisions|validate_suite"` while iterating -- the regex still matches all ten -- and run them
 before merging anything that touches a module or a reference file. `ospf-convergence` is a case of
 the suite, so its test is `netlab_validate_suite_ospf-convergence`.

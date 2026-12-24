@@ -101,7 +101,7 @@ of `sim/docs/wireless.md` carries the full-precision powers, pathlosses and SNRs
 | 8 | `bkgnoise` | rx | `noise figure * k_B * 290 K * rx bandwidth + 1e-26 W/Hz * rx bandwidth`, i.e. receiver noise `(NF - 1) T0` plus the background at `T0` (the thermal floor `k T0 B` is present for an ideal receiver, NF = 1) plus ambient noise **[verified: constants k_B = 1.379e-23, T0 = 290, ambient 1e-26 in the std headers; the `(NF-1) T0 + T0` form in the std library's generic bkgnoise helper]** | `bkg_noise_w` |
 | 9 | `inoise` | rx, on every arrival/departure at the channel | sum of received power of the other packets currently arriving on the same rx channel (valid and noise ones) | `noise_accum_w` |
 | 10 | `snr` | rx, per segment | `10 log10(P_rx / (bkg + inoise))` | `snr_db` |
-| 11 | `ber` | rx, per segment | modulation curve lookup at `snr_db + processing gain`; the receiver's `modulation` must name a curve of the network's `ModulationTable` (checked by `attach()`, `Errc::InvalidArgument`), default `bpsk` **[verified: the kernel's built-in default]** | `ber` |
+| 11 | `ber` | rx, per segment | modulation curve lookup at `snr_db + processing gain`; the gain is the receiver channel's own when enabled, else - the default - `10 log10(bandwidth / data rate)` of the channel **[verified: measured, section 1.5, finding W29]**; the receiver's `modulation` must name a curve of the network's `ModulationTable` (checked by `attach()`, `Errc::InvalidArgument`), default `bpsk` **[verified: the kernel's built-in default]** | `ber` |
 | 12 | `error` | rx, per segment | binomial(segment bits, ber), accumulated | `num_errors`, `actual_ber` |
 | 13 | `ecc` | rx, at end_rx | `match == Valid` && !failed && error ratio <= rx `ecc threshold` | `accept` |
 
@@ -111,10 +111,109 @@ every in-progress reception is closed (snr -> ber -> error over the bits of that
 new one starts with the updated noise. Noise packets are never delivered; ignore packets do not
 reach the receiver at all.
 
-Modulation curves (`ModulationCurve`) are tables of `(snr_db, ber)` points with log-linear
-interpolation; built-in curves are the textbook formulas (`bpsk`, `qpsk`, `dpsk`, `fsk`, `msk`,
-`qam16`, `qam64`) and are **not** OPNET's shipped tables (which we did not copy). Users can add
+Modulation curves (`ModulationCurve`) come in two kinds, set out in section 1.4. The network's
+default table is `ModulationTable::defaults()` (`sim/modules/netmodel/src/network.cpp:165`): the
+reference's nineteen shipped tables, read the way its kernel reads them, plus our textbook `fsk`
+under the one name the reference does not ship. Until finding W28 was closed it was
+`ModulationTable::standard()`, the textbook formulas (`bpsk`, `qpsk`, `dpsk`, `fsk`, `msk`,
+`qam16`, `qam64`) with log-linear interpolation; that table is still there by name. Users can add
 their own tables by name.
+
+### 1.4 Modulation curves: the reference's tables and how its kernel reads them **[verified: files and a kernel probe, 2026-12-23]**
+
+**The files.** The reference ships nineteen curves as `models/std/wireless/<name>.md.m`:
+`bpsk bpsk_phc cck_11 cck_55 dpsk fsk2 fsk2_ncoh fsk2_phc fsk_ncoh gmsk jammod msk msk_phc psk8
+psk8_phc qam16 qam64 qpsk qpsk_phc`. They were copied out of the VM on 2026-12-23
+(`winrun` copying `C:\Program Files\OPNET\14.5.A\models\std\wireless\*.md.m` to the share). A
+file is a 512-byte text header (`MIL_3_Tfile_Hdr_`, the writing tool - `op_cvmod`, `Ema` or
+`modeler` - and padding) followed by big-endian data: the Eb/No of the first sample, the spacing,
+two editor axis bounds, a 32-bit count, that many BER doubles and a 32-bit zero. That is the
+documented model (`ebno min`, `ebno spacing`, a `ber` vector: Wireless-07-08, "Modulation Curve
+Model Attributes"). `sim/tools/opnet/md_tables.py` decodes them, unchanged, into
+`sim/modules/netmodel/src/modulation_reference_tables.cpp`, which carries the provenance header.
+
+| curve | samples | first Eb/No | spacing | exactly 0 from |
+|---|---|---|---|---|
+| `dpsk`, `fsk_ncoh`, `fsk2_ncoh`, `jammod` | 100 | -20 dB | 0.4 dB | 14.8 dB (`dpsk`) |
+| `bpsk`, `qpsk`, `msk` and the `_phc` three, `fsk2`, `fsk2_phc`, `gmsk` | 100 | -10 dB | 0.38 dB | 14.32 dB (`bpsk`) |
+| `psk8`, `psk8_phc` | 100 | -5 dB | 0.19 dB | never |
+| `qam16`, `qam64` | 100 | 0 dB | 0.25 dB | 18.5 / 22 dB |
+| `cck_55`, `cck_11` | 21 | 5 dB | 0.25 dB | never: 3.3e-9 / 5.6e-9 at 10 dB and above |
+
+`jammod` is all zeros. The two `cck` tables span only 5 to 10 dB, so a CCK frame has a floor of
+5.6e-9 per bit (11 Mbit/s) at any SNR, however high.
+
+**How the kernel reads one.** The documentation (DES-25-4, `op_tbl_mod_ber`) says only that an
+SNR outside the table is mapped to its end. What happens between two samples was MEASURED on
+2026-12-23. `NLMODmk.em.c` (outside this tree, `~/netlab-oracles/opnet/ema/src/`) writes a
+one-node scenario whose process model calls `op_tbl_modulation_get` and `op_tbl_mod_ber`. It was
+built with `op_mkema` and run with `op_runsim -duration 1 -seed 11` in OPNET Modeler 14.5.A, on
+the seven curves `wlan_ber.ps.c` reads. Points: every 0.05 dB from -25 to 45 dB, twelve outliers
+including plus and minus 1000 dB, and each sample of four tables plus 0.1 to 1.0 of a spacing
+above it. That is 11 147 distinct lookups. Every one is
+
+    the sample at index (int) ((snr - ebno_min) / ebno_spacing), computed in double,
+    the first sample below the table, the last above it
+
+with no interpolation. The arithmetic was checked against the alternatives on the same data: a
+product with the reciprocal spacing, a single-precision quotient, nearest-sample and linear
+interpolation miss 12, 38, 1858 and 3348 of the 11 147 lookups, and the quotient misses none
+(recounted over the committed file). The values
+are committed as `sim/validation/reference/netmodel-modulation/opnet.ref` (`source opnet`), and
+`ModulationCurve::sampled` reproduces all 11 147 bit for bit
+(`netlab_netmodel_tests "[modulation]"`, `sim/modules/netmodel/tests/test_modulation_reference.cpp`).
+One choice is ours: a NaN SNR reads the first sample, where the kernel's `(int)` of a NaN is
+undefined. One case the data could not tell apart: an SNR at or past the last sample's own Eb/No.
+For every probed table the last two samples are equal there, so whether the kernel rounds down
+from a clamped end point does not show.
+
+**Who reads which.** Both modules start from `ModulationTable::defaults()`: the reference's
+nineteen tables plus our `fsk`. The WLAN `ber` stage reads it (`sim/docs/wireless.md` section 2.1,
+finding W27, fixed) and so does every netmodel radio pipeline (finding W28, fixed 2026-12-23).
+`ModulationTable::standard()`, `ModulationCurve::theoretical()` and `from_points()` are unchanged
+and are no longer anyone's default.
+
+### 1.5 The processing gain of a receiver that leaves it disabled **[verified: one kernel probe, 2026-12-23]**
+
+The reference's radio receiver channel has a `processing gain` attribute, a toggle-double that is
+disabled by default (Wireless-07-07, the EMA attribute table). Its documentation (Wireless-06-11)
+says that when it is disabled "the value of this attribute is assigned the channel's bandwidth
+divided by the channel's data rate (bandwidth / data rate)", in dB, and the default `ber` stage
+adds it to the SNR (`dra_ber.ps.c:35-38`, `OPC_TDA_RA_PROC_GAIN`). Whether "bandwidth / data rate"
+is the ratio or its decibel value, and over kHz or Hz, the documentation does not say. One VM probe
+settled it on 2026-12-23 (finding W29, `sim/tools/opnet/probes/w29-proc-gain/`: the EMA program,
+its driver, the capture `run.txt` and `created.txt`, what the run left in the VM).
+
+`NLPGmk.em.c` writes six radio node models and one network, built with `op_mkema` and run once
+with `op_runsim -duration 20 -seed 11` in OPNET Modeler 14.5.A. Each configuration is a sending
+node and a receive-only node at one point, sending 101 packets of 1000 bits with the SNR stepped by
+1 dB from -50 dB; every receiver prints the TDAs the `ber` stage reads and writes. Over all 1212
+receptions:
+
+| configuration | bandwidth, data rate | attribute | `OPC_TDA_RA_PROC_GAIN` |
+|---|---|---|---|
+| 1 | 1000 kHz, 10 kbit/s | disabled | 20 |
+| 2 | 22 000 kHz, 1 Mbit/s | disabled | 13.424226808222063 |
+| 3 | 1000 kHz, 10 kbit/s | not set (reads back -1e100: the default is disabled) | 20 |
+| 4 | 1000 kHz, 10 kbit/s | enabled, 3 | 3 |
+| 5 | 10 kHz, 1 Mbit/s | disabled | -20 |
+| 6 | 1000 kHz in the model, set to 22 000 kHz at begsim | disabled | 33.42422680822206 |
+
+So a disabled gain is `10 log10(bandwidth_Hz / data_rate)`, in that quotient form bit for bit
+(`10 log10(B) - 10 log10(R)` differs in the last digits for configurations 2 and 6), negative when
+the bandwidth is below the rate, and computed from the channel as it is when the packet arrives,
+not when the model loads. The BER the stage wrote is the receiver's `bpsk` table at the SNR plus
+that gain on all 1212; read as decibels, the ratio itself (100, 22) matches only 694 of them.
+
+Ours: `RxChannelAttrs::processing_gain_db` is a `std::optional<double>`, empty by default, and
+`stages::processing_gain_db` gives the channel's value or `10.0 * std::log10(bandwidth_hz /
+data_rate_bps)`, read at the `ber` stage. One choice is ours: 0 dB when the bandwidth or the rate is
+not positive, which the reference's attributes do not allow. `instantiate()` reads a number as an
+enabled gain, and an absent attribute, a word (`disabled`) or the shipped files' -1e100 as
+disabled. The 606 distinct packets are committed as
+`sim/validation/reference/netmodel-processing-gain/opnet.ref`, and `netlab_netmodel_tests
+"[w29]"` checks every one: our gain and our default table's BER at SNR plus that gain, both
+bit-identical to what the kernel wrote.
 
 ## 2. Attributes **[names verified from node models and kernel strings; defaults partly verified]**
 
@@ -145,7 +244,8 @@ Radio transmitter channel **[verified from `wlan_station_adv`]**: `data rate` (1
 `packet formats`, `bandwidth` (kHz in OPNET; 22 000), `min frequency` (MHz; 2 402),
 `spreading code` (disabled), `power` (W; 0.005), `modulation` (`dpsk`; the kernel default is
 `bpsk` **[verified]**). Radio receiver channel: `data rate`, `packet formats`, `bandwidth`,
-`min frequency`, `spreading code`, `processing gain` (dB, 0), `modulation` (default `bpsk`).
+`min frequency`, `spreading code`, `processing gain` (dB; disabled by default, which means
+`10 log10(bandwidth / data rate)`, section 1.5), `modulation` (default `bpsk`).
 Radio receiver *module* **[verified: kernel object attribute lists]**: `noise figure` (1.0, a
 linear ratio >= 1) and `ecc threshold` (0.0) belong to the module, not to the channel; our
 `RxChannelAttrs` carries copies per channel, `instantiate()` reads them as scalars and rejects
@@ -428,7 +528,8 @@ than a sequential one in practically every scenario.
   links touching the node, else ptp; `channel count` (Int, default 1); per channel
   `data rate` (bit/s), `packet formats` (list of strings or comma-separated string),
   `bandwidth` (Hz), `min frequency` (Hz), `spreading code` (Int; anything else = none),
-  `power` (W), `modulation` (curve name, default `bpsk`), `processing gain` (dB). A scalar
+  `power` (W), `modulation` (curve name, default `bpsk`), `processing gain` (dB; a number enables
+  it, and absent, a word or -1e100 leaves it disabled: section 1.5). A scalar
   applies to every channel; a list of numbers gives one value per channel (the last repeats).
   `channel count` must be a positive integer (an Int, or a Double with an integral value), else
   `Errc::Model`. `noise figure` and `ecc threshold` are receiver-*module* scalars applied to all
@@ -504,11 +605,13 @@ than a sequential one in practically every scenario.
 * Radio: two-node received power equals Friis to 1e-12 relative, SNR equals
   `10 log10(P / (k T0 B + 1e-26 B))` (~21 dB for 0.1 W over 1 km at 2.4 GHz, 20 MHz),
   arrival at `start + 8 ms + d/c`, closure/chanmatch counters and percentages (denominators:
-  group size vs channels passing closure); low-SNR BER through the BPSK curve with a noise
+  group size vs channels passing closure); low-SNR BER through the network's `bpsk` table (the reference's: 0.01554 at 4 dB) with a noise
   figure derived from the corrected formula (errors within 5 sigma of `n * BER(4 dB)`); an
   interferer of equal received power pulls the segment SINR to just below 0 dB (> 20 dB below the
   clean ~27 dB); closure range, band mismatch (`Ignore`) and a moving node leaving the range;
-  unknown modulation refused at attach, custom curve accepted; receiver throughput counts only
+  unknown modulation refused at attach, custom curve accepted; the processing gain, enabled at
+  0 dB in the low-SNR case and left at the default (13.0 dB at 20 MHz over 1 Mbit/s: no errors) in
+  its twin, and the 606 packets of the W29 probe, gain and BER bit for bit; receiver throughput counts only
   accepted packets; the radio receiver statwires (`received power (W)`, `busy`) deliver the
   expected Friis power and the busy/idle transitions.
 * Modulation curves: the seven standard curves are checked against committed reference BER values
@@ -528,7 +631,8 @@ than a sequential one in practically every scenario.
   trajectory and altitude, channel attributes, vector selection, run with 2 partitions;
   options and errors; bus and radio kinds from link model / `transceiver` attribute; `channel
   count` validation (1e300, 0, 1.5, strings rejected; 2.0 accepted); the 1e15 delay sentinel,
-  out-of-range delays and `Propagation Speed`; receiver-module scalars and the `bpsk` default.
+  out-of-range delays and `Propagation Speed`; receiver-module scalars and the `bpsk` default;
+  the processing gain read as a toggle-double (a number, absent, `disabled`, -1e100).
 * Mobility (§2.4): ns-3's own rectangle, waypoint and steady-state random waypoint tests; the
   speed decay of random waypoint; the binary-search trajectory against the linear scan, bit for
   bit; keyed draws; moving nodes across 1/2/4 partitions on 1/2/4/8 threads; and the ns-3.46

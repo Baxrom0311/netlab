@@ -457,15 +457,12 @@ std::vector<NetEntry> registered_by_phase_2(Topology& t, const std::map<long lon
 
 }  // namespace
 
-// Under the reference's order of one instant (finding K72), in one partition, this product's IP runs
-// its phase 2 in the order the reference's ip_dispatch runs its own: the table the bridge built
-// before the run, from configuration, must be what registering at each phase 2 gives. Run by
-// netlab_refport_ip_networks_lineage, with NETLAB_EVENT_ORDER=lineage.
+// Under the reference's order of one instant, the kernel's since finding K72 closed, in one
+// partition, this product's IP runs its phase 2 in the order the reference's ip_dispatch runs its
+// own: the table the bridge built before the run, from configuration, must be what registering at
+// each phase 2 gives.
 TEST_CASE("the networks table built before the run is what each phase 2 registers, in the order phase 2 runs",
-          "[.ip_networks_lineage]") {
-    const char* order = std::getenv("NETLAB_EVENT_ORDER");
-    REQUIRE(order != nullptr);
-    REQUIRE(std::string(order) == "lineage");
+          "[refport][ip_bridge]") {
     Topology t;
     build_nets(t, 0, 0);
     add_driver(t, "R1", std::make_shared<DriverHooks>());
