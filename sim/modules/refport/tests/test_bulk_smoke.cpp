@@ -282,3 +282,27 @@ TEST_CASE("bulk smoke: wlan_dispatch is the same at 1 and 2 threads", "[refport]
     const std::string one = digest("wlan_dispatch", 1);
     CHECK(one == digest("wlan_dispatch", 2));
 }
+
+// Never freed by the reference, as bulk_import.py measure measured each (two instances, at exit):
+//   802_15_4_mac: 5632 bytes in 228 allocations, two instances
+//   acb_fifo_ms: 48 bytes in 8 allocations, two instances
+//   frms_mgmt_v2: 8256 bytes in 8 allocations, two instances
+//   frms_traf_gen: 2048 bytes in 4 allocations, two instances
+//   oms_mux_demux_mac_interface: 4148 bytes in 40 allocations, two instances
+//   sna_host: 3520 bytes in 32 allocations, two instances
+//   sna_sess_cntl: 2472 bytes in 32 allocations, two instances
+//   traffic_engine: 320 bytes in 8 allocations, two instances
+//   wimax_attribute_definer: 6576 bytes in 210 allocations, two instances
+extern "C" const char* __lsan_default_suppressions();
+extern "C" const char* __lsan_default_suppressions() {
+    return
+        "leak:802_15_4_mac.pr.c\n"
+        "leak:acb_fifo_ms.pr.c\n"
+        "leak:frms_mgmt_v2.pr.c\n"
+        "leak:frms_traf_gen.pr.c\n"
+        "leak:oms_mux_demux_mac_interface.pr.c\n"
+        "leak:sna_host.pr.c\n"
+        "leak:sna_sess_cntl.pr.c\n"
+        "leak:traffic_engine.pr.c\n"
+        "leak:wimax_attribute_definer.pr.c\n";
+}

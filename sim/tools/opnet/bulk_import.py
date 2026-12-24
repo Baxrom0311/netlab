@@ -2171,6 +2171,22 @@ def write_smoke(models, rows):
         out.append('    const std::string one = digest("%s", 1);' % m)
         out.append('    CHECK(one == digest("%s", 2));' % m)
         out.append('}')
+    # What the reference allocates for the life of the run and never frees: the determinism stage
+    # measured it per model (two instances, ASan's leak summary at exit), and the reference has no
+    # free for it -- a run ends by ending the process. Suppressed by the model's own file, so a
+    # leak of ours made outside a reference frame is still checked.
+    leaky = [m for m in models if rows[m]['facts'].get('leaks')]
+    out.append('')
+    out.append('// Never freed by the reference, as bulk_import.py measure measured each (two instances, at exit):')
+    for m in leaky:
+        out.append('//   %s: %s' % (m, rows[m]['facts']['leaks']))
+    out.append('extern "C" const char* __lsan_default_suppressions();')
+    out.append('extern "C" const char* __lsan_default_suppressions() {')
+    out.append('    return ""' if not leaky else '    return')
+    for m in leaky:
+        out.append('        "leak:%s\\n"' % os.path.basename(rows[m]['source']))
+    out[-1] += ';'
+    out.append('}')
     with open(SMOKE, 'w') as fh:
         fh.write('\n'.join(out) + '\n')
 
