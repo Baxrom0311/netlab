@@ -301,6 +301,15 @@ PORTED_ELSEWHERE_PREFIXES = ('ams_',)
 PORTED_ELSEWHERE = frozenset('igrp hsrp hsrp_group rrp_mgr frms_frad_mgr_v2 frms_fr_ipif_v3'.split())
 
 
+# Models that pass on the tree measured but are left for the next landing, by name and why: they
+# first passed on the merge with main #330 (the ATM models it brought complete their closures),
+# after this landing had been verified, and taking them in would change what was verified.
+DEFERRED = {
+    'docsis_standalone_cm': 'first passes on the merge with #330, after this landing was verified: the next landing',
+    'pnni_rte': 'first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing',
+}
+
+
 def ported_elsewhere(m):
     return m in PORTED_ELSEWHERE or m.startswith(PORTED_ELSEWHERE_PREFIXES)
 
@@ -1592,6 +1601,7 @@ def render(meta, rows, devices):
         w('and %d are not: %s.' % (len(other), ', '.join(
             '`%s` (%s)' % (m, 'the product already registers a model of that name' if rows[m]['native']
                            else 'another agent is porting it' if ported_elsewhere(m)
+                           else DEFERRED[m] if m in DEFERRED
                            else 'see its row') for m in other)))
     else:
         w('and none is left out.')
@@ -1799,7 +1809,7 @@ def copy_in(src, dest, header, strip_cr):
 
 def landing_set(rows, exclude):
     pick = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and not r['native'] and m not in exclude
-                  and not ported_elsewhere(m))
+                  and not ported_elsewhere(m) and m not in DEFERRED)
     out = list(pick)
     for m in pick:
         for c in rows[m]['children']:

@@ -275,7 +275,7 @@ TEST_CASE("bulk smoke: wimax_attribute_definer is the same at 1 and 2 threads", 
 //   acb_fifo_ms: 48 bytes in 8 allocations, two instances
 //   frms_mgmt_v2: 8256 bytes in 8 allocations, two instances
 //   frms_traf_gen: 2048 bytes in 4 allocations, two instances
-//   oms_mux_demux_mac_interface: 4148 bytes in 40 allocations, two instances
+//   oms_mux_demux_mac_interface: 4276 bytes in 40 allocations, two instances
 //   sna_host: 3520 bytes in 32 allocations, two instances
 //   sna_sess_cntl: 2472 bytes in 32 allocations, two instances
 //   traffic_engine: 320 bytes in 8 allocations, two instances
