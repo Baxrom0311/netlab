@@ -24,8 +24,8 @@ value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|m
 
 value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 100000
 
-value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 0.06735259527648843
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 0.067352595276488431
 
 value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 100000
 
-value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 0.0132162747
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 0.013216274700000001
