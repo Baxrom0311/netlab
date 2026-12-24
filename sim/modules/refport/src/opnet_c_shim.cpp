@@ -1695,8 +1695,34 @@ void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
 }
 
 // ---- op_pro_* ---------------------------------------------------------------------------------
+// The reference's child process models that a ported model creates on a path this product does
+// not yet run, each refused by name when created rather than handed back as an invalid handle --
+// which the creator would invoke, get FAILURE from, and carry on past as if it had a child. None is
+// registered; when one is ported, its row goes. (Finding K117.)
+struct RefusedChild {
+    const char* model;
+    const char* why;
+};
+constexpr RefusedChild kRefusedChildren[] = {
+    {"server_dispatch", "server_mgr's Detailed Server mode (ref/src/server_mgr.pr.c:407)"},
+    {"server_cpu", "server_mgr's Detailed Server mode (ref/src/server_mgr.pr.c:408)"},
+    {"server_disk", "server_mgr's Detailed Server mode (ref/src/server_mgr.pr.c:409)"},
+    {"server_calibrate", "server_mgr's Detailed Server calibration (ref/src/server_mgr.pr.c:418)"},
+    {"mframe_base", "server_mgr's Mainframe mode (ref/src/server_mgr.pr.c:431)"},
+    {"dhcp_client", "dhcp_mgr's DHCPv6 client (ref/src/dhcp_mgr.pr.c:91)"},
+    {"dhcp_server", "dhcp_mgr's DHCPv6 server (ref/src/dhcp_mgr.pr.c:96)"},
+};
+
 ::Prohandle op_pro_create(const char* model_name, void* parmem) {
     auto r = kp::op_pro_create(sv(model_name), parmem);
+    if (!r && r.error() == np::KpError::NotFound) {
+        for (const auto& c : kRefusedChildren) {
+            if (std::strcmp(model_name, c.model) != 0) continue;
+            static thread_local std::string name;
+            name = std::string("op_pro_create (") + c.model + ", a child of " + c.why + ": not ported)";
+            unimplemented(name.c_str());
+        }
+    }
     return r ? out_ph(*r) : out_ph(np::ProHandle{});
 }
 ::Compcode op_pro_invoke(::Prohandle h, void* argmem) {

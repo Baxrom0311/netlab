@@ -20,7 +20,8 @@
  *       ported: with it, serial_hub's link closure is the 30 files sim/tools/opnet/port_rank.py
  *       measures (sim/docs/node-models.md, "serial_hub"); without it, four procedures.
  *
- * (3) OURS: rsvp_hop_in_record_route_set, a refusal by name (at the end of the file).
+ * (3) OURS: rsvp_hop_in_record_route_set, inet_rte_is_local_intf_name and
+ *     ip_qos_tos_value_to_tos_name_convert, refusals by name (at the end of the file).
  *
  * This is C and not C++ because ip_rte_support.h reaches the reference's vos.h, which cannot be
  * compiled as C++ (vos.h:1779); oma_ot_shim.c says the same.
@@ -44,6 +45,7 @@
 #include <ip_rte_support.h>
 #include <ip_grouping.h>
 #include <rsvp.h>
+#include <ip_qos_support.h>
 #if defined(__clang__)
 #  pragma clang diagnostic pop
 #endif
@@ -271,4 +273,37 @@ rsvp_hop_in_record_route_set (RsvpT_Sender_Descr* sender_descr_ptr, IpT_Address 
 	(void) ip_address;
 	(void) node_name;
 	netlab_refport_unimplemented ("rsvp_hop_in_record_route_set (the reference's RSVP message structures)");
+	}
+
+/* ---- ours: inet_rte_is_local_intf_name ---------------------------------------------------------
+ * The reference defines it in ip/ip_rte_support.ex.c (:8639-8703), unported. Its one caller here
+ * is dhcp_get_ipv6_table_index_from_name (ref/src/dhcp_pk_support.ex.c:446), which only the two
+ * DHCPv6 children call, and dhcp_mgr's spawn of either is itself refused by name
+ * (src/opnet_c_shim.cpp, op_pro_create). A second line of the same refusal, so that the archive
+ * links whole and no lookup answers as if an interface had been found. */
+Boolean
+inet_rte_is_local_intf_name (char* intf_name, IpT_Rte_Module_Data* iprmd_ptr, int* intf_index_ptr,
+	IpT_Interface_Info** intf_info_pptr, InetT_Addr_Family addr_family)
+	{
+	(void) intf_name;
+	(void) iprmd_ptr;
+	(void) intf_index_ptr;
+	(void) intf_info_pptr;
+	(void) addr_family;
+	netlab_refport_unimplemented ("inet_rte_is_local_intf_name (the reference's IPv6 interface lookup, for DHCPv6)");
+	return OPC_FALSE;
+	}
+
+/* ---- ours: ip_qos_tos_value_to_tos_name_convert ------------------------------------------------
+ * The reference defines it in ip/ip_qos_support.ex.c (:2017-2056), unported with the rest of the
+ * IP QoS package. Its one caller here is server_mgr_print_advanced_server_configuration
+ * (ref/src/server_mgr.pr.c:693), which runs only in the Detailed Server mode and only with the
+ * `job_mgr` trace on, for a remote storage partition; and the Detailed Server's children are
+ * refused by name in the same invocation. Refused, so that nothing prints a name we did not read. */
+char*
+ip_qos_tos_value_to_tos_name_convert (OmsT_Qm_Tos tos_value)
+	{
+	(void) tos_value;
+	netlab_refport_unimplemented ("ip_qos_tos_value_to_tos_name_convert (the reference's IP QoS package)");
+	return OPC_NIL;
 	}

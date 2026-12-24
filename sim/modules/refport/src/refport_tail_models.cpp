@@ -124,6 +124,21 @@ void _op_oms_failrec_terminate(void);
 void _op_oms_failrec_diag(void);
 void _op_oms_failrec_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/dhcp_mgr.pr.c defines.
+void dhcp_mgr(void);
+::VosT_Poolmem_Class_Desc* _op_dhcp_mgr_init(int* init_block_ptr);
+void* _op_dhcp_mgr_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_dhcp_mgr_terminate(void);
+void _op_dhcp_mgr_diag(void);
+void _op_dhcp_mgr_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/server_mgr.pr.c defines.
+void server_mgr(void);
+::VosT_Poolmem_Class_Desc* _op_server_mgr_init(int* init_block_ptr);
+void* _op_server_mgr_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_server_mgr_terminate(void);
+void _op_server_mgr_diag(void);
+void _op_server_mgr_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/starburst_end_sim_info.pr.c defines.
 void starburst_end_sim_info(void);
 ::VosT_Poolmem_Class_Desc* _op_starburst_end_sim_info_init(int* init_block_ptr);
@@ -364,6 +379,79 @@ const FsmDef& oms_failrec_table() {
         d.doc = "The reference's own oms_failrec, generated from utilities/oms/oms_failrec.pr.m by the "
                 "reference's op_mko: reads the node and link failure/recovery schedules and fails or "
                 "recovers each named object at its time.";
+        return d;
+    }();
+    return def;
+}
+
+// dhcp/dhcp_mgr: the `dhcp` module of 187 devices, SHIPPED as a .pr.c (copied verbatim, not
+// generated). Two states. The forced `Init` (entered at begsim) reads the `Status` of the first row
+// of `DHCPv6 Client Parameters` and of `DHCPv6 Server Parameters` (ref/src/dhcp_mgr.pr.c:177-186)
+// and decides to spawn a child only if exactly one is enabled (:188-204); the transition to `Idle`
+// runs Spawn() (:80-109, :213), which creates `dhcp_client` or `dhcp_server`, registers it for stream and
+// remote interrupts and invokes it. Neither child is ported, so that creation is refused by name
+// (src/opnet_c_shim.cpp, op_pro_create). With both disabled -- the declared default -- nothing is
+// spawned, and `Idle` absorbs every interrupt (its one transition is to itself, :230).
+const FsmDef& dhcp_mgr_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/dhcp_mgr.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "dhcp_mgr";
+        d.initial = "Init";
+        d.states = {
+            {"Init", true, "e0", "", "read the DHCPv6 client and server Status; decide whether to spawn"},
+            {"Idle", false, "e1", "x1", "absorb every interrupt"},
+        };
+        d.transitions = {
+            {"Init", "Idle", "default", "Spawn()", "tr_0"},
+            {"Idle", "Idle", "default", "", "tr_1"},
+        };
+        d.state_vars = {"Objid module_objid", "Objid node_objid", "int cli_status", "int srv_status",
+                        "Prohandle proc", "Log_Handle log_handle", "int spawn_child"};
+        d.temp_vars = {"int ret_code", "Objid srv_params_objid", "Objid srv_status_objid",
+                       "Objid cli_params_objid", "Objid cli_status_objid"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("dhcp_mgr"));
+        d.doc = "The reference's own dhcp_mgr (dhcp/dhcp_mgr.pr.c, shipped): spawns the DHCPv6 client or "
+                "server child when exactly one is enabled, and otherwise idles.";
+        return d;
+    }();
+    return def;
+}
+
+// servers/server_mgr: the `CPU` module of 69 devices, SHIPPED as a .pr.c (copied verbatim). Two
+// unforced states, and the initial one is the SECOND (`*init_block_ptr = 2`). `server_config`,
+// entered at begsim, initialises the server and logging packages, creates and invokes an
+// `oms_simple_cpu` child -- "this module acts as the simple cpu (always)" -- and schedules itself
+// a self interrupt at the same time (ref/src/server_mgr.pr.c:2809-2842). On that interrupt
+// (REGISTERED, :38) it goes to `register`, which registers the process in the process registry
+// under its own model name, parses its attributes, publishes "server process function" =
+// "manager" and spawns the mode's children (:2762-2790, server_mgr_sv_init :309-338,
+// server_mgr_register :281-304, server_mgr_process_spawn :342-441). `register` has no
+// transition out (FSM_TRANSIT_MISSING, :2803). In the default mode, `Compatibility Mode` = Simple CPU,
+// nothing more is parsed and nothing more is spawned; the Detailed Server and Mainframe modes'
+// children are refused by name (src/opnet_c_shim.cpp, op_pro_create).
+const FsmDef& server_mgr_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/server_mgr.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "server_mgr";
+        d.initial = "server_config";
+        d.states = {
+            {"register", false, "e0", "x0", "register, parse, publish, spawn; NO outgoing transition"},
+            {"server_config", false, "e1", "x1", "initialise; create and invoke oms_simple_cpu; wait one self interrupt"},
+        };
+        d.transitions = {
+            {"server_config", "register", "REGISTERED", "", "tr_76"},
+        };
+        d.state_vars = {"Objid my_mod_id", "Objid my_node_id", "Prohandle my_prohandle", "int my_pro_id",
+                        "char* my_proc_model_name", "OmsT_Pr_Handle my_proc_reg_handle",
+                        "Prohandle simple_cpu_pro_handle", "ServerT_Mode compatibility_mode",
+                        "int intrpt_type", "int intrpt_code", "int trace_job_manager", "double sim_time"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("server_mgr"));
+        d.doc = "The reference's own server_mgr (servers/server_mgr.pr.c, shipped): the node's CPU, an "
+                "oms_simple_cpu child, and in the Detailed Server mode the server's job model.";
         return d;
     }();
     return def;
@@ -663,6 +751,8 @@ NETLAB_REF_MODEL(kSmartMacConfig, smart_mac_config);
 NETLAB_REF_MODEL(kDocsisAttributeDefiner, docsis_attribute_definer);
 NETLAB_REF_MODEL(kSerialHub, serial_hub);
 NETLAB_REF_MODEL(kOmsFailrec, oms_failrec);
+NETLAB_REF_MODEL(kDhcpMgr, dhcp_mgr);
+NETLAB_REF_MODEL(kServerMgr, server_mgr);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -682,7 +772,8 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kTestFlowParameters, &kNoAttributes, &kAtAttributeDefiner, &kDistSource,
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
                               &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo,
-                              &kSmartMacConfig, &kDocsisAttributeDefiner, &kSerialHub, &kOmsFailrec}) {
+                              &kSmartMacConfig, &kDocsisAttributeDefiner, &kSerialHub, &kOmsFailrec,
+                              &kDhcpMgr, &kServerMgr}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
@@ -698,6 +789,8 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
         {"oms_bgutil_attr_definer", &declare_from_prm<prm::index_of("oms_bgutil_attr_definer")>},
         {"smart_mac_config", &declare_from_prm<prm::index_of("smart_mac_config")>},
         {"docsis_attribute_definer", &declare_from_prm<prm::index_of("docsis_attribute_definer")>},
+        {"dhcp_mgr", &declare_from_prm<prm::index_of("dhcp_mgr")>},
+        {"server_mgr", &declare_from_prm<prm::index_of("server_mgr")>},
     };
     for (const Declarer& dc : kDeclarers)
         if (auto r = reg.add_declarer(dc.model, dc.fn); !r && first_failure) first_failure = r;

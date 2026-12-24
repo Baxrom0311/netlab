@@ -871,6 +871,78 @@ TEST_CASE("the two RPG workstations run rpg_dispatcher over IP to its sink state
     }
 }
 
+// D3 for the twenty devices the reference's own server_mgr and dhcp_mgr completed (2026-12-24):
+// eighteen hosts that lacked both and the two DOCSIS cable-modem hosts that lacked dhcp_mgr alone.
+// What the CPU module does is refport/ref/src/server_mgr.pr.c in its default mode, Simple CPU:
+// begsim into `server_config`, which creates and invokes the oms_simple_cpu child (:2837-2838) and
+// schedules itself a self interrupt at the same time (:2842), on which it goes to `register` and
+// stays (FSM_TRANSIT_MISSING, :2803) -- two invocations at t = 0 and two live processes, the
+// manager and its CPU. The `dhcp` module is dhcp_mgr with both DHCPv6 roles off, its declared
+// default: one invocation, in `Idle`, no child (dhcp_mgr.pr.c:188-204).
+// refport/tests/test_server_mgr.cpp asserts what the manager publishes and that its CPU serves a job.
+//
+// The five hosts with no ARP run to the end, 10 s, with every module live. On the fifteen with
+// ARP the run ENDS at t = 0, and not by the reference's code: our ip_arp_v4 ends it, as for the RPG
+// workstation above (sim/docs/spec-ethernet-arp.md item 26) -- after both managers have run.
+TEST_CASE("the twenty hosts server_mgr and dhcp_mgr completed run both managers", "[devices][coverage][server]") {
+    const auto lib = load_library();
+    struct Host {
+        const char* name;
+        bool arp;
+        bool server_mgr;  // the DOCSIS modems' CPU is oms_resource_manager, module `cpu`
+    };
+    static constexpr Host kHosts[] = {
+        {"ppp_ace_wkstn_adv", false, true},      {"ppp_printer_adv", false, true},
+        {"ppp_server_adv", false, true},         {"ppp_wkstn_adv", false, true},
+        {"Host_adv", false, true},               {"ethernet_ace_wkstn_adv", true, true},
+        {"ethernet_cache_server_adv", true, true}, {"ethernet_printer_adv", true, true},
+        {"ethernet_server_adv", true, true},     {"ethernet_wkstn_adv", true, true},
+        {"ethcoax_server_adv", true, true},      {"ethcoax_wkstn_adv", true, true},
+        {"fddi_cache_server_adv", true, true},   {"fddi_server_adv", true, true},
+        {"fddi_wkstn_adv", true, true},          {"tr_printer_adv", true, true},
+        {"tr_server_adv", true, true},           {"tr_wkstn_adv", true, true},
+        {"docsis_cm_server_adv", true, false},   {"docsis_cm_wkstn_adv", true, false},
+    };
+    for (const Host& h : kHosts) {
+        INFO(h.name);
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices_of(lib))
+            if (x->name == h.name) nm = x;
+        REQUIRE(nm != nullptr);
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        ethernet::EthShared shared;
+        ethernet::EthShared::install(net, shared);
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        const bool ok = net.run_until(SimTime::from_seconds(10), false).has_value();
+        for (const auto& e : net.errors()) UNSCOPED_INFO("error: " << e.message);
+        if (net.sim_ended()) UNSCOPED_INFO("ended: " << net.end_message());
+        CHECK(ok);
+        CHECK(net.errors().empty());
+        CHECK(net.sim_ended() == h.arp);
+        if (h.arp) CHECK(net.end_message().find("module data record this model does not know") != std::string::npos);
+        else CHECK(net.now() == SimTime::from_seconds(10));
+        if (h.server_mgr) {
+            process::ProcessorModule* cpu = net.module(inst->module("CPU"));
+            REQUIRE(cpu != nullptr);
+            process::Process* root = cpu->process(cpu->root());
+            REQUIRE(root != nullptr);
+            CHECK(root->engine().state_name() == "register");
+            CHECK(root->engine().invocations() == 2);
+            CHECK(cpu->live_processes() == 2);  // the manager and its oms_simple_cpu
+        }
+        process::ProcessorModule* dhcp = net.module(inst->module("dhcp"));
+        REQUIRE(dhcp != nullptr);
+        process::Process* d = dhcp->process(dhcp->root());
+        REQUIRE(d != nullptr);
+        CHECK(d->engine().state_name() == "Idle");
+        CHECK(d->engine().invocations() == 1);
+        CHECK(dhcp->live_processes() == 1);
+    }
+}
+
 // D3 for the two VPN configuration objects the reference's own ip_vpn_config completed
 // (2026-12-23), `ip_vpn_config` and `IP VPN Config`, one module each. With the model's default of
 // no tunnel, the process waits five times for IP at t = 0 and settles in `parse`, which has no

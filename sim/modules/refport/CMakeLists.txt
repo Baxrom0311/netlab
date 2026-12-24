@@ -98,6 +98,12 @@ add_library(netlab_refport
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
   ref/src/oms_resource_support.ex.c
+  ref/src/dhcp_mgr.pr.c
+  ref/src/dhcp_pk_support.ex.c
+  ref/src/server_mgr.pr.c
+  ref/src/server_support.ex.c
+  ref/src/server_log_support.ex.c
+  ref/src/oms_tps_ia_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
   ref/src/oms_basetraf.ex.c
   ref/src/oms_bgutil.ex.c
@@ -289,8 +295,27 @@ set_source_files_properties(
   ref/src/oms_vlan_support.ex.c
   ref/src/ams_basetraf_supp.ex.c
   ref/src/oms_pipeline.ex.c
+  ref/src/dhcp_mgr.pr.c
+  ref/src/dhcp_pk_support.ex.c
+  ref/src/server_log_support.ex.c
+  ref/src/oms_tps_ia_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# The server manager's two files, 2026-12-24 (finding K117). ref/src/server_mgr.pr.c: -Wshadow,
+#   1 site (:2248, `attr_string` of the measured-access block inside a procedure that has its own),
+#   and -Wformat-overflow, GCC alone, 2 sites (:2136, :2394: a 512-byte name sprintf'd into a
+#   512-byte message after its literal), both on a Detailed Server configuration error's way to
+#   ending the run. ref/src/server_support.ex.c: -Wstringop-overflow, GCC alone, 4 sites
+#   (:2588-2595, `strncat (result, ",", 1)`, a bound equal to the source's length, which is what
+#   the call means). The reference's code, kept as written.
+set_source_files_properties(ref/src/server_mgr.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-shadow;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+set_source_files_properties(ref/src/server_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overflow>")
 # ref/src/rpg_flow.pr.c and ref/src/rpg_mgr.pr.c: -Wsometimes-uninitialized, one site each, Clang
 # alone (finding K96). rpg_flow.pr.c:567 `current_time` is the fddi_mac_v4 shape below: the switch
 # case is the generated FSM's entry for a FORCED state's enter block (GENERATE), never resumed, and
@@ -835,6 +860,7 @@ add_executable(netlab_refport_tests
   tests/test_prm_defaults.cpp
   tests/test_serial_hub.cpp
   tests/test_oms_failrec.cpp
+  tests/test_server_mgr.cpp
   tests/k81_field_width_probe.c
   tests/test_k81_field_width.cpp
   tests/k6_struct_probe.c
@@ -1032,6 +1058,26 @@ add_test(NAME netlab_refport_refuses_failrec_condition
           "-DNETLAB_MESSAGE=op_ima_obj_attr_set (condition of a node or link: failing one during a run)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_failrec_condition PROPERTIES TIMEOUT 120)
+# server_mgr's Detailed Server and Mainframe modes, and dhcp_mgr's DHCPv6 client, create children
+# that are not ported (ref/src/server_mgr.pr.c:407, :431; ref/src/dhcp_mgr.pr.c:91); each creation
+# is refused by name (src/opnet_c_shim.cpp, op_pro_create; finding K117).
+foreach(_case detailed mainframe dhcp_client)
+  if(_case STREQUAL "detailed")
+    set(_msg "op_pro_create (server_dispatch, a child of server_mgr's Detailed Server mode")
+    set(_tag "[.server_detailed_abort]")
+  elseif(_case STREQUAL "mainframe")
+    set(_msg "op_pro_create (mframe_base, a child of server_mgr's Mainframe mode")
+    set(_tag "[.server_mainframe_abort]")
+  else()
+    set(_msg "op_pro_create (dhcp_client, a child of dhcp_mgr's DHCPv6 client")
+    set(_tag "[.dhcp_client_abort]")
+  endif()
+  add_test(NAME netlab_refport_refuses_server_${_case}
+    COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+            -DNETLAB_CASE=${_tag} "-DNETLAB_MESSAGE=${_msg}" -DNETLAB_MESSAGE_IS_PREFIX=1
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+  set_tests_properties(netlab_refport_refuses_server_${_case} PROPERTIES TIMEOUT 120)
+endforeach()
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
