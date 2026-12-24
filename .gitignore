@@ -1,10 +1,7 @@
 # Build trees. `sim/build*` is the conventional place; TMPDIR must be set to a disk-backed
 # directory before any build (see CLAUDE.md) because /tmp here is a RAM disk.
-#
-# ANCHORED, for the reason the b[a-z] rules below are: unanchored, `build*/` matched ns-3's
-# `sim/third_party/ns3/src/buildings/`, so its ten files were never committed and main at
-# a178b87e (#333) did not configure from a clean checkout (2026-12-25: "Cannot find source file:
-# src/buildings/model/building-list.cc"). The tree that ran the branch's suites had them on disk.
+# Anchored to the checkout root: an unanchored `build*/` also matched
+# sim/third_party/ns3/src/buildings/ and kept its sources out of #333.
 /build/
 /build*/
 sim/build*/
