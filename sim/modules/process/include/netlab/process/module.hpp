@@ -70,6 +70,10 @@ struct StatwireAttrs {
     SimTime delay{};
     IntrptMethod method = IntrptMethod::Scheduled;
     StatwireTriggers triggers = {};
+    // The index the source statistic was registered under, for a transceiver of several channels
+    // whose document wires `[k].<statistic>` (k > 0); kStatIndexNone takes the first statistic of
+    // the name, whatever its index, as every wire did before.
+    int src_index = kStatIndexNone;
 };
 
 struct ModuleAttrs {
@@ -201,6 +205,7 @@ public:
         ObjId wire = kInvalidObjId;
         std::string src_stat;
         int stat_index = kStatIndexNone;  // resolved when the statistic is registered
+        int src_index = kStatIndexNone;   // the statistic's own index; none = any (StatwireAttrs)
         ObjId dest_module = kInvalidObjId;
         int dest_index = 0;
         SimTime delay{};
@@ -414,7 +419,7 @@ public:
     const std::vector<InStatwire>& in_statwires() const { return instat_; }
     const std::vector<OutStatwire>& out_statwires() const { return wires_out_; }
     KpStatus add_out_statwire(ObjId wire, std::string_view src_stat, ObjId dest_module, int dest_index, SimTime delay,
-                              IntrptMethod m, StatwireTriggers t);
+                              IntrptMethod m, StatwireTriggers t, int src_index = kStatIndexNone);
     KpStatus add_in_statwire(int index, ObjId wire, ObjId src_module);
     void scalar_write(std::string_view name, double v);
     const std::vector<ScalarRecord>& scalars() const { return scalars_; }

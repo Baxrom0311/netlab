@@ -7,6 +7,7 @@
 #include <format>
 #include <map>
 #include <set>
+#include <variant>
 
 namespace netlab::model {
 namespace {
@@ -140,10 +141,13 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
             if (const process::ProcessFactory* f = net.models().find(a.process_model))
                 if (auto probe = (*f)(); probe && probe->fsm().subqueue_count > 1)
                     a.subqueues = probe->fsm().subqueue_count;
-        // A transmitter or receiver that got this far is point-to-point, bus or radio with one
-        // channel (transceiver_model refuses the rest above), and is created as the reference's
-        // own object type so that a model walking from a MAC to its transmitter to its link, its
-        // tap or its radio channel finds one.
+        // A transmitter or receiver that got this far is point-to-point with the channels it
+        // declares, or bus or radio with one channel (transceiver_model refuses the rest above),
+        // and is created as the reference's own object type, its channels under its `channel`
+        // compound, so that a model walking from a MAC to its transmitter to its link, its tap or
+        // its radio channel finds one. Channel i of a point-to-point transmitter is the document's
+        // stream into it at index i, and of a receiver its stream out at index i (the streams
+        // below keep the document's indices).
         const bool bus = medium_of(m) == Medium::Bus;
         const bool radio = medium_of(m) == Medium::Radio;
         auto kind = process::ModuleKind::Processor;
@@ -152,6 +156,7 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
             kind = bus ? process::ModuleKind::BuTx : radio ? process::ModuleKind::RaTx : process::ModuleKind::PtTx;
         if (m.kind == ModuleKind::Receiver)
             kind = bus ? process::ModuleKind::BuRx : radio ? process::ModuleKind::RaRx : process::ModuleKind::PtRx;
+        if (medium_of(m) == Medium::Ptp) a.channels = static_cast<std::uint32_t>(channel_count(m));
         auto id = net.add_module(*node, m.name, kind, a);
         if (!id)
             return fail(DeviceErrc::Network, nm.name,
@@ -175,6 +180,20 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
                     nv.value.items.front().kind == ValueKind::Double) {
                     net.set_attr(*id, "data rate", process::AttrValue{nv.value.items.front().d});
                     inst.bus_rate_stated.push_back(m.name);
+                }
+                // A point-to-point transceiver of several channels stating one rate per channel:
+                // channel 0's is the module's, channel k's its channel object's. (No document of
+                // the library does this today; every point-to-point rate it states is one value.)
+                if (medium_of(m) == Medium::Ptp && nv.value.kind == ValueKind::List && nv.value.items.size() > 1 &&
+                    nv.value.items.size() == a.channels &&
+                    std::all_of(nv.value.items.begin(), nv.value.items.end(),
+                                [](const Value& x) { return x.kind == ValueKind::Double; })) {
+                    net.set_attr(*id, "data rate", process::AttrValue{nv.value.items.front().d});
+                    if (auto comp = net.attr(*id, "channel"); comp && std::holds_alternative<process::ObjId>(*comp)) {
+                        const auto& chans = net.object(std::get<process::ObjId>(*comp)).children;
+                        for (std::size_t k = 1; k < chans.size() && k < nv.value.items.size(); ++k)
+                            net.set_attr(chans[k], "data rate", process::AttrValue{nv.value.items[k].d});
+                    }
                 }
             }
         // A preset named by library/devices/module_attr_presets.tsv (apply_module_attr_presets).
@@ -204,10 +223,12 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
         } else {
             process::StatwireAttrs wa;
             // `[0].point-to-point receiver.busy` -> `point-to-point receiver.busy`: the bracketed
-            // number is the channel and a one-channel transceiver has only channel 0. Checked
+            // number is the channel, and channel k > 0 of a multi-channel point-to-point
+            // transceiver registers its statistic under the index k (wa.src_index). Checked
             // above, so this cannot be empty here.
             const StatwireSource from = transceiver_statwire_source(*src_mod(c.src_module), c.src_stat);
             wa.src_stat = from.stat;
+            wa.src_index = from.index;
             // The library carries a statistic wire's instat index in `dst_stat`, as a decimal
             // string, and leaves `dst_index` at zero - see the `[devices]` case in
             // test_device_library.cpp, which asserts that the document's order IS the reference's

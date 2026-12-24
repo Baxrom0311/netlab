@@ -1,5 +1,6 @@
 #include "netlab/ethernet/transceiver.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include "netlab/ethernet/formats.hpp"
@@ -47,29 +48,57 @@ void PtpTransmitter::bind(Binder& b) {
     b.exec("handle", &PtpTransmitter::idle_exit);
 }
 
+namespace {
+// How many channels the module has, and channel k's rate: channel 0's is the module's own `data
+// rate` (Network keeps the two in step), channel k's its channel object's, else the module's.
+std::size_t channel_count_of(ObjId self) {
+    std::int64_t n = 1;
+    if (auto r = op_ima_obj_attr_get(self, "channel count", n); !r || n < 1) n = 1;
+    return static_cast<std::size_t>(std::min<std::int64_t>(n, kTrxMaxChannels));
+}
+double channel_rate(ObjId self, process::ObjType type, std::size_t k, double module_rate) {
+    if (k == 0) return module_rate;
+    ObjId comp = process::kInvalidObjId;
+    if (auto r = op_ima_obj_attr_get(self, "channel", comp); !r) return module_rate;
+    auto chan = op_topo_child(comp, type, static_cast<int>(k));
+    if (!chan) return module_rate;
+    return attr_dbl(*chan, "data rate", module_rate);
+}
+}  // namespace
+
 void PtpTransmitter::init_enter() {
     self_ = op_id_self().value_or(process::kInvalidObjId);
-    rate_ = attr_dbl(self_, "data rate", kRate100M);
+    const double rate = attr_dbl(self_, "data rate", kRate100M);
     prop_delay_ = SimTime::from_seconds(attr_dbl(self_, "delay", 0.0));
     std::int64_t peer = -1;
     (void)op_ima_obj_attr_get(self_, "peer rx", peer);
     peer_rx_ = peer < 0 ? process::kInvalidObjId : static_cast<ObjId>(peer);
-    if (auto h = op_stat_reg(stat_name::kTxBusy, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)) busy_stat_ = *h;
-    (void)op_stat_write(busy_stat_, 0.0);
+    ch_.resize(channel_count_of(self_));
+    for (std::size_t k = 0; k < ch_.size(); ++k) {
+        Channel& c = ch_[k];
+        c.rate = channel_rate(self_, process::ObjType::PtTxCh, k, rate);
+        // Channel 0's statistic is the one a document's `[0].` wire names, registered as it always
+        // was; channel k's carries its channel number as the statistic's index.
+        const int index = k == 0 ? OPC_STAT_INDEX_NONE : static_cast<int>(k);
+        if (auto h = op_stat_reg(stat_name::kTxBusy, index, OPC_STAT_LOCAL)) c.busy_stat = *h;
+        (void)op_stat_write(c.busy_stat, 0.0);
+    }
 }
 
-void PtpTransmitter::start_next() {
-    if (queue_.empty()) return;
-    packet::Packet pk = std::move(queue_.front());
-    queue_.pop_front();
+void PtpTransmitter::start_next(std::size_t k) {
+    Channel& c = ch_[k];
+    if (c.queue.empty()) return;
+    packet::Packet pk = std::move(c.queue.front());
+    c.queue.pop_front();
     const std::uint64_t bits = pk.size_bits();
-    busy_ = true;
-    (void)op_stat_write(busy_stat_, 1.0);
+    c.busy = true;
+    (void)op_stat_write(c.busy_stat, 1.0);
     const SimTime now = op_sim_time().value_or(SimTime{});
-    if (auto ev = op_intrpt_schedule_self(now + bit_time(bits, rate_), kTrxTxDone)) done_ = *ev;
+    const int code = k == 0 ? kTrxTxDone : kTrxTxDoneChannelBase + static_cast<int>(k);
+    if (auto ev = op_intrpt_schedule_self(now + bit_time(bits, c.rate), code)) c.done = *ev;
     // The frame reaches the far receiver when its first bit arrives: the stream carries the
     // link's propagation delay.
-    (void)op_pk_send(std::move(pk), 0);
+    (void)op_pk_send(std::move(pk), static_cast<int>(k));
 }
 
 void PtpTransmitter::idle_exit() {
@@ -78,33 +107,43 @@ void PtpTransmitter::idle_exit() {
         case process::IntrptType::Stream: {
             auto pk = op_pk_get(in.strm);
             if (!pk) return;
-            queue_.push_back(std::move(*pk));
-            if (!busy_) start_next();
+            const std::size_t k = in.strm >= 0 && static_cast<std::size_t>(in.strm) < ch_.size()
+                                      ? static_cast<std::size_t>(in.strm)
+                                      : 0;
+            ch_[k].queue.push_back(std::move(*pk));
+            if (!ch_[k].busy) start_next(k);
             return;
         }
-        case process::IntrptType::Self:
-            if (in.code == kTrxTxDone) {
-                busy_ = false;
-                done_ = Evhandle{};
-                (void)op_stat_write(busy_stat_, 0.0);
-                start_next();
+        case process::IntrptType::Self: {
+            std::size_t k = ch_.size();
+            if (in.code == kTrxTxDone) k = 0;
+            else if (in.code > kTrxTxDoneChannelBase && in.code < kTrxTxDoneChannelBase + static_cast<int>(ch_.size()))
+                k = static_cast<std::size_t>(in.code - kTrxTxDoneChannelBase);
+            if (k < ch_.size()) {
+                Channel& c = ch_[k];
+                c.busy = false;
+                c.done = Evhandle{};
+                (void)op_stat_write(c.busy_stat, 0.0);
+                start_next(k);
             }
             return;
+        }
         case process::IntrptType::Remote:
             if (in.code == kTrxAbort) {
                 // The MAC jammed and aborted: stop the remainder of the frame and tell the far
                 // receiver, which sees the truncated transmission after the propagation delay.
-                if (busy_) {
-                    (void)op_ev_cancel_if_pending(done_);
-                    done_ = Evhandle{};
-                    busy_ = false;
-                    (void)op_stat_write(busy_stat_, 0.0);
+                Channel& c = ch_[0];
+                if (c.busy) {
+                    (void)op_ev_cancel_if_pending(c.done);
+                    c.done = Evhandle{};
+                    c.busy = false;
+                    (void)op_stat_write(c.busy_stat, 0.0);
                     if (peer_rx_ != process::kInvalidObjId) {
                         const SimTime now = op_sim_time().value_or(SimTime{});
                         (void)op_intrpt_schedule_remote(now + prop_delay_, kTrxAbort, peer_rx_);
                     }
                 }
-                start_next();
+                start_next(0);
             }
             return;
         default: return;
@@ -143,11 +182,39 @@ void PtpReceiver::bind(Binder& b) {
 
 void PtpReceiver::init_enter() {
     self_ = op_id_self().value_or(process::kInvalidObjId);
-    rate_ = attr_dbl(self_, "data rate", kRate100M);
+    const double rate = attr_dbl(self_, "data rate", kRate100M);
     ber_ = attr_dbl(self_, "ber", 0.0);
     ecc_threshold_ = attr_dbl(self_, "ecc threshold", 0.0);
-    if (auto h = op_stat_reg(stat_name::kRxBusy, OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL)) busy_stat_ = *h;
-    (void)op_stat_write(busy_stat_, 0.0);
+    ch_.resize(channel_count_of(self_));
+    for (std::size_t k = 0; k < ch_.size(); ++k) {
+        Channel& c = ch_[k];
+        c.rate = channel_rate(self_, process::ObjType::PtRxCh, k, rate);
+        const int index = k == 0 ? OPC_STAT_INDEX_NONE : static_cast<int>(k);
+        if (auto h = op_stat_reg(stat_name::kRxBusy, index, OPC_STAT_LOCAL)) c.busy_stat = *h;
+        (void)op_stat_write(c.busy_stat, 0.0);
+    }
+}
+
+void PtpReceiver::finish(std::size_t k) {
+    Channel& c = ch_[k];
+    c.done = Evhandle{};
+    if (c.rx.empty()) return;
+    packet::Packet pk = std::move(c.rx.front());
+    c.rx.pop_front();
+    bool accept = true;
+    if (ber_ > 0) {
+        const std::uint64_t bits = pk.size_bits();
+        const std::int64_t errors = netmodel::stages::sample_bit_errors(rng(), bits, ber_);
+        accept = bits == 0 || static_cast<double>(errors) / static_cast<double>(bits) <= ecc_threshold_;
+    }
+    // The frame is delivered first and the falling edge of `busy` follows, so a module sees
+    // the end-of-reception stream interrupt before the statistic interrupt.
+    if (accept) {
+        (void)op_pk_send(std::move(pk), static_cast<int>(k));
+    } else {
+        (void)op_pk_destroy(pk);
+    }
+    (void)op_stat_write(c.busy_stat, 0.0);
 }
 
 void PtpReceiver::idle_exit() {
@@ -155,43 +222,33 @@ void PtpReceiver::idle_exit() {
     if (in.type == process::IntrptType::Stream) {
         auto pk = op_pk_get(in.strm);
         if (!pk) return;
+        const std::size_t k =
+            in.strm >= 0 && static_cast<std::size_t>(in.strm) < ch_.size() ? static_cast<std::size_t>(in.strm) : 0;
+        Channel& c = ch_[k];
         const std::uint64_t bits = pk.value().size_bits();
-        rx_.push_back(std::move(*pk));
-        (void)op_stat_write(busy_stat_, 1.0);
+        c.rx.push_back(std::move(*pk));
+        (void)op_stat_write(c.busy_stat, 1.0);
         const SimTime now = op_sim_time().value_or(SimTime{});
-        if (auto ev = op_intrpt_schedule_self(now + bit_time(bits, rate_), kTrxRxDone)) done_ = *ev;
+        const int code = k == 0 ? kTrxRxDone : kTrxRxDoneChannelBase + static_cast<int>(k);
+        if (auto ev = op_intrpt_schedule_self(now + bit_time(bits, c.rate), code)) c.done = *ev;
         return;
     }
-    if (in.type == process::IntrptType::Self && in.code == kTrxRxDone) {
-        done_ = Evhandle{};
-        if (rx_.empty()) return;
-        packet::Packet pk = std::move(rx_.front());
-        rx_.pop_front();
-        bool accept = true;
-        if (ber_ > 0) {
-            const std::uint64_t bits = pk.size_bits();
-            const std::int64_t errors = netmodel::stages::sample_bit_errors(rng(), bits, ber_);
-            accept = bits == 0 || static_cast<double>(errors) / static_cast<double>(bits) <= ecc_threshold_;
-        }
-        // The frame is delivered first and the falling edge of `busy` follows, so a module sees
-        // the end-of-reception stream interrupt before the statistic interrupt.
-        if (accept) {
-            (void)op_pk_send(std::move(pk), 0);
-        } else {
-            (void)op_pk_destroy(pk);
-        }
-        (void)op_stat_write(busy_stat_, 0.0);
+    if (in.type == process::IntrptType::Self) {
+        if (in.code == kTrxRxDone) finish(0);
+        else if (in.code > kTrxRxDoneChannelBase && in.code < kTrxRxDoneChannelBase + static_cast<int>(ch_.size()))
+            finish(static_cast<std::size_t>(in.code - kTrxRxDoneChannelBase));
         return;
     }
     if (in.type == process::IntrptType::Remote && in.code == kTrxAbort) {
-        (void)op_ev_cancel_if_pending(done_);
-        done_ = Evhandle{};
-        if (!rx_.empty()) {
-            packet::Packet pk = std::move(rx_.front());
-            rx_.pop_front();
+        Channel& c = ch_[0];
+        (void)op_ev_cancel_if_pending(c.done);
+        c.done = Evhandle{};
+        if (!c.rx.empty()) {
+            packet::Packet pk = std::move(c.rx.front());
+            c.rx.pop_front();
             (void)op_pk_destroy(pk);
         }
-        (void)op_stat_write(busy_stat_, 0.0);
+        (void)op_stat_write(c.busy_stat, 0.0);
         return;
     }
 }
