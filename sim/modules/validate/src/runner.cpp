@@ -1,6 +1,7 @@
 #include "netlab/validate/runner.hpp"
 
 #include "case_eth_switched_lan.hpp"
+#include "case_wlan_dcf.hpp"
 #include "case_ip_forward_chain.hpp"
 
 #include <unistd.h>
@@ -481,6 +482,8 @@ RunnerRegistry builtin_runners() {
     r.add("eth-coax-bus", run_eth_coax_bus);
     r.add("eth-coax-collisions", run_eth_coax_collisions);  // src/case_eth_coax_collisions.cpp
     r.add("eth-switched-lan", run_eth_switched_lan);  // src/case_eth_switched_lan.cpp
+    r.add("wlan-dcf-two-station", run_wlan_dcf_two_station);  // src/case_wlan_dcf.cpp
+    r.add("wlan-dcf-two-station-refmac", run_wlan_dcf_two_station_refmac);  // src/case_wlan_dcf.cpp
     r.add("ip-forward-chain", run_ip_forward_chain);
     r.add("udp-app-throughput", run_udp_app_throughput);
     r.add("ospf-convergence", run_ospf_convergence);
@@ -516,9 +519,10 @@ Result<std::map<std::string, Result<double>>> measure_run_each(const ValidationC
                                                              "' derived but the runner produced no value for it"));
             continue;
         }
-        auto v = reader->open_vector(t.key.owner, t.key.name);
+        const std::string& vname = t.results_name.empty() ? t.key.name : t.results_name;
+        auto v = reader->open_vector(t.key.owner, vname);
         if (!v) {
-            out.emplace(key, fail(Errc::Statistic, run + "statistic '" + t.key.owner + "' / '" + t.key.name +
+            out.emplace(key, fail(Errc::Statistic, run + "statistic '" + t.key.owner + "' / '" + vname +
                                                        "' is not in the results (" + v.error().message + ")"));
             continue;
         }
@@ -682,7 +686,7 @@ Result<CaseResult> run_case(const ValidationCase& c, const RunnerRegistry& runne
         if (!runner) return fail(Errc::NotFound, "case '" + c.id + "': no runner named '" + c.model.builder + "'");
     }
 
-    auto bundle = load_reference_bundle(opt.reference_root, c.id);
+    auto bundle = load_reference_bundle(opt.reference_root, c.reference_id());
     if (!bundle) return std::unexpected(bundle.error());
     // Checked once per case, before any run: a captured reference reduced over a different window
     // or produced by runs of a different length is refused for every statistic it covers.

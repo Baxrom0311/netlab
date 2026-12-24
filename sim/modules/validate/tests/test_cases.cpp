@@ -21,6 +21,7 @@
 #include "netlab/validate/opnet_export.hpp"
 #include "netlab/validate/reference.hpp"
 #include "netlab/validate/runner.hpp"
+#include "netlab/validate/vm.hpp"
 
 #include "case_rip_convergence.hpp"
 
@@ -140,6 +141,50 @@ std::map<std::string, double> closed_forms(const ValidationCase& c) {
         const double window = c.duration_s - c.warmup_s;
         out["a2.mac|Ethcoax.Load (bits/sec)|sum"] = payload * window / p.at("interval_a_s");
         out["b2.mac|Ethcoax.Load (bits/sec)|sum"] = payload * window / p.at("interval_b_s");
+    } else if (c.id == "wlan-dcf-two-station") {
+        // Recomputed from the case's parameters and from the constants written out here - NOT
+        // from the wireless module's, which is the side under test. Each constant says where the
+        // reference has it.
+        const double payload = p.at("payload_bits");
+        const double rate = p.at("data_rate_bps");
+        const double interval = p.at("interval_s");
+        const double distance = p.at("distance_m");
+        const double header = 224.0;        // MPDU header and FCS, WLANC_MPDU_HEADER_SIZE
+        const double ack = 112.0;           // WLANC_ACK_LENGTH
+        const double plcp = 192e-6;         // long PLCP preamble and header, a time
+        const double control_rate = 1e6;    // the lowest mandatory rate: what an ACK is sent at
+        const double velocity = 3.0e8;      // `C` of every reference pipeline stage (finding W21)
+        // The reference's packet carries the PLCP overhead as bits at the frame's own rate.
+        const double frame = payload + header + plcp * rate;         // 3336
+        const double ack_total = ack + plcp * control_rate;          // 304
+        const std::string am = "a.wireless_lan_mac|Wireless Lan.", bm = "b.wireless_lan_mac|Wireless Lan.";
+        out[am + "Load (bits/sec)|sum-per-time"] = payload / interval;
+        out[am + "Load (packets/sec)|sum-per-time"] = 1.0 / interval;
+        out[am + "Media Access Delay (sec)|max"] = 0.0;
+        out[am + "Control Traffic Rcvd (bits/sec)|sum-per-time"] = ack_total / interval;
+        out[am + "Control Traffic Rcvd (packets/sec)|sum-per-time"] = 1.0 / interval;
+        out[am + "AP Connectivity|time-average"] = -1.0;             // WLANC_AP_UNCONNECTED
+        out[bm + "Throughput (bits/sec)|sum-per-time"] = payload / interval;
+        out[bm + "Delay (sec)|min"] = frame / rate + distance / velocity;
+        out[bm + "Data Traffic Rcvd (bits/sec)|sum-per-time"] = frame / interval;
+        out[bm + "Control Traffic Sent (bits/sec)|sum-per-time"] = ack_total / interval;
+        out[bm + "Control Traffic Sent (packets/sec)|sum-per-time"] = 1.0 / interval;
+        out["(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time"] = payload / interval;
+        out["(global)|Wireless LAN.Load (bits/sec)|sum-per-time"] = payload / interval;
+        out["(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time"] = payload / interval;
+        out["(global)|Wireless LAN.Media Access Delay (sec)|max"] = 0.0;
+        // Free space at the centre of channel 1 (2401 MHz + 22 MHz / 2), 0.005 W, isotropic
+        // antennas; the noise of the reference's dra_bkgnoise stage at a noise figure of 1:
+        // (290 K x bandwidth x 1.379e-23) + bandwidth x 1.0e-26.
+        const double pi = 3.14159265358979323846;
+        const double lambda = velocity / 2.412e9;
+        const double power = 0.005 * lambda * lambda / (16.0 * pi * pi * distance * distance);
+        const double noise = 290.0 * 22e6 * 1.379e-23 + 22e6 * 1.0e-26;
+        out["b.ra_rx|radio receiver.received power (W)|max"] = power;
+        out["b.ra_rx|radio receiver.signal/noise ratio (dB)|mean"] = 10.0 * std::log10(power / noise);
+        // The ACKs' air time, on `b`'s transmitter and on `a`'s receiver.
+        out["a.ra_rx|radio receiver.busy|time-average"] = (plcp + ack / control_rate) / interval;
+        out["b.ra_tx|radio transmitter.busy|time-average"] = (plcp + ack / control_rate) / interval;
     } else if (c.id == "eth-switched-lan") {
         // Every number recomputed from the case's own parameters, independently of the file.
         // Four stations in two pairs on a learning bridge; nothing here is statistical.
@@ -366,6 +411,17 @@ std::map<std::string, std::string> no_closed_form(const ValidationCase& c) {
                 "distance of more than one hop; r2's does, and is checked";
         return out;
     }
+    if (c.id == "wlan-dcf-two-station") {
+        // Ten of its twenty-nine, and one reason: a retransmission moves each of them, and the
+        // reference's cck_11 curve ends at 5.6e-9 and is held there, so a 3336-bit frame carries
+        // a bit error with probability 1.9e-5 - one 9000-frame window in six has one. The
+        // expectation of each has a closed form; a run's value does not.
+        const std::string why = "moved by a retransmission, which one window in six has";
+        std::map<std::string, std::string> out;
+        for (const auto& t : c.stats)
+            if (t.no_closed_form) out[t.key.to_string()] = why;
+        return out;
+    }
     if (c.id == "eth-coax-collisions") {
         // Eight of its ten: the two offered loads are the only closed forms in the case, and the
         // four contention quantities of each segment have none for 1-persistent CSMA/CD with a
@@ -438,7 +494,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
     CHECK(ids == std::vector<std::string>{"aloha-bus-collisions", "dist-outcome-visualizer", "eth-coax-bus-csmacd",
                                           "eth-coax-collisions", "eth-switched-lan", "ip-forward-chain", "mm1-queue",
                                           "ospf-convergence", "ptp-link-throughput-delay",
-                                          "rip-convergence", "tcp-transfer", "udp-app-throughput"});
+                                          "rip-convergence", "tcp-transfer", "udp-app-throughput",
+                                          "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
     std::size_t ready = 0, pending = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -476,7 +533,7 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
             CHECK_FALSE(c.opnet_note.empty());
         }
     }
-    CHECK(ready == 12);
+    CHECK(ready == 14);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
     // is kept, because the next case to be written starts there.
@@ -503,7 +560,8 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
           std::vector<std::string>{"aloha-bus", "dist-outcome-visualizer", "eth-coax-bus", "eth-coax-collisions",
                                    "eth-switched-lan",
                                    "ip-forward-chain", "mm1-queue", "nlm", "ospf-convergence", "ptp-link",
-                                   "rip-convergence", "tcp-transfer", "udp-app-throughput"});
+                                   "rip-convergence", "tcp-transfer", "udp-app-throughput",
+                                   "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
 }
 
 TEST_CASE("each case compares the number of statistics the documents say it does", "[validate][cases]") {
@@ -519,7 +577,8 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         {"eth-coax-collisions", 10},
         {"eth-switched-lan", 6},      {"ip-forward-chain", 7},     {"mm1-queue", 6},
         {"ospf-convergence", 8},      {"ptp-link-throughput-delay", 9},
-        {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9}};
+        {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9},
+        {"wlan-dcf-two-station", 29}, {"wlan-dcf-two-station-refmac", 29}};
     std::size_t in_the_suite = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -527,7 +586,14 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         REQUIRE(it != published.end());
         CHECK(c.stats.size() == it->second);
         // eth-coax-collisions has a gate of its own (4 pass, 0 fail, 6 inconclusive of these 10).
-        if (c.id != "eth-coax-collisions") in_the_suite += c.stats.size();
+        // wlan-dcf-two-station has one too (22 pass, 5 fail, 2 inconclusive of its 29): five open
+        // findings, W40 to W43 and W47.
+        // wlan-dcf-two-station-refmac has its own, run under the reference's order of one instant.
+        // dist-outcome-visualizer has one as well (7 pass, 1 inconclusive of its 8): finding N9, the
+        // reference's gamma sampler.
+        if (c.id != "eth-coax-collisions" && c.id != "dist-outcome-visualizer" &&
+            !c.id.starts_with("wlan-dcf-two-station"))
+            in_the_suite += c.stats.size();
     }
     CHECK(in_the_suite == 141);  // the number CMakeLists.txt passes to --require-pass
 }
@@ -537,6 +603,12 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
     const CaseCatalogue cat = builtin_cases();
     std::size_t checked = 0;
     for (const auto& c : cat.all()) {
+        // A case that borrows another's reference files is checked through that case: the file
+        // and its closed forms are the scenario's, and each is recomputed here once.
+        if (!c.reference_case.empty()) {
+            CHECK(cat.find(c.reference_case) != nullptr);
+            continue;
+        }
         const auto expected = closed_forms(c);
         if (expected.empty()) {
             CHECK(c.state == CaseState::Pending);
@@ -580,8 +652,9 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
     // ptp-link-throughput-delay went from 7 to 9 on 2026-12-12, when issue N-V2 was settled and
     // the link's `queuing delay (sec) -->` became the same quantity on both sides: its mean and
     // its max are the service time, and both have a closed form.
-    // 140 since 2026-12-24: dist-outcome-visualizer adds 8, all of them closed forms.
-    CHECK(checked == 140);
+    // 151 since 2026-12-23: wlan-dcf-two-station's 19.
+    // 159 since 2026-12-24: dist-outcome-visualizer adds 8, all of them closed forms.
+    CHECK(checked == 159);
 }
 
 TEST_CASE("the coax case's captured reference is paired with our seeds and exact",
@@ -1524,4 +1597,40 @@ TEST_CASE("the rip case's note counts the capture channels it describes", "[vali
     const std::string claim = std::string(kNumber[probe_collected]) + " vector statistics";
     INFO(c->opnet_note);
     CHECK(c->opnet_note.find(claim) != std::string::npos);
+}
+
+TEST_CASE("a case that borrows another's reference reads that case's files and cannot capture its own",
+          "[validate][cases]") {
+    const CaseCatalogue cat = builtin_cases();
+    const ValidationCase* own = cat.find("wlan-dcf-two-station");
+    const ValidationCase* refmac = cat.find("wlan-dcf-two-station-refmac");
+    REQUIRE(own != nullptr);
+    REQUIRE(refmac != nullptr);
+    CHECK(refmac->reference_id() == "wlan-dcf-two-station");
+    CHECK(own->reference_id() == own->id);
+    // The same scenario: the window, the length, the seeds, the parameters and every statistic.
+    CHECK(refmac->seeds == own->seeds);
+    CHECK(refmac->warmup_s == own->warmup_s);
+    CHECK(refmac->duration_s == own->duration_s);
+    CHECK(refmac->model.params == own->model.params);
+    REQUIRE(refmac->stats.size() == own->stats.size());
+    for (std::size_t i = 0; i < own->stats.size(); ++i) {
+        CHECK(refmac->stats[i].key.to_string() == own->stats[i].key.to_string());
+        CHECK(refmac->stats[i].opnet_pattern == own->stats[i].opnet_pattern);
+        CHECK(refmac->stats[i].band.absolute == own->stats[i].band.absolute);
+        CHECK(refmac->stats[i].band.relative == own->stats[i].band.relative);
+    }
+    // Its reference is the other case's file, whose `case` line names the other case.
+    auto bundle = load_reference_bundle(reference_root(), refmac->reference_id());
+    REQUIRE(bundle.has_value());
+    REQUIRE(bundle->opnet.has_value());
+    CHECK(bundle->opnet->case_id == "wlan-dcf-two-station");
+    // There is one capture of a scenario.
+    auto cap = capture_reference(*refmac, reference_root());
+    REQUIRE_FALSE(cap.has_value());
+    CHECK(cap.error().message.find("capture that case instead") != std::string::npos);
+    // A case cannot borrow from itself.
+    ValidationCase self = *refmac;
+    self.reference_case = self.id;
+    CHECK_FALSE(self.validate().has_value());
 }

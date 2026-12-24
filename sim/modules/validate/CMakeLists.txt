@@ -12,6 +12,7 @@ add_library(netlab_validate
   src/case_dist_outcome_visualizer.cpp
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
+  src/case_wlan_dcf.cpp
   src/case_ip_forward_chain.cpp
   src/case_udp_app_throughput.cpp
   src/udp_app_bridge.cpp
@@ -26,6 +27,9 @@ target_include_directories(netlab_validate PUBLIC include)
 target_link_libraries(netlab_validate PUBLIC
   netlab_core netlab_kernel netlab_rng netlab_results netlab_model netlab_packet netlab_netmodel netlab_process
   netlab_ethernet netlab_ip netlab_tcp netlab_udp netlab_apps netlab_rip netlab_ospf netlab_netaddr
+  netlab_wireless
+  # the reference's own WLAN MAC, for wlan-dcf-two-station-refmac (src/case_wlan_dcf.cpp)
+  netlab_refport
   netlab_warnings)
 # netlab_refport: `dist-outcome-visualizer` runs the reference's own dist_source.pr.c, which that
 # module compiles and registers under the reference's model name. netlab_refport does not link
@@ -256,6 +260,85 @@ set_tests_properties(netlab_validate_case_eth_coax_collisions PROPERTIES
   # fix. 7200 s is about 3x the measured loaded figure; if it is ever raised again, measure it
   # rather than doubling it.
   TIMEOUT 7200)
+
+# `dist-outcome-visualizer` has a gate of its own, and its expected line holds one INCONCLUSIVE:
+# the reference's own example scenario, run on our side by the reference's own dist_source.pr.c,
+# compared with twenty runs of the reference simulator (captured 2026-12-24). Seven of its eight
+# numbers agree. The eighth is the mean of `gamma (1, 1)`: the reference's sampler has a finite
+# support and a mean 1.5 % below the distribution's, ours has neither, and the 2 % band declared
+# before the capture cannot call a 1.58 % difference either way at twenty seeds. That is finding
+# N10 of sim/docs/reference-findings.md, open. So this test demands THAT EXACT OUTCOME: a change
+# to our gamma sampler moves the line and fails the test until the register and
+# sim/validation/cases/dist-outcome-visualizer.md move with it.
+#
+# MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
+# dist-outcome-visualizer` alone: 13.0 s wall, 12.5 s of user CPU, twenty runs of 220 000 draws.
+add_test(NAME netlab_validate_case_dist_outcome_visualizer
+  COMMAND netlab-validate run dist-outcome-visualizer
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/dist-outcome-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/dist-outcome-report.json")
+set_tests_properties(netlab_validate_case_dist_outcome_visualizer PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 7 pass, 0 fail, 1 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 600)
+
+# `wlan-dcf-two-station` has a gate of its own for the same reason, and its expected line holds
+# FAILURES: it is the first comparison of the wireless module against runs of the reference
+# simulator's own WLAN models (captured 2026-12-23), and of its 29 numbers 22 agree. The other
+# seven are findings W40, W41, W42, W43 and W47 of sim/docs/reference-findings.md, all open, and
+# section 5 of sim/validation/cases/wlan-dcf-two-station.md says which line is which:
+#
+#   fail          a Data Traffic Sent (bits/sec), b Control Traffic Sent (bits/sec)        W41
+#   fail          a Control Traffic Rcvd (bits/sec)                                         W42
+#   fail          a Backoff Slots (slots), count per second                                 W40
+#   fail          a AP Connectivity                                                         W43
+#   inconclusive  b Control Traffic Sent (packets/sec), b Data Traffic Rcvd (bits/sec)      W47
+#
+# So this test demands THAT EXACT OUTCOME. A fix to any of the five moves the line and fails the
+# test until the line, the register and the case document are moved with it; a regression in one
+# of the 22 fails it too. The two inconclusive lines are our own lost ACKs - five in the twenty
+# windows - and they are deterministic for these seeds: the same tree gives the same line under
+# both compilers and any thread count, which is the determinism contract and not luck.
+#
+# MEASURED 2026-12-23, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
+# wlan-dcf-two-station` alone with its work directory in memory: 198.68 s wall, 192.42 s of user
+# CPU, 770 352 kB peak resident, at a load average of 43 falling to 38. Twenty runs of 100 s and
+# about 250 000 events each. The budget is nine times that.
+add_test(NAME netlab_validate_case_wlan_dcf_two_station
+  COMMAND netlab-validate run wlan-dcf-two-station
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-report.json")
+set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 22 pass, 5 fail, 2 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 1800)
+
+# `wlan-dcf-two-station-refmac`: the same scenario and the same capture, with the reference's OWN
+# wlan_dispatch, wlan_mac and wlan_mac_interface (sim/modules/refport) in place of the wireless
+# module's MAC, over this product's radio medium. All 29 agree, the seven the line above fails
+# among them: those seven are therefore the wireless module's MAC (W40-W43, W47), and nothing of
+# the kernel's or the medium's. Two differences of ours had to be answered first, each a finding:
+# the reference's MAC sends its ACK at 1 Mbit/s and says so only in the frame, which the kernel's
+# txdel does not read (K113; the reference's wlan_txdel and wlan_ber stages are installed), and
+# this product names a statistic's dimension by its index, not its annotation (K114). It needs
+# the reference's order of one instant, which is the kernel's since finding K72 closed.
+#
+# MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
+# wlan-dcf-two-station-refmac` alone under the environment switch for the reference's order that
+# existed until finding K72 closed (NETLAB_EVENT_ORDER=lineage), three runs in a row at
+# adf99bab (after K115): 299.56, 322.07 and 368.76 s wall, 853 376 to 857 580 kB peak resident,
+# 1-minute load averages of 14 to 26 from other work while they ran (the first measurement, at
+# 9cb17b23 before K115, was 389.90 s and 872 568 kB at a load of 27). Twenty runs of 100 s; the
+# one counted (seed 1415) was 259 789 events at 9cb17b23, not counted again after K115, which
+# takes the rising-edge interrupts off the transmitter wire. The budget is nearly ten times the slowest run.
+add_test(NAME netlab_validate_case_wlan_dcf_two_station_refmac
+  COMMAND netlab-validate run wlan-dcf-two-station-refmac
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-refmac-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-refmac-report.json")
+set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 3600)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.
