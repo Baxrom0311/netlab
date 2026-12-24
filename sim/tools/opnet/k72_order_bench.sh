@@ -29,9 +29,9 @@ for r in $(seq 1 "$runs"); do
         for p in 1 64; do
             for o in source bounded lineage; do
                 "$bench" -p "$p" -o "$o" "$sc" > "$tmp/out"
-                e1=$(awk '$1==1 && NF>=7 {print $4}' "$tmp/out")
-                e8=$(awk '$1==8 && NF>=7 {print $4}' "$tmp/out")
-                h=$(awk '$1==1 && NF>=7 {print $7}' "$tmp/out")
+                e1=$(awk '$1==1 && NF>=8 {print $4}' "$tmp/out")
+                e8=$(awk '$1==8 && NF>=8 {print $4}' "$tmp/out")
+                h=$(awk '$1==1 && NF>=8 {print $8}' "$tmp/out")
                 bad=$(grep -c 'MISMATCH\|ERRORS' "$tmp/out" || true)
                 echo "run $sc p=$p $o t1=$e1 t8=$e8 hash=$h mismatches=$bad"
                 echo "$sc $p $o $e1 $e8" >> "$tmp/all"

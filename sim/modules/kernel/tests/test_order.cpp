@@ -93,6 +93,7 @@ TEST_CASE("K72 every order gives one result for every partitioning and thread co
             RingConfig cfg;
             cfg.order = o;
             cfg.colliding_posts = true;
+            cfg.zero_delay = true;
             cfg.modules = 60;
             cfg.end = SimTime::from_ms(3);
             cfg.hetero_lookahead = hetero;
@@ -130,6 +131,7 @@ TEST_CASE("K72 Lineage: a window cut short leaves events waiting for a rank, and
     cfg.end = SimTime::from_ms(3);
     cfg.hetero_lookahead = true;  // partitions run ahead of each other by different amounts
     cfg.colliding_posts = true;
+    cfg.zero_delay = true;
     cfg.partitions = 1;
     const RingResult ref = run_ring(cfg);
     REQUIRE(ref.errors == 0);

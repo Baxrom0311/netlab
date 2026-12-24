@@ -12,7 +12,6 @@
 #include <string_view>
 #include <variant>
 
-#include "netlab/kernel/event.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "ref_atm_device_models.hpp"
@@ -1095,29 +1094,10 @@ process::KpStatus declare_from_prm(process::Network& net, process::ObjId module)
     return prm::declare_compounds_at(net, module, K);
 }
 
-// REFUSED BY NAME under this kernel's default order of one instant (finding K72). The layer waits
-// for its switch to configure by rescheduling itself for the current instant until the switch sets
-// `vp_state_configured` (ref/src/ams_atm_layer_v3.pr.c:330-372). The reference runs each
-// reschedule after the switch's pending notifications; EventOrder::Source runs the lower module id
-// first, so a layer created before its switch never leaves t = 0. Every ATM document in the
-// library lists `ATM_layer` before `ATM_switch`, measured in all 70 that hold a layer (2026-12-23).
+// The layer's compound defaults. Until finding K72 closed, a layer created before its switch was
+// refused here by name under the old default order, in which the layer's reschedules for the
+// current instant (ref/src/ams_atm_layer_v3.pr.c:330-372) ran before the switch ever did.
 process::KpStatus declare_atm_layer(process::Network& net, process::ObjId module) {
-    if (kernel::default_event_order() == kernel::EventOrder::Source) {
-        for (const process::ObjId sib : net.object(net.object(module).parent).children) {
-            const auto m = net.attr(sib, "process model");
-            if (sib > module && m && std::holds_alternative<std::string>(*m) &&
-                std::get<std::string>(*m) == "ams_atm_sw_v3") {
-                net.report(process::RunError{
-                    process::RunError::Kind::Kp, module,
-                    "ams_atm_layer_v3: this node's ATM switch was created after its ATM layer, which is refused under "
-                    "this kernel's default order of one instant: the layer reschedules itself for the current instant "
-                    "until the switch configures, and this kernel orders one instant by source module, so the switch "
-                    "never runs (finding K72; run with NETLAB_EVENT_ORDER=lineage)",
-                    SimTime{}});
-                return process::kp_fail(process::KpError::Unimplemented);
-            }
-        }
-    }
     return declare_from_prm<prm::index_of("ams_atm_layer_v3")>(net, module);
 }
 

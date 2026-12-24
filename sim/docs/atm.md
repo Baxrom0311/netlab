@@ -1643,12 +1643,12 @@ Four more flow-gate sites in these files are reference defects: K120 (e) and (f)
 **A document-built ATM network, and how far it runs.** `sim/modules/model/tests/test_atm_devices.cpp`
 builds `atm_uni_src_adv`, `atm4_crossconn_adv` and `atm_uni_dest_adv` with `instantiate_device`,
 joins them by two 155.52 Mbit/s links, and runs them.
-- Under this kernel's default order the layer is refused by name when it starts (finding K72,
-  `declare_atm_layer` in `sim/modules/refport/src/refport_atm_devices.cpp`). Every ATM document
-  lists its layer before its switch -- all 70 that hold a layer -- and the layer's wait for the
-  switch at t = 0 (`ams_atm_layer_v3.pr.c:330-372`) then never ends.
-- Under the reference's order (`netlab_atm_devices_lineage_tests`) the three leave t = 0 and
-  configure. At 40 ms every module is in the state the case pins: the switch's router has its
+- Every ATM document lists its layer before its switch -- all 70 that hold a layer -- and the
+  layer waits for the switch at t = 0 by rescheduling itself (`ams_atm_layer_v3.pr.c:330-372`).
+  Under the kernel's old default order that wait never ended, and the branch refused the layer by
+  name (`declare_atm_layer`, finding K72). K72 closed on main (#326): the reference's order of one
+  instant is the default, and on this branch's merge with it the refusal is deleted.
+- Under the reference's order the three leave t = 0 and configure. At 40 ms every module is in the state the case pins: the switch's router has its
   distance-vector child, and the generator and sink wait. It is the same at one, two and four
   threads. One partition only, since every one of these models keeps network-wide state.
 - To get there, `sim/modules/refport/src/atm_formats.cpp` now declares the reference's twelve ATM
@@ -1662,11 +1662,12 @@ signals SETUP through the switch, and the destination answers. Call control writ
 `ATM.Call Setup Time (sec)` at its CONNECT (`ams_atm_call_control.pr.c:2419`). The generator then
 sends over the VC, and the destination's sink writes one `ATM.Throughput (pkts)` sample per AAL5
 PDU its cells are reassembled into (`ams_traf_sink_v3.pr.c:252`). Measured under
-`NETLAB_EVENT_ORDER=lineage`, GCC 15.2.0 Debug with ASan and UBSan: the call completes at
+`NETLAB_EVENT_ORDER=lineage`, which is the default order since main #326, GCC 15.2.0 Debug with
+ASan and UBSan: the call completes at
 100.043705 ms, 43.705 us after it starts. The first packet arrives at 164.968706 ms, and two more
 arrive by 300 ms. The run is the same at one, two and four threads. These are this build's
 figures, pinned for regression. **No run of the reference's own ATM network has been compared**,
-so nothing here says they are the reference's. The case is `netlab_atm_devices_lineage_tests`,
+so nothing here says they are the reference's. The case is `netlab_device_coverage_tests "[atm]"`,
 "an ATM UNI source's call through the switch completes and its packets reach the destination".
 
 What it took, in the order the run met it:

@@ -143,17 +143,6 @@ target_compile_definitions(netlab_census PRIVATE
   NLM_NODE_MODELS_MD="${CMAKE_SOURCE_DIR}/docs/node-models.md")
 target_link_libraries(netlab_census PRIVATE netlab_devices netlab_model_json netlab_registry)
 add_test(NAME netlab_census_current COMMAND netlab_census --check)
-# The five library coax devices on bus segments, under the reference's order of one instant: the
-# reference's coax MAC initialises in zero-delay steps that this kernel's default order runs in
-# another order, so under the default a bridge and a library station are refused by name (finding
-# K72) -- which the run above asserts -- and what they DO on a bus is asserted here.
-add_test(NAME netlab_coax_devices_lineage_tests COMMAND netlab_device_coverage_tests "[coax]")
-set_tests_properties(netlab_coax_devices_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
-# The ATM devices from their documents (tests/test_atm_devices.cpp), likewise: each creates its ATM
-# layer before its switch, and under the default order the layer's wait for the switch never leaves
-# t = 0 (finding K72), so there the cases skip by name.
-add_test(NAME netlab_atm_devices_lineage_tests COMMAND netlab_device_coverage_tests "[atm]")
-set_tests_properties(netlab_atm_devices_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
 # The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
 # K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
 add_test(NAME netlab_device_refuses_eth_mac_v2_split
@@ -162,17 +151,6 @@ add_test(NAME netlab_device_refuses_eth_mac_v2_split
           "-DNETLAB_MESSAGE=eth_mac_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_SOURCE_DIR}/modules/refport/tests/expect_abort.cmake)
 set_tests_properties(netlab_device_refuses_eth_mac_v2_split PROPERTIES TIMEOUT 120)
-# Finding K72 for the four FDDI switches: under the two orders that run the rounds of one instant
-# in turn, their bridges read their ports after the MACs registered and complete a spanning tree.
-# Spelled out rather than looped so that each name is in the tree as the documents cite it.
-add_test(NAME netlab_device_coverage_fddi_twins_lineage
-  COMMAND ${CMAKE_COMMAND} -E env NETLAB_EVENT_ORDER=lineage
-          $<TARGET_FILE:netlab_device_coverage_tests>
-          "each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to")
-add_test(NAME netlab_device_coverage_fddi_twins_bounded
-  COMMAND ${CMAKE_COMMAND} -E env NETLAB_EVENT_ORDER=bounded
-          $<TARGET_FILE:netlab_device_coverage_tests>
-          "each of the twelve FDDI bridges and switches brings up the MAC its twin is linked to")
 # library/devices/module_attr_presets.tsv is what sim/tools/opnet/census/nd_mac_parameter_presets.py
 # reads out of the reference's .nd.m files today: which of its two `MAC Parameters` presets each
 # token-ring or coax MAC of each node model is given. Skipped (77) on a machine without the reference

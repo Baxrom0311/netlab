@@ -207,6 +207,20 @@ public:
     // path it means to exercise ran.
     std::uint64_t lineage_held() const;
     std::uint64_t lineage_ranked() const;
+    // What the barrier ranking did (finding K72, the measurement issue #295 asks for). A "class"
+    // is one (time, priority) among the executed events that scheduled something; it is "shared"
+    // when events of two or more partitions are in it -- only those need a rank that one
+    // partition cannot give by itself.
+    struct LineageStats {
+        std::uint64_t ranked = 0;         // executed events given a rank
+        std::uint64_t ranked_shared = 0;  // of those, in a shared class
+        std::uint64_t classes = 0, classes_shared = 0;
+        std::uint64_t handed = 0;         // events handed to another partition
+        std::uint64_t held = 0;           // of those, made to wait for a rank
+        std::uint64_t tie_compares = 0, tie_resolves = 0;  // summed over the partitions' queues
+        std::uint64_t barrier_ns = 0;     // wall time of the ranking and settling passes
+    };
+    LineageStats lineage_stats() const;
 
 private:
     friend class Context;

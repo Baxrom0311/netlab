@@ -20,7 +20,6 @@
 
 #include "json_codec.hpp"
 #include "netlab/apps/config.hpp"
-#include "netlab/kernel/event.hpp"
 #include "netlab/model/device_instance.hpp"
 #include "netlab/model/model.hpp"
 #include "netlab/process/module.hpp"
@@ -177,7 +176,7 @@ AtmRun run_atm_uni(const AtmCfg& c) {
 }
 
 // What the three do in their first 40 ms, before the source's call control asks its AAL for the
-// signalling channel at 50 ms. Measured 2026-12-23 under NETLAB_EVENT_ORDER=lineage, GCC 15.2.0
+// signalling channel at 50 ms. Measured 2026-12-23 under NETLAB_EVENT_ORDER=lineage (now the default), GCC 15.2.0
 // Debug ASan/UBSan.
 const std::vector<ModuleState>& expected_at_40ms() {
     static const std::vector<ModuleState> v = [] {
@@ -216,23 +215,12 @@ const std::vector<ModuleState>& expected_at_40ms() {
 
 TEST_CASE("an ATM UNI source, switch and destination from their documents leave t = 0 and configure",
           "[devices][atm]") {
-    if (kernel::default_event_order() == kernel::EventOrder::Source) {
-        // Each ATM document creates its layer before its switch, and the layer waits for the
-        // switch by rescheduling itself for the current instant (ams_atm_layer_v3.pr.c:330-372).
-        // This kernel's default order runs that first, from the lower module id, and the switch
-        // never runs, so the layer is refused by name before it starts (finding K72,
-        // refport/src/refport_atm_devices.cpp, declare_atm_layer).
-        const AtmRun r = run_atm_uni(AtmCfg{});
-        CHECK_FALSE(r.ok);
-        REQUIRE_FALSE(r.errors.empty());
-        CHECK(r.errors.front().find("ams_atm_layer_v3") != std::string::npos);
-        CHECK(r.errors.front().find("finding K72") != std::string::npos);
-        return;
-    }
-    // Under the reference's order (netlab_atm_devices_lineage_tests): the run reaches 40 ms, which
-    // under the default it never does -- each layer stopped rescheduling once its switch set
-    // `vp_state_configured` -- and every module is where the reference's code leaves it then,
-    // the switch's router with its distance-vector child (ref/src/ams_atm_rte.pr.c:239).
+    // Each ATM document creates its layer before its switch, and the layer waits for the switch by
+    // rescheduling itself for the current instant (ams_atm_layer_v3.pr.c:330-372). Under the
+    // reference's order of one instant, this kernel's since finding K72 closed, the switch runs
+    // between, and the run reaches 40 ms -- each layer stopped rescheduling once its switch set
+    // `vp_state_configured` -- with every module where the reference's code leaves it then, the
+    // switch's router with its distance-vector child (ref/src/ams_atm_rte.pr.c:239).
     const AtmRun r = run_atm_uni(AtmCfg{});
     INFO("end: " << r.end_message);
     for (const auto& e : r.errors) INFO("error: " << e);
@@ -245,7 +233,6 @@ TEST_CASE("an ATM UNI source, switch and destination from their documents leave 
 TEST_CASE("the ATM UNI device run is the same at every thread count", "[devices][atm][determinism]") {
     // One partition: every ATM device model keeps network-wide state, and a second partition is
     // refused by name (refport/src/refport_fsm.cpp, finding K50).
-    if (kernel::default_event_order() == kernel::EventOrder::Source) SKIP("finding K72: the case above");
     const AtmRun one = run_atm_uni(AtmCfg{.until = 0.04, .partitions = 1, .threads = 1, .call_start = {}});
     for (std::uint32_t t : {2u, 4u}) {
         INFO("threads " << t);
@@ -262,13 +249,13 @@ TEST_CASE("the ATM UNI device run is the same at every thread count", "[devices]
 // (ref/src/ams_atm_call_control.pr.c:2419); the generator then sends over the VC, and the
 // destination's sink writes one throughput sample per packet it takes, each the AAL5 PDU its
 // cells were reassembled into (ref/src/ams_traf_sink_v3.pr.c:252). Measured 2026-12-24 under
-// NETLAB_EVENT_ORDER=lineage, GCC 15.2.0 Debug ASan/UBSan: the call completes at 100.043705 ms,
+// NETLAB_EVENT_ORDER=lineage, the order this kernel has had by default since main #326, GCC 15.2.0
+// Debug ASan/UBSan: the call completes at 100.043705 ms,
 // 43.705 us after it starts, and the first packet arrives at 164.968706 ms, then two more to 300 ms.
 const AtmCfg kCallAt100ms{.until = 0.3, .partitions = 1, .threads = 1, .call_start = "constant (0.1)"};
 
 TEST_CASE("an ATM UNI source's call through the switch completes and its packets reach the destination",
           "[devices][atm][d3]") {
-    if (kernel::default_event_order() == kernel::EventOrder::Source) SKIP("finding K72: the first case");
     const AtmRun r = run_atm_uni(kCallAt100ms);
     INFO("end: " << r.end_message);
     for (const auto& e : r.errors) INFO("error: " << e);
@@ -289,7 +276,6 @@ TEST_CASE("an ATM UNI source's call through the switch completes and its packets
 }
 
 TEST_CASE("the ATM UNI call and its packets are the same at every thread count", "[devices][atm][d3][determinism]") {
-    if (kernel::default_event_order() == kernel::EventOrder::Source) SKIP("finding K72: the first case");
     const AtmRun one = run_atm_uni(kCallAt100ms);
     REQUIRE_FALSE(one.call_setups.empty());
     REQUIRE_FALSE(one.sink_pkts.empty());
