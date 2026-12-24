@@ -45,6 +45,18 @@ std::int64_t registered_address_of(ObjId module) {
     }
     return kUninitAddr;
 }
+// The "mac_type" a process of `module` registered, or empty. The reference's bridge tells a port's
+// technology by this record of its MAC (bridges/bridge_dispatch_v2.pr.c:1835-1868); the reference's
+// WLAN MAC registers "wireless_lan" (wireless_lan/wlan_mac.pr.c:7347-7368).
+std::string registered_mac_type_of(ObjId module) {
+    auto found = op_pro_registry_discover("", {{"module objid", process::AttrValue{module}}});
+    if (!found) return {};
+    for (const process::ProHandle& h : *found) {
+        auto v = op_pro_registry_attr_get(h, "mac_type");
+        if (v && std::holds_alternative<std::string>(*v)) return std::get<std::string>(*v);
+    }
+    return {};
+}
 std::string attr_str(ObjId obj, std::string_view name) {
     std::string v;
     if (auto r = op_ima_obj_attr_get(obj, name, v); !r) return {};
@@ -354,13 +366,18 @@ void BridgeDispatch::build_port_map() {
         // attribute with one row, not as dotted scalars; its address and duplex mode are read
         // from where that model publishes them (below).
         const ObjId ref_row = has_mac && *has_mac ? process::kInvalidObjId : mac_parameters_row(s.module);
-        if ((!has_mac || !*has_mac) && ref_row == process::kInvalidObjId) continue;  // not a MAC: unconnected or an RSM port
-        auto tx = out_stream_to_transceiver(s.module);
+        // A WLAN port: the reference's bridge takes it for RADIO_CONNECTED, and connected when its
+        // MAC has a radio transmitter at all (bridge_dispatch_v2.pr.c:1855-1858, :2009-2022).
+        const bool wlan = ref_row == process::kInvalidObjId && (!has_mac || !*has_mac) &&
+                          registered_mac_type_of(s.module) == "wireless_lan";
+        if ((!has_mac || !*has_mac) && ref_row == process::kInvalidObjId && !wlan) continue;  // not a MAC: unconnected or an RSM port
+        auto tx = wlan ? std::optional<StreamRef>{} : out_stream_to_transceiver(s.module);
         // A port on a coax segment is connected when its transmitter is tapped onto a bus: the
         // reference counts the transmitter's taps (bridges/bridge_dispatch_v2.pr.c:1903-1931,
         // `op_topo_assoc_count (tx_id, OUT, LKTAP)`), and a bus has no single peer.
         const bool tapped = tx && m->network().tap_of(tx->module).has_value();
-        const bool connected = tx && (tapped || peer_receiver_of(tx->module) != process::kInvalidObjId);
+        const bool connected = wlan ? op_topo_assoc(s.module, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_RATX, 0).has_value()
+                                    : tx && (tapped || peer_receiver_of(tx->module) != process::kInvalidObjId);
         if (tx && !tapped) p.peer_node = node_of(peer_receiver_of(tx->module));
         const std::string prefix = std::format("Port Configuration.{}.", s.index);
         p.enabled = attr_int(self_, prefix + "Status", 1) != 0;
@@ -393,6 +410,8 @@ void BridgeDispatch::build_port_map() {
         // a TAP_CONNECTED port as shared (bridge_dispatch_v2.pr.c:1127-1136), and the coax MAC's
         // row has no `Operational Mode` to read (ethcoax/eth_mac_v2.pr.m).
         if (tapped) duplex = 0;
+        // ...and so is a radio port (bridge_dispatch_v2.pr.c:1132-1136).
+        if (wlan) duplex = 0;
         p.full_duplex = duplex != 0;
         if (tx) p.link_speed = attr_dbl(tx->module, "data rate", 0.0);
         if (shared_->eth != nullptr)
@@ -400,11 +419,13 @@ void BridgeDispatch::build_port_map() {
         // A reference MAC is not in this module's address registry. It publishes the address its
         // ring gave it in its own process-registry record (tr/tr_mac_op_v2.pr.c:2669-2672), which
         // is where the reference's bridge reads a port's address from as well.
-        if (ref_row != process::kInvalidObjId && cfg_addr < 0) p.mac_address = registered_address_of(s.module);
+        if ((ref_row != process::kInvalidObjId || wlan) && cfg_addr < 0) p.mac_address = registered_address_of(s.module);
         if (!connected) continue;
         p.used = true;
         p.port_no = ++port_no;
-        if (p.cost == kCostLinkSpeedBased) p.cost = path_cost_for_rate(p.link_speed);
+        // A WLAN port's cost is that of the lowest rate of its set, 1 Mbit/s, whatever it runs at
+        // (bridge_dispatch_v2.pr.c:1011-1017).
+        if (p.cost == kCostLinkSpeedBased) p.cost = wlan ? 500 : path_cost_for_rate(p.link_speed);
         shared_->used_ports.push_back(s.index);
     }
     shared_->num_ports = port_no;
