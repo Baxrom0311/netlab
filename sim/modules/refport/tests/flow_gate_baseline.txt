@@ -236,6 +236,236 @@ eth_mac_v2.pr.c            conditional-uninitialized=1
 fddi_notif_log_support.ex.c
 fddi_support.ex.c
 
+# The ATM family's first tier, 2026-12-22 (sim/tools/opnet/census/atm_closure.py; finding K90).
+# Six sites in two files, each read:
+#   ams_atm_ima_support.ex.c:811 `num_active_ports` -- REAL, finding K90 (a).
+#                        ams_atm_ima_num_active_ports_get assigns it only when the member port
+#                        bandwidth is above zero (:811-814) and returns it either way (:817).
+#   ams_atm_ima_support.ex.c:184 `tmp_entry_ptr` -- not reachable. :152 assigns it when the cache
+#                        list is new, the loop at :160-172 on a match, and :177 when there is
+#                        none.
+#   ams_atm_ima_support.ex.c:391 `tmp_lead_port_id`, :399 `port_drate`, :413 `lead_port_index` --
+#                        not reachable. All three are assigned in the loop's first iteration
+#                        (:384-386), and a group's member list is never empty: :184 inserts a port
+#                        into every entry it creates.
+#   ams_qm_support.ex.c:274 `q_index` -- not reachable from the reference's callers. The inner
+#                        loop at :265-272 assigns it for any label at or above `max`, which is -1,
+#                        and :278 sets a used label to -1; it would stay unassigned only if every
+#                        label were below -1.
+ams_atm_gw.ex.c
+ams_atm_sim_attr_cache.ex.c
+ams_pk_support.ex.c
+ams_qm_support.ex.c        conditional-uninitialized=1
+ams_sscop_support.ex.c
+oms_atm_pvc_notif_log_support.ex.c
+pnni_gbl_support.ex.c
+pnni_rte_notif_log_support.ex.c
+ams_atm_ima_support.ex.c   conditional-uninitialized=4 sometimes-uninitialized=1
+ams_atm_rte_support.ex.c
+
+# The ATM family's second tier, 2026-12-22. Eighteen sites in four files, each read. Three of
+# the reference's error procedures end the run and do not return: ams_atm_error
+# (ams_atm_support_v3.ex.c:6746-6755), ams_tm_error (ams_tm_support.ex.c:1663) and atm_address_error
+# (ams_atm_address_support.ex.c:999-1002) -- each calls op_sim_end, which Clang does not see
+# through a call (the note above on the 174 error procedures).
+#   ams_atm_notif_log_support_v2.ex.c:886 `pcr` -- not reachable from the reference's callers.
+#                        :802-810 assign it when rev_dir_flag is OPC_FALSE and :812-820 when it
+#                        is OPC_TRUE; the flag is a Boolean every caller passes as one of the two.
+#   ams_atm_notif_log_support_v2.ex.c:1315 `protocol_str` -- REAL, finding K90 (f).
+#                        ams_ipif_bgutil_over_non_pvc_log_write assigns it only for a non-nil
+#                        pvx_matching_info_ptr (:1315-1333) and prints it either way (:1336).
+#                        Nothing in the installation calls the procedure.
+#   ams_atm_support_v3.ex.c:1901 `vp_ptr` -- not reachable. The loop at :1874-1895 assigns it
+#                        whenever the port has a VP, and every port has VPI 0: :2331 and the
+#                        rest of the file read vp_array [AMSC_ATM_DEFAULT_VPI] unconditionally.
+#   ams_atm_support_v3.ex.c:2334 `vp_ptr` -- not reachable. Unassigned only if avail_vp_count
+#                        is above zero (:2290) while vp_count is zero (:2301).
+#   ams_atm_support_v3.ex.c:2653 `pdesc_ptr` -- not reachable: the other arm is ams_atm_error.
+#   ams_atm_support_v3.ex.c:3101 `supports_traffic`, :4387 `timeout_value`, :4400 and :4510
+#                        `timer_string` -- not reachable: each switch's default is ams_atm_error.
+#   ams_atm_support_v3.ex.c:3137 and :3170, `exceeding_port` and `current_limit` twice -- not
+#                        reachable: assigned under the condition that sets `limit_reached`, and
+#                        read only when it is set.
+#   ams_atm_support_v3.ex.c:6709 `upc_status` -- not reachable: upc_action is always one of the
+#                        three AtmT_UPC_Action values (ams_atm_interfaces_v3.h:493-495), and
+#                        :6692-6706 assign the status for each.
+#   ams_atm_support_v3.ex.c:7400 `pvx_info` -- not reachable: the arm runs only when the loop at
+#                        :7377-7382 broke, after assigning it.
+#   ams_atm_support_v3.ex.c:7734 `port_num` -- REAL, finding K90 (g). ams_atm_trunk_report_print
+#                        assigns it only for a receiver of the link that is in the trunk's source
+#                        node (:7721-7731) and indexes the port array with it either way (:7734).
+#   ams_tm_support.ex.c:1137 `per_vc_queue_index` -- not reachable from the reference's caller:
+#                        :1041-1042 assign it when num_per_vc_queues is above zero, and
+#                        ams_tm_obtain_buffer_configuration counts that number (:576-577) from
+#                        the same rows :1133 reads.
+#   ams_atm_address_support.ex.c:979 `atm_layer_address` -- not reachable: the other arm is
+#                        atm_address_error.
+ams_atm_api.ex.c
+ams_atm_global_support.ex.c
+ams_atm_notif_log_support_v2.ex.c  conditional-uninitialized=1 sometimes-uninitialized=1
+ams_atm_support_v3.ex.c    conditional-uninitialized=11 sometimes-uninitialized=3
+ams_tm_support.ex.c        conditional-uninitialized=1
+ams_atm_address_support.ex.c  sometimes-uninitialized=1
+
+# The ATM family's three process models, 2026-12-23. Thirteen sites, each read:
+#   ams_atm_trans_v3.pr.c:896 `intrpt_strm`, :944 `atm_cell_pkptr`, `port_value` and
+#                        `atm_cell_pk_fd_ptr` (sometimes-uninitialized) -- not reachable: each is the
+#                        case label of a FORCED state (`ATM cell`, `control cell`), and the engine
+#                        never resumes at a forced state's enter block (include/opnet_fsm.h). The
+#                        labels are entered by the `goto` from the state before, which wrote them.
+#   ams_atm_trans_v3.pr.c:991 `vpi_value`, :996 `vci_value` -- not reachable, the same shape:
+#                        `data cell` is forced and `ATM cell` writes both at :907-908.
+#   ams_atm_layer_v3.pr.c:1024 `intrpt_ici` and `intrpt_code`, :1053 `intrpt_strm`
+#                        (sometimes-uninitialized) -- not reachable, the same shape: `AAL int` and
+#                        `from mgmt` are forced, and `wait`'s exit executives write all three.
+#   ams_atm_sw_v3.pr.c:1177 `ptrx_objid` -- not reachable: the duplex arm assigns it at :1071 or
+#                        :1082, the simplex arm in every pass of the loop at :1132, and a simplex
+#                        link with no neighbour link ends the run at :1147.
+#   ams_atm_sw_v3.pr.c:2236 `num_queues` -- not reachable: :2215 assigns it for one pool and
+#                        :2232 inside the loop for several.
+#   ams_atm_sw_v3.pr.c:2721 `bgutil_pkptr` -- REAL, finding K90 (i). It is declared without an
+#                        initialiser (:2614) and written only when a PDU came out of the reassembly
+#                        buffer (:2699-2702), and :2721 tests it against OPC_NIL either way.
+#   ams_atm_sw_v3.pr.c:4921 `assoc_slot_offset`, :4943 `assoc_slot_credit` -- not reachable:
+#                        written under the flag `slot_offset_init` (:4908-4911) or with
+#                        `final_abr_parms` (:4851-4853), and read only once one of them is set.
+#   ams_atm_sw_v3.pr.c:5796 `CCR` -- REAL, finding K90 (j). `Source_R1` is entered from `VD/D`,
+#                        which writes CCR at :5580, and also straight from `Cell_Arrival` (case 1,
+#                        APP_TRAFFIC), which does not. It is read only by the `abr_rules_port_*`
+#                        trace line.
+ams_atm_trans_v3.pr.c      conditional-uninitialized=2 sometimes-uninitialized=4
+ams_atm_layer_v3.pr.c      sometimes-uninitialized=3
+ams_atm_sw_v3.pr.c         conditional-uninitialized=6
+
+# The ATM family's device models and their PNNI support, 2026-12-23. Twenty sites, each read; line
+# numbers are our copies':
+#   ams_aal_disp_v3.pr.c:253 `aal_prohandle` (sometimes-uninitialized) -- not reachable: the switch
+#                        default is ams_aal_disp_error, which ends the run (:504).
+#   ams_aal_disp_v3.pr.c:793 `if_iciptr`, :906 `atm_connection_handle` -- not reachable: the case
+#                        labels of the forced states `setup` and `conn irpt`, entered by the `goto`
+#                        from `dispatch`, whose exit executives write both (:611, :630-631).
+#   ams_atm_signaling.pr.c:470 `row_count`, :472 `trunk_report_export_id` (conditional) -- not
+#                        reachable: the loop runs only when trunk_report_export is enabled, which
+#                        only the arm that writes both does (:344-357).
+#   ams_atm_signaling.pr.c:826 `intrpt_type` (twice), :887 `intrpt_code` -- read without effect:
+#                        `wait`'s exit leaves the temporaries unset when it stores the event
+#                        (:866-871), and the conditions read them before `!EVENT_STORED`, which makes
+#                        the first two false, and EVENT_STORED, third, is taken. The value read
+#                        decides nothing.
+#   ams_atm_signaling.pr.c:942 `intrpt_ici`, `aal_primitive`, :1023 `intrpt_strm`, :1066
+#                        `port_value` -- not reachable: forced-state case labels (`AAL other`,
+#                        `control cell`, `ATM setup`), written by `wait` (:807-817), `AAL intrpt`
+#                        (:1248) and `control cell` (:1041).
+#   pnni_support.ex.c:239 `lower_avcr_bound`, `upper_avcr_bound` -- not reachable: read only under
+#                        calc_done_flag, which is set beside each call that writes both (:104-106, :137, :205-207).
+#   pnni_support.ex.c:3137 `print_time_ptr` -- not reachable: `schedule` is set only where the
+#                        pointer is assigned (:3115-3118, :3128-3131).
+#   pnni_tdb_translate.ex.c:275 `djk_ig_ptr` -- not reachable: an unmatched search creates it
+#                        (:270-271) and a matched one assigned it in the loop (:248, :261).
+#   pnni_rte_support.ex.c:749 `admin_wt`, :750 `clr` -- not reachable: the switch (:691) names all
+#                        five service categories, and its only callers pass each of the five by name
+#                        (generated pnni_node_mgr.pr.c and pnni_rte.pr.c).
+#   pnni_rte_djk.ex.c:879 `found_index` -- not reachable: written whenever node_ptr is, and read
+#                        only for a non-nil node_ptr.
+#   pnni_sig_support.ex.c:1863 `x` -- REAL, finding K120 (b). pnni_sig_simple_gcac assigns x only for
+#                        a positive SCR (:1862-1863) and compares it either way.
+ams_aal_disp_v3.pr.c       sometimes-uninitialized=3
+ams_atm_call_control.pr.c
+ams_atm_signaling.pr.c     conditional-uninitialized=3 sometimes-uninitialized=6
+ams_atm_rte.pr.c
+pnni_support.ex.c          conditional-uninitialized=3
+pnni_tdb_api.ex.c
+pnni_tdb_translate.ex.c    conditional-uninitialized=1
+pnni_rte_support.ex.c      conditional-uninitialized=2
+pnni_rte_djk.ex.c          conditional-uninitialized=1
+pnni_sig_support.ex.c      sometimes-uninitialized=1
+#   ams_ipif_v4.pr.c:812 `spvx_atm_conn_handle` -- not reachable: returned only for i < num_conns,
+#                        which only the `break` after its assignment leaves (:805-812).
+#   ams_ipif_v4.pr.c:2037 `tmp_atm_conn_handle` -- not reachable: default_conn_exists starts false
+#                        (:1920) and is set only beside the assignment (:1973-1974, :2005-2006).
+#   ams_ipif_v4.pr.c:3604 `local_minor_port` -- REAL, finding K120 (c). ams_ipif_conn_find_ref
+#                        assigns it only for a reference found in its table (:3561) and, asked to
+#                        remove, indexes the subinterfaces with it either way.
+#   ams_ipif_v4.pr.c:4338 `ip_module_objid` -- not reachable: the arm is ams_ipif_error, which ends
+#                        the run (:4036).
+#   ams_traf_gen_v3.pr.c:539 `AAL_type` -- not reachable: each of the four AAL arms assigns it beside
+#                        AAL_selected (:472-526), and with none selected the run ends (:535-536).
+#   ams_traf_gen_v3.pr.c:1925 `primitive` -- read without effect: each condition that reads it is
+#                        `SIGNAL && ...` (:50-56), and only the SIGNAL arm leaves it unset when
+#                        the ICI read fails, which ends the run (:1871-1874).
+#   ams_traf_gen_v3.pr.c:1883 `traf_src_handle_iciptr` -- REAL, finding K120 (d). Assigned only for
+#                        a non-nil connection handle in the signal's ICI (:1883-1885) and tested
+#                        against OPC_NIL either way (:1887).
+#   ams_traf_gen_v3.pr.c:1946 `conn_ptr` -- not reachable: the case label of the forced `Est_Con`,
+#                        entered only on EST_CON, a SIGNAL, whose arm writes it (:1891).
+ams_ipif_v4.pr.c           conditional-uninitialized=3 sometimes-uninitialized=1
+ams_traf_gen_v3.pr.c       conditional-uninitialized=2 sometimes-uninitialized=2
+ams_traf_sink_v3.pr.c
+#   ams_atm_dr_v3.pr.c:1616 `pk_type` -- not reachable: read by RTE_AD and ARP only behind
+#                        `inv_type == AMSC_ATM_DR_INV_PACKET` (:40-41), which the stream arm sets
+#                        beside reading it, and a failed read ends the run (:1589-1593).
+#   ams_atm_dr_v3.pr.c:1639 `pk_ptr` -- not reachable: the case label of the forced ADVERT, entered
+#                        only on RTE_AD, from the stream arm that takes the packet (:1590).
+#   ams_atm_dr_v3.pr.c:1653 `dest_node_addr` -- not reachable: a failed read ends the run
+#                        (:1643-1648).
+#   ams_atm_dr_v3.pr.c:1676 `port` -- not settled: the stream arm reads the port through the ICI's
+#                        `atm conn handle` (:1595-1597), and a routing packet with no ICI, or with no
+#                        handle in it, leaves both unset.
+#   ams_atm_dr_v3.pr.c:1832 `active_failure_detection` -- not reachable: the `||` chain's arm is
+#                        ams_atm_dr_error, which ends the run (:1828-1838).
+ams_atm_dr_v3.pr.c         conditional-uninitialized=3 sometimes-uninitialized=2
+#   ams_aal5_conn_v3.pr.c:857 `intrpt_strm` and :860 `intrpt_code` -- not reachable: each is read
+#                        only behind the interrupt type that the exit executive assigns it for
+#                        (:33-40, :853-857).
+#   ams_aal5_conn_v3.pr.c:876 `aal_argmem_ptr` -- not reachable: the case label of the forced
+#                        `to_atm`, entered only from `data`'s exit, which assigns it (:836).
+#   ams_aal_sscop.pr.c:725 `seq1` and :744 `seq2` -- not reachable: the arm that leaves them unset
+#                        is ams_sscop_fatal_error, which ends the run (:731-735, :2015).
+#   ams_atm_call_src_v3.pr.c:1606 `message_type` and :1741 `primitive` -- not reachable: a failed
+#                        read ends the run (ams_atm_csrc_error, :413).
+#   ams_atm_call_src_v3.pr.c:1660 `call_ref`, :2041 `intrpt_type`, :2623 `atm_signal_pkptr` -- not
+#                        reachable: the case labels of `Active`, `Release Indication (12)` and
+#                        `release cmpl`, each entered only from an exit executive whose stream arm
+#                        assigned the three in the same invocation (:1473-1495, :1571-1606,
+#                        :1733-1828).
+#   ams_atm_call_src_v3.pr.c:2838 `conn_type` and :2893 `vci_value` -- not reachable: a failed read
+#                        ends the run (:2802-2807).
+#   ams_atm_call_net_v3.pr.c:1576 `atm_signal_pkptr` -- not reachable: the case label of the forced
+#                        `Call Initiated (1)`, entered only from INIT in the same invocation (:1512).
+#   ams_atm_call_net_v3.pr.c:1675, :1719, :1720 (two), :1951, :1989-1994 (five) -- not reachable:
+#                        the setup's fields, each read in one `||` chain whose arm ends the run
+#                        (:1541-1544, :1580-1597).
+#   ams_atm_call_net_v3.pr.c:2053 `use_vpi_vci_values` -- not reachable: every arm of the VPI/VCI
+#                        choice assigns it or ends the run (:1730-1924).
+#   ams_atm_call_net_v3.pr.c:2540 `intrpt_type` -- not reachable: the case label of `Call Present
+#                        (6)`, entered from `Outgoing Call Proceeding (3)`, which assigns it (:2510),
+#                        or from its own exit (:2629).
+#   ams_atm_call_net_v3.pr.c:2577 `intrpt_code` -- REAL, finding K120 (f). `retry_on_failure` waits
+#                        on a self interrupt (:4803), and `Outgoing Call Proceeding (3)` takes it to
+#                        `Call Present (6)`, whose T303_FIRST_EXP (:88) reads the interrupt code that
+#                        no executive of that invocation assigned.
+#   ams_atm_call_net_v3.pr.c:2687 `message_type` -- not reachable: read behind ATM_CELL, and both
+#                        ways in assign it (:2512, :2657-2665).
+#   ams_atm_call_net_v3.pr.c:3446 `node_objid` -- REAL, finding K120 (e). `Connect Request (8)`
+#                        reads it from a CONNECT only (:3254-3277) and sends the CONNECT on with it
+#                        whenever it is entered (:3439-3446), and its `default` loops back into it.
+#   ams_atm_call_net_v3.pr.c:3615 `primitive` -- not reachable: a failed read ends the run (:1364).
+#   ams_atm_call_dst_v3.pr.c:552, eighteen variables -- not reachable: the case label of `Call
+#                        Present (6)`, entered only from `Call Init` in the forced chain from INIT,
+#                        which assigns them all (:533-720).
+#   ams_atm_call_dst_v3.pr.c:746 `primitive` -- not reachable: a failed read ends the run (:376).
+#   ams_atm_call_dst_v3.pr.c:828 `intrpt_type` and :1198 `atm_signal_pkptr` -- not reachable: the
+#                        case labels of `Release Indication (12)` and `Active (10)`, each entered
+#                        from an exit executive that assigns them (:739, :978-1008, :1231-1288).
+#   ams_atm_call_dst_v3.pr.c:854 `message_type` -- not reachable: inside `if (ATM_RELEASE)` (:831).
+#   ams_atm_call_dst_v3.pr.c:1034 `intrpt_code` -- not reachable: read behind ATM_TIMER, whose arm
+#                        assigns it (:985).
+ams_aal5_conn_v3.pr.c      conditional-uninitialized=2 sometimes-uninitialized=1
+ams_aal_sscop.pr.c         conditional-uninitialized=1 sometimes-uninitialized=1
+ams_atm_call_src_v3.pr.c   conditional-uninitialized=2 sometimes-uninitialized=5
+ams_atm_call_net_v3.pr.c   conditional-uninitialized=14 sometimes-uninitialized=3
+ams_atm_call_dst_v3.pr.c   conditional-uninitialized=2 sometimes-uninitialized=21
+
 # The tail: models that each complete one or two devices, generated the same way, 2026-12-22.
 test_flow_parameters.pr.c
 no_attributes.pr.c

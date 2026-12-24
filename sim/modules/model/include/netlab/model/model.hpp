@@ -20,7 +20,7 @@ inline constexpr std::uint16_t kFormatMajor = 1;
 // minor-0 document (its modules simply carry no position) and an older build opens one of ours
 // (it does not see the two coordinates). The writer always stamps the CURRENT minor, which is
 // what "read the old, write the new" means here - see sim/docs/model-authoring.md 4a.
-inline constexpr std::uint16_t kFormatMinor = 2;
+inline constexpr std::uint16_t kFormatMinor = 3;
 // The first minor in which `Module::has_position` means anything. A document that declares a
 // minor below this and carries a placed module is REFUSED by the loader rather than patched: the
 // version and the fields have to agree, which is the rule `kFsmEncodingVersion` lives by.
@@ -28,6 +28,8 @@ inline constexpr std::uint16_t kModulePositionMinor = 1;
 // The first minor in which `Model::streams` means anything, by the same rule: a document that
 // declares a lower minor and carries an inter-node stream is refused rather than patched.
 inline constexpr std::uint16_t kInterNodeStreamMinor = 2;
+// The first minor in which `NodeModel::selfdesc` means anything, by the same rule.
+inline constexpr std::uint16_t kSelfdescMinor = 3;
 
 // Hard limits enforced by validator/loader (hostile-input protection).
 inline constexpr int kMaxValueDepth = 32;
@@ -48,6 +50,9 @@ enum class TargetKind : std::uint8_t { Node = 0, Link, Global };
 // here, so the question a model asks had no answer to give. Decided 2026-12-19 to add the
 // third state rather than widen `Disabled`, which would change what a written file means.
 enum class StatMode : std::uint8_t { Normal = 0, Sampled, Bucketed, Disabled, NotCollected };
+// The comparator a node model's self description stores with a characteristic, in the reference's
+// own numbering (ema.h EmaC_Selfdesc_Comparator_*, opnet_constants.h OPC_SELFDESC_CMP_*).
+enum class SelfdescComparator : std::uint8_t { Equals = 0, OneOf, Range, Contains, Is };
 
 struct NamedValue;
 
@@ -138,12 +143,22 @@ struct Connection {
     bool operator==(const Connection&) const = default;
 };
 
+// One characteristic of a node model's self description ("machine type", "Vendor"), which
+// op_ima_obj_selfdesc_characteristic_get answers from. sim/docs/node-models.md 1b.
+struct SelfdescCharacteristic {
+    std::string name;
+    SelfdescComparator comparator = SelfdescComparator::Equals;
+    std::string value;
+    bool operator==(const SelfdescCharacteristic&) const = default;
+};
+
 struct NodeModel {
     std::string name;
     std::string description;
     std::vector<AttrDef> attributes;
     std::vector<Module> modules;
     std::vector<Connection> connections;
+    std::vector<SelfdescCharacteristic> selfdesc;  // in the node model's order; format minor 3
     bool operator==(const NodeModel&) const = default;
 };
 

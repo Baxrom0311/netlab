@@ -103,7 +103,16 @@ Off<fb::NodeModel> w_node_model(FBB& b, const NodeModel& n) {
         cons.push_back(fb::CreateConnection(b, cn, static_cast<fb::ConnKind>(c.kind), sm, c.src_index, dm, c.dst_index, ss, ds));
     }
     auto cons_off = b.CreateVector(cons);
-    return fb::CreateNodeModel(b, name, desc, attrs, mods_off, cons_off);
+    std::vector<Off<fb::SelfdescCharacteristic>> sds;
+    for (const auto& s : n.selfdesc) {
+        auto sn = str(b, s.name);
+        auto sv = str(b, s.value);
+        sds.push_back(fb::CreateSelfdescCharacteristic(b, sn, static_cast<fb::SelfdescComparator>(s.comparator), sv));
+    }
+    // An empty self description is written as no vector, so a node model without one keeps the
+    // bytes it had before minor 3.
+    auto sd_off = sds.empty() ? Off<flatbuffers::Vector<Off<fb::SelfdescCharacteristic>>>{} : b.CreateVector(sds);
+    return fb::CreateNodeModel(b, name, desc, attrs, mods_off, cons_off, sd_off);
 }
 
 Off<fb::ProcessModel> w_process_model(FBB& b, const ProcessModel& p) {

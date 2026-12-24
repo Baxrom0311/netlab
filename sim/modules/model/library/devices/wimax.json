@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_wimax_devices",
  "description": "Device structures of the OPNET Modeler 14.5 wimax node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -2915,7 +2915,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "WiMAX Base Station with 3 Sectors"
+   "description": "WiMAX Base Station with 3 Sectors",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "wimax_3sector_bs_atm2_ethernet2_slip4_wlan_router_adv",
@@ -5828,7 +5850,34 @@
      "dst_stat": "1"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "Creation Utility",
+     "comparator": "is",
+     "value": "Device Creator"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "wimax_attr_definer_adv",
@@ -5843,7 +5892,19 @@
     }
    ],
    "connections": [],
-   "description": "WiMAX Configuration Node"
+   "description": "WiMAX Configuration Node",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "wimax_bs_ethernet4_slip4_router_adv",
@@ -7628,7 +7689,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "WiMAX Base Station"
+   "description": "WiMAX Base Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "wimax_bs_router_adv",
@@ -13205,7 +13288,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "WiMAX Base Station"
+   "description": "WiMAX Base Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "wimax_ss_ethernet_slip_wlan_router_adv",
@@ -14408,7 +14513,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "WiMAX Subscriber Station"
+   "description": "WiMAX Subscriber Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.5.A-July31-2005"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "wimax_ss_server_adv",
@@ -15057,7 +15184,19 @@
      "dst_index": 0
     }
    ],
-   "description": "WiMAX Subscriber Station"
+   "description": "WiMAX Subscriber Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "wimax_ss_wkstn_adv",
@@ -15706,7 +15845,19 @@
      "dst_index": 0
     }
    ],
-   "description": "WiMAX Subscriber Station"
+   "description": "WiMAX Subscriber Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "wimax_ss_wlan_router_adv",
@@ -16649,7 +16800,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "WiMAX Subscriber Station"
+   "description": "WiMAX Subscriber Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   }
  ],
  "process_models": [

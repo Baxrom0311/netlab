@@ -2,8 +2,10 @@
 #include <cstdint>
 #include <memory>
 #include <memory_resource>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "netlab/packet/value.hpp"
@@ -50,7 +52,8 @@ public:
         : fmt_(o.fmt_),
           values_(o.values_, o.values_.get_allocator()),
           set_(o.set_, o.set_.get_allocator()),
-          sparse_(o.sparse_, o.sparse_.get_allocator()) {}
+          sparse_(o.sparse_, o.sparse_.get_allocator()),
+          resized_(o.resized_, o.resized_.get_allocator()) {}
     Record(Record&&) = default;
     Record& operator=(const Record&) = default;
     Record& operator=(Record&&) = default;
@@ -112,6 +115,21 @@ public:
     // order is a property of the data and not of the allocator or the thread (CONTRACT.md).
     const std::pmr::vector<SparseField>& sparse() const { return sparse_; }
 
+    // ---- a declared field's size, set by the packet ----------------------------------------------
+    // The reference keeps a size per field of each packet, initialised from the format and changed
+    // by `op_pk_nfd_size_set` or by the size argument of `op_pk_fd_set`. `atm/ams_aal_sscop.pr.c`
+    // sets `PDU Parameters` (declared 56 bits) to the size of the PDU type it builds,
+    // "fd_set is used to set the correct size" (`refport/ref/src/ams_aal_sscop.pr.c:1399-1400`). A resized field is charged its
+    // size whatever it holds, and copied with the record. Empty for every packet that never sets
+    // one, so it costs nothing on the common path. Index must be one the format declares.
+    Status resize_at(std::size_t index, unsigned bits);
+    // The size this packet set for `index`, if it set one.
+    std::optional<unsigned> resized(std::size_t index) const;
+    // What field `index` of the format is charged in this packet: its resized size, or what
+    // field_bits() says of its declaration and value.
+    std::uint64_t declared_field_bits(std::size_t index) const;
+    bool has_resized_fields() const { return !resized_.empty(); }
+
     // Sum of field sizes in bits (variable fields count their current value), the format's own
     // fields and any numbered fields outside it alike.
     std::uint64_t size_bits() const;
@@ -130,6 +148,8 @@ private:
     // everything else. Deliberately NOT a side table hanging off the body: that would have to be
     // walked by every copy and every destruction, which is the cost K6's scoping ruled out.
     std::pmr::vector<SparseField> sparse_;
+    // (index, bits), ascending by index; see resize_at().
+    std::pmr::vector<std::pair<std::size_t, unsigned>> resized_;
 };
 
 // Mixin giving Packet and Ici the same typed field API. D provides rec() / rec_mut().

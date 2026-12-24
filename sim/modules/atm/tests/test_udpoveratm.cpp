@@ -6,6 +6,7 @@
 // The point of this test is that no layer was adapted to make it work: `udp` and `ip` are used
 // exactly as their own modules ship them, and ATM appears to IP as an interface whose lower
 // layer is ATM. See sim/docs/atm.md section 11.
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -295,10 +296,15 @@ TEST_CASE("an application datagram crosses an ATM cloud through the real udp and
     CHECK(sw->fabric().counters(1).cells_dropped == 0);
 
     // The one-way time is the ATM path and nothing else: UDP, TPAL and IP all use forced,
-    // zero-time sends here, so the delay is 22 cells out of the client's line, the last cell
-    // across the switch, and two propagation delays.
+    // zero-time sends here. The first cell reaches the switch one cell time and one propagation
+    // delay after 2 s, joins the queue after the reference's 1e-10 s VC lookup and leaves at
+    // the port's next cell slot (finding K94); the 21 behind it follow one cell time apart, and
+    // the last crosses the second link. 164.763 us, where it was 162.706 us before 2026-12-23.
     const double tx = static_cast<double>(kCellBits) / kRateOc3;
-    const double expected = 23 * tx + 2 * f.link_delay.seconds();
+    const double queued = 2.0 + tx + f.link_delay.seconds() + 1e-10;
+    const double first_out = (std::floor(queued / tx) + 1.0) * tx;
+    const double expected = first_out + 22 * tx + f.link_delay.seconds() - 2.0;
+    CHECK_THAT(expected, WithinAbs(164.763374e-6, 1e-12));
     REQUIRE(arrival != SimTime{});
     CHECK_THAT((arrival - SimTime::from_seconds(2)).seconds(), WithinAbs(expected, 5e-9));
 
