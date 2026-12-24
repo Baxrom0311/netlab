@@ -41,6 +41,23 @@ def symbols(obj):
     return out
 
 
+# An optimising compiler may split one static into pieces and name each by suffixing the
+# variable's mangled name (Clang 21 at -O3: `_ZZN3ns35HePhy9GetHeMcs0EvE3mcs.0`, one piece of the
+# function-local static `mcs`). readelf leaves such a name mangled, so no rule written against the
+# demangled one matched it (measured 2026-12-24, Clang 21 Release at a8947cdf: 113 of 2161
+# writable statics).
+# A piece is the variable it was cut from and is classified as that variable.
+PIECE = re.compile(r"^(_Z\S+?)(?:\.\d+)+$")
+
+
+def unpiece(name):
+    m = PIECE.match(name)
+    if not m:
+        return name
+    return subprocess.run(["c++filt", m.group(1)], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
 def main():
     rules = []
     for line in open(sys.argv[1]):
@@ -53,7 +70,7 @@ def main():
         short = re.sub(r".*/netlab_ns3_objects\.dir/(\./)?src/", "", obj)
         for typ, s, name in symbols(obj):
             # GCC and Clang spell the same symbol differently: Clang tags variables too.
-            key = f"{short}: {name.replace('[abi:cxx11]', '')}"
+            key = f"{short}: {unpiece(name).replace('[abi:cxx11]', '')}"
             for cls, rx, _ in rules:
                 if rx.search(key):
                     if cls == "thread" and typ != "TLS":
