@@ -11,6 +11,19 @@
 namespace netlab::model {
 
 inline constexpr std::uint16_t kFormatMajor = 1;
+// Raised to 5 when a statistic wire learnt to carry its triggers (`Connection::triggers`, finding
+// K115): which changes of the source statistic interrupt the destination. Before it every wire
+// fired on both edges, which is what a document of an older minor still reads as.
+//
+// Raised to 4 when a stream learnt to carry attributes (`Connection::attrs`, `Stream::attrs`), as a
+// stream object in the engine always could (`process::Network::set_attr` on a stream's objid).
+// Our IP layer finds its interfaces by them -- the stream that reaches an interface carries
+// `ip addr index` (ip/src/dispatch.cpp, `discover_streams`) -- so before this an IP node could
+// not be written down in a file at all (sim/docs/ns3dev.md, "A network document").
+//
+// Raised to 3 when a node model learnt its self-description (`NodeModel::selfdesc`), the
+// reference's `selfdesc core` requirements, which the device library carries (node-models.md).
+//
 // Raised to 2 when the format learnt to say what the engine could always do: a packet stream
 // between modules of two DIFFERENT nodes (`Model::streams`). Before it, a file's only inter-node
 // connectivity was a `Link` between transceivers, which `process::Network` has none of, so a
@@ -21,12 +34,6 @@ inline constexpr std::uint16_t kFormatMajor = 1;
 // minor-0 document (its modules simply carry no position) and an older build opens one of ours
 // (it does not see the two coordinates). The writer always stamps the CURRENT minor, which is
 // what "read the old, write the new" means here - see sim/docs/model-authoring.md 4a.
-//
-// Raised to 3 for a node model's self description (`NodeModel::selfdesc`). Minor 4 is the
-// inter-node streams' attributes (sim/ns3-devices, landing separately). Raised to 5 when a
-// statistic wire learnt to carry its triggers (`Connection::triggers`, finding K115): which
-// changes of the source statistic interrupt the destination. Before 5 every wire fired on both
-// edges, which is what a document of an older minor still reads as.
 inline constexpr std::uint16_t kFormatMinor = 5;
 // The first minor in which `Module::has_position` means anything. A document that declares a
 // minor below this and carries a placed module is REFUSED by the loader rather than patched: the
@@ -37,6 +44,8 @@ inline constexpr std::uint16_t kModulePositionMinor = 1;
 inline constexpr std::uint16_t kInterNodeStreamMinor = 2;
 // The first minor in which `NodeModel::selfdesc` means anything, by the same rule.
 inline constexpr std::uint16_t kSelfdescMinor = 3;
+// The first minor in which a connection or a stream carries attributes, by the same rule.
+inline constexpr std::uint16_t kStreamAttrsMinor = 4;
 // The first minor in which a statistic wire's `triggers` mean anything. A document that declares a
 // lower minor and carries a wire whose triggers are not the default (both edges, nothing else) is
 // refused rather than patched, by the same rule.
@@ -168,8 +177,12 @@ struct Connection {
     std::int32_t dst_index = 0;
     std::string src_stat;  // StatWire only
     std::string dst_stat;  // StatWire only
-    // StatWire only (format minor 3, finding K115). Last, so that the positional initialisers of
-    // the fields above keep their meaning.
+    // The stream object's own attributes (format minor 4), e.g. IP's `ip addr index`. At the end,
+    // for the reason Module's position is, and with a default member initializer so that the
+    // positional initialisations written before it (which name eight fields) stay complete.
+    std::vector<NamedValue> attrs{};
+    // StatWire only (format minor 5, finding K115). After `attrs`, which landed first; set by
+    // name, never positionally.
     WireTriggers triggers{};
     bool operator==(const Connection&) const = default;
 };
@@ -274,6 +287,8 @@ struct Stream {
     // `IntrptMethod::Forced` rather than `Scheduled`: the destination runs inside the sender's
     // call. Never legal across a partition, for the same reason.
     bool forced = false;
+    // The stream object's own attributes (format minor 4), as Connection::attrs.
+    std::vector<NamedValue> attrs{};
     bool operator==(const Stream&) const = default;
 };
 

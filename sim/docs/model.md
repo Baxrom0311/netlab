@@ -112,8 +112,20 @@ wrongly-generated file. `kModulePositionMinor` in `model.hpp` is the constant.
 (`SelfdescCharacteristic` in `model.hpp`), by the same rule; `kSelfdescMinor` is the constant and
 `sim/docs/node-models.md` 1b says what it holds.
 
-**Minor 4 is reserved** for the inter-node streams' attributes, which `sim/ns3-devices` adds and
-which land separately.
+**What minor 4 added (2026-12-23):** `Connection.attrs` and `Stream.attrs` — a stream object's own
+attributes, which `process::Network` always had (`set_attr` on a stream's objid) and a file could not
+say. Our IP layer finds its interfaces by them: the stream that reaches an interface carries
+`ip addr index` (`ip/src/dispatch.cpp`, `discover_streams`), so until minor 4 no IP node could be
+written in a document at all. Plain values only (a compound is refused by the instantiator with the
+stream's name); a statistic wire carries none (refused by the validator). The JSON form writes
+`attrs` only when there are some, so a document without any reads and writes as before. The version
+rule is minor 1's: a file that declares a minor below 4 and carries a stream attribute is
+`UnsupportedVersion` with the path, from both decoders (`kStreamAttrsMinor`). Minor 2 added
+`Model.streams` (`sim/docs/cli.md`), and minor 3 `NodeModel.selfdesc` (`sim/docs/node-models.md`);
+this was written as minor 3 on its branch and became 4 when it met main's self description. The
+same day `registry::instantiate` learnt to write a Compound or List attribute value as the compound
+objects a process model reads (`op_ima_obj_attr_get` on a compound, rows as children) instead of
+skipping it: see `sim/docs/ns3dev.md`, "A network document".
 
 **What minor 5 added (2026-12-24, finding K115):** a statistic wire's triggers,
 `Connection.triggers` (`WireTriggers` in `model.hpp`; schema fields `trig_rising` ... `trig_high`):
@@ -129,7 +141,9 @@ below 5 and carries a wire whose triggers are not that default is `UnsupportedVe
 refuses a stream that carries triggers and a threshold that is not finite.
 `kStatwireTriggerMinor` in `model.hpp` is the constant. Of the two instantiation paths,
 `model::instantiate_device` builds each wire with the document's triggers; `netmodel::instantiate`,
-whose wires have no triggers, refuses a wire whose triggers are not the default, by name.
+whose wires have no triggers, refuses a wire whose triggers are not the default, by name. This
+was written as minor 3 on its branch, became 4 when it met main's self description, and 5 when
+it met the stream attributes, which landed first.
 
 Extension points that need no version bump: `Model.extensions`, `ProcessModel.extensions` and the
 opaque `ProcessModel.state_table` / module `attrs` value trees.

@@ -300,7 +300,7 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **149** |
+| process models in the registry | **151** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **120** |
@@ -343,6 +343,24 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The merge of `sim/ns3-devices` with main #331 (`cd13ea2c`, `sim/wlan-devices`), 2026-12-24:**
+the block above is `netlab_census --write` on the merged tree, GCC 15.2.0 Debug. Main's block at
+`cd13ea2c` (registry 149; #331 adds no model) with this branch's two process models,
+`ns3_wifi_ax_ap` and `ns3_wifi_ax_sta`: registry 151, as before the merge, and every device figure
+main's (D2 113, refused 7, 91 run with transceivers, 2 / 2 radio objects), since no device of the
+library names either model.
+
+**The merge of `sim/ns3-devices` with main #330 (`2b2585c8`), 2026-12-24:** the block above is
+`netlab_census --write` on the merged tree, GCC 15.2.0 Debug: main's 149 and the same two
+process models, `ns3_wifi_ax_ap` and `ns3_wifi_ax_sta`, so registry 151, and nothing else moves.
+
+**The merge of `sim/ns3-devices` with main #328 (`bbf9565e`), 2026-12-24:** the block above is
+`netlab_census --write` on the merged tree, GCC 15.2.0 Debug: main's 132 and the two process
+models of `sim/docs/ns3dev.md`, `ns3_wifi_ax_ap` and `ns3_wifi_ax_sta`, so registry 134, and
+nothing else. They are not the reference's models and no device of its library names either, so
+no device figure moves. (The same two moved the registry 128 -> 130 on the branch's merge with
+#326 (`0726a5b9`), and 121 -> 123 on the branch before that.)
 
 **The merge of `sim/wlan-devices` with main at `2b2585c8` (#329 `manet_rte_mgr`, #330 the ATM
 devices), 2026-12-24:** the block above is `netlab_census --write` on the merged tree. Against

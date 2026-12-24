@@ -98,14 +98,22 @@ TEST_CASE("json carries a statistic wire's triggers, and refuses them where the 
     REQUIRE(old.has_value());
     CHECK(old->node_models[0].connections[0].triggers == WireTriggers{});
 
+    // Minor 4, the stream attributes' minor, is the one just below: a minor-4 document that carries
+    // triggers is refused, and the same document without them -- its stream attribute kept --
+    // decodes, attribute and all.
+    STATIC_REQUIRE(kStatwireTriggerMinor - 1 == kStreamAttrsMinor);
     m.format_minor = kStatwireTriggerMinor - 1;
+    REQUIRE(m.node_models[0].connections[0].attrs.size() == 1);  // s_gen_tx: `ip addr index`
     const auto refused = json::from_json(json::to_json(m));
     REQUIRE_FALSE(refused.has_value());
     CHECK(refused.error().path == "node_models[0].connections[2].triggers");
     CHECK(refused.error().message.find("predates them") != std::string::npos);
-    // The same document with default triggers at that minor is an ordinary old document.
     w.triggers = {};
-    CHECK(json::from_json(json::to_json(m)).has_value());
+    const auto minor4 = json::from_json(json::to_json(m));
+    REQUIRE(minor4.has_value());
+    CHECK(minor4->format_minor == kStreamAttrsMinor);
+    CHECK(minor4->node_models[0].connections[0].attrs == m.node_models[0].connections[0].attrs);
+    CHECK(minor4->node_models[0].connections[2].triggers == WireTriggers{});
 }
 
 TEST_CASE("json carries a node model's self description, and refuses one the version cannot hold",
@@ -120,9 +128,15 @@ TEST_CASE("json carries a node model's self description, and refuses one the ver
     REQUIRE(bin.has_value());
     CHECK(bin->node_models[0].selfdesc == m.node_models[0].selfdesc);
 
-    // The sample's statistic wire carries triggers, which postdate the self description and would
-    // be refused first; this case is about the self description alone.
-    for (auto& c : m.node_models[0].connections) c.triggers = {};
+    // The sample also carries a stream attribute (kStreamAttrsMinor) and a wire's triggers
+    // (kStatwireTriggerMinor), later minors' fields, which the decoder meets first and refuses for
+    // their own reasons. Only the field under test may stay.
+    for (auto& nm : m.node_models)
+        for (auto& c : nm.connections) {
+            c.attrs.clear();
+            c.triggers = {};
+        }
+    for (auto& st : m.streams) st.attrs.clear();
     m.format_minor = kSelfdescMinor - 1;
     const auto refused = json::from_json(json::to_json(m));
     REQUIRE_FALSE(refused.has_value());
@@ -148,4 +162,43 @@ TEST_CASE("json carries a module's position, and refuses one the version cannot 
     REQUIRE_FALSE(refused.has_value());
     CHECK(refused.error().path == "node_models[0].modules[0].has_position");
     CHECK(refused.error().message.find("predates module positions") != std::string::npos);
+}
+
+TEST_CASE("json carries a stream's attributes, and refuses them in a version that predates them",
+          "[model][json]") {
+    Model m = nlmtest::make_sample_model();
+    REQUIRE(m.node_models[0].connections[0].attrs.size() == 1);  // s_gen_tx: `ip addr index`
+    Stream st;  // h1.sink -> h2.gen, an inter-node stream (format minor 2) with an attribute
+    st.name = "h1_h2";
+    st.src_node = "h1";
+    st.src_module = "sink";
+    st.dst_node = "h2";
+    st.dst_module = "gen";
+    st.delay = netlab::SimTime::from_us(1);
+    st.attrs = {NamedValue{"ip addr index", Value::integer(2)}};
+    m.streams.push_back(st);
+    REQUIRE(validate(m).has_value());
+    const auto back = json::from_json(json::to_json(m));
+    REQUIRE(back.has_value());
+    CHECK(*back == m);
+
+    // Format minor 4's rule, as minor 1's above: the declared minor and the fields must agree. The
+    // sample's wire triggers are minor 5's, and would be refused first.
+    m.node_models[0].connections[2].triggers = {};
+    m.format_minor = kStreamAttrsMinor - 1;
+    const auto refused = json::from_json(json::to_json(m));
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error().path == "node_models[0].connections[0].attrs");
+    CHECK(refused.error().message.find("predates them") != std::string::npos);
+    m.node_models[0].connections[0].attrs.clear();
+    const auto refused_stream = json::from_json(json::to_json(m));
+    REQUIRE_FALSE(refused_stream.has_value());
+    CHECK(refused_stream.error().path == "streams[0].attrs");
+
+    // A statistic wire carries no attributes.
+    Model w = nlmtest::make_sample_model();
+    w.node_models[0].connections[2].attrs = {NamedValue{"ip addr index", Value::integer(0)}};  // w_busy
+    const auto bad = validate(w);
+    REQUIRE_FALSE(bad.has_value());
+    CHECK(bad.error().path == "node_models[0].connections[2].attrs");
 }

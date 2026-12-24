@@ -256,7 +256,8 @@ std::vector<std::uint8_t> one_wire_document(std::uint16_t minor, bool falling_on
     const auto ss = b.CreateString("s");
     const auto ds = b.CreateString("0");
     std::vector<flatbuffers::Offset<fb::Connection>> cons{
-        falling_only ? fb::CreateConnection(b, cn, fb::ConnKind::StatWire, sm, 0, dm, 0, ss, ds, /*rising=*/false)
+        falling_only ? fb::CreateConnection(b, cn, fb::ConnKind::StatWire, sm, 0, dm, 0, ss, ds, /*attrs=*/0,
+                                                 /*trig_rising=*/false)
                      : fb::CreateConnection(b, cn, fb::ConnKind::StatWire, sm, 0, dm, 0, ss, ds)};
     auto nm = fb::CreateNodeModel(b, b.CreateString("n"), 0, 0, b.CreateVector(mods), b.CreateVector(cons));
     std::vector<flatbuffers::Offset<fb::NodeModel>> nms{nm};
@@ -276,6 +277,51 @@ TEST_CASE("a statistic wire's triggers in a document that predates them are refu
     REQUIRE(ok.has_value());
     CHECK_FALSE(ok->node_models[0].connections[0].triggers.rising);
     CHECK(ok->node_models[0].connections[0].triggers.falling);
+}
+
+// Minor 4, the stream attributes', is the minor just below the triggers': a binary document that
+// declares it, carrying a stream with an attribute and a statistic wire with no trigger fields,
+// loads with both; the same document whose wire is falling edge only is refused at the wire.
+static std::vector<std::uint8_t> stream_attr_and_wire_document(std::uint16_t minor, bool falling_only) {
+    flatbuffers::FlatBufferBuilder b;
+    auto pm = fb::CreateProcessModel(b, b.CreateString("p"));
+    std::vector<flatbuffers::Offset<fb::ProcessModel>> pms{pm};
+    std::vector<flatbuffers::Offset<fb::Module>> mods{
+        fb::CreateModule(b, b.CreateString("a"), fb::ModuleKind::Processor, b.CreateString("p")),
+        fb::CreateModule(b, b.CreateString("z"), fb::ModuleKind::Processor, b.CreateString("p"))};
+    std::vector<flatbuffers::Offset<fb::NamedValue>> at{
+        fb::CreateNamedValue(b, b.CreateString("ip addr index"), fb::CreateValue(b, fb::ValueKind::Int, false, 3))};
+    const auto attrs = b.CreateVector(at);
+    std::vector<flatbuffers::Offset<fb::Connection>> cons{
+        fb::CreateConnection(b, b.CreateString("s"), fb::ConnKind::Stream, b.CreateString("a"), 0, b.CreateString("z"), 0,
+                             0, 0, attrs),
+        fb::CreateConnection(b, b.CreateString("w"), fb::ConnKind::StatWire, b.CreateString("a"), 0, b.CreateString("z"), 0,
+                             b.CreateString("x"), b.CreateString("0"), /*attrs=*/0, /*trig_rising=*/!falling_only)};
+    auto nm = fb::CreateNodeModel(b, b.CreateString("n"), 0, 0, b.CreateVector(mods), b.CreateVector(cons));
+    std::vector<flatbuffers::Offset<fb::NodeModel>> nms{nm};
+    auto root = fb::CreateModel(b, kFormatMajor, minor, b.CreateString("doc"), 0, b.CreateVector(nms),
+                                b.CreateVector(pms));
+    return finish(b, root);
+}
+
+TEST_CASE("a minor-4 document loads with its stream attributes, and is refused with triggers",
+          "[model][hostile][version]") {
+    STATIC_REQUIRE(kStreamAttrsMinor + 1 == kStatwireTriggerMinor);
+    const auto ok = load(stream_attr_and_wire_document(kStreamAttrsMinor, false));
+    REQUIRE(ok.has_value());
+    const auto& c = ok->node_models[0].connections;
+    REQUIRE(c.size() == 2);
+    REQUIRE(c[0].attrs.size() == 1);
+    CHECK(c[0].attrs[0].name == "ip addr index");
+    CHECK(c[0].attrs[0].value == Value::integer(3));
+    CHECK(c[1].triggers == WireTriggers{});
+    const auto refused = load(stream_attr_and_wire_document(kStreamAttrsMinor, true));
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error().code == ErrorCode::UnsupportedVersion);
+    CHECK(refused.error().path == "node_models[0].connections[1].triggers");
+    const auto current = load(stream_attr_and_wire_document(kStatwireTriggerMinor, true));
+    REQUIRE(current.has_value());
+    CHECK_FALSE(current->node_models[0].connections[1].triggers.rising);
 }
 
 TEST_CASE("a statistic wire older than its triggers reads as both edges", "[model][hostile][version]") {

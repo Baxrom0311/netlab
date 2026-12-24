@@ -78,6 +78,8 @@ table Connection {
   dst_index:int;
   src_stat:string;
   dst_stat:string;
+  // The stream object's own attributes, e.g. IP's `ip addr index`. Appended at format minor 4.
+  attrs:[NamedValue];
   // Minor 5 (finding K115): a statistic wire's triggers. The two edge defaults are true so that a
   // file written before them, which carries none of these fields, reads as both edges, which is
   // what every wire was. A threshold is meaningful only with its has_ flag (the has_range idiom).
@@ -186,6 +188,8 @@ table Stream {
   dst_index:int;
   delay_ps:long;
   forced:bool = false;
+  // As Connection.attrs. Appended at format minor 4.
+  attrs:[NamedValue];
 }
 
 table Override {

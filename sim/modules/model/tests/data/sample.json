@@ -260,7 +260,16 @@
           "dst_module": "tx",
           "dst_index": 0,
           "src_stat": "",
-          "dst_stat": ""
+          "dst_stat": "",
+          "attrs": [
+            {
+              "name": "ip addr index",
+              "value": {
+                "t": "int",
+                "v": 0
+              }
+            }
+          ]
         },
         {
           "name": "s_rx_sink",

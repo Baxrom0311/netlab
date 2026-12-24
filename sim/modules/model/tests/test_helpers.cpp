@@ -77,11 +77,13 @@ Model make_sample_model() {
     host.modules.push_back(Module{"rx", ModuleKind::Receiver, "", {}});
     host.modules.push_back(Module{"sink", ModuleKind::Processor, "sink_proc", {}});
     host.connections.push_back(Connection{"s_gen_tx", ConnKind::Stream, "gen", 0, "tx", 0, "", ""});
+    // A stream's own attribute (format minor 4), as IP's interface streams carry them.
+    host.connections.back().attrs = {NamedValue{"ip addr index", Value::integer(0)}};
     host.connections.push_back(Connection{"s_rx_sink", ConnKind::Stream, "rx", 0, "sink", 0, "", ""});
     // Falling edge and a high threshold, not the default, so that every round trip of the sample
     // carries a wire's triggers (format minor 5, finding K115).
-    host.connections.push_back(Connection{"w_busy", ConnKind::StatWire, "tx", 0, "gen", 0, "channel busy", "rate hint",
-                                          WireTriggers{.rising = false, .high = 0.5}});
+    host.connections.push_back(Connection{"w_busy", ConnKind::StatWire, "tx", 0, "gen", 0, "channel busy", "rate hint"});
+    host.connections.back().triggers = WireTriggers{.rising = false, .high = 0.5};
     b.node_model(host);
 
     LinkModel eth;
