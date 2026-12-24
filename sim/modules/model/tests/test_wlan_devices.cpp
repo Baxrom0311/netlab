@@ -29,6 +29,7 @@
 
 #include "json_codec.hpp"
 #include "netlab/apps/config.hpp"
+#include "netlab/ethernet/shared.hpp"
 #include "netlab/kernel/event.hpp"
 #include "netlab/model/coverage.hpp"
 #include "netlab/model/device_instance.hpp"
@@ -315,4 +316,171 @@ TEST_CASE("a library radio device is refused away from the medium's partition", 
     auto r2 = wireless::attach_to_radio_medium(net, *shared, *medium, nm, *d, "source", "wlan_port_rx0", {});
     REQUIRE_FALSE(r2.has_value());
     CHECK(r2.error().find("not a radio transmitter") != std::string::npos);
+}
+
+namespace {
+
+// `Wireless LAN Parameters` / <field> of a WLAN MAC module, after its declarer made the compound.
+void set_wlan_param(process::Network& net, ObjId mac, std::string_view field, AttrValue v) {
+    const auto* decl = net.models().declarer("wlan_dispatch");
+    REQUIRE(decl != nullptr);
+    REQUIRE((*decl)(net, mac).has_value());
+    const auto comp = net.attr(mac, "Wireless LAN Parameters");
+    REQUIRE((comp && std::holds_alternative<ObjId>(*comp)));
+    net.set_attr(net.object(std::get<ObjId>(*comp)).children.at(0), field, std::move(v));
+}
+
+// A library wlan_station_adv `a` and a library wlan_eth_bridge_adv `br` ten metres apart on the
+// radio medium, br's Ethernet port linked to port 0 of a library ethernet4_switch_adv `sw`, and `a`
+// sending one 1000-bit packet every 10 ms from t = 0.1 s to `dest` (-1: broadcast).
+struct StationAndBridge {
+    std::unique_ptr<wireless::WirelessShared> shared = std::make_unique<wireless::WirelessShared>();
+    std::unique_ptr<ethernet::EthShared> eth = std::make_unique<ethernet::EthShared>();
+    std::unique_ptr<process::Network> net;
+    std::shared_ptr<apps::AppsEnv> env = std::make_shared<apps::AppsEnv>();
+    model::DeviceInstance a, br, sw;
+
+    StationAndBridge(bool access_point, std::int64_t dest, std::uint32_t threads = 1) {
+        REQUIRE(shared->pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
+        REQUIRE(shared->pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
+        net = std::make_unique<process::Network>(process::NetworkConfig{.seed = 11, .threads = threads});
+        REQUIRE(refport::register_wlan_formats(net->formats()).has_value());
+        REQUIRE(registry::register_all_process_models(*net, env).refusals.empty());
+        ethernet::EthShared::install(*net, *eth);  // the bridge reads it at init
+        net->set_sim_attr("WLAN Beacon Transmission Count", AttrValue{std::int64_t{-1}});
+        net->set_sim_attr("Closure Method (non-TMM)", AttrValue{std::string("No Occlusion")});
+        net->set_sim_attr("WLAN Transmission Candidacy", AttrValue{std::string("Objects Across Entire Network")});
+        auto medium = wireless::add_radio_medium(*net, *shared);
+        REQUIRE(medium.has_value());
+        const NodeModel& st = device("wlan_station_adv");
+        const NodeModel& bm = device("wlan_eth_bridge_adv");
+        auto ia = model::instantiate_device(*net, st, "a");
+        REQUIRE(ia.has_value());
+        a = std::move(*ia);
+        auto ib = model::instantiate_device(*net, bm, "br");
+        INFO((ib ? std::string() : ib.error().message));
+        REQUIRE(ib.has_value());
+        br = std::move(*ib);
+        // br's Ethernet port to port 0 of a library ethernet4_switch_adv, 100 Mbit/s.
+        auto is = model::instantiate_device(*net, device("ethernet4_switch_adv"), "sw");
+        REQUIRE(is.has_value());
+        sw = std::move(*is);
+        process::LinkAttrs la;
+        la.data_rate = 1e8;
+        la.delay = SimTime::from_us(1);
+        REQUIRE(net->add_link("br_sw", process::LinkEnds{br.module("eth_tx_1"), br.module("eth_rx_1"),
+                                                         sw.module("hub_tx_0"), sw.module("hub_rx_0")}, la)
+                    .has_value());
+        wireless::StationOptions oa;
+        oa.data_rate_bps = 11e6;
+        oa.position = wireless::Position{0.0, 0.0, 0.0};
+        wireless::StationOptions ob = oa;
+        ob.position = wireless::Position{10.0, 0.0, 0.0};
+        auto ra = wireless::attach_to_radio_medium(*net, *shared, *medium, st, a, "wlan_port_tx0", "wlan_port_rx0", oa);
+        REQUIRE(ra.has_value());
+        auto rb = wireless::attach_to_radio_medium(*net, *shared, *medium, bm, br, "wlan_port_tx_1_0",
+                                                   "wlan_port_rx_1_0", ob);
+        INFO((rb ? std::string() : rb.error()));
+        REQUIRE(rb.has_value());
+        net->set_attr(a.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{1}});
+        net->set_attr(br.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{2}});
+        if (access_point) set_wlan_param(*net, br.module("wireless_lan_mac"), "Access Point Functionality",
+                                         AttrValue{std::int64_t{1}});
+        net->set_attr(a.module("wlan_mac_intf"), "Destination Address", AttrValue{dest});
+        const ObjId sa = a.module("source");
+        net->set_attr(sa, "Start Time", AttrValue{std::string("constant (0.1)")});
+        net->set_attr(sa, "ON State Time", AttrValue{std::string("constant (1000)")});
+        net->set_attr(sa, "OFF State Time", AttrValue{std::string("constant (0)")});
+        net->set_attr(sa, "Interarrival Time", AttrValue{std::string("constant (0.01)")});
+        net->set_attr(sa, "Packet Size", AttrValue{std::string("constant (125)")});
+    }
+};
+
+}  // namespace
+
+// ---- wlan_eth_bridge_adv ---------------------------------------------------------------------
+//
+// The bridge's WLAN MAC knows it is in a bridge by the `bridge` record its node's dispatch
+// registers (wlan_mac.pr.c:7386-7400; ours registers it, ethernet/src/bridge.cpp), and the bridge
+// takes the MAC for a WLAN port by the `mac_type` record the MAC registers (bridge_dispatch_v2.pr.c
+// :1855-1858; wlan_mac.pr.c:7347-7368). Station a broadcasts, 21 frames from 0.1 s to 0.3 s.
+
+namespace {
+std::size_t count(const process::Network& net, ObjId module, std::string_view stat) {
+    return nonzero_times(net, module, stat).size();
+}
+constexpr const char* kSent = "Traffic Source.Traffic Sent (packets)";
+constexpr const char* kBridgeRcvd = "Bridge.Traffic Received (packets/sec)";
+}  // namespace
+
+// wlan_mac.pr.c:8415-8420: a bridge's MAC marks its own address no destination, since stations
+// may pick theirs at random. So a's `Destination Address` of 2 (the bridge's) is invalid, its
+// interface changes it to Random (wlan_mac_interface.pr.c:455-485), and with no other station there
+// is nothing to choose: oms_auto_addr_support.ex.c:776-781 ends the simulation at a's first packet.
+TEST_CASE("a library wlan_eth_bridge_adv is no destination", "[devices][wlan_devices]") {
+    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
+    StationAndBridge w(false, 2);
+    REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());
+    REQUIRE(w.net->sim_ended());
+    CHECK(w.net->end_message().find("No random destination can be chosen after 1024 trials") != std::string::npos);
+    CHECK(count(*w.net, w.a.module("source"), kSent) == 1);
+    CHECK(count(*w.net, w.a.module("wireless_lan_mac"), "Wireless Lan.Data Traffic Sent (packets/sec)") == 0);
+}
+
+// wlan_mac.pr.c:6202-6219: a bridge that is not an access point drops every data frame its WLAN
+// port receives, broadcasts included; nothing reaches the bridge, nothing leaves by Ethernet.
+TEST_CASE("a library wlan_eth_bridge_adv that is no access point keeps the WLAN's frames off its bridge",
+          "[devices][wlan_devices]") {
+    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
+    StationAndBridge w(false, -1);
+    REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());
+    for (const auto& e : w.net->errors()) UNSCOPED_INFO("error: " << e.message);
+    REQUIRE_FALSE(w.net->sim_ended());
+    CHECK(count(*w.net, w.a.module("source"), kSent) == 21);
+    CHECK(count(*w.net, w.br.module("wireless_lan_mac"), "Wireless Lan.Data Traffic Rcvd (packets/sec)") == 21);
+    CHECK(count(*w.net, w.br.module("stb_bridge_functions"), kBridgeRcvd) == 0);
+    CHECK(count(*w.net, w.sw.module("eth_switch"), kBridgeRcvd) == 0);
+}
+
+// wlan_mac.pr.c:6094-6199: an access point sends a broadcast it receives both to its BSS and, with
+// the indication ICI's addresses (:6168-6196), to its higher layer -- here the bridge, which takes
+// the WLAN MAC for a port (bridge_dispatch_v2.pr.c:1855-1858, :2009-2022) and floods the frame to
+// its Ethernet port, so the switch at the far end receives each of a's 21.
+TEST_CASE("a library wlan_eth_bridge_adv as an access point bridges the WLAN's broadcasts to Ethernet",
+          "[devices][wlan_devices]") {
+    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
+    StationAndBridge w(true, -1);
+    REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());
+    for (const auto& e : w.net->errors()) UNSCOPED_INFO("error: " << e.message);
+    REQUIRE_FALSE(w.net->sim_ended());
+    const auto sent = nonzero_times(*w.net, w.a.module("source"), kSent);
+    const auto bridged = nonzero_times(*w.net, w.br.module("stb_bridge_functions"), kBridgeRcvd);
+    const auto at_switch = nonzero_times(*w.net, w.sw.module("eth_switch"), kBridgeRcvd);
+    REQUIRE(sent.size() == 21);
+    REQUIRE(bridged.size() == 21);
+    REQUIRE(at_switch.size() == 21);
+    for (std::size_t i = 0; i < sent.size(); ++i) {
+        CHECK(bridged[i] > sent[i]);
+        CHECK(at_switch[i] > bridged[i]);
+        if (i + 1 < sent.size()) CHECK(at_switch[i] < sent[i + 1]);
+    }
+    CHECK(count(*w.net, w.br.module("stb_bridge_functions"), "Bridge.Traffic Forwarded (packets)") == 21);
+    CHECK(count(*w.net, w.br.module("stb_bridge_functions"), "Bridge.Traffic Dropped (packets)") == 0);
+}
+
+TEST_CASE("the library station and access-point bridge: one result at every thread count", "[devices][wlan_devices]") {
+    if (!reference_order()) SKIP("two of the reference's WLAN MACs are refused under the default order (K72)");
+    auto run = [](std::uint32_t threads) {
+        StationAndBridge w(true, -1, threads);
+        REQUIRE(w.net->run_until(SimTime::from_seconds(0.305)).has_value());
+        return std::pair{w.net->sim().events_executed(),
+                         nonzero_times(*w.net, w.sw.module("eth_switch"), kBridgeRcvd)};
+    };
+    const auto one = run(1);
+    REQUIRE(one.second.size() == 21);
+    for (std::uint32_t t : {2u, 4u}) {
+        const auto r = run(t);
+        CHECK(r.first == one.first);
+        CHECK(r.second == one.second);
+    }
 }

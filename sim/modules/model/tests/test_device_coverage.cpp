@@ -164,7 +164,12 @@ extern "C" const char* __lsan_default_suppressions() {
            // tests/test_wlan_devices.cpp.
            "leak:wlan_mac_sv_init\n"
            "leak:wlan_mac_higher_layer_intf_sv_init\n"
-           "leak:ref/src/wlan_mac.pr.c\n";
+           "leak:ref/src/wlan_mac.pr.c\n"
+           // The interface holds the packet it took when oms_auto_addr_support ends the run with no
+           // destination to choose (ref/src/wlan_mac_interface.pr.c:299, :329-333), which is what
+           // test_wlan_devices.cpp's "no destination" case asserts; the reference frees it with the
+           // simulation's memory.
+           "leak:ref/src/wlan_mac_interface.pr.c\n";
 }
 
 std::vector<model::Model> load_library() {
