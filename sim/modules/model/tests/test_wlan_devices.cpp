@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -161,6 +162,34 @@ struct Stations {
 
 }  // namespace
 
+// A document's module runs `ref:<name>` where the registry holds both that and the bare name
+// (model::document_process_model). The names that rule moves are pinned here, so that a new one is
+// a decision and not a side effect of registering a model: today only the WLAN MAC's interface,
+// whose bare name is the wireless module's own and which the reference's MAC cannot find
+// (it discovers its interface by the `arp` process record the reference's registers,
+// ref/src/wlan_mac.pr.c:7416-7418, ref/src/wlan_mac_interface.pr.c:160-166).
+TEST_CASE("a device document runs the reference's model where ours shares its name", "[devices][wlan_devices]") {
+    process::Network net(process::NetworkConfig{});
+    auto env = std::make_shared<apps::AppsEnv>();
+    REQUIRE(registry::register_all_process_models(net, env).refusals.empty());
+    std::set<std::string> moved;
+    for (const auto& m : library())
+        for (const auto& nm : m.node_models)
+            for (const auto& mod : nm.modules)
+                if (!mod.process_model.empty() && net.models().find(mod.process_model) != nullptr &&
+                    net.models().find("ref:" + mod.process_model) != nullptr)
+                    moved.insert(mod.process_model);
+    CHECK(moved == std::set<std::string>{"wlan_mac_interface"});
+    CHECK(model::document_process_model(net.models(), "wlan_mac_interface") == "ref:wlan_mac_interface");
+    CHECK(model::document_process_model(net.models(), "sink") == "sink");
+    CHECK(model::document_process_model(net.models(), "no_such_model") == "no_such_model");
+    // And a station built from the document runs it.
+    const NodeModel& st = device("wlan_station_adv");
+    auto d = model::instantiate_device(net, st, "s");
+    REQUIRE(d.has_value());
+    CHECK(std::get<std::string>(*net.attr(d->module("wlan_mac_intf"), "process model")) == "ref:wlan_mac_interface");
+}
+
 TEST_CASE("the WLAN devices map their radios and their radio wires", "[devices][wlan_devices]") {
     for (const char* name : {"wlan_station_adv", "wlan_eth_bridge_adv"}) {
         INFO(name);
@@ -220,6 +249,7 @@ TEST_CASE("two library wlan_station_adv devices exchange frames on the radio med
         return;
     }
     for (const auto& e : w.net->errors()) WARN(e.message);
+    if (w.net->sim_ended()) WARN("ended: " << w.net->end_message());
     REQUIRE(ok);
     CHECK(w.net->errors().empty());
     CHECK_FALSE(w.net->sim_ended());

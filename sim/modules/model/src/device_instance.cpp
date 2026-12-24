@@ -34,6 +34,13 @@ process::ObjId DeviceInstance::module(std::string_view name) const {
     return process::kInvalidObjId;
 }
 
+std::string document_process_model(const process::ProcessModelRegistry& reg, std::string_view name) {
+    if (name.empty()) return {};
+    std::string ref = "ref:" + std::string(name);
+    if (reg.find(ref) != nullptr) return ref;
+    return std::string(name);
+}
+
 std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& net, const NodeModel& nm,
                                                               std::string node_name, kernel::PartitionId partition) {
     if (node_name.empty()) node_name = nm.name;
@@ -65,7 +72,13 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
                 break;
             }
             case ModuleKind::Processor:
-            case ModuleKind::Queue: model = m.process_model; break;
+            case ModuleKind::Queue:
+                // The document is the reference's node model, so a module runs the reference's
+                // process model wherever the registry holds one as `ref:<name>` beside a model of
+                // ours under the bare name -- the rule op_pro_create applies when reference code
+                // creates a model by name (sim/docs/process.md section 5, document_process_model).
+                model = document_process_model(net.models(), m.process_model);
+                break;
             default: other_kinds.push_back(m.name); continue;
         }
         model_of.emplace(m.name, model);
