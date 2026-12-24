@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_ethcoax_devices",
  "description": "Device structures of the OPNET Modeler 14.5 ethcoax node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -1790,7 +1790,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm4_ethcoax2_slip8_gtwy_adv",
@@ -4266,7 +4278,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm4_ethcoax_fddi_gtwy_adv",
@@ -5958,7 +5982,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm4_ethcoax_fddi_slip8_gtwy_adv",
@@ -8338,7 +8374,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm4_ethcoax_tr_gtwy_adv",
@@ -10030,7 +10078,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "atm4_ethcoax_tr_slip8_gtwy_adv",
@@ -12410,7 +12470,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax16_bridge_adv",
@@ -15338,7 +15410,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "Ethcoax Bridge"
+   "description": "Ethcoax Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax2_bridge_adv",
@@ -15718,7 +15802,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "Ethcoax Bridge"
+   "description": "Ethcoax Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax2_slip8_gtwy_adv",
@@ -17210,7 +17306,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax4_bridge_adv",
@@ -17954,7 +18062,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "Ethcoax Bridge"
+   "description": "Ethcoax Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax8_bridge_adv",
@@ -19426,7 +19546,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "Ethcoax Bridge"
+   "description": "Ethcoax Bridge",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "bridge"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax_fddi_slip8_gtwy_adv",
@@ -20822,7 +20954,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax_fddi_tr_slip4_gtwy_adv",
@@ -21984,7 +22128,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax_server_adv",
@@ -22398,7 +22554,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "Ethcoax Server"
+   "description": "Ethcoax Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax_slip8_gtwy_adv",
@@ -23684,7 +23852,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax_station_adv",
@@ -23914,7 +24094,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "Ethcoax Station"
+   "description": "Ethcoax Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax_tr_slip8_gtwy_adv",
@@ -25310,7 +25502,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethcoax_wkstn_adv",
@@ -25724,7 +25928,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "Ethcoax Workstation"
+   "description": "Ethcoax Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr4_ethcoax2_gtwy_adv",
@@ -26824,7 +27040,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr4_ethcoax2_slip8_gtwy_adv",
@@ -28612,7 +28840,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr4_ethcoax_fddi_gtwy_adv",
@@ -29616,7 +29856,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr4_ethcoax_fddi_slip8_gtwy_adv",
@@ -31308,7 +31560,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr4_ethcoax_tr_gtwy_adv",
@@ -32312,7 +32576,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "fr4_ethcoax_tr_slip8_gtwy_adv",
@@ -34004,7 +34280,19 @@
      "dst_stat": "2"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

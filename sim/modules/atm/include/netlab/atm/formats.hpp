@@ -23,7 +23,9 @@ inline constexpr std::string_view cell = "atm_cell";
 inline constexpr std::string_view aal5_cpcs_pdu = "atm_aal5_cpcs_pdu";
 inline constexpr std::string_view rm_cell = "atm_rm_cell";
 // ICI formats.
-inline constexpr std::string_view conn_ici = "atm_conn_ici";
+// Not `atm_conn_ici`, which is the reference's format of another layout
+// (sim/modules/refport/src/atm_formats.cpp); one registry holds one format per name. Finding K91.
+inline constexpr std::string_view conn_ici = "netlab_atm_conn_ici";
 inline constexpr std::string_view aal_ici = "atm_aal_ici";
 }  // namespace fmt_name
 

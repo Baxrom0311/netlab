@@ -34,6 +34,7 @@ struct Script {
     bool endsim = false;
     double seconds = 1.0;
     std::uint64_t seed = 1;
+    std::uint32_t threads = 1;  // the network's thread count; its partitions stay at one
 };
 
 struct ScriptRun {
@@ -100,7 +101,7 @@ inline ScriptRun run_script(const Script& script) {
     detail::current_script() = &script;
     ScriptRun out;
     {
-        process::Network net({.seed = script.seed});
+        process::Network net({.seed = script.seed, .threads = script.threads});
         bool ok = static_cast<bool>(register_ref_models(net.models()));
         const std::string model = script.endsim ? "test_script_endsim" : "test_script";
         using Kind = detail::ScriptProcess::Kind;

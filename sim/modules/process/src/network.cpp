@@ -39,7 +39,7 @@ Network::Network(NetworkConfig cfg) : cfg_(cfg) {
     // finding K70 this was an object type of our own, ObjType::Network, which no kernel constant
     // names; the sources that ask (applications/gna_sup_lib.ex.c:696-716 climbs from a node until
     // the name is "top") found a parent of a type they could not match.
-    objects_.push_back(Object{ObjType::SubnetFix, "top", kInvalidObjId, {}});
+    objects_.push_back(Object{ObjType::SubnetFix, "top", kInvalidObjId, {}, nullptr, {}});
     for (std::uint32_t p = 0; p < cfg_.partitions; ++p) pk_ids_.emplace_back(static_cast<std::uint16_t>(p + 1));
 }
 
@@ -101,7 +101,7 @@ Network::Life::~Life() {
 
 ObjId Network::new_object(ObjType t, std::string name, ObjId parent) {
     const auto id = static_cast<ObjId>(objects_.size());
-    objects_.push_back(Object{t, std::move(name), parent, {}});
+    objects_.push_back(Object{t, std::move(name), parent, {}, nullptr, {}});
     if (parent != kInvalidObjId && parent < id) objects_[parent].children.push_back(id);
     return id;
 }
@@ -636,6 +636,7 @@ KpStatus Network::post_failure(ObjId obj, SimTime at, bool recover) {
     const Object& o = objects_[obj];
     if (o.type != ObjType::Node && module(obj) == nullptr) return kp_fail(KpError::InvalidObject);
     const ObjId src_node = o.type == ObjType::Node ? obj : o.parent;
+    failures_posted_ = true;
     for (auto& m : mods_) {
         const FailMode mode = recover ? m->intrpts_.recovery : m->intrpts_.failure;
         if (mode == FailMode::Disabled) continue;
@@ -644,6 +645,15 @@ KpStatus Network::post_failure(ObjId obj, SimTime at, bool recover) {
         const IntrptType t = recover ? IntrptType::Recover : IntrptType::Fail;
         if (auto r = post_type(*m, at, t, 0, src_node, 0); !r) return r;
     }
+    return {};
+}
+
+KpStatus Network::set_fail_mode(ObjId module_id, bool recovery, FailMode mode) {
+    ProcessorModule* m = module(module_id);
+    if (!m) return kp_fail(KpError::InvalidObject);
+    if (failures_posted_) return kp_fail(KpError::Unimplemented);
+    (recovery ? m->intrpts_.recovery : m->intrpts_.failure) = mode;
+    attrs_->set(module_id, recovery ? "recovery intrpts" : "failure intrpts", AttrValue{std::string(to_string(mode))});
     return {};
 }
 
@@ -1014,6 +1024,11 @@ void* Network::object_state(ObjId id) const { return valid(id) ? objects_[id].st
 KpStatus Network::set_object_state(ObjId id, void* state) {
     if (!valid(id)) return kp_fail(KpError::InvalidObject);
     objects_[id].state = state;
+    return {};
+}
+KpStatus Network::set_selfdesc(ObjId node, std::vector<SelfdescCharacteristic> characteristics) {
+    if (!valid(node) || objects_[node].type != ObjType::Node) return kp_fail(KpError::InvalidObject);
+    objects_[node].selfdesc = std::move(characteristics);
     return {};
 }
 

@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_wireless_devices",
  "description": "Device structures of the OPNET Modeler 14.5 wireless node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -16,7 +16,14 @@
      "has_position": true
     }
    ],
-   "connections": []
+   "connections": [],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "receiver_group_config",
@@ -31,7 +38,14 @@
     }
    ],
    "connections": [],
-   "description": "Receiver Group Configuration"
+   "description": "Receiver Group Configuration",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "smac_config",
@@ -46,7 +60,14 @@
     }
    ],
    "connections": [],
-   "description": "SMART MAC Configuration Utility"
+   "description": "SMART MAC Configuration Utility",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "Utilities"
+    }
+   ]
   },
   {
    "name": "smac_ethernet_slip4_adv",
@@ -1065,6 +1086,18 @@
      "src_stat": "[0].point-to-point receiver.busy",
      "dst_stat": "1"
     }
+   ],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
    ]
   },
   {
@@ -1319,7 +1352,19 @@
      "dst_index": 2
     }
    ],
-   "description": "SMART MAC Station"
+   "description": "SMART MAC Station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   },
   {
    "name": "smac_server_adv",
@@ -1685,7 +1730,19 @@
      "dst_index": 1
     }
    ],
-   "description": "SMART MAC Server"
+   "description": "SMART MAC Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   },
   {
    "name": "smac_wkstn_adv",
@@ -2051,7 +2108,19 @@
      "dst_index": 0
     }
    ],
-   "description": "SMART MAC Workstation"
+   "description": "SMART MAC Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "11.0.A-June02-2004"
+    }
+   ]
   }
  ],
  "process_models": [

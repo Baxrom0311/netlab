@@ -1,13 +1,20 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_pstn_devices",
  "description": "Device structures of the OPNET Modeler 14.5 pstn node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
   {
    "name": "pstn_flan_config",
    "modules": [],
-   "connections": []
+   "connections": [],
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "utility"
+    }
+   ]
   }
  ],
  "process_models": []

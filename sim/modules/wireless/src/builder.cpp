@@ -194,7 +194,13 @@ void WlanBuilder::add_radios(StationNode& st, const StationOptions& opt) {
     ModuleAttrs rx_attrs;
     rx_attrs.process_model = "wlan_radio_rx";
     st.rx = *net_->add_module(st.node, "ra_rx", ModuleKind::Processor, rx_attrs);
+    const auto [txi, rxi] = register_station_radios(*shared_, st.node, st.tx, st.rx, st.mac, opt);
+    st.tx_radio = txi;
+    st.rx_radio = rxi;
+}
 
+std::pair<std::size_t, std::size_t> register_station_radios(WirelessShared& shared, ObjId node, ObjId tx, ObjId rx,
+                                                            ObjId mac, const StationOptions& opt) {
     const PhyParams phy = phy_params(opt.phy, opt.data_rate_bps);
     const double min_freq = opt.phy == PhyType::Ofdm11a
                                 ? phy.first_channel_min_freq_hz +
@@ -219,18 +225,18 @@ void WlanBuilder::add_radios(StationNode& st, const StationOptions& opt) {
     rxc.packet_formats = {std::string(fmt_name::kWlanControl), std::string(fmt_name::kWlanMac)};
 
     RadioRegistration txreg;
-    txreg.node = st.node;
-    txreg.module = st.tx;
-    txreg.mac = st.mac;
+    txreg.node = node;
+    txreg.module = tx;
+    txreg.mac = mac;
     txreg.initial_position = opt.position;
     txreg.trajectory = opt.trajectory;
     txreg.tx = txc;
-    st.tx_radio = shared_->add_radio(std::move(txreg));
+    const std::size_t txi = shared.add_radio(std::move(txreg));
 
     RadioRegistration rxreg;
-    rxreg.node = st.node;
-    rxreg.module = st.rx;
-    rxreg.mac = st.mac;
+    rxreg.node = node;
+    rxreg.module = rx;
+    rxreg.mac = mac;
     rxreg.initial_position = opt.position;
     rxreg.trajectory = opt.trajectory;
     rxreg.rx = rxc;
@@ -239,13 +245,13 @@ void WlanBuilder::add_radios(StationNode& st, const StationOptions& opt) {
     // state. Without this the field was dead and every builder-made scenario ran with a 0 W
     // reception threshold, so a station would decode a frame at any power the SNR curve allowed.
     rxreg.rx_power_threshold_w = std::pow(10.0, opt.rx_power_threshold_dbm / 10.0) / 1000.0;
-    st.rx_radio = shared_->add_radio(std::move(rxreg));
+    const std::size_t rxi = shared.add_radio(std::move(rxreg));
 
     if (opt.antenna) {
-        shared_->antennas().set(ModuleRef{st.node, st.tx}, *opt.antenna);
-        shared_->antennas().set(ModuleRef{st.node, st.rx}, *opt.antenna);
+        shared.antennas().set(ModuleRef{node, tx}, *opt.antenna);
+        shared.antennas().set(ModuleRef{node, rx}, *opt.antenna);
     }
-
+    return {txi, rxi};
 }
 
 StationNode WlanBuilder::add_reference_station(StationNode st, const StationOptions& opt) {
@@ -274,13 +280,22 @@ StationNode WlanBuilder::add_reference_station(StationNode st, const StationOpti
     (void)net_->add_stream(st.mac_if, st.sink, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
     (void)net_->add_stream(st.mac_if, st.mac, StreamAttrs{1, 1, SimTime{}, IntrptMethod::Scheduled});
     (void)net_->add_stream(st.rx, st.mac, StreamAttrs{0, 0, SimTime{}, IntrptMethod::Scheduled});
+    // The two statwires carry the triggers wlan_station_adv.nd.m stores, as the reference reads
+    // them at run time (probe wlan-statwire-triggers, 2026-12-24; finding K115). `rxstat` fires on
+    // threshold crossings only: no edge, a low threshold of 0.0 (the received power falls to
+    // nothing) and a high threshold the document stores as 3.16e-13 W, which the MAC overwrites at
+    // init with its reception-power threshold (wlan_mac.pr.c:1598-1614, wlan_mac_hcf.pr.c:1814-1830);
+    // the MAC finds the receiver's wire by that threshold being enabled. `txstat` fires on the
+    // falling edge only: the reference's MACs take any interrupt on it for the end of the
+    // transmission (wlan_mac.pr.c:249, wlan_mac_hcf.pr.c:510).
+    process::StatwireTriggers rx_triggers;
+    rx_triggers.rising = false;
+    rx_triggers.falling = false;
+    rx_triggers.low = 0.0;
+    rx_triggers.high = 3.16e-13;
     (void)net_->add_statwire(st.rx, st.mac,
                              StatwireAttrs{std::string(stat::kRadioRxPower), kInstatRxPower, SimTime{},
-                                           IntrptMethod::Scheduled, {}});
-    // `txstat` fires on the falling edge only, as wlan_station_adv.nd.m stores it (finding K115):
-    // the reference's MACs take any interrupt on this wire for the end of the transmission
-    // (wlan_mac.pr.c:249, wlan_mac_hcf.pr.c:510). `rxstat` keeps both edges: what the document
-    // stores for it is a probe question, K115 says which.
+                                           IntrptMethod::Scheduled, rx_triggers});
     process::StatwireTriggers tx_triggers;
     tx_triggers.rising = false;
     (void)net_->add_statwire(st.tx, st.mac,
