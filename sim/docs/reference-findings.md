@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 63
+    open findings: 64
 
 ## Settled by a reading, and NOT a finding
 
@@ -4206,6 +4206,38 @@ should not spend it again.
 - **Tests:** `netlab_wireless_tests "[w30]"`, the stalling scenario stepped in 10 ms. Falsified:
   with the old condition restored it stops after stepping to 1.53 s and is killed at 120 s;
   restored, it passes in about 8 s. The RTS/CTS-and-fragmentation determinism test hung on it too.
+
+### W31 — a data frame deferred after this station answered a frame goes without a backoff here; the reference backs off before every deferred data frame
+
+- **Module:** wireless
+- **Status:** open 2026-12-24, PLAUSIBLE: both sides were read and the path traced by hand; it was
+  not measured on either side. Found while fixing W40.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:6490-6498` (the generated C), the last branch of the
+  DCF deference: "If the station needs to transmit or retransmit frame, it will defer for NAV
+  duration plus DIFS duration and then backoff" - `wlan_flags->backoff_flag = OPC_TRUE`, for any
+  deference that is not a response or a CTS-follow (`:6418-6427`), a fragment burst
+  (`:6431-6439`), an EIFS (`:6444-6462`), a contention window (`:6467-6475`) or a poll. The
+  response branch clears `backoff_flag` for the response alone; the next deference sets it
+  again. The fragment-burst branch does not catch a new MSDU: the fragmentation buffer is filled
+  only when the frame is transmitted (`:2534-2600`), so it is empty during that MSDU's deference.
+  A frame that finds the medium idle in IDLE goes at once and never reaches this code.
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::bkoff_needed_enter`, clears
+  `need_backoff_` when the frame to send is a response, and nothing sets it again for the data
+  frame that follows; `c_perform_backoff` then backs off only for `need_backoff_`, a retry or
+  `cw_required_`. A first frame that arrives on a busy medium (IDLE to DEFER, `c_idle_defer`) does
+  not set it either, because `need_backoff_` starts false.
+- **What differs:** a station whose contention window is over (`cw_required_` false), which answers
+  a frame and then has data of its own - or whose first frame of the run met a busy medium - sends
+  that data a DIFS after the medium goes idle, discarding any frozen backoff, where the reference
+  draws or resumes a backoff first. With traffic in one direction only, as in
+  `wlan-dcf-two-station`, the path is not reached: the receiver never has data, and the sender's
+  `need_backoff_` stays set from its first success.
+- **Observable:** in two-way traffic, more collisions between the answering station's data frame
+  and the other stations' backoffs than the reference has, and a media access delay without the
+  backoff's share for those frames. Not measured.
+- **Tests:** none yet. A fix would set the flag for every deferred data frame outside the
+  reference's special branches, and would move the saturated and two-way results of this
+  module's own suite, so it waits for a reference capture with traffic in both directions.
 
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
