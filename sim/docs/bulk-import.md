@@ -228,7 +228,8 @@ A `*` marks a model this cause does not stop alone: other causes at the same sta
 (`strace`, the opens of relative names, which are the model's: the harness runs in a directory of
 its own), and a model that tried to open a file that is not there has **"missing reference data
 file"** as its first blocking cause, whether or not it then reached its wait: what it reached was
-the reference's file-not-found path.
+the reference's file-not-found path. The lists below are against that first export; the full export
+of 2026-12-24, data files included, is compared at the end of this section.
 
 No run tried to open a file that is not there.
 
