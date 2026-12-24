@@ -1,0 +1,153 @@
+The VM output of the capture, in the order it was produced (2026-12-23). PROVENANCE: the
+program output of our own NLWDmk and of the reference simulator; blank lines removed.
+
+##### nlwd_capture.sh gen
+=== existing NLWD files: 
+=== identity of the support file: 
+Comparing files NLWDsup.ex.c and C:\PROGRAM FILES\OPNET\14.5.A\MODELS\STD\WIRELESS_LAN\WLAN_SUPPORT.EX.C
+FC: no differences encountered
+=== op_mkema: 
+---------------------------------------------------------
+Ema executable program (NLWDmk.dev32.i0.em.x) produced.
+---------------------------------------------------------
+=== write: 
+NLWDmk: read process model 'wlan_dispatch'
+NLWDmk:   child processes: 2
+NLWDmk:   child process: 'wlan_mac' -> 'NLWDmac'
+NLWDmk:   child process: 'wlan_mac_hcf' -> 'NLWDhcf'
+NLWDmk:   external files: 19: ams_basetraf_supp ams_support_v2 ip_addr_v4 oms_auto_addr_support oms_basetraf oms_bgutil oms_data_def oms_dim_stat_support oms_dist_support oms_ext_file_support oms_ot_support oms_pipeline oms_pr oms_routing_convergence oms_rr oms_sim_attr_cache oms_sv oms_tan wlan_support
+NLWDmk:   external file: 'wlan_support' -> 'NLWDsup'
+NLWDmk:   states: 1
+NLWDmk:   state spawn Enter Execs line 15: "wlan_mac_hcf" -> "NLWDhcf"
+NLWDmk:   state spawn Enter Execs line 16: "wlan_mac" -> "NLWDmac"
+NLWDmk: wrote NLWDdisp.pr.m (5 rename(s))
+NLWDmk: read process model 'wlan_mac'
+NLWDmk:   child processes: 0
+NLWDmk:   external files: 20: ams_basetraf_supp ams_support_v2 apptrack_support ip_addr_v4 oms_auto_addr_support oms_basetraf oms_bgutil oms_data_def oms_dim_stat_support oms_dist_support oms_ext_file_support oms_ot_support oms_pipeline oms_pr oms_routing_convergence oms_rr oms_sim_attr_cache oms_sv oms_tan wlan_support
+NLWDmk:   external file: 'wlan_support' -> 'NLWDsup'
+NLWDmk:   states: 10
+NLWDmk: wrote NLWDmac.pr.m (1 rename(s))
+NLWDmk: read process model 'wlan_mac_hcf'
+NLWDmk:   child processes: 0
+NLWDmk:   external files: 19: ams_basetraf_supp ams_support_v2 ip_addr_v4 oms_auto_addr_support oms_basetraf oms_bgutil oms_data_def oms_dim_stat_support oms_dist_support oms_ext_file_support oms_ot_support oms_pipeline oms_pr oms_routing_convergence oms_rr oms_sim_attr_cache oms_sv oms_tan wlan_support
+NLWDmk:   external file: 'wlan_support' -> 'NLWDsup'
+NLWDmk:   states: 10
+NLWDmk: wrote NLWDhcf.pr.m (1 rename(s))
+NLWDmk: read process model 'wlan_mac_interface'
+NLWDmk:   child processes: 0
+NLWDmk:   external files: 3: oms_auto_addr_support oms_pr oms_tan
+NLWDmk:   states: 6
+NLWDmk: wrote NLWDintf.pr.m (0 rename(s))
+NLWDmk: read process model 'sink'
+NLWDmk:   child processes: 0
+NLWDmk:   external files: 0:
+NLWDmk:   states: 4
+NLWDmk:   removed 1 ambiguous transition(s) out of DISCARD
+NLWDmk: wrote NLWDsink.pr.m (0 rename(s))
+NLWDmk: read node model 'wlan_station_adv'
+NLWDmk:   processor 'wireless_lan_mac' runs 'wlan_dispatch'
+NLWDmk:   processor 'wireless_lan_mac' now runs 'NLWDdisp'
+NLWDmk:   processor 'source' runs 'bursty_source'
+NLWDmk:   processor 'sink' runs 'sink'
+NLWDmk:   processor 'sink' now runs 'NLWDsink'
+NLWDmk:   processor 'wlan_mac_intf' runs 'wlan_mac_interface'
+NLWDmk:   processor 'wlan_mac_intf' now runs 'NLWDintf'
+NLWDmk:   1 transmitter object(s)
+NLWDmk:   transmitter 'rxgroup model': wlan_rxgroup -> NLWDrxgroup
+NLWDmk:   transmitter 'txdel model': wlan_txdel -> NLWDtxdel
+NLWDmk:   transmitter 'chanmatch model': wlan_chanmatch -> NLWDchanmatch
+NLWDmk:   transmitter 'propdel model': wlan_propdel -> NLWDpropdel
+NLWDmk:   1 receiver object(s)
+NLWDmk:   receiver 'power model': wlan_power -> NLWDpower
+NLWDmk:   receiver 'inoise model': wlan_inoise -> NLWDinoise
+NLWDmk:   receiver 'ber model': wlan_ber -> NLWDber
+NLWDmk:   receiver 'error model': wlan_error -> NLWDerror
+NLWDmk:   receiver 'ecc model': wlan_ecc -> NLWDecc
+NLWDmk:   final transmitter 'rxgroup model' = 'NLWDrxgroup'
+NLWDmk:   final transmitter 'txdel model' = 'NLWDtxdel'
+NLWDmk:   final transmitter 'closure model' = 'dra_closure'
+NLWDmk:   final transmitter 'chanmatch model' = 'NLWDchanmatch'
+NLWDmk:   final transmitter 'tagain model' = 'NONE'
+NLWDmk:   final transmitter 'propdel model' = 'NLWDpropdel'
+NLWDmk:   final transmitter 'modulation' = 'dpsk'
+NLWDmk:   final receiver 'ragain model' = 'NONE'
+NLWDmk:   final receiver 'power model' = 'NLWDpower'
+NLWDmk:   final receiver 'bkgnoise model' = 'dra_bkgnoise'
+NLWDmk:   final receiver 'inoise model' = 'NLWDinoise'
+NLWDmk:   final receiver 'snr model' = 'dra_snr'
+NLWDmk:   final receiver 'ber model' = 'NLWDber'
+NLWDmk:   final receiver 'error model' = 'NLWDerror'
+NLWDmk:   final receiver 'ecc model' = 'NLWDecc'
+NLWDmk:   final receiver 'modulation' = 'dpsk'
+NLWDmk: wrote NLWDsta.nd.m
+NLWDmk: wrote network model 'NLWD2'
+NLWDmk: wrote probe list 'NLWD2'
+NLWDMK_OK
+<<< Recoverable Error >>>
+  * Time:      16:39:59 Wed Dec 23 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+<<< Recoverable Error >>>
+  * Time:      16:40:00 Wed Dec 23 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'a': missing model NLWDsta; site 'b': missing model NLWDsta
+=== NLWD files now: 
+ Volume in drive C is Windows
+ Volume Serial Number is A88B-BF24
+ Directory of C:\Users\Docker\op_models
+12/23/2026  04:40 PM             5,626 NLWD2.nt.m
+12/23/2026  04:40 PM            48,907 NLWD2.pb.m
+12/23/2026  08:40 AM             5,808 NLWDber.ps.c
+12/23/2026  08:40 AM             2,250 NLWDchanmatch.ps.c
+12/23/2026  04:39 PM           120,136 NLWDdisp.pr.m
+12/23/2026  08:40 AM             6,211 NLWDecc.ps.c
+12/23/2026  08:40 AM             9,081 NLWDerror.ps.c
+12/23/2026  04:39 PM           645,253 NLWDhcf.pr.m
+12/23/2026  08:40 AM             3,342 NLWDinoise.ps.c
+12/23/2026  04:39 PM            15,666 NLWDintf.pr.m
+12/23/2026  04:39 PM           397,823 NLWDmac.pr.m
+12/23/2026  04:39 PM           101,091 NLWDmk.dev32.i0.em.obj
+12/23/2026  04:39 PM           216,064 NLWDmk.dev32.i0.em.pdb
+12/23/2026  04:39 PM            28,672 NLWDmk.dev32.i0.em.x
+12/23/2026  04:39 PM               380 NLWDmk.dev32.i0.em.x.manifest
+12/23/2026  08:40 AM            29,276 NLWDmk.em.c
+12/23/2026  08:40 AM            11,784 NLWDpower.ps.c
+12/23/2026  08:40 AM             4,622 NLWDpropdel.ps.c
+12/23/2026  08:40 AM             5,005 NLWDrxgroup.ps.c
+12/23/2026  04:39 PM             7,874 NLWDsink.pr.m
+12/23/2026  04:40 PM            15,878 NLWDsta.nd.m
+12/23/2026  08:40 AM            47,597 NLWDsup.ex.c
+12/23/2026  08:40 AM             7,319 NLWDtxdel.ps.c
+              23 File(s)      1,735,665 bytes
+               0 Dir(s)  37,317,238,784 bytes free
+NLWD_GEN_END
+
+##### nlwd_capture.sh diag 1 2  (the lines the three instrumented stages printed; this run was
+##### made with the three simulation attributes on the command line, after a first trial without
+##### them in which the closure stage rejected every transmission and b received nothing)
+NLWDDIAG rxgroup tx node 2 rx node 3 eligible
+NLWDDIAG rxgroup tx node 3 rx node 2 eligible
+NLWDDIAG chanmatch t 0.100000000 tx_freq 2401000000 tx_bw 22000000 rx_freq 2401000000 rx_bw 22000000
+NLWDDIAG power t 0.100000033 dist 9.9999999999990745 tx_power 0.0050000000000000001 path_loss 9.7964375535990506e-007 rcvd 4.8982187767995257e-009 match 0
+NLWDDIAG chanmatch t 0.100313306 tx_freq 2401000000 tx_bw 22000000 rx_freq 2401000000 rx_bw 22000000
+NLWDDIAG power t 0.100313339 dist 9.9999999999990745 tx_power 0.0050000000000000001 path_loss 9.7964375535990506e-007 rcvd 4.8982187767995257e-009 match 0
+NLWDDIAG chanmatch t 0.110000000 tx_freq 2401000000 tx_bw 22000000 rx_freq 2401000000 rx_bw 22000000
+NLWDDIAG power t 0.110000033 dist 9.9999999999990745 tx_power 0.0050000000000000001 path_loss 9.7964375535990506e-007 rcvd 4.8982187767995257e-009 match 0
+NLWDDIAG chanmatch t 0.110313306 tx_freq 2401000000 tx_bw 22000000 rx_freq 2401000000 rx_bw 22000000
+NLWDDIAG power t 0.110313339 dist 9.9999999999990745 tx_power 0.0050000000000000001 path_loss 9.7964375535990506e-007 rcvd 4.8982187767995257e-009 match 0
+NLWDDIAG chanmatch t 0.120000000 tx_freq 2401000000 tx_bw 22000000 rx_freq 2401000000 rx_bw 22000000
+NLWDDIAG power t 0.120000033 dist 9.9999999999990745 tx_power 0.0050000000000000001 path_loss 9.7964375535990506e-007 rcvd 4.8982187767995257e-009 match 0
+NLWDDIAG chanmatch t 0.120313306 tx_freq 2401000000 tx_bw 22000000 rx_freq 2401000000 rx_bw 22000000
+NLWDDIAG power t 0.120313339 dist 9.9999999999990745 tx_power 0.0050000000000000001 path_loss 9.7964375535990506e-007 rcvd 4.8982187767995257e-009 match 0
+
+##### nlwd_capture.sh clean
+===LEFT in the model directory:
+File Not Found
+===LEFT under op_admin:
+===CLEAN_END

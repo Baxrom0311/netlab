@@ -311,3 +311,27 @@ rpg_flow.pr.c              conditional-uninitialized=1 sometimes-uninitialized=1
 rpg_mgr.pr.c               conditional-uninitialized=3 sometimes-uninitialized=1
 rpg_onoff_source.pr.c
 rpg_source.pr.c
+
+# The wireless LAN MAC, 2026-12-23: wlan_dispatch, the two MACs it creates and wlan_mac_interface,
+# generated the same way, and wlan_support.ex.c from the installation. Sixteen sites, finding K111,
+# each read (line
+# numbers are our copies'). Nine are a read after an `else` that calls wlan_error_print, which ends
+# the run through op_sim_end and does not return (K42): wlan_mac.pr.c:1826 `dest_addr`, :4177
+# `wlan_transmit_frame_ptr`; wlan_mac_hcf.pr.c:4368 `total_pk_size` and `wlan_transmit_frame_ptr`.
+# The others: `rcvd_frame_phy_char` (wlan_mac.pr.c:4828, wlan_mac_hcf.pr.c:6560) is read when the
+# PHY is 11g only after the `accept && 11g` read, and every accept-false frame has returned (FOUT)
+# first; `current_index` (:6253, :8162) is set to -1 in the one branch that makes `defrag_ptr`
+# non-nil; `ap_phy_char_flag` (:8599, :12656) is read only behind `bss_flag`, which is set in the
+# same iteration as it; `frame_size` (hcf :2991) is set in each of the three cases its seven
+# callers pass; `ba_state_info_ptr` (hcf :10127) only behind `ba_inactivity`, set beside it;
+# `min_backoff_ac` (hcf :13324) only when min_backoff_slots left OPC_INT_INFINITY, set beside it;
+# `max_cw_ac` (hcf :13330) needs one AC whose AIFSN plus backoff slots is above zero -- every
+# default AIFSN is 2 or more, the reference refuses 1 on a non-AP and does not refuse 0 (K111);
+# `medium` (wlan_support.ex.c:621) is returned only when the search that assigns it found the id;
+# `pkptr` (wlan_mac_interface.pr.c:322) is K96's shape: assigned in the unforced idle state's exit
+# (:299), read in the forced state the same invocation moves to.
+wlan_dispatch.pr.c
+wlan_mac.pr.c              conditional-uninitialized=4 sometimes-uninitialized=1
+wlan_mac_hcf.pr.c          conditional-uninitialized=7 sometimes-uninitialized=2
+wlan_mac_interface.pr.c    sometimes-uninitialized=1
+wlan_support.ex.c          conditional-uninitialized=1
