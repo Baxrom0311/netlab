@@ -279,6 +279,9 @@ typedef struct {
         long long       _align_l;
     } _opaque;
 } Evhandle;
+/* p_ev_const.h:43 spells it { OPC_EV_ID_INVALID, OPC_NIL }; here the all-zero blob, which the shim
+ * reads as the default handle, naming no event (wlan_mac.pr.c:883 initialises a local with it). */
+#define OPC_EV_HANDLE_INVALID   { { { 0 } } }
 
 /* Log_Handle, Pmohandle and Cmohandle are value types in reference code too, but ours own
  * std::strings, so the C side carries an id into a registry the shim keeps. ADAPTED.
@@ -399,6 +402,9 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_TIME_INVALID        (-OPC_DBL_INFINITY)
 
 #define OPC_INT_INFINITY        2147483647
+/* p_attr_const.h:25: a double attribute's "disabled" value (wlan_mac.pr.c:1612 compares a
+ * statistic wire's threshold with it). */
+#define OPC_BOOLDBL_DISABLED    (-OPC_DBL_INFINITY)
 #define OPC_INT_INVALID         (-2147483645)
 #define OPC_INT_UNDEF           2147483646
 #define OPC_INT64_MIN           (-9223372036854775807LL - 1)
@@ -664,7 +670,8 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 
 /* ------------------------------------------------------------------------------------------
  * Animation. This product has no animation subsystem; the constants exist so that a model which
- * only mentions them still compiles, and every op_anim_* below aborts if actually called.
+ * only mentions them still compiles, and every op_anim_* below answers as the reference's own
+ * kernel built without animation does (op_kp_cover.h:172-226; src/opnet_c_shim.cpp says more).
  * ---------------------------------------------------------------------------------------- */
 #define OPC_ANIM_ANVID_NONE     -4
 #define OPC_ANIM_ID_NIL         (-2)
@@ -703,8 +710,8 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
  * register ids of adp_pub.h:448-473. The integer registers are bit-encoded and the string
  * registers are POINTERS into the reference's own alias array, not small integers: four sources
  * pass OPC_ANIM_REG_*_STR where a const char* is wanted, which a plain integer cannot be. The
- * array is the reference's global; nothing in this build defines it, and nothing can reach it
- * because every op_anim_* entry point aborts by name. */
+ * array is the reference's global; nothing in this build defines it, and nothing reads it
+ * because every op_anim_* entry point ignores its arguments, as the no-animation kernel does. */
 #define OPC_ANIM_REG_TYPE_INT   ((int)(0xDE870000))
 #define OPC_ANIM_REG_TYPE_STR   ((int)(0xDE880000))
 extern char AdpS_String_Reg_Alias[];
@@ -998,6 +1005,7 @@ extern OpT_Packet_Size op_pk_nfd_size (const Packet* pkptr, const char* field_na
 extern Compcode     op_pk_nfd_size_set (Packet* pkptr, const char* field_name, int size_bits);
 extern int          op_pk_nfd_name_to_index (const Packet* pkptr, const char* field_name);
 extern int          op_pk_nfd_type (const Packet* pkptr, const char* field_name);
+extern int          op_pk_fd_type (const Packet* pkptr, int field_index);
 extern int          op_pk_name_to_index (const char* format_name, const char* field_name);
 /* Indexed fields. The 8-argument op_pk_fd_set is (pkptr, index, type, value, size_bits,
  * copy_proc, destroy_proc, size_bytes); the 5-argument form drops the three struct arguments. */
@@ -1226,6 +1234,13 @@ extern List*        op_prg_gdf_read (const char* file_name);
 typedef struct PrgT_Mutex PrgT_Mutex;
 extern Compcode     op_prg_mt_global_lock (void);
 extern Compcode     op_prg_mt_global_unlock (void);
+/* The mutex options and lock modes, p_prg_const.h:37-49 over prg.h:470-485. */
+#define OPC_MT_MUTEX_NO_OPTIONS     0x00
+#define OPC_MT_MUTEX_RECURSIVE      0x01
+#define OPC_MT_MUTEX_READER_WRITER  0x02
+#define OPC_MT_MUTEX_RANK_CHECK     0x10
+#define OPC_MT_MUTEX_LOCK_READER    0x01
+#define OPC_MT_MUTEX_LOCK_WRITER    0x02
 extern PrgT_Mutex*  op_prg_mt_mutex_create (int options, int rank, const char* description);
 extern Compcode     op_prg_mt_mutex_lock (PrgT_Mutex* mutex_ptr, int option);
 extern Compcode     op_prg_mt_mutex_unlock (PrgT_Mutex* mutex_ptr);
@@ -1392,8 +1407,9 @@ extern Anvid        op_anim_lprobe_anvid (const char* label);
 extern void         op_anim_macro_close (int macro_id);
 extern Apptrackhandle op_apptrack_create (const char* dir_path_name, const char* base_file_name);
 extern Compcode     op_apptrack_destroy (Apptrackhandle apptrack_hndl);
-extern Compcode     op_radio_txch_rxgroup_get (Objid txch_objid, int* count_ptr, Objid** objid_arr_ptr);
-extern Compcode     op_radio_txch_rxgroup_set (Objid txch_objid, int count, Objid* objid_arr);
+/* radio_prim_prototypes.h:28-34: the count is unsigned and the set takes a const array. */
+extern Compcode     op_radio_txch_rxgroup_get (Objid txch_objid, unsigned int* count_ptr, Objid** objid_arr_ptr);
+extern Compcode     op_radio_txch_rxgroup_set (Objid txch_objid, unsigned int count, const Objid* objid_arr);
 extern void         op_rte_topo_print (Topology* topology_ptr);
 /* pnni/pnni_rte_support.ex.c:39,84 assigns the result to a `static Topology*` initialised to
  * OPC_NIL, and passes a protocol name and a state mask. */

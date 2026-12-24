@@ -30,7 +30,9 @@ add_library(netlab_refport
   src/ref_state.cpp
   src/tr_formats.cpp
   src/fddi_formats.cpp
+  src/wlan_formats.cpp
   src/oma_ot_shim.c
+  src/ref_ip_rte_view.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -48,6 +50,9 @@ add_library(netlab_refport
   ref/src/docsis_attribute_definer.pr.c
   ref/src/smart_mac_support.ex.c
   ref/src/docsis_log_support.ex.c
+  ref/src/serial_hub.pr.c
+  ref/src/oms_failrec.pr.c
+  ref/src/oms_failrec_support.ex.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
   ref/src/isakmp_support.ex.c
@@ -84,6 +89,11 @@ add_library(netlab_refport
   ref/src/Plane.pr.c
   ref/src/ip_traf_gen.pr.c
   ref/src/ip_vpn_config.pr.c
+  ref/src/rpg_dispatcher.pr.c
+  ref/src/rpg_mgr.pr.c
+  ref/src/rpg_flow.pr.c
+  ref/src/rpg_source.pr.c
+  ref/src/rpg_onoff_source.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -148,6 +158,9 @@ set_target_properties(netlab_refport PROPERTIES
 # configuration in which they silently do nothing.
 target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL)
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
+# netlab_netmodel: op_ima_obj_pos_get samples a node's trajectory by netmodel::Trajectory's own rule
+# (src/opnet_c_shim.cpp). netlab_netmodel does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_netmodel)
 # netlab_ip: ref/src/ip_encap_v4.pr.c is an IP model, and src/ref_ip_support.cpp satisfies the
 # reference's own ip support library over this module's formats and protocol table rather than
 # over a second copy of them. netlab_ip does not link netlab_refport, so there is no cycle.
@@ -266,6 +279,11 @@ set_source_files_properties(
   ref/src/Plane.pr.c
   ref/src/ip_traf_gen.pr.c
   ref/src/ip_vpn_config.pr.c
+  ref/src/rpg_dispatcher.pr.c
+  ref/src/rpg_mgr.pr.c
+  ref/src/rpg_flow.pr.c
+  ref/src/rpg_source.pr.c
+  ref/src/rpg_onoff_source.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -273,6 +291,16 @@ set_source_files_properties(
   ref/src/oms_pipeline.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# ref/src/rpg_flow.pr.c and ref/src/rpg_mgr.pr.c: -Wsometimes-uninitialized, one site each, Clang
+# alone (finding K96). rpg_flow.pr.c:567 `current_time` is the fddi_mac_v4 shape below: the switch
+# case is the generated FSM's entry for a FORCED state's enter block (GENERATE), never resumed, and
+# its one way in is FLOW_ON's exit, which assigned the variable. rpg_mgr.pr.c:729 `k` is assigned
+# for the two F-FSNDP types and its procedure is called only for them (:1438). Not reached in a
+# run; the flow gate's baseline carries both sites, so the class is off for these two files only.
+set_source_files_properties(ref/src/rpg_flow.pr.c ref/src/rpg_mgr.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
 # The resource tier's three files that need more than the block above. Every count below is from a
 # syntax-only pass on this machine, GCC 15.2 and Clang 21.1.8, 2026-12-22, with the target's own
@@ -400,6 +428,8 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/starburst_end_sim_info.pr.c
   ref/src/smart_mac_config.pr.c
   ref/src/docsis_attribute_definer.pr.c
+  ref/src/serial_hub.pr.c
+  ref/src/oms_failrec.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
@@ -418,11 +448,12 @@ set_source_files_properties(ref/src/pnni_overload_proc.pr.c
 #   OmsC_Buffer_Enqueue_Memory_Alloc_Failed, which our oms_buffer.ex.c returns only when an
 #   allocation fails. The reference's code, kept as written.
 # ref/src/smart_mac_support.ex.c, ref/src/docsis_log_support.ex.c -- nothing beyond the relaxation
-#   block; measured, each also compiles clean without it.
+#   block; measured, each also compiles clean without it. ref/src/oms_failrec_support.ex.c the same.
 set_source_files_properties(ref/src/oms_buffer_pool_demo.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
 set_source_files_properties(ref/src/smart_mac_support.ex.c ref/src/docsis_log_support.ex.c
+  ref/src/oms_failrec_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(
@@ -802,11 +833,16 @@ add_executable(netlab_refport_tests
   tests/tail_c_probe.c
   tests/test_tail_models.cpp
   tests/test_prm_defaults.cpp
+  tests/test_serial_hub.cpp
+  tests/test_oms_failrec.cpp
   tests/k81_field_width_probe.c
   tests/test_k81_field_width.cpp
+  tests/k6_struct_probe.c
+  tests/test_k6_struct_fields.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
-  tests/test_ip_vpn_config.cpp)
+  tests/test_ip_vpn_config.cpp
+  tests/test_rpg.cpp)
 # tests/tier4_c_probe.c is OURS and is C because it has to include ref/include/ip_rte_support.h,
 # which no C++ file can (tests/tier4_c_probe.h says why). It gets the reference's relaxation for
 # the same reason a ref/src file does: the diagnostics it would raise are all in the reference
@@ -826,9 +862,14 @@ set_source_files_properties(tests/tail_c_probe.c
 # is in the reference headers it includes.
 set_source_files_properties(tests/k81_field_width_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/k6_struct_probe.c is OURS: the process code of the K6 VM probe, the same way.
+set_source_files_properties(tests/k6_struct_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # What the reference printed for that probe, which the test compares against line for line.
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NETLAB_K6_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k6-struct-fields/run.txt")
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
@@ -923,18 +964,9 @@ add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
 # fddi_mac_v4 keeps network-wide state too (finding K80 (a)): two FDDI rings in two partitions.
-# A flow of ip_traf_gen is no longer refused: the PDF file names oms_dist_load asks for
-# (ref/src/oms_dist_support.ex.c:525) are answered since the merge with sim/tail-models (finding
-# K85), and tests/test_ip_traf_gen.cpp runs one.
-# Plane's first regular interrupt, at 1 s, reaches op_ima_obj_pos_get, which is refused by name
-# (src/opnet_c_shim.cpp); the refusal aborts, so it runs from a hidden case.
-add_test(NAME netlab_refport_refuses_plane_position
-  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
-          -DNETLAB_CASE=[.plane_abort]
-          "-DNETLAB_MESSAGE=op_ima_obj_pos_get -- the reference's last three results are GEOCENTRIC x, y, z"
-          -DNETLAB_MESSAGE_IS_PREFIX=1
-          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
-set_tests_properties(netlab_refport_refuses_plane_position PROPERTIES TIMEOUT 120)
+# A flow of ip_traf_gen is not refused: the PDF file names oms_dist_load asks for
+# (ref/src/oms_dist_support.ex.c:525) are answered (finding K85), and tests/test_ip_traf_gen.cpp
+# runs flows. Plane's op_ima_obj_pos_get is not refused either (finding K84; tests/test_plane.cpp).
 add_test(NAME netlab_refport_refuses_fddi_ring_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.fddi_two_abort]
@@ -969,12 +1001,37 @@ add_test(NAME netlab_refport_refuses_cpu_two_partitions
           "-DNETLAB_MESSAGE=oms_resource_manager in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_cpu_two_partitions PROPERTIES TIMEOUT 120)
+# The Raw Packet Generator keeps network-wide state too (ref_state_kinds.tsv): two dispatchers in
+# two partitions.
+add_test(NAME netlab_refport_refuses_rpg_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.rpg_two_abort]
+          "-DNETLAB_MESSAGE=rpg_dispatcher in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_rpg_two_partitions PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_starburst_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.starburst_two_abort]
           "-DNETLAB_MESSAGE=op_sim_info_get (OPC_SIM_INFO_EXECUTED_EVENTS) with more than one partition"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_starburst_two_partitions PROPERTIES TIMEOUT 120)
+# serial_hub reads each linked router's IP interface table at its initialisation, which in another
+# partition that partition's thread is building concurrently: ip_support_module_data_get refuses it
+# by name (src/ref_ip_support.cpp).
+add_test(NAME netlab_refport_refuses_serial_hub_cross_partition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.serial_hub_cross_partition_abort]
+          "-DNETLAB_MESSAGE=ip_support_module_data_get (node of another partition)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_serial_hub_cross_partition PROPERTIES TIMEOUT 120)
+# oms_failrec fails a node by writing its `condition` (ref/src/oms_failrec_support.ex.c:549), which
+# this product's nodes and links do not act on; the write is refused by name (src/opnet_c_shim.cpp).
+add_test(NAME netlab_refport_refuses_failrec_condition
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.failrec_condition_abort]
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (condition of a node or link: failing one during a run)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_failrec_condition PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
@@ -985,7 +1042,7 @@ add_test(NAME netlab_refport_whole_archive_link
   COMMAND ${CMAKE_COMMAND}
           -DNETLAB_CXX=${CMAKE_CXX_COMPILER}
           -DNETLAB_ARCHIVE=$<TARGET_FILE:netlab_refport>
-          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>,>"
+          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/whole_archive_link.cmake)
 set_tests_properties(netlab_refport_whole_archive_link PROPERTIES TIMEOUT 600)
 

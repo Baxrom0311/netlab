@@ -27,6 +27,7 @@
 
 #include "netlab/ip/encap_support.hpp"
 #include "netlab/ip/formats.hpp"
+#include "netlab/ip/module_data.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/udp/formats.hpp"
 #include "netlab/refport/ref_state.hpp"
@@ -45,6 +46,7 @@ extern "C" {
 #include "oms_tan.h"
 #include "nato.h"
 #include "ip_support.h"
+#include "ref_ip_rte_view.h"
 }
 
 namespace kp = netlab::process::kp;
@@ -805,3 +807,117 @@ char* inet_address_to_nodename(const ::InetT_Address ip_address, char* node_name
 }
 
 }  // extern "C"
+
+// ---- ip_support_module_data_get --------------------------------------------------------------
+// The reference answers from a table every ip_dispatch fills with its OWN module memory at its
+// first invocation (ip/ip_support.ex.c:838-858, called at ip/ip_dispatch.pr.c:954) and returns
+// OPC_NIL for a node with no IP (:880-890). This product's IP is its own, so the answer here is a
+// VIEW of the node's IP module data in the reference's layout, built by src/ref_ip_rte_view.c from
+// our interface table (sim/modules/ip, ModuleData::ifaces) the first time the node is asked about
+// in a run, and kept for the run. What the view fills, and what it leaves zero, is listed there.
+//
+// Where it differs, by construction:
+//  - It is a SNAPSHOT. The reference's pointer is the live module data; a caller that read it
+//    again after an interface changed would see the change there and not here. The one caller,
+//    serial_hub, reads it once, at its initialisation, after waiting four zero-time interrupts
+//    for IP to finish its own (ref/src/serial_hub.pr.c:37-47, :796-830).
+//  - A node whose IP has no interface table yet answers OPC_NIL and is not cached, so that a
+//    caller arriving too early gets the reference's "not an IP node" rather than an empty table
+//    kept for the run.
+//  - An interface's connected link is found by following IP's output stream to the interface:
+//    when it reaches a point-to-point transmitter directly, the transmitter's link; otherwise
+//    none (OPC_OBJID_INVALID). The reference records the link its auto-addressing table names
+//    (ip/ip_dispatch.pr.c:1728, :2220). A row that reaches some other module first -- a MAC, ARP
+//    -- is refused by name below rather than answered with no link, because then a caller would
+//    silently not find the interface.
+//  - An unnumbered interface is refused by name: the reference gives it a 0.0.X.0 address of its
+//    own construction (ip_rte_support.h, ip_rte_intf_addr_is_unnumbered) that ours does not keep.
+//  - The node must be in the caller's partition: the view reads another node's module memory,
+//    which a second partition writes concurrently (CONTRACT.md, determinism). Refused by name.
+namespace {
+struct IpRteViews {
+    std::mutex m;
+    std::uint64_t epoch = 0;
+    std::map<::Objid, ::IpT_Rte_Module_Data*> by_node;
+    // The last run's views are released with the cache at exit, not left to the sanitiser.
+    ~IpRteViews() {
+        for (auto& [node, view] : by_node) netlab_ref_ip_rte_view_destroy(view);
+    }
+};
+IpRteViews& ip_rte_views() {
+    static IpRteViews v;
+    return v;
+}
+
+::Objid connected_link_of(np::ObjId ip_module, std::int32_t out_strm, bool& reached_other) {
+    reached_other = false;
+    if (out_strm < 0) return OPC_OBJID_INVALID;
+    const int n = kp::op_topo_assoc_count(ip_module, np::TopoAssoc::Out, np::ObjType::Stream).value_or(0);
+    for (int k = 0; k < n; ++k) {
+        auto strm = kp::op_topo_assoc(ip_module, np::TopoAssoc::Out, np::ObjType::Stream, k);
+        if (!strm) continue;
+        if (kp::op_ima_obj_attr_get_int32(*strm, "src stream").value_or(-1) != out_strm) continue;
+        auto to = kp::op_topo_assoc(*strm, np::TopoAssoc::Out, np::ObjType::MetaModule, 0);
+        if (!to) return OPC_OBJID_INVALID;
+        if (kp::op_id_to_type(*to).value_or(np::ObjType::Invalid) != np::ObjType::PtTx) {
+            reached_other = true;
+            return OPC_OBJID_INVALID;
+        }
+        auto link = kp::op_topo_assoc(*to, np::TopoAssoc::Out, np::ObjType::MetaLink, 0);
+        return link ? cid(*link) : OPC_OBJID_INVALID;
+    }
+    return OPC_OBJID_INVALID;
+}
+}  // namespace
+
+extern "C" ::IpT_Rte_Module_Data* ip_support_module_data_get(::Objid node_objid) {
+    auto handles = oms::oms_pr_process_discover(oid(node_objid), "ip",
+                                                {{"protocol", np::AttrValue{std::string("ip")}}});
+    if (!handles || handles->empty()) return nullptr;
+    auto mine = kp::object_in_callers_partition(oid(node_objid));
+    if (mine && !*mine) unimplemented("ip_support_module_data_get (node of another partition)");
+    const np::ObjId module = handles->front().module;
+    auto mod = kp::op_kp_module_of(module);
+    if (!mod || *mod == nullptr) return nullptr;
+    const auto* md = static_cast<const netlab::ip::ModuleData*>((*mod)->modmem());
+    if (md == nullptr || md->ifaces.empty()) return nullptr;
+
+    IpRteViews& v = ip_rte_views();
+    std::lock_guard lock(v.m);
+    const std::uint64_t now = netlab::refport::reference_state_epoch();
+    if (v.epoch != now) {
+        // The previous run's views: its caller's tables are gone with its statics.
+        for (auto& [node, view] : v.by_node) netlab_ref_ip_rte_view_destroy(view);
+        v.by_node.clear();
+        v.epoch = now;
+    }
+    if (auto it = v.by_node.find(node_objid); it != v.by_node.end()) return it->second;
+
+    ip_addr_pkg_ready();
+    std::vector<::NetlabRefIpRteRow> rows;
+    rows.reserve(md->ifaces.size());
+    for (const netlab::ip::Iface& f : md->ifaces.all()) {
+        if (f.unnumbered) unimplemented("ip_support_module_data_get (an unnumbered interface)");
+        ::NetlabRefIpRteRow r{};
+        r.address = f.primary.addr.value();
+        r.prefix_length = static_cast<int>(f.primary.prefix.length());
+        r.has_address = f.has_address ? 1 : 0;
+        r.addr_index = f.addr_index;
+        r.out_strm = f.out_strm;
+        r.in_strm = f.in_strm;
+        bool reached_other = false;
+        r.link_objid = f.is_logical() ? OPC_OBJID_INVALID : connected_link_of(module, f.out_strm, reached_other);
+        if (reached_other) {
+            unimplemented("ip_support_module_data_get (an interface whose stream reaches a module that is not "
+                          "a point-to-point transmitter)");
+        }
+        r.link_bandwidth = f.link_bandwidth;
+        r.status = static_cast<int>(f.status);
+        r.link_up = f.link_up ? 1 : 0;
+        rows.push_back(r);
+    }
+    ::IpT_Rte_Module_Data* view =
+        netlab_ref_ip_rte_view_create(node_objid, cid(module), static_cast<int>(rows.size()), rows.data());
+    v.by_node.emplace(node_objid, view);
+    return view;
+}

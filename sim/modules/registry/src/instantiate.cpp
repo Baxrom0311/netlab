@@ -32,6 +32,42 @@ const model::Scenario* pick_scenario(const model::Model& m, const std::string& n
     return nullptr;
 }
 
+// WHERE A NODE IS, on the node object, under the names the reference's models read: `x position`
+// and `y position` (the document's x and y, metres, sim/docs/netmodel.md 2.3), `altitude` (the
+// node's attribute, else 0) and, for a node that moves, the compound `trajectory`, one row per
+// waypoint with `time`, `x`, `y` and `altitude`. refport's op_ima_obj_pos_get reads these
+// (refport/src/opnet_c_shim.cpp); netmodel builds its own Position and Trajectory from the same
+// two document fields, so one document puts a node in one place on either graph.
+std::expected<void, std::string> place_node(process::Network& net, process::ObjId n, const model::Model& m,
+                                            const model::Node& node, const model::Scenario* sc) {
+    net.set_attr(n, "x position", process::AttrValue{node.x});
+    net.set_attr(n, "y position", process::AttrValue{node.y});
+    double altitude = 0.0;
+    if (auto v = netmodel::effective_node_attr(m, node, sc, "altitude")) {
+        if (v->kind == ValueKind::Double) altitude = v->d;
+        else if (v->kind == ValueKind::Int) altitude = static_cast<double>(v->i);
+    }
+    net.set_attr(n, "altitude", process::AttrValue{altitude});
+    auto traj = netmodel::effective_node_attr(m, node, sc, "trajectory");
+    if (!traj || traj->kind != ValueKind::List || traj->items.empty()) return {};
+    auto c = net.add_compound(n, "trajectory");
+    if (!c) return std::unexpected("node '" + node.name + "': cannot carry its trajectory");
+    for (const Value& wp : traj->items) {
+        if (wp.kind != ValueKind::Compound)
+            return std::unexpected("node '" + node.name + "': trajectory entries must be compounds (time, x, y, altitude)");
+        auto row = net.add_row(*c);
+        if (!row) return std::unexpected("node '" + node.name + "': cannot carry its trajectory");
+        for (const model::NamedValue& f : wp.fields) {
+            double d = 0.0;
+            if (f.value.kind == ValueKind::Double) d = f.value.d;
+            else if (f.value.kind == ValueKind::Int) d = static_cast<double>(f.value.i);
+            else return std::unexpected("node '" + node.name + "': trajectory fields must be numeric");
+            net.set_attr(*row, f.name, process::AttrValue{d});
+        }
+    }
+    return {};
+}
+
 // Does a value agree with the kind the process model declares for that attribute?
 //
 // WHY THIS IS CHECKED AT ALL. Several models declare an attribute whose value is a DISTRIBUTION
@@ -231,6 +267,7 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
         auto n = net.add_node(node.name, part_of[i]);
         if (!n) return std::unexpected("node '" + node.name + "' was refused by the engine");
         out.nodes.push_back(*n);
+        if (auto placed = place_node(net, *n, m, node, sc); !placed) return std::unexpected(placed.error());
         for (const model::Module& mo : nm->modules) {
             if (mo.kind != model::ModuleKind::Processor && mo.kind != model::ModuleKind::Queue) {
                 // A transceiver belongs to a link, and this graph has none. Named, not skipped.

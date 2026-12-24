@@ -12,7 +12,7 @@ Everything is decided; do not re-open design questions. Decisions (all confirmed
 - C++23 everywhere (kernel, models, CLI, UI). No Python in the new product. Old Python NetLab
   (`lab/`) stays as a separate "real mode" (Mininet/FRR) service and is not touched.
 - Partitioned conservative parallel DES from the start; same seed ⇒ bit-identical results for
-  any thread count. Time = int64 picoseconds. Event order (time, priority, source, seq).
+  any thread count. Time = int64 picoseconds. Event order (time, priority, order of scheduling): the reference's, since 2026-12-23 (finding K72; `sim/docs/kernel.md`).
 - Model format: FlatBuffers binary `.nlm` (JSON only for `nlmdump`). Results: binary
   `scalars.bin` + columnar `vectors/*.bin`, mmap readers. No OPNET `.ov/.os`.
 - Process models: C++ class + FSM data table, JSON export for diagrams. `op_*` KP layer with
@@ -411,8 +411,9 @@ rings of its own and behind the reference's FDDI hub (`refport/tests/test_fddi_r
 twelve devices joined to their twins bring their linked MACs up. Eight complete a spanning
 tree since 2026-12-23 (finding K81, closed: one VM probe, `sim/tools/opnet/probes/k81-field-width/`,
 measured that the reference stores an integer wider than its field whole, and the six reference
-formats of the refport now do); the four FDDI switches stop earlier in our bridge at a duplicate
-address -3, which is finding K72 (the bridge module precedes the MACs in those node models).
+formats of the refport now do); the four FDDI switches stopped earlier in our bridge at a duplicate
+address -3 until finding K72 closed on 2026-12-23 (the bridge module precedes the MACs in those
+node models, and the kernel now runs one instant in the reference's order), and complete it too.
 Findings K80 (what the MAC keeps at file scope, and `op_ev_time` now answering `OPC_TIME_INVALID`
 for a handle `op_ev_valid` rejects -- read, not measured) and K82 (a 32-bit read of a 64-bit field,
 found by the same probe) are open.
@@ -432,6 +433,26 @@ uncovered 79, control 33); with no tunnel it publishes the per-router tunnel max
 `parse`. `rpg_dispatcher` and `wlan_dispatch` were not reached this round: each needs a child
 model as well (`rpg_mgr`; `wlan_mac_hcf`, and `wlan_mac`, of which this product has its own
 and not the reference's).
+
+Then, on `sim/dist-and-dispatch` (2026-12-23): **the distribution loader runs.** The
+installation's 22 `.pd.s` files are not in our extraction (the VM image holds them), so
+`prg_tfile_name_list_get` for the simulation PDFs answers their 22 names, the
+list and order a probe of the reference returned (`tools/opnet/probes/geo-pdf/run.txt`); every
+reference model that loads an `oms_dist` distribution gets past `oms_dist_support.ex.c:525`
+(callers: 3 ported files, 26 of 183 generated and 31 of 172 shipped `.pr.c`, 5 of 383 shipped
+`.ex.c`). `ip_traf_gen`'s configured flows run. **The Raw Packet Generator** -- `rpg_dispatcher`,
+`rpg_mgr`, `rpg_flow`, `rpg_source`, `rpg_onoff_source` -- completes three devices (on the
+branch: registry 112, D1 86, D2 81, one short 56, partial 236, control 33, `ran` 70 and 1853;
+measured on its merge with main at `1b2e0c4f`: registry 126, D1 104, D2 92, one short 38, partial
+230, uncovered 67, control 23, refused 12, `ran` 71 and 1855; and on its merge with main at
+`eb39edd2`, after #312 mapped the coax bus transceivers: D2 97, refused 7, `ran` 76, the rest
+unchanged). And
+**`op_ima_obj_pos_get` is no longer refused** in the C shim: it answers the reference's six
+results, measured on the reference by the same probe, from the position the registry now copies
+from the document onto each node (finding K84). `wlan_dispatch` stays blocked: the reference's
+`wlan_mac` and `wlan_mac_hcf` call `op_prg_mt_mutex_create` (`wlan_mac.pr.c:1622`,
+`wlan_mac_hcf.pr.c:1834`) and `op_pk_fd_set_ptr` (K6), both refused, so the comparison with ours
+was not made.
 
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in
@@ -488,8 +509,10 @@ easy to mistake for it. `sim/tools/opnet/port_gap.py` measures all of them and *
 match `CMakeLists.txt`** -- they are defaults in the tool, not `--cflags`, precisely so the tool
 and the build cannot describe different trees; that invariant has broken twice.
 
-**The KP layer:** 243 implemented, 66 adapted, 4 partial, 25 unimplemented of 338
-(`sim/docs/process-kp-coverage.md`). Seven of the 25 are the External System Interface, which is
+**The KP layer:** 246 implemented, 79 adapted, 4 partial, 20 unimplemented of 349
+(`sim/docs/process-kp-coverage.md`, regenerated 2026-12-23 on `sim/radio-objects`: the receiver
+group and transmission data KPs, finding K110, the structure-field KPs, K6, and `op_pk_fd_type`).
+Seven of the 20 are the External System Interface, which is
 **refused by name, not pending** (#249, 2026-12-22): 0 of the 555 reference sources call it and 0
 of the 404 node models hold an esys module. `sim/docs/process.md` section 13.1 has the counts, the
 five places the refusal stands and what implementing it would take.

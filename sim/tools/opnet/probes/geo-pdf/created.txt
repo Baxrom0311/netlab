@@ -1,0 +1,26 @@
+# The probe's run of 2026-12-23 (one submission). Files the run added to C:\Users\Docker\op_models
+# (mod_after minus mod_before); after the exact-name delete the directory listing was identical to
+# the one taken before the run (mod_cleaned == mod_before, 853 entries). Files under the installation's
+# models\ tree: 12277 before, 12277 after; none named NLGQ*.
+NLGQ0.dev32.i0.nt.dll
+NLGQ0.dev32.i0.nt.dll.manifest
+NLGQ0.dev32.i0.nt.exp
+NLGQ0.dev32.i0.nt.lib
+NLGQ0.dev32.i0.nt.pdb
+NLGQ0.nt.m
+NLGQ0N.nd.m
+NLGQ0P.dev32.i0.pr.obj
+NLGQ0P.pr.c
+NLGQ0P.pr.m
+NLGQmk.dev32.i0.em.obj
+NLGQmk.dev32.i0.em.pdb
+NLGQmk.dev32.i0.em.x
+NLGQmk.dev32.i0.em.x.manifest
+NLGQmk.em.c
+# The tools' own temporaries in C:\Users\Docker\op_admin\tmp, left where the tools leave them:
+#   C:\Users\Docker\op_admin\tmp\bind_err_2532
+#   C:\Users\Docker\op_admin\tmp\cc_err_656
+#   C:\Users\Docker\op_admin\tmp\NLGQ0P.pr.tmp.c
+#   C:\Users\Docker\op_admin\tmp\NLGQmk.em.tmp.c
+#   C:\Users\Docker\op_admin\tmp\so_objs.2532
+#   C:\Users\Docker\op_admin\tmp\so_syms.2532

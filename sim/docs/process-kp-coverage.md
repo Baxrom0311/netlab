@@ -6,11 +6,11 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 
 | status | count |
 |---|---|
-| implemented | 243 |
-| adapted | 68 |
+| implemented | 246 |
+| adapted | 81 |
 | partial | 4 |
-| unimplemented | 24 |
-| total | 339 |
+| unimplemented | 18 |
+| total | 349 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -98,6 +98,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_nfd_size_set` | unimplemented | yes | 29 | needs a per-packet width for a declared field, which lives in packet::Record; FieldSizing resolves how a width is derived, not a runtime override |
 | pk | `op_pk_nfd_name_to_index` | implemented | yes | 71 |  |
 | pk | `op_pk_nfd_type` | implemented | yes | 6 |  |
+| pk | `op_pk_fd_type` | implemented | yes | 0 | the numbered form; no reference source calls it, the K6 probe does |
 | pk | `op_pk_fd_set` | implemented | yes | 155 | four-argument form creates numbered fields outside the format (K7) |
 | pk | `op_pk_fd_get` | implemented | yes | 94 |  |
 | pk | `op_pk_fd_max_index` | implemented | yes | 33 | over the format's fields and the numbered ones (K7) |
@@ -142,6 +143,12 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | pk | `op_pk_fd_get_objid` | implemented | yes | 0 |  |
 | pk | `op_pk_fd_get_pkid` | implemented | yes | 4 |  |
 | pk | `op_pk_fd_get_ptr` | implemented | yes | 8 |  |
+| pk | `op_pk_fd_set_struct` | adapted | no | 0 | our name: the reference's op_pk_fd_set_ptr with its copy and deallocation procedures (K6): a packet::StructRef, charged the size given; the C shim's op_pk_fd_set_ptr |
+| pk | `op_pk_nfd_set_struct` | adapted | no | 0 | our name: the same by name; the C shim's op_pk_nfd_set_ptr |
+| pk | `op_pk_fd_access_struct` | adapted | no | 0 | our name: the stored block; for a write, the packet's own block first if another packet shares it (K6); the C shim's op_pk_fd_access_ptr and _read_only_ptr |
+| pk | `op_pk_nfd_access_struct` | adapted | no | 0 | our name: the same by name; the C shim's op_pk_nfd_access and _read_only_ptr |
+| pk | `op_pk_fd_get_struct` | adapted | no | 0 | our name: hands the stored block to the caller and strips the field, as the reference does (K6, measured); the C shim's op_pk_fd_get_ptr |
+| pk | `op_pk_nfd_get_struct` | adapted | no | 0 | our name: the same by name; the C shim's op_pk_nfd_get_ptr |
 | pk | `op_pk_fd_get_pkt` | implemented | yes | 13 | removes the nested packet |
 | pk | `op_pk_fd_access_ptr` | implemented | yes | 31 |  |
 | pk | `op_pk_fd_access_read_only_ptr` | implemented | yes | 34 | no const enforcement beyond the signature |
@@ -255,7 +262,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ima | `op_ima_sim_attr_get_str` | implemented | yes | 2 |  |
 | ima | `op_ima_sim_attr_exists` | implemented | yes | 209 |  |
 | ima | `op_ima_obj_hname_get` | implemented | yes | 16 | node.module |
-| ima | `op_ima_obj_pos_get` | adapted | yes | 66 | from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform |
+| ima | `op_ima_obj_pos_get` | adapted | yes | 66 | from the position attributes of the object or an ancestor; x/y/z are metres, no geocentric transform. The C prototype in refport answers the reference's six results instead (finding K84) |
 | ima | `op_ima_obj_pos_notification_register` | unimplemented | yes | 2 | nothing moves a process-module object, so no callback could ever fire |
 | ima | `op_ima_obj_command` | adapted | yes | 3 | a command the transmitter's process model declares (FsmDef::commands) arrives as a forced remote interrupt; "abort" on a bus transmitter channel is the one declared |
 | ima | `op_ima_obj_event_notify` | unimplemented | yes | 7 | notifies a transceiver channel of an event; no model here takes one |
@@ -337,17 +344,20 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sar | `op_sar_rsmbuf_pk_remove` | implemented | yes | 82 | completion order |
 | sar | `op_sar_rsmbuf_pk_count` | implemented | yes | 80 |  |
 | sar | `op_sar_rsmbuf_pk_flush` | implemented | yes | 10 | drops the incomplete SDUs at least that old; 0 drops all |
-| anim | `op_anim_macro_create` | unimplemented | yes | 9 | there is no animation subsystem to write to. The reference's own !SUPPORT_ANIMATION build defines this as (OPC_ANIM_ID_NIL) and macro_close/destroy as nothing (op_kp_cover.h:172-184), so a prescribed degenerate behaviour does exist; adopting it is a decision against the no-analogue-aborts rule, not a port |
-| anim | `op_anim_macro_close` | unimplemented | yes | 9 | as op_anim_macro_create |
+| anim | `op_anim_macro_create` | adapted | yes | 9 | the reference's own kernel built without animation: op_kp_cover.h:182 defines it as (OPC_ANIM_ID_NIL), which it returns; this product has no animation subsystem. Decided 2026-12-23, with the C entry points of every op_anim_* in refport (src/opnet_c_shim.cpp) |
+| anim | `op_anim_macro_close` | adapted | yes | 9 | does nothing, as op_kp_cover.h:184 defines it without animation |
 | apptrack | `op_apptrack_create` | unimplemented | yes | 1 | the ACE application-tracking layer (include/apptrack.h), which this product has no part of. As with op_anim_macro_create, the reference's !OPD_SUPPORT_APPTRACK build prescribes (OPC_NIL) here and OPC_COMPCODE_FAILURE for the rest (op_kp_cover.h:266-280) |
 | apptrack | `op_apptrack_destroy` | unimplemented | yes | 1 | as op_apptrack_create |
-| radio | `op_radio_txch_rxgroup_get` | unimplemented | yes | 2 | radio channels and their receiver groups are netmodel's, which process may not depend on |
-| radio | `op_radio_txch_rxgroup_set` | unimplemented | yes | 2 | as op_radio_txch_rxgroup_get |
+| radio | `op_radio_txch_rxgroup_get` | adapted | yes | 2 | the group of a RATXCH object as the radio medium installed on the network keeps it (Network::set_radio_service; wireless::WirelessShared); a vector here, an array the caller frees in the C shim |
+| radio | `op_radio_txch_rxgroup_set` | implemented | yes | 2 | replaces the group until the medium next recomputes its groups |
 | rte | `op_rte_topo_print` | unimplemented | yes | 1 | prints a routing topology map object, which this module has no type for |
 | tbl | `op_tbl_modulation_get` | unimplemented | yes | 10 | modulation curves belong to netmodel |
 | tbl | `op_tbl_pat_gain` | unimplemented | yes | 8 | antenna pattern gain belongs to netmodel |
-| td | `op_td_get_dbl` | unimplemented | yes | 3 | reads a transmission data attribute a pipeline stage wrote; packet::Packet carries no TDA array |
-| td | `op_td_get_int` | unimplemented | yes | 12 | as op_td_get_dbl |
+| td | `op_td_get_dbl` | adapted | yes | 3 | packet::Attrs::tda, which the radio receiver fills when it hands a reception up; an attribute it does not set (latitude, longitude, geocentric positions, antenna pointing, modulation and code objects) answers NotFound |
+| td | `op_td_get_int` | adapted | yes | 12 | as op_td_get_dbl, truncated |
+| td | `op_td_is_set` | implemented | yes | 0 | whether the radio receiver set the attribute |
+| td | `op_td_set_dbl` | adapted | no | 0 | our addition: writes packet::Attrs::tda, as the radio receiver does |
+| td | `op_td_set_int` | adapted | no | 0 | our addition, as op_td_set_dbl |
 | esys | `op_esys_interface_value_get` | unimplemented | yes | 0 | refused: the External System Interface needs an esys module and a co-simulation, and this product has neither |
 | esys | `op_esys_interface_value_set` | unimplemented | yes | 0 | as op_esys_interface_value_get |
 | esys | `op_esys_interface_array_get` | unimplemented | yes | 0 | as op_esys_interface_value_get |

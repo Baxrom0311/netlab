@@ -6,6 +6,7 @@
 // keep the window, not in segments as Linux does. sim/docs/tcp.md, "Congestion-control hook",
 // says where the connection calls each operation and why the reference flavours are unchanged.
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -128,6 +129,13 @@ public:
 };
 
 std::unique_ptr<CongestionOps> make_congestion_ops(Algorithm a, const Options& o = {});
+
+// Test seam: when set, every connection hands the algorithm it creates through this function and
+// uses what it returns (the lifecycle tests wrap it in a recorder that forwards every call).
+// Set it before a simulation runs and clear it after; it is not synchronised.
+using OpsWrapperForTest = std::function<std::unique_ptr<CongestionOps>(std::unique_ptr<CongestionOps>)>;
+void set_ops_wrapper_for_test(OpsWrapperForTest w);
+std::unique_ptr<CongestionOps> wrap_for_test(std::unique_ptr<CongestionOps> ops);
 
 // Linux `tcp_is_cwnd_limited`, in bytes.
 bool is_cwnd_limited(const Sock& sk);

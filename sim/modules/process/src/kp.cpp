@@ -456,7 +456,10 @@ KpStatus op_pk_destroy(packet::Packet& pk) {
 KpResult<packet::Packet> op_pk_copy(const packet::Packet& pk) {
     NETLAB_KP_CTX(m);
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    return pk.clone(m->network().packet_ids(m->partition()));  // attributes travel with the body
+    packet::Packet c = pk.clone(m->network().packet_ids(m->partition()));  // attributes travel with the body
+    // The reference's kernel calls each structure field's copy procedure here (finding K6).
+    c.deep_copy_structs();
+    return c;
 }
 KpResult<packet::PacketId> op_pk_id(const packet::Packet& pk) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
@@ -735,12 +738,123 @@ KpStatus op_pk_fd_set(packet::Packet& pk, std::size_t index, packet::Value v, un
     if (!s) return kp_fail(map_err(s.error().code));
     return {};
 }
+KpResult<packet::FieldKind> op_pk_fd_type(const packet::Packet& pk, std::size_t index) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) return pk.format()->fields()[index].kind;
+    if (const auto* s = pk.rec().find_sparse(index)) return s->def.kind;
+    return kp_fail(KpError::NotFound);
+}
 KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     if (fd_in_format(pk, index)) return pk.rec().at(index);
     if (const auto* s = pk.rec().find_sparse(index)) return s->value;
     return kp_fail(KpError::NotFound);
 }
+// ---- structure fields (finding K6; kp.hpp says what each form does) ----------------------------
+namespace {
+// Where a structure field lives: the declared index, or the numbered field's.
+struct StructSlot {
+    bool declared = false;
+    std::size_t index = 0;
+};
+KpResult<StructSlot> struct_slot(const packet::Packet& pk, std::size_t index) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index)) {
+        if (pk.format()->fields()[index].kind != packet::FieldKind::Struct) return kp_fail(KpError::TypeMismatch);
+        return StructSlot{true, index};
+    }
+    const auto* s = pk.rec().find_sparse(index);
+    if (s == nullptr) return kp_fail(KpError::NotFound);
+    if (s->value.index() != 6) return kp_fail(KpError::TypeMismatch);
+    return StructSlot{false, index};
+}
+const packet::StructRef& struct_at(const packet::Packet& pk, StructSlot slot) {
+    if (slot.declared) return std::get<6>(pk.rec().at(slot.index));
+    return std::get<6>(pk.rec().find_sparse(slot.index)->value);
+}
+KpStatus struct_put(packet::Packet& pk, StructSlot slot, packet::StructRef v) {
+    if (slot.declared) {
+        auto st = pk.rec_mut().set_at(slot.index, packet::Value{std::in_place_index<6>, std::move(v)});
+        if (!st) return kp_fail(map_err(st.error().code));
+        return {};
+    }
+    const unsigned bits = pk.rec().find_sparse(slot.index)->def.bits;
+    auto st = pk.rec_mut().set_sparse(slot.index, packet::Value{std::in_place_index<6>, std::move(v)}, bits);
+    if (!st) return kp_fail(map_err(st.error().code));
+    return {};
+}
+KpResult<void*> struct_access(packet::Packet& pk, std::size_t index, bool for_write) {
+    auto slot = struct_slot(pk, index);
+    if (!slot) return kp_fail(slot.error());
+    if (slot->declared && !pk.rec().is_set(index)) return kp_fail(KpError::NotFound);
+    // For a write, detach this packet's body from any other handle sharing it first: a body two
+    // handles share holds ONE copy of the value, so only after the detach does the block's count
+    // say how many packets hold it.
+    if (for_write) (void)pk.rec_mut();
+    const packet::StructRef& cur = struct_at(pk, *slot);
+    if (!cur.block) return kp_fail(KpError::NotFound);
+    // Read-only, or this packet the block's one holder: the block itself.
+    if (!for_write || cur.block.use_count() == 1) return cur.block.get();
+    // Another packet shares it: write to a copy of this packet's own. Detaching the body first
+    // (rec_mut) is what may have made the count 2; the copy is made after it, from the value the
+    // detached body holds.
+    packet::StructRef mine = cur.deep_copy();
+    if (mine.block == cur.block) return cur.block.get();  // no copy procedure: shared, as given
+    void* raw = mine.block.get();
+    if (auto st = struct_put(pk, *slot, std::move(mine)); !st) return kp_fail(st.error());
+    return raw;
+}
+KpResult<void*> struct_get(packet::Packet& pk, std::size_t index) {
+    auto slot = struct_slot(pk, index);
+    if (!slot) return kp_fail(slot.error());
+    if (slot->declared && !pk.rec().is_set(index)) return kp_fail(KpError::NotFound);
+    packet::StructRef cur = struct_at(pk, *slot);  // one more holder while this runs
+    if (!cur.block) return kp_fail(KpError::NotFound);
+    // Strip the field first, so that `cur` may be the block's one holder.
+    if (slot->declared) {
+        (void)pk.rec_mut().set_at(index, packet::default_value(packet::FieldKind::Struct));
+        pk.rec_mut().clear_set(index);
+    } else {
+        (void)pk.rec_mut().strip_sparse(index);
+    }
+    if (void* p = cur.release()) return p;
+    // Still shared by another packet: the caller gets a copy of its own.
+    packet::StructRef mine = cur.deep_copy();
+    if (mine.block == cur.block) return kp_fail(KpError::Unimplemented);  // no copy procedure to make one with
+    void* p = mine.release();
+    return p;
+}
+}  // namespace
+
+KpStatus op_pk_fd_set_struct(packet::Packet& pk, std::size_t index, packet::StructRef v, unsigned bits) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    if (fd_in_format(pk, index) && pk.format()->fields()[index].kind != packet::FieldKind::Struct)
+        return kp_fail(KpError::TypeMismatch);
+    return op_pk_fd_set(pk, index, packet::Value{std::in_place_index<6>, std::move(v)}, bits);
+}
+KpStatus op_pk_nfd_set_struct(packet::Packet& pk, std::string_view field, packet::StructRef v) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    auto i = field_index(pk, field);
+    if (!i) return kp_fail(i.error());
+    return op_pk_fd_set_struct(pk, *i, std::move(v), 0);
+}
+KpResult<void*> op_pk_fd_access_struct(packet::Packet& pk, std::size_t index, bool for_write) {
+    return struct_access(pk, index, for_write);
+}
+KpResult<void*> op_pk_nfd_access_struct(packet::Packet& pk, std::string_view field, bool for_write) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    auto i = field_index(pk, field);
+    if (!i) return kp_fail(i.error());
+    return struct_access(pk, *i, for_write);
+}
+KpResult<void*> op_pk_fd_get_struct(packet::Packet& pk, std::size_t index) { return struct_get(pk, index); }
+KpResult<void*> op_pk_nfd_get_struct(packet::Packet& pk, std::string_view field) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    auto i = field_index(pk, field);
+    if (!i) return kp_fail(i.error());
+    return struct_get(pk, *i);
+}
+
 // The largest index the packet carries, over the format's fields and its numbered fields alike.
 KpResult<std::size_t> op_pk_fd_max_index(const packet::Packet& pk) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
@@ -1993,11 +2107,17 @@ KpResult<ObjType> op_id_to_type(ObjId obj) {
     if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
     return m->network().object(obj).type;
 }
+// The type may be a metatype, as in op_topo_child: oms_failrec_support.ex.c:238 and :1026 and
+// oms_tan.ex.c:493 look nodes and links up by OPC_OBJMTYPE_NODE / OPC_OBJMTYPE_LINK. Until
+// 2026-12-23 this compared the type exactly, so every such lookup answered NotFound; the first
+// child of that name whose type the metatype covers is the answer, as for an exact type.
 KpResult<ObjId> op_id_from_name(ObjId parent, ObjType type, std::string_view name) {
     NETLAB_KP_CTX(m);
-    auto c = m->network().find_child(parent, type, name);
-    if (!c) return kp_fail(KpError::NotFound);
-    return *c;
+    const Network& net = m->network();
+    if (!net.valid(parent)) return kp_fail(KpError::NotFound);
+    for (ObjId c : net.object(parent).children)
+        if (matches(net.object(c).type, type) && net.object(c).name == name) return c;
+    return kp_fail(KpError::NotFound);
 }
 KpResult<bool> op_id_check(ObjId obj) {
     NETLAB_KP_CTX(m);
@@ -2024,6 +2144,46 @@ KpResult<int> op_topo_child_count(ObjId parent, ObjType type) {
     return n;
 }
 // Any object and any type or meta type since finding K43; Network::associations holds the table.
+KpResult<std::vector<ObjId>> op_radio_txch_rxgroup_get(ObjId txch) {
+    NETLAB_KP_CTX(m);
+    RadioService* r = m->network().radio_service();
+    if (r == nullptr) return kp_fail(KpError::NotFound);
+    return r->rxgroup_get(txch, m->now());
+}
+KpStatus op_radio_txch_rxgroup_set(ObjId txch, const std::vector<ObjId>& rxchs) {
+    NETLAB_KP_CTX(m);
+    RadioService* r = m->network().radio_service();
+    if (r == nullptr) return kp_fail(KpError::NotFound);
+    return r->rxgroup_set(txch, rxchs);
+}
+KpResult<double> op_td_get_dbl(const packet::Packet& pk, int attr) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    const auto& t = pk.attrs().tda;
+    if (attr < 0 || static_cast<std::size_t>(attr) >= t.size() || std::isnan(t[static_cast<std::size_t>(attr)]))
+        return kp_fail(KpError::NotFound);
+    return t[static_cast<std::size_t>(attr)];
+}
+KpResult<std::int64_t> op_td_get_int(const packet::Packet& pk, int attr) {
+    auto v = op_td_get_dbl(pk, attr);
+    if (!v) return kp_fail(v.error());
+    return static_cast<std::int64_t>(*v);
+}
+KpResult<bool> op_td_is_set(const packet::Packet& pk, int attr) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    return op_td_get_dbl(pk, attr).has_value();
+}
+KpStatus op_td_set_dbl(packet::Packet& pk, int attr, double v) {
+    if (!pk.valid() || attr < 0 || attr > kTdaRaMaxIndex) return kp_fail(KpError::InvalidArgument);
+    auto& t = pk.attrs_mut().tda;
+    if (t.size() <= static_cast<std::size_t>(kTdaRaMaxIndex))
+        t.resize(static_cast<std::size_t>(kTdaRaMaxIndex) + 1, std::numeric_limits<double>::quiet_NaN());
+    t[static_cast<std::size_t>(attr)] = v;
+    return {};
+}
+KpStatus op_td_set_int(packet::Packet& pk, int attr, std::int64_t v) {
+    return op_td_set_dbl(pk, attr, static_cast<double>(v));
+}
+
 KpResult<ObjId> op_topo_assoc(ObjId obj, TopoAssoc assoc, ObjType type, int index) {
     NETLAB_KP_CTX(m);
     if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
@@ -2443,7 +2603,11 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     } else if (n == "logistic") {
         spec.name = "logistic";
         spec.params = {a, b};  // `logistic (mean, scale)`; the mean IS the location
-    } else if (n == "power function" || n == "power_function") {
+    } else if (n == "power function" || n == "power_function" || n == "powerfunction") {
+        // `powerfunction` is the name the reference's installation gives the file
+        // (14.5.A\sys\utilities\powerfunction.pd.s, measured 2026-12-23 from the VM image), and so
+        // the one oms_dist_load hands to op_dist_load (refport/src/prg_c_shim.cpp,
+        // prg_tfile_name_list_get).
         spec.name = "power_function";
         spec.params = {a, b};  // `power function (shape, scale)`, our order
     } else if (n == "rayleigh") {
@@ -3003,8 +3167,8 @@ KpResult<std::size_t> op_sar_rsmbuf_pk_flush(const Sbhandle& h, double age_secon
     if (!b) return kp_fail(b.error());
     return (*b)->pk_flush(SimTime::from_seconds(age_seconds), m->now());
 }
-KpStatus op_anim_macro_create() { return kp_fail(KpError::Unimplemented); }
-KpStatus op_anim_macro_close() { return kp_fail(KpError::Unimplemented); }
+KpResult<int> op_anim_macro_create() { return OPC_ANIM_ID_NIL; }
+KpStatus op_anim_macro_close() { return {}; }
 KpStatus op_apptrack_create() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_apptrack_destroy() { return kp_fail(KpError::Unimplemented); }
 KpStatus op_radio_txch_rxgroup_get() { return kp_fail(KpError::Unimplemented); }

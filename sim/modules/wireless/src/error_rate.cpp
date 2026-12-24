@@ -1,5 +1,6 @@
 // The `ber` stage's seam for ns-3's 802.11 error rate models. See error_rate.hpp.
 #include "netlab/wireless/error_rate.hpp"
+#include "netlab/wireless/pipeline.hpp"
 
 #include <cmath>
 
@@ -41,7 +42,7 @@ double equivalent_ber(double success, std::uint64_t nbits) {
 }
 
 netmodel::Stage ber_stage(const Config& c) {
-    netmodel::Stage reference = netmodel::stages::radio_ber();
+    netmodel::Stage reference = stages::wlan_ber();
     if (c.model == Model::Reference) return reference;
     return [c, reference](netmodel::TransmissionData& td, const netmodel::StageContext& ctx) {
         const double rate = td.tx_attrs ? td.tx_attrs->data_rate_bps : (td.rx_attrs ? td.rx_attrs->data_rate_bps : 0.0);
