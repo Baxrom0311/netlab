@@ -24,6 +24,9 @@
  *                                                       the network: nodes src, sw, dst, duplex links
  *                                                       src_sw and sw_dst, the source's application
  *   NLACmk.em.x probe <out>                             the probe list, same base name as the network
+ *   NLACmk.em.x extcheck <net> <copy>... -- <req>... -- <own>...  after a prune: the copies' and the network's
+ *                                                       external files, read back, against what the
+ *                                                       pruned models declare (see ext_check)
  *
  * <want> is the number of renames that must happen; any other count and nothing is written.  The
  * three distribution arguments of `net` are whole specifications, e.g. "constant (0.1)".
@@ -69,6 +72,10 @@ struct Rename { const char* from; const char* to; };
    must be found exactly once in the list, or nothing is written. */
 static const char*	drops [8];
 static int			ndrops = 0;
+
+/* External files the network itself declares besides link_delay (`net ... ext=<file>`). */
+static const char*	net_ext [8];
+static int			nnet_ext = 0;
 
 /* A copy of `list` in which every element EQUAL to a `from` is its `to`. */
 static Prg_List*
@@ -1052,6 +1059,13 @@ write_network (const char* base, const char* srcm, const char* swm, const char* 
 	empty2 = (Prg_List *) prg_list_create ();
 	empty3 = (Prg_List *) prg_list_create ();
 	prg_list_insert (extfiles, (void *) "link_delay", PRGC_LISTPOS_TAIL);
+	/* Files only a pruned child declared (case notes, section 4.5): the network carries them so
+	   the run links what the unpruned closure links. `extcheck` proves the sets equal. */
+	for (i = 0; i < nnet_ext; i++)
+		{
+		prg_list_insert (extfiles, (void *) net_ext [i], PRGC_LISTPOS_TAIL);
+		printf ("NLACmk:   network external file: %s\n", net_ext [i]);
+		}
 	Ema_Model_Attr_Set (M,
 		"ext fileset",		COMP_CONTENTS,	extfiles,
 		"keywords list",	COMP_CONTENTS,	empty2,
@@ -1142,6 +1156,113 @@ prefixed (const char* s)
 	return strncmp (s, "NLAC", 4) == 0;
 	}
 
+/* ------------------------------------------------------------- extcheck */
+
+/* Adds every string of `l` to `set` (n entries, at most cap), without duplicates. */
+static void
+set_add_list (Prg_List* l, const char** set, int* n, int cap)
+	{
+	int	i, k, sz = l ? prg_list_size (l) : 0;
+
+	for (i = 0; i < sz; i++)
+		{
+		const char*	s = (const char *) prg_list_access (l, i);
+
+		for (k = 0; k < *n; k++)
+			if (strcmp (set [k], s) == 0)
+				break;
+		if (k == *n && *n < cap)
+			set [(*n)++] = s;
+		}
+	}
+
+static int
+set_has (const char** set, int n, const char* s)
+	{
+	int	k;
+
+	for (k = 0; k < n; k++)
+		if (strcmp (set [k], s) == 0)
+			return 1;
+	return 0;
+	}
+
+/* extcheck <network> <copy> ... -- <required> ... -- <network's own> ...
+   After a prune the link must still hold what the unpruned closure held. <required> is what the
+   pruned models declare (ext_sets.py `required`, as the copies name them); <network's own> is what
+   the network declares with no prune (link_delay). Each copy and the network are READ BACK as
+   written; U is the union of the copies' lists, N the network's. The unpruned set is
+   U + <required> + <network's own>, so it passes when every required and own file is in U or N,
+   and N holds nothing outside the unpruned set: then U + N equals it. Anything else is
+   EXTCHECK FAIL, exit 1. */
+static int
+ext_check (int argc, char* argv [])
+	{
+	static const char*	u [512];
+	static const char*	nn [64];
+	int					nu = 0, nnn = 0, i, sep = -1, sep2 = -1, bad = 0;
+	EmaT_Model_Id		m;
+	Prg_List*			l;
+
+	for (i = 3; i < argc; i++)
+		if (strcmp (argv [i], "--") == 0)
+			{
+			if (sep < 0)
+				sep = i;
+			else if (sep2 < 0)
+				sep2 = i;
+			}
+	if (sep < 0 || sep2 < 0 || sep2 == argc - 1)
+		{
+		printf ("NLACmk: extcheck <network> <copy> ... -- <required> ... -- <network's own> ...\nEXTCHECK FAIL\n");
+		return 1;
+		}
+	for (i = 3; i < sep; i++)
+		{
+		m = Ema_Model_Read (MOD_PROCESS, argv [i]);
+		if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+			{
+			printf ("NLACmk: extcheck: cannot read '%s': %s\nEXTCHECK FAIL\n", argv [i], EmaS_Error_Condition);
+			return 1;
+			}
+		l = 0;
+		Ema_Model_Attr_Get (m, "ext fileset", COMP_CONTENTS, &l, EMAC_EOL);
+		set_add_list (l, u, &nu, 512);
+		}
+	m = Ema_Model_Read (MOD_NETWORK, argv [2]);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("NLACmk: extcheck: cannot read network '%s': %s\nEXTCHECK FAIL\n", argv [2], EmaS_Error_Condition);
+		return 1;
+		}
+	l = 0;
+	Ema_Model_Attr_Get (m, "ext fileset", COMP_CONTENTS, &l, EMAC_EOL);
+	set_add_list (l, nn, &nnn, 64);
+	printf ("NLACmk: extcheck: %d copies, %d files in their lists, %d in the network's\n", sep - 3, nu, nnn);
+	for (i = sep + 1; i < argc; i++)
+		if (i != sep2 && !set_has (u, nu, argv [i]) && !set_has (nn, nnn, argv [i]))
+			{
+			printf ("NLACmk: extcheck: MISSING %s (%s; nothing linked declares it)\n", argv [i],
+				i < sep2 ? "a pruned model declares it" : "the unpruned network declares it");
+			bad++;
+			}
+	for (i = 0; i < nnn; i++)
+		{
+		int	k, req = 0;
+
+		for (k = sep + 1; k < argc; k++)
+			if (k != sep2 && strcmp (argv [k], nn [i]) == 0)
+				req = 1;
+		if (!req && !set_has (u, nu, nn [i]))
+			{
+			printf ("NLACmk: extcheck: EXTRA %s (the network adds a file the unpruned closure does not have)\n", nn [i]);
+			bad++;
+			}
+		}
+	printf (bad ? "EXTCHECK FAIL (%d)\n" : "EXTCHECK PASS (%d)\n", bad);
+	return bad ? 1 : 0;
+	}
+
 int main (int argc, char* argv[])
 	{
 	static struct Rename	r [64];
@@ -1154,6 +1275,8 @@ int main (int argc, char* argv[])
 		printf ("usage: see the header of NLACmk.em.c\n");
 		return 1;
 		}
+	if (strcmp (argv [1], "extcheck") == 0)
+		return ext_check (argc, argv);
 	if (strcmp (argv [1], "link") == 0 || strcmp (argv [1], "probe") == 0 || strcmp (argv [1], "net") == 0)
 		{
 		if (!prefixed (argv [2]))
@@ -1167,10 +1290,31 @@ int main (int argc, char* argv[])
 			ok = write_probes (argv [2]);
 		else
 			{
-			if (argc != 12 && argc != 13)
+			const char*	drpm = 0;
+
+			if (argc < 12)
 				{
-				printf ("NLACmk: net <out> <src> <sw> <dst> <link> <rate> <delay> <call start> <interarrival> <size> [<probe node>]\n");
+				printf ("NLACmk: net <out> <src> <sw> <dst> <link> <rate> <delay> <call start> <interarrival> <size> [<probe node>] [ext=<file> ...]\n");
 				return 1;
+				}
+			for (i = 12; i < argc; i++)
+				{
+				if (strncmp (argv [i], "ext=", 4) == 0)
+					{
+					if (!prefixed (argv [i] + 4) || nnet_ext >= 8)
+						{
+						printf ("NLACmk: network external file '%s' refused (not NLAC, or more than 8)\n", argv [i] + 4);
+						return 1;
+						}
+					net_ext [nnet_ext++] = argv [i] + 4;
+					}
+				else if (drpm == 0 && strncmp (argv [i], "NLAK", 4) == 0)
+					drpm = argv [i];
+				else
+					{
+					printf ("NLACmk: net argument '%s' is neither an NLAK probe node nor ext=<NLAC file> - refused\n", argv [i]);
+					return 1;
+					}
 				}
 			for (i = 3; i <= 6; i++)
 				if (!prefixed (argv [i]))
@@ -1178,13 +1322,8 @@ int main (int argc, char* argv[])
 					printf ("NLACmk: model '%s' does not start NLAC - refused\n", argv [i]);
 					return 1;
 					}
-			if (argc == 13 && strncmp (argv [12], "NLAK", 4) != 0)
-				{
-				printf ("NLACmk: probe node model '%s' does not start NLAK - refused\n", argv [12]);
-				return 1;
-				}
 			ok = write_network (argv [2], argv [3], argv [4], argv [5], argv [6], atof (argv [7]), atof (argv [8]),
-				argv [9], argv [10], argv [11], argc == 13 ? argv [12] : 0);
+				argv [9], argv [10], argv [11], drpm);
 			}
 		}
 	else

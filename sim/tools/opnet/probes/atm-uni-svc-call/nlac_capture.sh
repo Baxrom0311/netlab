@@ -157,6 +157,16 @@ base)
     "echo NLAC_BASE_END" | tr -d '\r'
   ;;
 gen)
+  # The prune's external files (case notes 4.5): what the pruned PNNI models declare, and what of
+  # it no kept model declares, which NLAC1's own list then carries. Read from the installed .pr.m.
+  KEPT=$(echo "$PROCS" | awk '{n=$1; sub(/.*\//,"",n); print n}' | paste -sd,)
+  PRUNED=$(for n in $PNNI_RENAME_ONLY; do echo "${n##*/}"; done | paste -sd,)
+  COPIED=$(for n in $EXS; do echo "${n##*/}"; done | paste -sd,)
+  SETS=$(python3 -I "$HERE/ext_sets.py" "${NLAC_STD:-$HOME/opnet_std/std-full-2026-12-24}" --pruned "$PRUNED" --kept "$KEPT" --copied "$COPIED") || exit 1
+  REQUIRED=$(sed -n 's/^required //p' <<< "$SETS"); NETEXT=$(sed -n 's/^network //p' <<< "$SETS")
+  echo "pruned models require: $REQUIRED"; echo "NLAC1 adds: $NETEXT"
+  NETARGS=""; for n in $NETEXT; do NETARGS="$NETARGS ext=$n"; done
+  COPIES=$(echo "$PROCS" | awk '{n=$1; sub(/.*\//,"",n); print n}' | while read -r n; do target "$n"; done | paste -sd' ')
   # One .bat on the share, called in one submission: 27 process lines each carry all 42 renames.
   cp "$HERE/NLACmk.em.c" "$HERE/../k121-ici-struct/NLAKmk.em.c" "$HOSTDIR/"
   R=$(renames)
@@ -174,15 +184,19 @@ gen)
     while read -r p w d; do n=${p##*/}; printf '%s\n' "echo === proc $n: & NLACmk.dev32.i0.em.x proc $n $(target "$n") $w$R${d:+ $d}"; done <<< "$PROCS"
     while read -r nd out; do printf '%s\n' "echo === node $nd: & NLACmk.dev32.i0.em.x node $nd $out 7$R"; done <<< "$NODES"
     printf '%s\n' "echo === link: & NLACmk.dev32.i0.em.x link NLAClk" \
-      "echo === net: & NLACmk.dev32.i0.em.x net $NET NLACsrc NLACsw NLACdst NLAClk 155520000 1e-06 \"constant (0.1)\" \"constant (0.01)\" \"constant (125)\" NLAK3N" \
+      "echo === net: & NLACmk.dev32.i0.em.x net $NET NLACsrc NLACsw NLACdst NLAClk 155520000 1e-06 \"constant (0.1)\" \"constant (0.01)\" \"constant (125)\" NLAK3N$NETARGS" \
       "echo === probe: & NLACmk.dev32.i0.em.x probe $NET" \
+      "echo === extcheck: & NLACmk.dev32.i0.em.x extcheck $NET $COPIES -- $REQUIRED -- link_delay" \
       "echo === NLAC files now: & dir /a-d NLAC*" "echo NLAC_GEN_END"; } | sed 's/$/\r/' > "$bat"
   TMO=3600 submit "copy /y \"$SRC\\NLACgen.bat\" \"$MOD\\NLACgen.bat\" >nul & cd /d \"$MOD\" & call NLACgen.bat" | tr -d '\r' | tee "$HOSTDIR/gen.txt"
   printf 'IDENTICAL: %s of 15; NLACmk DONE: %s of 26 (20 proc, 3 node, link, net, probe)\n' \
     "$(grep -c '^IDENTICAL' "$HOSTDIR/gen.txt")" "$(grep -c 'NLACmk: DONE' "$HOSTDIR/gen.txt")"
+  grep -a "NLACmk: extcheck\|EXTCHECK" "$HOSTDIR/gen.txt"
+  grep -aq "^EXTCHECK PASS" "$HOSTDIR/gen.txt" || { echo "GEN REFUSED: the external-file check did not pass; do not run try"; exit 1; }
   ;;
 try)
   s=${2:?seed}
+  grep -aq "^EXTCHECK PASS" "$HOSTDIR/gen.txt" 2>/dev/null || { echo "refused: the last gen has no EXTCHECK PASS"; exit 1; }
   bat="$HOSTDIR/NLACtry.bat"
   { printf '%s\n' "@echo off" "cd /d \"$MOD\"" 'echo === running before: & tasklist | find /i /c "op_runsim.exe"' \
       "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_before_try.txt\""
@@ -201,6 +215,7 @@ seeds|stage)
   phase=$1; shift; SEEDS="$*"; [ -n "$SEEDS" ] || { echo "no seeds"; exit 64; }
   ser_cmd_for() { printf '"%s\\op_cvov.exe" -m NLACs%s -vector_data -vector_data_format %s -output_file_path "%s\\NLACser-s%s.%s.txt" -time_precision 17 -data_precision 17 -vector_patterns "%s"' "$BIN" "$1" "$FORMAT" "$LOCAL" "$1" "$2" "$3"; }
   if [ "$phase" = seeds ]; then
+    grep -aq "^EXTCHECK PASS" "$HOSTDIR/gen.txt" 2>/dev/null || { echo "refused: the last gen has no EXTCHECK PASS"; exit 1; }
     bat="$HOSTDIR/NLACcap.bat"
     { printf '%s\n' "@echo off" "cd /d \"$MOD\"" 'echo === running before: & tasklist | find /i /c "op_runsim.exe"' \
         "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_before_seeds.txt\"" "if not exist \"$LOCAL\" mkdir \"$LOCAL\""
