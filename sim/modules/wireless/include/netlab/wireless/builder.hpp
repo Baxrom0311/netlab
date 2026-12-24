@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "netlab/core/time.hpp"
@@ -147,5 +148,14 @@ private:
 
 // Registers every wireless process model and the packet / ICI formats (idempotent).
 void register_models(process::Network& net);
+
+// Registers a station's transmitter `tx` and receiver `rx` (modules running wlan_radio_tx /
+// wlan_radio_rx, processors or the RaTx / RaRx objects) with `shared`, with the radio fields of
+// `opt`: position, trajectory, PHY, data rate, channel, power, threshold, modulation, noise figure,
+// ecc threshold and antenna. What WlanBuilder does for the stations it builds, and what
+// attach_to_radio_medium (device_radio.hpp) does for a device document's radios. Answers the two
+// radios' indices.
+std::pair<std::size_t, std::size_t> register_station_radios(WirelessShared& shared, ObjId node, ObjId tx, ObjId rx,
+                                                            ObjId mac, const StationOptions& opt);
 
 }  // namespace netlab::wireless

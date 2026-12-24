@@ -65,7 +65,7 @@ Figures measure(const std::vector<model::Model>& library, const model::Available
     // The devices the D3 case of netlab_device_coverage_tests runs through the kernel ("every
     // device the transceiver mapping unlocked runs through the kernel"): D2 with transceivers. What
     // they hold is read off the document here and off the running modules there.
-    std::size_t run = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0;
+    std::size_t run = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0, ratx = 0, rarx = 0;
     for (std::size_t i = 0; i < c.per_device.size(); ++i) {
         const auto& d = c.per_device[i];
         if (d.missing.size() == 1) {
@@ -88,6 +88,7 @@ Figures measure(const std::vector<model::Model>& library, const model::Available
             if (med == model::Medium::None) continue;
             const bool tx = m.kind == model::ModuleKind::Transmitter;
             if (med == model::Medium::Bus) ++(tx ? butx : burx);
+            else if (med == model::Medium::Radio) ++(tx ? ratx : rarx);
             else ++(tx ? pttx : ptrx);
         }
     }
@@ -116,6 +117,8 @@ Figures measure(const std::vector<model::Model>& library, const model::Available
         {"pt_rx", ptrx},
         {"bus_tx", butx},
         {"bus_rx", burx},
+        {"radio_tx", ratx},
+        {"radio_rx", rarx},
     };
     return f;
 }
@@ -174,8 +177,8 @@ std::string render_doc_block(const Figures& f) {
       << "| **D2** buildable today | **" << f.count("d2") << "** |\n"
       << "| ...of which with transceivers, each run through the kernel by the D3 case | "
       << f.count("run_with_transceivers") << ", holding " << f.count("pt_tx") << " / " << f.count("pt_rx")
-      << " point-to-point and " << f.count("bus_tx") << " / " << f.count("bus_rx")
-      << " bus transmitters / receivers |\n"
+      << " point-to-point, " << f.count("bus_tx") << " / " << f.count("bus_rx") << " bus and "
+      << f.count("radio_tx") << " / " << f.count("radio_rx") << " radio transmitters / receivers |\n"
       << "| model-complete and refused by name | " << f.count("refused") << " |\n"
       << "| partially covered | " << f.count("partial") << " |\n"
       << "| no model at all | " << f.count("uncovered") << " |\n"

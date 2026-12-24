@@ -13075,8 +13075,8 @@ should not spend it again.
   `eifs_time - difs_time` = SIFS + the ACK's air time); `wireless_lan/wlan_mac.pr.c:249`
   (`TRANSMISSION_COMPLETE`, the same test) and `:8181`
 - **Ours:** `sim/modules/wireless/src/builder.cpp` (`add_reference_station`: the `txstat` wire now
-  falling edge only; `rxstat` and the native station's wires keep `StatwireTriggers{}`, both
-  edges); `sim/tools/opnet/nodelib_import.py:117` and `sim/modules/model/src/device_instance.cpp:184`
+  falling edge only, `rxstat` on its two thresholds only; the native station's wires keep
+  `StatwireTriggers{}`, both edges); `sim/tools/opnet/nodelib_import.py:117` and `sim/modules/model/src/device_instance.cpp:184`
   (a library statistic wire carries no triggers, so every device's wire gets both edges)
 - **What differs:** the reference's MACs take any interrupt on the transmitter-busy wire for the
   end of a transmission. The node model makes that true by disabling the wire's rising edge. Our
@@ -13097,13 +13097,32 @@ should not spend it again.
   first attempt, 41 of 41. The DCF MAC's timer was also set at the first bit (0.100000000) and is
   now set at 0.100303273, but it delivered every frame with no retransmission either way, and its
   validate case passed 29 of 29 both ways; why it survived the early timer is not traced.
-  NOT ANSWERED, a probe question: what `wlan_station_adv`'s `rxstat` wire stores for its low
-  threshold and whether its triggers fire the way ours do -- its record holds rising 0, falling
-  0, a low threshold of 0.0 and a high one of 3.16e-13 as defaults, which `wlan_mac.pr.c:1608-1613`
-  overwrites with the receiver's power threshold. Our wire keeps both edges.
+  ANSWERED 2026-12-24 by a probe for `rxstat` (`~/netlab-oracles/opnet/ema/refroot/
+  wlan-statwire-triggers/`, `NLTG1.out.head.txt`, `gen.out.txt`): on `wlan_station_adv` at
+  run time the wire has rising 0, falling 0, a low threshold ENABLED at 0.0 and a high one enabled
+  that already reads 3.1622776601683797e-13 at begsim, the MAC's -95 dBm (the document stores
+  3.16e-13); `txstat` has rising 0, falling 1 and both thresholds disabled (-1e+100). The
+  reference-layout builder now gives `rxstat` exactly that: no edge, low 0.0, high 3.16e-13, and
+  the MAC finds it by its enabled high threshold and overwrites it as the reference's does.
+  Before, with both edges and no threshold, the MAC skipped the overwrite
+  (`wlan_mac.pr.c:1611`, `threshold != OPC_BOOLDBL_DISABLED`) and was interrupted on every change
+  of received power. Delivery did not depend on it: the DCF case delivered 91 of 91 and the HCF
+  case 41 of 41 either way, and `wlan-dcf-two-station-refmac` (below) passes with it. A library
+  device's wires are still built with both edges (`device_instance.cpp`, the device-library half
+  of this finding, which another branch carries). What that half costs, measured on a library
+  `wlan_station_adv` broadcasting to an access-point `wlan_eth_bridge_adv`
+  (`sim/modules/model/tests/test_wlan_devices.cpp`, which sets the two wires' document triggers
+  itself until the import lands): every other frame of the station's starts at the instant of a
+  beacon. With the document's triggers the access point marks that frame bad, because an rxstat
+  interrupt comes while it transmits (`wlan_mac.pr.c:7912-7925`), and acknowledges 21 frames,
+  one per frame it took. With both edges on both wires it leaves TRANSMIT at its beacon's first
+  bit, takes the colliding frame and acknowledges it after the beacon, too late for the
+  station's timer, so it sends 32. The station retries the same 11 frames either way.
 - **Tests:** `netlab_refport_tests "[wlan]"` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
   "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
-  13 of 41, with the rising edge on).
+  13 of 41, with the rising edge on; "two reference WLAN stations exchange frames over the radio
+  medium" checks both wires' triggers after the run, the high threshold the MAC's: red with
+  `rxstat` given the default triggers, which leaves it at -1e100).
 
 ### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
 
