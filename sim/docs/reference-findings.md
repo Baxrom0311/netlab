@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 74
+    open findings: 73
 
 ## Settled by a reading, and NOT a finding
 
@@ -12330,10 +12330,10 @@ should not spend it again.
 ### K89 — under the reference's code, an input statistic nobody wrote reads 0.0, and a masked wire still moves the level
 
 - **Module:** process, found from refport (`ethcoax/eth_mac_v2`)
-- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT -- (a) and (b) were read from what two of
-  the reference's own models need in order to run, and the one VM run of 2026-12-23 confirmed
+- **Status:** closed 2026-12-24, VERIFIED BY RUNNING IT -- (a) and (b) were read from what two
+  of the reference's own models need in order to run, and the one VM run of 2026-12-23 confirmed
   both on the reference's kernel; the same run measured a third rule, (c) below, which this
-  kernel does not follow, and that is why the entry stays open
+  kernel now follows (`sim/statwire-triggers`); opened 2026-12-23
 - **Reference:** `ethcoax/eth_mac_v2.pr.m` as op_mko generates it: (a) FRM_START tests
   `DEFERENCE_OFF`, `op_stat_local_read (DEFERENCE_INSTAT) == 0.0` (our copy `:1103`, macro
   `:84`), when a station's first frame arrives and nothing has yet written the deference wire --
@@ -12372,16 +12372,26 @@ should not spend it again.
   write whose edge the wire does not trigger on.** `stat_0` (`Ethcoax.Frame Waiting`, mac to
   defer) has `rising edge trigger` 0 and `falling edge trigger` 1 in the reference's node
   model; a 1 written at 1.0 s delivers no interrupt and reads 1 at 1.5 s.
-- **What remains, (c):** here a level is written only by a delivered interrupt or, for a module
-  running reference code, by a masked one (`ProcessorModule::stat_wires_evaluate` posts nothing
-  when no trigger fires). Nothing reached by a test depends on it: `EthBuilder` enables both
-  edges on that wire for this reason (`sim/modules/ethernet/src/builder.cpp`, the `Frame
-  Waiting` wire, and `sim/docs/ethernet.md` section 2), and a device document carries no trigger
-  attributes, so every wire built from one has both edges as well -- which is itself unlike the
-  reference's node model for that one wire. Closing it needs the level written on every write
-  for a reference-code destination, and the node library carrying the trigger attributes.
+- **(c), answered 2026-12-24:** a write a wire does not trigger on now moves the level its
+  destination reads, for every destination (`ProcessorModule::stat_wires_evaluate`: at once on a
+  forced or undelayed wire, else by a level-only envelope after the wire's delay, which counts as
+  no interrupt). Each wire numbers its changes, and a level older than the one a destination
+  holds is dropped, so a delayed level never undoes a newer one and the order of one instant is
+  kept. It was needed as soon as the node library carried the triggers (finding K115): ethcoax's
+  `Frame Waiting` and `Deference Variable` are falling edge only on every one of their 55 library
+  wires each, and both the reference's MAC (`eth_mac_v2`, the deference level) and the deference
+  process (the frame-waiting level) read them. For a wire on both edges nothing changes, since
+  every change fires, so no statistic of this product's own models moves: the validation suite's
+  141 are unchanged (`validation_moves.py`, main `0726a5b9` against the branch, GCC Debug).
+  `EthBuilder` still enables both edges on `Frame Waiting` (`sim/docs/ethernet.md` section 2).
+  Shown red 2026-12-24 on the merged tree `2f4e2a08` with the three kernel files of
+  (c) put back as they were, GCC Debug: `[k89]` fails 6 of 48 assertions, and two library
+  `ethcoax_station_adv` stations on one segment deliver 41 and 32 of 50 frames each way instead
+  of 50 (`model/tests/test_coax_devices.cpp:317-318`).
 - **Tests:** `netlab_device_coverage_tests [eth_mac_v2]` (`model/tests/test_eth_coax_mac.cpp`);
-  the measurement itself is the probe's output, not a test of ours.
+  `netlab_process_tests "[k89]"` (`process/tests/test_streams.cpp`, (c): a falling-edge-only wire
+  with and without a delay, read at four instants, and the order of one instant); the
+  measurement itself is the probe's output, not a test of ours.
 
 ### K83 — under a burst, the reference's coax MAC on this bus finishes as sent frames that never arrive
 
