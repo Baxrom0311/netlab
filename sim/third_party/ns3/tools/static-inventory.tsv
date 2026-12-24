@@ -28,6 +28,7 @@ setup	ns3::Address::Register\(\)::type$	calls AssertSetup; no longer called (fix
 setup	ns3::Time::(PeekResolution|SetDefaultNsResolution)\(\)::resolution$	the time resolution: SetResolution calls AssertSetup
 setup	ns3::Time::StaticInit\(\)::(firstTime|markingTimes)$|ns3::Time::g_markingTimes$|ns3::g_markingMutex$	marked times: cleared by host::PrepareProcess before any world; nothing is marked after
 const	Address::GetType\(\)::type$	a fixed address type number
+const	stats/model/data-calculator\.cc\.o: ns3::NaN$	`const double NaN = std::nan("")`: std::nan is not constexpr, so Clang initialises it at static initialisation in writable storage (GCC folds it); never written after
 const	::(mcs|mode)$	a WifiMode, made once at static initialisation
 const	ns3::Get(Ack|Cts|Rts)Size\(\)::size$|ns3::Ipv[46](Address|Mask|Prefix)::\w+\(\)( const)?::\w+$|ns3::Mac(16|48)Address::Get\w+\(\)::(broadcast|multicast)$	an immutable value, made once
 const	MRG32k3a::PowerOfTwoMatrix\(.*\)::constants$	MRG32k3a's matrix powers, computed once
