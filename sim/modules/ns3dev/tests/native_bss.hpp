@@ -61,11 +61,11 @@ inline void Build(ns3dev_bss::Bss& bss, const ns3dev_bss::BssConfig& c, const Tr
     Ptr<PacketSocketClient> client = CreateObject<PacketSocketClient>();
     client->SetRemote(remote);
     client->SetAttribute("PacketSize", UintegerValue(t.msdu_bytes));
-    client->SetAttribute("Interval", TimeValue(NanoSeconds(std::llround(t.interval_s * 1e9))));
+    client->SetAttribute("Interval", TimeValue(NanoSeconds(static_cast<std::uint64_t>(std::llround(t.interval_s * 1e9)))));
     client->SetAttribute("MaxPackets", UintegerValue(0));
     ap->AddApplication(client);
-    client->SetStartTime(NanoSeconds(std::llround(t.start_s * 1e9)));
-    Simulator::Stop(NanoSeconds(std::llround(t.stop_s * 1e9)));
+    client->SetStartTime(NanoSeconds(static_cast<std::uint64_t>(std::llround(t.start_s * 1e9))));
+    Simulator::Stop(NanoSeconds(static_cast<std::uint64_t>(std::llround(t.stop_s * 1e9))));
 }
 
 // FNV-1a 64 over the lines, each terminated by '\n': the digest of a trace file.

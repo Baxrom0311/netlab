@@ -109,7 +109,7 @@ inline void NrSendOne(NrCtx* c) {
         c->gnb->Send(pkt, c->ue->GetAddress(), Ipv4L3Protocol::PROT_NUMBER);
         ++c->res->sent;
     }
-    Simulator::Schedule(NanoSeconds(static_cast<std::int64_t>(c->p->interval_us * 1000.0 + 0.5)), &NrSendOne, c);
+    Simulator::Schedule(NanoSeconds(static_cast<std::uint64_t>(c->p->interval_us * 1000.0 + 0.5)), &NrSendOne, c);
 }
 
 inline void BuildNr(const NrParams& p, TraceRecorder& rec, NrResult& res, NrCtx& ctx) {
