@@ -426,3 +426,35 @@ rpg_dispatcher.pr.c	rpg_start_time	config	the simulation attribute RPG Start Tim
 rpg_flow.pr.c	rpg_flow_sim_attrs_read	handle	once-flag: the first rpg_flow of a run reads the flow-recording simulation attribute (:370-409)
 rpg_flow.pr.c	rpg_flow_info_file	config	whether the run records every flow to a file, from that simulation attribute (:383, :525, :631-638)
 rpg_flow.pr.c	rpg_flow_file_ptr	handle	the flow-record file the first rpg_flow opens (:395) and the termination block closes (:634); holds nothing about the network
+wlan_mac_hcf.pr.c	WLANC_AC_BITMAP_ARRAY	constant	initialised in its declaration and never assigned in this file
+wlan_mac_hcf.pr.c	WLANC_AC_NAME_ARRAY	constant	initialised in its declaration and never assigned in this file
+wlan_mac_hcf.pr.c	WLANC_UP_TO_AC_MAPPING_ARRAY	constant	initialised in its declaration and never assigned in this file
+wlan_mac_hcf.pr.c	functions_already_set.0	config	set once when the print procedures of the 11e structure fields are installed
+wlan_mac_hcf.pr.c	globals_annotated.1	network	which access categories' global statistics have been annotated in this run
+wlan_support.ex.c	SV_init_done.1	network	whether the run's BSS mapping has been built
+wlan_support.ex.c	SV_wlan_bss_mapping_hndl.0	network	the BSS mapping of the run: the stations of every BSS
+wlan_support.ex.c	bss_id_11a_lptr.4	network	the BSS identifiers of the run's 802.11a stations
+wlan_support.ex.c	bss_id_11b_lptr.3	network	the BSS identifiers of the run's 802.11b stations
+wlan_support.ex.c	rxgroup_config_count.2	network	how many stations have pruned their receiver group in this run
+wlan_support.ex.c	wlan_pk_bbstruct_pmh	handle	a pool or category handle from the kernel shim
+wlan_support.ex.c	wlan_pk_chstruct_pmh	handle	a pool or category handle from the kernel shim
+wlan_support.ex.c	wlan_pk_dhstruct_pmh	handle	a pool or category handle from the kernel shim
+wlan_dispatch.pr.c	WLANC_11a_CHNL_MIN_FREQ_ARRAY	constant	a read-only table of the standard, initialised in its declaration and never assigned
+wlan_dispatch.pr.c	WLANC_11a_MANDATORY_DRATE_ARRAY	constant	a read-only table of the standard, initialised in its declaration and never assigned
+wlan_dispatch.pr.c	WLANC_11g_MANDATORY_DRATE_ARRAY	constant	a read-only table of the standard, initialised in its declaration and never assigned
+wlan_dispatch.pr.c	WLANC_ACT_MGMT_CAT_ACT_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_ACT_MGMT_PARAMS_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_ACT_MGMT_TID_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_BEACON_BODY_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_CNTL_ACCEPT_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_CNTL_BA_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_CNTL_HEADER_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_CNTL_TYPE_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_DATA_ACCEPT_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_DATA_BODY_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_DATA_HEADER_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_DATA_PKID_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_DATA_QOS_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	WLANC_DATA_TYPE_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
+wlan_dispatch.pr.c	bss_id_type	network	how the run's stations identify their BSS, decided by the first station from its subnet (wlan_mac.pr.c, BSS_INIT)
+wlan_dispatch.pr.c	global_ap_pos_info_head	network	the list of the run's access points and their positions

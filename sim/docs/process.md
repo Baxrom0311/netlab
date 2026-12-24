@@ -365,6 +365,15 @@ kernel's external source, so at the end time every model event runs before endsi
   `stream_id = (node objid << 32) | module objid`, `substream = per-module process counter`
   (root 0, then 1, 2, ... never reused). It does not depend on the creation order across modules,
   on partitions or on threads.
+* **A reference name this product also uses (2026-12-24).** The reference's `wlan_dispatch` creates
+  its MAC by name (`refport/ref/src/wlan_dispatch.pr.c:157-158`). `wlan_mac` and
+  `wlan_mac_interface` are names of the wireless module's own models, so the reference's two are
+  registered as `ref:wlan_mac` and `ref:wlan_mac_interface`. The rule is in the C shim's
+  `op_pro_create` (`sim/modules/refport/src/opnet_c_shim.cpp`): a name given by reference code
+  resolves to `ref:<name>` when the registry holds one, and to `<name>` when it does not. Code of
+  ours calls `kp::op_pro_create` and never takes the prefix. A device document that names
+  `wlan_mac_interface` gets ours. `netlab_refport_tests "[wlan]"` asserts the child's model is
+  the reference's, and fails if the rule is removed.
 
 ## 6. Subqueues (queue modules)
 
