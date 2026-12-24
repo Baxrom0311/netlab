@@ -194,18 +194,19 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **132** |
+| process models in the registry | **152** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **111** |
-| **D2** buildable today | **102** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 80, holding 1983 / 1983 point-to-point and 31 / 31 bus transmitters / receivers |
+| **D1** model-complete | **113** |
+| **D2** buildable today | **104** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 81, holding 1984 / 1984 point-to-point and 31 / 31 bus transmitters / receivers |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 2, through 20 models |
 | model-complete and refused by name | 9 |
-| partially covered | 228 |
-| no model at all | 62 |
-| exactly one model short | 31 |
-| ...of which D2 the moment that model lands | 25 |
-| ...of which transceiver-free | **22** |
+| partially covered | 242 |
+| no model at all | 46 |
+| exactly one model short | 32 |
+| ...of which D2 the moment that model lands | 26 |
+| ...of which transceiver-free | **21** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
 `ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
@@ -233,21 +234,19 @@ Everything from here to "The tail" is history, kept as written. The tables in it
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
 
-**The bulk import (`sim/bulk-import`, on its merge with main at `0726a5b9`, #326), 2026-12-24:** the
+**The bulk import (`sim/bulk-import`, on its merge with main at `bbf9565e`, #328), 2026-12-24:** the
 block above is `netlab_census --write` on the merged tree (GCC 15.2.0 Debug ASan/UBSan).
-`sim/tools/opnet/bulk_import.py` measured all 314 reference process models not in refport: 25
+`sim/tools/opnet/bulk_import.py` measured all 310 reference process models not in refport: 24
 compile, link, run alone for 10 ms and give identical results at 1 and 2 threads, 5 of them already
-registered by the product, and the other 20 are landed unchanged, with the two child models they
-create (`csma_ca`, `wlan_mac_hcf`). On main at `0726a5b9` the block reads registry 128, D1 109, D2
-102, 80 devices run with 1983 point-to-point objects, refused 7, partial 230, no model 62, one short
-33 (25 of them D2 at once), transceiver-free 22; with the landing it reads 150, 113, 104, 81 with
-1984, 9, 242, 46, 32 (26), 21. `sna_mainframe`, `wimax_attr_definer_adv`, `wlan_eth_bridge_adv` and
-`wlan_station_adv` become model-complete; the first two are D2, and the two wireless LAN devices
-are refused by name, each for a statistic wire naming `radio receiver.received power (W)`, which our
-transceivers do not register. **Those 22 models, and the devices they complete, are smoke-tested
-only**: each reaches its wait state with no error, and nothing asserts what it does. No run opened a
-reference data file the export lacks (`sim/docs/bulk-import.md` lists the nine its sources name, the
-three of them the full export of 2026-12-24 holds, and every model's cause).
+registered by the product, and the other 19 are landed unchanged, with the child model one of them
+creates (`csma_ca`): 20 models. On main at `bbf9565e` the block reads registry 132, D1 111, D2 102,
+80 devices run with 1983 point-to-point objects, refused 9, partial 228, no model 62, one short 31
+(25 of them D2 at once), transceiver-free 22; with the landing it reads 152, 113, 104, 81 with 1984,
+9, 242, 46, 32 (26), 21. `sna_mainframe` and `wimax_attr_definer_adv` become model-complete, and
+both are D2. **Those 20 models, and the two devices they complete, are smoke-tested only**: each
+reaches its wait state with no error, and nothing asserts what it does. No run opened a reference
+data file the export lacks (`sim/docs/bulk-import.md` lists the nine its sources name, the three of
+them the full export of 2026-12-24 holds, and every model's cause).
 
 **Branch `sim/wlan-mac` (the reference's WLAN MAC), 2026-12-24.** The block above is
 `netlab_census --write` on this branch, which is `main` at `d9088eb6` (#322) plus
