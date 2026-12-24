@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 74
+    open findings: 75
 
 ## Settled by a reading, and NOT a finding
 
@@ -6143,6 +6143,58 @@ should not spend it again.
   `oms_dist_load` registers by hand. The register, `sim/docs/rng.md`, `sim/docs/process.md`,
   `sim/docs/cli.md` and the comment above `register_distributions` all said the six names were
   absent and were corrected.
+
+### N10 — the reference's `gamma (1, 1)` has a finite support and a mean 1.5 % below 1
+
+- **Module:** rng (reached through `op_dist_load`, which lives in process)
+- **Status:** open 2026-12-24, PLAUSIBLE -- the reference side is MEASURED, not read: its gamma
+  sampler is inside the simulation kernel, of which we hold no source, so what it does is known
+  only from its outcomes. Our side was read by hand. The inference that stops short of a reading
+  is the last bullet.
+- **Reference:** `base/dist_source.pr.m` (the model that draws the outcomes); `utilities/oms/oms_dist_support.ex.c:808-843` (the caller of the kernel's generator)
+- **Ours:** `sim/modules/rng/src/distributions.cpp` -- `gamma(shape, scale)`, a rejection sampler
+  over the whole half-line; `sim/modules/process/src/kp.cpp` maps `op_dist_load("gamma", a, b)`
+  to `gamma(shape = b, scale = a)`.
+- **What differs:** Ours draws the gamma distribution: at (1, 1) the exponential of mean 1,
+  unbounded above. The reference's outcomes for the same string are bounded and their mean is
+  lower.
+- **The measurement, 2026-12-24.** The reference's own example scenario
+  `Distributions/dist_outcome_visualizer` (validation case `dist-outcome-visualizer`), twenty runs
+  of the reference simulator (OPNET Modeler 14.5, development kernel), seeds the first twenty
+  four-digit blocks of pi, 10 000 outcomes of `gamma (1, 1)` and 10 000 of `exponential (1)` a
+  run, every outcome exported with `op_cvov -vector_data`. Over the 200 000 outcomes of each:
+
+  | | `gamma (1, 1)` | `exponential (1)` | the exponential of mean 1 |
+  |---|---|---|---|
+  | mean | 0.985342 | 1.003565 | 1 |
+  | variance | 0.925244 | 1.00692 (mean of the per-run variances) | 1 |
+  | largest outcome | 6.1894 | 13.3969 | unbounded |
+  | outcomes equal to 0 | 222 | 0 | 0 |
+  | 0.99 quantile | 4.41846 | 4.64346 | 4.60517 |
+  | 0.999 quantile | 5.79277 | 6.88441 | 6.90776 |
+  | 0.9999 quantile | 6.18929 | 8.67025 | 9.21034 |
+
+  An exponential of mean 1 exceeds 6.1894 with probability 0.00205, so about 410 of 200 000
+  outcomes should; none does. The run with the scenario's own seed, 128, has the same largest
+  outcome to twelve digits (6.189344933673, from `op_cvov -vector_header`), so it is a bound and
+  not a sample maximum. The twenty per-run means have a standard deviation of 0.00805 and their
+  mean is 8.1 standard errors below 1. The `exponential (1)` column is the control: same runs, same
+  export, and it agrees with the distribution.
+- **What it costs us.** `netlab-validate run dist-outcome-visualizer` compares the two twenty-run
+  means: reference 0.985342, ours 1.0009, a difference of 1.58 % with p = 1.2e-5 for "no
+  difference". The 2 % band declared before the capture cannot call 1.58 % either way at twenty
+  seeds, so the verdict is inconclusive and `netlab_validate_case_dist_outcome_visualizer` pins
+  that line. Any model that configures a gamma with a small shape inherits the difference; shape 1
+  is the only one measured.
+- **Where the reasoning stops.** Bounded support, exact zeros (1.1 in 1000) and compressed upper
+  quantiles are what a sampler that inverts a tabulated distribution over a finite range would
+  give; the exponential truncated at 6.1894 has mean 0.9873, which accounts for most of the
+  deficit and not all of it. That the reference builds such a table is an inference from the
+  outcomes, not something read. Not yet measured: any other (scale, shape), whether the bound
+  scales with either argument, and `erlang`, whose N8 measurement (12.093 against 12, 4.9872
+  against 5) did not show a deficit of this size.
+- **Closing it** is a decision: reproduce the reference's bounded sampler, which first needs the
+  bound's dependence on the arguments measured, or keep the exact one and say so.
 
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 

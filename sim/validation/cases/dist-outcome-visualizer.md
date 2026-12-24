@@ -89,3 +89,73 @@ case parameters.
 identical caller: the sampler, the reading of an argument, or the redraw rule. It goes to
 `sim/docs/reference-findings.md` under its own name and the gate pins the verdict until it is
 settled.
+
+## 4. The reference side, as it was run (2026-12-24)
+
+The installation holds no compiled object of `dist_source`, and nothing may be compiled into it. So
+the scenario was copied by program under private names: `dist_source` as `NLVCdist`, the node model
+as `NLVCdvis` with its one processor's `process model` renamed, the network model and its probe
+list as `NLVC3` with the two nodes' `model` renamed. Nothing else is changed, and that was checked
+rather than assumed: a dump of the copy through the reference's model library differs from the
+dump of the installed scenario only in those names, the subnet view's origin, and defaults written
+out explicitly; node positions and every attribute of section 2 are the same. The process model
+copy has the length of the original. The programs and the dumps are outside this repository
+(`~/netlab-oracles/opnet/ema/src/nlvc/`, `.../refroot/validation-candidates/`).
+
+Twenty runs, one per seed, `op_runsim -net_name NLVC3 -duration 3600 -seed <seed> -kernel_type
+development -probe NLVC3`, each bounded from inside its batch and each ended by itself: 2 events a
+run. The four vectors of every run were exported with `op_cvov -vector_data` at 17 digits and
+reduced by `netlab-validate parse-export --case dist-outcome-visualizer` into
+`sim/validation/reference/dist-outcome-visualizer/opnet.ref` (8 statistics, 20 runs). The
+installation's file listing was compared before and after every run and did not change.
+
+## 5. The result
+
+`netlab-validate run dist-outcome-visualizer`, 2026-12-24, GCC 15.2 Debug with ASan and UBSan, on
+the merge of this branch with main `bbf9565e`:
+
+| statistic | reference (20 runs) | ours (20 runs) | difference | band | verdict |
+|---|---|---|---|---|---|
+| gamma (1, 1), mean | 0.985342 | 1.0009 | +1.579 % | 2 % | **inconclusive** |
+| gamma (1, 1), count | 10000 | 10000 | 0 | 0.5 | pass |
+| exponential (1), mean | 1.00356 | 1.00469 | +0.112 % | 2 % | pass |
+| exponential (1), count | 10000 | 10000 | 0 | 0.5 | pass |
+| normal, non-negative only, mean | 0.0673383 | 0.0673252 | -0.020 % | 0.3 % | pass |
+| normal, non-negative only, count | 100000 | 100000 | 0 | 0.5 | pass |
+| normal, every outcome, mean | 0.0132644 | 0.0132329 | -0.238 % | 3 % | pass |
+| normal, every outcome, count | 100000 | 100000 | 0 | 0.5 | pass |
+
+`summary: 7 pass, 0 fail, 1 inconclusive`, and that line is what the ctest gate
+`netlab_validate_case_dist_outcome_visualizer` demands. `netlab-validate determinism
+dist-outcome-visualizer` reports identical numbers over 7 configurations of partitions and threads.
+
+**The gamma row is a finding, N10 of `sim/docs/reference-findings.md`.** The difference of the two
+means is real - p = 1.2e-5 for "no difference" - and it is on the reference's side of the closed
+form: its twenty-run mean is 0.985342, 8.1 standard errors below 1, where ours is 1.0009. Its
+200 000 outcomes have a largest value of 6.1894, which an exponential of mean 1 exceeds 410 times
+in 200 000, and 222 of them are exactly 0. The reference's gamma sampler has a finite support; ours
+draws the distribution. The declared band, 2 %, was decidable up to a difference of 1.47 %
+(section 3), and the difference is 1.58 %, so the test says neither "equivalent" nor "outside the
+band", which is the honest reading at twenty seeds. The band is not widened and the seed list is
+not extended to move the verdict: the finding is the result.
+
+The other three means agree with the reference and with the closed forms. The restricted normal is
+the sharpest of them: a 0.3 % band on a quantity that depends on the redraw rule, the reading of
+the second argument as a variance, and the normal sampler together.
+
+**The analytic reference for the gamma row is the distribution's mean, 1**, and the reference
+simulator does not meet it. `opnet.ref` takes precedence, so the case compares against what the
+reference does.
+
+## 6. What this case does not establish
+
+* Nothing about any other argument pair of any of the three distributions, and nothing about the
+  other twenty names `dist_source` offers.
+* Nothing about the shape of a distribution beyond its mean: the variance, and the reference
+  gamma's bounded tail, are in N10 as measurements and are not compared by the harness, which has
+  no reduction for them.
+* The run-to-run spread: the closed-form per-run standard deviations of section 3 are 0.01, 0.01,
+  1.565e-4 and 2.469e-4; measured over the twenty runs they are 0.0081, 0.0100, 1.82e-4 and
+  1.94e-4 on the reference's side and 0.0110, 0.0087, 1.20e-4 and 2.66e-4 on ours. Twenty runs
+  estimate a standard deviation to about 16 %, so only the reference's gamma, whose outcomes have
+  variance 0.925 and not 1, is clearly off its closed form.
