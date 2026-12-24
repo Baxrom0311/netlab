@@ -257,6 +257,31 @@ a column.
   no figure moves, both names being registered either way.
 - **Refused, by name, unchanged:** the two jammers (`jam_pulsed_adv`, `jam_sb_adv`), whose radio
   is served by a jammer process with the generic `dra_*` stages, not the WLAN pipeline.
+- **The rest of the WLAN family, per model** (the registry of this block; `ref:<name>` counts):
+  what each device still lacks before it is model-complete.
+
+  | device | models | lacks |
+  |---|---|---|
+  | `wlan_server_adv`, `wlan_wkstn_adv` | 13 | `dhcp_mgr`, `manet_rte_mgr`, `mobile_ip_reg_mgr`, `server_mgr` |
+  | `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `mip_wlan_ethernet_slip4_adv` | 22-23 | `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
+  | `wlan2_router_adv`, `wlan_ethernet_router_adv` | 23 | `dhcp_mgr`, `igrp`, `manet_rte_mgr`, `mobile_ip_reg_mgr`, `rrp_mgr` |
+  | `manet_gtwy_wlan_ethernet_slip4_adv` | 22 | `igrp`, `manet_rte_mgr`, `rrp_mgr` |
+  | `tdma_wlan_router_adv` | 21 | `igrp`, `rrp_mgr`, `tdma_mac` |
+  | `wimax_ss_wlan_router_adv` | 21 | `igrp`, `rrp_mgr`, `wimax_mac` |
+  | `wimax_ss_ethernet_slip_wlan_router_adv` | 23 | `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr`, `wimax_mac` |
+  | `wimax3_bs_atm2_ethernet2_slip4_wlan_router_adv` | 29 | the seven ATM models, `igrp`, `rrp_mgr`, `wimax_mac` |
+  | `wimax_3sector_bs_atm2_ethernet2_slip4_wlan_router_adv` | 31 | the same, `mobile_ip_reg_mgr`, `oms_mux_demux_mac_interface` |
+  | `wlan_fr2_a_router_adv` | 30 | the seven ATM models, the two frame-relay models (`frms_fr_ipif_v3`, `frms_frad_mgr_v2`), `dhcp_mgr`, `igrp`, `mobile_ip_reg_mgr`, `rrp_mgr` |
+  | `a4_eth4_f2_fr4_slip4_tr4_w4_discovery_server_adv` | 29 | the seven ATM models, the two frame-relay models, `dhcp_mgr`, `gna_discv_mgr`, `igrp`, `server_mgr` |
+
+  The IP stack, TCP, the routing protocols and the WLAN MAC are all there; what is left is the
+  managers. Across the whole library, `dhcp_mgr` with `server_mgr` would complete 18 devices
+  (the Ethernet and coax servers and workstations), with `mobile_ip_reg_mgr` 23, and with
+  `manet_rte_mgr` too 25, the two WLAN end nodes among them. None of the four is on `main` at
+  `0726a5b9`, nor in any branch's census. Their sizes in the reference: `dhcp_mgr.pr.c` 384 lines
+  (two states, reading whether a client or a server is enabled and spawning `dhcp_client` or
+  `dhcp_server`), `manet_rte_mgr` 502, `mobile_ip_reg_mgr` 620 with `mobile_ip_support.ex.c` 1570,
+  `server_mgr` 3195 with `server_support`; `rrp_mgr` 572 with `hsrp`/`rrp` support, `igrp` 6540.
 
 **Branch `sim/wlan-mac` (the reference's WLAN MAC), 2026-12-24.** The block above is
 `netlab_census --write` on this branch, which is `main` at `d9088eb6` (#322) plus
