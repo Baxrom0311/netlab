@@ -1073,7 +1073,8 @@ trace.
   goes on matching by the packet's own id in that case, and the label is carried beside it),
   `start_bit` counts from 0 at the packet's first bit, `count` is the bits of that packet in this
   segment, `pk_size` the packet's whole size. Whether the reference counts the start from 0, and
-  what its print looks like, would take a probe in the reference to settle; none has been run.
+  what its print looks like, would take a probe in the reference to settle; none has been run
+  (finding K141, open, which says what the probe is).
 - **Refused by name:** a packet that is not a segment; and the four properties without the
   `_INT64` suffix, whose destination width no header states. **Not declared:**
   `op_sar_bitrange_create` and `op_sar_seg_create_vvec`, which nothing in the model library calls.
