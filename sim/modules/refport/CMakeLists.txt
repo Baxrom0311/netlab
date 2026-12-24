@@ -1597,12 +1597,11 @@ set_property(SOURCE ref/src/oms_ext_file_support.ex.c ref/src/ams_atm_support_v3
 #
 # -Warray-bounds and -Wstringop-overflow, GCC only, one site reported twice (the second shows only
 # once the first is off): ams_atm_call_control.pr.c:821, `strcpy (pvx_element_ptr->
-# source_port_name, "Unassigned")` in ams_call_control_setup. In sequential setup mode
-# (spvx_setup_mode 1) with no call ready, :801-802 set pvx_element_ptr to OPC_NIL, and :815 and :821
-# use it before the nil test at :823; GCC sees the write through nil on that path. A defect of the
-# reference's (sent for a K finding 2026-12-24), not patched. Not reached here: nothing in this
-# tree sets the mode to 1 (ams_atm_spvx_setup_mode_set's one caller is tests/atm_tier2_c_probe.c,
-# with 3).
+# source_port_name, "Unassigned")` in ams_call_control_setup. Finding K123: in sequential setup
+# mode (spvx_setup_mode 1) with a call in progress, :802 sets pvx_element_ptr to OPC_NIL, and :816
+# and :821 use it before the nil test at :824; GCC sees the write through nil on that path. The
+# reference's defect, not patched. Not reached here: nothing in this tree sets the mode to 1
+# (ams_atm_spvx_setup_mode_set's one caller is tests/atm_tier2_c_probe.c, with 3; the default is 0).
 set_property(SOURCE ref/src/ams_atm_call_control.pr.c TARGET_DIRECTORY netlab_refport
   APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-array-bounds>
   $<$<C_COMPILER_ID:GNU>:-Wno-stringop-overflow>)
