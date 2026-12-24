@@ -1247,9 +1247,10 @@ int op_pk_name_to_index(const char* format_name, const char* field_name) {
 
 // A field size as the kernel's procedures take it (OpT_Packet_Size, pk_prim_prototypes.h:175-187).
 // OPC_FIELD_SIZE_UNCHANGED (p_pk_const.h:50, the size op_pk_fd_set2_* pass) asks for the size the
-// field already has. That is not implemented, and it is refused by name: until finding K57 the
+// field already has; field_bits alone cannot know it and refuses it by name (until finding K57 the
 // constant was an int of ours, fell into "negative means zero" below and silently set the field's
-// size to nothing. The variadic op_pk_fd_set reads its size as an int -- a call site passes a
+// size to nothing), and the six setters of one field ask sized_bits, which can. The variadic
+// op_pk_fd_set reads its size as an int -- a call site passes a
 // literal there -- so it is recognised by its low 32 bits as well.
 namespace {
 unsigned field_bits(::OpT_Packet_Size size_bits, const char* who) {
@@ -1260,42 +1261,56 @@ unsigned field_bits(::OpT_Packet_Size size_bits, const char* who) {
     }
     return static_cast<unsigned>(size_bits < 0 ? 0 : size_bits);
 }
+// The size a setter of a FIELD OF THIS PACKET passes on. OPC_FIELD_SIZE_UNCHANGED keeps what the
+// field has: a declared field's size is its declaration, which no setter of this kernel changes
+// (fd_set_number and op_pk_fd_set_pkt ignore the size for one), and a numbered field keeps the
+// size it was set with, 0 for a new one -- the rule struct_bits below applies to a structure,
+// whose UNCHANGED case was measured (finding K6). The reference's WLAN MAC passes it on 140
+// calls of op_pk_fd_set_int32, _ptr and _pkt, every one on a declared field.
+unsigned sized_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size size, const char* who) {
+    if (size != OPC_FIELD_SIZE_UNCHANGED && size != static_cast<int>(OPC_FIELD_SIZE_UNCHANGED))
+        return field_bits(size, who);
+    // An empty handle has no record to ask; the setter it is passed to fails on it.
+    if (!p.valid()) return 0;
+    if (const auto* sp = p.rec().find_sparse(index)) return sp->def.bits;
+    return 0;
+}
 }  // namespace
 ::Compcode op_pk_fd_set_int32(::Packet* p, int i, OpT_Int32 v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_int32(*pk(p), static_cast<size_t>(i), v,
-                                          field_bits(size_bits, "op_pk_fd_set_int32"))
+                                          sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_int32"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_int64(::Packet* p, int i, OpT_Int64 v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_int64(*pk(p), static_cast<size_t>(i), v,
-                                          field_bits(size_bits, "op_pk_fd_set_int64"))
+                                          sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_int64"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_dbl(::Packet* p, int i, double v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_dbl(*pk(p), static_cast<size_t>(i), v,
-                                        field_bits(size_bits, "op_pk_fd_set_dbl"))
+                                        sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_dbl"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_objid(::Packet* p, int i, ::Objid v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_objid(*pk(p), static_cast<size_t>(i), oid(v),
-                                          field_bits(size_bits, "op_pk_fd_set_objid"))
+                                          sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_objid"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_pkid(::Packet* p, int i, OpT_Packet_Id v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_pkid(*pk(p), static_cast<size_t>(i), static_cast<npk::PacketId>(v),
-                                         field_bits(size_bits, "op_pk_fd_set_pkid"))
+                                         sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_pkid"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_pkt(::Packet* p, int i, ::Packet* inner, ::OpT_Packet_Size size_bits) {
     if (!p || !inner || i < 0) return OPC_COMPCODE_FAILURE;
     std::unique_ptr<npk::Packet> owned(pk(inner));
     return ok_fail(kp::op_pk_fd_set_pkt(*pk(p), static_cast<size_t>(i), std::move(*owned),
-                                        field_bits(size_bits, "op_pk_fd_set_pkt"))
+                                        sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_pkt"))
                        .has_value());
 }
 ::Compcode op_pk_fd_get_int32(const ::Packet* p, int i, OpT_Int32* out) {
@@ -1695,8 +1710,20 @@ void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
 }
 
 // ---- op_pro_* ---------------------------------------------------------------------------------
+// The name-resolution rule for reference code (sim/docs/refport.md, "Reference names that this
+// product also uses"): a process model the reference creates BY NAME is looked up first as
+// `ref:<name>`, then as `<name>`. Only reference C calls this shim, so the rule is "reference code
+// sees the reference's models first": wlan_dispatch.pr.c:157-158 creates "wlan_mac_hcf" or
+// "wlan_mac", and this product's own wireless module already registers a `wlan_mac` of its own
+// (wireless/src/mac.cpp); the reference's is registered as `ref:wlan_mac` (src/refport_models.cpp)
+// so that both can be in one registry, and a reference parent gets the reference's child.
 ::Prohandle op_pro_create(const char* model_name, void* parmem) {
-    auto r = kp::op_pro_create(sv(model_name), parmem);
+    std::string name = model_name ? model_name : "";
+    if (auto* m = kp::op_kp_module(); m != nullptr && !name.empty()) {
+        const std::string ref = "ref:" + name;
+        if (m->network().models().find(ref) != nullptr) name = ref;
+    }
+    auto r = kp::op_pro_create(name, parmem);
     return r ? out_ph(*r) : out_ph(np::ProHandle{});
 }
 ::Compcode op_pro_invoke(::Prohandle h, void* argmem) {
@@ -1783,9 +1810,7 @@ npk::StructRef struct_ref(void* value, ::SimT_Pk_Fd_Struct_Copy_Proc copy, ::Sim
 // A numbered structure field's size, from a setter's `field_size`: OPC_FIELD_SIZE_UNCHANGED keeps
 // what the field had (0 for a new one); a declared field's size is its declaration either way.
 unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size size, const char* who) {
-    if (size != OPC_FIELD_SIZE_UNCHANGED) return field_bits(size, who);
-    if (const auto* sp = p.rec().find_sparse(index)) return sp->def.bits;
-    return 0;
+    return sized_bits(p, index, size, who);
 }
 }  // namespace
 }  // extern "C++"
@@ -2688,6 +2713,26 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
 }  // namespace
 }  // extern "C++"
 
+// op_apptrack_rx_processing_disable: the reference's documentation of the procedure that calls it
+// (applications/apptrack_support.ex.c:571-578): "disable the automatic tagging of packets at the
+// receiver channel", for a receiver or one of its channels. This kernel tags no packet at any
+// receiver -- it has no application tracking at all, and every other op_apptrack_* refuses by name
+// -- so the state the call asks for is the state every receiver is already in, and the call is
+// answered rather than refused: SUCCESS for a receiver or a receiver channel, FAILURE for anything
+// else (what the reference does then is not measured). wlan_mac.pr.c:1539 calls it at the MAC's
+// initialisation on its radio receiver, unguarded by any apptrack handle.
+::Compcode op_apptrack_rx_processing_disable(::Objid rx_objid) {
+    const auto type = kp::op_id_to_type(oid(rx_objid));
+    if (!type) return OPC_COMPCODE_FAILURE;
+    switch (*type) {
+        case np::ObjType::PtRx: case np::ObjType::PtRxCh: case np::ObjType::RaRx: case np::ObjType::RaRxCh:
+        case np::ObjType::BusRx: case np::ObjType::BusRxCh:
+            return OPC_COMPCODE_SUCCESS;
+        default:
+            return OPC_COMPCODE_FAILURE;
+    }
+}
+
 ::Compcode op_ima_obj_pos_get(::Objid objid, double* lat_ptr, double* long_ptr, double* alt_ptr, double* geo_xptr,
                               double* geo_yptr, double* geo_zptr) {
     const np::ObjId o = oid(objid);
@@ -2900,7 +2945,6 @@ NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_pk_type_info_get,
                    (::Apptrackhandle, ::Packet*, int*, ::OpT_uInt32**))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_pk_reception_record, (::Apptrackhandle, ::Packet*))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_rx_record, (::Apptrackhandle, ::Packet*))
-NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_rx_processing_disable, (::Objid))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_tx_enqueue_flag, (::Packet*))
 NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsgbuf_bits_flush_abs,
                    (::Sbhandle, ::SimT_Sar_Size, ::SimT_Sar_Size))

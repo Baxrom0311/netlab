@@ -194,19 +194,18 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **150** |
+| process models in the registry | **132** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **113** |
-| **D2** buildable today | **104** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 81, holding 1984 / 1984 point-to-point and 31 / 31 bus transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 2, through 22 models |
+| **D1** model-complete | **111** |
+| **D2** buildable today | **102** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 80, holding 1983 / 1983 point-to-point and 31 / 31 bus transmitters / receivers |
 | model-complete and refused by name | 9 |
-| partially covered | 242 |
-| no model at all | 46 |
-| exactly one model short | 32 |
-| ...of which D2 the moment that model lands | 26 |
-| ...of which transceiver-free | **21** |
+| partially covered | 228 |
+| no model at all | 62 |
+| exactly one model short | 31 |
+| ...of which D2 the moment that model lands | 25 |
+| ...of which transceiver-free | **22** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
 `ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
@@ -249,6 +248,24 @@ transceivers do not register. **Those 22 models, and the devices they complete, 
 only**: each reaches its wait state with no error, and nothing asserts what it does. No run opened a
 reference data file the export lacks (`sim/docs/bulk-import.md` lists the nine its sources name, the
 three of them the full export of 2026-12-24 holds, and every model's cause).
+
+**Branch `sim/wlan-mac` (the reference's WLAN MAC), 2026-12-24.** The block above is
+`netlab_census --write` on this branch, which is `main` at `d9088eb6` (#322) plus
+`sim/wlan-dcf-two-station` at `eef8adf2`. Before it: registry 126, D1 104, D2 97, refused 7.
+- **Registry +4:** `wlan_dispatch`, `wlan_mac_hcf`, and the reference's `wlan_mac` and
+  `wlan_mac_interface`. The last two are registered as `ref:wlan_mac` and
+  `ref:wlan_mac_interface`, because the wireless module owns both names; reference code that
+  creates a model by name gets `ref:<name>` first.
+- **D1 +2:** `wlan_dispatch` was the one model short for `wlan_station_adv` and
+  `wlan_eth_bridge_adv`, and the "one model short" line for it is gone.
+- **D2 does not move, and the refused list grows by both devices.** The device builder refuses
+  each at its first radio statistic wire ("radio receiver.received power (W)"): the device
+  document cannot carry a radio medium, and the same reason already stands against `jam_sb_adv`.
+- **`wlan_station_adv`'s layout does run, built by `WlanBuilder`'s reference layout.** In
+  `netlab_validate_case_wlan_dcf_two_station_refmac` it agrees with the reference's capture on
+  all 29 statistics, but under the reference's order of one instant only (finding K72). The
+  census does not count it D3, because no device document builds it.
+- **Unchanged:** D2 97, 76 devices run, 1855 / 1855.
 
 **The merge of `sim/dist-and-dispatch` (staged at `1c2e7649`, with main #316-#318) with main #319,
 2026-12-23:** the block above is `netlab_census --write` on the merged tree, and it is the

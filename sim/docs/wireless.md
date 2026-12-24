@@ -2214,7 +2214,8 @@ almost always lost to almost always received.
 
 **Validation cases.** No validation case moved, and none could: the one wireless case,
 `wlan-dcf-two-station`, is `Pending` with no runner, and no registered case drives the wireless
-pipeline. `netlab_validate_suite` passed in 2 382 s and `netlab_validate_case_eth_coax_collisions`
+pipeline. (True when written. The case was captured and made `Ready` later the same day,
+2026-12-23: `sim/docs/validation.md` section 34, and findings W40 to W47.) `netlab_validate_suite` passed in 2 382 s and `netlab_validate_case_eth_coax_collisions`
 in 2 816 s, in the full GCC ctest of `c048ada8` (W27 merged with origin/main `1fb33b5d`, Debug with
 ASan and UBSan, GCC 15.2.0, 2026-12-23, at a load average of 30 to 50).
 

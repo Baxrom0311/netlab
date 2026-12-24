@@ -1,12 +1,10 @@
-/* PROVENANCE: the reference's own process model wireless_lan/wlan_mac_hcf.pr.m, OPNET Modeler 14.5 standard model
- * library, turned into its C form by the reference's own tool in the reference VM:
+/* PROVENANCE: the reference's own process model wireless_lan/wlan_mac_hcf.pr.m, OPNET Modeler 14.5
+ * standard model library, turned into its C form by the reference's own tool in the reference VM on 2026-12-22:
  *   op_mko.exe -type pr -m wlan_mac_hcf -mod_dirs C:\Users\Docker\nlgen_pr
  * (676682 bytes, 14834 lines as generated; sha256 b426627b8b58befa34d3cd6fdef97dccb38106bc8838ba9327c8fb72fd2619eb).
  * The installation ships this model as a .pr.m only. Manifest row: model `wlan_mac_hcf` in
- * ~/netlab-oracles/opnet/generated-pr/manifest.tsv, which also holds the .pr.m's checksum.
- * Not our work. Used under the permission recorded in sim/CONTRACT.md. Taken in by the bulk
- * import (sim/tools/opnet/bulk_import.py, sim/docs/bulk-import.md). Changes: this header; CR
- * removed.
+ * ~/netlab-oracles/opnet/generated-pr/manifest.tsv. Not our work. Used under the permission
+ * recorded in sim/CONTRACT.md. Changes: this header; CR removed.
  */
 /* Process model C form file: wlan_mac_hcf.pr.c */
 /* Portions of this file copyright 1986-2008 by OPNET Technologies, Inc. */

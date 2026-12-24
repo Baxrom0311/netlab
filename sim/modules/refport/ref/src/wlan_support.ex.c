@@ -1,7 +1,6 @@
 /* PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5 standard
  * model library, ~/opnet_std/std/wireless_lan/wlan_support.ex.c (47597 bytes, 1308 lines). Not our work. Used under
  * the permission recorded in sim/CONTRACT.md. The only change is this header.
- * Taken in by the bulk import (sim/tools/opnet/bulk_import.py) for wlan_dispatch, wlan_mac_hcf.
  */
 /** wlan_support.ex.c				**/
 

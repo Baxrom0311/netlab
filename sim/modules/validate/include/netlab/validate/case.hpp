@@ -63,6 +63,11 @@ struct StatTarget {
     // Hierarchical statistic pattern for the reference simulator's vector export, so the OPNET
     // side knows which statistic produces this number. Empty while the case has no OPNET side.
     std::string opnet_pattern;
+    // The vector name this product's results hold the statistic under, when it is not key.name;
+    // empty almost always. The key is what the reference file is indexed by and must stay the
+    // scenario's, so a second model of the same scenario that names one series differently says
+    // so here and nowhere else (wlan-dcf-two-station-refmac's dimensioned global, finding K114).
+    std::string results_name;
     // True when the runner computes this number itself (RunOutcome::derived) instead of reading it
     // out of the run directory, because it is not a statistic any single module publishes - a
     // quantity spanning two modules, say. Such a number has no single counterpart on the reference
@@ -154,6 +159,12 @@ struct ValidationCase {
     // so a case can never smuggle a second command into the run.
     std::vector<std::pair<std::string, std::string>> opnet_sim_attrs;
     std::string opnet_note;
+    // The case whose reference files (sim/validation/reference/<id>/) this one is compared
+    // against, when it is not its own: a second model of the same scenario. Empty means the
+    // case's own id. A case that borrows a reference cannot capture one (capture_reference refuses
+    // it), so there is only ever one capture of a scenario, and both of its readers are held to it.
+    std::string reference_case;
+    const std::string& reference_id() const { return reference_case.empty() ? id : reference_case; }
 
     Window window() const;
     const StatTarget* find_stat(const std::string& key) const;

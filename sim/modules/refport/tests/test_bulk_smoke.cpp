@@ -19,7 +19,7 @@ using netlab::refport::bulk_smoke::run_alone;
 
 // The product registers exactly the models these cases were generated for.
 TEST_CASE("bulk smoke: the landed models are the ones measured", "[refport][bulk][smoke]") {
-    const std::vector<std::string> expected{"802_15_4_mac", "acb_fifo_ms", "acp_fifo", "cisco_aironet", "cloud_encap", "csma_ca", "fc_mac", "fddi_ring_out_proc", "frms_mgmt_v2", "frms_traf_gen", "gna_discv_mgr", "mobile_ip_reg_mgr", "oms_mux_demux_mac_interface", "sna_host", "sna_sess_cntl", "starburst_sink", "tr_ring_out_proc", "traffic_engine", "umts_layer1_mgr", "wimax_attribute_definer", "wlan_dispatch", "wlan_mac_hcf"};
+    const std::vector<std::string> expected{"802_15_4_mac", "acb_fifo_ms", "acp_fifo", "cisco_aironet", "cloud_encap", "csma_ca", "fc_mac", "fddi_ring_out_proc", "frms_mgmt_v2", "frms_traf_gen", "gna_discv_mgr", "mobile_ip_reg_mgr", "oms_mux_demux_mac_interface", "sna_host", "sna_sess_cntl", "starburst_sink", "tr_ring_out_proc", "traffic_engine", "umts_layer1_mgr", "wimax_attribute_definer"};
     CHECK(netlab::refport::bulk_model_names() == expected);
 }
 TEST_CASE("bulk smoke: 802_15_4_mac reaches its wait", "[refport][bulk][smoke]") {
@@ -268,19 +268,6 @@ TEST_CASE("bulk smoke: wimax_attribute_definer reaches its wait", "[refport][bul
 TEST_CASE("bulk smoke: wimax_attribute_definer is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
     const std::string one = digest("wimax_attribute_definer", 1);
     CHECK(one == digest("wimax_attribute_definer", 2));
-}
-TEST_CASE("bulk smoke: wlan_dispatch reaches its wait", "[refport][bulk][smoke]") {
-    const auto r = run_alone("wlan_dispatch");
-    CHECK(r.run_ok);
-    CHECK(r.errors.empty());
-    CHECK(r.driver_errors.empty());
-    CHECK_FALSE(r.ended);
-    CHECK(r.state == "spawn");
-    CHECK(r.invocations == 1);
-}
-TEST_CASE("bulk smoke: wlan_dispatch is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
-    const std::string one = digest("wlan_dispatch", 1);
-    CHECK(one == digest("wlan_dispatch", 2));
 }
 
 // Never freed by the reference, as bulk_import.py measure measured each (two instances, at exit):

@@ -1,12 +1,10 @@
-/* PROVENANCE: the reference's own process model wireless_lan/wlan_dispatch.pr.m, OPNET Modeler 14.5 standard model
- * library, turned into its C form by the reference's own tool in the reference VM:
+/* PROVENANCE: the reference's own process model wireless_lan/wlan_dispatch.pr.m, OPNET Modeler 14.5
+ * standard model library, turned into its C form by the reference's own tool in the reference VM on 2026-12-22:
  *   op_mko.exe -type pr -m wlan_dispatch -mod_dirs C:\Users\Docker\nlgen_pr
  * (8492 bytes, 289 lines as generated; sha256 91bca97725d45d801a451156991ce960128a9ff86e7066791686c59f70662360).
  * The installation ships this model as a .pr.m only. Manifest row: model `wlan_dispatch` in
- * ~/netlab-oracles/opnet/generated-pr/manifest.tsv, which also holds the .pr.m's checksum.
- * Not our work. Used under the permission recorded in sim/CONTRACT.md. Taken in by the bulk
- * import (sim/tools/opnet/bulk_import.py, sim/docs/bulk-import.md). Changes: this header; CR
- * removed.
+ * ~/netlab-oracles/opnet/generated-pr/manifest.tsv. Not our work. Used under the permission
+ * recorded in sim/CONTRACT.md. Changes: this header; CR removed.
  */
 /* Process model C form file: wlan_dispatch.pr.c */
 /* Portions of this file copyright 1986-2008 by OPNET Technologies, Inc. */

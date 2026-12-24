@@ -43,9 +43,6 @@ target_sources(netlab_refport PRIVATE
   ref/src/wimax_phy_mpath_support.ex.c
   ref/src/wimax_phy_support.ex.c
   ref/src/wimax_support.ex.c
-  ref/src/wlan_dispatch.pr.c
-  ref/src/wlan_mac_hcf.pr.c
-  ref/src/wlan_support.ex.c
   ref/src/x25_funcs.ex.c
 )
 # ref/src/cloud_encap.pr.c -- beyond the relaxation:
@@ -128,15 +125,6 @@ set_source_files_properties(ref/src/wimax_phy_support.ex.c
 set_source_files_properties(ref/src/wimax_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>;-Wno-shadow;$<$<C_COMPILER_ID:Clang>:-Wno-format-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
-# ref/src/wlan_mac_hcf.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
-#   -Wstringop-overread, 4 sites, first at wlan_mac_hcf.pr.c:1191
-#   -Wswitch, 2 sites, first at wlan_mac_hcf.pr.c:2916
-#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
-#   -Wparentheses, 1 site, first at wlan_mac_hcf.pr.c:9640
-#   -Wsometimes-uninitialized, 2 sites, first at wlan_mac_hcf.pr.c:4370
-set_source_files_properties(ref/src/wlan_mac_hcf.pr.c
-  TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;-Wno-switch;$<$<C_COMPILER_ID:Clang>:-Wno-parentheses>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(
   ref/src/802_15_4_mac.pr.c
   ref/src/acb_fifo_ms.pr.c
@@ -166,8 +154,6 @@ set_source_files_properties(
   ref/src/wimax_bs_scheduler_support.ex.c
   ref/src/wimax_notif_log_support.ex.c
   ref/src/wimax_phy_mpath_support.ex.c
-  ref/src/wlan_dispatch.pr.c
-  ref/src/wlan_support.ex.c
   ref/src/x25_funcs.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")

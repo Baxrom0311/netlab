@@ -1,0 +1,35 @@
+PROVENANCE: the three added lines (the printf calls) are ours, 2026-12-23. The context lines
+around them are OPNET Modeler 14.5.A's wlan_rxgroup, wlan_chanmatch and wlan_power pipeline stages,
+as renamed by make_copies.sh. Apply to the copies to get the diag/ variants `nlwd_capture.sh diag`
+compiles:  mkdir diag && cp NLWD{rxgroup,chanmatch,power}.ps.c diag/ && patch -p0 < diag.patch
+
+--- NLWDrxgroup.ps.c	2026-12-23 21:38:05.837335785 +0500
++++ diag/NLWDrxgroup.ps.c	2026-12-23 21:42:32.130179395 +0500
+@@ -131,6 +131,7 @@
+ 		FRET (OPC_FALSE);
+ 		}
+  
++	printf ("NLWDDIAG rxgroup tx node %d rx node %d eligible\n", (int) tx_ch_info_ptr->node_objid, (int) rx_ch_info_ptr->node_objid);
+ 	/* Every other receiver channel is an eligible			*/
+ 	/* receiver.											*/
+ 	FRET (OPC_TRUE);
+--- NLWDchanmatch.ps.c	2026-12-23 21:38:05.837863008 +0500
++++ diag/NLWDchanmatch.ps.c	2026-12-23 21:42:32.130260031 +0500
+@@ -38,6 +38,7 @@
+ 	rx_freq		= op_td_get_dbl (pkptr, OPC_TDA_RA_RX_FREQ);
+ 	rx_bw		= op_td_get_dbl (pkptr, OPC_TDA_RA_RX_BW);
+ 
++	{ static int nlwd_n = 0; if (nlwd_n++ < 6) printf ("NLWDDIAG chanmatch t %.9f tx_freq %.17g tx_bw %.17g rx_freq %.17g rx_bw %.17g\n", op_sim_time (), tx_freq, tx_bw, rx_freq, rx_bw); }
+ 	/* For non-overlapping bands, the packet has no	*/
+ 	/* effect; such packets are ignored entirely.	*/
+ 	if ((tx_freq >= rx_freq + rx_bw) || (tx_freq + tx_bw <= rx_freq))
+--- NLWDpower.ps.c	2026-12-23 21:38:05.838532363 +0500
++++ diag/NLWDpower.ps.c	2026-12-23 21:42:32.130319461 +0500
+@@ -140,6 +140,7 @@
+ 	/* Assign the received power level (in Watts) to the packet	*/
+ 	/* transmission data attribute.								*/
+ 	op_td_set_dbl (pkptr, OPC_TDA_RA_RCVD_POWER, rcvd_power);
++	{ static int nlwd_n = 0; if (nlwd_n++ < 6) printf ("NLWDDIAG power t %.9f dist %.17g tx_power %.17g path_loss %.17g rcvd %.17g match %d\n", op_sim_time (), op_td_get_dbl (pkptr, OPC_TDA_RA_START_DIST), tx_power, path_loss, rcvd_power, chanmatch_status); }
+ 
+ 	/* Now we need to check whether the receiver will lock onto	*/
+ 	/* this signal, which depends on the receiver's current		*/

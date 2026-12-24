@@ -182,7 +182,7 @@ int cmd_list(const CaseCatalogue& cat) {
     std::printf("%-28s %-8s %-6s %-9s %s\n", "case", "state", "stats", "reference", "title");
     for (const auto& c : cat.all()) {
         std::string refs;
-        auto b = load_reference_bundle(root, c.id);
+        auto b = load_reference_bundle(root, c.reference_id());
         if (!b) {
             refs = "broken";
         } else {
@@ -654,7 +654,7 @@ int cmd_sweep(const CaseCatalogue& cat, const std::vector<std::string>& args) {
 
     // The reference, for the one question a sweep asks of it: where does each single seed fall
     // against the band the case declares. A case without a reference tree simply has no such column.
-    auto bundle = load_reference_bundle(opt.reference_root, c->id);
+    auto bundle = load_reference_bundle(opt.reference_root, c->reference_id());
     for (const auto& t : c->stats) {
         const std::string key = t.key.to_string();
         if (!shown(key)) continue;
@@ -1019,6 +1019,21 @@ int cmd_inspect_rtable(const std::vector<std::string>& args) {
 }
 
 }  // namespace
+
+// The reference's WLAN MAC (wlan-dcf-two-station-refmac) allocates its flags, receiver-channel
+// state, queues, peer table and ICIs once for the run and frees none of them: both termination
+// blocks are empty (refport/ref/src/wlan_mac.pr.c:9159-9166), as is the interface's. The same
+// three names, and the HCF MAC's two (wlan_mac_hcf.pr.c: "No Termination Block", :13721),
+// measured, are suppressed in refport's own tests (tests/test_ip_encap_v4.cpp); they
+// name the reference's code and nothing of ours, so every other allocation here is still checked.
+extern "C" const char* __lsan_default_suppressions();
+extern "C" const char* __lsan_default_suppressions() {
+    return "leak:wlan_mac_sv_init\n"
+           "leak:wlan_mac_higher_layer_intf_sv_init\n"
+           "leak:ref/src/wlan_mac.pr.c\n"
+           "leak:wlan_hcf_sv_init\n"
+           "leak:ref/src/wlan_mac_hcf.pr.c\n";
+}
 
 int main(int argc, char** argv) {
     const std::vector<std::string> args(argv + (argc > 0 ? 1 : 0), argv + argc);

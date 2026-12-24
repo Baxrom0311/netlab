@@ -85,9 +85,13 @@ TEST_CASE("constants child: a queue statistic this product does not keep", "[.co
     SUCCEED("returned");
 }
 
+// The variadic op_pk_fd_set still refuses OPC_FIELD_SIZE_UNCHANGED for a number; the six typed
+// setters answer it (the case after run_child).
 TEST_CASE("constants child: a field set with its size unchanged", "[.constants_child_unchanged]") {
-    netlab::packet::Packet raw;
-    (void)op_pk_fd_set_int32(reinterpret_cast<::Packet*>(&raw), 0, 7, OPC_FIELD_SIZE_UNCHANGED);
+    netlab::packet::PacketIdGenerator ids;
+    auto raw = netlab::packet::Packet::abstract(ids, netlab::SimTime{}, 0);
+    (void)op_pk_fd_set(reinterpret_cast<::Packet*>(&raw), 0, OPC_FIELD_TYPE_INTEGER, 7,
+                       static_cast<int>(OPC_FIELD_SIZE_UNCHANGED));
     SUCCEED("returned");
 }
 
@@ -133,9 +137,31 @@ TEST_CASE("the kernel's inserted-packets statistic is refused by name, not answe
     CHECK(c.output.find("op_q_stat (OPC_QSTAT_IN_PKSIZE") != std::string::npos);
 }
 
-TEST_CASE("OPC_FIELD_SIZE_UNCHANGED is refused by name, not read as a size of nothing", "[refport][constants]") {
+TEST_CASE("OPC_FIELD_SIZE_UNCHANGED is refused by name by op_pk_fd_set, not read as a size of nothing",
+          "[refport][constants]") {
     const Child c = run_child("[.constants_child_unchanged]");
     INFO("child status " << c.status << ", output: " << c.output);
     CHECK_FALSE((WIFEXITED(c.status) && WEXITSTATUS(c.status) == 0));
-    CHECK(c.output.find("op_pk_fd_set_int32 (OPC_FIELD_SIZE_UNCHANGED)") != std::string::npos);
+    CHECK(c.output.find("op_pk_fd_set (OPC_FIELD_SIZE_UNCHANGED)") != std::string::npos);
+}
+
+// The typed setters keep the size the field has (opnet_c_shim.cpp, sized_bits): the reference's
+// WLAN MAC passes OPC_FIELD_SIZE_UNCHANGED on 140 of its calls. A numbered field set with 16 bits
+// stays 16; a new one comes up with 0; an empty handle fails rather than being read.
+TEST_CASE("OPC_FIELD_SIZE_UNCHANGED keeps a field's size in the typed setters", "[refport][constants]") {
+    netlab::packet::PacketIdGenerator ids;
+    auto raw = netlab::packet::Packet::abstract(ids, netlab::SimTime{}, 0);
+    auto* p = reinterpret_cast<::Packet*>(&raw);
+    REQUIRE(op_pk_fd_set_int32(p, 0, 5, 16) == OPC_COMPCODE_SUCCESS);
+    REQUIRE(op_pk_fd_size(p, 0) == 16);
+    REQUIRE(op_pk_fd_set_int32(p, 0, 7, OPC_FIELD_SIZE_UNCHANGED) == OPC_COMPCODE_SUCCESS);
+    CHECK(op_pk_fd_size(p, 0) == 16);
+    OpT_Int32 v = 0;
+    REQUIRE(op_pk_fd_get_int32(p, 0, &v) == OPC_COMPCODE_SUCCESS);
+    CHECK(v == 7);
+    REQUIRE(op_pk_fd_set_dbl(p, 1, 2.5, OPC_FIELD_SIZE_UNCHANGED) == OPC_COMPCODE_SUCCESS);
+    CHECK(op_pk_fd_size(p, 1) == 0);
+    netlab::packet::Packet empty;
+    CHECK(op_pk_fd_set_int32(reinterpret_cast<::Packet*>(&empty), 0, 7, OPC_FIELD_SIZE_UNCHANGED) ==
+          OPC_COMPCODE_FAILURE);
 }

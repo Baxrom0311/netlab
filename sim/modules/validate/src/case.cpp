@@ -57,6 +57,12 @@ Result<void> ValidationCase::validate() const {
     for (char ch : id)
         if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-'))
             return fail(Errc::InvalidArgument, "case id '" + id + "' must match [a-z0-9-]+");
+    for (char ch : reference_case)
+        if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-'))
+            return fail(Errc::InvalidArgument, "case '" + id + "': reference case '" + reference_case +
+                                                   "' must match [a-z0-9-]+");
+    if (reference_case == id)
+        return fail(Errc::InvalidArgument, "case '" + id + "' names itself as the case it borrows a reference from");
     if (title.empty()) return fail(Errc::InvalidArgument, "case '" + id + "' has no title");
     if (stats.empty()) return fail(Errc::InvalidArgument, "case '" + id + "' compares no statistic");
     if (!(level > 0 && level < 1)) return fail(Errc::InvalidArgument, "case '" + id + "': confidence level must be in (0,1)");
