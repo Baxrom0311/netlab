@@ -198,6 +198,28 @@ TEST_CASE("a placed module in a document that predates positions is refused",
     CHECK(r.error().message.find("predates module positions") != std::string::npos);
 }
 
+TEST_CASE("a self description in a document that predates it is refused", "[model][hostile][version]") {
+    for (const std::uint16_t minor : {static_cast<std::uint16_t>(kSelfdescMinor - 1), kSelfdescMinor}) {
+        flatbuffers::FlatBufferBuilder b;
+        std::vector<flatbuffers::Offset<fb::SelfdescCharacteristic>> sds{
+            fb::CreateSelfdescCharacteristic(b, b.CreateString("Vendor"), fb::SelfdescComparator::Equals,
+                                             b.CreateString("Cisco Systems"))};
+        auto nm = fb::CreateNodeModel(b, b.CreateString("n"), 0, 0, 0, 0, b.CreateVector(sds));
+        std::vector<flatbuffers::Offset<fb::NodeModel>> nms{nm};
+        auto root = fb::CreateModel(b, kFormatMajor, minor, b.CreateString("doc"), 0, b.CreateVector(nms));
+        const auto r = load(finish(b, root));
+        if (minor < kSelfdescMinor) {
+            REQUIRE_FALSE(r.has_value());
+            CHECK(r.error().code == ErrorCode::UnsupportedVersion);
+            CHECK(r.error().path == "node_models[0].selfdesc");
+        } else {
+            REQUIRE(r.has_value());
+            CHECK(r->node_models[0].selfdesc ==
+                  std::vector<SelfdescCharacteristic>{{"Vendor", SelfdescComparator::Equals, "Cisco Systems"}});
+        }
+    }
+}
+
 TEST_CASE("the same document at format minor 1 loads", "[model][hostile][version]") {
     flatbuffers::FlatBufferBuilder b;
     auto pm = fb::CreateProcessModel(b, b.CreateString("p"));

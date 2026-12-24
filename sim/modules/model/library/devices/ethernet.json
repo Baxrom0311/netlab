@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_ethernet_devices",
  "description": "Device structures of the OPNET Modeler 14.5 ethernet node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -12050,7 +12050,19 @@
      "dst_stat": "127"
     }
    ],
-   "description": "Ethernet Hub"
+   "description": "Ethernet Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet128_switch_adv",
@@ -28194,7 +28206,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet16_hub_adv",
@@ -29714,7 +29738,19 @@
      "dst_stat": "15"
     }
    ],
-   "description": "Ethernet Hub"
+   "description": "Ethernet Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet16_switch_adv",
@@ -31746,7 +31782,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet16_switch_with_layer3_adv",
@@ -34202,7 +34250,34 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "BPDU Service Rate",
+     "comparator": "is",
+     "value": "100000"
+    },
+    {
+     "name": "Packet Service Rate",
+     "comparator": "is",
+     "value": "500000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "ethernet256_hub_adv",
@@ -58282,7 +58357,19 @@
      "dst_stat": "255"
     }
    ],
-   "description": "Ethernet Hub"
+   "description": "Ethernet Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet32_hub_adv",
@@ -61306,7 +61393,19 @@
      "dst_stat": "31"
     }
    ],
-   "description": "Ethernet Hub"
+   "description": "Ethernet Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet32_switch_adv",
@@ -65354,7 +65453,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet32_switch_with_layer3_adv",
@@ -69826,7 +69937,34 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "BPDU Service Rate",
+     "comparator": "is",
+     "value": "100000"
+    },
+    {
+     "name": "Packet Service Rate",
+     "comparator": "is",
+     "value": "500000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "ethernet4_hub_adv",
@@ -70218,7 +70356,19 @@
      "dst_stat": "3"
     }
    ],
-   "description": "Ethernet Hub"
+   "description": "Ethernet Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet4_switch_adv",
@@ -70738,7 +70888,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet4_switch_with_layer3_adv",
@@ -71682,7 +71844,34 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "BPDU Service Rate",
+     "comparator": "is",
+     "value": "100000"
+    },
+    {
+     "name": "Packet Service Rate",
+     "comparator": "is",
+     "value": "500000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "ethernet64_hub_adv",
@@ -77714,7 +77903,19 @@
      "dst_stat": "63"
     }
    ],
-   "description": "Ethernet Hub"
+   "description": "Ethernet Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet64_switch_adv",
@@ -85794,7 +85995,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet64_switch_with_layer3_adv",
@@ -94298,7 +94511,34 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "BPDU Service Rate",
+     "comparator": "is",
+     "value": "100000"
+    },
+    {
+     "name": "Packet Service Rate",
+     "comparator": "is",
+     "value": "500000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "ethernet8_hub_adv",
@@ -95066,7 +95306,19 @@
      "dst_stat": "7"
     }
    ],
-   "description": "Ethernet Hub"
+   "description": "Ethernet Hub",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "hub"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet8_switch_adv",
@@ -96090,7 +96342,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet_cache_server_adv",
@@ -96472,7 +96736,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Server"
+   "description": "Ethernet Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet_lan_probe_adv",
@@ -96670,7 +96946,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet LAN Probe"
+   "description": "Ethernet LAN Probe",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "LAN probe"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet_printer_adv",
@@ -97028,7 +97316,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Printer"
+   "description": "Ethernet Printer",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "printer"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet_server_adv",
@@ -97410,7 +97710,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Server"
+   "description": "Ethernet Server",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "server"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   },
   {
    "name": "ethernet_station_adv",
@@ -97630,6 +97942,18 @@
      "dst_module": "mac",
      "src_stat": "[0].point-to-point receiver.busy",
      "dst_stat": "1"
+    }
+   ],
+   "selfdesc": [
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    },
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
     }
    ]
   },
@@ -98013,7 +98337,19 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Workstation"
+   "description": "Ethernet Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.5.A-January18-2008"
+    }
+   ]
   }
  ],
  "process_models": [

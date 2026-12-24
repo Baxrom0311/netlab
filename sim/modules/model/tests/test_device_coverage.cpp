@@ -55,6 +55,9 @@
 #include "netlab/ethernet/stp.hpp"
 #include "netlab/kernel/event.hpp"
 #include "netlab/process/models.hpp"
+#include "netlab/refport/ref_process.hpp"
+#include "netlab/wireless/device_radio.hpp"
+#include "netlab/wireless/pipeline.hpp"
 
 // The IP module's own test harness, for the routers the serial switches are joined to.
 #include "../../ip/tests/ipnet.hpp"
@@ -136,6 +139,30 @@ extern "C" const char* __lsan_default_suppressions() {
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
            // in 4 direct allocations under this line, 14216 bytes in all beneath them.
            "leak:ip_traf_gen_dispatcher_sv_init\n"
+           // The ATM devices (tests/test_atm_devices.cpp, and the census case below): what the
+           // layer, switch and translator keep for the run, for the reasons at the same lines of
+           // refport/tests/test_ip_encap_v4.cpp, and what the device models' initialisation
+           // allocates -- state, neighbour data, port maps, parsed attributes -- which none of
+           // them frees: five have no termination block (ref/src/ams_aal_disp_v3.pr.c:1237,
+           // ams_atm_signaling.pr.c:1852, ams_atm_rte.pr.c:350, ams_traf_gen_v3.pr.c:2276,
+           // ams_traf_sink_v3.pr.c:481) and call control's is empty (ams_atm_call_control.pr.c:3379-3385).
+           // Measured in this binary 2026-12-23 with these lines off, by the UNI source, switch and
+           // destination to 40 ms: 16562 bytes in 372 allocations, every stack under one of the nine.
+           // The switch's distance-vector routing child, ams_atm_dr_v3, from its first update on:
+           // its interface and connection tables (ams_atm_dr_v3.pr.c:1897, :1901), the list a UNI
+           // neighbour's lookup returns without freeing (:342, :349-352), and the graph walk's
+           // collection (ams_atm_gw.ex.c:377); it has no termination block (:2248). Measured
+           // 2026-12-24 by the same three with a call at 100 ms, to 600 ms: 336 bytes in 10.
+           "leak:ams_atm_layer_v3\n"
+           "leak:ams_atm_sw_v3\n"
+           "leak:ams_atm_trans_v3\n"
+           "leak:ams_aal_disp_v3\n"
+           "leak:ams_atm_call_control\n"
+           "leak:ams_atm_signaling\n"
+           "leak:ams_atm_rte\n"
+           "leak:ams_atm_dr_v3\n"
+           "leak:ams_traf_gen_v3\n"
+           "leak:ams_traf_sink_v3\n"
            // the third round's: serial_hub's forwarding and stream tables, kept for the run
            // (refport/ref/src/serial_hub.pr.c:192, :592; test_ip_encap_v4.cpp says more)
            "leak:serial_hub.pr.c\n"
@@ -153,7 +180,20 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:rpg_mgr\n"
            "leak:rpg_source\n"
            "leak:rpg_onoff_source\n"
-           "leak:rpg_flow\n";
+           "leak:rpg_flow\n"
+           // The reference's WLAN MAC and its interface keep their flags, receiver-channel state,
+           // queues, peer table and ICIs for the run, with empty termination blocks
+           // (ref/src/wlan_mac.pr.c:9159-9166); the same names as
+           // refport/tests/test_ip_encap_v4.cpp, which has the lines and the measurement. Here for
+           // tests/test_wlan_devices.cpp.
+           "leak:wlan_mac_sv_init\n"
+           "leak:wlan_mac_higher_layer_intf_sv_init\n"
+           "leak:ref/src/wlan_mac.pr.c\n"
+           // The interface holds the packet it took when oms_auto_addr_support ends the run with no
+           // destination to choose (ref/src/wlan_mac_interface.pr.c:299, :329-333), which is what
+           // test_wlan_devices.cpp's "no destination" case asserts; the reference frees it with the
+           // simulation's memory.
+           "leak:ref/src/wlan_mac_interface.pr.c\n";
 }
 
 std::vector<model::Model> load_library() {
@@ -523,8 +563,9 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
     }
     for (const char* jammer : {"jam_pulsed_adv", "jam_sb_adv"}) {
         REQUIRE(refused.count(jammer) == 1);
-        // jam_pulsed_adv is refused twice: the radio, and the statistic wire from it to the
-        // source (`radio transmitter.busy`, which jam_pulse_proc waits for). jam_sb_adv once.
+        // Each is refused for its radio, which serves a jammer process and not a WLAN MAC (the
+        // reference gives it the generic dra_* pipeline). Its `radio transmitter.busy` wire, which
+        // jam_pulse_proc waits for, names a statistic our radio models do register.
         bool radio = false;
         for (const auto& why : refused[jammer]) radio = radio || why.find("is a radio") != std::string::npos;
         CHECK(radio);
@@ -556,18 +597,20 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
         CHECK(net.add_node(name).has_value());  // nothing was created
     }
 
-    // Radio devices are refused for a reason the document itself gives: the medium object lives
-    // outside the device. Bus devices were too until 2026-12-23; a bus is now built from the
-    // network document (instantiate_network), and a radio is not.
-    for (const char* name : {"wlan_station_adv"}) {
-        const NodeModel* nm = nullptr;
-        for (const auto* x : devices)
-            if (x->name == name) nm = x;
-        if (nm == nullptr) continue;  // the library's naming is the reference's, not ours
-        const auto d = model::device_coverage(*nm, c.required_all);  // every model it names, available
-        INFO(name << ": " << (d.unbuildable.empty() ? std::string("(none)") : d.unbuildable.front()));
-        CHECK_FALSE(d.unbuildable.empty());
-        CHECK_FALSE(d.buildable());
+    // The two WLAN devices build since 2026-12-24: a radio serving a WLAN MAC maps to the wireless
+    // module's radios, and the medium they need is attached afterwards, as a bus is
+    // (wireless::attach_to_radio_medium; tests/test_wlan_devices.cpp runs them).
+    for (const char* name : {"wlan_station_adv", "wlan_eth_bridge_adv"}) {
+        INFO(name);
+        CHECK(refused.count(name) == 0);
+        const auto it = std::find_if(c.per_device.begin(), c.per_device.end(),
+                                     [name](const auto& d) { return d.name == name; });
+        REQUIRE(it != c.per_device.end());
+        CHECK(it->buildable());
+        const std::vector<std::string> radios{"wlan_radio_rx", "wlan_radio_tx"};
+        if (std::string(name) == "wlan_station_adv") CHECK(it->transceiver_models == radios);
+        else CHECK(it->transceiver_models == std::vector<std::string>{"eth_pt_rx", "eth_pt_tx", "wlan_radio_rx",
+                                                                     "wlan_radio_tx"});
     }
 }
 
@@ -623,6 +666,15 @@ TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][
     REQUIRE(inst->modules.size() == 1);
     CHECK(inst->modules[0].first == "profile config");
     CHECK(std::get<std::string>(*net.attr(inst->module("profile config"), "process model")) == "profile_config");
+    // The node takes the document's self description, comparator code and all.
+    CHECK(net.object(inst->node).selfdesc ==
+          std::vector<process::SelfdescCharacteristic>{{"machine type", 0, "Utilities"},
+                                                       {"Model Attributes", 4, "14.5.A-January18-2008"}});
+    NodeModel bare = *dev;
+    bare.selfdesc.clear();
+    auto bare_inst = model::instantiate_device(net, bare, "bare");
+    REQUIRE(bare_inst.has_value());
+    CHECK(net.object(bare_inst->node).selfdesc.empty());
 
     // It runs: the begsim interrupt reaches the process and the run completes. The device carries
     // no promoted attributes yet (nothing is extracted field by field), so there is no profile for
@@ -641,7 +693,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     const auto have = product_models();
     const auto c = model::census(devices, have);
 
-    std::size_t ran = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0;
+    std::size_t ran = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0, ratx = 0, rarx = 0;
     std::vector<std::pair<std::string, std::string>> ended;  // devices whose run a model ended
     for (const auto& d : c.per_device) {
         if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
@@ -651,15 +703,48 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         REQUIRE(nm != nullptr);
         INFO("device " << d.name);
 
+        const bool radio = std::any_of(nm->modules.begin(), nm->modules.end(),
+                                       [](const auto& m) { return model::medium_of(m) == model::Medium::Radio; });
         process::Network net(process::NetworkConfig{});
         auto env = std::make_shared<apps::AppsEnv>();
+        // A WLAN device runs the reference's MAC, which writes the reference's packet formats:
+        // those first, as tests/test_wlan_devices.cpp does (the wireless module registers its own
+        // only when the name is free).
+        if (radio) REQUIRE(refport::register_wlan_formats(net.formats()).has_value());
         register_everything(net, env);
         ethernet::EthShared shared;
         ethernet::EthShared::install(net, shared);  // the hub and bridge models read it at init
+        wireless::WirelessShared air;
 
         auto inst = model::instantiate_device(net, *nm);
         REQUIRE(inst.has_value());
         REQUIRE(inst->modules.size() == d.shape.processors + d.shape.transceivers);
+        if (radio) {
+            // Its radios on a medium of their own (wireless::attach_to_radio_medium), each
+            // transmitter with the receiver that feeds the same MAC, so that they register the
+            // statistics their wires name. What the device does with another one in range is
+            // tests/test_wlan_devices.cpp.
+            REQUIRE(air.pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
+            REQUIRE(air.pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
+            net.set_sim_attr("WLAN Beacon Transmission Count", process::AttrValue{std::int64_t{-1}});
+            auto medium = wireless::add_radio_medium(net, air);
+            REQUIRE(medium.has_value());
+            for (const auto& tx : nm->modules) {
+                if (model::medium_of(tx) != model::Medium::Radio || tx.kind != netlab::model::ModuleKind::Transmitter)
+                    continue;
+                std::string mac, rx;
+                for (const auto& cn : nm->connections)
+                    if (cn.kind == netlab::model::ConnKind::Stream && cn.dst_module == tx.name) mac = cn.src_module;
+                for (const auto& cn : nm->connections)
+                    for (const auto& m : nm->modules)
+                        if (cn.kind == netlab::model::ConnKind::Stream && cn.dst_module == mac && cn.src_module == m.name &&
+                            model::medium_of(m) == model::Medium::Radio)
+                            rx = m.name;
+                auto port = wireless::attach_to_radio_medium(net, air, *medium, *nm, *inst, tx.name, rx, {});
+                INFO((port ? std::string() : port.error()));
+                REQUIRE(port.has_value());
+            }
+        }
         // Each transceiver is the reference's own object type with its one channel under a
         // `channel` compound (finding K43), and none is a processor any more.
         for (const auto& m : nm->modules) {
@@ -672,6 +757,17 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                 REQUIRE(net.object(id).type == (is_tx ? process::ObjType::BusTx : process::ObjType::BusRx));
                 REQUIRE(net.tap_of(id) == std::nullopt);
                 ++(is_tx ? butx : burx);
+                continue;
+            }
+            if (model::medium_of(m) == model::Medium::Radio) {
+                // A WLAN device's (since 2026-12-24): the radio objects, with one channel each.
+                REQUIRE(net.object(id).type == (is_tx ? process::ObjType::RaTx : process::ObjType::RaRx));
+                const auto rc = net.attr(id, "channel");
+                REQUIRE(rc.has_value());
+                const auto& rch = net.object(std::get<process::ObjId>(*rc)).children;
+                REQUIRE(rch.size() == 1);
+                REQUIRE(net.object(rch[0]).type == (is_tx ? process::ObjType::RaTxCh : process::ObjType::RaRxCh));
+                ++(is_tx ? ratx : rarx);
                 continue;
             }
             REQUIRE(net.object(id).type == (is_tx ? process::ObjType::PtTx : process::ObjType::PtRx));
@@ -690,7 +786,8 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         // (The five coax devices were refused by name here until finding K72 closed: the
         // reference's coax MAC initialises in zero-delay steps that need the reference's order of
         // one instant, which is the kernel's since 2026-12-23. tests/test_coax_devices.cpp runs
-        // all five on buses.)
+        // all five on buses. The nine ATM devices were refused the same way, their layer waiting
+        // for their switch at t = 0; tests/test_atm_devices.cpp runs three of them linked.)
         REQUIRE(net.run_until(SimTime::from_ms(10)));
         if (net.sim_ended()) ended.emplace_back(d.name, net.end_message());
         // Every transceiver registered the statistic its document's wires name. `add_out_statwire`
@@ -703,9 +800,11 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
             const bool is_tx = m.kind == netlab::model::ModuleKind::Transmitter;
             // A bus receiver registers nothing: its carrier and collision state are the medium's.
             if (med == model::Medium::Bus && !is_tx) continue;
-            const char* stat = med == model::Medium::Bus ? "bus transmitter.busy"
-                               : is_tx                   ? "point-to-point transmitter.busy"
-                                                         : "point-to-point receiver.busy";
+            const char* stat = med == model::Medium::Bus     ? "bus transmitter.busy"
+                               : med == model::Medium::Radio ? (is_tx ? "radio transmitter.busy"
+                                                                      : "radio receiver.received power (W)")
+                               : is_tx                       ? "point-to-point transmitter.busy"
+                                                             : "point-to-point receiver.busy";
             INFO("  module " << m.name << " statistic " << stat);
             CHECK(net.local_stat(inst->module(m.name), stat) != nullptr);
         }
@@ -744,6 +843,8 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     CHECK(ptrx == expected("pt_rx"));
     CHECK(butx == expected("bus_tx"));
     CHECK(burx == expected("bus_rx"));
+    CHECK(ratx == expected("radio_tx"));
+    CHECK(rarx == expected("radio_rx"));
 }
 
 // D3 for the two devices the resource tier made buildable is not "the run returned". Each carries

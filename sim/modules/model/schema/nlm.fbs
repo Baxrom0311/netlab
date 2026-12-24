@@ -17,6 +17,8 @@ enum TargetKind : ubyte { Node = 0, Link, Global }
 // collected at all, as opposed to `Disabled`, which keeps the scalar and drops the vector.
 // Appended, so a file written before it reads unchanged.
 enum StatMode : ubyte { Normal = 0, Sampled, Bucketed, Disabled, NotCollected }
+// Minor 3: a node model's self-description comparator, in the reference's numbering.
+enum SelfdescComparator : ubyte { Equals = 0, OneOf, Range, Contains, Is }
 
 table Value {
   kind:ValueKind;
@@ -78,12 +80,20 @@ table Connection {
   dst_stat:string;
 }
 
+table SelfdescCharacteristic {
+  name:string;
+  comparator:SelfdescComparator;
+  value:string;
+}
+
 table NodeModel {
   name:string;
   description:string;
   attributes:[AttrDef];
   modules:[Module];
   connections:[Connection];
+  // Appended at format minor 3.
+  selfdesc:[SelfdescCharacteristic];
 }
 
 table ProcessModel {
