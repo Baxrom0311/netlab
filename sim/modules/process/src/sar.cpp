@@ -6,16 +6,19 @@
 namespace netlab::process {
 
 namespace {
-// One piece of an SDU as a segment carries it. Four big-endian 64-bit numbers, so a segment's
+// One piece of an SDU as a segment carries it. Five big-endian 64-bit numbers, so a segment's
 // piece list is a byte string whose length is a multiple of this and whose contents do not depend
 // on the host's byte order.
-constexpr std::size_t kPieceBytes = 32;
+constexpr std::size_t kPieceBytes = 40;
 
 struct Piece {
     packet::PacketId id = 0;
     std::uint64_t offset = 0;
     std::uint64_t bits = 0;
     std::uint64_t total = 0;
+    // The label the SDU was inserted with. `id` is what reassembly matches on, and is the packet's
+    // own id when the caller's label was 0; the label is kept beside it for op_sar_seg_bitrange_list_get.
+    std::uint64_t label = 0;
 };
 
 void put_u64(std::byte* p, std::uint64_t v) {
@@ -35,6 +38,7 @@ packet::Bytes encode(const std::vector<Piece>& pieces) {
         put_u64(p + 8, pieces[i].offset);
         put_u64(p + 16, pieces[i].bits);
         put_u64(p + 24, pieces[i].total);
+        put_u64(p + 32, pieces[i].label);
     }
     return out;
 }
@@ -44,7 +48,7 @@ std::vector<Piece> decode(const packet::Bytes& in) {
     out.reserve(in.size() / kPieceBytes);
     for (std::size_t i = 0; i + kPieceBytes <= in.size(); i += kPieceBytes) {
         const std::byte* p = in.data() + i;
-        out.push_back(Piece{get_u64(p), get_u64(p + 8), get_u64(p + 16), get_u64(p + 24)});
+        out.push_back(Piece{get_u64(p), get_u64(p + 8), get_u64(p + 16), get_u64(p + 24), get_u64(p + 32)});
     }
     return out;
 }
@@ -60,6 +64,17 @@ KpResult<std::shared_ptr<const packet::Format>> SarBuffer::segment_format(packet
 
 bool SarBuffer::is_segment(const packet::Packet& pk) {
     return pk.valid() && pk.format() && pk.format()->name() == kSegmentFormat;
+}
+
+KpResult<std::vector<SarBitrange>> SarBuffer::bitranges(const packet::Packet& seg) {
+    if (!is_segment(seg)) return kp_fail(KpError::InvalidArgument);
+    auto raw = seg.get_bytes("sar pieces");
+    if (!raw) return kp_fail(KpError::InvalidFormat);
+    std::vector<SarBitrange> out;
+    for (const Piece& p : decode(*raw))
+        out.push_back(SarBitrange{static_cast<std::int64_t>(p.label), static_cast<std::int64_t>(p.offset),
+                                  static_cast<std::int64_t>(p.bits), static_cast<std::int64_t>(p.total)});
+    return out;
 }
 
 void SarBuffer::destroy() {
@@ -85,7 +100,7 @@ KpStatus SarBuffer::pk_insert(packet::Packet pk, packet::PacketId id) {
     // The library passes 0 at every call site but one, where it passes op_pk_id of the packet it
     // is inserting; 0 therefore means "the packet's own id".
     const packet::PacketId sdu_id = id != 0 ? id : pk.id();
-    src_.push_back(Sdu{std::move(pk), sdu_id, total, 0});
+    src_.push_back(Sdu{std::move(pk), sdu_id, id, total, 0});
     return {};
 }
 
@@ -104,7 +119,7 @@ KpResult<packet::Packet> SarBuffer::seg_take(std::uint64_t bits, bool peek,
         const std::uint64_t avail = s.total - s.consumed;
         if (avail == 0) continue;
         const std::uint64_t take = std::min(avail, remaining);
-        pieces.push_back(Piece{s.id, s.consumed, take, s.total});
+        pieces.push_back(Piece{s.id, s.consumed, take, s.total, s.label});
         advanced.emplace_back(i, take);
         remaining -= take;
         // A segment stops at the SDU boundary when the buffer was created with PK_BNDRY, and when
