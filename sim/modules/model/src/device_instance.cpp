@@ -34,6 +34,13 @@ process::ObjId DeviceInstance::module(std::string_view name) const {
     return process::kInvalidObjId;
 }
 
+std::string document_process_model(const process::ProcessModelRegistry& reg, std::string_view name) {
+    if (name.empty()) return {};
+    std::string ref = "ref:" + std::string(name);
+    if (reg.find(ref) != nullptr) return ref;
+    return std::string(name);
+}
+
 std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& net, const NodeModel& nm,
                                                               std::string node_name, kernel::PartitionId partition) {
     if (node_name.empty()) node_name = nm.name;
@@ -52,7 +59,7 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
         switch (m.kind) {
             case ModuleKind::Transmitter:
             case ModuleKind::Receiver: {
-                auto t = transceiver_model(m);
+                auto t = transceiver_model(nm, m);
                 if (t.process_model.empty()) {
                     // Collected, not returned: a device can be short of process models AND carry a
                     // transceiver we cannot realise, and the models are the primary report. Every
@@ -65,7 +72,13 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
                 break;
             }
             case ModuleKind::Processor:
-            case ModuleKind::Queue: model = m.process_model; break;
+            case ModuleKind::Queue:
+                // The document is the reference's node model, so a module runs the reference's
+                // process model wherever the registry holds one as `ref:<name>` beside a model of
+                // ours under the bare name -- the rule op_pro_create applies when reference code
+                // creates a model by name (sim/docs/process.md section 5, document_process_model).
+                model = document_process_model(net.models(), m.process_model);
+                break;
             default: other_kinds.push_back(m.name); continue;
         }
         model_of.emplace(m.name, model);
@@ -106,6 +119,11 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
     auto node = net.add_node(node_name, partition);
     if (!node) return fail(DeviceErrc::Network, nm.name, "device '" + nm.name + "': add_node refused");
 
+    std::vector<process::SelfdescCharacteristic> sd;
+    for (const auto& c : nm.selfdesc) sd.push_back({c.name, static_cast<int>(c.comparator), c.value});
+    if (!net.set_selfdesc(*node, std::move(sd)))
+        return fail(DeviceErrc::Network, nm.name, "device '" + nm.name + "': set_selfdesc refused");
+
     DeviceInstance inst;
     inst.node = *node;
     std::map<std::string, process::ObjId, std::less<>> by_name;
@@ -122,15 +140,18 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
             if (const process::ProcessFactory* f = net.models().find(a.process_model))
                 if (auto probe = (*f)(); probe && probe->fsm().subqueue_count > 1)
                     a.subqueues = probe->fsm().subqueue_count;
-        // A transmitter or receiver that got this far is point-to-point or bus with one channel
-        // (transceiver_model refuses the rest above), and is created as the reference's own object
-        // type so that a model walking from a MAC to its transmitter to its link or its tap finds
-        // one.
+        // A transmitter or receiver that got this far is point-to-point, bus or radio with one
+        // channel (transceiver_model refuses the rest above), and is created as the reference's
+        // own object type so that a model walking from a MAC to its transmitter to its link, its
+        // tap or its radio channel finds one.
         const bool bus = medium_of(m) == Medium::Bus;
+        const bool radio = medium_of(m) == Medium::Radio;
         auto kind = process::ModuleKind::Processor;
         if (m.kind == ModuleKind::Queue) kind = process::ModuleKind::Queue;
-        if (m.kind == ModuleKind::Transmitter) kind = bus ? process::ModuleKind::BuTx : process::ModuleKind::PtTx;
-        if (m.kind == ModuleKind::Receiver) kind = bus ? process::ModuleKind::BuRx : process::ModuleKind::PtRx;
+        if (m.kind == ModuleKind::Transmitter)
+            kind = bus ? process::ModuleKind::BuTx : radio ? process::ModuleKind::RaTx : process::ModuleKind::PtTx;
+        if (m.kind == ModuleKind::Receiver)
+            kind = bus ? process::ModuleKind::BuRx : radio ? process::ModuleKind::RaRx : process::ModuleKind::PtRx;
         auto id = net.add_module(*node, m.name, kind, a);
         if (!id)
             return fail(DeviceErrc::Network, nm.name,
