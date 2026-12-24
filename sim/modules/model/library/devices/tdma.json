@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 1,
+ "format_minor": 3,
  "name": "opnet_tdma_devices",
  "description": "Device structures of the OPNET Modeler 14.5 tdma node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -1054,7 +1054,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.0.A-July27-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "tdma2_router_adv",
@@ -1698,7 +1720,29 @@
      "dst_index": 0
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.0.A-July27-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "tdma2_switch_adv",
@@ -1950,7 +1994,34 @@
      "dst_index": 0
     }
    ],
-   "description": "tdma2_switch"
+   "description": "tdma2_switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.0.A-July27-2007"
+    },
+    {
+     "name": "BPDU Service Rate",
+     "comparator": "is",
+     "value": "100000"
+    },
+    {
+     "name": "Packet Service Rate",
+     "comparator": "is",
+     "value": "500000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "tdma_config",
@@ -2624,7 +2695,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.0.A-July27-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "tdma_eth_switch_adv",
@@ -2892,7 +2985,34 @@
      "dst_stat": "1"
     }
    ],
-   "description": "Ethernet Switch"
+   "description": "Ethernet Switch",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "switch"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.0.A-July27-2007"
+    },
+    {
+     "name": "BPDU Service Rate",
+     "comparator": "is",
+     "value": "100000"
+    },
+    {
+     "name": "Packet Service Rate",
+     "comparator": "is",
+     "value": "500000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   },
   {
    "name": "tdma_station_adv",
@@ -3050,7 +3170,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Wireless LAN station"
+   "description": "Wireless LAN station",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "station"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.0.A-July27-2007"
+    }
+   ]
   },
   {
    "name": "tdma_wkstn_adv",
@@ -3440,7 +3572,19 @@
      "dst_index": 0
     }
    ],
-   "description": "Wireless LAN Workstation"
+   "description": "Wireless LAN Workstation",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "workstation"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.0.A-July27-2007"
+    }
+   ]
   },
   {
    "name": "tdma_wlan_router_adv",
@@ -4100,7 +4244,29 @@
      "dst_stat": "1"
     }
    ],
-   "description": "IP Router"
+   "description": "IP Router",
+   "selfdesc": [
+    {
+     "name": "machine type",
+     "comparator": "equals",
+     "value": "router"
+    },
+    {
+     "name": "Model Attributes",
+     "comparator": "is",
+     "value": "14.0.A-July27-2007"
+    },
+    {
+     "name": "IP Routing Speed",
+     "comparator": "is",
+     "value": "150000"
+    },
+    {
+     "name": "Available Attributes",
+     "comparator": "is",
+     "value": "All"
+    }
+   ]
   }
  ],
  "process_models": [

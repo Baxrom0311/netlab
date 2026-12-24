@@ -136,6 +136,30 @@ extern "C" const char* __lsan_default_suppressions() {
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
            // in 4 direct allocations under this line, 14216 bytes in all beneath them.
            "leak:ip_traf_gen_dispatcher_sv_init\n"
+           // The ATM devices (tests/test_atm_devices.cpp, and the census case below): what the
+           // layer, switch and translator keep for the run, for the reasons at the same lines of
+           // refport/tests/test_ip_encap_v4.cpp, and what the device models' initialisation
+           // allocates -- state, neighbour data, port maps, parsed attributes -- which none of
+           // them frees: five have no termination block (ref/src/ams_aal_disp_v3.pr.c:1237,
+           // ams_atm_signaling.pr.c:1852, ams_atm_rte.pr.c:350, ams_traf_gen_v3.pr.c:2276,
+           // ams_traf_sink_v3.pr.c:481) and call control's is empty (ams_atm_call_control.pr.c:3379-3385).
+           // Measured in this binary 2026-12-23 with these lines off, by the UNI source, switch and
+           // destination to 40 ms: 16562 bytes in 372 allocations, every stack under one of the nine.
+           // The switch's distance-vector routing child, ams_atm_dr_v3, from its first update on:
+           // its interface and connection tables (ams_atm_dr_v3.pr.c:1897, :1901), the list a UNI
+           // neighbour's lookup returns without freeing (:342, :349-352), and the graph walk's
+           // collection (ams_atm_gw.ex.c:377); it has no termination block (:2248). Measured
+           // 2026-12-24 by the same three with a call at 100 ms, to 600 ms: 336 bytes in 10.
+           "leak:ams_atm_layer_v3\n"
+           "leak:ams_atm_sw_v3\n"
+           "leak:ams_atm_trans_v3\n"
+           "leak:ams_aal_disp_v3\n"
+           "leak:ams_atm_call_control\n"
+           "leak:ams_atm_signaling\n"
+           "leak:ams_atm_rte\n"
+           "leak:ams_atm_dr_v3\n"
+           "leak:ams_traf_gen_v3\n"
+           "leak:ams_traf_sink_v3\n"
            // the third round's: serial_hub's forwarding and stream tables, kept for the run
            // (refport/ref/src/serial_hub.pr.c:192, :592; test_ip_encap_v4.cpp says more)
            "leak:serial_hub.pr.c\n"
@@ -623,6 +647,15 @@ TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][
     REQUIRE(inst->modules.size() == 1);
     CHECK(inst->modules[0].first == "profile config");
     CHECK(std::get<std::string>(*net.attr(inst->module("profile config"), "process model")) == "profile_config");
+    // The node takes the document's self description, comparator code and all.
+    CHECK(net.object(inst->node).selfdesc ==
+          std::vector<process::SelfdescCharacteristic>{{"machine type", 0, "Utilities"},
+                                                       {"Model Attributes", 4, "14.5.A-January18-2008"}});
+    NodeModel bare = *dev;
+    bare.selfdesc.clear();
+    auto bare_inst = model::instantiate_device(net, bare, "bare");
+    REQUIRE(bare_inst.has_value());
+    CHECK(net.object(bare_inst->node).selfdesc.empty());
 
     // It runs: the begsim interrupt reaches the process and the run completes. The device carries
     // no promoted attributes yet (nothing is extracted field by field), so there is no profile for
@@ -690,7 +723,8 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         // (The five coax devices were refused by name here until finding K72 closed: the
         // reference's coax MAC initialises in zero-delay steps that need the reference's order of
         // one instant, which is the kernel's since 2026-12-23. tests/test_coax_devices.cpp runs
-        // all five on buses.)
+        // all five on buses. The nine ATM devices were refused the same way, their layer waiting
+        // for their switch at t = 0; tests/test_atm_devices.cpp runs three of them linked.)
         REQUIRE(net.run_until(SimTime::from_ms(10)));
         if (net.sim_ended()) ended.emplace_back(d.name, net.end_message());
         // Every transceiver registered the statistic its document's wires name. `add_out_statwire`

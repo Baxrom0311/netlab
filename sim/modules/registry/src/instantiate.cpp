@@ -115,7 +115,7 @@ std::optional<process::AttrValue> to_attr(const Value& v) {
 // its attributes; a List is one compound object `name` whose ROWS are its elements, each element a
 // Compound whose fields are the row's attributes. Either may nest. A list of plain values (the
 // device library's `ecc threshold`, a vector) has no such object and is skipped, as every
-// Compound and List was until format minor 3 - and with them every configuration the IP layer
+// Compound and List was until format minor 4 - and with them every configuration the IP layer
 // reads. Anything deeper than the model format allows is refused.
 bool rows_of_compounds(const Value& v) {
     return std::all_of(v.items.begin(), v.items.end(), [](const Value& e) { return e.kind == ValueKind::Compound; });
@@ -150,7 +150,7 @@ std::optional<std::string> write_compound(process::Network& net, process::ObjId 
     return std::nullopt;
 }
 
-// A stream's own attributes (format minor 3), e.g. IP's `ip addr index`: plain values only.
+// A stream's own attributes (format minor 4), e.g. IP's `ip addr index`: plain values only.
 std::optional<std::string> write_stream_attrs(process::Network& net, process::ObjId strm,
                                               const std::vector<model::NamedValue>& attrs, const std::string& where) {
     for (const model::NamedValue& nv : attrs) {

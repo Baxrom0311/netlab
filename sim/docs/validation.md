@@ -5124,7 +5124,7 @@ Two steps past section 33, both measured against native ns-3.
 **An 802.11ax access point and station placed by a network document** (`sim/modules/ns3dev`,
 `sim/docs/ns3dev.md`). The document - our IP host, a 1 us stream, an ns-3.46 802.11ax access
 point (`ns3_wifi_ax_ap`), the radio, a station (`ns3_wifi_ax_sta`) under our IP host - is written
-and loaded through the file format (minor 3) and built by `registry::instantiate`. The radio's
+and loaded through the file format (minor 4) and built by `registry::instantiate`. The radio's
 trace equals, line for line, native ns-3.46's for the same BSS with packet-socket traffic (the
 802.11ax gate's digests at 5, 20 and 40 m), and the goodput the product's statistics report is
 native's to the byte: 112.008, 68.100 and 40.788 Mbit/s at the station's MAC (MCS 11, 7, 4),

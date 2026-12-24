@@ -10,11 +10,14 @@
 namespace netlab::model {
 
 inline constexpr std::uint16_t kFormatMajor = 1;
-// Raised to 3 when a stream learnt to carry attributes (`Connection::attrs`, `Stream::attrs`), as a
+// Raised to 4 when a stream learnt to carry attributes (`Connection::attrs`, `Stream::attrs`), as a
 // stream object in the engine always could (`process::Network::set_attr` on a stream's objid).
 // Our IP layer finds its interfaces by them -- the stream that reaches an interface carries
 // `ip addr index` (ip/src/dispatch.cpp, `discover_streams`) -- so before this an IP node could
 // not be written down in a file at all (sim/docs/ns3dev.md, "A network document").
+//
+// Raised to 3 when a node model learnt its self-description (`NodeModel::selfdesc`), the
+// reference's `selfdesc core` requirements, which the device library carries (node-models.md).
 //
 // Raised to 2 when the format learnt to say what the engine could always do: a packet stream
 // between modules of two DIFFERENT nodes (`Model::streams`). Before it, a file's only inter-node
@@ -26,7 +29,7 @@ inline constexpr std::uint16_t kFormatMajor = 1;
 // minor-0 document (its modules simply carry no position) and an older build opens one of ours
 // (it does not see the two coordinates). The writer always stamps the CURRENT minor, which is
 // what "read the old, write the new" means here - see sim/docs/model-authoring.md 4a.
-inline constexpr std::uint16_t kFormatMinor = 3;
+inline constexpr std::uint16_t kFormatMinor = 4;
 // The first minor in which `Module::has_position` means anything. A document that declares a
 // minor below this and carries a placed module is REFUSED by the loader rather than patched: the
 // version and the fields have to agree, which is the rule `kFsmEncodingVersion` lives by.
@@ -34,8 +37,10 @@ inline constexpr std::uint16_t kModulePositionMinor = 1;
 // The first minor in which `Model::streams` means anything, by the same rule: a document that
 // declares a lower minor and carries an inter-node stream is refused rather than patched.
 inline constexpr std::uint16_t kInterNodeStreamMinor = 2;
+// The first minor in which `NodeModel::selfdesc` means anything, by the same rule.
+inline constexpr std::uint16_t kSelfdescMinor = 3;
 // The first minor in which a connection or a stream carries attributes, by the same rule.
-inline constexpr std::uint16_t kStreamAttrsMinor = 3;
+inline constexpr std::uint16_t kStreamAttrsMinor = 4;
 
 // Hard limits enforced by validator/loader (hostile-input protection).
 inline constexpr int kMaxValueDepth = 32;
@@ -56,6 +61,9 @@ enum class TargetKind : std::uint8_t { Node = 0, Link, Global };
 // here, so the question a model asks had no answer to give. Decided 2026-12-19 to add the
 // third state rather than widen `Disabled`, which would change what a written file means.
 enum class StatMode : std::uint8_t { Normal = 0, Sampled, Bucketed, Disabled, NotCollected };
+// The comparator a node model's self description stores with a characteristic, in the reference's
+// own numbering (ema.h EmaC_Selfdesc_Comparator_*, opnet_constants.h OPC_SELFDESC_CMP_*).
+enum class SelfdescComparator : std::uint8_t { Equals = 0, OneOf, Range, Contains, Is };
 
 struct NamedValue;
 
@@ -143,11 +151,20 @@ struct Connection {
     std::int32_t dst_index = 0;
     std::string src_stat;  // StatWire only
     std::string dst_stat;  // StatWire only
-    // The stream object's own attributes (format minor 3), e.g. IP's `ip addr index`. At the end,
+    // The stream object's own attributes (format minor 4), e.g. IP's `ip addr index`. At the end,
     // for the reason Module's position is, and with a default member initializer so that the
     // positional initialisations written before it (which name eight fields) stay complete.
     std::vector<NamedValue> attrs{};
     bool operator==(const Connection&) const = default;
+};
+
+// One characteristic of a node model's self description ("machine type", "Vendor"), which
+// op_ima_obj_selfdesc_characteristic_get answers from. sim/docs/node-models.md 1b.
+struct SelfdescCharacteristic {
+    std::string name;
+    SelfdescComparator comparator = SelfdescComparator::Equals;
+    std::string value;
+    bool operator==(const SelfdescCharacteristic&) const = default;
 };
 
 struct NodeModel {
@@ -156,6 +173,7 @@ struct NodeModel {
     std::vector<AttrDef> attributes;
     std::vector<Module> modules;
     std::vector<Connection> connections;
+    std::vector<SelfdescCharacteristic> selfdesc;  // in the node model's order; format minor 3
     bool operator==(const NodeModel&) const = default;
 };
 
@@ -240,7 +258,7 @@ struct Stream {
     // `IntrptMethod::Forced` rather than `Scheduled`: the destination runs inside the sender's
     // call. Never legal across a partition, for the same reason.
     bool forced = false;
-    // The stream object's own attributes (format minor 3), as Connection::attrs.
+    // The stream object's own attributes (format minor 4), as Connection::attrs.
     std::vector<NamedValue> attrs{};
     bool operator==(const Stream&) const = default;
 };

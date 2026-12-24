@@ -238,7 +238,7 @@ TEST_CASE("the partition assignment is a property of the file, not of the machin
 
 TEST_CASE("a compound or list attribute becomes the objects a model reads, and a stream keeps its own",
           "[registry][graph][attrs]") {
-    // Format minor 3 (sim/docs/ns3dev.md, "A network document"). Until then a Compound or List
+    // Format minor 4 (sim/docs/ns3dev.md, "A network document"). Until then a Compound or List
     // value was skipped, so no document could give the IP layer its interfaces.
     model::Model m = two_nodes();
     auto integer = [](std::int64_t v) {

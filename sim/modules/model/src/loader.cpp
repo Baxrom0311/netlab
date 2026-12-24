@@ -215,6 +215,23 @@ Model convert(Ctx& c, const fb::Model* root) {
                     n.connections.push_back(std::move(co));
                 }
             }
+            if (const auto* sds = x->selfdesc()) {
+                for (flatbuffers::uoffset_t j = 0; j < sds->size(); ++j) {
+                    P ps(c, "selfdesc", static_cast<long>(j));
+                    const auto* y = (*sds)[j];
+                    SelfdescCharacteristic sd;
+                    sd.name = cvt_str(c, y->name());
+                    sd.comparator = en<SelfdescComparator>(c, "comparator", y->comparator(), fb::SelfdescComparator::Is);
+                    sd.value = cvt_str(c, y->value());
+                    n.selfdesc.push_back(std::move(sd));
+                }
+                if (!n.selfdesc.empty() && m.format_minor < kSelfdescMinor) {
+                    P pf(c, "selfdesc");
+                    c.fail(ErrorCode::UnsupportedVersion,
+                           "a node model carries a self description in a document that declares format minor " +
+                               std::to_string(m.format_minor) + ", which predates it");
+                }
+            }
             m.node_models.push_back(std::move(n));
         }
     }

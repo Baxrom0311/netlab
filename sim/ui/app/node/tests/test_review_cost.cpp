@@ -38,6 +38,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include <unistd.h>
 
 #include "netlab/ui/node_layout.hpp"
 #include "netlab/ui/node_model_commands.hpp"
@@ -536,7 +537,8 @@ TEST_CASE("the hostile node model is a real .nlm, and the editor opens it", "[re
     // the manual check of `netlab-studio` in `sim/docs/ui-node.md` 7.4 opens it. One generator,
     // one file: a packed model kept beside this test would be a second description of it.
     namespace fs = std::filesystem;
-    const fs::path path = fs::temp_directory_path() / "netlab-ui-node-hostile.nlm";
+    const fs::path path =
+        fs::temp_directory_path() / ("netlab-ui-node-hostile-" + std::to_string(::getpid()) + ".nlm");
     {
         ui::Document doc{wired(2000, 4000)};
         REQUIRE(doc.validity().valid);

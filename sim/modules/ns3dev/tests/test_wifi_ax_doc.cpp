@@ -162,8 +162,8 @@ TEST_CASE("ns3dev: the document is a document: written and read back unchanged",
     auto back = model::load(*bytes);
     if (!back) FAIL(back.error().to_string());
     CHECK(*back == doc);
-    // The stream attributes are format minor 3's.
-    CHECK(back->format_minor == 3);
+    // The stream attributes are format minor 4's.
+    CHECK(back->format_minor >= model::kStreamAttrsMinor);
     REQUIRE(back->streams.size() == 4);
     REQUIRE(back->streams[0].attrs.size() == 1);
     CHECK(back->streams[0].attrs[0].name == "ip addr index");

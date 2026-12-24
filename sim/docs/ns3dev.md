@@ -118,7 +118,7 @@ that places no access point does not pay for it.
 
 ## A network document
 
-Two things a document could not say until this module needed them (format minor 3,
+Two things a document could not say until this module needed them (format minor 4,
 `sim/docs/model.md`):
 
 - **Stream attributes.** Our IP layer recognises an interface by the stream that reaches it, which
@@ -148,7 +148,7 @@ by name through static registrars, so all of its objects would have had to go in
 ## The test
 
 `tests/test_wifi_ax_doc.cpp`. The document goes through the file format before it runs: written,
-loaded (format minor 3), built by `registry::instantiate`, run on `process::Network`.
+loaded (format minor 4), built by `registry::instantiate`, run on `process::Network`.
 
 **Against native ns-3.46, on the radio.** `hostA`'s traffic generator sends 1480-byte payloads
 every 40 us; its IP layer makes 1500-byte datagrams of them, which reach the access point at

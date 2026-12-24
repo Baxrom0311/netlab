@@ -806,6 +806,66 @@ char* inet_address_to_nodename(const ::InetT_Address ip_address, char* node_name
     return node_name;
 }
 
+// ip/ip_support.ex.c:996 is not ported (it needs eight procedures of ip_rte_support.ex.c and the
+// rest of the IP group). ref/src/ams_atm_api.ex.c:231 and :234 call it, through the macro
+// ams_ip_characteristics_destroy (ref/include/ams_interfaces_v2.h:439), on a connection whose
+// IP traffic characteristics ams_atm_call_control or ams_ipif_v4 set; a connection without them
+// never reaches it.
+void ip_support_traf_characteristic_destroy(::IpT_Traf_Characteristic_Desc*) {
+    unimplemented("ip_support_traf_characteristic_destroy (ip/ip_support.ex.c is not ported)");
+}
+
+// ip/ip_support.ex.c:932 is not ported either. ref/src/ams_atm_call_control.pr.c:908, :925, :3117
+// and :3134 call it, through the macro ams_traffic_characteristics_copy
+// (ref/include/ams_interfaces_v2.h:440), only when oms_data_def_entry_access finds the PVX's
+// characteristic NAMED in the network's "Traffic Characteristics Definition"; the name "Default",
+// and a network that defines none, take ams_atm_default_ip_characteristics_set instead.
+::IpT_Traf_Characteristic_Desc* ip_support_traf_characteristic_copy(::IpT_Traf_Characteristic_Desc*) {
+    unimplemented("ip_support_traf_characteristic_copy (ip/ip_support.ex.c is not ported)");
+}
+
+// The further procedures of the IP group ref/src/ams_ipif_v4.pr.c calls, none ported: the
+// reference's IP over ATM reads the reference's own IP module data (IpT_Rte_Module_Data, its
+// interface table and its address table), which this product's ip module does not keep. Each is
+// refused by name where it is reached. A ninth, inet_rte_intf_tbl_access (the SPVX interface
+// configuration, ams_ipif_v4.pr.c:4377), was refused here too until the merge with main's
+// sim/tail-models-2, which carries the reference's own body (src/ref_ip_rte_view.c).
+//   ip/ip_rtab_sup_v4.ex.c   inet_rtab_unique_addr_convert -- ATM ARP, ams_arp_rtab_phys_addr_get
+//                            (ams_ipif_v4.pr.c:4163); ip_rtab_intf_lower_layer_address_register --
+//                            the SPVX interface configuration (:4418)
+//   ip/ip_rte_support.ex.c   ip_rte_arp_req_ici_destroy -- tearing a connection down (:2980);
+//                            ip_rte_next_hop_address_is_broadcast_for_interface -- a datagram's
+//                            next hop, through the macro inet_address_is_broadcast_for_interface
+//                            (ref/include/ip_rte_support.h:897-898; ams_ipif_v4.pr.c:1108, :2883)
+//   ip/ip_support.ex.c       ip_characteristic_match_info_create, _init, _destroy and
+//                            ip_characteristic_match -- choosing a PVX by a datagram's QoS
+//                            characteristics (:1045-1046, :1642-1643, :1984, :2011, :2983, :2997,
+//                            :3344)
+int inet_rtab_unique_addr_convert(::InetT_Address, ::IpT_Addr_Status*) {
+    unimplemented("inet_rtab_unique_addr_convert (ip/ip_rtab_sup_v4.ex.c is not ported)");
+}
+void ip_rtab_intf_lower_layer_address_register(::IpT_Interface_Info*, ::OpT_Int64, int) {
+    unimplemented("ip_rtab_intf_lower_layer_address_register (ip/ip_rtab_sup_v4.ex.c is not ported)");
+}
+void ip_rte_arp_req_ici_destroy(::Ici*) {
+    unimplemented("ip_rte_arp_req_ici_destroy (ip/ip_rte_support.ex.c is not ported)");
+}
+::Boolean ip_rte_next_hop_address_is_broadcast_for_interface(::IpT_Address, ::IpT_Interface_Info*) {
+    unimplemented("ip_rte_next_hop_address_is_broadcast_for_interface (ip/ip_rte_support.ex.c is not ported)");
+}
+::IpT_Qos_Matching_Info* ip_characteristic_match_info_create(void) {
+    unimplemented("ip_characteristic_match_info_create (ip/ip_support.ex.c is not ported)");
+}
+void ip_characteristic_match_info_init(::Packet*, ::IpT_Qos_Matching_Info*) {
+    unimplemented("ip_characteristic_match_info_init (ip/ip_support.ex.c is not ported)");
+}
+void ip_characteristic_match_info_destroy(::IpT_Qos_Matching_Info*) {
+    unimplemented("ip_characteristic_match_info_destroy (ip/ip_support.ex.c is not ported)");
+}
+::Boolean ip_characteristic_match(::IpT_Traf_Characteristic_Desc*, ::IpT_Qos_Matching_Info*) {
+    unimplemented("ip_characteristic_match (ip/ip_support.ex.c is not ported)");
+}
+
 }  // extern "C"
 
 // ---- ip_support_module_data_get --------------------------------------------------------------

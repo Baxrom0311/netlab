@@ -174,6 +174,9 @@ Status Packet::serialize_into(BitWriter& w) const {
     // handed only the format could not know it was there. Finding K7.
     if (!b.rec.sparse().empty())
         return fail(Errc::not_serializable, "packet carries numbered fields outside its format");
+    // Nor has a field this packet resized: the layout is the format's widths.
+    if (b.rec.has_resized_fields())
+        return fail(Errc::not_serializable, "packet sets the size of a field its format declares");
     if (b.rec.format()) {
         const Format& f = *b.rec.format();
         if (!f.serializable())

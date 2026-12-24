@@ -21,6 +21,7 @@
 #include <system_error>
 #include <string>
 #include <vector>
+#include <unistd.h>
 
 #include "netlab/model/io.hpp"
 #include "netlab/ui/document.hpp"
@@ -280,7 +281,7 @@ TEST_CASE("the document is replaced under the editors and they let go of it", "[
     // `netlab-studio` in sim/docs/ui-node.md section 8 opens. One fixture, one file: a JSON
     // model kept beside this test would be a second description of the same thing.
     namespace fs = std::filesystem;
-    const fs::path path = fs::temp_directory_path() / "netlab-ui-node-fixture.nlm";
+    const fs::path path = fs::temp_directory_path() / ("netlab-ui-node-fixture-" + std::to_string(::getpid()) + ".nlm");
     {
         ui::Document doc{project()};
         const auto saved = doc.save_as(path.string());
@@ -323,7 +324,8 @@ TEST_CASE("the document is replaced under the editors and they let go of it", "[
 
 TEST_CASE("a file that is not a model is refused by name", "[robust]") {
     namespace fs = std::filesystem;
-    const fs::path path = fs::temp_directory_path() / "netlab-ui-node-not-a-model.txt";
+    const fs::path path =
+        fs::temp_directory_path() / ("netlab-ui-node-not-a-model-" + std::to_string(::getpid()) + ".txt");
     {
         std::FILE* file = std::fopen(path.string().c_str(), "wb");
         REQUIRE(file != nullptr);
@@ -345,7 +347,7 @@ TEST_CASE("a file that is not a model is refused by name", "[robust]") {
     // The negative control: a silence proves nothing, so the refusal has to be visible and has
     // to name the file.
     CHECK_FALSE(complaint.isEmpty());
-    CHECK(complaint.contains(QStringLiteral("netlab-ui-node-not-a-model.txt")));
+    CHECK(complaint.contains(QString::fromStdString(path.filename().string())));
     CHECK(f.model() == before);
 }
 
@@ -425,7 +427,7 @@ TEST_CASE("a module at 1e300 does not make the rest of the diagram unreachable",
 
 TEST_CASE("a dragged position survives a save and a reload", "[robust]") {
     const std::filesystem::path path =
-        std::filesystem::temp_directory_path() / "netlab-ui-node-geometry.nlm";
+        std::filesystem::temp_directory_path() / ("netlab-ui-node-geometry-" + std::to_string(::getpid()) + ".nlm");
     double x = 0.0, y = 0.0;
     {
         Fixture f;
