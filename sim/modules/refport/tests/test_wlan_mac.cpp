@@ -64,6 +64,8 @@ struct Result {
     double ack_air_s = 0;         // b's transmitter busy time per ACK (one ACK a frame)
     std::string child_model_a;
     double txch_data_rate_a = 0, txch_min_freq_a = 0, txch_bandwidth_a = 0;
+    process::StatwireTriggers rxstat_a;  // a's `rxstat` (instat 0) after the run
+    process::StatwireTriggers txstat_a;  // a's `txstat` (instat 1)
     std::uint64_t events = 0;
 };
 
@@ -182,6 +184,10 @@ Result run(const DcfScenario& sc) {
     // The root is slot 0; the child wlan_dispatch creates is slot 1, generation 1.
     if (const auto* m = net.module(a.mac); m != nullptr)
         if (const auto* p = m->process(process::ProHandle{a.mac, 1, 1})) out.child_model_a = p->fsm().model;
+    if (const auto* m = net.module(a.mac); m != nullptr && m->in_statwires().size() >= 2) {
+        if (const auto* w = net.statwire(m->in_statwires()[0].wire)) out.rxstat_a = w->attrs.triggers;
+        if (const auto* w = net.statwire(m->in_statwires()[1].wire)) out.txstat_a = w->attrs.triggers;
+    }
     const ObjId txch = channel_of(net, a.tx);
     if (txch != process::kInvalidObjId) {
         out.txch_data_rate_a = attr_dbl(net, txch, "data rate");
@@ -229,6 +235,18 @@ TEST_CASE("two reference WLAN stations exchange frames over the radio medium", "
     // b's only transmissions are ACKs, which the MAC sends at 1 Mbit/s (its control rate for an
     // 11b station) and announces only in the frame's `Tx Data Rate`: 304 bits take 304 us.
     CHECK(std::abs(r.ack_air_s - 304e-6) <= 1e-12);
+    // The statistic wires as the probe read wlan_station_adv's at run time (K115): `rxstat` on
+    // its thresholds only, the low at 0.0 and the high the MAC's reception-power threshold of
+    // -95 dBm, which the MAC wrote over the document's 3.16e-13 because it found the high
+    // threshold enabled (wlan_mac.pr.c:1598-1614); `txstat` on the falling edge only.
+    CHECK_FALSE(r.rxstat_a.rising);
+    CHECK_FALSE(r.rxstat_a.falling);
+    CHECK(r.rxstat_a.low == 0.0);
+    CHECK(std::abs(r.rxstat_a.high - 3.1622776601683797e-13) <= 1e-27);  // not 3.16e-13
+    CHECK_FALSE(r.txstat_a.rising);
+    CHECK(r.txstat_a.falling);
+    CHECK_FALSE(r.txstat_a.low_enabled());
+    CHECK_FALSE(r.txstat_a.high_enabled());
 }
 
 TEST_CASE("without the reference's wlan_txdel the reference MAC's ACK goes out at the channel's rate",

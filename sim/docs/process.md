@@ -379,7 +379,10 @@ kernel's external source, so at the end time every model event runs before endsi
   which finds its interface by the `arp` process record the reference's registers
   (`refport/ref/src/wlan_mac.pr.c:7416-7418`, `wlan_mac_interface.pr.c:160-166`), ended the run at
   t = 0. The names the rule moves are pinned by `tests/test_wlan_devices.cpp` ("a device document
-  runs the reference's model where ours shares its name"): `wlan_mac_interface`, and nothing else.
+  runs the reference's model where ours shares its name"): `wlan_mac_interface` (both WLAN
+  devices) and `wlan_mac` (the one document that runs the MAC as a module of its own rather than
+  through `wlan_dispatch`, `a4_eth4_f2_fr4_slip4_tr4_w4_discovery_server_adv`, whose four
+  `wlan_mac_<n>_0`), and nothing else.
   A model registered as `ref:<name>` beside one of ours is a decision about every document that
   names it, and that test is where it is made. The census does not move: both names are
   registered.
