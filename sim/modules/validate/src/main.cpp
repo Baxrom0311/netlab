@@ -1035,7 +1035,23 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:wlan_mac_higher_layer_intf_sv_init\n"
            "leak:ref/src/wlan_mac.pr.c\n"
            "leak:wlan_hcf_sv_init\n"
-           "leak:ref/src/wlan_mac_hcf.pr.c\n";
+           "leak:ref/src/wlan_mac_hcf.pr.c\n"
+           // The ATM devices of atm-uni-svc-call: what the ten models keep for the run and never
+           // free, the same ten names as model/tests/test_device_coverage.cpp, which says where each
+           // is allocated and that five of them have no termination block. Measured 2026-12-24 with
+           // these lines off, `run-stats atm-uni-svc-call --seed 1415` (10 s, GCC 15.2 Debug
+           // ASan/UBSan): 73281 bytes in 952 allocations; with them on, the suppression table
+           // matched 881 stacks under the ten and left nothing.
+           "leak:ams_atm_layer_v3\n"
+           "leak:ams_atm_sw_v3\n"
+           "leak:ams_atm_trans_v3\n"
+           "leak:ams_aal_disp_v3\n"
+           "leak:ams_atm_call_control\n"
+           "leak:ams_atm_signaling\n"
+           "leak:ams_atm_rte\n"
+           "leak:ams_atm_dr_v3\n"
+           "leak:ams_traf_gen_v3\n"
+           "leak:ams_traf_sink_v3\n";
 }
 
 int main(int argc, char** argv) {

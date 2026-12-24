@@ -12,6 +12,7 @@ add_library(netlab_validate
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
   src/case_wlan_dcf.cpp
+  src/case_atm_svc_call.cpp
   src/case_ip_forward_chain.cpp
   src/case_udp_app_throughput.cpp
   src/udp_app_bridge.cpp
@@ -29,6 +30,8 @@ target_link_libraries(netlab_validate PUBLIC
   netlab_wireless
   # the reference's own WLAN MAC, for wlan-dcf-two-station-refmac (src/case_wlan_dcf.cpp)
   netlab_refport
+  # the device library's ATM documents, instantiated for atm-uni-svc-call (src/case_atm_svc_call.cpp)
+  netlab_devices netlab_model_json
   netlab_warnings)
 # The case files sit next to the sources and are included by name (case_ospf_convergence.hpp).
 target_include_directories(netlab_validate PRIVATE src)
@@ -39,7 +42,8 @@ set(NETLAB_VALIDATE_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../validation/
 set(NETLAB_VALIDATE_TOOLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/opnet")
 target_compile_definitions(netlab_validate PRIVATE
   NETLAB_VALIDATE_REFERENCE_DIR="${NETLAB_VALIDATE_REFERENCE_DIR}"
-  NETLAB_VALIDATE_TOOLS_DIR="${NETLAB_VALIDATE_TOOLS_DIR}")
+  NETLAB_VALIDATE_TOOLS_DIR="${NETLAB_VALIDATE_TOOLS_DIR}"
+  NETLAB_VALIDATE_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../model/library/devices")
 
 add_executable(netlab-validate src/main.cpp)
 target_link_libraries(netlab-validate PRIVATE netlab_validate)
@@ -56,6 +60,7 @@ add_executable(netlab_validate_tests
   tests/test_cases.cpp
   tests/test_case_aloha_bus_collisions.cpp
   tests/test_case_eth_coax_collisions.cpp
+  tests/test_case_atm_svc_call.cpp
   tests/test_case_ip_forward_chain.cpp
   tests/test_udp_app_case.cpp
   tests/test_case_ospf_convergence.cpp
@@ -313,6 +318,27 @@ add_test(NAME netlab_validate_case_wlan_dcf_two_station_refmac
 set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 3600)
+
+# `atm-uni-svc-call`: one ATM switched virtual circuit through one switch, the reference's own ATM
+# process models (sim/modules/refport) in the library's atm_uni_src_adv, atm4_crossconn_adv and
+# atm_uni_dest_adv. No capture of the reference exists yet (the plan is section 4 of
+# sim/validation/cases/atm-uni-svc-call.md), so of its 13 numbers the five counts are compared
+# against their closed forms and the eight times and delays are reported without a reference; this
+# test demands exactly that line. When the capture lands, the eight move to pass or fail and the line
+# moves with them, in the same commit as opnet.ref. Until then tests/test_case_atm_svc_call.cpp pins
+# what the eight are on our side.
+#
+# MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run atm-uni-svc-call`
+# alone: 23.8 s wall, 18.7 s user, four runs of 10 s and 52 905 events each. The budget is
+# twenty-five times that.
+add_test(NAME netlab_validate_case_atm_uni_svc_call
+  COMMAND netlab-validate run atm-uni-svc-call
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/atm-call-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/atm-call-report.json")
+set_tests_properties(netlab_validate_case_atm_uni_svc_call PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 5 pass, 0 fail, 0 inconclusive, 8 without reference, 0 error"
+  TIMEOUT 600)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.
