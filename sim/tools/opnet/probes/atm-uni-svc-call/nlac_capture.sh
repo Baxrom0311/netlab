@@ -40,26 +40,47 @@ LOCAL='C:\Users\Docker\nlac_stage'
 mkdir -p "$HOSTDIR"
 submit() { local cmd; cmd=$(printf '%s\r\n' "$@"); /home/user/bin/winrun "$cmd" "${TMO:-1800}"; }
 
-# Rule 12: start detached, poll every 5 s for the image, kill it by image name at the deadline.
+# Rule 12: start detached, poll every 5 s, kill at the deadline. op_runsim.exe is only a
+# wrapper: the simulation runs in a child, op_runsim_dev.exe or op_runsim_opt.exe, which a kill
+# of the wrapper's image leaves running (the figures agent's finding, 2026-12-25: 5.68 GB written
+# and a network DLL held for 10 minutes after the wrapper died). So the run must start with no
+# op_runsim* image alive, or the batch refuses it and stops; the poll waits for every op_runsim*
+# image, not only the wrapper; the kill names all three and their trees, then waits for all to go.
+# `find /i "op_runsim"` matches all three names. The second argument is kept for the callers'
+# readability and is not used: the images polled and killed are always the three.
 bounded() {
-  local tag=$1 img=$2 dl=$3; shift 3
+  local tag=$1 dl=$3; shift 3
   printf '%s\n' \
     "set NLB_$tag=0" \
+    "set NLBn_$tag=0" \
+    "for /f %%c in ('tasklist ^| find /i /c \"op_runsim\"') do set NLBn_$tag=%%c" \
+    "if not \"%NLBn_$tag%\"==\"0\" (echo === $tag: REFUSED: %NLBn_$tag% op_runsim* image^(s^) alive before the run & tasklist | find /i \"op_runsim\" & exit /b 1)" \
     "echo === $tag: start %time% deadline $dl s" \
     "start \"\" /b $*" \
     ":NLBw_$tag" \
     "timeout /t 5 /nobreak >nul" \
-    "tasklist /fi \"imagename eq $img\" 2>nul | find /i \"$img\" >nul" \
+    "tasklist 2>nul | find /i \"op_runsim\" >nul" \
     "if errorlevel 1 goto NLBd_$tag" \
     "set /a NLB_$tag+=5" \
     "if %NLB_$tag% geq $dl goto NLBk_$tag" \
     "goto NLBw_$tag" \
     ":NLBk_$tag" \
-    "taskkill /f /im $img" \
+    "taskkill /f /t /im op_runsim.exe /im op_runsim_dev.exe /im op_runsim_opt.exe" \
     "echo === $tag: OVERSHOOT killed after %NLB_$tag% s at %time%" \
+    "set NLBk_$tag=0" \
+    ":NLBg_$tag" \
+    "timeout /t 5 /nobreak >nul" \
+    "tasklist 2>nul | find /i \"op_runsim\" >nul" \
+    "if errorlevel 1 goto NLBx_$tag" \
+    "set /a NLBk_$tag+=5" \
+    "if %NLBk_$tag% geq 60 (echo === $tag: STILL ALIVE 60 s after the kill & tasklist | find /i \"op_runsim\" & exit /b 1)" \
+    "taskkill /f /t /im op_runsim.exe /im op_runsim_dev.exe /im op_runsim_opt.exe >nul 2>&1" \
+    "goto NLBg_$tag" \
+    ":NLBx_$tag" \
+    "echo === $tag: no op_runsim* image left at %time%" \
     "goto NLBe_$tag" \
     ":NLBd_$tag" \
-    "echo === $tag: ENDED by itself, polled %NLB_$tag% s, at %time%" \
+    "echo === $tag: ENDED by itself, no op_runsim* image left, polled %NLB_$tag% s, at %time%" \
     ":NLBe_$tag"
 }
 
@@ -148,7 +169,7 @@ same_inst() {   # <before> <after>: the installation listing, "bytes free" aside
 case "${1:-}" in
 check)
   /home/user/bin/winrun "echo NL_POLLER_OK" 30 | tr -d '\r'
-  submit 'echo === running op_runsim: & tasklist | find /i /c "op_runsim.exe"' 'echo NLAC_CHECK_END' | tr -d '\r'
+  submit 'echo === running op_runsim: & tasklist | find /i /c "op_runsim"' 'echo NLAC_CHECK_END' | tr -d '\r'
   ;;
 base)
   t=${2:?tag}
@@ -203,7 +224,7 @@ try)
   s=${2:?seed}
   grep -aq "^EXTCHECK PASS" "$HOSTDIR/gen.txt" 2>/dev/null || { echo "refused: the last gen has no EXTCHECK PASS"; exit 1; }
   bat="$HOSTDIR/NLACtry.bat"
-  { printf '%s\n' "@echo off" "cd /d \"$MOD\"" 'echo === running before: & tasklist | find /i /c "op_runsim.exe"' \
+  { printf '%s\n' "@echo off" "cd /d \"$MOD\"" 'echo === running before: & tasklist | find /i /c "op_runsim"' \
       "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_before_try.txt\""
     run_lines "$s"
     printf '%s\n' "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_after_try.txt\"" \
@@ -223,7 +244,7 @@ seeds|stage)
   if [ "$phase" = seeds ]; then
     grep -aq "^EXTCHECK PASS" "$HOSTDIR/gen.txt" 2>/dev/null || { echo "refused: the last gen has no EXTCHECK PASS"; exit 1; }
     bat="$HOSTDIR/NLACcap.bat"
-    { printf '%s\n' "@echo off" "cd /d \"$MOD\"" 'echo === running before: & tasklist | find /i /c "op_runsim.exe"' \
+    { printf '%s\n' "@echo off" "cd /d \"$MOD\"" 'echo === running before: & tasklist | find /i /c "op_runsim"' \
         "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_before_seeds.txt\"" "if not exist \"$LOCAL\" mkdir \"$LOCAL\""
       for s in $SEEDS; do
         printf 'echo ===SEED %s===\n' "$s"
