@@ -68,9 +68,9 @@ station's two wires decode as the VM probe of 2026-12-24 read them at run time
 | 0x10 | high threshold | 55 | `bus receiver.collision status`, high threshold 1 |
 | 0x30 | low and high thresholds | 22 | `radio receiver.received power`, a low threshold of 0 and a high one |
 
-**Format.** The triggers are format minor 4 (`sim/docs/model.md`; minor 3 is the self description,
-1b): a document that declares an older minor reads every wire as both edges, and one that declares an older minor and carries
-other triggers is refused. A stream carrying triggers, and a non-finite threshold, are refused by
+**Format.** The triggers are format minor 5 (`sim/docs/model.md`; minor 3 is the self description,
+1b, and 4 the inter-node streams' attributes): a document that declares an older minor reads every
+wire as both edges, and one that declares an older minor and carries other triggers is refused. A stream carrying triggers, and a non-finite threshold, are refused by
 `validate`.
 
 **Where they are honoured.** `model::instantiate_device` (`src/device_instance.cpp`, `triggers_of`)

@@ -13088,7 +13088,7 @@ should not spend it again.
 - **Ours:** `sim/modules/wireless/src/builder.cpp` (`add_reference_station`: the `txstat` wire now
   falling edge only, `rxstat` on its two thresholds only; the native station's wires keep
   `StatwireTriggers{}`, both edges); `sim/tools/opnet/nodelib_import.py` (`wire_triggers`: the
-  bit set and both thresholds, format minor 4) and `sim/modules/model/src/device_instance.cpp`
+  bit set and both thresholds, format minor 5) and `sim/modules/model/src/device_instance.cpp`
   (`triggers_of`: every device wire, bus taps included, gets the document's triggers);
   `sim/modules/netmodel/src/instantiate.cpp` refuses a wire whose triggers are not both edges, by
   name, because its wires carry none

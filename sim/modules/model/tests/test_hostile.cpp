@@ -239,8 +239,8 @@ TEST_CASE("the same document at format minor 1 loads", "[model][hostile][version
     CHECK(r->node_models[0].modules[0].y == 9.0);
 }
 
-// The same rule for a statistic wire's triggers (format minor 4, finding K115): a wire that says it
-// fires on its falling edge only is refused in a document that declares minor 3, and the same
+// The same rule for a statistic wire's triggers (format minor 5, finding K115): a wire that says it
+// fires on its falling edge only is refused in a document that declares minor 4, and the same
 // wire with no trigger fields -- what an older writer produced -- reads as both edges.
 namespace {
 std::vector<std::uint8_t> one_wire_document(std::uint16_t minor, bool falling_only) {

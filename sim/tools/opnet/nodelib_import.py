@@ -5,7 +5,7 @@ Input: the staging directory written by ~/netlab-oracles/opnet/ema/tools/nd-json
 file per reference node model holding the structural facts `ndstruct.py` prints -- the module
 list, the process model each module runs, the stream wiring with its source and destination
 indices, the statistic wires with their source statistic, destination instat index and triggers
-(format minor 4), the transceiver channel counts, the promoted attributes, and the node's self
+(format minor 5), the transceiver channel counts, the promoted attributes, and the node's self
 description (its characteristics, comparators and values, format minor 3).  The extractor and the
 generated EMA sources it reads stay outside this repository (sim/docs/node-models.md section 1).
 
@@ -245,9 +245,9 @@ def main():
         procs = sorted({m['process_model'] for nm in nms for m in nm['modules']
                         if m.get('process_model')})
         doc = {
-            # Minor 4: the first that carries a statistic wire's triggers; 3 is the self
-            # description (model.hpp).
-            'format_major': 1, 'format_minor': 4,
+            # Minor 5: the first that carries a statistic wire's triggers; 3 is the self
+            # description and 4 the inter-node streams' attributes (model.hpp).
+            'format_major': 1, 'format_minor': 5,
             'name': f'opnet_{family}_devices',
             'description': f'Device structures of the OPNET Modeler 14.5 {family} node models, '
                            f'extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).',

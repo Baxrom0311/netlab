@@ -22,11 +22,12 @@ inline constexpr std::uint16_t kFormatMajor = 1;
 // (it does not see the two coordinates). The writer always stamps the CURRENT minor, which is
 // what "read the old, write the new" means here - see sim/docs/model-authoring.md 4a.
 //
-// Raised to 3 for a node model's self description (`NodeModel::selfdesc`), and to 4 when a
+// Raised to 3 for a node model's self description (`NodeModel::selfdesc`). Minor 4 is the
+// inter-node streams' attributes (sim/ns3-devices, landing separately). Raised to 5 when a
 // statistic wire learnt to carry its triggers (`Connection::triggers`, finding K115): which
-// changes of the source statistic interrupt the destination. Before 4 every wire fired on both
+// changes of the source statistic interrupt the destination. Before 5 every wire fired on both
 // edges, which is what a document of an older minor still reads as.
-inline constexpr std::uint16_t kFormatMinor = 4;
+inline constexpr std::uint16_t kFormatMinor = 5;
 // The first minor in which `Module::has_position` means anything. A document that declares a
 // minor below this and carries a placed module is REFUSED by the loader rather than patched: the
 // version and the fields have to agree, which is the rule `kFsmEncodingVersion` lives by.
@@ -39,7 +40,7 @@ inline constexpr std::uint16_t kSelfdescMinor = 3;
 // The first minor in which a statistic wire's `triggers` mean anything. A document that declares a
 // lower minor and carries a wire whose triggers are not the default (both edges, nothing else) is
 // refused rather than patched, by the same rule.
-inline constexpr std::uint16_t kStatwireTriggerMinor = 4;
+inline constexpr std::uint16_t kStatwireTriggerMinor = 5;
 
 // Hard limits enforced by validator/loader (hostile-input protection).
 inline constexpr int kMaxValueDepth = 32;

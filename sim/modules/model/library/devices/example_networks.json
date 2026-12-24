@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 4,
+ "format_minor": 5,
  "name": "opnet_example_networks_devices",
  "description": "Device structures of the OPNET Modeler 14.5 example_networks node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [

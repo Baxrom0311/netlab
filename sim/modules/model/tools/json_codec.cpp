@@ -441,7 +441,7 @@ std::expected<Model, Error> from_json(std::string_view text) {
                 c.dst_index = get_i32(x, "dst_index", cp);
                 c.src_stat = get_str(x, "src_stat", cp);
                 c.dst_stat = get_str(x, "dst_stat", cp);
-                // Absent: a document written before minor 4, whose wires all fired on both edges.
+                // Absent: a document written before minor 5, whose wires all fired on both edges.
                 if (const J* tj = find(x, "triggers")) {
                     const auto tp = sub(cp, "triggers");
                     const J& to = as_obj(*tj, tp, {"rising", "falling", "repeated", "zero_crossing", "low", "high"});
