@@ -96,9 +96,10 @@ struct HubRun {
 // a transmitter per port, receiver p on the hub's input stream p and the hub's output stream p on
 // transmitter p (sim/modules/model/library/devices/ip.json, serial_switch).
 //
-// `hub_first` creates the hub's node before the routers'. Under the kernel's default event order
-// (EventOrder::Source: same-time events by the id of the module that scheduled them) that decides
-// whether the hub's four zero-time waits come before or after IP's own five -- finding K72.
+// `hub_first` creates the hub's node before the routers'. Under the kernel's old order of one
+// instant (EventOrder::Source: same-time events by the id of the module that scheduled them) that
+// decided whether the hub's four zero-time waits came before or after IP's own five; under the
+// reference's order, the default since finding K72 closed, it decides nothing.
 HubRun run_hub(const std::vector<Router>& routers, std::uint32_t partitions = 1, std::uint32_t threads = 1,
                kernel::PartitionId hub_partition = 0, bool hub_first = false) {
     it::Topology topo(NetworkConfig{.seed = 1, .partitions = partitions, .threads = threads});
@@ -276,7 +277,7 @@ TEST_CASE("serial_hub forwards the same way at every thread count and partitioni
     }
 }
 
-TEST_CASE("serial_hub created before its routers reads their tables before IP has built them (K72)",
+TEST_CASE("serial_hub created before its routers delivers as one created after them (K72)",
           "[refport][pr][generated][serial_hub][K72]") {
     auto routers = three_routers();
     routers[0].sends = {send(1.0, "10.0.0.2")};
@@ -285,18 +286,23 @@ TEST_CASE("serial_hub created before its routers reads their tables before IP ha
     REQUIRE(r.ran);
     CHECK(r.errors.empty());
     CHECK(r.hub_state == "pkt_fwd");
-    // KNOWN WRONG, pinned: the same exchange as the first case, with only the order of creation
-    // changed. The hub's module has the lower id, so under EventOrder::Source every one of its
-    // zero-time self interrupts runs before any of IP's, ip_support_module_data_get finds three
-    // empty interface tables and answers OPC_NIL (src/ref_ip_support.cpp), and the hub knows no
-    // address: the datagram is destroyed at :283-291 with the no-route log line. Under
-    // NETLAB_EVENT_ORDER=lineage, the reference's order, the waits interleave with IP's and the
-    // case delivers; this test is run under the default order only.
-    CHECK(r.rx.at("r2").empty());
+    // The fifth observable of finding K72, closed 2026-12-23. Until then this case pinned a known
+    // wrong: with the hub's module the lower id, EventOrder::Source ran every one of its zero-time
+    // self interrupts before any of IP's, ip_support_module_data_get found three empty interface
+    // tables and answered OPC_NIL (src/ref_ip_support.cpp), the hub knew no address, and the
+    // datagram was destroyed at :283-291 with the no-route log line (r2 received nothing; one
+    // such line). In the reference's order the waits interleave with IP's and the hub reads full
+    // tables whichever was created first: the result is the hub-last run's.
+    const HubRun last = run_hub(routers);
+    REQUIRE(last.ran);
+    REQUIRE(last.rx.at("r2").size() == 1);
+    REQUIRE(r.rx.at("r2").size() == 1);
+    CHECK(r.rx.at("r2")[0].src.to_string() == "10.0.0.1");
+    CHECK(r.rx.at("r2")[0].time == last.rx.at("r2")[0].time);
     const auto logged = std::count_if(r.logs.begin(), r.logs.end(), [](const std::string& l) {
         return l.find("destined to (10.0.0.2)") != std::string::npos;
     });
-    CHECK(logged == 1);
+    CHECK(logged == 0);
 }
 
 // Run by ctest through tests/expect_abort.cmake (netlab_refport_refuses_serial_hub_cross_partition).
