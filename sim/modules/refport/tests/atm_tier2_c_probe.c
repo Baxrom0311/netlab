@@ -10,6 +10,16 @@
 
 #include "atm_tier2_c_probe.h"
 
+/* At most cap - 1 bytes of a NUL-terminated src, and a terminator. A strncpy of a 128-byte port
+ * name into 32 bytes is what this did until 2026-12-24, and GCC 15 at -O3 calls that a possible
+ * truncation (-Wstringop-truncation, from _FORTIFY_SOURCE); truncating is the intent, so say so. */
+static void copy_truncated(char* dst, size_t cap, const char* src)
+    {
+    const size_t n = strnlen(src, cap - 1);
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+    }
+
 void a2_global_probe(A2GlobalSeen* s)
     {
     /* ams_atm_global_support.ex.c:37-61, the initialisers; :167-336 the procedures */
@@ -125,8 +135,8 @@ void a2_api_probe(A2ApiSeen* s)
     s->reg_status = h->client_reg_status;
     s->ingress_vpi = h->ingress_vpi;
     s->egress_vci = h->egress_vci;
-    strncpy(s->ingress, h->ingress_port_name, sizeof s->ingress - 1);
-    strncpy(s->egress, h->egress_port_name, sizeof s->egress - 1);
+    copy_truncated(s->ingress, sizeof s->ingress, h->ingress_port_name);
+    copy_truncated(s->egress, sizeof s->egress, h->egress_port_name);
     /* :205-245: nothing optional was set, so only the handle is freed */
     ams_atm_conn_handle_destroy(h);
     }

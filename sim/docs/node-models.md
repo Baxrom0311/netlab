@@ -236,7 +236,7 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **149** |
+| process models in the registry | **151** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **120** |
@@ -280,8 +280,9 @@ each measured on the tree it names; a later move adds a paragraph that cites the
 a column.
 
 **Branch `sim/ptp-multichannel` (point-to-point transceivers of several channels), 2026-12-24.**
-The block above is `netlab_census --write` on this branch at its tip, off main `cd13ea2c`. Against
-main's block (D2 113, refused 7, 91 devices run, 2119 / 2119 point-to-point objects): **D2 +4 and
+The block above is `netlab_census --write` on this branch merged with main `8913dc99`. Against
+main's block there (registry 151, D2 113, refused 7, 91 devices run, 2119 / 2119 point-to-point
+objects): **D2 +4 and
 refused -4**, the four devices whose point-to-point transceivers declare four channels and were
 refused at `coverage.cpp:72` until this branch -- `ethernet_station_adv`, `ethernet_rpg_station_adv`,
 `ethernet_pkt_analyzer_adv`, `ethernet8_switched_pkt_analyzer_adv`; **run with transceivers 91 ->
@@ -294,6 +295,24 @@ channel 0 only, at one result for 1/2 partitions and 1/2/4 threads, and the pack
 stack ends the run at t = 0 (finding I23, as the device loop records for four other devices); on
 every one, channels 1 to 3 are registered and never busy, which is what section 3 reads off the
 reference's MAC. Refused 3 left: `ethernet2_bridge_adv` and the two jammers.
+
+**The merge of `sim/ns3-devices` with main #331 (`cd13ea2c`, `sim/wlan-devices`), 2026-12-24:**
+the block above is `netlab_census --write` on the merged tree, GCC 15.2.0 Debug. Main's block at
+`cd13ea2c` (registry 149; #331 adds no model) with this branch's two process models,
+`ns3_wifi_ax_ap` and `ns3_wifi_ax_sta`: registry 151, as before the merge, and every device figure
+main's (D2 113, refused 7, 91 run with transceivers, 2 / 2 radio objects), since no device of the
+library names either model.
+
+**The merge of `sim/ns3-devices` with main #330 (`2b2585c8`), 2026-12-24:** the block above is
+`netlab_census --write` on the merged tree, GCC 15.2.0 Debug: main's 149 and the same two
+process models, `ns3_wifi_ax_ap` and `ns3_wifi_ax_sta`, so registry 151, and nothing else moves.
+
+**The merge of `sim/ns3-devices` with main #328 (`bbf9565e`), 2026-12-24:** the block above is
+`netlab_census --write` on the merged tree, GCC 15.2.0 Debug: main's 132 and the two process
+models of `sim/docs/ns3dev.md`, `ns3_wifi_ax_ap` and `ns3_wifi_ax_sta`, so registry 134, and
+nothing else. They are not the reference's models and no device of its library names either, so
+no device figure moves. (The same two moved the registry 128 -> 130 on the branch's merge with
+#326 (`0726a5b9`), and 121 -> 123 on the branch before that.)
 
 **The merge of `sim/wlan-devices` with main at `2b2585c8` (#329 `manet_rte_mgr`, #330 the ATM
 devices), 2026-12-24:** the block above is `netlab_census --write` on the merged tree. Against

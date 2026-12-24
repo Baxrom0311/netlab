@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 80
+    open findings: 81
 
 ## Settled by a reading, and NOT a finding
 
@@ -4581,6 +4581,33 @@ should not spend it again.
   New Reno, so a default configuration does not reach it; any preset or override with New Reno
   and SACK does.
 - **Tests:** `netlab_tcp_tests "T20*"` (`tests/test_cubic.cpp`).
+### T21 — our IP's indication reached the reference's DECAP as a null structure, so a datagram delivered up crashed the run
+
+- **Module:** refport / ip (filed under the T block issued for this wave; it is a refport-seam
+  defect of ours and may be re-filed in the K series)
+- **Status:** closed 2026-12-23, VERIFIED BY RUNNING IT -- the defect is ours, not the reference's
+- **Reference:** `ip/ip_encap_v4.pr.c:754-755` (`ll_iciptr = op_pk_ici_get (ip_pkptr)`, then
+  `op_ici_attr_get (ll_iciptr, "rte_info_fields", &intf_ici_fdstruct_ptr)`), `:758-778` (eight
+  reads through the pointer, no test for null)
+- **Ours:** `sim/modules/ip/src/forwarding.cpp` `deliver_to_higher_layer` (our IP hands a datagram
+  up with an `ip_encap_ind_v4` ICI that carries the values, deviation 20.27 of
+  `spec-ip-icmp.md`); `sim/modules/refport/src/ref_ip_support.cpp` (the structure crossings)
+- **What differs:** the reference's `ip_dispatch` leaves `ip_rte_ind_v4` on the datagram, whose
+  `rte_info_fields` points at its routing record; the seam materialises that structure for an
+  `ip_rte_ind_v4` ICI only. The registry pairs OUR `ip_dispatch` with the reference's
+  `ip_encap_v4` (which wins registration over ours), and our IP's ICI is `ip_encap_ind_v4`, for
+  which nothing was registered: the get failed, the pointer stayed null, and DECAP read through it.
+- **Observable:** `ip_encap_v4.pr.c:759:27: runtime error: member access within null pointer of
+  type 'struct IpT_Rte_Ind_Ici_Fields'`, then SEGV, the first time a datagram reached an IP host's
+  traffic generator through our IP: the document of `sim/docs/ns3dev.md` (IP host, 802.11ax AP and
+  station, IP host), GCC 15.2 Debug, 2026-12-23. Every device test before it sent and none
+  received, so no case had crossed this path. Now the seam materialises the structure from the ICI's
+  own fields - exactly the eight DECAP reads - and a set of `rte_info_fields` on that format is
+  refused by name.
+- **Tests:** `netlab_refport_tests "the reference's ip_encap_v4 decapsulates a datagram our IP hands up (finding T21)"`
+  (`refport/tests/test_ip_encap_v4.cpp`); `netlab_ns3dev_tests "[native]"`, whose IP host receives
+  every datagram the radio delivers.
+
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
@@ -12276,6 +12303,38 @@ should not spend it again.
   structure attribute that was never set, on the reference's kernel.
 - **Tests:** `netlab_device_coverage_tests "[atm]"`, "an ATM UNI source's call through the switch
   completes and its packets reach the destination".
+
+### K123 — in sequential SPVC set-up the call control reads through a call pointer it has just set to nil
+
+- **Module:** refport (atm)
+- **Status:** open 2026-12-24, PLAUSIBLE by a reading of the reference's code. Not measured on the
+  reference's kernel, and not reachable in this product (below). Found by GCC 15 at -O3, which
+  reports the write at `:817` as `-Warray-bounds` (and `-Wstringop-overflow` behind it).
+- **Reference:** `atm/ams_atm_call_control.pr.c:768` (`ams_call_control_setup`), `:787-799` (in
+  sequential mode, `spvx_setup_mode == 1`, a call is queued and the pointer becomes `OPC_NIL` unless
+  one may be processed and the queue is not empty), `:812` (`&pvx_element_ptr->source_port_name`
+  passed to `ams_atm_obtain_int_port_from_port_name`, whose `strcmp` at
+  `atm/ams_atm_support_v3.ex.c:7425` reads it), `:817` (`strcpy` into it), `:820` (the first test
+  of the pointer against `OPC_NIL`); `:949-950` (the first call in progress clears
+  `ready_to_process_new_call`), `:2704` (each `PVX_CONFIG` interrupt calls it with a call);
+  `atm/atm_spvx_conf.pr.c:5924-5928` (the SPVC configuration node, which sets the mode from its
+  `Mode` attribute). Line numbers of the shipped files; our copies are four ahead.
+- **Ours:** `sim/modules/refport/ref/src/ams_atm_call_control.pr.c:802`, `:816`, `:821`, `:824`
+  (verbatim, not patched); `sim/modules/refport/CMakeLists.txt` (`-Wno-array-bounds` and
+  `-Wno-stringop-overflow` on that file, citing this finding)
+- **What differs:** nothing yet; this is the reference's defect. Once one call is being set up in
+  sequential mode, the next `PVX_CONFIG` interrupt queues its call and leaves `pvx_element_ptr`
+  nil, and the procedure then takes the address of a field of nil and reads and writes through it
+  before it tests the pointer. The other two callers pass nil only when the queue is not empty
+  and a call may be processed (`:1977-1985`, `:2535-2543`), so they always take a call from it.
+- **Observable:** in the reference, by this reading, a run whose SPVC configuration says sequential
+  set-up and which has a second SPVC to set up from one node while the first is pending ends in
+  a fault at `:812`. Not here: nothing in this tree sets the mode to 1 -- `atm_spvx_conf` is not
+  ported, the mode's default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and
+  `ams_atm_spvx_setup_mode_set`'s one caller is `sim/modules/refport/tests/atm_tier2_c_probe.c`,
+  with 3. **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode
+  and two SPVCs from one source.
+- **Tests:** none; nothing in this tree reaches it.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
