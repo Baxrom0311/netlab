@@ -182,7 +182,12 @@ TEST_CASE("a feed-forward source partition is paced instead of running the whole
     const auto unpaced = run(us(4000), 1, 0);
     CHECK(unpaced.sent == short_run.sent);
     CHECK(unpaced.got == short_run.got);
-    CHECK(unpaced.windows == 2);          // the whole run in one window, as before the fix
+    // Without the budget the source still executes the whole run in its first window, but the
+    // sink no longer does the same in a second one: an event handed to it waits until its
+    // scheduling event has its rank, and ranks are given only below the earliest event pending
+    // anywhere (finding K72, sim/docs/kernel.md "What it costs, and where"). So the sink advances
+    // one lookahead a window: 4000 us / 10 us, plus the first. Under EventOrder::Source this was 2.
+    CHECK(unpaced.windows == 401);
     CHECK(unpaced.peak == 4000);          // every message of the run buffered at once
     // a single thread sees the same pacing (the budget is a function of the model, not of threads)
     const auto one_thread = run(us(4000), 1, 512);

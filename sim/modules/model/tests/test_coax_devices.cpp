@@ -173,25 +173,11 @@ model::Link tap(std::string name, std::string bus, std::string a, std::string b,
 }
 
 // The reference's coax MAC initialises in zero-delay steps that need the reference's order of one
-// instant, and under this kernel's default order a bridge (more than one MAC in a node) and a
-// library station (its interface created before its MAC) are refused by name (finding K72,
-// refport/src/refport_models.cpp, eth_mac_v2_order_refusal). The cases that run a network assert
-// that refusal under the default order and what the devices do under the reference's; ctest runs
-// them both ways (netlab_device_coverage_tests and netlab_coax_devices_lineage_tests).
-bool reference_order() { return kernel::default_event_order() != kernel::EventOrder::Source; }
-
-// Under the default order: the run is refused before anything runs, by the finding's name, and
-// the first MAC the shape catches stops it.
-void check_refused_by_order(const process::Network& net, std::string_view shape) {
-    const auto errs = net.errors();
-    REQUIRE_FALSE(errs.empty());
-    for (const auto& e : errs) {
-        INFO(e.message);
-        CHECK(e.message.find("finding K72") != std::string::npos);
-        CHECK(e.message.find(shape) != std::string::npos);
-        CHECK(e.time == SimTime{});
-    }
-}
+// instant: a bridge's port MAC must not leave its start state before every MAC of the node has
+// resolved its address, and a library station's interface (created before its MAC) must find the
+// MAC registered. Until finding K72 closed (2026-12-23) both were refused by name under the
+// kernel's old order and these cases ran a second time under a switch; the kernel's order is the
+// reference's now and they simply run.
 
 }  // namespace
 
@@ -314,10 +300,6 @@ TEST_CASE("library coax stations on a segment from a network document", "[device
         CHECK(w.net->tap_of(w.mod(n, "bus_tx0")) == w.net->tap_of(w.mod(n, "bus_rx0")));
     }
     const auto ran = w.net->run_until(SimTime::from_seconds(0.505));
-    if (!reference_order()) {
-        check_refused_by_order(*w.net, "ethernet_mac_interface was created before its MAC");
-        return;
-    }
     REQUIRE(ran.has_value());
     INFO([&] {
         std::string s;
@@ -352,8 +334,7 @@ TEST_CASE("library coax stations on a segment from a network document", "[device
 // ---- D3: the four bridges ----------------------------------------------------------------------
 
 // Station a on segment s1, station b on segment s2, the bridge's port 0 on s1 and port 1 on s2 and
-// every other port untapped. a sends to b every 100 ms from 1 s. Run under the reference's order of
-// one instant only (see `reference_order` above).
+// every other port untapped. a sends to b every 100 ms from 1 s.
 //   * the bridge maps exactly its two tapped ports (a tap is a connection,
 //     bridges/bridge_dispatch_v2.pr.c:1903-1931) and treats both as shared, not point-to-point
 //     (:1127-1136);
@@ -381,11 +362,6 @@ TEST_CASE("each library coax bridge forwards between two segments", "[devices][c
         w.build(doc);
         REQUIRE(w.inst.buses.size() == 2);
         const auto ran = w.net->run_until(SimTime::from_seconds(7.05));
-        if (!reference_order()) {
-            // The bridge's port MACs; the stations' interfaces are refused too.
-            check_refused_by_order(*w.net, "eth_mac_v2: this node");
-            continue;
-        }
         REQUIRE(ran.has_value());
         INFO([&] {
             std::string s;
@@ -459,10 +435,6 @@ TEST_CASE("the bridged coax network is the same at every thread and partition co
         w.build(doc);
         for (const auto& [n, d] : w.inst.devices) CHECK(w.net->partition_of_node(d.node) == 0);
         const auto ran = w.net->run_until(SimTime::from_seconds(6.0));
-        if (!reference_order()) {
-            check_refused_by_order(*w.net, "eth_mac_v2: this");
-            return std::string("refused");
-        }
         REQUIRE(ran.has_value());
         REQUIRE(w.net->errors().empty());
         std::ostringstream os;
@@ -481,7 +453,6 @@ TEST_CASE("the bridged coax network is the same at every thread and partition co
         return os.str();
     };
     const std::string base = run(1, 1);
-    if (!reference_order()) return;
     CHECK(base.find("Ethcoax.Traffic Received (packets)") != std::string::npos);
     for (const auto& [p, t] : {std::pair{1u, 2u}, std::pair{2u, 2u}, std::pair{4u, 4u}, std::pair{1u, 8u}}) {
         INFO("partitions " << p << " threads " << t);
