@@ -453,6 +453,16 @@ from the document onto each node (finding K84). `wlan_dispatch` stays blocked: t
 `wlan_mac` and `wlan_mac_hcf` call `op_prg_mt_mutex_create` (`wlan_mac.pr.c:1622`,
 `wlan_mac_hcf.pr.c:1834`) and `op_pk_fd_set_ptr` (K6), both refused, so the comparison with ours
 was not made.
+**Since 2026-12-24 (branch `sim/wlan-mac`) it is not.** The reference's `wlan_dispatch`,
+`wlan_mac`, `wlan_mac_hcf` and `wlan_mac_interface` are ported; reference code that creates a
+model by name gets `ref:<name>` first (`sim/docs/process.md` section 5). The validation case
+`wlan-dcf-two-station-refmac` runs the reference's MAC in this kernel against the reference's
+capture, and all 29 statistics agree. The wireless module's MAC agrees on 22 of the same 29, so
+the other seven are that MAC's (W40-W43, W47). It needs the reference's order of one instant,
+the kernel's since K72 closed. Findings K111-K115 cover it; K115 is wider than WLAN: 1285 of the library's 3039
+statistic wires have their rising edge disabled in the reference, and the device library builds
+every wire with both edges. The census: `wlan_station_adv` and `wlan_eth_bridge_adv` are
+D1 and refused at their radio statistic wires.
 
 **Open, and worth knowing before the next tier.** The twelve files add file-scope state of their own -- the protocol
 table, the route-record callback table, the path tables, the first-call caches in

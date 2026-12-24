@@ -236,24 +236,24 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **144** |
+| process models in the registry | **148** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **118** |
+| **D1** model-complete | **120** |
 | **D2** buildable today | **111** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 89, holding 2118 / 2118 point-to-point and 31 / 31 bus transmitters / receivers |
-| model-complete and refused by name | 7 |
-| partially covered | 239 |
+| model-complete and refused by name | 9 |
+| partially covered | 237 |
 | no model at all | 44 |
-| exactly one model short | 33 |
+| exactly one model short | 31 |
 | ...of which D2 the moment that model lands | 25 |
 | ...of which transceiver-free | **22** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
 `ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
-`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
-would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0, `wlan_dispatch`
-2/0. The registry's names, every D1 device and each refusal's reason are in
+`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`, `wlan_eth_bridge_adv`, `wlan_station_adv`.
+One model short, by the model, where it would complete more than one device (devices/of which D2 at
+once): `tdma_mac` 2/0. The registry's names, every D1 device and each refusal's reason are in
 `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
@@ -281,6 +281,14 @@ Everything from here to "The tail" is history, kept as written. The tables in it
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
 
+**The merge of `sim/atm-devices` with main at `bbf9565e` (#327-#328, `sim/wlan-mac` among them),
+2026-12-24:** the block above is `netlab_census --write` on the merged tree, GCC 15.2.0 Debug
+ASan/UBSan. Main's block had registry 132, D1 111, D2 102, refused 9, partially covered 228, no
+model at all 62, 80 devices run with 1983 / 1983. The branch's sixteen ATM models add what they
+added on the earlier merges and nothing else: registry 148, D1 120, D2 111, partially covered 237,
+no model at all 44, 89 devices run with 2118 / 2118. The one-short figures (31, 25, 22) and the
+nine refused are main's.
+
 **The merge of `sim/atm-devices` with main at `0726a5b9` (#326, finding K72 closed), 2026-12-24:**
 `netlab_census --write` on the merged tree gives the same block as the merge below. Main's #326
 moved no census figure of its own (registry 128, D1 109, D2 102, 80 devices run). What changed is
@@ -303,6 +311,24 @@ branch adds its sixteen ATM models (the three of `sim/atm-k94-k95` and the thirt
 at all 49, 85 devices run with 1990 / 1990. The nine are the ATM devices of
 "The ATM devices' own models" below. The one-short figures (38, 30, 23) are main's: the
 branch's models moved none of them on its own tree either (41, 32, 23 before and after them).
+
+**Branch `sim/wlan-mac` (the reference's WLAN MAC), 2026-12-24.** The block above is
+`netlab_census --write` on this branch, which is `main` at `d9088eb6` (#322) plus
+`sim/wlan-dcf-two-station` at `eef8adf2`. Before it: registry 126, D1 104, D2 97, refused 7.
+- **Registry +4:** `wlan_dispatch`, `wlan_mac_hcf`, and the reference's `wlan_mac` and
+  `wlan_mac_interface`. The last two are registered as `ref:wlan_mac` and
+  `ref:wlan_mac_interface`, because the wireless module owns both names; reference code that
+  creates a model by name gets `ref:<name>` first.
+- **D1 +2:** `wlan_dispatch` was the one model short for `wlan_station_adv` and
+  `wlan_eth_bridge_adv`, and the "one model short" line for it is gone.
+- **D2 does not move, and the refused list grows by both devices.** The device builder refuses
+  each at its first radio statistic wire ("radio receiver.received power (W)"): the device
+  document cannot carry a radio medium, and the same reason already stands against `jam_sb_adv`.
+- **`wlan_station_adv`'s layout does run, built by `WlanBuilder`'s reference layout.** In
+  `netlab_validate_case_wlan_dcf_two_station_refmac` it agrees with the reference's capture on
+  all 29 statistics, but under the reference's order of one instant only (finding K72). The
+  census does not count it D3, because no device document builds it.
+- **Unchanged:** D2 97, 76 devices run, 1855 / 1855.
 
 **The merge of `sim/dist-and-dispatch` (staged at `1c2e7649`, with main #316-#318) with main #319,
 2026-12-23:** the block above is `netlab_census --write` on the merged tree, and it is the

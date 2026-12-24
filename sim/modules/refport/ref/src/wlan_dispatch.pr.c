@@ -1,0 +1,297 @@
+/* PROVENANCE: the reference's own process model wireless_lan/wlan_dispatch.pr.m, OPNET Modeler 14.5
+ * standard model library, turned into its C form by the reference's own tool in the reference VM on 2026-12-22:
+ *   op_mko.exe -type pr -m wlan_dispatch -mod_dirs C:\Users\Docker\nlgen_pr
+ * (8492 bytes, 289 lines as generated; sha256 91bca97725d45d801a451156991ce960128a9ff86e7066791686c59f70662360).
+ * The installation ships this model as a .pr.m only. Manifest row: model `wlan_dispatch` in
+ * ~/netlab-oracles/opnet/generated-pr/manifest.tsv. Not our work. Used under the permission
+ * recorded in sim/CONTRACT.md. Changes: this header; CR removed.
+ */
+/* Process model C form file: wlan_dispatch.pr.c */
+/* Portions of this file copyright 1986-2008 by OPNET Technologies, Inc. */
+
+
+
+/* This variable carries the header into the object file */
+const char wlan_dispatch_pr_c [] = "MIL_3_Tfile_Hdr_ 145A 30A op_mko 7 6B2AFA5B 6B2AFA5B 1 DOCKERW-5LKQBAQ Docker 0 0 none none 0 0 none 0 0 0 0 0 0 0 0 1e80 8                                                                                                                                                                                                                                                                                                                                                                                                    ";
+#include <string.h>
+
+
+
+/* OPNET system definitions */
+#include <opnet.h>
+
+
+
+/* Header Block */
+
+#include "wlan_support.h"
+
+/** Define the WLAN global variables, which are declared in wlan_support.h.	**/
+
+/* Global linked list of AP position info.									*/
+WlanT_AP_Position_Info* 			global_ap_pos_info_head = OPC_NIL;
+
+/* Global variable to keep note of the nature of the subnet.				*/
+/* This variable is initialized to not set.									*/
+WlanT_Bss_Identification_Approach	bss_id_type = WlanC_Not_Set;
+
+/* Read-only array of the minimum frequencies of the 12 operational 802.11a	*/
+/* WLAN channels.															*/
+double	WLANC_11a_CHNL_MIN_FREQ_ARRAY [WLANC_11a_OPER_CHNL_COUNT] = 
+			{5170.0, 5190.0, 5210.0, 5230.0, 5250.0, 5270.0, 5290.0, 5310.0, 5735.0, 5755.0, 5775.0, 5795.0};
+
+/* Read-only arrays for mandatory 802.11a and 802.11g data rates.			*/
+double	WLANC_11a_MANDATORY_DRATE_ARRAY [3] = {24000000.0, 12000000.0, 6000000.0};
+double	WLANC_11g_MANDATORY_DRATE_ARRAY [7] = {24000000.0, 12000000.0, 11000000.0, 6000000.0, 5500000.0, 2000000.0, 1000000.0};
+
+/* Reset one of the packet field index global variables so its value can be	*/
+/* checked to determine whether all of those variables are initialized or	*/
+/* not.																		*/
+int		WLANC_DATA_TYPE_FD = OPC_FIELD_INDEX_INVALID;
+int		WLANC_DATA_HEADER_FD, WLANC_DATA_QOS_FD, WLANC_DATA_BODY_FD, WLANC_DATA_ACCEPT_FD, WLANC_DATA_PKID_FD;
+int		WLANC_CNTL_TYPE_FD, WLANC_CNTL_HEADER_FD, WLANC_CNTL_BA_FD, WLANC_CNTL_ACCEPT_FD;
+int		WLANC_BEACON_BODY_FD;
+int 	WLANC_ACT_MGMT_CAT_ACT_FD, WLANC_ACT_MGMT_TID_FD, WLANC_ACT_MGMT_PARAMS_FD;
+
+/* End of Header Block */
+
+#if !defined (VOSD_NO_FIN)
+#undef	BIN
+#undef	BOUT
+#define	BIN		FIN_LOCAL_FIELD(_op_last_line_passed) = __LINE__ - _op_block_origin;
+#define	BOUT	BIN
+#define	BINIT	FIN_LOCAL_FIELD(_op_last_line_passed) = 0; _op_block_origin = __LINE__;
+#else
+#define	BINIT
+#endif /* #if !defined (VOSD_NO_FIN) */
+
+
+
+/* State variable definitions */
+typedef struct
+	{
+	/* Internal state tracking for FSM */
+	FSM_SYS_STATE
+	} wlan_dispatch_state;
+
+
+/* These macro definitions will define a local variable called	*/
+/* "op_sv_ptr" in each function containing a FIN statement.	*/
+/* This variable points to the state variable data structure,	*/
+/* and can be used from a C debugger to display their values.	*/
+#undef FIN_PREAMBLE_DEC
+#undef FIN_PREAMBLE_CODE
+#define FIN_PREAMBLE_DEC	wlan_dispatch_state *op_sv_ptr;
+#define FIN_PREAMBLE_CODE	\
+		op_sv_ptr = ((wlan_dispatch_state *)(OP_SIM_CONTEXT_PTR->_op_mod_state_ptr));
+
+
+/* No Function Block */
+
+#if !defined (VOSD_NO_FIN)
+enum { _op_block_origin = __LINE__ };
+#endif
+
+/* Undefine optional tracing in FIN/FOUT/FRET */
+/* The FSM has its own tracing code and the other */
+/* functions should not have any tracing.		  */
+#undef FIN_TRACING
+#define FIN_TRACING
+
+#undef FOUTRET_TRACING
+#define FOUTRET_TRACING
+
+#if defined (__cplusplus)
+extern "C" {
+#endif
+	void wlan_dispatch (OP_SIM_CONTEXT_ARG_OPT);
+	VosT_Obtype _op_wlan_dispatch_init (int * init_block_ptr);
+	void _op_wlan_dispatch_diag (OP_SIM_CONTEXT_ARG_OPT);
+	void _op_wlan_dispatch_terminate (OP_SIM_CONTEXT_ARG_OPT);
+	VosT_Address _op_wlan_dispatch_alloc (VosT_Obtype, int);
+	void _op_wlan_dispatch_svar (void *, const char *, void **);
+
+
+#if defined (__cplusplus)
+} /* end of 'extern "C"' */
+#endif
+
+
+
+
+/* Process model interrupt handling procedure */
+
+
+void
+wlan_dispatch (OP_SIM_CONTEXT_ARG_OPT)
+	{
+#if !defined (VOSD_NO_FIN)
+	int _op_block_origin = 0;
+#endif
+	FIN_MT (wlan_dispatch ());
+
+		{
+		/* Temporary Variables */
+		Objid		comp_attr_objid, comp_attr_row_objid;
+		int			hcf_support_int;
+		Prohandle	mac_prohandle;
+		/* End of Temporary Variables */
+
+
+		FSM_ENTER_NO_VARS ("wlan_dispatch")
+
+		FSM_BLOCK_SWITCH
+			{
+			/*---------------------------------------------------------*/
+			/** state (spawn) enter executives **/
+			FSM_STATE_ENTER_UNFORCED_NOLABEL (0, "spawn", "wlan_dispatch [spawn enter execs]")
+				FSM_PROFILE_SECTION_IN ("wlan_dispatch [spawn enter execs]", state0_enter_exec)
+				{
+				/* Find out whether the surrounding WLAN MAC module		*/
+				/* supports Hybrid Coordination Function (HCF),			*/
+				/* specified in the IEEE 802.11e standard. Access the	*/
+				/* WLAN configuration attribute.						*/
+				op_ima_obj_attr_get (op_id_self (), "Wireless LAN Parameters", &comp_attr_objid);
+				comp_attr_row_objid = op_topo_child (comp_attr_objid, OPC_OBJTYPE_GENERIC, 0);
+				
+				/* Read the value of the corresponding attribute under	*/
+				/* HCF Parameters.										*/
+				op_ima_obj_attr_get (comp_attr_row_objid, "HCF Parameters", &comp_attr_objid);
+				comp_attr_row_objid = op_topo_child (comp_attr_objid, OPC_OBJTYPE_GENERIC, 0);
+				op_ima_obj_attr_get (comp_attr_row_objid, "Status", &hcf_support_int);
+				
+				/* Create the appropriate MAC process model.			*/
+				mac_prohandle = (hcf_support_int == OPC_BOOLINT_ENABLED) ?
+									op_pro_create ("wlan_mac_hcf", OPC_NIL) :
+									op_pro_create ("wlan_mac"    , OPC_NIL);
+				
+				/* Make the child process the recipient of the			*/
+				/* interrupts of the module.							*/
+				op_intrpt_type_register (OPC_INTRPT_STRM,   mac_prohandle);
+				op_intrpt_type_register (OPC_INTRPT_STAT,   mac_prohandle);
+				op_intrpt_type_register (OPC_INTRPT_REMOTE, mac_prohandle);
+				
+				/* Spawn the MAC child process.							*/
+				op_pro_invoke (mac_prohandle, OPC_NIL);
+				
+				}
+				FSM_PROFILE_SECTION_OUT (state0_enter_exec)
+
+			/** blocking after enter executives of unforced state. **/
+			FSM_EXIT (1,"wlan_dispatch")
+
+
+			/** state (spawn) exit executives **/
+			FSM_STATE_EXIT_UNFORCED (0, "spawn", "wlan_dispatch [spawn exit execs]")
+				FSM_PROFILE_SECTION_IN ("wlan_dispatch [spawn exit execs]", state0_exit_exec)
+				{
+				
+				}
+				FSM_PROFILE_SECTION_OUT (state0_exit_exec)
+
+
+			/** state (spawn) transition processing **/
+			FSM_TRANSIT_MISSING ("spawn")
+				/*---------------------------------------------------------*/
+
+
+
+			}
+
+
+		FSM_EXIT (0,"wlan_dispatch")
+		}
+	}
+
+
+
+
+void
+_op_wlan_dispatch_diag (OP_SIM_CONTEXT_ARG_OPT)
+	{
+	/* No Diagnostic Block */
+	}
+
+
+
+
+void
+_op_wlan_dispatch_terminate (OP_SIM_CONTEXT_ARG_OPT)
+	{
+#if !defined (VOSD_NO_FIN)
+	int _op_block_origin = __LINE__;
+#endif
+
+	FIN_MT (_op_wlan_dispatch_terminate ())
+
+	if (1)
+		{
+
+		/* Termination Block */
+
+		BINIT
+		{
+		
+		}
+
+		/* End of Termination Block */
+
+		}
+	Vos_Poolmem_Dealloc (op_sv_ptr);
+
+	FOUT
+	}
+
+
+#undef FIN_PREAMBLE_DEC
+#undef FIN_PREAMBLE_CODE
+
+#define FIN_PREAMBLE_DEC
+#define FIN_PREAMBLE_CODE
+
+VosT_Obtype
+_op_wlan_dispatch_init (int * init_block_ptr)
+	{
+	VosT_Obtype obtype = OPC_NIL;
+	FIN_MT (_op_wlan_dispatch_init (init_block_ptr))
+
+	obtype = Vos_Define_Object_Prstate ("proc state vars (wlan_dispatch)",
+		sizeof (wlan_dispatch_state));
+	*init_block_ptr = 0;
+
+	FRET (obtype)
+	}
+
+VosT_Address
+_op_wlan_dispatch_alloc (VosT_Obtype obtype, int init_block)
+	{
+#if !defined (VOSD_NO_FIN)
+	int _op_block_origin = 0;
+#endif
+	wlan_dispatch_state * ptr;
+	FIN_MT (_op_wlan_dispatch_alloc (obtype))
+
+	ptr = (wlan_dispatch_state *)Vos_Alloc_Object (obtype);
+	if (ptr != OPC_NIL)
+		{
+		ptr->_op_current_block = init_block;
+#if defined (OPD_ALLOW_ODB)
+		ptr->_op_current_state = "wlan_dispatch [spawn enter execs]";
+#endif
+		}
+	FRET ((VosT_Address)ptr)
+	}
+
+
+
+void
+_op_wlan_dispatch_svar (void * gen_ptr, const char * var_name, void ** var_p_ptr)
+	{
+
+	FIN_MT (_op_wlan_dispatch_svar (gen_ptr, var_name, var_p_ptr))
+
+	*var_p_ptr = (void *)OPC_NIL;
+
+	FOUT
+	}
+

@@ -24,6 +24,7 @@
 #include "netlab/refport/ref_process.hpp"
 #include "ref_atm_device_models.hpp"
 #include "ref_tail_models.hpp"
+#include "ref_wlan_models.hpp"
 
 extern "C" {
 // The entry points ref/src/sink.pr.c defines, in the generated spelling. VosT_Address is void*
@@ -1837,6 +1838,8 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     if (auto r = register_tail_models(reg); !r && first_failure) first_failure = r;
     // The ATM devices' further models: src/refport_atm_devices.cpp.
     if (auto r = register_atm_device_models(reg); !r && first_failure) first_failure = r;
+    // The wireless LAN MAC: src/refport_wlan_models.cpp.
+    if (auto r = register_wlan_models(reg); !r && first_failure) first_failure = r;
     // oms_resource_manager's two compound model attributes: see declare_model_attributes.
     if (auto r = reg.add_declarer("oms_resource_manager", &declare_model_attributes); !r && first_failure)
         first_failure = r;

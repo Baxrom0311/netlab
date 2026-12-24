@@ -311,6 +311,9 @@ void add_case_provenance(ReferenceSet& ref, const ValidationCase& c) {
 
 Result<fs::path> capture_reference(const ValidationCase& c, const fs::path& reference_root, const VmOptions& opt) {
     if (auto r = c.validate(); !r) return std::unexpected(r.error());
+    if (!c.reference_case.empty())
+        return fail(Errc::InvalidArgument, "case '" + c.id + "' is compared against the reference of case '" +
+                                               c.reference_case + "'; capture that case instead");
     if (c.opnet_scenario.empty())
         return fail(Errc::InvalidArgument, "case '" + c.id +
                                                "' has no reference scenario name yet (see its opnet_note); build the "

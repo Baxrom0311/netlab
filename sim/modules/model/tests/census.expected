@@ -3,18 +3,18 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 144
+registry 148
 devices 401
 library_models 165
 d0 4
-d1 118
+d1 120
 d2 111
-partial 239
+partial 237
 uncovered 44
-one_short 33
+one_short 31
 one_short_d2 25
 one_short_txfree 22
-refused 7
+refused 9
 run_with_transceivers 89
 pt_tx 2118
 pt_rx 2118
@@ -134,6 +134,8 @@ model ospf_virtual_interface_v2
 model pc_fifo
 model pnni_overload_proc
 model profile_config
+model ref:wlan_mac
+model ref:wlan_mac_interface
 model rip_udp_v3
 model rip_v3
 model router_security
@@ -160,7 +162,9 @@ model tr_hub_proc
 model tr_llc_interface_v2
 model tr_mac_interface
 model tr_mac_op_v2
+model wlan_dispatch
 model wlan_mac
+model wlan_mac_hcf
 model wlan_mac_interface
 model wlan_radio_medium
 model wlan_radio_rx
@@ -284,6 +288,8 @@ device tr8_switch_adv D2
 device tr8_switched_pkt_analyzer_adv D2
 device tr_pkt_analyzer_adv D2
 device tr_station_adv D2
+device wlan_eth_bridge_adv D1
+device wlan_station_adv D1
 # model-complete and refused by name: the first reason
 refusal ethernet2_bridge_adv -- statistic wire from 'hub_tx_0' names 'point-to-point transmitter.queue size (packets)', which our transceiver models do not register
 refusal ethernet8_switched_pkt_analyzer_adv -- transceiver 'hub_rx_0' declares 4 channels and our point-to-point transceiver models carry one
@@ -292,9 +298,10 @@ refusal ethernet_rpg_station_adv -- transceiver 'hub_rx0' declares 4 channels an
 refusal ethernet_station_adv -- transceiver 'hub_rx0' declares 4 channels and our point-to-point transceiver models carry one
 refusal jam_pulsed_adv -- statistic wire from 'tx' names 'radio transmitter.busy', which our transceiver models do not register
 refusal jam_sb_adv -- transceiver 'rt_0' is a radio, which needs a wlan_radio_medium the device document cannot carry (the reference holds the 14 dra_* stages on the channel)
+refusal wlan_eth_bridge_adv -- statistic wire from 'wlan_port_rx_1_0' names 'radio receiver.received power (W)', which our transceiver models do not register
+refusal wlan_station_adv -- statistic wire from 'wlan_port_rx0' names 'radio receiver.received power (W)', which our transceiver models do not register
 # exactly one model short, by the model: devices, of which D2 the moment it lands
 short tdma_mac 2 0
-short wlan_dispatch 2 0
 short Starburst_hub 1 0
 short comm_station 1 0
 short haipe_multicast_config 1 1
