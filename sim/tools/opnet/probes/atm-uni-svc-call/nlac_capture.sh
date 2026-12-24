@@ -250,7 +250,11 @@ clean)
   "$0" base "$t-pre" >/dev/null
   L=( ); bad=0
   while IFS= read -r f; do [ -z "$f" ] && continue
-    case "$f" in NLAC*|NLAK*) L+=( "if exist \"$MOD\\$f\" del /q \"$MOD\\$f\"" );; *) echo "REFUSED (op_models, no prefix): $f"; bad=1;; esac
+    # NLAC_ALSO: names without the prefix that a listing showed to be a run's own leftovers (rule 13:
+    # a failed run leaves <pid>_<date>.ot), each spelled out after its size and time were checked.
+    also=0; for x in ${NLAC_ALSO:-}; do [ "$f" = "$x" ] && also=1; done
+    case "$f" in NLAC*|NLAK*) also=1 ;; esac
+    if [ $also = 1 ]; then L+=( "if exist \"$MOD\\$f\" del /q \"$MOD\\$f\"" ); else echo "REFUSED (op_models, no prefix): $f"; bad=1; fi
   done < <(LC_ALL=C comm -13 <(tr -d '\r' <"$HOSTDIR/mod_$b.txt" | LC_ALL=C sort) <(tr -d '\r' <"$HOSTDIR/mod_$t-pre.txt" | LC_ALL=C sort))
   while IFS= read -r f; do [ -z "$f" ] && continue
     case "$f" in 'C:\Users\Docker\op_admin\tmp\'*) L+=( "if exist \"$f\" del /q \"$f\"" );; *) echo "REFUSED (op_admin, not in tmp): $f"; bad=1;; esac

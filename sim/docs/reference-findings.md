@@ -8153,7 +8153,19 @@ should not spend it again.
 ### K2 — an attribute with no declared default must make op_ici_attr_get FAIL; ours returns zero and succeeds
 
 - **Module:** process, udp, tcp, ip, apps
-- **Status:** closed 2026-12-18, VERIFIED. `op_ici_attr_get` now fails on an attribute whose format
+- **Status:** open 2026-12-24, reopened: VERIFIED wrong for an integer on the reference's kernel.
+  The NLAK probe (`sim/tools/opnet/probes/k121-ici-struct/NLAKmk.em.c`, network NLAK1; output in
+  `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/vm-k121.txt`) gets `payload type` of a
+  fresh `atm_conn_ici` (`atm/atm_conn_ici.ic.m`: `payload type@integer@@`, no default) and the
+  reference answers `rc=-1 untouched=0 value=0`, which is SUCCESS and zero. Ours answers
+  `rc=0 untouched=1`, which is FAILURE with the destination untouched (`netlab_refport_tests
+  "[k2]"`). The control (`primitive`, default -1) reads -1 on both. One attribute of one format
+  is measured; the string, real and structure kinds of the rule are not, and K121 measured a
+  structure succeeding with nil. Ours is not changed by this entry: every module listed above
+  depends on the rule, and undoing it is its own change. The text below is the 2026-12-18
+  closure as it stood.
+
+  Closed 2026-12-18, VERIFIED. `op_ici_attr_get` now fails on an attribute whose format
   declares no default, which K3's per-field flag made a one-function change: an undeclared field is
   `unset`, and `ici_get` refuses it. Scoped to ICIs deliberately -- the evidence is the `.ic.m`
   files and the ICI call sites, and `op_pk_nfd_get` keeps returning the value whether set or not,
@@ -12249,8 +12261,13 @@ should not spend it again.
 ### K121 — an ICI's structure attribute with an empty default reads as nil in the reference; K2 made ours fail
 
 - **Module:** refport (atm), process
-- **Status:** open 2026-12-24, PLAUSIBLE by a reading of the reference's code; ours measured. Not
-  measured on the reference's kernel. Changed for the twelve ATM ICIs only.
+- **Status:** closed 2026-12-24, VERIFIED on the reference's kernel. The NLAK probe
+  (`sim/tools/opnet/probes/k121-ici-struct/NLAKmk.em.c`, run in the VM under the rule-12 bound,
+  output in `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/vm-k121.txt`) reads the unset
+  `sscop prohandle` of a fresh `ams_aal_handle` as `rc=-1 untouched=0 nil=1`, which is SUCCESS and
+  nil. Ours prints the same line (`netlab_refport_tests "[k121]"`). The structure control set and
+  read back the same pointer on both. Measured for that one format; ours applies it to the twelve
+  ATM ICIs only.
 - **Reference:** `atm/ams_aal_disp_v3.pr.c:919-924` (our copy's line numbers, four ahead of the
   shipped file), `:1154-1170`; `atm/ams_aal_handle.ic.m` (`aal prohandle@structure@@`,
   `sscop prohandle@structure@@`); the only writes of `sscop prohandle` are

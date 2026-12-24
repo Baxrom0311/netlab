@@ -1,6 +1,6 @@
 # Case notes: `atm-uni-svc-call`
 
-Status: **reference-less.** `sim/modules/validate/src/case_atm_svc_call.cpp` defines the case, its
+Status: **reference-less; the capture is blocked (section 4.5).** `sim/modules/validate/src/case_atm_svc_call.cpp` defines the case, its
 seeds and its bands; `sim/validation/reference/atm-uni-svc-call/analytic.ref` holds the seven
 numbers with a closed form. The other nine wait for the reference simulator's capture. Section 4
 is the plan for that capture. It has **not** been submitted: the VM is shared, and the coordinator
@@ -226,7 +226,53 @@ speed on this network is not known. `try` is the measurement, and it sets the de
 `ams_atm_sim_attr_cache.ex.c`, which falls back to a compiled-in default when the attribute does
 not exist, and our run takes the same default.
 
-### 4.5 After the capture
+### 4.5 What the batch of 2026-12-24 found: the capture is blocked by seven protected models
+
+The coordinator gave the VM over and the batch ran from step 1 to step 6, then stopped. Evidence
+is in `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/`: the output of each submission
+(`vm-*.txt`), every listing, `clean_c1.bat`.
+
+1. **Poller and baselines.** The poller answered. No `op_runsim` was running. The baselines are
+   868 files in `op_models`, 29 directories, 1359 names under `op_admin` and 13 101 installation
+   listing lines; `op_admin` holds one name fewer than before because `so_syms.2948` vanished
+   before this batch. `dir /b NLAC* NLAK*` also listed `NLENCm6.nt.m`, a match on its 8.3 short
+   name, which is why the clean deletes from listing diffs and never by wildcard.
+2. **The K121/K2 probe** ran in about 5 s a network, each run ended by itself.
+   - S1 reads `rc=-1 untouched=0 nil=1`, SUCCESS and nil, the same as ours. **K121 is
+     verified.**
+   - I2 reads `rc=-1 untouched=0 value=0`, SUCCESS and zero. Ours fails the get. **K2 is reopened**:
+     the rule it introduced is wrong for this integer attribute.
+   - The controls (S2, S3, I1) agree with ours.
+3. **gen** copied the 15 external files byte for byte (`IDENTICAL 15 of 15`) and wrote 26 of its
+   33 outputs, each with the expected rename count. **The seven `pnni_*` process models cannot be
+   read**: "This model is a protected model, and it cannot be read" (`Ema_Model_Read`). The
+   installation has no object of any kind for them.
+4. **The try run** (seed 1415) aborted at T = 0 in `sim_load_repos_load`: "Unable to read process
+   model: NLACpnni_node_mgr", the same for `NLACpnni_rte`, then "Unable to construct lists of
+   constituent models". The kernel resolves every declared child process before the run starts,
+   whether or not any is ever created. The two are `ams_atm_rte`'s children. They are created only
+   in its `Exp_PNNI` and `FM_PNNI` states, and the routing protocol's fallback is distance vector
+   (`AMSC_DYN_RTE_PTOTOCOL_DEFAULT`, `ams_atm_sim_attr_cache.ex.c:26`), so this run would never
+   create them. The installation listing was identical before and after.
+5. **The clean** deleted 91 names by exact name. One of them had no prefix:
+   `1048_12-25-2026_01.58.01.ot`, 315 bytes, written at 17:58 by the aborted run (pid 1048). It
+   was checked by size and time and named in `NLAC_ALSO`. The `op_models` listing, its directory
+   listing and the `op_admin` listing then equal the baselines, and the installation listing is
+   unchanged.
+
+**What would unblock it.** None of these is in the standard method, so the choice is not made
+here:
+
+- **Drop the two declared children from `NLACams_atm_rte`'s child list only.** The copy would
+  keep its `op_pro_create ("NLACpnni_...")` strings, and a run that took a PNNI state would fail
+  there by name. This changes a copy beyond its names, which rule 2 does not provide for.
+- **Run the reference's own `ams_atm_rte` closure in place.** The kernel would compile the
+  protected PNNI models where it finds them, which is a write to the installation and is
+  refused.
+- **Choose a scenario without `ams_atm_rte`.** Every one of the three node models carries it
+  (section 1), so this means different devices.
+
+### 4.6 After the capture
 
     netlab-validate parse-export --case atm-uni-svc-call \
         --out sim/validation/reference/atm-uni-svc-call/opnet.ref <staging>/seed-*.txt
