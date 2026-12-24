@@ -426,9 +426,12 @@ int cmd_run_stats(const CaseCatalogue& cat, const std::vector<std::string>& args
         std::printf("\n");
         // `time-average` and `max` are here because cases compare them: the point-to-point case's
         // link utilization is a held level and its worst end-to-end delay is the reduction its
-        // mean cannot see, and neither could be reproduced from this command before.
+        // mean cannot see, and neither could be reproduced from this command before. `min` and
+        // `first-time` for the same reason: atm-uni-svc-call compares a delay's smallest value and
+        // the instant its sink took the first packet, which the range printed above includes the
+        // opening row in.
         for (const Reduction r : {Reduction::Mean, Reduction::SumPerTime, Reduction::TimeAverage, Reduction::Sum,
-                                  Reduction::Count, Reduction::Max}) {
+                                  Reduction::Count, Reduction::Min, Reduction::Max, Reduction::FirstTime}) {
             auto red = reduce(r, samples, w);
             if (red) std::printf("      %-14s %.17g\n", std::string(to_string(r)).c_str(), *red);
         }

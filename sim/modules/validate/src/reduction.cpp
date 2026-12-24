@@ -15,7 +15,7 @@ struct Name {
     std::string_view s;
 };
 // The spelling used in case definitions, reference files and reports.
-constexpr std::array<Name, 9> kNames{{
+constexpr std::array<Name, 10> kNames{{
     {Reduction::Mean, "mean"},
     {Reduction::TimeAverage, "time-average"},
     {Reduction::SumPerTime, "sum-per-time"},
@@ -25,6 +25,7 @@ constexpr std::array<Name, 9> kNames{{
     {Reduction::Last, "last"},
     {Reduction::Min, "min"},
     {Reduction::Max, "max"},
+    {Reduction::FirstTime, "first-time"},
 }};
 
 }  // namespace
@@ -131,6 +132,10 @@ Result<double> reduce(Reduction r, const std::vector<Sample>& all_rows, const Wi
             double v = first->value;
             for (auto it = first; it != last; ++it) v = r == Reduction::Min ? std::min(v, it->value) : std::max(v, it->value);
             return v;
+        }
+        case Reduction::FirstTime: {
+            if (n == 0) return fail(Errc::Statistic, "no sample inside the measurement window: no first instant");
+            return first->time.seconds();
         }
         case Reduction::Last: {
             if (last_closed == samples.begin())

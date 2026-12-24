@@ -132,6 +132,7 @@ that turns the sample series into one number over the measurement window:
 | `sum-per-time` | sum of the values divided by the window length (the kernel's "sum/time") |
 | `count-per-time` | number of samples divided by the window length |
 | `sum`, `count`, `last`, `min`, `max` | as named |
+| `first-time` | the INSTANT of the first sample in the window, in seconds: when something first happened (the first packet a sink took). Needs the sample series on the reference side; a summary export's `Min Time` covers the whole vector, its opening row included, and is refused for it. Added 2026-12-24 for `atm-uni-svc-call` |
 
 A statistic key is written `owner|name|reduction`, e.g.
 `srv.sink|Traffic Sink.End-to-End Delay (seconds)|mean`.
