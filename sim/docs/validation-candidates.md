@@ -1,9 +1,10 @@
 # Validation candidates: a survey of the reference's own example networks
 
-Status: **a proposal, written 2026-12-24 on `main` at `0726a5b9`. No simulation has been run in
-the reference simulator for any of it.** Sections 1 to 6 are the survey as first written, from
-the exported files alone; section 7 records what a read-only attribute dump inside the reference
-showed later the same day, and where it corrects sections 4 and 5 it says so.
+Status: **a proposal, written 2026-12-24 on `main` at `0726a5b9`.** Sections 1 to 6 are the
+survey as first written, from the exported files alone, with one dated correction in section 5.
+Section 7 records what was done inside the reference later the same day: a read-only attribute
+dump of nine scenarios, one probe, and one run each of two of the five candidates (one seed,
+reference side only). Where section 7 corrects sections 4 and 5 it says so.
 
 It reads the files of the reference's `example_networks` directory as exported on 2026-12-24
 (`~/opnet_std/std-full-2026-12-24/example_networks`, outside the repository), joins them to the product's device census, and proposes the next five validation cases and one VM
@@ -277,6 +278,14 @@ The method is the oracle README's standard method (`~/netlab-oracles/opnet/ema/R
 to 14). Private prefix: `NLVC`. Nothing is written to the installation; every name is created in
 `C:\Users\Docker\op_models` or a private staging directory.
 
+**Correction, 2026-12-24 (after the dump and the probe of section 7).** This section was written
+assuming every scenario names a base node model. The seven Ethernet scenarios do not: they name
+the derived models `ethernet16_hub`, `ethernet16_bridge`, `ethernet16_switch`,
+`ethernet16_switch_int` and `ethernet_rpg_station`, and the reference's model-access library
+cannot read a derived node model at all. **The copy route described below therefore works only
+for 4.3 and 4.5**, and both have been run that way. The table still says correctly which models
+have no compiled object; for 4.1, 4.2 and 4.4 it no longer describes a workable plan.
+
 **What needs a private copy** (no compiled object in the installation; compiling the original
 would write into it):
 
@@ -291,8 +300,9 @@ would write into it):
 | external file | `wlan_support` | 4.5 |
 
 Each private process model forces a private copy of every node model that names it, and each
-private node model forces a private copy of the scenario that names it (rule 2). So the batch runs
-**private copies of the nine scenarios**, not the installed ones. The scenario copy is the one
+private node model forces a private copy of the scenario that names it (rule 2). So the batch was to run
+**private copies of the nine scenarios**, not the installed ones (two of the nine, as corrected
+above). The scenario copy is the one
 piece with no precedent: earlier probes generated their networks, they did not rewrite an
 installed one. If the node-model names in a scenario cannot all be rewritten with certainty, rule
 3 applies: stop and ask.
@@ -326,21 +336,23 @@ copied.
   is added to any scenario, it is dry-run first and this sentence stops being true.
 - Rule 11 (every process we write carries its own stop): none is written; each run is bounded by
   its `-duration`.
-- Rule 12 (the submission needs a bound): still unsolved, and it matters here more than before,
-  because these are the first runs whose wall time is unknown. The protection is ordering and
-  reporting: the 2-node case goes first, each run's wall time is recorded, each later run gets a
-  host-side expectation declared from the earlier ones, and a run that overshoots it is reported,
-  not waited out. A seed sweep is not submitted until one seed of that case has completed.
+- Rule 12 (the submission needs a bound): unsolved when this was written. Since 2026-12-24 a
+  run is started detached inside the batch and polled every 5 s for its process; at a declared
+  deadline it is killed and the batch prints OVERSHOOT. The recipe was tested on a stand-in
+  process in both directions and is in the oracle README. A seed sweep is still not submitted
+  until one seed of that case has completed.
 - Rule 13: in step 5, as above.
 
 ## 6. What this document does not establish
+
+(As first written. Section 7 has since read the operating points and run two of the nine.)
 
 - That any of the nine scenarios runs to completion in batch mode from a private copy.
 - That our side can build them: class A is a statement about the registry, not about a runner.
 - The operating points, until step 2 is run.
 - Anything about the 266 class-D scenarios beyond which models block them.
 
-## 7. What the attribute dump showed (2026-12-24, no simulation)
+## 7. What the attribute dump, one probe and the first two runs showed (2026-12-24)
 
 Nine scenarios were read inside the reference with its model-access library and written out as
 generated source, one attribute per line (`Ema_Model_Code_Gen`, through the existing `nlgen`
@@ -365,9 +377,11 @@ every derived model to its base, and sections 3 to 5 show the base. The scenario
 `ethernet16_hub`, `ethernet16_bridge`, `ethernet16_switch`, `ethernet16_switch_int` and
 `ethernet_rpg_station` are derived models (`.nd.d`) whose parent is the `_adv` model. A private
 copy of `ethernet_hub_v2` therefore needs a private parent **and** a private derived model that
-points at it, and no way of writing a derived model has been established. **The private-copy
-route of section 5 is open only for 4.3 and 4.5 as it stands**; 4.1, 4.2 and 4.4 wait on a
-decision (see the end of this section).
+points at it. **That is not possible through the model-access library:** one probe asked it to
+read `ethernet16_hub` as a node model and it answered "unable to read model file
+ethernet16_hub", while the parent `ethernet16_hub_adv` read normally (only the node-model type
+was tried). **The private-copy route of section 5 is open only for 4.3 and 4.5**; 4.1, 4.2 and
+4.4 wait on a decision (see the end of this section).
 
 **Even the simplest copy is not an identity.** The four copies of 4.3 were written (process
 model, node model, scenario, probe list) and dumped again. The promoted attribute values are
@@ -376,7 +390,11 @@ the scenario copy also differs from the original in editor state (attributes tha
 default are now written out explicitly; one view origin changed from -152.18 to 0), and the
 library reported "missing model" for the private node model while writing it, with a warning that
 attribute data may be missing, although the node model had been written a moment before. That
-warning is unexplained. The copies were deleted with the rest.
+report is not a write-order effect and not new: a program using the model-access library runs
+with no model directory list, so the write cannot resolve any model it checks, and the oracle
+README records the same report on three earlier scenarios that then ran correctly. Here too: the
+copy reads back without any report, every node names the private model, and it loaded and ran.
+The same holds for the nine-node copy of 4.5, whose node positions are unchanged.
 
 **Operating points, as the attributes hold them.** Durations and seed are still those read from
 the `.seq` files in section 4; the dump does not cover the simulation sequence.
@@ -387,7 +405,7 @@ the `.seq` files in section 4; the dump does not cover the simulation sequence.
 | 4.2 | two RPG stations sending to each other: arrival process PowON-PowOFF, average arrival rate 375, Hurst parameter 0.8, fractal onset time scale 0.001, source activity ratio 75.0, packet size `constant (8192)`, full duplex. Two ordinary stations sending to each other: start `constant (0.0)`, ON `constant (100.0)`, OFF `constant (0.0)`, interarrival `exponential (0.00264)`, size `constant (1024)`, half duplex. Every link carries its own stage names (`eth_hub_txdel_bgutil`, `dpt_propdel_bgutil`, `error_zero_err`, `ecc_zero_err_bgutil`), all of which have a compiled object; `dpt_ecc` and `dpt_error` are only the defaults of the derived link model. |
 | 4.3 | node `gamma_vs_exponential`: `gamma (1, 1)` and `exponential (1)`, positive outcomes only, ten thousand samples each. Node `normal_positive_outcomes_vs_all`: `normal (0.0132162747, 0.00609651861)` twice, once positive outcomes only and once all, a hundred thousand samples each. |
 | 4.4 | **all three scenarios run RSTP (802.1w)**, not a mix. Ten stations, each: start `constant (10.0)`, ON `constant (119.9)`, OFF `constant (0.1)`, interarrival `exponential (0.5)`, size `uniform (46, 1500)`, destination range left at minimum to maximum address, full duplex. `STB-initial`: all four switches at priority 32768. `STB-new_root`: one switch at priority 30000. `STB-new_port_path_cost`: as `new_root`, with one port's cost set to 50 where every other port is link-speed based. |
-| 4.5 | nine nodes: one access point, six PCF stations in three pairs, two DCF stations as one pair. Frequency hopping, 2 Mbps, 0.005 W, beacon interval 0.02 s, no RTS, buffer 2 024 000 bits. Each station: start `constant (0.02)`, ON `constant (40)`, OFF `constant (0)`, interarrival `exponential (0.020)`, size `exponential (92)`. So traffic stops at about 40 s of the 60 s run. |
+| 4.5 | nine nodes: one access point, six PCF stations in three pairs, two DCF stations as one pair. Frequency hopping, 2 Mbps, 0.005 W, beacon interval 0.02 s, no RTS, buffer 2 024 000 bits. Each station: start `constant (0.02)`, ON `constant (40)`, OFF `constant (0)`, interarrival `exponential (0.020)`, size `exponential (92)`. OFF is zero, so each source restarts at once and sends for the whole 60 s (the run confirms it: about 37 kbit/s of load per station over the run). |
 
 **Could `bridge_dispatch_v2` create `lacp_l2`, `mst_bpe` or `pvst_bpe` here? No, by the dump and
 the model's code.** In `bridge_dispatch_v2.pr.c` (reference source, lines 2685 to 2842) the MSTP
@@ -399,24 +417,40 @@ creation mode "Shared", and every port has Port Grouping Parameters "Not Configu
 expands to aggregation protocol "None". This is read from attributes and source, not observed in
 a run.
 
-**Expected wall time per run: estimates, not measurements.** The only measured anchors are other
-reference runs in this VM: 25 000 to 50 000 events a second in the development kernel, and 16 s
-for one seed of the two-station WLAN capture including its export. From the traffic volumes
-above: 4.3, 4.4 and 4.1 a few seconds of simulation each; 4.2 about 150 000 packets over several
-hops, tens of seconds; 4.5 about 16 000 data frames plus 3000 beacons across nine radio receivers,
-of the order of a minute. The first run of each case also compiles its private process models,
-and that time is not in these figures. None of this bounds a run
-that does not end; rule 12 stands.
+**The two runs (one seed each, 128; reference side only).** Each ran a private copy of the
+scenario under a deadline (300 s and 600 s); both ended by themselves, the installation listing
+was identical before and after each, and everything created was deleted by exact name. These are
+single runs to prove the route. **They are not reference data**: no case, seed list or band has
+been declared, which `sim/docs/validation.md` section 8 step 5 requires before a capture counts.
 
-**The decision 4.1, 4.2 and 4.4 wait on.** Three routes, none taken:
+| case | run | what came back |
+|---|---|---|
+| 4.3 | 3600 s simulated, 2 events, 0.05 s elapsed, under 5 s of wall time with the compile | four vectors of the statistic Distribution Outcomes, one per distribution row: 10 002, 10 002, 100 002 and 100 002 values. All samples are written at time 0. Sample means: `gamma (1, 1)` 0.9705, `exponential (1)` 1.0011, the normal with positive outcomes only 0.06719, the normal with all outcomes 0.013230 (variance 0.006068, against the 0.0132162747 and 0.00609651861 it was given). |
+| 4.5 | 60 s simulated, 5 300 995 events, 2.2 s elapsed, about 5 s of wall time with the compile of the whole private WLAN set | 134 vectors of 101 values each: 14 `Wireless Lan` statistics on each of the nine nodes and 8 global ones. Global means: load 327 972 bit/s, throughput 327 575 bit/s, delay 0.02341 s, media access delay 0.01134 s, traffic sent 449.95 packets/s. Probed statistics that produced no vector at all (presumably never written to): the data-dropped, dropped-packets, channel-reservation, queue-size and load-in-packets ones. |
 
-1. one read-only probe of whether the model-access library can read a derived node model and
-   what it writes back, which would say whether a private derived model is possible at all;
-2. build each scenario from scratch on private `_adv` copies, setting every attribute from the
+One setting of the 4.5 run is a choice, not a reading. The scenario's `.seq` stores four
+simulation attributes; three exist in this version of the model and were given as stored
+(closure method No Occlusion, transmission candidacy Objects Across Entire Network, access-point
+connectivity check interval 10). The fourth, `WLAN Beacon Efficiency Mode` = Enabled, is a name
+the model no longer reads; its successor `WLAN Beacon Transmission Count` was given its default,
+Periodic. In the model's code an access point with PCF stations beacons periodically either way,
+but the run was not made both ways.
+
+**Wall time of the three cases not run: estimates, not measurements.** From the traffic volumes
+above and the two measured runs (2.4 million events a second for 4.5), 4.1, 4.2 and 4.4 are each
+a few seconds of simulation. None of them has been run.
+
+**The decision 4.1, 4.2 and 4.4 wait on.**
+
+1. The probe of whether a private derived model is possible has been made: it is not, through
+   this library.
+2. Build each scenario from scratch on private `_adv` copies, setting every attribute from the
    dump, as every existing case does. Certain, but then the case is ours and no longer the
-   reference's own scenario;
-3. accept one compiled object for `ethernet_hub_v2` in the installation. This is what the
-   standard method exists to avoid.
+   reference's own scenario, and a derived model's own attribute values (what it sets and hides
+   over its parent) would have to be read some other way first, since the library cannot read
+   the derived file.
+3. Accepting a compiled object for `ethernet_hub_v2` in the installation was considered and
+   refused.
 
 ## Appendix: every scenario
 
