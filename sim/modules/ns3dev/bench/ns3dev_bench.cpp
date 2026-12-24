@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
 #include "bss_document.hpp"
 #include "native_bss.hpp"
 #include "netlab/model/io.hpp"
@@ -102,7 +104,8 @@ int main(int argc, char** argv) {
     ns3dev_test::DocParams p;
     if (argc > 2) p.distance_m = std::atof(argv[2]);
     const char* dir = std::getenv("TMPDIR");
-    p.trace_file = (std::filesystem::path(dir != nullptr ? dir : "/tmp") / "ns3dev-bench.trace").string();
+    p.trace_file = (std::filesystem::path(dir != nullptr ? dir : "/tmp") /
+                    (std::to_string(::getpid()) + "-ns3dev-bench.trace")).string();
     Best bd, bn;
     Result d{}, n{};
     for (int i = 0; i < reps; ++i) {

@@ -15,6 +15,8 @@
 #include <tuple>
 #include <vector>
 
+#include <unistd.h>
+
 #include "bss_document.hpp"
 #include "native_bss.hpp"
 #include "netlab/model/io.hpp"
@@ -39,9 +41,14 @@ extern "C" const char* __lsan_default_suppressions() {
 
 namespace {
 
+// The process id is in the name: two build trees' suites run at once on one machine (a GCC and a
+// Clang tree under ctest -j, 2026-12-24) and, with a fixed name, each test read the other's trace
+// and failed its determinism case with every statistic equal.
 std::string temp_path(const std::string& name) {
     const char* dir = std::getenv("TMPDIR");
-    return (std::filesystem::path(dir != nullptr ? dir : "/tmp") / name).string();
+    return (std::filesystem::path(dir != nullptr ? dir : "/tmp") /
+            (std::to_string(::getpid()) + "-" + name))
+        .string();
 }
 
 std::vector<std::string> read_lines(const std::string& path) {
