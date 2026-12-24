@@ -88,6 +88,11 @@ TEST_CASE("json carries a node model's self description, and refuses one the ver
     REQUIRE(bin.has_value());
     CHECK(bin->node_models[0].selfdesc == m.node_models[0].selfdesc);
 
+    // The sample also carries a stream attribute, a later minor's field (kStreamAttrsMinor), which
+    // the decoder meets first and refuses for its own reason. Only the field under test may stay.
+    for (auto& nm : m.node_models)
+        for (auto& c : nm.connections) c.attrs.clear();
+    for (auto& st : m.streams) st.attrs.clear();
     m.format_minor = kSelfdescMinor - 1;
     const auto refused = json::from_json(json::to_json(m));
     REQUIRE_FALSE(refused.has_value());
