@@ -4239,6 +4239,38 @@ should not spend it again.
   reference's special branches, and would move the saturated and two-way results of this
   module's own suite, so it waits for a reference capture with traffic in both directions.
 
+### W32 — the buffer admission test left out the MSDU in service, so the queue held one more than `Buffer Size`
+
+- **Module:** wireless
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED by measurement on three
+  sides: the reference's probe run, the reference's own MAC in this kernel, and ours. Found by
+  running the two MACs side by side at W40's probe point.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:1850` (the generated C): the arrival is dropped when
+  `total_hlpk_size + data_size > hld_max_size`; `total_hlpk_size` is raised on arrival (`:1876`)
+  and lowered only when the MSDU completes (`:3115` for a broadcast, `:5092` on the last
+  fragment's ACK), so the MSDU being transmitted is still counted.
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, the higher-layer arrival and `enqueue_relay`,
+  summed the bits of the waiting queue `hld_` alone; the MSDU in service, `current_`, was not in
+  it. The queue statistic counts it (finding W8), so the two disagreed by one MSDU.
+- **What differs:** a full buffer admitted one MSDU more than the reference's: with 1000-bit
+  MSDUs and the default 256 000-bit buffer, `Queue Size` reached 257 where the reference's
+  stops at 256.
+- **Observable:** W40's probe point (one MSDU every 800 us, seed 1415, 2 s): `Queue Size` at most
+  256 in the reference's run (staged export `staging-cw/seed-1415.txt`) and with the reference's
+  MAC here (`netlab-validate run-stats wlan-dcf-two-station-refmac --seed 1415`, the case edited
+  to 0.0008 s and 2 s for the probe and not committed), 257 in ours. Not reached by
+  `wlan-dcf-two-station`, whose queue never holds more than one MSDU.
+- **Fixed:** both admission tests count `current_` as well (`WlanMac::queued_bits`). MEASURED
+  2026-12-24, Debug build with ASan and UBSan, GCC 15.2.0, at the probe point: `Queue Size` at
+  most 257 to 256 (reference 256); buffer-overflow drops 169 to 170 (reference 176, the
+  reference's MAC here 157); the largest media access delay 0.254749 to 0.254284 s (reference
+  0.2532 s); delivered MSDUs and backoff writes unchanged (1951 and 1950; reference 1945 and
+  1944). Every figure that moved moved toward the reference.
+- **Tests:** `netlab_wireless_tests "[w32]"`: the largest `Queue Size` is 256 and 170 MSDUs are
+  dropped. W40's test's largest media access delay was rewritten (0.254749 to 0.254284 s).
+  Falsified: with the MAC change reverted the two tests fail three assertions - 257 for 256, 169
+  drops for 170, 0.254749 for 0.254284 - and pass restored.
+
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
 - **Module:** wireless
@@ -4300,7 +4332,8 @@ should not spend it again.
     one retransmission's backoff, not a change in what the MAC does; the reference's own
     retransmission in that seed came 1.81 ms after the error;
   - the 800 us probe point: `Backoff Slots` written 1950 times (reference 1944), 1951 MSDUs
-    delivered (1945), a largest media access delay of 0.254749 s (0.2532 s). The second MSDU
+    delivered (1945), a largest media access delay of 0.254749 s (0.2532 s), 0.254284 s since
+    W32 (the buffer counts the MSDU in service). The second MSDU
     waits 27 slots less 132.66 us where the reference waited 23 less the same: a different draw.
 - **Tests:** `netlab_wireless_tests "[w40]"`, rewritten to the fixed behaviour on 2026-12-24
   (it pinned 0 writes, a media access delay of 0 and 2375 delivered): our figures exactly and

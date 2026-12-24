@@ -215,6 +215,7 @@ private:
     void write_load(std::uint64_t bits);
     void write_network_load(std::uint64_t bits);
     void drop_from_higher(packet::Packet& body, std::uint64_t bits);
+    std::uint64_t queued_bits() const;
     void write_queue_size();
     void note_sent(FrameType t, std::uint64_t bits, SimTime air);
     void note_rcvd(FrameType t, std::uint64_t bits, SimTime air);

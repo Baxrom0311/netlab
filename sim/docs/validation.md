@@ -5140,6 +5140,13 @@ wlan-dcf-two-station`, Debug build with ASan and UBSan, GCC 15.2.0, on this mach
   reference radio channel, and the SNR and bit-error-rate vectors are a value dated each
   reception's start and no value at its end. Still 29 pass; not one per-run value of the case
   changed, the SNR line included, because a no-value row is dropped on both sides.
+* 2026-12-24, after main's #328 brought the reference's own MAC (`wlan-dcf-two-station-refmac`,
+  section 9 of the case notes), the two were run side by side on the same capture: 25 of the 29
+  lines hold the same per-run values on both MACs to the last digit; the three `Delay` lines
+  differ in every run by rounding (1e-14 s at most), and two of them and `Queue Size` also in
+  seed 3846, by one different backoff draw for its one retransmission (4 slots). At W40's probe
+  point the two MACs agree to within a draw except in one thing, which became finding **W32**, now
+  closed: our buffer admitted one MSDU more than `Buffer Size`. Still 29 pass.
 
 **The error curve has a floor, so this is not a deterministic case.** `cck_11` ends at 5.6e-9 at
 10 dB and the kernel holds the last sample: at 47 dB a 3336-bit frame still fails once in 53 000.

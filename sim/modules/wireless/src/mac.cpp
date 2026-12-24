@@ -540,11 +540,7 @@ void WlanMac::accept_from_higher() {
             : bits;
     bool refuse = (bits > kMaxMsduBits && !large_packet_processing_) || frag_size > kMaxMsduBits ||
                   bits == 0;
-    if (!refuse && buffer_bits_ != 0) {
-        std::uint64_t queued = 0;
-        for (const Msdu& m : hld_) queued += m.bits;
-        refuse = queued + bits > buffer_bits_;
-    }
+    if (!refuse && buffer_bits_ != 0) refuse = queued_bits() + bits > buffer_bits_;
     if (refuse) {
         drop_from_higher(body, bits);
         return;
@@ -573,6 +569,16 @@ void WlanMac::accept_from_higher() {
 // completion sites, 2928, 4757, 4782, 5265, 5285, 6113 and 6194). Ours wrote the queue's own
 // length after popping the MSDU into service, which is exactly one lower for the whole service
 // time, and wrote nothing at all when the MSDU finished.
+// Finding W32: the bits the `Buffer Size` test counts. The reference's is `total_hlpk_size`
+// (`wlan_mac.pr.c:1850`), raised on arrival (`:1876`) and lowered only when the MSDU completes
+// (`:3115`, `:5092`), so the MSDU in service is still in it - the same counting as the queue
+// statistic below (finding W8). Ours summed the waiting queue alone and admitted one MSDU more.
+std::uint64_t WlanMac::queued_bits() const {
+    std::uint64_t queued = current_ ? current_->bits : 0;
+    for (const Msdu& m : hld_) queued += m.bits;
+    return queued;
+}
+
 void WlanMac::write_queue_size() {
     if (!queue_size_.valid()) return;
     op_stat_write(queue_size_, static_cast<double>(hld_.size() + (current_ ? 1u : 0u)));
@@ -944,13 +950,9 @@ void WlanMac::enqueue_relay(packet::Packet body, std::int64_t final_dest, SimTim
     // The relayed MSDU keeps the ORIGINAL sender's stamp, so the Delay statistic the receiving
     // station writes measures the whole path - station to AP to station - and not just the
     // second hop. That is what an end-to-end delay has to mean in an infrastructure BSS.
-    if (buffer_bits_ != 0) {
-        std::uint64_t queued = 0;
-        for (const Msdu& q : hld_) queued += q.bits;
-        if (queued + n > buffer_bits_) {
-            drop_from_higher(body, n);
-            return;
-        }
+    if (buffer_bits_ != 0 && queued_bits() + n > buffer_bits_) {
+        drop_from_higher(body, n);
+        return;
     }
     Msdu q;
     q.body = std::move(body);

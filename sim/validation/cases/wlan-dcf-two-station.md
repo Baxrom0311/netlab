@@ -209,8 +209,14 @@ than any contention window, so apart from the statistic the two sides agree. The
 network at one MSDU every 800 us, seed 1415, 2 s - shows what it does when an MSDU arrives inside
 the window: the reference delivered 1945 of 2376 with a media access delay rising to 0.2532 s,
 and ours delivered 2375 with a media access delay of 0. Since the fix (2026-12-24, our run as in
-the header) ours delivers 1951, with a media access delay rising to 0.2547 s, and writes `Backoff
-Slots` 1950 times against the reference's 1944. A saturation case would measure it properly.
+the header) ours delivers 1951, with a media access delay rising to 0.2547 s (0.2543 s since
+W32), and writes `Backoff Slots` 1950 times against the reference's 1944. The reference's own MAC
+in this kernel (section 9), run at the same point the same day with the case edited for the
+probe and not committed (`netlab-validate run-stats wlan-dcf-two-station-refmac --seed 1415`),
+delivers 1963, writes 1963 and rises to 0.2506 s: the three agree to within a draw. Beside it
+ours showed one difference that was not a draw, finding W32: its queue reached 257 MSDUs where
+the reference's and the reference's MAC's stop at 256. A saturation case would measure it
+properly.
 
 All eight are in `sim/docs/reference-findings.md` with both sides cited, and
 `netlab_wireless_tests "[w40],[w41],[w42],[w43],[w44],[w45],[w46],[w47]"` pins our side of each with the
