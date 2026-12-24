@@ -1491,7 +1491,9 @@ add_test(NAME netlab_refport_entry_point_types
 # optimises) or from NDEBUG. Measured on that day over main at 0726a5b9, `ninja -k 0` of a Release
 # tree: 45 -Wmaybe-uninitialized, 7 -Wstringop-truncation, 2 -Wunused-result and one redefinition
 # of NDEBUG, in 20 files of ref/src/ and in nothing else of the reference's; over main at ffccb44b
-# (#329) five more -Wmaybe-uninitialized, in the three wlan files #328 brought. The reference's C
+# (#329) five more -Wmaybe-uninitialized, in the three wlan files #328 brought; over main at
+# 2b2585c8 (#330, the ATM devices) 52 more in 19 ATM and PNNI files, one more -Wunused-result and
+# one -Warray-bounds (with -Wstringop-overflow behind it). The reference's C
 # stays verbatim (CONTRACT.md); each class is switched off for the files that raise it and for
 # nothing else, and APPENDED, so the per-file options above are kept. This block is last so that no
 # set_source_files_properties call can replace what it appends.
@@ -1523,7 +1525,19 @@ set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
 #       `temp_addr_list_ptr`; tr_mac_op_v2.pr.c `next_mac_node_objid`; wlan_mac.pr.c
 #       `wlan_transmit_frame_ptr`, `ap_phy_char_flag`; wlan_mac_hcf.pr.c `ap_phy_char_flag`,
 #       `max_cw_ac`; wlan_mac_interface.pr.c `pkptr` (the three wlan files came with #328 and raised
-#       these five the day this block was written).
+#       these five the day this block was written). From #330:
+#       ams_aal5_conn_v3.pr.c `aal_argmem_ptr`, `intrpt_code`; ams_aal_disp_v3.pr.c `if_iciptr`;
+#       ams_atm_call_dst_v3.pr.c `atm_signal_pkptr`, `intrpt_type`; ams_atm_call_net_v3.pr.c
+#       `atm_signal_pkptr`, `intrpt_code`, `intrpt_type`; ams_atm_call_src_v3.pr.c
+#       `atm_signal_pkptr`, `intrpt_type`; ams_atm_dr_v3.pr.c `pk_ptr`; ams_atm_ima_support.ex.c
+#       `lead_port_index`, `num_active_ports`; ams_atm_layer_v3.pr.c `intrpt_code`, `intrpt_ici`,
+#       `intrpt_strm`; ams_atm_notif_log_support_v2.ex.c `pcr`, `protocol_str`;
+#       ams_atm_signaling.pr.c `intrpt_code`, `intrpt_ici`, `intrpt_strm`, `intrpt_type`;
+#       ams_atm_support_v3.ex.c `port_num`, `pvx_info`, `vp_ptr`; ams_atm_sw_v3.pr.c `CCR`,
+#       `assoc_slot_credit`, `assoc_slot_offset`; ams_atm_trans_v3.pr.c `atm_cell_pkptr`,
+#       `intrpt_strm`, `port_value`, `vci_value`, `vpi_value`; ams_ipif_v4.pr.c `local_minor_port`;
+#       ams_qm_support.ex.c `q_index`; ams_tm_support.ex.c `per_vc_queue_index`;
+#       pnni_sig_support.ex.c `x`; pnni_support.ex.c `lower_avcr_bound`, `upper_avcr_bound`.
 #   (b) A switch over every enumerator of its type with no default, which GCC reads as open to a
 #       value outside the enumeration and Clang does not: oms_bgutil.ex.c:5154 `new_dist_handle`
 #       (oms_bgutil_distribution_update) and :5384 `new_dist_ptr` (the service-time update), each
@@ -1534,7 +1548,17 @@ set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
 #       nothing in this tree calls oms_rr_info_record_in_file; oms_sv.ex.c:1057
 #       `protocol_set_array` is read for a mapping line seen before any _SECTION_ line of the gdf
 #       file -- the file is read by prg_gdf_read, which src/prg_c_shim.cpp refuses
-#       (NETLAB_NO_ANALOGUE), so the parse stops before it reads one.
+#       (NETLAB_NO_ANALOGUE), so the parse stops before it reads one; ams_ipif_v4.pr.c:2934
+#       `ATM_addr`, which ams_arp_rtab_phys_addr_get leaves unset when the lookup fails, is read
+#       only by the `LTRACE_ACTIVE` trace, which needs a debugger to enable a label (process/src/
+#       coverage.cpp, op_prg_odb_ltrace_active) and this product has none; on that failure the
+#       caller (:1255-1259) then sets it to the broadcast address.
+#   (d) Written through a pointer by a getter on every path the caller reaches, which GCC does not
+#       follow: ams_atm_address_support.ex.c:634-636 `node_{1,2}_current_level_id`,
+#       `_child_level_id`, `_hierarchy_info_size`, `_atm_address`, and :704 `pg_{1,2}_level_id`,
+#       `pg_{1,2}_size`. atm_node_id_param_get and atm_peer_group_id_param_get leave the value
+#       unset only for a nil id, which both equality checks have already returned on (:606-617,
+#       :680-690), and each is called with a constant that has its case.
 set_property(SOURCE
   ref/src/fddi_addr_resolve_sup_v4.ex.c ref/src/fddi_mac_v4.pr.c ref/src/oms_basetraf.ex.c
   ref/src/oms_bgutil.ex.c ref/src/oms_buffer.ex.c ref/src/oms_dist_support.ex.c
@@ -1543,6 +1567,13 @@ set_property(SOURCE
   ref/src/rpg_flow.pr.c ref/src/rpg_mgr.pr.c ref/src/tr_addr_resolve_sup.ex.c
   ref/src/tr_mac_op_v2.pr.c ref/src/wlan_mac.pr.c ref/src/wlan_mac_hcf.pr.c
   ref/src/wlan_mac_interface.pr.c
+  ref/src/ams_aal5_conn_v3.pr.c ref/src/ams_aal_disp_v3.pr.c ref/src/ams_atm_address_support.ex.c
+  ref/src/ams_atm_call_dst_v3.pr.c ref/src/ams_atm_call_net_v3.pr.c ref/src/ams_atm_call_src_v3.pr.c
+  ref/src/ams_atm_dr_v3.pr.c ref/src/ams_atm_ima_support.ex.c ref/src/ams_atm_layer_v3.pr.c
+  ref/src/ams_atm_notif_log_support_v2.ex.c ref/src/ams_atm_signaling.pr.c
+  ref/src/ams_atm_support_v3.ex.c ref/src/ams_atm_sw_v3.pr.c ref/src/ams_atm_trans_v3.pr.c
+  ref/src/ams_ipif_v4.pr.c ref/src/ams_qm_support.ex.c ref/src/ams_tm_support.ex.c
+  ref/src/pnni_sig_support.ex.c ref/src/pnni_support.ex.c
   TARGET_DIRECTORY netlab_refport
   APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>)
 #
@@ -1557,6 +1588,21 @@ set_property(SOURCE ref/src/docsis_attribute_definer.pr.c TARGET_DIRECTORY netla
 # -Wunused-result, from _FORTIFY_SOURCE's warn_unused_result on fscanf: oms_ext_file_support.ex.c
 # :305 and :323, the two `while (!feof (fp)) { fscanf (fp, "%c", &buffer); ... }` copy loops of
 # Oms_Ext_File_Info_Prepend. Ignoring that result is finding K28 (the last byte is copied twice),
-# which tests/test_oms_ext_file.cpp pins; not patched.
-set_property(SOURCE ref/src/oms_ext_file_support.ex.c TARGET_DIRECTORY netlab_refport
-  APPEND PROPERTY COMPILE_OPTIONS -Wno-unused-result)
+# which tests/test_oms_ext_file.cpp pins; not patched. ams_atm_support_v3.ex.c:7846, the
+# `while (!feof (fp)) { buf = op_prg_mem_alloc (256); fgets (buf, 256, fp); ... }` read of the
+# trunk report (ams_atm_trunk_report_sorted_print): the pass that meets end of file reads nothing
+# into a buffer that op_prg_mem_alloc (calloc here) zeroed, and `buf[0] != '\0'` skips it.
+set_property(SOURCE ref/src/oms_ext_file_support.ex.c ref/src/ams_atm_support_v3.ex.c
+  TARGET_DIRECTORY netlab_refport APPEND PROPERTY COMPILE_OPTIONS -Wno-unused-result)
+#
+# -Warray-bounds and -Wstringop-overflow, GCC only, one site reported twice (the second shows only
+# once the first is off): ams_atm_call_control.pr.c:821, `strcpy (pvx_element_ptr->
+# source_port_name, "Unassigned")` in ams_call_control_setup. In sequential setup mode
+# (spvx_setup_mode 1) with no call ready, :801-802 set pvx_element_ptr to OPC_NIL, and :815 and :821
+# use it before the nil test at :823; GCC sees the write through nil on that path. A defect of the
+# reference's (sent for a K finding 2026-12-24), not patched. Not reached here: nothing in this
+# tree sets the mode to 1 (ams_atm_spvx_setup_mode_set's one caller is tests/atm_tier2_c_probe.c,
+# with 3).
+set_property(SOURCE ref/src/ams_atm_call_control.pr.c TARGET_DIRECTORY netlab_refport
+  APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-array-bounds>
+  $<$<C_COMPILER_ID:GNU>:-Wno-stringop-overflow>)
