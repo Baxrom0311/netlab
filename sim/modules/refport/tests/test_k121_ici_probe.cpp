@@ -103,9 +103,12 @@ TEST_CASE("K2 the other kinds of an unset attribute with an empty default, as ou
                       "NLAK K7: unset integer, default 0: rc=-1 value=0",
                       "NLAK K8: ici_create udp_command_inet nil=0",
                       "NLAK K9: unset structure, empty default, udp_command_inet rem_addr: rc=0 untouched=1 nil=0",
-                      // nil=0: udp declares this default with inet_addr_nil, a value that is not
-                      // the null pointer (sim/modules/udp/src/formats.cpp). The reference's
-                      // `src_addr@structure@OPC_NIL@` is what K10 asks about.
+                      // nil=0: udp declares this default with inet_addr_nil, an empty STRING
+                      // (sim/modules/udp/src/formats.cpp), and the untyped get copies its one
+                      // NUL byte over the pointer: the low byte of p is cleared and the rest kept.
+                      // untouched=0 holds because the sentinel's address never ends in 0x00
+                      // (k121_ici_probe.c); until 2026-12-25 it could, and a relink made it.
+                      // The reference's `src_addr@structure@OPC_NIL@` is what K10 asks about.
                       "NLAK K10: unset structure, default OPC_NIL: rc=-1 untouched=0 nil=0",
                       "NLAK DONE",
                   });

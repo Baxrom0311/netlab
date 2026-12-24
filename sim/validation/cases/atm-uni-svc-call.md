@@ -333,7 +333,7 @@ kernel, with 0 or nil:
 | K5 | `ip_encap_ind_v4` `iface_load` | double | none | SUCCESS, 0 | FAILURE, untouched |
 | K9 | `udp_command_inet` `rem_addr` | structure | none | SUCCESS, nil | FAILURE, untouched |
 | S1 | `ams_aal_handle` (K121) | structure | none | SUCCESS, nil | SUCCESS, nil |
-| K10 | `udp_command_inet` `src_addr` | structure | `OPC_NIL` | SUCCESS, nil | SUCCESS, not the null pointer |
+| K10 | `udp_command_inet` `src_addr` | structure | `OPC_NIL` | SUCCESS, nil | SUCCESS, but udp's default is an empty string, and its NUL is copied over the pointer's low byte |
 | K3, K7, I1, S3 | four declared defaults | integer | 32, 0, -1, 0 | SUCCESS, the default | the same |
 | K6, S2 | set, then got | double, structure | | SUCCESS, the value | the same |
 
