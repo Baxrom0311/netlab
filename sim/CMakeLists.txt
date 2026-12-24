@@ -9,6 +9,21 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(NETLAB_SANITIZE "ASan+UBSan" ON)
 option(NETLAB_TSAN "ThreadSanitizer (use with NETLAB_SANITIZE=OFF)" OFF)
 
+# Floating-point contraction is off, for every target, the vendored and fetched ones included.
+# Determinism is bit-identical results, and a contracted `a * b + c` is one rounding where the
+# source says two. Clang contracts within an expression by default (-ffp-contract=on) and, when
+# it can evaluate the operands at compile time, folds the contraction FUSED even on an x86-64
+# target with no FMA instruction -- so the same expression gave a different last bit in a
+# Clang -O3 build than in a Clang -O0 one, or than at a call site it could not fold. Finding T23
+# (sim/docs/kernel.md, "Determinism guarantees / caveats"), measured 2026-12-24, Clang 21.1.8:
+# `(sq / n) - (avg * avg)` over five constants, 0x1.528f5c28f5c27p+0 folded against
+# 0x1.528f5c28f5c28p+0 at run time, which failed refport/tests/test_oms_stat_support.cpp:75-76
+# in the Clang Release build alone. The five lines that show it, and how to run them, are
+# sim/tools/audit/fp_contract_fold.cpp: clang++ -O3 prints DIFFER, and -O0, -O3 with this flag
+# and g++ -O3 print same. GCC 15 does not fold fused and on this target has nothing to contract
+# to, so for GCC this changes nothing.
+add_compile_options(-ffp-contract=off)
+
 add_library(netlab_warnings INTERFACE)
 target_compile_options(netlab_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror)
 if(NETLAB_TSAN)
