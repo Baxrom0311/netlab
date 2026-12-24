@@ -902,6 +902,12 @@ KpStatus op_sar_buf_destroy(const Sbhandle& h);
 KpStatus op_sar_buf_options_set(const Sbhandle& h, unsigned options, double timeout_seconds = 0.0);
 KpResult<double> op_sar_buf_size(const Sbhandle& h);  // bits still held
 bool op_sar_pk_is_segment(const packet::Packet& pk);
+// The bit ranges a segment carries, one per inserted packet it took bits from, in the order it was
+// filled (SarBitrange, sar.hpp). InvalidArgument for a packet that is not a segment.
+KpResult<std::vector<SarBitrange>> op_sar_seg_bitrange_list_get(const packet::Packet& seg);
+// Writes one range to the module's log as one line. The reference's kernel prints it in a layout of
+// its own that is not readable; the four numbers are the same four.
+KpStatus op_sar_bitrange_print(const SarBitrange& range);
 // `id` of 0 means "the packet's own id", which is what every library call site but one passes.
 KpStatus op_sar_segbuf_pk_insert(const Sbhandle& h, packet::Packet pk, packet::PacketId id = 0);
 KpResult<packet::Packet> op_sar_srcbuf_seg_remove(const Sbhandle& h, std::uint64_t bits);

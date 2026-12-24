@@ -68,7 +68,55 @@ target_compile_definitions(netlab_validate_tests PRIVATE
   NETLAB_VALIDATE_REFERENCE_DIR="${NETLAB_VALIDATE_REFERENCE_DIR}"
   NETLAB_VALIDATE_TOOLS_DIR="${NETLAB_VALIDATE_TOOLS_DIR}")
 target_link_libraries(netlab_validate_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
-add_test(NAME netlab_validate_tests COMMAND netlab_validate_tests)
+# FOUR CTEST ENTRIES FOR ONE BINARY since 2026-12-23, so that `ctest -j` can spread it. As a single
+# test it was 770 s alone (measured that day: GCC 15.2 Debug + ASan/UBSan, load 25-51) and 970 to
+# 2160 s inside a full run, one of the three longest tests of every run. Where the time went, per
+# source file, from `--durations yes` in that same run: test_endtoend.cpp 474 s of 757,
+# test_case_eth_coax_collisions.cpp 161 s, everything else 122 s. The four together under
+# `ctest -j 4` took 125 s (load 30). sim/docs/validation.md section 10 has the measurements.
+#
+# The split is by Catch2 tag and changes nothing a case runs or asserts. Each row is a name and the
+# test specification that selects its cases:
+#   netlab_validate_tests                  everything that is neither [e2e] nor [collisions]
+#   netlab_validate_tests_e2e              [e2e] but not [determinism]
+#   netlab_validate_tests_e2e_determinism  [e2e][determinism], the partition/thread matrix
+#   netlab_validate_tests_collisions       [collisions], with its own determinism matrix
+# The first keeps the old name, so `-R netlab_validate_tests` selects all four and a command in a
+# document that names the binary still means what it meant.
+#
+# netlab_validate_tests_partition is what makes the split safe: it lists the cases each of the four
+# specifications selects and the cases of the whole binary, and fails unless every case is selected
+# by exactly one. A case tagged so that it falls in none, or in two, cannot go unnoticed, and a new
+# tag needs no change here because the first specification is "the rest".
+#
+# Each entry runs through tests/run_in_scratch.cmake, which puts the program's temporary directory
+# in memory when the machine offers it and removes it afterwards. That file says why: on a busy
+# disk these tests spent more wall time waiting for their small run directories than computing.
+set(NETLAB_VALIDATE_TESTS_PARTS
+    netlab_validate_tests                 "~[e2e]~[collisions]"
+    netlab_validate_tests_e2e             "[e2e]~[determinism]"
+    netlab_validate_tests_e2e_determinism "[e2e][determinism]"
+    netlab_validate_tests_collisions      "[collisions]~[e2e]")
+set(_netlab_vt_specs)
+list(LENGTH NETLAB_VALIDATE_TESTS_PARTS _netlab_vt_len)
+math(EXPR _netlab_vt_last "${_netlab_vt_len} - 1")
+foreach(_i RANGE 0 ${_netlab_vt_last} 2)
+  math(EXPR _j "${_i} + 1")
+  list(GET NETLAB_VALIDATE_TESTS_PARTS ${_i} _name)
+  list(GET NETLAB_VALIDATE_TESTS_PARTS ${_j} _spec)
+  add_test(NAME ${_name}
+    COMMAND ${CMAKE_COMMAND}
+            -DNETLAB_PROGRAM=$<TARGET_FILE:netlab_validate_tests>
+            "-DNETLAB_ARGS=${_spec}"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_in_scratch.cmake)
+  list(APPEND _netlab_vt_specs "${_spec}")
+endforeach()
+list(JOIN _netlab_vt_specs "|" _netlab_vt_specs_joined)
+add_test(NAME netlab_validate_tests_partition
+  COMMAND ${CMAKE_COMMAND}
+          -DNETLAB_VALIDATE_TESTS=$<TARGET_FILE:netlab_validate_tests>
+          "-DNETLAB_SPECS=${_netlab_vt_specs_joined}"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/partition.cmake)
 
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links

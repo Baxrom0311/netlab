@@ -581,6 +581,75 @@ TEST_CASE("op_ima_obj_state_*, op_ima_obj_svar_get, op_pro_svar_get and the self
     CHECK(failed.empty());
 }
 
+TEST_CASE("op_sar_seg_bitrange_list_get: the ranges of each segment of two labelled packets") {
+    // The kernel names a range's four properties (kernel_include/p_sr_type.h:45-54: LABEL,
+    // STARTBIT, COUNT, PKSIZE) and its constructor's arguments (sar_prim_prototypes.h:39-41). The
+    // values asserted are our reading of those names (sar.hpp, SarBitrange): 1000 bits inserted
+    // under label 7 and 600 under label 0, taken off 400 bits at a time.
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    using R = std::vector<SarBitrange>;
+    std::vector<R> got, got_bndry;
+    std::vector<std::uint64_t> sizes;
+    bool peek_same = false, not_a_segment_refused = false, reassembled = false;
+    a->on_init = [&](Process&) {
+        auto drain = [](unsigned options, std::vector<R>& out, std::vector<std::uint64_t>* bits) {
+            auto buf = *op_sar_buf_create(SarBufType::Segment, options);
+            REQUIRE(op_sar_segbuf_pk_insert(buf, *op_pk_create(1000), 7));
+            REQUIRE(op_sar_segbuf_pk_insert(buf, *op_pk_create(600), 0));
+            std::vector<packet::Packet> segs;
+            int guard = 0;
+            while (*op_sar_buf_size(buf) > 0 && ++guard < 10) {
+                auto seg = *op_sar_srcbuf_seg_remove(buf, 400);
+                out.push_back(*op_sar_seg_bitrange_list_get(seg));
+                if (bits) bits->push_back(seg.size_bits());
+                segs.push_back(std::move(seg));
+            }
+            return segs;
+        };
+        auto segs = drain(OPC_SAR_BUF_OPT_DEFAULT, got, &sizes);
+        (void)drain(OPC_SAR_BUF_OPT_PK_BNDRY, got_bndry, nullptr);
+
+        // A peek carries the ranges the removal that follows it does.
+        auto buf = *op_sar_buf_create(SarBufType::Segment, OPC_SAR_BUF_OPT_DEFAULT);
+        REQUIRE(op_sar_segbuf_pk_insert(buf, *op_pk_create(1000), 7));
+        auto peek = *op_sar_seg_bitrange_list_get(*op_sar_srcbuf_seg_access(buf, 300));
+        auto take = *op_sar_seg_bitrange_list_get(*op_sar_srcbuf_seg_remove(buf, 300));
+        peek_same = peek == take && take == R{{7, 0, 300, 1000}};
+
+        not_a_segment_refused = op_sar_seg_bitrange_list_get(*op_pk_create(64)).error() == KpError::InvalidArgument;
+
+        // The label is beside the reassembly key and does not replace it: two packets under one
+        // label of 0 still come back as two.
+        auto rsm = *op_sar_buf_create(SarBufType::Reassembly, OPC_SAR_BUF_OPT_DEFAULT);
+        for (const auto& s : segs) REQUIRE(op_sar_rsmbuf_seg_insert(rsm, s));
+        reassembled = *op_sar_rsmbuf_pk_count(rsm) == 2;
+        for (const R& r : got)
+            for (const SarBitrange& b : r) REQUIRE(op_sar_bitrange_print(b));
+    };
+    REQUIRE(net.run_until(sec(1)));
+    REQUIRE(got.size() == 4);
+    CHECK(got[0] == R{{7, 0, 400, 1000}});
+    CHECK(got[1] == R{{7, 400, 400, 1000}});
+    // The third segment finishes the first packet and starts the second: two ranges, 400 bits.
+    CHECK(got[2] == R{{7, 800, 200, 1000}, {0, 0, 200, 600}});
+    CHECK(got[3] == R{{0, 200, 400, 600}});
+    CHECK(sizes == std::vector<std::uint64_t>{400, 400, 400, 400});
+    // With PK_BNDRY a segment stops at the packet's end: one range each, the third only 200 bits.
+    REQUIRE(got_bndry.size() == 5);
+    CHECK(got_bndry[2] == R{{7, 800, 200, 1000}});
+    CHECK(got_bndry[3] == R{{0, 0, 400, 600}});
+    CHECK(got_bndry[4] == R{{0, 400, 200, 600}});
+    CHECK(peek_same);
+    CHECK(not_a_segment_refused);
+    CHECK(reassembled);
+    std::size_t printed = 0;
+    for (const std::string& l : net.logs())
+        if (l.find("bitrange: label ") != std::string::npos) ++printed;
+    CHECK(printed == 5);
+}
+
 TEST_CASE("op_sar_*: AAL5-style segmentation and reassembly of one PDU") {
     // `atm/ams_aal5_conn_v3.pr.c:247-290` inserts one CPCS PDU and drains it into cell payloads
     // until op_sar_buf_size reports zero; `:973-986` reassembles it with its fields intact.

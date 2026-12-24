@@ -1739,3 +1739,25 @@ The process registry now sets the reference's standard record attributes for eve
 (`sim/modules/process/src/kp.cpp`, `oms_pr_process_register`). The two run one second with IP,
 TCP and the applications beside the MAC, with no error (`netlab_device_coverage_tests`, "the two
 coax hosts").
+
+## 10. A WLAN port on the bridge (2026-12-24)
+
+`wlan_eth_bridge_adv` puts the reference's WLAN MAC (`wlan_dispatch`, which creates `wlan_mac`)
+on one port of this module's `bridge_dispatch_v2`. The port map took a port's MAC by its
+`MAC Parameters` and its link, so it took the WLAN MAC for no MAC at all, and every frame the
+access point handed up was counted dropped ("Bridge.Traffic Dropped", 21 of 21 in the case
+below). The reference's bridge tells a port's technology by the `mac_type` its MAC registers
+(`bridge_dispatch_v2.pr.c:1835-1868`); `wlan_mac` registers "wireless_lan"
+(`ref/src/wlan_mac.pr.c:7347-7368`), and such a port is RADIO_CONNECTED, connected when its MAC has
+a radio transmitter at all (`:2009-2022`), shared for RSTP (`:1132-1136`) and of cost 500, the
+1 Mbit/s of the lowest WLAN rate, whatever the port runs at (`:1011-1017`). `build_port_map`
+(`src/bridge.cpp`) now does that, reading the record the way it already reads a reference
+token-ring MAC's address. The frame the WLAN MAC hands up carries `src_addr`, `dest_addr` and
+`protocol_type` in its ICI (`wlan_mac.pr.c:6168-6196`), which is what the dispatch reads from
+every port. The WLAN branch of the dispatch's QoS priority (`bridge_dispatch_v2.pr.c:707-730`) is
+not taken: this bridge's QoS branch is one of the hooks of section 6.
+
+Tested in `sim/modules/model/tests/test_wlan_devices.cpp`: a library `wlan_station_adv`
+broadcasts 21 frames to an access-point `wlan_eth_bridge_adv` whose Ethernet port is linked to a
+library `ethernet4_switch_adv`, and the switch's bridge receives all 21; red, 0 of 21, with the
+`mac_type` test changed to a name nothing registers.

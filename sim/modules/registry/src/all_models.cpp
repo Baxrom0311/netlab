@@ -12,6 +12,7 @@
 #include "netlab/ip/processes.hpp"
 #include "netlab/isis/processes.hpp"
 #include "netlab/mpls/processes.hpp"
+#include "netlab/ns3dev/models.hpp"
 #include "netlab/multicast/node.hpp"
 #include "netlab/openflow/datapath.hpp"
 #include "netlab/ospf/processes.hpp"
@@ -63,6 +64,8 @@ RegisterResult register_all_process_models(process::Network& net, apps::EnvPtr e
     rip::register_models(net);
     tcp::register_tcp(net);
     wireless::register_models(net);
+    // ns-3.46's 802.11ax access point and station (sim/docs/ns3dev.md).
+    ns3dev::register_models(net);
     bgp::register_models(net.models());
     mpls::register_models(net.models());
     ospf::register_models(net.models());

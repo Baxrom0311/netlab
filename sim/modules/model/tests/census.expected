@@ -3,23 +3,25 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 155
+registry 151
 devices 401
 library_models 165
 d0 4
-d1 213
-d2 203
-partial 144
+d1 120
+d2 113
+partial 237
 uncovered 44
-one_short 79
-one_short_d2 54
+one_short 31
+one_short_d2 25
 one_short_txfree 22
-refused 10
-run_with_transceivers 181
-pt_tx 3248
-pt_rx 3248
-bus_tx 47
-bus_rx 47
+refused 7
+run_with_transceivers 91
+pt_tx 2119
+pt_rx 2119
+bus_tx 31
+bus_rx 31
+radio_tx 2
+radio_rx 2
 # the registry, by name
 model Plane
 model acb_fifo
@@ -49,7 +51,6 @@ model bridge_dispatch_v2
 model bridge_mac_relay_entity_v2
 model bridge_protocol_entity
 model bursty_source
-model dhcp_mgr
 model dist_source
 model docsis_attribute_definer
 model eigrp
@@ -89,9 +90,6 @@ model gna_video_called_mgr
 model gna_video_calling_mgr
 model gna_voice_called_mgr
 model gna_voice_calling_mgr
-model hsrp
-model hsrp_group
-model igrp
 model ip_arp_v4
 model ip_custom_mrp
 model ip_dispatch
@@ -124,6 +122,8 @@ model mpls_lsp_mgr
 model mpls_mgr
 model mpls_session_mgr
 model no_attributes
+model ns3_wifi_ax_ap
+model ns3_wifi_ax_sta
 model of_datapath_v13
 model oms_bgutil_attr_definer
 model oms_buffer_pool_demo
@@ -149,10 +149,8 @@ model rpg_flow
 model rpg_mgr
 model rpg_onoff_source
 model rpg_source
-model rrp_mgr
 model rsvp
 model serial_hub
-model server_mgr
 model simple_jammer_source
 model simple_source
 model sink
@@ -178,65 +176,31 @@ model wlan_radio_rx
 model wlan_radio_tx
 # model-complete (D1) devices, by name; D2 = also buildable
 device DOCSIS_Attribute_Config D2
-device DSLAM_atm1_ip32_adv D2
-device DSLAM_atm8_ip8_adv D2
 device Dist Outcome Visualizer D2
 device Failure Recovery D2
-device Host_adv D2
 device IP VPN Config D2
 device PNNI Overload D2
 device Packet Discarder D2
 device Plane D2
 device Reachability_Info_Config D2
-device WLAN-NY_hot_spots_ISP_router_adv D2
 device atm16_crossconn_adv D2
 device atm32_cloud_adv D2
 device atm4_crossconn_adv D2
-device atm4_ethcoax2_gtwy_adv D2
-device atm4_ethcoax2_slip8_gtwy_adv D2
-device atm4_ethcoax_fddi_gtwy_adv D2
-device atm4_ethcoax_fddi_slip8_gtwy_adv D2
-device atm4_ethcoax_tr_gtwy_adv D2
-device atm4_ethcoax_tr_slip8_gtwy_adv D2
-device atm4_ethernet2_gtwy_adv D2
-device atm4_ethernet2_slip8_gtwy_adv D2
-device atm4_ethernet_fddi_gtwy_adv D2
-device atm4_ethernet_fddi_slip8_gtwy_adv D2
-device atm4_ethernet_tr_gtwy_adv D2
-device atm4_ethernet_tr_slip8_gtwy_adv D2
-device atm4_fddi2_gtwy_adv D2
-device atm4_fddi2_slip8_gtwy_adv D2
-device atm4_fddi_tr_gtwy_adv D2
-device atm4_fddi_tr_slip8_gtwy_adv D2
-device atm4_tr2_gtwy_adv D2
-device atm4_tr2_slip8_gtwy_adv D2
 device atm64_cloud_adv D2
 device atm8_cloud_adv D2
 device atm8_crossconn_adv D2
-device atm_server_adv D2
 device atm_station_adv D2
 device atm_uni_dest_adv D2
 device atm_uni_src_adv D2
-device atm_wkstn_adv D2
 device eth16_ethch16_fddi16_tr16_switch_adv D2
 device eth2_fddi2_tr2_switch_adv D2
 device eth4_fddi4_tr4_switch_adv D2
-device eth4_slip4_multihomed_client_adv D2
-device eth4_slip4_multihomed_server_adv D2
-device eth64_sl64_cloud_adv D2
 device eth6_ethch6_fddi6_tr6_switch_adv D2
 device ethcoax16_bridge_adv D2
 device ethcoax2_bridge_adv D2
-device ethcoax2_slip8_gtwy_adv D2
 device ethcoax4_bridge_adv D2
 device ethcoax8_bridge_adv D2
-device ethcoax_fddi_slip8_gtwy_adv D2
-device ethcoax_fddi_tr_slip4_gtwy_adv D2
-device ethcoax_server_adv D2
-device ethcoax_slip8_gtwy_adv D2
 device ethcoax_station_adv D2
-device ethcoax_tr_slip8_gtwy_adv D2
-device ethcoax_wkstn_adv D2
 device ethernet128_hub_adv D2
 device ethernet128_layer4_switch_adv D2
 device ethernet128_switch_adv D2
@@ -244,58 +208,34 @@ device ethernet16_bridge_adv D2
 device ethernet16_hub_adv D2
 device ethernet16_layer4_switch_adv D2
 device ethernet16_switch_adv D2
-device ethernet16_switch_with_layer3_adv D2
 device ethernet256_hub_adv D2
 device ethernet2_bridge_adv D1
-device ethernet2_gtwy_adv D2
-device ethernet2_slip8_firewall_adv D2
-device ethernet2_slip8_gtwy_adv D2
 device ethernet32_hub_adv D2
 device ethernet32_layer4_switch_adv D2
 device ethernet32_switch_adv D2
-device ethernet32_switch_with_layer3_adv D2
 device ethernet4_bridge_adv D2
 device ethernet4_hub_adv D2
 device ethernet4_layer4_switch_adv D2
-device ethernet4_slip8_cloud_adv D2
-device ethernet4_slip8_gtwy_adv D2
 device ethernet4_switch_adv D2
-device ethernet4_switch_with_layer3_adv D2
 device ethernet64_hub_adv D2
 device ethernet64_layer4_switch_adv D2
 device ethernet64_switch_adv D2
-device ethernet64_switch_with_layer3_adv D2
 device ethernet8_bridge_adv D2
 device ethernet8_hub_adv D2
 device ethernet8_layer4_switch_adv D2
-device ethernet8_slip2_firewall_adv D2
 device ethernet8_switch_adv D2
 device ethernet8_switched_pkt_analyzer_adv D1
-device ethernet_ace_wkstn_adv D2
-device ethernet_cache_server_adv D2
-device ethernet_fddi_gtwy_adv D2
-device ethernet_fddi_slip8_gtwy_adv D2
-device ethernet_fddi_tr_slip4_gtwy_adv D2
 device ethernet_ip_station_adv D2
 device ethernet_lan_probe_adv D2
-device ethernet_one_armed_router_adv D2
 device ethernet_pkt_analyzer_adv D1
-device ethernet_printer_adv D2
 device ethernet_rpg_station_adv D1
 device ethernet_rpg_wkstn_adv D2
-device ethernet_server_adv D2
-device ethernet_slip8_gtwy_adv D2
-device ethernet_slip_firewall_adv D2
 device ethernet_station_adv D1
-device ethernet_tr_slip8_gtwy_adv D2
-device ethernet_wkstn_adv D2
 device fddi16_bridge_adv D2
 device fddi16_hub_adv D2
 device fddi16_layer4_switch_adv D2
 device fddi16_switch_adv D2
 device fddi2_bridge_adv D2
-device fddi2_slip8_firewall_adv D2
-device fddi2_slip8_gtwy_adv D2
 device fddi32_hub_adv D2
 device fddi4_bridge_adv D2
 device fddi4_hub_adv D2
@@ -303,52 +243,27 @@ device fddi64_layer4_switch_adv D2
 device fddi64_switch_adv D2
 device fddi8_bridge_adv D2
 device fddi8_hub_adv D2
-device fddi_cache_server_adv D2
-device fddi_one_armed_router_adv D2
-device fddi_server_adv D2
-device fddi_slip8_gtwy_adv D2
 device fddi_station_adv D2
-device fddi_tr_slip8_gtwy_adv D2
-device fddi_wkstn_adv D2
 device flan_config D2
 device gna_attrib_definer_adv D2
 device gna_custom_task_config_adv D2
 device gna_profile_config_adv D2
 device import_info D2
-device ip32_cloud_adv D2
-device ip64_cloud_adv D2
-device ip8_cloud_adv D2
 device ip_vpn_config D2
 device jam_pulsed_adv D1
 device jam_sb_adv D1
 device lightweight_node D2
-device load_balancer_e16 D2
-device manet_gtwy_wlan_ethernet_slip4_adv D1
 device mpls_config D2
 device oms_bgutil_attrib_definer_adv D2
 device oms_buffer_pool_demo D2
-device ppp_ace_wkstn_adv D2
 device ppp_ip_station_adv D2
-device ppp_printer_adv D2
 device ppp_rpg_wkstn_adv D2
-device ppp_server_adv D2
-device ppp_wkstn_adv D2
 device pricing_preference D2
 device pstn_flan_config D2
 device serial16_switch D2
 device serial32_switch D2
-device serial4_hub_adv D2
-device serial64_hub_adv D2
 device serial64_switch D2
 device serial_switch D2
-device sl16_llm_adv D2
-device sl16_shared_llm_adv D2
-device sl64_llm_adv D2
-device sl64_shared_llm_adv D2
-device slip16_gtwy_adv D2
-device slip2_gtwy_adv D2
-device slip4_gtwy_adv D2
-device slip8_gtwy_adv D2
 device smac_config D2
 device starburst_end_sim_info D2
 device telecom_cell_site D2
@@ -363,14 +278,11 @@ device tr16_hub_adv D2
 device tr16_layer4_switch_adv D2
 device tr16_switch_adv D2
 device tr2_bridge_adv D2
-device tr2_slip8_firewall_adv D2
-device tr2_slip8_gtwy_adv D2
 device tr2_switch_adv D2
 device tr32_hub_adv D2
 device tr4_bridge_adv D2
 device tr4_hub_adv D2
 device tr4_layer4_switch_adv D2
-device tr4_slip8_cloud_adv D2
 device tr4_switch_adv D2
 device tr64_layer4_switch_adv D2
 device tr64_switch_adv D2
@@ -379,49 +291,27 @@ device tr8_hub_adv D2
 device tr8_layer4_switch_adv D2
 device tr8_switch_adv D2
 device tr8_switched_pkt_analyzer_adv D2
-device tr_one_armed_router_adv D2
 device tr_pkt_analyzer_adv D2
-device tr_printer_adv D2
-device tr_server_adv D2
-device tr_slip8_gtwy_adv D2
 device tr_station_adv D2
-device tr_wkstn_adv D2
-device wlan_eth_bridge_adv D1
-device wlan_station_adv D1
-device xDSL_ATM_uplink_adv D2
-device xDSL_modem_adv D2
+device wlan_eth_bridge_adv D2
+device wlan_station_adv D2
 # model-complete and refused by name: the first reason
 refusal ethernet2_bridge_adv -- statistic wire from 'hub_tx_0' names 'point-to-point transmitter.queue size (packets)', which our transceiver models do not register
 refusal ethernet8_switched_pkt_analyzer_adv -- transceiver 'hub_rx_0' declares 4 channels and our point-to-point transceiver models carry one
 refusal ethernet_pkt_analyzer_adv -- transceiver 'hub_rx_0_0' declares 4 channels and our point-to-point transceiver models carry one
 refusal ethernet_rpg_station_adv -- transceiver 'hub_rx0' declares 4 channels and our point-to-point transceiver models carry one
 refusal ethernet_station_adv -- transceiver 'hub_rx0' declares 4 channels and our point-to-point transceiver models carry one
-refusal jam_pulsed_adv -- statistic wire from 'tx' names 'radio transmitter.busy', which our transceiver models do not register
-refusal jam_sb_adv -- transceiver 'rt_0' is a radio, which needs a wlan_radio_medium the device document cannot carry (the reference holds the 14 dra_* stages on the channel)
-refusal manet_gtwy_wlan_ethernet_slip4_adv -- statistic wire from 'wlan_port_rx_5_0' names 'radio receiver.received power (W)', which our transceiver models do not register
-refusal wlan_eth_bridge_adv -- statistic wire from 'wlan_port_rx_1_0' names 'radio receiver.received power (W)', which our transceiver models do not register
-refusal wlan_station_adv -- statistic wire from 'wlan_port_rx0' names 'radio receiver.received power (W)', which our transceiver models do not register
+refusal jam_pulsed_adv -- transceiver 'tx' is a radio served by 'jam_pulse_proc', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
+refusal jam_sb_adv -- transceiver 'rt_0' is a radio served by 'simple_jammer_source', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
 # exactly one model short, by the model: devices, of which D2 the moment it lands
-short mobile_ip_reg_mgr 12 5
-short llm_mac 9 9
-short tdma_mac 5 0
-short docsis_cmts 4 0
-short srp_mac_v2 3 3
-short umts_gtp 3 3
-short docsis_cm 2 0
-short frms_frad_mgr_v2 2 2
-short h323_mgr 2 2
-short tpal_aal5_if_v2 2 2
-short wimax_mac 2 0
+short tdma_mac 2 0
 short Starburst_hub 1 0
 short comm_station 1 0
-short gdc_dispatch 1 1
-short gna_discv_mgr 1 1
 short haipe_multicast_config 1 1
 short haipe_transform_config 1 1
+short igrp 1 1
 short ip_attribute_definer 1 1
 short jam_sweep_proc 1 0
-short manet_dispatcher 1 0
 short mframe_definition 1 1
 short oms_atm_spvx_conf 1 1
 short oms_fr_pvc_conf 1 1
@@ -439,8 +329,6 @@ short qos_attribute_definer 1 1
 short random_mobility_mgr 1 1
 short receiver_group_config 1 1
 short server_definer 1 1
-short services 1 1
-short sna_tn3270_server 1 1
 short tcp_traffic_analyzer 1 1
 short tdma_config 1 1
 short umts_repeater 1 0

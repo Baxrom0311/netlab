@@ -13,7 +13,11 @@ public:
     static constexpr SimTime from_ns(std::int64_t ns) { return SimTime{ns * 1'000}; }
     static constexpr SimTime from_us(std::int64_t us) { return SimTime{us * 1'000'000}; }
     static constexpr SimTime from_ms(std::int64_t ms) { return SimTime{ms * 1'000'000'000}; }
-    static SimTime from_seconds(double s);  // rounds to nearest ps
+    // Rounds to the nearest ps. noexcept because it cannot throw (std::llround does not), and the
+    // compiler has to be told: without it every aggregate with a SimTime member initialised from
+    // this has an unwinding path, and GCC 15 at -O3 reads the destructors on that path as reading
+    // the members before it (-Wmaybe-uninitialized on atm::HostSetup's std::string, 2026-12-24).
+    static SimTime from_seconds(double s) noexcept;
     static constexpr SimTime max() { return SimTime{INT64_MAX}; }
 
     constexpr std::int64_t ps() const { return ps_; }
