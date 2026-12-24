@@ -182,6 +182,23 @@ typedef void*           VosT_Fun;
  * state variables (79 occurrences, e.g. ethernet/ethernet_mac_v2.pr.c:231). */
 typedef void*           Sbhandle;
 
+/* One range of bits of one packet, as a SAR segment carries it. Opaque, as in the kernel:
+ * kernel_include/p_sr_type.h:33 is `typedef struct SimT_Sar_Bitrange Sar_Bitrange;` and no kernel
+ * header defines the struct. The property names are p_sr_type.h:45-54, copied in the kernel's
+ * order (PROVENANCE: the reference installation's kernel header; not our work). */
+typedef struct SimT_Sar_Bitrange	Sar_Bitrange;
+typedef enum
+	{
+		OPC_SAR_BITRANGE_PROPERTY_LABEL,
+		OPC_SAR_BITRANGE_PROPERTY_STARTBIT,
+		OPC_SAR_BITRANGE_PROPERTY_COUNT,
+		OPC_SAR_BITRANGE_PROPERTY_PKSIZE,
+		OPC_SAR_BITRANGE_PROPERTY_STARTBIT_INT64,
+		OPC_SAR_BITRANGE_PROPERTY_COUNT_INT64,
+		OPC_SAR_BITRANGE_PROPERTY_PKSIZE_INT64,
+		OPC_SAR_BITRANGE_PROPERTY_LABEL_INT64
+	} Sar_Bitrange_Info_Property;
+
 /* Log categories, in the kernel's order: kernel_include/p_prg_type.h:46-53. Lowlevel and Results
  * were the other way round here until 2026-12-22 (finding K57) and Unknown was missing. */
 typedef enum {
@@ -1415,6 +1432,13 @@ extern void         op_rte_topo_print (Topology* topology_ptr);
  * OPC_NIL, and passes a protocol name and a state mask. */
 extern Topology*    op_rte_topo_from_objids_mask (const char* protocol_name, const char* mask);
 extern void         op_sar_buf_print (Sbhandle buf);
+/* sar_prim_prototypes.h:43-54, under op_kp_cover.h:1906-1918. The list is the caller's: the one
+ * model that asks for it (wimax/wimax_mac.pr.m, twice) removes every element and frees the list
+ * with op_prg_mem_free. */
+extern List*        op_sar_seg_bitrange_list_get (Packet* pkptr);
+extern void         op_sar_bitrange_print (Sar_Bitrange* bitrange_ptr);
+extern Compcode     op_sar_bitrange_info_get (Sar_Bitrange* bitrange_ptr, Sar_Bitrange_Info_Property property, void* dest);
+extern void         op_sar_bitrange_destroy (Sar_Bitrange* bitrange_ptr);
 /* The virtual OS's object allocator. Every one of the 61 reference sources that calls it is a
  * .pr.c -- it is how a generated process model allocates its state block -- so this declaration
  * is here for the .pr.c form's sake and the shim aborts on all three. */

@@ -7,10 +7,10 @@ Status: **implemented** = same name and observable semantics; **adapted** = C++-
 | status | count |
 |---|---|
 | implemented | 246 |
-| adapted | 81 |
+| adapted | 83 |
 | partial | 4 |
 | unimplemented | 18 |
-| total | 349 |
+| total | 351 |
 
 Provenance (so that name fidelity is not taken on trust): `kernel name` is yes when the simulation kernel of the studied installation exports that name (704 of them); `model uses` counts the call sites in the shipped model library. A procedure that is not a kernel name is ours, and its note says so.
 
@@ -337,6 +337,8 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | sar | `op_sar_buf_size` | implemented | yes | 234 | bits still held |
 | sar | `op_sar_pk_is_segment` | implemented | yes | 67 | true for a packet of the segment format |
 | sar | `op_sar_segbuf_pk_insert` | implemented | yes | 70 | id 0 means the packet's own id |
+| sar | `op_sar_seg_bitrange_list_get` | adapted | yes | 2 | a vector of (label, start bit, count, packet size), one per packet the segment took bits from; what each value is in the kernel is our reading of its property names |
+| sar | `op_sar_bitrange_print` | adapted | yes | 2 | one log line with the four numbers; the kernel's own layout is not readable |
 | sar | `op_sar_srcbuf_seg_remove` | adapted | yes | 107 | our segment layout: the pieces it covers, and the SDU on the segment that starts it |
 | sar | `op_sar_srcbuf_seg_access` | adapted | yes | 12 | as op_sar_srcbuf_seg_remove, leaving the buffer untouched |
 | sar | `op_sar_srcbuf_bits_flush` | adapted | yes | 20 | (first_bit, num_bits) as sar_prim_prototypes.h:117 names them; a non-zero first_bit is refused, and no library call site passes one |

@@ -363,6 +363,8 @@ const std::vector<KpCoverageRow> kRows = {
     {"sar", "op_sar_buf_size", I, true, 234, "bits still held"},
     {"sar", "op_sar_pk_is_segment", I, true, 67, "true for a packet of the segment format"},
     {"sar", "op_sar_segbuf_pk_insert", I, true, 70, "id 0 means the packet's own id"},
+    {"sar", "op_sar_seg_bitrange_list_get", A, true, 2, "a vector of (label, start bit, count, packet size), one per packet the segment took bits from; what each value is in the kernel is our reading of its property names"},
+    {"sar", "op_sar_bitrange_print", A, true, 2, "one log line with the four numbers; the kernel's own layout is not readable"},
     {"sar", "op_sar_srcbuf_seg_remove", A, true, 107, "our segment layout: the pieces it covers, and the SDU on the segment that starts it"},
     {"sar", "op_sar_srcbuf_seg_access", A, true, 12, "as op_sar_srcbuf_seg_remove, leaving the buffer untouched"},
     {"sar", "op_sar_srcbuf_bits_flush", A, true, 20, "(first_bit, num_bits) as sar_prim_prototypes.h:117 names them; a non-zero first_bit is refused, and no library call site passes one"},

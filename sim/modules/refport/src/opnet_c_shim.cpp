@@ -1551,6 +1551,62 @@ np::Sbhandle sb(::Sbhandle h) {
     return r->get();
 }
 ::Boolean op_sar_pk_is_segment(const ::Packet* pkptr) { return pkptr && kp::op_sar_pk_is_segment(*pk(pkptr)); }
+
+// ---- the bit ranges of a segment ------------------------------------------------------------------
+// kernel_include/sar_prim_prototypes.h:43-54 under op_kp_cover.h:1906-1918. Sar_Bitrange is opaque
+// in the kernel's headers (p_sr_type.h:33), so the struct below is ours, and so is the reading of
+// what its four values are (process/include/netlab/process/sar.hpp, SarBitrange).
+//
+// Whose memory: the list and its elements are the caller's. The one reference model that calls
+// this (wimax/wimax_mac.pr.m; :1236 and :2683 of its C form) removes each element, prints it, and
+// frees the list with op_prg_mem_free -- and never destroys an element, so in a traced run that
+// model leaks them here, as it either leaks or does not in the reference depending on something
+// its kernel does not show. Elements come from op_prg_mem_alloc, so op_sar_bitrange_destroy and
+// op_prg_mem_free both return one.
+//
+// op_sar_bitrange_info_get answers the four *_INT64 properties, whose destination is an OpT_Int64
+// by name. The four without the suffix are refused by name: the width of their destination is in
+// no header, and writing the wrong width through a `void*` is silent corruption.
+//
+// Not here, because nothing in the model library calls them: op_sar_bitrange_create and
+// op_sar_seg_create_vvec (op_kp_cover.h:1911-1921).
+}  // extern "C"
+struct SimT_Sar_Bitrange {
+    OpT_Int64 label;
+    OpT_Int64 start_bit;
+    OpT_Int64 count;
+    OpT_Int64 pk_size;
+};
+extern "C" {
+::List* op_sar_seg_bitrange_list_get(::Packet* pkptr) {
+    if (pkptr == nullptr) unimplemented("op_sar_seg_bitrange_list_get (a nil packet)");
+    auto r = kp::op_sar_seg_bitrange_list_get(*pk(pkptr));
+    if (!r) unimplemented("op_sar_seg_bitrange_list_get (a packet that is not a segment)");
+    ::List* out = prg_list_create();
+    for (const np::SarBitrange& b : *r) {
+        auto* e = static_cast<::Sar_Bitrange*>(kp::op_prg_mem_alloc(sizeof(::Sar_Bitrange)));
+        *e = ::Sar_Bitrange{b.label, b.start_bit, b.count, b.pk_size};
+        (void) prg_list_insert(out, e, OPC_LISTPOS_TAIL);
+    }
+    return out;
+}
+void op_sar_bitrange_print(::Sar_Bitrange* b) {
+    if (b == nullptr) return;
+    (void) kp::op_sar_bitrange_print(np::SarBitrange{b->label, b->start_bit, b->count, b->pk_size});
+}
+::Compcode op_sar_bitrange_info_get(::Sar_Bitrange* b, ::Sar_Bitrange_Info_Property property, void* dest) {
+    if (b == nullptr || dest == nullptr) return OPC_COMPCODE_FAILURE;
+    auto* out = static_cast<OpT_Int64*>(dest);
+    switch (property) {
+        case OPC_SAR_BITRANGE_PROPERTY_LABEL_INT64: *out = b->label; return OPC_COMPCODE_SUCCESS;
+        case OPC_SAR_BITRANGE_PROPERTY_STARTBIT_INT64: *out = b->start_bit; return OPC_COMPCODE_SUCCESS;
+        case OPC_SAR_BITRANGE_PROPERTY_COUNT_INT64: *out = b->count; return OPC_COMPCODE_SUCCESS;
+        case OPC_SAR_BITRANGE_PROPERTY_PKSIZE_INT64: *out = b->pk_size; return OPC_COMPCODE_SUCCESS;
+        default: break;
+    }
+    unimplemented("op_sar_bitrange_info_get (a property without the _INT64 suffix: its destination's width is in no header)");
+}
+void op_sar_bitrange_destroy(::Sar_Bitrange* b) { kp::op_prg_mem_free(b); }
 // The buffer takes the segment: tr/tr_mac_op_v2.pr.c:1222 never touches data_pkptr again.
 ::Compcode op_sar_rsmbuf_seg_insert(::Sbhandle buf, ::Packet* pkptr) {
     if (buf == nullptr || pkptr == nullptr) return OPC_COMPCODE_FAILURE;

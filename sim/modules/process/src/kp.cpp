@@ -3156,6 +3156,16 @@ KpResult<packet::Packet> op_sar_rsmbuf_pk_remove(const Sbhandle& h) {
     if (!b) return kp_fail(b.error());
     return (*b)->pk_remove();
 }
+KpResult<std::vector<SarBitrange>> op_sar_seg_bitrange_list_get(const packet::Packet& seg) {
+    return SarBuffer::bitranges(seg);
+}
+KpStatus op_sar_bitrange_print(const SarBitrange& range) {
+    NETLAB_KP_CTX(m);
+    m->network().log_at(*m, m->hname() + ":   bitrange: label " + std::to_string(range.label) + ", start bit " +
+                                std::to_string(range.start_bit) + ", count " + std::to_string(range.count) +
+                                ", packet size " + std::to_string(range.pk_size));
+    return {};
+}
 KpResult<std::size_t> op_sar_rsmbuf_pk_count(const Sbhandle& h) {
     auto b = sar_live(h);
     if (!b) return kp_fail(b.error());
