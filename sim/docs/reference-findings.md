@@ -4803,6 +4803,33 @@ should not spend it again.
   New Reno, so a default configuration does not reach it; any preset or override with New Reno
   and SACK does.
 - **Tests:** `netlab_tcp_tests "T20*"` (`tests/test_cubic.cpp`).
+### T21 — our IP's indication reached the reference's DECAP as a null structure, so a datagram delivered up crashed the run
+
+- **Module:** refport / ip (filed under the T block issued for this wave; it is a refport-seam
+  defect of ours and may be re-filed in the K series)
+- **Status:** closed 2026-12-23, VERIFIED BY RUNNING IT -- the defect is ours, not the reference's
+- **Reference:** `ip/ip_encap_v4.pr.c:754-755` (`ll_iciptr = op_pk_ici_get (ip_pkptr)`, then
+  `op_ici_attr_get (ll_iciptr, "rte_info_fields", &intf_ici_fdstruct_ptr)`), `:758-778` (eight
+  reads through the pointer, no test for null)
+- **Ours:** `sim/modules/ip/src/forwarding.cpp` `deliver_to_higher_layer` (our IP hands a datagram
+  up with an `ip_encap_ind_v4` ICI that carries the values, deviation 20.27 of
+  `spec-ip-icmp.md`); `sim/modules/refport/src/ref_ip_support.cpp` (the structure crossings)
+- **What differs:** the reference's `ip_dispatch` leaves `ip_rte_ind_v4` on the datagram, whose
+  `rte_info_fields` points at its routing record; the seam materialises that structure for an
+  `ip_rte_ind_v4` ICI only. The registry pairs OUR `ip_dispatch` with the reference's
+  `ip_encap_v4` (which wins registration over ours), and our IP's ICI is `ip_encap_ind_v4`, for
+  which nothing was registered: the get failed, the pointer stayed null, and DECAP read through it.
+- **Observable:** `ip_encap_v4.pr.c:759:27: runtime error: member access within null pointer of
+  type 'struct IpT_Rte_Ind_Ici_Fields'`, then SEGV, the first time a datagram reached an IP host's
+  traffic generator through our IP: the document of `sim/docs/ns3dev.md` (IP host, 802.11ax AP and
+  station, IP host), GCC 15.2 Debug, 2026-12-23. Every device test before it sent and none
+  received, so no case had crossed this path. Now the seam materialises the structure from the ICI's
+  own fields - exactly the eight DECAP reads - and a set of `rte_info_fields` on that format is
+  refused by name.
+- **Tests:** `netlab_refport_tests "the reference's ip_encap_v4 decapsulates a datagram our IP hands up (finding T21)"`
+  (`refport/tests/test_ip_encap_v4.cpp`); `netlab_ns3dev_tests "[native]"`, whose IP host receives
+  every datagram the radio delivers.
+
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf

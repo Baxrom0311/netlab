@@ -3,7 +3,7 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 149
+registry 151
 devices 401
 library_models 165
 d0 4
@@ -122,6 +122,8 @@ model mpls_lsp_mgr
 model mpls_mgr
 model mpls_session_mgr
 model no_attributes
+model ns3_wifi_ax_ap
+model ns3_wifi_ax_sta
 model of_datapath_v13
 model oms_bgutil_attr_definer
 model oms_buffer_pool_demo
