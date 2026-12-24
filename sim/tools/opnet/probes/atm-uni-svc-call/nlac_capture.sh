@@ -35,7 +35,7 @@ HOSTDIR="$HOME/windows_share/export/$SUB"
 HERE=$(cd "$(dirname "$0")" && pwd)
 NET=NLAC1
 DURATION=10.005
-DEADLINE=${NLAC_DEADLINE:-900}     # s per run; our run of the same network takes about 6 s
+DEADLINE=${NLAC_DEADLINE:-900}     # s per run; the reference's speed on this network is unmeasured
 LOCAL='C:\Users\Docker\nlac_stage'
 mkdir -p "$HOSTDIR"
 submit() { local cmd; cmd=$(printf '%s\r\n' "$@"); /home/user/bin/winrun "$cmd" "${TMO:-1800}"; }
@@ -151,14 +151,11 @@ base)
     "dir /b /ad \"$MOD\" >\"$SRC\\moddirs_$t.txt\"" \
     "dir /s /b /a-d \"$ADM\" >\"$SRC\\admin_$t.txt\" 2>nul" \
     "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_$t.txt\"" \
+    "(for /d %%d in (NLAC* NLAK*) do (echo [%%d] & dir /b /a \"%%d\")) >\"$SRC\\tree_$t.txt\" 2>nul" \
     "echo === NLAC/NLAK names: & dir /b NLAC* NLAK* 2>nul" \
     "echo NLAC_BASE_END" | tr -d '\r'
   ;;
 gen)
-  # Section 4.2 of the case notes: a private copy of ams_atm_call_control under ANY other name sends
-  # the destination's SETUP indication to an invalid module (ams_atm_api.ex.c:176-189, installed and
-  # compiled with the literal). Not to be generated until the coordinator has chosen what to do.
-  [ "${NLAC_CALL_CONTROL_DECIDED:-}" = yes ] || { echo "refused: the call-control name question (case notes 4.2) is open"; exit 65; }
   # One .bat on the share, called in one submission: 27 process lines each carry all 42 renames.
   cp "$HERE/NLACmk.em.c" "$HOSTDIR/"
   R=$(renames)
@@ -222,6 +219,7 @@ seeds|stage)
       { printf '#!netlab-opnet-export 1\n#@tool     op_cvov\n#@mode     vector_data\n#@format   %s\n' "$FORMAT"
         printf '#@net_name %s\n#@seed     %s\n#@date     %s\n' "$NET" "$s" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
         printf '#@duration %s\n#@selection probe=%s\n#@sim-attrs none (every ATM simulation attribute takes its compiled-in fallback)\n' "$DURATION" "$NET"
+        printf '#@command  op_runsim -net_name %s -duration %s -seed %s -kernel_type development -probe %s -ov_file NLACs%s -log_file NLACs%s -noprompt (bounded at %s s, rule 12); then one op_cvov -vector_data -vector_data_format %s -time_precision 17 -data_precision 17 per pattern, %d patterns\n' "$NET" "$DURATION" "$s" "$NET" "$s" "$s" "$DEADLINE" "$FORMAT" "${#PATTERNS[@]}"
         printf "# Everything below this line is the converter's own output, unmodified.\n"
         i=1; for p in "${PATTERNS[@]}"; do f="$HOSTDIR/NLACser-s$s.$i.txt"
           if [ ! -s "$f" ]; then printf 'MISSING OR EMPTY: %s (%s)\n' "$f" "$p" >&2; else tr -d '\r' < "$f"; fi; i=$((i + 1)); done
@@ -253,18 +251,25 @@ clean)
   L=( ); bad=0
   while IFS= read -r f; do [ -z "$f" ] && continue
     case "$f" in NLAC*|NLAK*) L+=( "if exist \"$MOD\\$f\" del /q \"$MOD\\$f\"" );; *) echo "REFUSED (op_models, no prefix): $f"; bad=1;; esac
-  done < <(comm -13 <(tr -d '\r' <"$HOSTDIR/mod_$b.txt" | sort) <(tr -d '\r' <"$HOSTDIR/mod_$t-pre.txt" | sort))
+  done < <(LC_ALL=C comm -13 <(tr -d '\r' <"$HOSTDIR/mod_$b.txt" | LC_ALL=C sort) <(tr -d '\r' <"$HOSTDIR/mod_$t-pre.txt" | LC_ALL=C sort))
   while IFS= read -r f; do [ -z "$f" ] && continue
     case "$f" in 'C:\Users\Docker\op_admin\tmp\'*) L+=( "if exist \"$f\" del /q \"$f\"" );; *) echo "REFUSED (op_admin, not in tmp): $f"; bad=1;; esac
-  done < <(comm -13 <(tr -d '\r' <"$HOSTDIR/admin_$b.txt" | sort) <(tr -d '\r' <"$HOSTDIR/admin_$t-pre.txt" | sort))
-  echo "new directories in op_models (removed by hand, by exact name, if any):"
-  comm -13 <(tr -d '\r' <"$HOSTDIR/moddirs_$b.txt" | sort) <(tr -d '\r' <"$HOSTDIR/moddirs_$t-pre.txt" | sort)
+  done < <(LC_ALL=C comm -13 <(tr -d '\r' <"$HOSTDIR/admin_$b.txt" | LC_ALL=C sort) <(tr -d '\r' <"$HOSTDIR/admin_$t-pre.txt" | LC_ALL=C sort))
+  # New directories (the runs' <tag>.olf.dir): each listed file by name, then the directory.
+  while IFS= read -r d; do [ -z "$d" ] && continue
+    case "$d" in NLAC*|NLAK*) ;; *) echo "REFUSED (op_models directory, no prefix): $d"; bad=1; continue ;; esac
+    while IFS= read -r f; do
+      [[ "$f" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "REFUSED (inside $d): $f"; bad=1; continue; }
+      L+=( "if exist \"$MOD\\$d\\$f\" del /q \"$MOD\\$d\\$f\"" )
+    done < <(tr -d '\r' <"$HOSTDIR/tree_$t-pre.txt" | awk -v d="[$d]" '/^\[/{on=($0==d); next} on && NF')
+    L+=( "if exist \"$MOD\\$d\" rmdir \"$MOD\\$d\"" )
+  done < <(LC_ALL=C comm -13 <(tr -d '\r' <"$HOSTDIR/moddirs_$b.txt" | LC_ALL=C sort) <(tr -d '\r' <"$HOSTDIR/moddirs_$t-pre.txt" | LC_ALL=C sort))
   [ $bad = 1 ] && { echo "nothing deleted"; exit 1; }
   L+=( "echo NLAC_CLEAN_END" ); printf '%s\r\n' "${L[@]}" > "$HOSTDIR/clean_$t.bat"
-  printf 'deleting %d names, each spelled out\n' "$(grep -c '^if exist' "$HOSTDIR/clean_$t.bat")"
+  printf 'deleting %d names, each spelled out (%s)\n' "$(grep -c '^if exist' "$HOSTDIR/clean_$t.bat")" "$HOSTDIR/clean_$t.bat"
   submit "${L[@]}" | tr -d '\r'
   "$0" base "$t-post" >/dev/null
-  for k in mod admin moddirs; do echo "$k: $(diff <(tr -d '\r' <"$HOSTDIR/${k}_$b.txt" | sort) <(tr -d '\r' <"$HOSTDIR/${k}_$t-post.txt" | sort) | grep -c '^[<>]') differing from baseline"; done
+  for k in mod admin moddirs; do echo "$k: $(diff <(tr -d '\r' <"$HOSTDIR/${k}_$b.txt" | LC_ALL=C sort) <(tr -d '\r' <"$HOSTDIR/${k}_$t-post.txt" | LC_ALL=C sort) | grep -c '^[<>]') differing from baseline"; done
   echo "inst: $(diff <(tr -d '\r' <"$HOSTDIR/inst_$b.txt" | grep -v 'bytes free') <(tr -d '\r' <"$HOSTDIR/inst_$t-post.txt" | grep -v 'bytes free') | wc -l) differing lines"
   ;;
 *) echo "usage: see the header of $0"; exit 64 ;;

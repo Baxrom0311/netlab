@@ -1716,3 +1716,12 @@ What it took, in the order the run met it:
   reference turns recording off with `atm_spvx_conf`'s `ATM VC Record Routes`, a configuration
   node these three devices do not include. The case sets the same flag
   (`ams_atm_record_routes_set`, `ams_atm_global_support.ex.c:143`) and puts it back after.
+- **The per-VC and switch-queue statistics were never written** (finding K122). The two
+  descriptors declared no statistic, so each `Oms_Dim_Stat_Reg` met a dimension of 0 and returned
+  the nil handle. `ams_atm_layer_v3` now declares the nine `ATM VC` statistics and `ams_atm_sw_v3`
+  the eleven dimensioned `ATM Switch` ones, each with the reference's dimension of 1000
+  (`sim/modules/refport/src/refport_models.cpp`).
+
+The same three devices are the validation case `atm-uni-svc-call`, run for 10 s with sixteen
+compared numbers. Its notes, and the plan for its reference capture, are
+`sim/validation/cases/atm-uni-svc-call.md`.
