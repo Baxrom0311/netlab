@@ -695,11 +695,11 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                 if (model::medium_of(tx) != model::Medium::Radio || tx.kind != netlab::model::ModuleKind::Transmitter)
                     continue;
                 std::string mac, rx;
-                for (const auto& c : nm->connections)
-                    if (c.kind == netlab::model::ConnKind::Stream && c.dst_module == tx.name) mac = c.src_module;
-                for (const auto& c : nm->connections)
+                for (const auto& cn : nm->connections)
+                    if (cn.kind == netlab::model::ConnKind::Stream && cn.dst_module == tx.name) mac = cn.src_module;
+                for (const auto& cn : nm->connections)
                     for (const auto& m : nm->modules)
-                        if (c.kind == netlab::model::ConnKind::Stream && c.dst_module == mac && c.src_module == m.name &&
+                        if (cn.kind == netlab::model::ConnKind::Stream && cn.dst_module == mac && cn.src_module == m.name &&
                             model::medium_of(m) == model::Medium::Radio)
                             rx = m.name;
                 auto port = wireless::attach_to_radio_medium(net, air, *medium, *nm, *inst, tx.name, rx, {});

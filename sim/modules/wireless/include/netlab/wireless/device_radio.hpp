@@ -29,12 +29,12 @@ namespace netlab::wireless {
 // The medium of a run: `shared` installed in `net` and the `wlan_radio_medium` module in a node
 // of its own, named `name`, in `partition`. The wireless process models must already be in the
 // registry (wireless::register_models, or the product's registry). Once per network.
-struct RadioMedium {
+struct RadioMediumNode {
     process::ObjId node = process::kInvalidObjId;
     process::ObjId medium = process::kInvalidObjId;
     kernel::PartitionId partition = 0;
 };
-std::expected<RadioMedium, std::string> add_radio_medium(process::Network& net, WirelessShared& shared,
+std::expected<RadioMediumNode, std::string> add_radio_medium(process::Network& net, WirelessShared& shared,
                                                          std::string name = "radio_medium",
                                                          kernel::PartitionId partition = 0);
 
@@ -53,7 +53,7 @@ struct RadioPort {
     std::size_t rx_radio = 0;
 };
 std::expected<RadioPort, std::string> attach_to_radio_medium(process::Network& net, WirelessShared& shared,
-                                                             const RadioMedium& medium, const model::NodeModel& nm,
+                                                             const RadioMediumNode& medium, const model::NodeModel& nm,
                                                              const model::DeviceInstance& dev,
                                                              std::string_view tx_module, std::string_view rx_module,
                                                              const StationOptions& opt);

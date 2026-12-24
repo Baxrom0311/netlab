@@ -9,7 +9,7 @@ namespace netlab::wireless {
 
 using process::ObjId;
 
-std::expected<RadioMedium, std::string> add_radio_medium(process::Network& net, WirelessShared& shared,
+std::expected<RadioMediumNode, std::string> add_radio_medium(process::Network& net, WirelessShared& shared,
                                                          std::string name, kernel::PartitionId partition) {
     if (net.models().find("wlan_radio_medium") == nullptr)
         return std::unexpected<std::string>("add_radio_medium: the registry holds no wlan_radio_medium "
@@ -23,7 +23,7 @@ std::expected<RadioMedium, std::string> add_radio_medium(process::Network& net, 
     auto medium = net.add_module(*node, "medium", process::ModuleKind::Processor, attrs);
     if (!medium) return std::unexpected<std::string>("add_radio_medium: add_module refused the medium");
     shared.set_medium(*medium);
-    return RadioMedium{*node, *medium, partition};
+    return RadioMediumNode{*node, *medium, partition};
 }
 
 namespace {
@@ -35,7 +35,7 @@ const model::Module* module_of(const model::NodeModel& nm, std::string_view name
 }  // namespace
 
 std::expected<RadioPort, std::string> attach_to_radio_medium(process::Network& net, WirelessShared& shared,
-                                                             const RadioMedium& medium, const model::NodeModel& nm,
+                                                             const RadioMediumNode& medium, const model::NodeModel& nm,
                                                              const model::DeviceInstance& dev,
                                                              std::string_view tx_module, std::string_view rx_module,
                                                              const StationOptions& opt) {
