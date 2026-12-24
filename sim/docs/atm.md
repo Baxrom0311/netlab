@@ -65,7 +65,7 @@ and conditions are bound by name:
 
 | Process model | Role |
 |---|---|
-| `atm_switch` (`AtmSwitchProcess`) | the switch: one `AtmSwitch` fabric, one server per port |
+| `atm_switch` (`AtmSwitchProcess`) | the switch: one `AtmSwitch` fabric, one queue processor and transmitter per port, on the reference's cell-slot grid |
 | `atm_uni` (`AtmUniProcess`) | the ATM-attached host's AAL5 entity and line port |
 
 Everything else is a plain class, callable and testable without a simulation. That split is
@@ -244,14 +244,16 @@ including the assertion that every class's offered and discarded counts stay at 
 
 Lookup delay is configurable per switch as `vc_lookup` and `vp_lookup`, the VP lookup being the
 cheaper of the two (F16). A lookup that fails is charged the VC lookup, because that is the
-lookup that was performed.
+lookup that was performed. **Both default to the reference's declared defaults, 1e-10 s for a VC
+and 1e-11 s for a VP** (`atm/ams_atm_layer_v3.pr.m`, decoded into
+`refport/src/ref_prm_defaults.inc`). Until 2026-12-23 both defaulted to zero, which put every cell
+on its output queue 100 ps before the reference's (finding K94 (c), closed).
 
 **And it is charged as a delay, not only reported.** The reference hands a looked-up cell on to
 its switching module with exactly that delay, so `atm_switch` holds the cell for it before it can
 reach an output queue: a new forced state `lookup`, one self interrupt per cell, drained
 first-in-first-out, and the held time is part of the latency the switch reports for that cell.
-With both delays at their default of zero no extra event is created and the cell is handled on
-arrival. A review of the first version of this module found the two attributes parsed, stored and
+With both delays set to zero no extra event is created and the cell is handled on arrival. A review of the first version of this module found the two attributes parsed, stored and
 reported by `lookup_delay()` but never charged to anything, so a switch configured with a 6 µs VC
 lookup added exactly nothing to the cell transfer delay; the end-to-end test now measures the
 difference between two runs of the same scenario and requires it to be the delay, once per hop.
@@ -423,19 +425,35 @@ half of open item 22.
 
 ### 8.1 `atm_switch`
 
-States `init` (forced), `idle`, `arrival` (forced), `lookup` (forced), `transmit` (forced).
-`init` reads the `SwitchSetup` installed for this module, adds the ports and cross-connects, and
-registers the per-port and per-class statistics with their dimensions and annotations. `lookup`
-is where a cell waits out its VP/VC lookup delay when the switch has one configured.
+States `init` (forced), `idle`, `arrival` (forced), `lookup` (forced), `dequeue` (forced),
+`transmit` (forced). `init` reads the `SwitchSetup` installed for this module, adds the ports and
+cross-connects, and registers the cell latency and the per-class cell loss ratios; the ten queue
+statistics are registered later, one queue at a time (section 9.3). `lookup` is where a cell waits
+out its VP/VC lookup delay, by default the reference's 1e-10 s for a VC-switched cell and 1e-11 s
+for a VP-switched one.
 
-Each port is a server. When it is idle and the queue is not empty it takes one cell, holds it for
-one cell time (424 bits over the port rate), and hands it to the link when the last bit has
-gone. So a hop costs one cell serialisation plus the link's propagation delay, plus the switch's
-lookup delay when it is configured. Measured over a three-switch PVC at OC-3 with 100 µs links
-and no lookup delay: the minimum cell delay is 410.905 µs, which is 4 × 100 µs + 4 × 2.726 µs,
-and the maximum is exactly one more cell time, the second cell of each two-cell PDU waiting
-behind the first. Measured again over the same three switches with `vc_lookup` at 6 µs: the floor
-is 428.905 µs, exactly 18 µs more, which is the delay once per hop and nothing else.
+**Each port sends on the reference's cell-slot grid (finding K94, closed 2026-12-23).** A port is
+the reference's queue processor in front of a point-to-point transmitter. A cell that joins the
+queue of an idle processor is taken at once, and handed to the transmitter at the next whole cell
+time counted from the previous departure (`ams_qm_dequeue_time_get`,
+`atm/ams_qm_support.ex.c:594-651`; `ams_atm_sw_extract_and_send_immediate`,
+`atm/ams_atm_sw_v3.pr.c:5002-5050`). Each dequeue schedules the next at its own service
+completion, one cell time later, which becomes the previous departure
+(`ams_atm_sw_cell_dequeue_schedule`, `:3176-3236`); a cell queued before it leaves at it, and an
+empty queue makes the processor idle (`utilities/oms/oms_qm.ex.c:3437-3459`, `:1211-1216`). The
+slot arithmetic is the reference's, in double seconds counted from t = 0, so a port's departures
+fall on whole multiples of its cell time and do not accumulate the kernel's picosecond rounding of
+2726337 ps a cell; the transmitter then clocks the cell out in that rounded cell time, as it does
+for the reference's own switch run through this kernel. Until 2026-12-23 a port took a cell the
+moment it was free and the cell left one rounded cell time later.
+
+So a hop costs the lookup, the wait for the next slot, one cell serialisation and the link's
+propagation delay. Measured over a three-switch PVC at OC-3 with 100 µs links and the default
+lookup: the smallest cell delay is 412.706 µs and the largest 418.107 µs, where the bare
+journey, 4 × 100 µs + 4 × 2.726 µs, is 410.905 µs, and every cell's delay is the one the slot grid
+predicts for it to 5 ns. With `vc_lookup` at 6 µs the smallest rises by 16.770 µs and not by
+3 × 6 µs, because the slot wait each cell then has is different (both were 410.905 µs and exactly
+18 µs more before the grid, with no lookup by default).
 
 **The fabric delay (A7).** On top of whichever lookup delay applies, the reference charges every
 cell `1 / Switching Speed` seconds, the switching speed being an attribute in cells per second
@@ -446,7 +464,9 @@ and agreed with ours before the attribute existed; a configured one did not. `Sw
 carries it and `switch_delay()` is the whole time a cell is held. Measured on the same
 three-switch scenario the lookup-delay figures above come from, with `Switching Speed` at
 250 000 cells/s and no lookup delay at all: the floor rises by exactly 12 µs, which is 3 × 4 µs,
-the delay once per switch and nothing else (Debug build, ASan+UBSan, GCC 15, 2026-12-20).
+the delay once per switch and nothing else (Debug build, ASan+UBSan, GCC 15, 2026-12-20). On the
+slot grid and over the default lookup it rises by 14.712 µs, each cell's delay again the one the
+grid predicts (Debug build, ASan+UBSan, GCC 15.2, 2026-12-23, branch `sim/atm-k94-k95`).
 
 `arrive` does, in order: bounds and format check; count received, 424 bits; resolve the
 connection (unknown or released → drop, no CLR change); count the cell as offered to its class;
@@ -551,7 +571,7 @@ per-class names); and its global counters are process-wide rather than per node.
 Indexed in the order CBR, RT_VBR, NRT_VBR, ABR, UBR: `ATM.<TAG> Cell Delay (sec)`,
 `ATM.<TAG> Cell Delay Variation`, `ATM.<TAG> Cell Loss Ratio`.
 
-### 9.3 Per switch port (F14)
+### 9.3 Per switch queue (F14)
 
 `ATM Switch.Cell Latency (secs)` — note "secs", not "sec" —
 `ATM Switch.Traffic Sent (packets/sec)`, `... Sent (bits/sec)`, `... Received (packets/sec)`,
@@ -559,14 +579,26 @@ Indexed in the order CBR, RT_VBR, NRT_VBR, ABR, UBR: `ATM.<TAG> Cell Delay (sec)
 `ATM Switch.Buffer Usage (packets)`, `... (bytes)`, `ATM Switch.Queuing Delay (sec)`,
 `ATM Switch.Queue Delay Deviation (sec)`.
 
-The names are the reference's, letter for letter. The **dimension** is not, and the title of this
-section overstates what was reproduced:
+The names are the reference's, letter for letter, and since 2026-12-23 so are the meanings and
+the dimension of the ten other than `Cell Latency` (findings K94 and K95, closed):
 
-* In the reference the ten statistics other than `Cell Latency` are registered per **queue** —
-  the dimension string names the port, the buffer pool and the queue index — so a port with ten
-  per-VC queues has ten instances of each. Ours are registered per **port**, with the port as the
-  dimension and an annotation of our own. A reader looking for one queue's buffer occupancy will
-  not find it.
+* They are registered per **queue**, a port's queue of one service category -- the reference's
+  per-class buffer -- when a cell is first offered to it (`ams_atm_sw_v3.pr.c:4139`, `:4599-4718`),
+  so the dimensions are numbered in the order the queues were first used. Each is annotated
+  `Port [<port>] : Per Class Buffer : <CLASS> Queue` and renamed `<scheme> <name> <annotation>`, as
+  the reference does. A queue nothing has reached writes nothing; until 2026-12-23 they were per
+  port, and every port's buffer statistics wrote 0 at t = 0.
+* `Queuing Delay` is each cell's own wait, from joining the queue to its dequeue slot, and `Queue
+  Delay Deviation` is that wait's distance from the mean of the waits before it, with
+  `OPC_DBL_INVALID` as the first sample (`oms_stat_point_deviance_obtain`). Both are written at the
+  dequeue, beside `Traffic Sent`; `Traffic Received` and `Buffer Usage` are written as a cell joins
+  the queue. A cell the queue drops is counted as dropped and as received there; one lost before
+  any queue (unknown or released VC, the policer, a port the switch lacks) is in no queue
+  statistic, only in its class's cell loss ratio, as in the reference, whose policer is in its
+  translator.
+* `[atmcompare]` in `sim/modules/refport/tests/test_atm_models.cpp` runs the reference's switch and
+  this one on the same cells and asserts all ten series of both queues identical, sample for
+  sample.
 * `Traffic Sent`, `Traffic Received`, `Traffic Dropped` and `Cell Latency` also exist in the
   reference as *undimensioned* whole-device statistics of its ATM **cloud** node (registered at
   index 0), which is a different device from a switch with ports. Ours at index 0 is port 0 only.
@@ -575,16 +607,10 @@ section overstates what was reproduced:
   measurement, from the cell's arrival on an input port to its last bit leaving an output port.
   A comparison of the two series is meaningless whatever the name says.
 
-One thing in this group is deliberately **not** the variance: `Queue Delay Deviation (sec)` is a
-standard deviation, because its name carries the unit `(sec)` and a variance of a delay is not in
-seconds. The reference hands this series to its shared queue-manager library under a "queuing
-delay jitter" selector. **That library is NOT a header and a binary** -- corrected 2026-12-18:
-`~/opnet_std/std/utilities/oms/oms_qm.ex.c` is 185 KB of source and "jitter" appears in it, so
-what it computes can be read and this is an open finding rather than an unknown. The name was
-followed instead of guessing, which may still turn out to be right. The AAL's `Delay
-Variation` names, which carry no unit, are the variance - see 9.1.
-
-Open item 21.
+Open item 21, narrowed to `Cell Latency`. `Queue Delay Deviation (sec)` was a running standard
+deviation here until 2026-12-23, chosen from the name. The reference's "queuing delay jitter" was
+read and run that day: the point deviance above, not a standard deviation (finding K95 (b)). The
+AAL's `Delay Variation` names, which carry no unit, are the variance - see 9.1.
 
 ### 9.4 Per VC
 
@@ -844,9 +870,9 @@ the builder's, plus both reviews' own suites, measured on the merged tree: (Coun
 | padding table, length-check invariants, loss scenarios | `test_aal5.cpp` |
 | 0.081 vs 0.082 burst tolerance, `ADADADAD`, period-3 trace, MBS edge | `test_gcra.cpp` |
 | 0 CBR waits over one slot in 300 slots | `test_queueing.cpp` |
-| 410.905 µs floor over three switches, 428.905 µs with a 6 µs VC lookup | `test_endtoend.cpp` |
+| 412.706 µs smallest and 418.107 µs largest over three switches, + 16.770 µs with a 6 µs VC lookup (410.905 µs and + 18 µs before the slot grid, K94) | `test_endtoend.cpp` |
 | the smallest and largest SDU, a zero-length run, a port with no rate, a switch with no ports, the parser's value bounds, a next hop on an ICI | `test_edges.cpp` |
-| CBR worst 412 µs, UBR worst 237 ms, CLR 0 vs > 0.3 | `test_endtoend.cpp` |
+| CBR worst 626.000 µs under RR and 520.000 µs under PQ (626.726 and 520.726 µs before the slot grid, K94), UBR worst 237 ms, CLR 0 vs > 0.3 | `test_endtoend.cpp` |
 | 100 kB signature identical over 6 partition/thread combinations | `test_endtoend.cpp` |
 | 22 cells for a 1020-octet datagram, 23 when fragmented | `test_ipoveratm.cpp` |
 | 22 cells for a 1028-octet UDP/IP datagram, `UDP.Session Delay (sec)` to 5 ns | `test_udpoveratm.cpp` |
@@ -1193,7 +1219,11 @@ Said as plainly as what is.
     reference's letter for letter, but ten of the eleven are registered per queue there, with a
     dimension string naming the port, the buffer pool and the queue index. `Cell Latency (secs)`
     is worse than a dimension mismatch: in the reference it is a latency drawn from a configured
-    distribution, an input, and ours is a measurement. Section 9.3.
+    distribution, an input, and ours is a measurement. Section 9.3. **Narrowed 2026-12-23:** the
+    ten are per queue now, with the reference's meanings, and agree with its switch sample for
+    sample (findings K94 and K95, closed). `Cell Latency (secs)` is what remains: the reference
+    registers it only on a cloud node (`ams_atm_sw_v3.pr.c:3910`), and ours writes it on every
+    switch.
 22. **The discard thresholds are fractions of the port, not cell counts on the queue.** The
     reference compares an absolute cell count, strictly greater-than, against the occupancy of
     the VC's own queue; we compare a fraction, at-or-above, against the whole port's occupancy.
@@ -1283,10 +1313,11 @@ were found by both reviews and are recorded there once.
     the per-cell `std::map` insert and erase is one allocation each on the hot path. A small
     ring indexed by a per-cell slot would cost nothing. Related: now that a configured lookup
     delay really is charged, a cell waiting for its lookup when the run ends is in neither a
-    queue nor `in_flight_`, so `AtmSwitchProcess::cells_in_flight()` does not see it and the
+    queue nor on a port's wire, so `AtmSwitchProcess::cells_in_flight()` does not see it and the
     per-port identity `cells_in == cells_sent + cells_dropped` can be short by the cells in
-    lookup. With the default zero lookup delay there are none, which is why the end-to-end
-    conservation test still balances exactly.
+    lookup. The default lookup is the reference's 1e-10 s since 2026-12-23, so only a cell that
+    arrived in the last 100 ps of the run can be missed; the end-to-end conservation tests still
+    balance exactly.
 33. **The input port of an arriving cell is found by a linear scan of the port table.**
     `arrival_enter` walks `setup_->in_strm` looking for the stream the interrupt came in on, so a
     32-port switch compares up to 32 entries per cell. Measured per-cell cost does not blow up
@@ -1327,7 +1358,8 @@ were found by both reviews and are recorded there once.
     differs. The reference dimensions the ten statistics other than `Cell Latency` per **queue**;
     ours are per **port**. And `Cell Latency (secs)` is still a different quantity on each side —
     an input drawn from a distribution there, a measurement here. Section 9.3 states both, with
-    the evidence, and is the entry to trust.
+    the evidence, and is the entry to trust. **Narrowed 2026-12-23:** the dimension is per queue
+    now (finding K95, closed), and only `Cell Latency` survives (item 21).
 
     The lesson for the next fidelity check: **a statistic name that is assembled from parts at
     registration cannot be found by searching for the assembled name.** Grepping the install for
@@ -1348,3 +1380,342 @@ reference's header types and identifiers. `sim/CONTRACT.md`'s clean-room rule en
 be taken from the installation and a declaration is not on that list. The convention is in
 `sim/docs/model-authoring.md`; the change and what it was measured against are in
 `sim/docs/validation.md` section 28.
+
+## 17. The reference's own ATM models in `refport` (2026-12-22)
+
+This module is written from the reference's behaviour. Separately, `sim/modules/refport` compiles
+the reference's own ATM C into the product. This section says how far that has got, and where the
+two meet. Line numbers are the reference's own (our copies' are four more).
+
+**The cost, measured.** `sim/tools/opnet/census/atm_closure.py` costs the reference's ATM models
+with `port_rank.py`'s closure rule; its outputs are committed beside it
+(`census/atm_closure/as-it-stands.*`, and `with-ip-seam-supplied.*` for the what-if in which the
+product supplies the 28 IP procedures the ATM files reach). The census puts six models
+(`ams_atm_layer_v3`, `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_aal_disp_v3`,
+`ams_atm_call_control`, `ams_atm_signaling`) in front of the same 70 devices. Re-measured on this
+branch after the two support tiers below landed (GCC 15.2 Debug archives, registry 102 names):
+
+| root | files still needed | lines | unresolved | refused | with the IP seam supplied |
+|---|---|---|---|---|---|
+| `ams_atm_sw_v3` | 1 | 6841 | 0 | 0 | 1 file, 6841 lines |
+| `ams_atm_trans_v3` | 1 | 1588 | 0 | 0 | 1 file, 1588 lines |
+| `ams_atm_layer_v3` | 1 | 1866 | 0 | 1 | 1 file, 1866 lines |
+| `ams_aal_disp_v3` | 6 | 12628 | 0 | 1 | the same |
+| `ams_atm_call_control` | 29 | 88967 | 7 | 23 | 4 files, 14286 lines |
+| `ams_atm_signaling` | 32 | 93648 | 7 | 25 | 7 files, 18967 lines |
+
+The seven unresolved symbols are the `Oma_Ot_*` table reader the IP group calls; the 23-25 refused
+procedures are animation, raw-pointer packet fields (finding K6) and dynamic loading, also all
+reached through the IP group. No file of the closure names a bus or radio object type.
+
+**What has landed**, verbatim with provenance under `sim/modules/refport/ref/src`: sixteen support
+files, 20574 lines -- tier 1, ten files (`ams_atm_gw`, `ams_atm_sim_attr_cache`, `ams_pk_support`,
+`ams_qm_support`, `ams_sscop_support`, `ams_atm_ima_support`, `ams_atm_rte_support`,
+`oms_atm_pvc_notif_log_support`, `pnni_gbl_support`, `pnni_rte_notif_log_support`), and tier 2, six
+(`ams_atm_api`, `ams_atm_global_support`, `ams_atm_notif_log_support_v2`, `ams_atm_support_v3`,
+`ams_tm_support`, `ams_atm_address_support`). Each is driven from a process by
+`tests/test_atm_tier1.cpp` and `tests/test_atm_tier2.cpp` (seventeen cases, 224 assertions). One
+procedure was refused by name: `ip_support_traf_characteristic_destroy`
+(`src/ref_ip_support.cpp`), reached from `ams_atm_api.ex.c:227` and `:230` only for a connection
+carrying IP traffic characteristics; since the IP support layer landed (2026-12-24, branch
+`sim/ip-support`), the reference's own `ip_support.ex.c` defines it, and the eight further
+IP-over-ATM procedures `src/ref_ip_support.cpp` refused, from the same cycle. The reference's own defects found on the way are finding
+K90. **No reference ATM process model runs yet**, so no device moves: each of the three cheapest
+roots still needs its `FsmDef` table, its attributes (the switch's port and buffer configuration are
+compound), the `ams_atm_cell` format -- which this module calls `atm_cell` -- and its ICIs.
+`ams_atm_trans_v3.pr.c` compiles under both compilers with no diagnostic; `ams_atm_sw_v3.pr.c`
+raises 18 `-Wformat-overflow` and one `-Wmisleading-indentation` under GCC and four
+`-Wsometimes-uninitialized` under Clang, none of them read yet.
+
+**Where the two can be run on the same input, they agree.** The reference's `ams_atm_vc_gcra`
+(`ams_atm_support_v3.ex.c:6379`) and this module's `LeakyBucket` were run on one nine-cell
+sequence with I = 0.25 s and L = 0.125 s, three cells landing exactly on the limit: the same
+answer for every cell, `1 0 1 0 1 0 0 1 1`; the standard's inclusive form gives
+`1 1 0 1 1 0 1 0 1` (`[atmgcra]`). That is fact F9 confirmed by running the reference's code
+rather than by reading it. No disagreement with this module was found, so none is recorded.
+
+**What a partitioned ATM network means for the reference's models (finding K49).** The process
+registry answers a pointer attribute only when the caller and the record's node are in one
+partition, and aborts by name otherwise. Three reads in the ATM closure take a pointer from a
+record found by a discovery:
+
+* `ams_atm_sw_v3.pr.c:4059`, in `ams_atm_sw_nbr_atm_address_find`, runs while the switch configures
+  each port (`:1071`, `:1082`, `:1106`): it walks the port's link to the receiver in the
+  NEIGHBOURING node, finds that node's `atm_layer` record and reads its `atm_state`. Every ATM
+  switch does this for every link at configuration. And it keeps the answer: `:1242` stores
+  `&nbr_atm_state_ptr->atm_address` in the port descriptor, and
+  `ams_atm_support_v3.ex.c:4754` and `:4770` (`ams_atm_is_direct_neighbor`) dereference it during
+  the run -- a read of another node's memory that no registry call mediates.
+* `ams_atm_support_v3.ex.c:1361` and `:1390` (`ams_atm_state_info_get`) read the `atm_state` of the
+  record found by a discovery filtered on the node of the module passed in. Every caller in the
+  installation passes its own module (`ams_atm_call_control.pr.c:2626`, `ams_aal_disp_v3.pr.c:479`,
+  `ams_atm_signaling.pr.c:1390`, `ams_ipif_v4.pr.c:5438`) or the connection's application module
+  (`ams_atm_api.ex.c:338`), which is on the caller's node. So these two cross nodes only by what the
+  procedure allows, not by what its callers do; `[k49]` runs it within one node.
+
+So: with the reference's switch, **every pair of ATM nodes joined by a link must be in one
+partition**. A placement that cuts an ATM link stops at t = 0 with
+`oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)`. Lifting that refusal would not
+be enough, because of the stored pointer above. And independently of the registry, the support
+code keeps network state at file scope that every ATM node writes during the run -- the dynamic
+address pool (`ams_atm_address_resolve`, `max_address`, `address_list`), the call-reference counter
+`AmsI_Call_Count`, the network cell totals behind the cell loss ratio, the call counters
+(`sim/tools/opnet/ref_state_kinds.tsv`, 14 objects of kind `network` in the second tier): finding
+K50 marks a model that reaches them network-wide, and a network-wide model is refused in two
+partitions. In practice a network built from the reference's ATM models runs in one partition, on
+any number of threads; this module's own `atm_switch` and `atm_uni` carry no such restriction.
+
+## 18. The translator, the switch and the layer in `refport` (2026-12-23)
+
+`ams_atm_trans_v3`, `ams_atm_sw_v3` and `ams_atm_layer_v3` are compiled into the product verbatim
+and registered (`sim/modules/refport/src/refport_models.cpp`). Their tables were read off the
+generated macros by `sim/tools/opnet/pr_fsm_table.py`: 6, 10 and 9 states. `begsim intrpt` is on
+for all three, and `endsim intrpt` only for the switch. Each of the 29 compiler diagnostics and 13
+flow-gate sites was read. The CMake comment and `tests/flow_gate_baseline.txt` give each one;
+three are reference defects, K90 (h)-(j). The state audit marks all three models network-wide:
+each reaches the run-wide cell totals of `ams_atm_support_v3.ex.c` (`ams_atm_total_cells_sent`,
+`_discarded`). The switch also reaches two SAR buffers that every switch shares
+(`ams_atm_sw_v3.pr.c:2622-2623`). So none of the three runs in two partitions.
+
+**The cell.** The reference's cell is `ams_atm_cell`, declared in
+`sim/modules/refport/src/atm_formats.cpp` under its own name. Its layout is not our `atm_cell`'s:
+the reference keeps the header as one structure field, and that struct also carries the output
+port, the three input values and a call reference. The field is a structure field of finding K6
+(`packet::FieldDef::structure`, `packet::StructRef`): the packet holds the model's block, copies
+it through `ams_atm_cell_fdstruct_copy` on `op_pk_copy` and frees it through `op_prg_mem_free`, and
+a model that writes through `op_pk_nfd_access`'s pointer writes the field. Until 2026-12-24 the
+block was carried as its bytes, a mechanism of this branch's own beside StructRef; it is gone.
+The translator translates VPI and VCI
+exactly that way (`ams_atm_trans_v3.pr.c:454-486`, copy lines). `tests/test_atm_models.cpp
+[atmcell]` checks the following:
+- sizes: 384 bits fresh and 424 once the header is set;
+- the struct form: the packet adopts the caller's struct;
+- copies: a write lands in the field, and a copy taken before a later write does not see that write;
+- the get form: it strips the field.
+
+**What runs (2026-12-23, round 3).** One reference switch carries cells through our kernel. The
+node is `atm4_crossconn_adv`'s: `ATM_switch`, `ATM_trans` and `ATM_layer`, four receivers and four
+transmitters, and four `Per-Port Configuration` rows named P0-P3. Its far ends are four end
+stations on 155.52 Mbit/s duplex links of 1 us. In `sim/modules/refport/tests/test_atm_models.cpp`:
+- `[atmrun]`: the node configures.
+- `[atmpvc]`: a test process standing in for call control fills the VC table. It is
+  `am_pvc_crossconnect` in `tests/atm_models_c_probe.c`, following
+  `ams_atm_call_control.pr.c:1225-1304` and the hard-PVX path line by line. Ten cells then cross,
+  P0 2/33 to P2 0/44.
+- `[atmcells]`: three PVCs, two sources and two sinks. The translation, the slot grid, the
+  queueing, ten statistics and the reference's own statistic sentinel are asserted.
+- `[atmcells][determinism]`: the same under 1, 2 and 4 threads. The models keep network-wide
+  state, so they are refused across partitions.
+- `[atmcompare]`: the same cells through this module. Every difference became K94 or K95, and
+  since both were fixed here (2026-12-23) the case asserts agreement: every cell reaches its sink
+  at the same picosecond on both sides, and all ten queue statistics of both queues are the same
+  series, sample for sample in time and value, the reference's deviation sentinel first. Run
+  against this module as it was before the fix, it fails 24 of its checks.
+- `[atmcompare][determinism]`: our side of that comparison, across 1, 2 and 4 partitions at 1,
+  2 and 4 threads, gives the serial run's arrivals and series.
+
+What it took, each piece on our side:
+1. `op_ima_obj_selfdesc_characteristic_get` is implemented, no longer refused. The node model's
+   self description is carried through the model format at minor 3 (`sim/docs/node-models.md`
+   1b), copied onto the node by `instantiate_device`, and answered by
+   `kp::op_ima_obj_selfdesc_characteristic_get`. The layer's `Vendor` question (`:258`) gets
+   FAILURE on a node with no such characteristic. That is what every caller is written for, and
+   none reads the buffers after it.
+2. `ATM Parameters` is declared by the general `.pr.m` defaults decoder
+   (`src/ref_prm_defaults.{hpp,cpp,inc}`, from the tail-models branch, commit `7bde4ddf`). The test
+   adds the node model's three further port rows from the same decoded ops.
+3. The layer is created after the switch. It waits for the switch by rescheduling itself for the
+   current instant (`ams_atm_layer_v3.pr.c:326-368`), and this kernel orders an instant by source
+   module (K72), so a layer with the lower id never leaves t = 0. This is K72's fourth
+   consequence.
+4. The switch accepts a port only if the far receiver leads, one module on, to a module
+   registered as `atm_layer` with an `atm_state` (`ams_atm_sw_nbr_atm_address_find`). Otherwise
+   it skips the port without a word. The test's end stations register that way
+   (`am_end_register`, as `ams_atm_layer_v3.pr.c:867-878` does).
+5. With ports, the switch merges any whose `IMA Group Name` is assigned. A second IMA check is
+   scheduled with `op_intrpt_schedule_call` and ends the simulation from inside the scheduled
+   procedure, outside any process invocation. That `SimEnded` used to escape the kernel, so the
+   shim now stops it there (`run_scheduled_call` in `src/opnet_c_shim.cpp`).
+6. Its statistics exist only if declared. The ten per-queue statistics are dimension 1000 and
+   `Cell Latency` is undimensioned, both read from `ams_atm_sw_v3.pr.m`'s declaration records. The
+   test declares them, because no decoder of `.pr.m` statistic declarations exists yet.
+
+What the stand-in does not reproduce, refused rather than imitated:
+- It cross-connects one PVC, not a hard-PVX list.
+- It takes the traffic contract as given, not built by `ams_tm_traffic_contract_create`.
+- Its QoS is `atm_spvx_conf.pr.c`'s UBR "default" row (`:1163-1228`, `:1708-1840`).
+- A port name that is not found is refused, where the reference logs it and skips the row
+  (`ams_atm_call_control.pr.c:2759-2770`).
+- The switch numbers its ports in reverse discovery order (`ams_atm_sw_v3.pr.c:1271`), so P0 is
+  port 3 here. Whether the reference kernel's `op_topo_assoc` order matches ours is not measured.
+  No result depends on it, because a PVC names its ports.
+
+`ppCDV`'s units (millisec in the attribute, microsecs in its symbols, seconds in its values) do not
+reach this run. The PVC's default request is 1000 and the switch's UBR level holds 0.02, so the
+admission test `>=` passes whichever unit is meant. The units are not registered as a finding.
+
+**What supplying the IP group would cost** (measured from `sim/tools/opnet/census/atm_closure/`):
+- The two TSVs differ by 25 files and 74,681 lines: 16 in `ip/`, 5 in `mobile_ip/`, 3 in `mpls/`
+  and one in `utilities/`. Porting them means taking on 22 more KPs that are refused today: the
+  `op_anim_*` drawing, `op_pk_fd_*_ptr`, `op_sar_rsgbuf_seg_insert`, `prg_dl_*` and
+  `prg_string_regexp_match`.
+- Call control and signaling call none of the 28 symbols directly. Four files reach them:
+  `ams_ipif_v4.pr.c` (8), `atm_spvx_conf.pr.c` (6), `oms_basetraf_src.pr.c` (11) and
+  `oms_devices.ex.c` (2).
+- They are defined in `ip_support.ex.c` (14), `ip_rte_support.ex.c` (8), `ip_rtab_sup_v4.ex.c` and
+  `ip_dgram_sup.ex.c` (2 each), and `ip_vrf_table.ex.c` (1).
+- A shim would be 28 procedures on our side. Several of them hand back the reference's IP module
+  data (`ip_support_module_data_get`), so a shim means mapping onto `sim/modules/ip`'s own state,
+  not just supplying stubs.
+- With the symbols supplied, call control closes over 4 files (14,286 lines) and signaling over 7
+  (18,967).
+
+## 19. The ATM devices' own models in `refport` (2026-12-23)
+
+`ams_aal_disp_v3`, `ams_atm_call_control`, `ams_atm_signaling` and `ams_atm_rte` are compiled into
+the product verbatim and registered (`sim/modules/refport/src/refport_atm_devices.cpp`); the last
+ships only as a `.pr.m` and is the reference's own `op_mko` output (manifest row `ams_atm_rte` in
+`~/netlab-oracles/opnet/generated-pr/manifest.tsv`). Their tables were read off the generated
+macros by `sim/tools/opnet/pr_fsm_table.py`: 7, 13, 12 and 4 states. All four have `begsim intrpt`
+on and the router alone `endsim intrpt`, as `sim/tools/opnet/prm_attrs.py` reads the `.pr.m`s.
+None of the first three declares a model attribute. The router's one, `ATM Routing Parameters`,
+holds a field of the public type `atm_load_balancing_parameters`, whose default is not in the model
+tree, so the decoder now leaves such a compound undeclared as it already left a public-typed
+attribute; the router's own code reads no attribute.
+
+The router's code needs six PNNI support files, compiled with it: `pnni_support`, `pnni_tdb_api`
+and `pnni_tdb_translate` (for `pnni_mem_init` and `pnni_support_ptc_mem_create`), and
+`pnni_rte_support`, `pnni_rte_djk` and `pnni_sig_support` (for `pnni_rte_routing_protocol_set`).
+Call control needs one procedure of the IP group, `ip_support_traf_characteristic_copy`, reached
+only for a PVX whose characteristic is named in a network-wide `Traffic Characteristics
+Definition`; it was refused by name in `src/ref_ip_support.cpp` beside its `destroy` until the IP
+support layer landed, whose `ip_support.ex.c` defines both.
+
+Every compiler diagnostic and flow-gate site was read: the CMake comment and
+`tests/flow_gate_baseline.txt` give each. Two are reference defects, finding K120. The state
+audit marks the dispatcher (1 object), call control (9) and signalling (6) network-wide, and not
+the router: what it reaches is the run's one routing protocol (`config`) and the PNNI pools
+(`handle`). The children these models create by name -- the four AAL connection processes and
+the SAAL, the three per-call signalling processes, the routing protocol process, `ams_basetraf`
+and `atm_spvx_conf` -- are not registered by this step. Call control creates the last two only
+when the network has demands (`ams_atm_call_control.pr.c:374-379`, `:1400-1435`).
+
+**What it moves.** The six ATM switches and clouds are D1 and D2 (`sim/docs/node-models.md`,
+"The census (2026-12-23)").
+
+**Then IP over ATM and the traffic pair.** `ams_ipif_v4` (shipped) and `ams_traf_gen_v3` and
+`ams_traf_sink_v3` (generated by `op_mko`, manifest rows of the same names) are compiled and
+registered the same way: 14, 8 and 2 states. Each has `begsim intrpt` on. Their compound
+attributes, `ATM IP Parameters` (`ams_ipif_v4.pr.c:573`) and `ATM Application Parameters`
+(`ams_traf_gen_v3.pr.c:1783`), are declared at the start of a run with the `.pr.m`'s default rows
+when the module does not carry them, and so is the layer's `ATM Parameters`. By default the
+generator places an AAL5 UBR call at 250 s for 300 s. IP over ATM calls eight procedures of the
+reference's IP routing and QoS support (`ip/ip_rtab_sup_v4.ex.c`, `ip/ip_rte_support.ex.c`,
+`ip/ip_support.ex.c`), which read the reference's own IP module data and are not ported. Each is
+refused by name in `src/ref_ip_support.cpp`, with the lines that reach it. One more,
+`inet_rte_intf_tbl_access` (`ams_ipif_v4.pr.c:4377`), was refused there too until the merge with
+main's `sim/tail-models-2` (2026-12-24), which carries the reference's own body
+(`src/ref_ip_rte_view.c`). Two more flow-gate
+sites are reference defects, K120 (c) and (d). The state audit marks IP over ATM (6 objects) and
+the generator (2) network-wide. The move: `atm_uni_src_adv`, `atm_uni_dest_adv` and
+`atm_station_adv` are D1 and D2. IP over ATM completes none of the 41 devices that name it.
+
+**The children a call needs.** The router's distance-vector protocol, `ams_atm_dr_v3` (generated,
+manifest row of that name), and the five children a signalled call creates by name --
+`ams_aal5_conn_v3` and `ams_aal_sscop` from the dispatcher, and `ams_atm_call_src_v3`,
+`ams_atm_call_net_v3` and `ams_atm_call_dst_v3` from signalling -- are compiled and registered the
+same way: 9, 11, 7, 12, 14 and 9 states. No device names them, so they do not move the census;
+they are what a document-built ATM network runs. The router's `ATM Routing Parameters` is now
+declared from the `.pr.m` without its five public-typed per-class load-balancing fields, which are
+named in `ref_prm_defaults.inc`, and the distance-vector protocol reads its row of it
+(`ams_atm_dr_v3.pr.c:1791-1838`).
+
+Running them found two seams and fixed both on our side.
+- Call control clears the scenario's `atm_vc_routes_dump` at INIT
+  (`ams_atm_call_control.pr.c:2279`) through `prg_tfile_path_get`. That lookup is now answered
+  "not found" for a GDF, because a run of this product has no model directories. Every other kind
+  is still refused, and so is `oms_sv`'s one GDF, whose caller ignores the answer.
+- The distance-vector protocol sets its own module's `failure intrpts` and `recovery intrpts` with
+  integer symbols (`ams_atm_dr_v3.pr.c:1844-1856`). The shim read that integer as a string pointer
+  and faulted. The write now sets the module's mode (`process::Network::set_fail_mode`). It is
+  refused once a failure has been posted, since which modules hear a failure is decided then.
+
+Four more flow-gate sites in these files are reference defects: K120 (e) and (f) in
+`ams_atm_call_net_v3`, (g) a misleading indentation there, and none in the other four.
+
+**A document-built ATM network, and how far it runs.** `sim/modules/model/tests/test_atm_devices.cpp`
+builds `atm_uni_src_adv`, `atm4_crossconn_adv` and `atm_uni_dest_adv` with `instantiate_device`,
+joins them by two 155.52 Mbit/s links, and runs them.
+- Every ATM document lists its layer before its switch -- all 70 that hold a layer -- and the
+  layer waits for the switch at t = 0 by rescheduling itself (`ams_atm_layer_v3.pr.c:330-372`).
+  Under the kernel's old default order that wait never ended, and the branch refused the layer by
+  name (`declare_atm_layer`, finding K72). K72 closed on main (#326): the reference's order of one
+  instant is the default, and on this branch's merge with it the refusal is deleted.
+- Under the reference's order the three leave t = 0 and configure. At 40 ms every module is in the state the case pins: the switch's router has its
+  distance-vector child, and the generator and sink wait. It is the same at one, two and four
+  threads. One partition only, since every one of these models keeps network-wide state.
+- To get there, `sim/modules/refport/src/atm_formats.cpp` now declares the reference's twelve ATM
+  ICIs and three of its packet formats (`ams_aal5_cpcs_pdu`, `ams_sscop_pdu`, `ams_atm_dr`). Our
+  own connection ICI is renamed "netlab_atm_conn_ici", which closes K91.
+
+**A call completes and its packets arrive (2026-12-24).** With the source's one application
+starting its call at 100 ms instead of 250 s, the three now run to 300 ms and the call goes end to
+end. At 50 ms the source's call control opens the signalling channel through SSCOP; at 100 ms it
+signals SETUP through the switch, and the destination answers. Call control writes the call's
+`ATM.Call Setup Time (sec)` at its CONNECT (`ams_atm_call_control.pr.c:2419`). The generator then
+sends over the VC, and the destination's sink writes one `ATM.Throughput (pkts)` sample per AAL5
+PDU its cells are reassembled into (`ams_traf_sink_v3.pr.c:252`). Measured under
+`NETLAB_EVENT_ORDER=lineage`, which is the default order since main #326, GCC 15.2.0 Debug with
+ASan and UBSan: the call completes at
+100.043705 ms, 43.705 us after it starts. The first packet arrives at 164.968706 ms, and two more
+arrive by 300 ms. The run is the same at one, two and four threads. These are this build's
+figures, pinned for regression. **No run of the reference's own ATM network has been compared**,
+so nothing here says they are the reference's. The case is `netlab_device_coverage_tests "[atm]"`,
+"an ATM UNI source's call through the switch completes and its packets reach the destination".
+
+What it took, in the order the run met it:
+- **SSCOP's first BGN** sets `PDU Parameters` with `op_pk_fd_set`'s struct form
+  (`ams_aal_sscop.pr.c:1383-1385`), which was refused by name. Getting past it needed three things
+  this product did not have:
+  - a structure field whose size is set per packet. The SSCOP parameters are 56 bits by default
+    and sized per PDU type. `op_pk_fd_set`'s struct form now sets the field's size in the packet,
+    and `op_pk_nfd_size_set` is implemented (`packet::Record::resize_at`; finding K6).
+  - a struct held with its pointers. STAT and USTAT hold a list, which their own copy procedure
+    deep-copies (`ams_sscop_sup_pdu_params_copy`). A structure field is the model's block, copied
+    and freed through the model's procedures (K6), and `PDU Parameters` is declared as one.
+  - the UNI signalling packet formats. `ams_atm_setup_v2`, `ams_atm_call_proceeding`,
+    `ams_atm_connect_v2`, `ams_atm_connect_ack`, `ams_atm_release` and `ams_atm_release_complete`
+    are declared in `sim/modules/refport/src/atm_formats.cpp` from their `.pk.m`. Their traffic
+    contract, AAL and QoS parameters, DTL and node identifiers are structure fields. The other
+    four names of `ams_atm_interfaces_v3.h:145-148` (status enquiry, status, restart and its
+    acknowledgement) have no `.pk.m` in the installation's `atm` directory, and no source
+    compiled here creates them.
+- **The first attribute of six ATM ICIs was missing**, which was our mistake. `strings` prints an
+  `.ic.m`'s first attribute on its header line, and the declarations were read from the lines
+  after it. The six are `aal prohandle` of `ams_aal_handle`, `code` of `ams_aal_request`,
+  `primitive` of `ams_if_ici_v2`, `saal prohandle` of `ams_saal_ici`, `dest_addr` of
+  `ams_traf_src_handle` and `subtype` of `ams_aal1_parms`. SSCOP sent its first PDU through a
+  nil AAL process handle (`ams_aal_sscop.pr.c:1634`).
+- **The generator starts a call from a procedure interrupt** (`ams_traf_gen_v3.pr.c:617`), which
+  reads its state through `op_sv_ptr`. A refport procedure interrupt ran with no current
+  reference process, so `op_sv_ptr` was nil. It now runs as the scheduling process, as finding K8
+  says the reference's does (`netlab::refport::run_as_current_process`).
+- **`called party address` is a 40-bit plain `integer`** (`atm/ams_atm_setup_v2.pk.m`). The shim
+  took 33 to 64 bits as the 64-bit type, which is finding K69's rule for a format that does not
+  say, and wrote eight bytes into an `int`. ASan stopped it. The six signalling formats now say
+  their integer types (`packet::FormatDef::integer_types_stated`), and the shim believes them.
+- **`op_pk_fd_get` had the wrong signature in our shim.** The reference's is untyped, `(pkptr,
+  fd_index, value_ptr)` (`op_kp_cover.h:1161-1163`). The field's own type says what `value_ptr`
+  points to, as with `op_pk_nfd_get`. Ours read a field type first, which no reference source
+  passes, and aborted on the sink's first get of the generator's structure fields
+  (`ams_traf_sink_v3.pr.c:238-240`). It now takes the kind from the field.
+- **A data VC's `sscop prohandle` is never written**, there being no SSCOP on it. The dispatcher
+  ends the run if reading it fails (`ams_aal_disp_v3.pr.c:919-924`). A structure attribute of the
+  ATM ICIs with an empty default now reads as nil rather than failing, which is finding K121.
+- **The destination's call process records the call's route** for the reference's route display
+  (`ams_atm_call_dst_v3.pr.c:959`). That is a GDF written into the network model's directory
+  (`oms_ext_file_support.ex.c:140`). A run of this product has no such directory, and
+  `prg_tfile_path_get` refuses that kind by name (`sim/modules/refport/src/prg_c_shim.cpp`). The
+  reference turns recording off with `atm_spvx_conf`'s `ATM VC Record Routes`, a configuration
+  node these three devices do not include. The case sets the same flag
+  (`ams_atm_record_routes_set`, `ams_atm_global_support.ex.c:143`) and puts it back after.

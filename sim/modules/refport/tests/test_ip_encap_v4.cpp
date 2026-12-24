@@ -93,6 +93,10 @@ using namespace netlab::process;
 extern "C" const char* __lsan_default_suppressions();
 extern "C" const char* __lsan_default_suppressions() {
     return "leak:ip_encap_v4\n"
+           // ams_atm_gw.ex.c:296 frees each visited record, and :301 -> :699 then frees the LIST with
+           // op_prg_mem_free, which leaves its cells: 24 bytes per module walked, per call. The
+           // reference's own defect (finding K90 (e)).
+           "leak:ams_atm_gw_neighbor_query\n"
            "leak:ip_address_pkg_init\n"
            "leak:tr_mac_op_v2\n"
            // the hub's port table, allocated once at ref/src/tr_hub_proc.pr.c:418 and kept for the
@@ -143,6 +147,19 @@ extern "C" const char* __lsan_default_suppressions() {
            // each, per pool and per buffer destroyed. The reference's own defect (finding K67).
            "leak:oms_buffer_pool_create_storage\n"
            "leak:oms_buffer_create_storage\n"
+           // The ATM switch node of test_atm_models.cpp (2026-12-23), the first kind again: the
+           // three models allocate the node's ATM state, neighbour data, switch and port maps and
+           // the attributes they parse for the life of the run, and free none of it. Their only
+           // termination code frees the state block (ams_atm_layer_v3.pr.c:1610,
+           // ams_atm_sw_v3.pr.c:6411, ams_atm_trans_v3.pr.c:1386). Measured by the first full
+           // GCC suite that ran those cases, which failed on this and nothing else: 3808 bytes in
+           // 105 allocations directly, each under one of the three, and 224524 bytes in 2782
+           // reachable only from them. The VC tables, call descriptors and cells they hold are
+           // the reference's support procedures' allocations, called from the test's
+           // call-control stand-in.
+           "leak:ams_atm_layer_v3\n"
+           "leak:ams_atm_sw_v3\n"
+           "leak:ams_atm_trans_v3\n"
            // oms_bgutil_attr_definer decomposes the packet-size string (ref/src/
            // oms_bgutil_attr_definer.pr.c:176) and never frees the list
            "leak:attr_def_bgutil_traf_config_parse\n"
@@ -202,6 +219,25 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:rpg_source\n"
            "leak:rpg_onoff_source\n"
            "leak:rpg_flow\n"
+           // The WLAN MAC's flags, receiver-channel state, queues and indication ICI
+           // (wlan_mac.pr.c:1269, :1345, :1355, :1576, :1617), its table of peers (:8469, :8552,
+           // :8562), and the interface's request ICI (wlan_mac_interface.pr.c:138), allocated
+           // once for the run; both termination blocks are empty (wlan_mac.pr.c:9159-9166).
+           // Measured 2026-12-23 with these lines off, tests/test_wlan_mac.cpp under
+           // the reference's order of one instant: 16660 bytes in 220 allocations, every direct one under
+           // the first two names and the peer table's under the MAC's FSM (the file name, since
+           // the FSM function's name is a prefix of every procedure of the file).
+           "leak:wlan_mac_sv_init\n"
+           "leak:wlan_mac_higher_layer_intf_sv_init\n"
+           "leak:ref/src/wlan_mac.pr.c\n"
+           // The HCF MAC's state the same way: its flags, receiver-channel state, per-category
+           // queues and indication ICI (wlan_mac_hcf.pr.c:1540, :1568, :1610, :1792, :1833, :1899),
+           // allocated once in wlan_hcf_sv_init for the run; "No Termination Block" (:13721).
+           // Measured 2026-12-24 with these two lines off, the HCF case of tests/test_wlan_mac.cpp
+           // under the reference's order of one instant: 3242 bytes in 54 allocations, 20 of the 21 reports
+           // with a frame in wlan_mac_hcf.pr.c and the 21st indirect.
+           "leak:wlan_hcf_sv_init\n"
+           "leak:ref/src/wlan_mac_hcf.pr.c\n"
            ;
 }
 

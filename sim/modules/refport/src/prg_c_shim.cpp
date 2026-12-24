@@ -1288,7 +1288,21 @@ NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_file_temp_pathname_get, (const char*, ch
 NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_file_typed_file_prepare_write,
                    (const char*, PrgT_Tfile_Type, char**))
 NETLAB_NO_ANALOGUE(::PrgT_Boolean, prg_path_name_is_dir, (const char*))
-NETLAB_NO_ANALOGUE(::PrgT_Compcode, prg_tfile_path_get, (const char*, PrgT_Tfile_Type, char*, int))
+// prg_tfile_path_get: the path of a typed file of the installation's model directories. A run of
+// this product has no model directories, so a GDF named by a model is never found, and that is
+// answered: PrgC_Compcode_Failure, the buffer untouched. Its first caller is
+// ams_atm_call_control.pr.c:2279, which clears the scenario's "atm_vc_routes_dump" at INIT through
+// Oms_Ext_File_Clear (oms_ext_file_support.ex.c:390-399): not found, it clears nothing, which is the
+// reference's own path for a scenario that has never dumped. Oms_Ext_File_Handle_Get, not found
+// (:131), goes on to look up the network model (:140), a kind still refused below. Every kind but
+// GDF is refused by name, and so is one GDF: oms_sv.ex.c:1002-1005 ignores the answer and stats
+// the path it expected written, so "not found" would read an unset stat buffer there.
+::PrgT_Compcode prg_tfile_path_get(const char* name, PrgT_Tfile_Type type, char*, int) {
+    if (type != PrgC_Tfile_Type_Gdf) unimplemented("prg_tfile_path_get (a kind other than PrgC_Tfile_Type_Gdf)");
+    if (name != nullptr && std::strcmp(name, "oms_sv_app_port_to_symbol_mappings") == 0)
+        unimplemented("prg_tfile_path_get (\"oms_sv_app_port_to_symbol_mappings\", whose caller ignores the answer)");
+    return PrgC_Compcode_Failure;
+}
 // prg_tfile_name_list_get answers the names of the typed files of one type in the model
 // directories (finding K85, settled by the measurement below). ONE type is answered: PrgC_Tfile_Type_Pdf_Sim, the `.pd.s` files, which is what
 // oms_dist_load asks for on its first call (ref/src/oms_dist_support.ex.c:525) to decide whether a

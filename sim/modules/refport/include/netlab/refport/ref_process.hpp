@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "netlab/netmodel/pipeline.hpp"
 #include "netlab/packet/format.hpp"
 #include "netlab/process/fsm.hpp"
 #include "netlab/process/process.hpp"
@@ -73,6 +74,10 @@ struct RefModel {
     // positional initialisers of models without it keep their meaning.
     bool network_wide_state = false;
 };
+
+// Calls `fn (arg, code)` as the current module's current process when that is a reference
+// process, so a procedure interrupt reads the state block of the process that scheduled it.
+void run_as_current_process(void (*fn)(void*, int), void* arg, int code);
 
 class RefProcess final : public process::Process {
 public:
@@ -180,6 +185,17 @@ packet::Status register_igrp_formats(packet::FormatRegistry& reg);
 // The four the reference's WLAN MACs create: wlan_mac, wlan_control, wlan_beacon_body and
 // wlan_action_mmpdu_body, whose headers and bodies are structure fields (src/wlan_formats.cpp).
 packet::Status register_wlan_formats(packet::FormatRegistry& reg);
+// The reference's wlan_txdel and wlan_ber pipeline stages (src/ref_wlan_stages.cpp), for a radio
+// pipeline whose MACs are the reference's: the reference's MAC sends its control frames at a rate
+// of their own (1 Mbit/s for an 11 Mbit/s station's ACK) and says so only in the frame's
+// `Tx Data Rate` field, which these two read and the kernel's txdel does not (finding K113).
+// Install with wireless::RadioPipeline::replace(StageId::TxDel, ...) and (StageId::Ber, ...).
+netmodel::Stage wlan_txdel_stage();
+netmodel::Stage wlan_ber_stage();
+
+// The formats the ported ATM translator, switch and layer create -- ams_atm_cell,
+// ams_neighbor_notify, ams_qos -- from the reference's format files (src/atm_formats.cpp).
+packet::Status register_atm_formats(packet::FormatRegistry& reg);
 
 // Declares the ICI formats the ported models create and no other module of this product owns.
 // Today that is one: `oms_job_data`, which ref/src/oms_resource_support.ex.c installs on the
@@ -226,6 +242,10 @@ const RefModel& tr_hub_proc_model();
 // empty process of the six telecom_* devices.
 const RefModel& fddi_hub_proc_model();
 const RefModel& telecom_switch_model();
+// atm/ams_atm_trans_v3, ams_atm_sw_v3 and ams_atm_layer_v3: the ATM translator, switch fabric and layer.
+const RefModel& ams_atm_trans_v3_model();
+const RefModel& ams_atm_sw_v3_model();
+const RefModel& ams_atm_layer_v3_model();
 // fddi/fddi_mac_v4.pr.m, the FDDI MAC (C form made by op_mko).
 const RefModel& fddi_mac_v4_model();
 // fddi/fddi_mac_interface.pr.m, the layer above the MAC in fddi_station_adv (C form made by op_mko).
@@ -243,5 +263,13 @@ const RefModel& rpg_source_model();
 const RefModel& rpg_onoff_source_model();
 // ip/ip_vpn_config.pr.m, the process of the VPN configuration object (`ip_vpn_config`, `IP VPN Config`).
 const RefModel& ip_vpn_config_model();
+// wireless_lan/wlan_dispatch.pr.m, the process of every WLAN MAC module, and the two MACs it creates
+// by name: wlan_mac.pr.m (registered as `ref:wlan_mac`, src/refport_wlan_models.cpp) and
+// wlan_mac_hcf.pr.m (C forms made by op_mko).
+const RefModel& wlan_dispatch_model();
+const RefModel& wlan_mac_model();
+const RefModel& wlan_mac_hcf_model();
+// wireless_lan/wlan_mac_interface.pr.m, registered as `ref:wlan_mac_interface` for the same reason.
+const RefModel& wlan_mac_interface_model();
 
 }  // namespace netlab::refport

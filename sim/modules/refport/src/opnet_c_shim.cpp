@@ -298,6 +298,8 @@ std::vector<std::tuple<std::string, std::string, ::SimT_Ici_Struct_Print_Meth>>&
 // pointer is the handle.
 npk::Packet* pk(::Packet* p) { return reinterpret_cast<npk::Packet*>(p); }
 const npk::Packet* pk(const ::Packet* p) { return reinterpret_cast<const npk::Packet*>(p); }
+// For the KPs that consume the handle.
+npk::Packet* take(::Packet* p) { return pk(p); }
 ::Packet* cpk(npk::Packet* p) { return reinterpret_cast<::Packet*>(p); }
 npk::Ici* ici(::Ici* p) { return reinterpret_cast<npk::Ici*>(p); }
 const npk::Ici* ici(const ::Ici* p) { return reinterpret_cast<const npk::Ici*>(p); }
@@ -869,6 +871,30 @@ void refuse_condition_write(::Objid objid, const char* attr_name) {
     std::snprintf(name, static_cast<size_t>(size), "%s", r->c_str());
     return OPC_COMPCODE_SUCCESS;
 }
+// The node model's self description (sim/docs/node-models.md 1b). A name the node does not carry
+// is OPC_COMPCODE_FAILURE with neither buffer touched: the kernel headers document only the
+// Compcode (ima_prim_prototypes.h:133-135), and every caller in the reference reads the buffers
+// only after SUCCESS (ip_dispatch.pr.c:909, ams_atm_layer_v3.pr.c:254). The stored comparator is
+// the type written through the fifth argument; the headers leave three cases open, refused here.
+::Compcode op_ima_obj_selfdesc_characteristic_get(::Objid objid, const char* characteristic_name, int dest_buffer_len,
+                                                  char* dest_buffer_str,
+                                                  OpT_Sim_Selfdesc_Characteristic_Type* dest_characteristic_type) {
+    auto r = kp::op_ima_obj_selfdesc_characteristic_get(oid(objid), sv(characteristic_name));
+    if (!r && r.error() == netlab::process::KpError::Unimplemented)
+        unimplemented("op_ima_obj_selfdesc_characteristic_get (an object that is not a node: a module, link or "
+                      "demand self description is not carried)");
+    if (!r) return OPC_COMPCODE_FAILURE;
+    if (r->comparator > OPC_SELFDESC_CHARACTERISTIC_CONTAINS)
+        unimplemented("op_ima_obj_selfdesc_characteristic_get (a characteristic stored with the `is` comparator, "
+                      "opnet_constants.h:288, which OpT_Sim_Selfdesc_Characteristic_Type has no member for, "
+                      "p_ima_const.h:49-56)");
+    if (dest_buffer_str == nullptr || dest_buffer_len <= 0 || r->value.size() >= static_cast<std::size_t>(dest_buffer_len))
+        unimplemented("op_ima_obj_selfdesc_characteristic_get (a value that does not fit dest_buffer_len; what the "
+                      "reference writes then is not documented, ima_prim_prototypes.h:133-135)");
+    std::memcpy(dest_buffer_str, r->value.c_str(), r->value.size() + 1);
+    if (dest_characteristic_type != nullptr) *dest_characteristic_type = r->comparator;
+    return OPC_COMPCODE_SUCCESS;
+}
 
 // ---- op_intrpt_* ------------------------------------------------------------------------------
 int op_intrpt_type(void) {
@@ -904,6 +930,17 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
     auto r = kp::op_intrpt_schedule_process(in_ph(prohandle), time, code);
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
+// A scheduled procedure runs outside any process invocation, so an op_sim_end inside it
+// (ams_atm_ima_support.ex.c:701, :749) unwinds past RefProcess::run_invocation, the one place
+// that caught it, and out of the kernel. The end is already recorded (op_sim_end above), so the
+// unwind stops here, as it does there.
+void run_scheduled_call(OpT_Sched_Call_Proc proc, void* a, int code) {
+    if (!proc) return;
+    try {
+        netlab::refport::run_as_current_process(proc, a, code);
+    } catch (const netlab::refport::SimEnded&) {
+    }
+}
 ::Evhandle op_intrpt_schedule_call(double time, int code, OpT_Sched_Call_Proc proc, void* state_ptr) {
     // The end-of-simulation marker is not a time (finding K54). No event exists for it until the
     // run ends, so the handle returned is the invalid one; none of the reference's 52 sites keeps
@@ -913,13 +950,13 @@ void* op_intrpt_state_ptr_get(void) { return kp::op_intrpt_state_ptr_get().value
         // `Cannot schedule endsim procedure call during delivery of ENDSIM interrupts` and goes
         // on (measured; Network::run_until has the provenance). The process layer has recorded
         // that as a run error, so it is not swallowed here either.
-        if (!kp::schedule_call_at_endsim(code, [proc, code](void* a) { if (proc) proc(a, code); }, state_ptr) &&
+        if (!kp::schedule_call_at_endsim(code, [proc, code](void* a) { run_scheduled_call(proc, a, code); }, state_ptr) &&
             !kp::op_sim_at_end())
             unimplemented("op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM outside a running simulation)");
         return out_ev(np::Evhandle{});
     }
     auto r = kp::op_intrpt_schedule_call(time, code,
-                                         [proc, code](void* a) { if (proc) proc(a, code); },
+                                         [proc, code](void* a) { run_scheduled_call(proc, a, code); },
                                          state_ptr);
     return r ? out_ev(*r) : out_ev(np::Evhandle{});
 }
@@ -998,7 +1035,7 @@ int op_strm_max_index_out(void) { return kp::op_strm_max_index_out().value_or(-1
 // ---- op_subq_* / op_q_* -------------------------------------------------------------------------
 int op_subq_pk_insert(int subq_index, ::Packet* pkptr, int position) {
     if (!pkptr) return OPC_QINS_FAIL;
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    std::unique_ptr<npk::Packet> owned(take(pkptr));
     auto r = kp::op_subq_pk_insert(subq_index, std::move(*owned), position);
     if (!r) return OPC_QINS_FAIL;
     return *r == np::QIns::Ok ? OPC_QINS_OK : OPC_QINS_FAIL;
@@ -1086,7 +1123,7 @@ void op_dist_unload(::Distribution* d) { delete reinterpret_cast<netlab::rng::Di
 }
 void op_pk_destroy(::Packet* pkptr) {
     if (!pkptr) return;
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    std::unique_ptr<npk::Packet> owned(take(pkptr));
     (void) kp::op_pk_destroy(*owned);
 }
 ::Packet* op_pk_copy(const ::Packet* pkptr) {
@@ -1161,7 +1198,7 @@ void op_pk_print(const ::Packet* pkptr) { if (pkptr) (void) kp::op_pk_print(*pk(
 }
 ::Compcode op_pk_nfd_set_pkt(::Packet* p, const char* f, ::Packet* inner) {
     if (!p || !inner) return OPC_COMPCODE_FAILURE;
-    std::unique_ptr<npk::Packet> owned(pk(inner));
+    std::unique_ptr<npk::Packet> owned(take(inner));
     return ok_fail(kp::op_pk_nfd_set_pkt(*pk(p), sv(f), std::move(*owned)).has_value());
 }
 ::Compcode op_pk_nfd_get_int32(const ::Packet* p, const char* f, OpT_Int32* out) {
@@ -1248,9 +1285,10 @@ int op_pk_name_to_index(const char* format_name, const char* field_name) {
 
 // A field size as the kernel's procedures take it (OpT_Packet_Size, pk_prim_prototypes.h:175-187).
 // OPC_FIELD_SIZE_UNCHANGED (p_pk_const.h:50, the size op_pk_fd_set2_* pass) asks for the size the
-// field already has. That is not implemented, and it is refused by name: until finding K57 the
+// field already has; field_bits alone cannot know it and refuses it by name (until finding K57 the
 // constant was an int of ours, fell into "negative means zero" below and silently set the field's
-// size to nothing. The variadic op_pk_fd_set reads its size as an int -- a call site passes a
+// size to nothing), and the six setters of one field ask sized_bits, which can. The variadic
+// op_pk_fd_set reads its size as an int -- a call site passes a
 // literal there -- so it is recognised by its low 32 bits as well.
 namespace {
 unsigned field_bits(::OpT_Packet_Size size_bits, const char* who) {
@@ -1261,42 +1299,57 @@ unsigned field_bits(::OpT_Packet_Size size_bits, const char* who) {
     }
     return static_cast<unsigned>(size_bits < 0 ? 0 : size_bits);
 }
+// The size a setter of a FIELD OF THIS PACKET passes on. OPC_FIELD_SIZE_UNCHANGED keeps what the
+// field has: a declared field's size is its declaration, or what op_pk_nfd_size_set or a structure
+// setter gave it in this packet (packet::Record::resize_at, finding K6), which these setters leave
+// as it is (fd_set_number and op_pk_fd_set_pkt ignore the size for one), and a numbered field keeps the
+// size it was set with, 0 for a new one -- the rule struct_bits below applies to a structure,
+// whose UNCHANGED case was measured (finding K6). The reference's WLAN MAC passes it on 140
+// calls of op_pk_fd_set_int32, _ptr and _pkt, every one on a declared field.
+unsigned sized_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size size, const char* who) {
+    if (size != OPC_FIELD_SIZE_UNCHANGED && size != static_cast<int>(OPC_FIELD_SIZE_UNCHANGED))
+        return field_bits(size, who);
+    // An empty handle has no record to ask; the setter it is passed to fails on it.
+    if (!p.valid()) return 0;
+    if (const auto* sp = p.rec().find_sparse(index)) return sp->def.bits;
+    return 0;
+}
 }  // namespace
 ::Compcode op_pk_fd_set_int32(::Packet* p, int i, OpT_Int32 v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_int32(*pk(p), static_cast<size_t>(i), v,
-                                          field_bits(size_bits, "op_pk_fd_set_int32"))
+                                          sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_int32"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_int64(::Packet* p, int i, OpT_Int64 v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_int64(*pk(p), static_cast<size_t>(i), v,
-                                          field_bits(size_bits, "op_pk_fd_set_int64"))
+                                          sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_int64"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_dbl(::Packet* p, int i, double v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_dbl(*pk(p), static_cast<size_t>(i), v,
-                                        field_bits(size_bits, "op_pk_fd_set_dbl"))
+                                        sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_dbl"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_objid(::Packet* p, int i, ::Objid v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_objid(*pk(p), static_cast<size_t>(i), oid(v),
-                                          field_bits(size_bits, "op_pk_fd_set_objid"))
+                                          sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_objid"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_pkid(::Packet* p, int i, OpT_Packet_Id v, ::OpT_Packet_Size size_bits) {
     if (!p || i < 0) return OPC_COMPCODE_FAILURE;
     return ok_fail(kp::op_pk_fd_set_pkid(*pk(p), static_cast<size_t>(i), static_cast<npk::PacketId>(v),
-                                         field_bits(size_bits, "op_pk_fd_set_pkid"))
+                                         sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_pkid"))
                        .has_value());
 }
 ::Compcode op_pk_fd_set_pkt(::Packet* p, int i, ::Packet* inner, ::OpT_Packet_Size size_bits) {
     if (!p || !inner || i < 0) return OPC_COMPCODE_FAILURE;
-    std::unique_ptr<npk::Packet> owned(pk(inner));
+    std::unique_ptr<npk::Packet> owned(take(inner));
     return ok_fail(kp::op_pk_fd_set_pkt(*pk(p), static_cast<size_t>(i), std::move(*owned),
-                                        field_bits(size_bits, "op_pk_fd_set_pkt"))
+                                        sized_bits(*pk(p), static_cast<std::size_t>(i), size_bits, "op_pk_fd_set_pkt"))
                        .has_value());
 }
 ::Compcode op_pk_fd_get_int32(const ::Packet* p, int i, OpT_Int32* out) {
@@ -1466,7 +1519,7 @@ double op_pk_stamp_time_get(const ::Packet* p) {
 // is dead. On failure the kernel has destroyed it too, so the wrapper is freed either way.
 #define NETLAB_PK_CONSUME(_expr)                               \
     if (!pkptr) return OPC_COMPCODE_FAILURE;                   \
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));             \
+    std::unique_ptr<npk::Packet> owned(take(pkptr));             \
     return ok_fail((_expr).has_value())
 
 ::Compcode op_pk_send(::Packet* pkptr, int outstrm_index) {
@@ -1540,7 +1593,7 @@ np::Sbhandle sb(::Sbhandle h) {
 // The buffer takes the segment: tr/tr_mac_op_v2.pr.c:1222 never touches data_pkptr again.
 ::Compcode op_sar_rsmbuf_seg_insert(::Sbhandle buf, ::Packet* pkptr) {
     if (buf == nullptr || pkptr == nullptr) return OPC_COMPCODE_FAILURE;
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    std::unique_ptr<npk::Packet> owned(take(pkptr));
     return ok_fail(kp::op_sar_rsmbuf_seg_insert(sb(buf), *owned).has_value());
 }
 int op_sar_rsmbuf_pk_count(::Sbhandle buf) {
@@ -1696,6 +1749,14 @@ void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
 }
 
 // ---- op_pro_* ---------------------------------------------------------------------------------
+// The name-resolution rule for reference code (sim/docs/refport.md, "Reference names that this
+// product also uses"): a process model the reference creates BY NAME is looked up first as
+// `ref:<name>`, then as `<name>`. Only reference C calls this shim, so the rule is "reference code
+// sees the reference's models first": wlan_dispatch.pr.c:157-158 creates "wlan_mac_hcf" or
+// "wlan_mac", and this product's own wireless module already registers a `wlan_mac` of its own
+// (wireless/src/mac.cpp); the reference's is registered as `ref:wlan_mac` (src/refport_models.cpp)
+// so that both can be in one registry, and a reference parent gets the reference's child.
+//
 // A model this product's registry does not hold is refused in its own name. The reference's code
 // never asks whether the create worked: of the 555 sources, none tests the handle with
 // op_prohandle_valid within three lines of an op_pro_create (measured 2026-12-23), and every site
@@ -1704,7 +1765,12 @@ void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
 // dhcp_mgr's dhcp_client (ref/src/dhcp_mgr.pr.c:90-100). UNVERIFIED: what the reference's kernel
 // does for a name it has no model of; the VM was not asked this round.
 ::Prohandle op_pro_create(const char* model_name, void* parmem) {
-    auto r = kp::op_pro_create(sv(model_name), parmem);
+    std::string name = model_name ? model_name : "";
+    if (auto* m = kp::op_kp_module(); m != nullptr && !name.empty()) {
+        const std::string ref = "ref:" + name;
+        if (m->network().models().find(ref) != nullptr) name = ref;
+    }
+    auto r = kp::op_pro_create(name, parmem);
     if (!r && r.error() == np::KpError::NotFound) {
         static thread_local std::string why;
         why = std::string("op_pro_create (process model '") + (model_name ? model_name : "") +
@@ -1781,6 +1847,7 @@ namespace {
 bool wide_value(const npk::Packet& p, const char* field_name, std::uint64_t bits) {
     for (const npk::FieldDef& fd : p.format()->fields())
         if (fd.name == field_name && fd.int64_type) return true;
+    if (p.format()->integer_types_stated()) return false;
     return bits > 32 && bits <= 64;
 }
 // A structure field's value as the reference's setters hand it over (finding K6): the block, its
@@ -1795,11 +1862,21 @@ npk::StructRef struct_ref(void* value, ::SimT_Pk_Fd_Struct_Copy_Proc copy, ::Sim
     return r;
 }
 // A numbered structure field's size, from a setter's `field_size`: OPC_FIELD_SIZE_UNCHANGED keeps
-// what the field had (0 for a new one); a declared field's size is its declaration either way.
+// what the field had (0 for a new one).
 unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size size, const char* who) {
-    if (size != OPC_FIELD_SIZE_UNCHANGED) return field_bits(size, who);
-    if (const auto* sp = p.rec().find_sparse(index)) return sp->def.bits;
-    return 0;
+    return sized_bits(p, index, size, who);
+}
+// The struct forms of op_pk_fd_set and op_pk_fd_set_ptr. A size other than
+// OPC_FIELD_SIZE_UNCHANGED is the field's size in this packet from now on, a declared field's as
+// well: `ams_aal_sscop.pr.c` sets `PDU Parameters` to each PDU type's size this way ("fd_set is used
+// to set the correct size of the field", ref/src/ams_aal_sscop.pr.c:1399-1400), and
+// `ams_atm_support_v3.ex.c:3956` sets `DTL Structure`, declared 0 bits, to the DTL's.
+bool set_struct_sized(npk::Packet& p, std::size_t index, npk::StructRef v, ::OpT_Packet_Size size, const char* who) {
+    const bool declared = p.format() && index < p.format()->fields().size();
+    if (!declared) return kp::op_pk_fd_set_struct(p, index, std::move(v), struct_bits(p, index, size, who)).has_value();
+    if (!kp::op_pk_fd_set_struct(p, index, std::move(v), 0)) return false;
+    if (size == OPC_FIELD_SIZE_UNCHANGED || size == static_cast<int>(OPC_FIELD_SIZE_UNCHANGED)) return true;
+    return kp::op_pk_fd_size_set(p, index, field_bits(size, who)).has_value();
 }
 }  // namespace
 }  // extern "C++"
@@ -1826,7 +1903,7 @@ unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size 
         case npk::FieldKind::Packet: {
             auto* inner = va_arg(ap, ::Packet*);
             if (inner) {
-                std::unique_ptr<npk::Packet> owned(pk(inner));
+                std::unique_ptr<npk::Packet> owned(take(inner));
                 rc = ok_fail(kp::op_pk_nfd_set_pkt(*pk(p), sv(field_name), std::move(*owned)).has_value());
             }
             break;
@@ -1949,7 +2026,7 @@ unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size 
         auto r = kp::op_pk_nfd_get_dbl(*pk(p), sv(field_name));
         auto* out = va_arg(ap, double*);
         if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-    } else if (bits > 32) {
+    } else if (wide_value(*pk(p), field_name, bits)) {  // as the get form decides (finding K69)
         auto r = kp::op_pk_nfd_get_int64(*pk(p), sv(field_name));
         auto* out = va_arg(ap, long long*);
         if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
@@ -2003,7 +2080,7 @@ unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size 
             auto* inner = va_arg(ap, ::Packet*);
             const int bits = va_arg(ap, int);
             if (inner) {
-                std::unique_ptr<npk::Packet> owned(pk(inner));
+                std::unique_ptr<npk::Packet> owned(take(inner));
                 rc = ok_fail(kp::op_pk_fd_set_pkt(*pk(p), i, std::move(*owned),
                                                   field_bits(bits, "op_pk_fd_set")).has_value());
             }
@@ -2016,9 +2093,7 @@ unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size 
             auto copy = va_arg(ap, ::SimT_Pk_Fd_Struct_Copy_Proc);
             auto dealloc = va_arg(ap, ::SimT_Pk_Fd_Struct_Dealloc_Proc);
             const int size = va_arg(ap, int);
-            rc = ok_fail(kp::op_pk_fd_set_struct(*pk(p), i, struct_ref(v, copy, dealloc, size),
-                                                 struct_bits(*pk(p), i, bits, "op_pk_fd_set"))
-                             .has_value());
+            rc = ok_fail(set_struct_sized(*pk(p), i, struct_ref(v, copy, dealloc, size), bits, "op_pk_fd_set"));
             break;
         }
         default:
@@ -2029,56 +2104,66 @@ unsigned struct_bits(const npk::Packet& p, std::size_t index, ::OpT_Packet_Size 
     return rc;
 }
 
+// The reference's op_pk_fd_get is (pkptr, fd_index, value_ptr): untyped, the field's own type
+// says what value_ptr points to (op_kp_cover.h:1161-1163), as op_pk_nfd_get's does. A packet or
+// structure field is handed over and stripped. Until 2026-12-24 this read a field type first, a
+// signature no reference source uses: `ams_traf_sink_v3.pr.c` gets the three structure fields the
+// generator set (ref/src/ams_traf_sink_v3.pr.c:238-240) and the call processes the port value
+// signalling appended (ams_atm_call_src_v3.pr.c:2817).
 ::Compcode op_pk_fd_get(const ::Packet* p, int index, ...) {
     if (!p || index < 0) return OPC_COMPCODE_FAILURE;
+    const auto i = static_cast<size_t>(index);
+    auto kind = kp::op_pk_fd_type(*pk(p), i);
+    if (!kind) return OPC_COMPCODE_FAILURE;
     std::va_list ap;
     va_start(ap, index);
-    const int field_type = va_arg(ap, int);
-    const auto i = static_cast<size_t>(index);
-    ::Compcode rc = OPC_COMPCODE_FAILURE;
-    switch (field_type) {
-        case OPC_FIELD_TYPE_INTEGER: {
-            auto r = kp::op_pk_fd_get_int32(*pk(p), i);
-            auto* out = va_arg(ap, int*);
-            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_INT64: {
-            auto r = kp::op_pk_fd_get_int64(*pk(p), i);
-            auto* out = va_arg(ap, long long*);
-            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_DOUBLE: {
-            auto r = kp::op_pk_fd_get_dbl(*pk(p), i);
-            auto* out = va_arg(ap, double*);
-            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_OBJECT_ID: {
-            auto r = kp::op_pk_fd_get_objid(*pk(p), i);
-            auto* out = va_arg(ap, ::Objid*);
-            if (r && out) { *out = cid(*r); rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_PACKET: {
-            auto r = kp::op_pk_fd_get_pkt(*const_cast<npk::Packet*>(pk(p)), i);
-            auto** out = va_arg(ap, ::Packet**);
-            if (r && out) { *out = cpk(new npk::Packet(std::move(*r))); rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        case OPC_FIELD_TYPE_STRUCT: {
-            auto r = kp::op_pk_fd_get_struct(*const_cast<npk::Packet*>(pk(p)), i);
-            auto** out = va_arg(ap, void**);
-            if (r && out) { *out = *r; rc = OPC_COMPCODE_SUCCESS; }
-            break;
-        }
-        default:
-            va_end(ap);
-            unimplemented("op_pk_fd_get (a field type this product has no kind for)");
-    }
+    void* out = va_arg(ap, void*);
     va_end(ap);
-    return rc;
+    if (out == nullptr) return OPC_COMPCODE_FAILURE;
+    switch (*kind) {
+        case npk::FieldKind::UInt:
+        case npk::FieldKind::Int: {
+            bool wide = false;
+            const auto& fmt = pk(p)->format();
+            if (fmt && i < fmt->fields().size()) {
+                wide = wide_value(*pk(p), fmt->fields()[i].name.c_str(), kp::op_pk_fd_size(*pk(p), i).value_or(32));
+            } else if (const auto* sp = pk(p)->rec().find_sparse(i)) {
+                wide = sp->def.int64_type || (sp->def.bits > 32 && sp->def.bits <= 64);
+            }
+            if (wide) {
+                auto r = kp::op_pk_fd_get_int64(*pk(p), i);
+                if (!r) return OPC_COMPCODE_FAILURE;
+                *static_cast<long long*>(out) = *r;
+            } else {
+                auto r = kp::op_pk_fd_get_int32(*pk(p), i);
+                if (!r) return OPC_COMPCODE_FAILURE;
+                *static_cast<int*>(out) = *r;
+            }
+            return OPC_COMPCODE_SUCCESS;
+        }
+        case npk::FieldKind::Double: {
+            auto r = kp::op_pk_fd_get_dbl(*pk(p), i);
+            if (!r) return OPC_COMPCODE_FAILURE;
+            *static_cast<double*>(out) = *r;
+            return OPC_COMPCODE_SUCCESS;
+        }
+        case npk::FieldKind::Packet: {
+            auto r = kp::op_pk_fd_get_pkt(*const_cast<npk::Packet*>(pk(p)), i);
+            if (!r) return OPC_COMPCODE_FAILURE;
+            *static_cast<::Packet**>(out) = cpk(new npk::Packet(std::move(*r)));
+            return OPC_COMPCODE_SUCCESS;
+        }
+        case npk::FieldKind::Struct: {
+            auto r = kp::op_pk_fd_get_struct(*const_cast<npk::Packet*>(pk(p)), i);
+            if (!r) return OPC_COMPCODE_FAILURE;
+            *static_cast<void**>(out) = *r;
+            return OPC_COMPCODE_SUCCESS;
+        }
+        case npk::FieldKind::String:
+        case npk::FieldKind::Bytes:
+            break;
+    }
+    unimplemented("op_pk_fd_get (a field this product declares as a string or bytes)");
 }
 
 // Whether the untyped op_ici_attr_set / op_ici_attr_get pass EIGHT bytes for this integer
@@ -2226,6 +2311,23 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
     if (!current) return OPC_COMPCODE_FAILURE;
     std::va_list ap;
     va_start(ap, attr_name);
+    // A module's failure and recovery interrupt modes are integers in the reference, written with
+    // OPC_INTRPT_DISABLED, _LOCAL_ONLY or _NETWORK_WIDE (p_irpt_const.h:70-74), and the mode's
+    // name here (process/src/network.cpp, add_module); reading the integer as a string pointer
+    // was a fault at address 2 (ams_atm_dr_v3.pr.c:1846). Refused by name where the kernel cannot
+    // honour it (kp::own_fail_mode_set).
+    if (const std::string_view n = sv(attr_name); n == "failure intrpts" || n == "recovery intrpts") {
+        const int v = va_arg(ap, int);
+        va_end(ap);
+        if (v < 0 || v > OPC_INTRPT_NETWORK_WIDE) return OPC_COMPCODE_FAILURE;
+        const auto mode = v == 0 ? np::FailMode::Disabled : v == OPC_INTRPT_LOCAL_ONLY ? np::FailMode::LocalOnly
+                                                                                        : np::FailMode::NetworkWide;
+        const auto r = kp::own_fail_mode_set(oid(objid), n == "recovery intrpts", mode);
+        if (!r && r.error() == np::KpError::Unimplemented)
+            unimplemented("op_ima_obj_attr_set (\"failure intrpts\" or \"recovery intrpts\" of another module, or once "
+                          "a failure has been posted: which modules hear a failure is decided when it is posted)");
+        return ok_fail(r.has_value());
+    }
     ::Compcode rc = OPC_COMPCODE_FAILURE;
     if (std::holds_alternative<double>(*current)) {
         rc = ok_fail(kp::op_ima_obj_attr_set_dbl(oid(objid), sv(attr_name), va_arg(ap, double)).has_value());
@@ -2600,7 +2702,7 @@ OpT_Sar_Size op_sar_buf_size(::Sbhandle buf) {
 void op_sar_segbuf_pk_insert(::Sbhandle buf, ::Packet* pkptr, VosT_Int64 label) {
     if (buf == nullptr || pkptr == nullptr) return;
     if (label < 0) unimplemented("op_sar_segbuf_pk_insert (a negative label)");
-    std::unique_ptr<npk::Packet> owned(pk(pkptr));
+    std::unique_ptr<npk::Packet> owned(take(pkptr));
     (void) kp::op_sar_segbuf_pk_insert(sb(buf), std::move(*owned), static_cast<npk::PacketId>(label));
 }
 ::Packet* op_sar_srcbuf_seg_remove(::Sbhandle buf, SimT_Sar_Size num_bits) {
@@ -2724,6 +2826,26 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
 }  // namespace
 }  // extern "C++"
 
+// op_apptrack_rx_processing_disable: the reference's documentation of the procedure that calls it
+// (applications/apptrack_support.ex.c:571-578): "disable the automatic tagging of packets at the
+// receiver channel", for a receiver or one of its channels. This kernel tags no packet at any
+// receiver -- it has no application tracking at all, and every other op_apptrack_* refuses by name
+// -- so the state the call asks for is the state every receiver is already in, and the call is
+// answered rather than refused: SUCCESS for a receiver or a receiver channel, FAILURE for anything
+// else (what the reference does then is not measured). wlan_mac.pr.c:1539 calls it at the MAC's
+// initialisation on its radio receiver, unguarded by any apptrack handle.
+::Compcode op_apptrack_rx_processing_disable(::Objid rx_objid) {
+    const auto type = kp::op_id_to_type(oid(rx_objid));
+    if (!type) return OPC_COMPCODE_FAILURE;
+    switch (*type) {
+        case np::ObjType::PtRx: case np::ObjType::PtRxCh: case np::ObjType::RaRx: case np::ObjType::RaRxCh:
+        case np::ObjType::BusRx: case np::ObjType::BusRxCh:
+            return OPC_COMPCODE_SUCCESS;
+        default:
+            return OPC_COMPCODE_FAILURE;
+    }
+}
+
 ::Compcode op_ima_obj_pos_get(::Objid objid, double* lat_ptr, double* long_ptr, double* alt_ptr, double* geo_xptr,
                               double* geo_yptr, double* geo_zptr) {
     const np::ObjId o = oid(objid);
@@ -2788,13 +2910,17 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
     *out = *r;
     return OPC_COMPCODE_SUCCESS;
 }
+::Compcode op_pk_nfd_size_set(::Packet* p, const char* field_name, int size_bits) {
+    if (!p) return OPC_COMPCODE_FAILURE;
+    return ok_fail(kp::op_pk_nfd_size_set(*pk(p), sv(field_name), field_bits(size_bits, "op_pk_nfd_size_set"))
+                       .has_value());
+}
 ::Compcode op_pk_fd_set_ptr(::Packet* p, int index, void* value, ::OpT_Packet_Size field_size,
                             ::SimT_Pk_Fd_Struct_Copy_Proc copy, ::SimT_Pk_Fd_Struct_Dealloc_Proc dealloc, int alloc_size) {
     if (!p || index < 0) return OPC_COMPCODE_FAILURE;
     const auto i = static_cast<std::size_t>(index);
-    return ok_fail(kp::op_pk_fd_set_struct(*pk(p), i, struct_ref(value, copy, dealloc, alloc_size),
-                                           struct_bits(*pk(p), i, field_size, "op_pk_fd_set_ptr"))
-                       .has_value());
+    return ok_fail(set_struct_sized(*pk(p), i, struct_ref(value, copy, dealloc, alloc_size), field_size,
+                                    "op_pk_fd_set_ptr"));
 }
 ::Compcode op_pk_fd_get_ptr(const ::Packet* p, int index, void** out) {
     if (!p || index < 0 || !out) return OPC_COMPCODE_FAILURE;
@@ -2824,9 +2950,6 @@ NETLAB_REFUSED(::Compcode, op_pk_fd_set_info, (::Packet*, int, OpT_Packet_Size),
 // registers a print procedure the first time a tag is created (ref/src/oms_vlan_support.ex.c:43);
 // the registration is recorded above and the procedure is never called, because nothing in this
 // product prints a structure field.
-NETLAB_REFUSED(::Compcode, op_ima_obj_selfdesc_characteristic_get,
-               (::Objid, const char*, int, char*, OpT_Sim_Selfdesc_Characteristic_Type*),
-               "the reference writes the characteristic's TYPE through its fifth argument (p_ima_const.h:49-56, four kinds); the KP of this name reads an attribute and knows no type, and two of the five call sites keep what is written")
 NETLAB_REFUSED(void, op_subq_sort, (int),
                "the reference sorts by the subqueue's own configured order and takes no comparison (q_prim_prototypes.h:68-69); the KP of this name needs one, and no reference source calls it")
 NETLAB_REFUSED(void*, op_prg_random_gen_create, (int),
@@ -2834,7 +2957,6 @@ NETLAB_REFUSED(void*, op_prg_random_gen_create, (int),
 NETLAB_REFUSED(int, op_prg_random_integer_gen, (void*),
                "see op_prg_random_gen_create: the reference returns a raw integer from the generator alone (prg_prim_prototypes.h:178-179); the KP of this name returns one below a limit it must be given")
 
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_nfd_size_set, (::Packet*, const char*, int))
 NETLAB_NO_ANALOGUE(::Compcode, op_pk_bcast_unique, (::Packet*))
 NETLAB_NO_ANALOGUE(int, op_strm_pksize, (int))
 NETLAB_NO_ANALOGUE(OpT_uInt64, op_ici_id, (const ::Ici*))
@@ -2936,7 +3058,6 @@ NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_pk_type_info_get,
                    (::Apptrackhandle, ::Packet*, int*, ::OpT_uInt32**))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_pk_reception_record, (::Apptrackhandle, ::Packet*))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_rx_record, (::Apptrackhandle, ::Packet*))
-NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_rx_processing_disable, (::Objid))
 NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_tx_enqueue_flag, (::Packet*))
 NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsgbuf_bits_flush_abs,
                    (::Sbhandle, ::SimT_Sar_Size, ::SimT_Sar_Size))

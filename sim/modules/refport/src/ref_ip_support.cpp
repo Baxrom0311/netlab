@@ -775,6 +775,17 @@ void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(o
 // sim/tools/opnet/README.md component 26 and could not be ported alone. The cycle is now in the
 // build whole, so the reference's own ref/src/ip_support.ex.c defines both and these are gone.
 
+// The eleven procedures of the IP group the ATM models call (ref/src/ams_atm_api.ex.c:231, :234;
+// ref/src/ams_atm_call_control.pr.c:908, :925, :3117, :3134; ref/src/ams_ipif_v4.pr.c) were refused
+// by name here on main's sim/atm-devices, because the files that define them were not ported. They
+// are now: ip_support_traf_characteristic_destroy and _copy and the four ip_characteristic_match*
+// are ref/src/ip_support.ex.c's, inet_rtab_unique_addr_convert and
+// ip_rtab_intf_lower_layer_address_register ref/src/ip_rtab_sup_v4.ex.c's, and
+// ip_rte_arp_req_ici_destroy and ip_rte_next_hop_address_is_broadcast_for_interface
+// ref/src/ip_rte_support.ex.c's, all of one cycle (sim/tools/opnet/README.md component 26). Where
+// they read the IP module data of a node the bridge to that layer built none for, they read the
+// view src/ref_ip_rte_view.c builds (finding K102).
+
 }  // extern "C"
 
 // ---- netlab_ref_ip_rte_view_get: ip_support_module_data_get for a node the bridge did not build --

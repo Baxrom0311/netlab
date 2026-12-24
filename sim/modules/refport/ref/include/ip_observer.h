@@ -1,7 +1,7 @@
 /* PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5 standard
  * model library, ~/opnet_std/std/include/ip_observer.h (2377 bytes). Not our work. Used under the
  * permission recorded in sim/CONTRACT.md. The only change is this header.
- * In the include closure of rrp/hsrp.pr.c, rrp/hsrp_group.pr.c and rrp/rrp_mgr.pr.c.
+ * In the include closure of manet/manet_rte_mgr.pr.c, rrp/hsrp.pr.c, rrp/hsrp_group.pr.c and rrp/rrp_mgr.pr.c.
  */
 /****************************************/
 /* 	     Copyright (c) 1987-2008    	*/

@@ -365,6 +365,15 @@ kernel's external source, so at the end time every model event runs before endsi
   `stream_id = (node objid << 32) | module objid`, `substream = per-module process counter`
   (root 0, then 1, 2, ... never reused). It does not depend on the creation order across modules,
   on partitions or on threads.
+* **A reference name this product also uses (2026-12-24).** The reference's `wlan_dispatch` creates
+  its MAC by name (`refport/ref/src/wlan_dispatch.pr.c:157-158`). `wlan_mac` and
+  `wlan_mac_interface` are names of the wireless module's own models, so the reference's two are
+  registered as `ref:wlan_mac` and `ref:wlan_mac_interface`. The rule is in the C shim's
+  `op_pro_create` (`sim/modules/refport/src/opnet_c_shim.cpp`): a name given by reference code
+  resolves to `ref:<name>` when the registry holds one, and to `<name>` when it does not. Code of
+  ours calls `kp::op_pro_create` and never takes the prefix. A device document that names
+  `wlan_mac_interface` gets ours. `netlab_refport_tests "[wlan]"` asserts the child's model is
+  the reference's, and fails if the rule is removed.
 
 ## 6. Subqueues (queue modules)
 
@@ -1184,16 +1193,17 @@ than the lookahead being refused deterministically while the event still fires.
 
 ## 13. Known limits
 
-* 22 declared KPs return `KpError::Unimplemented` (the count is the `unimplemented` line of
+* 17 declared KPs return `KpError::Unimplemented` (the count is the `unimplemented` line of
   `process-kp-coverage.md`, which `netlab_process_tests` holds to `coverage.cpp`): two
-  `op_apptrack_*`, two `op_radio_*`, two `op_tbl_*`, two `op_td_*`,
-  `op_rte_topo_print`, `op_pk_nfd_size_set`, `op_pk_bcast_unique`, `op_ici_id`, three
+  `op_apptrack_*`, two `op_tbl_*`, `op_rte_topo_print`, `op_pk_bcast_unique`, `op_ici_id`, three
   `op_ima_obj_*`, and the seven of the External System Interface, which are a refusal rather than
-  a backlog (section 13.1). It said 25 until 2026-12-23, when the two `op_anim_*` became the
-  reference's no-animation answers (adapted) and the list still counted a fourth `op_ima_obj_*`
-  that had been implemented. It said 22 until 2026-12-22 and still listed the three
-  `op_dist_qwait_*` and `op_prg_gdf_read`, which had been implemented; it was 18 before the seven
-  were declared. Each row of
+  a backlog (section 13.1). It said 22 on main and 19 on `sim/atm-devices` until their merge on
+  2026-12-24. Main's 22 still listed two `op_radio_*` and two `op_td_*`, which the table no
+  longer holds, and `op_pk_nfd_size_set`, implemented that day on the branch (finding K6). The
+  branch's 19 still counted the two `op_anim_*`, which main had made the reference's no-animation
+  answers (adapted) on 2026-12-23. It said 25 until 2026-12-23, and 22 until 2026-12-22, when it
+  still listed the three `op_dist_qwait_*` and `op_prg_gdf_read`, which had been implemented; it
+  was 18 before the seven were declared. Each row of
   `process-kp-coverage.md` carries its own reason; most want a subsystem this module may not
   depend on (netmodel's radios and tables, a packet's transmission data attributes, the ACE
   application tracker) or a slot in `packet::Record` / `packet::Ici` that only the packet module

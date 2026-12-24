@@ -1,0 +1,659 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case wlan-dcf-two-station
+source opnet
+meta tool op_cvov
+meta mode vector_data
+meta net_name NLWD2
+meta window 10.005000..100.005000 s
+meta edge-tolerance 1000 ps (a sample printed within this of a window edge is reduced as if it sat on it)
+meta runs 20
+meta selection probe=NLWD2
+meta run-duration 100.005 s (-duration of every run)
+meta exported 2026-12-23T17:08:25Z
+meta command cd /d "C:\Users\Docker\op_models" & "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLWD2 -duration 100.005 -seed 1058 -kernel_type development -probe NLWD2 -ov_file NLWDs1058 -log_file NLWDs1058 -noprompt -"Closure Method (non-TMM)" "No Occlusion" -"WLAN Transmission Candidacy" "Objects Across Entire Network" -"WLAN Beacon Transmission Count" "Periodic" ; (then one op_cvov per pattern, 84 patterns, of the form) "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m NLWDs1058 -vector_data -vector_data_format HOS# -output_file_path "C:\Users\Docker\nlwd_stage\NLWDser-s1058.<i>.txt" -time_precision 17 -data_precision 17 -vector_patterns "<pattern i>"
+meta captured-by netlab-validate parse-export
+meta derived-by netlab-validate parse-export --case wlan-dcf-two-station
+meta statistic-selection probe NLWD2
+meta case-duration 100.005000 s
+meta simulation-attributes Closure Method (non-TMM) = No Occlusion, WLAN Transmission Candidacy = Objects Across Entire Network, WLAN Beacon Transmission Count = Periodic
+
+value "(global)|Wireless LAN.Delay (sec)|mean" 0.00030332447475196614
+sample "(global)|Wireless LAN.Delay (sec)|mean" 781 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 899 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 1058 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 1415 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 1971 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 2097 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 2643 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 2862 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 2884 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 3589 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 3832 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 3846 0.00030350686869136194
+sample "(global)|Wireless LAN.Delay (sec)|mean" 4944 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 5923 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 6406 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 6939 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 7932 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 7950 0.00030347353535802675
+sample "(global)|Wireless LAN.Delay (sec)|mean" 9265 0.00030330606061055188
+sample "(global)|Wireless LAN.Delay (sec)|mean" 9375 0.00030330606061055188
+
+value "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 781 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 899 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 1058 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 1415 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 1971 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 2097 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 2643 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 2862 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 2884 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 3589 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 3832 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 3846 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 4944 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 5923 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 6406 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 6939 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 7932 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 7950 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 9265 100000
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 9375 100000
+
+value "(global)|Wireless LAN.Media Access Delay (sec)|max" 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 781 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 899 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 1058 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 1415 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 1971 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 2097 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 2643 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 2862 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 2884 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 3589 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 3832 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 3846 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 4944 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 5923 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 6406 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 6939 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 7932 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 7950 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 9265 0
+sample "(global)|Wireless LAN.Media Access Delay (sec)|max" 9375 0
+
+value "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 781 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 899 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 1058 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 1415 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 1971 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 2097 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 2643 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 2862 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 2884 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 3589 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 3832 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 3846 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 4944 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 5923 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 6406 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 6939 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 7932 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 7950 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 9265 100000
+sample "(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time" 9375 100000
+
+value "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 1.1111111111111112e-05
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 781 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 899 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 1058 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 1415 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 1971 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 2097 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 2643 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 2862 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 2884 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 3589 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 3832 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 3846 0.00011111111111111112
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 4944 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 5923 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 6406 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 6939 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 7932 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 7950 0.00011111111111111112
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 9265 0
+sample "(global)|Wireless LAN.Retransmission Attempts (packets)|mean" 9375 0
+
+value "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 781 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 899 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 1058 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 1415 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 1971 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 2097 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 2643 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 2862 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 2884 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 3589 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 3832 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 3846 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 4944 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 5923 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 6406 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 6939 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 7932 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 7950 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 9265 100000
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 9375 100000
+
+value "a.ra_rx|radio receiver.busy|time-average" 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 781 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 899 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 1058 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 1415 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 1971 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 2097 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 2643 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 2862 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 2884 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 3589 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 3832 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 3846 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 4944 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 5923 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 6406 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 6939 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 7932 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 7950 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 9265 0.030399999999987819
+sample "a.ra_rx|radio receiver.busy|time-average" 9375 0.030399999999987819
+
+value "a.ra_tx|radio transmitter.busy|time-average" 0.030327609693715736
+sample "a.ra_tx|radio transmitter.busy|time-average" 781 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 899 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 1058 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 1415 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 1971 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 2097 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 2643 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 2862 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 2884 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 3589 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 3832 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 3846 0.030330642420985182
+sample "a.ra_tx|radio transmitter.busy|time-average" 4944 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 5923 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 6406 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 6939 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 7932 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 7950 0.030330642420996288
+sample "a.ra_tx|radio transmitter.busy|time-average" 9265 0.030327272724018518
+sample "a.ra_tx|radio transmitter.busy|time-average" 9375 0.030327272724018518
+
+value "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 781 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 899 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 1058 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 1415 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 1971 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 2097 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 2643 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 2862 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 2884 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 3589 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 3832 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 3846 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 4944 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 5923 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 6406 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 6939 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 7932 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 7950 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 9265 -1
+sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 9375 -1
+
+value "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 100.0011111111111
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 781 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 899 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 1058 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 1415 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 1971 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 2097 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 2643 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 2862 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 2884 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 3589 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 3832 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 3846 100.01111111111111
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 4944 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 5923 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 6406 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 6939 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 7932 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 7950 100.01111111111111
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 9265 100
+sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 9375 100
+
+value "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 781 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 899 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 1058 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 1415 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 1971 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 2097 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 2643 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 2862 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 2884 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 3589 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 3832 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 3846 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 4944 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 5923 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 6406 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 6939 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 7932 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 7950 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 9265 30400
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time" 9375 30400
+
+value "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 781 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 899 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 1058 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 1415 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 1971 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 2097 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 2643 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 2862 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 2884 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 3589 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 3832 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 3846 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 4944 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 5923 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 6406 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 6939 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 7932 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 7950 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 9265 100
+sample "a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time" 9375 100
+
+value "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 333603.70666666667
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 781 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 899 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 1058 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 1415 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 1971 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 2097 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 2643 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 2862 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 2884 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 3589 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 3832 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 3846 333637.06666666665
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 4944 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 5923 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 6406 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 6939 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 7932 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 7950 333637.06666666665
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 9265 333600
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 9375 333600
+
+value "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 100.0011111111111
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 781 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 899 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 1058 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 1415 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 1971 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 2097 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 2643 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 2862 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 2884 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 3589 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 3832 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 3846 100.01111111111111
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 4944 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 5923 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 6406 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 6939 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 7932 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 7950 100.01111111111111
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 9265 100
+sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 9375 100
+
+value "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 781 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 899 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 1058 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 1415 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 1971 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 2097 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 2643 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 2862 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 2884 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 3589 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 3832 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 3846 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 4944 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 5923 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 6406 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 6939 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 7932 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 7950 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 9265 100000
+sample "a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time" 9375 100000
+
+value "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 781 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 899 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 1058 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 1415 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 1971 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 2097 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 2643 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 2862 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 2884 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 3589 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 3832 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 3846 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 4944 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 5923 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 6406 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 6939 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 7932 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 7950 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 9265 100
+sample "a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time" 9375 100
+
+value "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 781 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 899 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 1058 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 1415 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 1971 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 2097 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 2643 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 2862 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 2884 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 3589 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 3832 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 3846 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 4944 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 5923 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 6406 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 6939 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 7932 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 7950 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 9265 0
+sample "a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max" 9375 0
+
+value "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 0.061735780809727046
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 781 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 899 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 1058 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 1415 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 1971 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 2097 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 2643 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 2862 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 2884 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 3589 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 3832 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 3846 0.061754020203663697
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 4944 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 5923 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 6406 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 6939 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 7932 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 7950 0.061750686870330369
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 9265 0.061733939395585927
+sample "a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average" 9375 0.061733939395585927
+
+value "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 1.1111111111111112e-05
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 781 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 899 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 1058 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 1415 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 1971 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 2097 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 2643 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 2862 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 2884 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 3589 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 3832 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 3846 0.00011111111111111112
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 4944 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 5923 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 6406 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 6939 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 7932 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 7950 0.00011111111111111112
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 9265 0
+sample "a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean" 9375 0
+
+value "b.ra_rx|radio receiver.busy|time-average" 0.030327609697671155
+sample "b.ra_rx|radio receiver.busy|time-average" 781 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 899 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 1058 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 1415 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 1971 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 2097 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 2643 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 2862 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 2884 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 3589 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 3832 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 3846 0.030330642424951704
+sample "b.ra_rx|radio receiver.busy|time-average" 4944 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 5923 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 6406 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 6939 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 7932 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 7950 0.030330642424940595
+sample "b.ra_rx|radio receiver.busy|time-average" 9265 0.030327272727973927
+sample "b.ra_rx|radio receiver.busy|time-average" 9375 0.030327272727973927
+
+value "b.ra_rx|radio receiver.received power (W)|max" 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 781 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 899 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 1058 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 1415 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 1971 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 2097 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 2643 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 2862 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 2884 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 3589 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 3832 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 3846 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 4944 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 5923 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 6406 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 6939 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 7932 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 7950 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 9265 4.89821878e-09
+sample "b.ra_rx|radio receiver.received power (W)|max" 9375 4.89821878e-09
+
+value "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 781 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 899 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 1058 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 1415 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 1971 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 2097 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 2643 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 2862 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 2884 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 3589 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 3832 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 3846 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 4944 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 5923 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 6406 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 6939 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 7932 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 7950 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 9265 47.456521479183444
+sample "b.ra_rx|radio receiver.signal/noise ratio (dB)|mean" 9375 47.456521479183444
+
+value "b.ra_tx|radio transmitter.busy|time-average" 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 781 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 899 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 1058 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 1415 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 1971 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 2097 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 2643 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 2862 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 2884 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 3589 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 3832 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 3846 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 4944 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 5923 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 6406 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 6939 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 7932 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 7950 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 9265 0.030399999999987815
+sample "b.ra_tx|radio transmitter.busy|time-average" 9375 0.030399999999987815
+
+value "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 781 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 899 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 1058 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 1415 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 1971 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 2097 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 2643 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 2862 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 2884 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 3589 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 3832 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 3846 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 4944 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 5923 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 6406 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 6939 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 7932 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 7950 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 9265 30400
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time" 9375 30400
+
+value "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 781 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 899 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 1058 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 1415 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 1971 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 2097 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 2643 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 2862 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 2884 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 3589 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 3832 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 3846 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 4944 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 5923 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 6406 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 6939 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 7932 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 7950 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 9265 100
+sample "b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time" 9375 100
+
+value "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 781 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 899 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 1058 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 1415 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 1971 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 2097 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 2643 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 2862 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 2884 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 3589 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 3832 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 3846 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 4944 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 5923 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 6406 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 6939 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 7932 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 7950 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 9265 333600
+sample "b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time" 9375 333600
+
+value "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 0.00030332447475196614
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 781 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 899 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1058 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1415 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1971 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2097 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2643 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2862 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2884 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3589 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3832 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3846 0.00030350686869136194
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 4944 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 5923 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6406 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6939 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7932 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7950 0.00030347353535802675
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9265 0.00030330606061055188
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9375 0.00030330606061055188
+
+value "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 781 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 899 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 1058 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 1415 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 1971 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 2097 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 2643 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 2862 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 2884 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 3589 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 3832 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 3846 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 4944 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 5923 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 6406 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 6939 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 7932 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 7950 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 9265 0.00030330606060502001
+sample "b.wireless_lan_mac|Wireless Lan.Delay (sec)|min" 9375 0.00030330606060502001
+
+value "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 781 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 899 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 1058 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 1415 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 1971 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 2097 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 2643 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 2862 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 2884 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 3589 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 3832 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 3846 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 4944 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 5923 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 6406 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 6939 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 7932 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 7950 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 9265 100000
+sample "b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time" 9375 100000

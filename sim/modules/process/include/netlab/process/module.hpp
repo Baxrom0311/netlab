@@ -143,6 +143,16 @@ struct NetworkConfig {
     SimTime end_lookahead{};
 };
 
+// One characteristic of a node's self description, as its node model stores it: the name, the
+// comparator code (ema.h EmaC_Selfdesc_Comparator_*: 0 equals, 1 one of, 2 range, 3 contains,
+// 4 is) and the value. sim/docs/node-models.md 1b.
+struct SelfdescCharacteristic {
+    std::string name;
+    int comparator = 0;
+    std::string value;
+    bool operator==(const SelfdescCharacteristic&) const = default;
+};
+
 struct Object {
     ObjType type = ObjType::Invalid;
     std::string name;
@@ -153,6 +163,8 @@ struct Object {
     // (`utilities/oms/oms_bgutil.ex.c:775`) and how a receiver's state is found from its objid
     // (`wimax/wimax_phy_support.ex.c:562`). Not owned here: the model that sets it frees it.
     void* state = nullptr;
+    // A node's self description, in the node model's order (op_ima_obj_selfdesc_characteristic_get).
+    std::vector<SelfdescCharacteristic> selfdesc;
 };
 
 struct RunError {
@@ -662,6 +674,12 @@ public:
     // failure/recovery injection (between runs): node or module objid.
     KpStatus fail(ObjId obj, SimTime at);
     KpStatus recover(ObjId obj, SimTime at);
+    // A module's failure or recovery interrupt mode, and its `failure intrpts` / `recovery
+    // intrpts` attribute, written during the run by the module's own process (the reference's
+    // ams_atm_dr_v3 sets both at initialisation, ams_atm_dr_v3.pr.c:1844-1856). Which modules
+    // hear a failure is decided when it is posted, before the run (post_failure), so the write is
+    // refused once any failure or recovery has been posted: it could not take effect.
+    KpStatus set_fail_mode(ObjId module, bool recovery, FailMode mode);
     // Post a remote interrupt with a code from outside (between runs).
     KpStatus post_remote(ObjId module, SimTime at, int code);
 
@@ -815,6 +833,8 @@ public:
     // The opaque per-object state pointer (op_ima_obj_state_get / _set). Non-owning.
     void* object_state(ObjId id) const;
     KpStatus set_object_state(ObjId id, void* state);
+    // Gives a node its self description; InvalidObject for anything that is not a node.
+    KpStatus set_selfdesc(ObjId node, std::vector<SelfdescCharacteristic> characteristics);
     std::optional<ObjId> find_child(ObjId parent, ObjType type, std::string_view name) const;
     std::vector<ObjId> objects_of(ObjType type) const;  // creation order
     ProcessorModule* module(ObjId id);
@@ -896,6 +916,7 @@ private:
     KpStatus connect_kernel(ProcessorModule& a, ProcessorModule& b, SimTime delay);
     KpStatus post_type(ProcessorModule& m, SimTime at, IntrptType t, int code, ObjId source, kernel::Priority prio);
     KpStatus post_failure(ObjId obj, SimTime at, bool recover);
+    bool failures_posted_ = false;
     void apply_statwire_attr(ObjId wire, std::string_view name, const AttrValue& v);
     void apply_stream_attr(ObjId stream, std::string_view name, const AttrValue& v);
     void apply_channel_attr(ObjId obj, std::string_view name, const AttrValue& v);

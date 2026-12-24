@@ -26,10 +26,14 @@ add_library(netlab_refport
   src/refport_models.cpp
   src/refport_tail_models.cpp
   src/refport_host_models.cpp
+  src/refport_atm_devices.cpp
+  src/refport_wlan_models.cpp
+  src/ref_wlan_stages.cpp
   src/ref_prm_defaults.cpp
   src/ref_ip_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
+  src/atm_formats.cpp
   src/fddi_formats.cpp
   src/wlan_formats.cpp
   src/oma_ot_shim.c
@@ -59,6 +63,7 @@ add_library(netlab_refport
   ref/src/docsis_log_support.ex.c
   ref/src/serial_hub.pr.c
   ref/src/oms_failrec.pr.c
+  ref/src/manet_rte_mgr.pr.c
   ref/src/oms_failrec_support.ex.c
   ref/src/oms_stat_support.ex.c
   ref/src/oms_gw.ex.c
@@ -101,6 +106,11 @@ add_library(netlab_refport
   ref/src/rpg_flow.pr.c
   ref/src/rpg_source.pr.c
   ref/src/rpg_onoff_source.pr.c
+  ref/src/wlan_support.ex.c
+  ref/src/wlan_mac.pr.c
+  ref/src/wlan_mac_hcf.pr.c
+  ref/src/wlan_dispatch.pr.c
+  ref/src/wlan_mac_interface.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -131,9 +141,47 @@ add_library(netlab_refport
   ref/src/fddi_hub_proc.pr.c
   ref/src/fddi_notif_log_support.ex.c
   ref/src/fddi_support.ex.c
+  ref/src/telecom_switch.pr.c
+  ref/src/ams_atm_gw.ex.c
+  ref/src/ams_atm_sim_attr_cache.ex.c
+  ref/src/ams_pk_support.ex.c
+  ref/src/ams_qm_support.ex.c
+  ref/src/ams_sscop_support.ex.c
+  ref/src/oms_atm_pvc_notif_log_support.ex.c
+  ref/src/pnni_gbl_support.ex.c
+  ref/src/pnni_rte_notif_log_support.ex.c
+  ref/src/ams_atm_ima_support.ex.c
+  ref/src/ams_atm_rte_support.ex.c
+  ref/src/ams_atm_api.ex.c
+  ref/src/ams_atm_global_support.ex.c
+  ref/src/ams_atm_notif_log_support_v2.ex.c
+  ref/src/ams_atm_support_v3.ex.c
+  ref/src/ams_tm_support.ex.c
+  ref/src/ams_atm_address_support.ex.c
+  ref/src/ams_atm_trans_v3.pr.c
+  ref/src/ams_atm_sw_v3.pr.c
+  ref/src/ams_atm_layer_v3.pr.c
+  ref/src/ams_aal_disp_v3.pr.c
+  ref/src/ams_atm_call_control.pr.c
+  ref/src/ams_atm_signaling.pr.c
+  ref/src/ams_atm_rte.pr.c
+  ref/src/pnni_support.ex.c
+  ref/src/pnni_tdb_api.ex.c
+  ref/src/pnni_tdb_translate.ex.c
+  ref/src/pnni_rte_support.ex.c
+  ref/src/pnni_rte_djk.ex.c
+  ref/src/pnni_sig_support.ex.c
+  ref/src/ams_ipif_v4.pr.c
+  ref/src/ams_traf_gen_v3.pr.c
+  ref/src/ams_traf_sink_v3.pr.c
+  ref/src/ams_atm_dr_v3.pr.c
+  ref/src/ams_aal5_conn_v3.pr.c
+  ref/src/ams_aal_sscop.pr.c
+  ref/src/ams_atm_call_src_v3.pr.c
+  ref/src/ams_atm_call_net_v3.pr.c
+  ref/src/ams_atm_call_dst_v3.pr.c
   ref/src/fddi_addr_resolve_sup_v4.ex.c
   ref/src/fddi_mac_v4.pr.c
-  ref/src/telecom_switch.pr.c
   ref/src/eth_mac_v2.pr.c
   # the host models, src/refport_host_models.cpp: dhcp_mgr and server_mgr, with the support files
   # their own text calls -- sim/docs/node-models.md, "The host models"
@@ -228,6 +276,10 @@ target_link_libraries(netlab_refport PUBLIC netlab_ip)
 # the format's name and its attributes' declared kinds, not any of udp's behaviour. netlab_udp
 # depends on neither netlab_ip nor netlab_refport, so there is no cycle.
 target_link_libraries(netlab_refport PUBLIC netlab_udp)
+# netlab_wireless: src/ref_wlan_stages.cpp, the reference's wlan_txdel and wlan_ber stages, choose
+# the curve and the processing gain through the wireless module's own port of wlan_ber.ps.c
+# (wireless::stages). netlab_wireless does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_wireless)
 
 # ---- the warning bar, and the one exception to it -----------------------------------------------
 #
@@ -341,6 +393,11 @@ set_source_files_properties(
   ref/src/rpg_flow.pr.c
   ref/src/rpg_source.pr.c
   ref/src/rpg_onoff_source.pr.c
+  ref/src/wlan_support.ex.c
+  ref/src/wlan_mac.pr.c
+  ref/src/wlan_mac_hcf.pr.c
+  ref/src/wlan_dispatch.pr.c
+  ref/src/wlan_mac_interface.pr.c
   ref/src/ip_vpn_support.ex.c
   ref/src/ip_vpn_conf_log_support.ex.c
   ref/src/oms_vlan_support.ex.c
@@ -348,6 +405,41 @@ set_source_files_properties(
   ref/src/oms_pipeline.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# The wireless LAN MAC's three files that need more than the block above. Counts from a pass on this
+# machine, GCC 15.2 and Clang 21.1.8, 2026-12-23, with the target's own flags; each flag is spelled
+# for the compiler that raises the class (K45). wlan_dispatch.pr.c and wlan_support.ex.c need none.
+#
+# ref/src/wlan_mac.pr.c
+#   * -Wstringop-overread, 2 diagnostics at 1 site (:911), GCC alone: oms_aa_address_handle_get
+#     declares its parameters `const char x [128]` (oms_auto_addr_support.h:99) and is handed two
+#     shorter literals; it reads them as strings. The shape of oms_resource_support.ex.c above.
+#   * -Wformat-overflow, 1 site (:5049), GCC alone: "%s is received from AP" of a 256-byte buffer
+#     into 120 bytes; wlan_frame_type_conv writes only short literals into it (wlan_support.ex.c).
+#   * -Wsometimes-uninitialized, 1 site (:4177), Clang alone. Recorded in tests/flow_gate_baseline.txt
+#     and read in finding K111.
+#
+# ref/src/wlan_mac_interface.pr.c
+#   * -Wsometimes-uninitialized, 1 site (:322), Clang alone: `pkptr`, K96's shape (K111).
+#
+# ref/src/wlan_mac_hcf.pr.c
+#   * -Wstringop-overread, 2 diagnostics at 1 site (:1199), GCC alone: as wlan_mac.pr.c:911.
+#   * -Wswitch, 1 site (:2924), both compilers: the switch over WlanT_Act_Mgmt_Action has no case for
+#     WlanC_Action_Bit_Map, a mask value; all seven callers pass one of the three cases (K111).
+#   * -Wparentheses, 1 site (:9638), Clang alone: `block_size + (policy == Delayed) ? x : 0` -- the
+#     reference's defect, finding K112, compiled as written.
+#   * -Wsometimes-uninitialized, 2 sites (:4368), Clang alone: K111 and the flow gate's baseline.
+set_source_files_properties(ref/src/wlan_mac.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/wlan_mac_interface.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/wlan_mac_hcf.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-parentheses>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 # ref/src/rpg_flow.pr.c and ref/src/rpg_mgr.pr.c: -Wsometimes-uninitialized, one site each, Clang
 # alone (finding K96). rpg_flow.pr.c:567 `current_time` is the fddi_mac_v4 shape below: the switch
 # case is the generated FSM's entry for a FORCED state's enter block (GENERATE), never resumed, and
@@ -468,6 +560,256 @@ set_source_files_properties(
   ref/src/fddi_support.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# The ATM family's first tier, 2026-12-22: the ten support files sim/tools/opnet/census/
+# atm_closure.py says need nothing but the product as it stood (its "landing order", tier 1).
+# Six need nothing beyond the relaxation block. Counts are from this machine's GCC 15.2 and
+# Clang 21.1 builds of the target; none of the three below is patched (sim/AGENTS.md section 7).
+#
+# ref/src/ams_pk_support.ex.c -- 1 site (:271), both compilers, -Wpointer-to-int-cast: a
+#   structure pointer printed with `%x` through a cast to `unsigned int`, in a debugging print
+#   (ams_atm_cell_fdstruct_print) nothing in the library calls. Half a pointer on this host; the
+#   shape of finding K61.
+# ref/src/ams_qm_support.ex.c -- 1 site (:651), GCC alone, -Wmisleading-indentation: an `else`
+#   whose one statement is followed by a line indented as if it were a second. Read: the second
+#   line runs on both branches and is meant to. Style.
+# ref/src/ams_atm_ima_support.ex.c -- -Wsometimes-uninitialized, 1 site, Clang alone. Recorded
+#   in tests/flow_gate_baseline.txt and read there.
+# ref/src/ams_sscop_support.ex.c, GCC alone:
+#   * -Wformat-overflow, 2 sites (:440, :483): `sprintf (temp_str, "List Elem#%d", elem_index)`
+#     into `char temp_str [20]`. Ten bytes of literal, so an index of ten digits (or a negative
+#     one of nine) writes the terminating nul one past the end. The index counts the elements of
+#     one STAT or USTAT PDU's list, in a packet-print procedure.
+#   * -Wstringop-overread, 4 sites (:134, :147, :560, :625): the file's own ams_sscop_sup_fatal_error declares
+#     its parameters `const char msg_str1 [80]` (:495) and is handed shorter literals; it passes
+#     them to op_sim_end as strings. The shape of oms_resource_support.ex.c:1371.
+set_source_files_properties(
+  ref/src/ams_atm_gw.ex.c
+  ref/src/ams_atm_sim_attr_cache.ex.c
+  ref/src/oms_atm_pvc_notif_log_support.ex.c
+  ref/src/pnni_gbl_support.ex.c
+  ref/src/pnni_rte_notif_log_support.ex.c
+  ref/src/ams_atm_rte_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/ams_sscop_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+set_source_files_properties(ref/src/ams_pk_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-pointer-to-int-cast")
+set_source_files_properties(ref/src/ams_qm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-misleading-indentation>")
+set_source_files_properties(ref/src/ams_atm_ima_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# The ATM family's second tier, 2026-12-22: the five files atm_closure.py says land together
+# (ams_atm_api, ams_atm_global_support, ams_atm_notif_log_support_v2, ams_atm_support_v3,
+# ams_tm_support) and ams_atm_address_support. One symbol of theirs is outside the product,
+# ip_support_traf_characteristic_destroy, refused by name in src/ref_ip_support.cpp. Counts are
+# from this machine's GCC 15.2 and Clang 21.1; none of the files is patched.
+#
+# ref/src/ams_atm_support_v3.ex.c, GCC alone, -Wformat-overflow, 34 sites: `sprintf` of a
+#   hierarchical name (OMSC_HNAME_MAX_LEN, 1024 bytes) or of a 128- or 256-byte string into a
+#   smaller buffer -- the statistic-name builders at :5297-:5415 (twenty-four sites, 1024 into
+#   989-1007 bytes), :5688-:5775 (four, 1024 into 512), the report and trace prints at :1044,
+#   :4670, :7707, :7710, :7771 and :8039. The shape of K78 (c).
+# ref/src/ams_atm_support_v3.ex.c, ams_atm_notif_log_support_v2.ex.c and
+#   ams_atm_address_support.ex.c -- -Wsometimes-uninitialized, Clang alone, five sites, each
+#   read in tests/flow_gate_baseline.txt.
+set_source_files_properties(
+  ref/src/ams_atm_api.ex.c
+  ref/src/ams_atm_global_support.ex.c
+  ref/src/ams_tm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(
+  ref/src/ams_atm_notif_log_support_v2.ex.c
+  ref/src/ams_atm_address_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_atm_support_v3.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# The ATM family's three process models, 2026-12-23: ams_atm_trans_v3, ams_atm_sw_v3 and
+# ams_atm_layer_v3, each needing only its own file. Every diagnostic below was read; counts are this
+# machine's GCC 15.2 and Clang 21.1, and none of the files is patched.
+#
+# ref/src/ams_atm_sw_v3.pr.c
+#   * -Wformat-overflow, GCC alone, 18 sites. Eight are the configuration-error messages at :819,
+#     :933, :1046, :1063, :1168, :1182, :1194 and :1204: a node `name` read into char [128] and
+#     printed with a fixed prefix into another char [128]. Only a node name longer than 100 to 122
+#     characters (by site) overflows, and each sits on a path that ends in op_sim_end. Harmless at
+#     any name this product's devices carry. Ten are the statistic renames at :4629-:4713: a 16-byte
+#     queue scheme and a 1024-byte annotation into char [1024]. The annotation is a port and queue
+#     label well under 900 bytes. Harmless.
+#   * -Wmisleading-indentation, Clang alone, :3965: the preceding `if` at :3953 is indented with
+#     spaces and its body with eight, and :3965 is one tab. The code does what it means. Harmless.
+# ref/src/ams_atm_trans_v3.pr.c -- -Wsometimes-uninitialized, Clang alone, four sites, at the case
+#   labels of the forced states `ATM cell` (:896) and `control cell` (:944). The engine never resumes
+#   at a forced state's enter block (include/opnet_fsm.h), so those labels are entered only by the
+#   `goto` from the state before, which wrote the variables. Read in tests/flow_gate_baseline.txt.
+# ref/src/ams_atm_layer_v3.pr.c
+#   * -Wsometimes-uninitialized, Clang alone, three sites, at the forced states `AAL int` (:1024)
+#     and `from mgmt` (:1053). Same shape as the translator's.
+#   * -Waddress, GCC alone, :1362: `&pdesc_ptr->vp_data.vp_array[vpi_value] == OPC_NIL` is the
+#     address of an array element and is never nil, so the check never fires. A reference defect,
+#     finding K90 (h).
+#   * -Wstringop-overread, GCC alone, two sites at :233: oms_aa_address_handle_get declares its two
+#     parameters `const char [128]` and is passed 12- and 8-byte literals. It reads them with strcmp
+#     and strcpy only (ref/src/oms_auto_addr_support.ex.c), up to the terminator. Harmless.
+set_source_files_properties(ref/src/ams_atm_sw_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-misleading-indentation>")
+set_source_files_properties(ref/src/ams_atm_trans_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_atm_layer_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-address>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+
+# The ATM family's device models, 2026-12-23: the four further processes every ATM switch names
+# (ams_aal_disp_v3, ams_atm_call_control, ams_atm_signaling and the generated ams_atm_rte) and the
+# six PNNI support files the router's own code needs (pnni_support, pnni_tdb_api and
+# pnni_tdb_translate for pnni_mem_init and pnni_support_ptc_mem_create; pnni_rte_support,
+# pnni_rte_djk and pnni_sig_support for pnni_rte_routing_protocol_set). One symbol of theirs is
+# outside the product, ip_support_traf_characteristic_copy, refused by name in
+# src/ref_ip_support.cpp beside its `destroy`. Every diagnostic below was read; counts are this
+# machine's GCC 15.2 and Clang 21.1, line numbers are our copies', and none of the files is patched.
+#
+# ref/src/ams_aal_disp_v3.pr.c -- -Wsometimes-uninitialized, Clang alone, three sites, each read in
+#   tests/flow_gate_baseline.txt.
+# ref/src/ams_atm_call_control.pr.c
+#   * -Waddress (GCC) and -Wtautological-pointer-compare (Clang), the same six sites at :2791, :2797,
+#     :2804, :2811 and twice at :3100: a hard-PVX row's four name fields are char arrays inside the
+#     row, and each is tested against OPC_NIL before it is copied. The test is always true and the
+#     copy always runs, which is what the row needs. Harmless.
+#   * -Wformat-overflow, GCC alone, six sites: a hierarchical module name (OMSC_HNAME_MAX_LEN, 1024
+#     bytes) printed into a 512-byte trace or error buffer at :488, :2394 and :2395, a 256-byte
+#     circuit name into a 128-byte trace line at :2819, and `"%s "` of a 256-byte name into a
+#     256-byte buffer at :3111 and :3128. A node name past ~480 bytes, or a 255-byte PVX name,
+#     overflows; the product's names are far shorter. Harmless at any name its devices carry.
+# ref/src/ams_atm_signaling.pr.c
+#   * -Wformat-overflow, GCC alone, three sites: a 128-byte link name with its object id into a
+#     128-byte trace line at :465, and two node names into a 256-byte trunk name at :1669 and :1740,
+#     on a link-failure report. Harmless at the product's names.
+#   * -Wsometimes-uninitialized, Clang alone, six sites, read in tests/flow_gate_baseline.txt.
+# ref/src/pnni_support.ex.c
+#   * -Wformat-overflow, GCC alone, :3049: a 1000-byte name column into a 1000-byte report row, in
+#     the PTSE database printer. Harmless at the product's names.
+#   * -Wparentheses-equality, Clang alone, :237: `if ((a == b))`. Style.
+# ref/src/pnni_rte_djk.ex.c
+#   * -Wpointer-to-int-cast, both compilers, :934: a hash-table pointer printed with `%x` through
+#     `unsigned int`, in the "djk" trace. Half a pointer on this host; the shape of finding K61.
+#   * -Wparentheses-equality, Clang alone, :247. Style.
+# ref/src/pnni_sig_support.ex.c
+#   * -Wformat-security, both compilers, :3292 and :3359: `printf (msg0)` of a DTL row the file
+#     built from node names and port numbers, in the DTL stack printers. A node name holding `%`
+#     would be read as a conversion; no name the product's devices carry does.
+#   * -Wformat-overflow, GCC alone, :3893: a 128-byte cause string with a prefix into a 128-byte
+#     line, in the crankback printer. Harmless.
+#   * -Wsometimes-uninitialized, Clang alone, :1863: REAL, finding K120 (b), read in
+#     tests/flow_gate_baseline.txt.
+# ref/src/ams_atm_rte.pr.c, pnni_tdb_api.ex.c, pnni_tdb_translate.ex.c, pnni_rte_support.ex.c --
+#   nothing beyond the relaxation block.
+#
+# Then ams_ipif_v4 (IP over ATM) and the generated traffic pair, ams_traf_gen_v3 and
+# ams_traf_sink_v3. IP over ATM calls eight procedures of the IP group that the product does not
+# carry, each refused by name in src/ref_ip_support.cpp with the lines that reach it.
+# ref/src/ams_ipif_v4.pr.c
+#   * -Wformat, both compilers, :504: the process id, an OpT_Pro_Id, printed with %d into the
+#     trace prefix. Finding K39's shape; there is no narrower spelling than -Wno-format, and
+#     measured, it hides this one site in the file and nothing else.
+#   * -Wsometimes-uninitialized, Clang alone, :4338, read in tests/flow_gate_baseline.txt.
+# ref/src/ams_traf_gen_v3.pr.c
+#   * -Wint-to-pointer-cast (GCC) and -Wint-to-void-pointer-cast (Clang), :1332: a row number
+#     passed as the state pointer of op_intrpt_schedule_call, which ams_traf_gen_call_start
+#     declares PRG_ARG_UNUSED and never reads (:593). Harmless.
+#   * -Wformat, both compilers, :1772: K39's shape, as above.
+#   * -Wsometimes-uninitialized, Clang alone, two sites, read in tests/flow_gate_baseline.txt.
+# ref/src/ams_traf_sink_v3.pr.c -- -Wformat, both compilers, :366: K39's shape, as above.
+#
+# Then the router's distance-vector child, ams_atm_dr_v3, generated by op_mko.
+# ref/src/ams_atm_dr_v3.pr.c
+#   * -Wformat, both compilers, :1829: K39's shape, as above.
+#   * -Wsometimes-uninitialized, Clang alone, two sites, read in tests/flow_gate_baseline.txt.
+#
+# Then the children a signalled call needs: AAL5 and SSCOP (from the dispatcher) and the three
+# call processes (from signalling). All five ship as .pr.c.
+# ref/src/ams_aal5_conn_v3.pr.c -- Clang -Wsometimes-uninitialized, one site, in the baseline.
+# ref/src/ams_aal_sscop.pr.c
+#   * -Wsequence-point (GCC) and -Wunsequenced (Clang), :795: `index_i = INCMOD2P24 (index_i)`,
+#     and the macro (:41) assigns `t` itself, so the loop's step stores the same value twice
+#     with no sequence point between. Undefined in C11 in form. Both compilers here store that one
+#     value, and the loop steps as it reads.
+#   * -Warray-parameter, GCC, :1985 and :2009: prototypes of `const char*` (:104) and `[80]`
+#     (:105) against definitions of `[80]`, and -Wstringop-overread, GCC, every call that passes
+#     a literal shorter than 80 bytes: both functions only hand the strings on to
+#     op_prg_odb_print_minor and op_sim_end, which read them as strings. Harmless.
+#   * -Wsometimes-uninitialized, Clang alone, one site, in the baseline.
+# ref/src/ams_atm_call_src_v3.pr.c -- Clang -Wsometimes-uninitialized, five sites, in the baseline.
+# ref/src/ams_atm_call_net_v3.pr.c
+#   * -Wmisleading-indentation, both compilers, :2388-2394: at the destination switch, the route
+#     is validated whether or not its port to the destination was found. Finding K120 (g).
+#   * -Wsometimes-uninitialized, Clang alone, three sites, in the baseline.
+# ref/src/ams_atm_call_dst_v3.pr.c -- Clang -Wsometimes-uninitialized, 21 sites, in the baseline.
+set_source_files_properties(
+  ref/src/ams_atm_rte.pr.c
+  ref/src/pnni_tdb_api.ex.c
+  ref/src/pnni_tdb_translate.ex.c
+  ref/src/pnni_rte_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/ams_aal_disp_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_atm_call_control.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-address>;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-tautological-pointer-compare>")
+set_source_files_properties(ref/src/ams_atm_signaling.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/pnni_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-parentheses-equality>")
+set_source_files_properties(ref/src/pnni_rte_djk.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-pointer-to-int-cast;$<$<C_COMPILER_ID:Clang>:-Wno-parentheses-equality>")
+set_source_files_properties(ref/src/pnni_sig_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format-security;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_ipif_v4.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_traf_gen_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;-Wno-int-to-pointer-cast;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_traf_sink_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format")
+set_source_files_properties(ref/src/ams_atm_dr_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_aal5_conn_v3.pr.c ref/src/ams_atm_call_src_v3.pr.c ref/src/ams_atm_call_dst_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_aal_sscop.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-sequence-point>;$<$<C_COMPILER_ID:GNU>:-Wno-array-parameter>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-unsequenced>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ams_atm_call_net_v3.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-misleading-indentation;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 
 # The tail models are GENERATED from the reference's .pr.m by the reference's own op_mko (each
 # file's header names its manifest row). They are the same generated form as a shipped .pr.c and
@@ -487,6 +829,7 @@ set(NETLAB_REFPORT_TAIL_MODELS
   ref/src/docsis_attribute_definer.pr.c
   ref/src/serial_hub.pr.c
   ref/src/oms_failrec.pr.c
+  ref/src/manet_rte_mgr.pr.c
 )
 set_source_files_properties(${NETLAB_REFPORT_TAIL_MODELS}
   TARGET_DIRECTORY netlab_refport
@@ -1029,6 +1372,7 @@ set_source_files_properties(
 # what was taken from the reference (the form) and what was not (any line of it). It is compiled
 # as C, under the same warning set and sanitizers as ref/src, with no relaxation.
 add_executable(netlab_refport_tests
+  tests/test_wlan_mac.cpp
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
   tests/test_isakmp_support.cpp
@@ -1061,6 +1405,12 @@ add_executable(netlab_refport_tests
   tests/igrp_tier_c_probe.c
   tests/test_igrp_tier_support.cpp
   tests/test_tr_hub.cpp
+  tests/atm_tier1_c_probe.c
+  tests/test_atm_tier1.cpp
+  tests/atm_tier2_c_probe.c
+  tests/test_atm_tier2.cpp
+  tests/atm_models_c_probe.c
+  tests/test_atm_models.cpp
   tests/tail_c_probe.c
   tests/test_tail_models.cpp
   tests/test_host_models.cpp
@@ -1089,6 +1439,21 @@ set_source_files_properties(tests/tier4_c_probe.c
 # gets the same relaxation for the same reason.
 set_source_files_properties(tests/igrp_tier_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/atm_tier1_c_probe.c is OURS and is C for the same reason (tests/atm_tier1_c_probe.h), and
+# gets the same relaxation for the same reason.
+set_source_files_properties(tests/atm_tier1_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(tests/atm_tier2_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(tests/atm_models_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# netlab_atm: tests/test_atm_tier2.cpp runs the reference's GCRA and ours on one cell sequence.
+# netlab_wireless for test_wlan_mac.cpp: the reference's WLAN MAC over this product's radio medium
+# (the library links it too, for src/ref_wlan_stages.cpp; named here because the test uses it).
+target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_atm netlab_model_json netlab_ethernet
+                      netlab_wireless Catch2::Catch2WithMain)
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NLM_DEVICE_LIB_DIR="${CMAKE_SOURCE_DIR}/modules/model/library/devices")
 # tests/tail_c_probe.c is OURS and is C for the same reason (tests/tail_c_probe.h), and gets the
 # same relaxation for the same reason.
 set_source_files_properties(tests/tail_c_probe.c
@@ -1110,7 +1475,6 @@ target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K6_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k6-struct-fields/run.txt")
-target_link_libraries(netlab_refport_tests PRIVATE netlab_refport Catch2::Catch2WithMain)
 # tests/test_ip_bridge.cpp runs the bridge on real routers: this product's IP with native RIP, built
 # by the RIP suite's own harness, rip/tests/ripnet.hpp, which is header-only.
 target_link_libraries(netlab_refport_tests PRIVATE netlab_rip)
@@ -1235,6 +1599,17 @@ add_test(NAME netlab_refport_refuses_fddi_ring_two_partitions
           "-DNETLAB_MESSAGE=fddi_mac_v4 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_fddi_ring_two_partitions PROPERTIES TIMEOUT 120)
+# The reference's WLAN MAC keeps network-wide state too (wlan_support.ex.c's BSS mapping, the field
+# indices wlan_dispatch.pr.c defines): a WLAN MAC in a second partition.
+add_test(NAME netlab_refport_refuses_wlan_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.wlan_two_abort]
+          "-DNETLAB_MESSAGE=wlan_dispatch in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_wlan_two_partitions PROPERTIES TIMEOUT 120)
+# The reference's WLAN MAC -- the two-station exchange and its determinism -- is the "[wlan]"
+# cases of netlab_refport_tests. Until finding K72 closed they ran a second time as a ctest entry
+# of their own that set the reference's order of one instant, which is now the kernel's.
 # Finding K50, the lifetime half: one set of reference statics per process, so reference processes
 # in a Network that began while another was alive are refused (src/ref_state.cpp).
 add_test(NAME netlab_refport_refuses_second_live_network
@@ -1333,7 +1708,7 @@ add_test(NAME netlab_refport_whole_archive_link
   COMMAND ${CMAKE_COMMAND}
           -DNETLAB_CXX=${CMAKE_CXX_COMPILER}
           -DNETLAB_ARCHIVE=$<TARGET_FILE:netlab_refport>
-          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
+          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_wireless>|$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/whole_archive_link.cmake)
 set_tests_properties(netlab_refport_whole_archive_link PROPERTIES TIMEOUT 600)
 

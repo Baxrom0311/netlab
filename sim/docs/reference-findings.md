@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 72
+    open findings: 89
 
 ## Settled by a reading, and NOT a finding
 
@@ -2113,6 +2113,7 @@ should not spend it again.
   where the reference's `0 < 0` discards everything and our `> 0` guard means no bound. This also
   settles the open half of open item 14 in our favour: the reference has no FRAD-side transmit
   bound, so our unbounded port subqueue is faithful.
+
 ### W1 — the response timeout is one slot time too long and a timeout does not arm the EIFS
 
 - **Module:** wireless
@@ -4170,6 +4171,222 @@ should not spend it again.
   two tests; no validation case drives a netmodel radio, and the wireless defaults fingerprint is
   byte-identical.
 
+### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED. Both sides were read and both were measured, at two
+  operating points: the validation case `wlan-dcf-two-station` (twenty runs of the reference) and
+  one probe run with the interarrival shortened to 800 us. Not fixed: it changes the timing of
+  every station that is offered traffic faster than about one MSDU a millisecond, and the brief
+  that found it was to compare, not to change the MAC.
+- **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C, kept at
+  `~/netlab-oracles/opnet/generated-pr/`):
+  - `:229-231`: `FRAME_TO_TRANSMIT` is true while `wlan_flags->cw_required` is, so
+    `FRM_END_TO_DEFER` (`:333`) is taken with nothing queued;
+  - `:5647-5648`: the ACK of an MSDU's last fragment sets `cw_required` ("we need to back-off for
+    a contention window period"); `:3106` does so for a broadcast frame and `:6590` for a dropped
+    one, with the comment that this "prevents us going to IDLE state (if higher layer data queue
+    is empty) and then may attempt to transmit a packet without waiting for a full backoff
+    period";
+  - `:6467-6474`: the deference then sets `perform_cw` and waits `nav_duration + difs_time`;
+  - `:7738-7780`: BKOFF_NEEDED draws `floor (op_dist_uniform (cw_min + 1))` slots, schedules
+    `WlanC_CW_Elapsed` and writes `Backoff Slots (slots)`;
+  - `:8045-8052`: `CW_COMPLETED` clears both flags, and only then can the station be IDLE.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:1581` sets `need_backoff_` in `on_success`, and
+  nothing waits on it: `:1720` (`c_frm_end_defer`) leaves FRM_END for DEFER only when
+  `c_frame_to_transmit()` (`:1682`) sees a frame, a response or a beacon. With the queue empty the
+  station takes the default arc to IDLE, and `:90` sends the next MSDU from IDLE at once if the
+  medium has been idle for a DIFS (`:167`).
+- **What differs:** the reference owes a contention window after every successful, broadcast or
+  dropped frame and pays it immediately; ours pays it only when the next frame is already waiting
+  at the end of the exchange. An MSDU that arrives during the window the reference is counting
+  waits for the rest of it there, and is sent at once here.
+- **Observable:** `Wireless Lan.Backoff Slots (slots)`, `Media Access Delay (sec)`, `Delay (sec)`
+  and the saturation throughput of any station whose queue empties between frames. MEASURED
+  2026-12-23, Debug build with ASan and UBSan, GCC 15.2.0, against the reference's runs of the
+  same day:
+  - one MSDU every 10 ms (the validation case, 90 s windows, twenty runs): the reference writes
+    `Backoff Slots` 100.0011 times a second with a mean of 15.48 slots, and ours 0.0033 times a
+    second - only after its six retransmissions. Everything else agrees, because 10 ms is longer
+    than any window;
+  - one MSDU every 800 us (probe, seed 1415, 2 s): the reference wrote `Backoff Slots` 1944
+    times, sent the second MSDU 327.339 us after it arrived (it arrived 132.7 us into a window of
+    23 slots), reached a media access delay of 0.2532 s and delivered 1945 of 2376 MSDUs. Ours
+    wrote it 0 times, has a media access delay of 0 on every frame and delivered 2375.
+- **Tests:** `netlab_wireless_tests "[w40]"` pins our side of the 800 us probe, with the
+  reference's figure beside each number; the case's `Backoff Slots (slots)|count-per-time` line
+  fails for this reason and is counted in the case's gate.
+
+### W41 — the Sent statistics are written with the MAC frame's bits; the reference's packet carries the PLCP overhead as bits, and that total is what it writes
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED, both sides read and measured. This also corrects a
+  statement shipped with finding W2's fix, which is why it is not fixed in passing: see the last
+  paragraph of **What differs**.
+- **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C, function `wlan_frame_transmit`):
+  - `:3084-3085`: `total_plcp_overhead = PLCP_OVERHEAD_DATA (...)` and `bulk_size =
+    total_plcp_overhead * operational_speed - WLANC_DEFAULT_PLCP_OVERHEAD` - the preamble and PLCP
+    header, a TIME, are put into the packet as bits at the frame's own rate;
+  - `:3383`: the same for an ACK at its own `tx_data_rate`, `:3525` for an RTS, `:3574` and
+    `:3691` for a CTS;
+  - `:3138-3145`: `total_pk_size = op_pk_total_size_get (...)` is the value written to `Data
+    Traffic Sent (bits/sec)`, and `total_pk_size / operational_speed` is the span to the zero.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:1015` (`note_sent`) is called with `mac_bits` at
+  `:1266`, with `kAckBits` or `kCtsBits` at `:1193`, with `kRtsBits` at `:1238` and with the bare
+  beacon and association sizes at `:1203` and `:1212`.
+- **What differs:** the value. A 1000-bit MSDU at 11 Mbit/s with the long preamble is 1000 + 224 +
+  192e-6 x 11e6 = 3336 bits in the reference and 1224 here; an ACK at 1 Mbit/s is 112 + 192 = 304
+  there and 112 here. The span is the same on both sides, the frame's whole air time.
+  **Correction to W2.** The deviation recorded with W2's fix, and repeated in the comment above
+  `note_sent`, says the reference's span "excludes the PLCP preamble" because its packet "carries
+  only the 57-bit `WLANC_DEFAULT_PLCP_OVERHEAD`". The capture says otherwise: the reference's
+  rectangle is 303.273 us long for the data frame and 304 us for the ACK, which is the whole air
+  time, and its height is the total above. The 57 bits are what `bulk_size` is reduced by, not
+  what the packet carries.
+- **Observable:** `Data Traffic Sent (bits/sec)`, `Control Traffic Sent (bits/sec)` and
+  `Management Traffic Sent (bits/sec)` on every station. MEASURED 2026-12-23 (same builds as W40),
+  twenty runs a side: data sent by `a` 333 604 bit/s in the reference and 122 404 here; control
+  sent by `b` 30 400 and 11 200.
+- **Tests:** `netlab_wireless_tests "[w41]"`; two lines of the case fail for this reason.
+
+### W42 — a received frame is counted at the size the medium charged it, which for a frame sent below the channel's rate is its air time at the channel's rate
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED, both sides read and measured. Not fixed: the charged size
+  is how this module's medium keeps a slow frame on the air for the right time (fact 10 of
+  `sim/docs/wireless.md`), so the fix is to carry the frame's own size beside it, and W41 wants
+  the same number.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:4848-4849` (the generated C): `rcvd_pk_size =
+  op_pk_total_size_get (wlan_rcvd_frame_ptr)` and `rx_start_time = current_time - rcvd_pk_size /
+  rcvd_frame_drate`. The packet's total is the sender's (finding W41): 304 bits for an ACK sent at
+  1 Mbit/s.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:690` passes `pk.size_bits()` to `note_rcvd`, and
+  that size was set by `charge_air_time` (`sim/modules/wireless/src/frames.cpp:157`, called from
+  `sim/modules/wireless/src/mac.cpp:1272`) to the frame's air time multiplied by the station's CHANNEL rate.
+- **What differs:** for a frame sent at the channel's rate, nothing: 3336 on both sides. For one
+  sent slower - every control frame of an 11 Mbit/s station, at the 1 Mbit/s control rate - ours
+  is the air time at the wrong rate: 304 us x 11e6 = 3344 bits where the reference has 304.
+- **Observable:** `Control Traffic Rcvd (bits/sec)` and `Management Traffic Rcvd (bits/sec)`
+  wherever the control rate is below the data rate, by the ratio of the two rates. MEASURED
+  2026-12-23, twenty runs a side: control received by `a` 30 400 bit/s in the reference and
+  334 400 here, a factor of 11.
+- **Tests:** `netlab_wireless_tests "[w42]"`; one line of the case fails for this reason.
+
+### W43 — AP Connectivity is 0 or 1 here; the reference writes -1 for an ad-hoc station and the BSS identifier for an infrastructure one
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED for the ad-hoc value, which was measured on both sides;
+  the infrastructure value was read from the reference's source and not measured.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:8580` (the generated C) writes `bss_id` when the
+  station belongs to an infrastructure BSS, `:8598` writes `WLANC_AP_UNCONNECTED` when it belongs
+  to an independent one, `:6912` writes it again when a roaming station loses its access point and
+  `:8979` writes the new BSS identifier when it finds another. `include/wlan_support.h:143`
+  defines `WLANC_AP_UNCONNECTED` as -1.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:327` writes 1 for an access point and 0 for
+  anything else at initialisation, and `:767` writes 1 when a station hears its access point's
+  beacon.
+- **What differs:** the statistic is a flag here and an identifier there, and the value that means
+  "none" is 0 here and -1 there. BSS 0 is a legal identifier in the reference.
+- **Observable:** `Wireless Lan.AP Connectivity` on every station. MEASURED 2026-12-23: one sample
+  at t = 0 on both sides, -1 in each of the reference's twenty runs and 0 in each of ours.
+- **Tests:** `netlab_wireless_tests "[w43]"`; one line of the case fails for this reason.
+
+### W44 — the WLAN transceivers produce four of the reference's thirteen channel statistics
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED by the capture on the reference's side and by the
+  registrations on ours. Nothing is wrong in what is produced; nine statistics are missing.
+- **Reference:** `wlan_station_adv.nd.m`, the node model: channel 0 of its `wlan_port_rx0` and
+  `wlan_port_tx0`. The statistics are the kernel's own for any radio channel, not the MAC's. The
+  result file of one run of the capture holds, per receiver channel, `received power (W)`,
+  `signal/noise ratio (dB)`, `bit error rate`, `bit errors per packet`, `packet loss ratio`,
+  `collision status`, `busy`, `throughput (bits/sec)` and `throughput (packets/sec)` under `radio
+  receiver.`, and per transmitter channel `busy`, `throughput (bits/sec)`, `throughput
+  (packets/sec)` and `utilization` under `radio transmitter.`. (A receiver `utilization` was
+  probed too and the result file holds none.)
+- **Ours:** `sim/modules/wireless/src/medium.cpp:517` registers `radio transmitter.busy` and
+  `:748-757` register `radio receiver.received power (W)`, `busy` and `signal/noise ratio (dB)`.
+  netmodel's own radio pipeline has the rest (`sim/docs/netmodel.md`, the statistics table); this
+  module's transceivers do not go through it.
+- **What differs:** nine statistics a reference WLAN node produces have no counterpart: the
+  receiver's bit error rate, bit errors per packet, packet loss ratio, collision status and two
+  throughputs, and the transmitter's two throughputs and utilization.
+- **Observable:** those nine names, on every WLAN node. In the capture they are the only direct
+  evidence of where an error fell - `bit errors per packet` is what showed that both of the
+  reference's retransmissions were data frames and none an ACK (finding W47). The values, for
+  whoever adds them: the throughputs are the rectangles of findings W2 and W41 (3336 and 304 bits,
+  1 packet), utilization is 100 while the transmitter is busy, bit error rate is the errors
+  drawn over the packet's bits, 1/3336 on the two frames that had one, and collision status is a
+  single 0 at t = 0 where nothing ever overlapped.
+- **Tests:** `netlab_wireless_tests "[w44]"` pins the nine as absent.
+
+### W45 — the reference's SNR and bit-error-rate vectors return to undefined at the end of each reception; ours holds the last value
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED by measurement on both sides. Low consequence, recorded
+  because a time-average of the two vectors differs by a factor of thirty.
+- **Reference:** `wlan_station_adv.nd.m`, channel 0 of `wlan_port_rx0`, statistic `radio
+  receiver.signal/noise ratio (dB)`, as the capture's export shows it: a value at the instant a
+  reception starts and an `Undefined` entry at the instant it ends (0.10000003333333334 s
+  47.456521479187998, 0.10030330606060606 s Undefined, and so on: two entries a frame).
+  `bit error rate` has the same shape.
+- **Ours:** `sim/modules/wireless/src/medium.cpp:875` writes one sample a reception and nothing at
+  its end.
+- **What differs:** the reference's vector is defined only while a packet is being received.
+  `netlab-validate`'s reader drops `Undefined` entries, so a sample mean agrees (47.4565 dB on
+  both sides, a line of the case) and anything weighted by time does not.
+- **Observable:** the time-average of `radio receiver.signal/noise ratio (dB)`: 1.4392 dB in the
+  reference at `b` over the case's window, the value weighted by the 3.03 % of the time a frame is
+  arriving, and 47.4565 dB here. Also what a plot of the vector looks like.
+- **Tests:** `netlab_wireless_tests "[w45]"` pins one sample a frame.
+
+### W46 — Management Traffic Sent is registered on every station here, and only on access points in the reference
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED, read and measured on both sides.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:1388-1392` (the generated C): "Register management
+  traffic sent statistics only for APs", inside `if (ap_flag == OPC_BOOLINT_ENABLED)`. The two
+  Rcvd statistics are registered unconditionally at `:1376-1377`.
+- **Ours:** `sim/modules/wireless/src/mac.cpp:302` and `:303` register both on every MAC.
+- **What differs:** a station that is not an access point has no `Management Traffic Sent`
+  statistic in the reference, so a probe on it collects nothing and its result file holds no such
+  vector; here it holds an empty one.
+- **Observable:** the list of statistics of a non-AP station. MEASURED 2026-12-23: the reference's
+  result files hold `Management Traffic Rcvd` (empty) for both stations and no `Management Traffic
+  Sent` at all, with both probed; ours holds all four names.
+- **Tests:** `netlab_wireless_tests "[w46]"`.
+
+### W47 — the WLAN ber stage judges a frame by the channel's rate; the reference judges it by the rate the frame was sent at, so its control frames never see the 11 Mbit/s curve's floor
+
+- **Module:** wireless
+- **Status:** open 2026-12-23, VERIFIED. The reference's two stages and ours were read; ours was
+  measured losing ACKs and the reference measured losing none. Not fixed: `sim/w27-wlan-ber`
+  closed the curve and the gain the same day, and this is the argument that stage is called with.
+- **Reference:** `~/opnet_std/pipeline_stages/wlan_txdel.ps.c:50` reads the frame's `Tx Data
+  Rate` field and `:66` writes it to `OPC_TDA_RA_TX_DRATE`; `wlan_ber.ps.c:56-57` picks the curve
+  from that, and `:63` the processing gain. An ACK of an 11 Mbit/s station goes out at
+  1 Mbit/s (MEASURED: 304 bits in 304 us), so it is read off `dpsk` at SNR + 10.4 dB, and that
+  curve is exactly 0 from 14.8 dB.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp:203` takes `td.tx_attrs->data_rate_bps`, the
+  transmitter CHANNEL's rate, with the comment that "the MAC sends every frame at its station's
+  channel rate". It does not: `sim/modules/wireless/src/mac.cpp:1192` sends a response at
+  `control_rate_`.
+- **What differs:** every frame sent below the channel's rate - ACK, RTS, CTS, beacon - is judged
+  here by the channel rate's curve and gain. On an 11 Mbit/s station that is `cck_11` at no gain,
+  whose last sample, 5.6e-9, is held for every higher SNR; the reference reads `dpsk`, which is
+  zero there. The error draw is then made over the charged size (finding W42), 3344 bits for an
+  ACK.
+- **Observable:** control frames are lost at about 1.9e-5 each at ANY signal strength, where the
+  reference loses none; each lost ACK costs a retransmission and a duplicate reception. MEASURED
+  2026-12-23, twenty 90 s windows a side at 47.46 dB: the reference lost 0 ACKs of 180 000 (`bit
+  errors per packet` at `a` is 0 in every run) and retransmitted twice, both after a bit error in
+  a data frame; ours lost 5 ACKs of 180 005 and retransmitted six times, once after a data-frame
+  error. With the reference's rule the chance of losing five or more would be nil, and with ours
+  the chance of the reference's zero is 3.4 %.
+- **Tests:** the case's `b ... Control Traffic Sent (packets/sec)` and `Data Traffic Rcvd
+  (bits/sec)` lines, exactly 100 and 333 600 in the reference, are the ones this moves. There is
+  no unit test: the event is one in 53 000 frames.
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
@@ -4365,6 +4582,7 @@ should not spend it again.
   New Reno, so a default configuration does not reach it; any preset or override with New Reno
   and SACK does.
 - **Tests:** `netlab_tcp_tests "T20*"` (`tests/test_cubic.cpp`).
+
 ### R1 — the convergence statistics are written per event here and per convergence cycle in the reference
 
 - **Module:** rip, eigrp, ospf
@@ -5380,6 +5598,7 @@ should not spend it again.
   `ip_igmp_rte_intf` for the parent. That is open item 5 of `sim/docs/multicast.md`
   (subinterfaces generally), which this entry already pointed at, and it is where the remaining
   subinterface work belongs.
+
 ### G8 — an unroutable multicast datagram gets one drop reason where the reference has two
 
 - **Module:** ip (multicast forwarding)
@@ -7807,6 +8026,7 @@ should not spend it again.
   map is absent, else the mapped value; ours returns 0 unconditionally.
 - **Observable:** The timestamp inside the notification log line. The drop-class helper has no
   caller in our `src/`, so it has no observable today.
+
 ### M39 — an established RSVP-TE LSP is never taken out of the "establishing" state
 
 - **Module:** mpls
@@ -8093,9 +8313,11 @@ should not spend it again.
   `below_structure_refused`, `payload_counted` and `with_payload_refused` all read false -- the
   revert accepts 159 bits against a 160-bit structure, reports no bulk after a total that should
   leave 8 bits over a 240-bit payload, and accepts 399. Restored, and every suite is green again.
-- **Not reached, and recorded rather than guessed.** `op_pk_nfd_size_set` is still unimplemented
-  (29 reference call sites), so a model cannot re-declare a declared field's width at runtime the
-  way `rsvp_msg_support.ex.c:331-332` does. `sim/modules/process/src/models.cpp:120` and
+- **Not reached, and recorded rather than guessed.** `op_pk_nfd_size_set` was unimplemented
+  (29 reference call sites) when this was written, so a model could not re-declare a declared
+  field's width at runtime the way `rsvp_msg_support.ex.c:331-332` does; it is implemented since
+  2026-12-24 (K6, "The packet's own size of a field"), and the total this finding solves for is
+  taken over the sizes the packet set. `sim/modules/process/src/models.cpp:120` and
   `sim/modules/apps/src/traf_gen.cpp:132` install a total on a user-named format, which will now
   fail for any format whose declared fields exceed the generated size -- correctly, and the way the
   reference would, but no case in this tree exercises it.
@@ -8324,6 +8546,28 @@ should not spend it again.
   strips the field; a numbered structure field is charged its size; serialization refuses one.
   `netlab_refport_tests [k6]` (`refport/tests/test_k6_struct_fields.cpp`) runs the probe's process
   code against this kernel and compares its 19 lines with the reference's, one by one.
+- **The packet's own size of a field, 2026-12-24 (branch `sim/atm-devices`).** The reference keeps
+  a size per field of each packet: `op_pk_fd_set`'s struct form takes one, and SSCOP sets
+  `PDU Parameters` of `ams_sscop_pdu` (declared 56 bits) to the size of each PDU type with it,
+  "fd_set is used to set the correct size of the field" (`ref/src/ams_aal_sscop.pr.c:1399-1400`,
+  one of its seven); `ams_atm_support_v3.ex.c:3956` sets the setup message's `DTL Structure`,
+  declared 0 bits, to the DTL's; `op_pk_nfd_size_set` does the same by name. Ours had the
+  declaration win. Now `packet::Record::resize_at` keeps the packet's size of a declared field
+  (empty, and free, for a packet that never sets one), copied with the record and so by
+  `op_pk_copy`; the field is charged it set or not set by the format's rules, a value is held to
+  it, and a packet that has one is not serialized, because the layout is the format's. `kp::op_pk_nfd_size_set`
+  and `kp::op_pk_fd_size_set` set it, `op_pk_nfd_size` and `op_pk_fd_size` report it, and the C
+  shim's struct forms of `op_pk_fd_set` and `op_pk_fd_set_ptr` set it unless the size is
+  `OPC_FIELD_SIZE_UNCHANGED`. The K6 probe set its declared field with `OPC_FIELD_SIZE_UNCHANGED`
+  only, so a size given for a declared field is not measured on the reference; it is what the
+  reference's own source says the call does. The plain-data struct this tree's ATM work carried
+  as bytes beside StructRef (`ams_atm_cell`'s `header fields`) is a StructRef now, and the
+  carrying mechanism is gone. **Tests:** `netlab_process_tests [k6]`, "a declared structure field
+  is charged the size its packet sets, and a copy keeps it" (a block holding its own list, as
+  SSCOP's STAT does, copied through its procedure, each block and list freed once under ASan) and
+  "a structure field's block decides no order and appears in no output"; `netlab_refport_tests
+  [k6]`, "the struct form of op_pk_fd_set sets the field's size in the packet, as SSCOP sets it",
+  through the C shim on the reference's `ams_sscop_pdu`.
 
 
 ### K7 — numbered fields outside the format are legal; ours rejects any index past the field count
@@ -8375,9 +8619,10 @@ should not spend it again.
   the width of a field the format already declares -- `rsvp/rsvp_msg_support.ex.c:331-332` sets
   indices 0 and 1 of the `rsvp` format to `RSVP_MSG_HEADER_SIZE * 8` and
   `(packet_size - RSVP_MSG_HEADER_SIZE) * 8`. Ours ignores the size for a declared index and the
-  declaration wins. That is the separately recorded `op_pk_nfd_size_set` gap (unimplemented, 29
-  reference call sites, `sim/docs/process-kp-coverage.md`), not part of this finding, and it is not
-  filed again here. The three-argument setters are ours, not the reference's, and still refuse an
+  field keeps its size. Setting it is `op_pk_nfd_size_set`, implemented since 2026-12-24 with
+  `kp::op_pk_fd_size_set` by index (K6, "The packet's own size of a field"); only the struct form
+  of `op_pk_fd_set` passes its size argument on to it, and the scalar forms' size on a declared
+  index is still not honoured. That is not part of this finding and is not filed again here. The three-argument setters are ours, not the reference's, and still refuse an
   index past the format: creating a field without stating its size would turn a model's off-by-one
   into a silent new field.
 - **Falsified 2026-12-20.** With `Record::set_sparse` stubbed back to the old "field index out of
@@ -8413,6 +8658,14 @@ should not spend it again.
   the callback then runs exactly as it did before -- no new failure mode. The second argument the
   reference's callbacks take (`(void* input_ptr, int code)`) is still absent from our signature,
   and is still compensated: `op_intrpt_code()` works inside the callback.
+- **The reference's own C, 2026-12-24.** The fix above made the scheduling process current for the
+  process module, and refport's procedure interrupts did not follow it. A ported model reads its
+  state through `op_sv_ptr`, which is the current reference process's, and refport ran the
+  function with none set. `ams_traf_gen_v3`'s call start (`ams_traf_gen_v3.pr.c:617`, scheduled as
+  a procedure interrupt) faulted on a nil state pointer. `run_scheduled_call` now runs it as the
+  module's current process (`netlab::refport::run_as_current_process`,
+  `sim/modules/refport/src/refport_fsm.cpp`). Shown by the ATM D3 case in
+  `sim/modules/model/tests/test_atm_devices.cpp`, which faulted there before it.
 
 ### K9 — op_pk_tree_id returns the immediate parent's id, not the root of the copy tree
 
@@ -8451,6 +8704,7 @@ should not spend it again.
   `CHECK( sibling_tree == t3 )` fails too -- the two branches no longer match, which is exactly
   the UMTS case. The depth-1 assertion already in "packet field KPs, encapsulation, priority and
   stamps" passes either way, which is why it never caught this. Debug build, ASan+UBSan, GCC 15.
+
 ### P1 — the Light Browsing page's inline row requests 5 objects, not 1
 
 - **Module:** apps
@@ -8887,6 +9141,7 @@ should not spend it again.
   `CHECK( open_sessions(sc) == 0 )` expanding to `1 == 0`. Debug build, ASan+UBSan, GCC 15.
 - **`spec-udp-apps.md:1705` said only "Max Idle Period None"** for the HTTP 1.0 symbol row, which
   is the symbol and not its value; it now records the mapped value and what it means.
+
 ### P14 — all three Dest->Source draws are made by the client and carried in the request packet
 
 - **Module:** apps
@@ -10654,6 +10909,10 @@ should not spend it again.
   | refused, no caller the product can honour (5) | `op_prg_mt_mutex_create`, `op_prg_mt_mutex_lock`, `op_prg_mt_mutex_unlock` (options and a lock rank the KP lacks; no reference source calls them), `op_prg_random_gen_create`, `op_prg_random_integer_gen` (the one call site, `h323/h323_mgr.pr.c:568`, seeds from the wall clock, and the KP draws below a limit the reference has no parameter for) |
   | never the reference's (2) | `op_prg_insert_sorted` (a word in a comment at `ip/ip_rte_support.ex.c:2775`), `op_subq_priority_set` -- both declarations are gone from `opnet.h` |
 
+  2026-12-23: `op_ima_obj_selfdesc_characteristic_get` is no longer refused. It answers from the
+  node model's self description and writes the stored comparator as the type
+  (`sim/docs/node-models.md` 1b). The signature refusals are four.
+
   The count of wired names is 34 with `op_prg_pmo_dealloc` and `op_prg_cmo_dealloc` both in it;
   the 52 were 33 + 17 + 2 because `op_sim_at_end` was wired in the first round (K54) and is
   listed here for completeness. Each refusal aborts with its reason
@@ -10905,6 +11164,10 @@ should not spend it again.
   means zero" and silently set the field's size to nothing -- no compiled source passes it;
   `ip_dgram_sup.ex.c`, `ip_icmp_pk_support.ex.c` and `dhcp_pk_support.ex.c` will) and the
   kernel's `OPC_QSTAT_IN_PKSIZE` / `OPC_QSTAT_IN_BITSIZE`, which this product does not keep.
+  (Since 2026-12-24 the six typed `op_pk_fd_set_*` and the structure setters answer
+  `OPC_FIELD_SIZE_UNCHANGED` with the size the field already has -- `sized_bits` in
+  `opnet_c_shim.cpp`, for the reference's WLAN MAC, which passes it on 140 calls; the variadic
+  `op_pk_fd_set` still refuses it by name for a number.)
   **A wrong constant was hiding a wrong declaration:** `Prg_Geo_Degrees_To_Distances_Convert`
   was declared here with seven arguments in an order of our own, and the one reference call
   (`umts/umts_pathloss_file_support.ex.c:379`) compiled against it only because
@@ -11283,6 +11546,14 @@ should not spend it again.
   say which type their integers are, so one of them that is `integer (64 bit)` at 32 bits or
   fewer, or at more than 64, is still passed as four bytes. The same question for an ICI
   attribute read through the untyped `op_ici_attr_get` has not been looked at.
+  **2026-12-24: the width rule was wrong for a format that states its types.** The UNI SETUP's
+  `called party address` (`atm/ams_atm_setup_v2.pk.m`) is a plain `integer` of 40 bits, and the
+  rule passed it as eight bytes into an `int`. ASan stopped it (stack-buffer-overflow in
+  `op_pk_nfd_get`). A format can now say its integer types are all stated
+  (`packet::FormatDef::integer_types_stated`), and then only `int64_type` is wide. The six ATM
+  signalling formats say so (`sim/modules/refport/src/atm_formats.cpp`). The same rule decides
+  the untyped `op_pk_nfd_access` and `op_pk_fd_get`, which until this date decided by width alone
+  and by a field type no reference source passes.
 - **Tests:** `netlab_refport_tests "[k69]"` in `tests/test_tr_ring.cpp`; the determinism case
   there, which now carries a frame across each ring and compares its arrival to the nanosecond.
 
@@ -11406,6 +11677,20 @@ should not spend it again.
   MAC process"). Both were refused before the run started, under the old order only (a refusal in
   `sim/modules/refport/src/refport_models.cpp`, deleted with the finding's closing); under the
   reference's order all five coax devices run.
+  (5) **The reference's WLAN MAC, refused by name (2026-12-24, branch `sim/wlan-mac`) and no
+  longer.** `wireless_lan/wlan_mac` builds the run's BSS list in three zero-delay steps. Every
+  MAC adds itself in INIT (`ref/src/wlan_mac.pr.c:1316`), looks its BSS up in INIT's exit
+  (`:1686`), and the first to reach BSS_INIT's exit destroys the list (`:8398`). With two
+  stations, under the old order, station a ran both of its exits before station b ran its first.
+  b's `get_index` then failed, and `wlan_error_print` ended the run at t = 0 ("Index of an
+  unknown BSS ID requested", through `ref/src/wlan_support.ex.c:624`). This was read with a
+  debugger. A network with more than one `wlan_dispatch` was refused before it ran, under the old
+  order only; the refusal was written while this finding was closing on another branch and was
+  deleted on the merge of the two (`sim/modules/refport/src/refport_wlan_models.cpp` keeps the
+  account as a comment), since nothing above the kernel can select the old order. Under the
+  reference's order the two-station exchange runs and agrees with the reference's capture on
+  all 29 statistics (`netlab_validate_case_wlan_dcf_two_station_refmac`; `netlab_refport_tests
+  "[wlan]"`).
 - **The rule, pinned down (2026-12-22, second probe,** `NLTRmk.em.c` mode 5, output
   `~/netlab-oracles/opnet/ema/refroot/tr-k43-k72/o-mode5.txt`**):** eleven shapes -- one future
   instant scheduled from five earlier ones against object order, `op_intrpt_priority_set`, a
@@ -11532,6 +11817,18 @@ should not spend it again.
   `netlab_refport_tests "[serial_hub][K72]"` (`sim/modules/refport/tests/test_serial_hub.cpp`)
   asserts the delivery with the switch created first, and the four library switches of
   `netlab_device_coverage_tests "[serial_hub]"` are run in both orders of creation.
+- **A sixth observable, found 2026-12-23 on branch `sim/atm-closure`: a livelock at t = 0 in the
+  ATM family.** The ATM layer waits for the switch to configure by rescheduling itself for the
+  current instant until the switch sets `vp_state_configured` (`atm/ams_atm_layer_v3.pr.c:326-368`,
+  copy numbers :330-372). In the reference each reschedule runs after the switch's and the
+  translator's pending notifications. Under the old default a layer whose module id was below the
+  switch's always ran first, and the run never left t = 0; all 70 ATM documents that hold a layer
+  list it before their switch. Branch `sim/atm-devices` refused that shape by name under the old
+  default (`declare_atm_layer`, `sim/modules/refport/src/refport_atm_devices.cpp`) and ran the
+  devices under the environment switch. On its merge with main #326 (2026-12-24) the refusal and
+  its ctest variant are deleted. `netlab_device_coverage_tests "[atm]"` runs a document-built
+  source, switch and destination by default, to a completed call and delivered packets, and the
+  census case runs all nine ATM devices for 10 ms.
 
 ### K73 — the reference charges a packet only for the fields that are set; here every declared field was charged
 
@@ -11717,6 +12014,278 @@ should not spend it again.
   two objects, each writing its own zero. `netlab_refport_flow_gate` counts the sites of (d) and
   (e) and fails if the count moves. (b) and (c) have no test: the case here registers no queue
   statistics and asks for no convergence file.
+
+### K90 — what the ATM family's support files get wrong in their own code
+
+- **Module:** refport (atm, pnni)
+- **Status:** open 2026-12-22, VERIFIED -- the reference's, compiled and not patched; (b), (c) and
+  (d) by running them under ASan, (a) by the flow gate and a reading, (e) by LeakSanitizer
+- **Reference:** `atm/ams_atm_ima_support.ex.c`, `pnni/pnni_gbl_support.ex.c`,
+  `atm/ams_sscop_support.ex.c`, `atm/ams_atm_gw.ex.c`, `atm/ams_atm_notif_log_support_v2.ex.c`,
+  `atm/ams_atm_support_v3.ex.c`, `atm/ams_atm_layer_v3.pr.c`, `atm/ams_atm_sw_v3.pr.c`. Line
+  numbers below are our copies' under
+  `sim/modules/refport/ref/src`, four ahead of the reference's own.
+  (a) `atm/ams_atm_ima_support.ex.c:806-817` -- `ams_atm_ima_num_active_ports_get` assigns
+  `num_active_ports` only when the member port bandwidth is above zero (`:811-814`) and returns it
+  either way (`:817`).
+  (b) `pnni/pnni_gbl_support.ex.c:109-114` -- `pnni_gbl_support_load_balancing_scheme_get`, once
+  the table exists, takes the item for the node (`:110`) and dereferences it (`:114`) without a
+  nil test, so a node nobody set reads address zero.
+  (c) `pnni/pnni_gbl_support.ex.c:93-95` -- `pnni_gbl_support_load_balancing_scheme_set`
+  allocates a new `int` on every call and hands `prg_string_hash_table_item_insert` an
+  `old_contents` it never reads or frees: setting a node's scheme twice loses the first.
+  (d) `atm/ams_sscop_support.ex.c:608` and `:541` -- copying a STAT PDU's parameters copies its
+  element list with `op_prg_list_elems_copy`, which puts the SAME element pointers in the copy's
+  list, and destroying a STAT frees its list's elements with `op_prg_list_free`; destroying a STAT
+  and its copy frees every element twice.
+  (e) `atm/ams_atm_gw.ex.c:296`, `:301` and `:699` -- every graph walk frees the records it
+  visited, then frees the collection LIST with `op_prg_mem_free`, which leaves the list's cells:
+  24 bytes per module walked, per walk.
+  (f) `atm/ams_atm_notif_log_support_v2.ex.c:1315-1336` -- `ams_ipif_bgutil_over_non_pvc_log_write`
+  assigns `protocol_str` (and the four address and port strings) only for a non-nil
+  `pvx_matching_info_ptr` and prints them either way. No source in the installation calls it.
+  (g) `atm/ams_atm_support_v3.ex.c:7721-7734` -- `ams_atm_trunk_report_print` assigns `port_num`
+  only for a receiver of the trunk's link that is in the trunk's source node, and indexes the port
+  array with it either way.
+  (h) `atm/ams_atm_layer_v3.pr.c:1362` -- the check `&pdesc_ptr->vp_data.vp_array[vpi_value] ==
+  OPC_NIL` compares the address of an array element with nil, so it never fires (GCC -Waddress);
+  `:1364-1365` then index the VP and VC arrays without a bound.
+  (i) `atm/ams_atm_sw_v3.pr.c:2614-2721` -- `ams_atm_sw_transmit_bgutil_cell` declares
+  `bgutil_pkptr` without an initialiser, writes it only when a PDU came out of the reassembly
+  buffer (`:2699-2702`), and tests it against OPC_NIL either way (`:2721`). The comment at
+  `:2719-2720` says it "will be NIL" in that case.
+  (j) `atm/ams_atm_sw_v3.pr.c:5796` -- the `Source_R1` state prints the temporary `CCR`, which only
+  `VD/D` writes (`:5580`); `Cell_Arrival` also enters `Source_R1` directly (case 1, APP_TRAFFIC).
+- **Ours:** the sixteen files and the three process models verbatim; `sim/modules/refport/tests/flow_gate_baseline.txt` (the
+  sites of (a), (f) and (g), counted and read); `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the LeakSanitizer
+  suppression for (e), which is global to the test executable)
+- **What differs:** nothing between the two sides in the text. Whether the reference's kernel
+  behaves differently on (b) -- a read of address zero -- was not measured.
+- **Observable:** (a) a caller that asks an IMA group with a zero member bandwidth gets whatever
+  was on the stack. (b) a PNNI node that asks its load-balancing scheme before any was set for it,
+  after another node set one, ends the run with a SEGV here (run: `pnni_gbl_support.ex.c:114`).
+  (c) 4 bytes per repeated set (run: LeakSanitizer, allocated at `:93`). (d) a double free (run:
+  ASan, `attempting double-free` from `prg_list_free`). (e) 168 bytes in seven cells over the
+  `[atmgw]` case. (f) whatever was on the stack, in a log no reference model writes. (g) a trunk
+  report for a link not attached to the trunk's source node indexes the port array with whatever
+  was on the stack. (h) an AAL cell on a VPI past the port's VP array reads past it. (i) a
+  background-utilisation cell whose PDU did not reassemble at once is tested against whatever was
+  on the stack. (j) the `abr_rules_port_<n>` trace prints whatever was on the stack.
+- **Tests:** `netlab_refport_tests "[atm]"` drives all sixteen files (seventeen cases, 224
+  assertions) and stays off (a)-(d), (f) and (g) on purpose; `netlab_refport_flow_gate` counts
+  (a), (f), (g), (i) and (j), and the build reads (h) (GCC -Waddress, recorded in
+  `sim/modules/refport/CMakeLists.txt`). (h)-(j) were read, not run.
+
+### K91 — two ATM formats named `atm_conn_ici`, ours and the reference's, with different fields
+
+- **Module:** atm, refport
+- **Status:** closed 2026-12-23, VERIFIED -- ours renamed, the reference's declared, and a
+  document-built ATM network creates it (`sim/modules/model/tests/test_atm_devices.cpp`)
+- **Reference:** `atm/ams_atm_layer_v3.pr.c:1149` creates `atm_conn_ici`, as `AMSC_CONN_ICI`
+  (`ams_atm_api.h:29`), for the data it hands up to the AAL, and sets `primitive` at once
+  (`:1152`); `atm/ams_atm_support_v3.ex.c:8342` creates one for a failure signal, and
+  `atm/ams_atm_api.ex.c:384` one for every connection an application asks for. The format,
+  `atm/atm_conn_ici.ic.m`, declares `primitive` (integer, -1), `atm conn handle` (structure),
+  `payload type` (integer), `failed port` (integer, -1) and `failed link` (integer,
+  OPC_INT_INVALID).
+- **Ours:** `sim/modules/atm/include/netlab/atm/formats.hpp` named its own connection ICI, with
+  `conn_id`, `vpi`, `vci`, `category`, `clp` and `port`, `atm_conn_ici` too. It is now
+  "netlab_atm_conn_ici", and `sim/modules/refport/src/atm_formats.cpp` declares the reference's.
+- **What differs:** nothing now. The name was the same and the layout was not, and one format
+  registry holds one declaration per name. With both modules in one network, the reference's
+  `op_ici_create ("atm_conn_ici")` got ours, and its first
+  `op_ici_attr_set (..., "primitive", ...)` failed.
+- **Observable:** before this branch a document-built ATM UNI source ended with "Unable to
+  create/initialize interface ICI for ATM" (`ams_atm_api.ex.c:384-391`). The reference's format
+  was not declared, because it could not sit beside ours.
+- **Tests:** `sim/modules/model/tests/test_atm_devices.cpp`, which runs past that point.
+
+### K94 — the reference's switch sends on a cell-slot grid; ours sends the moment a port is free
+
+- **Module:** atm
+- **Status:** closed 2026-12-23 (branch `sim/atm-k94-k95`), VERIFIED -- the reference's switch
+  run through our kernel and ours run on the same cells, and every cell reaches its sink at the
+  same picosecond on both. Opened the same day on `sim/atm-closure` with the measurements below.
+- **Reference:** `atm/ams_qm_support.ex.c:594-651` (`ams_qm_dequeue_time_get`,
+  `ams_qm_delta_slots_get`) puts each dequeue `delta_num_slots + 1` cell times after the previous
+  departure, and `atm/ams_atm_sw_v3.pr.c:3176-3236` (`ams_atm_sw_cell_dequeue_schedule`) starts the
+  previous departure at 0. So a port's departures fall on whole multiples of its cell time
+  counted from t = 0, and a cell that finds the port idle still waits for the next one. The cell
+  is then handed to the point-to-point transmitter, which clocks it out.
+- **Ours:** `sim/modules/atm/src/proc_switch.cpp:238-292` (`extract_and_send`) is the
+  reference's extract handler and dequeue schedule, with `dequeue_time_get` at `:30-42` its slot
+  arithmetic, in double seconds; `:296-302` (`hand_to_transmitter`) clocks the cell out;
+  `:423-431` takes a cell at once when the port's processor is idle.
+  `sim/modules/atm/include/netlab/atm/switch.hpp:60-62` defaults the lookups to the reference's
+  1e-10 s and 1e-11 s. Until 2026-12-23 `start_port_if_idle` dequeued on arrival and held the
+  cell for one cell time, rounded to a whole picosecond (`sim/modules/atm/src/switch.cpp:52-56`),
+  and `vc_lookup` was 0.
+- **What differs:** (a) the wait for the slot. On the test's 155.52 Mbit/s ports (T =
+  2.7263374 us), every cell reaches its sink later through the reference by the time from its
+  arrival to the next slot: 131688 ps for each of the twenty cells of two bursts sharing a port,
+  and 697531 ps for each of five cells on a port of their own. A cell that finds the port idle is
+  dequeued on arrival and sent with that wait as its send delay (`atm/ams_atm_sw_v3.pr.c:2575`);
+  later cells are dequeued at their slots. (b) The cell time. Ours adds 2726337 ps once per cell,
+  while the reference's slot is k * T in double, so ours gains 0.4486 ps per cell. (c) The lookup.
+  The reference's translator charges `VC Lookup Delay` before the queue
+  (`atm/ams_atm_trans_v3.pr.c:218` reads it, `:492` charges it), and its declared default is 1e-10
+  s, decoded from `atm/ams_atm_layer_v3.pr.m`. Ours defaults `vc_lookup` to 0
+  (`sim/docs/atm.md` section 5), so its cells reach the queue 100 ps earlier.
+- **Observable:** cell arrival times at every sink; `ATM Switch.Buffer Usage`, because the
+  reference holds a cell until its slot (the shared queue peaks at 11 there and 10 here, and an
+  unshared port shows 1 there and never more than 0 here); and `ATM Switch.Queuing Delay`, which is
+  never 0 there for a cell arriving off the grid.
+- **Tests:** `sim/modules/refport/tests/test_atm_models.cpp` `[atmcells]` asserts the grid on the
+  reference: every departure is a whole slot, slots 735-754 and 1102-1106. `[atmcompare]`
+  asserted (a), (b), (c) and the buffer peaks against `sim/modules/atm` on the same cells; it now
+  asserts that both sides agree, and fails 24 of its checks against the module as it was.
+  `[atmcompare][determinism]` runs our side over 1, 2 and 4 partitions and threads. Debug build,
+  ASan and UBSan, GCC 15.2.
+- **Closed:** every pin the fix moved in `sim/modules/atm/tests` moved toward the reference's
+  column, and none away. Each now asserts every cell's delay against what the reference's slot
+  grid gives those cells (`slotted_chain_delays` in `sim/modules/atm/tests/atmnet.hpp`), where it
+  used to assert the bare journey. Smallest and largest over three switches 410.905 and 413.632 us
+  before, 412.706 and 418.107 us now. A 6 us VC lookup adds 16.770 us there (18 us before), 20 us
+  and 6 us on one switch add 20.113 and 6.070 us, and a 4 us fabric delay on three switches adds
+  14.712 us (12 us). The worst CBR cell behind a UBR backlog is 626.000 us under RR and 520.000 us
+  under PQ (626.726 and 520.726 us). IP over ATM takes 163.272 us (162.706), and UDP over ATM
+  164.763 us (162.706). The `vc_lookup` attribute's declared default is now 1e-10 s, so writing 0
+  over a configured lookup overrides it. No ATM case exists in `netlab_validate_suite`, so no
+  validation statistic moved (`sim/tools/opnet/validation_moves.py`, both reports, 0 moved).
+
+### K95 — the switch's queue statistics share the reference's names and not its meaning
+
+- **Module:** atm
+- **Status:** closed 2026-12-23 (branch `sim/atm-k94-k95`), VERIFIED -- on the same cells all
+  ten series of both queues are identical on both sides, sample for sample in time and value.
+  Opened the same day on `sim/atm-closure` with the measurements below.
+- **Reference:** `utilities/oms/oms_qm.ex.c:2877-2919` writes them at a cell's dequeue:
+  `Traffic Sent` 1 then 0, `Queuing Delay` that cell's own wait, and `Queue Delay Deviation` the
+  value of `oms_stat_point_deviance_obtain` (`utilities/oms/oms_stat_support.ex.c:216-241`). That
+  value is the distance of the wait from the mean of the waits before it, and `OPC_DBL_INVALID`
+  (3e100) when there are none. The deviation is written before the sample is added, so the first
+  sample a queue writes is the sentinel. `atm/ams_atm_sw_v3.pr.c:4599-4718` registers all ten per
+  queue, and `Oms_Dim_Stat_Reg` (`utilities/oms/oms_dim_stat_support.ex.c:87-186`) numbers the
+  dimensions in the order the queues register, which is the order they are first used. `Traffic
+  Received` is counted as a cell joins the output queue.
+- **Ours:** `sim/modules/atm/src/proc_switch.cpp:142-173` (`queue_stats`) registers the ten per
+  queue on first use, annotated and renamed as the reference does; `:255-278` writes the cell's
+  own wait, the point deviance with `OPC_DBL_INVALID` first, `Traffic Sent` and the buffer at the
+  dequeue; `:408-421` writes `Traffic Received`, `Traffic Dropped` and the buffer as a cell is
+  offered to its output queue. Until 2026-12-23 they were registered per port and the buffer
+  statistics wrote 0 at t = 0; the delay was the running mean and the deviation the running
+  standard deviation, both at the dequeue; `Traffic Received` was counted on the input port and
+  `Traffic Sent` when the last bit left the port.
+- **What differs:** (a) `Queuing Delay` is a per-cell sample there and a running mean here: the
+  shared queue's last sample is its worst wait there (27.395 us) and under 0.6 of it here. (b)
+  `Queue Delay Deviation` is the point deviance with the sentinel first there, and a standard
+  deviation starting at 0 here. (c) `Traffic Received` is counted per output queue there (twenty
+  on the shared queue) and per input port here (ten, ten and five). (d) `Traffic Sent` is written
+  at the dequeue there. That is at the cell's arrival for a cell that finds the port idle, and
+  T + 1 us before the sink for a queued one. Here it is written 1 us before the sink for every
+  cell. (e) The dimension is per
+  queue, by first use, there, and per port here. `sim/docs/atm.md` section 9.3 described (e) and
+  left (b) open as open item 21; (b) is now read and run.
+- **Observable:** every series under `ATM Switch.` other than `Cell Latency`, for any switch with
+  traffic.
+- **Tests:** `sim/modules/refport/tests/test_atm_models.cpp` `[atmcompare]` asserts (a)-(e) on
+  the same cells, including the reference's deviation sample by sample against the formula.
+  `[atmcells]` asserts the sentinel and the per-queue counts on the reference. `[atmcompare]`
+  now asserts all ten series equal on both sides. Debug build, ASan and UBSan, GCC 15.2.
+- **Closed:** the pins the fix moved in `sim/modules/atm/tests` moved toward the reference. The
+  buffer statistics no longer write 0 at t = 0 (`test_edges.cpp`, citing `:4139`), and the
+  collected switch series are per queue (`atmnet.cpp`). A cell the policer or an unknown VC
+  loses no longer reaches a queue statistic, only its class's cell loss ratio, as in the
+  reference, whose policer is in its translator (`atm/ams_atm_trans_v3.pr.c:1173-1182`). The one
+  meaning not taken is `Cell Latency`: the reference registers it on a cloud node only
+  (`atm/ams_atm_sw_v3.pr.c:3910`), and ours writes it on every switch (`sim/docs/atm.md` open item
+  21).
+
+### K120 — what the ATM devices' own models and their PNNI support get wrong in their own code
+
+- **Module:** refport (atm, pnni)
+- **Status:** open 2026-12-23, VERIFIED by a reading; (b)-(f) also by the flow gate. The reference's,
+  compiled and not patched.
+- **Reference:** `atm/ams_aal_disp_v3.pr.c`, `pnni/pnni_sig_support.ex.c`, `atm/ams_ipif_v4.pr.c`,
+  `atm/ams_traf_gen_v3.pr.m`, `atm/ams_atm_call_net_v3.pr.c`. Line numbers below are our copies' under `sim/modules/refport/ref/src`:
+  four ahead of a shipped file's own, ten ahead of what `op_mko` generated.
+  (a) `atm/ams_aal_disp_v3.pr.c:33-37`, `:611-633` and `:640-645` -- `dispatch`'s exit executives
+  read the ICI's `primitive` only for an interrupt that is neither a neighbour notification nor
+  an SSCOP PDU, and the transition chain then tests SSCOP_CONN_SIGNAL, which reads `primitive`,
+  BEFORE SSCOP_PDU. `primitive` is a temporary, so on an SSCOP PDU it holds whatever the frame
+  held: a value left by an earlier connection signal sends the PDU to `setup` instead of
+  `SAAL PDU`. Clang's flow analysis does not see it, because `primitive`'s address is taken at
+  `:626`.
+  (b) `pnni/pnni_sig_support.ex.c:1857-1877` -- `pnni_sig_simple_gcac` assigns `x = pcr/scr` only
+  for a positive SCR and compares `x` either way; a contract whose SCR is not positive, a CBR one
+  among them, leaves it unset. `c` is then `scr` times an expression of whatever `x` held: 0 for a finite value, NaN for an infinite or NaN one,
+  and the admission test at `:947` and `:981` (`AvCR < c`) is false in both cases, so the call is
+  admitted on that link whatever `x` was.
+  (c) `atm/ams_ipif_v4.pr.c:3517-3636` -- `ams_ipif_conn_find_ref` assigns `local_minor_port` only
+  for a reference its table holds (`:3561`), and when asked to remove (`remove`, from `:3154` and
+  `:3668`) indexes the interface's subinterfaces with it either way (`:3604`).
+  (d) `atm/ams_traf_gen_v3.pr.m`, generated, `:1883-1887` -- `wait` reads the application handle
+  out of the signal's connection handle only for a non-nil connection handle, and tests the
+  handle against OPC_NIL either way; a nil connection handle leaves it whatever the frame held, and
+  `:1891` reads an ICI attribute through it.
+  (e) `atm/ams_atm_call_net_v3.pr.c:3244-3446` -- `Connect Request (8)` reads the CONNECT's `dest
+  node objid` into a temporary only `if (ATM_CONNECT)` (`:3254-3277`) and sends a CONNECT on toward
+  the source with it every time it is entered (`:3439-3446`); its `default` transition loops back
+  into it, so any other interrupt in that state re-sends CONNECT with the objid unset.
+  (f) the same file, `:2577` -- `retry_on_failure` waits on a self interrupt (`:4803`) and goes on
+  through `Outgoing Call Proceeding (3)` to `Call Present (6)`, whose `!T303_FIRST_EXP` (`:88`) reads
+  the interrupt code, which no executive of that invocation assigned (`:2510` assigns only the type).
+  (g) the same file, `:2384-2394` -- at the destination switch, `route_available_flag` is set by the
+  port lookup and then overwritten by the route check whether or not the lookup found a port, under
+  an indentation that says the check belonged to the lookup.
+- **Ours:** `sim/modules/refport/ref/src/ams_aal_disp_v3.pr.c`,
+  `sim/modules/refport/ref/src/pnni_sig_support.ex.c`, `sim/modules/refport/ref/src/ams_ipif_v4.pr.c`
+  `sim/modules/refport/ref/src/ams_traf_gen_v3.pr.c` (generated by `op_mko`) and
+  `sim/modules/refport/ref/src/ams_atm_call_net_v3.pr.c`, verbatim;
+  `sim/modules/refport/tests/flow_gate_baseline.txt` (the sites of (b)-(f), counted and read);
+  `sim/modules/refport/CMakeLists.txt` (the diagnostic of (g), read)
+- **What differs:** nothing between the two sides in the text. Neither kernel initialises a
+  model's temporaries.
+- **Observable:** (a) a signalling PDU from the SAAL taken as a connection setup or release, when
+  the dispatcher's previous invocation left a matching value in the frame. (b) none in the
+  outcome: a CBR call's generic admission passes on every PNNI link. (c) removing a connection
+  whose reference is unknown looks up a subinterface by whatever was on the stack. (d) a signal
+  carrying a nil connection handle reads through whatever was on the stack. (e) a CONNECT relayed
+  again carrying a stale destination objid, which the source's call process stores for the call.
+  (f) after a reroute, a SETUP not sent when the stale code happens to be T303 and the count is one.
+  (g) a call admitted at the destination switch toward a port that was not found.
+- **Tests:** `netlab_refport_flow_gate` counts (b)-(f). (a) and (g) are read, not run.
+
+### K121 — an ICI's structure attribute with an empty default reads as nil in the reference; K2 made ours fail
+
+- **Module:** refport (atm), process
+- **Status:** open 2026-12-24, PLAUSIBLE by a reading of the reference's code; ours measured. Not
+  measured on the reference's kernel. Changed for the twelve ATM ICIs only.
+- **Reference:** `atm/ams_aal_disp_v3.pr.c:919-924` (our copy's line numbers, four ahead of the
+  shipped file), `:1154-1170`; `atm/ams_aal_handle.ic.m` (`aal prohandle@structure@@`,
+  `sscop prohandle@structure@@`); the only writes of `sscop prohandle` are
+  `atm/ams_aal_sscop.pr.c:308`, when an SSCOP child is created, and `ams_aal5_conn_v3.pr.c:1024`,
+  which writes another ICI.
+- **Ours:** `sim/modules/refport/src/atm_formats.cpp` (`ptr`, the structure attributes of the ATM
+  ICIs); `sim/modules/process/src/kp.cpp` (`ici_get`, finding K2)
+- **What differs:** at every connection interrupt (`conn irpt`, `:919-924`) and at every release
+  (`:1154-1160`), the AAL dispatcher reads both `aal prohandle` and `sscop prohandle` of the
+  connection's `ams_aal_handle`. It ends the run if either get fails. A data VC has no SSCOP, and
+  nothing writes its `sscop prohandle`, so the reference's get must succeed on an attribute that
+  holds no value. The code then tests the pointer it read against OPC_NIL (`:1166-1170`). K2 made
+  every attribute with an empty default fail the get, a rule read off the `.ic.m` files and the
+  ICI call sites, not measured. For a structure attribute, this code says the reference answers
+  nil.
+- **Observable:** measured on ours. With K2's rule, the source's dispatcher ends the run at the
+  data VC's first connection interrupt with "Unable to get AAL process handle from ICI.", and
+  no packet reaches the sink by 300 ms (0 of 3; `netlab_device_coverage_tests "[atm]"`, the D3 case,
+  shown failing with the default removed on 2026-12-24, GCC 15.2.0 Debug ASan/UBSan). The ATM
+  ICIs' structure attributes now default to nil. Every other format's structure attribute with an
+  empty default still fails the get. Which is right for those depends on whether this reading
+  holds for every structure attribute. **What would settle it:** one `op_ici_attr_get` of a
+  structure attribute that was never set, on the reference's kernel.
+- **Tests:** `netlab_device_coverage_tests "[atm]"`, "an ATM UNI source's call through the switch
+  completes and its packets reach the destination".
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
@@ -12630,13 +13199,43 @@ should not spend it again.
   run every one of those states and reach no wrong value they assert against.
 - **Tests:** `netlab_refport_flow_gate` (the counts, as a ratchet); `netlab_refport_tests
   "[igrp]"` runs the states of (c).
+
+### K171 — the IP address package's dotted-string parser shifts a signed 255 into the sign bit
+
+- **Module:** refport (the IP address package)
+- **Status:** closed 2026-12-24, VERIFIED by UndefinedBehaviorSanitizer -- an ADAPTATION of the
+  reference's file, marked in it: two shifts made unsigned
+- **Reference:** `ip/ip_addr_v4.ex.c` (`sim/modules/refport/ref/src/ip_addr_v4.ex.c`, lines of this
+  copy): the macros `Inet_Ipv4_Addr_Component_Set` (`:55-56`) and `Inet_Ipv4_Addr_Component_Mask`
+  (`:59`) shift an `int` -- the component `atoi` returned, and the literal `255` -- left by
+  `24 - 8 * index`. For the first component that is 24 places, so a first component of 128 or more
+  (`255.255.255.0`, every class B, C, D and E address and every mask) shifts a 1 into the sign bit
+  of an `int`: undefined behaviour in C, reached from `inet_addr_str_parse_v4` (`:1561`) on every
+  such dotted string.
+- **Ours:** `sim/modules/refport/ref/src/ip_addr_v4.ex.c:56` shifts `(unsigned int) (value)` and
+  `:59` shifts `255u`; each line says `ADAPTED, K171`, and the file's header says so. Nothing else
+  in the file changed.
+- **What differs:** nothing a run can see on this compiler: GCC and Clang both gave the
+  two's-complement result the reference's own compiler is taken to have given, and the address
+  bits are the same either way. What differs is that the reference's text is undefined behaviour,
+  which an optimiser is free to break, and ours is not.
+- **Observable:** before the change, every process that parsed such a string printed "left shift
+  of 255 by 24 places cannot be represented in type 'int'" under UBSan
+  (`netlab_refport_tests "[ip_bridge]"`, and `netlab_device_coverage_tests` on another branch);
+  after it, none.
+- **Tests:** `netlab_refport_tests "[ipaddr]"`, "the dotted-string parser shifts no signed
+  value" (`sim/modules/refport/tests/test_ip_addr_v4.cpp`), which parses `255.255.255.0` and
+  `128.0.0.1` and checks the address; run with `UBSAN_OPTIONS=halt_on_error=1` it fails on the
+  reference's text and passes on ours.
+
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
 - **Module:** process, wireless; found from refport (`wireless_lan/wlan_mac`, `wlan_support`)
 - **Status:** open 2026-12-23, PLAUSIBLE -- the objects, the four channel attributes, the receiver
   group and the transmission data exist and are asserted against what the reference's sources
-  ask of them; the reference's own MAC has not yet run over them, and where a radio's channel
-  compound and the `RATXCH` children hang is read from the MAC's walk, not measured on the VM
+  ask of them; where a radio's channel compound and the `RATXCH` children hang is read from the
+  MAC's walk, not measured on the VM. Since 2026-12-24 the reference's own MAC runs over them and
+  agrees with the reference's capture (`wlan-dcf-two-station-refmac`, K113)
 - **Reference:** `wireless_lan/wlan_mac.pr.m` as the reference's op_mko generates it,
   `wlan_mac.pr.c:1487-1509` (`op_topo_assoc (my_objid, OUT, OPC_OBJTYPE_RATX, 0)`, `channel`,
   `op_topo_child (comp, OPC_OBJTYPE_RATXCH, 0)`), `:1510` (`power`), `:1521-1547` (the receiver),
@@ -12744,3 +13343,193 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests [oms_failrec]` schedules a first row through (a) and sees
   nothing happen before its time; `ctest -R refuses_failrec_condition` runs past it and sees the
   action, at its time, refused by name.
+
+### K111 — sixteen flow-analysis sites in the reference's WLAN MAC, each read and none reachable
+
+- **Module:** refport (wireless_lan)
+- **Status:** open 2026-12-24, VERIFIED that GCC 15 and Clang 21 report the sixteen sites in the
+  reference's own code, compiled and not patched; that none is reachable is a reading of the
+  source, PLAUSIBLE
+- **Reference:** `wireless_lan/wlan_mac.pr.m`, `wlan_mac_hcf.pr.m` and `wlan_mac_interface.pr.m` as
+  op_mko generated them, and `wireless_lan/wlan_support.ex.c` (line numbers ours, in
+  `sim/modules/refport/ref/src/`): `wlan_mac.pr.c:1826` (`dest_addr`), `:4177`
+  (`wlan_transmit_frame_ptr`), `:4828` (`rcvd_frame_phy_char`), `:6253` (`current_index`), `:8599`
+  (`ap_phy_char_flag`); `wlan_mac_hcf.pr.c:2991` (`frame_size`), `:4368` (`total_pk_size`,
+  `wlan_transmit_frame_ptr`), `:6560`, `:8162`, `:10127` (`ba_state_info_ptr`), `:12656`, `:13324`
+  (`min_backoff_ac`), `:13330` (`max_cw_ac`); `wlan_support.ex.c:621` (`medium`);
+  `wlan_mac_interface.pr.c:322` (`pkptr`)
+- **Ours:** none. The files are compiled as the reference wrote them, and
+  `sim/modules/refport/tests/flow_gate_baseline.txt` records the sixteen with the reading of each.
+- **What differs:** nothing observable.
+  - Nine are reads after an `else` that calls `wlan_error_print`, which ends the run through
+    `op_sim_end` and does not return (K42).
+  - `rcvd_frame_phy_char` is read for an 11g PHY only after the `accept && 11g` read, and every
+    frame that is not accepted has returned first.
+  - `current_index` is set to -1 in the one branch that makes `defrag_ptr` non-nil.
+  - `ap_phy_char_flag` is read only behind `bss_flag`, which is set in the same iteration.
+  - `frame_size` is set in each of the three cases its seven callers pass.
+  - `ba_state_info_ptr` and `min_backoff_ac` are read only behind the flag set beside them.
+  - `medium` is returned only when the search that assigns it found the identifier.
+  - `pkptr` is K96's shape: assigned in an unforced state's exit and read in the forced state the
+    same invocation moves to.
+  - **`max_cw_ac` is the one with a condition:** some access category must have an AIFSN plus
+    backoff slots above zero. Every default AIFSN is 2 or more, and the reference refuses an AIFSN
+    of 1 on a non-AP station, but it does not refuse 0.
+- **Observable:** none on any path the models take. With an AIFSN of 0 on every access category,
+  which the attribute allows, `max_cw_ac` would be read unset at `wlan_mac_hcf.pr.c:13330`.
+- **Tests:** `netlab_refport_flow_gate` and `netlab_refport_flow_gate_cxx`, which fail if any count
+  moves.
+
+### K112 — the HCF MAC's Block-ACK retransmission buffer is sized by a precedence mistake
+
+- **Module:** refport (wireless_lan)
+- **Status:** open 2026-12-24, VERIFIED that Clang 21 reports it (`-Wparentheses`) in the reference's
+  own code; that it changes nothing observable is a reading of the source, PLAUSIBLE
+- **Reference:** `wireless_lan/wlan_mac_hcf.pr.m` as op_mko generated it, `wlan_mac_hcf.pr.c:9637-9638`
+  (`retx_arr_size = block_size + (ba_policy == WlanC_Delayed_BA) ? max_frags_per_msdu *
+  DELAYED_BA_BK_SIZE_ADJ : 0`) and `:4837-4846` (the buffer grows when it is full)
+- **Ours:** none -- compiled as written; `sim/modules/refport/CMakeLists.txt` switches Clang's
+  `-Wparentheses` off for this one file and names this finding.
+- **What differs:** the expression parses as `(block_size + (policy == Delayed)) ? ... : 0`. The
+  comment above it intends a buffer of the block size, plus a margin for a delayed Block-ACK. Since
+  `block_size` is positive, the buffer is `max_frags_per_msdu * DELAYED_BA_BK_SIZE_ADJ` entries for
+  both policies.
+- **Observable:** none on a run. When a block outgrows the buffer it is enlarged by half a block
+  (`:4837-4846`), so the only effect is an extra allocation and copy; no MPDU is lost.
+- **Tests:** `netlab_refport_flow_gate_cxx` (the per-file option is part of what it compiles).
+
+### K113 — the reference's WLAN MAC states a frame's rate only in the frame, and this product's txdel reads the channel's
+
+- **Module:** wireless (pipeline), refport; found by running the reference's `wlan_mac` against
+  the `wlan-dcf-two-station` capture
+- **Status:** open 2026-12-24, VERIFIED BY RUNNING IT -- measured against the capture, and answered
+  by the reference's own two stages for a pipeline that carries the reference's MAC; the wireless
+  module's standard pipeline is unchanged
+- **Reference:** `pipeline_stages/wlan_txdel.ps.c:41-62` (`op_pk_nfd_get_dbl (pkptr, "Tx Data
+  Rate", &tx_drate)`, `tx_delay = pklen / tx_drate`, and `OPC_TDA_RA_TX_DRATE` set from the
+  frame) and `pipeline_stages/wlan_ber.ps.c:52-82` (the curve and the processing gain are chosen
+  by that rate); `wireless_lan/wlan_mac.pr.c:4855` (the receiving MAC reads the same field)
+- **Ours:** `sim/modules/netmodel/src/pipeline.cpp:270` (`radio_txdel`: size over the transmitter
+  channel's `data_rate_bps`), `sim/modules/wireless/src/pipeline.cpp` (`wlan_ber`, the channel's
+  rate); the answer, `sim/modules/refport/src/ref_wlan_stages.cpp` (`wlan_txdel_stage`,
+  `wlan_ber_stage`)
+- **What differs:** the reference's MAC never changes its transmitter channel's rate. Each frame
+  carries its rate in a 0-bit `Tx Data Rate` field, and the reference's WLAN pipeline reads it
+  from there. An 11 Mbit/s station sends its ACK at 1 Mbit/s that way. This product's txdel
+  divides by the channel's rate, so the reference MAC's 304-bit ACK took 304 / 11e6 s = 27.6 us
+  on the air, not 304 us. The station waiting for the ACK saw it end 276 us early and took the
+  frame off its queue that much sooner. The wireless module's own MAC is not affected: it sets the
+  channel's rate before it sends an ACK. The ber half is W47 seen from the other MAC: the
+  wireless module's `wlan_ber` reads the channel's rate.
+- **Observable:** in `wlan-dcf-two-station-refmac`, before the answer: `a` Queue Size (time
+  average) 0.0341 against the capture's 0.0617, and `a.ra_rx` / `b.ra_tx` busy 0.00276 against
+  0.0304. After it, all three agree and the case is 29 pass of 29.
+  `test_wlan_mac.cpp` asserts the 304 us ACK with the stages and the 27.6 us one without them.
+- **Tests:** `netlab_refport_tests "[wlan]"` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
+  "without the reference's wlan_txdel ..."), `netlab_validate_case_wlan_dcf_two_station_refmac`.
+
+### K114 — a dimensioned statistic's series is named by its index here and by its annotation in the reference
+
+- **Module:** process (results)
+- **Status:** open 2026-12-24, VERIFIED BY RUNNING IT -- the reference's name is in the capture,
+  ours in the run; not changed, and read around in the one case that meets it
+- **Reference:** `wireless_lan/wlan_mac.pr.c:1416` (`Oms_Dim_Stat_Reg (my_objid, "Wireless LAN",
+  "Network Load (bits/sec)", stat_info, OPC_STAT_GLOBAL)`) and `:6805-6829`
+  (`Oms_Dim_Stat_Annotate` with the subnet's name, or `BSS <id>`);
+  `utilities/oms/oms_dim_stat_support.ex.c:147-150` (the dimension count asked of the
+  declaration), `:242-250` (`op_stat_annotate`); the capture's series
+  `Wireless LAN.Network Load (bits/sec) <lan>`
+  (`sim/validation/reference/wlan-dcf-two-station/opnet.ref`)
+- **Ours:** `sim/modules/process/src/network.cpp:1522` (a global dimension is written as
+  `name [i]`), `sim/modules/process/src/module.cpp` (`stat_annotate` keeps the annotation, which
+  nothing reads); `sim/modules/validate/src/case_wlan_dcf.cpp` (`results_name`)
+- **What differs:** the reference names an annotated dimension's series after its annotation.
+  This product names every dimension after its index and keeps the annotation unread. The
+  reference MAC's one BSS is therefore `... [0]` here and `... <lan>` in the capture. A second
+  defect, ours, came first: the statistic's 8 dimensions are declared on `wlan_dispatch.pr.m`, the
+  model the node runs, not on `wlan_mac.pr.m`. Our table had taken its statistics from the MAC's
+  `op_stat_reg` calls, so the declared size was 0 and `Oms_Dim_Stat_Reg` registered nothing.
+  `wlan_dispatch`'s table now holds the dispatcher's declarations. The HCF's per-category
+  statistics now carry the dimensions `wlan_mac_hcf.pr.m` gives them (4, and 3 for Internal
+  Collision Count).
+- **Observable:** `(global)|Wireless LAN.Network Load (bits/sec)` was "not in the results" in
+  every run of `wlan-dcf-two-station-refmac`. With the declarations it is in the results as
+  `[0]`, and the case reads it through `StatTarget::results_name`: 100 000 bit/s, as captured.
+  Naming by the annotation would rename the series of every model that annotates (the HTTP
+  client's per-object statistics among them), so the change is held for a decision.
+- **Tests:** `netlab_validate_case_wlan_dcf_two_station_refmac`.
+
+### K115 — a statistic wire's edge triggers are stored in the node model, and nothing here reads them
+
+- **Module:** model (device library), wireless (the reference-layout builder); found by running
+  the reference's `wlan_mac_hcf`
+- **Status:** open 2026-12-24, VERIFIED BY RUNNING IT for the WLAN station's `txstat` wire, and
+  answered there; the other 1284 wires are read from the files, not run, and the device library
+  is unchanged
+- **Reference:** `wireless_lan/wlan_station_adv.nd.m` (`txstat`, `radio transmitter.busy` into
+  `instat [1]`: rising edge trigger disabled, falling edge trigger enabled, both thresholds
+  -1e100); `wireless_lan/wlan_mac_hcf.pr.c:510` (`TX_COMPLETE` is any statistic interrupt on
+  instat 1), `:12186` (TRANSMIT -> WAIT FOR RESPONSE on it) and `:12281` (the response timer,
+  `eifs_time - difs_time` = SIFS + the ACK's air time); `wireless_lan/wlan_mac.pr.c:249`
+  (`TRANSMISSION_COMPLETE`, the same test) and `:8181`
+- **Ours:** `sim/modules/wireless/src/builder.cpp` (`add_reference_station`: the `txstat` wire now
+  falling edge only; `rxstat` and the native station's wires keep `StatwireTriggers{}`, both
+  edges); `sim/tools/opnet/nodelib_import.py:117` and `sim/modules/model/src/device_instance.cpp:184`
+  (a library statistic wire carries no triggers, so every device's wire gets both edges)
+- **What differs:** the reference's MACs take any interrupt on the transmitter-busy wire for the
+  end of a transmission. The node model makes that true by disabling the wire's rising edge. Our
+  builder gave the wire both edges, so the HCF MAC entered WAIT FOR RESPONSE when the frame
+  STARTED and its response timer ran out 314 us later, before the ACK (which starts 10 us after
+  the frame ends). The same is true of every shipped wire: decoded from the 404 node models'
+  bytes, 1285 of 3039 statistic wires in 156 files have the rising edge disabled
+  (`point-to-point transmitter.busy` 1092 of them, `bus transmitter.busy` 55, `radio
+  transmitter.busy` 24, ethcoax's `Frame Waiting` and `Deference Variable` 55 each), 102 have both
+  edges disabled (the radio receivers' `received power`, which use the high threshold), and 1652
+  have both enabled. The decoding is the record layout of `nd_statistic_wire`, read once and
+  checked against the one wire a probe printed: ethcoax_station_adv's `stat_0` (`Frame Waiting`)
+  decodes as rising 0, falling 1, and `sim/tools/opnet/probes/k88-k89-bus/run.txt` prints
+  "rising=0 falling=1" for it on all three nodes.
+- **Observable:** before the answer, `test_wlan_mac.cpp`'s HCF case at 0.505 s: the timer set at
+  0.100000000 (the frame's first bit, read in gdb), the HCF retrying six times a frame, and 13 of
+  41 frames delivered. After it: the timer set at 0.100304727, every frame acknowledged at the
+  first attempt, 41 of 41. The DCF MAC's timer was also set at the first bit (0.100000000) and is
+  now set at 0.100303273, but it delivered every frame with no retransmission either way, and its
+  validate case passed 29 of 29 both ways; why it survived the early timer is not traced.
+  NOT ANSWERED, a probe question: what `wlan_station_adv`'s `rxstat` wire stores for its low
+  threshold and whether its triggers fire the way ours do -- its record holds rising 0, falling
+  0, a low threshold of 0.0 and a high one of 3.16e-13 as defaults, which `wlan_mac.pr.c:1608-1613`
+  overwrites with the receiver's power threshold. Our wire keeps both edges.
+- **Tests:** `netlab_refport_tests "[wlan]"` (`sim/modules/refport/tests/test_wlan_mac.cpp`,
+  "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
+  13 of 41, with the rising edge on).
+
+### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
+
+- **Module:** ip (dispatch), refport (`manet_rte_mgr`); found by porting the reference's
+  `manet_rte_mgr`
+- **Status:** open 2026-12-24, VERIFIED by reading both sides and by running the ported model with
+  its defaults; the OLSR path itself is not run, because nothing here reaches it
+- **Reference:** `ip/ip_dispatch.pr.c:827-828` (reads `manet_mgr.AD-HOC Routing Protocol`),
+  `:2026-2055` (an interface with OLSR, DSR, TORA, AODV or GRP calls `ip_manet_enable`),
+  `:4436-4453` (OLSR: `ip_manet_rte_mgr_init`; any other: creates and invokes `manet_mgr`),
+  `:10569-10624` (finds the process registered under protocol "manet_rte_mgr" and sends its
+  module a remote interrupt of code 0); `manet/manet_rte_mgr.pr.c:106-150` (on that interrupt
+  reads `manet_info_ptr->rte_protocol` and creates `olsr_rte`)
+- **Ours:** `sim/modules/ip/src/dispatch.cpp` (no MANET attribute is read and no notification is
+  sent); `sim/modules/refport/src/ref_ip_rte_view.c` (the reference-layout view of IP's module
+  data leaves `manet_info_ptr` nil); `sim/modules/refport/src/refport_tail_models.cpp`
+  (`manet_rte_mgr_table`)
+- **What differs:** in the reference a node whose interface names OLSR gets an OLSR process, and
+  one that names another MANET protocol gets `manet_mgr`. Here `manet_rte_mgr` registers itself
+  and waits in `wait_for_ip` for the whole run whatever the device is configured with, and no
+  error says so. The child `olsr_rte` is not ported, so the right answer today is a refusal by
+  name in our IP when a MANET protocol is configured, and that refusal does not exist. A remote
+  interrupt of code 0 from anything else would dereference the nil `manet_info_ptr` (or a nil
+  module data pointer on a node with no IP) at `manet_rte_mgr.pr.c:122`, which the reference
+  does not check either.
+- **Observable:** none in a library device yet: each of the fourteen devices that name
+  `manet_rte_mgr` lacks at least two other process models, so no device document builds it. On a
+  node built by hand the model is in `wait_for_ip` after 5 s with one invocation.
+- **Tests:** `netlab_refport_tests "[manet_rte_mgr]"`
+  (`sim/modules/refport/tests/test_tail_models.cpp`) pin the waiting; nothing pins the missing
+  refusal.
