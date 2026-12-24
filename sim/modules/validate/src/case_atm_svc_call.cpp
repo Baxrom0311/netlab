@@ -190,9 +190,10 @@ ValidationCase atm_uni_svc_call() {
         "one 125-byte packet every 10 ms over it, each an AAL5 PDU of three cells. Nothing is "
         "random: the case compares the call's setup time, the instant the destination took the first "
         "packet, the packet and bit counts, and the AAL5 and cell delays, each of which is a "
-        "constant of the scenario on both sides. The counts have closed forms; the times and delays "
-        "are the reference's signalling and cell-scheduling code and have none, and wait for the "
-        "reference simulator's capture (sim/validation/cases/atm-uni-svc-call.md, section 4).";
+        "constant of the scenario on both sides. The counts and the VC's bits have closed forms; the "
+        "times and delays are the reference's signalling and cell-scheduling code and have none, "
+        "and rest on the reference simulator's capture of 2026-12-25 "
+        "(sim/validation/cases/atm-uni-svc-call.md, section 4).";
     c.model.kind = ModelKind::Builtin;
     c.model.builder = "atm-uni-svc-call";
     // call_start_s    the application's `Call Start Time`, constant; its own default is 250 s.
@@ -233,12 +234,6 @@ ValidationCase atm_uni_svc_call() {
     const auto timed = [&why](StatTarget t) {
         t.no_closed_form = true;
         t.comment = t.comment.empty() ? why : t.comment + " " + why;
-        return t;
-    };
-    // Not a time, and still no closed form: a size the reference's packet kernel decides.
-    const auto no_closed = [](StatTarget t) {
-        t.no_closed_form = true;
-        t.comment += " No closed form: the capture is its reference.";
         return t;
     };
     c.stats = {
@@ -282,13 +277,11 @@ ValidationCase atm_uni_svc_call() {
         stat("dst.ATM_layer", "ATM VC.Throughput (cells) [0]", Reduction::SumPerTime, "VC throughput", "cell/s",
              exact, "...dst.ATM_layer.ATM VC.Throughput (cells) <[SVC (UBR / VPI : 0 / VCI : 0 / Call# : 0)] net_dst <-- net_src>",
              "One sample of 1 per cell the destination's layer takes off the VC."),
-        no_closed(stat("dst.ATM_layer", "ATM VC.Throughput (bits) [0]", Reduction::SumPerTime, "VC throughput",
+        stat("dst.ATM_layer", "ATM VC.Throughput (bits) [0]", Reduction::SumPerTime, "VC throughput",
                        "bit/s", exact, "...dst.ATM_layer.ATM VC.Throughput (bits) <[SVC (UBR / VPI : 0 / VCI : 0 / Call# : 0)] net_dst <-- net_src>",
-                       "op_pk_total_size_get of each cell (ref/src/ams_atm_support_v3.ex.c:5881). Ours is 808 bits "
-                       "a cell: the 40-bit header, the 384-bit segment the layer puts in `payload` "
-                       "(ref/src/ams_atm_layer_v3.pr.c:1417) and the 384-bit `payload_bits` the format declares "
-                       "set. A 53-byte cell is 424. Which the reference's kernel charges is what this "
-                       "number settles.")),
+                       "op_pk_total_size_get of each cell (ref/src/ams_atm_support_v3.ex.c:5881): 424 bits, the 40-bit "
+                       "header and the 384 bits of `payload_bits`; `payload` is sized 0 (atm/ams_atm_cell.pk.m, "
+                       "finding K124). 2970 cells x 424 bits in the 10 s window."),
         // ---- the delays ----
         timed(stat("dst.AAL", "ATM.AAL5 Delay (sec)", Reduction::Mean, "AAL5 PDU delay, mean", "s", tick,
                    "...dst.AAL.ATM.AAL5 Delay (sec)",
@@ -307,16 +300,18 @@ ValidationCase atm_uni_svc_call() {
         timed(stat("dst.ATM_layer", "ATM.UBR Cell Delay (sec)", Reduction::Max, "cell delay, largest", "s", tick,
                    "...dst.ATM_layer.ATM.UBR Cell Delay (sec)", "")),
     };
-    // The reference side: a scenario built by an EMA program over private copies (the plan is in
-    // the case document, section 4). Not built yet, so there is no opnet.ref; these are the names
-    // the plan gives it.
+    // The reference side: a scenario built by an EMA program over private copies (the case
+    // document, section 4), captured 2026-12-25 into opnet.ref.
     c.opnet_scenario = "NLAC1";
     c.opnet_probe = "NLAC1";
     c.opnet_record_gstats = false;
     c.opnet_note =
-        "Not captured yet. No ATM process model of the installation has ever been compiled (none "
-        "has an object file), so the scenario has to run on private copies under the prefix NLAC: "
-        "27 process models and 15 external files, the three node models pointed at them, a link "
+        "Captured 2026-12-25 (sim/tools/opnet/probes/atm-uni-svc-call/nlac_capture.sh). No ATM "
+        "process model of the installation has ever been compiled (none has an object file), so the "
+        "scenario runs on private copies under the prefix NLAC: 20 process models copied and 7 "
+        "protected PNNI models only renamed, of which NLACams_atm_rte's declared child list drops "
+        "the two it never creates under distance-vector routing, and 15 external files, two of them "
+        "declared by NLAC1 itself for that reason; the three node models pointed at them, a link "
         "model written from scratch with the installation's own dpt_txdel, dpt_propdel, "
         "error_zero_err and ecc_zero_err, the network NLAC1 and its probe list. The plan is section 4 "
         "of sim/validation/cases/atm-uni-svc-call.md. The six ATM simulation attributes are NOT "

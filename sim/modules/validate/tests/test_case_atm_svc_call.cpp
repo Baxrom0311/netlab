@@ -75,21 +75,25 @@ TEST_CASE("the ATM call case measures the call, the first packet and the delays 
         REQUIRE(it != m->end());
         return it->second;
     };
-    // MEASURED 2026-12-24, GCC 15.2.0 Debug ASan/UBSan, `netlab-validate run-stats atm-uni-svc-call
-    // --seed 1415`. The call starts at 0.1 s and completes at 0.100043705473 s; the setup time is
-    // the reference's own double subtraction of the two (ref/src/ams_atm_call_control.pr.c:2419).
-    CHECK(at("src.ATM_call_control|ATM.Call Setup Time (sec)|mean") == 4.3705473000005268e-05);
-    // The first packet leaves one interarrival after the completion, at 0.110043705473 s, and the
-    // sink takes it 27.469236 us later: three cells and two crossings, and the AAL's 10 ns.
-    CHECK(at("dst.traf_sink|ATM.Throughput (pkts)|first-time") == 0.11007117470899999);
+    // MEASURED 2026-12-25, GCC 15.2.0 Debug ASan/UBSan, `netlab-validate run atm-uni-svc-call --json`,
+    // after finding K124 made a cell 424 bits. Each equals the reference's capture within the
+    // case's 100 ps band (opnet.ref; every sample of every series within 0.95 ps). Until K124 each
+    // was later, by whole 424-bit slots C = 2.7263 us and e = 40 bits: setup 6C - e (SETUP's 2
+    // cells and CONNECT's 1 over two hops each), the packet train the same, the cells (2 + k)C.
+    // The call starts at 0.1 s and completes at 0.10002760465 s; the setup time is the
+    // reference's own double subtraction of the two (ref/src/ams_atm_call_control.pr.c:2419).
+    CHECK(at("src.ATM_call_control|ATM.Call Setup Time (sec)|mean") == 2.7604650000012665e-05);
+    // The first packet leaves one interarrival after the completion, at 0.11002760465 s, and the
+    // sink takes it 16.553886 us later: three cells and two crossings, and the AAL's 10 ns.
+    CHECK(at("dst.traf_sink|ATM.Throughput (pkts)|first-time") == 0.11004416853599999);
     // The delays: a sawtooth, 0.206 us up a packet and a cell time down every 13 to 14 packets.
-    CHECK_THAT(at("dst.AAL|ATM.AAL5 Delay (sec)|mean"), WithinRel(2.6634579835347542e-05, 1e-13));
-    CHECK(at("dst.AAL|ATM.AAL5 Delay (sec)|min") == 2.5298741999080221e-05);
-    CHECK(at("dst.AAL|ATM.AAL5 Delay (sec)|max") == 2.7973639000755668e-05);
-    CHECK_THAT(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean"), WithinRel(2.1179904938049078e-05, 1e-13));
-    CHECK(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|min") == 1.4392391999962229e-05);
-    CHECK(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|max") == 2.7970639000507447e-05);
-    // And the seven the analytic file holds, as the run gives them, and the VC's bits.
+    CHECK_THAT(at("dst.AAL|ATM.AAL5 Delay (sec)|mean"), WithinRel(1.5988094049494412e-05, 1e-13));
+    CHECK(at("dst.AAL|ATM.AAL5 Delay (sec)|min") == 1.4650592999210232e-05);
+    CHECK(at("dst.AAL|ATM.AAL5 Delay (sec)|max") == 1.732549100097458e-05);
+    CHECK_THAT(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean"), WithinRel(1.3259756603028714e-05, 1e-13));
+    CHECK(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|min") == 9.196917998721688e-06);
+    CHECK(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|max") == 1.732249100072636e-05);
+    // And the eight the analytic file holds, as the run gives them.
     CHECK(at("dst.traf_sink|ATM.Throughput (pkts)|count") == 990.0);
     CHECK(at("dst.ATM_layer|ATM.UBR Cell Delay (sec)|count") == 2970.0);
     CHECK(at("src.traf_src|ATM.Load (bits)|sum-per-time") == 99000.0);
@@ -97,8 +101,8 @@ TEST_CASE("the ATM call case measures the call, the first packet and the delays 
     CHECK(at("src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean") == 0.0);
     CHECK(at("src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time") == 297.0);
     CHECK(at("dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time") == 297.0);
-    // 808 bits a cell, 2970 cells over the 10 s window: the size the capture settles.
-    CHECK(at("dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time") == 239976.0);
+    // 424 bits a cell, 2970 cells over the 10 s window: 297 x 424 (finding K124; 808 before it).
+    CHECK(at("dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time") == 125928.0);
 }
 
 TEST_CASE("the ATM call case is the same at every thread count", "[validate][cases][atm][determinism]") {

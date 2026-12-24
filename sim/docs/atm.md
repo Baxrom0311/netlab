@@ -1721,7 +1721,14 @@ What it took, in the order the run met it:
   the nil handle. `ams_atm_layer_v3` now declares the nine `ATM VC` statistics and `ams_atm_sw_v3`
   the eleven dimensioned `ATM Switch` ones, each with the reference's dimension of 1000
   (`sim/modules/refport/src/refport_models.cpp`).
+- **A cell carrying a segment was 808 bits** (finding K124). Ours declared the cell's `payload`
+  inherited. `atm/ams_atm_cell.pk.m` declares it a packet field of size 0, so the 384-bit segment
+  the layer puts there charges nothing. The `[atmcell]` sizes above never set `payload`, so they
+  did not show it. The queue manager counted each cell as two and served it for two 424-bit slots,
+  and every time and delay of the three devices came out later by whole slots. The reference's
+  capture measured 424, and the declaration is now `packet_sized("payload", 0)`.
+  `netlab_refport_tests "[k124]"` pins 424 bits with the segment in.
 
 The same three devices are the validation case `atm-uni-svc-call`, run for 10 s with sixteen
-compared numbers. Its notes, and the plan for its reference capture, are
+compared numbers. Its notes, and the reference capture against which all sixteen pass, are
 `sim/validation/cases/atm-uni-svc-call.md`.

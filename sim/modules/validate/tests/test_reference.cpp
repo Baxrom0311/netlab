@@ -251,11 +251,12 @@ TEST_CASE("every shipped captured reference declares the window and run length i
             CHECK(e.samples.size() >= 2);
         }
     }
-    CHECK(captured_files == 12);  // aloha-bus-collisions, eth-coax-bus-csmacd,
+    CHECK(captured_files == 13);  // aloha-bus-collisions, eth-coax-bus-csmacd,
                                   // eth-coax-collisions, eth-switched-lan, ip-forward-chain,
                                   // mm1-queue, ospf-convergence, ptp-link-throughput-delay,
-                                  // rip-convergence, tcp-transfer, udp-app-throughput and
-                                  // (2026-12-23) wlan-dcf-two-station - every case in the
+                                  // rip-convergence, tcp-transfer, udp-app-throughput,
+                                  // (2026-12-23) wlan-dcf-two-station and (2026-12-25)
+                                  // atm-uni-svc-call - every case in the
                                   // catalogue has a capture, wlan-dcf-two-station-refmac
                                   // through the one it borrows (ValidationCase::reference_case)
 }
@@ -307,7 +308,7 @@ TEST_CASE("every captured reference says what it was captured from", "[validate]
     // How many cases have been compared against the reference simulator. The count is here so
     // that a capture which quietly disappears from the tree is a failure and not a silent
     // downgrade to "compared against theory only".
-    CHECK(captured == 12);
+    CHECK(captured == 13);  // 13 since 2026-12-25: atm-uni-svc-call
 }
 
 // The third guard on the CAPTURED files, and the one a hand edit cannot survive: they carry the
@@ -349,7 +350,7 @@ TEST_CASE("the shipped captured reference files are canonical, and every entry b
         const auto path = reference_file(reference_root(), c.id, ReferenceKind::Opnet);
         CHECK(write_reference(ref) == read_text(path));
     }
-    CHECK(captured_files == 12);
+    CHECK(captured_files == 13);
 }
 
 TEST_CASE("the reference bundle prefers measured numbers over theory", "[validate][reference]") {

@@ -354,6 +354,9 @@ std::map<std::string, double> closed_forms(const ValidationCase& c) {
         // The data VC's own cell counts, one sample of 1 a cell at each end (finding K122).
         out["src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time"] = packets * cells / window;
         out["dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time"] = packets * cells / window;
+        // And its bits: a cell is 424 bits, the 40-bit header and the 384 of `payload_bits`, its
+        // `payload` sized 0 (atm/ams_atm_cell.pk.m; finding K124).
+        out["dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time"] = packets * cells * 424.0 / window;
     } else if (c.id == "aloha-bus-collisions") {
         // All twelve numbers have a closed form, four per load point. The survival probability
         // carries the self-exclusion factor (N-1)/N: a station's own packets are serialised by its
@@ -413,12 +416,11 @@ std::map<std::string, std::string> no_closed_form(const ValidationCase& c) {
         return out;
     }
     if (c.id == "atm-uni-svc-call") {
-        // Nine of its sixteen: the call's setup time, the first packet's instant and the six
+        // Eight of its sixteen: the call's setup time, the first packet's instant and the six
         // delay figures are what the reference's signalling and cell scheduling make of a
-        // deterministic scenario, and the VC's bits are the cell size the reference's packet
-        // kernel charges; no closed form is derived for them, and the capture is their reference
-        // (sim/validation/cases/atm-uni-svc-call.md).
-        const std::string why = "set by the reference's signalling, cell scheduling or packet sizes, derived nowhere";
+        // deterministic scenario; no closed form is derived for them, and the capture is their
+        // reference (sim/validation/cases/atm-uni-svc-call.md).
+        const std::string why = "set by the reference's signalling and cell scheduling, derived nowhere";
         std::map<std::string, std::string> out;
         for (const auto& t : c.stats)
             if (t.no_closed_form) out[t.key.to_string()] = why;
@@ -547,8 +549,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
             CHECK_FALSE(c.opnet_note.empty());
         }
     }
-    // 14 since 2026-12-24: atm-uni-svc-call, ready although no capture exists yet. Its seven
-    // counts have closed forms; its other nine are reported without a reference until then.
+    // 14 since 2026-12-24: atm-uni-svc-call. Its eight closed forms and the capture of
+    // 2026-12-25 are its references.
     CHECK(ready == 14);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
@@ -605,8 +607,7 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // wlan-dcf-two-station has one too (22 pass, 5 fail, 2 inconclusive of its 29): five open
         // findings, W40 to W43 and W47.
         // wlan-dcf-two-station-refmac has its own, run under the reference's order of one instant.
-        // atm-uni-svc-call has one too: no capture yet, so its nine times, delays and sizes are
-        // without a reference and its seven counts are compared against their closed forms.
+        // atm-uni-svc-call has one too (16 pass of its 16, against the capture of 2026-12-25).
         if (c.id != "eth-coax-collisions" && !c.id.starts_with("wlan-dcf-two-station") && c.id != "atm-uni-svc-call")
             in_the_suite += c.stats.size();
     }
@@ -668,8 +669,8 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
     // the link's `queuing delay (sec) -->` became the same quantity on both sides: its mean and
     // its max are the service time, and both have a closed form.
     // 151 since 2026-12-23: wlan-dcf-two-station's 19.
-    // 158 since 2026-12-24: atm-uni-svc-call's 7.
-    CHECK(checked == 158);
+    // 158 since 2026-12-24: atm-uni-svc-call's 7. 159 since 2026-12-25: its VC's bits (K124).
+    CHECK(checked == 159);
 }
 
 TEST_CASE("the coax case's captured reference is paired with our seeds and exact",

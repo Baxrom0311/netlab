@@ -1,13 +1,15 @@
 # Case notes: `atm-uni-svc-call`
 
-Status: **reference-less; the capture is blocked (section 4.5).** `sim/modules/validate/src/case_atm_svc_call.cpp` defines the case, its
-seeds and its bands; `sim/validation/reference/atm-uni-svc-call/analytic.ref` holds the seven
-numbers with a closed form. The other nine wait for the reference simulator's capture. Section 4
-is the plan for that capture. It has **not** been submitted: the VM is shared, and the coordinator
-sequences the batches.
+Status: **captured; 16 pass of 16 (2026-12-25).** `sim/modules/validate/src/case_atm_svc_call.cpp`
+defines the case, its seeds and its bands. `sim/validation/reference/atm-uni-svc-call/analytic.ref`
+holds the eight numbers with a closed form, and `opnet.ref` holds all sixteen as the reference's
+kernel gave them (section 4.8). The capture first disagreed on every time and delay. The cause
+was ours, finding K124: an ATM cell charged 808 bits instead of 424 (section 4.9). With that
+fixed, every number is within its band, and every time within 0.83 ps.
 
-Every figure below says where it comes from. "Ours" means `netlab-validate run atm-uni-svc-call`
-on `a402cccd`, GCC 15.2.0 Debug with ASan and UBSan, on this machine, 2026-12-24.
+Every figure below says where it comes from. "Ours" means `netlab-validate run atm-uni-svc-call`,
+GCC 15.2.0 Debug with ASan and UBSan, on this machine. Figures before K124 were measured on
+`a402cccd` (2026-12-24); figures after it, on this branch with K124 in (2026-12-25).
 
 ## 1. What the case is
 
@@ -35,20 +37,27 @@ The window is [0.005, 10.005) s. It holds the call and exactly 990 packets, and 
 
 ## 2. The sixteen numbers
 
-| owner | statistic | reduction | closed form | ours |
-|---|---|---|---|---|
-| `src.ATM_call_control` | `ATM.Call Setup Time (sec)` | mean | none | 4.3705473000005268e-05 s |
-| `src.ATM_call_control` | `ATM.Call Blocking Ratio (%)` | mean | 0 | 0 |
-| `dst.traf_sink` | `ATM.Throughput (pkts)` | first-time | none | 0.11007117470899999 s |
-| `src.traf_src` | `ATM.Load (bits)` | sum-per-time | 99000 | 99000 |
-| `dst.traf_sink` | `ATM.Throughput (pkts)` | count | 990 | 990 |
-| `dst.traf_sink` | `ATM.Throughput (bits)` | sum-per-time | 99000 | 99000 |
-| `dst.ATM_layer` | `ATM.UBR Cell Delay (sec)` | count | 2970 | 2970 |
-| `src.ATM_layer` | `ATM VC.Load (cells) [0]` | sum-per-time | 297 | 297 |
-| `dst.ATM_layer` | `ATM VC.Throughput (cells) [0]` | sum-per-time | 297 | 297 |
-| `dst.ATM_layer` | `ATM VC.Throughput (bits) [0]` | sum-per-time | none | 239976 |
-| `dst.AAL` | `ATM.AAL5 Delay (sec)` | mean / min / max | none | 2.6634579835347542e-05 / 2.5298741999080221e-05 / 2.7973639000755668e-05 s |
-| `dst.ATM_layer` | `ATM.UBR Cell Delay (sec)` | mean / min / max | none | 2.1179904938049078e-05 / 1.4392391999962229e-05 / 2.7970639000507447e-05 s |
+"Ours" here is after K124. The reference column is `opnet.ref`; all four seeds gave the same
+values on both sides.
+
+| owner | statistic | reduction | closed form | ours | reference |
+|---|---|---|---|---|---|
+| `src.ATM_call_control` | `ATM.Call Setup Time (sec)` | mean | none | 2.7604650000012665e-05 s | 2.7604650205749998e-05 s |
+| `src.ATM_call_control` | `ATM.Call Blocking Ratio (%)` | mean | 0 | 0 | 0 |
+| `dst.traf_sink` | `ATM.Throughput (pkts)` | first-time | none | 0.11004416853599999 s | 0.11004416853599999 s |
+| `src.traf_src` | `ATM.Load (bits)` | sum-per-time | 99000 | 99000 | 99000 |
+| `dst.traf_sink` | `ATM.Throughput (pkts)` | count | 990 | 990 | 990 |
+| `dst.traf_sink` | `ATM.Throughput (bits)` | sum-per-time | 99000 | 99000 | 99000 |
+| `dst.ATM_layer` | `ATM.UBR Cell Delay (sec)` | count | 2970 | 2970 | 2970 |
+| `src.ATM_layer` | `ATM VC.Load (cells) [0]` | sum-per-time | 297 | 297 | 297 |
+| `dst.ATM_layer` | `ATM VC.Throughput (cells) [0]` | sum-per-time | 297 | 297 | 297 |
+| `dst.ATM_layer` | `ATM VC.Throughput (bits) [0]` | sum-per-time | 125928 | 125928 | 125928 |
+| `dst.AAL` | `ATM.AAL5 Delay (sec)` | mean / min / max | none | 1.5988094049494412e-05 / 1.4650592999210232e-05 / 1.732549100097458e-05 s | 1.5988094360221968e-05 / 1.4650593724850001e-05 / 1.7325491221239999e-05 s |
+| `dst.ATM_layer` | `ATM.UBR Cell Delay (sec)` | mean / min / max | none | 1.3259756603028714e-05 / 9.196917998721688e-06 / 1.732249100072636e-05 s | 1.325975691150635e-05 / 9.1969188282799995e-06 / 1.7322491220989999e-05 s |
+
+The VC's bits gained a closed form on 2026-12-25: 297 cells/s x 424 bits = 125928 bit/s. That is
+the cell `atm/ams_atm_cell.pk.m` declares, and the capture measured it (section 4.9). Before K124,
+ours read 239976 = 297 x 808.
 
 The bands are declared in the case, before any capture, as section 8 step 5 of
 `sim/docs/validation.md` requires:
@@ -61,7 +70,8 @@ The bands are declared in the case, before any capture, as section 8 step 5 of
 The `tick` band comes from the kernels. Every delay in our kernel is a whole picosecond, while the
 reference's is a double. The call's signalling and a packet's three cells are a few dozen such
 delays, so each number in the chain can differ by up to a picosecond per delay. The capture says
-whether that bound holds.
+whether that bound holds. It did: the largest difference is 0.83 ps (UBR cell delay, min), and the
+call setup time differs by 0.21 ps.
 
 The delays are not one value. They form a sawtooth: 10 ms is 3667.9245 cell times of 424 bits at
 155.52 Mbit/s, so the source's start wait rises by 0.2058 us from one packet to the next and falls
@@ -75,19 +85,19 @@ written on our side (`sim/docs/reference-findings.md`).
 
 These are measurements, seed 1415, 52905 events:
 
-- **The call.** It completes 43.705 us after its 100 ms start. The cross-connect never queues a data
+- **The call.** It completes 27.605 us after its 100 ms start (43.705 us before K124). The cross-connect never queues a data
   cell: its switch statistics stop at 2.05 s, and `src.ATM_switch [1]` (the source's data queue) is
   the only switch statistic that carries the data VC.
-- **The VC's bits.** `ATM VC.Throughput (bits) [0]` counts 808 bits a cell. That is the 40-bit
-  header, plus the 384-bit segment the layer puts in `payload` (`ams_atm_layer_v3.pr.c:1417`), plus
-  the 384-bit `payload_bits` that the format declares set. A 53-byte cell is 424 bits. Which size
-  the reference's kernel charges is what this number settles, so it carries no closed form.
+- **The VC's bits.** `ATM VC.Throughput (bits) [0]` counts 424 bits a cell: the 40-bit header and
+  the 384-bit `payload_bits` the format declares set. The 384-bit segment the layer puts in
+  `payload` (`ams_atm_layer_v3.pr.c:1417`) charges nothing, because the format declares that field
+  of size 0. Until K124 ours declared it inherited and counted 808 bits a cell.
 - **Determinism.** `netlab_validate_tests "[atm][determinism]"` runs the case over seeds {1415,
   9265, 3589} and configurations {1p/1t, 1p/2t, 2p/4t, 4p/8t}. That is four effective
   configurations, because the ATM models need one partition (K50). All numbers were identical
   (3m11s). The test was shown failing once with a thread-dependent perturbation of the link delay.
 
-## 4. The reference side: the batch plan (NOT submitted)
+## 4. The reference side: the batch plan, and the four batches that ran it
 
 `sim/tools/opnet/probes/atm-uni-svc-call/nlac_capture.sh` implements every step below. It follows
 the standard method of `~/netlab-oracles/opnet/ema/README.md`: private `NL*` copies (rules 1-9),
@@ -272,14 +282,143 @@ here:
 - **Choose a scenario without `ams_atm_rte`.** Every one of the three node models carries it
   (section 1), so this means different devices.
 
-### 4.6 After the capture
+### 4.6 The second batch (2026-12-24): two deviations, the K2 kind table, and a link failure
 
-    netlab-validate parse-export --case atm-uni-svc-call \
-        --out sim/validation/reference/atm-uni-svc-call/opnet.ref <staging>/seed-*.txt
-    netlab-validate run atm-uni-svc-call
+The coordinator chose the first option of section 4.5. It made two deviations from the reference
+setup, both recorded here. The first is also the one allowance beyond renaming in the oracle
+README's rule 2. The second changes no copy, only NLAC1, our own network. Evidence is in
+`~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/batch2/`.
 
-Then the case changes state, its ctest gate demands the line the comparison gives, and K121 and K2
-are closed or reopened with the probe's lines as evidence.
+**Deviation 1: the prune.** `NLACams_atm_rte`'s declared child list drops `pnni_node_mgr` and
+`pnni_rte`, approved by the coordinator. The change is made only in the private copy in
+`op_models`, never in the installed model. Its `op_pro_create` strings keep the renamed names, so
+a run that took a PNNI state would fail there by name. `NLACmk proc ... drop=<name>` prints
+"DROPPED from the declared list" and counts an error unless each name matches exactly once; gen
+printed it for both. The copy carries 6 renames, where without the prune it would carry 8.
+
+**Deviation 2: the network's external files.** The prune also takes the pruned children's
+external files out of the link. The try run (seed 1415) failed in the binder: `NLACpnni_support`,
+which `ams_atm_rte` declares, has five unresolved `pnni_tdb_*` symbols (`vm3-try.txt`).
+`pnni_tdb_api` was declared only by the pruned `pnni_node_mgr`, and `pnni_tdb_translate` only by
+`pnni_nbr_fsm`, a model below it. The coordinator approved adding both to NLAC1's own
+network-level list, which held only `link_delay`, so the run links exactly what the unpruned
+closure links. NLAC1 is our network, not an edited copy of a reference model.
+- `ext_sets.py` computes the two names. It reads the installed `.pr.m` strings that name an
+  installed `.ex.c`, because the protected models cannot be read through EMA; on
+  `ams_atm_rte` that reading gives the four names `Ema_Model_Read` printed.
+- **The guard.** `NLACmk extcheck` runs last in gen. It reads back every copy and the network as
+  written, and passes only if the union of their lists equals the copies' lists, plus everything
+  the pruned models declare, plus `link_delay`. Anything else prints `EXTCHECK FAIL`. gen, try
+  and seeds then refuse to go on.
+
+**The routing protocol, shown in the capture.** The network carries one more node, `drp`
+(node model `NLAK3N`, process `NLAK3`, unconnected), whose begin-simulation state prints:
+- `NLAK D1: simulation attribute ATM Dynamic Routing Protocol exists=<0|1>`
+- `NLAK D2: ams_atm_DRP_sim_attr_get=<n>`
+
+It calls the same function `ams_atm_rte` branches on. `try` prints both lines. Ours answers
+`exists=0` and `0` (`netlab_refport_tests "[atm]"`). This batch's run aborted before T = 0. Batch 3's
+try printed the reference's lines, `exists=0` and `0` (section 4.7). That is the proof rule 2 asks
+of the run itself, that the pruned branch is not taken.
+
+**The probe, measured.** All three probe networks ran and ended by themselves (`vm3-k121.txt`).
+Every unset attribute whose format declares no default reads SUCCESS on the reference's
+kernel, with 0 or nil:
+
+| line | format, attribute | kind | declared default | reference | ours |
+|---|---|---|---|---|---|
+| I2 | `atm_conn_ici` `payload type` | integer | none | SUCCESS, 0 | FAILURE, untouched |
+| K1 | `ip_encap_req_v4` `dest_addr` | integer | none | SUCCESS, 0 | FAILURE, untouched |
+| K2 | `ip_encap_req_v4` `multicast_major_port` | integer | none | SUCCESS, 0 | FAILURE, untouched |
+| K5 | `ip_encap_ind_v4` `iface_load` | double | none | SUCCESS, 0 | FAILURE, untouched |
+| K9 | `udp_command_inet` `rem_addr` | structure | none | SUCCESS, nil | FAILURE, untouched |
+| S1 | `ams_aal_handle` (K121) | structure | none | SUCCESS, nil | SUCCESS, nil |
+| K10 | `udp_command_inet` `src_addr` | structure | `OPC_NIL` | SUCCESS, nil | SUCCESS, not the null pointer |
+| K3, K7, I1, S3 | four declared defaults | integer | 32, 0, -1, 0 | SUCCESS, the default | the same |
+| K6, S2 | set, then got | double, structure | | SUCCESS, the value | the same |
+
+No string, toggle or object-id row exists: the installation's 138 `.ic.m` files declare only
+integer, double and structure attributes. Finding K2 carries the table. Ours is unchanged on
+this branch.
+
+**The clean** deleted 212 names by exact name, plus the run's `2264_...ot` leftover (315 bytes,
+named in `NLAC_ALSO`). Afterwards the `op_models` listing and its directory listing equal the
+baselines, and the installation listing is unchanged. `op_admin` holds 1357 names against 1359:
+`bind_err_2704` and `so_syms.2400` vanished during the batch, before the clean ran, and were not
+deleted by the clean. The coordinator accepted 1357 as the new baseline.
+
+### 4.7 The third batch (2026-12-24): the first capture, with one series empty
+
+Evidence is in `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/batch3/`, and the submission
+output in `~/.cache/atmcall/vm4-*.txt`.
+
+- **Poller and baseline.** The poller answered. The baseline `b2` held 868 files in `op_models`,
+  29 directories, 1357 names under `op_admin`, and the installation listing unchanged.
+- **gen** printed `IDENTICAL: 15 of 15`, wrote 26 of 26 outputs and printed `EXTCHECK PASS`.
+- **try** (seed 1415) ran to the end: 58 920 events. It printed the routing lines as
+  `NLAK D1: ... exists=0` and `NLAK D2: ams_atm_DRP_sim_attr_get=0`, which is distance vector,
+  as ours answers. No PNNI state is taken.
+- **Four seeds** ran and each ended by itself, in 0.08 to 0.11 s and 58 920 events each. Patterns
+  1 to 7 gave full series, identical across seeds.
+- **The three ATM VC patterns (8 to 10) exported nothing.** The pattern ended in `...`, and op_cvov does not match
+  a trailing `...` (README line 576). The exact hierarchical name is needed. The VC's name carries
+  its annotation, `<[SVC (UBR / VPI : 0 / VCI : 0 / Call# : 0)] net_src --> net_dst>`, which
+  `NLAChdr-try.txt` printed. The driver's patterns 8 to 10 were rewritten with it, and so were the
+  case's own patterns, because `parse-export` matches a trailing `...` only on whole name items.
+- **The clean** deleted 171 names by exact name (`clean_c3.bat`). The `.olf.dir` directories of the
+  four seeds were left behind: the tree listing had trailing blanks, so they did not match. The
+  listing match was fixed, and a second clean (`clean_c4.bat`, 12 names) removed them. Afterwards
+  `op_models` and its directories equal the baseline, and the installation is unchanged.
+  `op_admin` held one name fewer: `bind_err_792` vanished during the batch, and the clean did not
+  delete it. The coordinator accepted 1356.
+
+### 4.8 The fourth batch (2026-12-25): the capture
+
+Evidence is in `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/batch4/`, the staging in its
+`staging-vm5/`, and the submission output in `~/.cache/atmcall/vm5-*.txt`.
+
+- **Poller and baseline.** The poller answered. The baseline `b3` held 868 files, 29 directories
+  and 1355 `op_admin` names (`so_syms.2496` vanished before the batch). The installation listing
+  was unchanged.
+- **gen** printed `IDENTICAL: 15 of 15` and `NLACmk DONE: 26 of 26`. Extcheck covered 20 copies,
+  87 files in their lists and 3 in the network's, and printed `EXTCHECK PASS`. The output is
+  identical to batch 3's.
+- **try** (seed 1415) printed the same `D1`/`D2` lines and ran 58 920 events in 52 s on a loaded
+  VM. Its ATM VC export held 2972 values, each cell 424 bits.
+- **Four seeds** (1415, 9265, 3589, 7932) each ended by itself within the 300 s deadline: 58 920
+  events, 5.6 to 11 s. All 40 series were full, identical across seeds, and patterns 1 to 7 were
+  identical to batch 3's. The staging was written with that deadline, and `parse-export` wrote
+  `opnet.ref` from it: 16 statistics, 4 runs.
+- **The clean** deleted 182 names by exact name (`clean_c5.bat`). `op_models`, its directories,
+  `op_admin` and the installation listing all equal the baseline, with 0 differing lines each.
+
+The reference ran 58 920 events and ours 52 905. Events are not a compared quantity: the two
+kernels count different things as an event, and the reference run also carries the `drp` probe
+node. The difference is not investigated here.
+
+### 4.9 What the capture showed: finding K124, and the comparison after it
+
+Against the capture, the counts, loads, cell counts and blocking ratio agreed at once. Every time
+and delay was later on ours, by whole 424-bit slots less 40 bits:
+
+- the call setup by 16.1008 us;
+- the first packet by 27.006 us;
+- the AAL5 delay by 10.6465 us on average;
+- the cell delay by 7.920148 us on average.
+
+The VC's bits read 424 a cell on the reference and 808 on ours.
+
+The cause is our declaration of the cell (finding K124). `atm/ams_atm_cell.pk.m` sizes its
+`payload` field 0, and ours declared it inherited. That made an 808-bit cell, which the
+reference's queue manager counts and serves as two 424-bit slots. The register entry derives
+every gap from that, to the picosecond. A throwaway tree with only that declaration changed
+matched every sample of the nine captured series within 0.95 ps before the fix was made. With
+the fix, `netlab-validate run atm-uni-svc-call` gives:
+
+    summary: 16 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error
+
+K121 stands verified, from section 4.5. K2 stays open: the kind table above is its evidence, and
+the change to ours is a separate branch.
 
 ## 5. What the case does not test
 
@@ -299,5 +438,7 @@ are closed or reopened with the probe's lines as evidence.
     netlab-validate run atm-uni-svc-call
     ctest --test-dir build -R netlab_validate_case_atm_uni_svc_call
 
-    # the reference side: section 4.4, in order, when the coordinator has scheduled it
+    # the reference side: section 4.4, in order, when the coordinator has scheduled it; then
+    netlab-validate parse-export --case atm-uni-svc-call \
+        --out sim/validation/reference/atm-uni-svc-call/opnet.ref <staging>/seed-*.txt
     cd sim/tools/opnet/probes/atm-uni-svc-call && ./nlac_capture.sh check

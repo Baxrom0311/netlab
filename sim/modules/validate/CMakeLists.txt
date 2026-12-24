@@ -321,23 +321,22 @@ set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
 
 # `atm-uni-svc-call`: one ATM switched virtual circuit through one switch, the reference's own ATM
 # process models (sim/modules/refport) in the library's atm_uni_src_adv, atm4_crossconn_adv and
-# atm_uni_dest_adv. No capture of the reference exists yet (the plan is section 4 of
-# sim/validation/cases/atm-uni-svc-call.md), so of its 16 numbers the seven counts are compared
-# against their closed forms and the nine times, delays and sizes are reported without a reference;
-# this test demands exactly that line. When the capture lands, the nine move to pass or fail and the
-# line moves with them, in the same commit as opnet.ref. Until then tests/test_case_atm_svc_call.cpp
-# pins what the nine are on our side.
+# atm_uni_dest_adv. The reference was captured 2026-12-25 (opnet.ref; section 4 of
+# sim/validation/cases/atm-uni-svc-call.md), and all 16 numbers pass against it once finding K124
+# made a cell 424 bits; eight also have closed forms. This test demands exactly that line, and
+# tests/test_case_atm_svc_call.cpp pins what each number is on our side.
 #
 # MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run atm-uni-svc-call`
-# alone: 23.8 s wall, 18.7 s user, four runs of 10 s and 52 905 events each. The budget is
-# twenty-five times that.
+# alone: 23.8 s wall, 18.7 s user, four runs of 10 s and 52 905 events each. Again 2026-12-25 with
+# finding K124 in and the capture to compare against: 27.9 s wall, 14.5 s user on a machine at load
+# 34, the same 52 905 events. The budget is over twenty times either.
 add_test(NAME netlab_validate_case_atm_uni_svc_call
   COMMAND netlab-validate run atm-uni-svc-call
           --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/atm-call-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/atm-call-report.json")
 set_tests_properties(netlab_validate_case_atm_uni_svc_call PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 7 pass, 0 fail, 0 inconclusive, 9 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: 16 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 600)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to

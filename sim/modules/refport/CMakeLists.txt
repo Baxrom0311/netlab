@@ -1191,6 +1191,7 @@ add_executable(netlab_refport_tests
   tests/test_k6_struct_fields.cpp
   tests/k121_ici_probe.c
   tests/test_k121_ici_probe.cpp
+  tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
   tests/test_ip_vpn_config.cpp

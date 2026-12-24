@@ -18,7 +18,7 @@ simulator. One file per case, named after its id.
 | `rip-convergence.md` | RIP on a line of five routers: converged tables, a mid-run link break read while the poisoned routes are still held, update traffic |
 | `ospf-convergence.md` | four routers in one OSPF area over five point-to-point links; one link fails at 120 s and the network re-converges |
 | `ptp-link-throughput-delay.md` | one periodic source over one point-to-point link: the smallest case in the suite, and the one that settled how a duplex link statistic is named |
-| `atm-uni-svc-call.md` | one ATM switched call from a UNI source through a cross-connect to a UNI destination, built from the reference's own process models: sixteen numbers, seven with a closed form. Reference-less; section 4 is the VM batch plan. It ran on 2026-12-24 as far as the try run: K121 verified, K2 measured wrong, and the capture blocked because seven protected PNNI process models cannot be copied and the kernel will not start without them (section 4.5) |
+| `atm-uni-svc-call.md` | one ATM switched call from a UNI source through a cross-connect to a UNI destination, built from the reference's own process models: sixteen numbers, eight with a closed form. Captured 2026-12-25 in the fourth VM batch, after one pruned child list and two network-level external files (section 4.6). The capture found finding K124, our ATM cell charged as 808 bits, not 424. With it fixed, 16 pass of 16 (section 4.9). The batches also verified K121 and measured K2 wrong for every attribute kind |
 
 The other cases' arguments live in their `description`, `comment` and `opnet_note` fields and in
 the `meta` lines of their reference file, which is enough for them; a case only needs a file here
