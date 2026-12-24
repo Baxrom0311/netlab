@@ -148,6 +148,11 @@ add_test(NAME netlab_census_current COMMAND netlab_census --check)
 # K72) -- which the run above asserts -- and what they DO on a bus is asserted here.
 add_test(NAME netlab_coax_devices_lineage_tests COMMAND netlab_device_coverage_tests "[coax]")
 set_tests_properties(netlab_coax_devices_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
+# The same for the library's WLAN devices (tests/test_wlan_devices.cpp): two of the reference's WLAN
+# MACs are refused under the default order (K72, refport_wlan_models.cpp), which the run above
+# asserts, and what the station and the bridge do on the radio medium is asserted here.
+add_test(NAME netlab_wlan_devices_lineage_tests COMMAND netlab_device_coverage_tests "[wlan_devices]")
+set_tests_properties(netlab_wlan_devices_lineage_tests PROPERTIES ENVIRONMENT "NETLAB_EVENT_ORDER=lineage")
 # The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
 # K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
 add_test(NAME netlab_device_refuses_eth_mac_v2_split
