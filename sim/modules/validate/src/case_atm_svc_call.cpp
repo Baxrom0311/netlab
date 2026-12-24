@@ -272,17 +272,18 @@ ValidationCase atm_uni_svc_call() {
         // utilization (atm/ams_atm_layer_v3.pr.m), and the cell delay is per class, which on this
         // one-VC network is the VC's. The data VC is dimension 0 at both ends: the signalling
         // channel takes none. The reference names the vector by the annotation
-        // ref/src/ams_atm_support_v3.ex.c:5733-5735 composes, so the patterns end in `...`: UNVERIFIED
-        // until the capture.
+        // ref/src/ams_atm_support_v3.ex.c:5733-5735 composes, and a pattern ending in `...` cannot
+        // reach inside the last name item, where the annotation sits (hierarchical_match), so the
+        // patterns carry it whole, as the capture of 2026-12-25 named it (NLAChdr-try.txt, batch 4).
         stat("src.ATM_layer", "ATM VC.Load (cells) [0]", Reduction::SumPerTime, "VC load", "cell/s", exact,
-             "...src.ATM_layer.ATM VC.Load (cells)...",
+             "...src.ATM_layer.ATM VC.Load (cells) <[SVC (UBR / VPI : 0 / VCI : 0 / Call# : 0)] net_src --> net_dst>",
              "One sample of 1 per cell the source's layer sends on the VC (ref/src/ams_atm_support_v3.ex.c:5934, :5980): "
              "2970 cells in the 10 s window."),
         stat("dst.ATM_layer", "ATM VC.Throughput (cells) [0]", Reduction::SumPerTime, "VC throughput", "cell/s",
-             exact, "...dst.ATM_layer.ATM VC.Throughput (cells)...",
+             exact, "...dst.ATM_layer.ATM VC.Throughput (cells) <[SVC (UBR / VPI : 0 / VCI : 0 / Call# : 0)] net_dst <-- net_src>",
              "One sample of 1 per cell the destination's layer takes off the VC."),
         no_closed(stat("dst.ATM_layer", "ATM VC.Throughput (bits) [0]", Reduction::SumPerTime, "VC throughput",
-                       "bit/s", exact, "...dst.ATM_layer.ATM VC.Throughput (bits)...",
+                       "bit/s", exact, "...dst.ATM_layer.ATM VC.Throughput (bits) <[SVC (UBR / VPI : 0 / VCI : 0 / Call# : 0)] net_dst <-- net_src>",
                        "op_pk_total_size_get of each cell (ref/src/ams_atm_support_v3.ex.c:5881). Ours is 808 bits "
                        "a cell: the 40-bit header, the 384-bit segment the layer puts in `payload` "
                        "(ref/src/ams_atm_layer_v3.pr.c:1417) and the 384-bit `payload_bits` the format declares "
