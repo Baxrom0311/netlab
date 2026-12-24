@@ -347,6 +347,7 @@ std::vector<std::vector<process::Sample>> switched(World& w, kernel::PartitionId
     // Efficiency`, ethernet/src/bridge.cpp:334-340), so a sends from 4.5 s, every 10 ms.
     configure_station(w, "a", 1, 2, 4.5, 0.01);
     configure_station(w, "b", 2, 1, -1);
+    // K117 workaround: delete with the preset table's ethernet_mac_v2 rows.
     // The node model gives each port MAC the "Default (Switch)" row of `MAC Parameters`, which is
     // the host row with Promiscuous Mode enabled (the .nd.m's strings: eight `Default (Switch)`
     // assignments, one per `mac_<p>.MAC Parameters`). The library's preset table does not carry it
