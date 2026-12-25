@@ -649,10 +649,6 @@ TEST_CASE("a library ethernet16_bridge_adv takes down the port whose link fails,
     w.link("b_br", "b", "hub_tx0", "hub_rx0", "br", "hub_tx_1", "hub_rx_1");
     configure_station(w, "a", 1, 2, 4.5, 0.01);
     configure_station(w, "b", 2, 1, -1);
-    // K117 workaround, as `switched` above: the port MACs' `Default (Switch)` row.
-    for (int p = 0; p < 16; ++p)
-        w.net->set_attr(w.mod("br", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode",
-                        process::AttrValue{std::int64_t{1}});
     w.preregister();
     const auto lk = w.net->link_of(w.mod("br", "hub_tx_0"));
     REQUIRE(lk.has_value());
