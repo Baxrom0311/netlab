@@ -558,10 +558,19 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
     // How many: tests/census.expected, generated (its history is in node-models.md 2a). Which, and
     // why, is asserted below by name.
     REQUIRE(refused.size() == expected("refused"));
-    // Which, by name, on this branch: ethernet_rpg_station_adv, model-complete with `rpg_dispatcher`
-    // (branch sim/dist-and-dispatch), refused for the station's four-channel transceivers.
-    CHECK(refused.count("ethernet_rpg_station_adv") == 1);
-    CHECK(refused["ethernet_rpg_station_adv"].front().find("4 channels") != std::string::npos);
+    // The four devices whose point-to-point transceivers declare four channels were refused here
+    // until branch sim/ptp-multichannel; our transceivers carry the channels they declare now,
+    // and tests/test_ptp_multichannel_devices.cpp runs all four.
+    for (const char* four : {"ethernet_station_adv", "ethernet_rpg_station_adv", "ethernet_pkt_analyzer_adv",
+                             "ethernet8_switched_pkt_analyzer_adv"}) {
+        INFO(four);
+        CHECK(refused.count(four) == 0);
+        const auto it = std::find_if(c.per_device.begin(), c.per_device.end(),
+                                     [four](const auto& d) { return d.name == four; });
+        REQUIRE(it != c.per_device.end());
+        CHECK(it->buildable());
+        CHECK(it->transceiver_models == std::vector<std::string>{"eth_pt_rx", "eth_pt_tx"});
+    }
     for (const char* coax : {"ethcoax_station_adv", "ethcoax2_bridge_adv", "ethcoax4_bridge_adv",
                              "ethcoax8_bridge_adv", "ethcoax16_bridge_adv"}) {
         INFO(coax);
@@ -581,13 +590,7 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
         for (const auto& why : refused[jammer]) radio = radio || why.find("is a radio") != std::string::npos;
         CHECK(radio);
     }
-    CHECK(refused.count("ethernet_pkt_analyzer_adv") == 1);
-    CHECK(refused["ethernet_pkt_analyzer_adv"].front().find("4 channels") != std::string::npos);
-    CHECK(refused.count("ethernet_station_adv") == 1);
-    CHECK(refused.count("ethernet8_switched_pkt_analyzer_adv") == 1);
     CHECK(refused.count("ethernet2_bridge_adv") == 1);
-    // Four channels, which sim/docs/node-models.md section 3 records as an open question.
-    CHECK(refused["ethernet_station_adv"].front().find("4 channels") != std::string::npos);
     // A transmitter statistic our models do not register, so the wire would be built dead.
     CHECK(refused["ethernet2_bridge_adv"].front().find("queue size (packets)") != std::string::npos);
 
@@ -762,7 +765,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                 REQUIRE(port.has_value());
             }
         }
-        // Each transceiver is the reference's own object type with its one channel under a
+        // Each transceiver is the reference's own object type with its channels under a
         // `channel` compound (finding K43), and none is a processor any more.
         for (const auto& m : nm->modules) {
             if (model::medium_of(m) == model::Medium::None) continue;
@@ -791,8 +794,11 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
             const auto comp = net.attr(id, "channel");
             REQUIRE(comp.has_value());
             const auto& chans = net.object(std::get<process::ObjId>(*comp)).children;
-            REQUIRE(chans.size() == 1);
-            REQUIRE(net.object(chans[0]).type == (is_tx ? process::ObjType::PtTxCh : process::ObjType::PtRxCh));
+            // As many channels as the document declares: one, or four on the four devices
+            // tests/test_ptp_multichannel_devices.cpp runs linked.
+            REQUIRE(chans.size() == static_cast<std::size_t>(model::channel_count(m)));
+            for (const process::ObjId ch : chans)
+                REQUIRE(net.object(ch).type == (is_tx ? process::ObjType::PtTxCh : process::ObjType::PtRxCh));
             // A device on its own has no link, which is why its token-ring MACs stay unconnected.
             REQUIRE(net.link_of(id) == std::nullopt);
             ++(is_tx ? pttx : ptrx);
@@ -838,8 +844,10 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // on it. Four on the merge with origin/main 33f1a1ae; 74 on the merge of sim/ip-support with
     // origin/main 2b2585c8 (measured 2026-12-25), where the host, IGRP and RRP models made 69 more
     // IP devices model-complete and the ATM gateways joined them; 75 on the merge with 2f9ccd69,
-    // where main's radio mapping (#331) let manet_gtwy_wlan_ethernet_slip4_adv run. The rule is
-    // asserted, and the count pinned.
+    // where main's radio mapping (#331) let manet_gtwy_wlan_ethernet_slip4_adv run; and those that
+    // main's multichannel point-to-point mapping (#342) made buildable, ethernet_pkt_analyzer_adv
+    // among them, which main's own list had added by name. The rule is asserted, and the count
+    // pinned.
     //
     // By the reference's own code, three:
     //  - the token-ring and FDDI interface layers standing alone, their MAC discovery finding no
@@ -862,7 +870,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         CHECK(got_ended[name].find(kI23) != std::string::npos);
         ++by_i23;
     }
-    CHECK(by_i23 == 75);
+    CHECK(by_i23 == 76);
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},

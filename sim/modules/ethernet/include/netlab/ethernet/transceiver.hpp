@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <deque>
 #include <string_view>
+#include <vector>
 
 #include "netlab/core/time.hpp"
 #include "netlab/ethernet/constants.hpp"
@@ -51,7 +52,19 @@ enum TrxCode : int {
     kTrxAbort = 103,    // remote: the sender aborted (jam); forwarded to the far receiver
 };
 
-// `eth_pt_tx`: one channel, input stream 0 from the MAC/hub, output stream 0 to the far receiver.
+// Self-interrupt codes of channel k > 0 (channel 0 keeps kTrxTxDone / kTrxRxDone, so a
+// one-channel transceiver schedules exactly what it always has).
+inline constexpr int kTrxTxDoneChannelBase = 2000;
+inline constexpr int kTrxRxDoneChannelBase = 3000;
+inline constexpr std::uint32_t kTrxMaxChannels = 1000;
+
+// `eth_pt_tx`: one or more channels (the module's `channel count`). Channel i takes the frames of
+// input stream i, serialises them at its own `data rate` with its own busy statistic, and hands
+// each to the far receiver's channel i on output stream i, the link's carrier for that channel
+// (process::Network::add_link). Channel 0's rate is the module's `data rate`; channel k's is its
+// channel object's, else the module's. A frame on an input stream with no channel of that index
+// goes to channel 0, as every frame did before there was more than one. The abort command is
+// channel 0's: it is the channel the MAC commands (ethernet/ethernet_mac_v2.pr.c:593).
 class PtpTransmitter final : public Process {
 public:
     static const FsmDef& table();
@@ -59,21 +72,27 @@ public:
     void bind(Binder& b) override;
 
 private:
+    struct Channel {
+        double rate = kRate100M;
+        bool busy = false;
+        Evhandle done{};
+        Stathandle busy_stat{};
+        std::deque<packet::Packet> queue;
+    };
     void init_enter();
     void idle_exit();
-    void start_next();
+    void start_next(std::size_t ch);
 
-    double rate_ = kRate100M;
-    bool busy_ = false;
-    Evhandle done_{};
-    Stathandle busy_stat_{};
-    std::deque<packet::Packet> queue_;
+    std::vector<Channel> ch_;
     ObjId self_ = process::kInvalidObjId;
     ObjId peer_rx_ = process::kInvalidObjId;
     SimTime prop_delay_{};
 };
 
-// `eth_pt_rx`: input stream 0 from the far transmitter, output stream 0 to the MAC/hub.
+// `eth_pt_rx`: channel i takes what arrives on input stream i (the far transmitter's channel i)
+// and delivers it on output stream i, with its own `data rate` and busy statistic. Arrivals on a
+// stream with no channel of that index are channel 0's, and every frame of channel 0 leaves on
+// output stream 0, as before. The abort the far transmitter forwards is channel 0's.
 class PtpReceiver final : public Process {
 public:
     static const FsmDef& table();
@@ -81,15 +100,19 @@ public:
     void bind(Binder& b) override;
 
 private:
+    struct Channel {
+        double rate = kRate100M;
+        Stathandle busy_stat{};
+        Evhandle done{};
+        std::deque<packet::Packet> rx;  // receptions in flight (one on a point-to-point channel)
+    };
     void init_enter();
     void idle_exit();
+    void finish(std::size_t ch);
 
-    double rate_ = kRate100M;
     double ber_ = 0;
     double ecc_threshold_ = 0;
-    Stathandle busy_stat_{};
-    Evhandle done_{};
-    std::deque<packet::Packet> rx_;  // receptions in flight (one on a point-to-point channel)
+    std::vector<Channel> ch_;
     ObjId self_ = process::kInvalidObjId;
 };
 
