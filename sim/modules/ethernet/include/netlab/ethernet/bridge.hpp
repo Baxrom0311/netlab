@@ -55,6 +55,10 @@ struct PortInfo {
     int stream = -1;        // stream index on the dispatch
     ObjId mac = process::kInvalidObjId;
     ObjId peer_node = process::kInvalidObjId;  // node at the far end of the port's link
+    // The port's link object, when the network has one (Network::add_link): a link failure names
+    // it as its source, and the reference's bridge finds the port by it
+    // (bridges/bridge_dispatch_v2.pr.c:1049-1056, `connected_link_objid`).
+    ObjId link = process::kInvalidObjId;
     bool used = false;
     bool enabled = true;    // administrative status (`Status`)
     // Configured activity: `Status` enabled and `Operational Status` not Down. An inactive port
@@ -158,7 +162,7 @@ private:
     void parse_configuration();
     void build_port_map();
     void choose_bridge_address();
-    void handle_failrec(bool recover, ObjId source_node);
+    void handle_failrec(bool recover, ObjId source);
     void log(std::string line) const;
 
     std::shared_ptr<BridgeShared> shared_;
