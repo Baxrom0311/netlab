@@ -1819,7 +1819,21 @@ files by `sim/tools/opnet/census/nd_mac_parameter_presets.py` and committed as
 2026-12-22 (597 MACs in 84 node models, 117 host, 480 switch, two refused) and the coax MAC
 `eth_mac_v2`'s since 2026-12-23: 652 MACs in 97 node models, 142 host and 510 switch, the two
 refusals (`fddi_cache_server_adv`, `tr_pkt_analyzer_adv`, whose parameters are assigned no symbol
-the script recognises) unchanged. And an installed ICI carried what it held when
+the script recognises) unchanged. Since 2026-12-25 (branch `sim/eth-mac-presets`, finding K117) it
+reads this product's point-to-point and hub Ethernet MAC `ethernet_mac_v2` too: 1742 MACs in 196
+node models, 513 host and 1229 switch, the same two refused. That adds 1088 rows in 116 node
+models, 717 switch (every port of the `eth*`/`ethernet*` switches and bridges) and 371 host, and
+moves no existing row. Two `ethernet_mac_v2` node models, `ethernet_pkt_analyzer_adv` and
+`ethernet_cache_server_adv`, assign no symbol: they spell the row out field by field, "count, list,
+TAB, Promiscuous Mode, Enabled", which are exactly the tokens with which
+`ethernet/ethernet_mac_v2.pr.m` defines "Default (Switch)". For that model the script records a
+spelled-out value equal to one symbol's definition as that symbol (`SPELLED_OUT`, reading the
+definition from the `.pr.m`); `tr_pkt_analyzer_adv` spells `tr_mac_op_v2`'s out the same way and
+is left refused. Our `ethernet_mac_v2` keeps `MAC Parameters` as flat scalars, so
+`model::instantiate_device` expands its preset into `MAC Parameters.Promiscuous Mode` when it
+builds the module, and a value written afterwards still wins. Without that, a library switch or
+bridge built from its document dropped unicast for every station behind another port (K117,
+measured 50 frames in, 0 out; now 50 of 50). And an installed ICI carried what it held when
 it was installed (finding K75).
 
 **`.pr.m` is not the end of the road: the reference's own `op_mko` turns one into C.** This
