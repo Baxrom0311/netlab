@@ -1663,11 +1663,15 @@ signals SETUP through the switch, and the destination answers. Call control writ
 sends over the VC, and the destination's sink writes one `ATM.Throughput (pkts)` sample per AAL5
 PDU its cells are reassembled into (`ams_traf_sink_v3.pr.c:252`). Measured under
 `NETLAB_EVENT_ORDER=lineage`, which is the default order since main #326, GCC 15.2.0 Debug with
-ASan and UBSan: the call completes at
-100.043705 ms, 43.705 us after it starts. The first packet arrives at 164.968706 ms, and two more
-arrive by 300 ms. The run is the same at one, two and four threads. These are this build's
-figures, pinned for regression. **No run of the reference's own ATM network has been compared**,
-so nothing here says they are the reference's. The case is `netlab_device_coverage_tests "[atm]"`,
+ASan and UBSan, on 2026-12-25 with finding K124 in: the call completes at 100.027605 ms,
+27.605 us after it starts. The first packet, 727 bits, arrives at 164.944426 ms, and two more
+arrive by 300 ms. The run is the same at one, two and four threads. Until K124 the two instants
+were 100.043705 ms and 164.968706 ms, later by whole 424-bit slots (finding K124 derives both).
+The validation case `atm-uni-svc-call` signals a call on the same three devices at the same
+100 ms, with the same setup time on our side. Its capture gives 27.60465021 us on the
+reference's kernel and ours 27.60465000 us (`sim/validation/reference/atm-uni-svc-call/opnet.ref`). This
+test's packets are its own traffic, which no capture has run, so their instants are this
+build's figures, pinned for regression. The case is `netlab_device_coverage_tests "[atm]"`,
 "an ATM UNI source's call through the switch completes and its packets reach the destination".
 
 What it took, in the order the run met it:
