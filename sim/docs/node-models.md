@@ -333,7 +333,7 @@ for 10 ms, where under the old default it counted them for a refusal by name. `[
 (`sim/modules/model/tests/test_atm_devices.cpp`) runs `atm_uni_src_adv`, `atm4_crossconn_adv` and
 `atm_uni_dest_adv` linked, and asserts where each of their modules stands at 40 ms. Since
 2026-12-24 it also asserts what they do. The source's call goes through the switch and completes,
-and its packets reach the destination's sink: one call setup sample at 100.043705 ms, and three
+and its packets reach the destination's sink: one call setup sample at 100.027605 ms, and three
 packets by 300 ms (`sim/docs/atm.md`, "A call completes and its packets arrive"). The other six
 (`atm8_crossconn_adv`, `atm16_crossconn_adv`, the three clouds and `atm_station_adv`) are run
 only by the census case.
