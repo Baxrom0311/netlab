@@ -1425,6 +1425,9 @@ add_executable(netlab_refport_tests
   tests/test_k81_field_width.cpp
   tests/k6_struct_probe.c
   tests/test_k6_struct_fields.cpp
+  tests/k121_ici_probe.c
+  tests/test_k121_ici_probe.cpp
+  tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
   tests/test_ip_vpn_config.cpp
@@ -1469,6 +1472,9 @@ set_source_files_properties(tests/k81_field_width_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/k6_struct_probe.c is OURS: the process code of the K6 VM probe, the same way.
 set_source_files_properties(tests/k6_struct_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/k121_ici_probe.c is OURS: the process code of the K121/K2 VM probe, the same way.
+set_source_files_properties(tests/k121_ici_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # What the reference printed for that probe, which the test compares against line for line.
 target_compile_definitions(netlab_refport_tests PRIVATE

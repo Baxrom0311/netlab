@@ -8238,7 +8238,40 @@ should not spend it again.
 ### K2 — an attribute with no declared default must make op_ici_attr_get FAIL; ours returns zero and succeeds
 
 - **Module:** process, udp, tcp, ip, apps
-- **Status:** closed 2026-12-18, VERIFIED. `op_ici_attr_get` now fails on an attribute whose format
+- **Status:** open 2026-12-24, reopened: VERIFIED wrong on the reference's kernel for every kind
+  the installation declares. Measured on 2026-12-24 by the NLAK probe in two batches
+  (`sim/tools/opnet/probes/k121-ici-struct/NLAKmk.em.c`, networks NLAK0-NLAK2; output in
+  `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/batch2/vm3-k121.txt`, batch 1 in
+  `vm-k121.txt`). An attribute nobody set, whose format declares no default, reads SUCCESS on the
+  reference with the destination written: 0 for an integer or a double, nil for a structure.
+  Ours fails the get and leaves the destination untouched, for every kind except the ATM ICI
+  structures, which K121 made nil (`netlab_refport_tests "[k121],[k2]"` pins ours line by line).
+
+  | line | format, attribute | kind | declared default | reference | ours |
+  |---|---|---|---|---|---|
+  | I2 | `atm_conn_ici` `payload type` | integer | none | SUCCESS, 0 | FAILURE, untouched |
+  | K1 | `ip_encap_req_v4` `dest_addr` | integer | none | SUCCESS, 0 | FAILURE, untouched |
+  | K2 | `ip_encap_req_v4` `multicast_major_port` | integer | none | SUCCESS, 0 | FAILURE, untouched |
+  | K5 | `ip_encap_ind_v4` `iface_load` | double | none | SUCCESS, 0 | FAILURE, untouched |
+  | K9 | `udp_command_inet` `rem_addr` | structure | none | SUCCESS, nil | FAILURE, untouched |
+  | S1 | `ams_aal_handle` (K121) | structure | none | SUCCESS, nil | SUCCESS, nil |
+  | K10 | `udp_command_inet` `src_addr` | structure | `OPC_NIL` | SUCCESS, nil | SUCCESS, a partial write: udp's `inet_addr_nil` is an empty string, and its NUL is copied over 1 byte of the 8-byte pointer (a defect of ours, K144) |
+  | K3, K7, I1, S3 | declared defaults | integer | 32, 0, -1, 0 | SUCCESS, the default | the same |
+  | K6, S2 | set, then got | double, structure | | SUCCESS, the value | the same |
+
+  No string, toggle or object-id row exists: the installation's 138 `.ic.m` files declare only
+  integer, double and structure attributes. So the "third state" below is not observable through
+  `op_ici_attr_get` on the reference: its FAILURE branches after an ICI get
+  (`ip/ip_encap_v4.pr.c:393-400` among them) are not taken for an unset attribute. K10 is a
+  second, separate difference, and a known defect of ours under finding K144 (the inet_addr
+  materialiser's handling of "", on the SAR agent's branch, not yet in this tree): udp declares
+  the nil default as an empty string, and the untyped get copies that string's NUL over the
+  destination pointer, a partial write of 1 byte of an 8-byte pointer.
+  Ours is not changed by this entry. Undoing the rule touches every module listed above and is
+  its own branch (`sim/kp-k2-unset-attrs`), which closes this entry. The text below is the
+  2026-12-18 closure as it stood.
+
+  Closed 2026-12-18, VERIFIED. `op_ici_attr_get` now fails on an attribute whose format
   declares no default, which K3's per-field flag made a one-function change: an undeclared field is
   `unset`, and `ici_get` refuses it. Scoped to ICIs deliberately -- the evidence is the `.ic.m`
   files and the ICI call sites, and `op_pk_nfd_get` keeps returning the value whether set or not,
@@ -12340,8 +12373,13 @@ should not spend it again.
 ### K121 — an ICI's structure attribute with an empty default reads as nil in the reference; K2 made ours fail
 
 - **Module:** refport (atm), process
-- **Status:** open 2026-12-24, PLAUSIBLE by a reading of the reference's code; ours measured. Not
-  measured on the reference's kernel. Changed for the twelve ATM ICIs only.
+- **Status:** closed 2026-12-24, VERIFIED on the reference's kernel. The NLAK probe
+  (`sim/tools/opnet/probes/k121-ici-struct/NLAKmk.em.c`, run in the VM under the rule-12 bound,
+  output in `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/vm-k121.txt`) reads the unset
+  `sscop prohandle` of a fresh `ams_aal_handle` as `rc=-1 untouched=0 nil=1`, which is SUCCESS and
+  nil. Ours prints the same line (`netlab_refport_tests "[k121]"`). The structure control set and
+  read back the same pointer on both. Measured for that one format; ours applies it to the twelve
+  ATM ICIs only.
 - **Reference:** `atm/ams_aal_disp_v3.pr.c:919-924` (our copy's line numbers, four ahead of the
   shipped file), `:1154-1170`; `atm/ams_aal_handle.ic.m` (`aal prohandle@structure@@`,
   `sscop prohandle@structure@@`); the only writes of `sscop prohandle` are
@@ -12367,6 +12405,37 @@ should not spend it again.
   structure attribute that was never set, on the reference's kernel.
 - **Tests:** `netlab_device_coverage_tests "[atm]"`, "an ATM UNI source's call through the switch
   completes and its packets reach the destination".
+
+### K122 — the ATM models' per-VC and switch-queue statistics were never written, their dimensions undeclared
+
+- **Module:** refport (atm)
+- **Status:** closed 2026-12-24, VERIFIED on ours: the declarations are read off the reference's
+  `.pr.m` files and the statistics are measured written. What the reference NAMES each vector
+  (`Oms_Dim_Stat_Annotate`) is not measured; the capture of `atm-uni-svc-call` settles it.
+- **Reference:** `atm/ams_atm_support_v3.ex.c:5739-5801` (our copy's line numbers) registers the
+  nine `ATM VC` statistics of a connection through `Oms_Dim_Stat_Reg`, against the ATM layer's
+  module, from the layer itself and from the switch and the translator
+  (`ams_atm_sw_v3.pr.c:6113`, `ams_atm_trans_v3.pr.c:547`); `ams_atm_sw_v3.pr.c:3847` and
+  `:4626-4710` register the eleven dimensioned `ATM Switch` statistics the same way.
+  `oms_dim_stat_support.ex.c:147-150` sizes each from its declaration and `:350` registers nothing
+  past that size. `atm/ams_atm_layer_v3.pr.m` declares the nine with a dimension of 1000 and
+  every other statistic of the layer with 0; `atm/ams_atm_sw_v3.pr.m` declares the eleven with 1000
+  and `Cell Latency (secs)`, which `:3914` registers with `op_stat_reg`, with 0 (the int32 after
+  each name, `sim/docs/process.md` section 1).
+- **Ours:** `sim/modules/refport/src/refport_models.cpp` (`ams_atm_layer_v3_table`,
+  `ams_atm_sw_v3_table`: their `statistics`)
+- **What differs:** nothing now. Until this change neither descriptor declared a statistic, so
+  every one of the twenty had dimension 0, every `Oms_Dim_Stat_Reg` returned the nil handle, and
+  every write through it was discarded in silence (`oms_dim_stat_support.ex.c:196-200`), as
+  finding U5 describes for the general case.
+- **Observable:** measured on ours, `netlab-validate run-stats atm-uni-svc-call --seed 1415`, GCC
+  15.2.0 Debug ASan/UBSan: before, no `ATM VC.*` and no `ATM Switch.*` vector in the run at all;
+  after, the data VC's `ATM VC.Load (cells) [0]` at the source's layer and `ATM VC.Throughput
+  (cells) [0]` at the destination's, 2970 samples each, and the switches' queue statistics, one
+  dimension per used queue. Every published ATM figure before this date had none of them.
+- **Tests:** `netlab_validate_tests "[atm]"`, "the ATM call case measures the call, the first
+  packet and the delays it did on 2026-12-24" (fails with the declarations removed: the case's
+  three `ATM VC` statistics are not in the run).
 
 ### K123 — in sequential SPVC set-up the call control reads through a call pointer it has just set to nil
 
@@ -12399,6 +12468,71 @@ should not spend it again.
   with 3. **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode
   and two SPVCs from one source.
 - **Tests:** none; nothing in this tree reaches it.
+
+### K124 — the ATM cell was declared with an inherited `payload`: ours charged 808 bits a cell, the reference 424
+
+- **Module:** refport (atm)
+- **Status:** closed 2026-12-25, VERIFIED on the reference's kernel by the `atm-uni-svc-call`
+  capture (batches 3 and 4, `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/`), and on ours by
+  the same case run before and after the one-line change.
+- **Reference:** `ref/src/ams_qm_support.ex.c:581-591` and `ref/include/ams_interfaces_v2.h:39`
+  (`AMSC_ATM_CELL_SIZE`, 424), against the format `atm/ams_atm_cell.pk.m`. That format declares
+  `header fields` a structure of 40 bits, unset; `payload` a `packet` field of size **0**, unset;
+  and `payload_bits` an information field of 384 bits, set: 40 + 0 + 384 = 424. The
+  format spells an inherited packet field `inherited` (`tcp/tcp_seg_v2.pk.m`), and
+  `ams_aal5_cpcs_pdu.pk.m` spells its zero-sized `payload` `0`, as this one does.
+  `ref/src/ams_atm_layer_v3.pr.c:1412-1417` creates each cell and puts the 384-bit segment in
+  `payload`. The queue manager counts `ceil(total size / 424)` cells
+  (`ref/src/ams_qm_support.ex.c:581-591`), charges that many 424-bit slots (`:670-679`), and
+  dequeues on a 424-bit slot grid (`:611-629`). Copy line numbers; the reference's are 4 fewer.
+- **Ours:** `sim/modules/refport/src/atm_formats.cpp`, the `ams_atm_cell` declaration. `payload`
+  was `FieldDef::packet` (inherited) from `e0801b54` (2026-12-23) to 2026-12-25, so a cell was
+  40 + 384 + 384 = 808 bits. It is now `FieldDef::packet_sized("payload", 0)` (finding K4's form),
+  marked ADAPTED.
+- **What differs:** nothing now. Before the fix, measured in the same statistics on both
+  kernels: `src.ATM_switch`'s `Traffic Sent (bits/sec)` peaked at 424 on the reference and 808 on
+  ours; its signalling queue's `Buffer
+  Usage (bytes)` held 53 bytes a cell there and 101 here; `ATM VC.Throughput (bits)` read 424 a
+  cell there and 808 here.
+- **What it did, per hop and per cell.** Here C is one 424-bit slot, 2.7263 us at 155.52 Mbit/s,
+  and e is 40 bits, 0.2572 us. The queue manager counted our cell as a two-cell compound and served
+  it for 2C. The transmitter sent it in 808 bits, which is 2C - e, and the next slotted stage
+  re-aligned the e away. So each cell cost one extra C per slotted hop, a cell queued behind others
+  one more C for each cell ahead, and the last hop, which is not slotted, kept the -e. This explains
+  every gap the capture showed, to the picosecond:
+  - *Call setup* was 16.100823 us later. That is 2504 bits = 6C - e: SETUP (2 cells) and CONNECT
+    (1 cell) over two hops each give 2 + 2 + 1 + 1 extra slots, and the last hop's -e is not
+    cancelled.
+  - *The packet train* started 6C - e later as well (the first cell was created 16.100864 us
+    later; the 41 ps between the two is our picosecond grid). Being 40 bits short of a whole number
+    of slots, it put the source's start-wait sawtooth 40 bits out of phase. In 94 of 990 packets,
+    those created 5.23 to 45.23 bits into a slot (e/C = 9.4 %), ours had already wrapped and waited
+    one slot less.
+  - *Cell delay:* cell k of a packet was (2 + k)C later in 896 packets and (1 + k)C in 94. After
+    whole slots are removed the residual is under 1 ps for all 2970 cells. That gives a mean gap of
+    3C - (94/990)C = 7.920148 us, a max gap of 4C - e = 10.648148 us and a min gap of 2C - e =
+    5.195473 us, each equal to the measured gap. *AAL5 delay* follows the third cell: a mean gap
+    of 4C - (94/990)C = 10.6465 us. The *first packet at the sink* was 6C - e + 4C = 27.006 us
+    later.
+  - The counts, the loads and the blocking ratio were unaffected and agreed.
+- **Propagation and switching were not involved.** Both sides use 1 us a link at 155.52 Mbit/s,
+  and the switching, fabric and AAL delays come from the same reference process models. Once the
+  slot terms are removed, cell 1 of the first packet has a remainder of 3.64753621 us on both
+  kernels.
+- **Confirmed before the fix was made.** A throwaway tree with only this declaration changed
+  matched every sample of all nine captured series within 0.949 ps in time and 0.902 ps in value,
+  with every count equal (`~/.cache/atmcall/k124/`). The fix is that change; with it,
+  `atm-uni-svc-call` passes all 16 numbers against the capture. The VC's bits are now a closed
+  form, 297 cells/s x 424 = 125928 bit/s, and the capture reads 125928.
+- **Observable:** every refport ATM device. The device library's ATM test
+  (`sim/modules/model/tests/test_atm_devices.cpp`) moved by the same arithmetic. Its call completes
+  6C - e = 16.1008 us earlier. Its first packet (727 bits, so 3 cells) arrives 6C - e + 3C =
+  24.2798 us earlier: one slot less than 4C, because it was created 38.37 bits into a slot, inside
+  the 40-bit band. `sim/modules/atm` (`atm-aal5-pvc-switching`) has its own format and already
+  charged 424 (`sim/modules/atm/src/formats.cpp:99-100`).
+- **Tests:** `netlab_refport_tests "[k124]"` replays the layer's calls on a cell and requires 424
+  bits and one queue-manager cell. It failed on the old declaration with 768, 808 and 2.
+  `netlab_validate_case_atm_uni_svc_call` requires 16 pass.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 

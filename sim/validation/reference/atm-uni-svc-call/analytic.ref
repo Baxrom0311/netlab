@@ -1,0 +1,33 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case atm-uni-svc-call
+source analytic
+meta derivation Closed form. One UBR switched virtual circuit from an atm_uni_src_adv through an atm4_crossconn_adv to an atm_uni_dest_adv on two 155.52 Mbit/s links of 1 us. The source's one application asks for its call at 0.1 s and, once the call is up, sends a 125-byte packet every 10 ms over it. Eight of the case's sixteen numbers have a closed form: seven counts and the VC's bits; the other eight are times and delays the reference's signalling and cell scheduling decide, declared in `no-closed-form`.
+meta packets The generator schedules its first packet one interarrival after the call completes and each next one an interarrival after that (ams_traf_gen_v3.pr.c, the call-connected branch and ams_traf_gen_send_data), so a call completing at t_c sends at t_c + 0.01 k, k = 1, 2, .... For any t_c in (0.095, 0.105) - a call set up within 5 ms of its start, where this product measures 43.7 us - the window [0.005, 10.005) holds k = 1 .. 990: floor((10.005 - 0.1) / 0.01). Every one is delivered inside the window: a packet crosses in under 30 us here, and the window ends 4.96 ms after the last.
+meta sizes A packet is `Packet Size` x 8 bits, 1000; the generator creates it at that size and the sink writes op_pk_total_size_get of it. Load and Throughput (bits) are therefore 990 x 1000 bits over the 10 s window, 99000 bit/s.
+meta cells An AAL5 CPCS-PDU is the 125 bytes plus the 8-byte trailer, 133, padded to whole 48-byte cell payloads: 3 cells a packet, 2970 cells. The destination ATM layer writes UBR Cell Delay once per user cell it takes; the VC is the only one of its class, so the class statistic is the VC's.
+meta vc The data VC is the ATM VC statistics' dimension 0 at both ends (the signalling channel takes none). ATM VC Load (cells) at the source's ATM layer and Throughput (cells) at the destination's are written 1 per cell sent and taken on it (ams_atm_support_v3.ex.c, ams_atm_vc_pk_stats_update): 2970 cells in the window, 297 cells/s.
+meta vc-bits ATM VC Throughput (bits) at the destination's layer is written once per cell, op_pk_total_size_get of it (ams_atm_support_v3.ex.c:5881). atm/ams_atm_cell.pk.m declares the cell's `header fields` a 40-bit structure, its `payload` a packet field of size 0 - the 384-bit segment the layer puts there charges nothing - and its `payload_bits` 384 bits, set: 424 bits a cell, AMSC_ATM_CELL_SIZE. 2970 cells x 424 bits over the 10 s window: 297 x 424 = 125928 bit/s. The reference's kernel measured 424 a cell (finding K124).
+meta blocking The call control writes the blocking ratio once per completed call, as rejected / attempted x 100: 0 of 1.
+meta no-closed-form "dst.AAL|ATM.AAL5 Delay (sec)|max" "dst.AAL|ATM.AAL5 Delay (sec)|mean" "dst.AAL|ATM.AAL5 Delay (sec)|min" "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" "dst.traf_sink|ATM.Throughput (pkts)|first-time" "src.ATM_call_control|ATM.Call Setup Time (sec)|mean" - the setup time is the SSCOP and UNI signalling exchange through the switch, the first packet's instant follows from it, and the delays are a sawtooth the source's cell timing makes of a 10 ms period that is 3667.92 cell times. Each is a constant of the scenario and none is derived here; they rest on the reference simulator's capture.
+meta window The measurement window is [0.005, 10.005) s: it holds the call, completed at 0.1 s plus the setup time, and its edges are 4.96 ms from the nearest packet.
+meta checked-by sim/modules/validate/tests/test_cases.cpp recomputes all eight numbers from the case parameters.
+meta author netlab validate module, 2026-12-24; the VC's bits added 2026-12-25
+
+value "dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time" 125928
+
+value "dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time" 297
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 2970
+
+value "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 99000
+
+value "dst.traf_sink|ATM.Throughput (pkts)|count" 990
+
+value "src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 0
+
+value "src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time" 297
+
+value "src.traf_src|ATM.Load (bits)|sum-per-time" 99000
