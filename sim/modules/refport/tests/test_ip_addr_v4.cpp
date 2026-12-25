@@ -394,3 +394,16 @@ TEST_CASE("the three oms_string_support procedures that ip_addr_v4 needs",
     char none[] = "x";
     CHECK(std::string(oms_string_white_space_trim(none)) == "x");
 }
+
+// Finding K171. inet_addr_str_parse_v4 (ip_addr_v4.ex.c:1561) loads each component with
+// Inet_Ipv4_Addr_Component_Set, which shifted an int left by 24 for the first one: a first
+// component of 128 or more put a 1 in the sign bit, undefined behaviour. The two shifts are
+// unsigned in our copy (:56, :59, marked ADAPTED). The address is the same either way on this
+// compiler; what this pins is that under UBSAN_OPTIONS=halt_on_error=1 it runs at all.
+TEST_CASE("the dotted-string parser shifts no signed value (K171)", "[refport][ex][ipaddr]") {
+    Pkg pkg;
+    (void)pkg;
+    CHECK(ip_address_create("255.255.255.0") == 0xFFFFFF00u);
+    CHECK(ip_address_create("128.0.0.1") == 0x80000001u);
+    CHECK(printed(ip_address_create("200.1.2.3")) == "200.1.2.3");
+}

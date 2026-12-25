@@ -3,3 +3,8 @@
 # keeps the LFS rules. The simulator's reference files are small text and must stay readable in a
 # pull request diff.
 sim/validation/reference/**/*.ref -filter diff merge text
+
+# The register's declared count is recounted by a merge driver, once it is configured in a clone
+# (two `git config` lines in sim/tools/audit/findings_count.py). Without it git merges this file as
+# it always has; with it, the merged `open findings: N` is the count and not whichever side's N.
+sim/docs/reference-findings.md merge=findings-count
