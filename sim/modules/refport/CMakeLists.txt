@@ -25,6 +25,7 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/refport_tail_models.cpp
+  src/refport_host_models.cpp
   src/refport_atm_devices.cpp
   src/refport_wlan_models.cpp
   src/ref_wlan_stages.cpp
@@ -37,6 +38,12 @@ add_library(netlab_refport
   src/fddi_formats.cpp
   src/wlan_formats.cpp
   src/oma_ot_shim.c
+  src/ip_rte_bridge.c
+  src/ip_rte_bridge.cpp
+  src/refport_rrp_models.cpp
+  src/refport_igrp_models.cpp
+  src/igrp_formats.cpp
+  src/igrp_struct.c
   src/ref_ip_rte_view.c
   src/struct_fields.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
@@ -177,10 +184,58 @@ add_library(netlab_refport
   ref/src/fddi_addr_resolve_sup_v4.ex.c
   ref/src/fddi_mac_v4.pr.c
   ref/src/eth_mac_v2.pr.c
+  # the host models, src/refport_host_models.cpp: dhcp_mgr and server_mgr, with the support files
+  # their own text calls -- sim/docs/node-models.md, "The host models"
+  ref/src/dhcp_mgr.pr.c
+  ref/src/dhcp_pk_support.ex.c
+  ref/src/server_mgr.pr.c
+  ref/src/server_support.ex.c
+  ref/src/server_log_support.ex.c
+  ref/src/oms_tps_ia_support.ex.c
+  # the IP support layer: sim/tools/opnet/README.md component 26, one 23-file cycle, so all 23
+  # together -- sim/docs/node-models.md, "The IP support layer"
+  ref/src/ip_acl_support.ex.c
+  ref/src/ip_cmn_rte_table.ex.c
+  ref/src/ip_dgram_sup.ex.c
+  ref/src/ip_firewall.ex.c
+  ref/src/ip_notif_log_support.ex.c
+  ref/src/ip_ot_support.ex.c
+  ref/src/ip_qos_notif_log_support.ex.c
+  ref/src/ip_qos_support.ex.c
+  ref/src/ip_rtab_sup_v4.ex.c
+  ref/src/ip_rte_map_support.ex.c
+  ref/src/ip_rte_support.ex.c
+  ref/src/ip_rte_table_v4.ex.c
+  ref/src/ip_support.ex.c
+  ref/src/ip_te_support.ex.c
+  ref/src/ip_vrf_table.ex.c
+  ref/src/ipv6_extension_headers_sup.ex.c
+  ref/src/mipv6_signaling_sup.ex.c
+  ref/src/mipv6_sup.ex.c
+  ref/src/mobile_ip_support.ex.c
+  ref/src/mpls_lib_support.ex.c
+  ref/src/mpls_path_support.ex.c
+  ref/src/mpls_support.ex.c
+  ref/src/oms_devices.ex.c
+  # the router redundancy models, src/refport_rrp_models.cpp: rrp_mgr, hsrp and hsrp_group, their
+  # support file, and the IP observer registry hsrp registers with -- sim/docs/node-models.md,
+  # "The router redundancy models"
+  ref/src/rrp_mgr.pr.c
+  ref/src/hsrp.pr.c
+  ref/src/hsrp_group.pr.c
+  ref/src/hsrp_support.ex.c
+  ref/src/ip_observer.ex.c
+  # igrp, src/refport_igrp_models.cpp: the model and its two support files -- sim/docs/
+  # node-models.md, "igrp"
+  ref/src/igrp.pr.c
+  ref/src/igrp_support.ex.c
+  ref/src/igrp_ot_support.ex.c
   # llm/llm_mac.pr.c's link closure, 2026-12-25. ref/src/llm_mac.pr.c itself is copied in and NOT
   # listed here: it calls ip_support_ip_pkt_socket_info_extract and
-  # ip_support_ip_pkt_socket_info_contents_destroy (ip/ip_support.ex.c), which no file in this
-  # build defines yet, so whole_archive_link would fail on it. It joins when ip_support.ex.c does.
+  # ip_support_ip_pkt_socket_info_contents_destroy (ip/ip_support.ex.c), which no file of main's
+  # build defined when it was copied in, so whole_archive_link would have failed on it. The IP
+  # support layer above (sim/ip-support) now compiles ip_support.ex.c; llm_mac.pr.c joins with the
+  # step that registers the model.
   ref/src/llm_support.ex.c
   ref/src/llms_notif_log_support.ex.c
   ref/src/ethernet_support.ex.c
@@ -219,6 +274,10 @@ set_target_properties(netlab_refport PROPERTIES
 # std::atomic_ref, so they are real mutual exclusion with or without this define and there is no
 # configuration in which they silently do nothing.
 target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL)
+# The one model directory: the reference's own data files, with their provenance (ref/data). Only
+# the shim's op_prg_gdf_read reads it (src/opnet_c_shim.cpp).
+set_source_files_properties(src/opnet_c_shim.cpp TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_DEFINITIONS "NETLAB_REFPORT_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/ref/data\"")
 target_link_libraries(netlab_refport PUBLIC netlab_process netlab_packet netlab_rng netlab_core)
 # netlab_netmodel: op_ima_obj_pos_get samples a node's trajectory by netmodel::Trajectory's own rule
 # (src/opnet_c_shim.cpp). netlab_netmodel does not link netlab_refport, so there is no cycle.
@@ -825,6 +884,180 @@ set_source_files_properties(ref/src/pnni_overload_proc.pr.c
 #   allocation fails. The reference's code, kept as written.
 # ref/src/smart_mac_support.ex.c, ref/src/docsis_log_support.ex.c -- nothing beyond the relaxation
 #   block; measured, each also compiles clean without it. ref/src/oms_failrec_support.ex.c the same.
+# The host models (src/refport_host_models.cpp). Measured with this tree's flags under GCC 15.2 and
+# Clang 21 on 2026-12-23: five of the six raise nothing beyond the relaxation block. server_mgr.pr.c
+# raises one -Wshadow, the same under both: `char attr_string [512]` at :2248, inside the `Measured
+# Access` block of server_mgr_local_storage_partition_parse, shadows the function's own of the same
+# name and type at :2098. Read: the inner one is written and read only inside its block (:2245-2256)
+# and the outer is not read across it, so nothing is lost; kept as the reference wrote it.
+set_source_files_properties(
+  ref/src/dhcp_mgr.pr.c
+  ref/src/dhcp_pk_support.ex.c
+  ref/src/server_log_support.ex.c
+  ref/src/oms_tps_ia_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# ref/src/server_mgr.pr.c -- also -Wformat-overflow, 2 sites (:2136, :2394), GCC alone: sprintf of a
+#   512-byte attribute string into a 512-byte message behind a fixed prefix. The reference's defect,
+#   recorded as finding K98 (a); both are on `Detailed`-mode configuration errors.
+# ref/src/server_support.ex.c -- -Wstringop-overflow, 4 sites (:2588-:2595), GCC alone: the four of
+#   eleven strncat calls whose bound is the source's own length that GCC can see, building a
+#   1024-byte result out of a 1024-byte copy plus a 22-byte separator. The reference's defect, finding K98 (b); its
+#   only caller, server_lookup_server_type, is not called by server_mgr.
+set_source_files_properties(ref/src/server_mgr.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-shadow;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+set_source_files_properties(ref/src/server_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overflow>")
+# The IP support layer (sim/tools/opnet/README.md component 26), 2026-12-23: the 23 files of one
+# cycle, verbatim. Every one takes the relaxation block; thirteen need more, measured with this
+# tree's flags under GCC 15.2 and Clang 21 on 2026-12-23 and named per file below, the reference's
+# code kept as written in every case.
+#   * -Wformat-overflow, GCC alone, 24 sites in 9 files (ip_dgram_sup.ex.c's is set on its own
+#     entry below); -Wstringop-overread, GCC alone, 5 sites in ip_rte_support.ex.c; -Wstrncat-size,
+#     Clang alone, ip_notif_log_support.ex.c :6284. Fixed buffers the reference can overrun while it
+#     formats a message, and a 15-byte array parameter given 14. Finding K101 lists every site.
+#   * -Wuninitialized, Clang alone, ip_qos_support.ex.c :417, and -Wsometimes-uninitialized, Clang
+#     alone, 10 sites in 6 files: finding K100 (a) and (b). RECORDED, not waved through:
+#     tests/flow_gate_baseline.txt counts every one and fails on a rise.
+#   * -Wswitch: ip_qos_support.ex.c :1632 (eight enumerators) and :3742, mpls_path_support.ex.c
+#     :278 (three): switches that leave enumerators out, as many of the tail's do.
+#   * -Wempty-body: ip_firewall.ex.c :4912, mpls_support.ex.c :870, the second also
+#     -Wmisleading-indentation at the same line: an `if` whose body is a lone `;`.
+#   * -Waddress: ip_ot_support.ex.c :1552 tests an array's address against NULL.
+#   * ip_rte_map_support.ex.c: -Wpedantic at :3554-3555, an object pointer from prg_dl_sym_get
+#     converted to a function pointer, as every dlsym caller must; -Wformat at :3564, `%p` given a
+#     typed pointer; -Wformat-security at :3608 and :3643, a non-literal format with no arguments.
+#   * mipv6_signaling_sup.ex.c :806: -Wpedantic, a function pointer passed where include/opnet.h:917
+#     declares op_ev_state_install's print procedure `void*`. The reference kernel types it
+#     SimT_Ev_State_Print_Meth (kernel_include/p_ev_type.h:50), so the disagreement is our header's.
+#   * mpls_path_support.ex.c :188: -Warray-parameter, GCC alone: the definition says `[512]`
+#     where its declaration does not.
+set_source_files_properties(
+  ref/src/ip_qos_notif_log_support.ex.c
+  ref/src/ip_rte_table_v4.ex.c
+  ref/src/ip_te_support.ex.c
+  ref/src/ip_vrf_table.ex.c
+  ref/src/ipv6_extension_headers_sup.ex.c
+  ref/src/mipv6_sup.ex.c
+  ref/src/mobile_ip_support.ex.c
+  ref/src/oms_devices.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/ip_acl_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ip_firewall.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-empty-body")
+set_source_files_properties(ref/src/ip_notif_log_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-strncat-size>")
+set_source_files_properties(ref/src/ip_ot_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-address;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ip_qos_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-switch;$<$<C_COMPILER_ID:Clang>:-Wno-uninitialized>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+# ref/src/ip_rtab_sup_v4.ex.c -- inet_rtab_network_convert and ip_rtab_num_networks_registered
+# renamed, on this file alone, and ip_rte_add_routes_to_nato_table on ip_rte_support.ex.c below:
+# the three reference procedures that reach the network-wide IP networks table, which the bridge
+# builds before the run, and src/ip_rte_bridge.c wraps them so that a use of the table from a
+# second partition once it has been written during the run is refused by name (finding K50;
+# ref_state_kinds.tsv marks the table `guarded`). The files themselves are byte for byte the
+# reference's.
+set_source_files_properties(ref/src/ip_rtab_sup_v4.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>"
+  COMPILE_DEFINITIONS "inet_rtab_network_convert=netlab_ref_inet_rtab_network_convert;ip_rtab_num_networks_registered=netlab_ref_ip_rtab_num_networks_registered")
+set_source_files_properties(ref/src/ip_rte_map_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;-Wno-format-security;-Wno-pedantic;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/ip_rte_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>"
+  COMPILE_DEFINITIONS "ip_rte_add_routes_to_nato_table=netlab_ref_ip_rte_add_routes_to_nato_table")
+set_source_files_properties(ref/src/mipv6_signaling_sup.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-pedantic")
+set_source_files_properties(ref/src/mpls_lib_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(ref/src/mpls_path_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-array-parameter>;-Wno-implicit-fallthrough;-Wno-switch")
+set_source_files_properties(ref/src/mpls_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-empty-body;-Wno-misleading-indentation")
+# The router redundancy models, verbatim (sim/docs/node-models.md, "The router redundancy models").
+#   * -Wformat, all three .pr.c files: a trace message prints op_pro_id's OpT_Pro_Id, 64 bits in
+#     this product's opnet.h, with %d -- rrp_mgr.pr.c :168, :234, :284; hsrp.pr.c :728, :927,
+#     :1044, :1157. Each is inside an op_prg_odb_ltrace_active test, so it runs only with a trace
+#     on. Finding K105.
+#   * -Wpointer-to-int-cast, hsrp.pr.c :1152: a list pointer printed as `(unsigned int)` with %x,
+#     also a trace. Finding K105.
+#   * -Wformat-overflow, GCC alone, hsrp.pr.c (6 sites, :907 to :1229) and hsrp_group.pr.c (6,
+#     :559 to :2453): sprintf of a name of up to 255 or 511 bytes into a buffer with less room.
+#     Finding K105.
+#   * -Wstringop-overread, GCC alone, hsrp_group.pr.c :3401: oms_aa_address_handle_get's
+#     `const char [128]` parameters given a literal, finding K40's header defect.
+set_source_files_properties(ref/src/hsrp_support.ex.c ref/src/ip_observer.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/rrp_mgr.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format")
+set_source_files_properties(ref/src/hsrp.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;-Wno-pointer-to-int-cast;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+set_source_files_properties(ref/src/hsrp_group.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+# igrp, verbatim (sim/docs/node-models.md, "igrp"). Under the relaxation alone on GCC 15.2: the
+# conversion family (igrp.pr.c 11 sites, igrp_support.ex.c 1) and the unused family (the
+# generated op_sv_ptr in 18 helpers; three set-but-unused locals, igrp.pr.c :2931, :2734, :3511
+# and igrp_ot_support.ex.c :118; the debug print igrp_rte_route_table_print, :2351, never called).
+set_source_files_properties(ref/src/igrp.pr.c ref/src/igrp_support.ex.c ref/src/igrp_ot_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+
+# ref/src/ip_cmn_rte_table.ex.c -- the four public mutators of the common route table renamed, on
+# this file alone, so that src/ip_rte_bridge.c can keep the reference's table and this product's
+# ip::Fib in step: its wrappers run the reference's and then make the same call into ip::Fib, and
+# its writes the other way call these names, past the wrappers, so nothing comes back. The file's
+# own calls to the four (:2345, :2396, :2574, :2948, all static-route handling) reach the
+# reference's directly. The file itself is byte for byte the reference's.
+set_source_files_properties(ref/src/ip_cmn_rte_table.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}"
+  COMPILE_DEFINITIONS "Inet_Cmn_Rte_Table_Entry_Add_Options=netlab_ref_Inet_Cmn_Rte_Table_Entry_Add_Options;Inet_Cmn_Rte_Table_Entry_Delete=netlab_ref_Inet_Cmn_Rte_Table_Entry_Delete;Inet_Cmn_Rte_Table_Route_Delete=netlab_ref_Inet_Cmn_Rte_Table_Route_Delete;Inet_Cmn_Rte_Table_Entry_Update=netlab_ref_Inet_Cmn_Rte_Table_Entry_Update")
+# ref/src/ip_support.ex.c -- three definitions renamed, on this file alone. The node-from-address
+# lookups read the reference's network-wide address table, and this product's IP does not build
+# it: src/ip_rte_bridge.c answers "absent" while the table does not exist and calls these
+# otherwise. ip_support_module_data_get answers OPC_NIL, "not an IP node", for a node with no
+# module data, and here an IP node may have none: src/ip_rte_bridge.c refuses that case by name.
+# The file itself is byte for byte the reference's.
+set_source_files_properties(ref/src/ip_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}"
+  COMPILE_DEFINITIONS "inet_support_node_id_from_ip_address_get=netlab_ref_inet_support_node_id_from_ip_address_get;inet_address_to_nodename=netlab_ref_inet_address_to_nodename;ip_support_module_data_get=netlab_ref_ip_support_module_data_get")
+# ref/src/ip_dgram_sup.ex.c -- six of its definitions renamed, on this file alone, exactly as
+# ip_higher_layer_proto_reg_sup.ex.c is above, and for a measured reason. The reference's
+# ip_dgram_v4 carries its whole header in ONE structure field, `fields`, and ip_dgram_fields_set
+# writes it there (ip_dgram_sup.ex.c:135, :155, op_pk_fd_set with OPC_FIELD_TYPE_STRUCT); this
+# product's ip_dgram_v4 declares the members as named fields instead (sim/docs/spec-ip-icmp.md
+# 20.23), and the native IP reads them by name. So the reference's datagram constructors cannot
+# run against this product's packet, and src/ref_ip_support.cpp keeps its own six, which translate,
+# as the face every caller reaches. The file itself is byte for byte the reference's.
+set_source_files_properties(ref/src/ip_dgram_sup.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>"
+  COMPILE_DEFINITIONS "ip_dgram_create=netlab_ref_ip_dgram_create;ip_dgram_fdstruct_create=netlab_ref_ip_dgram_fdstruct_create;ip_dgram_fields_set=netlab_ref_ip_dgram_fields_set;ip_dgram_option_name_find=netlab_ref_ip_dgram_option_name_find;ip_rte_ind_ici_fdstruct_create=netlab_ref_ip_rte_ind_ici_fdstruct_create;ip_rte_ind_ici_fdstruct_destroy=netlab_ref_ip_rte_ind_ici_fdstruct_destroy")
 set_source_files_properties(ref/src/oms_buffer_pool_demo.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
@@ -1216,10 +1449,15 @@ add_executable(netlab_refport_tests
   tests/test_atm_models.cpp
   tests/tail_c_probe.c
   tests/test_tail_models.cpp
+  tests/test_host_models.cpp
   tests/test_prm_defaults.cpp
   tests/test_serial_hub.cpp
   tests/test_oms_failrec.cpp
   tests/k81_field_width_probe.c
+  tests/ip_bridge_c_probe.c
+  tests/test_ip_bridge.cpp
+  tests/test_rrp_models.cpp
+  tests/test_igrp_model.cpp
   tests/test_k81_field_width.cpp
   tests/k6_struct_probe.c
   tests/test_k6_struct_fields.cpp
@@ -1260,6 +1498,10 @@ target_compile_definitions(netlab_refport_tests PRIVATE
 # same relaxation for the same reason.
 set_source_files_properties(tests/tail_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/ip_bridge_c_probe.c is OURS and is C for the same reason (tests/ip_bridge_c_probe.h), and
+# gets the same relaxation for the same reason.
+set_source_files_properties(tests/ip_bridge_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/k81_field_width_probe.c is OURS: the process code of the K81 VM probe, compiled against
 # our kernel (tests/k81_field_width_probe.h). Same relaxation, same reason: what it would raise
 # is in the reference headers it includes.
@@ -1276,6 +1518,10 @@ target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K6_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k6-struct-fields/run.txt")
+# tests/test_ip_bridge.cpp runs the bridge on real routers: this product's IP with native RIP, built
+# by the RIP suite's own harness, rip/tests/ripnet.hpp, which is header-only.
+target_link_libraries(netlab_refport_tests PRIVATE netlab_rip)
+target_include_directories(netlab_refport_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../rip/tests)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
 # The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*
@@ -1356,6 +1602,24 @@ add_test(NAME netlab_refport_refuses_proto_table_write_after_read
           "-DNETLAB_MESSAGE=ip_higher_layer_proto_tbl_entry_add (the protocol table, registered in during this run and used from two partitions)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_proto_table_write_after_read PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_ip_bridge_split
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ip_bridge_split_abort]
+          "-DNETLAB_MESSAGE=the IP support layer's bridge with reference models of the layer in more than one partition (the reference keeps its module-data table and route-table pools as C objects for the whole network)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ip_bridge_split PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_igrp_split
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.igrp_split_abort]
+          "-DNETLAB_MESSAGE=igrp in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_igrp_split PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_igrp_no_delay_table
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.igrp_no_delay_table_abort]
+          "-DNETLAB_MESSAGE=igrp with an interface delay of \"Default\" and no row in its delay table \"no_such_igrp_metric_table\" (ref/src/igrp.pr.c:1592 reads the first row unchecked)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_igrp_no_delay_table PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_tr_ring_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.tr_ring_split_abort]
@@ -1417,6 +1681,35 @@ add_test(NAME netlab_refport_refuses_cpu_two_partitions
           "-DNETLAB_MESSAGE=oms_resource_manager in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_cpu_two_partitions PROPERTIES TIMEOUT 120)
+# server_mgr creates an oms_simple_cpu (ref/src/server_mgr.pr.c:2837) and so reaches the CPU's
+# network-wide state; it is refused in its own name in a second partition (tests/test_host_models.cpp).
+add_test(NAME netlab_refport_refuses_server_mgr_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.server_mgr_two_abort]
+          "-DNETLAB_MESSAGE=server_mgr in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_server_mgr_two_partitions PROPERTIES TIMEOUT 120)
+# dhcp_mgr creates the DHCPv6 client or server its Status names (ref/src/dhcp_mgr.pr.c:84-97) and
+# server_mgr in Mainframe mode creates mframe_base (ref/src/server_mgr.pr.c:431); none is in this
+# product's registry, and op_pro_create refuses each in its name (src/opnet_c_shim.cpp).
+add_test(NAME netlab_refport_refuses_dhcp_client
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.dhcp_client_abort]
+          "-DNETLAB_MESSAGE=op_pro_create (process model 'dhcp_client', which is not in this product's registry)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_dhcp_client PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_dhcp_server
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.dhcp_server_abort]
+          "-DNETLAB_MESSAGE=op_pro_create (process model 'dhcp_server', which is not in this product's registry)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_dhcp_server PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_server_mgr_mainframe
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.server_mgr_mainframe_abort]
+          "-DNETLAB_MESSAGE=op_pro_create (process model 'mframe_base', which is not in this product's registry)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_server_mgr_mainframe PROPERTIES TIMEOUT 120)
 # The Raw Packet Generator keeps network-wide state too (ref_state_kinds.tsv): two dispatchers in
 # two partitions.
 add_test(NAME netlab_refport_refuses_rpg_two_partitions

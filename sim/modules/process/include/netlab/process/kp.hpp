@@ -508,7 +508,10 @@ int op_prg_list_size(const List& l);
 KpStatus op_prg_list_insert(List& l, void* elem, int pos);  // OPC_LISTPOS_HEAD/TAIL or index
 KpResult<void*> op_prg_list_access(const List& l, int pos);
 KpResult<void*> op_prg_list_remove(List& l, int pos);
-void op_prg_list_free(List& l);  // removes every element (elements are not freed)
+// Removes every element and frees none -- this List's elements are the caller's. The kernel's
+// op_prg_list_free frees them; refport's C op_prg_list_free, which reference code calls, does too
+// (finding K20).
+void op_prg_list_free(List& l);
 KpStatus op_prg_list_insert_sorted(List& l, void* elem, const std::function<int(const void*, const void*)>& cmp);
 KpStatus op_prg_list_sort(List& l, const std::function<int(const void*, const void*)>& cmp);  // stable
 KpResult<int> op_prg_list_elem_find(const List& l, const void* elem);  // index, NotFound

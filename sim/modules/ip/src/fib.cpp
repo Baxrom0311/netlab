@@ -74,6 +74,7 @@ bool Fib::resolvable_without_default(netaddr::Ipv4Address a) const {
 
 AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteProto proto,
                    std::uint32_t admin_distance, std::int64_t source_id, AddOptions opt) {
+    const CallScope scope(*this);
     AddResult res;
     if (prefix.network().is_multicast()) return res;
 
@@ -120,6 +121,12 @@ AddResult Fib::add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteP
         // reached through the IGP, is exactly this; `inet_cmn_rte_table_recursive_lookup_cache`
         // (`:4521-4560`) resolves it per packet, which `lookup()` below already does.
     }
+
+    // The call observer sees the route here, once it is going into the table now: after the port
+    // is resolved, and after a static route that is held back has been parked above. That one is
+    // seen when it is offered again on resolution, through the nested add() of the recheck or of
+    // the branch above, so each static route reaches the observer once, when it goes in.
+    if (observer_) observe({FibCallKind::Add, prefix, h, proto, admin_distance, source_id, opt});
 
     if (prefix.is_default()) return add_default(prefix, h, proto, admin_distance, source_id);
 
@@ -431,6 +438,8 @@ void Fib::run_recheck() {
 }
 
 bool Fib::route_delete(const netaddr::Ipv4Prefix& prefix, RouteProto proto, std::int64_t source_id) {
+    const CallScope scope(*this);
+    if (observer_) observe({FibCallKind::RouteDelete, prefix, NextHop{}, proto, 0, source_id, AddOptions{}});
     if (prefix.is_default()) return delete_default(prefix, proto, source_id, nullptr);
     RouteEntry* e = tree_.find(prefix);
     if (e == nullptr) {
@@ -460,6 +469,12 @@ bool Fib::route_delete(const netaddr::Ipv4Prefix& prefix, RouteProto proto, std:
 
 bool Fib::entry_delete(const netaddr::Ipv4Prefix& prefix, netaddr::Ipv4Address next_hop, RouteProto proto,
                        std::int64_t source_id) {
+    const CallScope scope(*this);
+    if (observer_) {
+        NextHop named;
+        named.addr = next_hop;
+        observe({FibCallKind::EntryDelete, prefix, named, proto, 0, source_id, AddOptions{}});
+    }
     if (prefix.is_default()) return delete_default(prefix, proto, source_id, &next_hop);
     RouteEntry* e = tree_.find(prefix);
     if (e == nullptr) return false;
