@@ -3,6 +3,7 @@
 // down to one number per run by a named reduction over a measurement window. The reductions are
 // the ones the reference simulator's analysis tool can produce for the same window, so our number
 // and the reference number mean the same thing (see sim/docs/validation.md).
+#include <utility>
 #include <optional>
 #include <cstdint>
 #include <string>
@@ -97,6 +98,13 @@ struct StatKey {
     // Empty almost always: the number is reduced over the case's window. Set, it is part of the
     // key, so two numbers that differ only in their window are two entries of a reference file.
     std::optional<StatWindow> window;
+
+    // Constructors rather than aggregate initialisation, so that the hundreds of
+    // `StatKey{owner, name, reduction}` already written stay complete initialisations.
+    StatKey() = default;
+    StatKey(std::string owner_, std::string name_, Reduction reduction_ = Reduction::Mean,
+            std::optional<StatWindow> window_ = std::nullopt)
+        : owner(std::move(owner_)), name(std::move(name_)), reduction(reduction_), window(window_) {}
 
     // Canonical single-token form used in reference files and reports: "owner|name|reduction",
     // and "owner|name|reduction|[start,end)" when the key carries its own window. A key without
