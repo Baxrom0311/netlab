@@ -40,12 +40,14 @@ is the method the spec describes. An interface stream is recognised by its `ip a
 attribute, which names the `Interface Information` row it serves (`ip addr index dest` names the
 row at the receiving end when the stream joins two IP modules directly).
 
-What an interface's output stream reaches decides its type, as in the reference
-(`ip/ip_dispatch.pr.c:5176-5191`): a transmitter makes it Dumb, any other module (ARP, a MAC
-interface) Smart, and a Smart interface hands its datagrams down with the next hop in an
-`ip_arp_req_v4` ICI. The row's `interface type`, an attribute of ours, is kept only for a row with
-no tagged output stream (`iface_plan.hpp`, IfaceStreams::type_by_addr_index; finding K175, closed
-2026-12-25, when the first IP datagram went down to our ARP and arrived without the ICI).
+The reference decides an interface's type by what its output stream reaches
+(`ip/ip_dispatch.pr.c:5176-5191`): a transmitter makes it Dumb, any other module Smart, and a Smart
+interface hands its datagrams down with the next hop in an `ip_arp_req_v4` ICI. Ours applies that
+where the stream reaches ARP, which makes the interface Smart; anywhere else the row's `interface
+type`, an attribute of ours, stands, because this product wires IP to stand-ins the reference has
+no form of (another node's IP in the validation cases, a test's wire tap) and the whole rule moved
+them (`iface_plan.hpp`, IfaceStreams::type_by_addr_index; finding K175, closed 2026-12-25, when the
+first IP datagram went down to our ARP and arrived without the ICI).
 
 A node's IP configuration is the OPNET attribute tree of spec 16. `config.hpp` writes it from
 plain structs and reads it back the way the model does:

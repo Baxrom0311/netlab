@@ -13801,8 +13801,17 @@ should not spend it again.
   row's `interface type` (`sim/modules/ip/src/config.cpp:397`, default Dumb), our own attribute.
 - **What differs:** an interface whose stream reaches ARP was Dumb, and IP handed ARP its datagram
   with no `ip_arp_req_v4` ICI; our ARP ends the run on that ("the packet from ip arrived without an
-  ICI"). Now `discover_iface_streams` records what each tagged output stream reaches and that type
-  wins over the row's; a row with no tagged output stream keeps its configured type.
+  ICI"). Now an interface whose tagged output stream reaches ARP is Smart, whatever its row says
+  (`sim/modules/ip/src/iface_plan.cpp`, discover_iface_streams). Everywhere else the row's type
+  still stands, and that remainder is a narrowing of the reference's rule, said here: this product
+  wires IP to stand-ins the reference has no form of -- a stream straight into another node's
+  `ip_dispatch` in every validation case, a test's wire tap -- and the whole rule made those Smart.
+  Measured with the whole rule (GCC 15.2 Debug, 2026-12-25, the first full run of this branch):
+  `netlab_validate_tests`' ip-forward-chain case took 100 delay samples where 99 were expected,
+  each 0.00005 s where 0.031346 s was; `netlab_ip_tests`' PPP framing case lost its 56-bit header,
+  because a Smart interface adds none; and `netlab_ns3dev_tests` failed, which it does not with the
+  narrowed rule. A transmitter, which the rule makes Dumb, is left to the row
+  as well, so no row configured Smart changes.
 - **Observable:** before the fix, `[I23]` in `sim/modules/model/tests/test_ip_arp_devices.cpp`
   ended at A's first packet on ARP's message (measured 2026-12-25, GCC 15.2 Debug).
 - **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[I23]`.

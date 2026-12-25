@@ -3,6 +3,8 @@
 // decide a module's interfaces by one procedure (include/netlab/ip/iface_plan.hpp).
 #include "netlab/ip/iface_plan.hpp"
 
+#include "netlab/process/module.hpp"
+
 #include "netlab/process/kp.hpp"
 
 namespace netlab::ip {
@@ -95,14 +97,22 @@ IfaceStreams discover_iface_streams(ObjId ip_module) {
                 }
                 by_index[static_cast<std::size_t>(row)].second = *index;
                 // The reference asks what is on the other side of the stream: a transmitter is
-                // "regarded as dumb", anything else is "assumed to be smart enough" to take the
+                // "regarded as dumb", any other module is "assumed to be smart enough" to take the
                 // ICI (ip/ip_dispatch.pr.c:5176-5191). Our row's `interface type` is no reference
-                // attribute; the stream decides, as there.
+                // attribute. Here the stream decides when it reaches ARP, which makes the
+                // interface Smart; anywhere else the row's type stands, because this product wires
+                // IP to stand-ins the reference has no form of -- another node's IP in every
+                // validation case, a test's wire tap -- and the whole rule made those Smart and
+                // moved them (finding K175).
                 auto& types = out.type_by_addr_index;
                 if (static_cast<std::size_t>(row) >= types.size())
                     types.resize(static_cast<std::size_t>(row) + 1, IfaceType::Unspecified);
-                const bool to_xmit = op_topo_assoc_count(*strm, OPC_TOPO_ASSOC_OUT, OPC_OBJMTYPE_XMIT).value_or(0) == 1;
-                types[static_cast<std::size_t>(row)] = to_xmit ? IfaceType::Dumb : IfaceType::Smart;
+                bool to_arp = false;
+                if (auto dst = op_topo_assoc(*strm, OPC_TOPO_ASSOC_OUT, OPC_OBJMTYPE_MODULE, 0))
+                    if (auto mod = op_kp_module_of(*dst); mod && *mod != nullptr)
+                        to_arp = (*mod)->attrs().process_model == "ip_arp_v4";
+                types[static_cast<std::size_t>(row)] =
+                    to_arp ? IfaceType::Smart : IfaceType::Unspecified;
             }
             continue;
         }
