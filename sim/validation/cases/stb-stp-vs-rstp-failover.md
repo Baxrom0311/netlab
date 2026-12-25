@@ -347,5 +347,13 @@ so by the condition of section 2 the windows sharing such an edge are out of the
 
 The numbers that are out are named by the table: every vector's [60, 140) and [140, 200), and
 [0, 60) of each vector listed with the edge at 60. In `_1D` all 24 BPDU numbers are identical in
-the twenty runs; in `_1w` 6 of the 24 vary between runs. The windows are not moved. Putting the
-edges where no BPDU is written would be a new declaration.
+the twenty runs; in `_1w` 6 of the 24 vary between runs.
+
+**So 4 of the 24 BPDU numbers are compared in `_1D` and 2 of 24 in `_1w`.** The reason is the
+declaration's own condition and nothing found in the values: the bridges write these statistics on
+a timer that puts a sample just after 60 s and 140 s in every run, and the windows were declared
+before that was seen. They stay as declared (decided 2026-12-25): moving an edge after seeing where
+the samples fall is what declaring first exists to prevent, even when the cause is a deterministic
+timer. If BPDU coverage is wanted, it is a new case with its own declaration and fresh seeds, not
+an amendment of this one. The sixty delivery numbers and the delay of each scenario are not
+affected.
