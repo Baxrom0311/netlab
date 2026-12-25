@@ -1141,6 +1141,17 @@ const FsmDef& ams_atm_sw_v3_table() {
         };
         d.intrpts.begsim = true;
         d.intrpts.endsim = true;
+        // The dimensioned statistics, finding K122: atm/ams_atm_sw_v3.pr.m declares these eleven
+        // with a dimension of 1000 (the int32 after each name, sim/docs/process.md section 1), and
+        // the switch registers them through Oms_Dim_Stat_Reg (ref/src/ams_atm_sw_v3.pr.c:3847,
+        // :4626-4710), which registers nothing for a statistic declared with none
+        // (oms_dim_stat_support.ex.c:350). Its one other local statistic, `Cell Latency (secs)`,
+        // is declared with 0 and registered through op_stat_reg (:3914), and needs no entry.
+        for (const char* n : {"Allowed Cell Rate (per call)(Mbps)", "Buffer Usage (bytes)", "Buffer Usage (packets)",
+                              "Queue Delay Deviation (sec)", "Queuing Delay (sec)", "Traffic Dropped (bits/sec)",
+                              "Traffic Dropped (packets/sec)", "Traffic Received (bits/sec)",
+                              "Traffic Received (packets/sec)", "Traffic Sent (bits/sec)", "Traffic Sent (packets/sec)"})
+            d.statistics.push_back(StatDef{"ATM Switch", n, StatScope::Local, 1000, ""});
         d.doc = "The reference's own ATM switch fabric: queueing, scheduling and ABR rate control, from atm/ams_atm_sw_v3.pr.c.";
         return d;
     }();
@@ -1225,6 +1236,15 @@ const FsmDef& ams_atm_layer_v3_table() {
             "AtmT_Cell_Header_Fields* atm_cell_fd_ptr",
         };
         d.intrpts.begsim = true;
+        // The per-VC statistics, finding K122: atm/ams_atm_layer_v3.pr.m declares the nine
+        // `ATM VC` statistics with a dimension of 1000 (sim/docs/process.md section 1). Every one is
+        // registered against THIS module -- by the layer itself and by the switch and translator
+        // with the layer's id (ref/src/ams_atm_sw_v3.pr.c:6113, ams_atm_trans_v3.pr.c:547) --
+        // through Oms_Dim_Stat_Reg (ams_atm_support_v3.ex.c:5739-5801), which registers nothing
+        // for a statistic declared with none. The layer's other statistics are declared with 0.
+        for (const char* n : {"Load (bits)", "Load (bits/sec)", "Load (cells)", "Load (cells/sec)", "Throughput (bits)",
+                              "Throughput (bits/sec)", "Throughput (cells)", "Throughput (cells/sec)", "Utilization"})
+            d.statistics.push_back(StatDef{"ATM VC", n, StatScope::Local, 1000, ""});
         d.doc = "The reference's own ATM layer: owns the node's ATM state and joins the AAL to the switch, from atm/ams_atm_layer_v3.pr.c.";
         return d;
     }();

@@ -8,16 +8,16 @@ devices 401
 library_models 165
 d0 4
 d1 120
-d2 113
+d2 117
 partial 237
 uncovered 44
 one_short 31
 one_short_d2 25
 one_short_txfree 22
-refused 7
-run_with_transceivers 91
-pt_tx 2119
-pt_rx 2119
+refused 3
+run_with_transceivers 95
+pt_tx 2130
+pt_rx 2130
 bus_tx 31
 bus_rx 31
 radio_tx 2
@@ -224,13 +224,13 @@ device ethernet8_bridge_adv D2
 device ethernet8_hub_adv D2
 device ethernet8_layer4_switch_adv D2
 device ethernet8_switch_adv D2
-device ethernet8_switched_pkt_analyzer_adv D1
+device ethernet8_switched_pkt_analyzer_adv D2
 device ethernet_ip_station_adv D2
 device ethernet_lan_probe_adv D2
-device ethernet_pkt_analyzer_adv D1
-device ethernet_rpg_station_adv D1
+device ethernet_pkt_analyzer_adv D2
+device ethernet_rpg_station_adv D2
 device ethernet_rpg_wkstn_adv D2
-device ethernet_station_adv D1
+device ethernet_station_adv D2
 device fddi16_bridge_adv D2
 device fddi16_hub_adv D2
 device fddi16_layer4_switch_adv D2
@@ -297,10 +297,6 @@ device wlan_eth_bridge_adv D2
 device wlan_station_adv D2
 # model-complete and refused by name: the first reason
 refusal ethernet2_bridge_adv -- statistic wire from 'hub_tx_0' names 'point-to-point transmitter.queue size (packets)', which our transceiver models do not register
-refusal ethernet8_switched_pkt_analyzer_adv -- transceiver 'hub_rx_0' declares 4 channels and our point-to-point transceiver models carry one
-refusal ethernet_pkt_analyzer_adv -- transceiver 'hub_rx_0_0' declares 4 channels and our point-to-point transceiver models carry one
-refusal ethernet_rpg_station_adv -- transceiver 'hub_rx0' declares 4 channels and our point-to-point transceiver models carry one
-refusal ethernet_station_adv -- transceiver 'hub_rx0' declares 4 channels and our point-to-point transceiver models carry one
 refusal jam_pulsed_adv -- transceiver 'tx' is a radio served by 'jam_pulse_proc', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
 refusal jam_sb_adv -- transceiver 'rt_0' is a radio served by 'simple_jammer_source', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
 # exactly one model short, by the model: devices, of which D2 the moment it lands

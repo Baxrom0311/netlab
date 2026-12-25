@@ -251,25 +251,25 @@ ValidationCase wlan_dcf_two_station() {
              "1 from the arrival to the end of the ACK, 617.339 us in every 10 ms."),
         stat(am, L("Data Traffic Sent (bits/sec)"), Reduction::SumPerTime, "a: data sent", "bit/s", rare,
              pa + "Data Traffic Sent (bits/sec)",
-             "FAILS, finding W41: the reference writes 3336 a frame, the preamble counted as bits "
-             "at the frame's rate, and ours writes the 1224 bits of the MAC frame."),
+             "Finding W41 (closed): the reference writes 3336 a frame, the preamble counted as "
+             "bits at the frame's rate; ours wrote the 1224 bits of the MAC frame."),
         stat(am, L("Data Traffic Sent (packets/sec)"), Reduction::SumPerTime, "a: data frames sent", "frame/s",
              rare, pa + "Data Traffic Sent (packets/sec)", ""),
         stat(am, L("Control Traffic Rcvd (bits/sec)"), Reduction::SumPerTime, "a: control received", "bit/s",
              exact, pa + "Control Traffic Rcvd (bits/sec)",
-             "FAILS, finding W42: the reference writes the ACK's 304 bits, ours 3344 - the ACK's "
-             "air time counted at the channel's 11 Mbit/s and not at the 1 Mbit/s it was sent at."),
+             "Finding W42 (closed): the reference writes the ACK's 304 bits; ours wrote 3344, the "
+             "ACK's air time counted at the channel's 11 Mbit/s and not at the 1 Mbit/s it was sent at."),
         stat(am, L("Control Traffic Rcvd (packets/sec)"), Reduction::SumPerTime, "a: ACKs received", "frame/s",
              exact, pa + "Control Traffic Rcvd (packets/sec)", ""),
         stat(am, L("Backoff Slots (slots)"), Reduction::CountPerTime, "a: backoffs armed", "1/s", rare,
              pa + "Backoff Slots (slots)",
-             "FAILS, finding W40: the reference backs off for a contention window after every "
+             "Finding W40 (closed): the reference backs off for a contention window after every "
              "acknowledged frame, queue empty or not, and writes the statistic 100 times a second "
-             "(mean 15.48 slots over the twenty runs); ours goes straight to IDLE and writes none."),
+             "(mean 15.48 slots over the twenty runs); ours went straight to IDLE and wrote none."),
         stat(am, L("AP Connectivity"), Reduction::TimeAverage, "a: AP connectivity", "id", zero_s,
              pa + "AP Connectivity",
-             "FAILS, finding W43: the reference writes -1 for a station of an ad-hoc BSS (and the "
-             "BSS identifier for one of an infrastructure BSS); ours writes 0 (and 1)."),
+             "Finding W43 (closed): the reference writes -1 for a station of an ad-hoc BSS (and the "
+             "BSS identifier for one of an infrastructure BSS); ours wrote 0 (and 1)."),
         // ---- the receiver's MAC ----
         stat(bm, L("Throughput (bits/sec)"), Reduction::SumPerTime, "b: throughput", "bit/s", exact,
              pb + "Throughput (bits/sec)", "Every MSDU is delivered, once."),
@@ -282,18 +282,18 @@ ValidationCase wlan_dcf_two_station() {
              pb + "Data Traffic Rcvd (bits/sec)",
              "The size agrees where the sent side's does not: a frame sent at the channel's own "
              "rate is charged its air time in bits, which is what the reference's packet carries. "
-             "The COUNT is finding W47: exactly 100 frames a second in the reference, where a frame "
-             "with a bit error is not counted and nothing else is ever repeated; ours also loses "
-             "ACKs, and the frame that is sent again is received and counted twice."),
+             "The COUNT was finding W47 (closed): exactly 100 frames a second in the reference, where "
+             "a frame with a bit error is not counted and nothing else is ever repeated; ours lost "
+             "ACKs judged by the 11 Mbit/s curve, and the frame sent again was counted twice."),
         stat(bm, L("Control Traffic Sent (bits/sec)"), Reduction::SumPerTime, "b: control sent", "bit/s", exact,
              pb + "Control Traffic Sent (bits/sec)",
-             "FAILS, finding W41: 304 a frame in the reference, the 112 bits of the ACK here."),
+             "Finding W41 (closed): 304 a frame in the reference; the 112 bits of the ACK here."),
         stat(bm, L("Control Traffic Sent (packets/sec)"), Reduction::SumPerTime, "b: ACKs sent", "frame/s",
              exact, pb + "Control Traffic Sent (packets/sec)",
-             "Finding W47: exactly 100 a second in all twenty reference runs. Ours judges an ACK "
-             "by the 11 Mbit/s curve and its 5.6e-9 floor although it is sent at 1 Mbit/s, where "
-             "the reference's curve is exactly zero; five ACKs of 180 005 were lost in the twenty "
-             "windows, and each was sent again after the retransmitted frame."),
+             "Finding W47 (closed): exactly 100 a second in all twenty reference runs. Ours judged "
+             "an ACK by the 11 Mbit/s curve and its 5.6e-9 floor although it is sent at 1 Mbit/s, "
+             "where the reference's curve is exactly zero, and lost five of 180 005; it now reads "
+             "the rate the frame carries."),
         // ---- the global statistics ----
         stat("(global)", G("Delay (sec)"), Reduction::Mean, "global: MAC delay, mean", "s", rare,
              "Wireless LAN.Delay (sec)", ""),
