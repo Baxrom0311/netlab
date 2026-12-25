@@ -32,7 +32,9 @@
 
 #include "json_codec.hpp"
 #include "netlab/apps/config.hpp"
+#include "netlab/ethernet/bridge.hpp"
 #include "netlab/ethernet/shared.hpp"
+#include "netlab/ethernet/stp.hpp"
 #include "netlab/model/coverage.hpp"
 #include "netlab/model/device_instance.hpp"
 #include "netlab/model/model.hpp"
@@ -633,4 +635,51 @@ TEST_CASE("the station's MAC sends on the stream into channel 0, wherever that s
     CHECK(w.sunk("b") == sent);
     channels_1_to_3_idle(w, "a", device("ethernet_station_adv"));
     channels_1_to_3_idle(w, "b", device("ethernet_station_adv"));
+}
+
+// ---- a link that fails (findings K150, K151) ---------------------------------------------------
+
+TEST_CASE("a library ethernet16_bridge_adv takes down the port whose link fails, and only that one",
+          "[devices][ptp_multichannel][links][link-failure]") {
+    World w;
+    w.add("ethernet_station_adv", "a");
+    w.add("ethernet16_bridge_adv", "br");
+    w.add("ethernet_station_adv", "b");
+    w.link("a_br", "a", "hub_tx0", "hub_rx0", "br", "hub_tx_0", "hub_rx_0");
+    w.link("b_br", "b", "hub_tx0", "hub_rx0", "br", "hub_tx_1", "hub_rx_1");
+    configure_station(w, "a", 1, 2, 4.5, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    // K117 workaround, as `switched` above: the port MACs' `Default (Switch)` row.
+    for (int p = 0; p < 16; ++p)
+        w.net->set_attr(w.mod("br", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode",
+                        process::AttrValue{std::int64_t{1}});
+    w.preregister();
+    const auto lk = w.net->link_of(w.mod("br", "hub_tx_0"));
+    REQUIRE(lk.has_value());
+    REQUIRE(w.net->fail(*lk, SimTime::from_seconds(6.0)));
+    REQUIRE(w.net->recover(*lk, SimTime::from_seconds(8.0)));
+    REQUIRE(w.net->run_until(SimTime::from_seconds(7.0), false));
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    auto* m = w.net->module(w.mod("br", "stb_bridge_functions"));
+    REQUIRE(m != nullptr);
+    auto* d = dynamic_cast<ethernet::BridgeDispatch*>(m->process(m->root()));
+    REQUIRE(d != nullptr);
+    auto* bpe = dynamic_cast<ethernet::BridgeProtocolEntity*>(m->process(d->bpe()));
+    REQUIRE(bpe != nullptr);
+    // The bridge knows each port's link, and the failing one is port 1's.
+    bool mapped = false;
+    for (const auto& p : d->shared().ports)
+        if (p.used && p.port_no == 1) mapped = p.link == *lk;
+    CHECK(mapped);
+    CHECK(bpe->state_of(1) == ethernet::PortState::Disabled);
+    CHECK(bpe->state_of(2) != ethernet::PortState::Disabled);
+    // a went on sending into the failed link, which lost the frames; b took only what crossed
+    // before the failure.
+    CHECK(w.net->link_drops(*lk) > 0);
+    const std::size_t before = w.sunk("b");
+    CHECK(before > 0);
+    REQUIRE(w.net->run_until(SimTime::from_seconds(14.0)));
+    CHECK(bpe->state_of(1) != ethernet::PortState::Disabled);
+    CHECK(w.sunk("b") > before);  // after the recovery, frames cross again
 }

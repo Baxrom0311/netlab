@@ -42,8 +42,10 @@ Port EthBuilder::add_transceivers(ObjId node, const std::string& prefix, int ind
     tx_attrs.process_model = "eth_pt_tx";
     process::ModuleAttrs rx_attrs;
     rx_attrs.process_model = "eth_pt_rx";
-    p.tx = *net_->add_module(node, std::format("{}_tx_{}", prefix, index), process::ModuleKind::Processor, tx_attrs);
-    p.rx = *net_->add_module(node, std::format("{}_rx_{}", prefix, index), process::ModuleKind::Processor, rx_attrs);
+    const auto tx_kind = link_objects_ ? process::ModuleKind::PtTx : process::ModuleKind::Processor;
+    const auto rx_kind = link_objects_ ? process::ModuleKind::PtRx : process::ModuleKind::Processor;
+    p.tx = *net_->add_module(node, std::format("{}_tx_{}", prefix, index), tx_kind, tx_attrs);
+    p.rx = *net_->add_module(node, std::format("{}_rx_{}", prefix, index), rx_kind, rx_attrs);
     return p;
 }
 
@@ -345,9 +347,24 @@ CoaxStation EthBuilder::add_coax_station(const std::string& name, const BusNode&
     return st;
 }
 
-void EthBuilder::connect(const Port& a, const Port& b, const LinkSpec& spec) {
-    (void)net_->add_stream(a.tx, b.rx, process::StreamAttrs{0, 0, spec.delay, process::IntrptMethod::Scheduled});
-    (void)net_->add_stream(b.tx, a.rx, process::StreamAttrs{0, 0, spec.delay, process::IntrptMethod::Scheduled});
+ObjId EthBuilder::connect(const Port& a, const Port& b, const LinkSpec& spec) {
+    ObjId link = process::kInvalidObjId;
+    if (link_objects_) {
+        process::LinkAttrs la;
+        la.data_rate = spec.rate;
+        la.delay = spec.delay;
+        la.ber = spec.ber;
+        // Named by its two nodes, as a link in the reference's scenarios is (`BRIDGE 4 <-> LAN E`);
+        // a second link between the same two nodes is named by its transmitters instead.
+        const process::LinkEnds ends{a.tx, a.rx, b.tx, b.rx};
+        auto r = net_->add_link(std::format("{} <-> {}", net_->object(a.node).name, net_->object(b.node).name), ends, la);
+        if (!r && r.error() == process::KpError::Duplicate)
+            r = net_->add_link(std::format("{} <-> {}", net_->hname(a.tx), net_->hname(b.tx)), ends, la);
+        if (r) link = *r;
+    } else {
+        (void)net_->add_stream(a.tx, b.rx, process::StreamAttrs{0, 0, spec.delay, process::IntrptMethod::Scheduled});
+        (void)net_->add_stream(b.tx, a.rx, process::StreamAttrs{0, 0, spec.delay, process::IntrptMethod::Scheduled});
+    }
     const double delay_s = spec.delay.seconds();
     for (ObjId tx : {a.tx, b.tx}) {
         net_->set_attr(tx, "data rate", process::AttrValue{spec.rate});
@@ -369,6 +386,7 @@ void EthBuilder::connect(const Port& a, const Port& b, const LinkSpec& spec) {
             if (auto i = process::attr_as_int(*v)) configured = *i;
         shared_->addresses().register_mac(p.mac, configured, true, false);
     }
+    return link;
 }
 
 }  // namespace netlab::ethernet
