@@ -513,10 +513,16 @@ set_source_files_properties(ref/src/oms_buffer.ex.c
 # Process models GENERATED from the reference's .pr.m by the reference's own op_mko (each file's
 # header names its manifest row), 2026-12-22. They are the same generated form as a shipped
 # .pr.c and take the same relaxation.
-# llm_mac's support files, 2026-12-25. Nothing beyond the relaxation block is assumed; what each
-# needs is what the GCC and Clang builds of this target report, and is written here.
+# llm_mac's support files, 2026-12-25. Measured with this target's flags, GCC 15.2 and Clang
+# 21.1.8: three need nothing beyond the relaxation block.
+# ref/src/llm_support.ex.c -- -Wsometimes-uninitialized, 1 site (:933), Clang alone: `temp_dsptr`
+#   after a switch over the LAN type whose default assigns nothing. Recorded in
+#   tests/flow_gate_baseline.txt and finding K132, and read there.
+set_source_files_properties(ref/src/llm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(
-  ref/src/llm_support.ex.c
   ref/src/llms_notif_log_support.ex.c
   ref/src/ethernet_support.ex.c
   ref/src/oms_bkg_util.ex.c
@@ -1446,7 +1452,7 @@ add_test(NAME netlab_refport_whole_archive_link
   COMMAND ${CMAKE_COMMAND}
           -DNETLAB_CXX=${CMAKE_CXX_COMPILER}
           -DNETLAB_ARCHIVE=$<TARGET_FILE:netlab_refport>
-          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_wireless>|$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
+          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_wireless>|$<TARGET_FILE:netlab_ethernet>|$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/whole_archive_link.cmake)
 set_tests_properties(netlab_refport_whole_archive_link PROPERTIES TIMEOUT 600)
 
