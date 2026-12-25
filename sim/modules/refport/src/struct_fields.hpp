@@ -44,7 +44,15 @@ using PkStructMaterialiser = void* (*)(const packet::Packet& pk, std::string_vie
 // As above for an ICI attribute, but the storage is the CALLER'S: ip_encap_v4's DECAP destroys
 // what it gets (ip_encap_v4.pr.c:780), so this allocates with op_prg_mem_alloc and the model's own
 // destroy procedure frees it.
+//
+// Three answers, and they are different things. A struct: the attribute holds one. nullptr: the
+// attribute holds NIL -- nobody wrote it, or a nil was written -- and the KP succeeds with a nil
+// pointer, which is what the reference's kernel answers for an unset structure attribute
+// (finding K2, measured). ici_struct_unbuildable(): the attribute holds something this seam
+// cannot turn into the struct, and the KP fails rather than hand back a plausible nil.
 using IciStructMaterialiser = void* (*)(const packet::Ici& ici, std::string_view attr);
+// The third answer above: a distinguished address that is no struct.
+void* ici_struct_unbuildable();
 
 // Take a reference struct apart into the named attributes of an ICI. The value the integer
 // attribute ends up holding is a HANDLE minted by the seam, never a pointer (spec 20.24).

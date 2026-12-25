@@ -214,6 +214,60 @@ std::optional<npk::FieldKind> ici_attr_kind(const npk::Ici& ic, std::string_view
     return fmt->fields()[*i].kind;
 }
 
+// Finding K143. An ICI structure attribute nobody set reads SUCCESS and nil in the reference
+// (finding K2, measured), and in two places the reference's own code then dereferences what it
+// read: ip_encap_v4.pr.c:339-347 (`dest_addr` of a version-6 request, `dest_addr = *addr_ptr`) and
+// ams_ipif_v4.pr.c:1082-1088 (`next_addr`, `next_addr = *inet_next_addr_ptr`). The reference
+// faults there. Handing the nil over would make a port of that code fault here too, in C where
+// nothing can name it; so the get that would hand it over refuses, by name. Until 2026-12-25 the
+// get failed for an unset attribute and each model ended the run with its own message instead.
+void refuse_nil_the_reference_dereferences(const npk::Ici& ic, std::string_view attr, const char* who) {
+    const auto& fmt = ic.format();
+    if (!fmt) return;
+    const char* model = nullptr;
+    if (fmt->name() == "inet_encap_req" && attr == "dest_addr") model = "ip_encap_v4";
+    if (fmt->name() == "ip_arp_req_v4" && attr == "next_addr") model = "ams_ipif_v4";
+    if (model == nullptr) return;
+    static thread_local std::string name;
+    name = std::string(who) + " (" + fmt->name() + " " + std::string(attr) + " reads nil, and the reference's " +
+           model + " dereferences it; finding K143)";
+    netlab::refport::unimplemented(name.c_str());
+}
+
+// A structure attribute, read as the pointer reference C expects (findings K2, K144). Three ways
+// this product carries one: a registered materialiser builds the reference's struct; a 64-bit
+// integer holds the pointer or handle itself, which the integer branches below move whole; or a
+// STRING holds it as text -- an address, in the transports' ICIs. The reference declares no
+// string ICI attribute at all (sim/tools/opnet/ici_reference_defaults.tsv), so whoever reads a
+// string attribute of ours through these KPs is reading a structure and gets a whole pointer:
+// nil for the empty text, and a refusal by name for any other text, which only a materialiser
+// could turn into the struct. Until 2026-12-25 the untyped get copied the text's bytes over the
+// caller's pointer -- one NUL of it for "", which cleared the pointer's low byte and left the
+// other seven.
+//
+// Returns nothing when `attr` is not carried in the first or the third way.
+std::optional<::Compcode> structure_get(const npk::Ici& ic, std::string_view attr, void** out, const char* who) {
+    if (netlab::refport::has_ici_struct(ic, attr)) {
+        void* built = netlab::refport::materialise_ici_struct(ic, attr);
+        if (built == netlab::refport::ici_struct_unbuildable() || out == nullptr) return OPC_COMPCODE_FAILURE;
+        if (built == nullptr) refuse_nil_the_reference_dereferences(ic, attr, who);
+        *out = built;
+        return OPC_COMPCODE_SUCCESS;
+    }
+    if (ici_attr_kind(ic, attr) != npk::FieldKind::String) return std::nullopt;
+    auto text = kp::op_ici_attr_get_str(ic, attr);
+    if (!text || out == nullptr) return OPC_COMPCODE_FAILURE;
+    if (!text->empty()) {
+        static thread_local std::string name;
+        name = std::string(who) +
+               " (a structure attribute carried as text, with no materialiser registered for it; finding K144)";
+        netlab::refport::unimplemented(name.c_str());
+    }
+    refuse_nil_the_reference_dereferences(ic, attr, who);
+    *out = nullptr;
+    return OPC_COMPCODE_SUCCESS;
+}
+
 // Which ICI handles this translation unit allocated, and for each the object it is (finding K58).
 //
 // An ICI the C side creates is an OBJECT (packet::Ici::Identity): the copy an event or a packet
@@ -1750,7 +1804,11 @@ namespace {
     return i ? store(kp::op_ici_attr_get_dbl(*ici(i), sv(a)), out) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_get_ptr(const ::Ici* i, const char* a, void** out) {
-    return i ? store(kp::op_ici_attr_get_ptr(*ici(i), sv(a)), out) : OPC_COMPCODE_FAILURE;
+    if (!i) return OPC_COMPCODE_FAILURE;
+    if (auto rc = structure_get(*ici(i), sv(a), out, "op_ici_attr_get_ptr")) return *rc;
+    auto r = kp::op_ici_attr_get_ptr(*ici(i), sv(a));
+    if (r && *r == nullptr) refuse_nil_the_reference_dereferences(*ici(i), sv(a), "op_ici_attr_get_ptr");
+    return store(std::move(r), out);
 }
 ::Compcode op_ici_attr_get_str(const ::Ici* i, const char* a, char* out) {
     if (!i) return OPC_COMPCODE_FAILURE;
@@ -2251,8 +2309,17 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
     if (*kind == npk::FieldKind::Double) {
         rc = ok_fail(kp::op_ici_attr_set_dbl(*ici(i), sv(attr_name), va_arg(ap, double)).has_value());
     } else if (*kind == npk::FieldKind::String) {
-        const char* s = va_arg(ap, const char*);
-        rc = ok_fail(kp::op_ici_attr_set_str(*ici(i), sv(attr_name), sv(s)).has_value());
+        // A structure to the caller (see structure_get): what was pushed is a pointer to one,
+        // not a C string. Nil is the empty text; anything else only a registered store could
+        // print, and reading the caller's struct as characters -- what this did until
+        // 2026-12-25 -- stored whatever bytes preceded its first zero (finding K144).
+        const void* p = va_arg(ap, const void*);
+        if (p != nullptr) {
+            va_end(ap);
+            unimplemented("op_ici_attr_set (a structure attribute carried as text, with no store registered for it; "
+                          "finding K144)");
+        }
+        rc = ok_fail(kp::op_ici_attr_set_str(*ici(i), sv(attr_name), "").has_value());
     } else if (*kind == npk::FieldKind::UInt || *kind == npk::FieldKind::Int) {
         rc = ici_wide_value(*ici(i), sv(attr_name))
                  ? ok_fail(kp::op_ici_attr_set_int64(*ici(i), sv(attr_name), va_arg(ap, long long)).has_value())
@@ -2277,16 +2344,15 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
 
 ::Compcode op_ici_attr_get(const ::Ici* i, const char* attr_name, ...) {
     if (!i) return OPC_COMPCODE_FAILURE;
-    // As op_ici_attr_set: a structure attribute before the declared type decides.
-    if (netlab::refport::has_ici_struct(*ici(i), sv(attr_name))) {
-        void* built = netlab::refport::materialise_ici_struct(*ici(i), sv(attr_name));
+    // As op_ici_attr_set: a structure attribute before the declared type decides. A structure
+    // nobody set is nil and the get succeeds (finding K2).
+    if (netlab::refport::has_ici_struct(*ici(i), sv(attr_name)) ||
+        ici_attr_kind(*ici(i), sv(attr_name)) == npk::FieldKind::String) {
         std::va_list sap;
         va_start(sap, attr_name);
         auto** sout = va_arg(sap, void**);
         va_end(sap);
-        if (built == nullptr || sout == nullptr) return OPC_COMPCODE_FAILURE;
-        *sout = built;
-        return OPC_COMPCODE_SUCCESS;
+        return structure_get(*ici(i), sv(attr_name), sout, "op_ici_attr_get").value_or(OPC_COMPCODE_FAILURE);
     }
     auto current = kp::op_ici_attr_get(*ici(i), sv(attr_name));
     if (!current) return OPC_COMPCODE_FAILURE;
@@ -2296,9 +2362,6 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
     if (const auto* d = std::get_if<double>(&*current)) {
         auto* out = va_arg(ap, double*);
         if (out) { *out = *d; rc = OPC_COMPCODE_SUCCESS; }
-    } else if (const auto* s = std::get_if<std::string>(&*current)) {
-        auto* out = va_arg(ap, char*);
-        if (out) { std::memcpy(out, s->c_str(), s->size() + 1); rc = OPC_COMPCODE_SUCCESS; }
     } else if (const auto* v = std::get_if<std::int64_t>(&*current)) {
         if (ici_wide_value(*ici(i), sv(attr_name))) {  // finding K74
             auto* out = va_arg(ap, long long*);
@@ -2317,8 +2380,13 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
         }
     } else if (const auto* nested = std::get_if<npk::NestedPacket>(&*current)) {
         // The receiving side of the packet attribute above: a handle of the receiver's own.
+        // An attribute that holds no packet is nil, and the get succeeds (finding K2):
+        // ip/ip_rte_slot.ic.m declares `packet@structure@OPC_NIL@`.
         auto** out = va_arg(ap, ::Packet**);
-        if (out && *nested && (*nested)->valid()) { *out = cpk(new npk::Packet(**nested)); rc = OPC_COMPCODE_SUCCESS; }
+        if (out) {
+            *out = (*nested && (*nested)->valid()) ? cpk(new npk::Packet(**nested)) : nullptr;
+            rc = OPC_COMPCODE_SUCCESS;
+        }
     } else {
         va_end(ap);
         unimplemented("op_ici_attr_get (structure attribute)");

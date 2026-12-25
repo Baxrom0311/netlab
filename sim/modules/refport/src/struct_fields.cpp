@@ -79,6 +79,11 @@ void* materialise_ici_struct(const packet::Ici& ici, std::string_view attr) {
     return fn == nullptr ? nullptr : fn(ici, attr);
 }
 
+void* ici_struct_unbuildable() {
+    static char marker;
+    return &marker;
+}
+
 bool has_ici_struct(const packet::Ici& ici, std::string_view attr) {
     auto fmt = kp::op_ici_format(ici);
     if (!fmt) return false;

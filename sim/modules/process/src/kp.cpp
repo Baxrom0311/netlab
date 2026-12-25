@@ -90,17 +90,22 @@ KpResult<packet::Value> rec_get(const R& obj, std::string_view f) {
     return obj.rec().at(*i);
 }
 
-// `op_ici_attr_get` on an ICI: an attribute whose format declares NO default has no value until
-// something writes one, and the get FAILS for it (finding K2). That third state is what
-// `ip_encap_v4.pr.c:394-397` uses to tell "the higher layer did not name a multicast major port"
-// (warn, then use 0) from a port it did name as 0. Scoped to ICIs deliberately: the evidence is the
-// `.ic.m` files and the ICI call sites, and `op_pk_nfd_get` keeps returning the value whether the
-// field is set or not, which is why `tcp_conn_v3.pr.c:6227` guards it with `op_pk_nfd_is_set`
-// rather than relying on the get to fail.
+// `op_ici_attr_get` on an ICI: an attribute nobody has written reads as the default its format
+// declares, and where the format declares none, as the zero of its kind -- 0, 0.0, the empty
+// string, the null packet, which is nil for whatever a 64-bit handle stands for. The get SUCCEEDS
+// either way. That is the reference's kernel, measured on every kind its ICI files declare
+// (finding K2: integer, double and structure; the NLAK probe, 2026-12-24).
+//
+// From 2026-12-18 to 2026-12-25 this refused an attribute with no declared default, on a reading
+// of `ip_encap_v4.pr.c:403-407`, which tests such a get for FAILURE. The reference never takes
+// that branch for an unset attribute; it is taken for an attribute the format does not have,
+// which `field_index` still refuses. The record keeps its per-field written flag
+// (`Record::is_set`), which the packet KPs need (finding K3) and which a hand-written module of
+// ours may ask where it wants to tell "never written" from "written as 0"; no KP reports it for
+// an ICI, because the reference's does not.
 KpResult<packet::Value> ici_get(const packet::Ici& ici, std::string_view f) {
     auto i = field_index(ici, f);
     if (!i) return kp_fail(i.error());
-    if (!ici.rec().is_set(*i)) return kp_fail(KpError::NotFound);
     return ici.rec().at(*i);
 }
 

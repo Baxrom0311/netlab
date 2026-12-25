@@ -35,7 +35,8 @@
 // these ICIs with an empty default reads as nil, not as a failure, which is what the reference's
 // own code needs: a data VC's `sscop prohandle` is never written, there being no SSCOP on it, and
 // ams_aal_disp_v3 ends the run if reading it fails (ref/src/ams_aal_disp_v3.pr.c:919-924). That
-// is finding K121; an integer attribute with an empty default still fails (finding K2). The first
+// is finding K121, and since 2026-12-25 the rule for every kind: an attribute with an empty
+// default reads as 0 or nil with SUCCESS (finding K2, measured). The first
 // attribute of each .ic.m is read off its header line, where `strings` joins the two.
 //
 // Three of their packet formats: atm/ams_aal5_cpcs_pdu.pk.m, ams_sscop_pdu.pk.m and

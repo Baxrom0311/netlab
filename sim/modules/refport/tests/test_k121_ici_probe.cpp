@@ -1,12 +1,13 @@
-// Findings K121 and K2: what op_ici_attr_get answers for an attribute nothing set, a structure and
-// an integer, each with an empty default in its format -- the probe the reference has not run yet.
+// Findings K121, K2 and K144: what op_ici_attr_get answers for an attribute nothing set, of each
+// kind the reference's ICI files declare, compared line for line with what the reference printed.
 //
-// PROVENANCE: ours. sim/tools/opnet/probes/k121-ici-struct/ holds the probe (NLAKmk.em.c) and the
-// driver that will run it in the VM; tests/k121_ici_probe.c is the same process code compiled
-// against our kernel, the dry run rule 10 of the EMA method asks for before any process of ours
-// goes to the VM. Until the reference's run.txt exists this test pins what OUR kernel prints, and
-// says beside each line what the reference is expected to print and why. When run.txt lands, the
-// expected lines become the reference's and this test compares with them, as K6's does.
+// PROVENANCE: ours. sim/tools/opnet/probes/k121-ici-struct/ holds the probe (NLAKmk.em.c) the
+// reference ran on 2026-12-24 (networks NLAK0-NLAK2; its output is quoted in finding K2 of
+// sim/docs/reference-findings.md); tests/k121_ici_probe.c is the same process code compiled
+// against our kernel. The expected lines below ARE the reference's: an attribute nobody set reads
+// SUCCESS with 0 for an integer or a double and nil for a structure, whether its format declares
+// a default or not. Until 2026-12-25 ours failed the get for an empty default (finding K2 as it
+// then stood) and wrote one byte of a pointer for a nil declared as an empty string (K144).
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -51,7 +52,7 @@ std::vector<std::string> run_probe(char which, std::vector<std::string>& errors)
 
 }  // namespace
 
-TEST_CASE("K121 an ICI's unset structure attribute reads as nil here; the probe asks the reference",
+TEST_CASE("K121 an ICI's unset structure attribute reads as nil, as the reference's does",
           "[refport][k121][ici]") {
     std::vector<std::string> errors;
     const auto ours = run_probe('s', errors);
@@ -70,7 +71,7 @@ TEST_CASE("K121 an ICI's unset structure attribute reads as nil here; the probe 
                   });
 }
 
-TEST_CASE("K2 an ICI's unset integer attribute with an empty default fails here; the probe asks the reference",
+TEST_CASE("K2 an ICI's unset integer attribute with an empty default reads 0, as the reference's does",
           "[refport][k2][ici]") {
     std::vector<std::string> errors;
     const auto ours = run_probe('i', errors);
@@ -79,39 +80,34 @@ TEST_CASE("K2 an ICI's unset integer attribute with an empty default fails here;
                       "NLAK START which=i success=-1 failure=0",
                       "NLAK I0: ici_create atm_conn_ici nil=0",
                       "NLAK I1: unset integer, default -1: rc=-1 value=-1",
-                      // K2: the get fails and leaves the caller's value alone. A reading of the
-                      // .ic.m files and the call sites, never measured: I2 is the measurement.
-                      "NLAK I2: unset integer, empty default: rc=0 untouched=1 value=-7",
+                      // K2, measured: the get succeeds and WRITES the destination.
+                      "NLAK I2: unset integer, empty default: rc=-1 untouched=0 value=0",
                       "NLAK DONE",
                   });
 }
 
-TEST_CASE("K2 the other kinds of an unset attribute with an empty default, as ours answers them",
-          "[refport][k2][ici]") {
+TEST_CASE("K2 the other kinds of an unset attribute with an empty default, as the reference answers them",
+          "[refport][k2][k144][ici]") {
     std::vector<std::string> errors;
     const auto ours = run_probe('k', errors);
     CHECK(errors.empty());
     CHECK(ours == std::vector<std::string>{
                       "NLAK START which=k success=-1 failure=0",
                       "NLAK K0: ici_create ip_encap_req_v4 nil=0",
-                      "NLAK K1: unset integer, empty default, ip_encap_req_v4 dest_addr: rc=0 untouched=1 value=-7",
-                      "NLAK K2: unset integer, empty default, ip_encap_req_v4 multicast_major_port: rc=0 untouched=1 value=-7",
+                      "NLAK K1: unset integer, empty default, ip_encap_req_v4 dest_addr: rc=-1 untouched=0 value=0",
+                      "NLAK K2: unset integer, empty default, ip_encap_req_v4 multicast_major_port: rc=-1 untouched=0 value=0",
                       "NLAK K3: unset integer, default 32: rc=-1 value=32",
                       "NLAK K4: ici_create ip_encap_ind_v4 nil=0",
-                      "NLAK K5: unset double, empty default, ip_encap_ind_v4 iface_load: rc=0 untouched=1 value=-7.5",
+                      "NLAK K5: unset double, empty default, ip_encap_ind_v4 iface_load: rc=-1 untouched=0 value=0",
                       "NLAK K6: double set then got: rc_set=-1 rc_get=-1 value=1500000",
                       "NLAK K7: unset integer, default 0: rc=-1 value=0",
                       "NLAK K8: ici_create udp_command_inet nil=0",
-                      "NLAK K9: unset structure, empty default, udp_command_inet rem_addr: rc=0 untouched=1 nil=0",
-                      // nil=0: udp declares this default with inet_addr_nil, an empty STRING
-                      // (sim/modules/udp/src/formats.cpp), and the untyped get copies its one
-                      // NUL byte over the pointer: the low byte of p is cleared and the rest kept.
-                      // That partial write is a defect of ours, finding K144; this line pins it
-                      // as it stands, and K144's fix moves it.
-                      // untouched=0 holds because the sentinel's address never ends in 0x00
-                      // (k121_ici_probe.c); until 2026-12-25 it could, and a relink made it.
-                      // The reference's `src_addr@structure@OPC_NIL@` is what K10 asks about.
-                      "NLAK K10: unset structure, default OPC_NIL: rc=-1 untouched=0 nil=0",
+                      // udp carries both of these addresses as text (sim/modules/udp/src/formats.cpp).
+                      // What crosses to reference C is a whole pointer, nil for "" (finding K144):
+                      // the sentinel's address never ends in 0x00 (k121_ici_probe.c), so a get that
+                      // cleared only the pointer's low byte -- what ours did -- reads nil=0 here.
+                      "NLAK K9: unset structure, empty default, udp_command_inet rem_addr: rc=-1 untouched=0 nil=1",
+                      "NLAK K10: unset structure, default OPC_NIL: rc=-1 untouched=0 nil=1",
                       "NLAK DONE",
                   });
 }
