@@ -448,17 +448,20 @@ TEST_CASE("a library switch's port MACs are promiscuous by their preset, and a v
           "[devices][ptp_multichannel][k117]") {
     // What the preset sets: every port MAC of the switch, Promiscuous Mode 1, and a host's MAC
     // ("Default (Host)", ethernet_station_adv's) the declared 0.
-    World w;
-    w.add("ethernet4_switch_adv", "sw");
-    w.add("ethernet_station_adv", "st");
-    for (int p = 0; p < 4; ++p) {
-        const auto v = w.net->attr(w.mod("sw", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode");
-        REQUIRE(v.has_value());
-        CHECK(std::get<std::int64_t>(*v) == 1);
+    {
+        // Scoped: the reference code under the station's models allows one live Network at a time.
+        World w;
+        w.add("ethernet4_switch_adv", "sw");
+        w.add("ethernet_station_adv", "st");
+        for (int p = 0; p < 4; ++p) {
+            const auto v = w.net->attr(w.mod("sw", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode");
+            REQUIRE(v.has_value());
+            CHECK(std::get<std::int64_t>(*v) == 1);
+        }
+        const auto host = w.net->attr(w.mod("st", "mac"), "MAC Parameters.Promiscuous Mode");
+        REQUIRE(host.has_value());
+        CHECK(std::get<std::int64_t>(*host) == 0);
     }
-    const auto host = w.net->attr(w.mod("st", "mac"), "MAC Parameters.Promiscuous Mode");
-    REQUIRE(host.has_value());
-    CHECK(std::get<std::int64_t>(*host) == 0);
     // A scenario's value written after the device was built overrides its node model's preset:
     // with the port MACs set back to 0, the switch drops a's unicast frames for b, which is the
     // run K117 recorded (50 sent, none delivered).
