@@ -12,6 +12,7 @@ add_library(netlab_validate
   src/case_dist_outcome_visualizer.cpp
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
+  src/case_stb_root_and_path_cost.cpp
   src/case_wlan_dcf.cpp
   src/case_atm_svc_call.cpp
   src/case_ip_forward_chain.cpp

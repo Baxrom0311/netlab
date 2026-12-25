@@ -1,6 +1,7 @@
 #include "netlab/validate/runner.hpp"
 
 #include "case_eth_switched_lan.hpp"
+#include "case_stb_root_and_path_cost.hpp"
 #include "case_wlan_dcf.hpp"
 #include "case_atm_svc_call.hpp"
 #include "case_ip_forward_chain.hpp"
@@ -483,6 +484,7 @@ RunnerRegistry builtin_runners() {
     r.add("eth-coax-bus", run_eth_coax_bus);
     r.add("eth-coax-collisions", run_eth_coax_collisions);  // src/case_eth_coax_collisions.cpp
     r.add("eth-switched-lan", run_eth_switched_lan);  // src/case_eth_switched_lan.cpp
+    r.add("stb-ring", run_stb_ring);  // src/case_stb_root_and_path_cost.cpp
     r.add("wlan-dcf-two-station", run_wlan_dcf_two_station);  // src/case_wlan_dcf.cpp
     r.add("wlan-dcf-two-station-refmac", run_wlan_dcf_two_station_refmac);  // src/case_wlan_dcf.cpp
     r.add("atm-uni-svc-call", run_atm_uni_svc_call);  // src/case_atm_svc_call.cpp
