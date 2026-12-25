@@ -177,6 +177,12 @@ extern "C" const char* __lsan_default_suppressions() {
            // the third round's: serial_hub's forwarding and stream tables, kept for the run
            // (refport/ref/src/serial_hub.pr.c:192, :592; test_ip_encap_v4.cpp says more)
            "leak:serial_hub.pr.c\n"
+           // llm_mac, the nine LAN devices' MAC: the LAN's queues, lists, tables, ICI and
+           // background state are kept for the run and the model has no termination block
+           // (refport/ref/src/llm_mac.pr.c:5554). Measured with this line off, GCC 15 Debug, the
+           // two cases of tests/test_llm_devices.cpp: 114240 bytes in 1860 allocations, every
+           // direct one with a frame in llm_mac.pr.c.
+           "leak:llm_mac.pr.c\n"
            // A configured ip_traf_gen flow's table, allocated when the flows are read
            // (ref/src/ip_traf_gen.pr.c:203-226) and kept for the run. The Raw Packet Generator frees
            // nothing it allocates for the life of the run either: the dispatch record

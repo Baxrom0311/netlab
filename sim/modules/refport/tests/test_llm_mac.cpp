@@ -90,25 +90,32 @@ public:
         static const FsmDef def = [] {
             FsmDef d;
             d.model = "test_llm_endpoint";
-            d.initial = "idle";
-            d.states = {{"idle", false, "", "handle", "send on a self interrupt, record on a stream one"}};
-            d.transitions = {{"idle", "idle", "", "", "tr_0"}};
+            d.initial = "init";
+            // `init` is forced: the begsim invocation runs its enter executive, which schedules
+            // the sends, and goes on to block in `idle`, whose exit executive takes every later
+            // interrupt.
+            d.states = {{"init", true, "start", "", "schedule the sends"},
+                        {"idle", false, "", "handle", "send on a self interrupt, record on a stream one"}};
+            d.transitions = {{"init", "idle", "", "", "tr_0"}, {"idle", "idle", "", "", "tr_1"}};
             d.intrpts.begsim = true;
             return d;
         }();
         return def;
     }
-    void bind(Binder& b) override { b.exec("handle", &Endpoint::handle); }
+    void bind(Binder& b) override {
+        b.exec("start", &Endpoint::start);
+        b.exec("handle", &Endpoint::handle);
+    }
 
 private:
+    void start() {
+        const EndpointPlan& plan = plans()[module().objid()];
+        for (std::size_t k = 0; k < plan.sends.size(); ++k)
+            (void)kp::op_intrpt_schedule_self(plan.sends[k], static_cast<int>(k));
+    }
     void handle() {
         const Interrupt& in = intrpt();
         EndpointPlan& plan = plans()[module().objid()];
-        if (in.type == IntrptType::BeginSim) {
-            for (std::size_t k = 0; k < plan.sends.size(); ++k)
-                (void)kp::op_intrpt_schedule_self(plan.sends[k], static_cast<int>(k));
-            return;
-        }
         if (in.type == IntrptType::Self) {
             auto pk = kp::op_pk_create_fmt(ethernet::fmt_name::kEthernetV2);
             if (!pk) return;
