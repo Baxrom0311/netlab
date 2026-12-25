@@ -330,7 +330,7 @@ TEST_CASE("T-38b: a recovery with no preceding failure leaves the circuit alone"
     t.add("B", router("2222.2222.2222",
                       {p2p("10.0.1.2", "255.255.255.252", Level::L1), bcast("10.2.0.1")}, Level::L1));
     t.connect("A", 0, "B", 0);
-    t.recover_node("B", sec(60.0));
+    REQUIRE(t.recover_ip_module("B", sec(60.0)));
     t.recover_link("B", 0, sec(70.0));
     REQUIRE(t.run(sec(100.0)));
     CHECK(t.errors().empty());
