@@ -814,10 +814,12 @@ void refuse_foreign_write(::Objid objid) {
 }
 // A node's or a link's `condition` is how the reference FAILS it during a run: the kernel takes a
 // disabled link out of service and interrupts the modules that asked for failure interrupts
-// (oms_failrec_support.ex.c:549-591 and :656-695 write it for exactly that). This product's links carry on
-// whatever the attribute says, and its failure interrupts are injected between runs
-// (process::Network::fail); writing the attribute would change nothing a model could see but
-// the value, so the write is refused by name. Writing it on any other object is not refused.
+// (oms_failrec_support.ex.c:549-591 and :656-695 write it for exactly that). Here a link can fail,
+// but only through process::Network::fail / recover between runs: its whole timeline is known
+// before the run, which is what makes "does this link carry this packet" the same in every
+// partition (finding K150). A write during the run would change a link that other partitions
+// may already have read past the writer's time, so the write is still refused by name. Writing
+// it on any other object is not refused.
 void refuse_condition_write(::Objid objid, const char* attr_name) {
     if (attr_name == nullptr || std::string_view(attr_name) != "condition") return;
     switch (kp::op_id_to_type(oid(objid)).value_or(np::ObjType::Invalid)) {
