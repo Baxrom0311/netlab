@@ -135,7 +135,7 @@ add_test(NAME netlab_validate_tests_partition
 add_executable(netlab_wlan_refmac_grid_tests tests/test_wlan_refmac_grid.cpp)
 target_include_directories(netlab_wlan_refmac_grid_tests PRIVATE src)
 target_link_libraries(netlab_wlan_refmac_grid_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
-foreach(_row 1 2 3 4 5 6)
+foreach(_row 0 1 2 3 4 5 6)
   add_test(NAME netlab_wlan_refmac_grid_${_row} COMMAND netlab_wlan_refmac_grid_tests "[grid${_row}]")
   set_tests_properties(netlab_wlan_refmac_grid_${_row} PROPERTIES TIMEOUT 1800)
 endforeach()

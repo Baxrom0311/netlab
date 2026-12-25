@@ -17,17 +17,30 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "case_wlan_dcf.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/wireless/constants.hpp"
 #include "netlab/wireless/medium.hpp"
+
+// The reference's WLAN MAC allocates its flags, receiver-channel state, queues, peer table and
+// ICIs once for the run and frees none of them (both termination blocks are empty,
+// refport/ref/src/wlan_mac.pr.c:9159-9166, as is the interface's): the same names
+// src/main.cpp suppresses for wlan-dcf-two-station-refmac, and nothing of ours.
+extern "C" const char* __lsan_default_suppressions();
+extern "C" const char* __lsan_default_suppressions() {
+    return "leak:wlan_mac_sv_init\n"
+           "leak:wlan_mac_higher_layer_intf_sv_init\n"
+           "leak:ref/src/wlan_mac.pr.c\n";
+}
 
 using namespace netlab;
 using netlab::validate::WlanGridScenario;
@@ -150,6 +163,11 @@ void compare(const char* row, const WlanGridScenario& sc) {
             const double diff = std::abs(so.mean - sr.mean);
             std::printf("%-6s %-28s %16.9g %16.9g %12.4g %12.4g %s\n", sc.stations[i].name.c_str(), fig.name,
                         so.mean, sr.mean, diff, band, diff <= band ? "" : "DIFFERS");
+            if (std::getenv("NETLAB_GRID_PER_SEED") != nullptr) {
+                std::printf("         per seed, ours / reference MAC:");
+                for (std::size_t k = 0; k < kSeeds.size(); ++k) std::printf("  %.6g / %.6g", o[k], r[k]);
+                std::printf("\n");
+            }
             INFO(row << ": " << sc.stations[i].name << " " << fig.name << ": ours " << so.mean
                      << ", the reference's MAC " << sr.mean << ", band " << band);
             CHECK(diff <= band);
@@ -211,11 +229,65 @@ TEST_CASE("grid 5: three senders to one receiver, Poisson, 3 ms mean each", "[gr
 }
 
 // 6. Three stations in a ring, a to b, b to c, c to a, Poisson: every station both sends and
-//    answers, under contention.
-TEST_CASE("grid 6: a ring of three, Poisson, 2.5 ms mean each", "[grid][grid6]") {
+//    answers, under contention. At a 2.5 ms mean each (about 80 % of the channel with the
+//    collisions) the row sat at the edge of saturation and a single seed's queue could run away
+//    on either MAC - per-run delay means from 0.02 to 0.27 s on both sides, measured 2026-12-25 -
+//    so it could not tell anything apart; 3.5 ms keeps it below.
+TEST_CASE("grid 6: a ring of three, Poisson, 3.5 ms mean each", "[grid][grid6]") {
     WlanGridScenario sc;
-    sc.stations = {station("a", 1, 2, 0.0, "exponential (0.0025)", 0.1),
-                   station("b", 2, 3, 10.0, "exponential (0.0025)", 0.1),
-                   station("c", 3, 1, 5.0, "exponential (0.0025)", 0.1)};
+    sc.stations = {station("a", 1, 2, 0.0, "exponential (0.0035)", 0.1),
+                   station("b", 2, 3, 10.0, "exponential (0.0035)", 0.1),
+                   station("c", 3, 1, 5.0, "exponential (0.0035)", 0.1)};
     compare("grid 6", sc);
+}
+
+// 0. The first frame of a run, offered inside the first DIFS (findings W14 and W31). Neither MAC
+//    finds the medium idle then - the reference's NAV starts at zero and its MEDIUM_IS_IDLE wants a
+//    DIFS after the NAV (`wlan_mac.pr.c:220-225`) - so IDLE defers (`:7554`), and the deference's
+//    last branch asks for a backoff (`:6490-6498`). What is compared is exact, per seed: whether a
+//    backoff was drawn before the first frame, how many slots, and the frame's media access delay,
+//    which must be what is left of the DIFS plus those slots. The MSDU is offered at 10 us, not at
+//    zero: the reference's higher-layer interface refuses a stream interrupt that arrives before
+//    its own initialisation has run ("state 'idle' has no transition for this interrupt"), which
+//    is a fact about the interface, not the MAC. The run ends at 0.8 ms, before the frame's own
+//    contention window can draw (50 us plus at most 31 slots is 670 us; the frame lasts 0.9 ms).
+TEST_CASE("grid 0: a first frame offered inside the first DIFS", "[grid][grid0]") {
+    WlanGridScenario sc;
+    sc.stations = {station("a", 1, 2, 0.0, "constant (0.01)", 10e-6),
+                   station("b", 2, 1, 10.0, "constant (1)", kSilent)};
+    for (const std::uint64_t seed : kSeeds) {
+        std::vector<double> draws[2], mads[2];
+        for (int refmac = 0; refmac < 2; ++refmac) {
+            auto shared = std::make_unique<wireless::WirelessShared>();
+            process::Network net({.seed = seed, .partitions = 1, .threads = 1});
+            auto built = refmac ? validate::build_wlan_grid_refmac(net, *shared, sc)
+                                : validate::build_wlan_grid_native(net, *shared, sc);
+            REQUIRE(built.has_value());
+            REQUIRE(net.run_until(SimTime::from_seconds(0.0008)).has_value());
+            for (const auto& e : net.errors()) UNSCOPED_INFO((refmac ? "reference MAC" : "ours") << ": " << e.message);
+            REQUIRE(net.errors().empty());
+            const auto mac = (*built)[0].mac;
+            if (const auto* s = net.local_stat(mac, wireless::stat::kBackoffSlots))
+                for (const auto& sm : *s) draws[refmac].push_back(sm.value);
+            if (const auto* s = net.local_stat(mac, wireless::stat::kMediaAccessDelay))
+                for (const auto& sm : *s) mads[refmac].push_back(sm.value);
+        }
+        std::printf("grid 0, seed %llu: ours %zu draw(s)%s%g, MAD %g s; the reference's MAC %zu draw(s)%s%g, "
+                    "MAD %g s\n",
+                    static_cast<unsigned long long>(seed), draws[0].size(), draws[0].empty() ? "" : " of ",
+                    draws[0].empty() ? 0.0 : draws[0].front(), mads[0].empty() ? -1.0 : mads[0].front(),
+                    draws[1].size(), draws[1].empty() ? "" : " of ", draws[1].empty() ? 0.0 : draws[1].front(),
+                    mads[1].empty() ? -1.0 : mads[1].front());
+        std::fflush(stdout);
+        INFO("seed " << seed);
+        REQUIRE(mads[0].size() == 1);
+        REQUIRE(mads[1].size() == 1);
+        CHECK(draws[0].size() == draws[1].size());
+        // The deference ends one DIFS - 50 us on the DSSS PHY - after zero, 40 us after the offer,
+        // and each slot is 20 us, on both MACs.
+        for (int k = 0; k < 2; ++k) {
+            const double slots = draws[k].empty() ? 0.0 : draws[k].front();
+            CHECK(mads[k].front() == Catch::Approx(40e-6 + slots * 20e-6).margin(1e-9));
+        }
+    }
 }
