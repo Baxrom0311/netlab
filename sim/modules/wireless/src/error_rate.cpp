@@ -45,7 +45,9 @@ netmodel::Stage ber_stage(const Config& c) {
     netmodel::Stage reference = stages::wlan_ber();
     if (c.model == Model::Reference) return reference;
     return [c, reference](netmodel::TransmissionData& td, const netmodel::StageContext& ctx) {
-        const double rate = td.tx_attrs ? td.tx_attrs->data_rate_bps : (td.rx_attrs ? td.rx_attrs->data_rate_bps : 0.0);
+        // The rate the frame was sent at (finding W47), as the reference stage reads it.
+        double rate = stages::frame_rate_bps(td, ctx);
+        if (!(rate > 0.0) && td.rx_attrs) rate = td.rx_attrs->data_rate_bps;
         const double sinr = std::pow(10.0, 0.1 * td.snr_db);  // ns-3's DbToRatio; 0 at -inf, inf at +inf
         const auto s = chunk_success_rate(c, rate, sinr, td.segment_bits);
         if (!s) {

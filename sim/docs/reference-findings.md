@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 80
+    open findings: 73
 
 ## Settled by a reading, and NOT a finding
 
@@ -4170,14 +4170,114 @@ should not spend it again.
   two tests; no validation case drives a netmodel radio, and the wireless defaults fingerprint is
   byte-identical.
 
+### W30 — a station holding a CTS whose receiver is busy again at the SIFS point reschedules its deference in the same picosecond for ever; the reference's DEFER waits for the receiver
+
+- **Module:** wireless
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED by running it. Found
+  while fixing W40, whose contention window changed the timing of the RTS/CTS-and-fragmentation
+  determinism run enough to reach the state; the defect itself is older than W40.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:235-237` (the generated C): `DEFERENCE_OFF` requires
+  `wlan_flags->receiver_busy == OPC_FALSE || fresp_to_send == WlanC_Ack`, so a deference that
+  ends on a busy receiver leaves the process in DEFER until `RECEIVER_BUSY_LOW` (`:302-304`)
+  brings it round again; nothing is rescheduled at the instant it was refused.
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::schedule_deference`, which DEFER's enter
+  executive calls on every entry. Its early return - wait for the medium to go idle - read
+  `receiver_busy_ && response_to_send_ == None && !cts_received_`, so a station holding a CTS
+  (`cts_received_`, the data frame due a SIFS later) scheduled the deference even with its
+  receiver busy; `deference_target` returned the SIFS point, already past, so the interrupt was
+  due now; `c_deference_off` refused it because the receiver was busy and the frame was neither an
+  ACK nor a CTS; DEFER's default arc re-entered DEFER, which scheduled it again.
+- **What differs:** a zero-time loop where the reference waits. MEASURED 2026-12-24, Debug build
+  with ASan and UBSan, GCC 15.2.0: five stations with RTS/CTS and fragmentation, seed 1, one
+  partition and thread with the determinism test's filler load; at 1.531163220386 s station 1
+  received the self interrupt `kDeferenceOff` at that one picosecond without end (2928 times in
+  the first 3000 traced interrupts, and the run had not reached 1.54 s after 120 s of wall
+  time). Before W40 the same scenario never reached the state, which is why the suite was green.
+- **Observable:** a run that stops advancing: `netlab_wireless_tests` did not finish in 54 minutes
+  of CPU where it takes 12.
+- **Fixed:** the early return is now `c_deference_off`'s own condition negated - receiver busy and
+  no ACK or CTS to send - so the station waits for the receiver to go idle, where
+  `handle_common_interrupt` reschedules the deference; the data frame then goes at once if its
+  SIFS point has passed. The reference, entering DEFER again from `RECEIVER_BUSY_LOW`, measures a
+  fresh SIFS from that moment (`:6418-6421`); this difference is not measured and is left open
+  here as a remark, not a finding, because nothing on our side reached the state until today.
+  Outcomes that did not livelock are unchanged: when the receiver went idle before the deference
+  fell due, the old code rescheduled it there too, to the same target.
+- **Tests:** `netlab_wireless_tests "[w30]"`, the stalling scenario stepped in 10 ms. Falsified:
+  with the old condition restored it stops after stepping to 1.53 s and is killed at 120 s;
+  restored, it passes in about 8 s. The RTS/CTS-and-fragmentation determinism test hung on it too.
+
+### W31 — a data frame deferred after this station answered a frame goes without a backoff here; the reference backs off before every deferred data frame
+
+- **Module:** wireless
+- **Status:** open 2026-12-24, PLAUSIBLE: both sides were read and the path traced by hand; it was
+  not measured on either side. Found while fixing W40.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:6490-6498` (the generated C), the last branch of the
+  DCF deference: "If the station needs to transmit or retransmit frame, it will defer for NAV
+  duration plus DIFS duration and then backoff" - `wlan_flags->backoff_flag = OPC_TRUE`, for any
+  deference that is not a response or a CTS-follow (`:6418-6427`), a fragment burst
+  (`:6431-6439`), an EIFS (`:6444-6462`), a contention window (`:6467-6475`) or a poll. The
+  response branch clears `backoff_flag` for the response alone; the next deference sets it
+  again. The fragment-burst branch does not catch a new MSDU: the fragmentation buffer is filled
+  only when the frame is transmitted (`:2534-2600`), so it is empty during that MSDU's deference.
+  A frame that finds the medium idle in IDLE goes at once and never reaches this code.
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::bkoff_needed_enter`, clears
+  `need_backoff_` when the frame to send is a response, and nothing sets it again for the data
+  frame that follows; `c_perform_backoff` then backs off only for `need_backoff_`, a retry or
+  `cw_required_`. A first frame that arrives on a busy medium (IDLE to DEFER, `c_idle_defer`) does
+  not set it either, because `need_backoff_` starts false.
+- **What differs:** a station whose contention window is over (`cw_required_` false), which answers
+  a frame and then has data of its own - or whose first frame of the run met a busy medium - sends
+  that data a DIFS after the medium goes idle, discarding any frozen backoff, where the reference
+  draws or resumes a backoff first. With traffic in one direction only, as in
+  `wlan-dcf-two-station`, the path is not reached: the receiver never has data, and the sender's
+  `need_backoff_` stays set from its first success.
+- **Observable:** in two-way traffic, more collisions between the answering station's data frame
+  and the other stations' backoffs than the reference has, and a media access delay without the
+  backoff's share for those frames. Not measured.
+- **Tests:** none yet. A fix would set the flag for every deferred data frame outside the
+  reference's special branches, and would move the saturated and two-way results of this
+  module's own suite, so it waits for a reference capture with traffic in both directions.
+
+### W32 — the buffer admission test left out the MSDU in service, so the queue held one more than `Buffer Size`
+
+- **Module:** wireless
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED by measurement on three
+  sides: the reference's probe run, the reference's own MAC in this kernel, and ours. Found by
+  running the two MACs side by side at W40's probe point.
+- **Reference:** `wireless_lan/wlan_mac.pr.c:1850` (the generated C): the arrival is dropped when
+  `total_hlpk_size + data_size > hld_max_size`; `total_hlpk_size` is raised on arrival (`:1876`)
+  and lowered only when the MSDU completes (`:3115` for a broadcast, `:5092` on the last
+  fragment's ACK), so the MSDU being transmitted is still counted.
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, the higher-layer arrival and `enqueue_relay`,
+  summed the bits of the waiting queue `hld_` alone; the MSDU in service, `current_`, was not in
+  it. The queue statistic counts it (finding W8), so the two disagreed by one MSDU.
+- **What differs:** a full buffer admitted one MSDU more than the reference's: with 1000-bit
+  MSDUs and the default 256 000-bit buffer, `Queue Size` reached 257 where the reference's
+  stops at 256.
+- **Observable:** W40's probe point (one MSDU every 800 us, seed 1415, 2 s): `Queue Size` at most
+  256 in the reference's run (staged export `staging-cw/seed-1415.txt`) and with the reference's
+  MAC here (`netlab-validate run-stats wlan-dcf-two-station-refmac --seed 1415`, the case edited
+  to 0.0008 s and 2 s for the probe and not committed), 257 in ours. Not reached by
+  `wlan-dcf-two-station`, whose queue never holds more than one MSDU.
+- **Fixed:** both admission tests count `current_` as well (`WlanMac::queued_bits`). MEASURED
+  2026-12-24, Debug build with ASan and UBSan, GCC 15.2.0, at the probe point: `Queue Size` at
+  most 257 to 256 (reference 256); buffer-overflow drops 169 to 170 (reference 176, the
+  reference's MAC here 157); the largest media access delay 0.254749 to 0.254284 s (reference
+  0.2532 s); delivered MSDUs and backoff writes unchanged (1951 and 1950; reference 1945 and
+  1944). Every figure that moved moved toward the reference.
+- **Tests:** `netlab_wireless_tests "[w32]"`: the largest `Queue Size` is 256 and 170 MSDUs are
+  dropped. W40's test's largest media access delay was rewritten (0.254749 to 0.254284 s).
+  Falsified: with the MAC change reverted the two tests fail three assertions - 257 for 256, 169
+  drops for 170, 0.254749 for 0.254284 - and pass restored.
+
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED. Both sides were read and both were measured, at two
-  operating points: the validation case `wlan-dcf-two-station` (twenty runs of the reference) and
-  one probe run with the interarrival shortened to 800 us. Not fixed: it changes the timing of
-  every station that is offered traffic faster than about one MSDU a millisecond, and the brief
-  that found it was to compare, not to change the MAC.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED. Both sides were read
+  and both were measured, at two operating points: the validation case `wlan-dcf-two-station`
+  (twenty runs of the reference) and one probe run with the interarrival shortened to 800 us.
+  Fixed toward the reference: see **Fixed** below.
 - **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C, kept at
   `~/netlab-oracles/opnet/generated-pr/`):
   - `:229-231`: `FRAME_TO_TRANSMIT` is true while `wlan_flags->cw_required` is, so
@@ -4212,16 +4312,45 @@ should not spend it again.
     times, sent the second MSDU 327.339 us after it arrived (it arrived 132.7 us into a window of
     23 slots), reached a media access delay of 0.2532 s and delivered 1945 of 2376 MSDUs. Ours
     wrote it 0 times, has a media access delay of 0 on every frame and delivered 2375.
-- **Tests:** `netlab_wireless_tests "[w40]"` pins our side of the 800 us probe, with the
-  reference's figure beside each number; the case's `Backoff Slots (slots)|count-per-time` line
-  fails for this reason and is counted in the case's gate.
+- **Fixed:** `WlanMac` carries the reference's `cw_required` (`cw_required_`, set by `on_success`
+  and `drop_current`, cleared by the next transmission of our own and at the window's end).
+  `c_frm_end_defer` reads it, as `FRAME_TO_TRANSMIT` does, so the station defers into the window
+  with nothing queued; `c_backoff_completed` sends only when there is something to send, and a
+  new BACKOFF -> IDLE arc (`c_cw_completed_idle`, the reference's `BACK_TO_IDLE`, `:288`) takes
+  the expiry otherwise and clears the window (`:8045-8052`). `c_perform_backoff` is `need_backoff_
+  || cw_required_` with no response pending, the reference's `backoff_flag || perform_cw` with
+  `perform_cw` set by the deference while `cw_required` stands (`:6456-6470`): without it a
+  station that answered a frame inside its window would have gone to TRANSMIT with nothing to
+  send. MEASURED 2026-12-24, Debug build with ASan and UBSan, GCC 15.2.0:
+  - the validation case: `Backoff Slots` 100.0006 times a second (reference 100.0011), and the
+    case moved from 24 pass, 5 fail to **25 pass, 4 fail, 0 inconclusive**. Two other figures
+    moved, both in seed 3846 alone and both by the same 0.92 ms, which is 46 slots: our single
+    retransmission there now waits a different backoff draw (the window after every frame uses
+    the stream), so `Delay (sec)` mean went from 3.033163e-4 to 3.033112e-4 s and `Queue Size`
+    from 0.06173497 to 0.06173445, each a little FURTHER from the reference (3.033245e-4 and
+    0.06173578) and each inside its band by more than twenty times the move. It is one draw of
+    one retransmission's backoff, not a change in what the MAC does; the reference's own
+    retransmission in that seed came 1.81 ms after the error;
+  - the 800 us probe point: `Backoff Slots` written 1950 times (reference 1944), 1951 MSDUs
+    delivered (1945), a largest media access delay of 0.254749 s (0.2532 s), 0.254284 s since
+    W32 (the buffer counts the MSDU in service). The second MSDU
+    waits 27 slots less 132.66 us where the reference waited 23 less the same: a different draw.
+- **Tests:** `netlab_wireless_tests "[w40]"`, rewritten to the fixed behaviour on 2026-12-24
+  (it pinned 0 writes, a media access delay of 0 and 2375 delivered): our figures exactly and
+  each within 1 % (2 % for the delay) of the reference's. The W7 test's three counts moved with
+  the `c_perform_backoff` half and were rewritten (35, 702, 661 to 29, 560, 646; on the lineage
+  event order of #326, 36, 711, 652 to 27, 573, 637, measured 2026-12-24 on the merge of
+  `23328e8b`). Falsified:
+  with the MAC change reverted the two tests fail 10 of 17 assertions - 0 writes for 1950, 2375
+  delivered for 1951, 35 for 29 - and pass restored. The case's `Backoff Slots
+  (slots)|count-per-time` line passes and is counted in the case's gate.
 
 ### W41 — the Sent statistics are written with the MAC frame's bits; the reference's packet carries the PLCP overhead as bits, and that total is what it writes
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED, both sides read and measured. This also corrects a
-  statement shipped with finding W2's fix, which is why it is not fixed in passing: see the last
-  paragraph of **What differs**.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, with W42, VERIFIED, both sides
+  read and measured. This also corrected a statement shipped with finding W2's fix: see the last
+  paragraph of **What differs**, and **Fixed** below.
 - **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C, function `wlan_frame_transmit`):
   - `:3084-3085`: `total_plcp_overhead = PLCP_OVERHEAD_DATA (...)` and `bulk_size =
     total_plcp_overhead * operational_speed - WLANC_DEFAULT_PLCP_OVERHEAD` - the preamble and PLCP
@@ -4246,15 +4375,27 @@ should not spend it again.
   `Management Traffic Sent (bits/sec)` on every station. MEASURED 2026-12-23 (same builds as W40),
   twenty runs a side: data sent by `a` 333 604 bit/s in the reference and 122 404 here; control
   sent by `b` 30 400 and 11 200.
-- **Tests:** `netlab_wireless_tests "[w41]"`; two lines of the case fail for this reason.
+- **Fixed:** with W42, by charging each frame at its own rate (W42's **Fixed**), and `send_frame`
+  returns that charged total, which is what `note_sent` now writes. The comment above `note_sent`
+  that W2 left is corrected in place.
+  MEASURED 2026-12-24, `netlab-validate run wlan-dcf-two-station`, Debug build with ASan and
+  UBSan, GCC 15.2.0: the case moved from 25 pass, 4 fail to **28 pass, 1 fail, 0 inconclusive**.
+  Exactly three lines moved, the three W41 and W42 owned, and no other figure of any of the twenty
+  runs changed: `a` Data Traffic Sent 122 400.68 -> 333 601.85 bit/s (reference 333 603.71; the
+  difference is our one retransmission against the reference's two), `b` Control Traffic Sent
+  11 200 -> 30 400 (30 400) and `a` Control Traffic Rcvd 334 400 -> 30 400 (30 400).
+- **Tests:** `netlab_wireless_tests "[w41]"` and `"[W2]"`, rewritten to the fixed behaviour
+  (they pinned 1224 and 112, and 8408 and 112). Falsified with W42's change: all of it reverted,
+  the two tests fail 6 of 48 assertions - 1224 for 3336, 112 for 304 twice, 8408 for 10 520,
+  3344 for 304 twice - and pass restored. Both lines of the case pass.
 
 ### W42 — a received frame is counted at the size the medium charged it, which for a frame sent below the channel's rate is its air time at the channel's rate
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED, both sides read and measured. Not fixed: the charged size
-  is how this module's medium keeps a slow frame on the air for the right time (fact 10 of
-  `sim/docs/wireless.md`), so the fix is to carry the frame's own size beside it, and W41 wants
-  the same number.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, with W41, VERIFIED, both sides
+  read and measured. The charged size is how this module's medium keeps a frame on the air for
+  the right time (fact 10 of `sim/docs/wireless.md`); the fix keeps that and does it as the
+  reference does, not by carrying a second size beside it: see **Fixed**.
 - **Reference:** `wireless_lan/wlan_mac.pr.c:4848-4849` (the generated C): `rcvd_pk_size =
   op_pk_total_size_get (wlan_rcvd_frame_ptr)` and `rx_start_time = current_time - rcvd_pk_size /
   rcvd_frame_drate`. The packet's total is the sender's (finding W41): 304 bits for an ACK sent at
@@ -4269,13 +4410,31 @@ should not spend it again.
   wherever the control rate is below the data rate, by the ratio of the two rates. MEASURED
   2026-12-23, twenty runs a side: control received by `a` 30 400 bit/s in the reference and
   334 400 here, a factor of 11.
-- **Tests:** `netlab_wireless_tests "[w42]"`; one line of the case fails for this reason.
+- **Fixed:** `charge_air_time` counts the air time in bits at the FRAME's rate, not the channel's
+  (its channel-rate argument is gone), which is the reference's packet total; and the wireless
+  pipeline's txdel stage (`stages::txdel`, adapted from `wlan_txdel.ps.c:50-61`) divides that size
+  by the rate the frame carries (`tx_data_rate`, added for W47) where netmodel's `radio_txdel`
+  divided by the transmitter channel's. The air time is unchanged: an ACK is 304 bits over
+  1 Mbit/s where it was 3344 over 11. Everything that reads the size now sees the reference's
+  number - the Rcvd statistics, and the bits the error draw is made over (W47 noted 3344 for an
+  ACK).
+  MEASURED 2026-12-24, `netlab-validate run wlan-dcf-two-station`, Debug build with ASan and
+  UBSan, GCC 15.2.0: the case moved from 25 pass, 4 fail to **28 pass, 1 fail, 0 inconclusive**.
+  Exactly three lines moved, the three W41 and W42 owned, and no other figure of any of the twenty
+  runs changed: `a` Data Traffic Sent 122 400.68 -> 333 601.85 bit/s (reference 333 603.71; the
+  difference is our one retransmission against the reference's two), `b` Control Traffic Sent
+  11 200 -> 30 400 (30 400) and `a` Control Traffic Rcvd 334 400 -> 30 400 (30 400).
+- **Tests:** `netlab_wireless_tests "[w42]"` and `"[W2]"`, rewritten (3344 was pinned on receive),
+  and `"[phy]"`, whose ACK case asserted 3344 bits and the 11 Mbit/s delay and now asserts 304,
+  the carried 1 Mbit/s and the txdel stage's 304 us. Falsified with W41's change, above. One line
+  of the case passes for this reason.
 
 ### W43 — AP Connectivity is 0 or 1 here; the reference writes -1 for an ad-hoc station and the BSS identifier for an infrastructure one
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED for the ad-hoc value, which was measured on both sides;
-  the infrastructure value was read from the reference's source and not measured.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED for the ad-hoc value,
+  which was measured on both sides; the infrastructure value was read from the reference's source
+  and not measured, and is now what that source says. See **Fixed**.
 - **Reference:** `wireless_lan/wlan_mac.pr.c:8580` (the generated C) writes `bss_id` when the
   station belongs to an infrastructure BSS, `:8598` writes `WLANC_AP_UNCONNECTED` when it belongs
   to an independent one, `:6912` writes it again when a roaming station loses its access point and
@@ -4288,13 +4447,24 @@ should not spend it again.
   "none" is 0 here and -1 there. BSS 0 is a legal identifier in the reference.
 - **Observable:** `Wireless Lan.AP Connectivity` on every station. MEASURED 2026-12-23: one sample
   at t = 0 on both sides, -1 in each of the reference's twenty runs and 0 in each of ours.
-- **Tests:** `netlab_wireless_tests "[w43]"`; one line of the case fails for this reason.
+- **Fixed:** at initialisation the MAC writes -1 for an ad-hoc station and its BSS identifier for
+  any member of an infrastructure BSS, access point included (`:8576-8598`); the write on the first
+  beacon is gone, and a station that later takes a different access point of its BSS writes the
+  identifier again, as `:8979` does on roaming. MEASURED 2026-12-24, `netlab-validate run
+  wlan-dcf-two-station`, Debug build with ASan and UBSan, GCC 15.2.0: the line moved from 0 to -1
+  and the case from 28 pass, 1 fail to **29 pass, 0 fail, 0 inconclusive**; no other figure of any
+  of the twenty runs changed.
+- **Tests:** `netlab_wireless_tests "[w43]"`, rewritten to the fixed behaviour (it pinned 0), with
+  an infrastructure BSS added: 7 at initialisation on the access point and its member, one sample
+  each. Falsified: with the MAC change reverted it fails 7 of 17 assertions - 0 for -1, the
+  management statistics present (four), 1 for 7, two samples for one - and passes restored.
 
 ### W44 — the WLAN transceivers produce four of the reference's thirteen channel statistics
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED by the capture on the reference's side and by the
-  registrations on ours. Nothing is wrong in what is produced; nine statistics are missing.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED by the capture on the
+  reference's side and by the registrations on ours. All nine now exist, each with the shape the
+  capture shows. See **Fixed**, which also says what the capture could not show.
 - **Reference:** `wlan_station_adv.nd.m`, the node model: channel 0 of its `wlan_port_rx0` and
   `wlan_port_tx0`. The statistics are the kernel's own for any radio channel, not the MAC's. The
   result file of one run of the capture holds, per receiver channel, `received power (W)`,
@@ -4317,13 +4487,32 @@ should not spend it again.
   1 packet), utilization is 100 while the transmitter is busy, bit error rate is the errors
   drawn over the packet's bits, 1/3336 on the two frames that had one, and collision status is a
   single 0 at t = 0 where nothing ever overlapped.
-- **Tests:** `netlab_wireless_tests "[w44]"` pins the nine as absent.
+- **Fixed:** `sim/modules/wireless/src/medium.cpp` registers the nine and writes them as the
+  capture's export of seed 1415 shows them (channel 0 of `lan.a.wlan_port_tx0` and
+  `lan.b.wlan_port_rx0`): the transmitter's throughputs and utilization hold 3336, 1 and 100 from
+  0.1 s to 0.10030327272727273 s, opening at 0; the receiver's throughputs hold 3336 and 1 from
+  the first bit to the last of a reception it locked on to, opening at 0; `bit error rate` is the
+  drawn errors over the packet's bits dated the reception's start and no value at its end (seed
+  3846's 1/3336 at 93.170000033344095 s); `bit errors per packet` and `packet loss ratio` are
+  written at the end, the ratio 0 even for seed 3846's errored frame, because `wlan_ecc.ps.c`
+  sets the kernel's accept flag for every packet but a jammer's; `collision status` is a 0 at
+  t = 0 and nothing more. NOT MEASURED, and this module's own choices, said so in the code: the
+  SNR of a reception of several segments (the first segment's); two receptions locked on to at
+  once, which the reference's receiver lock never allows (finding W19) - the second's values are
+  dated no earlier than the first one's end, to keep the vectors in time order; and what
+  `collision status` writes when receptions overlap, of which the capture had none. No line of
+  the case moved (2026-12-24, `netlab-validate run wlan-dcf-two-station`, Debug build with ASan
+  and UBSan, GCC 15.2.0: 29 pass, the same per-run values).
+- **Tests:** `netlab_wireless_tests "[w44]"`, rewritten to the fixed behaviour (it pinned the
+  nine as absent): every series' length, its opening row, and the first frame's instants and
+  values. The determinism review's dump (`test_determinism_review.cpp`) now holds all thirteen.
+  Falsified: see W45.
 
 ### W45 — the reference's SNR and bit-error-rate vectors return to undefined at the end of each reception; ours holds the last value
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED by measurement on both sides. Low consequence, recorded
-  because a time-average of the two vectors differs by a factor of thirty.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED by measurement on both
+  sides. See **Fixed**.
 - **Reference:** `wlan_station_adv.nd.m`, channel 0 of `wlan_port_rx0`, statistic `radio
   receiver.signal/noise ratio (dB)`, as the capture's export shows it: a value at the instant a
   reception starts and an `Undefined` entry at the instant it ends (0.10000003333333334 s
@@ -4337,12 +4526,26 @@ should not spend it again.
 - **Observable:** the time-average of `radio receiver.signal/noise ratio (dB)`: 1.4392 dB in the
   reference at `b` over the case's window, the value weighted by the 3.03 % of the time a frame is
   arriving, and 47.4565 dB here. Also what a plot of the vector looks like.
-- **Tests:** `netlab_wireless_tests "[w45]"` pins one sample a frame.
+- **Fixed:** for a reception the receiver locked on to, the SNR is written dated the reception's
+  start and a quiet NaN - this tree's `Undefined`, `results::kNoValue` - at its end, as is the
+  bit error rate (finding W44). A reception that is only noise writes neither any more; until
+  this change the SNR vector had an entry for those too. The sample mean is unchanged, because
+  `netlab-validate` drops a NaN as it drops `Undefined`: the case's SNR line is 47.4565 dB on both
+  sides still (2026-12-24, the run under W44). `netlab-validate`'s time-average drops both too,
+  so it cannot show the difference either way; a reader that treats the no-value rows as the
+  vector being undefined, as the 1.4392 dB of **Observable** does, now sees the same shape on both
+  sides. That figure was not recomputed on ours.
+- **Tests:** `netlab_wireless_tests "[w45]"` (the same test as W44), rewritten: 80 entries over
+  40 frames, the first at 0.10000003333333334 s with 47.456521479187998 dB and the second a NaN at
+  0.10030330606060606 s. Falsified together with W44: with `medium.cpp` and `medium.hpp`
+  reverted it fails at its first requirement, 40 SNR entries for 80 (the nine statistics' checks
+  come after it); restored, its 44 assertions pass.
 
 ### W46 — Management Traffic Sent is registered on every station here, and only on access points in the reference
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED, read and measured on both sides.
+- **Status:** closed 2026-12-24 on branch `sim/wlan-dcf-fixes`, VERIFIED, read and measured on
+  both sides. See **Fixed**.
 - **Reference:** `wireless_lan/wlan_mac.pr.c:1388-1392` (the generated C): "Register management
   traffic sent statistics only for APs", inside `if (ap_flag == OPC_BOOLINT_ENABLED)`. The two
   Rcvd statistics are registered unconditionally at `:1376-1377`.
@@ -4353,14 +4556,20 @@ should not spend it again.
 - **Observable:** the list of statistics of a non-AP station. MEASURED 2026-12-23: the reference's
   result files hold `Management Traffic Rcvd` (empty) for both stations and no `Management Traffic
   Sent` at all, with both probed; ours holds all four names.
-- **Tests:** `netlab_wireless_tests "[w46]"`.
+- **Fixed:** the two Sent statistics are registered only when the MAC is an access point; the two
+  Rcvd ones on every MAC. A station's association request, a management frame, is therefore
+  counted nowhere, as in the reference. Nothing the case compares moved (2026-12-24, the run
+  under W43).
+- **Tests:** `netlab_wireless_tests "[w46]"` (the same test as W43), rewritten: both stations of
+  the ad-hoc pair lack both Sent statistics and hold both Rcvd ones; an access point has them.
+  Falsified with W43's change, above.
 
 ### W47 — the WLAN ber stage judges a frame by the channel's rate; the reference judges it by the rate the frame was sent at, so its control frames never see the 11 Mbit/s curve's floor
 
 - **Module:** wireless
-- **Status:** open 2026-12-23, VERIFIED. The reference's two stages and ours were read; ours was
-  measured losing ACKs and the reference measured losing none. Not fixed: `sim/w27-wlan-ber`
-  closed the curve and the gain the same day, and this is the argument that stage is called with.
+- **Status:** closed 2026-12-23 on branch `sim/wlan-dcf-fixes`, VERIFIED. The reference's two
+  stages and ours were read; ours was measured losing ACKs and the reference measured losing none.
+  Fixed toward the reference: see **Fixed** below.
 - **Reference:** `~/opnet_std/pipeline_stages/wlan_txdel.ps.c:50` reads the frame's `Tx Data
   Rate` field and `:66` writes it to `OPC_TDA_RA_TX_DRATE`; `wlan_ber.ps.c:56-57` picks the curve
   from that, and `:63` the processing gain. An ACK of an 11 Mbit/s station goes out at
@@ -4382,9 +4591,22 @@ should not spend it again.
   a data frame; ours lost 5 ACKs of 180 005 and retransmitted six times, once after a data-frame
   error. With the reference's rule the chance of losing five or more would be nil, and with ours
   the chance of the reference's zero is 3.4 %.
-- **Tests:** the case's `b ... Control Traffic Sent (packets/sec)` and `Data Traffic Rcvd
-  (bits/sec)` lines, exactly 100 and 333 600 in the reference, are the ones this moves. There is
-  no unit test: the event is one in 53 000 frames.
+- **Fixed:** the frame carries the rate it was sent at, in a 0-bit `tx_data_rate` field that
+  `charge_air_time` writes (`sim/modules/wireless/src/frames.cpp`), as the reference's `Tx Data
+  Rate` is; `stages::frame_rate_bps` reads it, falling back to the transmitter channel's rate for
+  a packet without it, and both `stages::wlan_ber` and the ns-3 error models' `ber_stage` pick
+  their curve, gain or mode by it. MEASURED 2026-12-23, `netlab-validate run
+  wlan-dcf-two-station`, Debug build with ASan and UBSan, GCC 15.2.0: ours now loses no ACK in the
+  twenty windows and retransmits once (a data-frame error; the reference twice), and the case
+  moved from 22 pass, 5 fail, 2 inconclusive to **24 pass, 5 fail, 0 inconclusive** - the two
+  lines this finding owned, `b` Control Traffic Sent (packets/sec) and Data Traffic Rcvd
+  (bits/sec), are now exactly 100 and 333 600 as in the reference. Every other figure that moved
+  moved toward the reference; the case notes, section 4, list them.
+- **Tests:** `netlab_wireless_tests "[w47]"`: an ACK of an 11 Mbit/s station is read off `dpsk`
+  at 1 Mbit/s (0 at 47.46 dB) and its data frame off `cck_11`, through both ber stages. With the
+  field ignored (the production change reverted) it fails 7 assertions - the ACK's rate 11e6
+  instead of 1e6, its BER 5.6e-9 instead of 0 - and passes restored. The case's two lines are in
+  its gate.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
