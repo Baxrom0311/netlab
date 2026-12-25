@@ -105,6 +105,14 @@ the dry run and own stop for a process we write (rules 10 and 11), the in-batch 
 the `bound.sh` recipe), the clean that diffs the listings against the baselines (rule 13), and the
 poller check (rule 14).
 
+**Rule 12 since 2026-12-25.** `op_runsim.exe` is only a wrapper. The simulation runs in a child,
+`op_runsim_dev.exe` or `op_runsim_opt.exe`, which a kill of the wrapper's image leaves running;
+the figures agent found one writing 5.68 GB for ten minutes after the deadline. So each bounded
+run now refuses to start, and stops the batch, while any `op_runsim*` image is alive. It polls
+until no `op_runsim*` image is left. At the deadline it kills all three images with their trees
+and waits up to 60 s for them to go. The four batches of sections 4.5 to 4.8 ran before this change; every run
+in them ended by itself, so none was exposed.
+
 The script and both generators syntax-check against stub headers. A dry run with submission
 stubbed out writes the batch files; the clean was dry-run against made-up listings, once with a
 name that lacks the prefix, which it refused.
@@ -206,7 +214,7 @@ to bound. Its node, network and state machine are the K6 probe's, which ran in t
 
 | # | command | submissions | timeout | what it must show |
 |---|---|---|---|---|
-| 1 | `nlac_capture.sh check` | 2 | 30 s, 1800 s | `NL_POLLER_OK`; 0 `op_runsim.exe` running |
+| 1 | `nlac_capture.sh check` | 2 | 30 s, 1800 s | `NL_POLLER_OK`; 0 `op_runsim*` images running |
 | 2 | `nlac_capture.sh base b0` | 1 | 1800 s | the baselines: `mod_b0`, `moddirs_b0`, `admin_b0`, `inst_b0`, `tree_b0` |
 | 3 | `nlac_capture.sh k121` | 1 | 1200 s | op_mkema clean; each run ENDED by itself; the S and I lines (section 4.3) |
 | 4 | **stop if S1 reads `rc=0`**: report, do not go on | | | |
@@ -333,7 +341,7 @@ kernel, with 0 or nil:
 | K5 | `ip_encap_ind_v4` `iface_load` | double | none | SUCCESS, 0 | FAILURE, untouched |
 | K9 | `udp_command_inet` `rem_addr` | structure | none | SUCCESS, nil | FAILURE, untouched |
 | S1 | `ams_aal_handle` (K121) | structure | none | SUCCESS, nil | SUCCESS, nil |
-| K10 | `udp_command_inet` `src_addr` | structure | `OPC_NIL` | SUCCESS, nil | SUCCESS, but udp's default is an empty string, and its NUL is copied over the pointer's low byte |
+| K10 | `udp_command_inet` `src_addr` | structure | `OPC_NIL` | SUCCESS, nil | SUCCESS, a partial write: udp's default is an empty string, and its NUL is copied over 1 byte of the 8-byte pointer (a defect of ours, K144) |
 | K3, K7, I1, S3 | four declared defaults | integer | 32, 0, -1, 0 | SUCCESS, the default | the same |
 | K6, S2 | set, then got | double, structure | | SUCCESS, the value | the same |
 

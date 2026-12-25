@@ -8197,7 +8197,7 @@ should not spend it again.
   | K5 | `ip_encap_ind_v4` `iface_load` | double | none | SUCCESS, 0 | FAILURE, untouched |
   | K9 | `udp_command_inet` `rem_addr` | structure | none | SUCCESS, nil | FAILURE, untouched |
   | S1 | `ams_aal_handle` (K121) | structure | none | SUCCESS, nil | SUCCESS, nil |
-  | K10 | `udp_command_inet` `src_addr` | structure | `OPC_NIL` | SUCCESS, nil | SUCCESS, but udp's `inet_addr_nil` is an empty string, and its NUL is copied over the pointer's low byte |
+  | K10 | `udp_command_inet` `src_addr` | structure | `OPC_NIL` | SUCCESS, nil | SUCCESS, a partial write: udp's `inet_addr_nil` is an empty string, and its NUL is copied over 1 byte of the 8-byte pointer (a defect of ours, K144) |
   | K3, K7, I1, S3 | declared defaults | integer | 32, 0, -1, 0 | SUCCESS, the default | the same |
   | K6, S2 | set, then got | double, structure | | SUCCESS, the value | the same |
 
@@ -8205,8 +8205,10 @@ should not spend it again.
   integer, double and structure attributes. So the "third state" below is not observable through
   `op_ici_attr_get` on the reference: its FAILURE branches after an ICI get
   (`ip/ip_encap_v4.pr.c:393-400` among them) are not taken for an unset attribute. K10 is a
-  second, separate difference: udp declares a nil default as an empty string, and the untyped
-  get copies that string's NUL over the destination pointer's low byte, leaving the other bytes.
+  second, separate difference, and a known defect of ours under finding K144 (the inet_addr
+  materialiser's handling of "", on the SAR agent's branch, not yet in this tree): udp declares
+  the nil default as an empty string, and the untyped get copies that string's NUL over the
+  destination pointer, a partial write of 1 byte of an 8-byte pointer.
   Ours is not changed by this entry. Undoing the rule touches every module listed above and is
   its own branch (`sim/kp-k2-unset-attrs`), which closes this entry. The text below is the
   2026-12-18 closure as it stood.

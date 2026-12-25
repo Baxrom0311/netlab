@@ -106,6 +106,8 @@ TEST_CASE("K2 the other kinds of an unset attribute with an empty default, as ou
                       // nil=0: udp declares this default with inet_addr_nil, an empty STRING
                       // (sim/modules/udp/src/formats.cpp), and the untyped get copies its one
                       // NUL byte over the pointer: the low byte of p is cleared and the rest kept.
+                      // That partial write is a defect of ours, finding K144; this line pins it
+                      // as it stands, and K144's fix moves it.
                       // untouched=0 holds because the sentinel's address never ends in 0x00
                       // (k121_ici_probe.c); until 2026-12-25 it could, and a relink made it.
                       // The reference's `src_addr@structure@OPC_NIL@` is what K10 asks about.
