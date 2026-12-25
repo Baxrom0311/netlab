@@ -302,6 +302,47 @@ not that it cannot happen. The census covers 401 of 404 node models -- the 3 abs
 `skipped.tsv`'s `Ema_Model_Code_Gen` crashes, so a device placing a non-MAC on a transceiver could
 in principle hide in those three.
 
+## 6c. A link that fails and recovers (2026-12-25; findings K150, K151)
+
+Built for the validation case `stb-stp-vs-rstp-failover`, which fails `BRIDGE 4 <-> LAN E` at 60 s
+and recovers it at 140 s. The kernel half is `sim/docs/process.md` 8.1c: `Network::fail(link)`
+interrupts the `network wide` modules with the link as source, and a failed link carries nothing.
+Here:
+
+* **The bridge finds the port by its link.** `PortInfo::link` is the port transmitter's link
+  object, and `BridgeDispatch::handle_failrec` takes the port whose link is the interrupt's source,
+  as `bridges/bridge_dispatch_v2.pr.c:1049-1056` does with `connected_link_objid`: an inactive
+  port is left alone; a failure hands the port to the spanning-tree entity's `make_disabled`; a
+  recovery sets it BLOCKING and invokes the entity with the port number (`:1065-1072`). The old
+  node rule stays beside it, because `Network::fail(node)` fails no link (finding K151) and a
+  network built without link objects has none to name.
+* **The hub does nothing.** The reference's `ethernet_hub_v2` declares failure and recovery
+  interrupts `disabled` and has no failure code (`ethernet/ethernet_hub_v2.pr.m`). It goes on
+  repeating into a failed link, and the link loses the copies; ours is unchanged and does the same.
+  The hub's deference cells are written into its clients directly (`hub.cpp`, as the studied model
+  writes their state variables) and are not routed through the link, failed or not -- also as
+  the reference does.
+* **The abort that follows a jammed frame** is a remote interrupt to the far receiver, not a
+  packet, so the transceiver checks the link itself before sending it (`transceiver.cpp`).
+* **`EthBuilder::set_link_objects(true)`** builds point transceivers and joins ports with
+  `Network::add_link`, naming a link by its two nodes (`HUB <-> SW`). Off by default: every case
+  built before it keeps its object ids and so its random streams (`process.md` 8.1).
+* **Re-convergence needs `Switch Sim Efficiency` disabled**, as the case's two failover scenarios
+  set it (`sim/validation/cases/stb-stp-vs-rstp-failover.md`, its attribute table). Enabled, the
+  ports still go down and come back, but the hello and max-age timers never expire and the tree does
+  not move -- the reference only logs that the bridged network will not react
+  (`bridge_dispatch_v2.pr.c:1098-1100`). The ring tests in `tests/test_link_failure.cpp` therefore
+  run with it disabled.
+
+Measured 2026-12-25, Debug with ASan/UBSan, GCC 15.2.0, on the `sim/link-failure` tree off main
+`580cb3e8`: `netlab_ethernet_tests "[link-failure]" --durations yes` passes 88 assertions in 4
+cases -- RSTP ring 0.553 s, 802.1D ring 0.254 s, hub 0.015 s, and the partitioned ring, run at five
+partition/thread combinations, 4.667 s. In the ring, SW1's root port is SW2's (port 2) and
+forwarding by 120 s, 60 s after the failure, and a broadcast from H0 reaches H1 and H2 once each;
+the direct port is back as root port and forwarding by 200 s, 60 s after the recovery. These are
+the test's checkpoints, not measured convergence times. The whole of `netlab_ethernet_tests` took
+19.35 s in that run.
+
 ## 7. Validation against the reference simulator (status 2026-12-10, second session)
 
 `sim/validation` has three Ethernet cases, all built through `EthBuilder`. Two of them sit at a
