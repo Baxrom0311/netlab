@@ -1658,7 +1658,8 @@ comparison is every sample of the twelve local `Ethcoax.*` statistics `eth_mac_v
 the global `Ethcoax.Delay (sec)`, every rising and falling edge of each bus transmitter, and
 every frame each station's layer above received (time, size, source, destination, type). **All
 21 runs are identical, sample for sample** (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0
-Debug, 2026-12-22, branch `sim/bus-objects`). Every difference between the two MACs is
+Debug, 2026-12-22, branch `sim/bus-objects`; all 21 identical again under the reference's order
+of one instant, GCC 15.2.0 Debug, branch `sim/bus-k83`, 2026-12-23). Every difference between the two MACs is
 therefore outside these scenarios; four comparisons not made then are taken up below.
 
 **Same-instant order (finding K72).** One coincidence occurs in these scenarios
@@ -1730,6 +1731,17 @@ forwarding between two. Four things in this module changed for it:
   kernel's order of one instant before 2026-12-23 the interface, created before the MAC in
   `ethcoax_station_adv`, ran every round before the MAC's first and that device was refused by
   name; finding K72, closed.)
+
+**The two coax hosts (2026-12-23, branch `sim/host-models`).** `ethcoax_wkstn_adv` and
+`ethcoax_server_adv` became model-complete when `dhcp_mgr` and `server_mgr` landed
+(`sim/docs/node-models.md`, "The host models"). They are the first devices to put the reference's
+coax MAC beside this product's IP stack. `eth_mac_v2` discovers the node's `arp` record and asks
+it for its "module objid" to find its streams to IP (`ref/src/eth_mac_v2.pr.c:921-951`); this
+product's `ip_arp_v4` record had no such attribute, and the MAC ended the run in its `INIT` exit.
+The process registry now sets the reference's standard record attributes for every caller
+(`sim/modules/process/src/kp.cpp`, `oms_pr_process_register`). The two run one second with IP,
+TCP and the applications beside the MAC, with no error (`netlab_device_coverage_tests`, "the two
+coax hosts").
 
 ## 10. A WLAN port on the bridge (2026-12-24)
 

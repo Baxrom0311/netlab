@@ -180,6 +180,28 @@ struct RedistInfo {
 // that creates the ICI and schedules a process interrupt with code -100 at the current
 // simulation time (spec 13.6); a unit test installs a recorder instead.
 using RedistDelivery = std::function<void(const RoutingProcess&, std::unique_ptr<RedistInfo>)>;
+
+// One call of the table's three mutators, as the caller made it: `add` with the hop it offered and
+// the distance it asked for, `route_delete`, or `entry_delete` with the next hop it named (in
+// `hop.addr`). It is a record of the CALL, made before the table acts on it, not of what the
+// table did with it -- with two qualifications for `add`: the hop's port is the one the table
+// resolved, and a static route the table parks until its next hop resolves is reported when it
+// goes in, not when it was offered (Fib::add says where).
+enum class FibCallKind : std::uint8_t { Add, RouteDelete, EntryDelete };
+struct FibCall {
+    FibCallKind kind = FibCallKind::Add;
+    netaddr::Ipv4Prefix prefix{};
+    NextHop hop{};
+    RouteProto proto = RouteProto::Static;
+    std::uint32_t admin_distance = 0;
+    std::int64_t source_id = 0;
+    AddOptions opt{};
+};
+// Told of every call before the table acts on it, inside the caller's own event. One observer per
+// table; none by default, and with none every mutator behaves exactly as it did before the
+// observer existed. The reference IP support layer's bridge is the one user
+// (sim/modules/refport/src/ip_rte_bridge.cpp): it keeps a mirror of this table in step.
+using CallObserver = std::function<void(const FibCall&)>;
 // Uniform draw in [0,1) from the caller's deterministic stream (next-hop choice, spec 13.3).
 using Uniform01 = std::function<double()>;
 
@@ -212,6 +234,15 @@ public:
 
     // Registers the install hook of a protocol instance (spec 13.2 backup promotion).
     void register_install_hook(RouteProto p, std::int64_t source_id, InstallHook h);
+
+    // The call observer (above). `mute_next_call` exempts the calls made one level below the
+    // caller -- the observer's own write-back into this table -- and nothing nested inside them:
+    // a protocol's install hook that such a call fires is observed as usual. `unmute` must follow,
+    // whether or not the call reached the table.
+    void set_call_observer(CallObserver o) { observer_ = std::move(o); }
+    bool has_call_observer() const { return static_cast<bool>(observer_); }
+    void mute_next_call() { mute_depth_ = depth_ + 1; }
+    void unmute() { mute_depth_ = 0; }
 
     // ---- insertion / deletion -------------------------------------------------------------
     AddResult add(const netaddr::Ipv4Prefix& prefix, const NextHop& hop, RouteProto proto,
@@ -353,6 +384,22 @@ private:
 
     bool promoting_ = false;    // guards against install-hook recursion
     bool rechecking_ = false;   // guards against recheck/add re-entry
+
+    // The call observer and its mute (set_call_observer). `depth_` counts the mutator calls in
+    // progress on this table; a call at `mute_depth_` is not observed. 0 is never a call's depth.
+    CallObserver observer_{};
+    std::uint32_t depth_ = 0;
+    std::uint32_t mute_depth_ = 0;
+    struct CallScope {
+        explicit CallScope(Fib& f) : fib(f) { ++fib.depth_; }
+        ~CallScope() { --fib.depth_; }
+        CallScope(const CallScope&) = delete;
+        CallScope& operator=(const CallScope&) = delete;
+        Fib& fib;
+    };
+    void observe(const FibCall& c) {
+        if (observer_ && depth_ != mute_depth_) observer_(c);
+    }
 };
 
 }  // namespace netlab::ip

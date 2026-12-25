@@ -10,6 +10,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <format>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -437,17 +440,56 @@ TEST_CASE("eth_mac_v2 under a burst on six stations delivers every frame, as eth
             Coax c(k == 0 ? kRef : kOurs, 6, us(1), seed);
             for (int i = 0; i < 6; ++i) c.inject(i, at(0), 100 + (i + 1) % 6, 1000, 8);
             c.run(4.0);
-            std::size_t got = 0, sent = 0;
+            std::size_t got = 0, sent = 0, collisions = 0;
             for (int i = 0; i < 6; ++i) {
                 got += c.rx(i).size();
+                CHECK(c.rx((i + 5) % 6).size() == 8);  // all 8 of station i-1's, to station i
                 const auto attempts = c.values(i, "Ethcoax.Transmission Attempts");
                 sent += attempts.size();  // one sample per frame finished without an error
                 for (double a : attempts) CHECK(a < 16.0);
+                collisions += c.values(i, "Ethcoax.Collision Count").size();
                 CHECK(c.state(i) == "TX_WAIT");
             }
             CHECK(sent == 48);
             CHECK(got == 48);
+            CHECK(collisions > 0);  // the load does contend
         }
+}
+
+// K83, the trace: every edge of both MACs' burst, as one timeline per run, written to the file
+// NETLAB_K83_TRACE names (one file per MAC: <name>.ref, <name>.ours; NETLAB_K83_SEED picks the
+// seed). Hidden; run by hand. Taken under the order of one instant by source module, this
+// kernel's default before finding K72 closed (tree 4ba7a8dc), it is what found K83's cause: at seed 1, of the 48 transmissions the reference's MAC
+// finished as sent, the 15 that arrived were the 15 during which its tap never went into
+// collision, and the 33 that did not were the 33 it began with its tap's collision status
+// already at 1.
+TEST_CASE("K83 trace: the burst on six stations, every edge of both MACs", "[.k83_trace]") {
+    const char* out = std::getenv("NETLAB_K83_TRACE");
+    REQUIRE(out != nullptr);
+    const std::uint64_t seed = std::getenv("NETLAB_K83_SEED") ? std::strtoull(std::getenv("NETLAB_K83_SEED"), nullptr, 10) : 1;
+    for (int k = 0; k < 2; ++k) {
+        Coax c(k == 0 ? kRef : kOurs, 6, us(1), seed);
+        for (int i = 0; i < 6; ++i) c.inject(i, at(0), 100 + (i + 1) % 6, 1000, 8);
+        c.run(4.0);
+        std::vector<std::pair<std::int64_t, std::string>> ev;
+        const auto add = [&](SimTime t, std::string s) { ev.emplace_back(t.ps(), std::move(s)); };
+        for (int i = 0; i < 6; ++i) {
+            for (const auto& s : c.stat(c.at_(i).tx, ethernet::stat_name::kBusTxBusy))
+                if (s.time > SimTime{}) add(s.time, std::format("S{} tx {}", i, s.value));
+            for (const char* n : {"Ethcoax.Collision Count", "Ethcoax.Transmission Attempts", "Ethcoax.Frame Waiting",
+                                  "Ethcoax.Deference Variable"})
+                for (const auto& s : c.stat(c.at_(i).mac, n)) add(s.time, std::format("S{} mac {} {}", i, n, s.value));
+            for (const auto& s : c.stat(c.at_(i).defer, "Ethcoax.Deference Variable"))
+                add(s.time, std::format("S{} defer {}", i, s.value));
+            for (const char* n : {"bus receiver.busy", "bus receiver.collision status"})
+                for (const auto& s : c.stat(c.bus[0].medium, std::format("{} {}", n, i)))
+                    if (s.time > SimTime{}) add(s.time, std::format("S{} tap {} {}", i, n, s.value));
+            for (const auto& r : c.rx(i)) add(r.time, std::format("S{} RX from {} bits {}", i, r.src, r.bits));
+        }
+        std::stable_sort(ev.begin(), ev.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        std::ofstream f(std::string(out) + (k == 0 ? ".ref" : ".ours"));
+        for (const auto& [t, s] : ev) f << std::format("{:.3f} ", (static_cast<double>(t) / 1e6) - 1e6) << s << '\n';
+    }
 }
 
 // Two segments, one per partition: the reference's MAC on one, this product's on the other, which

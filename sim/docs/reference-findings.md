@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 75
+    open findings: 86
 
 ## Settled by a reading, and NOT a finding
 
@@ -2113,6 +2113,7 @@ should not spend it again.
   where the reference's `0 < 0` discards everything and our `> 0` guard means no bound. This also
   settles the open half of open item 14 in our favour: the reference has no FRAD-side transmit
   bound, so our unbounded port subqueue is faithful.
+
 ### W1 — the response timeout is one slot time too long and a timeout does not arm the EIFS
 
 - **Module:** wireless
@@ -5845,6 +5846,7 @@ should not spend it again.
   `ip_igmp_rte_intf` for the parent. That is open item 5 of `sim/docs/multicast.md`
   (subinterfaces generally), which this entry already pointed at, and it is where the remaining
   subinterface work belongs.
+
 ### G8 — an unroutable multicast datagram gets one drop reason where the reference has two
 
 - **Module:** ip (multicast forwarding)
@@ -8327,6 +8329,7 @@ should not spend it again.
   map is absent, else the mapped value; ours returns 0 unconditionally.
 - **Observable:** The timestamp inside the notification log line. The drop-class helper has no
   caller in our `src/`, so it has no observable today.
+
 ### M39 — an established RSVP-TE LSP is never taken out of the "establishing" state
 
 - **Module:** mpls
@@ -9037,6 +9040,7 @@ should not spend it again.
   `CHECK( sibling_tree == t3 )` fails too -- the two branches no longer match, which is exactly
   the UMTS case. The depth-1 assertion already in "packet field KPs, encapsulation, priority and
   stamps" passes either way, which is why it never caught this. Debug build, ASan+UBSan, GCC 15.
+
 ### P1 — the Light Browsing page's inline row requests 5 objects, not 1
 
 - **Module:** apps
@@ -9473,6 +9477,7 @@ should not spend it again.
   `CHECK( open_sessions(sc) == 0 )` expanding to `1 == 0`. Debug build, ASan+UBSan, GCC 15.
 - **`spec-udp-apps.md:1705` said only "Max Idle Period None"** for the HTTP 1.0 symbol row, which
   is the symbol and not its value; it now records the mapped value and what it means.
+
 ### P14 — all three Dest->Source draws are made by the client and carried in the request packet
 
 - **Module:** apps
@@ -12065,6 +12070,10 @@ should not spend it again.
   phase, a voice CLOSE, one TPAL count), `netlab_wireless_tests` finding W7's three measured
   counts. None was diagnosed. The reference's own BGP and applications run under the reference's
   order, so each is an assumption of ours about which same-instant event runs first.
+  (h) **the reference's own coax MAC behaves only under the reference's order (finding K83,
+  2026-12-23):** six stations on one bus, 8 frames each handed over at one instant, seeds 1, 2 and
+  3. `eth_mac_v2` finishes all 48 as sent under both orders; 15, 3 and 4 of them arrive under the
+  default and 48, 48 and 48 under `lineage`. `ethernet_mac_v2`, ours, delivers 48 under both.
 - **A fourth observable, found 2026-12-23 (branch `sim/fddi-stp`): the four FDDI switches choose
   bridge address -3.** In `fddi16_switch_adv`, `fddi64_switch_adv`, `fddi16_layer4_switch_adv`
   and `fddi64_layer4_switch_adv` the bridge's dispatch module precedes the MACs. It reads its
@@ -13192,7 +13201,7 @@ should not spend it again.
   with and without a delay, read at four instants, and the order of one instant); the
   measurement itself is the probe's output, not a test of ours.
 
-### K83 — under a burst, the reference's coax MAC on this bus finishes as sent frames that never arrive
+### K83 — under this kernel's default order of one instant, the reference's coax MAC finished as sent frames that never arrived
 
 - **Module:** ethernet (the bus medium), refport (`ethcoax/eth_mac_v2`)
 - **Status:** closed 2026-12-23 by finding K72, VERIFIED BY RUNNING IT on this product only --
@@ -13231,8 +13240,20 @@ should not spend it again.
   events of which instant ran in the wrong order under the old rule was not traced, so the
   mechanism is known only as far as "the reference's MAC, run in its own kernel's order, sees its
   collisions".
+- **Traced, on branch `sim/bus-k83` (2026-12-23, before that closing reached it):** the hidden
+  case `[.k83_trace]` of the same file writes every edge of both MACs' burst as one timeline. At
+  seed 1, under the old order (tree `4ba7a8dc`), the 15 frames that arrived are exactly the 15
+  transmissions during which the sender's tap never went into collision, and the 33 that did not
+  are exactly the 33 the MAC began with its tap's collision status already at 1. The first is at
+  206.6 us after the burst: S0's interframe gap ends as S1's and S2's carriers reach its tap; the
+  old order ran the two arrivals first, the rising edge reached S0's MAC in DEF_WAIT, whose one
+  transition is `DEFERENCE_LOW` (`:1168`), and was spent there, and S0 transmitted into a level
+  that stayed at 1. Under the reference's order S0's release runs first, its MAC is in TXEV_WAIT
+  when the edge comes, and it counts the collision at 206.6 us. That is the "which events" the
+  paragraph above leaves open. Still an inference, not a measurement: that the reference's kernel
+  holds a bus receiver's collision status at 1 for the length of a collision as this bus does.
 - **Tests:** `netlab_device_coverage_tests "[k83]"` (`model/tests/test_eth_coax_mac.cpp`) pins
-  48 of 48 for both MACs.
+  48 of 48 for both MACs, each station's 8 to the next, and that the load does collide.
 
 ### I23 — OUR ip_arp_v4 does not know the module-data record OUR ip_dispatch publishes, and ends every run that holds both
 
@@ -13254,12 +13275,18 @@ should not spend it again.
 - **What differs:** in the reference ARP finds the node's IP and runs; here a node with our IP and
   our ARP stops at t = 0. Measured on the merge of `sim/dist-and-dispatch` with origin/main
   `33f1a1ae`: `ethernet_ip_station_adv`, `ethernet_lan_probe_adv`, `ethernet_rpg_wkstn_adv` and
-  `tr_pkt_analyzer_adv`, four of the 70 devices `netlab_device_coverage_tests` runs.
-- **Observable:** every one of those four devices' D3 is claimed from what its models do at t = 0,
+  `tr_pkt_analyzer_adv`, four of the 70 devices `netlab_device_coverage_tests` runs. Measured
+  2026-12-25 on the merge of `sim/ip-support` with origin/main `2b2585c8`, where the host, IGRP and
+  RRP models and the ATM devices made more IP devices model-complete: 74 of the 181 it runs, every
+  one that holds both `ip_dispatch` and `ip_arp_v4`, and no other; on the merge with `2f9ccd69`, 75
+  of 184, the MANET gateway now among them; on the merge with `ebc859f7`, 76 of 188, with
+  `ethernet_pkt_analyzer_adv`.
+- **Observable:** every one of those devices' D3 is claimed from what its models do at t = 0,
   before the end; no IP traffic over Ethernet or token ring through our ARP is possible in a
   library device until IP publishes the record ARP knows (or ARP reads IP's).
 - **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
-  through the kernel", which pins the four devices and the message.
+  through the kernel", which asserts that every device holding both ends on the message, that no
+  other does, and pins the count.
 
 ### K92 — docsis_attribute_definer's "Suppress Ethernet" symbol has the value of "Not Suppressed"
 
@@ -13309,6 +13336,382 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests [oms_buffer_pool_demo]` feeds a 12000-bit packet against the
   10000-bit limit and reaches the end state with the pool empty; LeakSanitizer reports both
   until the suppression names them.
+
+### K98 — server_mgr and its support file write past two buffers and print through a stale pointer, where only a misconfiguration, a trace or another model reaches them
+
+- **Module:** refport (servers)
+- **Status:** open 2026-12-23, VERIFIED -- the reference's own code, compiled here and not
+  patched; found by GCC 15.2's flow warnings on this tree's Debug build and read by hand
+- **Reference:** `servers/server_mgr.pr.c` and `servers/server_support.ex.c`, as the installation
+  ships them. Line numbers are our copies' (the reference's plus four).
+  (a) `server_mgr.pr.c:2136` and `:2394`: `sprintf` of a name read into a 512-byte `attr_string`
+  (an attribute value: `Disk Name`, and a storage partition's `Name`) into a 512-byte message
+  buffer behind fixed text of 55 and 24 characters -- and at `:2136` behind the partition's own
+  name as well. A name longer than 457 or 488 characters runs past the buffer, as GCC computes. Both are the error paths of `Detailed`-mode parsing: an invalid disk, a
+  partition name given twice.
+  (b) `server_support.ex.c:2586-2596`, `update_server_benchmark_string`: eleven `strncat` calls
+  whose bound is the source's own length (`strlen (x)`, or 1 for `","`), which bounds nothing;
+  GCC names the four of `","`. They build a 1024-byte `result` out of the pieces of a 1024-byte copy of the server type string
+  plus the 22-character `" 1 Thread(s) Per Core,"` and four commas. So a server type of more than
+  about 998 characters without "Thread" in it runs past `result`. The copy itself is
+  `strncpy (spec_str, orig_string, sizeof (spec_str))` (`:2573`), unterminated at 1024 characters.
+  Its one caller is `server_lookup_server_type` (`:2613`), which `server_mgr` does not call.
+  (c) `server_mgr.pr.c:517`, `server_mgr_print_advanced_server_configuration`, found by Clang's
+  `-Wconditional-uninitialized` (`netlab_refport_flow_gate`): the loop over the server's
+  `number_interfaces` prints `temp_iface`, which nothing in that loop assigns. It is whatever the
+  disk-interface loop above (`:478-480`) left there -- its last interface, printed once for every
+  interface -- or, when the local storage has no disk interface, an uninitialised pointer that is
+  then dereferenced. The procedure is a trace: it is called in `Detailed` mode with the `job_mgr`
+  trace on (`:876`) and from the process's diagnostic block (`:2897`).
+- **Ours:** `sim/modules/refport/ref/src/server_mgr.pr.c`, `sim/modules/refport/ref/src/server_support.ex.c`
+  (verbatim); `sim/modules/refport/CMakeLists.txt` (the two GCC warning classes, switched off
+  for those two files alone, with this finding named)
+- **What differs:** nothing in the text. Neither path runs in this product: (a) needs the
+  `Detailed` compatibility mode, whose dispatcher, CPU and disk children are not in the registry,
+  and a misconfigured name over 457 characters; (b) needs a caller this product does not carry;
+  (c) needs `Detailed` mode as well, or a diagnostic block run, which nothing outside the tests
+  asks for (`Network::diagnose`, `sim/modules/process/src/network.cpp:896`).
+- **Observable:** none in a run this product can make. Under the reference, a write past a stack
+  buffer (a) or past a 1024-byte heap block (b), on input no library model supplies; and (c) a
+  wrong trace, or a read through an uninitialised pointer, when a traced server has interfaces and
+  no disk interface.
+- **Tests:** none runs either path. `netlab_refport_tests [host]` runs `server_mgr` in its `Simple`
+  mode, and `netlab_refport_refuses_server_mgr_mainframe` the creation that the `Mainframe` mode
+  attempts.
+
+### K100 — the reference's IP support layer reads uninitialised automatics at 57 sites, one of them on every borrowed token of a CAR policer
+
+- **Module:** refport (ip, mpls, mobile ip: the 23-file IP support layer, `sim/tools/opnet/README.md` component 26)
+- **Status:** open 2026-12-23, VERIFIED -- the reference's own code, compiled here and not patched;
+  found by Clang 21's flow analysis (`netlab_refport_flow_gate`) when the 23 files entered
+  `ref/src`, and the definite site read by hand
+- **Reference:** `ip/ip_qos_support.ex.c:417` and 56 more sites in 17 of the 23 files, as the
+  installation ships them; line numbers are our copies' (the reference's plus four).
+  (a) `ip/ip_qos_support.ex.c:417`, `Ip_Qos_Car_Policy_Limit`: `potential_compounded_debt`, an
+  automatic `double` declared at `:244` and assigned nowhere, is incremented by the packet's
+  potential debt and then compared with the extended burst size at `:419-420`. The comparison
+  decides whether a packet that has to borrow tokens exceeds its committed access rate. Its one
+  caller is `ip_rte_support.ex.c`. Clang reports it as `-Wuninitialized`: on every path.
+  (b) ten `-Wsometimes-uninitialized` sites, each on the path the warning names:
+  `ip_acl_support.ex.c:4504` and `:4554` (`comm_number`), `ip_ot_support.ex.c:2179`
+  (`rte_proc_id`, when the loop finds nothing), `ip_qos_support.ex.c:5924`
+  (`rr_profiles_objid`), `ip_rte_map_support.ex.c:1972` (`list_array_ptr`),
+  `ip_rte_support.ex.c:5523` (`neighbor_ip_mod_data`) and `:7467` (`decompressed_size`, the
+  `default` of a switch), `mpls_lib_support.ex.c:1121` and `:1862` (`vector_size`).
+  (c) 47 `-Wconditional-uninitialized` sites, where the flow analysis cannot see the variable
+  set on every path; not read one by one: `ip_acl_support.ex.c` :2432, :2487, :2770, :4563, :4570;
+  `ip_cmn_rte_table.ex.c` :2401, :2402, :2929, :3136, :4367, :4673, :6043; `ip_dgram_sup.ex.c`
+  :1239, :1252; `ip_firewall.ex.c` :2956, :3188; `ip_ot_support.ex.c` :1036, :2065, :2161 (six
+  variables), :2225; `ip_qos_support.ex.c` :568, :1310, :2207, :3028, :3033, :4218, :5412, :6032,
+  :6102, :6909; `ip_rte_map_support.ex.c` :3411; `ip_rte_support.ex.c` :861, :1887, :7315, :7748,
+  :9143, :9834; `ip_rte_table_v4.ex.c` :320; `ip_support.ex.c` :390; `ip_vrf_table.ex.c` :1090;
+  `mobile_ip_support.ex.c` :1001; `mpls_lib_support.ex.c` :1201.
+- **Ours:** `sim/modules/refport/ref/src/` (the 23 files, verbatim);
+  `sim/modules/refport/tests/flow_gate_baseline.txt` (the counts, with this finding named)
+- **What differs:** nothing in the text. The layer is compiled in since 2026-12-23; a site runs
+  here only when the bridge to this product's IP or a ported model calls the procedure that holds
+  it.
+- **Observable:** under the reference, (a) makes a CAR policer's verdict on a packet that borrows
+  tokens depend on whatever the stack held: a conforming packet can be marked exceeding or the
+  reverse. (b) and (c), each on the path named, a value read before it is set.
+- **Tests:** `netlab_refport_flow_gate` (the counts, a ratchet); no test runs any of the paths.
+
+### K101 — the IP support layer formats into fixed buffers it can overrun, at 25 sites, and declares a 15-byte parameter that its callers pass 14
+
+- **Module:** refport (the IP support layer, `sim/tools/opnet/README.md` component 26)
+- **Status:** open 2026-12-23, VERIFIED -- the reference's own code, compiled here and not patched;
+  found by GCC 15.2's `-Wformat-overflow` and `-Wstringop-overread` and Clang 21's `-Wstrncat-size`,
+  each of which the other compiler does not report, when the 23 files entered the build
+- **Reference:** `ip/ip_firewall.ex.c:1560` and 29 more sites in 10 files, as the installation ships
+  them; line numbers are our copies' (the reference's plus four).
+  (a) `sprintf` into a fixed array, with a `%s` or `%d` GCC computes can be longer than the room
+  left, 24 sites. Three read: `ip_firewall.ex.c:1560` writes up to 73 bytes into 32;
+  `ip_notif_log_support.ex.c:5666` up to 288 into 64; `mpls_support.ex.c:1251` up to 293 into 128.
+  The rest: `ip_acl_support.ex.c` :2595, :2627, :3849, :3859; `ip_dgram_sup.ex.c` :889;
+  `ip_firewall.ex.c` :1581, :1783, :1929, :5512; `ip_notif_log_support.ex.c` :5829, :6047;
+  `ip_ot_support.ex.c` :1564; `ip_qos_support.ex.c` :1710, :1713; `ip_rtab_sup_v4.ex.c` :225, :226;
+  `ip_rte_support.ex.c` :11523, :12109; `mpls_support.ex.c` :1253, :1256, :1269.
+  (b) `ip_rte_support.ex.c:3558` declares `ip_rte_comp_decomp_trace_print`'s last parameter
+  `const char action [15]`, and five callers pass a 14-byte literal: `:2455`, `:2513`, `:2664`,
+  `:5126`, `:5173`. No read past it is in the procedure's text; GCC reports the declaration.
+  (c) `ip_notif_log_support.ex.c:6284` appends an interface name with
+  `strncat (hash_key, intf_name, sizeof (hash_key) - strlen (hash_key))`: `strncat` writes that many
+  characters and then a NUL, so a name that fills the buffer writes one byte past it. Clang 21's
+  `-Wstrncat-size`.
+- **Ours:** `sim/modules/refport/ref/src/` (the files, verbatim); `sim/modules/refport/CMakeLists.txt`
+  (the three warnings off for those files alone, each for the compiler that reports it)
+- **What differs:** nothing in the text. Each of (a) is a log or trace message built from a name or
+  a number, so it runs only when a log or a trace is written for the case it names.
+- **Observable:** under the reference, a node or interface name long enough overruns a stack
+  buffer while a message is formatted: undefined behaviour, in practice a corrupted neighbour or a
+  crash. (b) none, as far as the text goes. (c) one byte past a stack buffer, for an interface name
+  that fills it.
+- **Tests:** none runs any of the sites. The build is the record: the two warnings are errors
+  everywhere else.
+
+### K102 — the reference's IP module data exists in full only on a node that holds a reference model of the IP support layer; any other IP node's is a partial view of this product's IP
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.cpp`, `src/ip_rte_bridge.c`; the view, `src/ref_ip_rte_view.c`, `src/ref_ip_support.cpp`)
+- **Status:** open 2026-12-23, VERIFIED -- by construction; narrowed 2026-12-24 on the merge with
+  main's `serial_hub` (#325), which brought the view: the refusal that stood for the other IP
+  nodes is gone
+- **Reference:** `ip/ip_dispatch.pr.c:954`, where every IP module registers its `IpT_Rte_Module_Data`
+  with `ip_support_module_data_htable_entry_add` (`ip/ip_support.ex.c:839`) when it initialises, so
+  `ip_support_module_data_get` (`ip/ip_support.ex.c:867`) answers for every IP node of the network
+  and answers OPC_NIL only for a node with no IP.
+- **Ours:** this product's IP is not `ip_dispatch` and keeps its own module data
+  (`sim/modules/ip/include/netlab/ip/module_data.hpp`). The bridge builds the reference's, and a
+  mirror route table, for a node that holds a module of a client model of the bridge and for no
+  other node (`ip_bridge_client`); `ip_support_module_data_get` is renamed on `ip_support.ex.c`
+  alone, and its wrapper in `sim/modules/refport/src/ip_rte_bridge.c` answers any other IP node
+  with the view `sim/modules/refport/src/ref_ip_support.cpp` builds (its procedure netlab_ref_ip_rte_view_get): a snapshot in
+  the reference's layout of that node's interface table, built the first time it is asked for in a
+  run, which fills the members `sim/modules/refport/src/ref_ip_rte_view.c` lists and leaves every
+  other one zero or OPC_NIL. It refuses by name a node of another partition, an unnumbered
+  interface, and an interface whose stream reaches a module that is not a point-to-point
+  transmitter, and answers OPC_NIL while the node's IP has no interface table yet.
+- **What differs:** the reference answers the live module data of every IP node; this product
+  answers it for the client models' nodes, a partial snapshot for the other IP nodes, and OPC_NIL,
+  as the reference does, for a node with no IP. The calls that reach another node's module data
+  are `ip_obtain_neighbor_router_id` (`ip/ip_rte_support.ex.c:5524`), `ip_loopback_address_from_node_id`
+  (`:9111`), `serial_hub`'s initialisation (`ref/src/serial_hub.pr.c:796-830`) and, inside
+  `ip_support.ex.c` itself, `:166`, `:1273` and `:1980`; the last three call the renamed procedure
+  directly and so answer OPC_NIL for such a node, which their callers read as "not an IP node".
+- **Observable:** a model that reads a member of a non-client node's module data that the view
+  does not fill reads zero, where the reference's reads what its IP computed; `serial_hub` reads
+  only filled members (its cases in `netlab_refport_tests`). A model that reads it twice across an
+  interface change sees the first.
+- **Tests:** `netlab_refport_tests "[ip_bridge]"`, "a node holding a client of the bridge gets
+  module data ..." (the non-client router has none and no observer); the `serial_hub` cases of
+  `netlab_refport_tests`; `netlab_refport_refuses_serial_hub_cross_partition` (the partition refusal).
+
+### K103 — the bridge's interfaces carry the "Metric Information" defaults and a load of zero, whatever the model says
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.c`)
+- **Status:** open 2026-12-23, VERIFIED -- by reading both sides
+- **Reference:** `ip/ip_dispatch.pr.c:8282`, `ip_intf_metrics_read`, which reads each interface's
+  `Metric Information` row (Bandwidth, Delay, Reliability, Load) into `user_metrics`;
+  `ip/ip_rte_support.ex.c:4711`, `ip_inface_statistic_update`, which adds every forwarded
+  packet's size to the output interface's `load_bits` (`:4733`, `:4774`)
+- **Ours:** `sim/modules/refport/src/ip_rte_bridge.c`, `ipb_iface_build`. This product's IP models
+  carry no `Metric Information` attribute, so every interface's `user_metrics` is that attribute's
+  default (`sim/docs/spec-ip-routing-core.md`, the attribute table): Bandwidth "Link Bandwidth",
+  which is the link's data rate in kbps; Delay "Default", -1.0, which `igrp.pr.c:3962` replaces with
+  a delay computed from the link speed; Reliability 255; Load 255. This product's IP forwards with
+  its own code, which does not count into the reference's `load_bits`, so it stays 0.
+- **What differs:** a configured interface metric, and the load a reference protocol computes from
+  traffic. Reliability is the reference's own 1.0 either way (`ip_dispatch.pr.c:2301`), and
+  this product's IP sets the same.
+- **Observable:** a reference model that composes a metric from these (IGRP, EIGRP) computes it from
+  the link speed alone, as for an interface left at its defaults with no traffic through it.
+- **Tests:** none yet runs a reference model that reads them; the IGRP port is where they will be
+  asserted.
+
+### K104 — the mirror route table carries this product's IPv4 routes only, with integer metrics and a 32-bit process number
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.c`, `src/ip_rte_bridge.cpp`)
+- **Status:** open 2026-12-23, VERIFIED -- by construction
+- **Reference:** `ip/ip_cmn_rte_table.ex.c:614`, `Inet_Cmn_Rte_Table_Entry_Add_Options`, whose
+  metric is an `int` and whose `IpT_Rte_Proc_Id` keeps a protocol and a 32-bit AS number
+  (`ip_cmn_rte_table.h`, `IP_CMN_RTE_TABLE_UNIQUE_ROUTE_PROTO_ID`); it holds IPv4 and IPv6 routes and
+  serves VRF tables as well (`ip/ip_vrf_table.ex.c`)
+- **Ours:** the mirror (`sim/modules/refport/src/ip_rte_bridge.c`) is kept in step with `ip::Fib`, which holds IPv4 routes, a `double` metric
+  and a 64-bit `source_id`. A call into ip::Fib reaches the mirror with its metric cast to `int`
+  and its source id masked to 32 bits; a reference call on an IPv6 prefix, or on a VRF table, stays
+  in the reference's table and does not reach ip::Fib.
+- **What differs:** a fractional metric of this product's arrives truncated; a source id above 32
+  bits arrives masked; IPv6 and VRF routes of a reference model are in the reference's table alone.
+- **Observable:** none in what this product installs today: RIP hop counts, OSPF costs and the
+  composite metrics of EIGRP and IS-IS are integers, and every source id is an AS or process
+  number below 2^32. No ported model installs IPv6 or VRF routes.
+- **Tests:** `netlab_refport_tests "[ip_bridge]"`, "a node holding a client of the bridge gets
+  module data whose route table mirrors ip::Fib" (every entry's protocol, source id, distance,
+  hop count and first hop compared).
+
+### K105 — the router redundancy models' trace messages print a 64-bit process id with %d, a pointer through unsigned int, and names into buffers too small for them
+
+- **Module:** refport (the router redundancy models, `ref/src/rrp_mgr.pr.c`, `ref/src/hsrp.pr.c`,
+  `ref/src/hsrp_group.pr.c`)
+- **Status:** open 2026-12-23, VERIFIED -- by compilation, on both compilers
+- **Reference:** `rrp/rrp_mgr.pr.c:164`, `:230`, `:280` and `rrp/hsrp.pr.c:724`, `:923`, `:1040`,
+  `:1153` print `op_pro_id ()` -- an `OpT_Pro_Id`, 64 bits in this product's `opnet.h` -- with
+  `%d`; `rrp/hsrp.pr.c:1148` prints a `List*` as `(unsigned int)` with `%x`; six `sprintf`s of
+  `rrp/hsrp.pr.c` (`:903` to `:1225`) and six of `rrp/hsrp_group.pr.c` (`:555` to `:2449`) write
+  an interface or group name of up to 255 or 511 bytes into a message buffer with less room
+  (line numbers the installation's; ours are four on)
+- **Ours:** the three files verbatim (`sim/modules/refport/ref/src`), compiled with
+  `-Wno-format`, `-Wno-pointer-to-int-cast` and GCC's `-Wno-format-overflow` on those files alone
+  (`sim/modules/refport/CMakeLists.txt`, the block before `ip_cmn_rte_table.ex.c`'s)
+- **What differs:** nothing in what the models do. A trace message would print a truncated
+  process id or pointer, and an interface or group name long enough would overrun the message
+  buffer: undefined behaviour in both, the reference's own.
+- **Observable:** only with an ODB trace on (`op_prg_odb_ltrace_active ("hsrp")` and the like):
+  every one of the sites is inside such a test or builds a message only a trace prints. No test
+  or validation case turns one on, and every interface and group name in them is short.
+- **Tests:** none can be: the sites are not reached. The flow gate reads the three files
+  (`netlab_refport_flow_gate`).
+
+### K106 — the reference's network-wide IP address table is not built
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.c`)
+- **Status:** open 2026-12-23, VERIFIED -- by test; narrowed 2026-12-24 to the address table
+- **Reference:** `ip/ip_rtab_sup_v4.ex.c:26-27`, the NATO tables `ip_networks_table_handle` and
+  `ip_table_handle`, which the reference's `ip_dispatch` creates in `ip_rtab_init`
+  (`ip/ip_dispatch.pr.c:4872-4893`) and fills in `ip_dispatch_init_phase_2`: one address and one
+  network per numbered interface (`:2177-2184`) and per subinterface (`:3121-3134`, through
+  `ip_rtab_local_network_register`, `:5427`), the static routes' destinations (`:2664`), and
+  addresses alone at `:6299`, `:11669`, `:11697` and `:12271`. `hsrp_group` registers its virtual
+  address in the address table at run time (`rrp/hsrp_group.pr.c:2309-2341`).
+- **Ours:** the NETWORKS table is built since 2026-12-24, before the run, in the reference's order
+  (`sim/modules/refport/src/ip_rte_bridge.cpp`, `networks_init`; `sim/docs/node-models.md`, "The IP
+  networks table"), so this finding's first form -- `inet_rtab_network_convert` refused by name --
+  is retired with its test. The ADDRESS table is not built: `ip_table_handle` stays `OPC_NIL`, and
+  the two node-from-address lookups of `ip_support.ex.c` answer "absent" (the same file).
+- **What differs:** a reference reader of the address table finds no address:
+  `inet_support_node_id_from_ip_address_get` and `inet_address_to_nodename` answer as the reference
+  does for an address nobody holds, and `hsrp_group` does not register its virtual address. The
+  table is left out because `hsrp_group` writes it during the run, from the partition it runs in,
+  and calls `op_sim_end` if it is already complete; and because the reference's order for it needs
+  the sites above, which this product's IP has no counterpart for.
+- **Observable:** a reference model of the layer naming a node by its address prints "Unknown".
+  No validation case holds a reference model of the layer.
+- **Tests:** `netlab_refport_tests "[ip_bridge]"`, "with no address table, a node lookup by address
+  answers absent".
+
+### K107 — the reference's view of an IP interface table keeps a Shutdown interface that has no link
+
+- **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.cpp`)
+- **Status:** open 2026-12-24, VERIFIED -- by reading
+- **Reference:** `ip/ip_dispatch.pr.c:1863-2393`: `ip_dispatch_init_phase_2` builds an interface's
+  entry, and registers its network, only when the interface has a link (`line_objid`, from
+  `ip3_link_iface_link_from_index`, `ip/ip_auto_addr_sup_v4.ex.c:5052`) or is Unconnected, a
+  loopback, a tunnel or an aggregate. An Active interface with no link has become Unconnected
+  (`:1611`, `:1747`); a Shutdown one has not, and is left out.
+- **Ours:** the bridge gives the reference's code the reference's view of the interface table. It
+  leaves out a physical interface with no output stream, as `:1585-1592` does, and the IP networks
+  table follows the same rule (`sim/modules/refport/src/ip_rte_bridge.cpp`, `reference_keeps`). It
+  does not apply the link rule: this product's interface keeps no link, and finding one is the
+  reference's node traversal (`ip3_interface_from_link`, `ip_auto_addr_sup_v4.ex.c:1529`, through
+  `oms_gw`), which is not carried. A Shutdown interface with an output stream and no link is kept;
+  an Active one stays Active where the reference's is Unconnected.
+- **What differs:** for a Shutdown interface with a stream and no link, the reference's interface
+  table lacks the interface and its networks table lacks the interface's network, unless another
+  interface registers it. Here the mirrored table holds it and the network is registered in its
+  place in the order, so every network registered after it has an index one higher. `igrp` sizes
+  its route table by the networks table (`igrp/igrp.pr.c:4839`) and addresses it by network index
+  (`:1140`, `:4145`, `:5361`): its table has one slot more, and the networks after that one sit one
+  index later. A Shutdown interface carries no route, so igrp learns nothing through it.
+- **Observable:** only in a network with a Shutdown interface that has a stream and no link. No
+  validation case holds a reference model of the layer.
+- **Tests:** none for the difference; `netlab_refport_tests "[ip_bridge]"` asserts the stream rule
+  and that a Shutdown interface with a stream is kept and registered.
+
+### K108 — the reference's spinlock lets its holder in again; this product's deadlocked on it
+
+- **Module:** refport (`src/prg_c_shim.cpp`, `prg_mt_spinlock_acquire` and `_release`)
+- **Status:** closed 2026-12-24, VERIFIED -- by test, on this product. The reference's own lock was
+  not measured (no VM probe this round); that it is re-entrant is read from its library, which
+  needs it to be
+- **Reference:** `utilities/oms/nato.ex.c` (`ref/src/nato.ex.c`, lines of this copy):
+  `nato_table_build_complete` holds the table's lock from `:180` to `:322`. Inside it, for every
+  subnetted network of the IP networks table, it calls `nato_table_inet_address_register` (`:218`),
+  which takes and releases the same lock (`:470`, `:501`). Every network with a subnet in it goes
+  through there, so the reference's lock lets the thread holding it in again, or does nothing in
+  a sequential run.
+- **Ours:** until 2026-12-24 the shim's lock was a plain compare-and-swap of the int, so the
+  second acquire spun for ever. The first network to reach it was the IP networks table the bridge
+  builds (`sim/docs/node-models.md`, "The IP networks table"), where the run hung at t = 0. The
+  lock now holds its holder's per-thread token, and each thread counts how deep it holds each
+  lock. It is free after the last release, and a release by a thread that does not hold it frees
+  it, as before.
+- **What differs:** nothing now. Before, any reference code that took a lock it held hung the run.
+- **Observable:** was: a network holding a client model of the bridge with a subnetted network
+  hung at its start.
+- **Tests:** `netlab_refport_tests "[prg]"`, "prg_mt_spinlock lets its holder in again and is free
+  after the last release"; `"[ip_bridge]"`, the networks-table cases, which hung without it.
+
+### K109 — the common route table leaks a promoted backup entry and a combined redistribution list
+
+- **Module:** refport (ip, the IP support layer)
+- **Status:** open 2026-12-24, VERIFIED -- the reference's own code, compiled here and not patched;
+  found by LeakSanitizer and read by hand
+- **Reference:** `ip/ip_cmn_rte_table.ex.c` (`ref/src/ip_cmn_rte_table.ex.c`, lines of this copy).
+  (a) `ip_cmn_rte_table_rte_list_entry_delete` promotes a backup when the owning protocol's route
+  goes: it removes the first backup entry from the list with `op_prg_list_remove` (`:3318`), reads
+  its protocol and calls that protocol's install procedure, and never frees the entry, which
+  `ip_cmn_rte_enter_backup` allocated (`:5703`). The other removal of a backup entry, `:5819-5820`,
+  does free it. (b) `ip_cmn_rte_table_entry_redistribute` asks
+  `ip_cmn_rte_table_redist_matrix_entries_combine` for a new list (`:6833`) when a route changes
+  protocol, and releases it with `prg_list_free` (`:6591`), which empties a list "without
+  deallocating the list itself" (the kernel's `prg_list_funcs.h:31`), so the list's header is
+  lost -- the same pattern as K67.
+- **Ours:** `sim/modules/refport/ref/src/ip_cmn_rte_table.ex.c` (verbatim), run as the mirror route
+  table of the IP support layer's bridge; `sim/modules/refport/tests/test_ip_encap_v4.cpp` (the
+  leak suppressions, which name the two procedures)
+- **What differs:** nothing in the text. In a reference run the memory is lost the same way, for the
+  rest of the simulation.
+- **Observable:** memory: 24 bytes per promoted backup and 40 per change of a route's protocol
+  that redistributes, for the rest of the run. Nothing a result shows.
+- **Tests:** `netlab_refport_tests "[rrp]"`, "an interface failure under a RIP backup promotes it,
+  through the networks table": the promotion at 40 s gives both, 128 bytes in 4 allocations over
+  its runs, reported by LeakSanitizer until the suppressions name them.
+
+### K170 — hsrp and igrp read automatics on paths the compiler cannot show assigned them, at nine sites
+
+- **Module:** refport (rrp, igrp)
+- **Status:** open 2026-12-24, VERIFIED -- the reference's own code, compiled here and not
+  patched; found by Clang 21's flow analysis (`netlab_refport_flow_gate`) and read by hand
+- **Reference:** `rrp/hsrp.pr.c` and `igrp/igrp.pr.c` (`ref/src/`, lines of these copies).
+  (a) `hsrp.pr.c:1538`, `hsrp_msfc_non_designated_group_objid_get`: `ith_intf_objid` is assigned
+  only inside the loop over the interfaces (`:1525`) and read after it. Read by hand, this one is
+  NOT a defect: the read is reached only when the loop broke on a match (`:1532-1534` return
+  otherwise), and that iteration assigned it. It is listed because the gate counts it.
+  (b) `igrp.pr.c:2783`, `igrp_node_recover`, in its loop over the interface table: an interface
+  that is neither a loopback nor unlinked, and not physical either -- a subinterface -- assigns
+  `link_condition` nothing, so it keeps the previous interface's value, or none on the first.
+  (c) `igrp.pr.c:5287`, `:5423`, `:5463`, `:5775`, `:5868`, `:5884`, `:5895`: automatics of the
+  process function (`:4518-4554`) that the `wait` state's exit block assigns only on the
+  interrupt that leads to the state reading them -- `command`, `pkptr`, `src_addr` and
+  `received_intf_addr` on a stream interrupt (`igrp_pk_receive`, `:5152`), `interface_table_marker`
+  on a failure or recovery (`:5122`), `dest_ptr` and `current_route_index` on a route that passed
+  the filters (`:5393`, `:5433`). The compiler cannot tie the assignment to the read; whether every
+  path that reaches a read assigned it first is not established here for every site.
+- **Ours:** `sim/modules/refport/ref/src/hsrp.pr.c`, `sim/modules/refport/ref/src/igrp.pr.c`
+  (verbatim); `sim/modules/refport/tests/flow_gate_baseline.txt` (the counts)
+- **What differs:** nothing in the text.
+- **Observable:** (a) none, as above; (b) needs a subinterface, which the IP support layer's bridge
+  does not build, and a node recovery. (c) none seen: the igrp cases
+  run every one of those states and reach no wrong value they assert against.
+- **Tests:** `netlab_refport_flow_gate` (the counts, as a ratchet); `netlab_refport_tests
+  "[igrp]"` runs the states of (c).
+
+### K171 — the IP address package's dotted-string parser shifts a signed 255 into the sign bit
+
+- **Module:** refport (the IP address package)
+- **Status:** closed 2026-12-24, VERIFIED by UndefinedBehaviorSanitizer -- an ADAPTATION of the
+  reference's file, marked in it: two shifts made unsigned
+- **Reference:** `ip/ip_addr_v4.ex.c` (`sim/modules/refport/ref/src/ip_addr_v4.ex.c`, lines of this
+  copy): the macros `Inet_Ipv4_Addr_Component_Set` (`:55-56`) and `Inet_Ipv4_Addr_Component_Mask`
+  (`:59`) shift an `int` -- the component `atoi` returned, and the literal `255` -- left by
+  `24 - 8 * index`. For the first component that is 24 places, so a first component of 128 or more
+  (`255.255.255.0`, every class B, C, D and E address and every mask) shifts a 1 into the sign bit
+  of an `int`: undefined behaviour in C, reached from `inet_addr_str_parse_v4` (`:1561`) on every
+  such dotted string.
+- **Ours:** `sim/modules/refport/ref/src/ip_addr_v4.ex.c:56` shifts `(unsigned int) (value)` and
+  `:59` shifts `255u`; each line says `ADAPTED, K171`, and the file's header says so. Nothing else
+  in the file changed.
+- **What differs:** nothing a run can see on this compiler: GCC and Clang both gave the
+  two's-complement result the reference's own compiler is taken to have given, and the address
+  bits are the same either way. What differs is that the reference's text is undefined behaviour,
+  which an optimiser is free to break, and ours is not.
+- **Observable:** before the change, every process that parsed such a string printed "left shift
+  of 255 by 24 places cannot be represented in type 'int'" under UBSan
+  (`netlab_refport_tests "[ip_bridge]"`, and `netlab_device_coverage_tests` on another branch);
+  after it, none.
+- **Tests:** `netlab_refport_tests "[ipaddr]"`, "the dotted-string parser shifts no signed
+  value" (`sim/modules/refport/tests/test_ip_addr_v4.cpp`), which parses `255.255.255.0` and
+  `128.0.0.1` and checks the address; run with `UBSAN_OPTIONS=halt_on_error=1` it fails on the
+  reference's text and passes on ours.
 
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 

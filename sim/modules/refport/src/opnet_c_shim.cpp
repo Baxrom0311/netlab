@@ -41,6 +41,7 @@
 #include "netlab/process/kp.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "netlab/refport/unimplemented.hpp"
+#include "gdf_search.hpp"
 #include "struct_fields.hpp"
 
 // The KP layer's constants that cross this boundary AS NUMBERS, captured before opnet.h's macros
@@ -1812,6 +1813,14 @@ void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
 // "wlan_mac", and this product's own wireless module already registers a `wlan_mac` of its own
 // (wireless/src/mac.cpp); the reference's is registered as `ref:wlan_mac` (src/refport_models.cpp)
 // so that both can be in one registry, and a reference parent gets the reference's child.
+//
+// A model this product's registry does not hold is refused in its own name. The reference's code
+// never asks whether the create worked: of the 555 sources, none tests the handle with
+// op_prohandle_valid within three lines of an op_pro_create (measured 2026-12-23), and every site
+// goes on to register interrupts for it or invoke it. Handing back an invalid handle made the
+// refusal come one call later and in another procedure's name -- op_intrpt_type_register, for
+// dhcp_mgr's dhcp_client (ref/src/dhcp_mgr.pr.c:90-100). UNVERIFIED: what the reference's kernel
+// does for a name it has no model of; the VM was not asked this round.
 ::Prohandle op_pro_create(const char* model_name, void* parmem) {
     std::string name = model_name ? model_name : "";
     if (auto* m = kp::op_kp_module(); m != nullptr && !name.empty()) {
@@ -1819,6 +1828,12 @@ void op_ici_print(const ::Ici* i) { if (i) (void) kp::op_ici_print(*ici(i)); }
         if (m->network().models().find(ref) != nullptr) name = ref;
     }
     auto r = kp::op_pro_create(name, parmem);
+    if (!r && r.error() == np::KpError::NotFound) {
+        static thread_local std::string why;
+        why = std::string("op_pro_create (process model '") + (model_name ? model_name : "") +
+              "', which is not in this product's registry)";
+        unimplemented(why.c_str());
+    }
     return r ? out_ph(*r) : out_ph(np::ProHandle{});
 }
 ::Compcode op_pro_invoke(::Prohandle h, void* argmem) {
@@ -2667,16 +2682,27 @@ void op_prg_cmo_dealloc(void* ptr) { prg_mem_free(ptr); }    // prg_mem_funcs.h:
 // (ref/data/PROVENANCE.tsv), and then the working directory, where a user's own file goes. The
 // shipped tables therefore cannot be shadowed by a file of the same name in the working directory.
 // A name with a directory part is opened as given; a bare name without a suffix is tried as .gdf
-// and then as .csv (kp.hpp says why, and that the preference is ours). A file found nowhere is
-// OPC_NIL -- the reference's own answer for a file it cannot find. '#' lines and blank lines are
-// dropped by the KP; that is measured against one shipped .gdf (process-kp-coverage.md) and
-// UNVERIFIED as a rule.
-::List* op_prg_gdf_read(const char* file_name) {
+// and then as .csv (kp.hpp says why, and that the preference is ours) -- igrp asks for
+// "igrp_metric_compute_support" (ref/src/igrp.pr.c:647). A file found nowhere is OPC_NIL -- the
+// reference's own answer for a file it cannot find. '#' lines and blank lines are dropped by the
+// KP; that is measured against one shipped .gdf (process-kp-coverage.md) and UNVERIFIED as a rule.
+// gdf_read_lines is the same search for this product's own callers (src/refport_igrp_models.cpp).
+extern "C++" {
+namespace netlab::refport {
+std::optional<std::vector<std::string>> gdf_read_lines(std::string_view file_name) {
     std::vector<std::string> dirs{NETLAB_REFPORT_DATA_DIR};
     std::error_code ec;
     const std::filesystem::path cwd = std::filesystem::current_path(ec);
     if (!ec) dirs.push_back(cwd.string());
-    auto r = kp::op_prg_gdf_read(sv(file_name), dirs);
+    auto r = kp::op_prg_gdf_read(file_name, dirs);
+    if (!r) return std::nullopt;
+    return std::move(*r);
+}
+}  // namespace netlab::refport
+}  // extern "C++"
+
+::List* op_prg_gdf_read(const char* file_name) {
+    auto r = netlab::refport::gdf_read_lines(sv(file_name));
     if (!r) return nullptr;
     ::List* out = prg_list_create();
     for (const std::string& line : *r) {

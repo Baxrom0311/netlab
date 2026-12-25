@@ -21,7 +21,11 @@
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "struct_fields.hpp"
+#include "netlab/refport/ip_bridge.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "ref_host_models.hpp"
+#include "ref_igrp_models.hpp"
+#include "ref_rrp_models.hpp"
 #include "ref_atm_device_models.hpp"
 #include "ref_tail_models.hpp"
 #include "ref_wlan_models.hpp"
@@ -1848,6 +1852,9 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // NEVER REGISTERED -- leaving the 213 devices that name it blocked while the registry looked
     // as though it held the model. A duplicate of one model must not be able to hide the rest.
     process::KpStatus first_failure{};
+    // The bridge to the reference's IP support layer: idle until a client model is in a network
+    // (src/ip_rte_bridge.cpp).
+    if (auto r = ip_bridge_register(reg); !r && first_failure) first_failure = r;
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,
@@ -1861,6 +1868,12 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     (void)ethernet_structs_registered();
     // The models that each complete one or two devices: src/refport_tail_models.cpp.
     if (auto r = register_tail_models(reg); !r && first_failure) first_failure = r;
+    // dhcp_mgr and server_mgr: src/refport_host_models.cpp.
+    if (auto r = register_host_models(reg); !r && first_failure) first_failure = r;
+    // rrp_mgr, hsrp and hsrp_group: src/refport_rrp_models.cpp.
+    if (auto r = register_rrp_models(reg); !r && first_failure) first_failure = r;
+    // igrp: src/refport_igrp_models.cpp.
+    if (auto r = register_igrp_models(reg); !r && first_failure) first_failure = r;
     // The ATM devices' further models: src/refport_atm_devices.cpp.
     if (auto r = register_atm_device_models(reg); !r && first_failure) first_failure = r;
     // The wireless LAN MAC: src/refport_wlan_models.cpp.

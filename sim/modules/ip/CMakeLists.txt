@@ -11,6 +11,7 @@ add_library(netlab_ip
   src/forwarding.cpp
   src/routing_api.cpp
   src/dispatch.cpp
+  src/iface_plan.cpp
   src/central_cpu.cpp
   src/output_iface.cpp
   src/icmp.cpp
@@ -29,7 +30,8 @@ add_executable(netlab_ip_tests
   tests/test_ppp_framing.cpp
   tests/test_icmp.cpp
   tests/test_determinism.cpp
-  tests/test_acceptance.cpp)
+  tests/test_acceptance.cpp
+  tests/test_iface_plan.cpp)
 target_include_directories(netlab_ip_tests PRIVATE tests)
 target_link_libraries(netlab_ip_tests PRIVATE netlab_ip Catch2::Catch2WithMain)
 add_test(NAME netlab_ip_tests COMMAND netlab_ip_tests)

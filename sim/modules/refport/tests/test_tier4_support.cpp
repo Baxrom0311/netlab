@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "script_process.hpp"
@@ -964,4 +965,26 @@ TEST_CASE("oms_dl: loading the vendor's shared library is refused by name", "[re
     // The child did not run to the end: it was aborted (a signal, or the sanitizer's exit).
     CHECK_FALSE((WIFEXITED(status) && WEXITSTATUS(status) == 0));
     CHECK(err.find("prg_dl_shobj_load") != std::string::npos);
+}
+
+// Finding K108: the reference's nato_table_build_complete holds a table's lock and registers through
+// nato_table_inet_address_register, which takes the same lock (ref/src/nato.ex.c:180, :470, :501).
+// The holder is let in again, and the lock is free only after the last release.
+TEST_CASE("prg_mt_spinlock lets its holder in again and is free after the last release", "[refport][prg]") {
+    PrgT_Mt_Spinlock lock = 0;
+    prg_mt_spinlock_acquire(&lock);
+    prg_mt_spinlock_acquire(&lock);  // a non-re-entrant lock spins here for ever
+    prg_mt_spinlock_release(&lock);
+    CHECK(lock != 0);  // still held
+    prg_mt_spinlock_release(&lock);
+    CHECK(lock == 0);
+    bool other = false;
+    std::thread t([&] {
+        prg_mt_spinlock_acquire(&lock);
+        other = true;
+        prg_mt_spinlock_release(&lock);
+    });
+    t.join();
+    CHECK(other);
+    CHECK(lock == 0);
 }

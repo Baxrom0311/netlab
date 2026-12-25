@@ -1028,6 +1028,36 @@ so without this the reference's CPU would be created with zero elements and the 
 submitted to it would index an empty array (measured; finding K53). The defaults were decoded from
 the `.pr.m` and are stated at the procedure.
 
+### 8.4 Network-wide initialisation before the run, and reading as a module (2026-12-24)
+
+The reference's models do their network-wide initialisation in their first invocation, at an
+instant every module of the network shares and only one partition sees.
+`ProcessModelRegistry::add_network_init(name, fn)` is that work as this kernel does it:
+`Network::run_until` calls every one once per network, in the order they were added. It runs
+after every attribute declarer (8.3) and before the first begsim interrupt, on one thread, while
+nothing has run. A second init of the same name is refused. A failure ends the start of the run
+with it.
+
+`Network::read_as(module, fn)` is how such an init reads a module's configuration the way the
+module itself will. It runs `fn` with `module` current for the KP layer, and with no kernel
+context, no interrupt and no process:
+- attribute, topology and registry reads answer as they do in the module's own invocation;
+- what would schedule, send, invoke or cancel answers `KpError::NoContext`. Every such path
+  already answered that way without a kernel context; the one statistic-wire send that read the
+  clock first now checks it.
+- `read_as` answers `KpError::Running` once the run has started.
+
+`Network::begsim_order()` is the order the begin-simulation interrupts are delivered in (finding
+K72). `run_until` posts them in exactly this order, so an init can reproduce the order in which
+the modules will start. The order is node priority, then module priority, higher first; then
+processors, then queues, then transceivers running a model; then object id.
+
+The one user so far is refport's bridge, which builds the reference's network-wide IP networks
+table from each IP module's configuration (`sim/docs/node-models.md`, "The IP networks table").
+Tests: `netlab_process_tests` "a network init runs once, after the declarers and before any
+begsim, and read_as reads as the module will", and "begsim_order is the order the
+begin-simulation interrupts are delivered in".
+
 ## 9. Distributions and utilities
 
 OPNET distribution strings use OPNET's argument order (`simple_source` offers `exponential (mean)`,
