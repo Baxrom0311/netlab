@@ -121,7 +121,16 @@ public:
 
     // Duplex link between two ports: two streams with the propagation delay plus the channel
     // attributes both MACs read (data rate, delay, peer transceiver, ber, ecc threshold).
-    void connect(const Port& a, const Port& b, const LinkSpec& spec);
+    // With link objects on (set_link_objects), the two streams are a duplex link object's
+    // carriers instead (process::Network::add_link), and its id is returned; otherwise
+    // kInvalidObjId.
+    ObjId connect(const Port& a, const Port& b, const LinkSpec& spec);
+
+    // Build point transceivers (ModuleKind::PtTx / PtRx) and join ports with link objects, so a
+    // link can fail and recover during the run (process::Network::fail). Must be set before the
+    // first node is added. Off by default: the cases built before this keep their objects, their
+    // object ids and therefore their random streams exactly as they were.
+    void set_link_objects(bool on) { link_objects_ = on; }
 
     process::Network& network() { return *net_; }
 
@@ -146,6 +155,7 @@ private:
 
     process::Network* net_;
     EthShared* shared_;
+    bool link_objects_ = false;
 };
 
 // Registers every Ethernet process model and the packet/ICI formats (idempotent).

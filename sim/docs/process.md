@@ -180,7 +180,7 @@ Types used in the library (constants are public vocabulary): `OPC_INTRPT_BEGSIM`
 | process | `op_intrpt_schedule_process(prohandle, time, code)` | wake a child; `op_pro_invoker` reports `OPC_PROINV_INDIRECT` |
 | stat | statistic wire trigger | `op_intrpt_stat()` index, `op_stat_local_read(index)` |
 | access | `op_strm_access(instrm)` by the downstream module, delivered at once to the stream's source with `op_intrpt_strm()` = the source's output index | passive queues (`pc_fifo`: forward one packet with `op_pk_send_quiet`) |
-| fail / recover | failure/recovery of a node or module, if the module's `failure intrpts` / `recovery intrpts` is `local only` (own node/module only) or `network wide` (every failing object); `op_intrpt_source()` is the failing object's node | routing protocols use `network wide` and compare the source with their own node |
+| fail / recover | failure/recovery of a node or module, if the module's `failure intrpts` / `recovery intrpts` is `local only` (own node/module only) or `network wide` (every failing object); `op_intrpt_source()` is the failing object's node. Failure/recovery of a point-to-point LINK goes to `network wide` modules only, with the link as `op_intrpt_source()` (8.1c) | routing protocols use `network wide` and compare the source with their own node; the bridge compares it with each port's link |
 | regular | module attribute `intrpt interval` | periodic wake-up |
 | procedure | `op_intrpt_schedule_call(time, code, fn, arg)` | TCP/OSPF timers (no FSM involvement) |
 | procedure, at the end | `schedule_call_at_endsim(code, fn, arg)` | the reference's `op_intrpt_schedule_call (OPC_INTRPT_SCHED_CALL_ENDSIM, ...)`: a last statistic update, closing a report (52 call sites) |
@@ -637,7 +637,7 @@ ranking and not a census).
 | `name` | 19 / 9 | 0 | link, receiver, node | answered for every object (`Network::attr`) |
 | `channel` | 16 / 8 | 0 | transmitter, receiver | the compound's objid |
 | `data rate` | 13 / 10 | 3 | channel, link | the channel's and its module's are one value (`set_attr` keeps them in step, because this product's transceiver models read channel 0's rate off the module); the link's is `LinkAttrs::data_rate`, unwritten when 0 |
-| `condition` | 12 / 10 | 2 | link | 1 unless `LinkAttrs::condition` is false. **Stored, not acted on**: a link set to 0 still carries |
+| `condition` | 12 / 10 | 2 | link | 1 unless `LinkAttrs::condition` is false. A link created with 0 carries nothing until recovered, and a link with a failure timeline answers a read during the run from the timeline at the reader's time (8.1c); a write during the run is refused (the C shim's `refuse_condition_write`) |
 | `channel count` | 3 / 2 | 0 | transmitter, receiver, link | written |
 | `delay` | 3 / 2 | 3 | link | seconds. **A write after creation does not move the carrier's delay** |
 | `Propagation Speed` | 3 / 2 | 0 | link model | not written |
@@ -651,24 +651,65 @@ as the error it is; none answers a default nobody stated.
 
 **Not done, by name.**
 
-* A link cannot be failed or recovered: `Network::fail` / `recover` take a node or a module, so
-  what `rip.md`, `spec-eigrp.md` and `spec-ip-icmp.md` 25 say about link failure still holds.
+* A link fails and recovers only through `Network::fail` / `recover` between runs (8.1c); a bus or
+  a tap cannot be failed. What `rip.md`, `spec-eigrp.md` and `spec-ip-icmp.md` 25 say about link
+  failure is about their own builders, which create no link object.
 * A link registers no statistics (`point-to-point.throughput (bits/sec) -->` and the rest live on
   the link in the reference, `validation.md`).
 * Nothing checks a link's `data rate` or `channel count` against its transceivers' (the reference's
   "link consistency"); only channel 0 has a rate at all.
-* `ethernet::EthBuilder` and the wireless and frame-relay builders still join their transceivers
-  with streams of their own and create no link object. Tried for `EthBuilder` on 2026-12-22 and
-  taken back out: with its transceivers made `PtTx` / `PtRx` and `connect` calling `add_link`,
-  `netlab_ethernet_tests` passed 953 of 955 assertions (GCC 15.2.0, Debug), the two failures both
-  in `tests/test_hub_nonmac.cpp` (:88 and :118, a hub repeating 0 of 20 frames to its far port);
-  not debugged, and the validation suites were not run on it. It also moves every object id after
-  the first transceiver, and a module's random stream is keyed by its object id
-  (`process/src/module.cpp`), so every stochastic Ethernet figure would have to be measured again.
-  UNREPRODUCIBLE (2026-12-22, 8f43e919): the edit was reverted. Also, and `registry::instantiate` - the graph
+* The wireless and frame-relay builders still join their transceivers with streams of their own
+  and create no link object; `ethernet::EthBuilder` does so only when asked
+  (`set_link_objects(true)`, 2026-12-25, for link failure, 8.1c). It is opt-in because it moves
+  every object id after the first transceiver, and a module's random stream is keyed by its object
+  id (`process/src/module.cpp`), so making it the default would move every stochastic Ethernet
+  figure. The first attempt (2026-12-22, reverted, UNREPRODUCIBLE at 8f43e919) made it the default
+  and failed two assertions of `tests/test_hub_nonmac.cpp`, a hub repeating 0 of 20 frames: that
+  test's `add_drain` builds its transceivers as `Processor` modules, which `add_link` refuses as
+  link ends, so those ports were never joined. Read from the code on 2026-12-25, not re-run; the
+  opt-in mode leaves that test as it was. Also, and `registry::instantiate` - the graph
   `netlab run` uses - still refuses a node model that carries a transmitter or a receiver. The
   objects are reachable from `process::Network` and from `model::instantiate_device`, which no
   product code calls yet (`node-models.md` 2a, "What these figures measure").
+
+### 8.1c A point-to-point link that fails and recovers (findings K150, K151; 2026-12-25)
+
+`Network::fail(link, t)` and `Network::recover(link, t)` take a simplex or duplex link (a bus and a
+tap are refused, `InvalidObject`). Three things follow.
+
+* **The interrupt.** Every module whose `failure intrpts` / `recovery intrpts` is `network wide`
+  gets `OPC_INTRPT_FAIL` / `RECOVER` at `t`, with the LINK as `op_intrpt_source()`: the reference's
+  bridge compares the source with each port's `connected_link_objid` and ignores anything else
+  (`bridges/bridge_dispatch_v2.pr.c:1049-1056`), and declares both modes `network wide`
+  (`bridge_dispatch_v2.pr.m`). A `local only` module does not hear a link -- a link is no module's
+  own object and no node's; that is our reading, the kernel being binary. The interrupts take
+  priority 0, as a node's do.
+* **The link holds the state, as a timeline fixed before the run.** The calls for one link must
+  alternate starting from its `condition`, at strictly increasing times not before now, and are
+  refused during a run (`KpError::Running`). Because the whole timeline exists before the run
+  reads it, "is this link up at t" is a function of t alone: no partition or thread can see it
+  change under it, and a link whose two ends are in different partitions needs nothing more.
+* **A failed link carries nothing.** A packet sent on one of the link's carriers
+  (`ProcessorModule::pk_send`, the stream `add_link` made) is delivered only if the link is up for
+  the whole of [send, send + delay], a failure covering [t_fail, t_recover). Sent at the failure
+  instant, in flight at it, or arriving exactly at it: lost. Sent at the recovery instant:
+  delivered. The send still succeeds; the sender is not told. Finding K150: the rule is ours, the
+  reference's kernel being silent on it. `Network::link_drops(link)` counts what was lost, both
+  directions, each counted by its sending module.
+
+A link's `condition` read during the run answers the timeline at the reader's time
+(`kp::op_ima_obj_attr_get`); the reference's ATM models read it then
+(`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` and `link_carries` answer the same from outside.
+
+What does not change: failing a node posts the node's interrupts and fails none of its links
+(finding K151; the reference's `oms_failrec` fails a node's attached links with it,
+`oms_failrec_support.ex.c:546-591`). The reference's own failure-recovery process cannot drive this
+yet: it writes `condition` during the run, from its own partition, and the C shim still refuses
+that write by name. Its schedules are attribute values known before the run
+(`oms_failrec_support.ex.c:410`), so the planned follow-up reads them into `fail` / `recover`.
+
+Measured: `netlab_process_tests "[links][failure]"` and `netlab_ethernet_tests "[link-failure]"`;
+the figures are in `sim/docs/ethernet.md`, section 6c.
 
 ### 8.1a Bus links, taps and bus transceivers (finding K88, 2026-12-22; measured 2026-12-23)
 
