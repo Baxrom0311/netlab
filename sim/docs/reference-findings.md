@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 79
+    open findings: 81
 
 ## Settled by a reading, and NOT a finding
 
@@ -13295,6 +13295,66 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[manet_rte_mgr]"`
   (`sim/modules/refport/tests/test_tail_models.cpp`) pin the waiting; nothing pins the missing
   refusal.
+
+### K131 — llm_mac's previous-bin load is one pair of function statics shared by every LAN of the run
+
+- **Module:** refport (llm)
+- **Status:** open 2026-12-25, VERIFIED BY READING -- the reference's own process model, copied in
+  and not patched; not run here yet, because llm_mac links only once ip/ip_support.ex.c is ported
+- **Reference:** `llm/llm_mac.pr.m` as op_mko generated it, verbatim at
+  `sim/modules/refport/ref/src/llm_mac.pr.c` (line numbers ours).
+  (a) `llm_mac_previous_bin_stats_get` keeps `last_bin_bps_load` and `last_bin_pkcount` as
+  function statics (`:4070-4071`), while the bin it reads them from -- `last_bin_end_time`,
+  `this_bin_bit_load`, `this_bin_pksize_total` and `this_bin_pkcount` -- is the calling LAN's own
+  state (`:295-299`). A LAN writes `last_bin_bps_load` only when one of its own packets starts a
+  new bin (`:4104`, `:4117`). Every other call returns whatever the static holds (`:4147`), and that
+  may be another LAN's last bin. The caller in "Load Based" mode adds it to the background load to
+  look up the contention delay (`:3973`, `:3998`).
+  (b) `last_bin_pkcount` is only ever assigned 0.0 (`:4071`, `:4120`, `:4125`), and `:4105` divides
+  by it. So `last_bin_avg_pksize` (`:300`), a state variable, becomes an infinity or a NaN. It is
+  the same object the caller passed for the second result (`:3973`), and `:4149-4155` overwrites it
+  before the function returns. Nothing reads the bad value.
+- **Ours:** none yet. The file is compiled as written once it joins the build. The audit
+  (`sim/tools/opnet/ref_state_kinds.tsv`) classifies both statics `network`, and so
+  `sim/modules/refport/src/ref_network_wide_models.inc` marks llm_mac network-wide. The FSM
+  therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-235`).
+- **What differs:** nothing, by design: our job is to run the reference's code as written. In one
+  partition, the event order across LANs is deterministic here as it is in the reference. Across
+  partitions the order would not be, and that is what the refusal prevents.
+- **Observable:** in a network with two or more shared LANs in "Load Based" mode, one LAN's
+  contention delay depends on the load another LAN had in its last bin. The leak is bounded by
+  the bin (`bin_size`, 1 s, `:84`).
+- **Tests:** none run yet. The partition refusal gets its ctest when llm_mac is registered.
+
+### K132 — nineteen flow-analysis sites in llm_mac and its support file, two of them reachable
+
+- **Module:** refport (llm)
+- **Status:** open 2026-12-25, VERIFIED that Clang 21 reports the nineteen sites in the reference's
+  own code, measured by the flow gate's own flags and not patched; which are reachable is a
+  reading of the source, PLAUSIBLE
+- **Reference:** `llm/llm_mac.pr.m` as op_mko generated it and `llm/llm_support.ex.c` (line numbers
+  ours, in `sim/modules/refport/ref/src/`):
+  - `llm_mac.pr.c:1070` (`mac_address`), `:1268` (`external_member_type`), `:3359` (`llc_pkptr`),
+    `:3572` (`source_address`), `:3896` (`pkptr`), `:4578` (`pk_fd_ptr`), `:4650` (`llc_pkptr`),
+    `:4890` and `:4977` (`lower_index`), `:4892` and `:4979` (`higher_index`);
+  - `llm_support.ex.c:565`, `:723` and `:1202` (`lan_speed`), `:596` (`perf_data_ptr`), `:628` and
+    `:842` (`num_entries`), `:851` (`shared_llm_perf_data_rec_ptr`), `:933` (`temp_dsptr`).
+- **Ours:** none. The files are compiled as the reference wrote them, and
+  `sim/modules/refport/tests/flow_gate_baseline.txt` records the nineteen with the reading of each.
+- **What differs:** nothing in the text. Both reachable sites are on an Ethernet frame that reaches
+  llm_mac with no `data` field:
+  - `pk_fd_ptr` (`llm_mac.pr.c:4578`): the get of `fields` is skipped, and `:4606` hands the
+    uninitialised pointer to `ethernet_mac_pk_fdstruct_destroy`, which frees it.
+  - `llc_pkptr` (`:3359`): passed uninitialised to `llm_mac_port_info_get` (`:3370`) and set back
+    into the frame.
+
+  One more depends on the network: `mac_address` (`:1070`) is read for a linked member whose MAC
+  has no "MAC Parameters" attribute. Five more need a LAN type outside the six of the symbolic
+  attribute. The rest are not reachable, and the baseline says why for each.
+- **Observable:** a data-less Ethernet frame reaching a LAN node frees an uninitialised pointer. In
+  this product that is an ASan report and an abort. What it does in the reference depends on its
+  allocator.
+- **Tests:** `netlab_refport_flow_gate`, which fails if any count moves.
 
 ### K141 — a SAR segment's bit ranges: the kernel names four properties, and what their values are is read here, not measured
 

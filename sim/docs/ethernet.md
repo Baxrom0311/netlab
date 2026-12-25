@@ -1752,3 +1752,25 @@ Tested in `sim/modules/model/tests/test_wlan_devices.cpp`: a library `wlan_stati
 broadcasts 21 frames to an access-point `wlan_eth_bridge_adv` whose Ethernet port is linked to a
 library `ethernet4_switch_adv`, and the switch's bridge receives all 21; red, 0 of 21, with the
 `mac_type` test changed to a name nothing registers.
+
+## 11. The reference's `fields` structure over this format (2026-12-25)
+
+The reference's ethernet_v2 has three fields: preamble, data and `fields`, a structure
+(`EthT_Frame_Fields`, `sim/modules/refport/ref/include/ethernet_support.h`). Ours carries that
+structure's six members as named fields, plus `fields_set`, which our MAC tests where the reference
+tests whether the structure is set (`sim/modules/ethernet/src/mac.cpp`, `accept_from_phys`).
+The reference's LAN model, llm_mac, sets the structure, reads it in place and takes it out
+(`sim/modules/refport/ref/src/llm_mac.pr.c:3810-3827`, `:3553`, `:4588-4606`). So
+`sim/modules/refport/src/ref_ethernet_support.cpp` materialises it in three ways:
+
+- **Read:** the structure is built from the named fields.
+- **Set:** it is taken apart into them, `fields_set` becomes 1, and the frame's header is sized as
+  our MAC sizes it (208 bits, 240 with a tag).
+- **Take:** the reader gets its own copy and `fields_set` becomes 0.
+
+Nothing opaque is stored, so a frame either side builds can be read by the other.
+
+One difference is stated, not hidden: taking the structure out does not shrink the frame by its
+144 bits. Whether the reference's get does is not measured. The one caller destroys the frame
+before anything reads its size (`llm_mac.pr.c:4678`). `netlab_refport_tests "[llm]"` runs all
+three ways through the reference's own create, copy and destroy procedures, in both directions.

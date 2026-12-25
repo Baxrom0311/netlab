@@ -1,7 +1,7 @@
 /* PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5 standard
  * model library, ~/opnet_std/std/llm/llm_support.ex.c (47553 bytes, 1231 lines). Not our work. Used under
  * the permission recorded in sim/CONTRACT.md. The only change is this header.
- * In the link closure of llm/llm_mac.pr.c (sim/docs/refport.md, llm_mac).
+ * In the link closure of llm/llm_mac.pr.c (sim/modules/refport/CMakeLists.txt, "llm/llm_mac.pr.c's link closure").
  */
 /**	LAN Layer Model Support Package			**/
 

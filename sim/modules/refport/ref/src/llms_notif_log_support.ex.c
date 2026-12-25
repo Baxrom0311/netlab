@@ -1,7 +1,7 @@
 /* PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5 standard
  * model library, ~/opnet_std/std/llm/llms_notif_log_support.ex.c (11509 bytes, 349 lines). Not our work. Used under
  * the permission recorded in sim/CONTRACT.md. The only change is this header.
- * In the link closure of llm/llm_mac.pr.c (sim/docs/refport.md, llm_mac).
+ * In the link closure of llm/llm_mac.pr.c (sim/modules/refport/CMakeLists.txt, "llm/llm_mac.pr.c's link closure").
  */
 /** llms_notif_log_support.ex.c					**/
 /** LAN Level Model Suite support package		**/
