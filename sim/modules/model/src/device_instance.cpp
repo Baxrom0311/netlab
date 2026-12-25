@@ -200,6 +200,26 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
         for (const NamedValue& nv : m.attrs)
             if (nv.value.kind == ValueKind::String && nv.name.ends_with(" preset"))
                 net.set_attr(*id, nv.name, process::AttrValue{nv.value.s});
+        // This product's own ethernet_mac_v2 keeps `MAC Parameters` as flat scalar attributes
+        // (ethernet/src/mac.cpp), whose declared defaults add_module has just written, so the
+        // preset is expanded here, once, into the one field its symbol changes; a value set on
+        // the module after this still wins, as a scenario's does over its node model's. Decoded
+        // from ethernet/ethernet_mac_v2.pr.m (nd_mac_parameter_presets.py reads the same strings):
+        //   "Default (Host)":   count, list, TAB                              -- the defaults
+        //   "Default (Switch)": count, list, TAB, Promiscuous Mode, Enabled
+        // Without it every library switch's and bridge's port MAC dropped unicast frames for the
+        // stations behind its other ports (finding K117). The reference's models (`ref:` names)
+        // read the preset through their own attribute declarers.
+        if (a.process_model == "ethernet_mac_v2")
+            for (const NamedValue& nv : m.attrs) {
+                if (nv.name != "MAC Parameters preset" || nv.value.kind != ValueKind::String) continue;
+                if (nv.value.s == "Default (Switch)")
+                    net.set_attr(*id, "MAC Parameters.Promiscuous Mode", process::AttrValue{std::int64_t{1}});
+                else if (nv.value.s != "Default (Host)")
+                    return fail(DeviceErrc::Structure, nm.name,
+                                "device '" + nm.name + "': module '" + m.name + "' names MAC Parameters preset '" +
+                                    nv.value.s + "', which ethernet_mac_v2 does not declare");
+            }
     }
     const auto src_mod = [&nm](std::string_view name) -> const Module* {
         for (const Module& m : nm.modules)
