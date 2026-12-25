@@ -180,6 +180,14 @@ extern "C" const char* __lsan_default_suppressions() {
            // and every one a duplicate address replaces (:405-424): the model has no termination
            // block and nothing removes an entry
            "leak:serial_hub.pr.c\n"
+           // llm_support.ex.c's LAN performance tables (tests/test_llm_support.cpp, 2026-12-25).
+           // The database is kept for the run in a function static (:394-450), and each LAN keeps
+           // its table and adjustment table in its state. But the parser also never frees the
+           // lists op_prg_str_decomp returns, one per line read (:531, :560, :581, :995, :1002,
+           // :1016): that is the reference's own leak. Measured with these two lines off, GCC 15
+           // Debug: 53616 bytes in 2140 allocations, every direct one under one of the two.
+           "leak:llm_lan_performance_table_build\n"
+           "leak:llm_lan_performance_adjustment_table_build\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes

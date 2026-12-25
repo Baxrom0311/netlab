@@ -260,7 +260,7 @@ const std::vector<KpCoverageRow> kRows = {
     {"prg", "op_prg_cmo_define", A, true, 6, "a named category over our allocator"},
     {"prg", "op_prg_cmo_alloc", A, true, 133, "the category travels in a header before the block"},
     {"prg", "op_prg_cmo_dealloc", I, true, 50, "takes the block, not the handle"},
-    {"prg", "op_prg_gdf_read", A, true, 20, "one string per record line; '#' and blank lines dropped, measured against models/std/eigrp/eigrp_metric_compute_support.gdf. Returns a vector, not a List*, and resolves the name as given: there is no mod_dirs search path here. refport's C `op_prg_gdf_read` (opnet_c_shim.cpp) tries the name, then with `.gdf`, then both in its one model directory, `modules/refport/ref/data`, which holds the reference's own data files with their provenance (igrp's `igrp_metric_compute_support.gdf`, 2026-12-24)"},
+    {"prg", "op_prg_gdf_read", A, true, 20, "one string per record line; '#' and blank lines dropped, measured against models/std/eigrp/eigrp_metric_compute_support.gdf. Returns a vector, not a List*. The one-argument form opens the name as given. A second form takes a search path in place of mod_dirs, and the C shim gives it ref/data first, then the working directory; a bare name is tried as .gdf, then .csv (kp.hpp; .gdf before .csv is our choice, not measured)"},
     {"prg", "op_prg_insert_sorted", I, false, 1, "our name (OPNET: op_prg_list_insert_sorted), which it forwards to"},
     {"prg", "op_prg_mt_global_lock", I, true, 4, "recursive"},
     {"prg", "op_prg_mt_global_unlock", I, true, 4, ""},

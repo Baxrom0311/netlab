@@ -1004,3 +1004,26 @@ wlan_dispatch.pr.c	WLANC_DATA_QOS_FD	constant	a field index of the wlan packet f
 wlan_dispatch.pr.c	WLANC_DATA_TYPE_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
 wlan_dispatch.pr.c	bss_id_type	network	how the run's stations identify their BSS, decided by the first station from its subnet (wlan_mac.pr.c, BSS_INIT)
 wlan_dispatch.pr.c	global_ap_pos_info_head	network	the list of the run's access points and their positions
+ethernet_support.ex.c	ethernet_pk_fdstruct_pmh	handle	a pool handle from the kernel shim, for the ethernet_v2 "fields" structure (:25-26, :53-58)
+ethernet_support.ex.c	pk_fdstruct_pmo_defined	handle	once-flag: the "fields" structure pool was defined
+ethernet_support.ex.c	sim_attr_val.0	config	the "Eth Hub Optimization" simulation attribute, read once (:153-176)
+ethernet_support.ex.c	val_already_obtained.1	handle	once-flag guarding the read of "Eth Hub Optimization"
+llm_mac.pr.c	bin_size	constant	initialised to 1.0 in its declaration and never assigned (:84)
+llm_mac.pr.c	do_routed_bgutil	config	whether the run has routed background demands; every llm_mac writes the same value at its initialisation (:370-377)
+llm_mac.pr.c	last_bin_bps_load.1	network	the last load bin of whichever llm_mac called last, shared by every LAN of the run (:4070, finding K131)
+llm_mac.pr.c	last_bin_pkcount.0	network	the last packet-count bin of whichever llm_mac called last, shared by every LAN of the run (:4071, finding K131)
+llm_mac.pr.c	llm_mac_ring_id	network	a counter that hands out the Ring ID of each shared FDDI or Token Ring LAN, in initialisation order (:80, :801-818)
+llm_support.ex.c	LlmI_Lan_Handle_Table	network	the run's LAN handles, keyed by LAN node (:28, :51-82)
+llm_support.ex.c	lan_dbase_created.1	handle	once-flag: the performance database was allocated
+llm_support.ex.c	lan_dbase_ptr.0	config	the parsed performance tables, one per LAN type, read once from ref/data (:394-450)
+llm_support.ex.c	trans_conn_rec_poolmem_handle.2	handle	a pool handle from the kernel shim
+llms_notif_log_support.ex.c	incorrect_link_datarate_logged.1	network	this run already logged a link data rate unequal to the LAN's (:91-103)
+llms_notif_log_support.ex.c	incorrect_link_delay_logged.0	network	this run already logged a nonzero link delay (:186)
+llms_notif_log_support.ex.c	llm_config_warn_log_handle	handle	a log handle from the kernel shim
+llms_notif_log_support.ex.c	llm_notif_log_initialized.2	handle	once-flag: the log handles were created
+llms_notif_log_support.ex.c	llm_perf_results_log_handle	handle	a log handle from the kernel shim
+llms_notif_log_support.ex.c	llm_prot_warn_log_handle	handle	a log handle from the kernel shim
+oms_bkg_util.ex.c	already_called.3	handle	once-flag guarding the read of the traffic growth factor (:43-60)
+oms_bkg_util.ex.c	long_interval_end_num.0	config	the micro-simulation duration of the "Bgutil Traffic Config" object, or 100 without one, read once at the first rise from zero background utilisation (:299-366)
+oms_bkg_util.ex.c	long_interval_num.1	config	the analytical duration of the "Bgutil Traffic Config" object, or 150 without one, read once with long_interval_end_num (:299-366)
+oms_bkg_util.ex.c	traffic_growth_factor.2	config	the "Traffic Scaling Factor" simulation attribute, read once

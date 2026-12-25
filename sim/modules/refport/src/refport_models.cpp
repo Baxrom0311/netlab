@@ -1835,6 +1835,8 @@ const RefModel& rpg_flow_model() { return kRpgFlow; }
 const RefModel& rpg_source_model() { return kRpgSource; }
 const RefModel& rpg_onoff_source_model() { return kRpgOnoffSource; }
 
+bool ethernet_structs_registered();   // src/ref_ethernet_support.cpp
+
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
     // replacing it, so discarding one is how a device comes to look unblocked when it is not.
@@ -1861,6 +1863,9 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
                               &kIpVpnConfig, &kRpgDispatcher, &kRpgMgr, &kRpgFlow, &kRpgSource, &kRpgOnoffSource}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
+    // ethernet_v2's `fields` structure, read and written by reference code over our own format:
+    // src/ref_ethernet_support.cpp. Named here so the archive keeps that object and its registration.
+    (void)ethernet_structs_registered();
     // The models that each complete one or two devices: src/refport_tail_models.cpp.
     if (auto r = register_tail_models(reg); !r && first_failure) first_failure = r;
     // dhcp_mgr and server_mgr: src/refport_host_models.cpp.

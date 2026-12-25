@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <memory>
 #include <new>
@@ -1939,6 +1940,23 @@ bool set_struct_sized(npk::Packet& p, std::size_t index, npk::StructRef v, ::OpT
 
 ::Compcode op_pk_nfd_set(::Packet* p, const char* field_name, ...) {
     if (!p) return OPC_COMPCODE_FAILURE;
+    // A materialised structure field first, as op_pk_nfd_access does: it is not declared in the
+    // format (struct_fields.hpp). The store takes the block apart into the packet's own fields and
+    // keeps nothing of it, so the block is freed here with the model's own procedure -- what the
+    // packet would have done with it when destroyed. On failure the block stays the caller's.
+    if (netlab::refport::has_pk_struct(*pk(p), sv(field_name))) {
+        if (!netlab::refport::has_pk_struct_store(*pk(p), sv(field_name)))
+            unimplemented("op_pk_nfd_set (struct form, on a materialised structure field with no set direction)");
+        std::va_list sap;
+        va_start(sap, field_name);
+        void* v = va_arg(sap, void*);
+        (void) va_arg(sap, ::SimT_Pk_Fd_Struct_Copy_Proc);
+        auto dealloc = va_arg(sap, ::SimT_Pk_Fd_Struct_Dealloc_Proc);
+        va_end(sap);
+        if (!netlab::refport::store_pk_struct(*pk(p), sv(field_name), v)) return OPC_COMPCODE_FAILURE;
+        if (dealloc != nullptr) dealloc(v);
+        return OPC_COMPCODE_SUCCESS;
+    }
     auto kind = kp::op_pk_nfd_type(*pk(p), sv(field_name));
     if (!kind) return OPC_COMPCODE_FAILURE;
     const auto bits = kp::op_pk_nfd_size(*pk(p), sv(field_name)).value_or(32);
@@ -1986,6 +2004,21 @@ bool set_struct_sized(npk::Packet& p, std::size_t index, npk::StructRef v, ::OpT
 
 ::Compcode op_pk_nfd_get(const ::Packet* p, const char* field_name, ...) {
     if (!p) return OPC_COMPCODE_FAILURE;
+    // A materialised structure field: the caller gets a block it owns and the field leaves the
+    // packet, as the get form of a stored structure does (struct_fields.hpp, take_pk_struct).
+    if (netlab::refport::has_pk_struct(*pk(p), sv(field_name))) {
+        if (!netlab::refport::has_pk_struct_take(*pk(p), sv(field_name)))
+            unimplemented("op_pk_nfd_get (on a materialised structure field with no get direction)");
+        std::va_list sap;
+        va_start(sap, field_name);
+        auto** sout = va_arg(sap, void**);
+        va_end(sap);
+        if (sout == nullptr) return OPC_COMPCODE_FAILURE;
+        void* mine = netlab::refport::take_pk_struct(*const_cast<npk::Packet*>(pk(p)), sv(field_name));
+        if (mine == nullptr) return OPC_COMPCODE_FAILURE;
+        *sout = mine;
+        return OPC_COMPCODE_SUCCESS;
+    }
     auto kind = kp::op_pk_nfd_type(*pk(p), sv(field_name));
     if (!kind) return OPC_COMPCODE_FAILURE;
     const auto bits = kp::op_pk_nfd_size(*pk(p), sv(field_name)).value_or(32);
@@ -2643,27 +2676,25 @@ void op_prg_cmo_dealloc(void* ptr) { prg_mem_free(ptr); }    // prg_mem_funcs.h:
 
 // -- a generic data file as a list of its lines (prg_prim_prototypes.h:44-45). Each element is a
 // string the caller owns; the reference's callers free the list with op_prg_list_free.
-// The reference resolves `file_name` against its model directories, with the `.gdf` suffix the
-// callers leave off (its own failure message says so, oms_dist_support.ex.c:446-450; igrp asks
-// for "igrp_metric_compute_support", ref/src/igrp.pr.c:647). This product has one model
-// directory, refport's ref/data (NETLAB_REFPORT_DATA_DIR), which holds the reference's own data
-// files with their provenance. The name is tried as given, then with `.gdf`, then in that
-// directory, the same two ways; a file in none of them is OPC_NIL -- the reference's own answer
-// for a file it cannot find. '#' lines and blank lines are dropped by the KP; that is measured
-// against one shipped .gdf (process-kp-coverage.md) and UNVERIFIED as a rule.
+// The reference resolves `file_name` against its model directories (its own failure message says
+// so, oms_dist_support.ex.c:446-450). This product's stand-in for them is two directories, in this
+// order (2026-12-25): ref/data, where the reference's own data files are kept with their provenance
+// (ref/data/PROVENANCE.tsv), and then the working directory, where a user's own file goes. The
+// shipped tables therefore cannot be shadowed by a file of the same name in the working directory.
+// A name with a directory part is opened as given; a bare name without a suffix is tried as .gdf
+// and then as .csv (kp.hpp says why, and that the preference is ours) -- igrp asks for
+// "igrp_metric_compute_support" (ref/src/igrp.pr.c:647). A file found nowhere is OPC_NIL -- the
+// reference's own answer for a file it cannot find. '#' lines and blank lines are dropped by the
+// KP; that is measured against one shipped .gdf (process-kp-coverage.md) and UNVERIFIED as a rule.
+// gdf_read_lines is the same search for this product's own callers (src/refport_igrp_models.cpp).
 extern "C++" {
 namespace netlab::refport {
 std::optional<std::vector<std::string>> gdf_read_lines(std::string_view file_name) {
-    const std::string name(file_name);
-    auto r = kp::op_prg_gdf_read(name);
-    if (!r && !name.empty()) r = kp::op_prg_gdf_read(name + ".gdf");
-#ifdef NETLAB_REFPORT_DATA_DIR
-    if (!r && !name.empty() && name.front() != '/') {
-        const std::string dir = NETLAB_REFPORT_DATA_DIR "/";
-        r = kp::op_prg_gdf_read(dir + name);
-        if (!r) r = kp::op_prg_gdf_read(dir + name + ".gdf");
-    }
-#endif
+    std::vector<std::string> dirs{NETLAB_REFPORT_DATA_DIR};
+    std::error_code ec;
+    const std::filesystem::path cwd = std::filesystem::current_path(ec);
+    if (!ec) dirs.push_back(cwd.string());
+    auto r = kp::op_prg_gdf_read(file_name, dirs);
     if (!r) return std::nullopt;
     return std::move(*r);
 }
@@ -2942,10 +2973,12 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
 ::Compcode op_pk_nfd_set_ptr(::Packet* p, const char* f, void* value, ::SimT_Pk_Fd_Struct_Copy_Proc copy,
                              ::SimT_Pk_Fd_Struct_Dealloc_Proc dealloc, int alloc_size) {
     if (!p) return OPC_COMPCODE_FAILURE;
+    if (netlab::refport::has_pk_struct(*pk(p), sv(f))) return op_pk_nfd_set(p, f, value, copy, dealloc, alloc_size);
     return ok_fail(kp::op_pk_nfd_set_struct(*pk(p), sv(f), struct_ref(value, copy, dealloc, alloc_size)).has_value());
 }
 ::Compcode op_pk_nfd_get_ptr(const ::Packet* p, const char* f, void** out) {
     if (!p || !out) return OPC_COMPCODE_FAILURE;
+    if (netlab::refport::has_pk_struct(*pk(p), sv(f))) return op_pk_nfd_get(p, f, out);
     auto r = kp::op_pk_nfd_get_struct(*const_cast<npk::Packet*>(pk(p)), sv(f));
     if (!r) return OPC_COMPCODE_FAILURE;
     *out = *r;
