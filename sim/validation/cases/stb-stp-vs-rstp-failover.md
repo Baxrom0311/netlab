@@ -1,6 +1,6 @@
 # Case notes: `stb-stp-vs-rstp-failover`
 
-**State: declared; not captured on the reference side, not built on ours.** There is no
+**State: declared and captured on the reference side (section 5); not built on ours.** There is no
 `ValidationCase` of this name yet. This file exists first so that the seed list, the run, the
 windows, the statistics and the band rule are in the history before any capture
 (`sim/docs/validation.md` section 8, step 5). Section 4, the reference side's setup, is shared with
@@ -241,6 +241,12 @@ exported and no further run was made**.
   `disabled`, one with `Disabled` - agrees in its event count and in every exported vector. If the
   pair differs, nothing is captured. Its result is written below when it has run.
 
+**The diagnostic pair, run 2026-12-25 before any capture.** `NLVC1D`, seed 128, 200 s, the sixteen
+attributes, once with `Eth Hub Optimization` `disabled` as the `.seq` holds it and once with
+`Disabled`: 1 518 154 events in both, and the twelve exported vectors of this case byte-identical
+between the two. The second run records the attribute as 0.0 with the symbol `Disabled`, the first
+as 0.0 with none. So the lower-case value is read as `Disabled`, and (c) is met.
+
 **The fourteen unrecorded names, and where the source names them.** Searched for as quoted strings
 in the reference's source (`.c`, `.h` and process-model files):
 
@@ -292,3 +298,54 @@ self-description remain that we cannot interpret and that differ from the parent
 
 Across the 480 derived node models of the installation that have their parent beside them, neither
 word tracks anything we could count. They are recorded as unread, not as harmless.
+
+## 5. The reference side, captured (2026-12-25)
+
+Twenty runs of each scenario, one per seed, of the private copies `NLVC1D` and `NLVC1w` as section
+4 describes them, rebuilt with every probe in `normal` mode and gated again before the first run
+(pass for all six networks, the counts of 4.3). Every run ended by itself inside its bound and was
+accepted by the attribute check of 4.5 (two attributes recorded and equal, fourteen unrecorded and
+on the command line); the installation's listing was identical around each. Events per run:
+1 501 643 to 1 542 869 (`_1D`) and 1 723 037 to 1 779 290 (`_1w`). The twelve declared vectors of every run were exported with
+`op_cvov -vector_data` at 17 digits. A node pattern also selects the global statistic of the same
+group and name as a second block of its file; the reduction reads the block with the node's name.
+Everything is outside this repository
+(`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/`), and `opnet.ref`
+is not written yet: it needs the case, which needs our side.
+
+Reduced by a script of ours over the exported series (`red124.py`; not the harness, so a preview
+and not the reference file). Delivery to each destination, the mean of twenty runs in kbit/s, one
+column per ten-second window from [0, 10) to [190, 200):
+
+| scenario | destination | the twenty windows |
+|---|---|---|
+| `_1D` | `Dest_1` | 0 0 0 206 204 206 207 206 207 204 212 207 204 210 205 207 205 203 205 205 |
+| `_1D` | `Dest_2` | 0 0 0 207 203 201 206 202 208 207 209 207 206 209 210 204 206 206 204 204 |
+| `_1D` | `Dest_3` | 0 0 0 204 208 208 0 0 0 0 63 210 210 207 0 0 0 203 202 207 |
+| `_1w` | `Dest_1` | 104 206 207 208 201 206 209 206 212 208 206 207 208 210 204 208 208 204 200 207 |
+| `_1w` | `Dest_2` | 104 205 204 204 202 201 205 0 0 0 208 208 208 207 211 204 205 206 208 203 |
+| `_1w` | `Dest_3` | 0 0 0 211 207 207 0 209 201 212 212 204 211 202 0 0 0 205 208 212 |
+
+The per-run standard deviation of a window in which a destination is served throughout is 4.0 % to
+7.8 % of its mean. Global `Ethernet.Delay (sec)` over [5, 200): 0.000210 s (`_1D`, per-run sd 0.52%) and
+0.000208 s (`_1w`, per-run sd 0.46%).
+
+What the two rows of `Dest_3` show is the scenario's subject: under 802.1D nothing is delivered
+anywhere for the first thirty seconds, `Dest_3` is cut off from the failure at 60 s (one run
+delivers a last frame in [60, 70)) until some way into [100, 110) and again for thirty seconds after the recovery at 140 s; under 802.1w `Dest_1` and
+`Dest_2` are served from the first window, `Dest_3` still waits thirty seconds at the start and
+after the recovery, loses only [60, 70) at the failure, and `Dest_2` loses [70, 100).
+
+**The BPDU statistics and the declared edge condition.** Every bridge's BPDU vectors hold samples
+within 1 ms of a window edge in all twenty runs of both scenarios (at 60.0000158 s, for one),
+so by the condition of section 2 the windows sharing such an edge are out of the comparison:
+
+| scenario | vector and edge with a sample within 1 ms, in 20 of 20 runs | numbers left of 24 |
+|---|---|---|
+| `_1D` | 140 s: all eight vectors. 60 s: BRIDGE 1 Received, BRIDGE 1 Sent, BRIDGE 3 Received, BRIDGE 4 Sent | 4 |
+| `_1w` | 140 s: all eight vectors. 60 s: BRIDGE 1 Received, BRIDGE 1 Sent, BRIDGE 3 Received, BRIDGE 3 Sent, BRIDGE 4 Sent, BRIDGE 5 Sent | 2 |
+
+The numbers that are out are named by the table: every vector's [60, 140) and [140, 200), and
+[0, 60) of each vector listed with the edge at 60. In `_1D` all 24 BPDU numbers are identical in
+the twenty runs; in `_1w` 6 of the 24 vary between runs. The windows are not moved. Putting the
+edges where no BPDU is written would be a new declaration.

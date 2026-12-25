@@ -1,6 +1,6 @@
 # Case notes: `stb-root-and-path-cost`
 
-**State: declared; not captured on the reference side, not built on ours.** There is no
+**State: declared and captured on the reference side (section 5); not built on ours.** There is no
 `ValidationCase` of this name yet. This file exists first so that the seed list, the run, the
 window, the statistics and the band rule are in the history before any capture
 (`sim/docs/validation.md` section 8, step 5).
@@ -138,3 +138,32 @@ which a copy is not the installed scenario is named in section 4 of
   checked against each run's own record (4.5);
 * one word of `ethernet/ethernet16_hub.nd.d` (offset 2672, 5 against the parent's 0) is unread
   (4.6).
+
+## 5. The reference side, captured (2026-12-25)
+
+Twenty runs of each scenario, one per seed, of the private copies, rebuilt with every probe in
+`normal` mode and gated again before the first run; the amendment of section 2 was committed
+before the first run of this case. Every run ended by itself inside its bound and was accepted by
+the attribute check (section 4.5 of `stb-stp-vs-rstp-failover`: two attributes recorded and equal,
+fourteen unrecorded and on the command line); the installation's listing was identical around
+each. Events per run: 94 821 to 102 670 (`initial`), 94 889 to 105 062 (`new_root`),
+95 171 to 105 545 (`new_port_path_cost`). The 21 declared vectors of every run were exported with
+`op_cvov -vector_data` at 17 digits; everything is outside this repository
+(`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/`), and `opnet.ref`
+is not written yet.
+
+Reduced over [40 s, 120 s) by a script of ours over the exported series (`red124.py`; not the
+harness, so a preview and not the reference file). Means of twenty runs:
+
+| scenario | each switch, received packets/s | `node_4` bit/s | `node_5` bit/s | the ten stations, bit/s (per-run sd) | delay, s |
+|---|---|---|---|---|---|
+| `initial` | `SWITCH A` 13.59, `SWITCH B` 10.88, `SWITCH C` 0.00, `ROOT` 17.60 | 69884 | 0 | 12283 to 12827 (7 to 9 %) | 0.000201 |
+| `new_root` | `SWITCH A` 13.51, `SWITCH B` 10.87, `ROOT` 0.00, `SWITCH D` 17.61 | 69537 | 0 | 12176 to 12779 (7 to 10 %) | 0.000201 |
+| `new_port_path_cost` | `SWITCH A` 13.46, `SWITCH B` 0.00, `ROOT` 10.77, `SWITCH D` 17.50 | 0 | 68871 | 12142 to 12772 (8 to 13 %) | 0.000509 |
+
+In every scenario each switch's forwarded rate has the same twenty-run mean as its received rate.
+A zero is zero in all twenty runs. Read as the scenarios intend: in `initial` and in `new_root` the stations'
+traffic goes round through `SWITCH B` and `node_4`, and the path through `node_5` and the third
+switch carries none - lowering that switch's priority to 30000 changes its name and not where the
+traffic flows; in `new_port_path_cost` it is the other way round, through the third switch and
+`node_5`, the 10 Mbit/s side, and the mean delay is two and a half times as long.

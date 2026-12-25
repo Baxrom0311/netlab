@@ -1,6 +1,6 @@
 # Case notes: `rpg-self-similar-vs-exponential`
 
-**State: declared; not captured on the reference side, not built on ours.** There is no
+**State: declared and captured on the reference side (section 5); not built on ours.** There is no
 `ValidationCase` of this name yet. This file exists first so that the seed list, the run, the
 window, the statistics and the band rule are in the history before any capture
 (`sim/docs/validation.md` section 8, step 5).
@@ -148,3 +148,42 @@ The scenario does not run from the installation as it stands. It is run as the p
 * one word of `traf_gen/ethernet_rpg_station.nd.d` (offset 2401, 1 against the parent's 0) and one
   of `ethernet/ethernet16_hub.nd.d` (offset 2672, 5 against 0) are unread (4.6). `hub2` names
   `ethernet16_hub_adv` itself and is not affected.
+
+## 5. The reference side, captured (2026-12-25)
+
+Twenty runs, one per seed, of the private copy `NLVC2` without the probe node, rebuilt with every
+probe in `normal` mode and gated again before the first run. Every run ended by itself inside its
+bound and was accepted by the attribute check (the four attributes recorded and equal); the
+installation's listing was identical around each. Events per run: 5 750 187 to 6 906 347. The 17 declared
+vectors of every run were exported with `op_cvov -vector_data` at 17 digits; everything is outside
+this repository (`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/`),
+and `opnet.ref` is not written yet.
+
+Reduced over [10 s, 100 s) by a script of ours over the exported series (`red124.py`; not the
+harness, so a preview and not the reference file):
+
+| node | statistic | mean of 20 runs | per-run sd |
+|---|---|---|---|
+| `self_similar_1` | `RPG.Traffic Sent (packets/sec)` | 406.987 | 17.35% |
+| `self_similar_1` | `RPG.Traffic Received (packets/sec)` | 384.463 | 10.09% |
+| `self_similar_1` | `RPG.Delay (secs)` | 0.0358637 | 93.03% |
+| `self_similar_1` | `Ethernet.Transmission Attempts` | 1.39052 | 4.47% |
+| `self_similar_1` | `mac.queue.queue size (packets)` | 13.9841 | 105.95% |
+| `self_similar_1` | `mac.queue.queuing delay (sec)` | 0.0309471 | 82.79% |
+| `self_similar_2` | `RPG.Traffic Sent (packets/sec)` | 384.969 | 10.24% |
+| `self_similar_2` | `RPG.Traffic Received (packets/sec)` | 406.457 | 17.25% |
+| `self_similar_2` | `RPG.Delay (secs)` | 0.0331368 | 77.26% |
+| `regular_3` | `mac.Ethernet.Load (packets/sec)` | 378.901 | 0.53% |
+| `regular_3` | `mac.Ethernet.Traffic Received (packets/sec)` | 378.073 | 0.48% |
+| `regular_3` | `mac.Ethernet.Delay (sec)` | 0.00270867 | 2.21% |
+| `regular_3` | `mac.Ethernet.Transmission Attempts` | 1.49689 | 0.51% |
+| `regular_3` | `mac.queue.queue size (packets)` | 0.271642 | 7.53% |
+| `regular_3` | `mac.queue.queuing delay (sec)` | 0.000716798 | 7.41% |
+| `regular_4` | `Ethernet.Load (packets/sec)` | 378.075 | 0.48% |
+| `regular_4` | `Ethernet.Traffic Received (packets/sec)` | 378.897 | 0.52% |
+
+The exponential pair is steady to half a per cent in its rates. The self-similar pair is not: one
+run's rate differs from another's by 10 to 17 per cent, and its queue size and delays have a
+per-run spread about as large as their mean. That is what section 2 said could make those numbers
+inconclusive with twenty runs; whether it does is known when our side has run. The second reading
+of section 2 has not been computed yet.
