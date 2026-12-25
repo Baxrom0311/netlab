@@ -164,9 +164,20 @@ public:
     KpStatus add_declarer(std::string model, AttrDeclarer d);
     const AttrDeclarer* declarer(std::string_view model) const;
 
+    // A library's NETWORK-WIDE initialisation, which the reference's models do in their first
+    // invocation, at an instant only one partition sees. Network::run_until calls every one once
+    // per network, in the order they were added: after every declarer and before the first begsim
+    // interrupt, on one thread, while nothing has run. Network::read_as is how one reads a module's
+    // configuration the way the module itself will. `name` says whose it is; a second of the same
+    // name is refused. A failure ends the start of the run with it.
+    using NetworkInit = std::function<KpStatus(Network&)>;
+    KpStatus add_network_init(std::string name, NetworkInit fn);
+    const std::vector<std::pair<std::string, NetworkInit>>& network_inits() const { return inits_; }
+
 private:
     std::map<std::string, ProcessFactory, std::less<>> m_;
     std::map<std::string, AttrDeclarer, std::less<>> declarers_;
+    std::vector<std::pair<std::string, NetworkInit>> inits_;
 };
 
 // Attribute kinds the library's registry knows (oms_pr.h's OmsC_Attr_Type). StringList is

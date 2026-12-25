@@ -167,6 +167,23 @@ target_compile_definitions(netlab_doc_citation_tests PRIVATE
 target_link_libraries(netlab_doc_citation_tests PRIVATE Catch2::Catch2WithMain)
 add_test(NAME netlab_doc_citation_tests COMMAND netlab_doc_citation_tests)
 
+# The figure-provenance ledger, held to the documents it points into: every row's line must still be
+# the line whose text it was anchored to (sim/tools/audit/figure_provenance.py --check; no git).
+# Editing a document with rows and not running --reanchor fails here. The second test is the tool's
+# own: check, re-anchor, an edited line, and --base in a merge, each in a throwaway repository.
+add_test(NAME netlab_figure_provenance_anchors
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/audit/figure_provenance.py --check)
+add_test(NAME netlab_figure_provenance_tool_tests
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/audit/test_figure_provenance.py)
+
+# The register's declared count: the recount tool and its merge driver, in throwaway repositories,
+# and the committed register against the tool's count (the same rule as netlab_reference_findings_tests).
+add_test(NAME netlab_findings_count_tool_tests
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/audit/test_findings_count.py)
+
 # The validation suite itself, as a test: every ready case over its full seed list against the
 # checked-in reference numbers. This is the one that would notice a protocol regression, so it runs
 # in ctest and not only by hand. Exit status 0 = every compared statistic passed.
@@ -344,23 +361,20 @@ set_tests_properties(netlab_validate_case_dist_outcome_visualizer PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: 7 pass, 0 fail, 1 inconclusive, 0 without reference, 0 error"
   TIMEOUT 600)
 
-# `wlan-dcf-two-station` has a gate of its own for the same reason, and its expected line holds
-# FAILURES: it is the first comparison of the wireless module against runs of the reference
-# simulator's own WLAN models (captured 2026-12-23), and of its 29 numbers 22 agree. The other
-# seven are findings W40, W41, W42, W43 and W47 of sim/docs/reference-findings.md, all open, and
-# section 5 of sim/validation/cases/wlan-dcf-two-station.md says which line is which:
+# `wlan-dcf-two-station` has a gate of its own, made for the same reason: its expected line held
+# FAILURES at the capture. It is the first comparison of the wireless module against runs of the
+# reference simulator's own WLAN models (captured 2026-12-23), and since the fixes of 2026-12-24
+# all 29 of its numbers agree; whether it now joins the suite's gate is left to the merge. Section 5 of sim/validation/cases/wlan-dcf-two-station.md lists the seven
+# lines that did not at the capture and the findings behind them, all closed:
 #
-#   fail          a Data Traffic Sent (bits/sec), b Control Traffic Sent (bits/sec)        W41
-#   fail          a Control Traffic Rcvd (bits/sec)                                         W42
-#   fail          a Backoff Slots (slots), count per second                                 W40
-#   fail          a AP Connectivity                                                         W43
-#   inconclusive  b Control Traffic Sent (packets/sec), b Data Traffic Rcvd (bits/sec)      W47
+# (W47, which made `b` Control Traffic Sent (packets/sec) and Data Traffic Rcvd (bits/sec)
+# inconclusive, was closed on sim/wlan-dcf-fixes: 22 pass, 5 fail, 2 inconclusive became 24, 5, 0.
+# W40, which failed `a` Backoff Slots (slots) count per second, was closed next: 25, 4, 0.
+# W41 and W42, which failed `a` Data Traffic Sent (bits/sec), `b` Control Traffic Sent (bits/sec)
+# and `a` Control Traffic Rcvd (bits/sec), were closed together: 28, 1, 0. W43, `a` AP
+# Connectivity, last: 29, 0, 0.)
 #
-# So this test demands THAT EXACT OUTCOME. A fix to any of the five moves the line and fails the
-# test until the line, the register and the case document are moved with it; a regression in one
-# of the 22 fails it too. The two inconclusive lines are our own lost ACKs - five in the twenty
-# windows - and they are deterministic for these seeds: the same tree gives the same line under
-# both compilers and any thread count, which is the determinism contract and not luck.
+# So this test demands THAT EXACT OUTCOME: a regression in any of the 29 fails it.
 #
 # MEASURED 2026-12-23, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
 # wlan-dcf-two-station` alone with its work directory in memory: 198.68 s wall, 192.42 s of user
@@ -372,7 +386,7 @@ add_test(NAME netlab_validate_case_wlan_dcf_two_station
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-report.json")
 set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 22 pass, 5 fail, 2 inconclusive, 0 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 
 # `wlan-dcf-two-station-refmac`: the same scenario and the same capture, with the reference's OWN

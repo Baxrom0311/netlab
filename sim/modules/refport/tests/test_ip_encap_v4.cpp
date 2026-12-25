@@ -128,6 +128,17 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:fddi_mac_v4\n"
            "leak:oms_simple_cpu\n"
            "leak:oms_resource_manager\n"
+           // server_mgr copies its process model's name into categorized memory
+           // (ref/src/server_mgr.pr.c:326-328) and frees nothing: its termination block deallocates
+           // only the state. Measured by tests/test_host_models.cpp: 11 bytes per server_mgr.
+           "leak:server_mgr_sv_init\n"
+           // hsrp and hsrp_group keep what they allocate for a configured group for the life of the
+           // run -- the group record and its strings (ref/src/hsrp.pr.c:509-710), the virtual-address
+           // array (:817, :821), the statistic handles (:1181, :1272), the UDP command ICI
+           // (ref/src/hsrp_group.pr.c:495) and the multicast registration -- and hsrp's four frees
+           // and hsrp_group's one are of other things. Measured by tests/test_rrp_models.cpp: 4218
+           // bytes in 47 allocations, every one under a procedure whose name begins hsrp.
+           "leak:hsrp\n"
            // a file distribution is kept for the run and never released: oms_dist_support.ex.c:441, :465
            "leak:oms_dist_load_from_file\n"
            // oms_buffer.ex.c:2015, :2028 and :2112 empty the three lists of a pool or a buffer with
@@ -169,6 +180,14 @@ extern "C" const char* __lsan_default_suppressions() {
            // and every one a duplicate address replaces (:405-424): the model has no termination
            // block and nothing removes an entry
            "leak:serial_hub.pr.c\n"
+           // llm_support.ex.c's LAN performance tables (tests/test_llm_support.cpp, 2026-12-25).
+           // The database is kept for the run in a function static (:394-450), and each LAN keeps
+           // its table and adjustment table in its state. But the parser also never frees the
+           // lists op_prg_str_decomp returns, one per line read (:531, :560, :581, :995, :1002,
+           // :1016): that is the reference's own leak. Measured with these two lines off, GCC 15
+           // Debug: 53616 bytes in 2140 allocations, every direct one under one of the two.
+           "leak:llm_lan_performance_table_build\n"
+           "leak:llm_lan_performance_adjustment_table_build\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
@@ -184,6 +203,25 @@ extern "C" const char* __lsan_default_suppressions() {
            // lines off, tests/test_rpg.cpp and the ip_traf_gen cases: 2384 bytes in 42 direct
            // allocations (22528 in 207 with what they hold), every one under one of these names.
            "leak:ip_traf_gen_packet_flow_info_read\n"
+           // igrp keeps everything it allocates for the life of the run and its termination block
+           // frees only its state (ref/src/igrp.pr.c:6125-6133): its distribution, request ICI and
+           // event list (igrp_sv_init, :570, :593, :631), the delay table (:671-687), the route
+           // table (:1010), its interface table (:4836) and route-table record (:4915), and the
+           // timer ICIs still pending when the run ends (:2108, :2126; an expired or cancelled one
+           // is destroyed, :850). Measured by tests/test_igrp_model.cpp's first case with this line
+           // off (GCC 15.2 Debug, 2026-12-24): 3360 bytes in 75 direct allocations and 16889 in 259
+           // beneath them, every direct one under igrp.pr.c. The pattern names the file because
+           // part of it is allocated in the process function itself, whose frame every igrp
+           // allocation has; this product's half of igrp's packets is checked on its own, outside
+           // igrp, by the "routing information is a structure field" case.
+           "leak:igrp.pr.c\n"
+           // The common route table's own two, finding K109: a promoted backup entry taken off the
+           // backup list and never freed (ref/src/ip_cmn_rte_table.ex.c:3318, allocated at :5703),
+           // and the combined redistribution list emptied with prg_list_free and not released
+           // (:6833, :6591). Measured by tests/test_rrp_models.cpp's RIP-backup case: 128 bytes in 4
+           // allocations, two of each.
+           "leak:ip_cmn_rte_enter_backup\n"
+           "leak:ip_cmn_rte_table_redist_matrix_entries_combine\n"
            "leak:rpg_dispatcher\n"
            "leak:rpg_mgr\n"
            "leak:rpg_source\n"

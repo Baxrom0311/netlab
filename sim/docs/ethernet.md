@@ -21,7 +21,7 @@ attributes with their defaults and symbol lists) and executives/conditions bound
 | `ethernet_hub_v2` (`EthernetHub`) | processor | repeater hub: central deference and collision arbitration, frame repetition |
 | `ethernet_mac_interface` (`MacInterface`) | processor | generic LLC: picks destination addresses, builds the `mac_request` ICI |
 | `eth_sink_v2` (`EthSink`) | processor | discards everything |
-| `eth_pt_tx` / `eth_pt_rx` (`PtpTransmitter`, `PtpReceiver`) | processor | point-to-point transceivers: transmission delay, `busy` statistics, abort, error/ecc stages |
+| `eth_pt_tx` / `eth_pt_rx` (`PtpTransmitter`, `PtpReceiver`) | processor | point-to-point transceivers: transmission delay, `busy` statistics, abort, error/ecc stages; one channel or as many as the module's `channel count` (since 2026-12-24): channel i is the transmitter's input stream i and the receiver's output stream i, each with its own queue, rate and `busy` (channel k > 0's registered under the index k), a link joining channel i to channel i; the abort command is channel 0's |
 | `eth_bus_tx` / `eth_bus_rx` / `eth_bus_medium` / `eth_defer_v2` | processor | shared coax: per-tap carrier sense and collisions, deference with one interframe spacing |
 | `bridge_dispatch_v2` (`BridgeDispatch`) | queue, 2 subqueues | bridge/switch root process: configuration, port map, port costs, bridge identifier, frame dispatch |
 | `bridge_mac_relay_entity_v2` (`BridgeRelay`) | child process | relay: service time, filtering database, forwarding/flooding, 802.1Q |
@@ -1658,7 +1658,8 @@ comparison is every sample of the twelve local `Ethcoax.*` statistics `eth_mac_v
 the global `Ethcoax.Delay (sec)`, every rising and falling edge of each bus transmitter, and
 every frame each station's layer above received (time, size, source, destination, type). **All
 21 runs are identical, sample for sample** (`netlab_device_coverage_tests "[compare]"`, GCC 15.2.0
-Debug, 2026-12-22, branch `sim/bus-objects`). Every difference between the two MACs is
+Debug, 2026-12-22, branch `sim/bus-objects`; all 21 identical again under the reference's order
+of one instant, GCC 15.2.0 Debug, branch `sim/bus-k83`, 2026-12-23). Every difference between the two MACs is
 therefore outside these scenarios; four comparisons not made then are taken up below.
 
 **Same-instant order (finding K72).** One coincidence occurs in these scenarios
@@ -1731,6 +1732,17 @@ forwarding between two. Four things in this module changed for it:
   `ethcoax_station_adv`, ran every round before the MAC's first and that device was refused by
   name; finding K72, closed.)
 
+**The two coax hosts (2026-12-23, branch `sim/host-models`).** `ethcoax_wkstn_adv` and
+`ethcoax_server_adv` became model-complete when `dhcp_mgr` and `server_mgr` landed
+(`sim/docs/node-models.md`, "The host models"). They are the first devices to put the reference's
+coax MAC beside this product's IP stack. `eth_mac_v2` discovers the node's `arp` record and asks
+it for its "module objid" to find its streams to IP (`ref/src/eth_mac_v2.pr.c:921-951`); this
+product's `ip_arp_v4` record had no such attribute, and the MAC ended the run in its `INIT` exit.
+The process registry now sets the reference's standard record attributes for every caller
+(`sim/modules/process/src/kp.cpp`, `oms_pr_process_register`). The two run one second with IP,
+TCP and the applications beside the MAC, with no error (`netlab_device_coverage_tests`, "the two
+coax hosts").
+
 ## 10. A WLAN port on the bridge (2026-12-24)
 
 `wlan_eth_bridge_adv` puts the reference's WLAN MAC (`wlan_dispatch`, which creates `wlan_mac`)
@@ -1752,3 +1764,25 @@ Tested in `sim/modules/model/tests/test_wlan_devices.cpp`: a library `wlan_stati
 broadcasts 21 frames to an access-point `wlan_eth_bridge_adv` whose Ethernet port is linked to a
 library `ethernet4_switch_adv`, and the switch's bridge receives all 21; red, 0 of 21, with the
 `mac_type` test changed to a name nothing registers.
+
+## 11. The reference's `fields` structure over this format (2026-12-25)
+
+The reference's ethernet_v2 has three fields: preamble, data and `fields`, a structure
+(`EthT_Frame_Fields`, `sim/modules/refport/ref/include/ethernet_support.h`). Ours carries that
+structure's six members as named fields, plus `fields_set`, which our MAC tests where the reference
+tests whether the structure is set (`sim/modules/ethernet/src/mac.cpp`, `accept_from_phys`).
+The reference's LAN model, llm_mac, sets the structure, reads it in place and takes it out
+(`sim/modules/refport/ref/src/llm_mac.pr.c:3810-3827`, `:3553`, `:4588-4606`). So
+`sim/modules/refport/src/ref_ethernet_support.cpp` materialises it in three ways:
+
+- **Read:** the structure is built from the named fields.
+- **Set:** it is taken apart into them, `fields_set` becomes 1, and the frame's header is sized as
+  our MAC sizes it (208 bits, 240 with a tag).
+- **Take:** the reader gets its own copy and `fields_set` becomes 0.
+
+Nothing opaque is stored, so a frame either side builds can be read by the other.
+
+One difference is stated, not hidden: taking the structure out does not shrink the frame by its
+144 bits. Whether the reference's get does is not measured. The one caller destroys the frame
+before anything reads its size (`llm_mac.pr.c:4678`). `netlab_refport_tests "[llm]"` runs all
+three ways through the reference's own create, copy and destroy procedures, in both directions.

@@ -13,6 +13,7 @@
 #include <variant>
 
 #include "netlab/process/module.hpp"
+#include "netlab/refport/ip_bridge.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "ref_atm_device_models.hpp"
 #include "ref_prm_defaults.hpp"
@@ -400,8 +401,8 @@ const FsmDef& ams_atm_rte_table() {
 }
 
 // atm/ams_ipif_v4: IP over ATM, between ip_encap_v4 and the AAL. It reads the reference's own IP
-// module data through the process registry, so eight procedures of the IP group it calls are
-// refused by name (src/ref_ip_support.cpp).
+// module data through the process registry: the IP support layer's bridge builds it, and the
+// procedures of the IP group it calls are the reference's own (ref/src, the IP support layer).
 const FsmDef& ams_ipif_v4_table() {
     static const FsmDef def = [] {
         FsmDef d;
@@ -1130,6 +1131,12 @@ process::KpStatus register_atm_device_models(process::ProcessModelRegistry& reg)
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
+    // ams_ipif_v4 reads the reference's IP module data of its node through IP's process record
+    // (ref/src/ams_ipif_v4.pr.c:4349) and dereferences it unchecked (:4370), so its node is a
+    // client of the IP support layer's bridge (src/ip_rte_bridge.cpp), which builds that module
+    // data, as igrp's and rrp_mgr's are.
+    ip_bridge_client(kAmsIpifV4.name);
+    if (auto b = ip_bridge_register(reg); !b && first_failure) first_failure = b;
     // The compound attributes each model reads, declared with their .pr.m defaults where the
     // module does not carry them: the layer's `ATM Parameters` (ams_atm_layer_v3.pr.c:254), the
     // router's `ATM Routing Parameters`, which its distance-vector child reads, IP

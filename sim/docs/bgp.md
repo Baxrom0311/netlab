@@ -426,8 +426,9 @@ interrupt instead of invoking them inside the recovery-wait event.
   path-string functions *are* implemented, so an externally supplied path with a set works.
 * **Graceful restart and route refresh do not exist** in the reference either (spec 18.5 rows 54
   and 55); the attribute tree accepts the `Graceful Restart` compound and ignores it.
-* **`op_prg_gdf_read` is still unimplemented** in the `process` module, so an external-AS stub's
-  route file arrives through `BgpSetup::route_file_lines` rather than from a file.
+* **An external-AS stub's route file is not read from disk**: it arrives through
+  `BgpSetup::route_file_lines`. `op_prg_gdf_read` is implemented in `process` (`kp.hpp`); this
+  module does not call it yet.
 * **The log messages are kinds, not text.** `LogKind` names every writer of spec 17.2 and the
   module records one entry per event with a short diagnostic string of our own; the reference's
   message text is deliberately not reproduced, and the deferred aggregation of 17.3 is not

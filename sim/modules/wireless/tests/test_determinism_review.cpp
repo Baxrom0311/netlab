@@ -107,9 +107,14 @@ std::string fingerprint(Scenario& s, const std::vector<StationNode>& nodes) {
     for (const StationNode& node : nodes) {
         const std::string tag = "n" + std::to_string(index++);
         for (const std::string_view name : all_mac_stats()) dump(node.mac, tag + ".mac", name);
-        dump(node.tx, tag + ".tx", stat::kRadioTxBusy);
+        for (const std::string_view name : {stat::kRadioTxBusy, stat::kRadioTxThroughputBits,
+                                            stat::kRadioTxThroughputPackets, stat::kRadioTxUtilization})
+            dump(node.tx, tag + ".tx", name);
+        // The six receiver statistics finding W44 added are in the dump since they were added.
         for (const std::string_view name :
-             {stat::kRadioRxPower, stat::kRadioRxBusy, stat::kRadioRxSnr})
+             {stat::kRadioRxPower, stat::kRadioRxBusy, stat::kRadioRxSnr, stat::kRadioRxBer,
+              stat::kRadioRxBitErrors, stat::kRadioRxLoss, stat::kRadioRxCollision,
+              stat::kRadioRxThroughputBits, stat::kRadioRxThroughputPackets})
             dump(node.rx, tag + ".rx", name);
 
         if (const WlanMac* mac = s.mac_of(node); mac != nullptr) {

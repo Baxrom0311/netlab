@@ -1,4 +1,5 @@
 #include "netlab/wireless/pipeline.hpp"
+#include "netlab/wireless/frames.hpp"
 
 #include <algorithm>
 #include <array>
@@ -54,7 +55,7 @@ RadioPipeline RadioPipeline::standard(const PipelineDefaults& d) {
     p.rxgroup_ = stages::rxgroup(d.group);
     // The stages whose behaviour netmodel already implements and tests are taken from there
     // rather than written a second time; the four this module changes or adds are its own.
-    p.stages_[stage_order(StageId::TxDel)] = netmodel::stages::radio_txdel();
+    p.stages_[stage_order(StageId::TxDel)] = stages::txdel();
     p.stages_[stage_order(StageId::Closure)] = stages::closure(d.max_range_m, d.earth_line_of_sight);
     p.stages_[stage_order(StageId::ChanMatch)] = stages::chanmatch();
     p.stages_[stage_order(StageId::TaGain)] = stages::tagain(d.antennas);
@@ -196,11 +197,21 @@ double wlan_processing_gain_db(double data_rate_bps) {
     return 0.0;
 }
 
+double frame_rate_bps(const TransmissionData& td, const StageContext& c) {
+    if (c.packet != nullptr && c.packet->valid()) {
+        const bool control = c.packet->format() && c.packet->format()->name() == fmt_name::kWlanControl;
+        const auto r = c.packet->get_uint(control ? cfd::kTxDataRate : fd::kTxDataRate);
+        if (r && *r > 0) return static_cast<double>(*r);
+    }
+    return td.tx_attrs ? td.tx_attrs->data_rate_bps : 0.0;
+}
+
 Stage wlan_ber() {
     return [](TransmissionData& td, const StageContext& c) {
-        // `:52` the SNR; `:56` OPC_TDA_RA_TX_DRATE, the rate the packet was SENT at, which here is
-        // the transmitter channel's (the MAC sends every frame at its station's channel rate).
-        const double data_rate = td.tx_attrs ? td.tx_attrs->data_rate_bps : 0.0;
+        // `:52` the SNR; `:56` OPC_TDA_RA_TX_DRATE, the rate the packet was SENT at, which
+        // `wlan_txdel.ps.c:50-66` copies from the frame's `Tx Data Rate` field (finding W47): a
+        // control frame of an 11 Mbit/s station is judged at its 1 Mbit/s control rate.
+        const double data_rate = frame_rate_bps(td, c);
         const ModulationCurve* curve = c.modulations ? c.modulations->find(wlan_modulation_name(data_rate)) : nullptr;
         if (!curve) {
             td.ber = 0.0;
@@ -255,7 +266,11 @@ RxGroupStage rxgroup(RxGroupCriteria crit) {
     };
 }
 
-Stage txdel() { return netmodel::stages::radio_txdel(); }
+Stage txdel() {
+    return [](TransmissionData& td, const StageContext& c) {
+        td.tx_delay = netmodel::stages::transmission_delay(td.size_bits, frame_rate_bps(td, c));
+    };
+}
 
 Stage closure(double max_range_m, bool earth_line_of_sight) {
     return netmodel::stages::radio_closure(max_range_m, earth_line_of_sight);

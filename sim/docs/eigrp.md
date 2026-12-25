@@ -253,8 +253,8 @@ summarisation has its own tests.
 * **The metric component file is not read from disk.** `MetricComponentTable::parse` is the GDF
   parser spec 20.5 asks for and `MetricComponentTable::shipped()` is the shipped file's seven rows
   as a built-in default, with a test for each; what is missing is the step that opens the file the
-  `EIGRP Metric Component Specification File` attribute names (`op_prg_gdf_read` is unimplemented
-  in `process`, and no such file exists in this repository). A caller that wants another table
+  `EIGRP Metric Component Specification File` attribute names (`op_prg_gdf_read` is implemented
+  in `process`, `kp.hpp`, but this module does not call it, and no such file exists in this repository). A caller that wants another table
   sets `NodeConfig::metric_table` directly. The reference ends the simulation when the file is
   missing or empty; here the built-in table is used instead, which is why no scenario can fail
   for that reason.

@@ -5,6 +5,7 @@
 
 #include "netlab/netmodel/pipeline.hpp"
 #include "netlab/wireless/frames.hpp"
+#include "netlab/wireless/pipeline.hpp"
 
 using Catch::Approx;
 using namespace netlab;
@@ -183,28 +184,42 @@ TEST_CASE("the charged size reproduces the reference's PLCP-as-bits trick", "[wi
         // The body travels in the `Frame Body` packet field, which the charged size replaces, so
         // the whole frame is charged at once and `payload_bits` is 0 (see wireless.md 5.3).
         (void)pk.set_packet(fd::kFrameBody, body);
-        charge_air_time(pk, ds, kDataHeaderBits + 1024, 11'000'000.0, 11'000'000.0, false);
+        charge_air_time(pk, ds, kDataHeaderBits + 1024, 11'000'000.0, false);
         CHECK(pk.size_bits() == 3360);
         CHECK(pk.get_uint(fd::kAirBits).value() == 3360);
         CHECK(netmodel::stages::transmission_delay(pk.size_bits(), 11'000'000.0).ps() ==
               air_time(ds, kDataHeaderBits + 1024, 11'000'000.0, false).ps());
     }
 
-    // An ACK goes out at the lowest mandatory rate (1 Mbit/s) on that same 11 Mbit/s channel.
-    // Its air time is 304 us, so it must be charged 304e-6 * 11e6 = 3344 bits - which is the
-    // case the reference's preamble-only trick does not cover and ours does.
+    // An ACK goes out at the lowest mandatory rate (1 Mbit/s) on that same 11 Mbit/s channel. Its
+    // air time is 304 us, and it is charged at ITS OWN rate: 112 + 192 = 304 bits, the reference's
+    // total (`wlan_mac.pr.c:3383-3384`), which the txdel stage divides by the 1 Mbit/s the frame
+    // carries. REWRITTEN 2026-12-24 for findings W41 and W42: this asserted 3344 bits, the air
+    // time at the CHANNEL's rate, and called it a case the reference's trick did not cover. The
+    // capture showed the reference's packet is 304 bits and its statistics say so.
     {
         packet::Packet ack = packet::Packet::create(ids, SimTime{}, reg.find(fmt_name::kWlanControl));
-        charge_air_time(ack, ds, kAckBits, 1'000'000.0, 11'000'000.0, true);
-        CHECK(ack.size_bits() == 3344);
-        CHECK(ack.get_uint(cfd::kAirBits).value() == 3344);
-        CHECK(netmodel::stages::transmission_delay(3344, 11'000'000.0).ps() == 304'000'000);
+        CHECK(charge_air_time(ack, ds, kAckBits, 1'000'000.0, true) == 304);
+        CHECK(ack.size_bits() == 304);
+        CHECK(ack.get_uint(cfd::kAirBits).value() == 304);
+        CHECK(ack.get_uint(cfd::kTxDataRate).value() == 1'000'000);
+        CHECK(netmodel::stages::transmission_delay(304, 1'000'000.0).ps() == 304'000'000);
+        // And the wireless txdel stage reads that rate off the frame, not the channel's.
+        netmodel::TxChannelAttrs tx;
+        tx.data_rate_bps = 11'000'000.0;
+        netmodel::TransmissionData td;
+        td.tx_attrs = &tx;
+        td.size_bits = ack.size_bits();
+        netmodel::StageContext c;
+        c.packet = &ack;
+        stages::txdel()(td, c);
+        CHECK(td.tx_delay.ps() == 304'000'000);
     }
 
     // At 1 Mbit/s everything is 1 bit per microsecond, so the charged size is the air time in us.
     {
         packet::Packet pk = packet::Packet::create(ids, SimTime{}, reg.find(fmt_name::kWlanMac));
-        charge_air_time(pk, ds, kDataHeaderBits + 1024, 1'000'000.0, 1'000'000.0, false);
+        charge_air_time(pk, ds, kDataHeaderBits + 1024, 1'000'000.0, false);
         CHECK(pk.size_bits() == 1440);
     }
 }
