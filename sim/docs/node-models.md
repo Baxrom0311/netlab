@@ -703,23 +703,25 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **151** |
+| process models in the registry | **157** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **120** |
-| **D2** buildable today | **113** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 91, holding 2119 / 2119 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
+| **D1** model-complete | **213** |
+| **D2** buildable today | **206** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 184, holding 3254 / 3254 point-to-point, 47 / 47 bus and 3 / 3 radio transmitters / receivers |
 | model-complete and refused by name | 7 |
-| partially covered | 237 |
+| partially covered | 144 |
 | no model at all | 44 |
 | exactly one model short | 79 |
-| ...of which D2 the moment that model lands | 54 |
+| ...of which D2 the moment that model lands | 62 |
 | ...of which transceiver-free | **22** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`,
 `ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
 `ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
-would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0. The registry's
+would complete more than one device (devices/of which D2 at once): `mobile_ip_reg_mgr` 12/12,
+`llm_mac` 9/9, `tdma_mac` 5/0, `docsis_cmts` 4/0, `srp_mac_v2` 3/3, `umts_gtp` 3/3, `docsis_cm` 2/0,
+`frms_frad_mgr_v2` 2/2, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2, `wimax_mac` 2/0. The registry's
 names, every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
@@ -746,6 +748,19 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The merge of `sim/ip-support` with main at `2f9ccd69` (#331-#336: the WLAN devices, SAR, the
+ns-3 devices, the release build), 2026-12-25:** the block above is `netlab_census --write` on the
+merged tree, GCC 15.2.0 Debug ASan/UBSan. Main's block at `2f9ccd69` had registry 151, D1 120,
+D2 113, refused 7, partially covered 237, one short 31 (D2 at once 25), 91 devices run with
+2119 / 2119 point-to-point, 31 / 31 bus and 2 / 2 radio objects. This branch's six models give
+registry 157, **D1 120 -> 213, D2 113 -> 206**, partially covered 144, one short 79 (D2 at once
+62), 184 devices run with 3254 / 3254, 47 / 47 and 3 / 3. The 93 devices are the 93 of the
+paragraph below, by the same grouping. Two things differ from that merge, both main's #331: the
+radio transceiver mapping now serves `manet_gtwy_wlan_ethernet_slip4_adv`'s radio statistic wires,
+so the MANET gateway is D2 and runs, carrying the third radio pair, and refused stays 7 where it
+was 9 -> 10; and the two WLAN devices are main's D2 already. The control, transceiver-free one-short
+devices, DID NOT MOVE, 22.
 
 **The merge of `sim/ip-support` with main at `2b2585c8` (#328-#330: the reference's WLAN MAC,
 `manet_rte_mgr`, the ATM devices), 2026-12-24:** the block above is `netlab_census --write` on the
