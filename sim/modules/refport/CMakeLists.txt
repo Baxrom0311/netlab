@@ -1422,6 +1422,7 @@ set_source_files_properties(
 add_executable(netlab_refport_tests
   tests/test_wlan_mac.cpp
   tests/test_llm_support.cpp
+  tests/test_llm_mac.cpp
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
   tests/test_isakmp_support.cpp
@@ -1723,6 +1724,14 @@ add_test(NAME netlab_refport_refuses_server_mgr_mainframe
           "-DNETLAB_MESSAGE=op_pro_create (process model 'mframe_base', which is not in this product's registry)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_server_mgr_mainframe PROPERTIES TIMEOUT 120)
+# llm_mac keeps the previous statistics bin in two function statics, one per run (finding K131;
+# ref_state_kinds.tsv): two LANs in two partitions.
+add_test(NAME netlab_refport_refuses_llm_mac_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.llm_two_abort]
+          "-DNETLAB_MESSAGE=llm_mac in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_llm_mac_two_partitions PROPERTIES TIMEOUT 120)
 # The Raw Packet Generator keeps network-wide state too (ref_state_kinds.tsv): two dispatchers in
 # two partitions.
 add_test(NAME netlab_refport_refuses_rpg_two_partitions

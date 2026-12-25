@@ -846,8 +846,10 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // IP devices model-complete and the ATM gateways joined them; 75 on the merge with 2f9ccd69,
     // where main's radio mapping (#331) let manet_gtwy_wlan_ethernet_slip4_adv run; and those that
     // main's multichannel point-to-point mapping (#342) made buildable, ethernet_pkt_analyzer_adv
-    // among them, which main's own list had added by name. The rule is asserted, and the count
-    // pinned.
+    // among them, which main's own list had added by name -- 76 when sim/ip-support landed (#346);
+    // and 85 since sim/llm-mac-register, whose llm_mac made the nine LAN devices buildable, each
+    // holding both (their own MAC completes its initialisation first: tests/test_llm_devices.cpp).
+    // The rule is asserted, and the count pinned.
     //
     // By the reference's own code, three:
     //  - the token-ring and FDDI interface layers standing alone, their MAC discovery finding no
@@ -870,7 +872,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         CHECK(got_ended[name].find(kI23) != std::string::npos);
         ++by_i23;
     }
-    CHECK(by_i23 == 76);
+    CHECK(by_i23 == 85);
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
