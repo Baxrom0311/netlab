@@ -20,6 +20,7 @@ simulator. One file per case, named after its id.
 | `ospf-convergence.md` | four routers in one OSPF area over five point-to-point links; one link fails at 120 s and the network re-converges |
 | `ptp-link-throughput-delay.md` | one periodic source over one point-to-point link: the smallest case in the suite, and the one that settled how a duplex link statistic is named |
 | `atm-uni-svc-call.md` | one ATM switched call from a UNI source through a cross-connect to a UNI destination, built from the reference's own process models: sixteen numbers, eight with a closed form. Captured 2026-12-25 in the fourth VM batch, after one pruned child list and two network-level external files (section 4.6). The capture found finding K124, our ATM cell charged as 808 bits, not 424. With it fixed, 16 pass of 16 (section 4.9). The batches also verified K121 and measured K2 wrong for every attribute kind |
+| `atm-cbr-ubr-priority.md` | a CBR and a UBR call into one ATM switch port, the reference's own process models: why CBR and not rt-VBR reaches the queue manager's priority path at the default configuration (the two-level pool), twenty-two numbers, eight with a closed form, declared 2026-12-25 before its capture. Finding K125, the switch's port rows. |
 
 The other cases' arguments live in their `description`, `comment` and `opnet_note` fields and in
 the `meta` lines of their reference file, which is enough for them; a case only needs a file here

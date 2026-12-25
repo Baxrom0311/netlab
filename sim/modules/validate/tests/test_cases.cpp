@@ -378,6 +378,30 @@ std::map<std::string, double> closed_forms(const ValidationCase& c) {
         // And its bits: a cell is 424 bits, the 40-bit header and the 384 of `payload_bits`, its
         // `payload` sized 0 (atm/ams_atm_cell.pk.m; finding K124).
         out["dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time"] = packets * cells * 424.0 / window;
+    } else if (c.id == "atm-cbr-ubr-priority") {
+        // The eight counts, atm-uni-svc-call's arithmetic once per source: each call completes
+        // within 4 ms of its start (41.2 and 37.4 us here), so the window [warmup, duration)
+        // holds floor((duration - start) / interval) packets of each, every one delivered in it.
+        // A packet is packet_bytes x 8 bits and ceil((packet_bytes + 8) / 48) cells, the 8 the
+        // AAL5 trailer. Nothing is blocked once the switch carries its port rows (finding K125).
+        const double interval = p.at("interval_s");
+        const double window = c.duration_s - c.warmup_s;
+        double sink_pkts = 0.0;
+        double sink_bits = 0.0;
+        for (const char* cls : {"ubr", "cbr"}) {
+            const std::string k(cls);
+            const double packets = std::floor((c.duration_s - p.at(k + "_call_start_s")) / interval);
+            const double bytes = p.at(k + "_packet_bytes");
+            const double cells = std::ceil((bytes + 8.0) / 48.0);
+            out[k + ".traf_src|ATM.Load (bits)|sum-per-time"] = packets * 8.0 * bytes / window;
+            out[k + ".ATM_call_control|ATM.Call Blocking Ratio (%)|mean"] = 0.0;
+            const std::string upper = k == "ubr" ? "UBR" : "CBR";
+            out["dst.ATM_layer|ATM." + upper + " Cell Delay (sec)|count"] = packets * cells;
+            sink_pkts += packets;
+            sink_bits += packets * 8.0 * bytes;
+        }
+        out["dst.traf_sink|ATM.Throughput (pkts)|count"] = sink_pkts;
+        out["dst.traf_sink|ATM.Throughput (bits)|sum-per-time"] = sink_bits / window;
     } else if (c.id == "aloha-bus-collisions") {
         // All twelve numbers have a closed form, four per load point. The survival probability
         // carries the self-exclusion factor (N-1)/N: a station's own packets are serialised by its
@@ -441,6 +465,15 @@ std::map<std::string, std::string> no_closed_form(const ValidationCase& c) {
         // delay figures are what the reference's signalling and cell scheduling make of a
         // deterministic scenario; no closed form is derived for them, and the capture is their
         // reference (sim/validation/cases/atm-uni-svc-call.md).
+        const std::string why = "set by the reference's signalling and cell scheduling, derived nowhere";
+        std::map<std::string, std::string> out;
+        for (const auto& t : c.stats)
+            if (t.no_closed_form) out[t.key.to_string()] = why;
+        return out;
+    }
+    if (c.id == "atm-cbr-ubr-priority") {
+        // Fourteen of its twenty-two, for atm-uni-svc-call's reason: the two setup times and the
+        // twelve delay figures (sim/validation/cases/atm-cbr-ubr-priority.md).
         const std::string why = "set by the reference's signalling and cell scheduling, derived nowhere";
         std::map<std::string, std::string> out;
         for (const auto& t : c.stats)
@@ -527,7 +560,7 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
     const CaseCatalogue cat = builtin_cases();
     std::vector<std::string> ids;
     for (const auto& c : cat.all()) ids.push_back(c.id);
-    CHECK(ids == std::vector<std::string>{"aloha-bus-collisions", "atm-uni-svc-call", "dist-outcome-visualizer",
+    CHECK(ids == std::vector<std::string>{"aloha-bus-collisions", "atm-cbr-ubr-priority", "atm-uni-svc-call", "dist-outcome-visualizer",
                                           "eth-coax-bus-csmacd", "eth-coax-collisions", "eth-switched-lan",
                                           "ip-forward-chain", "mm1-queue",
                                           "ospf-convergence", "ptp-link-throughput-delay",
@@ -571,8 +604,9 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
         }
     }
     // 14 since 2026-12-24 with atm-uni-svc-call, whose eight closed forms and the capture of
-    // 2026-12-25 are its references; 15 with dist-outcome-visualizer (both merged 2026-12-25).
-    CHECK(ready == 15);
+    // 2026-12-25 are its references; 15 with dist-outcome-visualizer (both merged 2026-12-25);
+    // 16 with atm-cbr-ubr-priority, declared 2026-12-25 with its eight closed forms.
+    CHECK(ready == 16);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
     // is kept, because the next case to be written starts there.
@@ -596,7 +630,7 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
         }
     }
     CHECK(runners.names() ==
-          std::vector<std::string>{"aloha-bus", "atm-uni-svc-call", "dist-outcome-visualizer", "eth-coax-bus",
+          std::vector<std::string>{"aloha-bus", "atm-cbr-ubr-priority", "atm-uni-svc-call", "dist-outcome-visualizer", "eth-coax-bus",
                                    "eth-coax-collisions",
                                    "eth-switched-lan",
                                    "ip-forward-chain", "mm1-queue", "nlm", "ospf-convergence", "ptp-link",
@@ -619,7 +653,7 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         {"ospf-convergence", 8},      {"ptp-link-throughput-delay", 9},
         {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9},
         {"wlan-dcf-two-station", 29}, {"wlan-dcf-two-station-refmac", 29},
-        {"atm-uni-svc-call", 16}};
+        {"atm-uni-svc-call", 16},     {"atm-cbr-ubr-priority", 22}};
     std::size_t in_the_suite = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -632,9 +666,11 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // wlan-dcf-two-station-refmac has its own, run under the reference's order of one instant.
         // dist-outcome-visualizer has one as well (7 pass, 1 inconclusive of its 8): finding N9, the
         // reference's gamma sampler.
-        // atm-uni-svc-call has one too (16 pass of its 16, against the capture of 2026-12-25).
+        // atm-uni-svc-call has one too (16 pass of its 16, against the capture of 2026-12-25), and
+        // atm-cbr-ubr-priority (8 pass and 14 without reference until its capture).
         if (c.id != "eth-coax-collisions" && c.id != "dist-outcome-visualizer" &&
-            c.id != "atm-uni-svc-call" && !c.id.starts_with("wlan-dcf-two-station"))
+            c.id != "atm-uni-svc-call" && c.id != "atm-cbr-ubr-priority" &&
+            !c.id.starts_with("wlan-dcf-two-station"))
             in_the_suite += c.stats.size();
     }
     CHECK(in_the_suite == 141);  // the number CMakeLists.txt passes to --require-pass
@@ -697,7 +733,8 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
     // 151 since 2026-12-23: wlan-dcf-two-station's 19.
     // 158 since 2026-12-24: atm-uni-svc-call's 7; 159 on 2026-12-25 with its VC's bits (K124).
     // dist-outcome-visualizer adds 8, all of them closed forms: 167 since both were merged.
-    CHECK(checked == 167);
+    // atm-cbr-ubr-priority adds 8 of its 22: 175 since 2026-12-25.
+    CHECK(checked == 175);
 }
 
 TEST_CASE("the coax case's captured reference is paired with our seeds and exact",

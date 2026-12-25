@@ -14,6 +14,7 @@ add_library(netlab_validate
   src/case_eth_switched_lan.cpp
   src/case_wlan_dcf.cpp
   src/case_atm_svc_call.cpp
+  src/case_atm_cbr_ubr.cpp
   src/case_ip_forward_chain.cpp
   src/case_udp_app_throughput.cpp
   src/udp_app_bridge.cpp
@@ -66,6 +67,7 @@ add_executable(netlab_validate_tests
   tests/test_case_aloha_bus_collisions.cpp
   tests/test_case_eth_coax_collisions.cpp
   tests/test_case_atm_svc_call.cpp
+  tests/test_case_atm_cbr_ubr.cpp
   tests/test_case_ip_forward_chain.cpp
   tests/test_udp_app_case.cpp
   tests/test_case_ospf_convergence.cpp
@@ -412,6 +414,24 @@ add_test(NAME netlab_validate_case_atm_uni_svc_call
 set_tests_properties(netlab_validate_case_atm_uni_svc_call PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: 16 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 600)
+
+# `atm-cbr-ubr-priority`: a CBR and a UBR call into one ATM switch port, the same reference models
+# as atm-uni-svc-call (sim/validation/cases/atm-cbr-ubr-priority.md). Declared 2026-12-25 before any
+# capture: eight numbers have closed forms (analytic.ref) and pass, and the other fourteen report
+# without a reference until the reference simulator's capture. This test demands exactly that line,
+# and tests/test_case_atm_cbr_ubr.cpp pins what each of the fourteen is on our side.
+#
+# MEASURED 2026-12-25, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run atm-cbr-ubr-priority`
+# alone: 90.3 s wall, 85.4 s user at load 28, four runs of 1.005 s and 279 282 events each. The
+# budget is twenty times that.
+add_test(NAME netlab_validate_case_atm_cbr_ubr_priority
+  COMMAND netlab-validate run atm-cbr-ubr-priority
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/atm-cbr-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/atm-cbr-report.json")
+set_tests_properties(netlab_validate_case_atm_cbr_ubr_priority PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 8 pass, 0 fail, 0 inconclusive, 14 without reference, 0 error"
+  TIMEOUT 1800)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.

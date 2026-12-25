@@ -211,7 +211,8 @@ TEST_CASE("the shipped reference files are well formed and canonical", "[validat
         const auto path = reference_file(reference_root(), c.id, ReferenceKind::Analytic);
         CHECK(write_reference(ref) == read_text(path));
     }
-    CHECK(analytic_files == 14);  // atm-uni-svc-call (2026-12-24) and dist-outcome-visualizer
+    CHECK(analytic_files == 15);  // atm-uni-svc-call (2026-12-24) and dist-outcome-visualizer;
+                                  // atm-cbr-ubr-priority (2026-12-25)
 }
 
 // A captured reference is only comparable against the window and the run length it was reduced
