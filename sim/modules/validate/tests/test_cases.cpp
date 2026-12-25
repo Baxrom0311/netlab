@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 #include <filesystem>
 #include <limits>
 #include <map>
@@ -57,6 +58,26 @@ std::map<std::string, double> closed_forms(const ValidationCase& c) {
         out["r1.sink|Traffic Sink.End-to-End Delay (seconds)|max"] = tx + p.at("prop_delay_s");
         out["r1.sink|Traffic Sink.Traffic Received (packets/sec)|sum-per-time"] = 1.0 / interval;
         out["s1.src|Traffic Source.Traffic Sent (packets/sec)|sum-per-time"] = 1.0 / interval;
+    } else if (c.id == "dist-outcome-visualizer") {
+        // The expectation of each row's distribution, and the row's sample count. The restricted
+        // normal row is redrawn until the outcome is not negative, so it is the normal conditioned
+        // on X >= 0: mu + sigma * phi(mu / sigma) / Phi(mu / sigma), the second argument of
+        // `normal` being the variance.
+        const std::string a = "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [";
+        const std::string b = "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [";
+        const double mu = p.at("normal_mean");
+        const double sigma = std::sqrt(p.at("normal_variance"));
+        const double z = mu / sigma;
+        const double density = std::exp(-z * z / 2.0) / std::sqrt(2.0 * std::numbers::pi);
+        const double accepted = 0.5 * std::erfc(-z / std::sqrt(2.0));
+        out[a + "0]|mean"] = p.at("gamma_scale") * p.at("gamma_shape");
+        out[a + "0]|count"] = p.at("samples_a");
+        out[a + "1]|mean"] = p.at("exponential_mean");
+        out[a + "1]|count"] = p.at("samples_a");
+        out[b + "0]|mean"] = mu + sigma * density / accepted;
+        out[b + "0]|count"] = p.at("samples_b");
+        out[b + "1]|mean"] = mu;
+        out[b + "1]|count"] = p.at("samples_b");
     } else if (c.id == "mm1-queue") {
         // M/G/1, not M/M/1, and the difference is the one thing this recomputation must get right.
         // Both source models draw the packet size from an exponential distribution and round it UP
@@ -470,8 +491,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
     const CaseCatalogue cat = builtin_cases();
     std::vector<std::string> ids;
     for (const auto& c : cat.all()) ids.push_back(c.id);
-    CHECK(ids == std::vector<std::string>{"aloha-bus-collisions", "eth-coax-bus-csmacd", "eth-coax-collisions",
-                                          "eth-switched-lan", "ip-forward-chain", "mm1-queue",
+    CHECK(ids == std::vector<std::string>{"aloha-bus-collisions", "dist-outcome-visualizer", "eth-coax-bus-csmacd",
+                                          "eth-coax-collisions", "eth-switched-lan", "ip-forward-chain", "mm1-queue",
                                           "ospf-convergence", "ptp-link-throughput-delay",
                                           "rip-convergence", "tcp-transfer", "udp-app-throughput",
                                           "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
@@ -512,7 +533,7 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
             CHECK_FALSE(c.opnet_note.empty());
         }
     }
-    CHECK(ready == 13);
+    CHECK(ready == 14);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
     // is kept, because the next case to be written starts there.
@@ -536,7 +557,8 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
         }
     }
     CHECK(runners.names() ==
-          std::vector<std::string>{"aloha-bus", "eth-coax-bus", "eth-coax-collisions", "eth-switched-lan",
+          std::vector<std::string>{"aloha-bus", "dist-outcome-visualizer", "eth-coax-bus", "eth-coax-collisions",
+                                   "eth-switched-lan",
                                    "ip-forward-chain", "mm1-queue", "nlm", "ospf-convergence", "ptp-link",
                                    "rip-convergence", "tcp-transfer", "udp-app-throughput",
                                    "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
@@ -551,7 +573,8 @@ TEST_CASE("each case compares the number of statistics the documents say it does
     // verdict pass - this is what makes a published "N pass, 0 fail" an asserted figure.
     const CaseCatalogue cat = builtin_cases();
     const std::map<std::string, std::size_t> published = {
-        {"aloha-bus-collisions", 12}, {"eth-coax-bus-csmacd", 4},  {"eth-coax-collisions", 10},
+        {"aloha-bus-collisions", 12}, {"dist-outcome-visualizer", 8}, {"eth-coax-bus-csmacd", 4},
+        {"eth-coax-collisions", 10},
         {"eth-switched-lan", 6},      {"ip-forward-chain", 7},     {"mm1-queue", 6},
         {"ospf-convergence", 8},      {"ptp-link-throughput-delay", 9},
         {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9},
@@ -566,7 +589,11 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // wlan-dcf-two-station has one too (22 pass, 5 fail, 2 inconclusive of its 29): five open
         // findings, W40 to W43 and W47.
         // wlan-dcf-two-station-refmac has its own, run under the reference's order of one instant.
-        if (c.id != "eth-coax-collisions" && !c.id.starts_with("wlan-dcf-two-station")) in_the_suite += c.stats.size();
+        // dist-outcome-visualizer has one as well (7 pass, 1 inconclusive of its 8): finding N9, the
+        // reference's gamma sampler.
+        if (c.id != "eth-coax-collisions" && c.id != "dist-outcome-visualizer" &&
+            !c.id.starts_with("wlan-dcf-two-station"))
+            in_the_suite += c.stats.size();
     }
     CHECK(in_the_suite == 141);  // the number CMakeLists.txt passes to --require-pass
 }
@@ -626,7 +653,8 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
     // the link's `queuing delay (sec) -->` became the same quantity on both sides: its mean and
     // its max are the service time, and both have a closed form.
     // 151 since 2026-12-23: wlan-dcf-two-station's 19.
-    CHECK(checked == 151);
+    // 159 since 2026-12-24: dist-outcome-visualizer adds 8, all of them closed forms.
+    CHECK(checked == 159);
 }
 
 TEST_CASE("the coax case's captured reference is paired with our seeds and exact",

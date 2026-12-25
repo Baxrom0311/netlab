@@ -560,12 +560,20 @@ bool ProcessorModule::intrpt_enabled(IntrptType t, int index) const {
 // runs the reference's own code the wire's level is still written, because that code polls wires
 // it has masked (Process::polls_masked_stat_wires, finding K89); for every other module the level
 // stays what the last DELIVERED interrupt left, as it always has here.
-void ProcessorModule::note_masked_stat(int index, double value) {
+void ProcessorModule::note_masked_stat(int index, double value, std::uint64_t seq) {
     if (index < 0 || static_cast<std::size_t>(index) >= instat_.size()) return;
     const Process* p = process(root_);
     if (!p || !p->polls_masked_stat_wires()) return;
-    instat_[static_cast<std::size_t>(index)].value = value;
-    instat_[static_cast<std::size_t>(index)].written = true;
+    take_level(index, value, seq);
+}
+
+void ProcessorModule::take_level(int index, double value, std::uint64_t seq) {
+    if (index < 0 || static_cast<std::size_t>(index) >= instat_.size()) return;
+    InStatwire& w = instat_[static_cast<std::size_t>(index)];
+    if (seq != 0 && seq < w.seq) return;
+    w.value = value;
+    w.written = true;
+    if (seq != 0) w.seq = seq;
 }
 
 void ProcessorModule::schedule_regular() {
@@ -629,6 +637,12 @@ KpStatus ProcessorModule::deliver_now(ProcessorModule& dest, Interrupt in, packe
 void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     const auto* env = static_cast<const Envelope*>(msg.payload.get());
     if (!env) return;
+    // A level a wire moved without an interrupt (K89 (c)): not an event of this module's, so it is
+    // neither counted nor delivered, and a disabled module's level moves as anyone's does.
+    if (env->level_only) {
+        take_level(env->index, env->stat_value, env->stat_seq);
+        return;
+    }
     // Scheduled for exactly the end of the run: never executed, not counted, and still pending as
     // far as its handle can tell (finding K60; Network::run_until has the measurement).
     if (env->type != IntrptType::EndSim && !env->at_end && net_->end_phase()) return;
@@ -642,7 +656,7 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     // A disabled interrupt is dropped, but a packet is still deposited in its input stream.
     const bool enabled = intrpt_enabled(env->type, env->index);
     if (!enabled && env->type != IntrptType::Stream) {
-        if (env->type == IntrptType::Stat) note_masked_stat(env->index, env->stat_value);
+        if (env->type == IntrptType::Stat) note_masked_stat(env->index, env->stat_value, env->stat_seq);
         return;
     }
 
@@ -691,10 +705,7 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
             break;
         }
         case IntrptType::Stat: {
-            if (env->index >= 0 && static_cast<std::size_t>(env->index) < instat_.size()) {
-                instat_[static_cast<std::size_t>(env->index)].value = env->stat_value;
-                instat_[static_cast<std::size_t>(env->index)].written = true;
-            }
+            take_level(env->index, env->stat_value, env->stat_seq);
             (void)dispatch(in, ProHandle{});
             break;
         }
@@ -994,8 +1005,15 @@ KpStatus ProcessorModule::add_in_statwire(int index, ObjId wire, ObjId src_modul
     return {};
 }
 
+// A write the wire's triggers fire on interrupts the destination, which takes the level with it.
+// A write none of them fires on still moves the level the destination reads (finding K89 (c),
+// measured on the reference: `stat_0`, rising edge trigger off, takes a 1 written at 1.0 s and
+// reads 1 at 1.5 s with no interrupt): at once on a wire without delay, after the delay otherwise.
+// Each level carries the wire's count of changes, so one that went straight in is not undone by
+// an older one still being delivered. A wire whose every change fires -- both edges, the default
+// and every wire this product's own builders make -- never takes the second path.
 void ProcessorModule::stat_wires_evaluate(int stat_index, double old_v, double new_v) {
-    for (const OutStatwire& w : wires_out_) {
+    for (OutStatwire& w : wires_out_) {
         if (w.stat_index != stat_index) continue;
         const StatwireTriggers& t = w.trig;
         const bool fire = (t.rising && new_v > old_v) || (t.falling && new_v < old_v) ||
@@ -1003,10 +1021,27 @@ void ProcessorModule::stat_wires_evaluate(int stat_index, double old_v, double n
                           (t.zero_crossing && ((old_v < 0 && new_v >= 0) || (old_v > 0 && new_v <= 0))) ||
                           (t.low_enabled() && old_v > t.low && new_v <= t.low) ||
                           (t.high_enabled() && old_v < t.high && new_v >= t.high);
-        if (!fire) continue;
+        if (!fire && new_v == old_v) continue;  // nothing fires and the level stands
         ProcessorModule* dest = net_->module(w.dest_module);
         if (!dest) continue;
+        const std::uint64_t seq = ++w.seq;
+        if (!fire) {
+            if (w.method == IntrptMethod::Forced || w.delay == SimTime{}) {
+                dest->take_level(w.dest_index, new_v, seq);
+            } else {
+                auto env = make_envelope(IntrptType::Stat, 0, w.dest_index, ProHandle{});
+                env->stat_value = new_v;
+                env->stat_seq = seq;
+                env->level_only = true;
+                // As below: a write in a read-only run (run_read_only, no kernel context) posts nothing.
+                if (kctx_ != nullptr) (void)post(*dest, kctx_->now() + w.delay, std::move(env));
+            }
+            continue;
+        }
         if (w.method == IntrptMethod::Forced) {
+            // Delivered now, so it is the newest level the wire has given.
+            if (w.dest_index >= 0 && static_cast<std::size_t>(w.dest_index) < dest->instat_.size())
+                dest->instat_[static_cast<std::size_t>(w.dest_index)].seq = seq;
             Interrupt in;
             in.type = IntrptType::Stat;
             in.stat = w.dest_index;
@@ -1018,6 +1053,7 @@ void ProcessorModule::stat_wires_evaluate(int stat_index, double old_v, double n
         } else {
             auto env = make_envelope(IntrptType::Stat, 0, w.dest_index, ProHandle{});
             env->stat_value = new_v;
+            env->stat_seq = seq;
             if (kctx_ != nullptr) (void)post(*dest, kctx_->now() + w.delay, std::move(env));
         }
     }

@@ -30,6 +30,10 @@ struct ProcessorModule::Envelope {
     // Delivered in the end-of-simulation phase with the endsim interrupts, so the rule that drops
     // an event later than op_sim_end's cutoff does not apply to it.
     bool at_end = false;
+    // A statistic wire's level, moved by a write none of the wire's triggers fires on (finding
+    // K89 (c)): the destination's input statistic takes `stat_value` and nothing is invoked.
+    bool level_only = false;
+    std::uint64_t stat_seq = 0;  // the wire's `OutStatwire::seq` for this value; 0: not from a wire
 };
 
 namespace detail {

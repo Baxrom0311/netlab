@@ -275,6 +275,21 @@ void set_module_attr(Model& m, std::size_t module, const std::string& name, Valu
 }
 }  // namespace
 
+// Finding K115: netmodel's statistic wires have no triggers, so a wire whose document says it
+// fires on its falling edge only is refused by name, not run as if it fired on every change.
+TEST_CASE("instantiate: a statistic wire with triggers other than both edges is refused by name", "[instantiate][k115]") {
+    Model m = make_model();
+    REQUIRE(instantiate(m, make_registry()).has_value());
+    for (auto& nm : m.node_models)
+        for (auto& c : nm.connections)
+            if (c.kind == ConnKind::StatWire) c.triggers.rising = false;
+    const auto r = instantiate(m, make_registry());
+    REQUIRE_FALSE(r.has_value());
+    CHECK(r.error().message.find("connection 'w_busy'") != std::string::npos);
+    CHECK(r.error().message.find("carry no triggers") != std::string::npos);
+    CHECK(r.error().message.find("K115") != std::string::npos);
+}
+
 TEST_CASE("instantiate: channel count must be a positive integer (no UB on huge doubles)", "[instantiate]") {
     for (Value v : {Value::real(1e300), Value::real(0.0), Value::integer(0), Value::integer(-3), Value::real(1.5), Value::string("two")}) {
         Model m = make_model();
