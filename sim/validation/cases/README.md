@@ -19,6 +19,9 @@ simulator. One file per case, named after its id.
 | `rip-convergence.md` | RIP on a line of five routers: converged tables, a mid-run link break read while the poisoned routes are still held, update traffic |
 | `ospf-convergence.md` | four routers in one OSPF area over five point-to-point links; one link fails at 120 s and the network re-converges |
 | `ptp-link-throughput-delay.md` | one periodic source over one point-to-point link: the smallest case in the suite, and the one that settled how a duplex link statistic is named |
+| `stb-stp-vs-rstp-failover.md` | **declared 2026-12-25, not captured**: the reference's own `STB/STP_vs_RSTP_1D` and `_1w`, a ring of four bridges with a link failure at 60 s and recovery at 140 s: delivery to three destinations in twenty ten-second windows under each protocol. Its section 4 names every way the private copies of these three cases differ from the installed scenarios |
+| `rpg-self-similar-vs-exponential.md` | **declared 2026-12-25, not captured**: the reference's own `RPG_Traf_Gen/self_similar_vs_exponential`: a self-similar and an exponential source at nearly the same mean rate, told apart by the queue in front of each sender |
+| `stb-root-and-path-cost.md` | **declared 2026-12-25, not captured**: the reference's own `STB/initial`, `new_root` and `new_port_path_cost`: which ring link the tree blocks as a bridge priority and then a port cost are changed, read through switch and link rates |
 
 The other cases' arguments live in their `description`, `comment` and `opnet_note` fields and in
 the `meta` lines of their reference file, which is enough for them; a case only needs a file here

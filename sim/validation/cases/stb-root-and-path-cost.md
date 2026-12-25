@@ -1,0 +1,130 @@
+# Case notes: `stb-root-and-path-cost`
+
+**State: declared; not captured on the reference side, not built on ours.** There is no
+`ValidationCase` of this name yet. This file exists first so that the seed list, the run, the
+window, the statistics and the band rule are in the history before any capture
+(`sim/docs/validation.md` section 8, step 5).
+
+## 1. What the case is
+
+Three of the reference's own example scenarios, `STB/initial`, `STB/new_root` and
+`STB/new_port_path_cost`: one ring of four switches whose spanning tree is moved twice by
+configuration, first by a bridge priority and then by a port cost. Read from the attribute dumps of
+the three installed network models, taken through the reference's model library on 2026-12-24
+(producer: `nlgen net`, the dumps kept outside this repository):
+
+* Four `ethernet16_switch` switches, all `RSTP (802.1w)` with default timers, and two
+  `ethernet16_hub` hubs, `node_4` and `node_5`. The ring, with the names of `initial`:
+  `SWITCH A` - `SWITCH B` - `node_4` - `ROOT` - `node_5` - `SWITCH C` - `SWITCH A`. The two links
+  through `node_5` are `10BaseT`; the other fourteen links are `100BaseT`.
+* Ten `ethernet_station_adv` stations, full duplex, four on `SWITCH A` (`node_14` to `node_17`) and
+  six on the switch opposite it (`node_20` to `node_25`). Each: start `constant (10.0)`, ON
+  `constant (119.9)`, OFF `constant (0.1)`, interarrival `exponential (0.5)`, size
+  `uniform (46, 1500)`, destination range from the minimum to the maximum address.
+
+| scenario | what it sets | names |
+|---|---|---|
+| `initial` | every switch at bridge priority 32768, every port cost link-speed based | `SWITCH A`, `SWITCH B`, `SWITCH C`, `ROOT` |
+| `new_root` | the switch `initial` calls `SWITCH C` at priority 30000 | that switch is now named `ROOT`, and the one `initial` calls `ROOT` is `SWITCH D` |
+| `new_port_path_cost` | as `new_root`, and port `P2` of `SWITCH D` at cost 50; by its index that is the port on the 10 Mbit/s link to `node_5` | as `new_root` |
+
+The scenarios' own run is 120 s with seed 128, and their simulation sequences set the same sixteen
+simulation attributes with the same values in all three, among them `Switch Sim Efficiency`
+`Enabled` and `Eth Hub Optimization` `disabled`.
+
+What the three exist to show is which ring link the tree blocks in each configuration. The
+reference publishes no port role as a statistic, so it is read where the scenarios' own probe
+lists read it: in what each switch receives and forwards and in what each ring link carries.
+
+## 2. Declared before the capture (2026-12-25)
+
+**What had been seen when this was written.** One run of each of the three private copies (section
+4) with the scenarios' own seed 128, which is not in the list below, **without** the simulation
+attributes on the command line, through the scenarios' own probe lists, which record a hundred
+buckets a vector and not the samples: 101 630 events (`initial`) and 101 635 (`new_root`,
+`new_port_path_cost`), each ended by itself at 120 s (producer: the runs' own summaries and
+`op_cvov -vector_header`, 2026-12-25). In the `initial` run the link `SWITCH A <-> SWITCH C`
+carried 359 and 24 bit/s in its two directions where `SWITCH A <-> SWITCH B` carried 31 383 and
+32 981, and `SWITCH C` forwarded nothing. Whether those runs' attribute values equal the
+scenarios' was not checked, so they are not quoted as the scenario. No band below was sized from
+them: the bands are a rule.
+
+**Seeds.** The first twenty four-digit blocks of the decimals of pi, in order:
+1415 9265 3589 7932 3846 2643 3832 7950 2884 1971 6939 9375 1058 2097 4944 5923 0781 6406 2862 0899.
+The same list for the three scenarios.
+
+**Run.** 120 s, the scenarios' own length, with the sixteen simulation attributes of each
+scenario's own sequence file.
+
+**The probes record every value.** Each scenario's probe list is copied with each probe's capture
+mode set to `normal`, as every other case's probe list has it, so that a reduction is taken over
+the samples on both sides and not over bucket means.
+
+**Window.** [40 s, 120 s). The sources start at 10 s; thirty seconds are left out so that the
+window holds the settled tree and not its formation, which is `stb-stp-vs-rstp-failover`'s
+subject. Every compared statistic is written at a packet event of a Poisson source, so no sample
+sits on an edge with positive probability.
+
+**Statistics, 31 per scenario, 93 in all.**
+
+| what | statistic | reduction | numbers |
+|---|---|---|---|
+| each of the four switches | `Switch.Traffic Received (packets/sec)` and `Switch.Traffic Forwarded (packets/sec)` | sum per time | 8 |
+| each of the six ring links, both directions | `point-to-point.throughput (bits/sec)` | sum per time | 12 |
+| each of the ten stations | `Ethernet.Traffic Received (bits/sec)` | sum per time | 10 |
+| the network | global `Ethernet.Delay (sec)` | mean | 1 |
+
+The six ring links are, in `initial`'s names, `SWITCH A <-> SWITCH B`, `SWITCH A <-> SWITCH C`,
+`SWITCH B <-> node_4`, `node_4 <-> ROOT`, `SWITCH C <-> node_5` and `node_5 <-> ROOT`; in the other
+two scenarios the same six under the names their network models give them.
+
+**Bands.** The rule of `sim/validation/cases/mm1-queue.md`: four times the standard error of the
+difference of the two twenty-run means, each side's standard error being its own measured per-run
+standard deviation over sqrt(20), the two added in quadrature, rounded UP to one significant
+figure, relative to the reference's mean. Two cases the rule does not reach are fixed now, as in
+`stb-stp-vs-rstp-failover`:
+
+* a number that is the same in all twenty runs on both sides is deterministic and is compared as
+  one, with the absolute band 1e-9 the harness's other exact comparisons carry;
+* a number that is zero in all twenty reference runs is compared as zero with that same band.
+
+The numbers can only be filled in when both sides have run. The rule is fixed now, and a band is
+never loosened afterwards.
+
+**The reading that matters is not a close one.** A blocked ring link carries spanning-tree frames
+only and an open one carries the stations' traffic, a factor of 87 apart in the run seen. With two
+packets a second per station the per-run spread of a rate over eighty seconds is expected to be
+several per cent, so the bands will be wide; they are wide against a difference of that factor. What the bands are too wide to see is said in section 3.
+
+**What a failure would mean.** A ring link carrying traffic on one side and none on the other is a
+different tree: the root election or a path-cost comparison. A switch whose received and forwarded
+rates disagree with the reference's while the links agree is a difference in filtering or
+flooding. Either goes to `sim/docs/reference-findings.md` under its own name.
+
+## 3. What the case does not test
+
+* Convergence timing. The window starts after it; `stb-stp-vs-rstp-failover` measures it.
+* Small differences in rate. Twenty runs of eighty seconds at this load resolve a tree, not a
+  per-cent difference in flooding.
+* `Switch.Traffic Filtered (packets)` and `Switch.Traffic Dropped (packets)`: what their
+  unbucketed series hold has not been established, and a reduction declared blind would be a
+  guess. Received less forwarded carries the same information. They can be added only by a new
+  declaration.
+* The `VLAN` statistic group and the six global `Http` probes of the probe lists.
+* The spanning tree after set-up. With `Switch Sim Efficiency` enabled, as these scenarios have
+  it, the reference stops running the protocol once the tree is built.
+
+## 4. The reference side's setup
+
+The scenarios do not run from the installation as it stands. They are run as the private copies
+`NLVC4a` (`initial`), `NLVC4b` (`new_root`) and `NLVC4c` (`new_port_path_cost`), and every way in
+which a copy is not the installed scenario is named in section 4 of
+`sim/validation/cases/stb-stp-vs-rstp-failover.md`, which this case shares:
+
+* the hub's process model (`ethernet_hub_v2`) and node model are private copies (4.1);
+* the ten stations run `NLVCsink`, the installed sink with one transition removed (4.2);
+* the gate passed for all three with only `model` differing, on the 2 hubs and 10 stations (4.3);
+* the sixteen simulation attributes go on the command line as generated from each `.seq` and are
+  checked against each run's own record (4.5);
+* one word of `ethernet/ethernet16_hub.nd.d` (offset 2672, 5 against the parent's 0) is unread
+  (4.6).
