@@ -57,7 +57,14 @@ packet::Status register_atm_formats(packet::FormatRegistry& reg) {
     using packet::FormatDef;
     FormatDef cell;
     cell.name = "ams_atm_cell";
-    cell.fields = {FieldDef::structure("header fields", 40), FieldDef::packet("payload"),
+    // ADAPTED FROM THE REFERENCE: atm/ams_atm_cell.pk.m. Its `payload` is `packet` of declared
+    // size 0, not `inherited` (tcp/tcp_seg_v2.pk.m spells that one out; ams_aal5_cpcs_pdu.pk.m's
+    // `payload`, below, is the same `0`), so the 384-bit segment the layer puts in it
+    // (ref/src/ams_atm_layer_v3.pr.c:1417) charges nothing, and a cell is 40 + 0 + 384 = 424 bits,
+    // AMSC_ATM_CELL_SIZE. Declared inherited until 2026-12-25: 808 bits, which the queue manager
+    // counts as two cells (ref/src/ams_qm_support.ex.c:581-591) and serves for two 424-bit slots.
+    // Finding K124, measured on the reference's kernel by the atm-uni-svc-call capture.
+    cell.fields = {FieldDef::structure("header fields", 40), FieldDef::packet_sized("payload", 0),
                    FieldDef::int_("payload_bits", 384, 0)};
     cell.unset_fields_are_free = true;
     FormatDef notify;
