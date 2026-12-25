@@ -34,7 +34,7 @@ simulation attributes with the same values in all three, among them `Switch Sim 
 
 What the three exist to show is which ring link the tree blocks in each configuration. The
 reference publishes no port role as a statistic, so it is read where the scenarios' own probe
-lists read it: in what each switch receives and forwards and in what each ring link carries.
+lists read it: in what each switch receives and forwards and in what crosses each side of the ring.
 
 ## 2. Declared before the capture (2026-12-25)
 
@@ -65,18 +65,27 @@ window holds the settled tree and not its formation, which is `stb-stp-vs-rstp-f
 subject. Every compared statistic is written at a packet event of a Poisson source, so no sample
 sits on an edge with positive probability.
 
-**Statistics, 31 per scenario, 93 in all.**
+**Statistics, 21 per scenario, 63 in all** (amended 2026-12-25 before any run of this case; see below).
 
 | what | statistic | reduction | numbers |
 |---|---|---|---|
 | each of the four switches | `Switch.Traffic Received (packets/sec)` and `Switch.Traffic Forwarded (packets/sec)` | sum per time | 8 |
-| each of the six ring links, both directions | `point-to-point.throughput (bits/sec)` | sum per time | 12 |
+| each of the two hubs, `node_4` and `node_5` | `Ethernet.Traffic Received (bits/sec)` | sum per time | 2 |
 | each of the ten stations | `Ethernet.Traffic Received (bits/sec)` | sum per time | 10 |
 | the network | global `Ethernet.Delay (sec)` | mean | 1 |
 
-The six ring links are, in `initial`'s names, `SWITCH A <-> SWITCH B`, `SWITCH A <-> SWITCH C`,
-`SWITCH B <-> node_4`, `node_4 <-> ROOT`, `SWITCH C <-> node_5` and `node_5 <-> ROOT`; in the other
-two scenarios the same six under the names their network models give them.
+Each hub sits on one of the two paths round the ring - `node_4` between `SWITCH B` and the switch
+opposite `SWITCH A`, `node_5` between that switch and the fourth - so what a hub receives reads
+whether its path is open, and the two links at `SWITCH A` are read through what `SWITCH B` and the
+fourth switch receive and forward.
+
+**The amendment.** As first committed this section declared twelve link numbers,
+`point-to-point.throughput (bits/sec)` in both directions of the six ring links, as sum per time.
+The first run made with probes in `normal` mode - `NLVC1D`, seed 1415, of
+`stb-stp-vs-rstp-failover`, see section 4.5 of its notes - showed that a link statistic stays
+bucketed at 101 values whatever its probe says, and a bucketed series cannot be reduced as sum per
+time. The twelve were replaced by the two hub statistics, which that run shows to be written per
+sample. No run of this case over the seed list existed when the change was made.
 
 **Bands.** The rule of `sim/validation/cases/mm1-queue.md`: four times the standard error of the
 difference of the two twenty-run means, each side's standard error being its own measured per-run
@@ -92,13 +101,14 @@ The numbers can only be filled in when both sides have run. The rule is fixed no
 never loosened afterwards.
 
 **The reading that matters is not a close one.** A blocked ring link carries spanning-tree frames
-only and an open one carries the stations' traffic, a factor of 87 apart in the run seen. With two
+only and an open one carries the stations' traffic, a factor of 87 apart in the run seen (the two
+links at `SWITCH A`, bucketed vectors). With two
 packets a second per station the per-run spread of a rate over eighty seconds is expected to be
 several per cent, so the bands will be wide; they are wide against a difference of that factor. What the bands are too wide to see is said in section 3.
 
-**What a failure would mean.** A ring link carrying traffic on one side and none on the other is a
-different tree: the root election or a path-cost comparison. A switch whose received and forwarded
-rates disagree with the reference's while the links agree is a difference in filtering or
+**What a failure would mean.** A hub or a switch carrying traffic on one side and none on the other
+is a different tree: the root election or a path-cost comparison. A switch whose received and forwarded
+rates disagree with the reference's while the hubs agree is a difference in filtering or
 flooding. Either goes to `sim/docs/reference-findings.md` under its own name.
 
 ## 3. What the case does not test

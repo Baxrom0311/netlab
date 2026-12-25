@@ -226,20 +226,53 @@ records two simulation attributes and no more:
 
 So a run records the attributes a model in it declares, and the fourteen others are not recorded.
 The check therefore refused the run as a capture, as it is written to, and **no vector of it was
-exported and no further run was made**. Two things are open and are decided before any capture:
+exported and no further run was made**.
 
-* the fourteen unrecorded names. They are on the run's generated command line, which is kept. In
-  the reference's source, searched for the quoted names, thirteen of them appear only in files of
-  IP and the routing protocols, RSVP, MPLS, the application layer, UMTS and the background-traffic
-  source. The fourteenth, `Traffic Scaling Factor`,
-  is also read by `oms_bgutil.ex.c`, `oms_bkg_util.ex.c` and `oms_sim_attr_cache.ex.c`, which serve
-  the `*_bgutil` pipeline stages these scenarios' links name; each of the three falls back to 1.0
-  when the attribute does not exist, and 1.0 is what the `.seq` sets;
-* `Eth Hub Optimization`. The `.seq` holds `disabled` in lower case, the declaring model
-  (`ethernet_hub_v2`) spells its two symbols `Disabled` and `Enabled`, and the run records the
-  number 0.0 with no symbol. In the case-2 probe run the same attribute, set to `Enabled`, is
-  recorded as 1.0 with the symbol. That 0.0 is `Disabled` is therefore an inference from the
-  attribute being a toggle, not a reading.
+**The rule, decided 2026-12-25 before any capture.** A run counts as a capture when:
+
+* (a) every attribute its output-vector file records equals the `.seq`'s value by symbol;
+* (b) every attribute the `.seq` sets and the file does not record is on that run's own generated
+  command line, which is kept and compared by script with the arguments generated from the `.seq`,
+  and is listed here with where the reference's source names it;
+* (c) for `Eth Hub Optimization` in the five STB scenarios, whose `.seq` value `disabled` matches no
+  symbol of the declaring model (`ethernet_hub_v2` spells them `Disabled` and `Enabled`) and which
+  the run records as the number 0.0 with no symbol: the recorded 0.0 is accepted **if** one
+  diagnostic pair of runs of `NLVC1D` at seed 128, which is not in the seed list - one with
+  `disabled`, one with `Disabled` - agrees in its event count and in every exported vector. If the
+  pair differs, nothing is captured. Its result is written below when it has run.
+
+**The fourteen unrecorded names, and where the source names them.** Searched for as quoted strings
+in the reference's source (`.c`, `.h` and process-model files):
+
+| attribute | named in |
+|---|---|
+| `ARP Sim Efficiency`, `IGMP Sim Efficiency` | `ip/ip_sim_attr_cache.ex.c` |
+| `IP Dynamic Routing Protocol`, `IP Interface Addressing Mode` | `ip/ip_dispatch`, `ip/ip_auto_addr_sup_v4.ex.c`, `ip/ip_rte_table_v4.ex.c` |
+| `IP Routing Table Export/Import` | IP and the routing protocols' process models (RIP, OSPF, BGP, EIGRP, IGRP, IS-IS) |
+| `RIP Sim Efficiency`, `RIP Stop Time` | `rip/rip_v3`, `rip/rip_ng` |
+| `RSVP Sim Efficiency` | `rsvp/rsvp` |
+| `LSP Signaling Protocol` | `mpls/mpls_support.ex.c` |
+| `Background Traffic Start Delay`, `Tracer Packet Redundancy` | `utilities/oms/oms_basetraf_src` |
+| `Tracer Packets Per Interval` | `utilities/oms/oms_basetraf_src`, `applications/app_bgutil_support.ex.c` |
+| `Traffic Scaling Mode` | `applications/tpal_app_support.ex.c`, `applications/gna_clsvr_mgr`, `umts/umts_client_child` |
+| `Traffic Scaling Factor` | `applications/tpal_app_support.ex.c`, `utilities/oms/oms_basetraf_src`, and three files of `utilities/oms`: `oms_bgutil.ex.c`, `oms_bkg_util.ex.c`, `oms_sim_attr_cache.ex.c` |
+
+`Traffic Scaling Factor` is the one a model of these scenarios can reach, and the path was read:
+every link here names the stage `eth_hub_txdel_bgutil`, which on a channel's first packet calls
+`oms_pipeline_tx_ch_mode_determine`, and that calls `oms_bgutil_static_attr_get` in
+`oms_bgutil.ex.c` for a channel that leaves a hub or is half duplex; for a full-duplex channel the
+same function is reached through `oms_bgutil_link_delay_calculate` and
+`oms_bgutil_static_state_create`. It reads the attribute if it exists and takes 1.0 if it does not;
+the `.seq` sets 1.0, so the value is 1.0 either way. The readers in the other two files are not on
+this path: the one in `oms_bkg_util.ex.c` is called only from `llm/llm_mac`, the one in
+`oms_sim_attr_cache.ex.c` only from `manet/manet_dispatcher`.
+
+**Link statistics stay bucketed.** In the same run every `point-to-point.throughput (bits/sec)`
+vector holds 101 values although its probe's capture mode reads back `normal`, while the node and
+global statistics hold their samples (`Dest_1`'s `Ethernet.Traffic Received (bits/sec)`: 17 386
+values). No number of this case is a link statistic. `stb-root-and-path-cost` declared twelve of
+them as sum per time, which a bucketed series cannot be reduced by, and was amended before any run
+of it: see its section 2.
 
 The private copies were removed from the reference machine after the run and its three listings
 equal the ones taken before.
