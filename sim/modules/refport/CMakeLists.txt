@@ -1600,6 +1600,11 @@ set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
 #       `pg_{1,2}_size`. atm_node_id_param_get and atm_peer_group_id_param_get leave the value
 #       unset only for a nil id, which both equality checks have already returned on (:606-617,
 #       :680-690), and each is called with a constant that has its case.
+#   llm_support.ex.c, 2026-12-25, measured by the GCC 15.2 Release build of this branch: (a)
+#       `temp_dsptr` (:755, :820, :937, inlined from llm_support_dist_load, whose site is :933) and
+#       `lan_speed` (:780), both K132; (d) `low_index` (:723), written by
+#       llm_lan_station_index_find (:867-910) on every path once the table is in ascending station
+#       order, which llm_lan_perf_table_create sorts it into (:602-604).
 set_property(SOURCE
   ref/src/fddi_addr_resolve_sup_v4.ex.c ref/src/fddi_mac_v4.pr.c ref/src/oms_basetraf.ex.c
   ref/src/oms_bgutil.ex.c ref/src/oms_buffer.ex.c ref/src/oms_dist_support.ex.c
@@ -1615,6 +1620,7 @@ set_property(SOURCE
   ref/src/ams_atm_support_v3.ex.c ref/src/ams_atm_sw_v3.pr.c ref/src/ams_atm_trans_v3.pr.c
   ref/src/ams_ipif_v4.pr.c ref/src/ams_qm_support.ex.c ref/src/ams_tm_support.ex.c
   ref/src/pnni_sig_support.ex.c ref/src/pnni_support.ex.c
+  ref/src/llm_support.ex.c
   TARGET_DIRECTORY netlab_refport
   APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>)
 #
