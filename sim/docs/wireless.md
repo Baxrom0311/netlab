@@ -22,8 +22,8 @@ pipeline of independently replaceable named stages, and mobility as a function o
 |---|---|---|
 | `wlan_mac` (`WlanMac`) | queue, 1 subqueue | the MAC: DCF, NAV, backoff, ACK, RTS/CTS, fragmentation, beacons, association, relaying |
 | `wlan_mac_interface` (`WlanMacInterface`) | processor | generic higher-layer glue: attaches the `wlan_mac_request` ICI downwards, passes indications up |
-| `wlan_radio_tx` (`RadioTransmitter`) | processor | one transmitter channel: serialises frames, reports `radio transmitter.busy` |
-| `wlan_radio_rx` (`RadioReceiver`) | processor | one receiver channel: segments, noise, SNR, the ecc decision, `received power (W)` |
+| `wlan_radio_tx` (`RadioTransmitter`) | processor | one transmitter channel: serialises frames, reports `radio transmitter.busy`, the two throughputs and `utilization` |
+| `wlan_radio_rx` (`RadioReceiver`) | processor | one receiver channel: segments, noise, SNR, the ecc decision, `received power (W)` and the other eight statistics of a reference receiver channel |
 | `wlan_radio_medium` (`RadioMedium`) | processor | the medium: runs the transmitter-side stages per (tx, rx) pair and posts the two propagated interrupts |
 
 `WlanBuilder` assembles the station node model - MAC, transceivers, the two measured statistic
@@ -471,11 +471,30 @@ The twelve traffic-volume statistics (data / control / management x sent / recei
 and packets) are RECTANGLES, not impulses: on transmit the value is written now and the zero at
 the end of the transmission, on receive the value is written at the instant the frame's first bit
 arrived and the zero now (finding W2, closed 2026-12-20; `wlan_mac.pr.m` extracted lines 2950-2957
-and 4523-4540 of `strings -n 1`, nine transmit sites and seven receive sites). The span used is
-this module's own charged air time rather than the reference's `total_pk_size / rate`, which
-excludes the preamble - see section 7.1 for why the two differ. A receiving MAC reads the air time
-off a zero-width `air_ps` field of the frame, which stands in for the reference's zero-width
+and 4523-4540 of `strings -n 1`, nine transmit sites and seven receive sites). The value is the
+frame's total, PLCP bits included, and the span `total / rate` is its whole air time, as in the
+reference (findings W41 and W42, closed 2026-12-24; section 7.1). A receiving MAC reads the air
+time off a zero-width `air_ps` field of the frame, which stands in for the reference's zero-width
 `Tx Data Rate`.
+
+`AP Connectivity` is written once at initialisation: -1 for a station of an independent BSS, the
+BSS identifier for any member of an infrastructure one, and again only when a station takes a
+different access point of its BSS (finding W43, `wlan_mac.pr.c:8576-8598`, `:8979`). The two
+`Management Traffic Sent` statistics exist on access points only (finding W46, `:1388-1392`).
+
+The transceivers produce the thirteen statistics of a reference radio channel (finding W44,
+closed 2026-12-24; the shapes are those the capture of `wlan-dcf-two-station` exports, and the
+comment above `RadioReceiver::write_reception_stats` in `sim/modules/wireless/src/medium.cpp`
+gives each one's measured instants). The transmitter's `busy`, `throughput (bits/sec)`,
+`throughput (packets/sec)` and `utilization` hold 1, the frame's bits, 1 and 100 over its air
+time. For a reception the receiver locked on to, `signal/noise ratio (dB)` and `bit error rate`
+are a value dated the reception's start and *no value* (a quiet NaN, the reference's `Undefined`)
+at its end, so each has two entries a frame (finding W45); `bit errors per packet` and `packet
+loss ratio` are written at the end, the latter always 0 because `wlan_ecc` makes the kernel
+accept every packet and leaves the verdict to the MAC; the two throughputs are the frame's bits
+and 1 from its first bit to its last; `collision status` is 0 from t = 0. What the capture could
+not show - a reception of several segments, two receptions locked on to at once (finding W19),
+the collision status under overlap - is this module's own choice, and the comment says which.
 
 An access point keeps the ORIGINAL sender's stamp on a relayed MSDU, so the Delay the far station
 writes measures both hops.
@@ -644,7 +663,7 @@ four take 29.7 s, 27.0 s, 26.9 s and 21.5 s.
 | `test_phy.cpp` | every measured PHY constant and every derivation; frame and PLCP sizes; the 802.11b channel plan; air time including the `11 * 192 - 57 = 2055` case the reference documents; frame-type codes; statistic and attribute names |
 | `test_medium.cpp` | a two-node link and its ACK; the distance cliff, measured and explained; carrier sensed only after propagation; a receiver outside closure never reached; two overlapping transmissions destroying each other |
 | `test_dcf.cpp` | the backoff distribution (1565 DRAWN values over 0..31, chi-square under the 99.9% critical value; the statistic itself is a different series, fact 14); binary exponential growth; the interframe spaces off the air; fragmentation and reassembly; saturated throughput against Bianchi; zero mid-frame transmission starts |
-| `test_hidden_terminal.cpp` | the senders proved hidden; RTS/CTS lifting the success rate from 0.462 to 0.995; fairness between the two senders; the light-load case where the handshake is only overhead; the CTS reservation to the picosecond |
+| `test_hidden_terminal.cpp` | the senders proved hidden; RTS/CTS lifting the success rate from 0.461 to 0.813 (the test's own run, Debug build with ASan and UBSan, GCC 15.2.0, 2026-12-24; 0.995 until finding W47 was fixed: an RTS judged at 1 Mbit/s with its processing gain survives an equal-power overlap); fairness between the two senders; the light-load case where the handshake is only overhead; the CTS reservation to the picosecond |
 | `test_bss.cpp` | beacons on their interval; association and relaying; two BSSs on one channel; the ICI contract the existing `ip` and `arp` modules rely on; the retry-threshold drop statistics |
 | `test_mobility.cpp` | the trajectory as a function of time; the link lost and gained through the measured cliff; the propagation delay following the node |
 | `test_determinism.cpp` | the fingerprint invariant over partitions and threads, with cross-partition load |
@@ -866,12 +885,18 @@ belongs in a binary that links the `ip` module (open item 7).
 
 ### 7.1 Air time charged for the whole frame
 
-The reference charges only the preamble as bits, through a 57-bit `PLCP_Preamble_and_Header`
-field plus a bulk-size correction (fact 10). This module charges the whole frame's air time as
-bits at the channel rate. The difference shows up for a control frame sent at 1 Mbit/s on an
-11 Mbit/s channel: 3344 bits here, where the reference's preamble-only correction does not cover
-the body's rate difference. That is a deliberate improvement and `test_phy.cpp` pins both the
-reference's documented case and this one.
+The reference charges the preamble as bits, through a 57-bit `PLCP_Preamble_and_Header` field
+plus a bulk-size correction at the frame's own rate (fact 10), and its txdel stage divides the
+packet's total by the rate the frame carries (`wlan_txdel.ps.c:50-61`). This module charges the
+whole frame's air time as bits at the frame's own rate, which is the same total - 3336 bits for a
+1000-bit MSDU at 11 Mbit/s, 304 for an ACK at 1 Mbit/s - and its txdel stage (`stages::txdel`)
+divides by the rate the frame carries, `tx_data_rate`. `test_phy.cpp` pins both.
+
+Until 2026-12-24 the bits were counted at the CHANNEL's rate, so an ACK of an 11 Mbit/s station
+was 3344 bits, which this section called a deliberate improvement on the reference. The first
+capture of the reference's WLAN runs showed it was not: the reference's ACK is 304 bits and its
+traffic statistics, and ours since, are written with that (findings W41 and W42 of
+`sim/docs/reference-findings.md`). The air time is the same either way.
 
 The PLCP overhead itself is a CONSTANT per technology only on 802.11b, FHSS and infra-red. On
 802.11a and 802.11g the reference computes it per frame (`wlan_non_11b_plcp_overhead_compute`,
@@ -2096,14 +2121,15 @@ DSSS through the table model's fallback. Not ported: the MIMO case and the HE MC
 ### 13.4 Where this differs from ns-3
 
 None of these would fail a test, so they are stated here.
-* **One mode per frame.** This module charges a frame's whole air time as bits at the channel
-  rate (`charge_air_time`, fact 10): the PLCP preamble and header, and a control frame's longer
-  time at the control rate. So a segment covers channel-rate bits, and S is evaluated over all of
-  them at the channel rate's mode. ns-3 decodes the DSSS preamble and header at 1 Mbit/s DBPSK
+* **One mode per frame.** This module charges a frame's whole air time as bits at the frame's
+  own rate (`charge_air_time`, fact 10; the channel rate until findings W41 and W42 were fixed on
+  2026-12-24): the PLCP preamble and header with the rest. So a segment covers bits at the
+  frame's rate, and S is evaluated over all of them at that rate's mode (finding W47). ns-3 decodes the DSSS preamble and header at 1 Mbit/s DBPSK
   (OFDM's SIGNAL field at 6 Mbit/s) and only the payload at the data rate. A 1078-byte data frame
   on an 11 Mbit/s long-preamble station is therefore 10 736 CCK 11 bits here, against 192 DBPSK
   plus 8 624 CCK 11 bits in ns-3. Near the waterfall that makes this module the more pessimistic
-  of the two, and an 11 Mbit/s station's ACKs are charged at CCK 11 too.
+  of the two. An 11 Mbit/s station's ACKs were charged at CCK 11 too until findings W47, W41 and
+  W42 were fixed; they are now 304 bits judged at 1 Mbit/s DSSS, as in ns-3 and the reference.
 * **1 and 2 Mbit/s are DSSS.** An FHSS or infra-red station at those rates is given DSSS's curves.
 * **The SINR is this module's** (sections 3 and 12): the noise is the channel bandwidth's kT0B
   times the noise figure, which a station defaults to 0 dB, and the interference is the

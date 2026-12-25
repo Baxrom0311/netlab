@@ -97,6 +97,12 @@ inline constexpr std::string_view kAirBits = "air_bits";
 // 64 bits), and the air time is the quantity the receiver actually needs - exact, where a rate
 // in a 0-bit integer field would have to be truncated to whole bits per second.
 inline constexpr std::string_view kAirPs = "air_ps";
+// The rate the frame was SENT at, in bits per second (finding W47): the reference's 0-bit
+// `Tx Data Rate` field, which its txdel stage copies to OPC_TDA_RA_TX_DRATE
+// (`pipeline_stages/wlan_txdel.ps.c:50`, `:66`) and its ber stage picks the curve and the
+// processing gain by (`wlan_ber.ps.c:56-57`, `:63`). Every 802.11 rate is a whole number of bits
+// per second (5.5 Mbit/s included), so a 0-bit integer field holds it exactly.
+inline constexpr std::string_view kTxDataRate = "tx_data_rate";
 // The higher layer's protocol number, carried from the sending MAC's request ICI to the
 // receiving MAC's indication. Width 0, so it costs nothing: the reference carries its own
 // simulation-only values (`Tx Data Rate`, `PHY Info`) in 0-bit fields the same way, and keeps
@@ -132,6 +138,8 @@ inline constexpr std::string_view kFcs = "FCS";
 inline constexpr std::string_view kAirBits = "air_bits";
 // See `fd::kAirPs`.
 inline constexpr std::string_view kAirPs = "air_ps";
+// See `fd::kTxDataRate`.
+inline constexpr std::string_view kTxDataRate = "tx_data_rate";
 // MEASURED (fact 32): the control format carries an `Accept` field too, for the same reason.
 inline constexpr std::string_view kAccept = "Accept";
 // See `fd::kSignalExtension`.
@@ -152,27 +160,30 @@ packet::FormatDef eth_mac_ind_format();
 void register_formats(packet::FormatRegistry& reg);
 
 // ---- air time and the charged size -----------------------------------------------------------
-// The medium charges a transmission `size_bits / tx channel data rate`. A frame's real air time
-// is the PLCP preamble plus its MAC bits at *its own* rate plus, on 802.11g, the signal
-// extension, and control frames go out at the lowest mandatory rate while data goes at the
-// operational rate. So the MAC charges each frame the number of bits that, at the transmitter
-// channel's rate, takes exactly that long.
+// The medium charges a transmission `size_bits / the frame's own rate` (the txdel stage reads the
+// rate the frame carries, `wlan_txdel.ps.c:50-61`, finding W47). A frame's real air time is the
+// PLCP preamble plus its MAC bits at its own rate plus, on 802.11g, the signal extension, and
+// control frames go out at the lowest mandatory rate while data goes at the operational rate. So
+// the MAC charges each frame the number of bits that, at ITS OWN rate, takes exactly that long:
+// 1000 + 224 + 192e-6 x 11e6 = 3336 for a 1000-bit MSDU at 11 Mbit/s, 112 + 192 = 304 for an ACK
+// at 1 Mbit/s - the reference's totals (`wlan_mac.pr.c:3084-3086`, `:3383-3384`), which its
+// traffic statistics are written with (findings W41 and W42). Until 2026-12-24 the bits were
+// counted at the CHANNEL's rate, so an ACK of an 11 Mbit/s station was 3344.
 //
 // MEASURED (fact 10): this is the reference's own trick. Its PLCP field is 57 bits because 57
 // bits at 1 Mbit/s is the 57 us infra-red preamble, and it adds the difference between the real
 // preamble expressed in bits at the frame's rate and those 57 bits as bulk size - its own
 // documentation gives 11 * 192 - 57 = 2055 bits for a long-preamble DSSS frame at 11 Mbit/s.
-// We charge the whole frame the same way instead of only the preamble, which also gets a
-// control frame sent at 1 Mbit/s right on an 11 Mbit/s channel.
+// We charge the whole frame the same way instead of only the preamble; the total is the same.
 
-// Bits that take `t` to transmit at `channel_rate_bps` (round half up, exact for integral rates).
-std::uint64_t bits_for_air_time(SimTime t, double channel_rate_bps);
+// Bits that take `t` to transmit at `rate_bps` (round half up, exact for integral rates).
+std::uint64_t bits_for_air_time(SimTime t, double rate_bps);
 
 // Air time of a frame of `mac_bits` MAC bits sent at `frame_rate_bps` on `phy`.
 SimTime air_time(const PhyParams& phy, std::uint64_t mac_bits, double frame_rate_bps, bool control);
 
-// Sets the frame's charged size so that `size_bits / channel_rate` equals its air time, and
-// records the result in the frame's `air_bits` field.
+// Sets the frame's charged size so that `size_bits / frame_rate_bps` equals its air time, records
+// the result in the frame's `air_bits` field and the rate in `tx_data_rate`, and returns it.
 //
 // The abstract size REPLACES this layer's whole record size, nested `Frame Body` included
 // (`Record::size_bits` counts a Packet-kind field as the nested packet's size, and
@@ -180,7 +191,7 @@ SimTime air_time(const PhyParams& phy, std::uint64_t mac_bits, double frame_rate
 // set). So the charged total is what goes in, with nothing subtracted for the body: an earlier
 // `payload_bits` parameter here invited exactly that subtraction and would have undercharged
 // every data frame by the size of its MSDU.
-void charge_air_time(packet::Packet& pk, const PhyParams& phy, std::uint64_t mac_bits,
-                     double frame_rate_bps, double channel_rate_bps, bool control);
+std::uint64_t charge_air_time(packet::Packet& pk, const PhyParams& phy, std::uint64_t mac_bits,
+                              double frame_rate_bps, bool control);
 
 }  // namespace netlab::wireless
