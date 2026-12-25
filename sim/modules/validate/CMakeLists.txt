@@ -128,6 +128,18 @@ add_test(NAME netlab_validate_tests_partition
           "-DNETLAB_SPECS=${_netlab_vt_specs_joined}"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/partition.cmake)
 
+# The wireless module's MAC beside the reference's own, in six scenarios the one capture of
+# wlan-dcf-two-station never reaches (tests/test_wlan_refmac_grid.cpp). Its own binary, and one
+# ctest entry per row so that `ctest -j` spreads them; the names do not begin with
+# netlab_validate_tests, so `-R netlab_validate_tests` does not select them.
+add_executable(netlab_wlan_refmac_grid_tests tests/test_wlan_refmac_grid.cpp)
+target_include_directories(netlab_wlan_refmac_grid_tests PRIVATE src)
+target_link_libraries(netlab_wlan_refmac_grid_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+foreach(_row 1 2 3 4 5 6)
+  add_test(NAME netlab_wlan_refmac_grid_${_row} COMMAND netlab_wlan_refmac_grid_tests "[grid${_row}]")
+  set_tests_properties(netlab_wlan_refmac_grid_${_row} PROPERTIES TIMEOUT 1800)
+endforeach()
+
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links
 # every module that registers a format; it is deliberately separate from netlab_validate_tests,
