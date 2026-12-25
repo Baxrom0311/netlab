@@ -30,6 +30,7 @@ add_library(netlab_refport
   src/ref_wlan_stages.cpp
   src/ref_prm_defaults.cpp
   src/ref_ip_support.cpp
+  src/ref_ethernet_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
   src/atm_formats.cpp
@@ -175,9 +176,22 @@ add_library(netlab_refport
   ref/src/ams_atm_call_dst_v3.pr.c
   ref/src/fddi_addr_resolve_sup_v4.ex.c
   ref/src/fddi_mac_v4.pr.c
-  ref/src/eth_mac_v2.pr.c)
+  ref/src/eth_mac_v2.pr.c
+  # llm/llm_mac.pr.c's link closure, 2026-12-25. ref/src/llm_mac.pr.c itself is copied in and NOT
+  # listed here: it calls ip_support_ip_pkt_socket_info_extract and
+  # ip_support_ip_pkt_socket_info_contents_destroy (ip/ip_support.ex.c), which no file in this
+  # build defines yet, so whole_archive_link would fail on it. It joins when ip_support.ex.c does.
+  ref/src/llm_support.ex.c
+  ref/src/llms_notif_log_support.ex.c
+  ref/src/ethernet_support.ex.c
+  ref/src/oms_bkg_util.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
+# The reference's own data files (ref/data, ref/data/PROVENANCE.tsv): the first directory
+# op_prg_gdf_read looks in (src/opnet_c_shim.cpp). An absolute path into the source tree, as every
+# other data directory of this project is (model/library/devices, validation/reference).
+target_compile_definitions(netlab_refport PRIVATE
+  NETLAB_REFPORT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ref/data")
 
 # Finding K50: every C object of this library has its .data and .bss moved into two named sections
 # after it is compiled, so that src/ref_state.cpp can put the reference's statics back to their
@@ -223,6 +237,10 @@ target_link_libraries(netlab_refport PUBLIC netlab_udp)
 # the curve and the processing gain through the wireless module's own port of wlan_ber.ps.c
 # (wireless::stages). netlab_wireless does not link netlab_refport, so there is no cycle.
 target_link_libraries(netlab_refport PUBLIC netlab_wireless)
+# netlab_ethernet: src/ref_ethernet_support.cpp materialises the reference's ethernet_v2 `fields`
+# structure over the ethernet module's own format, and sizes the frame as its MAC does
+# (ethernet::refresh_frame_size). netlab_ethernet does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_ethernet)
 
 # ---- the warning bar, and the one exception to it -----------------------------------------------
 #
@@ -495,6 +513,21 @@ set_source_files_properties(ref/src/oms_buffer.ex.c
 # Process models GENERATED from the reference's .pr.m by the reference's own op_mko (each file's
 # header names its manifest row), 2026-12-22. They are the same generated form as a shipped
 # .pr.c and take the same relaxation.
+# llm_mac's support files, 2026-12-25. Measured with this target's flags, GCC 15.2 and Clang
+# 21.1.8: three need nothing beyond the relaxation block.
+# ref/src/llm_support.ex.c -- -Wsometimes-uninitialized, 1 site (:933), Clang alone: `temp_dsptr`
+#   after a switch over the LAN type whose default assigns nothing. Recorded in
+#   tests/flow_gate_baseline.txt and finding K132, and read there.
+set_source_files_properties(ref/src/llm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(
+  ref/src/llms_notif_log_support.ex.c
+  ref/src/ethernet_support.ex.c
+  ref/src/oms_bkg_util.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(
   ref/src/tr_hub_proc.pr.c
   ref/src/fddi_hub_proc.pr.c
@@ -1142,6 +1175,7 @@ set_source_files_properties(
 # as C, under the same warning set and sanitizers as ref/src, with no relaxation.
 add_executable(netlab_refport_tests
   tests/test_wlan_mac.cpp
+  tests/test_llm_support.cpp
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
   tests/test_isakmp_support.cpp
@@ -1220,7 +1254,8 @@ set_source_files_properties(tests/atm_models_c_probe.c
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_atm netlab_model_json netlab_ethernet
                       netlab_wireless Catch2::Catch2WithMain)
 target_compile_definitions(netlab_refport_tests PRIVATE
-  NLM_DEVICE_LIB_DIR="${CMAKE_SOURCE_DIR}/modules/model/library/devices")
+  NLM_DEVICE_LIB_DIR="${CMAKE_SOURCE_DIR}/modules/model/library/devices"
+  NETLAB_REFPORT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ref/data")
 # tests/tail_c_probe.c is OURS and is C for the same reason (tests/tail_c_probe.h), and gets the
 # same relaxation for the same reason.
 set_source_files_properties(tests/tail_c_probe.c
@@ -1423,7 +1458,7 @@ add_test(NAME netlab_refport_whole_archive_link
   COMMAND ${CMAKE_COMMAND}
           -DNETLAB_CXX=${CMAKE_CXX_COMPILER}
           -DNETLAB_ARCHIVE=$<TARGET_FILE:netlab_refport>
-          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_wireless>|$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
+          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_wireless>|$<TARGET_FILE:netlab_ethernet>|$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/whole_archive_link.cmake)
 set_tests_properties(netlab_refport_whole_archive_link PROPERTIES TIMEOUT 600)
 
@@ -1565,6 +1600,11 @@ set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
 #       `pg_{1,2}_size`. atm_node_id_param_get and atm_peer_group_id_param_get leave the value
 #       unset only for a nil id, which both equality checks have already returned on (:606-617,
 #       :680-690), and each is called with a constant that has its case.
+#   llm_support.ex.c, 2026-12-25, measured by the GCC 15.2 Release build of this branch: (a)
+#       `temp_dsptr` (:755, :820, :937, inlined from llm_support_dist_load, whose site is :933) and
+#       `lan_speed` (:780), both K132; (d) `low_index` (:723), written by
+#       llm_lan_station_index_find (:867-910) on every path once the table is in ascending station
+#       order, which llm_lan_perf_table_create sorts it into (:602-604).
 set_property(SOURCE
   ref/src/fddi_addr_resolve_sup_v4.ex.c ref/src/fddi_mac_v4.pr.c ref/src/oms_basetraf.ex.c
   ref/src/oms_bgutil.ex.c ref/src/oms_buffer.ex.c ref/src/oms_dist_support.ex.c
@@ -1580,6 +1620,7 @@ set_property(SOURCE
   ref/src/ams_atm_support_v3.ex.c ref/src/ams_atm_sw_v3.pr.c ref/src/ams_atm_trans_v3.pr.c
   ref/src/ams_ipif_v4.pr.c ref/src/ams_qm_support.ex.c ref/src/ams_tm_support.ex.c
   ref/src/pnni_sig_support.ex.c ref/src/pnni_support.ex.c
+  ref/src/llm_support.ex.c
   TARGET_DIRECTORY netlab_refport
   APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>)
 #

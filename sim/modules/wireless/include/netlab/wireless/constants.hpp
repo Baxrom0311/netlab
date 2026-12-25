@@ -244,6 +244,18 @@ inline constexpr std::string_view kRadioTxBusy = "radio transmitter.busy";
 inline constexpr std::string_view kRadioRxPower = "radio receiver.received power (W)";
 inline constexpr std::string_view kRadioRxBusy = "radio receiver.busy";
 inline constexpr std::string_view kRadioRxSnr = "radio receiver.signal/noise ratio (dB)";
+// Finding W44: the rest of what a reference radio channel produces, the names as the capture of
+// `wlan-dcf-two-station` exports them (`radio receiver.` / `radio transmitter.` under channel 0
+// of `wlan_port_rx0` / `wlan_port_tx0`).
+inline constexpr std::string_view kRadioRxBer = "radio receiver.bit error rate";
+inline constexpr std::string_view kRadioRxBitErrors = "radio receiver.bit errors per packet";
+inline constexpr std::string_view kRadioRxLoss = "radio receiver.packet loss ratio";
+inline constexpr std::string_view kRadioRxCollision = "radio receiver.collision status";
+inline constexpr std::string_view kRadioRxThroughputBits = "radio receiver.throughput (bits/sec)";
+inline constexpr std::string_view kRadioRxThroughputPackets = "radio receiver.throughput (packets/sec)";
+inline constexpr std::string_view kRadioTxThroughputBits = "radio transmitter.throughput (bits/sec)";
+inline constexpr std::string_view kRadioTxThroughputPackets = "radio transmitter.throughput (packets/sec)";
+inline constexpr std::string_view kRadioTxUtilization = "radio transmitter.utilization";
 }  // namespace stat
 
 // ---- attribute names -------------------------------------------------------------------------

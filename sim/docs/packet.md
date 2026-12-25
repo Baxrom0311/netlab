@@ -139,6 +139,15 @@ Depends only on `core` (SimTime). Behaviour requirements only were taken from th
   `test_format_agreement.cpp` compares, so two modules declaring one shared ICI must agree about
   its defaults as well as its fields.
 
+  Whether those agreed defaults are the reference's is a second test in the same executable,
+  `test_ici_reference_defaults.cpp`: every registered ICI format that carries the name of one of
+  the installation's 138 `.ic.m` files — 47 of them do — is compared, attribute by attribute,
+  with `sim/tools/opnet/ici_reference_defaults.tsv`, the 610 attribute records of those files
+  (184 of them with an empty default) as `sim/tools/opnet/ici_default_check.py --write` reads
+  them. What is deliberately otherwise is pinned there by name: 4 reference attributes carried
+  another way, 18 defaults of ours, 16 attributes of ours. Before 2026-12-25 the tool itself did
+  the comparison, on 9 of the 47 formats, and was not a ctest.
+
   One thing this does **not** express: an *empty* declared default in a reference format file is a
   third state — the attribute exists but has no value until written, and `op_ici_attr_get` fails
   for it, which is how `ip_encap_v4` tells "the higher layer named no multicast major port" from a

@@ -173,8 +173,9 @@ void register_formats(packet::FormatRegistry& reg) {
              num("multicast_minor_port"),
              // `mcast_type` (0 = join, 1 = leave) is what tells `ip_dispatch` which of the two
              // IGMP requests an application is making; the file declares its default as
-             // OPC_INT_UNDEF (spec-ip-multicast.md 7.1).
-             num("mcast_type", -2147483647 - 1), num("multicast_application_port", -1),
+             // OPC_INT_UNDEF (spec-ip-multicast.md 7.1), which is 2147483646 in the kernel
+             // (finding K57). Nothing reads the value: only 0 and 1 are acted on.
+             num("mcast_type", 2147483646), num("multicast_application_port", -1),
              num("out_intf_index", -50), num("src_mac_addr", -1)}));
     // `rte_info_fields` is a handle into the module's routing-record pool, not a pointer
     // (spec 20.24): pointer values must never influence results.
@@ -182,16 +183,22 @@ void register_formats(packet::FormatRegistry& reg) {
     // Six attributes, identical to `arp`'s declaration of the same name: the reference's single
     // `next_addr` structure travels by value in three of them (see the header's `arp_attr`).
     add(ici(fmt_name::arp_req_v4,
-            {FieldDef::int_(std::string(arp_attr::next_addr_family), 32),
+            // The defaults are ip/ip_arp_req_v4.ic.m's (`next_addr` has none) and `arp`'s for the
+            // family, which is ours: IPv4, what IpArpV4 has always read an unwritten one as.
+            {FieldDef::int_(std::string(arp_attr::next_addr_family), 32, arp_attr::addr_family_v4),
              FieldDef::uint_(std::string(arp_attr::next_addr_v4), 32),
-             FieldDef::bytes(std::string(arp_attr::next_addr_v6), 128), FieldDef::int_("minor_port", 32),
-             FieldDef::int_("src_mac_addr", 64), FieldDef::int_("destroy_after_arping", 32)}));
-    add(ici(fmt_name::arp_ind_v4, {FieldDef::int_("minor_port", 32), FieldDef::int_("tunnel_index", 32)}));
+             FieldDef::bytes(std::string(arp_attr::next_addr_v6), 128), FieldDef::int_("minor_port", 32, 0),
+             FieldDef::int_("src_mac_addr", 64, -1), FieldDef::int_("destroy_after_arping", 32, 0)}));
+    // ip/ip_arp_ind_v4.ic.m: -1 and -50.
+    add(ici(fmt_name::arp_ind_v4, {FieldDef::int_("minor_port", 32, -1), FieldDef::int_("tunnel_index", 32, -50)}));
+    // ip/ip_qos_info.ic.m: `next_addr` and `outstrm` carry an EMPTY default, the rest are the
+    // file's (0, 1, 0, -1, 0, 0, -1). Its ninth attribute, the structure `rte_map_set_info`, is
+    // not carried here.
     add(ici(fmt_name::qos_info,
-            {FieldDef::int_("next_addr", 64), FieldDef::real("arrival_time"), FieldDef::int_("pkt_txtype", 32),
-             FieldDef::real("virtual_arrival_time"), FieldDef::int_("incoming_iface", 32),
-             FieldDef::int_("minor_port", 32), FieldDef::int_("traffic_class", 32),
-             FieldDef::int_("src_mac_addr", 64), FieldDef::int_("outstrm", 32)}));
+            {FieldDef::int_("next_addr", 64), FieldDef::real("arrival_time", 0.0), FieldDef::int_("pkt_txtype", 32, 1),
+             FieldDef::real("virtual_arrival_time", 0.0), FieldDef::int_("incoming_iface", 32, -1),
+             FieldDef::int_("minor_port", 32, 0), FieldDef::int_("traffic_class", 32, 0),
+             FieldDef::int_("src_mac_addr", 64, -1), FieldDef::int_("outstrm", 32)}));
     // Spec-ip-routing-core.md 13.6: the format carries exactly ONE attribute, `redist info`,
     // whose value is the {entry copy, redistribution type, table} record. It is written and read
     // with the pointer accessors, which store it as an unsigned field.

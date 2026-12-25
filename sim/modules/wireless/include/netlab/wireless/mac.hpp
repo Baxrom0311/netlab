@@ -163,6 +163,8 @@ private:
     bool c_deference_off() const;
     bool c_perform_backoff() const;
     bool c_backoff_completed() const;
+    bool c_cw_completed_idle() const;
+    void tr_cw_completed_idle();
     bool c_transmission_complete() const;
     bool c_wait_for_frame() const;
     bool c_response_done() const;
@@ -185,7 +187,8 @@ private:
     void prepare_next_frame();
     void fragment_current();
     void report_fragment_overflow(std::uint64_t wanted);
-    void send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits, double rate);
+    // Returns the charged size, which is what the Sent statistics are written with (W41).
+    std::uint64_t send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits, double rate);
     packet::Packet build_data_frame(const packet::Packet& body, std::int64_t dest, std::int64_t final_dest,
                                     bool more_frag, int frag_number, bool retry, SimTime duration);
     packet::Packet build_control_frame(FrameType type, std::int64_t rx_addr, SimTime duration);
@@ -212,6 +215,7 @@ private:
     void write_load(std::uint64_t bits);
     void write_network_load(std::uint64_t bits);
     void drop_from_higher(packet::Packet& body, std::uint64_t bits);
+    std::uint64_t queued_bits() const;
     void write_queue_size();
     void note_sent(FrameType t, std::uint64_t bits, SimTime air);
     void note_rcvd(FrameType t, std::uint64_t bits, SimTime air);
@@ -291,6 +295,12 @@ private:
     Evhandle backoff_ev_{}, defer_ev_{}, timeout_ev_{}, beacon_ev_{}, nav_ev_{};
     bool backoff_pending_ = false;
     bool need_backoff_ = false;
+    // Finding W40: the reference's `wlan_flags->cw_required`. Set after a successful, broadcast or
+    // dropped frame ("we need to back-off for a contention window period"), it keeps the station
+    // out of IDLE until that window has been counted down - FRM_END goes to DEFER with nothing
+    // queued, and the BACKOFF it reaches ends in IDLE when nothing has arrived meanwhile. Cleared
+    // when the window completes, or when the frame that ends it is sent.
+    bool cw_required_ = false;
     FrameType expected_ = FrameType::None;
     FrameType response_to_send_ = FrameType::None;
     std::int64_t response_to_ = kUnsetAddr;

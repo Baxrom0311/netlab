@@ -167,8 +167,8 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
         CHECK(!op_dist_load("rayleigh", 0, 0));
         CHECK(!op_dist_load("chi_square", 0, 0));
         CHECK(!op_dist_load("extreme", 0, 0));
-        // `scripted (filename)` is refused rather than absorbed by the constant fallback: the
-        // playback is in netlab::rng, the file read is not (op_prg_gdf_read is unimplemented).
+        // `scripted` is refused by op_dist_load rather than absorbed by the constant fallback, and
+        // the file form fails here only because no sizes.csv exists (op_prg_gdf_read: NotFound).
         CHECK(!op_dist_load("scripted", 0, 0));
         CHECK(!op_dist_load_from_string("scripted (sizes.csv)"));
     }
@@ -1528,6 +1528,50 @@ TEST_CASE("op_prg_gdf_read: a file of only comments is an empty list, a missing 
     CHECK((*l2)[0] == "1.5");
     std::filesystem::remove(f);
     std::filesystem::remove(g);
+}
+
+TEST_CASE("op_prg_gdf_read with a search path: directory order, then .gdf before .csv, and a path as given") {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / (std::to_string(::getpid()) + "_netlab_kp_gdf_dirs");
+    fs::remove_all(root);
+    const fs::path first = root / "first", second = root / "second";
+    fs::create_directories(first);
+    fs::create_directories(second);
+    std::ofstream(first / "both.csv") << "first csv\n";
+    std::ofstream(first / "only_csv.csv") << "#h\nfirst only csv\n";
+    std::ofstream(second / "both.gdf") << "second gdf\n";
+    std::ofstream(second / "both.csv") << "second csv\n";
+    std::ofstream(second / "deep.gdf") << "second deep\n";
+    std::ofstream(second / "named.txt") << "second named\n";
+    std::ofstream(second / "bare") << "a file with no suffix\n";
+    const std::vector<std::string> dirs{first.string(), second.string()};
+    const auto one = [&dirs](std::string_view name) {
+        auto r = op_prg_gdf_read(name, dirs);
+        return r && r->size() == 1 ? (*r)[0] : std::string(r ? "<size>" : "<none>");
+    };
+    // The first directory that holds the name wins, whatever the later ones hold.
+    CHECK(one("both") == "first csv");
+    CHECK(one("only_csv") == "first only csv");
+    // Within one directory, .gdf before .csv.
+    const std::vector<std::string> second_only{second.string()};
+    auto both2 = op_prg_gdf_read("both", second_only);
+    REQUIRE(both2.has_value());
+    CHECK((*both2)[0] == "second gdf");
+    // Not in the first directory, so the second.
+    CHECK(one("deep") == "second deep");
+    // A name with a suffix is looked for as given, and only as given.
+    CHECK(one("named.txt") == "second named");
+    CHECK(one("deep.gdf") == "second deep");
+    CHECK(op_prg_gdf_read("deep.csv", dirs).error() == KpError::NotFound);
+    // A bare name is a generic data file's name: a file of exactly that name is not one.
+    CHECK(op_prg_gdf_read("bare", dirs).error() == KpError::NotFound);
+    CHECK(op_prg_gdf_read("absent", dirs).error() == KpError::NotFound);
+    // A path is opened as given and the search path is not consulted.
+    CHECK(one((second / "named.txt").string()) == "second named");
+    CHECK(op_prg_gdf_read((first / "deep").string(), dirs).error() == KpError::NotFound);
+    // An empty search path is the one-argument form.
+    CHECK(op_prg_gdf_read((second / "deep.gdf").string(), {}).has_value());
+    fs::remove_all(root);
 }
 
 TEST_CASE("scripted (file) loads the table through op_prg_gdf_read and plays it back cyclically") {

@@ -72,6 +72,7 @@ FormatDef wlan_mac_format() {
         FieldDef::real(std::string(fd::kArrivalTime)),
         FieldDef::uint_(std::string(fd::kAirBits), 0),
         FieldDef::uint_(std::string(fd::kAirPs), 0),
+        FieldDef::uint_(std::string(fd::kTxDataRate), 0),
         FieldDef::uint_(std::string(fd::kSignalExtension), 0),
         FieldDef::packet(std::string(fd::kFrameBody)),
     };
@@ -91,6 +92,7 @@ FormatDef wlan_control_format() {
         FieldDef::uint_(std::string(cfd::kFcs), 32),
         FieldDef::uint_(std::string(cfd::kAirBits), 0),
         FieldDef::uint_(std::string(cfd::kAirPs), 0),
+        FieldDef::uint_(std::string(cfd::kTxDataRate), 0),
         FieldDef::int_(std::string(cfd::kAccept), 0),
         FieldDef::uint_(std::string(cfd::kSignalExtension), 0),
     };
@@ -103,9 +105,10 @@ FormatDef wlan_mac_request_format() {
     FormatDef d;
     d.name = std::string(ici_name::kWlanMacRequest);
     d.fields = {
-        FieldDef::int_("dest_addr", 64),
-        FieldDef::int_("protocol_type", 32),
-        FieldDef::int_("type_of_service", 32),
+        // wireless_lan/wlan_mac_request.ic.m declares -1, -1 and 0.
+        FieldDef::int_("dest_addr", 64, -1),
+        FieldDef::int_("protocol_type", 32, -1),
+        FieldDef::int_("type_of_service", 32, 0),
     };
     return d;
 }
@@ -114,9 +117,10 @@ FormatDef wlan_mac_ind_format() {
     FormatDef d;
     d.name = std::string(ici_name::kWlanMacInd);
     d.fields = {
-        FieldDef::int_("dest_addr", 64),
-        FieldDef::int_("src_addr", 64),
-        FieldDef::int_("protocol_type", 32),
+        // wireless_lan/wlan_mac_ind.ic.m declares -1, -1 and 0.
+        FieldDef::int_("dest_addr", 64, -1),
+        FieldDef::int_("src_addr", 64, -1),
+        FieldDef::int_("protocol_type", 32, 0),
     };
     return d;
 }
@@ -126,10 +130,11 @@ FormatDef eth_mac_ind_format() {
     FormatDef d;
     d.name = std::string(ici_name::kEthMacInd);
     d.fields = {
-        FieldDef::int_("dest_addr", 64),
-        FieldDef::int_("src_addr", 64),
-        FieldDef::int_("protocol_type", 32),
-        FieldDef::int_("vlan_id", 32),
+        // ethernet/eth_mac_ind.ic.m declares -1, -1, 0 and 0.
+        FieldDef::int_("dest_addr", 64, -1),
+        FieldDef::int_("src_addr", 64, -1),
+        FieldDef::int_("protocol_type", 32, 0),
+        FieldDef::int_("vlan_id", 32, 0),
     };
     return d;
 }
@@ -142,10 +147,10 @@ void register_formats(packet::FormatRegistry& reg) {
     if (!reg.find(ici_name::kEthMacInd)) (void)reg.add(eth_mac_ind_format());
 }
 
-std::uint64_t bits_for_air_time(SimTime t, double channel_rate_bps) {
-    if (t.ps() <= 0 || !(channel_rate_bps > 0.0)) return 0;
+std::uint64_t bits_for_air_time(SimTime t, double rate_bps) {
+    if (t.ps() <= 0 || !(rate_bps > 0.0)) return 0;
     // bits = t_seconds * rate = ps * 1e-12 * rate, rounded half up.
-    const double bits = static_cast<double>(t.ps()) * 1e-12 * channel_rate_bps;
+    const double bits = static_cast<double>(t.ps()) * 1e-12 * rate_bps;
     if (bits <= 0.0) return 0;
     return static_cast<std::uint64_t>(std::floor(bits + 0.5));
 }
@@ -154,11 +159,12 @@ SimTime air_time(const PhyParams& phy, std::uint64_t mac_bits, double frame_rate
     return frame_tx_time(phy, mac_bits, frame_rate_bps, control);
 }
 
-void charge_air_time(packet::Packet& pk, const PhyParams& phy, std::uint64_t mac_bits,
-                     double frame_rate_bps, double channel_rate_bps, bool control) {
-    if (!pk.valid()) return;
+std::uint64_t charge_air_time(packet::Packet& pk, const PhyParams& phy, std::uint64_t mac_bits,
+                              double frame_rate_bps, bool control) {
+    if (!pk.valid()) return 0;
     const SimTime t = air_time(phy, mac_bits, frame_rate_bps, control);
-    const std::uint64_t total = bits_for_air_time(t, channel_rate_bps);
+    // Findings W41 and W42: at the frame's own rate, as the reference's packet is sized.
+    const std::uint64_t total = bits_for_air_time(t, frame_rate_bps);
     // The abstract size replaces the whole record size, the nested `Frame Body` included, so the
     // charged total goes in unmodified.
     pk.set_abstract_size(total);
@@ -168,10 +174,13 @@ void charge_air_time(packet::Packet& pk, const PhyParams& phy, std::uint64_t mac
     // Finding W2: the receiving MAC needs the frame's air time to date the start of a reception,
     // and the only thing it can read it off is the frame itself.
     (void)pk.set_uint(control_fmt ? cfd::kAirPs : fd::kAirPs, static_cast<std::uint64_t>(t.ps()));
+    // Finding W47: and the rate it was sent at, which the ber stage judges it by.
+    (void)pk.set_uint(control_fmt ? cfd::kTxDataRate : fd::kTxDataRate, static_cast<std::uint64_t>(frame_rate_bps));
     // Finding W18's 11g half: and whether 6 us of that air time is the signal extension, which a
     // receiver needs to roll its idle time back by when it could not decode the frame.
     (void)pk.set_uint(control_fmt ? cfd::kSignalExtension : fd::kSignalExtension,
                       carries_signal_extension(phy, frame_rate_bps) ? 1u : 0u);
+    return total;
 }
 
 }  // namespace netlab::wireless

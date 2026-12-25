@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <deque>
 #include <expected>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -84,6 +85,9 @@ struct Reception {
     packet::Packet pk{};
     SimTime last_segment;   // when the current segment began
     bool prologue_done = false;
+    // The SNR of the reception's first segment, the value the reference's statistic holds from
+    // the instant the reception starts (finding W45). Not a number until that segment closes.
+    double first_snr_db = std::numeric_limits<double>::quiet_NaN();
 };
 
 // Shared, single-partition state. Every radio node and the medium live in one partition (the
@@ -261,7 +265,9 @@ private:
 
 // `wlan_radio_tx`: one radio transmitter channel. Input stream 0 from the MAC; no output stream
 // (the medium takes the frame). Registers `radio transmitter.busy`, which it holds at 1 for the
-// transmission delay the `txdel` stage computed and drops to 0 when the last bit has left.
+// transmission delay the `txdel` stage computed and drops to 0 when the last bit has left, and
+// (finding W44) `throughput (bits/sec)`, `throughput (packets/sec)` and `utilization`, held at
+// the frame's bits, 1 and 100 over the same span.
 class RadioTransmitter final : public Process {
 public:
     static const FsmDef& table();
@@ -280,7 +286,7 @@ private:
     bool registered_ = false;
     bool busy_ = false;
     Evhandle done_{};
-    Stathandle busy_stat_{};
+    Stathandle busy_stat_{}, thr_bits_stat_{}, thr_pk_stat_{}, util_stat_{};
     std::deque<packet::Packet> queue_;
     std::uint64_t sent_ = 0;
     WirelessShared* shared_ = nullptr;
@@ -288,7 +294,9 @@ private:
 
 // `wlan_radio_rx`: one radio receiver channel. Output stream 0 to the MAC. Registers
 // `radio receiver.received power (W)`, `radio receiver.busy` and
-// `radio receiver.signal/noise ratio (dB)`.
+// `radio receiver.signal/noise ratio (dB)`, and (finding W44) `bit error rate`, `bit errors per
+// packet`, `packet loss ratio`, `collision status` and the two throughputs. What each holds, and
+// when, is in the comment above `RadioReceiver::end_reception`.
 //
 // It owns its own reception state: the medium only tells it *when* a reception begins and ends.
 // Every power write therefore happens in the receiver's own context at the propagated time.
@@ -312,12 +320,18 @@ private:
     void close_segments(SimTime now);
     void refresh_noise();
     void publish_power();
+    void write_reception_stats(const Reception& rec, SimTime now);
 
     ObjId self_ = process::kInvalidObjId;
     std::size_t radio_ = 0;
     bool registered_ = false;
     bool busy_ = false;
     Stathandle power_stat_{}, busy_stat_{}, snr_stat_{};
+    Stathandle ber_stat_{}, bit_errors_stat_{}, loss_stat_{}, coll_stat_{}, thr_bits_stat_{}, thr_pk_stat_{};
+    // The instant of the last per-reception write of the SNR and bit-error-rate vectors: a value
+    // dated a reception's start is never dated earlier than this, so the vectors stay in time
+    // order when two receptions this receiver locked on to overlap (see `end_reception`).
+    SimTime last_rx_write_{};
     std::uint64_t accepted_ = 0, rejected_ = 0;
     WirelessShared* shared_ = nullptr;
 };

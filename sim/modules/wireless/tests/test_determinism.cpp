@@ -305,3 +305,39 @@ TEST_CASE("the seed is the only thing that changes an answer", "[wireless][deter
     CHECK(a != b);
     CHECK(a == with_seed(1));  // and the same seed twice is the same answer
 }
+
+TEST_CASE("W30: a station holding a CTS whose receiver is busy again waits for it, and does not "
+          "reschedule its deference in the same picosecond forever",
+          "[wireless][findings][w30]") {
+    // The RTS/CTS-and-fragmentation shape above, on one partition and one thread with the filler
+    // load (which fixes the object identifiers, and so the streams, the stall needs). Found
+    // 2026-12-24 when the contention window of finding W40 changed this run's timing: at
+    // 1.531163220386 s station 1 held a CTS, its SIFS had run out and its receiver had gone busy
+    // again. schedule_deference scheduled the deference at once because the station held a CTS,
+    // c_deference_off refused it because the receiver was busy, DEFER re-entered itself and
+    // scheduled it again, in the same picosecond, without end. Stepped in 10 ms so that a
+    // regression shows as the last time reached.
+    Scenario s(1, 1, 1);
+    (void)add_cross_partition_load(s, 1);
+    for (int i = 0; i < 5; ++i) {
+        StationOptions o;
+        o.address = i + 1;
+        o.bss_id = kBssidNotUsed;
+        const double angle = 6.283185307179586 * static_cast<double>(i) / 5.0;
+        o.position = Position{40.0 * std::cos(angle), 40.0 * std::sin(angle), 0};
+        o.data_rate_bps = 11'000'000.0;
+        o.traffic_destination = (i + 1) % 5 + 1;
+        o.packet_size = "exponential (6000.0)";
+        o.interarrival = "exponential (0.001)";
+        o.start_time = 0.1;
+        o.rts_threshold_octets = 256;
+        o.frag_threshold_octets = 512;
+        (void)s.b().add_station("st" + std::to_string(i), o);
+    }
+    for (int k = 1; k <= 200; ++k) {
+        const SimTime t = SimTime::from_seconds(0.1 + 0.01 * k);
+        INFO("stepping to " << t.seconds() << " s");
+        REQUIRE(s.n().run_until(t, k == 200).has_value());
+    }
+    CHECK(s.n().errors().empty());
+}

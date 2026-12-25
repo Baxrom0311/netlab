@@ -1036,8 +1036,8 @@ OPNET distribution strings use OPNET's argument order (`simple_source` offers `e
 `constant (mean)`, `lognormal (mean, variance)`, `poisson`, `binomial`, `bernoulli`, `geometric`,
 `fast_normal`, plus `chi_square`, `extreme`, `laplace`, `logistic`, `power function` and
 `rayleigh`, all six added 2026-12-20 by finding N9, and `scripted (filename)`, whose playback
-exists in `netlab::rng` but whose file read needs the still-unimplemented `op_prg_gdf_read`, so
-the name is refused). `op_dist_load(name, a, b)` /
+exists in `netlab::rng`; `op_dist_load` refuses the name, and `op_dist_load_from_string` loads the
+file form through `op_prg_gdf_read`). `op_dist_load(name, a, b)` /
 `op_dist_load_from_string` map them onto `rng::Distribution`: variance becomes a standard deviation,
 `gamma/erlang (scale, shape)` become `(shape, scale)` -- the reference's own
 `oms_dist_mean_compute` / `oms_dist_variance_compute` contradict the `erlang` attribute string on

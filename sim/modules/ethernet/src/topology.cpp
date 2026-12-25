@@ -11,7 +11,7 @@ std::vector<StreamRef> out_streams_of(ObjId module) {
     const auto& streams = (*m)->out_streams();
     for (std::size_t i = 0; i < streams.size(); ++i) {
         if (streams[i].dest_module == process::kInvalidObjId) continue;
-        out.push_back(StreamRef{static_cast<int>(i), streams[i].dest_module});
+        out.push_back(StreamRef{static_cast<int>(i), streams[i].dest_module, streams[i].dest_index});
     }
     return out;
 }
@@ -23,7 +23,7 @@ std::vector<StreamRef> in_streams_of(ObjId module) {
     const auto& streams = (*m)->in_streams();
     for (std::size_t i = 0; i < streams.size(); ++i) {
         if (streams[i].src_module == process::kInvalidObjId) continue;
-        out.push_back(StreamRef{static_cast<int>(i), streams[i].src_module});
+        out.push_back(StreamRef{static_cast<int>(i), streams[i].src_module, streams[i].src_index});
     }
     return out;
 }
@@ -46,6 +46,18 @@ std::optional<StreamRef> in_stream_from_transceiver(ObjId module) {
     for (const StreamRef& s : in_streams_of(module))
         if (is_transceiver(s.module)) return s;
     return std::nullopt;
+}
+
+std::optional<StreamRef> out_stream_to_transceiver_channel0(ObjId module) {
+    for (const StreamRef& s : out_streams_of(module))
+        if (s.remote == 0 && is_transceiver(s.module)) return s;
+    return out_stream_to_transceiver(module);
+}
+
+std::optional<StreamRef> in_stream_from_transceiver_channel0(ObjId module) {
+    for (const StreamRef& s : in_streams_of(module))
+        if (s.remote == 0 && is_transceiver(s.module)) return s;
+    return in_stream_from_transceiver(module);
 }
 
 std::optional<StreamRef> out_stream_to_peer(ObjId module) {

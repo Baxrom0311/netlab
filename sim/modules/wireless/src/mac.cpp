@@ -102,6 +102,9 @@ const FsmDef& WlanMac::table() {
             {"BKOFF_NEEDED", "BACKOFF", "c_perform_backoff", "", "tr_bkoff_backoff"},
             {"BKOFF_NEEDED", "TRANSMIT", "default", "", "tr_bkoff_tx"},
             {"BACKOFF", "TRANSMIT", "c_backoff_completed", "", "tr_backoff_tx"},
+            // Finding W40, the reference's BACK_TO_IDLE (`wlan_mac.pr.c:288`, tr_297): the
+            // contention window after a successful frame ran out with nothing to send.
+            {"BACKOFF", "IDLE", "c_cw_completed_idle", "tr_cw_completed_idle", "tr_backoff_idle"},
             {"BACKOFF", "DEFER", "c_backoff_frozen", "", "tr_backoff_defer"},
             {"BACKOFF", "BACKOFF", "default", "", "tr_backoff_backoff"},
             {"TRANSMIT", "FRM_END", "c_transmission_complete", "", "tr_tx_frm_end"},
@@ -119,7 +122,9 @@ const FsmDef& WlanMac::table() {
             //                      && (FRAME_TO_TRANSMIT || IN_CFP) && AP_CONNECTED)
             // This model has no SCAN state and no contention-free period, so the two the
             // reference's set reduces to here are WAIT_FOR_FRAME and FRM_END_TO_DEFER; IDLE stays
-            // the default, and a default never clashes.
+            // the default, and a default never clashes. Its FRAME_TO_TRANSMIT includes
+            // `cw_required` (`wlan_mac.pr.c:229-231`, finding W40), so a station that has just
+            // finished a frame defers into its contention window with nothing queued.
             {"FRM_END", "DEFER", "c_frm_end_defer", "", "tr_frm_end_defer"},
             {"FRM_END", "IDLE", "default", "", "tr_frm_end_idle"},
             {"WAIT_FOR_RESPONSE", "FRM_END", "c_response_done", "", "tr_wait_frm_end"},
@@ -168,6 +173,8 @@ void WlanMac::bind(Binder& b) {
     b.cond("c_deference_off", &WlanMac::c_deference_off);
     b.cond("c_perform_backoff", &WlanMac::c_perform_backoff);
     b.cond("c_backoff_completed", &WlanMac::c_backoff_completed);
+    b.cond("c_cw_completed_idle", &WlanMac::c_cw_completed_idle);
+    b.exec("tr_cw_completed_idle", &WlanMac::tr_cw_completed_idle);
     b.cond("c_backoff_frozen", std::function<bool()>([this] { return backoff_frozen_; }));
     b.cond("c_transmission_complete", &WlanMac::c_transmission_complete);
     b.cond("c_wait_for_frame", &WlanMac::c_wait_for_frame);
@@ -299,8 +306,14 @@ void WlanMac::register_statistics() {
     if (auto h = local(stat::kControlTrafficSentPackets)) ctrl_sent_pk_ = *h;
     if (auto h = local(stat::kControlTrafficRcvdBits)) ctrl_rcvd_bits_ = *h;
     if (auto h = local(stat::kControlTrafficRcvdPackets)) ctrl_rcvd_pk_ = *h;
-    if (auto h = local(stat::kMgmtTrafficSentBits)) mgmt_sent_bits_ = *h;
-    if (auto h = local(stat::kMgmtTrafficSentPackets)) mgmt_sent_pk_ = *h;
+    // Finding W46: "Register management traffic sent statistics only for APs" (`wlan_mac.pr.c:
+    // 1388-1392`, inside `if (ap_flag == OPC_BOOLINT_ENABLED)`); the two Rcvd ones are registered
+    // on every station (`:1376-1377`). A station's association request still counts nowhere, as
+    // in the reference.
+    if (role_ == BssRole::AccessPoint) {
+        if (auto h = local(stat::kMgmtTrafficSentBits)) mgmt_sent_bits_ = *h;
+        if (auto h = local(stat::kMgmtTrafficSentPackets)) mgmt_sent_pk_ = *h;
+    }
     if (auto h = local(stat::kMgmtTrafficRcvdBits)) mgmt_rcvd_bits_ = *h;
     if (auto h = local(stat::kMgmtTrafficRcvdPackets)) mgmt_rcvd_pk_ = *h;
     if (auto h = local(stat::kDroppedRetryBits)) drop_retry_bits_ = *h;
@@ -324,7 +337,11 @@ void WlanMac::register_statistics() {
     if (auto h = op_stat_reg(stat::kGlobalNetworkLoad, static_cast<int>(bss_id_), StatScope::Global))
         g_network_load_ = *h;
     if (queue_size_.valid()) op_stat_write(queue_size_, 0.0);
-    if (ap_conn_.valid()) op_stat_write(ap_conn_, role_ == BssRole::AccessPoint ? 1.0 : 0.0);
+    // Finding W43: the BSS identifier for a member of an infrastructure BSS, access point
+    // included, and WLANC_AP_UNCONNECTED (-1, `include/wlan_support.h:143`) for an independent one
+    // (`wlan_mac.pr.c:8576-8598`). It was 1 for an access point and 0 otherwise.
+    if (ap_conn_.valid())
+        op_stat_write(ap_conn_, role_ == BssRole::AdHoc ? -1.0 : static_cast<double>(bss_id_));
 }
 
 void WlanMac::bss_init_enter() {
@@ -377,10 +394,14 @@ SimTime WlanMac::deference_target() const {
 
 void WlanMac::schedule_deference() {
     cancel_deference();
-    if (receiver_busy_ && response_to_send_ == FrameType::None && !cts_received_) {
-        // Nothing to wait for yet: the deference clock restarts when the medium goes idle.
-        return;
-    }
+    // Nothing to wait for yet: the deference clock restarts when the medium goes idle. The test
+    // is c_deference_off's own, negated: a deference that c_deference_off would refuse must not
+    // be scheduled. Finding W30: this read `response_to_send_ == None && !cts_received_`, so a
+    // station holding a CTS whose receiver was busy again at the SIFS point scheduled the
+    // deference at once, had it refused, re-entered DEFER, and scheduled it again - at the same
+    // picosecond, forever. The reference's DEFER waits for RECEIVER_BUSY_LOW instead
+    // (`wlan_mac.pr.c:235-237`, DEFERENCE_OFF).
+    if (receiver_busy_ && response_to_send_ != FrameType::Ack && response_to_send_ != FrameType::Cts) return;
     const SimTime t = deference_target();
     // MEASURED (fact 32): the EIFS flag is consumed here, and the station needs a backoff after
     // an EIFS. Consuming it is safe because `note_bad_frame` also pushed the NAV out to
@@ -519,11 +540,7 @@ void WlanMac::accept_from_higher() {
             : bits;
     bool refuse = (bits > kMaxMsduBits && !large_packet_processing_) || frag_size > kMaxMsduBits ||
                   bits == 0;
-    if (!refuse && buffer_bits_ != 0) {
-        std::uint64_t queued = 0;
-        for (const Msdu& m : hld_) queued += m.bits;
-        refuse = queued + bits > buffer_bits_;
-    }
+    if (!refuse && buffer_bits_ != 0) refuse = queued_bits() + bits > buffer_bits_;
     if (refuse) {
         drop_from_higher(body, bits);
         return;
@@ -552,6 +569,16 @@ void WlanMac::accept_from_higher() {
 // completion sites, 2928, 4757, 4782, 5265, 5285, 6113 and 6194). Ours wrote the queue's own
 // length after popping the MSDU into service, which is exactly one lower for the whole service
 // time, and wrote nothing at all when the MSDU finished.
+// Finding W32: the bits the `Buffer Size` test counts. The reference's is `total_hlpk_size`
+// (`wlan_mac.pr.c:1850`), raised on arrival (`:1876`) and lowered only when the MSDU completes
+// (`:3115`, `:5092`), so the MSDU in service is still in it - the same counting as the queue
+// statistic below (finding W8). Ours summed the waiting queue alone and admitted one MSDU more.
+std::uint64_t WlanMac::queued_bits() const {
+    std::uint64_t queued = current_ ? current_->bits : 0;
+    for (const Msdu& m : hld_) queued += m.bits;
+    return queued;
+}
+
 void WlanMac::write_queue_size() {
     if (!queue_size_.valid()) return;
     op_stat_write(queue_size_, static_cast<double>(hld_.size() + (current_ ? 1u : 0u)));
@@ -763,8 +790,13 @@ void WlanMac::process_data_frame(packet::Packet& pk, FrameType type) {
     if (type == FrameType::Beacon) {
         const std::int64_t bss = a3;
         if (role_ == BssRole::Station && bss == bss_id_ && ap_address_ != a2) {
+            // Finding W43: the reference writes the statistic at initialisation and again only on
+            // finding a NEW access point while roaming (`wlan_mac.pr.c:8979`, the new BSS id), not
+            // on the first beacon; a station here that moves to another access point of its BSS
+            // writes the identifier again, as that line does.
+            if (ap_address_ != kApUnconnected && ap_conn_.valid())
+                op_stat_write(ap_conn_, static_cast<double>(bss_id_));
             ap_address_ = a2;
-            if (ap_conn_.valid()) op_stat_write(ap_conn_, 1.0);
             sending_association_ = true;
         }
         op_pk_destroy(pk);
@@ -918,13 +950,9 @@ void WlanMac::enqueue_relay(packet::Packet body, std::int64_t final_dest, SimTim
     // The relayed MSDU keeps the ORIGINAL sender's stamp, so the Delay statistic the receiving
     // station writes measures the whole path - station to AP to station - and not just the
     // second hop. That is what an end-to-end delay has to mean in an infrastructure BSS.
-    if (buffer_bits_ != 0) {
-        std::uint64_t queued = 0;
-        for (const Msdu& q : hld_) queued += q.bits;
-        if (queued + n > buffer_bits_) {
-            drop_from_higher(body, n);
-            return;
-        }
+    if (buffer_bits_ != 0 && queued_bits() + n > buffer_bits_) {
+        drop_from_higher(body, n);
+        return;
     }
     Msdu q;
     q.body = std::move(body);
@@ -1004,14 +1032,14 @@ void WlanMac::deliver_to_higher(packet::Packet body, SimTime arrival, std::uint6
 // instant, as this did, leaves every one of the twelve statistics a zero-width impulse, so a
 // time-average over them integrates nothing.
 //
-// DEVIATION, stated rather than hidden: the reference's span is `total_pk_size / rate`, which
-// excludes the PLCP preamble, because the reference charges the preamble as pipeline-stage TIME
-// and carries only the 57-bit `WLANC_DEFAULT_PLCP_OVERHEAD` in the packet
-// (`include/wlan_support.h:58-60`). This module charges the whole air time as bits instead
-// (`charge_air_time`, fact 10), so the frame's own charged size divided by its channel rate is
-// its full air time, and that is the span used here. The two differ by the preamble - 192 us on
-// a long-preamble DSSS frame - and the quantity this module can state truthfully is the one its
-// own medium actually occupies.
+// The value is the frame's charged size, PLCP overhead included (finding W41): `total_pk_size =
+// op_pk_total_size_get (...)`, and the packet carries its preamble and header as bits at its own
+// rate (`wlan_mac.pr.c:3084-3086`, `:3383-3384`) - 3336 for a 1000-bit MSDU at 11 Mbit/s, 304
+// for an ACK at 1 Mbit/s. The span, `total_pk_size / rate`, is therefore the whole air time on
+// both sides. (Correction, 2026-12-24: this comment said, from finding W2's fix, that the
+// reference's span excludes the preamble because its packet carries only the 57-bit
+// `WLANC_DEFAULT_PLCP_OVERHEAD`. The capture showed otherwise: 303.273 us and 304 us rectangles.
+// The 57 bits are what `bulk_size` is reduced by, not what the packet carries.)
 void WlanMac::note_sent(FrameType t, std::uint64_t bits, SimTime air) {
     const SimTime end = module().now() + air;
     auto pair = [bits, end](Stathandle& b, Stathandle& p) {
@@ -1189,18 +1217,22 @@ void WlanMac::transmit_enter() {
         packet::Packet pk = build_control_frame(t, response_to_, dur);
         const std::uint64_t bits = t == FrameType::Cts ? kCtsBits : kAckBits;
         sending_response_ = true;
-        send_frame(std::move(pk), true, bits, control_rate_);
-        note_sent(t, bits, air_time(phy_, bits, control_rate_, true));
+        const std::uint64_t total = send_frame(std::move(pk), true, bits, control_rate_);
+        note_sent(t, total, air_time(phy_, bits, control_rate_, true));
         return;
     }
+
+    // Finding W40: whatever is sent now ends the contention window it waited out
+    // (SEND_NEW_FRAME_AFTER_CW, `wlan_mac.pr.c:290`, clears it at the window's end).
+    cw_required_ = false;
 
     if (sending_beacon_) {
         sending_beacon_ = false;
         packet::Packet pk = build_beacon();
         ++beacons_sent_;
         const std::uint64_t bits = kDataHeaderBits + kBeaconDsParamSetBits + kBeaconSupportedRatesBits;
-        send_frame(std::move(pk), false, bits, control_rate_);
-        note_sent(FrameType::Beacon, bits, air_time(phy_, bits, control_rate_, false));
+        const std::uint64_t total = send_frame(std::move(pk), false, bits, control_rate_);
+        note_sent(FrameType::Beacon, total, air_time(phy_, bits, control_rate_, false));
         return;
     }
 
@@ -1208,8 +1240,8 @@ void WlanMac::transmit_enter() {
         sending_association_ = false;
         packet::Packet pk = build_association();
         const std::uint64_t bits = kDataHeaderBits + 8;
-        send_frame(std::move(pk), false, bits, control_rate_);
-        note_sent(FrameType::Action, bits, air_time(phy_, bits, control_rate_, false));
+        const std::uint64_t total = send_frame(std::move(pk), false, bits, control_rate_);
+        note_sent(FrameType::Action, total, air_time(phy_, bits, control_rate_, false));
         return;
     }
 
@@ -1234,8 +1266,8 @@ void WlanMac::transmit_enter() {
         rts_in_flight_ = true;
         expected_ = FrameType::Cts;
         ++rts_sent_;
-        send_frame(std::move(pk), true, kRtsBits, control_rate_);
-        note_sent(FrameType::Rts, kRtsBits, air_time(phy_, kRtsBits, control_rate_, true));
+        const std::uint64_t total = send_frame(std::move(pk), true, kRtsBits, control_rate_);
+        note_sent(FrameType::Rts, total, air_time(phy_, kRtsBits, control_rate_, true));
         return;
     }
 
@@ -1262,14 +1294,14 @@ void WlanMac::transmit_enter() {
 
     expected_ = current_->dest == kBroadcastAddr ? FrameType::None : FrameType::Ack;
     ++fragments_sent_;
-    send_frame(std::move(pk), false, mac_bits, data_rate_);
-    note_sent(FrameType::Data, mac_bits, air_time(phy_, mac_bits, data_rate_, false));
+    const std::uint64_t total = send_frame(std::move(pk), false, mac_bits, data_rate_);
+    note_sent(FrameType::Data, total, air_time(phy_, mac_bits, data_rate_, false));
 }
 
 void WlanMac::transmit_exit() { handle_common_interrupt(); }
 
-void WlanMac::send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits, double rate) {
-    charge_air_time(pk, phy_, mac_bits, rate, channel_rate_, control);
+std::uint64_t WlanMac::send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits, double rate) {
+    const std::uint64_t charged = charge_air_time(pk, phy_, mac_bits, rate, control);
     tx_busy_ = true;
     tx_complete_seen_ = false;
     // Finding W18: one reception may be marked bad per transmission, as the reference's own guard
@@ -1277,6 +1309,7 @@ void WlanMac::send_frame(packet::Packet pk, bool control, std::uint64_t mac_bits
     self_overlap_armable_ = true;
     ++frames_sent_;
     (void)op_pk_send(std::move(pk), kStrmToPhy);
+    return charged;
 }
 
 void WlanMac::prepare_next_frame() {
@@ -1577,8 +1610,11 @@ void WlanMac::on_success() {
     response_timeout_ = false;
     response_due_ = SimTime{};
     reset_cw();
-    // The post-transmission contention window: the next frame contends again.
+    // The post-transmission contention window: the next frame contends again, and (finding W40,
+    // `wlan_mac.pr.c:5647-5648` for an acknowledged frame, `:3106` for a broadcast one) the window
+    // is owed whether or not a next frame is waiting.
     need_backoff_ = true;
+    cw_required_ = true;
 }
 
 void WlanMac::on_failure(bool short_frame) {
@@ -1637,6 +1673,10 @@ void WlanMac::drop_current(bool retry_limit) {
     response_due_ = SimTime{};
     reset_cw();
     need_backoff_ = true;
+    // Finding W40: `wlan_mac.pr.c:6590`, a dropped frame owes the window too ("prevents us going
+    // to IDLE state ... and then may attempt to transmit a packet without waiting for a full
+    // backoff period").
+    cw_required_ = true;
 }
 
 // ---- timing ----------------------------------------------------------------------------------
@@ -1696,7 +1736,15 @@ bool WlanMac::c_deference_off() const {
            response_to_send_ == FrameType::Cts;
 }
 
-bool WlanMac::c_perform_backoff() const { return need_backoff_ && response_to_send_ == FrameType::None; }
+bool WlanMac::c_perform_backoff() const {
+    // PERFORM_BACKOFF is `backoff_flag || perform_cw` (`wlan_mac.pr.c:245`), and the deference
+    // sets perform_cw whenever cw_required is (`:6456-6457`, `:6467-6470`) unless the station is
+    // about to answer a frame or follow its CTS (`:6418-6427`). Finding W40: without the second
+    // half, a station that answered a frame inside its contention window would go on to TRANSMIT
+    // with nothing to send.
+    if (response_to_send_ != FrameType::None) return false;
+    return need_backoff_ || (cw_required_ && !cts_received_);
+}
 
 bool WlanMac::c_backoff_completed() const {
     const auto type = op_intrpt_type();
@@ -1710,14 +1758,38 @@ bool WlanMac::c_backoff_completed() const {
         const_cast<WlanMac*>(this)->backoff_frozen_ = true;
         return false;
     }
-    return true;
+    // Finding W40: an expiry with nothing to send is the end of a contention window, and goes to
+    // IDLE (c_cw_completed_idle) rather than to TRANSMIT.
+    return c_frame_to_transmit();
+}
+
+bool WlanMac::c_cw_completed_idle() const {
+    // CW_COMPLETED && !data_frame_to_send (`wlan_mac.pr.c:254-255`, `:288`). The same expiry as
+    // c_backoff_completed, which this excludes by the frame test; no side effect, because
+    // c_backoff_completed keeps the count and the freeze.
+    const auto type = op_intrpt_type();
+    if (!type || *type != IntrptType::Self) return false;
+    if (op_intrpt_code().value_or(-1) != kBackoffElapsed) return false;
+    return medium_idle_now() && !c_frame_to_transmit();
+}
+
+void WlanMac::tr_cw_completed_idle() {
+    // BACKOFF's exit for CW_COMPLETED (`wlan_mac.pr.c:8045-8052`): the slots are unset and both
+    // contention-window flags cleared, so the station is free to go IDLE.
+    backoff_pending_ = false;
+    backoff_frozen_ = false;
+    backoff_ev_ = Evhandle{};
+    backoff_slots_ = kBackoffSlotsUnset;
+    cw_required_ = false;
 }
 
 bool WlanMac::c_transmission_complete() const { return tx_complete_seen_; }
 
 bool WlanMac::c_wait_for_frame() const { return expected_ != FrameType::None; }
 
-bool WlanMac::c_frm_end_defer() const { return expected_ == FrameType::None && c_frame_to_transmit(); }
+bool WlanMac::c_frm_end_defer() const {
+    return expected_ == FrameType::None && (c_frame_to_transmit() || cw_required_);
+}
 
 bool WlanMac::c_response_done() const { return ack_received_ || cts_received_ || response_timeout_; }
 

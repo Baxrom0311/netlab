@@ -226,8 +226,9 @@ void EthernetMac::init_enter() {
     }
     svars_ = shared_->svars(self_);
 
-    // The transmitter on our lower-layer output stream. Its absence is fatal.
-    auto tx = out_stream_to_transceiver(self_);
+    // The transmitter on our lower-layer output stream, the one into its channel 0. Its absence
+    // is fatal.
+    auto tx = out_stream_to_transceiver_channel0(self_);
     if (!tx) {
         (void)op_sim_end("Ethernet MAC: no transmitter on the lower layer stream");
         return;
@@ -307,7 +308,7 @@ void EthernetMac::start_enter() {
     start_entered_ = true;
     next_transmission_ = SimTime{};
 
-    if (auto rx = in_stream_from_transceiver(self_)) {
+    if (auto rx = in_stream_from_transceiver_channel0(self_)) {
         rx_ = rx->module;
         strm_from_lower_ = rx->index;
     }

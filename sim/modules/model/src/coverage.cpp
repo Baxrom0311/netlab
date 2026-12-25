@@ -61,15 +61,15 @@ TransceiverModel transceiver_model(const Module& m) {
     const std::int64_t ch = channel_count(m);
     switch (med) {
         case Medium::Ptp:
-            // The one case the tree can realise today. Our point-to-point transceiver models carry
-            // a single channel: `data rate` names channel 0 and there is no second one, so a
-            // multi-channel declaration is refused rather than quietly collapsed to one. For
-            // `ethernet_station_adv`, whose transmitter and receiver each declare FOUR channels and
-            // wire all four, why the reference declares four is a recorded open question
-            // (sim/docs/node-models.md section 3) - exactly the kind of thing not to guess at.
-            if (ch != 1)
+            // Our point-to-point transceiver models carry as many channels as the module declares
+            // (ethernet/src/transceiver.cpp): channel i is input stream i of the transmitter and
+            // output stream i of the receiver, and a link joins channel i to channel i. Four
+            // devices of the library declare four (`ethernet_station_adv` and the three like it);
+            // what the reference does with channels 1 to 3 is sim/docs/node-models.md section 3.
+            // A transceiver that records no channel count is refused: its channels are unknown.
+            if (ch < 1)
                 return {{}, "transceiver '" + m.name + "' declares " + std::to_string(ch) +
-                                " channels and our point-to-point transceiver models carry one"};
+                                " channels, and a point-to-point transceiver needs at least one"};
             return {tx ? "eth_pt_tx" : "eth_pt_rx", {}};
         case Medium::Bus: {
             // A bus transceiver is a TAP on a shared medium, and both the carrier sense and the
@@ -181,9 +181,21 @@ StatwireSource transceiver_statwire_source(const Module& src, std::string_view s
         return {{}, "statistic wire from '" + src.name + "' names '" + wire +
                         "', whose channel prefix is malformed"};
     const std::string channel = wire.substr(1, close - 1);
-    if (channel != "0")
-        return {{}, "statistic wire from '" + src.name + "' names channel " + channel +
-                        ", and a one-channel transceiver has only channel 0"};
+    // `[k].`: channel k. A point-to-point transceiver has as many as it declares, and channel k's
+    // statistics are registered under the index k (channel 0's under none, as they always were);
+    // a bus or radio transceiver here has the one channel the mapping accepts.
+    int index = -1;
+    {
+        const bool digits = !channel.empty() && channel.size() <= 4 &&
+                            std::all_of(channel.begin(), channel.end(), [](char c) { return c >= '0' && c <= '9'; });
+        const std::int64_t k = digits ? std::stoll(channel) : -1;
+        const std::int64_t have = med == Medium::Ptp ? channel_count(src) : 1;
+        if (k < 0 || k >= have)
+            return {{}, "statistic wire from '" + src.name + "' names channel " + channel +
+                            (have == 1 ? std::string(", and a one-channel transceiver has only channel 0")
+                                       : ", and the transceiver declares " + std::to_string(have) + " channels")};
+        if (k > 0) index = static_cast<int>(k);
+    }
     std::string stat = wire.substr(close + 2);
     if (med == Medium::Bus) {
         // `[0].bus transmitter.busy` is the transmitter's own (eth_bus_tx registers it);
@@ -211,7 +223,7 @@ StatwireSource transceiver_statwire_source(const Module& src, std::string_view s
     if (std::find(known.begin(), known.end(), stat) == known.end())
         return {{}, "statistic wire from '" + src.name + "' names '" + stat +
                         "', which our transceiver models do not register"};
-    return {std::move(stat), {}};
+    return {std::move(stat), {}, false, index};
 }
 
 std::vector<std::string> unbuildable_reasons(const NodeModel& nm) {
