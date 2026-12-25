@@ -1,0 +1,152 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case atm-cbr-ubr-priority
+source opnet
+meta tool op_cvov
+meta mode vector_data
+meta net_name NLAC2
+meta window 0.005000..1.005000 s
+meta edge-tolerance 1000 ps (a sample printed within this of a window edge is reduced as if it sat on it)
+meta runs 4
+meta selection probe=NLAC2
+meta run-duration 1.005 s (-duration of every run)
+meta exported 2026-12-25T06:23:32Z
+meta command op_runsim -net_name NLAC2 -duration 1.005 -seed 1415 -kernel_type development -probe NLAC2 -ov_file NLACs1415 -log_file NLACs1415 -noprompt (bounded at 900 s, rule 12); then one op_cvov -vector_data -vector_data_format HOS# -time_precision 17 -data_precision 17 per pattern, 12 patterns
+meta captured-by netlab-validate parse-export
+meta derived-by netlab-validate parse-export --case atm-cbr-ubr-priority
+meta statistic-selection probe NLAC2
+meta case-duration 1.005000 s
+
+value "cbr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 0
+sample "cbr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 1415 0
+sample "cbr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 3589 0
+sample "cbr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 7932 0
+sample "cbr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 9265 0
+
+value "cbr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 3.74297530864e-05
+sample "cbr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 1415 3.74297530864e-05
+sample "cbr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 3589 3.74297530864e-05
+sample "cbr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 7932 3.74297530864e-05
+sample "cbr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 9265 3.74297530864e-05
+
+value "cbr.traf_src|ATM.Delay (secs) -->|max" 1.728405084389e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|max" 1415 1.728405084389e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|max" 3589 1.728405084389e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|max" 7932 1.728405084389e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|max" 9265 1.728405084389e-05
+
+value "cbr.traf_src|ATM.Delay (secs) -->|mean" 1.4572573754615449e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|mean" 1415 1.4572573754615449e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|mean" 3589 1.4572573754615449e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|mean" 7932 1.4572573754615449e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|mean" 9265 1.4572573754615449e-05
+
+value "cbr.traf_src|ATM.Delay (secs) -->|min" 1.1934256380080001e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|min" 1415 1.1934256380080001e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|min" 3589 1.1934256380080001e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|min" 7932 1.1934256380080001e-05
+sample "cbr.traf_src|ATM.Delay (secs) -->|min" 9265 1.1934256380080001e-05
+
+value "cbr.traf_src|ATM.Load (bits)|sum-per-time" 28800
+sample "cbr.traf_src|ATM.Load (bits)|sum-per-time" 1415 28800
+sample "cbr.traf_src|ATM.Load (bits)|sum-per-time" 3589 28800
+sample "cbr.traf_src|ATM.Load (bits)|sum-per-time" 7932 28800
+sample "cbr.traf_src|ATM.Load (bits)|sum-per-time" 9265 28800
+
+value "dst.ATM_layer|ATM.CBR Cell Delay (sec)|count" 90
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|count" 1415 90
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|count" 3589 90
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|count" 7932 90
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|count" 9265 90
+
+value "dst.ATM_layer|ATM.CBR Cell Delay (sec)|max" 1.727305084387e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|max" 1415 1.727305084387e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|max" 3589 1.727305084387e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|max" 7932 1.727305084387e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|max" 9265 1.727305084387e-05
+
+value "dst.ATM_layer|ATM.CBR Cell Delay (sec)|mean" 1.4561573754597e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|mean" 1415 1.4561573754597e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|mean" 3589 1.4561573754597e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|mean" 7932 1.4561573754597e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|mean" 9265 1.4561573754597e-05
+
+value "dst.ATM_layer|ATM.CBR Cell Delay (sec)|min" 1.192325638008e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|min" 1415 1.192325638008e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|min" 3589 1.192325638008e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|min" 7932 1.192325638008e-05
+sample "dst.ATM_layer|ATM.CBR Cell Delay (sec)|min" 9265 1.192325638008e-05
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 17280
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 1415 17280
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 3589 17280
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 7932 17280
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 9265 17280
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 0.0010639956310998201
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 1415 0.0010639956310998201
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 3589 0.0010639956310998201
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 7932 0.0010639956310998201
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 9265 0.0010639956310998201
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 0.00053806486062097064
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 1415 0.00053806486062097064
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 3589 0.00053806486062097064
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 7932 0.00053806486062097064
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 9265 0.00053806486062097064
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 1.192325637936e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 1415 1.192325637936e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 3589 1.192325637936e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 7932 1.192325637936e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 9265 1.192325637936e-05
+
+value "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 6638400
+sample "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 1415 6638400
+sample "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 3589 6638400
+sample "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 7932 6638400
+sample "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 9265 6638400
+
+value "dst.traf_sink|ATM.Throughput (pkts)|count" 180
+sample "dst.traf_sink|ATM.Throughput (pkts)|count" 1415 180
+sample "dst.traf_sink|ATM.Throughput (pkts)|count" 3589 180
+sample "dst.traf_sink|ATM.Throughput (pkts)|count" 7932 180
+sample "dst.traf_sink|ATM.Throughput (pkts)|count" 9265 180
+
+value "ubr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 0
+sample "ubr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 1415 0
+sample "ubr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 3589 0
+sample "ubr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 7932 0
+sample "ubr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 9265 0
+
+value "ubr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 4.123633744854e-05
+sample "ubr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 1415 4.123633744854e-05
+sample "ubr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 3589 4.123633744854e-05
+sample "ubr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 7932 4.123633744854e-05
+sample "ubr.ATM_call_control|ATM.Call Setup Time (sec)|mean" 9265 4.123633744854e-05
+
+value "ubr.traf_src|ATM.Delay (secs) -->|max" 0.00106419763109444
+sample "ubr.traf_src|ATM.Delay (secs) -->|max" 1415 0.00106419763109444
+sample "ubr.traf_src|ATM.Delay (secs) -->|max" 3589 0.00106419763109444
+sample "ubr.traf_src|ATM.Delay (secs) -->|max" 7932 0.00106419763109444
+sample "ubr.traf_src|ATM.Delay (secs) -->|max" 9265 0.00106419763109444
+
+value "ubr.traf_src|ATM.Delay (secs) -->|mean" 0.0010614861540031405
+sample "ubr.traf_src|ATM.Delay (secs) -->|mean" 1415 0.0010614861540031405
+sample "ubr.traf_src|ATM.Delay (secs) -->|mean" 3589 0.0010614861540031405
+sample "ubr.traf_src|ATM.Delay (secs) -->|mean" 7932 0.0010614861540031405
+sample "ubr.traf_src|ATM.Delay (secs) -->|mean" 9265 0.0010614861540031405
+
+value "ubr.traf_src|ATM.Delay (secs) -->|min" 0.0010588478366277999
+sample "ubr.traf_src|ATM.Delay (secs) -->|min" 1415 0.0010588478366277999
+sample "ubr.traf_src|ATM.Delay (secs) -->|min" 3589 0.0010588478366277999
+sample "ubr.traf_src|ATM.Delay (secs) -->|min" 7932 0.0010588478366277999
+sample "ubr.traf_src|ATM.Delay (secs) -->|min" 9265 0.0010588478366277999
+
+value "ubr.traf_src|ATM.Load (bits)|sum-per-time" 6609600
+sample "ubr.traf_src|ATM.Load (bits)|sum-per-time" 1415 6609600
+sample "ubr.traf_src|ATM.Load (bits)|sum-per-time" 3589 6609600
+sample "ubr.traf_src|ATM.Load (bits)|sum-per-time" 7932 6609600
+sample "ubr.traf_src|ATM.Load (bits)|sum-per-time" 9265 6609600

@@ -667,7 +667,7 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // dist-outcome-visualizer has one as well (7 pass, 1 inconclusive of its 8): finding N9, the
         // reference's gamma sampler.
         // atm-uni-svc-call has one too (16 pass of its 16, against the capture of 2026-12-25), and
-        // atm-cbr-ubr-priority (8 pass and 14 without reference until its capture).
+        // atm-cbr-ubr-priority (22 pass of its 22, against the capture of 2026-12-25).
         if (c.id != "eth-coax-collisions" && c.id != "dist-outcome-visualizer" &&
             c.id != "atm-uni-svc-call" && c.id != "atm-cbr-ubr-priority" &&
             !c.id.starts_with("wlan-dcf-two-station"))

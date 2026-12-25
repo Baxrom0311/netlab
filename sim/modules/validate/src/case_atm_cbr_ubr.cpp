@@ -277,14 +277,15 @@ ValidationCase atm_cbr_ubr_priority() {
                            "155.52 Mbit/s, and again at the trunk port, which grows by one cell every two."))
         c.stats.push_back(std::move(t));
     // The reference side: the network NLAC2 an EMA program builds over atm-uni-svc-call's private
-    // copies (sim/tools/opnet/probes/atm-uni-svc-call/NLACmk.em.c, `net2` and `probe2`). Not yet
-    // captured: the VM capture waits on its turn (the case document, section 4).
+    // copies (sim/tools/opnet/probes/atm-uni-svc-call/NLACmk.em.c, `net2` and `probe2`), captured
+    // 2026-12-25 into opnet.ref (the case document, section 4).
     c.opnet_scenario = "NLAC2";
     c.opnet_probe = "NLAC2";
     c.opnet_record_gstats = false;
     c.opnet_note =
-        "Declared 2026-12-25 before any capture; to be captured with "
-        "sim/tools/opnet/probes/atm-uni-svc-call/nlac_capture.sh, NLAC_CASE=cbr, over the same private "
+        "Declared 2026-12-25 before any capture, and captured the same day with "
+        "sim/tools/opnet/probes/atm-uni-svc-call/nlac_capture.sh, NLAC_CASE=cbr: one trial and four "
+        "seed runs of 1.005 s, 314 101 events each, over the same private "
         "NLAC copies as atm-uni-svc-call (its case document, section 4). The network NLAC2 has the "
         "four nodes, the three links and the two applications of this builder; the node models are "
         "the installation's own, whose atm4_crossconn_adv carries its four port rows (finding K125). "

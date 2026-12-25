@@ -1,11 +1,11 @@
-// atm-cbr-ubr-priority: what this product's side of the case measures, pinned while the reference's
-// side does not exist yet, and its determinism over threads.
+// atm-cbr-ubr-priority: what this product's side of the case measures, and its determinism over
+// threads.
 //
-// The case's two setup times and twelve delay figures have no closed form (src/case_atm_cbr_ubr.cpp)
-// and are reported without a reference until the reference simulator's capture
-// (sim/validation/cases/atm-cbr-ubr-priority.md, section 4). Until then nothing would notice if one
-// of them moved, so the values one seed gives are pinned here: a change to any of them is a change
-// to what the capture will be compared with, and has to be explained, not absorbed.
+// The case's two setup times and twelve delay figures have no closed form (src/case_atm_cbr_ubr.cpp);
+// the reference simulator's capture of 2026-12-25 is their reference
+// (sim/validation/cases/atm-cbr-ubr-priority.md, section 4). They were pinned here from our run
+// before that capture, and are unchanged by it: a change to any of them is a change to what the
+// capture is compared with, and has to be explained, not absorbed.
 //
 // This binary's LeakSanitizer suppressions for the ten ATM models are tests/test_case_atm_svc_call.cpp's.
 #include <catch2/catch_test_macros.hpp>
@@ -62,7 +62,10 @@ TEST_CASE("the ATM priority case measures the calls and the delays it did on 202
         return it->second;
     };
     // MEASURED 2026-12-25, GCC 15.2.0 Debug ASan/UBSan, `netlab-validate run atm-cbr-ubr-priority
-    // --json`, the switch with its four port rows (finding K125); all four seeds alike.
+    // --json`, the switch with its four port rows (finding K125); all four seeds alike. Each is
+    // within the case's 100 ps band of the capture (opnet.ref): the setup times within 0.45 ps,
+    // the delays later by 9 to 21 ps, our picosecond grid's 0.103 ps on each 77.76 Mbit/s cell time
+    // accumulating along the UBR train (the case document, section 4).
     // The calls: the UBR one takes atm-uni-svc-call's path through ports 0 and 1, 41.236337 us here
     // against 27.60465 us there, the trunk being 77.76 Mbit/s and not 155.52. The CBR call starts
     // 0.5 ms later through port 2.

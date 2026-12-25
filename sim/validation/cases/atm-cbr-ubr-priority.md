@@ -1,11 +1,12 @@
 # Case notes: `atm-cbr-ubr-priority`
 
-Status: **declared 2026-12-25, not yet captured; 8 pass and 14 without reference.**
-`sim/modules/validate/src/case_atm_cbr_ubr.cpp` defines the case, its parameters, seeds, window,
-statistics and bands. They were committed before any capture of the reference, and are not to be
-changed to fit one. `sim/validation/reference/atm-cbr-ubr-priority/analytic.ref` holds the eight
-numbers with a closed form. The fourteen times and delays wait for the reference simulator's
-capture (section 4), which needs the coordinator's go.
+Status: **captured; 22 pass of 22 (2026-12-25).** `sim/modules/validate/src/case_atm_cbr_ubr.cpp`
+defines the case, its parameters, seeds, window, statistics and bands. They were committed before
+any capture of the reference (`0544a52a`), and the capture changed none of them.
+`sim/validation/reference/atm-cbr-ubr-priority/analytic.ref` holds the eight numbers with a closed
+form, and `opnet.ref` holds all twenty-two as the reference's kernel gave them (section 4.1). Every
+number is within its band. The setup times agree within 0.45 ps. The delays are 9 to 21 ps later
+on our side, and section 4.2 traces that to our picosecond grid.
 
 Every figure below says where it comes from. "Ours" means `netlab-validate run atm-cbr-ubr-priority`
 or `run-stats`, GCC 15.2.0 Debug with ASan and UBSan, on this machine, on branch
@@ -149,7 +150,7 @@ These are measurements, seed 1415, 279 282 events in the 1.005 s run, the same f
   out: in that build the run stopped at 0 s on the reference's "Error with the configuration of IMA
   link group!", a second effect of K125.
 
-## 4. The reference side: the plan, not yet run
+## 4. The reference side: the plan, and the capture
 
 The capture uses atm-uni-svc-call's private copies and method unchanged (that case's section 4:
 the NLAC closure of 20 copied and 7 renamed process models, the 15 external files, the three node
@@ -175,6 +176,71 @@ models and the link model). `sim/tools/opnet/probes/atm-uni-svc-call/nlac_captur
 - **The node models are the installation's own**, so the reference's `atm4_crossconn_adv` has its
   four port rows. The capture is the reference with the rows, and ours is run with them.
 
+### 4.1 The capture (2026-12-25)
+
+The coordinator gave the go once the declaration was committed, with nobody else on the VM. The
+script ran in this order, every step from `sim/tools/opnet/probes/atm-uni-svc-call/nlac_capture.sh`
+with `NLAC_CASE=cbr`:
+
+1. `check`: the poller answered, and no `op_runsim` image was alive.
+2. `base cbr0`: the baseline listings. No NLAC or NLAK name was in `op_models`.
+3. `gen`: all 15 external files identical to the installation's, and 26 of 26 models written (20
+   process models, 3 node models, the link, NLAC2 and its probe list). `extcheck` passed. The
+   recoverable errors are atm-uni-svc-call's, in kind and in number: 28 "Invalid port assignment"
+   from `Vos_Tfile_Sec_Fl_Init`, and 2 for the probe node's model before it is written.
+4. `try 1415`: one bounded run, which ended by itself in about 15 s. The installation listing did
+   not change. The three trial series already matched ours: the CBR setup time 37.4297530864 us,
+   and the sink's first packet at 0.110553993639 s.
+5. `seeds 1415 9265 3589 7932`: four bounded runs. Each ended by itself within 10 s, under the
+   900 s deadline, with 314 101 events. Then 12 `op_cvov` exports per seed, 48 in all; with the 3
+   trial exports, 51. The installation listing did not change.
+6. `stage`: one staging file per seed, then `netlab-validate parse-export --case
+   atm-cbr-ubr-priority` wrote `opnet.ref`: 22 statistics, 4 runs.
+7. `clean cbr0 cbr1`: 179 names deleted, each spelled out. `op_models` and its directories match
+   the baseline, and the installation has 0 differing lines. `op_admin` differs by 2 names, both
+   `op_admin\tmp` files that were in the baseline and have gone since. Neither is in the clean's
+   list, so OPNET removed them itself.
+
+The run's log shows the recoverable errors of a link model with no point-to-point statistics, as
+in atm-uni-svc-call. The capture's files are kept outside the tree, in
+`~/netlab-oracles/opnet/ema/refroot/atm-cbr-ubr-priority/`.
+
+Every seed gave the same numbers on the reference's kernel, as on ours. The CBR call was admitted
+there with the node model's own four port rows, which is the configuration ours runs with since
+K125.
+
+### 4.2 The comparison: 22 pass, and a picosecond grid along the train
+
+`netlab-validate run atm-cbr-ubr-priority` against the capture gives 22 pass, 0 fail.
+
+| number | reference | ours | ours - reference |
+|---|---|---|---|
+| UBR setup time | 41.23633744854 us | 41.236337000011 us | -0.45 ps |
+| CBR setup time | 37.4297530864 us | 37.429753000001 us | -0.09 ps |
+| UBR packet delay, mean | 1061.4861540031 us | 1061.4861743111 us | +20.3 ps |
+| CBR packet delay, mean | 14.5725737546 us | 14.5725833111 us | +9.6 ps |
+| CBR cell delay, min / max | 11.92325638 / 17.27305084 us | 11.92326600 / 17.27306000 us | +9.6 / +9.2 ps |
+| UBR cell delay, min / max | 11.92325638 / 1063.99563110 us | 11.92325700 / 1063.99565100 us | +0.6 / +19.9 ps |
+
+The counts, loads and blocking ratios are equal.
+
+**Where the picoseconds come from.** One 424-bit cell at 77.76 Mbit/s takes 5 452 674.897 ps. Our
+kernel holds time as whole picoseconds (`SimTime`), so each such transmission takes 5 452 675 ps,
+0.1029 ps more. Measured cell by cell for seed 1415, ours minus the reference's UBR cell delay grows
+by 0.1034 ps per cell within every packet: about 0.1 to 1.0 ps on its first cell, and 19.9 to
+20.7 ps on its 192nd. The CBR cells are 9.1 to 10.0 ps later, the same grid over the roughly 90 UBR
+cells ahead of each one at the trunk port. The setup times cross a handful of cell times and agree
+within half a picosecond.
+
+This is the kernel's documented time resolution, and not a finding. It is within the case's
+100 ps band. The band holds while a train's tail is fewer than about 970 cells behind its head at a
+port with this cell time (100 / 0.103). A case with a longer train or a slower link would have to
+widen the band or say why.
+
+**The event counts.** The reference executed 314 101 events per run; ours executes 279 282, a ratio
+of 1.125. atm-uni-svc-call's were 58 920 and 52 905, a ratio of 1.114. The open question below now
+has a second pair of counts, and still no split.
+
 ## 5. What the case does not test
 
 - **Strict priority against round robin**, beyond one cell time (section 2).
@@ -190,8 +256,8 @@ models and the link model). `sim/tools/opnet/probes/atm-uni-svc-call/nlac_captur
 58 920 events, and ours executes 52 905. All 16 numbers agree to 0.83 ps, so the difference is in
 events that move no compared statistic. Splitting the gap needs per-module event counts on both
 sides. Ours has no per-module counter, and the reference's run log gives only the total. So the
-gap has not been split. This
-case's reference log gives a second pair of counts to set against 279 282.
+gap has not been split. This case's reference runs gave a second pair: 314 101 against
+279 282 (section 4.2).
 
 ## 6. Reproducing it
 
@@ -200,7 +266,14 @@ case's reference log gives a second pair of counts to set against 279 282.
     ctest --test-dir build -R netlab_validate_case_atm_cbr_ubr_priority
     netlab_validate_tests "[atm]"
 
-    # the reference side, when the coordinator has scheduled it
-    cd sim/tools/opnet/probes/atm-uni-svc-call && NLAC_CASE=cbr ./nlac_capture.sh gen
+    # the reference side (section 4.1), when the coordinator has scheduled the VM
+    cd sim/tools/opnet/probes/atm-uni-svc-call
+    NLAC_CASE=cbr ./nlac_capture.sh check
+    NLAC_CASE=cbr ./nlac_capture.sh base cbr0
+    NLAC_CASE=cbr ./nlac_capture.sh gen
+    NLAC_CASE=cbr ./nlac_capture.sh try 1415
+    NLAC_CASE=cbr ./nlac_capture.sh seeds 1415 9265 3589 7932
+    NLAC_CASE=cbr ./nlac_capture.sh stage 1415 9265 3589 7932
+    NLAC_CASE=cbr ./nlac_capture.sh clean cbr0 cbr1
     netlab-validate parse-export --case atm-cbr-ubr-priority \
         --out sim/validation/reference/atm-cbr-ubr-priority/opnet.ref <staging>/seed-*.txt

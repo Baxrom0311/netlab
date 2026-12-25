@@ -423,9 +423,9 @@ set_tests_properties(netlab_validate_case_atm_uni_svc_call PROPERTIES
 
 # `atm-cbr-ubr-priority`: a CBR and a UBR call into one ATM switch port, the same reference models
 # as atm-uni-svc-call (sim/validation/cases/atm-cbr-ubr-priority.md). Declared 2026-12-25 before any
-# capture: eight numbers have closed forms (analytic.ref) and pass, and the other fourteen report
-# without a reference until the reference simulator's capture. This test demands exactly that line,
-# and tests/test_case_atm_cbr_ubr.cpp pins what each of the fourteen is on our side.
+# capture, captured the same day (opnet.ref; section 4 of the case document): all 22 numbers pass
+# against it, eight also against their closed forms (analytic.ref). This test demands exactly that
+# line, and tests/test_case_atm_cbr_ubr.cpp pins what each number is on our side.
 #
 # MEASURED 2026-12-25, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run atm-cbr-ubr-priority`
 # alone: 90.3 s wall, 85.4 s user at load 28, four runs of 1.005 s and 279 282 events each. The
@@ -436,7 +436,7 @@ add_test(NAME netlab_validate_case_atm_cbr_ubr_priority
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/atm-cbr-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/atm-cbr-report.json")
 set_tests_properties(netlab_validate_case_atm_cbr_ubr_priority PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 8 pass, 0 fail, 0 inconclusive, 14 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: 22 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
