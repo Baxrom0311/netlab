@@ -837,8 +837,9 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // device holding both ends at t = 0 on ARP's diagnosis (finding I23), and no other device ends
     // on it. Four on the merge with origin/main 33f1a1ae; 74 on the merge of sim/ip-support with
     // origin/main 2b2585c8 (measured 2026-12-25), where the host, IGRP and RRP models made 69 more
-    // IP devices model-complete and the ATM gateways joined them. The rule is asserted, and the
-    // count pinned.
+    // IP devices model-complete and the ATM gateways joined them; 75 on the merge with 2f9ccd69,
+    // where main's radio mapping (#331) let manet_gtwy_wlan_ethernet_slip4_adv run. The rule is
+    // asserted, and the count pinned.
     //
     // By the reference's own code, three:
     //  - the token-ring and FDDI interface layers standing alone, their MAC discovery finding no
@@ -861,7 +862,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         CHECK(got_ended[name].find(kI23) != std::string::npos);
         ++by_i23;
     }
-    CHECK(by_i23 == 74);
+    CHECK(by_i23 == 75);
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},

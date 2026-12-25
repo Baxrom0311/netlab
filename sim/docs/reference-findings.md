@@ -12857,7 +12857,8 @@ should not spend it again.
   `tr_pkt_analyzer_adv`, four of the 70 devices `netlab_device_coverage_tests` runs. Measured
   2026-12-25 on the merge of `sim/ip-support` with origin/main `2b2585c8`, where the host, IGRP and
   RRP models and the ATM devices made more IP devices model-complete: 74 of the 181 it runs, every
-  one that holds both `ip_dispatch` and `ip_arp_v4`, and no other.
+  one that holds both `ip_dispatch` and `ip_arp_v4`, and no other; on the merge with `2f9ccd69`, 75
+  of 184, the MANET gateway now among them.
 - **Observable:** every one of those devices' D3 is claimed from what its models do at t = 0,
   before the end; no IP traffic over Ethernet or token ring through our ARP is possible in a
   library device until IP publishes the record ARP knows (or ARP reads IP's).

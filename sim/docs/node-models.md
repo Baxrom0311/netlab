@@ -760,7 +760,8 @@ paragraph below, by the same grouping. Two things differ from that merge, both m
 radio transceiver mapping now serves `manet_gtwy_wlan_ethernet_slip4_adv`'s radio statistic wires,
 so the MANET gateway is D2 and runs, carrying the third radio pair, and refused stays 7 where it
 was 9 -> 10; and the two WLAN devices are main's D2 already. The control, transceiver-free one-short
-devices, DID NOT MOVE, 22.
+devices, DID NOT MOVE, 22. Run, the gateway holds our `ip_dispatch` and `ip_arp_v4` and ends at
+t = 0 on finding I23 like the 74 below, so 75 of the 184 do.
 
 **The merge of `sim/ip-support` with main at `2b2585c8` (#328-#330: the reference's WLAN MAC,
 `manet_rte_mgr`, the ATM devices), 2026-12-24:** the block above is `netlab_census --write` on the
