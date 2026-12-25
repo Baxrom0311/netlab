@@ -1898,6 +1898,12 @@ KpStatus op_prg_mt_mutex_unlock(Mutex& m) {
 KpResult<AttrValue> op_ima_obj_attr_get(ObjId obj, std::string_view name) {
     NETLAB_KP_CTX(m);
     if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
+    // A link that can fail answers its `condition` from its timeline at the reader's time: the
+    // reference's models read it during the run (atm/ams_atm_call_src_v3.pr.c:512,
+    // ams_atm_ima_support.ex.c:787). The timeline is fixed before the run (Network::fail), so
+    // this is the same in every partition and thread.
+    if (name == "condition" && m->network().link_has_timeline(obj))
+        return AttrValue{static_cast<std::int64_t>(m->network().link_up(obj, m->now()) ? 1 : 0)};
     auto v = m->network().attr(obj, name);
     if (!v) return kp_fail(KpError::NotFound);
     return *v;

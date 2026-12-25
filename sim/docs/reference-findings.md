@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 86
+    open findings: 88
 
 ## Settled by a reading, and NOT a finding
 
@@ -14209,3 +14209,65 @@ should not spend it again.
 - **Tests:** `netlab_process_tests` ("op_sar_seg_bitrange_list_get: the ranges of each segment of
   two labelled packets") and `netlab_refport_tests "[bitrange]"`
   (`sim/modules/refport/tests/test_kp_wired.cpp`) pin OUR reading, not the reference's answer.
+
+### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
+
+- **Module:** process (links); ethernet
+- **Status:** open 2026-12-25, PLAUSIBLE -- a rule of ours where the reference's source is silent.
+  Not measured on the reference's kernel.
+- **Reference:** `bridges/bridge_dispatch_v2.pr.c:1049-1056` (a link failure's `op_intrpt_source()`
+  is the link, matched against each port's `connected_link_objid`); `utilities/oms/oms_failrec_support.ex.c:656`
+  (a link is failed by writing its `condition`); `pipeline_stages/dpt_ecc.ps.c:33` (the nearest the
+  reference comes to saying what happens to a packet: one "received when the node was disabled",
+  `OPC_TDA_PT_ND_FAIL`, is not accepted -- a NODE's failure, judged at reception). What the kernel
+  does with a packet on a link whose `condition` turns disabled while the packet is on it is in the
+  kernel's binary.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_link_failure`,
+  `Network::link_carries`), `sim/modules/process/src/module.cpp` (`ProcessorModule::pk_send`, the
+  carrier check), `sim/modules/ethernet/src/transceiver.cpp` (the abort that travels as a remote
+  interrupt)
+- **What differs:** possibly nothing. Our rule: a packet on a link's carrier is delivered only if
+  the link is up for the whole of [send, send + delay], a failure covering [t_fail, t_recover). So
+  a frame sent at the failure instant, one in flight at it and one arriving exactly at it are lost,
+  and one sent at the recovery instant is delivered. It does not depend on the order of events
+  within an instant, which is why it was chosen. Our carriers model the first bit's arrival (the
+  transceiver serialises), so a frame whose first bit arrived before the failure is delivered even
+  if its tail would have been on the wire at it; the reference may decide on the whole
+  transmission, at its start, or at its end.
+- **Observable:** the count of frames delivered across a failure, and which ones: at most the
+  frames in flight at the failure instant and the recovery instant can differ, a handful per
+  failure at the rates of the validation cases.
+- **What would settle it:** a VM probe: two nodes on a point-to-point link with a long delay
+  (10 ms), one sending a numbered frame every 1 ms across a `condition` write at a known instant
+  (failure, then recovery) from an `oms_failrec` schedule, the far node's received count read from
+  the `.ov` and each frame's number from a sink trace; compare with the frames ours delivers under
+  the same schedule (`netlab_process_tests` "K150 a failed link carries nothing").
+- **Tests:** `netlab_process_tests "[links][failure]"` (`sim/modules/process/tests/test_link_failure.cpp`)
+  pins OUR rule, both directions and every edge, and its determinism across partitions and threads
+  with the link's ends in different partitions; `netlab_ethernet_tests "[link-failure]"`
+  (`sim/modules/ethernet/tests/test_link_failure.cpp`).
+
+### K151 — failing a node fails none of its links
+
+- **Module:** process; ethernet
+- **Status:** open 2026-12-25, VERIFIED by reading both sides; an existing deviation, documented
+  when links became able to fail.
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c:546-591`: a node is failed by writing its
+  `condition` and, unless its `Node Failure Mode` says the node only, the `condition` of each of
+  its attached links through `oms_failrec_link_status_set` (`:600-695`), which counts node-caused
+  and link-caused failures of a link separately and re-enables the link only when both are zero.
+  A module that hears failures network wide is therefore told about the node AND each of its links.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's interrupt is
+  posted and nothing else changes), `sim/modules/ethernet/src/bridge.cpp`
+  (`BridgeDispatch::handle_failrec`, which also matches a failing node against each port's far end)
+- **What differs:** `Network::fail(node)` posts the node's failure interrupt and leaves its links up:
+  a link to a failed node still carries packets, and a module that reacts to link failures (the
+  reference's bridge reacts to nothing else) hears none. Our bridge covers the gap by matching the
+  failing node against each port's far end, which the reference's bridge does not do.
+- **Observable:** frames sent towards a failed node over a link are delivered to it here (what its
+  modules do with them is theirs); a module other than the bridge that reacts only to link
+  failures does not react to a node failure.
+- **What would settle it:** nothing to measure: the reference's behaviour is in its own source.
+  Fixing it belongs with reading the Failure Recovery node's tables (`Node Failure Mode` and both
+  schedules) into `Network::fail` / `recover`, the follow-up after the STP failover case.
+- **Tests:** `netlab_ethernet_tests "[stp][failure]"` (the node path, unchanged).

@@ -140,7 +140,15 @@ void PtpTransmitter::idle_exit() {
                     (void)op_stat_write(c.busy_stat, 0.0);
                     if (peer_rx_ != process::kInvalidObjId) {
                         const SimTime now = op_sim_time().value_or(SimTime{});
-                        (void)op_intrpt_schedule_remote(now + prop_delay_, kTrxAbort, peer_rx_);
+                        // The abort travels the link as the frame did, so a link down at any
+                        // instant of [now, now + delay] does not carry it either (finding K150).
+                        // It is a remote interrupt and not a packet, so the carrier's own check
+                        // does not see it.
+                        bool carried = true;
+                        if (auto* m = op_kp_module())
+                            if (auto link = m->network().link_of(self_))
+                                carried = m->network().link_carries(*link, now, now + prop_delay_);
+                        if (carried) (void)op_intrpt_schedule_remote(now + prop_delay_, kTrxAbort, peer_rx_);
                     }
                 }
                 start_next(0);
