@@ -101,9 +101,9 @@ std::vector<std::string> ptp_transceiver_statistics();
 
 // The statistic a transceiver-sourced statwire resolves to. The library spells it
 // `[0].point-to-point receiver.busy`: the bracketed number is the CHANNEL, and every one of the
-// 2929 transceiver-sourced wires in the library names channel 0. Channel 0 is the only channel a
-// one-channel transceiver has, so the prefix is stripped and the remainder must be a statistic the
-// model registers.
+// 2929 transceiver-sourced wires in the library names channel 0. The prefix is stripped and the
+// remainder must be a statistic the model registers; channel k must be one the transceiver
+// declares (a point-to-point one may declare several, a bus or radio one here has one).
 //
 // A BUS transceiver's wires name `[0].bus transmitter.busy` (the transmitter's own, registered by
 // `eth_bus_tx`) or `[0].bus receiver.busy` / `[0].bus receiver.collision status`, which are the
@@ -114,6 +114,10 @@ struct StatwireSource {
     std::string stat;     // the name to give process::StatwireAttrs::src_stat
     std::string refusal;  // non-empty exactly when `stat` is empty
     bool on_medium = false;
+    // process::StatwireAttrs::src_index: k for `[k].` on a point-to-point transceiver of several
+    // channels with k > 0, whose channel k registers its statistics under the index k; -1 (none)
+    // for channel 0.
+    int index = -1;
 };
 // The statistics our bus transceivers' wires may name, in name order.
 std::vector<std::string> bus_transmitter_statistics();
