@@ -54,7 +54,6 @@ struct PortInfo {
     int port_no = 0;        // mapped port number, 1..N
     int stream = -1;        // stream index on the dispatch
     ObjId mac = process::kInvalidObjId;
-    ObjId peer_node = process::kInvalidObjId;  // node at the far end of the port's link
     // The port's link object, when the network has one (Network::add_link): a link failure names
     // it as its source, and the reference's bridge finds the port by it
     // (bridges/bridge_dispatch_v2.pr.c:1049-1056, `connected_link_objid`).

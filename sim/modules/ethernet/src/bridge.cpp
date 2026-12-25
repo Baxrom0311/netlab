@@ -378,10 +378,7 @@ void BridgeDispatch::build_port_map() {
         const bool tapped = tx && m->network().tap_of(tx->module).has_value();
         const bool connected = wlan ? op_topo_assoc(s.module, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_RATX, 0).has_value()
                                     : tx && (tapped || peer_receiver_of(tx->module) != process::kInvalidObjId);
-        if (tx && !tapped) {
-            p.peer_node = node_of(peer_receiver_of(tx->module));
-            p.link = m->network().link_of(tx->module).value_or(process::kInvalidObjId);
-        }
+        if (tx && !tapped) p.link = m->network().link_of(tx->module).value_or(process::kInvalidObjId);
         const std::string prefix = std::format("Port Configuration.{}.", s.index);
         p.enabled = attr_int(self_, prefix + "Status", 1) != 0;
         p.oper_up = attr_int(self_, prefix + "Operational Status", 1) != 0;
@@ -493,23 +490,23 @@ void BridgeDispatch::spawn_exit() {
     }
 }
 
-// A link, a node, or our own module failed or recovered: the affected ports change their
-// operational state and the spanning tree re-evaluates the roles.
+// A link failed or recovered: the port on it changes its operational state and the spanning tree
+// re-evaluates the roles.
 //
-// A LINK is how the reference does it: op_intrpt_source() is the failing link, and the port is the
-// one whose `connected_link_objid` it is; any other source is not an adjacent link and is ignored
-// (bridges/bridge_dispatch_v2.pr.c:1049-1056). A node failure reaches the reference's bridge as the
-// failures of that node's links, which oms_failrec writes along with the node's
-// (oms_failrec_support.ex.c:556-579); Network::fail(node) fails no link here (finding K151), so the
-// failing node is also matched against each port's far end -- ours, and the only way a node
-// failure reaches a port on a network built without link objects.
+// Only a LINK, as the reference: op_intrpt_source() is the failing link, and the port is the one
+// whose `connected_link_objid` it is; any other source -- a node, this module, another link -- is
+// not an adjacent link and is ignored (bridges/bridge_dispatch_v2.pr.c:1047-1056). A node's failure
+// reaches a port as the failures of that node's links, which the Failure Recovery node writes by
+// its `Node Failure Mode` (oms_failrec_support.ex.c:546-591; here src/refport_failrec.cpp reads
+// them into the timeline). Until 2026-12-25 a failing node was also matched against each port's
+// far end and this bridge's own node took every port down -- ours, and wrong for the reference's
+// default `Node Only` mode, so removed (finding K151). A network built without link objects
+// (EthBuilder's default) therefore has nothing a failure can name here.
 void BridgeDispatch::handle_failrec(bool recover, ObjId source) {
     bool touched = false;
     for (PortInfo& p : shared_->ports) {
         if (!p.used) continue;
-        const bool link = source != process::kInvalidObjId && p.link == source;
-        const bool mine = source == node_ || source == process::kInvalidObjId;
-        if (!link && !mine && p.peer_node != source) continue;
+        if (source == process::kInvalidObjId || p.link != source) continue;
         if (!p.active) continue;  // an inactive port is not touched by a failure or a recovery
         p.oper_up = recover;
         // On a recovery the port starts BLOCKING and the spanning tree re-runs role selection;

@@ -24,6 +24,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -617,4 +618,154 @@ TEST_CASE("a library ethernet16_bridge_adv takes down the port whose link fails,
     REQUIRE(w.net->run_until(SimTime::from_seconds(14.0)));
     CHECK(bpe->state_of(1) != ethernet::PortState::Disabled);
     CHECK(w.sunk("b") > before);  // after the recovery, frames cross again
+}
+
+// ---- the library Failure Recovery node (findings K150, K151) -------------------------------------
+
+namespace {
+// A table of the library `Failure Recovery` node's module: each row names an object, a time and a
+// status (0 fails, 1 recovers), as the node's attribute dialog writes them.
+void failrec_rows(World& w, std::string_view node, const char* compound,
+                  const std::vector<std::tuple<std::string, double, std::int64_t>>& rows) {
+    auto comp = w.net->add_compound(w.mod(node, "failrec"), compound);
+    REQUIRE(comp.has_value());
+    for (const auto& [name, time, status] : rows) {
+        auto row = w.net->add_row(*comp);
+        REQUIRE(row.has_value());
+        w.net->set_attr(*row, "Name", process::AttrValue{name});
+        w.net->set_attr(*row, "Time", process::AttrValue{time});
+        w.net->set_attr(*row, "Status", process::AttrValue{status});
+    }
+}
+
+ethernet::BridgeProtocolEntity* bridge_bpe(World& w, std::string_view node) {
+    auto* m = w.net->module(w.mod(node, "stb_bridge_functions"));
+    REQUIRE(m != nullptr);
+    auto* d = dynamic_cast<ethernet::BridgeDispatch*>(m->process(m->root()));
+    REQUIRE(d != nullptr);
+    auto* bpe = dynamic_cast<ethernet::BridgeProtocolEntity*>(m->process(d->bpe()));
+    REQUIRE(bpe != nullptr);
+    return bpe;
+}
+
+void promiscuous_ports(World& w, std::string_view node) {
+    // K117 workaround, as `switched` above: the port MACs' `Default (Switch)` row.
+    for (int p = 0; p < 16; ++p)
+        w.net->set_attr(w.mod(node, std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode",
+                        process::AttrValue{std::int64_t{1}});
+}
+}  // namespace
+
+TEST_CASE("the library Failure Recovery node fails and recovers a bridge's link from its link table",
+          "[devices][ptp_multichannel][links][link-failure][failrec]") {
+    // The case above, with the failure scheduled the reference's way: a row of the Failure Recovery
+    // node's `Link Failure/Recovery Configuration`, read before the run into the link's timeline
+    // (refport/src/refport_failrec.cpp). The reference's own oms_failrec then writes the link's
+    // `condition` at 6 s and 8 s, which agrees with the timeline and is accepted.
+    World w;
+    w.add("Failure Recovery", "fr");
+    w.add("ethernet_station_adv", "a");
+    w.add("ethernet16_bridge_adv", "br");
+    w.add("ethernet_station_adv", "b");
+    w.link("a_br", "a", "hub_tx0", "hub_rx0", "br", "hub_tx_0", "hub_rx_0");
+    w.link("b_br", "b", "hub_tx0", "hub_rx0", "br", "hub_tx_1", "hub_rx_1");
+    configure_station(w, "a", 1, 2, 4.5, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    promiscuous_ports(w, "br");
+    failrec_rows(w, "fr", "Link Failure/Recovery Configuration", {{"a_br", 6.0, 0}, {"a_br", 8.0, 1}});
+    w.preregister();
+    const auto lk = w.net->link_of(w.mod("br", "hub_tx_0"));
+    REQUIRE(lk.has_value());
+    REQUIRE(w.net->run_until(SimTime::from_seconds(7.0), false));
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    REQUIRE(w.net->errors().empty());
+    CHECK_FALSE(w.net->condition_at(*lk, SimTime::from_seconds(6.0)));
+    CHECK(w.net->condition_at(*lk, SimTime::from_seconds(8.0)));
+    auto* bpe = bridge_bpe(w, "br");
+    CHECK(bpe->state_of(1) == ethernet::PortState::Disabled);
+    CHECK(bpe->state_of(2) != ethernet::PortState::Disabled);
+    CHECK(w.net->link_drops(*lk) > 0);
+    const std::size_t before = w.sunk("b");
+    CHECK(before > 0);
+    REQUIRE(w.net->run_until(SimTime::from_seconds(14.0)));
+    REQUIRE(w.net->errors().empty());
+    CHECK(bpe->state_of(1) != ethernet::PortState::Disabled);
+    CHECK(w.sunk("b") > before);
+}
+
+namespace {
+// Three library bridges in a ring, br0 - br1 - br2 - br0, a station on br0 sending to one on br2,
+// and the library Failure Recovery node failing br1 with its attached links (`Node Failure Mode`
+// 1) at 6 s and recovering it at 9 s. Each bridge and its station in partition i % parts. Returns
+// every channel-0 busy statistic of the bridges and the stations, the stations' sinks, the links'
+// drops and the run's errors, in order, for the determinism case.
+std::string failrec_ring(World& w, std::uint32_t parts) {
+    const auto part = [parts](int i) { return kernel::PartitionId{static_cast<std::uint32_t>(i) % parts}; };
+    w.add("Failure Recovery", "fr", 0);
+    for (int i = 0; i < 3; ++i) w.add("ethernet16_bridge_adv", std::format("br{}", i), part(i));
+    w.add("ethernet_station_adv", "a", part(0));
+    w.add("ethernet_station_adv", "b", part(2));
+    w.link("br0_br1", "br0", "hub_tx_0", "hub_rx_0", "br1", "hub_tx_0", "hub_rx_0");
+    w.link("br1_br2", "br1", "hub_tx_1", "hub_rx_1", "br2", "hub_tx_0", "hub_rx_0");
+    w.link("br2_br0", "br2", "hub_tx_1", "hub_rx_1", "br0", "hub_tx_1", "hub_rx_1");
+    w.link("a_br0", "a", "hub_tx0", "hub_rx0", "br0", "hub_tx_2", "hub_rx_2");
+    w.link("b_br2", "b", "hub_tx0", "hub_rx0", "br2", "hub_tx_2", "hub_rx_2");
+    configure_station(w, "a", 1, 2, 4.5, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    for (int i = 0; i < 3; ++i) promiscuous_ports(w, std::format("br{}", i));
+    w.net->set_attr(w.mod("fr", "failrec"), "Node Failure Mode", process::AttrValue{std::int64_t{1}});
+    failrec_rows(w, "fr", "Node Failure/Recovery Configuration", {{"br1", 6.0, 0}, {"br1", 9.0, 1}});
+    w.preregister();
+    REQUIRE(w.net->run_until(SimTime::from_seconds(12.0)));
+    std::string d;
+    for (const auto& [node, model_name] : w.models) {
+        if (model_name == "Failure Recovery") continue;
+        for (const auto& m : device(model_name).modules) {
+            if (model::medium_of(m) != model::Medium::Ptp) continue;
+            const bool tx = m.kind == model::ModuleKind::Transmitter;
+            if (!w.net->link_of(w.mod(node, m.name)).has_value()) continue;  // an unconnected port
+            d += std::format("{}.{}", node, m.name);
+            for (const auto& s : w.busy(node, m.name, tx, 0)) d += std::format(" {}:{}", s.time.ps(), s.value);
+            d += '\n';
+        }
+    }
+    d += std::format("sunk a {} b {}\n", w.sunk("a"), w.sunk("b"));
+    for (const char* l : {"br0_br1", "br1_br2", "br2_br0", "a_br0", "b_br2"}) {
+        const auto id = w.net->find_child(0, process::ObjType::LinkDuplex, l);
+        REQUIRE(id.has_value());
+        d += std::format("{} drops {} down@7 {}\n", l, w.net->link_drops(*id),
+                         !w.net->condition_at(*id, SimTime::from_seconds(7.0)));
+    }
+    for (const auto& e : w.net->errors()) d += "error " + e.message + "\n";
+    d += std::format("ended {}\n", w.net->sim_ended());
+    return d;
+}
+}  // namespace
+
+TEST_CASE("a ring of library bridges with the library Failure Recovery node runs the same at every partitioning",
+          "[devices][ptp_multichannel][links][link-failure][failrec][determinism]") {
+    std::string base;
+    {
+        World w;
+        base = failrec_ring(w, 1);
+    }
+    INFO(base);
+    REQUIRE(base.find("error ") == std::string::npos);
+    REQUIRE(base.find("ended false") != std::string::npos);
+    // br1 failed with its two links, and no other link did.
+    const auto line_of = [&base](std::string_view link) {
+        const auto at = base.find(std::format("{} drops ", link));
+        REQUIRE(at != std::string::npos);
+        return base.substr(at, base.find('\n', at) - at);
+    };
+    for (const char* l : {"br0_br1", "br1_br2"}) CHECK(line_of(l).ends_with("down@7 true"));
+    for (const char* l : {"br2_br0", "a_br0", "b_br2"}) CHECK(line_of(l).ends_with("down@7 false"));
+    CHECK(line_of("a_br0") == "a_br0 drops 0 down@7 false");
+    for (auto [parts, threads] : {std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{3u, 1u}, std::pair{3u, 2u},
+                                  std::pair{3u, 4u}}) {
+        INFO("partitions " << parts << " threads " << threads);
+        World w(process::NetworkConfig{.partitions = parts, .threads = threads});
+        CHECK(failrec_ring(w, parts) == base);
+    }
 }
