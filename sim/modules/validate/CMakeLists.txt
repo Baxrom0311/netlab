@@ -9,6 +9,7 @@ add_library(netlab_validate
   src/cases.cpp
   src/case_tcp_transfer.cpp
   src/case_aloha_bus_collisions.cpp
+  src/case_dist_outcome_visualizer.cpp
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
   src/case_wlan_dcf.cpp
@@ -30,6 +31,10 @@ target_link_libraries(netlab_validate PUBLIC
   # the reference's own WLAN MAC, for wlan-dcf-two-station-refmac (src/case_wlan_dcf.cpp)
   netlab_refport
   netlab_warnings)
+# netlab_refport: `dist-outcome-visualizer` runs the reference's own dist_source.pr.c, which that
+# module compiles and registers under the reference's model name. netlab_refport does not link
+# netlab_validate, so there is no cycle.
+target_link_libraries(netlab_validate PUBLIC netlab_refport)
 # The case files sit next to the sources and are included by name (case_ospf_convergence.hpp).
 target_include_directories(netlab_validate PRIVATE src)
 
@@ -320,6 +325,27 @@ set_tests_properties(netlab_validate_case_eth_coax_collisions PROPERTIES
   # fix. 7200 s is about 3x the measured loaded figure; if it is ever raised again, measure it
   # rather than doubling it.
   TIMEOUT 7200)
+
+# `dist-outcome-visualizer` has a gate of its own, and its expected line holds one INCONCLUSIVE:
+# the reference's own example scenario, run on our side by the reference's own dist_source.pr.c,
+# compared with twenty runs of the reference simulator (captured 2026-12-24). Seven of its eight
+# numbers agree. The eighth is the mean of `gamma (1, 1)`: the reference's sampler has a finite
+# support and a mean 1.5 % below the distribution's, ours has neither, and the 2 % band declared
+# before the capture cannot call a 1.58 % difference either way at twenty seeds. That is finding
+# N10 of sim/docs/reference-findings.md, open. So this test demands THAT EXACT OUTCOME: a change
+# to our gamma sampler moves the line and fails the test until the register and
+# sim/validation/cases/dist-outcome-visualizer.md move with it.
+#
+# MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
+# dist-outcome-visualizer` alone: 13.0 s wall, 12.5 s of user CPU, twenty runs of 220 000 draws.
+add_test(NAME netlab_validate_case_dist_outcome_visualizer
+  COMMAND netlab-validate run dist-outcome-visualizer
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/dist-outcome-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/dist-outcome-report.json")
+set_tests_properties(netlab_validate_case_dist_outcome_visualizer PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 7 pass, 0 fail, 1 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 600)
 
 # `wlan-dcf-two-station` has a gate of its own for the same reason, and its expected line holds
 # FAILURES: it is the first comparison of the wireless module against runs of the reference
