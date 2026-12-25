@@ -57,6 +57,21 @@ meet and the tests supply minimal stand-ins (`sim/modules/arp/tests/arpnet.hpp`)
    either *is* this structure or offers a view of it - the field set is deliberately the subset
    ARP reads (addresses primary and secondary, sub-interfaces with their VIDs, the shutdown and
    group flags, the two lower-layer fields ARP writes).
+
+   **Our `ip` (2026-12-25, finding I23).** `ip` landed with its own record, `ip::ModuleData`, and
+   publishes `module data` as its module's object id; until this date ARP ended every run that
+   held both. ARP now has two ways in. The tagged `IpInterfaceTable` above stays, for this
+   module's harness. When the node's IP process is our `ip_dispatch`, connected_ip_find takes that
+   module's shared memory as `ip::ModuleData`, which is how the routing protocols reach the same
+   record (`ip/src/routing_api.cpp`, RouteApi::attach), and picks the interface whose output
+   stream is IP's stream to this ARP (the reference's `port_num == outstrm`,
+   `ip/ip_arp_v4.pr.c:431`). `local_intf()` then answers a view of that interface, re-read from
+   IP's live table on every call (ip_view_refresh): name, addresses, shutdown. Our IP has no VLAN
+   sub-interfaces or groups, so the view has none. Only the lower-layer address and type, and the
+   IPv6 child's handle, are written by ARP and kept in the view. A copy of IP's table taken at
+   ARP's initialisation was the rejected alternative, because the reference reads the live record.
+   `netlab_arp` links `netlab_ip` for the type; the header names no type of `ip`
+   (`ip_md_` is held as `const void*`), so `netlab::ip` does not enter every user of it.
 2. **The ICIs.** `ip_arp_req_v4`, `ip_arp_ind_v4`, `ip_mac_req` and `eth_mac_ind` are registered
    here, idempotently, so `ip` and `ethernet` may register the same formats without conflict.
    One adaptation: the reference `next_addr` is a pointer to an `InetT_Address`, ours is three
