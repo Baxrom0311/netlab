@@ -254,8 +254,8 @@ TEST_CASE("a link between two four-channel ports carries each channel to the sam
         REQUIRE(tx->out_streams().size() == 4);
         for (int i = 0; i < 4; ++i) {
             INFO(from << " channel " << i);
-            CHECK(tx->out_streams()[i].dest_module == w.mod(to, "hub_rx0"));
-            CHECK(tx->out_streams()[i].dest_index == i);
+            CHECK(tx->out_streams()[static_cast<std::size_t>(i)].dest_module == w.mod(to, "hub_rx0"));
+            CHECK(tx->out_streams()[static_cast<std::size_t>(i)].dest_index == i);
         }
     }
     // A four-channel port linked to a one-channel port (a library switch's) shares channel 0 only.
