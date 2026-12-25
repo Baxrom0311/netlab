@@ -1926,6 +1926,13 @@ set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
 #       `lan_speed` (:780), both K132; (d) `low_index` (:723), written by
 #       llm_lan_station_index_find (:867-910) on every path once the table is in ascending station
 #       order, which llm_lan_perf_table_create sorts it into (:602-604).
+#   llm_mac.pr.c, 2026-12-25, measured by `ninja -k 0` of a GCC 15.2 Release tree of
+#       sim/llm-mac-register at c9e2886d: two reports, both kind (a) and both K132. `pkptr` (GCC
+#       names the FRET at :3906, declared :3782) in llm_mac_higher_layer_pkt_encap, Clang's
+#       sometimes-uninitialized site at :3896 (a LAN_type outside the attribute's six values);
+#       `mac_address` (GCC names its declaration, :983) in
+#       llm_mac_external_member_update_in_lanhandle, Clang's conditional-uninitialized site at
+#       :1070 (a linked member whose MAC has no "MAC Parameters" attribute).
 #   From #346 (ip-support), 2026-12-25, measured by `ninja -k 0` of a GCC 15.2 Release tree over
 #   main at d7d3f0e6: 38 reports of 31 variables in 13 files (a variable inlined into two callers
 #   is reported once for each). 28 are kind (a), each checked to be the variable Clang reports in
@@ -1977,7 +1984,7 @@ set_property(SOURCE
   ref/src/ams_atm_support_v3.ex.c ref/src/ams_atm_sw_v3.pr.c ref/src/ams_atm_trans_v3.pr.c
   ref/src/ams_ipif_v4.pr.c ref/src/ams_qm_support.ex.c ref/src/ams_tm_support.ex.c
   ref/src/pnni_sig_support.ex.c ref/src/pnni_support.ex.c
-  ref/src/llm_support.ex.c
+  ref/src/llm_support.ex.c ref/src/llm_mac.pr.c
   ref/src/hsrp.pr.c ref/src/igrp.pr.c ref/src/ip_acl_support.ex.c ref/src/ip_cmn_rte_table.ex.c
   ref/src/ip_dgram_sup.ex.c ref/src/ip_firewall.ex.c ref/src/ip_ot_support.ex.c
   ref/src/ip_qos_support.ex.c ref/src/ip_rte_map_support.ex.c ref/src/ip_rte_support.ex.c
