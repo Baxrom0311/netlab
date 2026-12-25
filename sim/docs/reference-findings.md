@@ -13713,6 +13713,35 @@ should not spend it again.
   `128.0.0.1` and checks the address; run with `UBSAN_OPTIONS=halt_on_error=1` it fails on the
   reference's text and passes on ours.
 
+### K172 — the refusal of a serial hub's router in another partition waited for that partition's IP to register, and was taken or not by the race between the two threads
+
+- **Module:** refport (the IP support layer's view of this product's IP)
+- **Status:** closed 2026-12-25, VERIFIED BY RUNNING IT -- the defect is ours, not the reference's
+- **Reference:** `ip/serial_hub.pr.c:219` (`sim/modules/refport/ref/src/serial_hub.pr.c`): the hub's
+  initialisation asks `ip_support_module_data_get (router_objid)` for each linked router's module
+  data, which in the reference is a lookup in a table its IP filled before any of this runs.
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp`, its procedure netlab_ref_ip_rte_view_get,
+  refused a node of another partition by name only after `oms_pr_process_discover` had found that
+  node's IP record; `sim/modules/refport/src/ip_rte_bridge.cpp`, its procedure
+  netlab_ipb_node_has_ip, the gate in front of it, was the same registry lookup. The record is
+  written by the node's `ip_dispatch` at its own begsim (`sim/modules/ip/src/dispatch.cpp:149`), in
+  its own partition's thread. When the hub's partition got there first, the lookup found nothing and
+  the call answered OPC_NIL instead of refusing.
+- **What differs:** both questions are now decided from what is fixed before the run: the node's
+  partition (`kp::object_in_callers_partition`) and whether one of its modules runs `ip_dispatch`
+  (`netlab::refport::node_holds_ip`, read from the network's modules), and the refusal comes before
+  any registry lookup. A linked node of another partition that holds no IP is still answered
+  OPC_NIL, as the reference answers for a node without IP.
+- **Observable:** `netlab_refport_refuses_serial_hub_cross_partition` passed 29 of 30 runs under
+  Clang 21 (measured on another branch by the agent porting llm_mac) and 59 of 60 under GCC 15.2
+  Debug on main's code (two loops of 30 on this machine, 2026-12-25): the one run in 30 that the
+  hub's thread won ran on with a router it knew nothing about, and the test, which expects the
+  abort, failed.
+- **Tests:** `netlab_refport_refuses_serial_hub_cross_partition`, run 30 times on each compiler;
+  `netlab_refport_tests "[K172]"`, "serial_hub takes a linked node of another partition that holds
+  no IP as no router", five runs at two partitions and two threads
+  (`sim/modules/refport/tests/test_serial_hub.cpp`).
+
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
 - **Module:** process, wireless; found from refport (`wireless_lan/wlan_mac`, `wlan_support`)

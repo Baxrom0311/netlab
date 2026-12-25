@@ -890,11 +890,17 @@ IpRteViews& ip_rte_views() {
 }  // namespace
 
 extern "C" ::IpT_Rte_Module_Data* netlab_ref_ip_rte_view_get(::Objid node_objid) {
+    // Finding K172: the partition and whether the node holds an IP module are both decided from
+    // what is fixed before the run, and the refusal comes before any registry lookup. A node of
+    // another partition registers its IP at its own begsim in its own thread, so a refusal that
+    // waited for the registration was taken or not by the race between the two threads.
+    if (netlab::refport::node_holds_ip(oid(node_objid))) {
+        auto mine = kp::object_in_callers_partition(oid(node_objid));
+        if (mine && !*mine) unimplemented("ip_support_module_data_get (node of another partition)");
+    }
     auto handles = oms::oms_pr_process_discover(oid(node_objid), "ip",
                                                 {{"protocol", np::AttrValue{std::string("ip")}}});
     if (!handles || handles->empty()) return nullptr;
-    auto mine = kp::object_in_callers_partition(oid(node_objid));
-    if (mine && !*mine) unimplemented("ip_support_module_data_get (node of another partition)");
     const np::ObjId module = handles->front().module;
     auto mod = kp::op_kp_module_of(module);
     if (!mod || *mod == nullptr) return nullptr;
