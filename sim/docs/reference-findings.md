@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 86
+    open findings: 85
 
 ## Settled by a reading, and NOT a finding
 
@@ -4208,11 +4208,13 @@ should not spend it again.
   with the old condition restored it stops after stepping to 1.53 s and is killed at 120 s;
   restored, it passes in about 8 s. The RTS/CTS-and-fragmentation determinism test hung on it too.
 
-### W31 — a data frame deferred after this station answered a frame goes without a backoff here; the reference backs off before every deferred data frame
+### W31 — a data frame deferred after this station answered a frame, or a first frame that met a busy medium, went without a backoff here; the reference backs off before every deferred data frame
 
 - **Module:** wireless
-- **Status:** open 2026-12-24, PLAUSIBLE: both sides were read and the path traced by hand; it was
-  not measured on either side. Found while fixing W40.
+- **Status:** closed 2026-12-25 on branch `sim/wlan-refmac-grid`, VERIFIED. Filed 2026-12-24 as
+  PLAUSIBLE, from a reading of both sides while fixing W40; measured on 2026-12-25 against the
+  reference's own MAC in this kernel (the refmac grid, below), on five seeds per row. Fixed toward
+  the reference: see **Fixed** below.
 - **Reference:** `wireless_lan/wlan_mac.pr.c:6490-6498` (the generated C), the last branch of the
   DCF deference: "If the station needs to transmit or retransmit frame, it will defer for NAV
   duration plus DIFS duration and then backoff" - `wlan_flags->backoff_flag = OPC_TRUE`, for any
@@ -4221,24 +4223,43 @@ should not spend it again.
   response branch clears `backoff_flag` for the response alone; the next deference sets it
   again. The fragment-burst branch does not catch a new MSDU: the fragmentation buffer is filled
   only when the frame is transmitted (`:2534-2600`), so it is empty during that MSDU's deference.
-  A frame that finds the medium idle in IDLE goes at once and never reaches this code.
-- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::bkoff_needed_enter`, clears
-  `need_backoff_` when the frame to send is a response, and nothing sets it again for the data
-  frame that follows; `c_perform_backoff` then backs off only for `need_backoff_`, a retry or
-  `cw_required_`. A first frame that arrives on a busy medium (IDLE to DEFER, `c_idle_defer`) does
+  A frame that finds the medium idle in IDLE goes at once (`:7541-7548`) and never reaches this
+  code; one that does not - a first frame inside the first DIFS included, because the NAV starts
+  at zero and `MEDIUM_IS_IDLE` wants a DIFS after it (`:220-225`) - is deferred (`:7554`).
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::bkoff_needed_enter`, cleared
+  `need_backoff_` when the frame to send was a response, and nothing set it again for the data
+  frame that followed; `c_perform_backoff` then backed off only for `need_backoff_`, a retry or
+  `cw_required_`. A first frame that arrived on a busy medium (IDLE to DEFER, `c_idle_defer`) did
   not set it either, because `need_backoff_` starts false.
-- **What differs:** a station whose contention window is over (`cw_required_` false), which answers
-  a frame and then has data of its own - or whose first frame of the run met a busy medium - sends
-  that data a DIFS after the medium goes idle, discarding any frozen backoff, where the reference
-  draws or resumes a backoff first. With traffic in one direction only, as in
-  `wlan-dcf-two-station`, the path is not reached: the receiver never has data, and the sender's
-  `need_backoff_` stays set from its first success.
-- **Observable:** in two-way traffic, more collisions between the answering station's data frame
-  and the other stations' backoffs than the reference has, and a media access delay without the
-  backoff's share for those frames. Not measured.
-- **Tests:** none yet. A fix would set the flag for every deferred data frame outside the
-  reference's special branches, and would move the saturated and two-way results of this
-  module's own suite, so it waits for a reference capture with traffic in both directions.
+- **What differs:** a station whose contention window was over (`cw_required_` false), which
+  answered a frame and then had data of its own - or whose first frame of the run met a busy
+  medium - sent that data a DIFS after the medium went idle, where the reference draws or resumes
+  a backoff first. With traffic in one direction only, as in `wlan-dcf-two-station`, the answering
+  path is not reached: the receiver never has data, and the sender's `need_backoff_` stays set
+  from its first success.
+- **Observable:** `Wireless Lan.Backoff Slots (slots)` (count and mean), `Media Access Delay
+  (sec)` and `Delay (sec)` of any station that both sends and answers. MEASURED 2026-12-25, Debug
+  build with ASan and UBSan, GCC 15.2.0, `netlab_wlan_refmac_grid_tests` (five seeds, 10 s
+  windows, the means of the five; the reference's MAC is the second figure):
+  - row 2, both ways every 2 ms, b's arrival inside a's exchange: b wrote `Backoff Slots` 5001.4
+    times to 10000, and its media access delay mean was 0.367 ms to 0.634 ms;
+  - row 0, a first frame offered at 10 us: no draw before it and a media access delay of 40 us on
+    five seeds of five, where the reference's MAC draws once on all five and its delay is 40 us
+    plus the slots drawn.
+- **Fixed:** `bkoff_needed_enter` sets `need_backoff_` for every deference outside the response
+  and CTS-follow branches unless a contention window is pending, which is the reference's
+  `perform_cw` branch and already a backoff (`c_perform_backoff`). MEASURED as above, after the
+  fix together with W33's: row 2's b writes `Backoff Slots` 10000 times to 10000 and its media
+  access delay mean is 0.6348 ms to 0.6343 ms; row 0 draws once before the first frame on all five
+  seeds, as the reference's MAC does, with a delay of 40 us plus the slots drawn on both.
+- **Tests:** the grid's rows 0 and 2 (`netlab_wlan_refmac_grid_0`, `_2`). The W14 and W17 tests
+  of `test_wireless_findings.cpp` pinned the first bit at exactly one DIFS, "no backoff is drawn",
+  a claim read and never measured; both were rewritten to a backoff before the first frame, the
+  DIFS checked with the drawn slots taken off. The W7 test's counts moved (27, 573, 637 to 35,
+  604, 637) and were rewritten. Falsified: with mac.cpp reverted to main the grid's rows 0, 2, 3,
+  4 and 6 fail (row 0: 0 draws for 1 on every seed; row 2: 5001.4 backoffs for 10000) and the
+  three tests fail (27 for 35, 573 for 604; the W14 and W17 arithmetic); restored, all pass. Row 0
+  is this finding's alone: no response comes before a first frame, so W33 cannot reach it.
 
 ### W32 — the buffer admission test left out the MSDU in service, so the queue held one more than `Buffer Size`
 
@@ -4271,6 +4292,45 @@ should not spend it again.
   dropped. W40's test's largest media access delay was rewritten (0.254749 to 0.254284 s).
   Falsified: with the MAC change reverted the two tests fail three assertions - 257 for 256, 169
   drops for 170, 0.254749 for 0.254284 - and pass restored.
+
+### W33 — sending a response threw away a frozen backoff here; the reference resumes it after the response
+
+- **Module:** wireless
+- **Status:** closed 2026-12-25 on branch `sim/wlan-refmac-grid`, VERIFIED: read on both sides and
+  measured against the reference's own MAC in this kernel (the refmac grid, five seeds per row).
+  Found and fixed together with W31, and falsified apart from it. Fixed toward the reference.
+- **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C): `backoff_slots` is set to
+  `BACKOFF_SLOTS_UNSET` only at initialisation (`:1425`, `:7081`), on the ACK of a data frame
+  outside a contention window (`:5081`), when IDLE sends a frame at once (`:7547`) and when a
+  backoff or a contention window completes (`:8041-8052`). A freeze keeps the remainder
+  (`:8060-8073`), and BKOFF_NEEDED draws only when the slots are unset (`:7738-7780`), so the
+  slots a station had left when the frame it answers began are the slots it resumes with at its
+  next deference. Transmitting a response (`:6418-6427`) touches none of it.
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::transmit_enter`, set `backoff_slots_`
+  to `kBackoffSlotsUnset` at the top, for every transmission - the ACK and the CTS included.
+- **What differs:** a station that answered a frame in the middle of its backoff or its
+  contention window drew a fresh backoff afterwards, where the reference resumes the remainder.
+  A fresh draw is longer on average than a remainder, so every station that both sends and
+  answers waited more slots, and two stations that had each frozen a remainder collided more.
+- **Observable:** `Wireless Lan.Backoff Slots (slots)` mean, `Media Access Delay (sec)`, `Delay
+  (sec)`, retransmissions and, past saturation, delivered MSDUs. MEASURED 2026-12-25, Debug build
+  with ASan and UBSan, GCC 15.2.0, `netlab_wlan_refmac_grid_tests` (five seeds, 10 s windows,
+  the means of the five; the reference's MAC is the second figure), with W31 fixed and this not:
+  - row 2, both ways every 2 ms: `Backoff Slots` mean 15.62 to 13.99 at a and 15.52 to 14.40 at
+    b, and 12.6 and 12.4 retransmissions to 0.2 and 0;
+  - row 3, both ways, Poisson, 2 ms: mean 16.44 to 14.20, media access delay mean 5.51 ms to
+    3.33 ms;
+  - row 4, both ways past saturation: mean 17.65 to 14.02, MSDUs received 5508.8 to 5774.2.
+- **Fixed:** `transmit_enter` unsets the slots only for frames that are not responses - each sent
+  at once from IDLE, after a completed backoff or contention window, or right after a CTS or a
+  fragment's ACK, every one a point where the reference's slots are unset or already were. A
+  response leaves them, and the next BKOFF_NEEDED resumes them. MEASURED as above, with both
+  fixes: row 2's mean 14.14 to 13.99 and 14.44 to 14.40, retransmissions 0.2 and 0 to 0.2 and 0;
+  row 3's 14.35 to 14.20 and 3.40 ms to 3.33 ms; row 4's 14.00 to 14.02 and 5827.6 to 5774.2.
+- **Tests:** the grid's rows 2, 3, 4 and 6 (`netlab_wlan_refmac_grid_2` to `_6`), which no
+  test of the wireless module's own covers. Falsified: with this change alone taken back out (W31
+  kept) rows 2, 3, 4 and 6 fail 9, 6, 10 and 5 figures and the W7 test fails (27 for 35, 573 for
+  604); restored, all pass.
 
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
