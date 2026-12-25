@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <mutex>
@@ -1809,6 +1810,29 @@ std::size_t op_prg_cmo_live(CmoHandle h) {
     return (h.valid() && h.id <= p.cmo.size()) ? p.cmo[h.id - 1].live : 0;
 }
 
+KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name,
+                                                   const std::vector<std::string>& search_dirs) {
+    namespace fs = std::filesystem;
+    const fs::path given{std::string(file_name)};
+    if (file_name.empty() || given.has_parent_path() || search_dirs.empty()) return op_prg_gdf_read(file_name);
+    std::vector<fs::path> names;
+    if (given.has_extension()) {
+        names.push_back(given);
+    } else {
+        names.emplace_back(std::string(file_name) + ".gdf");
+        names.emplace_back(std::string(file_name) + ".csv");
+    }
+    for (const std::string& dir : search_dirs) {
+        if (dir.empty()) continue;
+        for (const fs::path& n : names) {
+            const fs::path candidate = fs::path(dir) / n;
+            std::error_code ec;
+            if (fs::is_regular_file(candidate, ec)) return op_prg_gdf_read(candidate.string());
+        }
+    }
+    return kp_fail(KpError::NotFound);
+}
+
 KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name) {
     std::ifstream in{std::string(file_name)};
     if (!in) return kp_fail(KpError::NotFound);
@@ -2645,8 +2669,8 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         // file name, and the reference intercepts the name in `oms_dist_load_from_string` /
         // `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:297-309) and routes it to
         // `oms_dist_load_from_file`, which never reaches `oms_dist_load`. `netlab::rng` has the
-        // playback itself (`scripted(v0,v1,...)`, finding N9); what is still missing here is the
-        // file read, which needs `op_prg_gdf_read` -- unimplemented (see kp.hpp). Refusing is
+        // playback itself (`scripted(v0,v1,...)`, finding N9), and the file form is read by
+        // load_scripted below through `op_prg_gdf_read`, never here. Refusing is
         // closer than silently constructing a one-entry table out of a file name read as a
         // number, which is what the `constant` fallback below would otherwise do.
         return kp_fail(KpError::Unimplemented);
