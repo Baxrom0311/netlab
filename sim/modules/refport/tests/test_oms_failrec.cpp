@@ -304,7 +304,7 @@ struct World {
 TEST_CASE("oms_failrec's node rows fail and recover the node at their times, in Node Only mode",
           "[refport][pr][oms_failrec][failrec_tables]") {
     // `Node Failure Mode` 0 (`Node Only`, the default): the node's own `condition` and nothing else
-    // (support :546-550). The reference's process writes it at 3 s and 5 s, which agrees with the
+    // (support :547-550). The reference's process writes it at 3 s and 5 s, which agrees with the
     // timeline read before the run, so the run goes on.
     World w(0);
     w.rows("Node Failure/Recovery Configuration", {{"b", 3.0, 0}, {"b", 5.0, 1}});
@@ -323,7 +323,7 @@ TEST_CASE("oms_failrec's node rows fail and recover the node at their times, in 
 
 TEST_CASE("oms_failrec's Node Failure Mode decides whether a node's links fail with it",
           "[refport][pr][oms_failrec][failrec_tables]") {
-    SECTION("Node and attached Links (1): the node, then each of its links (support :552-579)") {
+    SECTION("Node and attached Links (1): the node, then each of its links (support :558-579)") {
         World w(1);
         w.rows("Node Failure/Recovery Configuration", {{"b", 3.0, 0}, {"b", 6.0, 1}});
         w.run(10.0);
@@ -335,7 +335,7 @@ TEST_CASE("oms_failrec's Node Failure Mode decides whether a node's links fail w
         CHECK(w.up(w.a, 4.0));
         CHECK(w.up(w.ab, 6.0));
     }
-    SECTION("Attached Links Only (2): the links, and the node stays up (support :556-557)") {
+    SECTION("Attached Links Only (2): the links, and the node stays up (support :563-578)") {
         World w(2);
         w.rows("Node Failure/Recovery Configuration", {{"b", 3.0, 0}, {"b", 6.0, 1}});
         w.run(10.0);
@@ -348,7 +348,7 @@ TEST_CASE("oms_failrec's Node Failure Mode decides whether a node's links fail w
 
 TEST_CASE("oms_failrec's link rows fail and recover a link, and a link down by node and row comes back with both",
           "[refport][pr][oms_failrec][failrec_tables]") {
-    SECTION("a link row: the link alone (support :580-586)") {
+    SECTION("a link row: the link alone (support :582-586)") {
         World w(0);
         w.rows("Link Failure/Recovery Configuration", {{"ab", 2.0, 0}, {"ab", 4.0, 1}});
         w.run(10.0);
@@ -356,7 +356,7 @@ TEST_CASE("oms_failrec's link rows fail and recover a link, and a link down by n
         CHECK_FALSE(w.up(w.ab, 3.0));
         CHECK(w.up(w.bc, 3.0));
     }
-    SECTION("the link counters (support :600-707)") {
+    SECTION("the link counters (support :599-707)") {
         // b fails with its links at 3 s; ab's own row fails it again at 4 s, a write that changes
         // nothing and is not posted again (finding K153); b recovers at 5 s, which brings bc back
         // but not ab, still failed by its row; ab's row recovers it at 7 s.
@@ -374,7 +374,7 @@ TEST_CASE("oms_failrec's link rows fail and recover a link, and a link down by n
 
 TEST_CASE("oms_failrec acts on its rows in time order, whatever order the table has them in",
           "[refport][pr][oms_failrec][failrec_tables]") {
-    // The list is sorted after each table (support :455-461), and each call schedules the next
+    // The list is sorted after each table (support :458-464), and each call schedules the next
     // head (:516-523): a row's place in the table does not matter.
     World w(0);
     w.rows("Node Failure/Recovery Configuration", {{"a", 5.0, 0}, {"a", 8.0, 1}, {"c", 2.0, 0}, {"c", 4.0, 1}});

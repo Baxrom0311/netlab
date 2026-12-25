@@ -497,7 +497,7 @@ void BridgeDispatch::spawn_exit() {
 // whose `connected_link_objid` it is; any other source -- a node, this module, another link -- is
 // not an adjacent link and is ignored (bridges/bridge_dispatch_v2.pr.c:1047-1056). A node's failure
 // reaches a port as the failures of that node's links, which the Failure Recovery node writes by
-// its `Node Failure Mode` (oms_failrec_support.ex.c:546-591; here src/refport_failrec.cpp reads
+// its `Node Failure Mode` (oms_failrec_support.ex.c:547-594; here src/refport_failrec.cpp reads
 // them into the timeline). Until 2026-12-25 a failing node was also matched against each port's
 // far end and this bridge's own node took every port down -- ours, and wrong for the reference's
 // default `Node Only` mode, so removed (finding K151). A network built without link objects

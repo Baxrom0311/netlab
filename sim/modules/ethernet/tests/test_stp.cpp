@@ -195,7 +195,7 @@ TEST_CASE("a failing root makes the other bridge the root", "[stp][failure]") {
     REQUIRE(t.s.n().run_until(SimTime::from_seconds(5.0), false));
     REQUIRE(t.bpe(1)->is_root() == false);
     // The root switch fails as the Failure Recovery node fails a node with its attached links
-    // (oms_failrec_support.ex.c:556-579): its links go down, and a bridge hears a link and never a
+    // (oms_failrec_support.ex.c:558-579): its links go down, and a bridge hears a link and never a
     // node (bridge_dispatch_v2.pr.c:1047-1056). SW1's port to it goes down and SW1 elects itself.
     for (ObjId lk : {trunk, t.host_link[0]}) REQUIRE(t.s.n().fail(lk, SimTime::from_seconds(6.0)));
     REQUIRE(t.s.n().run_until(SimTime::from_seconds(8.0), false));
