@@ -237,6 +237,14 @@ TEST_CASE("the register declares a count and the count is right", "[findings]") 
 
     // Exact in both directions. A new finding fails until the declared count is raised; a closed one
     // fails until it is lowered.
+    //
+    // After a merge this is usually not anybody's edit: two branches that each opened a finding
+    // each raised N to N+1, git saw the same change on both sides and kept it without a conflict.
+    INFO("recount: the register declares 'open findings: "
+         << reg.declared_open << "' and " << open << " entries have a Status starting 'open'. "
+         << "Run python3 sim/tools/audit/findings_count.py --write (after a merge, both sides "
+            "raising the count to the same number merges silently; the tool's docstring has a "
+            "merge driver that recounts).");
     CHECK(open == reg.declared_open);
 }
 

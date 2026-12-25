@@ -84,6 +84,13 @@ struct Router {
     std::vector<it::SendSpec> sends = {};
 };
 
+// A node linked to a hub port that holds no IP: a transmitter and a receiver and nothing else.
+struct Bare {
+    std::string name;
+    int port;
+    kernel::PartitionId partition = 0;
+};
+
 struct HubRun {
     bool ran = false;
     std::vector<std::string> errors;
@@ -101,7 +108,8 @@ struct HubRun {
 // decided whether the hub's four zero-time waits came before or after IP's own five; under the
 // reference's order, the default since finding K72 closed, it decides nothing.
 HubRun run_hub(const std::vector<Router>& routers, std::uint32_t partitions = 1, std::uint32_t threads = 1,
-               kernel::PartitionId hub_partition = 0, bool hub_first = false) {
+               kernel::PartitionId hub_partition = 0, bool hub_first = false,
+               const std::vector<Bare>& bare = {}) {
     it::Topology topo(NetworkConfig{.seed = 1, .partitions = partitions, .threads = threads});
     Network& net = topo.net();
     // The harness has registered this product's IP, whose `ip_encap_v4` the reference's of the same
@@ -152,6 +160,12 @@ HubRun run_hub(const std::vector<Router>& routers, std::uint32_t partitions = 1,
         net.set_attr(*out, "ip addr index", AttrValue{std::int64_t{0}});
         net.set_attr(*in, "ip addr index dest", AttrValue{std::int64_t{0}});
         ends.push_back({tx, rx, r.port, r.name});
+    }
+    for (const Bare& b : bare) {
+        const ObjId node = *net.add_node(b.name, b.partition);
+        const ObjId tx = *net.add_module(node, "pt_0", ModuleKind::PtTx, t);
+        const ObjId rx = *net.add_module(node, "pr_0", ModuleKind::PtRx, t);
+        ends.push_back({tx, rx, b.port, b.name});
     }
     if (!hub_first) add_hub();
     for (const Ends& e : ends) {
@@ -305,7 +319,33 @@ TEST_CASE("serial_hub created before its routers delivers as one created after t
     CHECK(logged == 0);
 }
 
+// The other half of finding K172. The refusal of a router in another partition is decided from
+// what is fixed before the run -- the node's partition, and whether one of its modules runs
+// ip_dispatch -- so a linked node of another partition that holds no IP is not refused, whatever
+// the threads do: ip_support_module_data_get answers OPC_NIL for it, as the reference's does for a
+// node without IP, and the hub forwards among the routers it knows. Before the fix the same node
+// was not refused either, but only because it never registers; a node with IP was refused or not
+// by the race (src/ref_ip_support.cpp, netlab_ref_ip_rte_view_get).
+TEST_CASE("serial_hub takes a linked node of another partition that holds no IP as no router (K172)",
+          "[refport][pr][generated][serial_hub][K172]") {
+    auto routers = three_routers();
+    routers[0].sends = {send(1.0, "10.0.0.2")};
+    for (int k = 0; k < 5; ++k) {
+        INFO("run " << k);
+        const HubRun r = run_hub(routers, 2, 2, 0, false, {Bare{"bare", 2, 1}});
+        INFO("errors: " << joined(r.errors));
+        REQUIRE(r.ran);
+        CHECK(r.errors.empty());
+        CHECK(r.hub_state == "pkt_fwd");
+        REQUIRE(r.rx.at("r2").size() == 1);
+        CHECK(r.rx.at("r2")[0].src.to_string() == "10.0.0.1");
+        CHECK(r.rx.at("r2")[0].time.seconds() == Catch::Approx(1.0 + 2 * kHop));
+    }
+}
+
 // Run by ctest through tests/expect_abort.cmake (netlab_refport_refuses_serial_hub_cross_partition).
+// Refused whichever thread runs first since finding K172 closed; it was refused 29 times in 30
+// under Clang before, when the refusal waited for the other partition's IP to register.
 TEST_CASE("serial_hub refuses a router in another partition", "[.serial_hub_cross_partition_abort]") {
     auto routers = three_routers();
     routers[2].partition = 1;
