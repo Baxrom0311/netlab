@@ -94,26 +94,12 @@ std::vector<double> nonzero_times(const process::Network& net, ObjId module, std
 // every 10 ms from t = 0.1 s to `b` ten metres away, at 11 Mbit/s on channel 1 -- the operating
 // point of validation case wlan-dcf-two-station, whose reference-MAC twin built the same node
 // through WlanBuilder.
-// The triggers both WLAN devices' documents store on their MAC's two statistic wires, which the
-// device library does not import yet (finding K115; sim/statwire-triggers imports them, and then
-// this is a no-op): `rxstat` on its thresholds only, low 0.0 and high 3.16e-13 W, `txstat` on the
+// Both WLAN devices' MACs take the triggers their documents store on their two statistic wires
+// (finding K115): `rxstat` on its thresholds only, low 0.0 and high 3.16e-13 W, `txstat` on the
 // falling edge only -- what a probe read on wlan_station_adv at run time
-// (~/netlab-oracles/opnet/ema/refroot/wlan-statwire-triggers/NLTG1.out.head.txt) and what the
-// decoded records of both .nd.m files hold. The reference's MAC needs both: it takes any
-// interrupt on txstat for the end of its transmission (wlan_mac.pr.c:249), and it marks a frame
-// bad only by an rxstat interrupt that comes while it transmits (:7912-7925).
-void document_wire_triggers(process::Network& net, ObjId mac) {
-    const auto* m = net.module(mac);
-    REQUIRE(m != nullptr);
-    const auto& in = m->in_statwires();
-    REQUIRE(in.size() == 2);
-    const AttrValue off{std::int64_t{0}};
-    net.set_attr(in[0].wire, "rising edge trigger", off);
-    net.set_attr(in[0].wire, "falling edge trigger", off);
-    net.set_attr(in[0].wire, "low threshold trigger", AttrValue{0.0});
-    net.set_attr(in[0].wire, "high threshold trigger", AttrValue{3.16e-13});
-    net.set_attr(in[1].wire, "rising edge trigger", off);
-}
+// (sim/tools/opnet/probes/statwire-triggers-wlan/begsim-node-a.txt). The reference's MAC needs
+// both: it takes any interrupt on txstat for the end of its transmission (wlan_mac.pr.c:249), and
+// it marks a frame bad only by an rxstat interrupt that comes while it transmits (:7912-7925).
 
 struct Stations {
     std::unique_ptr<wireless::WirelessShared> shared = std::make_unique<wireless::WirelessShared>();
@@ -162,7 +148,6 @@ struct Stations {
         pb = *rb;
         // The node model gives the MAC no address and the interface no destination; a scenario
         // does, as the reference's own capture did.
-        for (ObjId mac : {a.module("wireless_lan_mac"), b.module("wireless_lan_mac")}) document_wire_triggers(*net, mac);
         net->set_attr(a.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{1}});
         net->set_attr(b.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{2}});
         net->set_attr(a.module("wlan_mac_intf"), "Destination Address", AttrValue{std::int64_t{2}});
@@ -390,7 +375,6 @@ struct StationAndBridge {
                                                    "wlan_port_rx_1_0", ob);
         INFO((rb ? std::string() : rb.error()));
         REQUIRE(rb.has_value());
-        for (ObjId mac : {a.module("wireless_lan_mac"), br.module("wireless_lan_mac")}) document_wire_triggers(*net, mac);
         net->set_attr(a.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{1}});
         net->set_attr(br.module("wireless_lan_mac"), "Address", AttrValue{std::int64_t{2}});
         if (access_point) set_wlan_param(*net, br.module("wireless_lan_mac"), "Access Point Functionality",
