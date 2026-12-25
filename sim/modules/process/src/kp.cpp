@@ -2669,8 +2669,8 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         // file name, and the reference intercepts the name in `oms_dist_load_from_string` /
         // `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:297-309) and routes it to
         // `oms_dist_load_from_file`, which never reaches `oms_dist_load`. `netlab::rng` has the
-        // playback itself (`scripted(v0,v1,...)`, finding N9); what is still missing here is the
-        // file read, which needs `op_prg_gdf_read` -- unimplemented (see kp.hpp). Refusing is
+        // playback itself (`scripted(v0,v1,...)`, finding N9), and the file form is read by
+        // load_scripted below through `op_prg_gdf_read`, never here. Refusing is
         // closer than silently constructing a one-entry table out of a file name read as a
         // number, which is what the `constant` fallback below would otherwise do.
         return kp_fail(KpError::Unimplemented);

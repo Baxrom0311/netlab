@@ -167,8 +167,8 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
         CHECK(!op_dist_load("rayleigh", 0, 0));
         CHECK(!op_dist_load("chi_square", 0, 0));
         CHECK(!op_dist_load("extreme", 0, 0));
-        // `scripted (filename)` is refused rather than absorbed by the constant fallback: the
-        // playback is in netlab::rng, the file read is not (op_prg_gdf_read is unimplemented).
+        // `scripted` is refused by op_dist_load rather than absorbed by the constant fallback, and
+        // the file form fails here only because no sizes.csv exists (op_prg_gdf_read: NotFound).
         CHECK(!op_dist_load("scripted", 0, 0));
         CHECK(!op_dist_load_from_string("scripted (sizes.csv)"));
     }
