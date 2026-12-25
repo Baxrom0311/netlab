@@ -79,7 +79,7 @@ void register_formats(packet::FormatRegistry& reg) {
     if (!reg.find(kFmtServReg)) {
         // `Protocol` is the file's FIRST attribute, not its last.
         (void)reg.add({std::string(kFmtServReg),
-                       {FieldDef::string("Protocol"), FieldDef::string("Service Name", 0, std::string{}), numd("Port", 0),
+                       {FieldDef::string("Protocol", 0, std::string{}), FieldDef::string("Service Name", 0, std::string{}), numd("Port", 0),
                         FieldDef::real("Popularity", 0.0), // tpal/tpal_serv_reg.ic.m declares `Server Type@integer@@` -- no default,
                         // i.e. no value until written (finding K2). It reads as 0 either way
                         // today; not declaring one keeps the claim honest.
@@ -89,8 +89,10 @@ void register_formats(packet::FormatRegistry& reg) {
         // Our Direct Delivery command ICI, the analogue of `udp_command_inet` (spec 4.7): it
         // carries what the peer TPAL needs to match the datagram to a session.
         (void)reg.add({std::string(kFmtDdpCmd),
-                       {FieldDef::string("src_addr"), FieldDef::int_("src_port", 32),
-                        FieldDef::int_("dest_port", 32), FieldDef::int_("Type of Service", 32)}});
+                       // The two ports start unspecified, which is what every reader of this ICI
+                       // has always taken an unwritten one to be (kPortUnspec).
+                       {FieldDef::string("src_addr"), FieldDef::int_("src_port", 32, kPortUnspec),
+                        FieldDef::int_("dest_port", 32, kPortUnspec), FieldDef::int_("Type of Service", 32)}});
     }
 }
 
