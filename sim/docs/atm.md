@@ -1415,9 +1415,11 @@ files, 20574 lines -- tier 1, ten files (`ams_atm_gw`, `ams_atm_sim_attr_cache`,
 (`ams_atm_api`, `ams_atm_global_support`, `ams_atm_notif_log_support_v2`, `ams_atm_support_v3`,
 `ams_tm_support`, `ams_atm_address_support`). Each is driven from a process by
 `tests/test_atm_tier1.cpp` and `tests/test_atm_tier2.cpp` (seventeen cases, 224 assertions). One
-procedure is refused by name: `ip_support_traf_characteristic_destroy`
+procedure was refused by name: `ip_support_traf_characteristic_destroy`
 (`src/ref_ip_support.cpp`), reached from `ams_atm_api.ex.c:227` and `:230` only for a connection
-carrying IP traffic characteristics. The reference's own defects found on the way are finding
+carrying IP traffic characteristics; since the IP support layer landed (2026-12-24, branch
+`sim/ip-support`), the reference's own `ip_support.ex.c` defines it, and the eight further
+IP-over-ATM procedures `src/ref_ip_support.cpp` refused, from the same cycle. The reference's own defects found on the way are finding
 K90. **No reference ATM process model runs yet**, so no device moves: each of the three cheapest
 roots still needs its `FsmDef` table, its attributes (the switch's port and buffer configuration are
 compound), the `ams_atm_cell` format -- which this module calls `atm_cell` -- and its ICIs.
@@ -1584,9 +1586,10 @@ attribute; the router's own code reads no attribute.
 The router's code needs six PNNI support files, compiled with it: `pnni_support`, `pnni_tdb_api`
 and `pnni_tdb_translate` (for `pnni_mem_init` and `pnni_support_ptc_mem_create`), and
 `pnni_rte_support`, `pnni_rte_djk` and `pnni_sig_support` (for `pnni_rte_routing_protocol_set`).
-Call control needs one procedure of the IP group, `ip_support_traf_characteristic_copy`; it is
-refused by name in `src/ref_ip_support.cpp` beside its `destroy`, and is reached only for a PVX
-whose characteristic is named in a network-wide `Traffic Characteristics Definition`.
+Call control needs one procedure of the IP group, `ip_support_traf_characteristic_copy`, reached
+only for a PVX whose characteristic is named in a network-wide `Traffic Characteristics
+Definition`; it was refused by name in `src/ref_ip_support.cpp` beside its `destroy` until the IP
+support layer landed, whose `ip_support.ex.c` defines both.
 
 Every compiler diagnostic and flow-gate site was read: the CMake comment and
 `tests/flow_gate_baseline.txt` give each. Two are reference defects, finding K120. The state
@@ -1608,14 +1611,44 @@ attributes, `ATM IP Parameters` (`ams_ipif_v4.pr.c:573`) and `ATM Application Pa
 when the module does not carry them, and so is the layer's `ATM Parameters`. By default the
 generator places an AAL5 UBR call at 250 s for 300 s. IP over ATM calls eight procedures of the
 reference's IP routing and QoS support (`ip/ip_rtab_sup_v4.ex.c`, `ip/ip_rte_support.ex.c`,
-`ip/ip_support.ex.c`), which read the reference's own IP module data and are not ported. Each is
-refused by name in `src/ref_ip_support.cpp`, with the lines that reach it. One more,
-`inet_rte_intf_tbl_access` (`ams_ipif_v4.pr.c:4377`), was refused there too until the merge with
-main's `sim/tail-models-2` (2026-12-24), which carries the reference's own body
-(`src/ref_ip_rte_view.c`). Two more flow-gate
-sites are reference defects, K120 (c) and (d). The state audit marks IP over ATM (6 objects) and
+`ip/ip_support.ex.c`), which read the reference's own IP module data. Until the IP support layer
+landed (branch `sim/ip-support`, 2026-12-24) each was refused by name in `src/ref_ip_support.cpp`;
+the layer's ported sources now define them. One more, `inet_rte_intf_tbl_access`
+(`ams_ipif_v4.pr.c:4377`), was refused there too until the merge with main's `sim/tail-models-2`
+(2026-12-24), which carries the reference's own body (`src/ref_ip_rte_view.c`). Two more
+flow-gate sites are reference defects, K120 (c) and (d). The state audit marks IP over ATM (6 objects) and
 the generator (2) network-wide. The move: `atm_uni_src_adv`, `atm_uni_dest_adv` and
-`atm_station_adv` are D1 and D2. IP over ATM completes none of the 41 devices that name it.
+`atm_station_adv` are D1 and D2. At that step IP over ATM completed none of the 41 devices that
+name it; since the merge of `sim/ip-support` with main's ATM devices, 23 of them are
+model-complete (`sim/docs/node-models.md`).
+
+**Where IP over ATM finds IP's module data (2026-12-25).** In the reference, `ip_dispatch`
+registers its process with `"module data", OMSC_PR_POINTER, &module_data` -- the node's one
+`IpT_Rte_Module_Data` (`ip/ip_dispatch.pr.c:774`) -- and `ams_ipif_v4` discovers that record by
+protocol `ip` and its node (`ams_ipif_v4.pr.c:4333-4334`), reads `module data` from it (:4349) and
+dereferences it unchecked (:4370). This product takes the same path: the same discovery, the same
+record and the same attribute. Our `ip_dispatch` publishes `module data` as an integer, and the
+refport's `oms_pr_attr_get` answers a reference reader of it on a client node of the IP support
+layer's bridge with the module data the bridge builds in the reference's layout
+(`src/ref_ip_support.cpp`, the `OMSC_PR_POINTER` case; `src/ip_rte_bridge.cpp`). `ams_ipif_v4` is
+now such a client (`src/refport_atm_devices.cpp`, as `igrp` and `rrp_mgr` are). Before that, a
+node holding it had no bridged module data, the read found none, and the first ATM IP device run
+faulted at :4370: the merge with main's ATM devices made `atm_wkstn_adv`, `atm_server_adv` and the
+ATM gateways model-complete, and `netlab_device_coverage_tests` ran `ams_ipif_v4` for the first
+time. On those devices it now runs past its ARP configuration. One ends the run by the model's own
+check: `DSLAM_atm8_ip8_adv` holds eight ports, each with its own call control and IP over ATM, and
+each IP-over-ATM process looks for THE call control of its node by node and protocol alone
+(:4201-4204), finds eight, and ends the run (:4206-4207). The rest that end within the case's
+10 ms end on our ARP (finding I23).
+
+**Reference ATM models whose memory is reclaimed only at process exit.** `ams_atm_layer_v3`,
+`ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_aal_disp_v3`, `ams_atm_call_control`,
+`ams_atm_signaling`, `ams_atm_rte`, `ams_atm_dr_v3`, `ams_traf_gen_v3`, `ams_traf_sink_v3` and
+`ams_ipif_v4` keep what their initialisation allocates for the run, and none frees it: they have
+no termination block, or an empty one (`ams_ipif_v4.pr.c:5867`). LeakSanitizer names all eleven in
+`__lsan_default_suppressions` of `sim/modules/model/tests/test_device_coverage.cpp`, and the
+layer, switch and translator in `sim/modules/refport/tests/test_ip_encap_v4.cpp`, each with what it
+measured.
 
 **The children a call needs.** The router's distance-vector protocol, `ams_atm_dr_v3` (generated,
 manifest row of that name), and the five children a signalled call creates by name --

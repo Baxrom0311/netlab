@@ -208,7 +208,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | prg | `op_prg_list_insert` | implemented | yes | 2125 | OPC_LISTPOS_HEAD/TAIL or index |
 | prg | `op_prg_list_access` | implemented | yes | 3735 |  |
 | prg | `op_prg_list_remove` | implemented | yes | 1802 |  |
-| prg | `op_prg_list_free` | adapted | yes | 405 | elements are not freed |
+| prg | `op_prg_list_free` | adapted | yes | 405 | this KP's own List: removes every element and frees none, unlike the kernel's, which frees them (prg_list_funcs.h:31-32, "prg_list_clear (X, prg_mem_free) is equivalent to prg_list_free"). The C op_prg_list_free every reference caller uses (refport opnet_c_shim.cpp, prg_list_free) frees them: finding K20 |
 | prg | `op_prg_list_insert_sorted` | implemented | yes | 94 |  |
 | prg | `op_prg_list_sort` | implemented | yes | 58 | stable |
 | prg | `op_prg_list_elem_find` | adapted | yes | 86 | pointer identity |
@@ -240,7 +240,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | prg | `op_prg_cmo_define` | adapted | yes | 6 | a named category over our allocator |
 | prg | `op_prg_cmo_alloc` | adapted | yes | 133 | the category travels in a header before the block |
 | prg | `op_prg_cmo_dealloc` | implemented | yes | 50 | takes the block, not the handle |
-| prg | `op_prg_gdf_read` | adapted | yes | 20 | one string per record line; '#' and blank lines dropped, measured against models/std/eigrp/eigrp_metric_compute_support.gdf. Returns a vector, not a List*, and resolves the name as given: there is no mod_dirs search path here |
+| prg | `op_prg_gdf_read` | adapted | yes | 20 | one string per record line; '#' and blank lines dropped, measured against models/std/eigrp/eigrp_metric_compute_support.gdf. Returns a vector, not a List*. The one-argument form opens the name as given. A second form takes a search path in place of mod_dirs, and the C shim gives it ref/data first, then the working directory; a bare name is tried as .gdf, then .csv (kp.hpp; .gdf before .csv is our choice, not measured) |
 | prg | `op_prg_insert_sorted` | implemented | no | 1 | our name (OPNET: op_prg_list_insert_sorted), which it forwards to |
 | prg | `op_prg_mt_global_lock` | implemented | yes | 4 | recursive |
 | prg | `op_prg_mt_global_unlock` | implemented | yes | 4 |  |

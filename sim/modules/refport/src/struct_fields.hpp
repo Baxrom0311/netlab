@@ -50,7 +50,29 @@ using IciStructMaterialiser = void* (*)(const packet::Ici& ici, std::string_view
 // attribute ends up holding is a HANDLE minted by the seam, never a pointer (spec 20.24).
 using IciStructStore = bool (*)(packet::Ici& ici, std::string_view attr, const void* fdstruct);
 
+// The other two directions of a materialised packet structure, for a field the reference also
+// SETS and GETS (2026-12-25, ethernet_v2 `fields`, ref/src/llm_mac.pr.c:3810-3827 and :4589-4606).
+//  * set: op_pk_nfd_set's struct form hands the packet a block, its copy and deallocation procedures
+//    and a size. The store takes the block apart into the packet's named fields; nothing opaque is
+//    kept, so op_pk_nfd_set then frees the block with the model's OWN deallocation procedure, which
+//    is what the packet would have done with it on destruction.
+//  * get: the reference's get form hands the caller a block the CALLER owns and must free
+//    (llm_mac.pr.c:4606 frees it with ethernet_mac_pk_fdstruct_destroy, which is op_prg_mem_free).
+//    op_pk_nfd_get materialises, copies `size` bytes into a block from op_prg_mem_alloc and then
+//    calls `strip`, because the reference's get also takes the field OUT of the packet
+//    (kp.cpp struct_get strips a stored StructRef the same way).
+// A null `set` or `strip` means that direction is not supported, and the KP refuses it by name.
+using PkStructStore = bool (*)(packet::Packet& pk, std::string_view field, const void* fdstruct);
+using PkStructStrip = bool (*)(packet::Packet& pk, std::string_view field);
+struct PkStructCrossing {
+    PkStructMaterialiser get = nullptr;
+    PkStructStore set = nullptr;
+    PkStructStrip strip = nullptr;
+    std::size_t size = 0;   // bytes of the reference's struct, for the get form's copy
+};
+
 void register_pk_struct(std::string format, std::string field, PkStructMaterialiser fn);
+void register_pk_struct(std::string format, std::string field, PkStructCrossing crossing);
 void register_ici_struct(std::string format, std::string attr, IciStructMaterialiser get,
                          IciStructStore set);
 
@@ -61,6 +83,16 @@ void* materialise_pk_struct(const packet::Packet& pk, std::string_view field);
 // field: ip_dgram_v4 declares the reference's header as named fields and declares no `fields`
 // member at all, so the lookup would fail and the model would read an uninitialised pointer.
 bool has_pk_struct(const packet::Packet& pk, std::string_view field);
+// The set direction. False when none is registered for the (format, field) or the store refused;
+// the struct is only read, its ownership stays with the caller.
+bool store_pk_struct(packet::Packet& pk, std::string_view field, const void* fdstruct);
+// True when a set direction is registered, so op_pk_nfd_set can refuse by name when it is not.
+bool has_pk_struct_store(const packet::Packet& pk, std::string_view field);
+// The get direction: a block of the registered size from op_prg_mem_alloc, which the caller owns,
+// and the field stripped from the packet. nullptr when nothing is registered, when no get
+// direction is (no strip or no size), or when the field is not set.
+void* take_pk_struct(packet::Packet& pk, std::string_view field);
+bool has_pk_struct_take(const packet::Packet& pk, std::string_view field);
 void* materialise_ici_struct(const packet::Ici& ici, std::string_view attr);
 // True when a materialiser is registered for that (ICI format, attribute). The two op_ici_attr_*
 // KPs ask this BEFORE the attribute's declared type decides, because a structure attribute is

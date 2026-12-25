@@ -1,7 +1,9 @@
 #include "struct_fields.hpp"
 
+#include <cstring>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <utility>
 
 #include "netlab/packet/ici.hpp"
@@ -24,9 +26,18 @@ std::mutex& registry_mutex() {
     static std::mutex m;
     return m;
 }
-std::map<Key, PkStructMaterialiser>& pk_registry() {
-    static std::map<Key, PkStructMaterialiser> r;
+std::map<Key, PkStructCrossing>& pk_registry() {
+    static std::map<Key, PkStructCrossing> r;
     return r;
+}
+// A copy of the entry, so that no procedure runs under the registry's lock.
+std::optional<PkStructCrossing> pk_entry(const packet::Packet& pk, std::string_view field) {
+    auto fmt = kp::op_pk_format(pk);
+    if (!fmt) return std::nullopt;
+    const std::lock_guard lk(registry_mutex());
+    const auto it = pk_registry().find(Key{*fmt, std::string(field)});
+    if (it == pk_registry().end()) return std::nullopt;
+    return it->second;
 }
 std::map<Key, IciEntry>& ici_registry() {
     static std::map<Key, IciEntry> r;
@@ -36,8 +47,12 @@ std::map<Key, IciEntry>& ici_registry() {
 }  // namespace
 
 void register_pk_struct(std::string format, std::string field, PkStructMaterialiser fn) {
+    register_pk_struct(std::move(format), std::move(field), PkStructCrossing{fn, nullptr, nullptr, 0});
+}
+
+void register_pk_struct(std::string format, std::string field, PkStructCrossing crossing) {
     const std::lock_guard lk(registry_mutex());
-    pk_registry()[Key{std::move(format), std::move(field)}] = fn;
+    pk_registry()[Key{std::move(format), std::move(field)}] = crossing;
 }
 
 void register_ici_struct(std::string format, std::string attr, IciStructMaterialiser get,
@@ -54,16 +69,37 @@ bool has_pk_struct(const packet::Packet& pk, std::string_view field) {
 }
 
 void* materialise_pk_struct(const packet::Packet& pk, std::string_view field) {
-    auto fmt = kp::op_pk_format(pk);
-    if (!fmt) return nullptr;
-    PkStructMaterialiser fn = nullptr;
-    {
-        const std::lock_guard lk(registry_mutex());
-        const auto it = pk_registry().find(Key{*fmt, std::string(field)});
-        if (it == pk_registry().end()) return nullptr;
-        fn = it->second;
+    const auto e = pk_entry(pk, field);
+    return (!e || e->get == nullptr) ? nullptr : e->get(pk, field);
+}
+
+bool has_pk_struct_store(const packet::Packet& pk, std::string_view field) {
+    const auto e = pk_entry(pk, field);
+    return e && e->set != nullptr;
+}
+
+bool store_pk_struct(packet::Packet& pk, std::string_view field, const void* fdstruct) {
+    const auto e = pk_entry(pk, field);
+    return e && e->set != nullptr && fdstruct != nullptr && e->set(pk, field, fdstruct);
+}
+
+bool has_pk_struct_take(const packet::Packet& pk, std::string_view field) {
+    const auto e = pk_entry(pk, field);
+    return e && e->get != nullptr && e->strip != nullptr && e->size != 0;
+}
+
+void* take_pk_struct(packet::Packet& pk, std::string_view field) {
+    const auto e = pk_entry(pk, field);
+    if (!e || e->get == nullptr || e->strip == nullptr || e->size == 0) return nullptr;
+    const void* built = e->get(pk, field);
+    if (built == nullptr) return nullptr;
+    void* mine = kp::op_prg_mem_alloc(e->size);
+    std::memcpy(mine, built, e->size);
+    if (!e->strip(pk, field)) {
+        kp::op_prg_mem_free(mine);
+        return nullptr;
     }
-    return fn == nullptr ? nullptr : fn(pk, field);
+    return mine;
 }
 
 void* materialise_ici_struct(const packet::Ici& ici, std::string_view attr) {

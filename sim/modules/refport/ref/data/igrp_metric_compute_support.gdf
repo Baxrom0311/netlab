@@ -1,0 +1,43 @@
+# PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5.A standard
+# model library, C:\Program Files\OPNET\14.5.A\models\std\igrp\igrp_metric_compute_support.gdf,
+# read on 2026-12-24 with ~/bin/winrun 'type "C:\Program Files\OPNET\14.5.A\models\std\igrp\igrp_metric_compute_support.gdf"'
+# (read only; nothing written to the VM). Not our work. Used under the permission recorded in
+# sim/CONTRACT.md. The only change is these six comment lines, which op_prg_gdf_read drops; line
+# endings are as winrun delivered them (LF).
+# igrp_metric_compute_support.gdf
+#
+# This file contains default values used 
+# for different media type for computing
+# advertized route metrics. Most of the
+# default values have been chosen from:
+#
+#   "An Introduction to IGRP"
+#         - by Charles L. Hendrick
+#
+# and
+#   "Routing TCP/IP: Volume I",
+#         - by Jeff Doyle, CCIE #1919
+#
+# You may want to add more entries if you
+# are modeling data rates not defined in
+# this file. If a new entry is not added,
+# the closest-lower data rate will be
+# assumed for computing metric components.
+#
+#
+# Data Rate             Delay
+# (in bits/sec)         (in units of 10 usec)
+#
+
+100000000,              10
+
+16000000,               63
+
+10000000,               100
+
+1544000,                2000
+64000,                  2000
+56000,                  2000
+10000,                  2000
+1000,                   2000
+

@@ -1,6 +1,7 @@
 /* oma_ot_shim.c -- the Oma_Ot_* procedures the reference files compiled into this product reach:
- * five from ref/src/oms_ot_support.ex.c and, since 2026-12-22, eight more from
- * ref/src/oms_bgutil.ex.c.
+ * five from ref/src/oms_ot_support.ex.c, since 2026-12-22 eight more from
+ * ref/src/oms_bgutil.ex.c, then those of later callers, each named below; since 2026-12-23 seven of
+ * the reader, from ref/src/ip_ot_support.ex.c.
  *
  * PROVENANCE: ours. The signatures come from ref/include/oma_ot.h, which is the reference's own
  * and is included here rather than restated; no reference code is in this file.
@@ -20,8 +21,8 @@
  * from Oms_Ot_File_Get -- so in this product none is reachable without first passing
  * Oma_Ot_Writer_Open, which aborts. They get bodies anyway, each aborting in its own name, because
  * netlab_refport_whole_archive_link requires every object in the library to resolve and a body
- * that returned would be the plausible zero. The remaining eight of the 21 stay undeclared and
- * unlinked.
+ * that returned would be the plausible zero. Later callers are named where their procedures begin,
+ * below; the seven reader procedures at the end are ip_ot_support.ex.c's.
  *
  * This is C and not C++ because oma_ot.h includes the reference's own vos.h, which cannot be
  * compiled as C++ at all (vos.h:1779 is a dynamic exception specification). Declaring these five
@@ -166,4 +167,78 @@ Oma_Ot_Table_Destroy (OmaT_Ot_Table* ot_table_ptr)
 	{
 	(void) ot_table_ptr;
 	netlab_refport_unimplemented ("Oma_Ot_Table_Destroy");
+	}
+
+/* ---- reached by ref/src/ip_ot_support.ex.c (2026-12-23) ------------------------------------------
+ * The reader half of the writer, named by the routing-table import of ip_ot_support.ex.c
+ * (:1900-:1984): it opens an `.ot` file a previous run wrote, finds the routing table in it and
+ * reads its cells. The same refusal as above, and for the same reason: no description of the
+ * format exists here, so a reader could only invent one. Every one of the seven is reached only
+ * after Oma_Ot_Reader_Open, which aborts first, and Oma_Ot_Reader_Open's one caller,
+ * ip_cmn_rte_table_import_from_ot (ip_ot_support.ex.c:1839), reaches it only past
+ * prg_tfile_path_get at :1875, which this product refuses by name before it (src/prg_c_shim.cpp,
+ * NETLAB_NO_ANALOGUE). So none of the seven can run here; they exist so that
+ * netlab_refport_whole_archive_link resolves the file. */
+
+OmaT_Ot_Reader*
+Oma_Ot_Reader_Open (const char* ot_file_name_or_path)
+	{
+	(void) ot_file_name_or_path;
+	netlab_refport_unimplemented ("Oma_Ot_Reader_Open");
+	return (OmaT_Ot_Reader*) 0;
+	}
+
+PrgT_Compcode
+Oma_Ot_Reader_Close (OmaT_Ot_Reader* ot_reader_ptr)
+	{
+	(void) ot_reader_ptr;
+	netlab_refport_unimplemented ("Oma_Ot_Reader_Close");
+	return (PrgT_Compcode) 0;
+	}
+
+OmaT_Ot_Table*
+Oma_Ot_Reader_Table_Get (OmaT_Ot_Reader* ot_reader_ptr, const char* report_name, const char* obj_path,
+	const char* category_and_table_name)
+	{
+	(void) ot_reader_ptr;
+	(void) report_name;
+	(void) obj_path;
+	(void) category_and_table_name;
+	netlab_refport_unimplemented ("Oma_Ot_Reader_Table_Get");
+	return (OmaT_Ot_Table*) 0;
+	}
+
+PrgT_Compcode
+Oma_Ot_Table_Cell_Value_Get (OmaT_Ot_Table* ot_table_ptr, int row, int column, void* value_reference)
+	{
+	(void) ot_table_ptr;
+	(void) row;
+	(void) column;
+	(void) value_reference;
+	netlab_refport_unimplemented ("Oma_Ot_Table_Cell_Value_Get");
+	return (PrgT_Compcode) 0;
+	}
+
+int
+Oma_Ot_Table_Row_Count_Get (OmaT_Ot_Table* ot_table_ptr)
+	{
+	(void) ot_table_ptr;
+	netlab_refport_unimplemented ("Oma_Ot_Table_Row_Count_Get");
+	return 0;
+	}
+
+OmaT_Ot_Template*
+Oma_Ot_Table_Template_Get (OmaT_Ot_Table* ot_table_ptr)
+	{
+	(void) ot_table_ptr;
+	netlab_refport_unimplemented ("Oma_Ot_Table_Template_Get");
+	return (OmaT_Ot_Template*) 0;
+	}
+
+int
+Oma_Ot_Template_Column_Count_Get (OmaT_Ot_Template* template_ptr)
+	{
+	(void) template_ptr;
+	netlab_refport_unimplemented ("Oma_Ot_Template_Column_Count_Get");
+	return 0;
 	}
