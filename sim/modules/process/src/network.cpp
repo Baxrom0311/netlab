@@ -476,6 +476,7 @@ KpResult<ObjId> Network::add_link(std::string name, LinkEnds e, LinkAttrs attrs)
                 const ObjId s = new_object(ObjType::Stream, "strm_" + std::to_string(objects_.size()), id);
                 const StreamAttrs sa{k, k, attrs.delay, IntrptMethod::Scheduled};
                 if (auto r = a->add_out_stream(k, s, rx, k, sa.delay, sa.method); !r) return kp_fail(r.error());
+                a->out_[i].link = id;
                 if (auto r = b->add_in_stream(k, s, tx, k); !r) return kp_fail(r.error());
                 streams_[s] = StreamRec{tx, rx, sa};
                 attrs_->set(s, "src stream", AttrValue{std::int64_t{k}});
@@ -498,7 +499,9 @@ KpResult<ObjId> Network::add_link(std::string name, LinkEnds e, LinkAttrs attrs)
             rec.carrier_ba = *ba;
         }
     }
+    rec.up_at_start = attrs.condition;
     links_[id] = rec;
+    if (!attrs.condition) mark_link_may_fail(id);  // created disabled: it carries nothing until recovered
     return id;
 }
 
@@ -658,6 +661,7 @@ KpStatus Network::post_type(ProcessorModule& m, SimTime at, IntrptType t, int co
 KpStatus Network::post_failure(ObjId obj, SimTime at, bool recover) {
     if (!valid(obj)) return kp_fail(KpError::InvalidObject);
     const Object& o = objects_[obj];
+    if (o.type == ObjType::LinkSimplex || o.type == ObjType::LinkDuplex) return post_link_failure(obj, at, recover);
     if (o.type != ObjType::Node && module(obj) == nullptr) return kp_fail(KpError::InvalidObject);
     const ObjId src_node = o.type == ObjType::Node ? obj : o.parent;
     failures_posted_ = true;
@@ -670,6 +674,81 @@ KpStatus Network::post_failure(ObjId obj, SimTime at, bool recover) {
         if (auto r = post_type(*m, at, t, 0, src_node, 0); !r) return r;
     }
     return {};
+}
+
+// A link's failure or recovery (Network::fail, module.hpp): the timeline first, so that a refused
+// call posts nothing, then the interrupts. Only `network wide` modules hear it: a link is no
+// module's own object and no node's, so `local only` does not reach it. The reference's
+// bridge_dispatch_v2 declares both modes `network wide` (bridge_dispatch_v2.pr.m) and filters by
+// the source itself; that `local only` excludes a link is our reading, the kernel being binary.
+KpStatus Network::post_link_failure(ObjId link, SimTime at, bool recover) {
+    auto it = links_.find(link);
+    if (it == links_.end()) return kp_fail(KpError::InvalidObject);
+    if (in_run_) return kp_fail(KpError::Running);
+    if (at < sim_->now()) return kp_fail(KpError::InvalidArgument);
+    LinkRec& rec = it->second;
+    const bool up_now = rec.changes.size() % 2 == 0 ? rec.up_at_start : !rec.up_at_start;
+    if (up_now == recover) return kp_fail(KpError::InvalidArgument);  // already in that state
+    if (!rec.changes.empty() && at <= rec.changes.back()) return kp_fail(KpError::InvalidArgument);
+    rec.changes.push_back(at);
+    mark_link_may_fail(link);
+    failures_posted_ = true;
+    for (auto& m : mods_) {
+        const FailMode mode = recover ? m->intrpts_.recovery : m->intrpts_.failure;
+        if (mode != FailMode::NetworkWide) continue;
+        if (auto r = post_type(*m, at, recover ? IntrptType::Recover : IntrptType::Fail, 0, link, 0); !r) return r;
+    }
+    return {};
+}
+
+void Network::mark_link_may_fail(ObjId link) {
+    auto it = links_.find(link);
+    if (it == links_.end()) return;
+    for (ObjId tx : {it->second.ends.tx_a, it->second.ends.tx_b}) {
+        ProcessorModule* m = module(tx);
+        if (!m) continue;
+        for (auto& o : m->out_)
+            if (o.link == link) o.link_may_fail = true;
+    }
+}
+
+bool Network::link_has_timeline(ObjId link) const {
+    auto it = links_.find(link);
+    return it != links_.end() && (!it->second.up_at_start || !it->second.changes.empty());
+}
+
+bool Network::link_up(ObjId link, SimTime t) const {
+    auto it = links_.find(link);
+    if (it == links_.end()) return true;
+    const LinkRec& r = it->second;
+    // The number of flips at or before t decides: the state after the k-th is the start's when k
+    // is even.
+    const auto k = static_cast<std::size_t>(std::upper_bound(r.changes.begin(), r.changes.end(), t) - r.changes.begin());
+    return k % 2 == 0 ? r.up_at_start : !r.up_at_start;
+}
+
+bool Network::link_carries(ObjId link, SimTime from, SimTime to) const {
+    auto it = links_.find(link);
+    if (it == links_.end()) return true;
+    const LinkRec& r = it->second;
+    if (!link_up(link, from)) return false;
+    // Up at `from`; carried unless the link goes down at some instant in (from, to]. A flip at or
+    // before `from` is already in link_up's answer.
+    const auto first = std::upper_bound(r.changes.begin(), r.changes.end(), from);
+    return first == r.changes.end() || *first > to;
+}
+
+std::uint64_t Network::link_drops(ObjId link) const {
+    auto it = links_.find(link);
+    if (it == links_.end()) return 0;
+    std::uint64_t n = 0;
+    for (ObjId tx : {it->second.ends.tx_a, it->second.ends.tx_b}) {
+        const ProcessorModule* m = module(tx);
+        if (!m) continue;
+        for (const auto& o : m->out_)
+            if (o.link == link) n += o.link_drops;
+    }
+    return n;
 }
 
 KpStatus Network::set_fail_mode(ObjId module_id, bool recovery, FailMode mode) {
@@ -822,7 +901,9 @@ KpStatus Network::run_until(SimTime end, bool final) {
     // interrupts and a self interrupt one of them scheduled for the current time all printed
     // (mode 9), then the end.
     const bool zero_length = final && end == entered_at;
+    in_run_ = true;
     auto r = (final && !zero_length) ? sim_->run_before(end) : sim_->run_until(end);
+    in_run_ = false;
     if (!r) {
         report(RunError{RunError::Kind::Kernel, kInvalidObjId, std::string("kernel: ") + std::string(kernel::to_string(r.error()))});
         return kp_fail(KpError::Kernel);
