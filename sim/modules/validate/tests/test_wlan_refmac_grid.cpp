@@ -249,8 +249,9 @@ TEST_CASE("grid 6: a ring of three, Poisson, 3.5 ms mean each", "[grid][grid6]")
 //    which must be what is left of the DIFS plus those slots. The MSDU is offered at 10 us, not at
 //    zero: the reference's higher-layer interface refuses a stream interrupt that arrives before
 //    its own initialisation has run ("state 'idle' has no transition for this interrupt"), which
-//    is a fact about the interface, not the MAC. The run ends at 0.8 ms, before the frame's own
-//    contention window can draw (50 us plus at most 31 slots is 670 us; the frame lasts 0.9 ms).
+//    is a fact about the interface, not the MAC. Only the draws written up to the first frame's
+//    media access delay are counted: a frame sent early enough is acknowledged within the run, and
+//    its contention window draws again (seed 3846's reference run does, at 4 slots).
 TEST_CASE("grid 0: a first frame offered inside the first DIFS", "[grid][grid0]") {
     WlanGridScenario sc;
     sc.stations = {station("a", 1, 2, 0.0, "constant (0.01)", 10e-6),
@@ -267,10 +268,15 @@ TEST_CASE("grid 0: a first frame offered inside the first DIFS", "[grid][grid0]"
             for (const auto& e : net.errors()) UNSCOPED_INFO((refmac ? "reference MAC" : "ours") << ": " << e.message);
             REQUIRE(net.errors().empty());
             const auto mac = (*built)[0].mac;
-            if (const auto* s = net.local_stat(mac, wireless::stat::kBackoffSlots))
-                for (const auto& sm : *s) draws[refmac].push_back(sm.value);
+            SimTime first_frame = SimTime::from_seconds(1.0);
             if (const auto* s = net.local_stat(mac, wireless::stat::kMediaAccessDelay))
-                for (const auto& sm : *s) mads[refmac].push_back(sm.value);
+                for (const auto& sm : *s) {
+                    if (mads[refmac].empty()) first_frame = sm.time;
+                    mads[refmac].push_back(sm.value);
+                }
+            if (const auto* s = net.local_stat(mac, wireless::stat::kBackoffSlots))
+                for (const auto& sm : *s)
+                    if (sm.time <= first_frame) draws[refmac].push_back(sm.value);
         }
         std::printf("grid 0, seed %llu: ours %zu draw(s)%s%g, MAD %g s; the reference's MAC %zu draw(s)%s%g, "
                     "MAD %g s\n",
