@@ -637,7 +637,7 @@ ranking and not a census).
 | `name` | 19 / 9 | 0 | link, receiver, node | answered for every object (`Network::attr`) |
 | `channel` | 16 / 8 | 0 | transmitter, receiver | the compound's objid |
 | `data rate` | 13 / 10 | 3 | channel, link | the channel's and its module's are one value (`set_attr` keeps them in step, because this product's transceiver models read channel 0's rate off the module); the link's is `LinkAttrs::data_rate`, unwritten when 0 |
-| `condition` | 12 / 10 | 2 | link | 1 unless `LinkAttrs::condition` is false. A link created with 0 carries nothing until recovered, and a link with a failure timeline answers a read during the run from the timeline at the reader's time (8.1c); a write during the run is refused (the C shim's `refuse_condition_write`) |
+| `condition` | 12 / 10 | 2 | link, node | 1 unless `LinkAttrs::condition` is false. A link created with 0 carries nothing until recovered, and a link or node with a failure timeline answers a read during the run from the timeline at the reader's time (8.1c); a write during the run that agrees with the object's state at that time is accepted and stores nothing, and any other is refused by name (the C shim's `condition_write_agrees`) |
 | `channel count` | 3 / 2 | 0 | transmitter, receiver, link | written |
 | `delay` | 3 / 2 | 3 | link | seconds. **A write after creation does not move the carrier's delay** |
 | `Propagation Speed` | 3 / 2 | 0 | link model | not written |
@@ -672,7 +672,7 @@ as the error it is; none answers a default nobody stated.
   objects are reachable from `process::Network` and from `model::instantiate_device`, which no
   product code calls yet (`node-models.md` 2a, "What these figures measure").
 
-### 8.1c A point-to-point link that fails and recovers (findings K150, K151; 2026-12-25)
+### 8.1c A point-to-point link that fails and recovers (findings K150-K153; 2026-12-25)
 
 `Network::fail(link, t)` and `Network::recover(link, t)` take a simplex or duplex link (a bus and a
 tap are refused, `InvalidObject`). Three things follow.
@@ -701,12 +701,26 @@ A link's `condition` read during the run answers the timeline at the reader's ti
 (`kp::op_ima_obj_attr_get`); the reference's ATM models read it then
 (`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` and `link_carries` answer the same from outside.
 
-What does not change: failing a node posts the node's interrupts and fails none of its links
-(finding K151; the reference's `oms_failrec` fails a node's attached links with it,
-`oms_failrec_support.ex.c:546-591`). The reference's own failure-recovery process cannot drive this
-yet: it writes `condition` during the run, from its own partition, and the C shim still refuses
-that write by name. Its schedules are attribute values known before the run
-(`oms_failrec_support.ex.c:410`), so the planned follow-up reads them into `fail` / `recover`.
+**A node** failed or recovered with `Network::fail(node, t)` keeps a `condition` timeline under
+the same rules as a link's (alternating from its `condition`, strictly increasing, before the run),
+and a read of its `condition` answers from it. Its interrupts are what they were: every module of
+the node with `local only` or `network wide`, and every `network wide` module elsewhere, with the
+node as the source. It fails none of its links, as the reference's kernel does not: a node's
+`condition` alone is the node's. A failed node still runs and still takes packets (finding K152).
+
+**The Failure Recovery node drives both** (finding K151, closed for such runs). The reference's
+`oms_failrec` fails a node's attached links with it by its `Node Failure Mode`
+(`oms_failrec_support.ex.c:547-594`), counting node and link failures of a link apart
+(`:599-707`). Its schedules are attribute values known before the run (`:410`), so a network
+initialisation (`refport/src/refport_failrec.cpp`) reads them before the run by the reference's
+own procedures and carries them out on paper (`refport/src/failrec_prerun.c`), posting each change
+of state with `fail` / `recover`; a write that changes nothing is not posted (finding K153). The
+reference's process then runs as it always has and writes each `condition` at its time. That
+write agrees with the timeline, so `kp::condition_write_agrees` answers yes and the C shim accepts
+it without storing anything; a write that does not agree is refused by name, so the translation
+and the reference's own execution are checked against each other on every run. Refused by name
+before the run: one object changed twice at one instant (the timeline's times strictly increase),
+and an object the timeline cannot hold (a bus, a tap, a mobile or satellite node).
 
 Measured: `netlab_process_tests "[links][failure]"` and `netlab_ethernet_tests "[link-failure]"`;
 the figures are in `sim/docs/ethernet.md`, section 6c.
