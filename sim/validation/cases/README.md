@@ -12,6 +12,7 @@ simulator. One file per case, named after its id.
 | file | case |
 |---|---|
 | `aloha-bus-collisions.md` | 120 transmit-only stations and one monitor on a shared bus, at three offered loads: which ALOHA the scenario realises and how that was established, the bands re-derived from the measured spread on both sides, and the second reading on collision behaviour - the one that found E-V6 confined to deference |
+| `dist-outcome-visualizer.md` | the reference's own example scenario, unchanged, run on our side by the reference's own `dist_source`: the means of gamma, exponential and normal outcomes over twenty seeds, and the reference gamma's finite support (finding N10) |
 | `eth-coax-bus-csmacd.md` | shared coaxial Ethernet segment, four stations, collision-free operating point |
 | `mm1-queue.md` | the textbook single-server queue: closed form, reference simulator and us on the same six numbers, and why the queue is M/G/1 rather than M/M/1 |
 | `udp-app-throughput.md` | one application's traffic over UDP over IP across a router: the whole stack above the link |

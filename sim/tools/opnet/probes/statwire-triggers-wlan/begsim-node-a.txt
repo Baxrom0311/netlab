@@ -1,0 +1,46 @@
+What one reference run printed for wlan_station_adv's two statistic wires at begsim, node a (2026-12-24).
+PROVENANCE: the reference's output, by a probe of the coordinator's (nltg_capture.sh run, network
+NLTG1, seed 1415); the probe's sources and the whole output are outside the tree, in
+~/netlab-oracles/opnet/ema/refroot/wlan-statwire-triggers/ (NLTGmk.em.c, nltg_capture.sh,
+NLTG1.out.head.txt). Below, the first begsim block of that output, unchanged. Each `attr` line is
+op_ima_obj_attr_get on the wire; `disabled=1` is a double equal to OPC_BOOLDBL_DISABLED (-1e+100).
+Read by: sim/modules/model/tests/test_device_library.cpp and sim/tools/opnet/test_nodelib_import.py
+(finding K115's device-library half).
+
+NLTG DUMP when=begsim t=0 node=a statwires=2 OPC_BOOLDBL_DISABLED=-1e+100
+NLTG  statwire 0 objid=100
+NLTG   assoc-in RATX 'wlan_port_tx0' objid=91
+NLTG   assoc-out PROC 'wireless_lan_mac' objid=4
+NLTG   its Packet Reception-Power Threshold dBm=-95 W=3.1622776601683797e-013
+NLTG   attr 'name' int=1953724532 dbl=6.3221585868401057e-310 disabled=0 hex=7478737461740000 txt=txstat______________________________________________________
+NLTG   attr 'src stat' int=1768186226 dbl=2.1472820181742164e+243 disabled=0 hex=726164696f207472 txt=radio transmitter.busy______________________________________
+NLTG   attr 'dest stat' int=1 dbl=4.9406564584124654e-324 disabled=0 hex=0100000000000000 txt=.___________________________________________________________
+NLTG   attr 'intrpt method' int=1 dbl=4.9406564584124654e-324 disabled=0 hex=0100000000000000 txt=.___________________________________________________________
+NLTG   attr 'delay' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'rising edge trigger' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'falling edge trigger' int=1 dbl=4.9406564584124654e-324 disabled=0 hex=0100000000000000 txt=.___________________________________________________________
+NLTG   attr 'repeated value trigger' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'zero crossing trigger' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'low threshold trigger' int=630506365 dbl=-1e+100 disabled=1 hex=7dc39425ad49b2d4 txt=}..%.I..____________________________________________________
+NLTG   attr 'high threshold trigger' int=630506365 dbl=-1e+100 disabled=1 hex=7dc39425ad49b2d4 txt=}..%.I..____________________________________________________
+NLTG  statwire 1 objid=101
+NLTG   assoc-in RARX 'wlan_port_rx0' objid=88
+NLTG   assoc-out PROC 'wireless_lan_mac' objid=4
+NLTG   its Packet Reception-Power Threshold dBm=-95 W=3.1622776601683797e-013
+NLTG   attr 'name' int=1953724530 dbl=6.3221585868400068e-310 disabled=0 hex=7278737461740000 txt=rxstat______________________________________________________
+NLTG   attr 'src stat' int=1768186226 dbl=4.7010639933331003e+180 disabled=0 hex=726164696f207265 txt=radio receiver.received power (W)___________________________
+NLTG   attr 'dest stat' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'intrpt method' int=1 dbl=4.9406564584124654e-324 disabled=0 hex=0100000000000000 txt=.___________________________________________________________
+NLTG   attr 'delay' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'rising edge trigger' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'falling edge trigger' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'repeated value trigger' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'zero crossing trigger' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'low threshold trigger' int=0 dbl=0 disabled=0 hex=0000000000000000 txt=____________________________________________________________
+NLTG   attr 'high threshold trigger' int=718025671 dbl=3.1622776601683797e-013 disabled=0 hex=c733cc2aa740563d txt=.3.*.@V=____________________________________________________
+NLTG  module PROC 'wireless_lan_mac' objid=4 incoming statwires=2: 100 101
+NLTG  module PROC 'source' objid=80 incoming statwires=0:
+NLTG  module PROC 'sink' objid=85 incoming statwires=0:
+NLTG  module PROC 'wlan_mac_intf' objid=86 incoming statwires=0:
+NLTG  module PROC 'nltg_spy' objid=87 incoming statwires=0:
+NLTG DUMP END when=begsim

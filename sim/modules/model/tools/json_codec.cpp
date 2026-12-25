@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 
@@ -283,6 +284,13 @@ std::string to_json(const Model& m, int indent) {
             // Format minor 4. Written only when there are some, so a document without any reads as
             // it did before the field existed.
             if (!c.attrs.empty()) cj["attrs"] = named_j(c.attrs);
+            // A statistic wire always says what it fires on; a stream has no triggers to say.
+            if (c.kind == ConnKind::StatWire) {
+                const WireTriggers& tr = c.triggers;
+                cj["triggers"] = J{{"rising", tr.rising}, {"falling", tr.falling}, {"repeated", tr.repeated},
+                                   {"zero_crossing", tr.zero_crossing}, {"low", tr.low ? J(*tr.low) : J(nullptr)},
+                                   {"high", tr.high ? J(*tr.high) : J(nullptr)}};
+            }
             cons.push_back(std::move(cj));
         }
         o["connections"] = std::move(cons);
@@ -428,7 +436,8 @@ std::expected<Model, Error> from_json(std::string_view text) {
             const J& cons = get_arr(n, "connections", ip, empty);
             for (std::size_t k = 0; k < cons.size(); ++k) {
                 const auto cp = idx(sub(ip, "connections"), k);
-                const J& x = as_obj(cons[k], cp, {"name", "kind", "src_module", "src_index", "dst_module", "dst_index", "src_stat", "dst_stat", "attrs"});
+                const J& x = as_obj(cons[k], cp, {"name", "kind", "src_module", "src_index", "dst_module", "dst_index", "src_stat", "dst_stat",
+                                                  "attrs", "triggers"});
                 Connection c;
                 c.name = get_str(x, "name", cp);
                 c.kind = get_enum(x, "kind", cp, kConnKinds, ConnKind::Stream);
@@ -442,6 +451,24 @@ std::expected<Model, Error> from_json(std::string_view text) {
                 if (!c.attrs.empty() && m.format_minor < kStreamAttrsMinor)
                     throw JErr{sub(cp, "attrs"), "a connection carries attributes in a document that declares format minor " +
                                                      std::to_string(m.format_minor) + ", which predates them"};
+                // Absent: a document written before minor 5, whose wires all fired on both edges.
+                if (const J* tj = find(x, "triggers")) {
+                    const auto tp = sub(cp, "triggers");
+                    const J& to = as_obj(*tj, tp, {"rising", "falling", "repeated", "zero_crossing", "low", "high"});
+                    c.triggers.rising = get_bool(to, "rising", tp, true);
+                    c.triggers.falling = get_bool(to, "falling", tp, true);
+                    c.triggers.repeated = get_bool(to, "repeated", tp, false);
+                    c.triggers.zero_crossing = get_bool(to, "zero_crossing", tp, false);
+                    for (const char* key : {"low", "high"}) {
+                        const J* v = find(to, key);
+                        if (v == nullptr || v->is_null()) continue;
+                        if (!v->is_number()) throw JErr{sub(tp, key), "expected number or null"};
+                        (std::string_view(key) == "low" ? c.triggers.low : c.triggers.high) = v->get<double>();
+                    }
+                    if (!c.triggers.is_default() && m.format_minor < kStatwireTriggerMinor)
+                        throw JErr{tp, "a connection carries statistic-wire triggers in a document that declares "
+                                       "format minor " + std::to_string(m.format_minor) + ", which predates them"};
+                }
                 nm.connections.push_back(std::move(c));
             }
             const J& sds = get_arr(n, "selfdesc", ip, empty);
