@@ -596,10 +596,15 @@ set_source_files_properties(
 #     declares its two parameters `const char [128]` and is passed 14- and 8-byte literals. It reads
 #     them with strcmp and strcpy only (ref/src/oms_auto_addr_support.ex.c), up to the terminator.
 #     The same shape as ams_atm_sw_v3.pr.c:233.
+#   * -Wsometimes-uninitialized, 4 sites (:3359, :3572, :3896, :4578), Clang alone. All four are in
+#     tests/flow_gate_baseline.txt and read in finding K132: :4578 `pk_fd_ptr` and :3359
+#     `llc_pkptr` are reachable on an Ethernet frame with no `data` field and are the reference's
+#     defects; :3572 `source_address` and :3896 `pkptr` need a LAN_type outside the six the
+#     attribute's symbol map allows. Compiled as written; the flow gate's ratchet keeps the count.
 set_source_files_properties(ref/src/llm_mac.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
-    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-implicit-fallthrough;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-implicit-fallthrough;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(
   ref/src/tr_hub_proc.pr.c
   ref/src/fddi_hub_proc.pr.c
