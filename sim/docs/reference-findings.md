@@ -13811,7 +13811,10 @@ should not spend it again.
   each 0.00005 s where 0.031346 s was; `netlab_ip_tests`' PPP framing case lost its 56-bit header,
   because a Smart interface adds none; and `netlab_ns3dev_tests` failed, which it does not with the
   narrowed rule. A transmitter, which the rule makes Dumb, is left to the row
-  as well, so no row configured Smart changes.
+  as well, so no row configured Smart changes. Why the whole rule cannot apply yet: our
+  validation cases and ip tests wire IP straight to a stand-in -- another node's IP, the wire tap --
+  where the reference would have a transmitter or a MAC. A later branch that gives those cases real
+  transmitters could widen the rule to the reference's.
 - **Observable:** before the fix, `[I23]` in `sim/modules/model/tests/test_ip_arp_devices.cpp`
   ended at A's first packet on ARP's message (measured 2026-12-25, GCC 15.2 Debug).
 - **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[I23]`.
