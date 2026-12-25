@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 5,
  "name": "opnet_utilities_devices",
  "description": "Device structures of the OPNET Modeler 14.5 utilities node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -1500,7 +1500,15 @@
      "src_module": "hub_tx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_rx_0_to_mac_0_stat",
@@ -1508,7 +1516,15 @@
      "src_module": "hub_rx_0",
      "dst_module": "mac_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_tx_1_to_mac_1_stat",
@@ -1516,7 +1532,15 @@
      "src_module": "hub_tx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_rx_1_to_mac_1_stat",
@@ -1524,7 +1548,15 @@
      "src_module": "hub_rx_1",
      "dst_module": "mac_1",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_tx_2_to_mac_2_stat",
@@ -1532,7 +1564,15 @@
      "src_module": "hub_tx_2",
      "dst_module": "mac_2",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_rx_2_to_mac_2_stat",
@@ -1540,7 +1580,15 @@
      "src_module": "hub_rx_2",
      "dst_module": "mac_2",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_tx_3_to_mac_3_stat",
@@ -1548,7 +1596,15 @@
      "src_module": "hub_tx_3",
      "dst_module": "mac_3",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_rx_3_to_mac_3_stat",
@@ -1556,7 +1612,15 @@
      "src_module": "hub_rx_3",
      "dst_module": "mac_3",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_tx_4_to_mac_4_stat",
@@ -1564,7 +1628,15 @@
      "src_module": "hub_tx_4",
      "dst_module": "mac_4",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_rx_4_to_mac_4_stat",
@@ -1572,7 +1644,15 @@
      "src_module": "hub_rx_4",
      "dst_module": "mac_4",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_tx_5_to_mac_5_stat",
@@ -1580,7 +1660,15 @@
      "src_module": "hub_tx_5",
      "dst_module": "mac_5",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_rx_5_to_mac_5_stat",
@@ -1588,7 +1676,15 @@
      "src_module": "hub_rx_5",
      "dst_module": "mac_5",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_tx_6_to_mac_6_stat",
@@ -1596,7 +1692,15 @@
      "src_module": "hub_tx_6",
      "dst_module": "mac_6",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_rx_6_to_mac_6_stat",
@@ -1604,7 +1708,15 @@
      "src_module": "hub_rx_6",
      "dst_module": "mac_6",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_tx_7_to_mac_7_stat",
@@ -1612,7 +1724,15 @@
      "src_module": "hub_tx_7",
      "dst_module": "mac_7",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "hub_rx_7_to_mac_7_stat",
@@ -1620,7 +1740,15 @@
      "src_module": "hub_rx_7",
      "dst_module": "mac_7",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "8 port Ethernet Switch/Packet Analyzer",
@@ -1865,7 +1993,15 @@
      "src_module": "hub_tx_0_0",
      "dst_module": "mac",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "st_7",
@@ -1873,7 +2009,15 @@
      "src_module": "hub_rx_0_0",
      "dst_module": "mac",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Ethernet Packet Analyzer",

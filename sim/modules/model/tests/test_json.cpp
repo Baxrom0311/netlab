@@ -76,6 +76,46 @@ TEST_CASE("regenerate sample.json", "[.][regen]") {
     REQUIRE(f.good());
 }
 
+TEST_CASE("json carries a statistic wire's triggers, and refuses them where the version cannot hold them",
+          "[model][json]") {
+    Model m = nlmtest::make_sample_model();
+    Connection& w = m.node_models[0].connections[2];
+    REQUIRE(w.kind == ConnKind::StatWire);
+    w.triggers = WireTriggers{.rising = false, .falling = false, .repeated = true, .zero_crossing = true,
+                              .low = 0.0, .high = 3.16e-13};
+    const auto back = json::from_json(json::to_json(m));
+    REQUIRE(back.has_value());
+    CHECK(*back == m);
+
+    // A wire that says nothing about its triggers is a minor-2 wire: both edges, nothing else.
+    const auto old = json::from_json(R"({"format_major": 1, "format_minor": 2, "name": "old",
+        "node_models": [{"name": "n",
+            "modules": [{"name": "a", "kind": "processor", "process_model": "p"},
+                        {"name": "z", "kind": "processor", "process_model": "p"}],
+            "connections": [{"name": "w", "kind": "statwire", "src_module": "a", "dst_module": "z",
+                             "src_stat": "s", "dst_stat": "0"}]}],
+        "process_models": [{"name": "p"}]})");
+    REQUIRE(old.has_value());
+    CHECK(old->node_models[0].connections[0].triggers == WireTriggers{});
+
+    // Minor 4, the stream attributes' minor, is the one just below: a minor-4 document that carries
+    // triggers is refused, and the same document without them -- its stream attribute kept --
+    // decodes, attribute and all.
+    STATIC_REQUIRE(kStatwireTriggerMinor - 1 == kStreamAttrsMinor);
+    m.format_minor = kStatwireTriggerMinor - 1;
+    REQUIRE(m.node_models[0].connections[0].attrs.size() == 1);  // s_gen_tx: `ip addr index`
+    const auto refused = json::from_json(json::to_json(m));
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error().path == "node_models[0].connections[2].triggers");
+    CHECK(refused.error().message.find("predates them") != std::string::npos);
+    w.triggers = {};
+    const auto minor4 = json::from_json(json::to_json(m));
+    REQUIRE(minor4.has_value());
+    CHECK(minor4->format_minor == kStreamAttrsMinor);
+    CHECK(minor4->node_models[0].connections[0].attrs == m.node_models[0].connections[0].attrs);
+    CHECK(minor4->node_models[0].connections[2].triggers == WireTriggers{});
+}
+
 TEST_CASE("json carries a node model's self description, and refuses one the version cannot hold",
           "[model][json][selfdesc]") {
     Model m = nlmtest::make_sample_model();
@@ -88,10 +128,14 @@ TEST_CASE("json carries a node model's self description, and refuses one the ver
     REQUIRE(bin.has_value());
     CHECK(bin->node_models[0].selfdesc == m.node_models[0].selfdesc);
 
-    // The sample also carries a stream attribute, a later minor's field (kStreamAttrsMinor), which
-    // the decoder meets first and refuses for its own reason. Only the field under test may stay.
+    // The sample also carries a stream attribute (kStreamAttrsMinor) and a wire's triggers
+    // (kStatwireTriggerMinor), later minors' fields, which the decoder meets first and refuses for
+    // their own reasons. Only the field under test may stay.
     for (auto& nm : m.node_models)
-        for (auto& c : nm.connections) c.attrs.clear();
+        for (auto& c : nm.connections) {
+            c.attrs.clear();
+            c.triggers = {};
+        }
     for (auto& st : m.streams) st.attrs.clear();
     m.format_minor = kSelfdescMinor - 1;
     const auto refused = json::from_json(json::to_json(m));
@@ -138,7 +182,9 @@ TEST_CASE("json carries a stream's attributes, and refuses them in a version tha
     REQUIRE(back.has_value());
     CHECK(*back == m);
 
-    // Format minor 4's rule, as minor 1's above: the declared minor and the fields must agree.
+    // Format minor 4's rule, as minor 1's above: the declared minor and the fields must agree. The
+    // sample's wire triggers are minor 5's, and would be refused first.
+    m.node_models[0].connections[2].triggers = {};
     m.format_minor = kStreamAttrsMinor - 1;
     const auto refused = json::from_json(json::to_json(m));
     REQUIRE_FALSE(refused.has_value());

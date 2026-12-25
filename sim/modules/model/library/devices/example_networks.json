@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 5,
  "name": "opnet_example_networks_devices",
  "description": "Device structures of the OPNET Modeler 14.5 example_networks node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -2491,7 +2491,15 @@
      "src_module": "eth_tx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_0_0_to_mac_0_0_stat",
@@ -2499,7 +2507,15 @@
      "src_module": "eth_rx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_1_0_to_mac_1_0_stat",
@@ -2507,7 +2523,15 @@
      "src_module": "eth_tx_1_0",
      "dst_module": "mac_1_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac_1_0_stat",
@@ -2515,7 +2539,15 @@
      "src_module": "eth_rx_1_0",
      "dst_module": "mac_1_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_2_0_to_mac_2_0_stat",
@@ -2523,7 +2555,15 @@
      "src_module": "eth_tx_2_0",
      "dst_module": "mac_2_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_2_0_to_mac_2_0_stat",
@@ -2531,7 +2571,15 @@
      "src_module": "eth_rx_2_0",
      "dst_module": "mac_2_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_3_0_to_mac_3_0_stat",
@@ -2539,7 +2587,15 @@
      "src_module": "eth_tx_3_0",
      "dst_module": "mac_3_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_3_0_to_mac_3_0_stat",
@@ -2547,7 +2603,15 @@
      "src_module": "eth_rx_3_0",
      "dst_module": "mac_3_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router",
@@ -4785,7 +4849,15 @@
      "src_module": "pt_0",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_1",
@@ -4793,7 +4865,15 @@
      "src_module": "pt_1",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_2",
@@ -4801,7 +4881,15 @@
      "src_module": "pt_2",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "2"
+     "dst_stat": "2",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_3",
@@ -4809,7 +4897,15 @@
      "src_module": "pt_3",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "3"
+     "dst_stat": "3",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_4",
@@ -4817,7 +4913,15 @@
      "src_module": "pt_4",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "4"
+     "dst_stat": "4",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_5",
@@ -4825,7 +4929,15 @@
      "src_module": "pt_5",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "5"
+     "dst_stat": "5",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_6",
@@ -4833,7 +4945,15 @@
      "src_module": "pt_6",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "6"
+     "dst_stat": "6",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_7",
@@ -4841,7 +4961,15 @@
      "src_module": "pt_7",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "7"
+     "dst_stat": "7",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_8",
@@ -4849,7 +4977,15 @@
      "src_module": "pt_8",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "8"
+     "dst_stat": "8",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_9",
@@ -4857,7 +4993,15 @@
      "src_module": "pt_9",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "9"
+     "dst_stat": "9",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_10",
@@ -4865,7 +5009,15 @@
      "src_module": "pt_10",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "10"
+     "dst_stat": "10",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_11",
@@ -4873,7 +5025,15 @@
      "src_module": "pt_11",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "11"
+     "dst_stat": "11",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_12",
@@ -4881,7 +5041,15 @@
      "src_module": "pt_12",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "12"
+     "dst_stat": "12",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_13",
@@ -4889,7 +5057,15 @@
      "src_module": "pt_13",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "13"
+     "dst_stat": "13",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_14",
@@ -4897,7 +5073,15 @@
      "src_module": "pt_14",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "14"
+     "dst_stat": "14",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_15",
@@ -4905,7 +5089,15 @@
      "src_module": "pt_15",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "15"
+     "dst_stat": "15",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_16",
@@ -4913,7 +5105,15 @@
      "src_module": "pt_16",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "16"
+     "dst_stat": "16",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_17",
@@ -4921,7 +5121,15 @@
      "src_module": "pt_17",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "17"
+     "dst_stat": "17",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_18",
@@ -4929,7 +5137,15 @@
      "src_module": "pt_18",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "18"
+     "dst_stat": "18",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_19",
@@ -4937,7 +5153,15 @@
      "src_module": "pt_19",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "19"
+     "dst_stat": "19",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_20",
@@ -4945,7 +5169,15 @@
      "src_module": "pt_20",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "20"
+     "dst_stat": "20",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_21",
@@ -4953,7 +5185,15 @@
      "src_module": "pt_21",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "21"
+     "dst_stat": "21",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_22",
@@ -4961,7 +5201,15 @@
      "src_module": "pt_22",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "22"
+     "dst_stat": "22",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_23",
@@ -4969,7 +5217,15 @@
      "src_module": "pt_23",
      "dst_module": "hub",
      "src_stat": "[0].point-to-point transmitter.queue size (bits)",
-     "dst_stat": "23"
+     "dst_stat": "23",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Ethernet Switched LAN",

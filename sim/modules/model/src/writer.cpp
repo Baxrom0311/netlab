@@ -101,7 +101,10 @@ Off<fb::NodeModel> w_node_model(FBB& b, const NodeModel& n) {
         auto ss = str(b, c.src_stat);
         auto ds = str(b, c.dst_stat);
         auto at = w_named(b, c.attrs);
-        cons.push_back(fb::CreateConnection(b, cn, static_cast<fb::ConnKind>(c.kind), sm, c.src_index, dm, c.dst_index, ss, ds, at));
+        const WireTriggers& tr = c.triggers;
+        cons.push_back(fb::CreateConnection(b, cn, static_cast<fb::ConnKind>(c.kind), sm, c.src_index, dm, c.dst_index, ss, ds,
+                                            at, tr.rising, tr.falling, tr.repeated, tr.zero_crossing, tr.low.has_value(),
+                                            tr.low.value_or(0.0), tr.high.has_value(), tr.high.value_or(0.0)));
     }
     auto cons_off = b.CreateVector(cons);
     std::vector<Off<fb::SelfdescCharacteristic>> sds;

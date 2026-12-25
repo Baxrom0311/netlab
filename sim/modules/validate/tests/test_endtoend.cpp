@@ -9,6 +9,7 @@
 #include <fstream>
 #include <ios>
 #include <limits>
+#include <optional>
 #include <string>
 
 #include "netlab/validate/case.hpp"
@@ -84,12 +85,62 @@ void expect_pass(const CaseResult& r) {
     }
 }
 
+// THE SHIPPED POINT-TO-POINT CASE, RUN ONCE PER PROCESS IN EACH OF THE TWO WAYS A RUN CAN BE ASKED
+// FOR: with its run directories discarded (the default) and with them kept.
+//
+// Three test cases below need exactly these two runs, with exactly these arguments, and until
+// 2026-12-23 each made its own: "reproduces its exact reference numbers" made the plain one,
+// "can take its model from an .nlm file" made the kept one, and "run directories are cleaned up"
+// made both. The case is its full ten seeds over 100 s each, about 17 CPU seconds per run in the
+// Debug ASan build, and the same seed is bit-identical on every run (the determinism case at the
+// end of this file is what says so), so a second identical call could only produce the first
+// one's result again. Nothing a test asserts is changed by taking that result from here: each
+// case still checks what it checked, on a run made with the arguments it used.
+//
+// Lazy, so a filter that selects none of the three pays nothing, and safe under any test order:
+// whichever asks first makes the runs. The kept directory is read by its users and never written;
+// it is removed when the process exits.
+struct ShippedPtpRuns {
+    CaseCatalogue cat = builtin_cases();
+    const ValidationCase* kase = nullptr;
+    RunOptions plain_opt, keep_opt;
+    std::optional<Result<CaseResult>> plain, kept;
+    bool plain_dir_absent_after_run = false;
+
+    ShippedPtpRuns() {
+        kase = cat.find("ptp-link-throughput-delay");
+        if (kase == nullptr) return;
+        plain_opt = options("e2e-ptp", shipped_reference_root());
+        plain.emplace(run_case(*kase, builtin_runners(), plain_opt));
+        // Looked at here, straight after the run that should have removed it and before anything
+        // else can create it: this is the observation "cleaned up unless asked for" rests on.
+        plain_dir_absent_after_run = !fs::exists(plain_opt.work_dir / kase->id);
+        keep_opt = options("e2e-ptp-keep", shipped_reference_root());
+        keep_opt.keep_runs = true;
+        kept.emplace(run_case(*kase, builtin_runners(), keep_opt));
+    }
+    ~ShippedPtpRuns() {
+        std::error_code ec;
+        fs::remove_all(keep_opt.work_dir, ec);
+        fs::remove_all(plain_opt.work_dir, ec);
+    }
+    ShippedPtpRuns(const ShippedPtpRuns&) = delete;
+    ShippedPtpRuns& operator=(const ShippedPtpRuns&) = delete;
+};
+
+const ShippedPtpRuns& shipped_ptp_runs() {
+    static const ShippedPtpRuns runs;
+    return runs;
+}
+
 }  // namespace
 
 TEST_CASE("the point-to-point case reproduces its exact reference numbers", "[validate][e2e]") {
-    const CaseCatalogue cat = builtin_cases();
-    const ValidationCase& c = shipped(cat, "ptp-link-throughput-delay");
-    auto r = run_case(c, builtin_runners(), options("e2e-ptp", shipped_reference_root()));
+    const ShippedPtpRuns& runs = shipped_ptp_runs();
+    REQUIRE(runs.kase != nullptr);
+    const ValidationCase& c = *runs.kase;
+    REQUIRE(runs.plain.has_value());
+    const auto& r = *runs.plain;
     REQUIRE(r.has_value());
     expect_pass(*r);
     REQUIRE(r->comparisons.size() == 9);
@@ -294,14 +345,15 @@ TEST_CASE("the switched-LAN builder refuses an operating point its reference can
 }
 
 TEST_CASE("a case can take its model from an .nlm file on disk", "[validate][e2e]") {
-    const CaseCatalogue cat = builtin_cases();
-    const ValidationCase& base = shipped(cat, "ptp-link-throughput-delay");
-
-    // Run the built-in case once with the run directories kept: the builder leaves the serialised
-    // model next to the results, which is the file the .nlm path then loads.
-    RunOptions keep = options("e2e-nlm", shipped_reference_root());
-    keep.keep_runs = true;
-    auto first = run_case(base, builtin_runners(), keep);
+    // The built-in case run once with the run directories kept: the builder leaves the serialised
+    // model next to the results, which is the file the .nlm path then loads. It is the shared
+    // kept run (see ShippedPtpRuns above), which is this same call.
+    const ShippedPtpRuns& runs = shipped_ptp_runs();
+    REQUIRE(runs.kase != nullptr);
+    const ValidationCase& base = *runs.kase;
+    const RunOptions& keep = runs.keep_opt;
+    REQUIRE(runs.kept.has_value());
+    const auto& first = *runs.kept;
     REQUIRE(first.has_value());
     const fs::path nlm = keep.work_dir / base.id / ("seed-" + std::to_string(base.seeds.front())) / "model.nlm";
     REQUIRE(fs::is_regular_file(nlm));
@@ -315,7 +367,11 @@ TEST_CASE("a case can take its model from an .nlm file on disk", "[validate][e2e
     REQUIRE(r.has_value());
     expect_pass(*r);
 
-    SECTION("a runner may hand over a number only for a statistic the case marks derived") {
+    // The two blocks below were Catch2 SECTIONs until 2026-12-23. A test case with two leaf
+    // sections is executed twice from its first line, so everything above -- then two ten-seed
+    // runs -- ran twice to feed two blocks that share nothing but read-only inputs. They are
+    // plain blocks now: the same assertions, each made once.
+    {   // a runner may hand over a number only for a statistic the case marks derived
         // Some analytic references need a quantity that is not a statistic of the model (the mean
         // number in an M/M/1 system, say). A runner can put it in RunOutcome::derived - but only
         // for a statistic the *case* declares derived. Anything else would let a runner report a
@@ -349,35 +405,36 @@ TEST_CASE("a case can take its model from an .nlm file on disk", "[validate][e2e
         INFO(missing.error().message);
         CHECK(missing.error().message.find("derived but the runner produced no value") != std::string::npos);
     }
-    SECTION("a missing .nlm file is reported, not ignored") {
+    {   // a missing .nlm file is reported, not ignored
         ValidationCase missing = from_file;
         missing.model.nlm_path = (keep.work_dir / "no-such-model.nlm").string();
         auto bad = run_case(missing, builtin_runners(), options("e2e-nlm-missing", shipped_reference_root()));
         REQUIRE_FALSE(bad.has_value());
         CHECK(bad.error().code == Errc::Io);
     }
-    std::error_code ec;
-    fs::remove_all(keep.work_dir, ec);
 }
 
 TEST_CASE("run directories are cleaned up unless they are asked for", "[validate][e2e]") {
-    const CaseCatalogue cat = builtin_cases();
-    const ValidationCase& c = shipped(cat, "ptp-link-throughput-delay");
-    RunOptions o = options("e2e-cleanup", shipped_reference_root());
-    REQUIRE(run_case(c, builtin_runners(), o).has_value());
-    CHECK_FALSE(fs::exists(o.work_dir / c.id));
+    // Both runs are the shared ones (see ShippedPtpRuns above): the plain run, whose directory was
+    // looked for the moment it returned, and the kept run, whose directories are still there.
+    const ShippedPtpRuns& runs = shipped_ptp_runs();
+    REQUIRE(runs.kase != nullptr);
+    const ValidationCase& c = *runs.kase;
+    REQUIRE(runs.plain.has_value());
+    REQUIRE(runs.plain->has_value());
+    CHECK(runs.plain_dir_absent_after_run);
+    CHECK_FALSE(fs::exists(runs.plain_opt.work_dir / c.id));
 
-    RunOptions keep = options("e2e-cleanup-keep", shipped_reference_root());
-    keep.keep_runs = true;
-    REQUIRE(run_case(c, builtin_runners(), keep).has_value());
+    const RunOptions& keep = runs.keep_opt;
+    REQUIRE(runs.kept.has_value());
+    REQUIRE(runs.kept->has_value());
+    REQUIRE(c.seeds.size() == 10);
     for (std::uint64_t seed : c.seeds) {
         const fs::path dir = keep.work_dir / c.id / ("seed-" + std::to_string(seed));
         CHECK(fs::is_regular_file(dir / "meta.bin"));
         CHECK(fs::is_regular_file(dir / "scalars.bin"));
         CHECK(fs::is_directory(dir / "vectors"));
     }
-    std::error_code ec;
-    fs::remove_all(keep.work_dir, ec);
 }
 
 TEST_CASE("the harness refuses to invent numbers", "[validate][e2e]") {

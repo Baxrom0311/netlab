@@ -165,6 +165,7 @@ fix for the `catch2 -s` aborts had to be used by four suites in four different m
 - Determinism: same seed => bit-identical results, independent of thread count and platform.
   No wall-clock, no unordered_* iteration in anything that affects results, no std::random_device,
   no std::hash-dependent ordering, no floating-point-order dependence across threads.
+  Floating-point contraction is off on every target (`-ffp-contract=off`, `sim/CMakeLists.txt`).
 - Time is `netlab::SimTime` (int64 picoseconds). Doubles only at the API edge.
 - Event ordering key: (time, priority, source_id, sequence_no) — total order.
 - Every feature ships with tests (theory/analytic where possible). No feature is "done" untested.

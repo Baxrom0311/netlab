@@ -1,0 +1,13 @@
+# PROVENANCE of every file in this directory. Each is copied byte-for-byte from the reference
+# installation, OPNET Modeler 14.5 standard model library (models/std), and carries no header of
+# its own because any added line would change the data the reference reads. Not our work. Used
+# under the permission recorded in sim/CONTRACT.md. Read by op_prg_gdf_read, which looks here
+# first (src/opnet_c_shim.cpp, op_prg_gdf_read). The reader of these six is llm/llm_support.ex.c
+# (:484-494 performance tables, :960-972 adjustment tables), for llm/llm_mac.pr.c.
+# file	bytes	sha256	installation path
+eth10T_perf_params.csv	5539	6cdcc7e67efac6205060a48fedfcbf2a3021244da31845a7d1ddcda5f72ede3f	~/opnet_std/std-full-2026-12-24/llm/eth10T_perf_params.csv (models/std/llm/eth10T_perf_params.csv)
+eth100T_perf_params.csv	5384	8c66caf0f4e399002e177921cc93f5f1a06c6e697576c570e93c1cb8360995e8	~/opnet_std/std-full-2026-12-24/llm/eth100T_perf_params.csv (models/std/llm/eth100T_perf_params.csv)
+eth1000X_perf_params.csv	5472	5dda22fcfd9d36d559185b24cca4a2f34b4a3c71b7f3567786cac1ca328c67e2	~/opnet_std/std-full-2026-12-24/llm/eth1000X_perf_params.csv (models/std/llm/eth1000X_perf_params.csv)
+eth10T_perf_adj_params.csv	1791	75e2c674bdd87645ab8ed73535cbcc53c49f7921a491beb53e2337456695676c	~/opnet_std/std-full-2026-12-24/llm/eth10T_perf_adj_params.csv (models/std/llm/eth10T_perf_adj_params.csv)
+eth100T_perf_adj_params.csv	1790	cd610c1cb97543ec1a232eb68ee447cbbe7a1f4c7b41a6e90e6fe696fa0ba5d9	~/opnet_std/std-full-2026-12-24/llm/eth100T_perf_adj_params.csv (models/std/llm/eth100T_perf_adj_params.csv)
+eth1000X_perf_adj_params.csv	1791	75e2c674bdd87645ab8ed73535cbcc53c49f7921a491beb53e2337456695676c	~/opnet_std/std-full-2026-12-24/llm/eth1000X_perf_adj_params.csv (models/std/llm/eth1000X_perf_adj_params.csv)

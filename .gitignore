@@ -1,7 +1,9 @@
 # Build trees. `sim/build*` is the conventional place; TMPDIR must be set to a disk-backed
 # directory before any build (see CLAUDE.md) because /tmp here is a RAM disk.
-build/
-build*/
+# Anchored to the checkout root: an unanchored `build*/` also matched
+# sim/third_party/ns3/src/buildings/ and kept its sources out of #333.
+/build/
+/build*/
 sim/build*/
 
 # Claude Code agent worktrees - temporary copies of the checkout

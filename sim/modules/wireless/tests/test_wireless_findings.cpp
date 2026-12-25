@@ -589,10 +589,13 @@ TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
         return std::pair<process::Sample, process::Sample>{(*series)[0], (*series)[1]};
     };
 
-    // Transmit: the value NOW, the zero at the end of the transmission.
+    // Transmit: the value NOW, the zero at the end of the transmission. The value is the frame's
+    // charged total, PLCP overhead included: 8408 + 192e-6 x 11e6 = 10 520 for the data frame and
+    // 112 + 192 = 304 for the ACK. REWRITTEN 2026-12-24 for finding W41, which corrected what W2's
+    // fix had said about the reference: these were 8408 and 112, the MAC frame alone.
     {
         const auto [first, second] = pair_of(a.mac, stat::kDataTrafficSentBits);
-        CHECK(first.value == 8408.0);
+        CHECK(first.value == 10'520.0);
         CHECK(first.time == air_a[0].first);
         CHECK(second.value == 0.0);
         CHECK(second.time == air_a[0].second);
@@ -606,18 +609,17 @@ TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
     }
     {
         const auto [first, second] = pair_of(b.mac, stat::kControlTrafficSentBits);
-        CHECK(first.value == 112.0);
+        CHECK(first.value == 304.0);
         CHECK(first.time == air_b[0].first);
         CHECK(second.value == 0.0);
         CHECK(second.time == air_b[0].second);
     }
 
     // Receive: the value in the PAST, at the instant the frame's first bit arrived, and the zero
-    // now. The written value is the frame's CHARGED size, because that is what this module's
-    // packet carries - the air time divided back out of it is the same span either way.
+    // now. The written value is the frame's charged size, the same total the sender wrote.
     {
         const auto [first, second] = pair_of(b.mac, stat::kDataTrafficRcvdBits);
-        CHECK(first.value > 8408.0);        // charged bits include the preamble
+        CHECK(first.value == 10'520.0);     // charged bits include the preamble
         CHECK(first.time.ps() == air_a[0].first.ps() + prop);
         CHECK(second.value == 0.0);
         CHECK(second.time.ps() == air_a[0].second.ps() + prop);
@@ -631,6 +633,7 @@ TEST_CASE("W2: a traffic-volume sample pair spans the frame's air time",
     }
     {
         const auto [first, second] = pair_of(a.mac, stat::kControlTrafficRcvdBits);
+        CHECK(first.value == 304.0);        // finding W42: at the ACK's 1 Mbit/s, not 3344
         CHECK(first.time.ps() == air_b[0].first.ps() + prop);
         CHECK(second.value == 0.0);
         CHECK(second.time.ps() == air_b[0].second.ps() + prop);
@@ -707,15 +710,24 @@ TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmit
     for (std::int64_t t : starts_a)
         if (starts_b.count(t) != 0) ++simultaneous;
     // Both stations draw from [0, 31] on a shared contention round, so they land on the same slot
-    // about one round in thirty-two; measured, 36 coincidences. In every
-    // one of them BOTH stations transmitted - neither deferred to the other's reception, which is
-    // exactly what `forced_bk_end` buys the reference.
-    CHECK(simultaneous == 36);
+    // about one round in thirty-two; measured, 27 times. In every one of them BOTH stations
+    // transmitted - neither deferred to the other's reception, which is exactly what
+    // `forced_bk_end` buys the reference.
+    //
+    // REWRITTEN 2026-12-24 for finding W40: these three counts were 36, 711 and 652 (35, 702 and
+    // 661 before the lineage event order became the default, #326). A station
+    // that acknowledged the other's frame inside its own contention window used to go on to
+    // transmit without finishing that window, because answering clears `need_backoff_`; the
+    // reference's deference sets `perform_cw` again while `cw_required` stands
+    // (`wlan_mac.pr.c:6467-6470`), and so does ours now. With that one condition taken back out
+    // of `c_perform_backoff` the counts return to 36, 711 and 652 (measured on the merge of the
+    // case branch's 23328e8b, 2026-12-24, Debug ASan/UBSan GCC 15.2.0).
+    CHECK(simultaneous == 27);
 
     // And the freeze itself never sees a remainder below one whole slot, which is the structural
     // reason the flag cannot matter here: a backoff with nothing left has already fired.
-    CHECK(s.mac_of(a)->backoff_freezes() == 711);
-    CHECK(s.mac_of(b)->backoff_freezes() == 652);
+    CHECK(s.mac_of(a)->backoff_freezes() == 573);
+    CHECK(s.mac_of(b)->backoff_freezes() == 637);
 }
 
 // ---- W13: the control-frame rate and the OFDM PLCP --------------------------------------------

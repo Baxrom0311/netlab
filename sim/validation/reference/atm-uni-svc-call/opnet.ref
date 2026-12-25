@@ -1,0 +1,116 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case atm-uni-svc-call
+source opnet
+meta tool op_cvov
+meta mode vector_data
+meta net_name NLAC1
+meta window 0.005000..10.005000 s
+meta edge-tolerance 1000 ps (a sample printed within this of a window edge is reduced as if it sat on it)
+meta runs 4
+meta selection probe=NLAC1
+meta run-duration 10.005 s (-duration of every run)
+meta exported 2026-12-24T20:12:55Z
+meta command op_runsim -net_name NLAC1 -duration 10.005 -seed 1415 -kernel_type development -probe NLAC1 -ov_file NLACs1415 -log_file NLACs1415 -noprompt (bounded at 300 s, rule 12); then one op_cvov -vector_data -vector_data_format HOS# -time_precision 17 -data_precision 17 per pattern, 10 patterns
+meta captured-by netlab-validate parse-export
+meta derived-by netlab-validate parse-export --case atm-uni-svc-call
+meta statistic-selection probe NLAC1
+meta case-duration 10.005000 s
+
+value "dst.AAL|ATM.AAL5 Delay (sec)|max" 1.7325491221239999e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|max" 1415 1.7325491221239999e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|max" 3589 1.7325491221239999e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|max" 7932 1.7325491221239999e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|max" 9265 1.7325491221239999e-05
+
+value "dst.AAL|ATM.AAL5 Delay (sec)|mean" 1.5988094360221968e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|mean" 1415 1.5988094360221968e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|mean" 3589 1.5988094360221968e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|mean" 7932 1.5988094360221968e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|mean" 9265 1.5988094360221968e-05
+
+value "dst.AAL|ATM.AAL5 Delay (sec)|min" 1.4650593724850001e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|min" 1415 1.4650593724850001e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|min" 3589 1.4650593724850001e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|min" 7932 1.4650593724850001e-05
+sample "dst.AAL|ATM.AAL5 Delay (sec)|min" 9265 1.4650593724850001e-05
+
+value "dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time" 125928
+sample "dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time" 1415 125928
+sample "dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time" 3589 125928
+sample "dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time" 7932 125928
+sample "dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time" 9265 125928
+
+value "dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time" 297
+sample "dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time" 1415 297
+sample "dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time" 3589 297
+sample "dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time" 7932 297
+sample "dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time" 9265 297
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 2970
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 1415 2970
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 3589 2970
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 7932 2970
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 9265 2970
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 1.7322491220989999e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 1415 1.7322491220989999e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 3589 1.7322491220989999e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 7932 1.7322491220989999e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" 9265 1.7322491220989999e-05
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 1.325975691150635e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 1415 1.325975691150635e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 3589 1.325975691150635e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 7932 1.325975691150635e-05
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" 9265 1.325975691150635e-05
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 9.1969188282799995e-06
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 1415 9.1969188282799995e-06
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 3589 9.1969188282799995e-06
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 7932 9.1969188282799995e-06
+sample "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" 9265 9.1969188282799995e-06
+
+value "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 99000
+sample "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 1415 99000
+sample "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 3589 99000
+sample "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 7932 99000
+sample "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 9265 99000
+
+value "dst.traf_sink|ATM.Throughput (pkts)|count" 990
+sample "dst.traf_sink|ATM.Throughput (pkts)|count" 1415 990
+sample "dst.traf_sink|ATM.Throughput (pkts)|count" 3589 990
+sample "dst.traf_sink|ATM.Throughput (pkts)|count" 7932 990
+sample "dst.traf_sink|ATM.Throughput (pkts)|count" 9265 990
+
+value "dst.traf_sink|ATM.Throughput (pkts)|first-time" 0.11004416853599999
+sample "dst.traf_sink|ATM.Throughput (pkts)|first-time" 1415 0.11004416853599999
+sample "dst.traf_sink|ATM.Throughput (pkts)|first-time" 3589 0.11004416853599999
+sample "dst.traf_sink|ATM.Throughput (pkts)|first-time" 7932 0.11004416853599999
+sample "dst.traf_sink|ATM.Throughput (pkts)|first-time" 9265 0.11004416853599999
+
+value "src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 0
+sample "src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 1415 0
+sample "src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 3589 0
+sample "src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 7932 0
+sample "src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 9265 0
+
+value "src.ATM_call_control|ATM.Call Setup Time (sec)|mean" 2.7604650205749998e-05
+sample "src.ATM_call_control|ATM.Call Setup Time (sec)|mean" 1415 2.7604650205749998e-05
+sample "src.ATM_call_control|ATM.Call Setup Time (sec)|mean" 3589 2.7604650205749998e-05
+sample "src.ATM_call_control|ATM.Call Setup Time (sec)|mean" 7932 2.7604650205749998e-05
+sample "src.ATM_call_control|ATM.Call Setup Time (sec)|mean" 9265 2.7604650205749998e-05
+
+value "src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time" 297
+sample "src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time" 1415 297
+sample "src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time" 3589 297
+sample "src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time" 7932 297
+sample "src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time" 9265 297
+
+value "src.traf_src|ATM.Load (bits)|sum-per-time" 99000
+sample "src.traf_src|ATM.Load (bits)|sum-per-time" 1415 99000
+sample "src.traf_src|ATM.Load (bits)|sum-per-time" 3589 99000
+sample "src.traf_src|ATM.Load (bits)|sum-per-time" 7932 99000
+sample "src.traf_src|ATM.Load (bits)|sum-per-time" 9265 99000

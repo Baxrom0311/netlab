@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 5,
  "name": "opnet_zigbee_devices",
  "description": "Device structures of the OPNET Modeler 14.5 zigbee node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -133,7 +133,15 @@
      "src_module": "wireless_rx",
      "dst_module": "802_15_4_mac",
      "src_stat": "[0].radio receiver.received power (W)",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ]
   }

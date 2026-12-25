@@ -98,11 +98,12 @@ FormatDef ip_mac_req_def() {
     FormatDef d;
     d.name = std::string(fmt_name::kIpMacReq);
     d.fields = {
-        FieldDef::int_("dest_addr", 0),
-        FieldDef::int_("protocol_type", 0),
-        FieldDef::int_("vlan_id", 0),
-        FieldDef::int_("src_mac_addr", 0),
-        FieldDef::uint_("hsrp_info", 64),
+        // The file's own defaults: -1, 0, 0, -1 and a declared nil.
+        FieldDef::int_("dest_addr", 0, -1),
+        FieldDef::int_("protocol_type", 0, 0),
+        FieldDef::int_("vlan_id", 0, 0),
+        FieldDef::int_("src_mac_addr", 0, -1),
+        FieldDef::uint_("hsrp_info", 64, 0),
     };
     return d;
 }
@@ -111,10 +112,11 @@ FormatDef eth_mac_ind_def() {
     FormatDef d;
     d.name = std::string(fmt_name::kEthMacInd);
     d.fields = {
-        FieldDef::int_("dest_addr", 64),
-        FieldDef::int_("src_addr", 64),
-        FieldDef::int_("protocol_type", 32),
-        FieldDef::int_("vlan_id", 32),
+        // ethernet/eth_mac_ind.ic.m declares -1, -1, 0 and 0.
+        FieldDef::int_("dest_addr", 64, -1),
+        FieldDef::int_("src_addr", 64, -1),
+        FieldDef::int_("protocol_type", 32, 0),
+        FieldDef::int_("vlan_id", 32, 0),
     };
     return d;
 }
@@ -125,9 +127,12 @@ FormatDef bridge_indication_def() {
     FormatDef d;
     d.name = std::string(fmt_name::kBridgeIndication);
     d.fields = {
-        FieldDef::int_("src_addr", 64),  FieldDef::int_("dest_addr", 64),  FieldDef::int_("protocol_type", 32),
+        // `dest_addr` and `pvid` start at what the bridge's relay has always read an unwritten
+        // one as (bridge.cpp, BridgeRelay: the broadcast address and VLAN 1). A default belongs
+        // in the format, where every reader sees the same one, not in one reader's fallback.
+        FieldDef::int_("src_addr", 64),  FieldDef::int_("dest_addr", 64, kBroadcastAddr),  FieldDef::int_("protocol_type", 32),
         FieldDef::int_("port_no", 32),   FieldDef::int_("in_strm", 32),    FieldDef::real("time_stamp"),
-        FieldDef::int_("pvid", 32),      FieldDef::int_("user_priority", 32), FieldDef::uint_("from_rsm", 1),
+        FieldDef::int_("pvid", 32, 1),   FieldDef::int_("user_priority", 32), FieldDef::uint_("from_rsm", 1),
     };
     return d;
 }

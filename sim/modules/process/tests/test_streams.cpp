@@ -217,6 +217,75 @@ TEST_CASE("statistic wires evaluate triggers against the previous value (initial
     CHECK(run_statwire(t, {}, IntrptMethod::Scheduled, true).empty());
 }
 
+// Finding K89 (c), measured on the reference (sim/tools/opnet/probes/k88-k89-bus/run.txt): a write
+// none of the wire's triggers fires on delivers no interrupt and still moves the level the
+// destination reads. ethcoax_station_adv's `stat_0` has its rising edge off; a 1 written at 1.0 s
+// read 1 at 1.5 s. Here a falling-edge-only wire, with and without a delay; and the order of one
+// instant: a 0 that fires and a 1 that does not, written back to back, leave the level at 1 although
+// the 0's interrupt is delivered after the 1 was written.
+TEST_CASE("a write the wire does not trigger on still moves the level it reads (K89 c)", "[k89]") {
+    for (const SimTime delay : {SimTime{}, ms(10)}) {
+        INFO("wire delay " << delay.seconds());
+        Network net({.seed = 1});
+        std::vector<Event> log;
+        auto s = add_scripted(net, "s");
+        auto d = add_scripted(net, "d", &log);
+        const ObjId sm = add_proc(net, "n", "s", "s");
+        const ObjId dm = add_proc(net, "n", "d", "d");
+        StatwireAttrs w;
+        w.src_stat = "Test.Level";
+        w.dest_index = 0;
+        w.delay = delay;
+        w.triggers = StatwireTriggers{.rising = false, .falling = true};
+        REQUIRE(net.add_statwire(sm, dm, w));
+        Stathandle h;
+        s->on_init = [&](Process&) {
+            h = *op_stat_reg("Test.Level", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+            REQUIRE(op_intrpt_schedule_self(ms(100), 1));
+            REQUIRE(op_intrpt_schedule_self(ms(200), 2));
+            REQUIRE(op_intrpt_schedule_self(ms(400), 3));
+        };
+        s->on_intrpt = [&](Process&, const Interrupt& in) {
+            if (in.code == 1) REQUIRE(op_stat_write(h, 1.0));  // rising: no interrupt
+            if (in.code == 2) REQUIRE(op_stat_write(h, 0.0));  // falling: an interrupt
+            if (in.code == 3) {
+                REQUIRE(op_stat_write(h, 1.0));  // rising: no interrupt
+                REQUIRE(op_stat_write(h, 0.0));  // falling: an interrupt, delivered later
+                REQUIRE(op_stat_write(h, 1.0));  // rising: no interrupt, and the newest level
+            }
+        };
+        std::vector<double> reads;  // the level at 105, 150, 250 and 450 ms
+        d->on_init = [&](Process&) {
+            for (int t : {105, 150, 250, 450}) REQUIRE(op_intrpt_schedule_self(ms(t), t));
+        };
+        std::vector<double> at_interrupt;
+        d->on_intrpt = [&](Process&, const Interrupt& in) {
+            const double level = op_stat_local_read(0).value_or(-999);
+            if (in.type == IntrptType::Self) reads.push_back(level);
+            if (in.type == IntrptType::Stat) at_interrupt.push_back(level);
+        };
+        REQUIRE(net.run_until(sec(1)));
+        REQUIRE(net.errors().empty());
+        std::vector<double> fired;
+        for (const auto& e : log)
+            if (e.type == IntrptType::Stat) fired.push_back(e.stat_value);
+        CHECK(fired == std::vector<double>{0.0, 0.0});  // the two falling edges, and nothing else
+        REQUIRE(reads.size() == 4);
+        // 105 ms: the 1 of 100 ms is there on a wire without delay, and not yet on one of 10 ms,
+        // whose level is then still the unwritten one: OPC_DBL_INVALID for a process that is not
+        // reference code (kp.hpp, op_stat_local_read), a value and not an error.
+        CHECK(reads[0] == (delay == SimTime{} ? 1.0 : OPC_DBL_INVALID));
+        CHECK(reads[1] == 1.0);  // 150 ms: the probe's "reads 1 at 1.5 s"
+        CHECK(reads[2] == 0.0);  // 250 ms: the falling edge of 200 ms
+        CHECK(reads[3] == 1.0);  // 450 ms: the last write of 400 ms, not the 0 before it
+        REQUIRE(at_interrupt.size() == 2);
+        CHECK(at_interrupt[0] == 0.0);
+        // The 0 of 400 ms is delivered after the 1 that followed it was written. Without a delay
+        // that 1 is already the level; with one, it is still on its way behind the 0, in order.
+        CHECK(at_interrupt[1] == (delay == SimTime{} ? 1.0 : 0.0));
+    }
+}
+
 TEST_CASE("op_stat_local_read is OPC_DBL_INVALID before any delivery") {
     Network net({.seed = 1});
     auto s = add_scripted(net, "s");

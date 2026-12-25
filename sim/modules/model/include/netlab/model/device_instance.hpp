@@ -62,6 +62,7 @@ struct PendingBusWire {
     std::string dst_module;
     int dest_index = 0;
     std::string name;        // the document's name for the connection
+    process::StatwireTriggers triggers{};  // the document's, for the wire the tap will make
 };
 
 // Where each of the device's modules landed, so a test can drive it.

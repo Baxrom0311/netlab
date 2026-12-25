@@ -593,12 +593,26 @@ std::size_t op_prg_cmo_live(CmoHandle h);
 //
 // Two deviations, both stated rather than hidden:
 //  * the reference resolves `file_name` against the model directory search path (`mod_dirs`; its
-//    own failure message says so, oms_dist_support.ex.c:447-450). This product has no mod_dirs,
-//    so the name is used as given.
+//    own failure message says so, oms_dist_support.ex.c:447-450). This form has none and uses the
+//    name as given; the form below takes a search path, and the reference's C reaches that one.
 //  * a line is kept verbatim, including its trailing tabs and spaces, because that is what the
 //    `" ,/\t"` delimiter sets of the callers expect to do the stripping.
 // An unreadable file is `NotFound`, which is the reference's OPC_NIL that every caller tests.
 KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name);
+// The same read with a search path, standing where the reference's `mod_dirs` stands (2026-12-25).
+// A name with a directory part is opened as given and the path is not used. A bare name is looked
+// for in each directory of `search_dirs` in order, and the first regular file found is read:
+//  * with a suffix (`x.gdf`, `x.csv`), as given;
+//  * without one, as `<name>.gdf`, then as `<name>.csv`. The reference passes bare names
+//    (ref/src/llm_support.ex.c:484-494 "eth10T_perf_params") whose shipped files are .csv, and
+//    its own comment says it parses "the GDF/CSV file" (:481), so both suffixes are its generic
+//    data file. Which one it prefers when a directory holds both is NOT measured; .gdf first is
+//    this product's choice, made once so the answer never depends on the directory's listing order.
+// The result depends on the directories and their contents and on nothing else -- not on thread,
+// partition or call order -- so the read is as deterministic as the files are. Not found anywhere
+// is `NotFound`, as above.
+KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name,
+                                                   const std::vector<std::string>& search_dirs);
 KpStatus op_prg_insert_sorted(List& l, void* elem, const std::function<int(const void*, const void*)>& cmp);
 // The reference's global lock, taken around the one-time setup of state shared by every copy of a
 // model (`ospf/ospf_pkt_sup.ex.c:44-75` defines its pooled memory objects and registers its print

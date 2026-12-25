@@ -5,7 +5,7 @@
 
 namespace netlab {
 
-SimTime SimTime::from_seconds(double s) {
+SimTime SimTime::from_seconds(double s) noexcept {
     return SimTime{static_cast<std::int64_t>(std::llround(s * 1e12))};
 }
 

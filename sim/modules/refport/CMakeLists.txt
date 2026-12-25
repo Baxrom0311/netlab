@@ -31,6 +31,7 @@ add_library(netlab_refport
   src/ref_wlan_stages.cpp
   src/ref_prm_defaults.cpp
   src/ref_ip_support.cpp
+  src/ref_ethernet_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
   src/atm_formats.cpp
@@ -176,9 +177,22 @@ add_library(netlab_refport
   ref/src/ams_atm_call_dst_v3.pr.c
   ref/src/fddi_addr_resolve_sup_v4.ex.c
   ref/src/fddi_mac_v4.pr.c
-  ref/src/eth_mac_v2.pr.c)
+  ref/src/eth_mac_v2.pr.c
+  # llm/llm_mac.pr.c's link closure, 2026-12-25. ref/src/llm_mac.pr.c itself is copied in and NOT
+  # listed here: it calls ip_support_ip_pkt_socket_info_extract and
+  # ip_support_ip_pkt_socket_info_contents_destroy (ip/ip_support.ex.c), which no file in this
+  # build defines yet, so whole_archive_link would fail on it. It joins when ip_support.ex.c does.
+  ref/src/llm_support.ex.c
+  ref/src/llms_notif_log_support.ex.c
+  ref/src/ethernet_support.ex.c
+  ref/src/oms_bkg_util.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
+# The reference's own data files (ref/data, ref/data/PROVENANCE.tsv): the first directory
+# op_prg_gdf_read looks in (src/opnet_c_shim.cpp). An absolute path into the source tree, as every
+# other data directory of this project is (model/library/devices, validation/reference).
+target_compile_definitions(netlab_refport PRIVATE
+  NETLAB_REFPORT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ref/data")
 
 
 # Finding K50: every C object of this library has its .data and .bss moved into two named sections
@@ -225,6 +239,10 @@ target_link_libraries(netlab_refport PUBLIC netlab_udp)
 # the curve and the processing gain through the wireless module's own port of wlan_ber.ps.c
 # (wireless::stages). netlab_wireless does not link netlab_refport, so there is no cycle.
 target_link_libraries(netlab_refport PUBLIC netlab_wireless)
+# netlab_ethernet: src/ref_ethernet_support.cpp materialises the reference's ethernet_v2 `fields`
+# structure over the ethernet module's own format, and sizes the frame as its MAC does
+# (ethernet::refresh_frame_size). netlab_ethernet does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_ethernet)
 
 # ---- the warning bar, and the one exception to it -----------------------------------------------
 #
@@ -497,6 +515,21 @@ set_source_files_properties(ref/src/oms_buffer.ex.c
 # Process models GENERATED from the reference's .pr.m by the reference's own op_mko (each file's
 # header names its manifest row), 2026-12-22. They are the same generated form as a shipped
 # .pr.c and take the same relaxation.
+# llm_mac's support files, 2026-12-25. Measured with this target's flags, GCC 15.2 and Clang
+# 21.1.8: three need nothing beyond the relaxation block.
+# ref/src/llm_support.ex.c -- -Wsometimes-uninitialized, 1 site (:933), Clang alone: `temp_dsptr`
+#   after a switch over the LAN type whose default assigns nothing. Recorded in
+#   tests/flow_gate_baseline.txt and finding K132, and read there.
+set_source_files_properties(ref/src/llm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+set_source_files_properties(
+  ref/src/llms_notif_log_support.ex.c
+  ref/src/ethernet_support.ex.c
+  ref/src/oms_bkg_util.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(
   ref/src/tr_hub_proc.pr.c
   ref/src/fddi_hub_proc.pr.c
@@ -1152,6 +1185,7 @@ include(cmake/bulk_models.cmake)
 # as C, under the same warning set and sanitizers as ref/src, with no relaxation.
 add_executable(netlab_refport_tests
   tests/test_wlan_mac.cpp
+  tests/test_llm_support.cpp
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
   tests/test_isakmp_support.cpp
@@ -1199,6 +1233,9 @@ add_executable(netlab_refport_tests
   tests/test_k81_field_width.cpp
   tests/k6_struct_probe.c
   tests/test_k6_struct_fields.cpp
+  tests/k121_ici_probe.c
+  tests/test_k121_ici_probe.cpp
+  tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
   tests/test_ip_vpn_config.cpp
@@ -1227,7 +1264,8 @@ set_source_files_properties(tests/atm_models_c_probe.c
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_atm netlab_model_json netlab_ethernet
                       netlab_wireless Catch2::Catch2WithMain)
 target_compile_definitions(netlab_refport_tests PRIVATE
-  NLM_DEVICE_LIB_DIR="${CMAKE_SOURCE_DIR}/modules/model/library/devices")
+  NLM_DEVICE_LIB_DIR="${CMAKE_SOURCE_DIR}/modules/model/library/devices"
+  NETLAB_REFPORT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ref/data")
 # tests/tail_c_probe.c is OURS and is C for the same reason (tests/tail_c_probe.h), and gets the
 # same relaxation for the same reason.
 set_source_files_properties(tests/tail_c_probe.c
@@ -1239,6 +1277,9 @@ set_source_files_properties(tests/k81_field_width_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/k6_struct_probe.c is OURS: the process code of the K6 VM probe, the same way.
 set_source_files_properties(tests/k6_struct_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/k121_ici_probe.c is OURS: the process code of the K121/K2 VM probe, the same way.
+set_source_files_properties(tests/k121_ici_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # What the reference printed for that probe, which the test compares against line for line.
 target_compile_definitions(netlab_refport_tests PRIVATE
@@ -1440,7 +1481,7 @@ add_test(NAME netlab_refport_whole_archive_link
   COMMAND ${CMAKE_COMMAND}
           -DNETLAB_CXX=${CMAKE_CXX_COMPILER}
           -DNETLAB_ARCHIVE=$<TARGET_FILE:netlab_refport>
-          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_wireless>|$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
+          "-DNETLAB_LIBS=$<JOIN:$<TARGET_FILE:netlab_wireless>|$<TARGET_FILE:netlab_ethernet>|$<TARGET_FILE:netlab_process>|$<TARGET_FILE:netlab_kernel>|$<TARGET_FILE:netlab_packet>|$<TARGET_FILE:netlab_core>|$<TARGET_FILE:netlab_rng>|$<TARGET_FILE:netlab_results>|$<TARGET_FILE:netlab_ip>|$<TARGET_FILE:netlab_netaddr>|$<TARGET_FILE:netlab_udp>|$<TARGET_FILE:netlab_netmodel>,>"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/whole_archive_link.cmake)
 set_tests_properties(netlab_refport_whole_archive_link PROPERTIES TIMEOUT 600)
 
@@ -1505,3 +1546,132 @@ add_test(NAME netlab_refport_entry_point_types
   COMMAND ${CMAKE_COMMAND} -E env python3 -I
           ${CMAKE_CURRENT_SOURCE_DIR}/tests/entry_point_types.py
           ${CMAKE_CURRENT_SOURCE_DIR})
+
+# ---- the optimised build: what GCC 15 says only at -O2 and above, about the reference's C --------
+#
+# A Release tree (-O3, the build an interface ships in) did not build with -Werror until
+# 2026-12-24: GCC 15.2 reports four classes over ref/src/ that it never reports at -O0, because
+# they come from inlining, from _FORTIFY_SOURCE (which Ubuntu's GCC turns on whenever it
+# optimises) or from NDEBUG. Measured on that day over main at 0726a5b9, `ninja -k 0` of a Release
+# tree: 45 -Wmaybe-uninitialized, 7 -Wstringop-truncation, 2 -Wunused-result and one redefinition
+# of NDEBUG, in 20 files of ref/src/ and in nothing else of the reference's; over main at ffccb44b
+# (#329) five more -Wmaybe-uninitialized, in the three wlan files #328 brought; over main at
+# 2b2585c8 (#330, the ATM devices) 52 more in 19 ATM and PNNI files, one more -Wunused-result and
+# one -Warray-bounds (with -Wstringop-overflow behind it). The reference's C
+# stays verbatim (CONTRACT.md); each class is switched off for the files that raise it and for
+# nothing else, and APPENDED, so the per-file options above are kept. This block is last so that no
+# set_source_files_properties call can replace what it appends.
+#
+# NDEBUG. ref/src/oms_ptree.ex.c:22 defines it itself, to turn its own assert()s off, and the
+# Release flags define it again on the command line (-Werror: "NDEBUG redefined"). No other file of
+# ref/src/ calls assert. The reference's C is compiled the same way in every build type, so NDEBUG
+# is the reference's to define: -UNDEBUG on every ref/src/ C file undoes the build type's, and
+# oms_ptree's own #define is then the only one, as in a Debug build.
+get_target_property(_netlab_refport_sources netlab_refport SOURCES)
+list(FILTER _netlab_refport_sources INCLUDE REGEX "^ref/src/.*\\.c$")
+set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
+  APPEND PROPERTY COMPILE_OPTIONS -UNDEBUG)
+#
+# -Wmaybe-uninitialized, GCC only (Clang has no such class; its counterpart is the flow gate). GCC
+# 15 at -O0 reports none of these. Every site is a read of a local the reference leaves unassigned
+# on some path, and they fall in three kinds:
+#   (a) The variable Clang's flow analysis already reports in that file, so the site is counted and
+#       ratcheted by netlab_refport_flow_gate (tests/flow_gate_baseline.txt), the check this product
+#       holds the reference's uninitialised reads to; GCC names the line it inlined the read into,
+#       Clang the line it is made on. fddi_addr_resolve_sup_v4.ex.c `temp_addr_list_ptr`;
+#       fddi_mac_v4.pr.c `next_mac_node_objid`, `tk_usable`, `pkptr`, `fddi_trace_active`,
+#       `accum_bandwidth`; oms_basetraf.ex.c `tpal_objid`, `pps_profile_hndl`; oms_bgutil.ex.c
+#       `time`, `bg_pk_delay`, `background_work_in_q`; oms_buffer.ex.c `del_dev`;
+#       oms_dist_support.ex.c `dist_handle`; oms_packet_discarder.pr.c `list_reordering_required`;
+#       oms_pkt_analyzer.ex.c `frag_segptr`; oms_ptree.ex.c `curr_node_ptr`; oms_qm.ex.c
+#       `num_packets`; pnni_overload_proc.pr.c `pnni_pr_handle` (K87 b); rpg_flow.pr.c
+#       `current_time` and rpg_mgr.pr.c `k` (K96), `arrival_proc_objid`; tr_addr_resolve_sup.ex.c
+#       `temp_addr_list_ptr`; tr_mac_op_v2.pr.c `next_mac_node_objid`; wlan_mac.pr.c
+#       `wlan_transmit_frame_ptr`, `ap_phy_char_flag`; wlan_mac_hcf.pr.c `ap_phy_char_flag`,
+#       `max_cw_ac`; wlan_mac_interface.pr.c `pkptr` (the three wlan files came with #328 and raised
+#       these five the day this block was written). From #330:
+#       ams_aal5_conn_v3.pr.c `aal_argmem_ptr`, `intrpt_code`; ams_aal_disp_v3.pr.c `if_iciptr`;
+#       ams_atm_call_dst_v3.pr.c `atm_signal_pkptr`, `intrpt_type`; ams_atm_call_net_v3.pr.c
+#       `atm_signal_pkptr`, `intrpt_code`, `intrpt_type`; ams_atm_call_src_v3.pr.c
+#       `atm_signal_pkptr`, `intrpt_type`; ams_atm_dr_v3.pr.c `pk_ptr`; ams_atm_ima_support.ex.c
+#       `lead_port_index`, `num_active_ports`; ams_atm_layer_v3.pr.c `intrpt_code`, `intrpt_ici`,
+#       `intrpt_strm`; ams_atm_notif_log_support_v2.ex.c `pcr`, `protocol_str`;
+#       ams_atm_signaling.pr.c `intrpt_code`, `intrpt_ici`, `intrpt_strm`, `intrpt_type`;
+#       ams_atm_support_v3.ex.c `port_num`, `pvx_info`, `vp_ptr`; ams_atm_sw_v3.pr.c `CCR`,
+#       `assoc_slot_credit`, `assoc_slot_offset`; ams_atm_trans_v3.pr.c `atm_cell_pkptr`,
+#       `intrpt_strm`, `port_value`, `vci_value`, `vpi_value`; ams_ipif_v4.pr.c `local_minor_port`;
+#       ams_qm_support.ex.c `q_index`; ams_tm_support.ex.c `per_vc_queue_index`;
+#       pnni_sig_support.ex.c `x`; pnni_support.ex.c `lower_avcr_bound`, `upper_avcr_bound`.
+#   (b) A switch over every enumerator of its type with no default, which GCC reads as open to a
+#       value outside the enumeration and Clang does not: oms_bgutil.ex.c:5154 `new_dist_handle`
+#       (oms_bgutil_distribution_update) and :5384 `new_dist_ptr` (the service-time update), each
+#       assigned in all six OmsT_Bgutil_Pdf cases.
+#   (c) Across a call, which flow analysis cannot see, on a path this product does not reach:
+#       oms_rr.ex.c:552 `inner_pkptr` and `pk_fmt` are left unset by oms_rr_route_pkt_get when no
+#       registered format is in the packet, and oms_rr_info_record_in_file ignores its status --
+#       nothing in this tree calls oms_rr_info_record_in_file; oms_sv.ex.c:1057
+#       `protocol_set_array` is read for a mapping line seen before any _SECTION_ line of the gdf
+#       file -- the file is read by prg_gdf_read, which src/prg_c_shim.cpp refuses
+#       (NETLAB_NO_ANALOGUE), so the parse stops before it reads one; ams_ipif_v4.pr.c:2934
+#       `ATM_addr`, which ams_arp_rtab_phys_addr_get leaves unset when the lookup fails, is read
+#       only by the `LTRACE_ACTIVE` trace, which needs a debugger to enable a label (process/src/
+#       coverage.cpp, op_prg_odb_ltrace_active) and this product has none; on that failure the
+#       caller (:1255-1259) then sets it to the broadcast address.
+#   (d) Written through a pointer by a getter on every path the caller reaches, which GCC does not
+#       follow: ams_atm_address_support.ex.c:634-636 `node_{1,2}_current_level_id`,
+#       `_child_level_id`, `_hierarchy_info_size`, `_atm_address`, and :704 `pg_{1,2}_level_id`,
+#       `pg_{1,2}_size`. atm_node_id_param_get and atm_peer_group_id_param_get leave the value
+#       unset only for a nil id, which both equality checks have already returned on (:606-617,
+#       :680-690), and each is called with a constant that has its case.
+#   llm_support.ex.c, 2026-12-25, measured by the GCC 15.2 Release build of this branch: (a)
+#       `temp_dsptr` (:755, :820, :937, inlined from llm_support_dist_load, whose site is :933) and
+#       `lan_speed` (:780), both K132; (d) `low_index` (:723), written by
+#       llm_lan_station_index_find (:867-910) on every path once the table is in ascending station
+#       order, which llm_lan_perf_table_create sorts it into (:602-604).
+set_property(SOURCE
+  ref/src/fddi_addr_resolve_sup_v4.ex.c ref/src/fddi_mac_v4.pr.c ref/src/oms_basetraf.ex.c
+  ref/src/oms_bgutil.ex.c ref/src/oms_buffer.ex.c ref/src/oms_dist_support.ex.c
+  ref/src/oms_packet_discarder.pr.c ref/src/oms_pkt_analyzer.ex.c ref/src/oms_ptree.ex.c
+  ref/src/oms_qm.ex.c ref/src/oms_rr.ex.c ref/src/oms_sv.ex.c ref/src/pnni_overload_proc.pr.c
+  ref/src/rpg_flow.pr.c ref/src/rpg_mgr.pr.c ref/src/tr_addr_resolve_sup.ex.c
+  ref/src/tr_mac_op_v2.pr.c ref/src/wlan_mac.pr.c ref/src/wlan_mac_hcf.pr.c
+  ref/src/wlan_mac_interface.pr.c
+  ref/src/ams_aal5_conn_v3.pr.c ref/src/ams_aal_disp_v3.pr.c ref/src/ams_atm_address_support.ex.c
+  ref/src/ams_atm_call_dst_v3.pr.c ref/src/ams_atm_call_net_v3.pr.c ref/src/ams_atm_call_src_v3.pr.c
+  ref/src/ams_atm_dr_v3.pr.c ref/src/ams_atm_ima_support.ex.c ref/src/ams_atm_layer_v3.pr.c
+  ref/src/ams_atm_notif_log_support_v2.ex.c ref/src/ams_atm_signaling.pr.c
+  ref/src/ams_atm_support_v3.ex.c ref/src/ams_atm_sw_v3.pr.c ref/src/ams_atm_trans_v3.pr.c
+  ref/src/ams_ipif_v4.pr.c ref/src/ams_qm_support.ex.c ref/src/ams_tm_support.ex.c
+  ref/src/pnni_sig_support.ex.c ref/src/pnni_support.ex.c
+  ref/src/llm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>)
+#
+# -Wstringop-truncation, GCC only, from _FORTIFY_SOURCE: docsis_attribute_definer.pr.c, seven
+# sites (:192, :364, :605, :801, :944, :1024, :1153), each the same statement in the branch that
+# has just logged a profile name longer than DOCSISC_MAX_PROFILE_NAME_LENGTH (80):
+# `strncat (dst, temp_name, 80 - 1)` into a fresh 80-byte op_prg_mem_alloc, which is calloc here
+# (process/src/kp.cpp), so 79 bytes and the terminator fit. Truncating is what the branch is for.
+set_property(SOURCE ref/src/docsis_attribute_definer.pr.c TARGET_DIRECTORY netlab_refport
+  APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-stringop-truncation>)
+#
+# -Wunused-result, from _FORTIFY_SOURCE's warn_unused_result on fscanf: oms_ext_file_support.ex.c
+# :305 and :323, the two `while (!feof (fp)) { fscanf (fp, "%c", &buffer); ... }` copy loops of
+# Oms_Ext_File_Info_Prepend. Ignoring that result is finding K28 (the last byte is copied twice),
+# which tests/test_oms_ext_file.cpp pins; not patched. ams_atm_support_v3.ex.c:7846, the
+# `while (!feof (fp)) { buf = op_prg_mem_alloc (256); fgets (buf, 256, fp); ... }` read of the
+# trunk report (ams_atm_trunk_report_sorted_print): the pass that meets end of file reads nothing
+# into a buffer that op_prg_mem_alloc (calloc here) zeroed, and `buf[0] != '\0'` skips it.
+set_property(SOURCE ref/src/oms_ext_file_support.ex.c ref/src/ams_atm_support_v3.ex.c
+  TARGET_DIRECTORY netlab_refport APPEND PROPERTY COMPILE_OPTIONS -Wno-unused-result)
+#
+# -Warray-bounds and -Wstringop-overflow, GCC only, one site reported twice (the second shows only
+# once the first is off): ams_atm_call_control.pr.c:821, `strcpy (pvx_element_ptr->
+# source_port_name, "Unassigned")` in ams_call_control_setup. Finding K123: in sequential setup
+# mode (spvx_setup_mode 1) with a call in progress, :802 sets pvx_element_ptr to OPC_NIL, and :816
+# and :821 use it before the nil test at :824; GCC sees the write through nil on that path. The
+# reference's defect, not patched. Not reached here: nothing in this tree sets the mode to 1
+# (ams_atm_spvx_setup_mode_set's one caller is tests/atm_tier2_c_probe.c, with 3; the default is 0).
+set_property(SOURCE ref/src/ams_atm_call_control.pr.c TARGET_DIRECTORY netlab_refport
+  APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-array-bounds>
+  $<$<C_COMPILER_ID:GNU>:-Wno-stringop-overflow>)

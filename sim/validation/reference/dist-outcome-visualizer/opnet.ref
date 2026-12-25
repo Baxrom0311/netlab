@@ -1,0 +1,196 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case dist-outcome-visualizer
+source opnet
+meta tool op_cvov
+meta mode vector_data
+meta net_name NLVC3
+meta window 0.000000..3600.000000 s
+meta edge-tolerance 1000 ps (a sample printed within this of a window edge is reduced as if it sat on it)
+meta runs 20
+meta selection probe=NLVC3
+meta run-duration 3600 s (-duration of every run)
+meta exported 2026-12-24T10:02:55Z
+meta command "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLVC3 -duration 3600 -seed 1058 -kernel_type development -probe NLVC3 -ov_file NLVC3s1058 -log_file NLVC3s1058 -noprompt  ; (then one op_cvov per vector, four, of the form) "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m NLVC3s1058 -vector_data -vector_data_format HOS# -output_file_path "C:\Users\Docker\nlvc_stage\NLVC3s1058.ser1.txt" -time_precision 17 -data_precision 17 -vector_patterns "...gamma_vs_exponential.Distribution.Distribution Outcomes <gamma (1, 1) [Only Positive Outcomes]>"
+meta captured-by netlab-validate parse-export
+meta derived-by netlab-validate parse-export --case dist-outcome-visualizer
+meta statistic-selection probe NLVC3
+meta case-duration 3600.000000 s
+
+value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 781 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 899 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 1058 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 1415 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 1971 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 2097 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 2643 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 2862 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 2884 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 3589 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 3832 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 3846 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 4944 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 5923 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 6406 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 6939 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 7932 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 7950 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 9265 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count" 9375 10000
+
+value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 0.98534237628365506
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 781 0.98666386852124255
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 899 0.97313231343928364
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 1058 0.97234393640910699
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 1415 0.98023182033970824
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 1971 0.99355303116448468
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 2097 0.97407088587001622
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 2643 0.98359186012828448
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 2862 0.99431482958189021
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 2884 0.9985838133465873
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 3589 0.99500502192148144
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 3832 0.97792491401386927
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 3846 0.9794005485901045
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 4944 0.98884602707340841
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 5923 0.99279073991729982
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 6406 0.99304930556411386
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 6939 0.97719071906846566
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 7932 0.98718520438517099
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 7950 0.98070934089400341
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 9265 0.99009115668222114
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean" 9375 0.98816818876235757
+
+value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 781 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 899 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 1058 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 1415 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 1971 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 2097 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 2643 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 2862 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 2884 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 3589 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 3832 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 3846 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 4944 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 5923 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 6406 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 6939 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 7932 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 7950 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 9265 10000
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 9375 10000
+
+value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 1.0035646046978359
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 781 0.99025428572157304
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 899 1.0040949297685637
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 1058 1.0071151857996803
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 1415 1.0035055877360701
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 1971 1.0049005999158391
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 2097 1.0126241088800105
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 2643 1.0031093217680542
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 2862 0.99576754920189492
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 2884 1.0040374573186501
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 3589 1.0034733907413902
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 3832 1.0201391002093769
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 3846 1.0115620499311961
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 4944 1.006186669243232
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 5923 0.98151218020807451
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 6406 1.0164120950584536
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 6939 0.98870958355630578
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 7932 0.9994769690675217
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 7950 1.0188345635978946
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 9265 0.99323280731003893
+sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 9375 1.0063436589228927
+
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 781 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 899 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 1058 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 1415 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 1971 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 2097 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 2643 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 2862 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 2884 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 3589 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 3832 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 3846 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 4944 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 5923 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 6406 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 6939 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 7932 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 7950 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 9265 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 9375 100000
+
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 0.067338336095883813
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 781 0.067271023179653625
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 899 0.067111583957921189
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 1058 0.067486694414306783
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 1415 0.067543503638249569
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 1971 0.067393586353460974
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 2097 0.067228638781979475
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 2643 0.06735040614106752
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 2862 0.067429479512325211
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 2884 0.067206192503288076
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 3589 0.067306999709785348
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 3832 0.06717570873674357
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 3846 0.067504199333090237
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 4944 0.067079291186475973
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 5923 0.067333914599781206
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 6406 0.06743405653957002
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 6939 0.067507347742858298
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 7932 0.067353039940570764
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 7950 0.067763733417535527
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 9265 0.06698204964103617
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 9375 0.067305272587976264
+
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 781 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 899 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 1058 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 1415 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 1971 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 2097 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 2643 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 2862 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 2884 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 3589 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 3832 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 3846 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 4944 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 5923 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 6406 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 6939 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 7932 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 7950 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 9265 100000
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count" 9375 100000
+
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 0.013264412516446427
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 781 0.013422602336638095
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 899 0.013458730070133457
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 1058 0.013396240056963148
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 1415 0.013189317303942724
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 1971 0.0134420077964706
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 2097 0.013141014045404711
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 2643 0.013645947986330068
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 2862 0.01344405527627498
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 2884 0.012945677822117779
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 3589 0.013173675996155636
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 3832 0.013279890636388828
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 3846 0.012871844850058035
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 4944 0.013223305535279594
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 5923 0.013424651097700873
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 6406 0.013287654643808548
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 6939 0.013080641775693635
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 7932 0.013265556236469253
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 7950 0.013412021798539821
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 9265 0.013077939383475866
+sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean" 9375 0.013105475681082921

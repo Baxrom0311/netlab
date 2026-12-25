@@ -723,6 +723,9 @@ Result<double> header_value(const VectorHeaderRow& row, Reduction r, const std::
             // them - so the sum is that mean times the real count, not the counted one.
             return *row.mean * *elements();
         }
+        // A summary row's `Min Time` is the vector's whole extent, its opening row included, and
+        // not the first sample inside the measurement window.
+        case Reduction::FirstTime:
         case Reduction::TimeAverage:
         case Reduction::SumPerTime:
         case Reduction::CountPerTime:

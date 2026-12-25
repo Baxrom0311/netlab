@@ -197,6 +197,21 @@ public:
         }
         return static_cast<std::uint8_t>(in_[pos_++]);
     }
+    // Sixteen octets under one bounds check, as u8() sixteen times would leave the reader: short
+    // input consumes what is left and fails. Not written as a loop over u8(): GCC 15 at -O3 unrolls
+    // that loop, keeps a store for each early exit and reports a write past the array
+    // (-Wstringop-overflow, "writing 16 bytes into a region of size 15") that no path makes.
+    netaddr::Ipv6Address::Bytes bytes16() {
+        netaddr::Ipv6Address::Bytes b{};
+        if (in_.size() - pos_ < b.size()) {
+            ok_ = false;
+            pos_ = in_.size();
+            return b;
+        }
+        for (std::size_t i = 0; i < b.size(); ++i) b[i] = static_cast<std::uint8_t>(in_[pos_ + i]);
+        pos_ += b.size();
+        return b;
+    }
     std::uint32_t u32() {
         std::uint32_t v = 0;
         for (int i = 0; i < 4; ++i) v = (v << 8) | u8();
@@ -232,9 +247,7 @@ public:
         a.family = family();
         a.is_valid = u8() != 0;
         a.v4 = netaddr::Ipv4Address{u32()};
-        netaddr::Ipv6Address::Bytes b{};
-        for (std::uint8_t& x : b) x = u8();
-        a.v6 = netaddr::Ipv6Address{b};
+        a.v6 = netaddr::Ipv6Address{bytes16()};
         return a;
     }
     MpPrefix prefix() {

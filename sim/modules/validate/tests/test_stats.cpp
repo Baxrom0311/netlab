@@ -92,6 +92,33 @@ TEST_CASE("reduce: every reduction on a hand-checked series", "[validate][reduce
     }
 }
 
+TEST_CASE("reduce: first-time is the instant of the window's first sample", "[validate][reduce]") {
+    // The instant a thing first happened -- the first packet a sink takes, say -- is a time and
+    // not a value of the series, so no other reduction can say it. Spelled through the name, the
+    // way a reference file names it.
+    const auto r = reduction_from_string("first-time");
+    REQUIRE(r.has_value());
+    CHECK(to_string(*r) == "first-time");
+    const auto s = series({{1.0, 2.0}, {2.0, 4.0}, {4.0, 1.0}, {5.0, 3.0}});
+    CHECK(*reduce(*r, s, win(0, 6)) == 1.0);
+    // The window is half-open like every other: [2, 4) starts with the sample AT 2, and a window
+    // that ends on a sample does not hold it.
+    CHECK(*reduce(*r, s, win(2, 4)) == 2.0);
+    CHECK(*reduce(*r, s, win(1.5, 6)) == 2.0);
+    // The opening row of an object-attached statistic carries no value, and is no sample here
+    // either: the first instant is the first DEFINED one.
+    std::vector<Sample> opened = series({{0.0, 0.0}, {1.0, 2.0}, {2.0, 4.0}});
+    opened[0].value = std::numeric_limits<double>::quiet_NaN();
+    CHECK(*reduce(*r, opened, win(0, 6)) == 1.0);
+    // Nothing in the window is an error, never a silent zero.
+    const auto none = reduce(*r, s, win(2.1, 3.9));
+    REQUIRE_FALSE(none.has_value());
+    CHECK(none.error().code == Errc::Statistic);
+    // The instant is the series' own picosecond, not a value rounded through a double first.
+    const auto exact = series({{0.110071174709, 1.0}});
+    CHECK(*reduce(*r, exact, win(0.005, 10.005)) == SimTime::from_seconds(0.110071174709).seconds());
+}
+
 TEST_CASE("reduce: a row that carries no value is not a sample", "[validate][reduce]") {
     // The E-V8 family. An object-attached statistic opens its series with one row at t = 0 carrying
     // the value it has there, or no value when it has none - `Undefined` in the reference's export,
@@ -103,7 +130,8 @@ TEST_CASE("reduce: a row that carries no value is not a sample", "[validate][red
     opened[0].value = nv;
 
     for (Reduction r : {Reduction::Count, Reduction::Sum, Reduction::Mean, Reduction::Min, Reduction::Max,
-                        Reduction::Last, Reduction::SumPerTime, Reduction::CountPerTime, Reduction::TimeAverage}) {
+                        Reduction::Last, Reduction::SumPerTime, Reduction::CountPerTime, Reduction::TimeAverage,
+                        Reduction::FirstTime}) {
         INFO(to_string(r));
         for (const Window& w : {win(0, 5), win(0, 6), win(2, 5), win(3, 5)}) {
             auto a = reduce(r, plain, w);

@@ -2,6 +2,7 @@
 
 #include "case_eth_switched_lan.hpp"
 #include "case_wlan_dcf.hpp"
+#include "case_atm_svc_call.hpp"
 #include "case_ip_forward_chain.hpp"
 
 #include <unistd.h>
@@ -18,6 +19,7 @@
 #include <system_error>
 
 #include "case_aloha_bus_collisions.hpp"
+#include "case_dist_outcome_visualizer.hpp"
 #include "case_eth_coax_collisions.hpp"
 #include "case_ospf_convergence.hpp"
 #include "netlab/ethernet/builder.hpp"
@@ -477,11 +479,13 @@ RunnerRegistry builtin_runners() {
     r.add("ptp-link", run_ptp_link);
     r.add("mm1-queue", run_mm1);
     r.add("aloha-bus", run_aloha_bus);  // src/case_aloha_bus_collisions.cpp
+    r.add("dist-outcome-visualizer", run_dist_outcome_visualizer);  // src/case_dist_outcome_visualizer.cpp
     r.add("eth-coax-bus", run_eth_coax_bus);
     r.add("eth-coax-collisions", run_eth_coax_collisions);  // src/case_eth_coax_collisions.cpp
     r.add("eth-switched-lan", run_eth_switched_lan);  // src/case_eth_switched_lan.cpp
     r.add("wlan-dcf-two-station", run_wlan_dcf_two_station);  // src/case_wlan_dcf.cpp
     r.add("wlan-dcf-two-station-refmac", run_wlan_dcf_two_station_refmac);  // src/case_wlan_dcf.cpp
+    r.add("atm-uni-svc-call", run_atm_uni_svc_call);  // src/case_atm_svc_call.cpp
     r.add("ip-forward-chain", run_ip_forward_chain);
     r.add("udp-app-throughput", run_udp_app_throughput);
     r.add("ospf-convergence", run_ospf_convergence);

@@ -72,8 +72,9 @@ struct AtmRun {
     // The samples of the two statistics that say a call completed and a packet arrived:
     // `ATM.Call Setup Time (sec)` of the source's call control (ref/src/ams_atm_call_control.pr.c,
     // op_stat_write at its CONNECT) and `ATM.Throughput (pkts)` of the destination's sink
-    // (ref/src/ams_traf_sink_v3.pr.c, one per packet it takes).
-    std::vector<process::Sample> call_setups, sink_pkts;
+    // (ref/src/ams_traf_sink_v3.pr.c, one per packet it takes), and the sink's
+    // `ATM.Throughput (bits)` beside it: each packet's size, which says how many cells it took.
+    std::vector<process::Sample> call_setups, sink_pkts, sink_bits;
 };
 
 struct AtmCfg {
@@ -159,6 +160,7 @@ AtmRun run_atm_uni(const AtmCfg& c) {
     for (const auto& e : net.errors()) out.errors.push_back(e.message);
     if (const auto* v = net.local_stat(src->module("ATM_call_control"), "ATM.Call Setup Time (sec)")) out.call_setups = *v;
     if (const auto* v = net.local_stat(dst->module("traf_sink"), "ATM.Throughput (pkts)")) out.sink_pkts = *v;
+    if (const auto* v = net.local_stat(dst->module("traf_sink"), "ATM.Throughput (bits)")) out.sink_bits = *v;
     const std::pair<const char*, const model::DeviceInstance*> devs[] = {{"src", &*src}, {"sw", &*sw}, {"dst", &*dst}};
     for (const auto& [dev, inst] : devs)
         for (const auto& [name, id] : inst->modules) {
@@ -250,8 +252,16 @@ TEST_CASE("the ATM UNI device run is the same at every thread count", "[devices]
 // destination's sink writes one throughput sample per packet it takes, each the AAL5 PDU its
 // cells were reassembled into (ref/src/ams_traf_sink_v3.pr.c:252). Measured 2026-12-24 under
 // NETLAB_EVENT_ORDER=lineage, the order this kernel has had by default since main #326, GCC 15.2.0
-// Debug ASan/UBSan: the call completes at 100.043705 ms,
-// 43.705 us after it starts, and the first packet arrives at 164.968706 ms, then two more to 300 ms.
+// Debug ASan/UBSan: the call completes at 100.027605 ms,
+// 27.605 us after it starts, and the first packet arrives at 164.944426 ms, then two more to 300 ms.
+// Both moved on 2026-12-25 with finding K124, the cell going from 808 bits to the reference's 424
+// (C = one 424-bit slot = 2.7263 us, e = 40 bits). The call is SETUP (2 cells) and CONNECT
+// (1 cell) over two hops each: 6 slots less, less the last hop's 40-bit transmission shortfall,
+// 6C - e = 16.1008 us earlier, as the atm-uni-svc-call capture measured. The first packet is
+// 727 bits, 3 cells with the AAL5 trailer: it is created 6C - e earlier, and its third cell
+// crosses in 4C less, less the one slot the 808-bit run's source did not wait for it -- its
+// creation falls 38.37 bits into a slot, inside the 40-bit band where the old phase wrapped (the
+// band that holds that case's 94 such packets): 6C - e + 3C = 3776 bits = 24.2798 us earlier.
 const AtmCfg kCallAt100ms{.until = 0.3, .partitions = 1, .threads = 1, .call_start = "constant (0.1)"};
 
 TEST_CASE("an ATM UNI source's call through the switch completes and its packets reach the destination",
@@ -264,11 +274,13 @@ TEST_CASE("an ATM UNI source's call through the switch completes and its packets
     CHECK(r.errors.empty());
 
     REQUIRE(r.call_setups.size() == 1);
-    CHECK(std::abs(r.call_setups[0].time.seconds() - 0.100043705) < 1e-9);
-    CHECK(std::abs(r.call_setups[0].value - 43.705e-6) < 1e-9);
+    CHECK(std::abs(r.call_setups[0].time.seconds() - 0.100027605) < 1e-9);
+    CHECK(std::abs(r.call_setups[0].value - 27.605e-6) < 1e-9);
 
     REQUIRE(r.sink_pkts.size() == 3);
-    CHECK(std::abs(r.sink_pkts[0].time.seconds() - 0.164968706) < 1e-9);
+    REQUIRE(r.sink_bits.size() == 3);
+    CHECK(r.sink_bits[0].value == 727.0);  // 3 cells: what the comment's 3C is made of
+    CHECK(std::abs(r.sink_pkts[0].time.seconds() - 0.164944426) < 1e-9);
     for (const auto& x : r.sink_pkts) {
         CHECK(x.time > r.call_setups[0].time);
         CHECK(x.value == 1.0);

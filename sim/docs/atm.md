@@ -1663,11 +1663,15 @@ signals SETUP through the switch, and the destination answers. Call control writ
 sends over the VC, and the destination's sink writes one `ATM.Throughput (pkts)` sample per AAL5
 PDU its cells are reassembled into (`ams_traf_sink_v3.pr.c:252`). Measured under
 `NETLAB_EVENT_ORDER=lineage`, which is the default order since main #326, GCC 15.2.0 Debug with
-ASan and UBSan: the call completes at
-100.043705 ms, 43.705 us after it starts. The first packet arrives at 164.968706 ms, and two more
-arrive by 300 ms. The run is the same at one, two and four threads. These are this build's
-figures, pinned for regression. **No run of the reference's own ATM network has been compared**,
-so nothing here says they are the reference's. The case is `netlab_device_coverage_tests "[atm]"`,
+ASan and UBSan, on 2026-12-25 with finding K124 in: the call completes at 100.027605 ms,
+27.605 us after it starts. The first packet, 727 bits, arrives at 164.944426 ms, and two more
+arrive by 300 ms. The run is the same at one, two and four threads. Until K124 the two instants
+were 100.043705 ms and 164.968706 ms, later by whole 424-bit slots (finding K124 derives both).
+The validation case `atm-uni-svc-call` signals a call on the same three devices at the same
+100 ms, with the same setup time on our side. Its capture gives 27.60465021 us on the
+reference's kernel and ours 27.60465000 us (`sim/validation/reference/atm-uni-svc-call/opnet.ref`). This
+test's packets are its own traffic, which no capture has run, so their instants are this
+build's figures, pinned for regression. The case is `netlab_device_coverage_tests "[atm]"`,
 "an ATM UNI source's call through the switch completes and its packets reach the destination".
 
 What it took, in the order the run met it:
@@ -1716,3 +1720,19 @@ What it took, in the order the run met it:
   reference turns recording off with `atm_spvx_conf`'s `ATM VC Record Routes`, a configuration
   node these three devices do not include. The case sets the same flag
   (`ams_atm_record_routes_set`, `ams_atm_global_support.ex.c:143`) and puts it back after.
+- **The per-VC and switch-queue statistics were never written** (finding K122). The two
+  descriptors declared no statistic, so each `Oms_Dim_Stat_Reg` met a dimension of 0 and returned
+  the nil handle. `ams_atm_layer_v3` now declares the nine `ATM VC` statistics and `ams_atm_sw_v3`
+  the eleven dimensioned `ATM Switch` ones, each with the reference's dimension of 1000
+  (`sim/modules/refport/src/refport_models.cpp`).
+- **A cell carrying a segment was 808 bits** (finding K124). Ours declared the cell's `payload`
+  inherited. `atm/ams_atm_cell.pk.m` declares it a packet field of size 0, so the 384-bit segment
+  the layer puts there charges nothing. The `[atmcell]` sizes above never set `payload`, so they
+  did not show it. The queue manager counted each cell as two and served it for two 424-bit slots,
+  and every time and delay of the three devices came out later by whole slots. The reference's
+  capture measured 424, and the declaration is now `packet_sized("payload", 0)`.
+  `netlab_refport_tests "[k124]"` pins 424 bits with the segment in.
+
+The same three devices are the validation case `atm-uni-svc-call`, run for 10 s with sixteen
+compared numbers. Its notes, and the reference capture against which all sixteen pass, are
+`sim/validation/cases/atm-uni-svc-call.md`.

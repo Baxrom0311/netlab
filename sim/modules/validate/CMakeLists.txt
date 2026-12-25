@@ -9,9 +9,11 @@ add_library(netlab_validate
   src/cases.cpp
   src/case_tcp_transfer.cpp
   src/case_aloha_bus_collisions.cpp
+  src/case_dist_outcome_visualizer.cpp
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
   src/case_wlan_dcf.cpp
+  src/case_atm_svc_call.cpp
   src/case_ip_forward_chain.cpp
   src/case_udp_app_throughput.cpp
   src/udp_app_bridge.cpp
@@ -29,7 +31,13 @@ target_link_libraries(netlab_validate PUBLIC
   netlab_wireless
   # the reference's own WLAN MAC, for wlan-dcf-two-station-refmac (src/case_wlan_dcf.cpp)
   netlab_refport
+  # the device library's ATM documents, instantiated for atm-uni-svc-call (src/case_atm_svc_call.cpp)
+  netlab_devices netlab_model_json
   netlab_warnings)
+# netlab_refport: `dist-outcome-visualizer` runs the reference's own dist_source.pr.c, which that
+# module compiles and registers under the reference's model name. netlab_refport does not link
+# netlab_validate, so there is no cycle.
+target_link_libraries(netlab_validate PUBLIC netlab_refport)
 # The case files sit next to the sources and are included by name (case_ospf_convergence.hpp).
 target_include_directories(netlab_validate PRIVATE src)
 
@@ -39,7 +47,8 @@ set(NETLAB_VALIDATE_REFERENCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../validation/
 set(NETLAB_VALIDATE_TOOLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/opnet")
 target_compile_definitions(netlab_validate PRIVATE
   NETLAB_VALIDATE_REFERENCE_DIR="${NETLAB_VALIDATE_REFERENCE_DIR}"
-  NETLAB_VALIDATE_TOOLS_DIR="${NETLAB_VALIDATE_TOOLS_DIR}")
+  NETLAB_VALIDATE_TOOLS_DIR="${NETLAB_VALIDATE_TOOLS_DIR}"
+  NETLAB_VALIDATE_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../model/library/devices")
 
 add_executable(netlab-validate src/main.cpp)
 target_link_libraries(netlab-validate PRIVATE netlab_validate)
@@ -56,6 +65,7 @@ add_executable(netlab_validate_tests
   tests/test_cases.cpp
   tests/test_case_aloha_bus_collisions.cpp
   tests/test_case_eth_coax_collisions.cpp
+  tests/test_case_atm_svc_call.cpp
   tests/test_case_ip_forward_chain.cpp
   tests/test_udp_app_case.cpp
   tests/test_case_ospf_convergence.cpp
@@ -68,17 +78,74 @@ target_compile_definitions(netlab_validate_tests PRIVATE
   NETLAB_VALIDATE_REFERENCE_DIR="${NETLAB_VALIDATE_REFERENCE_DIR}"
   NETLAB_VALIDATE_TOOLS_DIR="${NETLAB_VALIDATE_TOOLS_DIR}")
 target_link_libraries(netlab_validate_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
-add_test(NAME netlab_validate_tests COMMAND netlab_validate_tests)
+# FOUR CTEST ENTRIES FOR ONE BINARY since 2026-12-23, so that `ctest -j` can spread it. As a single
+# test it was 770 s alone (measured that day: GCC 15.2 Debug + ASan/UBSan, load 25-51) and 970 to
+# 2160 s inside a full run, one of the three longest tests of every run. Where the time went, per
+# source file, from `--durations yes` in that same run: test_endtoend.cpp 474 s of 757,
+# test_case_eth_coax_collisions.cpp 161 s, everything else 122 s. The four together under
+# `ctest -j 4` took 125 s (load 30). sim/docs/validation.md section 10 has the measurements.
+#
+# The split is by Catch2 tag and changes nothing a case runs or asserts. Each row is a name and the
+# test specification that selects its cases:
+#   netlab_validate_tests                  everything that is neither [e2e] nor [collisions]
+#   netlab_validate_tests_e2e              [e2e] but not [determinism]
+#   netlab_validate_tests_e2e_determinism  [e2e][determinism], the partition/thread matrix
+#   netlab_validate_tests_collisions       [collisions], with its own determinism matrix
+# The first keeps the old name, so `-R netlab_validate_tests` selects all four and a command in a
+# document that names the binary still means what it meant.
+#
+# netlab_validate_tests_partition is what makes the split safe: it lists the cases each of the four
+# specifications selects and the cases of the whole binary, and fails unless every case is selected
+# by exactly one. A case tagged so that it falls in none, or in two, cannot go unnoticed, and a new
+# tag needs no change here because the first specification is "the rest".
+#
+# Each entry runs through tests/run_in_scratch.cmake, which puts the program's temporary directory
+# in memory when the machine offers it and removes it afterwards. That file says why: on a busy
+# disk these tests spent more wall time waiting for their small run directories than computing.
+set(NETLAB_VALIDATE_TESTS_PARTS
+    netlab_validate_tests                 "~[e2e]~[collisions]"
+    netlab_validate_tests_e2e             "[e2e]~[determinism]"
+    netlab_validate_tests_e2e_determinism "[e2e][determinism]"
+    netlab_validate_tests_collisions      "[collisions]~[e2e]")
+set(_netlab_vt_specs)
+list(LENGTH NETLAB_VALIDATE_TESTS_PARTS _netlab_vt_len)
+math(EXPR _netlab_vt_last "${_netlab_vt_len} - 1")
+foreach(_i RANGE 0 ${_netlab_vt_last} 2)
+  math(EXPR _j "${_i} + 1")
+  list(GET NETLAB_VALIDATE_TESTS_PARTS ${_i} _name)
+  list(GET NETLAB_VALIDATE_TESTS_PARTS ${_j} _spec)
+  add_test(NAME ${_name}
+    COMMAND ${CMAKE_COMMAND}
+            -DNETLAB_PROGRAM=$<TARGET_FILE:netlab_validate_tests>
+            "-DNETLAB_ARGS=${_spec}"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_in_scratch.cmake)
+  list(APPEND _netlab_vt_specs "${_spec}")
+endforeach()
+list(JOIN _netlab_vt_specs "|" _netlab_vt_specs_joined)
+add_test(NAME netlab_validate_tests_partition
+  COMMAND ${CMAKE_COMMAND}
+          -DNETLAB_VALIDATE_TESTS=$<TARGET_FILE:netlab_validate_tests>
+          "-DNETLAB_SPECS=${_netlab_vt_specs_joined}"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/partition.cmake)
 
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links
 # every module that registers a format; it is deliberately separate from netlab_validate_tests,
 # which must stay a test of the reference cases.
-add_executable(netlab_format_agreement_tests tests/test_format_agreement.cpp)
+#
+# The second file holds every ICI format that carries a reference file's name to the defaults
+# that file declares (sim/tools/opnet/ici_reference_defaults.tsv, generated from the installation
+# by sim/tools/opnet/ici_default_check.py). It also walks `rip` and the formats the ported
+# reference models register, which is why netlab_rip and netlab_refport are linked.
+add_executable(netlab_format_agreement_tests
+  tests/test_format_agreement.cpp
+  tests/test_ici_reference_defaults.cpp)
+target_compile_definitions(netlab_format_agreement_tests PRIVATE
+  NETLAB_ICI_REFERENCE_DEFAULTS="${CMAKE_CURRENT_SOURCE_DIR}/../../tools/opnet/ici_reference_defaults.tsv")
 target_link_libraries(netlab_format_agreement_tests PRIVATE
   netlab_apps netlab_arp netlab_atm netlab_bgp netlab_eigrp netlab_ethernet netlab_framerelay
   netlab_ip netlab_isis netlab_mpls netlab_multicast netlab_netaddr netlab_ospf netlab_packet
-  netlab_process netlab_rtesupport netlab_tcp netlab_udp netlab_wireless
+  netlab_process netlab_refport netlab_rip netlab_rtesupport netlab_tcp netlab_udp netlab_wireless
   Catch2::Catch2WithMain)
 add_test(NAME netlab_format_agreement_tests COMMAND netlab_format_agreement_tests)
 
@@ -256,23 +323,41 @@ set_tests_properties(netlab_validate_case_eth_coax_collisions PROPERTIES
   # rather than doubling it.
   TIMEOUT 7200)
 
-# `wlan-dcf-two-station` has a gate of its own for the same reason, and its expected line holds
-# FAILURES: it is the first comparison of the wireless module against runs of the reference
-# simulator's own WLAN models (captured 2026-12-23), and of its 29 numbers 22 agree. The other
-# seven are findings W40, W41, W42, W43 and W47 of sim/docs/reference-findings.md, all open, and
-# section 5 of sim/validation/cases/wlan-dcf-two-station.md says which line is which:
+# `dist-outcome-visualizer` has a gate of its own, and its expected line holds one INCONCLUSIVE:
+# the reference's own example scenario, run on our side by the reference's own dist_source.pr.c,
+# compared with twenty runs of the reference simulator (captured 2026-12-24). Seven of its eight
+# numbers agree. The eighth is the mean of `gamma (1, 1)`: the reference's sampler has a finite
+# support and a mean 1.5 % below the distribution's, ours has neither, and the 2 % band declared
+# before the capture cannot call a 1.58 % difference either way at twenty seeds. That is finding
+# N10 of sim/docs/reference-findings.md, open. So this test demands THAT EXACT OUTCOME: a change
+# to our gamma sampler moves the line and fails the test until the register and
+# sim/validation/cases/dist-outcome-visualizer.md move with it.
 #
-#   fail          a Data Traffic Sent (bits/sec), b Control Traffic Sent (bits/sec)        W41
-#   fail          a Control Traffic Rcvd (bits/sec)                                         W42
-#   fail          a Backoff Slots (slots), count per second                                 W40
-#   fail          a AP Connectivity                                                         W43
-#   inconclusive  b Control Traffic Sent (packets/sec), b Data Traffic Rcvd (bits/sec)      W47
+# MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
+# dist-outcome-visualizer` alone: 13.0 s wall, 12.5 s of user CPU, twenty runs of 220 000 draws.
+add_test(NAME netlab_validate_case_dist_outcome_visualizer
+  COMMAND netlab-validate run dist-outcome-visualizer
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/dist-outcome-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/dist-outcome-report.json")
+set_tests_properties(netlab_validate_case_dist_outcome_visualizer PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 7 pass, 0 fail, 1 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 600)
+
+# `wlan-dcf-two-station` has a gate of its own, made for the same reason: its expected line held
+# FAILURES at the capture. It is the first comparison of the wireless module against runs of the
+# reference simulator's own WLAN models (captured 2026-12-23), and since the fixes of 2026-12-24
+# all 29 of its numbers agree; whether it now joins the suite's gate is left to the merge. Section 5 of sim/validation/cases/wlan-dcf-two-station.md lists the seven
+# lines that did not at the capture and the findings behind them, all closed:
 #
-# So this test demands THAT EXACT OUTCOME. A fix to any of the five moves the line and fails the
-# test until the line, the register and the case document are moved with it; a regression in one
-# of the 22 fails it too. The two inconclusive lines are our own lost ACKs - five in the twenty
-# windows - and they are deterministic for these seeds: the same tree gives the same line under
-# both compilers and any thread count, which is the determinism contract and not luck.
+# (W47, which made `b` Control Traffic Sent (packets/sec) and Data Traffic Rcvd (bits/sec)
+# inconclusive, was closed on sim/wlan-dcf-fixes: 22 pass, 5 fail, 2 inconclusive became 24, 5, 0.
+# W40, which failed `a` Backoff Slots (slots) count per second, was closed next: 25, 4, 0.
+# W41 and W42, which failed `a` Data Traffic Sent (bits/sec), `b` Control Traffic Sent (bits/sec)
+# and `a` Control Traffic Rcvd (bits/sec), were closed together: 28, 1, 0. W43, `a` AP
+# Connectivity, last: 29, 0, 0.)
+#
+# So this test demands THAT EXACT OUTCOME: a regression in any of the 29 fails it.
 #
 # MEASURED 2026-12-23, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
 # wlan-dcf-two-station` alone with its work directory in memory: 198.68 s wall, 192.42 s of user
@@ -284,7 +369,7 @@ add_test(NAME netlab_validate_case_wlan_dcf_two_station
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-dcf-report.json")
 set_tests_properties(netlab_validate_case_wlan_dcf_two_station PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 22 pass, 5 fail, 2 inconclusive, 0 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 
 # `wlan-dcf-two-station-refmac`: the same scenario and the same capture, with the reference's OWN
@@ -313,6 +398,26 @@ add_test(NAME netlab_validate_case_wlan_dcf_two_station_refmac
 set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 3600)
+
+# `atm-uni-svc-call`: one ATM switched virtual circuit through one switch, the reference's own ATM
+# process models (sim/modules/refport) in the library's atm_uni_src_adv, atm4_crossconn_adv and
+# atm_uni_dest_adv. The reference was captured 2026-12-25 (opnet.ref; section 4 of
+# sim/validation/cases/atm-uni-svc-call.md), and all 16 numbers pass against it once finding K124
+# made a cell 424 bits; eight also have closed forms. This test demands exactly that line, and
+# tests/test_case_atm_svc_call.cpp pins what each number is on our side.
+#
+# MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run atm-uni-svc-call`
+# alone: 23.8 s wall, 18.7 s user, four runs of 10 s and 52 905 events each. Again 2026-12-25 with
+# finding K124 in and the capture to compare against: 27.9 s wall, 14.5 s user on a machine at load
+# 34, the same 52 905 events. The budget is over twenty times either.
+add_test(NAME netlab_validate_case_atm_uni_svc_call
+  COMMAND netlab-validate run atm-uni-svc-call
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/atm-call-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/atm-call-report.json")
+set_tests_properties(netlab_validate_case_atm_uni_svc_call PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 16 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 600)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.

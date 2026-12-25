@@ -499,7 +499,7 @@ TEST_CASE("a data frame is charged its whole air time, body included",
     // the body really is inside this layer's size already.
     CHECK(pk.size_bits() > 8184);
 
-    charge_air_time(pk, ds, kDataHeaderBits + 8184, 11'000'000.0, 11'000'000.0, false);
+    charge_air_time(pk, ds, kDataHeaderBits + 8184, 11'000'000.0, false);
     // 192 us preamble + 8408 bits at 11 Mbit/s = 956 363 636 ps, which at 11 Mbit/s is 10520
     // bits, and the frame's whole size must be exactly that.
     CHECK(air_time(ds, kDataHeaderBits + 8184, 11'000'000.0, false).ps() == 956'363'636);

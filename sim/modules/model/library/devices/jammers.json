@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 5,
  "name": "opnet_jammers_devices",
  "description": "Device structures of the OPNET Modeler 14.5 jammers node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -133,7 +133,15 @@
      "src_module": "rr_0",
      "dst_module": "comm_proc",
      "src_stat": "[0].radio receiver.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Communication Station",
@@ -224,7 +232,15 @@
      "src_module": "tx",
      "dst_module": "source",
      "src_stat": "[0].radio transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Pulsed Jammer",
@@ -398,7 +414,15 @@
      "src_module": "tx",
      "dst_module": "source",
      "src_stat": "[0].radio transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "Frequency-swept Jammer",

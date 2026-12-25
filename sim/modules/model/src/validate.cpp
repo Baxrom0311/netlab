@@ -394,6 +394,7 @@ Res check_node_model(const Path& p, const NodeModel& nm, const Index& proc_idx) 
         if (c.kind == ConnKind::Stream) {
             if (!c.src_stat.empty() || !c.dst_stat.empty()) return fail(cp, "stream must not name statistics");
             if (auto e = check_named_values(cp, "attrs", c.attrs)) return e;
+            if (!c.triggers.is_default()) return fail(dot(cp, "triggers"), "stream must not carry statistic-wire triggers");
             if (c.src_index < 0 || c.src_index > 65535) return fail(dot(cp, "src_index"), "index out of range 0..65535");
             if (c.dst_index < 0 || c.dst_index > 65535) return fail(dot(cp, "dst_index"), "index out of range 0..65535");
             if (!is_source(nm.modules[s->second].kind))
@@ -407,6 +408,10 @@ Res check_node_model(const Path& p, const NodeModel& nm, const Index& proc_idx) 
             if (auto e = check_name(dot(cp, "dst_stat"), c.dst_stat)) return e;
             if (c.src_index != 0 || c.dst_index != 0) return fail(cp, "statwire indices must be 0");
             if (!c.attrs.empty()) return fail(dot(cp, "attrs"), "a statwire carries no attributes in this format");
+            if (c.triggers.low && !std::isfinite(*c.triggers.low))
+                return fail(dot(dot(cp, "triggers"), "low"), "threshold must be finite");
+            if (c.triggers.high && !std::isfinite(*c.triggers.high))
+                return fail(dot(dot(cp, "triggers"), "high"), "threshold must be finite");
         }
     }
     return std::nullopt;

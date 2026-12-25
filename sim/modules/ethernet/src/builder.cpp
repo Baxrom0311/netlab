@@ -300,11 +300,12 @@ CoaxStation EthBuilder::add_coax_station(const std::string& name, const BusNode&
                                                     process::IntrptMethod::Scheduled, {}});
     // ... and the MAC's own `Frame Waiting` feeds it on instat 0, which is how the deference
     // process knows whether this station has anything to be released for. The reference enables
-    // only the falling edge on this wire; we enable both, because our kernel updates an input
-    // statistic's level when an interrupt is delivered over the wire and not when the source
-    // writes it, so a wire with the rising edge switched off would never show a 1 at all. The
-    // state machine ignores the rising edge instead (the `eth_defer_v2` state table in
-    // sim/docs/ethernet.md).
+    // only the falling edge on this wire; we enable both, because until finding K89 (c) was
+    // answered our kernel updated an input statistic's level only when an interrupt was delivered,
+    // so a wire with the rising edge switched off would never have shown a 1 at all. The state
+    // machine ignores the rising edge instead (the `eth_defer_v2` state table in
+    // sim/docs/ethernet.md), and the wire stays as it was so that the cases built here do not move;
+    // a library device's wire has the falling edge only (model::instantiate_device).
     (void)net_->add_statwire(st.mac, st.defer,
                              process::StatwireAttrs{"Ethcoax.Frame Waiting", kDeferFrameWaitingInstat,
                                                     SimTime{}, process::IntrptMethod::Scheduled, {}});

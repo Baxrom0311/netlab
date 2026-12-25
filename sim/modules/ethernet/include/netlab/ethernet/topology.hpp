@@ -18,6 +18,7 @@ using process::ObjId;
 struct StreamRef {
     int index = -1;
     ObjId module = process::kInvalidObjId;
+    int remote = -1;  // the stream's index at the other end (its dest / src index)
 };
 
 // Streams of `module` (by stream index); empty when the module is unknown.
@@ -31,6 +32,12 @@ bool is_transceiver(ObjId module);
 // First out/in stream whose peer module is (not) a transceiver.
 std::optional<StreamRef> out_stream_to_transceiver(ObjId module);
 std::optional<StreamRef> in_stream_from_transceiver(ObjId module);
+// The MAC's lower-layer streams as the reference's ethernet_mac_v2 chooses them
+// (ethernet/ethernet_mac_v2.pr.c:824-834 and :849-858): the stream to a transceiver whose index
+// there is 0 -- channel 0, the one channel the far end is sure to have -- and the stream from one
+// whose index there is 0. With no such stream, the first to (from) a transceiver, as above.
+std::optional<StreamRef> out_stream_to_transceiver_channel0(ObjId module);
+std::optional<StreamRef> in_stream_from_transceiver_channel0(ObjId module);
 std::optional<StreamRef> out_stream_to_peer(ObjId module);   // first non-transceiver peer
 std::optional<StreamRef> in_stream_from_peer(ObjId module);
 

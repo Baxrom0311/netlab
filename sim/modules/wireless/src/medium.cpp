@@ -518,6 +518,18 @@ void RadioTransmitter::init_enter() {
         busy_stat_ = *h;
         op_stat_write(busy_stat_, 0.0);
     }
+    // Finding W44. MEASURED in the capture of `wlan-dcf-two-station` (staged export of seed 1415,
+    // channel 0 of `lan.a.wlan_port_tx0`): each opens at 0 at t = 0, takes the frame's bits (3336),
+    // 1 and 100 at the instant it starts and returns to 0 when its last bit has left
+    // (0.1 s -> 0.10030327272727273 s, which is 3336 bits over 11 Mbit/s).
+    for (auto [name, h] : {std::pair{stat::kRadioTxThroughputBits, &thr_bits_stat_},
+                           std::pair{stat::kRadioTxThroughputPackets, &thr_pk_stat_},
+                           std::pair{stat::kRadioTxUtilization, &util_stat_}}) {
+        if (auto reg = op_stat_reg(name, process::kStatIndexNone, StatScope::Local)) {
+            *h = *reg;
+            op_stat_write(*h, 0.0);
+        }
+    }
 }
 
 void RadioTransmitter::idle_exit() {
@@ -533,6 +545,8 @@ void RadioTransmitter::idle_exit() {
     if (*type == IntrptType::Self && op_intrpt_code().value_or(-1) == kTxEnd) {
         busy_ = false;
         op_stat_write(busy_stat_, 0.0);
+        for (Stathandle* h : {&thr_bits_stat_, &thr_pk_stat_, &util_stat_})
+            if (h->valid()) op_stat_write(*h, 0.0);
         if (!queue_.empty()) start_next();
     }
 }
@@ -567,6 +581,9 @@ void RadioTransmitter::start_next() {
 
     busy_ = true;
     op_stat_write(busy_stat_, 1.0);
+    if (thr_bits_stat_.valid()) op_stat_write(thr_bits_stat_, static_cast<double>(td.size_bits));
+    if (thr_pk_stat_.valid()) op_stat_write(thr_pk_stat_, 1.0);
+    if (util_stat_.valid()) op_stat_write(util_stat_, 100.0);
     ++sent_;
     // Forced, so the medium fans the transmission out inside this same event: the receivers'
     // boundary interrupts are posted before anything else at this time can run.
@@ -755,6 +772,20 @@ void RadioReceiver::init_enter() {
     }
     if (auto h = op_stat_reg(stat::kRadioRxSnr, process::kStatIndexNone, StatScope::Local))
         snr_stat_ = *h;
+    // Finding W44: the other six of a reference receiver channel. The two throughputs and the
+    // collision status open at 0 at t = 0, as the capture shows them; the three per-reception
+    // values open with no value (`Undefined` in the capture), which is what a statistic nothing
+    // has written is.
+    for (auto [name, h] : {std::pair{stat::kRadioRxBer, &ber_stat_},
+                           std::pair{stat::kRadioRxBitErrors, &bit_errors_stat_},
+                           std::pair{stat::kRadioRxLoss, &loss_stat_},
+                           std::pair{stat::kRadioRxCollision, &coll_stat_},
+                           std::pair{stat::kRadioRxThroughputBits, &thr_bits_stat_},
+                           std::pair{stat::kRadioRxThroughputPackets, &thr_pk_stat_}}) {
+        if (auto reg = op_stat_reg(name, process::kStatIndexNone, StatScope::Local)) *h = *reg;
+    }
+    for (Stathandle* h : {&coll_stat_, &thr_bits_stat_, &thr_pk_stat_})
+        if (h->valid()) op_stat_write(*h, 0.0);
 }
 
 std::size_t RadioReceiver::active_receptions() const {
@@ -786,6 +817,7 @@ void RadioReceiver::close_segments(SimTime now) {
             r.td.segment_bits = upto - already;
             c.packet = &r.pk;
             shared_->pipeline().run_segment(r.td, c);
+            if (std::isnan(r.first_snr_db)) r.first_snr_db = r.td.snr_db;
         }
         r.last_segment = now;
     }
@@ -835,11 +867,65 @@ void RadioReceiver::begin_reception() {
     c.rng = &shared_->rx_rng(radio_);
     shared_->pipeline().run_rx_prologue(rec.td, c);
     rec.prologue_done = true;
+    // Finding W44: the receiver's throughput is the frame's bits and 1 from its first bit to its
+    // last, for a reception it locked on to (see `end_reception`).
+    if (rec.td.match == MatchStatus::Valid) {
+        if (thr_bits_stat_.valid()) op_stat_write(thr_bits_stat_, static_cast<double>(rec.td.size_bits));
+        if (thr_pk_stat_.valid()) op_stat_write(thr_pk_stat_, 1.0);
+    }
     st.active.push_back(std::move(rec));
     shared_->count_begin();
 
     refresh_noise();
     publish_power();
+}
+
+// Findings W44 and W45: the per-reception statistics of a receiver channel. MEASURED in the
+// capture of `wlan-dcf-two-station` (staged exports, channel 0 of `lan.b.wlan_port_rx0`; the first
+// frame of seed 1415 starts at 0.10000003333333334 s and ends at 0.10030330606060606 s), for a
+// reception the receiver locked on to:
+//
+//   signal/noise ratio (dB)   47.4565 dated the START, `Undefined` at the end   (two entries)
+//   bit error rate            errors / bits dated the start, `Undefined` at the end
+//   bit errors per packet     errors, at the end
+//   packet loss ratio         0, at the end
+//   throughput (bits/sec)     3336 from the start, 0 at the end (and packets/sec 1, 0)
+//   collision status          nothing: one 0 at t = 0 in all of 9992 receptions
+//
+// The bit error rate is the one the error stage drew, not the curve's: seed 3846's single errored
+// frame reads 0.00029976019184652 = 1/3336 at its start, 93.170000033344095 s, and 1 bit error at
+// its end. The packet loss ratio is 0 even for that frame, which the MAC discarded: `wlan_ecc`
+// sets the kernel's `OPC_TDA_RA_PK_ACCEPT` to true for every packet but a jammer's
+// (`wlan_ecc.ps.c`, "Force the simulation kernel to always accpet the packet"), and a ratio of
+// that flag rather than of the `Accept` field the MAC reads is the reading the capture agrees
+// with. A reception that is only noise writes none of these, which is netmodel's rule for its own
+// radio receiver (`sim/docs/netmodel.md`, "noise receptions are not counted"); the SNR vector was
+// written for noise receptions too until this change.
+//
+// NOT MEASURED, and therefore this module's own choices: a reception of several segments writes
+// the first segment's SNR (the value the reference's vector holds from the start, by its date);
+// two receptions locked on to at once - which the reference's receiver lock never allows (finding
+// W19) and this one does - date the second one's values no earlier than the first one's end, to
+// keep the vectors in time order; and `collision status` writes nothing after its opening 0,
+// because the capture had no overlap and so says nothing about what it writes then.
+void RadioReceiver::write_reception_stats(const Reception& rec, SimTime now) {
+    constexpr double kUndefined = std::numeric_limits<double>::quiet_NaN();  // results::kNoValue
+    const SimTime from = std::max(rec.td.start_rx, last_rx_write_);
+    const double snr = std::isnan(rec.first_snr_db) ? rec.td.snr_db : rec.first_snr_db;
+    const double errors = static_cast<double>(std::max<std::int64_t>(rec.td.num_errors, 0));
+    if (snr_stat_.valid()) {
+        op_stat_write_t(snr_stat_, snr, from);
+        op_stat_write(snr_stat_, kUndefined);
+    }
+    if (ber_stat_.valid()) {
+        op_stat_write_t(ber_stat_, rec.td.size_bits > 0 ? errors / static_cast<double>(rec.td.size_bits) : 0.0, from);
+        op_stat_write(ber_stat_, kUndefined);
+    }
+    if (bit_errors_stat_.valid()) op_stat_write(bit_errors_stat_, errors);
+    if (loss_stat_.valid()) op_stat_write(loss_stat_, 0.0);
+    if (thr_bits_stat_.valid()) op_stat_write(thr_bits_stat_, 0.0);
+    if (thr_pk_stat_.valid()) op_stat_write(thr_pk_stat_, 0.0);
+    last_rx_write_ = now;
 }
 
 void RadioReceiver::end_reception() {
@@ -872,7 +958,8 @@ void RadioReceiver::end_reception() {
     c.rng = &shared_->rx_rng(radio_);
     shared_->pipeline().run_ecc(rec.td, c);
 
-    if (snr_stat_.valid()) op_stat_write(snr_stat_, rec.td.snr_db);
+    const bool locked_on = rec.td.match == MatchStatus::Valid;
+    if (locked_on) write_reception_stats(rec, now);
 
     // The frame reaches the MAC BEFORE the falling edge of the received-power statistic, which
     // is the event order a MAC reading carrier sense off that statistic relies on (the same
@@ -886,7 +973,6 @@ void RadioReceiver::end_reception() {
     // a reception it could not decode, and a receiver that quietly destroys the frame leaves the
     // MAC unable to know. A reception whose match is only Noise (a foreign channel, or this
     // node's own transmitter) was never locked on to and is still destroyed here.
-    const bool locked_on = rec.td.match == MatchStatus::Valid;
     if (rec.td.accept || locked_on) shared_->write_tda(rec.pk, rec.td);
     if (rec.td.accept) {
         ++accepted_;
