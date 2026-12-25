@@ -1726,7 +1726,8 @@ add_test(NAME netlab_refport_refuses_starburst_two_partitions
 set_tests_properties(netlab_refport_refuses_starburst_two_partitions PROPERTIES TIMEOUT 120)
 # serial_hub reads each linked router's IP interface table at its initialisation, which in another
 # partition that partition's thread is building concurrently: ip_support_module_data_get refuses it
-# by name (src/ref_ip_support.cpp).
+# by name (src/ref_ip_support.cpp), decided from the node's partition and modules before any
+# registry lookup, so whichever thread runs first (finding K172).
 add_test(NAME netlab_refport_refuses_serial_hub_cross_partition
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.serial_hub_cross_partition_abort]
