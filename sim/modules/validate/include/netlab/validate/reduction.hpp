@@ -3,6 +3,7 @@
 // down to one number per run by a named reduction over a measurement window. The reductions are
 // the ones the reference simulator's analysis tool can produce for the same window, so our number
 // and the reference number mean the same thing (see sim/docs/validation.md).
+#include <optional>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -76,14 +77,31 @@ struct Window {
 // so that it reaches `summarize`, which refuses a non-finite per-seed number by name.
 Result<double> reduce(Reduction r, const std::vector<Sample>& samples, const Window& w);
 
+// A statistic's own measurement window, in seconds of simulated time, [start_s, end_s). Most
+// statistics have none and are reduced over their case's window [warmup_s, duration_s); one that
+// has its own is how a case compares the same series over several intervals of one run - the
+// delivery to a station in each ten seconds of a spanning-tree reconvergence, say.
+struct StatWindow {
+    double start_s = 0;
+    double end_s = 0;
+    bool operator==(const StatWindow&) const = default;
+};
+
 // Identifies one number: the statistic (results owner + name, exactly as the run directory
-// stores it) and the reduction applied to it.
+// stores it), the reduction applied to it, and - only when the number has its own - the window it
+// is reduced over.
 struct StatKey {
     std::string owner;
     std::string name;
     Reduction reduction = Reduction::Mean;
+    // Empty almost always: the number is reduced over the case's window. Set, it is part of the
+    // key, so two numbers that differ only in their window are two entries of a reference file.
+    std::optional<StatWindow> window;
 
-    // Canonical single-token form used in reference files and reports: "owner|name|reduction".
+    // Canonical single-token form used in reference files and reports: "owner|name|reduction",
+    // and "owner|name|reduction|[start,end)" when the key carries its own window. A key without
+    // one prints exactly as it did before windows existed, so no reference file or report of a
+    // case that declares none changes by a byte.
     std::string to_string() const;
     bool operator==(const StatKey&) const = default;
     bool operator<(const StatKey& o) const;

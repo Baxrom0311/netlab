@@ -198,6 +198,42 @@ TEST_CASE("build_reference folds staging files into per-seed reference numbers",
         INFO(r.error().message);
         CHECK(r.error().message.find("matches 3") != std::string::npos);
     }
+    SECTION("a key with its own window is reduced over that window, beside the same series over the case's") {
+        // The fixture's received-bits series is one sample of 12,960,000 at t = 1000 s (seed 1001).
+        const std::string pat = "...sink.Traffic Sink.Traffic Received (bits/sec)";
+        StatKey whole{"srv.sink", "Traffic Sink.Traffic Received (bits/sec)", Reduction::SumPerTime};
+        StatKey in = whole, out_of = whole;
+        in.window = StatWindow{500.0, 1500.0};
+        out_of.window = StatWindow{1200.0, 2000.0};
+        auto r = build_reference("mm1-queue", docs, {{pat, whole}, {pat, in}, {pat, out_of}}, win(200, 2000));
+        REQUIRE(r.has_value());
+        REQUIRE(r->entries.size() == 3);
+        const ReferenceEntry* e_whole = r->find(whole.to_string());
+        const ReferenceEntry* e_in = r->find(in.to_string());
+        const ReferenceEntry* e_out = r->find(out_of.to_string());
+        REQUIRE(e_whole != nullptr);
+        REQUIRE(e_in != nullptr);
+        REQUIRE(e_out != nullptr);
+        CHECK_THAT(e_whole->samples[0].second, WithinRel(7200.0, 1e-12));  // 12,960,000 / 1800 s, as above
+        CHECK_THAT(e_in->samples[0].second, WithinRel(12960.0, 1e-12));    // the same sample / 1000 s
+        CHECK(e_out->samples[0].second == 0.0);                            // the sample is before 1200 s
+        // The file's own window line is still the case's: a key's window is in the key.
+        CHECK(in.to_string() == "srv.sink|Traffic Sink.Traffic Received (bits/sec)|sum-per-time|[500,1500)");
+    }
+    SECTION("a windowed key cannot be taken from a summary export") {
+        auto h = load_export(data("export_vector_header.txt"));
+        REQUIRE(h.has_value());
+        StatKey k{"srv.sink", "Traffic Sink.End-to-End Delay (seconds)", Reduction::Mean};
+        k.window = StatWindow{500.0, 1500.0};
+        std::vector<ExportDocument> hdocs{*h, *h};
+        hdocs[1].header.seed = hdocs[0].header.seed + 1;
+        auto r = build_reference("mm1-queue", hdocs, {{"...sink.Traffic Sink.End-to-End Delay (seconds)", k}},
+                                 win(200, 2000));
+        REQUIRE_FALSE(r.has_value());
+        INFO(r.error().message);
+        CHECK(r.error().code == Errc::InvalidArgument);
+        CHECK(r.error().message.find("its own window") != std::string::npos);
+    }
 }
 
 TEST_CASE("a summary export can only serve the reductions its columns express", "[validate][export]") {
