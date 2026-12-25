@@ -770,11 +770,11 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 | process models in the registry | **157** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **120** |
-| **D2** buildable today | **117** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 95, holding 2130 / 2130 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
+| **D1** model-complete | **213** |
+| **D2** buildable today | **210** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 188, holding 3265 / 3265 point-to-point, 47 / 47 bus and 3 / 3 radio transmitters / receivers |
 | model-complete and refused by name | 3 |
-| partially covered | 237 |
+| partially covered | 144 |
 | no model at all | 44 |
 | exactly one model short | 79 |
 | ...of which D2 the moment that model lands | 62 |
@@ -782,7 +782,9 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
 model short, by the model, where it would complete more than one device (devices/of which D2 at
-once): `tdma_mac` 2/0. The registry's names, every D1 device and each refusal's reason are in
+once): `mobile_ip_reg_mgr` 12/12, `llm_mac` 9/9, `tdma_mac` 5/0, `docsis_cmts` 4/0, `srp_mac_v2`
+3/3, `umts_gtp` 3/3, `docsis_cm` 2/0, `frms_frad_mgr_v2` 2/2, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2,
+`wimax_mac` 2/0. The registry's names, every D1 device and each refusal's reason are in
 `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
@@ -809,6 +811,18 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The merge of `sim/ip-support` with main at `ebc859f7` (#337-#342, the multichannel
+point-to-point mapping among them), 2026-12-25:** the block above is `netlab_census --write` on the
+merged tree, GCC 15.2.0 Debug ASan/UBSan. Main's block at `ebc859f7` had registry 151, D1 120, D2
+117, refused 3, partially covered 237, one short 31 (D2 at once 25), 95 devices run with 2130 /
+2130 point-to-point, 31 / 31 bus and 2 / 2 radio objects. This branch's six models give registry
+157, **D1 120 -> 213, D2 117 -> 210**, refused 3, partially covered 144, one short 79 (D2 at once
+62), 188 devices run with 3265 / 3265, 47 / 47 and 3 / 3: the same 93 devices, all of them D2, as
+on the merge with `2f9ccd69` below. The control, transceiver-free one-short devices, DID NOT
+MOVE, 22. Run, 76 of the 188 end at t = 0 on finding I23: the 75 below and
+`ethernet_pkt_analyzer_adv`, which main's #342 made buildable and which holds both our
+`ip_dispatch` and our `ip_arp_v4`.
 
 **The merge of `sim/ip-support` with main at `2f9ccd69` (#331-#336: the WLAN devices, SAR, the
 ns-3 devices, the release build), 2026-12-25:** the block above is `netlab_census --write` on the
