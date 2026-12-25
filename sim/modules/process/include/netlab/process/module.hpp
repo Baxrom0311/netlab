@@ -211,12 +211,17 @@ public:
         SimTime delay{};
         IntrptMethod method = IntrptMethod::Scheduled;
         StatwireTriggers trig;
+        // Counts this wire's level changes, so that a destination never takes an older level over
+        // a newer one (K89 (c): a level can now move without an interrupt, ahead of one that is
+        // still on its way).
+        std::uint64_t seq = 0;
     };
     struct InStatwire {
         ObjId wire = kInvalidObjId;
         ObjId src_module = kInvalidObjId;
         double value = 0;
         bool written = false;
+        std::uint64_t seq = 0;  // the source wire's `seq` of the level held here
     };
     struct StatRec {
         std::string name;
@@ -385,7 +390,10 @@ public:
     // interrupt enabling (op_intrpt_disable/enable): index -1 = every index of that type
     void set_intrpt_enabled(IntrptType t, int index, bool on);
     bool intrpt_enabled(IntrptType t, int index) const;
-    void note_masked_stat(int index, double value);
+    void note_masked_stat(int index, double value, std::uint64_t seq = 0);
+    // An input statistic's level, unless the wire has already given it a newer one (`seq` 0: no
+    // order to keep).
+    void take_level(int index, double value, std::uint64_t seq);
     void enable_all_intrpts() { disabled_intrpts_.clear(); }
 
     // streams

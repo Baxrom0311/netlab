@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 81
+    open findings: 80
 
 ## Settled by a reading, and NOT a finding
 
@@ -6170,6 +6170,61 @@ should not spend it again.
   `oms_dist_load` registers by hand. The register, `sim/docs/rng.md`, `sim/docs/process.md`,
   `sim/docs/cli.md` and the comment above `register_distributions` all said the six names were
   absent and were corrected.
+
+### N10 — the reference's `gamma (1, 1)` has a finite support and a mean 1.5 % below 1
+
+- **Module:** rng (reached through `op_dist_load`, which lives in process)
+- **Status:** open 2026-12-24, PLAUSIBLE -- the reference side is MEASURED, not read: its gamma
+  sampler is inside the simulation kernel, of which we hold no source, so what it does is known
+  only from its outcomes. Our side was read by hand. The inference that stops short of a reading
+  is the last bullet.
+- **Reference:** `base/dist_source.pr.m` (the model that draws the outcomes); `utilities/oms/oms_dist_support.ex.c:808-843` (the caller of the kernel's generator)
+- **Ours:** `sim/modules/rng/src/distributions.cpp` -- `gamma(shape, scale)`, a rejection sampler
+  over the whole half-line; `sim/modules/process/src/kp.cpp` maps `op_dist_load("gamma", a, b)`
+  to `gamma(shape = b, scale = a)`.
+- **What differs:** Ours draws the gamma distribution: at (1, 1) the exponential of mean 1,
+  unbounded above. The reference's outcomes for the same string are bounded and their mean is
+  lower.
+- **Observable:** Yes. Every outcome of a `gamma (1, 1)` is at most 6.1894 there and unbounded
+  here, and the mean of ten thousand of them differs by 1.5 %; `dist-outcome-visualizer` measures
+  it on both sides.
+- **The measurement, 2026-12-24.** The reference's own example scenario
+  `Distributions/dist_outcome_visualizer` (validation case `dist-outcome-visualizer`), twenty runs
+  of the reference simulator (OPNET Modeler 14.5, development kernel), seeds the first twenty
+  four-digit blocks of pi, 10 000 outcomes of `gamma (1, 1)` and 10 000 of `exponential (1)` a
+  run, every outcome exported with `op_cvov -vector_data`. Over the 200 000 outcomes of each:
+
+  | | `gamma (1, 1)` | `exponential (1)` | the exponential of mean 1 |
+  |---|---|---|---|
+  | mean | 0.985342 | 1.003565 | 1 |
+  | variance | 0.925244 | 1.00692 (mean of the per-run variances) | 1 |
+  | largest outcome | 6.1894 | 13.3969 | unbounded |
+  | outcomes equal to 0 | 222 | 0 | 0 |
+  | 0.99 quantile | 4.41846 | 4.64346 | 4.60517 |
+  | 0.999 quantile | 5.79277 | 6.88441 | 6.90776 |
+  | 0.9999 quantile | 6.18929 | 8.67025 | 9.21034 |
+
+  An exponential of mean 1 exceeds 6.1894 with probability 0.00205, so about 410 of 200 000
+  outcomes should; none does. The run with the scenario's own seed, 128, has the same largest
+  outcome to twelve digits (6.189344933673, from `op_cvov -vector_header`), so it is a bound and
+  not a sample maximum. The twenty per-run means have a standard deviation of 0.00805 and their
+  mean is 8.1 standard errors below 1. The `exponential (1)` column is the control: same runs, same
+  export, and it agrees with the distribution.
+- **What it costs us.** `netlab-validate run dist-outcome-visualizer` compares the two twenty-run
+  means: reference 0.985342, ours 1.0009, a difference of 1.58 % with p = 1.2e-5 for "no
+  difference". The 2 % band declared before the capture cannot call 1.58 % either way at twenty
+  seeds, so the verdict is inconclusive and `netlab_validate_case_dist_outcome_visualizer` pins
+  that line. Any model that configures a gamma with a small shape inherits the difference; shape 1
+  is the only one measured.
+- **Where the reasoning stops.** Bounded support, exact zeros (1.1 in 1000) and compressed upper
+  quantiles are what a sampler that inverts a tabulated distribution over a finite range would
+  give; the exponential truncated at 6.1894 has mean 0.9873, which accounts for most of the
+  deficit and not all of it. That the reference builds such a table is an inference from the
+  outcomes, not something read. Not yet measured: any other (scale, shape), whether the bound
+  scales with either argument, and `erlang`, whose N8 measurement (12.093 against 12, 4.9872
+  against 5) did not show a deficit of this size.
+- **Closing it** is a decision: reproduce the reference's bounded sampler, which first needs the
+  bound's dependence on the arguments measured, or keep the exact one and say so.
 
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 
@@ -12718,10 +12773,10 @@ should not spend it again.
 ### K89 — under the reference's code, an input statistic nobody wrote reads 0.0, and a masked wire still moves the level
 
 - **Module:** process, found from refport (`ethcoax/eth_mac_v2`)
-- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT -- (a) and (b) were read from what two of
-  the reference's own models need in order to run, and the one VM run of 2026-12-23 confirmed
+- **Status:** closed 2026-12-24, VERIFIED BY RUNNING IT -- (a) and (b) were read from what two
+  of the reference's own models need in order to run, and the one VM run of 2026-12-23 confirmed
   both on the reference's kernel; the same run measured a third rule, (c) below, which this
-  kernel does not follow, and that is why the entry stays open
+  kernel now follows (`sim/statwire-triggers`); opened 2026-12-23
 - **Reference:** `ethcoax/eth_mac_v2.pr.m` as op_mko generates it: (a) FRM_START tests
   `DEFERENCE_OFF`, `op_stat_local_read (DEFERENCE_INSTAT) == 0.0` (our copy `:1103`, macro
   `:84`), when a station's first frame arrives and nothing has yet written the deference wire --
@@ -12760,16 +12815,26 @@ should not spend it again.
   write whose edge the wire does not trigger on.** `stat_0` (`Ethcoax.Frame Waiting`, mac to
   defer) has `rising edge trigger` 0 and `falling edge trigger` 1 in the reference's node
   model; a 1 written at 1.0 s delivers no interrupt and reads 1 at 1.5 s.
-- **What remains, (c):** here a level is written only by a delivered interrupt or, for a module
-  running reference code, by a masked one (`ProcessorModule::stat_wires_evaluate` posts nothing
-  when no trigger fires). Nothing reached by a test depends on it: `EthBuilder` enables both
-  edges on that wire for this reason (`sim/modules/ethernet/src/builder.cpp`, the `Frame
-  Waiting` wire, and `sim/docs/ethernet.md` section 2), and a device document carries no trigger
-  attributes, so every wire built from one has both edges as well -- which is itself unlike the
-  reference's node model for that one wire. Closing it needs the level written on every write
-  for a reference-code destination, and the node library carrying the trigger attributes.
+- **(c), answered 2026-12-24:** a write a wire does not trigger on now moves the level its
+  destination reads, for every destination (`ProcessorModule::stat_wires_evaluate`: at once on a
+  forced or undelayed wire, else by a level-only envelope after the wire's delay, which counts as
+  no interrupt). Each wire numbers its changes, and a level older than the one a destination
+  holds is dropped, so a delayed level never undoes a newer one and the order of one instant is
+  kept. It was needed as soon as the node library carried the triggers (finding K115): ethcoax's
+  `Frame Waiting` and `Deference Variable` are falling edge only on every one of their 55 library
+  wires each, and both the reference's MAC (`eth_mac_v2`, the deference level) and the deference
+  process (the frame-waiting level) read them. For a wire on both edges nothing changes, since
+  every change fires, so no statistic of this product's own models moves: the validation suite's
+  141 are unchanged (`validation_moves.py`, main `0726a5b9` against the branch, GCC Debug).
+  `EthBuilder` still enables both edges on `Frame Waiting` (`sim/docs/ethernet.md` section 2).
+  Shown red 2026-12-24 on the merged tree `2f4e2a08` with the three kernel files of
+  (c) put back as they were, GCC Debug: `[k89]` fails 6 of 48 assertions, and two library
+  `ethcoax_station_adv` stations on one segment deliver 41 and 32 of 50 frames each way instead
+  of 50 (`model/tests/test_coax_devices.cpp:317-318`).
 - **Tests:** `netlab_device_coverage_tests [eth_mac_v2]` (`model/tests/test_eth_coax_mac.cpp`);
-  the measurement itself is the probe's output, not a test of ours.
+  `netlab_process_tests "[k89]"` (`process/tests/test_streams.cpp`, (c): a falling-edge-only wire
+  with and without a delay, read at four instants, and the order of one instant); the
+  measurement itself is the probe's output, not a test of ours.
 
 ### K83 — under a burst, the reference's coax MAC on this bus finishes as sent frames that never arrive
 
@@ -13124,9 +13189,10 @@ should not spend it again.
 
 - **Module:** model (device library), wireless (the reference-layout builder); found by running
   the reference's `wlan_mac_hcf`
-- **Status:** open 2026-12-24, VERIFIED BY RUNNING IT for the WLAN station's `txstat` wire, and
-  answered there; the other 1284 wires are read from the files, not run, and the device library
-  is unchanged
+- **Status:** closed 2026-12-24, VERIFIED BY RUNNING IT -- the reference-layout builder's half
+  (`txstat` falling edge only, then `rxstat` on its thresholds, `sim/wlan-mac` and
+  `sim/wlan-devices`) and the device library's (`sim/statwire-triggers`: every library wire
+  carries its triggers, and `model::instantiate_device` honours them); opened the same day
 - **Reference:** `wireless_lan/wlan_station_adv.nd.m` (`txstat`, `radio transmitter.busy` into
   `instat [1]`: rising edge trigger disabled, falling edge trigger enabled, both thresholds
   -1e100); `wireless_lan/wlan_mac_hcf.pr.c:510` (`TX_COMPLETE` is any statistic interrupt on
@@ -13135,8 +13201,11 @@ should not spend it again.
   (`TRANSMISSION_COMPLETE`, the same test) and `:8181`
 - **Ours:** `sim/modules/wireless/src/builder.cpp` (`add_reference_station`: the `txstat` wire now
   falling edge only, `rxstat` on its two thresholds only; the native station's wires keep
-  `StatwireTriggers{}`, both edges); `sim/tools/opnet/nodelib_import.py:117` and `sim/modules/model/src/device_instance.cpp:184`
-  (a library statistic wire carries no triggers, so every device's wire gets both edges)
+  `StatwireTriggers{}`, both edges); `sim/tools/opnet/nodelib_import.py` (`wire_triggers`: the
+  bit set and both thresholds, format minor 5) and `sim/modules/model/src/device_instance.cpp`
+  (`triggers_of`: every device wire, bus taps included, gets the document's triggers);
+  `sim/modules/netmodel/src/instantiate.cpp` refuses a wire whose triggers are not both edges, by
+  name, because its wires carry none
 - **What differs:** the reference's MACs take any interrupt on the transmitter-busy wire for the
   end of a transmission. The node model makes that true by disabling the wire's rising edge. Our
   builder gave the wire both edges, so the HCF MAC entered WAIT FOR RESPONSE when the frame
@@ -13145,11 +13214,17 @@ should not spend it again.
   bytes, 1285 of 3039 statistic wires in 156 files have the rising edge disabled
   (`point-to-point transmitter.busy` 1092 of them, `bus transmitter.busy` 55, `radio
   transmitter.busy` 24, ethcoax's `Frame Waiting` and `Deference Variable` 55 each), 102 have both
-  edges disabled (the radio receivers' `received power`, which use the high threshold), and 1652
-  have both enabled. The decoding is the record layout of `nd_statistic_wire`, read once and
-  checked against the one wire a probe printed: ethcoax_station_adv's `stat_0` (`Frame Waiting`)
-  decodes as rising 0, falling 1, and `sim/tools/opnet/probes/k88-k89-bus/run.txt` prints
-  "rising=0 falling=1" for it on all three nodes.
+  edges disabled, and 1652 have both enabled. **Corrected 2026-12-24** (the importer's decoding of
+  the EMA export's `trigger`, `low thresh` and `high thresh`, `OPC_TRIG_*` of
+  `opnet_constants.h`): the 102 are not all radio receivers on the high threshold. 25 have no
+  trigger at all (24 `point-to-point transmitter.queue size (bits)` into `Starburst_hub`, one
+  `radio receiver.received power` into `802_15_4_mac`), 55 the high threshold alone (`bus
+  receiver.collision status`, at 1), and 22 both thresholds (`radio receiver.received power`, low
+  0 and high). The decoding is the record layout of `nd_statistic_wire`, read once and checked
+  against the one wire a probe printed: ethcoax_station_adv's `stat_0` (`Frame Waiting`) decodes
+  as rising 0, falling 1, and `sim/tools/opnet/probes/k88-k89-bus/run.txt` prints "rising=0
+  falling=1" for it on all three nodes; the importer's decoding agrees with both that and the
+  WLAN probe below, and `sim/docs/node-models.md` section 1a has the census.
 - **Observable:** before the answer, `test_wlan_mac.cpp`'s HCF case at 0.505 s: the timer set at
   0.100000000 (the frame's first bit, read in gdb), the HCF retrying six times a frame, and 13 of
   41 frames delivered. After it: the timer set at 0.100304727, every frame acknowledged at the
@@ -13166,12 +13241,15 @@ should not spend it again.
   Before, with both edges and no threshold, the MAC skipped the overwrite
   (`wlan_mac.pr.c:1611`, `threshold != OPC_BOOLDBL_DISABLED`) and was interrupted on every change
   of received power. Delivery did not depend on it: the DCF case delivered 91 of 91 and the HCF
-  case 41 of 41 either way, and `wlan-dcf-two-station-refmac` (below) passes with it. A library
-  device's wires are still built with both edges (`device_instance.cpp`, the device-library half
-  of this finding, which another branch carries). What that half costs, measured on a library
+  case 41 of 41 either way, and `wlan-dcf-two-station-refmac` (below) passes with it. The device
+  library's half (`sim/statwire-triggers`): the importer decodes both wires exactly as the probe
+  read them -- `rxstat` no edge, low 0.0 (a live trigger: a disabled one reads
+  `OPC_BOOLDBL_DISABLED`, `-1e+100`), high 3.1622776601683797e-13; `txstat` falling edge only
+  (`sim/tools/opnet/probes/statwire-triggers-wlan/begsim-node-a.txt`) -- and every library device
+  is built with its document's triggers. What that half is for, measured on a library
   `wlan_station_adv` broadcasting to an access-point `wlan_eth_bridge_adv`
-  (`sim/modules/model/tests/test_wlan_devices.cpp`, which sets the two wires' document triggers
-  itself until the import lands): every other frame of the station's starts at the instant of a
+  (`sim/modules/model/tests/test_wlan_devices.cpp`, which set the two wires' document triggers
+  itself until the import landed, and no longer does): every other frame of the station's starts at the instant of a
   beacon. With the document's triggers the access point marks that frame bad, because an rxstat
   interrupt comes while it transmits (`wlan_mac.pr.c:7912-7925`), and acknowledges 21 frames,
   one per frame it took. With both edges on both wires it leaves TRANSMIT at its beacon's first
@@ -13181,7 +13259,11 @@ should not spend it again.
   "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
   13 of 41, with the rising edge on; "two reference WLAN stations exchange frames over the radio
   medium" checks both wires' triggers after the run, the high threshold the MAC's: red with
-  `rxstat` given the default triggers, which leaves it at -1e100).
+  `rxstat` given the default triggers, which leaves it at -1e100); the library half:
+  `netlab_model_tests "[k115]"` (the census of 3039 wires and the two WLAN wires as the probe read
+  them), `test_nodelib_import.py` (`check_triggers`, the K88 and WLAN known answers),
+  `netlab_netmodel_tests "[k115]"` (the refusal), and `netlab_device_coverage_tests
+  "[wlan_devices]"`, whose access point acknowledges 21 frames on the library's triggers alone.
 
 ### K117 — a library switch's or bridge's port MACs lack the node model's "Default (Switch)" row, so they drop unicast for other stations
 

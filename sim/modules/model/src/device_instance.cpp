@@ -206,6 +206,19 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
             if (m.name == name) return &m;
         return nullptr;
     };
+    // A wire fires on what the document says it does (finding K115). The library's documents carry
+    // the reference's own triggers; a threshold the document leaves absent is the kernel's
+    // disabled value, as OPC_BOOLDBL_DISABLED is the reference's.
+    const auto triggers_of = [](const Connection& c) {
+        process::StatwireTriggers t;
+        t.rising = c.triggers.rising;
+        t.falling = c.triggers.falling;
+        t.repeated = c.triggers.repeated;
+        t.zero_crossing = c.triggers.zero_crossing;
+        t.low = c.triggers.low.value_or(process::kDisabledDouble);
+        t.high = c.triggers.high.value_or(process::kDisabledDouble);
+        return t;
+    };
     std::map<std::string, std::size_t, std::less<>> auto_instat;  // fallback numbering per destination
     for (const Connection& c : nm.connections) {
         const auto s = by_name.find(c.src_module);
@@ -240,9 +253,10 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
                 dest = parsed;
             ++auto_instat[c.dst_module];
             wa.dest_index = dest;
+            wa.triggers = triggers_of(c);
             if (from.on_medium) {
                 // A bus receiver's carrier or collision state: the medium's, once it is tapped.
-                inst.bus_wires.push_back(PendingBusWire{c.src_module, from.stat, c.dst_module, dest, c.name});
+                inst.bus_wires.push_back(PendingBusWire{c.src_module, from.stat, c.dst_module, dest, c.name, wa.triggers});
                 continue;
             }
             if (!net.add_statwire(s->second, d->second, wa))
@@ -357,6 +371,7 @@ std::expected<int, DeviceError> attach_to_bus(process::Network& net, BusSegment&
         process::StatwireAttrs wa;
         wa.src_stat = std::format("{} {}", w.stat, index);
         wa.dest_index = w.dest_index;
+        wa.triggers = w.triggers;
         if (!net.add_statwire(seg.medium, dev.module(w.dst_module), wa))
             return refuse("add_statwire refused connection '" + w.name + "'");
     }

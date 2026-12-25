@@ -354,6 +354,7 @@ ones and the parsers now check their own column labels against the declared form
 | `eth-coax-bus-csmacd` | four stations on one 10Base2 coaxial segment, built from the ethernet module's own process models through `EthBuilder` (bus MAC, deference process, bus transceivers, bus medium). Collision-free by construction - the periodic streams are staggered by interval/stations and the runner refuses the case if that stops holding - so the frame delay, the offered and carried load and the attempts per frame are all exact. Checks the frame geometry (payload + 208 bits, preamble included), the tap-to-tap propagation, the span of the delay statistic, that nothing is lost or duplicated, and that an idle medium costs one attempt per frame | **the reference simulator, 10 seeds** (`opnet.ref`), and analytic underneath | **pass** - see below |
 | `eth-coax-collisions` | the LOADED coaxial segment, and the first case that exercises contention: two independent 10Base2 segments in one model, six stations each, Poisson traffic at about 30 % and 69 % of the channel, so deference, collisions, the truncated binary exponential backoff, the jam and the 16-attempt retransmission limit all fire. Nothing in it is exact: the backoff draws random numbers, so only the aggregate over the seed list is comparable. Compares the collision count, the attempts per frame, the mean frame delay, the carried load and - as the control - the offered load, at both operating points | **the reference simulator, 20 seeds** (`opnet.ref`); analytic only for the two offered loads | **4 pass, 0 fail, 6 inconclusive** since the seven-state deference model of 2026-12-17 (case notes section 13); **6 pass, 0 fail, 4 inconclusive** from the E-V6 fix of 2026-12-11 until then (section 11), and 4 pass, 1 inconclusive, 5 fail before that - the traffic agreed and the contention did not - with the audit of 2026-12-10 (section 10) locating the cause well enough to fix it. One residual, and it is the same one: the loaded-point frame delay is about a tenth low (-10.33 % on two states, -12.13 % on seven, a move the 20-seed noise cannot distinguish from zero). The two lines that slipped from pass to inconclusive in 2026-12-17 stay inside their bands and moved because a new statistic wire shifted same-time event ordering, not because anything about deference changed; section 13 measures that. Still not in the suite gate, because an inconclusive verdict is not an agreement |
 | `wlan-dcf-two-station` | two 802.11b stations ten metres apart with no access point, one sending a 1000-bit MSDU every 10 ms to the other at 11 Mbit/s: the first comparison of the `wireless` module against the reference simulator's own WLAN models. Offered load, throughput, MAC delay, media access delay, retransmissions, queue size, the twelve traffic-volume rectangles' rates, the backoff count, AP connectivity, the seven global statistics that move, and the radio's received power, SNR and busy fractions - 29 numbers | **20 runs of the reference simulator** (2026-12-23), through private copies of its WLAN models (section 34); closed forms for 19 of the 29 | **22 pass, 5 fail, 2 inconclusive** (2026-12-23, section 34). Every one of the seven is a named open finding: W40 (no contention window after an acknowledged frame when the queue is empty), W41 and W42 (what the traffic statistics count as a frame's size), W43 (AP Connectivity's value) and W47 (an ACK judged by the 11 Mbit/s error curve). In a gate of its own that demands exactly that line |
+| `dist-outcome-visualizer` | the reference's own example scenario `Distributions/dist_outcome_visualizer`, unchanged: two nodes running the reference's own `dist_source` (compiled by refport on our side) draw 10 000 outcomes each of `gamma (1, 1)` and `exponential (1)` and 100 000 each of a normal with and without the non-negative restriction. The mean and the count of each of the four vectors, twenty seeds a side, bands declared before the capture. 7 pass, 1 inconclusive: the reference's gamma has a finite support and a mean 1.5 % below 1 (finding N10). Own gate, `netlab_validate_case_dist_outcome_visualizer` (`sim/validation/cases/dist-outcome-visualizer.md`, 2026-12-24) |
 | `eth-switched-lan` | four stations on four full-duplex 10 Mbit/s links into the four ports of one learning bridge, built through `EthBuilder` (station MAC in full duplex, point-to-point transceivers, bridge dispatch + MAC relay entity + spanning-tree entity). The stations talk in pairs, so every frame crosses the switch between two different ports; the streams are staggered and the runner refuses the case if the switch could ever be busy when a frame arrives, so all six numbers are exact. Checks the store-and-forward delay (two transmissions, two propagations, one relay service time - 244.6 us), that the delay statistic is NOT restarted at the bridge port, what `Load` counts on each side of the bridge (payload at the station, whole frame at the switch port) and that one forwarded copy per frame means nothing was flooded and nothing was lost | **the reference simulator, 10 seeds** (`opnet.ref`), and analytic underneath | **pass** - see below |
 | `ip-forward-chain` | one CBR flow over four point-to-point hops and three statically routed `ip_dispatch` routers, built from the `ip` module's own process models with a raw IP traffic generator above `ip_encap`. Below congestion by construction (21.1 % of a link, 0.05 % of a forwarding CPU, and the runner refuses the case if that stops holding), so the end-to-end delay, the per-hop forwarding delay, the hop count and the four packet/bit rates are all exact. Checks the forwarding path itself: the static-route lookup, the TTL decrement (as `IP.Number of Hops` = 33 - TTL), the per-hop forwarding-CPU service, per-hop losslessness and that the end-to-end delay accumulates exactly four hops and three services. It does NOT check our own PPP framing or per-hop serialisation: with no transmitter module the per-hop delay is a constant the case computes, so 99.86 % of the compared delay is that constant (section 14; `sim/modules/ip/tests/test_ppp_framing.cpp` guards the framing instead). The seven statistics carry four quantities. Runs on 4 partitions / 4 threads, so it is the first *protocol* model the gate cuts four ways | **the reference simulator, 10 seeds** (`opnet.ref`), and analytic underneath | **pass** - 7 of 7, 5 of them bit-identical; see below |
 | `tcp-transfer` | one 584008-byte TCP transfer over a 1 Mbit/s serial link with a 25 ms one-way propagation delay, lossless by construction: the delivered and offered byte counts, the window throughput, the number of segments the server sent, the highest sequence number it sent, the peak congestion window, the TCP-level duration of the transfer and the application-level response time. Exercises the handshake, segmentation, the delayed-ACK clock, slow start to `ssthresh` = 65535 and congestion avoidance beyond it, the receive-window limit and the graceful close. Exercises nothing a loss triggers | **the reference simulator, 10 seeds** (`opnet.ref`), and analytic underneath for four of the seven | **pass** - see below |
@@ -1473,6 +1474,84 @@ with reduced variants of the cases) and `netlab_validate_suite`, which runs the 
 its full seed lists against the checked-in reference numbers. The second one is the test that would
 notice a protocol regression, so it is in `ctest` and not only in a human's terminal.
 
+**`netlab_validate_tests` is four ctest entries and a fifth that checks them (2026-12-23).** As one
+entry it was among the three longest tests of every full run, 970 to 2160 s, and where that time
+went was not where it looked. All figures: GCC 15.2.0, Debug with ASan and UBSan, this machine,
+main at `707f5d52` for "before" and this change on top of it for "after", one run each unless
+stated, with the load average and the I/O pressure (`/proc/pressure/io`, "some", 10 s average) at
+the start of the run because both moved a great deal that day and neither was under our control.
+
+| | wall | user + system CPU | load | I/O pressure |
+|---|---|---|---|---|
+| before: the one entry, alone (`netlab_validate_tests --durations yes`) | 770 s | 357 + 27 s | 51 | not recorded |
+| after: the four entries one after another, temporary directory in memory | 201 + 19 + 59 + 47 = 326 s | 210 + 20 + 68 + 47 s | 40 to 59 | 21 to 59 % |
+| after: `ctest -j 4 -R '^netlab_validate_tests'` | **125 s** | not recorded | 30 | 42 % |
+
+Three things were done, and no assertion was removed or loosened by any of them.
+
+1. **The time was mostly waiting for the disk, not computing.** Before, the binary used 384 s of
+   CPU in 770 s of wall time; on a busier hour the entry that needs 15 s of CPU took 183 s. The
+   machine's CPU pressure read 0 while its I/O pressure read 26 % "full": eight build trees were
+   sharing one NVMe. These tests write a run directory per simulated seed and read it back - little
+   data in many small files - under `TMPDIR`, which on this machine is on that disk. Each entry
+   run five times with its temporary directory on the disk and five times in `/dev/shm`,
+   alternating, min / median / max of five (`sim/tools/audit/test_scratch_cost.sh`; load 27 to 87
+   and I/O pressure 38 to 93 % over the 70 minutes it took, 40 runs, every one passing):
+
+   | entry (Catch2 specification) | on the NVMe: wall, s | wall / CPU | in memory: wall, s | wall / CPU | largest directory held at once |
+   |---|---|---|---|---|---|
+   | `[e2e]~[determinism]` | 144.2 / 279.7 / 453.6 | 1.48 / 2.75 / 3.74 | 66.3 / 98.7 / 163.4 | 0.93 / 0.93 / 1.20 | 24 260 kB |
+   | `[e2e][determinism]` | 119.2 / 166.4 / 238.6 | 2.11 / 2.41 / 3.74 | 40.3 / 49.0 / 97.4 | 0.87 / 0.88 / 1.26 | 1 916 kB |
+   | `[collisions]~[e2e]` | 58.9 / 99.1 / 250.4 | 1.30 / 1.92 / 6.73 | 29.9 / 31.6 / 54.3 | 0.98 / 0.99 / 1.02 | 2 440 kB |
+   | `~[e2e]~[collisions]` | 28.7 / 44.3 / 110.2 | 1.62 / 2.68 / 7.33 | 17.9 / 29.3 / 55.6 | 0.93 / 2.11 / 4.12 | 988 kB |
+
+   For the three entries that simulate, the wall time in memory is the CPU time (median 0.88 to
+   0.99; the tests run up to eight threads, which is how wall can be the smaller) and on the disk
+   it is about twice to three times that, with a worst case of 6.7. **The fourth entry is not
+   cured**: its median is still 2.1 times its CPU time in memory. It is the entry of parsers,
+   reference files and the VM-script test doubles. What it waits for was NOT measured; it reads
+   the reference tree and the case documents from the source checkout and starts child processes,
+   none of which the temporary directory moves, and that is a guess at the cause, not a finding.
+   It is also the cheapest of the four (14 s of CPU), so it was left at that.
+
+   So the entries now run through `tests/run_in_scratch.cmake`, which gives the
+   program a temporary directory of its own in `/dev/shm` and removes it afterwards. The largest
+   directory any entry held at once was 24 MB (sampled every 0.5 s, over all 40 runs), and what the
+   tests left behind was empty directories, 39 at most; the script asks for 256 MiB free, falls back to the
+   environment's own temporary directory when `/dev/shm` is absent, unwritable or short, and obeys
+   `NETLAB_TEST_SCRATCH` when that is set. Memory written there is charged to the test's own
+   process group, which is why the size was measured before this became the default.
+2. **Seven identical runs were three.** "reproduces its exact reference numbers", "can take its
+   model from an .nlm file" and "run directories are cleaned up" each made their own run of the
+   shipped point-to-point case with its ten seeds - the second of them twice over, because it had
+   two leaf `SECTION`s and Catch2 executes a test case from its first line once per leaf. The two
+   distinct calls (run directories discarded, run directories kept) are now made once per process
+   and shared, and the two sections are plain blocks: four runs of about 17 CPU seconds each are
+   gone (`netlab-validate run ptp-link-throughput-delay`, 17.1 s user). **No before-and-after CPU
+   figure is offered for this**, because CPU time did not hold still either: the same entry,
+   `[e2e]~[determinism]`, used 112, 175 and 202 s of user time in three runs that evening, with
+   the load between 28 and 60 on 32 hardware threads. The assertion count went from 25 538 to 25 529, and the
+   nine are accounted for one by one: 14 executions that existed only because one body ran twice
+   and 4 `REQUIRE`s of a lookup helper no longer called, against 9 new ones (the shared runs'
+   preconditions, and that the kept run really covers ten seeds).
+3. **One entry became four**, by tag, so that `ctest -j` can spread them: everything that is
+   neither `[e2e]` nor `[collisions]` keeps the name `netlab_validate_tests`, and
+   `netlab_validate_tests_e2e`, `_e2e_determinism` and `_collisions` are the rest.
+   `netlab_validate_tests_partition` lists the cases each specification selects and fails unless
+   every one of the binary's 146 cases is selected exactly once, so a case cannot fall between the
+   entries or run in two.
+
+What was not done, and why: the two partition-and-thread matrices (`[e2e][determinism]`, and the
+coax one inside `[collisions]`) are about a third of what CPU time is left (68 and 47 s of 345 in
+the in-memory runs above), and they are already reduced variants whose seven configurations are the assertion. The cases that break one statistic of the
+point-to-point case on purpose still run its ten seeds each; two would do for what they assert,
+but nothing in them says a reduced list was intended, so they were left alone.
+
+**Neither wall-clock nor CPU figures here are comparable across rows taken at different hours** -
+the load ran from 24 to 60 and the I/O pressure from 0 to 72 % while these were measured. What can
+be relied on is the ratio of wall to CPU within one run, the paired disk-against-memory rows, and
+the count of runs removed.
+
 The suite target passes `--require-pass 141`, and that number is load-bearing. A missing reference
 file is not an error - the statistic becomes `no-reference`, which is the normal state of a case
 whose scenario has not been captured yet - so without the gate a rename, a deletion, a typo under
@@ -1494,6 +1573,9 @@ own ctest asserts its exact verdict instead (section 10 below, and the comment i
 `sim/modules/validate/CMakeLists.txt`).
 `wlan-dcf-two-station` (2026-12-23) is outside it in the same way and for the same reason: its
 gate, `netlab_validate_case_wlan_dcf_two_station`, asserts `22 pass, 5 fail, 2 inconclusive`.
+`dist-outcome-visualizer` (2026-12-24) is outside it too: its gate,
+`netlab_validate_case_dist_outcome_visualizer`, asserts `7 pass, 0 fail, 1 inconclusive`, the one
+being finding N10.
 `wlan-dcf-two-station-refmac` (2026-12-24) is the same scenario compared against the same
 capture (`ValidationCase::reference_case`), with the reference's own `wlan_dispatch`, `wlan_mac`
 and `wlan_mac_interface` in this kernel in place of the wireless module's MAC. Its gate,
@@ -2347,6 +2429,7 @@ the stated provenance is true and anyone can regenerate the lists.
 | `rip-convergence` | 60 | pi, blocks 1-60 - sampled |
 | `ptp-link-throughput-delay` | 10 | pi, blocks 1-10 - sampled |
 | `wlan-dcf-two-station` | 20 | pi, blocks 1-20 - sampled (added 2026-12-23) |
+| `dist-outcome-visualizer` | 20 | pi, blocks 1-20 - sampled (added 2026-12-24) |
 | `eth-coax-collisions` | 20 | 1 + 4000k - arithmetic, justified |
 | `eth-coax-bus-csmacd`, `eth-switched-lan`, `ospf-convergence`, `tcp-transfer`, `udp-app-throughput` | 10 each | 1 + 8000k - arithmetic, justified |
 | `ip-forward-chain` | 10 | 2 + 8000k - arithmetic, justified |

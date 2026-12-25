@@ -331,3 +331,72 @@ TEST_CASE("index.tsv counts what the device documents hold", "[model][devices]")
         CHECK(listed.find(name) == listed.end());
     }
 }
+
+// Finding K115: every statistic wire carries the triggers its .nd.m stores, decoded from the
+// reference's OPC_TRIG_* bit set by sim/tools/opnet/nodelib_import.py. Counted from the documents
+// on 2026-12-24 and asserted, so a re-import that loses or reshapes them is red here: of the 3039
+// wires, 1652 fire on both edges (bit set 0x3), 1285 have the rising edge disabled and the falling
+// edge enabled (0x2; 1092 of them `point-to-point transmitter.busy`), and 102 fire on neither edge
+// -- 25 with no trigger at all (0x0), 55 bus receivers' collision status on a high threshold of 1
+// (0x10), 22 radio receivers' received power on a low and a high threshold (0x30).
+TEST_CASE("every library statistic wire carries the reference's triggers", "[model][devices][k115]") {
+    std::size_t wires = 0, both = 0, falling_only = 0, neither = 0, ptp_busy_falling = 0, none = 0, high_only = 0,
+                low_high = 0, other = 0;
+    std::optional<Connection> probe_wire, wlan_tx, wlan_rx;
+    for (const auto& l : load_library()) {
+        CHECK(l.model.format_minor == kStatwireTriggerMinor);
+        for (const auto& nm : l.model.node_models)
+            for (const auto& c : nm.connections) {
+                if (c.kind != ConnKind::StatWire) {
+                    CHECK(c.triggers.is_default());
+                    continue;
+                }
+                ++wires;
+                const WireTriggers& t = c.triggers;
+                CHECK_FALSE(t.repeated);       // no shipped wire sets OPC_TRIG_REPEAT
+                CHECK_FALSE(t.zero_crossing);  // nor OPC_TRIG_ZERO_CROSSING
+                if (t.rising && t.falling && !t.low && !t.high) ++both;
+                else if (!t.rising && t.falling && !t.low && !t.high) {
+                    ++falling_only;
+                    if (c.src_stat == "[0].point-to-point transmitter.busy") ++ptp_busy_falling;
+                } else if (!t.rising && !t.falling) {
+                    ++neither;
+                    if (!t.low && !t.high) ++none;
+                    else if (!t.low && t.high) ++high_only;
+                    else if (t.low && t.high) ++low_high;
+                    else ++other;
+                } else {
+                    ++other;
+                }
+                if (nm.name == "ethcoax_station_adv" && c.name == "stat_0") probe_wire = c;
+                if (nm.name == "wlan_station_adv" && c.name == "txstat") wlan_tx = c;
+                if (nm.name == "wlan_station_adv" && c.name == "rxstat") wlan_rx = c;
+            }
+    }
+    CHECK(wires == 3039);
+    CHECK(both == 1652);
+    CHECK(falling_only == 1285);
+    CHECK(ptp_busy_falling == 1092);
+    CHECK(neither == 102);
+    CHECK(none == 25);
+    CHECK(high_only == 55);
+    CHECK(low_high == 22);
+    CHECK(other == 0);
+    // The one wire a reference run printed: ethcoax_station_adv's stat_0 (`Frame Waiting`),
+    // "rising=0 falling=1" on all three nodes of sim/tools/opnet/probes/k88-k89-bus/run.txt.
+    REQUIRE(probe_wire.has_value());
+    CHECK(probe_wire->src_stat == "Ethcoax.Frame Waiting");
+    CHECK_FALSE(probe_wire->triggers.rising);
+    CHECK(probe_wire->triggers.falling);
+    // The two wires a second reference run printed at begsim, every trigger attribute of each
+    // (wlan_station_adv, node a; sim/tools/opnet/probes/statwire-triggers-wlan/begsim-node-a.txt):
+    // txstat rising 0, falling 1, both thresholds OPC_BOOLDBL_DISABLED; rxstat rising 0, falling
+    // 0, a LIVE low threshold at 0.0, and a high one at the MAC's reception threshold (the node
+    // model stores 3.16e-13, and wlan_mac.pr.c:1608-1613 has already written 3.1622776601683797e-13
+    // over it by begsim). A threshold of 0.0 is a trigger at zero, not one that is off.
+    REQUIRE(wlan_tx.has_value());
+    CHECK(wlan_tx->triggers == WireTriggers{.rising = false, .falling = true});
+    REQUIRE(wlan_rx.has_value());
+    CHECK(wlan_rx->triggers == WireTriggers{.rising = false, .falling = false, .low = 0.0, .high = 3.16e-13});
+    CHECK(wlan_rx->triggers.low.has_value());
+}

@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 5,
  "name": "opnet_umts_devices",
  "description": "Device structures of the OPNET Modeler 14.5 umts node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -4127,7 +4127,15 @@
      "src_module": "eth_tx_10_0",
      "dst_module": "mac10",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_10_0_to_mac10_stat",
@@ -4135,7 +4143,15 @@
      "src_module": "eth_rx_10_0",
      "dst_module": "mac10",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_11_0_to_mac11_stat",
@@ -4143,7 +4159,15 @@
      "src_module": "eth_tx_11_0",
      "dst_module": "mac11",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_11_0_to_mac11_stat",
@@ -4151,7 +4175,15 @@
      "src_module": "eth_rx_11_0",
      "dst_module": "mac11",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_12_0_to_mac12_stat",
@@ -4159,7 +4191,15 @@
      "src_module": "eth_tx_12_0",
      "dst_module": "mac12",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_12_0_to_mac12_stat",
@@ -4167,7 +4207,15 @@
      "src_module": "eth_rx_12_0",
      "dst_module": "mac12",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_13_0_to_mac13_stat",
@@ -4175,7 +4223,15 @@
      "src_module": "eth_tx_13_0",
      "dst_module": "mac13",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_13_0_to_mac13_stat",
@@ -4183,7 +4239,15 @@
      "src_module": "eth_rx_13_0",
      "dst_module": "mac13",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_14_0_to_mac14_stat",
@@ -4191,7 +4255,15 @@
      "src_module": "eth_tx_14_0",
      "dst_module": "mac14",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_14_0_to_mac14_stat",
@@ -4199,7 +4271,15 @@
      "src_module": "eth_rx_14_0",
      "dst_module": "mac14",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_15_0_to_mac15_stat",
@@ -4207,7 +4287,15 @@
      "src_module": "eth_tx_15_0",
      "dst_module": "mac15",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_15_0_to_mac15_stat",
@@ -4215,7 +4303,15 @@
      "src_module": "eth_rx_15_0",
      "dst_module": "mac15",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_8_0_to_mac8_stat",
@@ -4223,7 +4319,15 @@
      "src_module": "eth_tx_8_0",
      "dst_module": "mac8",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_8_0_to_mac8_stat",
@@ -4231,7 +4335,15 @@
      "src_module": "eth_rx_8_0",
      "dst_module": "mac8",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_9_0_to_mac9_stat",
@@ -4239,7 +4351,15 @@
      "src_module": "eth_tx_9_0",
      "dst_module": "mac9",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_9_0_to_mac9_stat",
@@ -4247,7 +4367,15 @@
      "src_module": "eth_rx_9_0",
      "dst_module": "mac9",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS GGSN Node/IP Router",
@@ -5620,7 +5748,15 @@
      "src_module": "eth_tx_8_0",
      "dst_module": "mac_8",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "st_17",
@@ -5628,7 +5764,15 @@
      "src_module": "eth_rx_8_0",
      "dst_module": "mac_8",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "stat_010111",
@@ -5636,7 +5780,15 @@
      "src_module": "eth_tx_9_0",
      "dst_module": "mac_9",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "st_16",
@@ -5644,7 +5796,15 @@
      "src_module": "eth_rx_9_0",
      "dst_module": "mac_9",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS GGSN Node/IP Router",
@@ -9605,7 +9765,15 @@
      "src_module": "eth_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac1_stat",
@@ -9613,7 +9781,15 @@
      "src_module": "eth_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS Node-B Node",
@@ -13684,7 +13860,15 @@
      "src_module": "eth_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac1_stat",
@@ -13692,7 +13876,15 @@
      "src_module": "eth_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS Node-B Node",
@@ -17071,7 +17263,15 @@
      "src_module": "eth_tx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac1_stat",
@@ -17079,7 +17279,15 @@
      "src_module": "eth_rx_0_0",
      "dst_module": "mac0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS Node-B Node",
@@ -22192,7 +22400,15 @@
      "src_module": "eth_tx_2_0",
      "dst_module": "mac2",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac1_stat_0",
@@ -22200,7 +22416,15 @@
      "src_module": "eth_rx_2_0",
      "dst_module": "mac2",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_1_0_to_mac1_stat",
@@ -22208,7 +22432,15 @@
      "src_module": "eth_tx_3_0",
      "dst_module": "mac3",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac1_stat",
@@ -22216,7 +22448,15 @@
      "src_module": "eth_rx_3_0",
      "dst_module": "mac3",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS RNC Node",
@@ -24920,7 +25160,15 @@
      "src_module": "eth_tx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac1_stat",
@@ -24928,7 +25176,15 @@
      "src_module": "eth_rx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS RNC Node",
@@ -29221,7 +29477,15 @@
      "src_module": "eth_tx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac1_stat",
@@ -29229,7 +29493,15 @@
      "src_module": "eth_rx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_2_0_to_mac2_stat",
@@ -29237,7 +29509,15 @@
      "src_module": "eth_tx_2_0",
      "dst_module": "mac2",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_2_0_to_mac2_stat",
@@ -29245,7 +29525,15 @@
      "src_module": "eth_rx_2_0",
      "dst_module": "mac2",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_3_0_to_mac3_stat",
@@ -29253,7 +29541,15 @@
      "src_module": "eth_tx_3_0",
      "dst_module": "mac3",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_3_0_to_mac3_stat",
@@ -29261,7 +29557,15 @@
      "src_module": "eth_rx_3_0",
      "dst_module": "mac3",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_4_0_to_mac4_stat",
@@ -29269,7 +29573,15 @@
      "src_module": "eth_tx_4_0",
      "dst_module": "mac4",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_4_0_to_mac4_stat",
@@ -29277,7 +29589,15 @@
      "src_module": "eth_rx_4_0",
      "dst_module": "mac4",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_5_0_to_mac5_stat",
@@ -29285,7 +29605,15 @@
      "src_module": "eth_tx_5_0",
      "dst_module": "mac5",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_5_0_to_mac5_stat",
@@ -29293,7 +29621,15 @@
      "src_module": "eth_rx_5_0",
      "dst_module": "mac5",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_6_0_to_mac6_stat",
@@ -29301,7 +29637,15 @@
      "src_module": "eth_tx_6_0",
      "dst_module": "mac6",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_6_0_to_mac6_stat",
@@ -29309,7 +29653,15 @@
      "src_module": "eth_rx_6_0",
      "dst_module": "mac6",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_7_0_to_mac7_stat",
@@ -29317,7 +29669,15 @@
      "src_module": "eth_tx_7_0",
      "dst_module": "mac7",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_7_0_to_mac7_stat",
@@ -29325,7 +29685,15 @@
      "src_module": "eth_rx_7_0",
      "dst_module": "mac7",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_8_0_to_mac8_stat",
@@ -29333,7 +29701,15 @@
      "src_module": "eth_tx_8_0",
      "dst_module": "mac8",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_8_0_to_mac8_stat",
@@ -29341,7 +29717,15 @@
      "src_module": "eth_rx_8_0",
      "dst_module": "mac8",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_9_0_to_mac9_stat",
@@ -29349,7 +29733,15 @@
      "src_module": "eth_tx_9_0",
      "dst_module": "mac9",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_9_0_to_mac9_stat",
@@ -29357,7 +29749,15 @@
      "src_module": "eth_rx_9_0",
      "dst_module": "mac9",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS SGSN Node/IP Router",
@@ -32237,7 +32637,15 @@
      "src_module": "eth_tx_9_0",
      "dst_module": "mac9",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_9_0_to_mac9_stat",
@@ -32245,7 +32653,15 @@
      "src_module": "eth_rx_9_0",
      "dst_module": "mac9",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS SGSN Node/IP Router",
@@ -33845,7 +34261,15 @@
      "src_module": "eth_tx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac1_stat",
@@ -33853,7 +34277,15 @@
      "src_module": "eth_rx_1_0",
      "dst_module": "mac1",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "UMTS SGSN Node/IP Router",
