@@ -213,6 +213,37 @@ read as 0.0.
 the fourteen above - is not known; the first STB capture run shows it. If it does not, the rule for
 those names is decided before the remaining captures and written here.
 
+**Measured on the first run (2026-12-25, after the declaration was committed).** `NLVC1D`, seed
+1415, 200 s, the sixteen attributes on the command line as generated; the six networks had been
+rebuilt with every probe's capture mode `normal` and had passed the gate again. The run ended by
+itself, 1 540 492 events, and the installation's listing did not change. Its output-vector file
+records two simulation attributes and no more:
+
+| recorded as | number | symbol | the `.seq` sets |
+|---|---|---|---|
+| `Simulation Efficiency.Switch Sim Efficiency` | 0.0 | `Disabled` | `Disabled` |
+| `Simulation Efficiency.Eth Hub Optimization` | 0.0 | none | `disabled` |
+
+So a run records the attributes a model in it declares, and the fourteen others are not recorded.
+The check therefore refused the run as a capture, as it is written to, and **no vector of it was
+exported and no further run was made**. Two things are open and are decided before any capture:
+
+* the fourteen unrecorded names. They are on the run's generated command line, which is kept. In
+  the reference's source, searched for the quoted names, thirteen of them appear only in files of
+  IP and the routing protocols, RSVP, MPLS, the application layer, UMTS and the background-traffic
+  source. The fourteenth, `Traffic Scaling Factor`,
+  is also read by `oms_bgutil.ex.c`, `oms_bkg_util.ex.c` and `oms_sim_attr_cache.ex.c`, which serve
+  the `*_bgutil` pipeline stages these scenarios' links name; each of the three falls back to 1.0
+  when the attribute does not exist, and 1.0 is what the `.seq` sets;
+* `Eth Hub Optimization`. The `.seq` holds `disabled` in lower case, the declaring model
+  (`ethernet_hub_v2`) spells its two symbols `Disabled` and `Enabled`, and the run records the
+  number 0.0 with no symbol. In the case-2 probe run the same attribute, set to `Enabled`, is
+  recorded as 1.0 with the symbol. That 0.0 is `Disabled` is therefore an inference from the
+  attribute being a toggle, not a reading.
+
+The private copies were removed from the reference machine after the run and its three listings
+equal the ones taken before.
+
 ### 4.6 Two words of two derived node models are unread
 
 The installed scenarios name derived node models that the library cannot read: `ethernet16_hub`
