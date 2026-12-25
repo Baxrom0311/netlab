@@ -750,6 +750,59 @@ merge with that finding's closing all 51 run. In 10 ms igrp runs
 its begsim and initial states and sends nothing (its first update is at 5 s), so in those devices
 it is started, not exercised; the igrp cases above are its test.
 
+### The LAN model (2026-12-25)
+
+**`llm_mac` runs as itself.** `llm/llm_mac.pr.c`, verbatim in `sim/modules/refport/ref/src/` since
+#345, joins the build now that `ip/ip_support.ex.c` does (#346). Its table is read off the file by
+`pr_fsm_table.py` and its interrupt settings and attribute defaults off `llm/llm_mac.pr.m` by
+`prm_attrs.py` (`src/refport_tail_models.cpp`, `llm_mac_table`; `src/ref_prm_defaults.inc`). A whole
+LAN is one node: `number_of_workstations` internal members behind the node's IP and ARP, and one
+external member at the far end of each linked port.
+
+**It completes nine devices, all D2:** the nine the census named one model short of it
+(`eth10T64_lan_adv`, `eth10T64_shared_lan_adv`, `eth_shared_lan_adv`, `eth_switched_lan_adv`,
+`fddi_shared_lan_adv`, `fddi_switched_lan_adv`, `llm_lan_adv`, `tr_shared_lan_adv`,
+`tr_switched_lan_adv`). The block below is `netlab_census --write` on the branch after the merge
+with main `9b891423`, GCC 15.2.0 Debug ASan/UBSan: registry 157 -> 158, D1 213 -> 222, D2 210 ->
+219, run with transceivers 188 -> 197, point-to-point transmitters and receivers 3265 -> 3505 each
+(two devices of 64 ports, seven of 16).
+
+**They all run as a 10BaseT switched LAN (finding K133).** The library gives the `llm_mac` module no
+attributes, so every one of the nine runs with the `.pr.m`'s defaults: Ethernet (10BaseT),
+switched, ten workstations, `eth_lan_performance` "Load Based". The node models set their own; the
+library drops them, as it drops the ATM switch's port rows (K125). Decoding node-level attribute
+assignments from the `.nd.m` files closes both, and is not done here.
+
+**D3** (`netlab_device_coverage_tests "[llm]"`, `sim/modules/model/tests/test_llm_devices.cpp`)
+asserts only what holds under the defaults. Each of the nine holds our `ip_dispatch` and
+`ip_arp_v4`, and so ends at t = 0 on finding I23 -- the general D3 case now counts 85 such devices,
+76 before. Its MAC finishes its initialisation first: two zero-time waits against ARP's five, and
+an end at t = 0 still delivers the interrupts of t = 0. So each case asserts the running module's
+record -- one process under protocol "mac", node_type "lan_mac", "wkstn count" 10, an auto-assigned
+address that is not negative, no "sub_protocol" (written for a shared LAN only) -- its state
+`idle`, and the end on I23's message and not on one of llm_mac's. Two of the nine run at 1, 2 and
+4 threads with the same result.
+
+**On a shared LAN, finding K131 is measured** (`netlab_refport_tests "[llm]"`,
+`sim/modules/refport/tests/test_llm_mac.cpp`). The library cannot carry a frame across a LAN yet
+(I23 ends every run at t = 0), so the nodes are built by hand: llm_mac and one port, `LAN_technology`
+Shared, every other attribute the default, each port linked (1 ms each way) to an endpoint of the
+test's that sends 12000-bit ethernet_v2 frames and records each frame the LAN sends back to it.
+Measured on the GCC 15.2.0 Debug ASan/UBSan build of `a100913f`:
+
+| | B's frame at 1.2 s | B's frame at 1.6 s |
+|---|---|---|
+| LAN A idle in its first bin | 2.000 ms | 2.000 ms |
+| LAN A at 3 Mbit/s in its first bin (250 frames) | 2.000 ms | 2.0011545 ms |
+
+2.000 ms is the two link delays: with no load in the previous bin the contention delay is exactly
+zero (`llm_mac.pr.c:4175-4179`). B's second frame is in the same bin as its first, so it reads the
+function static that A's frame at 1.5 s has just set to A's first-bin load (`:4104`, `:4147`), and
+waits 1.15 us of contention drawn at 3 Mbit/s, though nothing of A's ever reaches B. The idle case
+runs after the loaded one in the same process, which also shows that the static is put back
+between runs. The two LANs give the same echoes, to the bit, at 1, 2 and 4 threads; in two
+partitions the model is refused by name (ctest `netlab_refport_refuses_llm_mac_two_partitions`).
+
 ### The census
 
 **The figures, generated.** The block below is written by `netlab_census --write`
@@ -811,6 +864,13 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**Branch `sim/llm-mac-register` (`llm_mac`), on main `45aefdb7` (#346) and its merge with
+`9b891423` (#347), 2026-12-25:** the block above is `netlab_census --write` on that tree, GCC 15.2.0
+Debug ASan/UBSan. From main's block at `45aefdb7`: registry 157 -> 158, D1 213 -> 222, D2 210 ->
+219, run 188 -> 197, point-to-point 3265 -> 3505, partially covered 144 -> 135, one short 79 -> 70
+(of which D2 at once 62 -> 53). Exactly the nine devices `short llm_mac 9 9` named; no other line
+moved. "The LAN model", above, says what each of them does.
 
 **The merge of `sim/ip-support` with main at `ebc859f7` (#337-#342, the multichannel
 point-to-point mapping among them), 2026-12-25:** the block above is `netlab_census --write` on the

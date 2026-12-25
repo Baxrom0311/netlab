@@ -14089,8 +14089,8 @@ should not spend it again.
 ### K131 — llm_mac's previous-bin load is one pair of function statics shared by every LAN of the run
 
 - **Module:** refport (llm)
-- **Status:** open 2026-12-25, VERIFIED BY READING -- the reference's own process model, copied in
-  and not patched; not run here yet, because llm_mac links only once ip/ip_support.ex.c is ported
+- **Status:** open 2026-12-25, VERIFIED BY RUNNING the reference's own process model, copied in and
+  not patched (registered by branch `sim/llm-mac-register`, once ip/ip_support.ex.c was ported)
 - **Reference:** `llm/llm_mac.pr.m` as op_mko generated it, verbatim at
   `sim/modules/refport/ref/src/llm_mac.pr.c` (line numbers ours).
   (a) `llm_mac_previous_bin_stats_get` keeps `last_bin_bps_load` and `last_bin_pkcount` as
@@ -14104,7 +14104,8 @@ should not spend it again.
   by it. So `last_bin_avg_pksize` (`:300`), a state variable, becomes an infinity or a NaN. It is
   the same object the caller passed for the second result (`:3973`), and `:4149-4155` overwrites it
   before the function returns. Nothing reads the bad value.
-- **Ours:** none yet. The file is compiled as written once it joins the build. The audit
+- **Ours:** none. The file is compiled as written (`sim/modules/refport/src/refport_tail_models.cpp`,
+  `llm_mac_table`). The audit
   (`sim/tools/opnet/ref_state_kinds.tsv`) classifies both statics `network`, and so
   `sim/modules/refport/src/ref_network_wide_models.inc` marks llm_mac network-wide. The FSM
   therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-235`).
@@ -14113,8 +14114,14 @@ should not spend it again.
   partitions the order would not be, and that is what the refusal prevents.
 - **Observable:** in a network with two or more shared LANs in "Load Based" mode, one LAN's
   contention delay depends on the load another LAN had in its last bin. The leak is bounded by
-  the bin (`bin_size`, 1 s, `:84`).
-- **Tests:** none run yet. The partition refusal gets its ctest when llm_mac is registered.
+  the bin (`bin_size`, 1 s, `:84`). Measured on two hand-built shared 10BaseT LANs, GCC 15.2.0
+  Debug, branch `sim/llm-mac-register` at `a100913f`: LAN B's frame in the same bin as its
+  previous one comes back after 2.0011545 ms when LAN A carried 3 Mbit/s in its first bin, and
+  after 2.000 ms (the two link delays, no contention) when A carried nothing
+  (`sim/docs/node-models.md`, "The LAN model"). No library device shows it yet: the nine LAN
+  devices run switched (K133) and end at t = 0 on I23.
+- **Tests:** `netlab_refport_tests "[k131]"` (`sim/modules/refport/tests/test_llm_mac.cpp`) pins the
+  leak and its absence; ctest `netlab_refport_refuses_llm_mac_two_partitions` pins the refusal.
 
 ### K132 — nineteen flow-analysis sites in llm_mac and its support file, two of them reachable
 
