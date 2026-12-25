@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <format>
 
+#include "netlab/ip/iface_plan.hpp"
 #include "netlab/ip/processes.hpp"
 #include "netlab/ip/routing_api.hpp"
 #include "netlab/ip/stats.hpp"
@@ -9,41 +10,6 @@ namespace netlab::ip {
 
 using namespace netlab::process;
 using namespace netlab::process::kp;
-
-namespace {
-
-netaddr::Ipv4Prefix prefix_from(std::string_view address, std::string_view mask) {
-    auto a = netaddr::Ipv4Address::parse(address);
-    if (!a) return netaddr::Ipv4Prefix{};
-    if (mask == "Class Based" || mask.empty()) {
-        return netaddr::Ipv4Prefix{*a, a->classful_prefix_length()};
-    }
-    if (auto m = netaddr::Ipv4Address::parse(mask)) {
-        if (auto p = netaddr::Ipv4Prefix::from_mask(*a, *m)) return *p;
-    }
-    // "/len" form.
-    if (mask.starts_with("/")) {
-        const auto len = mask.substr(1);
-        unsigned v = 0;
-        for (char c : len) {
-            if (c < '0' || c > '9') return netaddr::Ipv4Prefix{};
-            v = v * 10 + static_cast<unsigned>(c - '0');
-        }
-        return netaddr::Ipv4Prefix{*a, v};
-    }
-    return netaddr::Ipv4Prefix{*a, a->classful_prefix_length()};
-}
-
-IfaceStatus status_from(std::string_view s) {
-    if (s == "Shutdown") return IfaceStatus::Shutdown;
-    if (s == "Loopback") return IfaceStatus::Loopback;
-    if (s == "Tunnel") return IfaceStatus::Tunnel;
-    if (s == "Unconnected") return IfaceStatus::Unconnected;
-    if (s == "Group") return IfaceStatus::Group;
-    return IfaceStatus::Active;
-}
-
-}  // namespace
 
 // ---- FSM table (spec 6.1) ----------------------------------------------------------------------
 
@@ -230,109 +196,45 @@ void IpDispatch::wait_exit() {
 
 void IpDispatch::build_interface_table(const NodeIpConfig& cfg) {
     ModuleData& md = *md_;
-    std::int32_t addr_index = 0;
-    auto add_rows = [&](const std::vector<IfaceConfig>& rows, bool logical) {
-        std::int32_t row_index = -1;
-        for (const IfaceConfig& c : rows) {
-            ++row_index;
-            Iface f;
-            f.config_row = logical ? -1 : row_index;
-            f.name = c.name;
-            f.status = logical ? IfaceStatus::Loopback : status_from(c.status);
-            f.mtu = std::max(c.mtu, kMinMtu);
-            f.lower = c.lower;
-            f.type = c.type;
-            f.addr_index = addr_index++;
-            f.in_strm = c.in_stream;
-            f.out_strm = c.out_stream;
-            if (static_cast<std::size_t>(f.addr_index) < iface_streams_.size()) {
-                const auto& [in_strm, out_strm] = iface_streams_[static_cast<std::size_t>(f.addr_index)];
-                if (f.in_strm == kPortNumInvalid) f.in_strm = in_strm;
-                if (f.out_strm == kPortNumInvalid) f.out_strm = out_strm;
-            }
-            f.link_bandwidth = c.speed;
-            f.routing_protocols = c.routing_protocols;
-            f.qos.scheme = c.qos_scheme;
-            f.qos.profile = c.qos_profile;
-            f.qos.buffer_size = c.buffer_size;
-            f.qos.hold_queue_capacity = c.hold_queue_capacity;
-            f.qos.reserved_bandwidth_type = c.reserved_bandwidth_type;
-            f.qos.max_reserved_bandwidth = c.max_reserved_bandwidth;
-            if (c.address == "No IP Address" || c.address == "Auto Assigned" || c.address.empty()) {
-                f.has_address = false;
-                // "No IP Address" becomes 0.0.0.0/255.255.255.255 (spec 6.3).
-                f.primary = AddressRange{netaddr::Ipv4Address::unspecified(),
-                                         netaddr::Ipv4Prefix::host(netaddr::Ipv4Address::unspecified())};
-            } else if (auto a = netaddr::Ipv4Address::parse(c.address)) {
-                f.has_address = true;
-                f.primary = AddressRange{*a, prefix_from(c.address, c.subnet_mask)};
-            } else {
-                (void)op_sim_error(OPC_SIM_ERROR_WARNING,
-                                   std::format("{}: interface {} has an invalid address \"{}\"", md.node_name,
-                                               c.name, c.address),
-                                   "");
-                continue;
-            }
-            // An Active physical interface with no usable stream is Unconnected (spec 6.3).
-            if (!logical && f.status == IfaceStatus::Active && f.out_strm == kPortNumInvalid) {
-                f.status = IfaceStatus::Unconnected;
-            }
-            (void)md.ifaces.add(std::move(f));
+    for (const PlannedIface& p : plan_interfaces(cfg, iface_streams_)) {
+        const IfaceConfig& c = *p.row;
+        if (p.invalid_address) {
+            (void)op_sim_error(OPC_SIM_ERROR_WARNING,
+                               std::format("{}: interface {} has an invalid address \"{}\"", md.node_name, c.name,
+                                           c.address),
+                               "");
+            continue;
         }
-    };
-    add_rows(cfg.interfaces, false);
-    add_rows(cfg.loopbacks, true);
+        Iface f;
+        f.config_row = p.config_row;
+        f.name = c.name;
+        f.status = p.status;
+        f.mtu = std::max(c.mtu, kMinMtu);
+        f.lower = c.lower;
+        f.type = c.type;
+        f.addr_index = p.addr_index;
+        f.in_strm = p.in_strm;
+        f.out_strm = p.out_strm;
+        f.link_bandwidth = c.speed;
+        f.routing_protocols = c.routing_protocols;
+        f.qos.scheme = c.qos_scheme;
+        f.qos.profile = c.qos_profile;
+        f.qos.buffer_size = c.buffer_size;
+        f.qos.hold_queue_capacity = c.hold_queue_capacity;
+        f.qos.reserved_bandwidth_type = c.reserved_bandwidth_type;
+        f.qos.max_reserved_bandwidth = c.max_reserved_bandwidth;
+        f.has_address = p.has_address;
+        f.primary = p.primary;
+        (void)md.ifaces.add(std::move(f));
+    }
 }
 
 void IpDispatch::discover_streams() {
     ModuleData& md = *md_;
-    // The stream that reaches an interface carries the `ip addr index` extended attribute, which
-    // names the `Interface Information` row it serves (spec 3.1); everything else that is not an
-    // interface stream is the single `ip_encap` neighbour (spec 2).
-    const int in_count = op_topo_assoc_count(md.module, OPC_TOPO_ASSOC_IN, OPC_OBJTYPE_STRM).value_or(0);
-    for (int k = 0; k < in_count; ++k) {
-        auto strm = op_topo_assoc(md.module, OPC_TOPO_ASSOC_IN, OPC_OBJTYPE_STRM, k);
-        if (!strm) continue;
-        auto index = op_ima_obj_attr_get_int32(*strm, "dest stream");
-        if (!index) continue;
-        // The receiving end of a stream names its row in `ip addr index dest` when the two ends
-        // belong to different interface tables (a stream between two IP modules); inside one
-        // node the single `ip addr index` attribute serves both ends.
-        const bool tagged = op_ima_obj_attr_exists(*strm, "ip addr index dest").value_or(false) ||
-                            op_ima_obj_attr_exists(*strm, "ip addr index").value_or(false);
-        if (tagged) {
-            const auto row = op_ima_obj_attr_get_int32(*strm, "ip addr index dest")
-                                 .value_or(op_ima_obj_attr_get_int32(*strm, "ip addr index").value_or(-1));
-            if (row >= 0) {
-                if (static_cast<std::size_t>(row) >= iface_streams_.size()) {
-                    iface_streams_.resize(static_cast<std::size_t>(row) + 1,
-                                          {kPortNumInvalid, kPortNumInvalid});
-                }
-                iface_streams_[static_cast<std::size_t>(row)].first = *index;
-            }
-            continue;
-        }
-        if (md.instrm_from_ip_encap == kPortNumInvalid) md.instrm_from_ip_encap = *index;
-    }
-    const int out_count = op_topo_assoc_count(md.module, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_STRM).value_or(0);
-    for (int k = 0; k < out_count; ++k) {
-        auto strm = op_topo_assoc(md.module, OPC_TOPO_ASSOC_OUT, OPC_OBJTYPE_STRM, k);
-        if (!strm) continue;
-        auto index = op_ima_obj_attr_get_int32(*strm, "src stream");
-        if (!index) continue;
-        if (op_ima_obj_attr_exists(*strm, "ip addr index").value_or(false)) {
-            const auto row = op_ima_obj_attr_get_int32(*strm, "ip addr index").value_or(-1);
-            if (row >= 0) {
-                if (static_cast<std::size_t>(row) >= iface_streams_.size()) {
-                    iface_streams_.resize(static_cast<std::size_t>(row) + 1,
-                                          {kPortNumInvalid, kPortNumInvalid});
-                }
-                iface_streams_[static_cast<std::size_t>(row)].second = *index;
-            }
-            continue;
-        }
-        if (md.outstrm_to_ip_encap == kPortNumInvalid) md.outstrm_to_ip_encap = *index;
-    }
+    IfaceStreams s = discover_iface_streams(md.module);
+    iface_streams_ = std::move(s.by_addr_index);
+    if (md.instrm_from_ip_encap == kPortNumInvalid) md.instrm_from_ip_encap = s.from_ip_encap;
+    if (md.outstrm_to_ip_encap == kPortNumInvalid) md.outstrm_to_ip_encap = s.to_ip_encap;
 }
 
 void IpDispatch::phase2_exit() {
@@ -389,6 +291,9 @@ void IpDispatch::phase2_exit() {
             if (auto pr = find_profile(c.car_outbound)) md.car_out[index].configure(*pr);
         }
     }
+    // The interface table and the table's resolvers exist and no route is in it yet: the moment
+    // the reference's ip_dispatch builds its module data (module_data.hpp).
+    if (const ModuleDataReadyHook hook = module_data_ready_hook()) hook(md);
 }
 
 void IpDispatch::insert_connected_routes() {
@@ -438,7 +343,7 @@ void IpDispatch::parse_static_routes(const NodeIpConfig& cfg) {
     ModuleData* p = md_.get();
     md.fib.register_install_hook(RouteProto::Static, 0, [p, rows](netaddr::Ipv4Prefix prefix) {
         for (const StaticRouteConfig& s : rows) {
-            const netaddr::Ipv4Prefix sp = prefix_from(s.destination, s.subnet_mask);
+            const netaddr::Ipv4Prefix sp = config_prefix(s.destination, s.subnet_mask);
             if (sp != prefix) continue;
             NextHop hop;
             if (s.next_hop == "Null0") {
@@ -458,7 +363,7 @@ void IpDispatch::parse_static_routes(const NodeIpConfig& cfg) {
     });
 
     for (const StaticRouteConfig& s : rows) {
-        const netaddr::Ipv4Prefix prefix = prefix_from(s.destination, s.subnet_mask);
+        const netaddr::Ipv4Prefix prefix = config_prefix(s.destination, s.subnet_mask);
         auto dest = netaddr::Ipv4Address::parse(s.destination);
         if (!dest || dest->is_multicast()) {
             (void)op_sim_error(OPC_SIM_ERROR_WARNING,
@@ -722,6 +627,8 @@ void IpDispatch::handle_fail_rec() {
     for (ObjId client : md.fail_rec_clients) {
         (void)op_intrpt_force_remote(code, client);
     }
+    // Then the clients of the reference's observer registry, through the bridge, in the same event.
+    if (const FailRecHook hook = fail_rec_hook()) hook(md, md.last_fail_rec);
 }
 
 }  // namespace netlab::ip

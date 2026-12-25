@@ -127,6 +127,10 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:oms_buffer_pool_create_storage\n"
            "leak:oms_buffer_create_storage\n"
            "leak:smart_mac_config.pr.c\n"
+           // server_mgr's copy of its process model's name, never freed (the reason is at the same
+           // line of refport/tests/test_ip_encap_v4.cpp): 11 bytes per CPU module, 176 in the 16
+           // devices of the [host] case, measured.
+           "leak:server_mgr_sv_init\n"
            "leak:docsis_attribute_definer.pr.c\n"
            // fddi_mac_interface keeps its `mac_request` ICI installed for the whole run and never
            // destroys it (fddi_mac_interface.pr.c:280-283, as tr_mac_interface does), nor the
@@ -163,6 +167,13 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:ams_atm_dr_v3\n"
            "leak:ams_traf_gen_v3\n"
            "leak:ams_traf_sink_v3\n"
+           // IP over ATM, since its node is a client of the IP support layer's bridge and the
+           // gateways run it past its ARP configuration: its connection tables and lists
+           // (ref/src/ams_ipif_v4.pr.c:512-544), the parsed traffic contracts (:691-707) and the
+           // neighbour data it queries, all for the run; it has no termination block (:5867).
+           // Measured in this binary 2026-12-24 with this line off: 161276 bytes in 3604
+           // allocations, every stack under ams_ipif_v4.
+           "leak:ams_ipif_v4\n"
            // the third round's: serial_hub's forwarding and stream tables, kept for the run
            // (refport/ref/src/serial_hub.pr.c:192, :592; test_ip_encap_v4.cpp says more)
            "leak:serial_hub.pr.c\n"
@@ -547,10 +558,19 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
     // How many: tests/census.expected, generated (its history is in node-models.md 2a). Which, and
     // why, is asserted below by name.
     REQUIRE(refused.size() == expected("refused"));
-    // Which, by name, on this branch: ethernet_rpg_station_adv, model-complete with `rpg_dispatcher`
-    // (branch sim/dist-and-dispatch), refused for the station's four-channel transceivers.
-    CHECK(refused.count("ethernet_rpg_station_adv") == 1);
-    CHECK(refused["ethernet_rpg_station_adv"].front().find("4 channels") != std::string::npos);
+    // The four devices whose point-to-point transceivers declare four channels were refused here
+    // until branch sim/ptp-multichannel; our transceivers carry the channels they declare now,
+    // and tests/test_ptp_multichannel_devices.cpp runs all four.
+    for (const char* four : {"ethernet_station_adv", "ethernet_rpg_station_adv", "ethernet_pkt_analyzer_adv",
+                             "ethernet8_switched_pkt_analyzer_adv"}) {
+        INFO(four);
+        CHECK(refused.count(four) == 0);
+        const auto it = std::find_if(c.per_device.begin(), c.per_device.end(),
+                                     [four](const auto& d) { return d.name == four; });
+        REQUIRE(it != c.per_device.end());
+        CHECK(it->buildable());
+        CHECK(it->transceiver_models == std::vector<std::string>{"eth_pt_rx", "eth_pt_tx"});
+    }
     for (const char* coax : {"ethcoax_station_adv", "ethcoax2_bridge_adv", "ethcoax4_bridge_adv",
                              "ethcoax8_bridge_adv", "ethcoax16_bridge_adv"}) {
         INFO(coax);
@@ -570,13 +590,7 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
         for (const auto& why : refused[jammer]) radio = radio || why.find("is a radio") != std::string::npos;
         CHECK(radio);
     }
-    CHECK(refused.count("ethernet_pkt_analyzer_adv") == 1);
-    CHECK(refused["ethernet_pkt_analyzer_adv"].front().find("4 channels") != std::string::npos);
-    CHECK(refused.count("ethernet_station_adv") == 1);
-    CHECK(refused.count("ethernet8_switched_pkt_analyzer_adv") == 1);
     CHECK(refused.count("ethernet2_bridge_adv") == 1);
-    // Four channels, which sim/docs/node-models.md section 3 records as an open question.
-    CHECK(refused["ethernet_station_adv"].front().find("4 channels") != std::string::npos);
     // A transmitter statistic our models do not register, so the wire would be built dead.
     CHECK(refused["ethernet2_bridge_adv"].front().find("queue size (packets)") != std::string::npos);
 
@@ -695,6 +709,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
 
     std::size_t ran = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0, ratx = 0, rarx = 0;
     std::vector<std::pair<std::string, std::string>> ended;  // devices whose run a model ended
+    std::vector<std::string> ip_and_arp;  // devices that hold our ip_dispatch and our ip_arp_v4 (I23)
     for (const auto& d : c.per_device) {
         if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
         const NodeModel* nm = nullptr;
@@ -702,6 +717,11 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
             if (x->name == d.name) nm = x;
         REQUIRE(nm != nullptr);
         INFO("device " << d.name);
+        {
+            const auto req = model::required_process_models(*nm);
+            const auto holds = [&req](std::string_view m) { return std::find(req.begin(), req.end(), m) != req.end(); };
+            if (holds("ip_dispatch") && holds("ip_arp_v4")) ip_and_arp.push_back(d.name);
+        }
 
         const bool radio = std::any_of(nm->modules.begin(), nm->modules.end(),
                                        [](const auto& m) { return model::medium_of(m) == model::Medium::Radio; });
@@ -745,7 +765,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                 REQUIRE(port.has_value());
             }
         }
-        // Each transceiver is the reference's own object type with its one channel under a
+        // Each transceiver is the reference's own object type with its channels under a
         // `channel` compound (finding K43), and none is a processor any more.
         for (const auto& m : nm->modules) {
             if (model::medium_of(m) == model::Medium::None) continue;
@@ -774,8 +794,11 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
             const auto comp = net.attr(id, "channel");
             REQUIRE(comp.has_value());
             const auto& chans = net.object(std::get<process::ObjId>(*comp)).children;
-            REQUIRE(chans.size() == 1);
-            REQUIRE(net.object(chans[0]).type == (is_tx ? process::ObjType::PtTxCh : process::ObjType::PtRxCh));
+            // As many channels as the document declares: one, or four on the four devices
+            // tests/test_ptp_multichannel_devices.cpp runs linked.
+            REQUIRE(chans.size() == static_cast<std::size_t>(model::channel_count(m)));
+            for (const process::ObjId ch : chans)
+                REQUIRE(net.object(ch).type == (is_tx ? process::ObjType::PtTxCh : process::ObjType::PtRxCh));
             // A device on its own has no link, which is why its token-ring MACs stay unconnected.
             REQUIRE(net.link_of(id) == std::nullopt);
             ++(is_tx ? pttx : ptrx);
@@ -814,28 +837,51 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // documents (netlab_census), and this counts them off the running modules. The history of the
     // figure is in node-models.md 2a.
     CHECK(ran == expected("run_with_transceivers"));
-    // Which of them a model ended inside the 10 ms, and why, measured 2026-12-23 on the merge with
-    // origin/main 33f1a1ae, and the same six on the merge with 1b2e0c4f. Four by OUR ip_arp_v4, which does not know the module-data record our
-    // ip_dispatch publishes, so every device holding both ends at t = 0 on ARP's diagnosis (finding
-    // I23). Two by the reference's interface layer standing alone, its MAC discovery finding no
-    // MAC process: the reference's own behaviour -- its MAC registers only when its transmitter
-    // has a link (ref/src/fddi_mac_v4.pr.c:4447-4460, ref/src/tr_mac_op_v2.pr.c:3077-3088) and the
-    // interface ends the run on finding none (fddi_mac_interface.pr.c:516-535,
-    // tr_mac_interface.pr.c:501-525); reference-findings.md, "Settled by a reading".
+    // Which of them a model ended inside the 10 ms, and why.
+    //
+    // By OUR ip_arp_v4, which does not know the module-data record our ip_dispatch publishes: every
+    // device holding both ends at t = 0 on ARP's diagnosis (finding I23), and no other device ends
+    // on it. Four on the merge with origin/main 33f1a1ae; 74 on the merge of sim/ip-support with
+    // origin/main 2b2585c8 (measured 2026-12-25), where the host, IGRP and RRP models made 69 more
+    // IP devices model-complete and the ATM gateways joined them; 75 on the merge with 2f9ccd69,
+    // where main's radio mapping (#331) let manet_gtwy_wlan_ethernet_slip4_adv run; and those that
+    // main's multichannel point-to-point mapping (#342) made buildable, ethernet_pkt_analyzer_adv
+    // among them, which main's own list had added by name. The rule is asserted, and the count
+    // pinned.
+    //
+    // By the reference's own code, three:
+    //  - the token-ring and FDDI interface layers standing alone, their MAC discovery finding no
+    //    MAC process: the MAC registers only when its transmitter has a link
+    //    (ref/src/fddi_mac_v4.pr.c:4447-4460, ref/src/tr_mac_op_v2.pr.c:3077-3088) and the
+    //    interface ends the run on finding none (fddi_mac_interface.pr.c:516-535,
+    //    tr_mac_interface.pr.c:501-525); reference-findings.md, "Settled by a reading".
+    //  - DSLAM_atm8_ip8_adv, whose document holds eight ATM ports, each with its own
+    //    ams_atm_call_control and its own ams_ipif_v4. Each IP-over-ATM process looks for THE call
+    //    control of its node by node and protocol alone (ref/src/ams_ipif_v4.pr.c:4201-4204), finds
+    //    eight, and ends the run with the model's own error (:4206-4207). The one-port DSLAM
+    //    (DSLAM_atm1_ip32_adv) finds one and runs on.
     std::map<std::string, std::string, std::less<>> got_ended(ended.begin(), ended.end());
+    for (const auto& [name, why] : got_ended) UNSCOPED_INFO("ended: " << name << ": " << why);
+    constexpr std::string_view kI23 = "module data record this model does not know";
+    std::size_t by_i23 = 0;
+    for (const auto& name : ip_and_arp) {
+        INFO("holds ip_dispatch and ip_arp_v4: " << name);
+        REQUIRE(got_ended.count(name) == 1);
+        CHECK(got_ended[name].find(kI23) != std::string::npos);
+        ++by_i23;
+    }
+    CHECK(by_i23 == 76);
     const std::map<std::string, std::string, std::less<>> want_ended{
-        {"ethernet_ip_station_adv", "module data record this model does not know"},
-        {"ethernet_lan_probe_adv", "module data record this model does not know"},
-        {"ethernet_rpg_wkstn_adv", "module data record this model does not know"},
-        {"tr_pkt_analyzer_adv", "module data record this model does not know"},
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
+        {"DSLAM_atm8_ip8_adv", "None or more than one call control module attached to IPAL"},
     };
-    CHECK(got_ended.size() == want_ended.size());
+    CHECK(got_ended.size() == want_ended.size() + by_i23);
     for (const auto& [name, why] : want_ended) {
         INFO(name);
         REQUIRE(got_ended.count(name) == 1);
         CHECK(got_ended[name].find(why) != std::string::npos);
+        CHECK(got_ended[name].find(kI23) == std::string::npos);
     }
     // The point-to-point and bus transmitter and receiver objects those devices hold between them
     // (the bus ones: the coax station's one port and the bridges' 2 + 4 + 8 + 16).
@@ -1283,6 +1329,83 @@ TEST_CASE("the library devices the tail models completed run, and do what their 
         CHECK(samples == std::vector<std::size_t>{10, 10, 10});
         CHECK(worst == 0.0);
     }
+}
+
+// ---- D3 for the devices dhcp_mgr and server_mgr completed (2026-12-23) -------------------------
+// Each holds a `dhcp` module running the reference's dhcp_mgr and a `CPU` module running its
+// server_mgr (refport/src/refport_host_models.cpp), at the .pr.m's defaults, which no library
+// device overrides. What is asserted is what those two sources say they do with them: dhcp_mgr
+// reads both statuses off, creates no child and idles (ref/src/dhcp_mgr.pr.c:201-205, :219);
+// server_mgr creates its oms_simple_cpu (ref/src/server_mgr.pr.c:2837), yields once to its own
+// self interrupt, and in `register` publishes itself with "server process function" = "manager"
+// (:289-291), while the child publishes the CPU as protocol "resource". The rest of each device --
+// IP, TCP, the applications -- runs too, and the run must finish without an error. The two coax
+// hosts, which hold the reference's eth_mac_v2, are a case of their own: they were refused under
+// the order of one instant by source module (finding K83) until finding K72 closed.
+namespace {
+const std::vector<std::string> kHostDevices = {
+    "Host_adv",           "ethernet_ace_wkstn_adv", "ethernet_cache_server_adv", "ethernet_printer_adv",
+    "ethernet_server_adv", "ethernet_wkstn_adv",    "fddi_cache_server_adv",     "fddi_server_adv",
+    "fddi_wkstn_adv",     "ppp_ace_wkstn_adv",      "ppp_printer_adv",           "ppp_server_adv",
+    "ppp_wkstn_adv",      "tr_printer_adv",         "tr_server_adv",             "tr_wkstn_adv"};
+const std::vector<std::string> kCoaxHostDevices = {"ethcoax_server_adv", "ethcoax_wkstn_adv"};
+
+void check_host_device(const std::string& device) {
+    INFO("device " << device);
+    const auto lib = load_library();
+    const NodeModel* nm = nullptr;
+    for (const auto* x : devices_of(lib))
+        if (x->name == device) nm = x;
+    REQUIRE(nm != nullptr);
+    process::Network net(process::NetworkConfig{});
+    auto env = std::make_shared<apps::AppsEnv>();
+    register_everything(net, env);
+    ethernet::EthShared shared;
+    ethernet::EthShared::install(net, shared);
+    auto inst = model::instantiate_device(net, *nm);
+    REQUIRE(inst.has_value());
+    process::ObjId dhcp = process::kInvalidObjId, cpu = process::kInvalidObjId;
+    for (const auto& [name, id] : inst->modules) {
+        const auto pm = net.attr(id, "process model");
+        if (pm == process::AttrValue{std::string("dhcp_mgr")}) dhcp = id;
+        if (pm == process::AttrValue{std::string("server_mgr")}) cpu = id;
+    }
+    REQUIRE(dhcp != process::kInvalidObjId);
+    REQUIRE(cpu != process::kInvalidObjId);
+    const auto ran = net.run_until(SimTime::from_seconds(1));
+    std::string errs;
+    for (const auto& e : net.errors()) errs += e.message + " | ";
+    INFO("errors: " << errs);
+    REQUIRE(ran.has_value());
+    CHECK(net.errors().empty());
+    const auto state_of = [&](process::ObjId id) {
+        process::ProcessorModule* m = net.module(id);
+        REQUIRE(m != nullptr);
+        return std::pair{std::string(m->process(m->root())->engine().state_name()), m->live_processes()};
+    };
+    CHECK(state_of(dhcp) == std::pair{std::string("Idle"), std::size_t{1}});
+    CHECK(state_of(cpu) == std::pair{std::string("register"), std::size_t{2}});
+    bool manager = false, resource = false;
+    for (const auto& e : net.registry().entries_of(net.object(cpu).parent)) {
+        if (e.module != cpu) continue;
+        const auto f = e.attrs.find("server process function");
+        if (f != e.attrs.end() && f->second == process::AttrValue{std::string("manager")}) manager = true;
+        const auto p = e.attrs.find("protocol");
+        if (p != e.attrs.end() && p->second == process::AttrValue{std::string("resource")}) resource = true;
+    }
+    CHECK(manager);
+    CHECK(resource);
+}
+}  // namespace
+
+TEST_CASE("the devices dhcp_mgr and server_mgr completed run them as their sources say",
+          "[devices][coverage][host]") {
+    for (const auto& d : kHostDevices) check_host_device(d);
+}
+
+TEST_CASE("the two coax hosts dhcp_mgr and server_mgr completed run them as their sources say",
+          "[devices][coverage][host][coax]") {
+    for (const auto& d : kCoaxHostDevices) check_host_device(d);
 }
 
 // ---- two library devices joined by a link (finding K43) ----------------------------------------

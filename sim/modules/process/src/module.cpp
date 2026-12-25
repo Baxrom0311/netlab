@@ -273,6 +273,11 @@ KpStatus ProcessorModule::destroy_process(ProHandle h) {
 // answers KpError::NoContext rather than reading a stale one. Logging, statistics and scalars
 // work, which is what a diagnostic and an end-of-run obligation are made of.
 
+void ProcessorModule::run_read_only(const std::function<void()>& fn) {
+    ScopedContext sc(this, nullptr, nullptr);
+    fn();
+}
+
 KpStatus ProcessorModule::run_diagnostic(ProHandle h) {
     Process* p = process(h);
     if (!p) return kp_fail(KpError::InvalidProcess);
@@ -922,7 +927,9 @@ KpResult<Stathandle> ProcessorModule::stat_reg(std::string_view name, int index,
     const auto idx = static_cast<std::uint32_t>(stats_.size() - 1);
     stat_index_.emplace(std::move(key), idx);
     for (auto& w : wires_out_)
-        if (w.stat_index == kStatIndexNone && w.src_stat == name) w.stat_index = static_cast<int>(idx);
+        if (w.stat_index == kStatIndexNone && w.src_stat == name &&
+            (w.src_index == kStatIndexNone || w.src_index == index))
+            w.stat_index = static_cast<int>(idx);
     return Stathandle{self_, idx, 1};
 }
 
@@ -971,7 +978,7 @@ KpResult<double> ProcessorModule::instat(int index) const {
 }
 
 KpStatus ProcessorModule::add_out_statwire(ObjId wire, std::string_view src_stat, ObjId dest_module, int dest_index,
-                                           SimTime delay, IntrptMethod m, StatwireTriggers t) {
+                                           SimTime delay, IntrptMethod m, StatwireTriggers t, int src_index) {
     if (src_stat.empty() || dest_index < 0) return kp_fail(KpError::InvalidArgument);
     OutStatwire w;
     w.wire = wire;
@@ -981,8 +988,9 @@ KpStatus ProcessorModule::add_out_statwire(ObjId wire, std::string_view src_stat
     w.delay = delay;
     w.method = m;
     w.trig = t;
+    w.src_index = src_index;
     for (std::size_t i = 0; i < stats_.size(); ++i)
-        if (stats_[i].name == src_stat) {
+        if (stats_[i].name == src_stat && (src_index == kStatIndexNone || stats_[i].dim_index == src_index)) {
             w.stat_index = static_cast<int>(i);
             break;
         }
@@ -1028,7 +1036,8 @@ void ProcessorModule::stat_wires_evaluate(int stat_index, double old_v, double n
                 env->stat_value = new_v;
                 env->stat_seq = seq;
                 env->level_only = true;
-                (void)post(*dest, kctx_->now() + w.delay, std::move(env));
+                // As below: a write in a read-only run (run_read_only, no kernel context) posts nothing.
+                if (kctx_ != nullptr) (void)post(*dest, kctx_->now() + w.delay, std::move(env));
             }
             continue;
         }
@@ -1048,7 +1057,7 @@ void ProcessorModule::stat_wires_evaluate(int stat_index, double old_v, double n
             auto env = make_envelope(IntrptType::Stat, 0, w.dest_index, ProHandle{});
             env->stat_value = new_v;
             env->stat_seq = seq;
-            (void)post(*dest, kctx_->now() + w.delay, std::move(env));
+            if (kctx_ != nullptr) (void)post(*dest, kctx_->now() + w.delay, std::move(env));
         }
     }
 }

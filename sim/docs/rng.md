@@ -58,8 +58,9 @@ because redrawing would make the number of draws per sample depend on the draw. 
 playback position is the one piece of state a `Distribution` carries between samples; it belongs
 to the distribution, as `current_index` does in the reference's handle, and a copy carries it.
 Still absent from OPNET's 23: `fast_normal`, which `op_dist_load` aliases to `normal` rather than
-giving a shape of its own, and the FILE form of `scripted` -- `scripted (sizes.csv)` needs
-`op_prg_gdf_read`, which is still unimplemented, so `op_dist_load` refuses that name instead of
+giving a shape of its own. The FILE form of `scripted` -- `scripted (sizes.csv)` -- loads through
+`op_dist_load_from_string`, which reads the file with `op_prg_gdf_read` (`process`, `kp.hpp`);
+`op_dist_load` itself refuses the name, as the reference never routes it there, instead of
 letting the `constant` fallback read a file name as a number.
 
 Portability caveat: real-valued samplers call libm (`log`, `exp`, `cos`, `pow`, `lgamma`), which may

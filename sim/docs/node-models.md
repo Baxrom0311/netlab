@@ -283,6 +283,473 @@ device in the library - it raises D1 by nothing at all. **28** was D1 of its day
 list of nine registered names that was itself incomplete; the list omitted the three `apps`
 configuration models and a dozen others.
 
+### The host models (2026-12-23)
+
+**Two are ported, `dhcp_mgr` and `server_mgr`** (`src/refport_host_models.cpp`, run by
+`netlab_refport_tests [host]`): the `dhcp` and `CPU` modules of the library's workstations and
+servers, named by 187 and 69 devices. Both ship as `.pr.c` and are in `ref/src` verbatim, with the
+four support files their own text calls -- `dhcp/dhcp_pk_support.ex.c`,
+`servers/server_support.ex.c`, `servers/server_log_support.ex.c`,
+`utilities/oms/oms_tps_ia_support.ex.c` -- and four headers. The link closure `port_rank.py`
+measures for them is 28 and 36 files, because it follows `dhcp_client`, `dhcp_server` and the
+advanced server's children by name. Measured per file instead, the six need exactly two
+procedures this product does not carry, both of the IP support layer that section 2a says lands
+together or not at all: `inet_rte_is_local_intf_name` (called only on the DHCP client's and
+server's paths) and `ip_qos_tos_value_to_tos_name_convert` (`ref/src/server_mgr.pr.c:693`, a trace
+print in the `Detailed` mode). Until 2026-12-23 a C file of ours, `ref_host_shim.c`, since deleted, refused each in its own name;
+since then the layer is in the build (below, "The IP support layer") and the reference's own
+`ip_rte_support.ex.c` and `ip_qos_support.ex.c` define them.
+
+| model | what it does with the `.pr.m`'s defaults, asserted | refused, by name |
+|---|---|---|
+| `dhcp_mgr` | both `Status` attributes off: no child, and `Idle` absorbs every interrupt | `dhcp_client` or `dhcp_server` when a status is on (`ctest -R refuses_dhcp_`) |
+| `server_mgr` | `Simple` mode: creates the `oms_simple_cpu` child that is the module's CPU, yields once to its own self interrupt, and publishes "server process function" = "manager"; `register` has no way out | `mframe_base` in `Mainframe` mode; a second partition (`ctest -R refuses_server_mgr`) |
+
+The defaults are what a library device runs here, because the device documents carry no module
+attribute values. The reference's node files promote the DHCP parameter sets to the node
+(`dhcp.DHCPv6 Client Parameters` and `dhcp.DHCPv6 Server Parameters` in
+`ethernet/ethernet_wkstn_adv.nd.m`). So a scenario that turns either on reaches the refusal by
+name, not a silent default.
+
+**`op_pro_create` now refuses a model the registry does not hold, in that model's name**
+(`src/opnet_c_shim.cpp`). None of the 555 reference sources tests the handle it returns
+(`op_prohandle_valid` within three lines of an `op_pro_create`: 0 sites), so an invalid handle
+only moved the abort one call on and into another procedure's name -- `op_intrpt_type_register`,
+for `dhcp_client`. What the reference's kernel does for an unknown name was not measured (no VM
+this round).
+
+**The census move**, measured by `netlab_device_coverage_tests` (GCC 15.2.0, Debug, ASan and
+UBSan, branch `sim/host-models` on `sim/bus-k83`):
+
+| | before, the merge of `sim/bus-devices` with #308 | `dhcp_mgr` alone | `server_mgr` alone | **both, this branch** |
+|---|---|---|---|---|
+| process models in the registry | 121 | 122 | 122 | **123** |
+| **D1** model-complete | 101 | 101 | 101 | **119** |
+| **D2** buildable today | 95 | 95 | 95 | **113** |
+| **D3** exercised by a test | 95 | 95 | 95 | **113**; the two coax hosts only under the reference's order of one instant |
+| partially covered | 233 | 233 | 233 | **215** |
+| no model at all | 67 | 67 | 67 | 67 |
+| exactly one model short | 41 | 81 | 61 | **79** |
+| ...of which D2 the moment that model lands | 32 | 69 | 52 | **67** |
+| ...of which transceiver-free | **23** | 23 | 23 | **23** |
+
+**Neither model completes a device on its own**, measured with the other left out of
+`register_host_models` in a build that was not committed: the 18 lack both, so each alone moves only
+"one short" -- 18 devices short of the other model, and 22 (`dhcp_mgr`) or 2 (`server_mgr`) short
+of one model elsewhere, `igrp` first. Together they complete the 18: Ethernet's
+`ethernet_wkstn_adv`, `ethernet_server_adv`, `ethernet_cache_server_adv`, `ethernet_printer_adv` and
+`ethernet_ace_wkstn_adv`; FDDI's `fddi_wkstn_adv`, `fddi_server_adv` and `fddi_cache_server_adv`;
+PPP's `ppp_wkstn_adv`, `ppp_server_adv`, `ppp_printer_adv` and `ppp_ace_wkstn_adv`; token ring's
+`tr_wkstn_adv`, `tr_server_adv` and `tr_printer_adv`; `Host_adv`; and coax's `ethcoax_wkstn_adv`
+and `ethcoax_server_adv`. All 18 carry transceivers that map, so D2 moves with D1. None of the 41
+devices that were one short leaves, and 38 arrive, 19 of them short of `igrp` alone. The control
+does not move: every one of the 18 has transceivers. Measured by `netlab_device_coverage_tests`,
+GCC 15.2.0 Debug ASan/UBSan, on this branch at `103edc59` and its parent.
+
+**The coax hosts found a gap in the registry.** `eth_mac_v2` asks the `arp` record it discovers
+for its "module objid" (`ref/src/eth_mac_v2.pr.c:946-951`) and ends the run when the record
+lacks one. `utilities/oms/oms_pr.ex.c:129-134` sets that attribute, with "node objid", "process
+handle" and "process name", on every record. This product set them only for records that reference
+code registered (`src/ref_ip_support.cpp`), and `ip_arp_v4` is ours, so the two coax hosts, the
+first devices to put the reference's coax MAC beside this product's ARP, ended at their MAC's
+`INIT` exit. `oms_pr_process_register` (`sim/modules/process/src/kp.cpp`) now sets three of the four
+for every caller; "process handle" stays unset, because a handle is not a value this registry's
+attributes hold. `netlab_process_tests` "oms_pr_* process registry is scoped to a node" asserts
+it and was shown red without it.
+
+**D3.** `netlab_device_coverage_tests` "the devices dhcp_mgr and server_mgr completed run them
+as their sources say" runs each of the 16 with no coax MAC alone for one simulated second, with IP,
+TCP and the applications beside the two models. It asserts each model's state, the CPU child
+alive, both process-registry entries, and no error. The two coax hosts, `ethcoax_server_adv` and
+`ethcoax_wkstn_adv`, run the same assertions in a case of their own, "the two coax hosts" (on
+`sim/host-models` under the reference's order of one instant, by a ctest that set it, since their
+`eth_mac_v2` was refused under the default, finding K83; under the default since finding K72
+closed).
+
+**Finding K98** has three parts:
+- `server_mgr.pr.c:2136` and `:2394` can `sprintf` past a 512-byte message.
+- `server_support.ex.c`'s `update_server_benchmark_string` builds a 1024-byte result with
+  `strncat` bounds that bound nothing.
+- A trace procedure at `server_mgr.pr.c:517` prints through a stale or uninitialised pointer. It is
+  the flow gate's one new site, and the baseline lists it.
+
+None of the three paths runs here. GCC's two warning classes are off for those two files alone
+(`refport/CMakeLists.txt`).
+
+**Not ported, by name.** Each was measured before it was recorded: the file was compiled against
+this tree, and its needs were read against what the tree defines.
+
+| model | devices | why | where |
+|---|---:|---|---|
+| `igrp` | 148 | its own text needs some fifty procedures of the IP routing layer -- the common route table, route maps, ACLs, `ip_support_module_data_get` -- and its link closure is section 2a's 27 files and 7 `Oma_Ot_*` | `~/opnet_std/std/igrp/igrp.pr.c:609`, `:4076`, `:4850` |
+| `rrp_mgr` | 105 | ported 2026-12-23 ("The router redundancy models", below); completes no device without `igrp` | `~/opnet_std/std/rrp/rrp_mgr.pr.c` |
+| `frms_frad_mgr_v2`, `frms_fr_ipif_v3` | 35, 29 | complete no device without `igrp` and `rrp_mgr`, which every one of the six `fr4_*` gateways also lacks; their own text needs 18 and 13 names of `frms_support`, `frms_topo`, the frame-relay notification log and the IP layer, and the FRAD creates `fr_pvc_conf`, `frms_frad_conn_v2` and `oms_basetraf_src` | `~/opnet_std/std/frelay/frms_frad_mgr_v2.pr.c:914`, `:1861`, `:1923` |
+
+The ATM pieces of the six `atm4_*` gateways are the ATM branch's (`sim/atm-closure`). **Of the 19
+bus devices that map but lacked models** ("The bus-devices column" below), this round completes
+the two coax hosts. The remaining 17, read from `sim/modules/model/library/devices/ethcoax.json`
+against this registry:
+- the five `ethcoax*_slip*_gtwy_adv` now lack `igrp` and `rrp_mgr` only (since the router
+  redundancy models, below, `igrp` alone);
+- the six `fr4_ethcoax*` lack those two and the two frame-relay models;
+- the six `atm4_ethcoax*` lack those two, the six `ams_atm_*` models and `ams_ipif_v4`.
+
+### The IP support layer (2026-12-23)
+
+**The reference's IP routing support layer is in the build, as itself**: the 23 files of
+`sim/tools/opnet/README.md` component 26, one strongly connected cycle (70,680 lines), copied
+verbatim with the provenance header into `ref/src` and compiled with the relaxation block
+(`refport/CMakeLists.txt`, every extra warning named per file). With them come four reference
+headers their includes reach (`eigrp.h`, `eigrp_metric_support.h`, `ip_auto_addr_sup_v4.h`,
+`rip_ng.h`). It is the layer 80 of the library's 347 process models call into, 66 of them shipped
+as `.pr.c`: by file, `ip_rte_support` is named by 64, `ip_support` by 35, `ip_cmn_rte_table` by 16,
+`ip_dgram_sup` by 14, `ip_notif_log_support` by 13, `ip_rtab_sup_v4` by 12, `ip_observer` by 11.
+
+**What it displaced.** Eleven names this product had defined as stand-ins are defined by the
+layer. Five retire and the reference's own definitions run: `inet_support_node_id_from_ip_address_get`
+and `inet_address_to_nodename` (`ip_support.ex.c`), `ipnl_protwarn_mcast_no_major_port_specified`
+(`ip_notif_log_support.ex.c`), and the two our deleted `ref_host_shim.c` refused by name,
+`inet_rte_is_local_intf_name` and `ip_qos_tos_value_to_tos_name_convert`. The first two read the
+reference's network-wide address table, `ip_table_handle`, which the reference's `ip_dispatch`
+builds and this product's IP does not, and the reference's lookup dereferences it unchecked. So
+`src/ip_rte_bridge.c` answers "absent" (`OPC_OBJID_INVALID`, and the reference's own "Unknown"
+from `ip_support.ex.c:95`) while the table does not exist, which is what the stand-ins answered,
+and calls the reference's otherwise. This was missed in the first commit of the layer and found
+by reading the bridge's needs: no test reaches either name, and the one caller in a ported file
+(`oms_pkt_analyzer.ex.c:453`) runs only with a packet capture configured. `netlab_refport_tests
+[ip_bridge]` drives both outcomes, and without the guard the first case fails with an ASan SEGV in
+`nato_table_inet_address_to_index`. Six stay ours on the outside: the datagram constructors of `ip_dgram_sup.ex.c` (`ip_dgram_create`,
+`ip_dgram_fdstruct_create`, `ip_dgram_fields_set`, `ip_dgram_option_name_find`,
+`ip_rte_ind_ici_fdstruct_create`, `_destroy`). The reference stores the header in one structure field
+(`ip_dgram_sup.ex.c:155`) where this product's `ip_dgram_v4` declares the members as named fields
+(`sim/docs/spec-ip-icmp.md` 20.23). So the reference's six are compiled under renamed names on that
+file alone, the precedent `ip_higher_layer_proto_reg_sup.ex.c` set, and `src/ref_ip_support.cpp`
+keeps the translation. Seven `Oma_Ot_*` reader procedures, from `ip_ot_support.ex.c`, are refused
+by name in `src/oma_ot_shim.c`; their one caller reaches them only past `prg_tfile_path_get`, which
+is already refused.
+
+**No behaviour moved**, measured on `build-ipsup-gcc` (GCC 15.2.0, Debug, ASan and UBSan), before at
+`5382777a` (the layer in `ref/src`, not built) and after with it built. `netlab_refport_tests` ran
+245 cases and 8,370 assertions both times, `ip_encap_v4`'s ten cases among them, and
+`netlab_ip_tests` passed both times. The validation reports of `ip-forward-chain`,
+`rip-convergence` and `ospf-convergence` are identical, every field except the wall-clock
+`duration_s`. `ref_state_audit.py` counts 733 objects in 115 files. The network-wide count rises for
+two models, `server_mgr` 5 to 6 (`ip_qos_support.ex.c`'s `tos_name`) and `tr_mac_op_v2` 9 to 11.
+Both were already above zero, which is all `keeps_network_wide_state` reads.
+
+**Findings.** K100: 57 flow-analysis sites in 17 files, one definite: the CAR policer's compounded
+debt at `ip_qos_support.ex.c:417` is never initialised. K101: 25 fixed-buffer formats that can
+overrun, and a 15-byte array parameter given 14.
+
+**The bridge (2026-12-23).** `ip::Fib` owns forwarding; the reference's common route table is
+its mirror, on the nodes that need one. A node that holds a module of a client model of the bridge
+(`ip_bridge_client`: the layer's routing models, and a test's driver) gets the reference's
+`IpT_Rte_Module_Data` when its IP has built its interface table: `src/ip_rte_bridge.c` fills the
+fields the layer and its routing models read from this product's interface table, creates the
+route table with the reference's own `ip_cmn_rte_table_create`, and registers it where
+`ip_support_module_data_get` finds it. The two are kept in step call by call, inside the event that
+makes the call, the reference's table first. The four public mutators of `ip_cmn_rte_table.ex.c`
+(`Inet_Cmn_Rte_Table_Entry_Add_Options`, `_Entry_Delete`, `_Route_Delete`, `_Entry_Update`) are
+renamed on that file alone, and their wrappers run the reference's procedure, then the same call
+into `ip::Fib` through `ip::RouteApi` under the protocol's `RouteProto`, AS number and distance.
+Every call into `ip::Fib` is seen by a call observer before the table acts on it, and made into the
+reference's table by its renamed name. Neither comes back: the reference's half calls past the
+wrappers, and this product's half mutes the observer for the one call it makes. The mirror's six
+"Route Table" statistics are switched off, because `ip::Fib` writes them already. Backup promotion
+in the mirror finds the protocols' registry records as `ip_dispatch` would, and for a protocol of
+this product's it is handed an install record that installs nothing, because `ip::Fib` promotes
+in the same call. Clients in two partitions, or in a second live Network, are refused by name.
+
+What it changes where no client is present: nothing. No module data is built and `ip::Fib` has no
+observer. Measured on `build-ipsup-gcc` (GCC 15.2.0, Debug, ASan and UBSan): the validation reports
+of `ip-forward-chain`, `rip-convergence` and `ospf-convergence` are identical to the ones before the
+layer was built, every field except `duration_s`. With a client present, the same RIP network gives
+the same `ip::Fib`, and the same route-table statistics on every node, as without one.
+`netlab_refport_tests "[ip_bridge]"` runs real routers (this product's IP and RIP, from the RIP
+suite's harness) and asserts four things. The mirror holds every `ip::Fib` entry with its
+protocol, source, distance and hops. A reference protocol's add, update, second hop, hop delete
+and withdrawal reach `ip::Fib` with nothing pushed back. A client changes nothing. One thread and
+two, over two partitions, give the same tables and the same mirror at every step. Each was
+shown red once: with the observer off the mirror is empty; with the mute off the update fails in
+the reference's own procedure; with the statistics left on the "nothing changes" case and the
+statistics check fail; with the partition check off the refusal case runs. Findings K102 (module
+data only on client nodes, other IP nodes refused), K103 (interface metrics at their defaults,
+load zero) and K104 (IPv4 only, integer metrics, 32-bit process numbers).
+
+### The router redundancy models (2026-12-23)
+
+**`rrp_mgr`, `hsrp` and `hsrp_group` run, as themselves.** `rrp/rrp_mgr.pr.c`, `rrp/hsrp.pr.c`,
+`rrp/hsrp_group.pr.c` and `rrp/hsrp_support.ex.c` are copied verbatim with the provenance header
+into `ref/src`, and so is `ip/ip_observer.ex.c`, the one file of the IP layer `hsrp` needed that
+the layer's 23 did not bring (`ip_observer_client_register`). Headers: `rrp.h`, `ip_observer.h` and
+`bridge_support.h`. The three machines are read from their `.pr.c` by
+`sim/tools/opnet/pr_fsm_table.py` into `src/refport_rrp_models.cpp`. The interrupt settings
+come from the `.pr.m`s: `rrp_mgr` begsim on, the two children off. So do the nine statistics `hsrp`
+declares, with their dimensions: 100 for the traffic statistics and 200 for the local Router
+Status. Without the dimensions every `Oms_Dim_Stat_Reg` fails and no HSRP statistic is
+written; that was found by a test and is the first thing it was red for. All three are clients of
+the bridge (above), because `hsrp` asks for its node's module data while it parses its interfaces.
+
+Two pieces outside the reference files were needed, and both are ours:
+- **The early module data.** `hsrp_group` reads its node's module data at begsim
+  (`ref/src/hsrp_group.pr.c:3391`), before this product's IP has built its interface table.
+  `ip_dispatch` publishes the address of its module data when it initialises and fills the
+  structure over its wake-up phases. So the bridge gives the first reader an empty shell, and
+  later builds the module data in that same shell. Without it, `inet_rte_is_local_intf_name`
+  reads through a null pointer (`ip_rte_support.ex.c:8671`).
+- **The IP observer's relay.** The reference's `ip_dispatch` creates an `ip_observer` child
+  (`ip/ip_dispatch.pr.c:2751`). That child hands every failure and recovery to the clients
+  registered with `ip_observer_client_register` as a forced remote interrupt, with the client's
+  record as the event state. This product's IP has no such child. It now calls a hook after
+  relaying to its own clients (`sim/docs/ip.md`), and the bridge runs the reference's relay,
+  `ip_observer_fail_rec_handle` and `ip_observer_client_invoke`. Those are copied from
+  `ip/ip_observer.pr.c:81-245` and `:296-322` into `src/ip_rte_bridge.c`, fenced as a reference
+  copy, with each adaptation marked. The relay needed one kernel fix: `op_ev_state
+  (op_ev_current ())` during a forced interrupt answered nothing, because a forced interrupt has
+  no event record of the scheduler's. It now answers the state installed for it
+  (`netlab_process_tests` "op_ev_state of a forced interrupt...", shown red without the fix).
+
+**What the tests assert** (`netlab_refport_tests "[rrp]"`, on S1 of the RIP suite, with an `rrp`
+module on R1 joined to `udp` as every gateway of the library joins them):
+- With `HSRP Parameters` at the `.pr.m`'s default, `rrp_mgr` registers protocol "rrp" with its
+  "RRP Status" pointer and creates `hsrp`, which finds no group and destroys itself
+  (`hsrp.pr.c:203-212`).
+- With one group configured, the group is Standby at 29.5 s and Active at 30.5 s: three hold
+  times, as its timers give (`hsrp_group.pr.c:2290-2302`, `:3264-3280`, `:3012-3030`,
+  `:2644-2666`). It sends hellos, which write the HSRP statistics.
+- One thread and two, over one partition and over two (R2 and H2 in the second), give the same
+  global statistics and the same group state.
+- A failure of the group's interface reaches the group through the relay. The group goes to
+  Initial at the failure and is Active again three hold times after the recovery
+  (`hsrp_group.pr.c:1652-1658`, `:1751-1801`).
+
+Each case was shown red once:
+- the "not configured" case, when it first expected `hsrp` to stay: the source destroys it;
+- the group case with no shell (the null read above), and with no statistics declared;
+- the failure case with the relay but without the kernel fix (the group stays Active).
+
+**The networks table.** When a RIP or IGRP backup route is promoted in the mirror, the
+reference's network-wide networks table is read. Until that table was built (below), the lookup
+was refused by name (finding K106). The failure case therefore ran with no RIP process, because
+R1's own RIP backs every connected route. A fifth case now runs the same failure with RIP on.
+The connected route's deletion promotes the RIP backup through the table: one lookup, at the
+failure and not before. The promoted route goes over the failed interface too, so IP's removal of
+that interface's routes deletes it in the same event. The mirror and ip::Fib agree on the network
+before, during and after the failure. Until 2026-12-24 that case expected the promoted route
+still installed at 45 s, and it was committed red. The promotion leaks the backup entry and a
+redistribution list, both the reference's own (finding K109). Finding K105 records the three
+files' trace-format defects.
+
+**The census move**, measured by `netlab_device_coverage_tests` (GCC 15.2.0, Debug, ASan and
+UBSan, branch `sim/ip-support`), from the host models' figures:
+
+| | before (`sim/host-models`) | **`rrp_mgr`, `hsrp`, `hsrp_group`, this branch** |
+|---|---|---|
+| process models in the registry | 123 | **126** |
+| **D1** model-complete | 119 | 119 |
+| **D2** buildable today | 113 | 113 |
+| partially covered | 215 | 215 |
+| no model at all | 67 | 67 |
+| exactly one model short | 79 | **111** |
+| ...of which D2 the moment that model lands | 67 | **99** |
+| ...of which transceiver-free | **23** | **23** |
+
+**`rrp_mgr` completes no device on its own.** Every one of the 105 devices that name it lacks
+another model too, `igrp` first. So D1, D2 and partial do not move, and 32 devices that lacked
+`rrp_mgr` and exactly one other model arrive in "one short". `igrp` is now the model 51 devices are
+exactly one short of, the five `ethcoax*_slip*_gtwy_adv` among them. The control does not move
+(23), because none of the arrivals is transceiver-free. `hsrp` and `hsrp_group` are named by no
+device; they are `rrp_mgr`'s children, and they are what makes it run. No device moved, so no D3
+case is added; the rrp cases above are the models' tests.
+
+### The IP networks table (2026-12-24)
+
+**The reference's network-wide table of IP networks is built before the run**, for a network that
+holds a client model of the bridge (`src/ip_rte_bridge.cpp`, `networks_init`, a
+`ProcessModelRegistry::add_network_init`, `sim/docs/process.md` 8.4). The reference's
+`ip_dispatch` builds the table in its wake-up phase 2:
+- each numbered interface's network (`ip/ip_dispatch.pr.c:2177-2184`);
+- on a gateway or a passive-RIP node, its static routes' destinations (`:2664`);
+- the first read appends the classful network of every subnetted one (`nato.ex.c`,
+  `nato_table_build_complete`).
+
+`igrp` sizes its route table by it and addresses it by network index throughout
+(`igrp/igrp.pr.c:1140`, `:4145`, `:4839`, `:5361`), and the mirror's promotion of a RIP or IGRP
+backup looks networks up in it. The procedures are the reference's. `ip_rtab_init`,
+`ip_rtab_local_network_register` and the call at `:2664` are copied into `src/ip_rte_bridge.c`
+and marked. `ip_rte_add_routes_to_nato_table` runs as itself, reading the node's `Static Routing
+Table` through `Network::read_as`.
+
+**The order is the reference's, by rule.**
+- **Across IP modules:** the order their begin-simulation interrupts are delivered in, i.e. node
+  priority, module priority, then object id (`Network::begsim_order`; measured, finding K72).
+  Every step from `ip_dispatch`'s begsim to `ip_dispatch_init_phase_2` is a self interrupt at the
+  same instant (`init -> wait -> wait_1 -> wait_2 -> cmn_rte_tbl`, `:12817-13111`), so each
+  module's phase 2 runs in its begsim's order.
+- **Within a module:** interface-table order, i.e. physical rows, then loopbacks
+  (`ip_dispatch_intf_info_objid_get`, `:9332-9380`; aggregates and tunnels this product's IP does
+  not have), then the static routes.
+- **Duplicates:** a network already registered is not registered again (`:5449-5450`).
+- **Completion:** the first reader in the reference is a routing protocol woken by a remote
+  interrupt that phase 2 schedules at the same instant (`:5345`), a generation after every
+  module's phase 2. So the bridge completes the table itself, and no reader writes it during the
+  run.
+
+**What a module registers is decided by one procedure.** This product's IP decides its interfaces
+in phase 2, and that decision is now a pure function of configuration and streams,
+`ip::plan_interfaces` (`sim/docs/ip.md`). Phase 2 and the bridge both call it. The bridge then
+keeps the reference's view: the reference leaves out a physical interface with no output stream
+(`:1585-1592`), so the interface table mirrored into the reference's module data leaves it out
+too, and the networks table does not register it. This product's IP keeps such a row for itself,
+as Unconnected or Shutdown. Interface indices are mapped across the bridge wherever one crosses:
+- a route of ip::Fib, into the mirror, unless it leaves through an interface the reference does
+  not have;
+- a reference route, into ip::Fib;
+- a failure's interface, into the IP observer's relay;
+- the first loopback.
+
+The reference also leaves out a Shutdown interface with no link (`:1863`). This product's
+interface knows no link, so that rule is not applied (finding K107).
+
+**Only the networks table.** The address table `ip_table` is not built (finding K106, narrowed).
+`hsrp_group` writes it during the run and ends the simulation if it is complete; and the
+reference's order for it needs sites this product's IP has no counterpart for.
+
+**Partitions.** The table is written before the run and only read during it. Its three reference
+procedures are renamed on their files and wrapped, and a use from a second partition once the
+table has been written during the run is refused by name (finding K50).
+`ref_state_kinds.tsv` marks `ip_networks_table_handle` `guarded`.
+
+**What the tests assert** (`netlab_refport_tests "[ip_bridge]"`, on a five-node network: three
+routers, with one of them first by node priority; interfaces with no stream; a Shutdown interface
+with one; a /32 loopback; two static routes):
+- **Contents and order.** The table holds the networks in the reference's order: R2's first, then
+  R1's, its loopback and static destinations after its interfaces, then R3's, then the classful
+  networks. It holds none of the stream-less interfaces' networks, and igrp's lookup answers each
+  network's index. The table is the same at one thread and two, over one partition and over two.
+- **Against phase 2 itself** ("the networks table built before the run is what each phase 2
+  registers"; on this branch until the merge with finding K72's closing a ctest of its own that set
+  the reference's order of one instant, which is now the kernel's): in one partition, the table is what registering at each module's phase 2, in the
+  order phase 2 runs, gives. The bridge logs each phase 2 as it happens; this product's IP runs
+  R2's phase 2 first.
+- **Index mapping.** On R3, whose IF1 has no stream, a reference route out of the reference's
+  index 2 reaches ip::Fib out of this product's 3, and the mirror holds 4 interfaces to this
+  product's 5.
+
+Each was shown red once: the order by creation instead of begsim order (both order cases), and
+the mirror unfiltered (the mapping case).
+
+### IGRP (2026-12-24)
+
+**`igrp` runs as itself.** `igrp/igrp.pr.c`, `igrp/igrp_support.ex.c` and
+`igrp/igrp_ot_support.ex.c` are copied verbatim with the provenance header into `ref/src`, with
+`igrp_ot_support.h`. Its machine is read from its `.pr.c` by `pr_fsm_table.py`, and its
+interrupt settings and attribute defaults from `igrp.pr.m` by `prm_attrs.py`
+(`src/refport_igrp_models.cpp`). It is a client of the bridge, so it runs on this product's IP:
+it reads the node's reference module data and the mirror route table, and its routes reach
+ip::Fib through the mirror. It reaches 20 objects of the reference's network-wide state
+(`ref_state_audit.tsv`), so it is refused in more than one partition (finding K50).
+
+What igrp needed that is ours:
+- **Its packet and ICI formats** (`src/igrp_formats.cpp`), from `igrp_message.pk.m` and
+  `igrp_timer.ic.m`. Without them `op_pk_create_fmt` answered no packet, and igrp counted every
+  update it sent and sent none.
+- **A structure field.** igrp sets and gets `routing information` in the struct form of
+  `op_pk_nfd_set`/`_get`, which the shim refused. A field may now register a store and a take
+  (`struct_fields.hpp`): the store takes the model's `IgrpT_Rte_Update_Set` apart into the
+  packet's content, and the take builds the struct again for the model's own destroy procedure
+  (`src/igrp_struct.c`). A copied packet carries the same content. Any other struct field is
+  still refused by name.
+- **Its delay table.** The reference's `igrp_metric_compute_support.gdf` was read once from the
+  installation with `winrun 'type ...'` (2026-12-24, approved, read-only) and is in `ref/data`
+  with its provenance. `op_prg_gdf_read` now finds a file in that directory and with its `.gdf`
+  suffix, as the reference resolves names against its model directories.
+- **IP's "ip route table" pointer**, which igrp reads from IP's process record
+  (`igrp.pr.c:4073`): the mirror route table.
+- **Its attribute tree, decoded.** `igrp.pr.m`'s compound rows close with a list of key columns
+  (one, `Name`), which `prm_attrs.py` read as the end of the record. It reads them now, and with
+  that 349 of the library's 353 process models decode, 17 more than before, with 25 known answers
+  (`--check`); the four that do not are named in the script.
+
+**Refused by name:** an igrp with an `Interface Information` row in a network whose delay table
+has no row. Every interface the bridge builds has the delay "Default", which igrp looks up in the
+table by the interface's speed, reading its first row unchecked (`igrp.pr.c:1592`). The network
+is refused before the run (`igrp_delay_table_check`), not read out of bounds.
+
+**What the tests assert** (`netlab_refport_tests "[igrp]"`; H1 - R1 - R2 - R3 - H3, every link its
+own classful network, because igrp installs every destination with its natural mask: R1-R2
+10.0.0.0/8 at 10 Mbit/s, R2-R3 172.16.0.0/16 on a T1, the host links at 100 Mbit/s):
+- **Every network, at the reference's metric.** Each router's IGRP routes are exactly the
+  networks it is not on, at administrative distance 100, through the right neighbour, at the
+  metric `igrp_metric_compute` gives with the default coefficients: 10^7 over the slowest link's
+  kbit/s, fraction dropped, plus the delays from the reference's table -- 10, 100 and 2000 for
+  100 Mbit/s, 10 Mbit/s and the T1. R1 reaches 192.168.4.0 at 6476 + 2110 = 8586.
+- **The determinism gate.** The three routers in partition 0, the hosts in partition 1, and each
+  host sending 40 datagrams to the other, which only IGRP's routes carry. Both hosts receive all
+  40. The route tables, sampled every 10 s, and every IP packet statistic of every node, sample by
+  sample, are the same at one thread and two, and at two partitions on one thread.
+- **The structure field** round-trips a copied packet, is emptied by the get, and is charged
+  nothing (the packet stays 96 bits), outside igrp, so the leak checker sees our half alone.
+- igrp in two partitions, and a missing delay table, are refused by name
+  (`netlab_refport_refuses_igrp_split`, `netlab_refport_refuses_igrp_no_delay_table`).
+
+Each was shown red once, with breaks made on purpose and then removed. In one build, the
+bridge's interface delays set to 0 instead of "Default" and the structure's hop count rebuilt one
+too high: the metric case (R2's route to 192.168.1.0 at 1000, the bandwidth term alone), the
+round trip (the hop counts), and the gate, where R1 learned no route and no datagram arrived --
+which of the two breaks emptied R1 was not separated. In another, the delay-table check removed:
+the refusal case, where the run then stops in AddressSanitizer's heap-buffer-overflow at
+`igrp.pr.c:1592`, the read the refusal names.
+
+igrp keeps its run-long allocations, as the reference does; the leak suppression names its file,
+with what was measured. Clang's flow analysis finds eight sites in `igrp.pr.c` (finding K170).
+Link failures are not exercised: igrp detects them through link objects, and this product's
+topology has streams, not links. Node failure is.
+
+**The census move**, measured by `netlab_device_coverage_tests` (GCC 15.2.0, Debug, ASan and
+UBSan, branch `sim/ip-support`), from the router redundancy models' figures:
+
+| | before (`rrp_mgr`, `hsrp`, `hsrp_group`) | **`igrp`, this branch** |
+|---|---|---|
+| process models in the registry | 126 | **127** |
+| **D1** model-complete | 119 | **170** |
+| **D2** buildable today | 113 | **164** |
+| partially covered | 215 | **164** |
+| no model at all | 67 | 67 |
+| exactly one model short | 111 | **74** |
+| ...of which D2 the moment that model lands | 99 | **57** |
+| ...of which transceiver-free | **23** | **23** |
+
+**`igrp` completes the 51 devices that were exactly one model short of it**, and no other: the
+97 other devices that name it lack two models or more, so none arrives in "one short". All 51 have
+mapped transceivers, so D2 moves with D1, and the control does not move. They are:
+- gateways: `ethernet2_gtwy_adv`, `ethernet_fddi_gtwy_adv`, `slip2_gtwy_adv`, `slip4_gtwy_adv`,
+  `slip8_gtwy_adv`, `slip16_gtwy_adv`, and the `*_slip*_gtwy_adv` of Ethernet, FDDI and token ring
+  (`ethernet2_slip8`, `ethernet4_slip8`, `ethernet_slip8`, `ethernet_fddi_slip8`,
+  `ethernet_fddi_tr_slip4`, `ethernet_tr_slip8`, `fddi2_slip8`, `fddi_slip8`, `fddi_tr_slip8`,
+  `tr2_slip8`, `tr_slip8`);
+- the five coax gateways, `ethcoax2_slip8_gtwy_adv`, `ethcoax_slip8_gtwy_adv`,
+  `ethcoax_fddi_slip8_gtwy_adv`, `ethcoax_fddi_tr_slip4_gtwy_adv` and
+  `ethcoax_tr_slip8_gtwy_adv`;
+- firewalls: `ethernet2_slip8_firewall_adv`, `ethernet8_slip2_firewall_adv`,
+  `ethernet_slip_firewall_adv`, `fddi2_slip8_firewall_adv`, `tr2_slip8_firewall_adv`;
+- clouds: `eth64_sl64_cloud_adv`, `ethernet4_slip8_cloud_adv`, `tr4_slip8_cloud_adv`,
+  `ip8_cloud_adv`, `ip32_cloud_adv`, `ip64_cloud_adv`;
+- one-armed routers (`ethernet_`, `fddi_`, `tr_one_armed_router_adv`), the four
+  `ethernet*_switch_with_layer3_adv`, the two `eth4_slip4_multihomed_*_adv`;
+- the four LLMs (`sl16_llm_adv`, `sl16_shared_llm_adv`, `sl64_llm_adv`, `sl64_shared_llm_adv`),
+  the two serial hubs (`serial4_hub_adv`, `serial64_hub_adv`), `load_balancer_e16`,
+  `xDSL_modem_adv` and `WLAN-NY_hot_spots_ISP_router_adv`.
+
+They are D3 by the case that runs every D2 device: each is instantiated with its transceivers --
+881 point transmitters and as many receivers, and six bus transmitters and receivers on the coax
+five -- and run for 10 ms, and the statistics of its transceivers are asked of the running
+modules. On this branch the five coax gateways were counted for their refusal under the
+kernel's old default order of one instant (finding K72), as the other coax devices were; since the
+merge with that finding's closing all 51 run. In 10 ms igrp runs
+its begsim and initial states and sends nothing (its first update is at 5 s), so in those devices
+it is started, not exercised; the igrp cases above are its test.
+
 ### The census
 
 **The figures, generated.** The block below is written by `netlab_census --write`
@@ -300,24 +767,25 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **151** |
+| process models in the registry | **157** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **120** |
-| **D2** buildable today | **113** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 91, holding 2119 / 2119 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
-| model-complete and refused by name | 7 |
-| partially covered | 237 |
+| **D1** model-complete | **213** |
+| **D2** buildable today | **210** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 188, holding 3265 / 3265 point-to-point, 47 / 47 bus and 3 / 3 radio transmitters / receivers |
+| model-complete and refused by name | 3 |
+| partially covered | 144 |
 | no model at all | 44 |
-| exactly one model short | 31 |
-| ...of which D2 the moment that model lands | 25 |
+| exactly one model short | 79 |
+| ...of which D2 the moment that model lands | 62 |
 | ...of which transceiver-free | **22** |
 
-Refused by name although model-complete: `ethernet2_bridge_adv`,
-`ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
-`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
-would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0. The registry's
-names, every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
+Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
+model short, by the model, where it would complete more than one device (devices/of which D2 at
+once): `mobile_ip_reg_mgr` 12/12, `llm_mac` 9/9, `tdma_mac` 5/0, `docsis_cmts` 4/0, `srp_mac_v2`
+3/3, `umts_gtp` 3/3, `docsis_cm` 2/0, `frms_frad_mgr_v2` 2/2, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2,
+`wimax_mac` 2/0. The registry's names, every D1 device and each refusal's reason are in
+`sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
@@ -333,7 +801,7 @@ for 10 ms, where under the old default it counted them for a refusal by name. `[
 (`sim/modules/model/tests/test_atm_devices.cpp`) runs `atm_uni_src_adv`, `atm4_crossconn_adv` and
 `atm_uni_dest_adv` linked, and asserts where each of their modules stands at 40 ms. Since
 2026-12-24 it also asserts what they do. The source's call goes through the switch and completes,
-and its packets reach the destination's sink: one call setup sample at 100.043705 ms, and three
+and its packets reach the destination's sink: one call setup sample at 100.027605 ms, and three
 packets by 300 ms (`sim/docs/atm.md`, "A call completes and its packets arrive"). The other six
 (`atm8_crossconn_adv`, `atm16_crossconn_adv`, the three clouds and `atm_station_adv`) are run
 only by the census case.
@@ -343,6 +811,93 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The merge of `sim/ip-support` with main at `ebc859f7` (#337-#342, the multichannel
+point-to-point mapping among them), 2026-12-25:** the block above is `netlab_census --write` on the
+merged tree, GCC 15.2.0 Debug ASan/UBSan. Main's block at `ebc859f7` had registry 151, D1 120, D2
+117, refused 3, partially covered 237, one short 31 (D2 at once 25), 95 devices run with 2130 /
+2130 point-to-point, 31 / 31 bus and 2 / 2 radio objects. This branch's six models give registry
+157, **D1 120 -> 213, D2 117 -> 210**, refused 3, partially covered 144, one short 79 (D2 at once
+62), 188 devices run with 3265 / 3265, 47 / 47 and 3 / 3: the same 93 devices, all of them D2, as
+on the merge with `2f9ccd69` below. The control, transceiver-free one-short devices, DID NOT
+MOVE, 22. Run, 76 of the 188 end at t = 0 on finding I23: the 75 below and
+`ethernet_pkt_analyzer_adv`, which main's #342 made buildable and which holds both our
+`ip_dispatch` and our `ip_arp_v4`.
+
+**The merge of `sim/ip-support` with main at `2f9ccd69` (#331-#336: the WLAN devices, SAR, the
+ns-3 devices, the release build), 2026-12-25:** the block above is `netlab_census --write` on the
+merged tree, GCC 15.2.0 Debug ASan/UBSan. Main's block at `2f9ccd69` had registry 151, D1 120,
+D2 113, refused 7, partially covered 237, one short 31 (D2 at once 25), 91 devices run with
+2119 / 2119 point-to-point, 31 / 31 bus and 2 / 2 radio objects. This branch's six models give
+registry 157, **D1 120 -> 213, D2 113 -> 206**, partially covered 144, one short 79 (D2 at once
+62), 184 devices run with 3254 / 3254, 47 / 47 and 3 / 3. The 93 devices are the 93 of the
+paragraph below, by the same grouping. Two things differ from that merge, both main's #331: the
+radio transceiver mapping now serves `manet_gtwy_wlan_ethernet_slip4_adv`'s radio statistic wires,
+so the MANET gateway is D2 and runs, carrying the third radio pair, and refused stays 7 where it
+was 9 -> 10; and the two WLAN devices are main's D2 already. The control, transceiver-free one-short
+devices, DID NOT MOVE, 22. Run, the gateway holds our `ip_dispatch` and `ip_arp_v4` and ends at
+t = 0 on finding I23 like the 74 below, so 75 of the 184 do.
+
+**The merge of `sim/ip-support` with main at `2b2585c8` (#328-#330: the reference's WLAN MAC,
+`manet_rte_mgr`, the ATM devices), 2026-12-24:** the block above is `netlab_census --write` on the
+merged tree, GCC 15.2.0 Debug ASan/UBSan. Main's block had registry 149, D1 120, D2 111, refused 9,
+partially covered 237, 89 devices run with 2118 / 2118 point-to-point and 31 / 31 bus objects. This
+branch's six models (`dhcp_mgr`, `server_mgr`, `rrp_mgr`, `hsrp`, `hsrp_group`, `igrp`) give
+registry 155, **D1 120 -> 213, D2 111 -> 203**, refused 9 -> 10, partially covered 144, 181 devices
+run with 3248 / 3248 and 47 / 47. The 93 devices that became model-complete, by which of the six
+their documents name (`hsrp` and `hsrp_group` are named by none; `rrp_mgr` creates them):
+- 53 name `dhcp_mgr`, `igrp` and `rrp_mgr`: the gateways, layer-3 switches, one-armed routers,
+  serial hubs and LLMs of the IGRP section, and with main's ATM models the eighteen
+  `atm4_*_gtwy_adv`, the two `DSLAM_*` and `xDSL_ATM_uplink_adv`;
+- 20 name `dhcp_mgr` and `server_mgr`: the eighteen hosts of "The host models", and with main's
+  ATM models `atm_server_adv` and `atm_wkstn_adv`;
+- 10 name `dhcp_mgr` and `igrp`: the clouds and the like;
+- 8 name `dhcp_mgr`, `igrp` and `server_mgr`: the firewalls and the multihomed client and server;
+- 1 names `igrp` alone, `serial64_hub_adv`; and 1 names `igrp` and `rrp_mgr`,
+  `manet_gtwy_wlan_ethernet_slip4_adv`, with main's `manet_rte_mgr`.
+So 69 of the 93 are this branch's alone (the paragraph below) and 24 need a model of main's as
+well: 23 ATM devices and the MANET gateway. That gateway is D1 and not D2, the tenth refused by
+name: its first radio statistic wire ("radio receiver.received power (W)") is refused as the two
+WLAN devices' are. One short 31 -> 79 and its D2 share 25 -> 54; the control, transceiver-free
+one-short devices, DID NOT MOVE, 22.
+Running them (2026-12-25, GCC 15.2.0 Debug ASan/UBSan, `netlab_device_coverage_tests`, "every
+device the transceiver mapping unlocked runs through the kernel"): within the case's 10 ms, 74 of
+the 181 end at t = 0 on our ARP, every one holding both our `ip_dispatch` and our `ip_arp_v4`
+(finding I23, four before this merge); the token-ring and FDDI stations end as before; and
+`DSLAM_atm8_ip8_adv` ends by `ams_ipif_v4`'s own check, which finds eight call controls on its node
+(`ams_ipif_v4.pr.c:4201-4207`; `sim/docs/atm.md`, "Where IP over ATM finds IP's module data").
+
+**The merge of `sim/ip-support` (over `sim/host-models` and `sim/bus-k83`) with main #326,
+2026-12-24:** the block above is `netlab_census --write` on the merged tree, from main's 128 / 109 /
+102 / 80. Six models arrive: `dhcp_mgr` and `server_mgr` (the
+host models, together) complete 18 devices, `igrp` completes 51, and `rrp_mgr`, `hsrp` and
+`hsrp_group` complete none (every device naming `rrp_mgr` lacks another model). So registry 128 ->
+134, D1 109 -> 178 and D2 102 -> 171 (all 69 have mapped transceivers), partial 230 -> 161, and
+the devices run with transceivers 80 -> 149, holding 1983 -> 2880 point-to-point objects of each
+kind (the 16 hosts with no coax MAC one apiece, igrp's 51 881) and 31 -> 39 bus ones (the two
+coax hosts one apiece, the five coax gateways six). Under main's order of one instant, the
+reference's since finding K72 closed, the seven coax devices among the 69 run like the rest:
+on `sim/host-models` and `sim/ip-support` they had been refused by name under the old default
+order. One short 33 -> 66 and its D2 share 25 -> 50 are devices that lacked two or more of the
+six models and another, and now lack only the other (the branch sections name them); the control, transceiver-free one-short devices, DID NOT MOVE, 22. Each model's own
+move, measured on its branch, is in its section above: "The host models", "The router
+redundancy models", "IGRP".
+**Branch `sim/ptp-multichannel` (point-to-point transceivers of several channels), 2026-12-24.**
+The block above is `netlab_census --write` on this branch merged with main `8913dc99`. Against
+main's block there (registry 151, D2 113, refused 7, 91 devices run, 2119 / 2119 point-to-point
+objects): **D2 +4 and
+refused -4**, the four devices whose point-to-point transceivers declare four channels and were
+refused at `coverage.cpp:72` until this branch -- `ethernet_station_adv`, `ethernet_rpg_station_adv`,
+`ethernet_pkt_analyzer_adv`, `ethernet8_switched_pkt_analyzer_adv`; **run with transceivers 91 ->
+95**, and **2130 / 2130 point-to-point objects** (+11: one transmitter and one receiver object per
+port, 1 + 1 + 1 + 8 ports; each object holds four channels). Registry, D1, partial, uncovered and
+one short do not move: no process model was added. D3, each linked to a station, is
+`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`: the two stations and the RPG station
+take every frame on channel 0, the switched analyzer forwards a station's frames to another on
+channel 0 only, at one result for 1/2 partitions and 1/2/4 threads, and the packet analyzer's IP
+stack ends the run at t = 0 (finding I23, as the device loop records for four other devices); on
+every one, channels 1 to 3 are registered and never busy, which is what section 3 reads off the
+reference's MAC. Refused 3 left: `ethernet2_bridge_adv` and the two jammers.
 
 **The merge of `sim/ns3-devices` with main #331 (`cd13ea2c`, `sim/wlan-devices`), 2026-12-24:**
 the block above is `netlab_census --write` on the merged tree, GCC 15.2.0 Debug. Main's block at
@@ -1884,7 +2439,7 @@ the *link* that differs between them, and a link is not part of a device. The ma
 | `transceiver` | channels | becomes | why |
 |---|---|---|---|
 | `ptp` | 1 | `eth_pt_tx` / `eth_pt_rx` | the point-to-point pipeline, which is what the attribute names |
-| `ptp` | > 1 | **refused** | our models carry one channel (`data rate` names channel 0); and for `ethernet_station_adv` why the reference declares four is a recorded open question (§3) |
+| `ptp` | > 1 | `eth_pt_tx` / `eth_pt_rx` with that many channels (since 2026-12-24, branch `sim/ptp-multichannel`; refused before) | channel i is the transmitter's input stream i and the receiver's output stream i, and a link joins channel i to channel i; what the reference does with channels 1 to 3 of the four devices that declare four is §3 |
 | `bus` | any | **refused** | a bus transceiver is a tap, and both the carrier sense and the collision state live on `eth_bus_medium`, a network object the device document cannot carry - the reference holds it on the bus *link*. Its statistic wires name statistics the medium registers and the receiver does not. |
 | `radio` | 1, its stream peer running `wlan_dispatch` or `wlan_mac` | `wlan_radio_tx` / `wlan_radio_rx`, created as the reference's RATX / RARX objects (2026-12-24) | the wireless module's pipeline is the WLAN one, which is what the reference gives the radios of those two MACs (every node model that names `wlan_txdel` runs one of them); the medium is outside the device, as a bus is, and `wireless::attach_to_radio_medium` (`sim/modules/wireless/include/netlab/wireless/device_radio.hpp`) puts a device's radios on it |
 | `radio` | otherwise | **refused** | a radio served by any other process (the jammers', TDMA's, WiMAX's) has stages of its own (`dra_*`, `tdma_*`, `wimax_*`), which this product does not carry; refused by the serving model's name |
@@ -1907,8 +2462,8 @@ for a stated capability gap rather than an avoided guess:
 
 | device | why |
 |---|---|
-| `ethernet_station_adv` | its transmitter and receiver each declare **4 channels** (§3's open question) |
-| `ethernet8_switched_pkt_analyzer_adv` | the same, 4 channels on three receivers |
+| `ethernet_station_adv` | its transmitter and receiver each declare **4 channels** (§3; built since 2026-12-24) |
+| `ethernet8_switched_pkt_analyzer_adv` | the same, 4 channels on three receivers (built since 2026-12-24) |
 | `ethernet2_bridge_adv` | its wires want `point-to-point transmitter.queue size (packets)`, which our transceiver models do not register |
 
 **What exercising one device can and cannot show.** All 22 newly buildable devices are instantiated
@@ -2172,18 +2727,41 @@ pipeline stages; we compute it in one medium process per segment (`ethernet.md` 
 of a coax station's input wires leave a module of the medium's node. A per-node comparison cannot
 see them, and the test says so rather than quietly leaving them out.
 
-### Open question: the station's four channels
+### Settled: the four-channel devices' channels 1 to 3 are wired and never fed (2026-12-24)
 
-`ethernet_station_adv`'s single transmitter and receiver each declare **four channels**, and all
-four are wired: `hub_rx0[0..3]` into MAC streams 2..5, and MAC streams 2..5 out to
-`hub_tx0[0..3]`. Our `add_station` builds one channel and one stream each way.
+*Was an open question.* `ethernet_station_adv`'s single transmitter and receiver each declare
+**four channels**, and so do the transceivers of three more devices of the library
+(`ethernet_rpg_station_adv`, `ethernet_pkt_analyzer_adv`, and the sixteen of
+`ethernet8_switched_pkt_analyzer_adv`); every other point-to-point transceiver of the library
+declares one. What feeds channels 1 to 3, read off the device documents (the streams' indices at
+the transceiver are the channel) and the reference's MAC:
 
-The spec says the MAC reads "channel 0 of the point-to-point transmitter" and finds its
-transceiver streams as those whose remote index is 0, so channel 0 is the only one the described
-behaviour touches, and a one-channel station is equivalent for everything measured so far. Why the
-shipped station declares four, and whether any traffic can reach channels 1 to 3, is not settled
-here and is not yet answered by anything we have read. It is recorded as open rather than
-dismissed.
+| device | into tx channels 1-3 | out of rx channels 1-3 |
+|---|---|---|
+| `ethernet_station_adv` | `mac` streams 3, 4, 5 | `mac` streams 3, 4, 5 |
+| `ethernet_pkt_analyzer_adv` | `mac` streams 2, 3, 4 | `mac` streams 2, 3, 4 |
+| `ethernet8_switched_pkt_analyzer_adv` | `mac_<p>` streams 3, 4, 5, on each of the eight ports | `mac_<p>` streams 3, 4, 5 |
+| `ethernet_rpg_station_adv` | nothing: only channel 0 has a stream (`mac` stream 2) | nothing |
+
+Every one of those streams is the MAC's, and every one of those MACs is `ethernet_mac_v2`. The
+reference's `ethernet_mac_v2` takes as its lower-layer output the stream whose index at the far
+end is 0 -- "the stream index that maps to channel 0 ... a channel the receiver is capable of
+listening on" -- and as its lower-layer input the stream from channel 0
+(`ethernet/ethernet_mac_v2.pr.c:824-834` and `:849-858`), and it sends frames on that stream and no
+other (`:1669`, `:2494`, `:2499`). So **nothing ever feeds a transmitter's channels 1 to 3**, and a
+receiver's channels 1 to 3 receive only what a far transmitter's channels 1 to 3 send, which is
+nothing either: every point-to-point transceiver that can be at the other end is one of these four
+devices' (fed on channel 0 only) or declares one channel. The extra channels are wiring the node
+models carry, not a path a frame takes. (An arrival on one of them would be handled as a frame from
+the physical layer: the MAC treats every stream that is not its higher layer's that way, `:1698-1710`.)
+
+What this product does, since branch `sim/ptp-multichannel`: our point-to-point transceivers carry
+the channels a document declares (`sim/modules/ethernet/src/transceiver.cpp`), a link joins channel
+i to channel i for the channels both ends have (`process::Network::add_link`), and our
+`ethernet_mac_v2` picks its lower-layer streams by the same channel-0 rule
+(`sim/modules/ethernet/src/topology.cpp`, `*_channel0`). `sim/modules/model/tests/test_ptp_multichannel_devices.cpp`
+runs all four devices linked to stations and asserts what the reading above says: every frame on
+channel 0, and channels 1 to 3 of every transceiver registered and never busy.
 
 ### Transceiver naming is not consistent in the reference
 

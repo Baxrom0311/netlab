@@ -64,22 +64,31 @@ void register_tcp_formats(process::Network& net) {
     add_format(net, FormatDef{std::string(kDataFormat),
                               {FieldDef::uint_("end_seq", 32), FieldDef::packet("app_pk"), FieldDef::packet("more")}});
     add_format(net, FormatDef{std::string(kCommandIci),
-                              {FieldDef::int_("conn_id", 32), FieldDef::int_("strm_index", 32),
-                               FieldDef::uint_("rem_addr", 32), FieldDef::int_("rem_port", 32),
-                               FieldDef::int_("local_port", 32), FieldDef::int_("num_pks", 32),
-                               FieldDef::int_("urgent", 32), FieldDef::int_("Type of Service", 32),
-                               FieldDef::int_("local_key", 32), FieldDef::uint_("local_addr", 32),
-                               FieldDef::int_("inet_support", 32), FieldDef::int_("routing instance", 32),
-                               FieldDef::int_("flags", 32)}});
+                              // The third argument of each is the default tcp/tcp_command_v3.ic.m
+                              // declares (sim/tools/opnet/ici_reference_defaults.tsv). `rem_addr`,
+                              // `local_key` and `inet_support` carry an EMPTY default there;
+                              // `local_addr` a declared nil, which for an address held as a 32-bit
+                              // integer is 0. Until 2026-12-25 none was declared, so a command that
+                              // left a port unwritten named port 0 and not TCPC_PORT_UNSPEC.
+                              {FieldDef::int_("conn_id", 32, 0), FieldDef::int_("strm_index", 32, 0),
+                               FieldDef::uint_("rem_addr", 32), FieldDef::int_("rem_port", 32, -1),
+                               FieldDef::int_("local_port", 32, -1), FieldDef::int_("num_pks", 32, 0),
+                               FieldDef::int_("urgent", 32, 0), FieldDef::int_("Type of Service", 32, 0),
+                               FieldDef::int_("local_key", 32), FieldDef::uint_("local_addr", 32, 0),
+                               FieldDef::int_("inet_support", 32), FieldDef::int_("routing instance", 32, -1),
+                               FieldDef::int_("flags", 32, 0)}});
+    // tcp/tcp_status_ind.ic.m: 0, 0, 0, 2 and 1.
     add_format(net, FormatDef{std::string(kStatusIci),
-                              {FieldDef::int_("conn_id", 32), FieldDef::int_("status", 32),
-                               FieldDef::int_("urgent", 32), FieldDef::int_("ICI type", 32),
-                               FieldDef::int_("packet count", 32)}});
+                              {FieldDef::int_("conn_id", 32, 0), FieldDef::int_("status", 32, 0),
+                               FieldDef::int_("urgent", 32, 0), FieldDef::int_("ICI type", 32, 2),
+                               FieldDef::int_("packet count", 32, 1)}});
+    // tcp/tcp_open_ind.ic.m and tcp_open_ind_inet.ic.m: `accept status` and `ICI type` are 1, the
+    // other four carry an EMPTY default.
     for (std::string_view name : {kOpenIndIci, kOpenIndInetIci})
         add_format(net, FormatDef{std::string(name),
                                   {FieldDef::int_("conn id", 32), FieldDef::uint_("rem addr", 32),
-                                   FieldDef::int_("local port", 32), FieldDef::int_("accept status", 32),
-                                   FieldDef::int_("rem port", 32), FieldDef::int_("ICI type", 32)}});
+                                   FieldDef::int_("local port", 32), FieldDef::int_("accept status", 32, 1),
+                                   FieldDef::int_("rem port", 32), FieldDef::int_("ICI type", 32, 1)}});
     // The two ICIs between a transport and ip_encap. These are the reference's own field lists,
     // in the reference's order, read off `ip/inet_encap_req.ic.m` and `ip/inet_encap_ind.ic.m`:
     // thirteen fields each, with the two addresses and `interface_received` carried as the

@@ -30,8 +30,10 @@
 #include "netlab/ip/module_data.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/udp/formats.hpp"
+#include "netlab/refport/ip_bridge.hpp"
 #include "netlab/refport/ref_state.hpp"
 #include "netlab/refport/unimplemented.hpp"
+#include "ip_rte_bridge.h"
 #include "struct_fields.hpp"
 
 extern "C" {
@@ -347,6 +349,12 @@ const bool rte_structs_registered = [] {
 
 }  // namespace
 
+// The address package's initialiser, for src/ip_rte_bridge.c: the module data it builds and the
+// route-table calls it makes read ip_mask_lengths and the address globals, which are zero until
+// ip_address_pkg_init has run on the current image (measured: every prefix's mask length read 0,
+// so every route the mirror was given went to its default-route list).
+extern "C" void netlab_ipb_addr_pkg_ready(void) { ip_addr_pkg_ready(); }
+
 extern "C" {
 
 
@@ -507,12 +515,9 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 }
 
 // ---- ip_notif_log_support.h -----------------------------------------------------------------
-void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest_addr) {
-    ip_addr_pkg_ready();
-    char addr[INETC_ADDR_STR_LEN];
-    (void)inet_address_ptr_print(addr, &dest_addr);
-    (void)kp::op_sim_message(std::string("ip_encap: no multicast major port specified for ") + addr);
-}
+// ipnl_protwarn_mcast_no_major_port_specified was OURS until 2026-12-23 (an op_sim_message
+// naming the address). ref/src/ip_notif_log_support.ex.c now defines it: the reference's warning,
+// written to its own IP protocol-warning log.
 
 // ---- oms_pr.h -------------------------------------------------------------------------------
 // THESE FIVE STAY OURS, and the reference's own ref/src/oms_pr.ex.c is out of the build because of
@@ -665,6 +670,35 @@ void ipnl_protwarn_mcast_no_major_port_specified(::Packet*, ::InetT_Address dest
                 unimplemented("oms_pr_attr_get (OMSC_PR_POINTER on a record of another partition)");
             }
             if (p && out != nullptr) { *out = *p; rc = OPC_COMPCODE_SUCCESS; }
+            // A record of THIS product's publishes these two as integers, or not at all (a native
+            // routing process has no "routing information"), and a reference reader asks for the
+            // pointer (src/ip_rte_bridge.cpp). On a node the bridge
+            // built module data for, the answer is the reference's: IP's "module data" is that
+            // module data (ip_dispatch.pr.c publishes the address of its own), its "ip route
+            // table" is the mirror of the route table in it (igrp.pr.c:4073 reads it), and a routing
+            // process's "routing information" is the install record the mirror's backup promotion
+            // calls (src/ip_rte_bridge.c, netlab_ipb_native_rte_info). Anywhere else the answer
+            // stays what it was: no pointer.
+            if (!p && (p.error() == np::KpError::TypeMismatch || p.error() == np::KpError::NotFound) && out != nullptr) {
+                const std::string_view name = sv(attr_name);
+                auto node = oms::oms_pr_attr_get(h, "node objid", np::PrAttrType::Objid);
+                const np::ObjId* n = node ? std::get_if<np::ObjId>(&*node) : nullptr;
+                if (n != nullptr && netlab::refport::ip_bridge_module_data_early(static_cast<long long>(cid(*n))) != nullptr) {
+                    if (name == "module data") {
+                        *out = netlab::refport::ip_bridge_module_data_early(static_cast<long long>(cid(*n)));
+                        rc = OPC_COMPCODE_SUCCESS;
+                    } else if (name == "ip route table") {
+                        // The mirror of the node's route table, as ip_dispatch publishes the
+                        // address of its own; igrp.pr.c:4073 reads it.
+                        *out = netlab_ipb_route_table(
+                            netlab::refport::ip_bridge_module_data_early(static_cast<long long>(cid(*n))));
+                        rc = *out != nullptr ? OPC_COMPCODE_SUCCESS : OPC_COMPCODE_FAILURE;
+                    } else if (name == "routing information" || name.starts_with("\"routing information ")) {
+                        *out = netlab_ipb_native_rte_info();
+                        rc = OPC_COMPCODE_SUCCESS;
+                    }
+                }
+            }
             break;
         }
         default:
@@ -773,103 +807,28 @@ void oms_pr_print_registry(::Objid node_id) { (void)oms::oms_pr_print_registry(o
 // exposed finding K26 in src/opnet_c_shim.cpp's op_topo_connect pair.
 
 // ---- ip_support.h ---------------------------------------------------------------------------
-// The reference defines both of these in ip/ip_support.ex.c, which is inside the 23-file cycle
-// sim/tools/opnet/README.md calls component 26 and which cannot be ported one file at a time. They
-// are written here instead, over the reference's OWN node address table (ref/src/nato.ex.c, ported
-// and exercised by tests/test_tpal_support.cpp), in the same three steps ip_support.ex.c:78-100
-// takes: address to table index, index to node objid, node objid to its `name` attribute, and the
-// literal string "Unknown" when the address is not in the table.
-//
-// WHAT THIS CANNOT DO YET, stated because a caller cannot tell from the answer. The table is the
-// one named "ip_table", and nothing in this product builds it: the reference builds it in
-// ip/ip_rte_support.ex.c:10543 and ip/ip_dispatch.pr.c:4883, both unported. So in a simulation
-// today every address is absent and the answer is always "Unknown" -- which is the reference's own
-// answer for an absent address, not an invented one, and is why this is an implementation rather
-// than an abort. The day either of those files is ported it starts answering for real, with no
-// change here. A test builds the table itself and so drives both outcomes.
-::Objid inet_support_node_id_from_ip_address_get(::InetT_Address node_ip_addr) {
-    ::NatoT_Table_Handle table = nato_table_handle_get("ip_table");
-    if (table == nullptr) return OPC_OBJID_INVALID;
-    const int index = nato_table_inet_address_to_index(table, &node_ip_addr, 0);
-    if (index < 0) return OPC_OBJID_INVALID;
-    return nato_table_address_node_objid_get(table, index);
-}
+// inet_support_node_id_from_ip_address_get and inet_address_to_nodename were OURS here until
+// 2026-12-23, written over the reference's node address table in the same three steps
+// ip_support.ex.c takes, because ip_support.ex.c sat in the 23-file cycle of
+// sim/tools/opnet/README.md component 26 and could not be ported alone. The cycle is now in the
+// build whole, so the reference's own ref/src/ip_support.ex.c defines both and these are gone.
 
-char* inet_address_to_nodename(const ::InetT_Address ip_address, char* node_name) {
-    if (node_name == nullptr) return node_name;
-    const ::Objid node_id = inet_support_node_id_from_ip_address_get(ip_address);
-    if (node_id == OPC_OBJID_INVALID) {
-        std::strcpy(node_name, "Unknown");
-    } else {
-        op_ima_obj_attr_get_str(node_id, "name", OMSC_HNAME_MAX_LEN, node_name);
-    }
-    return node_name;
-}
-
-// ip/ip_support.ex.c:996 is not ported (it needs eight procedures of ip_rte_support.ex.c and the
-// rest of the IP group). ref/src/ams_atm_api.ex.c:231 and :234 call it, through the macro
-// ams_ip_characteristics_destroy (ref/include/ams_interfaces_v2.h:439), on a connection whose
-// IP traffic characteristics ams_atm_call_control or ams_ipif_v4 set; a connection without them
-// never reaches it.
-void ip_support_traf_characteristic_destroy(::IpT_Traf_Characteristic_Desc*) {
-    unimplemented("ip_support_traf_characteristic_destroy (ip/ip_support.ex.c is not ported)");
-}
-
-// ip/ip_support.ex.c:932 is not ported either. ref/src/ams_atm_call_control.pr.c:908, :925, :3117
-// and :3134 call it, through the macro ams_traffic_characteristics_copy
-// (ref/include/ams_interfaces_v2.h:440), only when oms_data_def_entry_access finds the PVX's
-// characteristic NAMED in the network's "Traffic Characteristics Definition"; the name "Default",
-// and a network that defines none, take ams_atm_default_ip_characteristics_set instead.
-::IpT_Traf_Characteristic_Desc* ip_support_traf_characteristic_copy(::IpT_Traf_Characteristic_Desc*) {
-    unimplemented("ip_support_traf_characteristic_copy (ip/ip_support.ex.c is not ported)");
-}
-
-// The further procedures of the IP group ref/src/ams_ipif_v4.pr.c calls, none ported: the
-// reference's IP over ATM reads the reference's own IP module data (IpT_Rte_Module_Data, its
-// interface table and its address table), which this product's ip module does not keep. Each is
-// refused by name where it is reached. A ninth, inet_rte_intf_tbl_access (the SPVX interface
-// configuration, ams_ipif_v4.pr.c:4377), was refused here too until the merge with main's
-// sim/tail-models-2, which carries the reference's own body (src/ref_ip_rte_view.c).
-//   ip/ip_rtab_sup_v4.ex.c   inet_rtab_unique_addr_convert -- ATM ARP, ams_arp_rtab_phys_addr_get
-//                            (ams_ipif_v4.pr.c:4163); ip_rtab_intf_lower_layer_address_register --
-//                            the SPVX interface configuration (:4418)
-//   ip/ip_rte_support.ex.c   ip_rte_arp_req_ici_destroy -- tearing a connection down (:2980);
-//                            ip_rte_next_hop_address_is_broadcast_for_interface -- a datagram's
-//                            next hop, through the macro inet_address_is_broadcast_for_interface
-//                            (ref/include/ip_rte_support.h:897-898; ams_ipif_v4.pr.c:1108, :2883)
-//   ip/ip_support.ex.c       ip_characteristic_match_info_create, _init, _destroy and
-//                            ip_characteristic_match -- choosing a PVX by a datagram's QoS
-//                            characteristics (:1045-1046, :1642-1643, :1984, :2011, :2983, :2997,
-//                            :3344)
-int inet_rtab_unique_addr_convert(::InetT_Address, ::IpT_Addr_Status*) {
-    unimplemented("inet_rtab_unique_addr_convert (ip/ip_rtab_sup_v4.ex.c is not ported)");
-}
-void ip_rtab_intf_lower_layer_address_register(::IpT_Interface_Info*, ::OpT_Int64, int) {
-    unimplemented("ip_rtab_intf_lower_layer_address_register (ip/ip_rtab_sup_v4.ex.c is not ported)");
-}
-void ip_rte_arp_req_ici_destroy(::Ici*) {
-    unimplemented("ip_rte_arp_req_ici_destroy (ip/ip_rte_support.ex.c is not ported)");
-}
-::Boolean ip_rte_next_hop_address_is_broadcast_for_interface(::IpT_Address, ::IpT_Interface_Info*) {
-    unimplemented("ip_rte_next_hop_address_is_broadcast_for_interface (ip/ip_rte_support.ex.c is not ported)");
-}
-::IpT_Qos_Matching_Info* ip_characteristic_match_info_create(void) {
-    unimplemented("ip_characteristic_match_info_create (ip/ip_support.ex.c is not ported)");
-}
-void ip_characteristic_match_info_init(::Packet*, ::IpT_Qos_Matching_Info*) {
-    unimplemented("ip_characteristic_match_info_init (ip/ip_support.ex.c is not ported)");
-}
-void ip_characteristic_match_info_destroy(::IpT_Qos_Matching_Info*) {
-    unimplemented("ip_characteristic_match_info_destroy (ip/ip_support.ex.c is not ported)");
-}
-::Boolean ip_characteristic_match(::IpT_Traf_Characteristic_Desc*, ::IpT_Qos_Matching_Info*) {
-    unimplemented("ip_characteristic_match (ip/ip_support.ex.c is not ported)");
-}
+// The eleven procedures of the IP group the ATM models call (ref/src/ams_atm_api.ex.c:231, :234;
+// ref/src/ams_atm_call_control.pr.c:908, :925, :3117, :3134; ref/src/ams_ipif_v4.pr.c) were refused
+// by name here on main's sim/atm-devices, because the files that define them were not ported. They
+// are now: ip_support_traf_characteristic_destroy and _copy and the four ip_characteristic_match*
+// are ref/src/ip_support.ex.c's, inet_rtab_unique_addr_convert and
+// ip_rtab_intf_lower_layer_address_register ref/src/ip_rtab_sup_v4.ex.c's, and
+// ip_rte_arp_req_ici_destroy and ip_rte_next_hop_address_is_broadcast_for_interface
+// ref/src/ip_rte_support.ex.c's, all of one cycle (sim/tools/opnet/README.md component 26). Where
+// they read the IP module data of a node the bridge to that layer built none for, they read the
+// view src/ref_ip_rte_view.c builds (finding K102).
 
 }  // extern "C"
 
-// ---- ip_support_module_data_get --------------------------------------------------------------
-// The reference answers from a table every ip_dispatch fills with its OWN module memory at its
+// ---- netlab_ref_ip_rte_view_get: ip_support_module_data_get for a node the bridge did not build --
+// What ip_support_module_data_get (src/ip_rte_bridge.c) answers for an IP node the bridge to the IP
+// support layer built no module data for (finding K102). The reference answers from a table every ip_dispatch fills with its OWN module memory at its
 // first invocation (ip/ip_support.ex.c:838-858, called at ip/ip_dispatch.pr.c:954) and returns
 // OPC_NIL for a node with no IP (:880-890). This product's IP is its own, so the answer here is a
 // VIEW of the node's IP module data in the reference's layout, built by src/ref_ip_rte_view.c from
@@ -930,7 +889,7 @@ IpRteViews& ip_rte_views() {
 }
 }  // namespace
 
-extern "C" ::IpT_Rte_Module_Data* ip_support_module_data_get(::Objid node_objid) {
+extern "C" ::IpT_Rte_Module_Data* netlab_ref_ip_rte_view_get(::Objid node_objid) {
     auto handles = oms::oms_pr_process_discover(oid(node_objid), "ip",
                                                 {{"protocol", np::AttrValue{std::string("ip")}}});
     if (!handles || handles->empty()) return nullptr;

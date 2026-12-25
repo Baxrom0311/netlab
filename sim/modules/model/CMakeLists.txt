@@ -119,7 +119,8 @@ target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_w
 # Its counterpart is netlab_format_agreement_tests, which exists for the same reason.
 add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp tests/test_eth_coax_mac.cpp
   tests/test_atm_devices.cpp
-  tests/test_coax_devices.cpp tests/test_wlan_devices.cpp tests/census_figures.cpp)
+  tests/test_coax_devices.cpp tests/test_wlan_devices.cpp tests/test_ptp_multichannel_devices.cpp
+  tests/census_figures.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices"
   NLM_CENSUS_EXPECTED="${CMAKE_CURRENT_SOURCE_DIR}/tests/census.expected")

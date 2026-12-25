@@ -352,7 +352,9 @@ KpResult<ObjId> Network::add_statwire(ObjId from, ObjId to, StatwireAttrs attrs)
         return kp_fail(KpError::Duplicate);
     const ObjId parent = a->node_ == b->node_ ? a->node_ : ObjId{0};
     const ObjId id = new_object(ObjType::Statwire, "stat_" + std::to_string(objects_.size()), parent);
-    if (auto r = a->add_out_statwire(id, attrs.src_stat, to, attrs.dest_index, attrs.delay, attrs.method, attrs.triggers); !r)
+    if (auto r = a->add_out_statwire(id, attrs.src_stat, to, attrs.dest_index, attrs.delay, attrs.method, attrs.triggers,
+                                    attrs.src_index);
+        !r)
         return kp_fail(r.error());
     if (auto r = b->add_in_statwire(attrs.dest_index, id, from); !r) return kp_fail(r.error());
     wires_[id] = WireRec{from, to, attrs};
@@ -405,8 +407,10 @@ KpResult<ObjId> Network::add_link(std::string name, LinkEnds e, LinkAttrs attrs)
             const ProcessorModule* b = module(rx);
             if (!a || !b) return kp_fail(KpError::InvalidObject);
             if (a->part_ != b->part_ && attrs.delay <= SimTime{}) return kp_fail(KpError::CrossPartition);
-            if (!a->out_.empty() && a->out_[0].stream != kInvalidObjId) return kp_fail(KpError::Duplicate);
-            if (!b->in_.empty() && b->in_[0].stream != kInvalidObjId) return kp_fail(KpError::Duplicate);
+            for (std::uint32_t i = 0; i < std::min(a->attrs_.channels, b->attrs_.channels); ++i) {
+                if (i < a->out_.size() && a->out_[i].stream != kInvalidObjId) return kp_fail(KpError::Duplicate);
+                if (i < b->in_.size() && b->in_[i].stream != kInvalidObjId) return kp_fail(KpError::Duplicate);
+            }
             return {};
         };
         if (auto r = can(e.tx_a, e.rx_b); !r) return kp_fail(r.error());
@@ -431,11 +435,19 @@ KpResult<ObjId> Network::add_link(std::string name, LinkEnds e, LinkAttrs attrs)
     // NLTRmk.em.c mode 3 (2026-12-22) joins two tr_station_adv, whose channels the node model
     // leaves unspecified, by a 16 Mbit/s link and measures 1168 bits in 73 us. A rate that was
     // stated is left alone, matching the link's or not -- that half is not measured.
+    // A transceiver of several channels takes the link's rate on each of them (channel 0 is the
+    // module's own `data rate`, kept in step by apply_channel_attr); a channel whose rate the
+    // device stated keeps it.
     if (attrs.data_rate > 0)
         for (ObjId o : {e.tx_a, e.rx_a, e.tx_b, e.rx_b})
             if (o != kInvalidObjId && !rate_stated_.contains(o)) {
                 attrs_->set(o, "data rate", AttrValue{attrs.data_rate});
                 apply_channel_attr(o, "data rate", AttrValue{attrs.data_rate});
+                if (auto comp = attrs_->get(o, "channel"); comp && comp->index() == 3) {
+                    const auto& ch = objects_[std::get<3>(*comp)].children;
+                    for (std::size_t i = 1; i < ch.size(); ++i)
+                        if (!rate_stated_.contains(ch[i])) attrs_->set(ch[i], "data rate", AttrValue{attrs.data_rate});
+                }
             }
     attrs_->set(id, "condition", AttrValue{static_cast<std::int64_t>(attrs.condition ? 1 : 0)});
     attrs_->set(id, "delay", AttrValue{attrs.delay.seconds()});
@@ -450,20 +462,32 @@ KpResult<ObjId> Network::add_link(std::string name, LinkEnds e, LinkAttrs attrs)
         attrs_->set(id, "transmitter b", end_name(e.tx_b));
     }
     if (attrs.carry) {
+        // One carrier per channel the two ends share: the transmitter's channel i, its output
+        // stream i, reaches the receiver's channel i, its input stream i. A one-channel end gives
+        // the one carrier on stream 0 this has always made. Channel i of a multi-channel end with
+        // no counterpart at the far end has no carrier, so what is sent on it is refused.
         const auto carry = [this, id, &attrs](ObjId tx, ObjId rx) -> KpResult<ObjId> {
             ProcessorModule* a = module(tx);
             ProcessorModule* b = module(rx);
-            const ObjId s = new_object(ObjType::Stream, "strm_" + std::to_string(objects_.size()), id);
-            const StreamAttrs sa{0, 0, attrs.delay, IntrptMethod::Scheduled};
-            if (auto r = a->add_out_stream(0, s, rx, 0, sa.delay, sa.method); !r) return kp_fail(r.error());
-            if (auto r = b->add_in_stream(0, s, tx, 0); !r) return kp_fail(r.error());
-            streams_[s] = StreamRec{tx, rx, sa};
-            attrs_->set(s, "src stream", AttrValue{std::int64_t{0}});
-            attrs_->set(s, "dest stream", AttrValue{std::int64_t{0}});
-            attrs_->set(s, "delay", AttrValue{sa.delay.seconds()});
-            attrs_->set(s, "interrupt method", AttrValue{std::string("scheduled")});
-            if (auto r = connect_kernel(*a, *b, sa.delay); !r) return kp_fail(r.error());
-            return s;
+            ObjId first = kInvalidObjId;
+            const std::uint32_t n = std::min(a->attrs_.channels, b->attrs_.channels);
+            for (std::uint32_t i = 0; i < n; ++i) {
+                const int k = static_cast<int>(i);
+                const ObjId s = new_object(ObjType::Stream, "strm_" + std::to_string(objects_.size()), id);
+                const StreamAttrs sa{k, k, attrs.delay, IntrptMethod::Scheduled};
+                if (auto r = a->add_out_stream(k, s, rx, k, sa.delay, sa.method); !r) return kp_fail(r.error());
+                if (auto r = b->add_in_stream(k, s, tx, k); !r) return kp_fail(r.error());
+                streams_[s] = StreamRec{tx, rx, sa};
+                attrs_->set(s, "src stream", AttrValue{std::int64_t{k}});
+                attrs_->set(s, "dest stream", AttrValue{std::int64_t{k}});
+                attrs_->set(s, "delay", AttrValue{sa.delay.seconds()});
+                attrs_->set(s, "interrupt method", AttrValue{std::string("scheduled")});
+                if (i == 0) {
+                    if (auto r = connect_kernel(*a, *b, sa.delay); !r) return kp_fail(r.error());
+                    first = s;
+                }
+            }
+            return first;
         };
         auto ab = carry(e.tx_a, e.rx_b);
         if (!ab) return kp_fail(ab.error());
@@ -720,6 +744,38 @@ std::optional<int> Network::declared_stat_dim(ObjId module_id, std::string_view 
 
 // ---- run -------------------------------------------------------------------------------------
 
+std::vector<ProcessorModule*> Network::begsim_order() const {
+    // The node's `priority` as it stands now: run_until reads the same attribute into each
+    // module before it posts, and refuses a value outside what the kernel packs.
+    const auto node_priority = [this](const ProcessorModule* m) -> std::int64_t {
+        if (const auto v = attr(m->node(), "priority"); v && std::holds_alternative<std::int64_t>(*v))
+            return std::get<std::int64_t>(*v);
+        return 0;
+    };
+    std::vector<ProcessorModule*> first;
+    for (const auto& m : mods_)
+        if (!m->disabled_ && m->intrpts_.begsim) first.push_back(m.get());
+    const auto rank = [&node_priority](const ProcessorModule* m) {
+        const int kind = m->kind() == ModuleKind::Processor ? 0 : m->kind() == ModuleKind::Queue ? 1 : 2;
+        return std::tuple{-node_priority(m), -static_cast<std::int64_t>(m->intrpts().priority), kind};
+    };
+    std::stable_sort(first.begin(), first.end(),
+                     [&rank](const ProcessorModule* a, const ProcessorModule* b) { return rank(a) < rank(b); });
+    return first;
+}
+
+KpStatus Network::read_as(ObjId module, const std::function<void()>& fn) {
+    if (started_) return kp_fail(KpError::Running);
+    ProcessorModule* m = this->module(module);
+    if (m == nullptr) return kp_fail(KpError::InvalidObject);
+    if (!fn) return kp_fail(KpError::InvalidArgument);
+    // No kernel context: before the run there is none, and every KP that needs one already
+    // answers NoContext without it (ProcessorModule::post, deliver_now, invoke, ev_cancel, the
+    // stream sends).
+    m->run_read_only(fn);
+    return {};
+}
+
 KpStatus Network::run_until(SimTime end, bool final) {
     if (finished_) return kp_fail(KpError::SimEnded);
     if (end < sim_->now()) return kp_fail(KpError::InvalidArgument);
@@ -736,6 +792,10 @@ KpStatus Network::run_until(SimTime end, bool final) {
             if (!declare) continue;
             if (auto r = (*declare)(*this, mods_[i]->objid()); !r) return r;
         }
+        // Network-wide initialisations (ProcessModelRegistry::add_network_init), after every
+        // declarer, so that they read the configuration the modules will read.
+        for (const auto& [name, init] : models_.network_inits())
+            if (auto r = init(*this); !r) return r;
         // The node's and the module's `priority`, as they stand now. Out of what the kernel's one
         // number can pack is refused rather than clamped: a clamped priority is a wrong order.
         for (auto& m : mods_) {
@@ -764,16 +824,7 @@ KpStatus Network::run_until(SimTime end, bool final) {
         // then object id. Until 2026-12-22 this was module creation order and nothing else. A
         // transceiver has no process in the reference and so no place in that measurement; here
         // one may run a model, and it goes after the queues, in creation order -- OURS, a choice.
-        std::vector<ProcessorModule*> first;
-        for (auto& m : mods_)
-            if (!m->disabled_ && m->intrpts_.begsim) first.push_back(m.get());
-        const auto rank = [](const ProcessorModule* m) {
-            const int kind = m->kind() == ModuleKind::Processor ? 0 : m->kind() == ModuleKind::Queue ? 1 : 2;
-            return std::tuple{-m->node_priority(), -m->intrpts().priority, kind};
-        };
-        std::stable_sort(first.begin(), first.end(),
-                         [&rank](const ProcessorModule* a, const ProcessorModule* b) { return rank(a) < rank(b); });
-        for (ProcessorModule* m : first)
+        for (ProcessorModule* m : begsim_order())
             if (auto r = post_type(*m, t0, IntrptType::BeginSim, 0, kInvalidObjId, std::numeric_limits<kernel::Priority>::min()); !r)
                 return r;
         for (auto& m : mods_) {

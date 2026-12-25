@@ -1,7 +1,7 @@
 /* PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5 standard
  * model library, ~/opnet_std/std/ip/ip_addr_v4.ex.c (153718 bytes, dated 2008-01-21). Not our
- * work. Used under the permission recorded in sim/CONTRACT.md. The only change is this header;
- * the C below is byte-for-byte the reference's.
+ * work. Used under the permission recorded in sim/CONTRACT.md. Changed: this header, and the two
+ * shifts at :56 and :59 made unsigned (ADAPTED, finding K171); the rest is the reference's.
  *
  * The IP address package: 115 external procedures over IpT_Address, InetT_Address,
  * InetT_Address_Range and Ipv6T_Address, and the globals InetI_Invalid_Addr,
@@ -53,10 +53,10 @@
 /* component is retrieved using the reverse(right shift) of the formula.*/
 #define Inet_Ipv4_Addr_Component_Get(addr,index) ((addr >> (24 - (index * 8))) & 255)
 #define Inet_Ipv4_Addr_Component_Set(addr,index,value) (addr = (addr & \
-	Inet_Ipv4_Addr_Component_Mask(index)) | (value << ( 24 - (index * 8)))) 
+	Inet_Ipv4_Addr_Component_Mask(index)) | ((unsigned int) (value) << ( 24 - (index * 8)))) /* ADAPTED, K171 */
 
 /* Get a mask which masks all address components except the index-th one*/
-#define Inet_Ipv4_Addr_Component_Mask(index) (~(255 << (24 - index * 8)))
+#define Inet_Ipv4_Addr_Component_Mask(index) (~(255u << (24 - index * 8))) /* ADAPTED, K171 */
 #define IPC_IPV4_ADDR_NUM_COMPONENTS	4	
 
 /* Macros */

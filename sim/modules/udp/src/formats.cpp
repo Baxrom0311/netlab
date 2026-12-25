@@ -18,7 +18,8 @@ namespace {
 // or `@0@` -- a DECLARED nil default, so the attribute has a value and `op_ici_attr_get` answers
 // it. That is why the default is here and not at the call sites: an undeclared field would read as
 // unset and the get would fail (finding K2). A future attribute the reference declares `@@` must
-// use num()/FieldDef::int_ directly, and sim/tools/opnet/ici_default_check.py checks that.
+// use num()/FieldDef::int_ directly, and netlab_format_agreement_tests checks that
+// (sim/modules/validate/tests/test_ici_reference_defaults.cpp).
 FieldDef handle(std::string n) { return FieldDef::int_(std::move(n), 64, 0); }
 // A field that carries an address of either family as canonical text; "" == invalid / NIL.
 FieldDef inet_addr(std::string n) { return FieldDef::string(std::move(n)); }
@@ -222,7 +223,10 @@ FormatDef tpal_ind() {
 FormatDef tpal_serv_reg() {
     return {std::string(tpal_serv_reg_name),
             {
-                FieldDef::string("Protocol"),
+                // `Protocol@structure@0@`: a declared nil, like `Service Name`. It is the file's
+                // first attribute and shares a line with the file's header, which is how the
+                // audit missed it until 2026-12-25.
+                inet_addr_nil("Protocol"),
                 inet_addr_nil("Service Name"),
                 num("Port", 0),
                 FieldDef::real("Popularity", 0.0),

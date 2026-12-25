@@ -229,6 +229,7 @@ TEST_CASE("oms_pr_* process registry is scoped to a node") {
     std::vector<std::size_t> own, all;
     std::vector<ObjId> own_modules;
     bool typed_ok = false, typed_mismatch = false, stringlist_refused = false, bad_node = false;
+    std::vector<bool> standard_attrs;
     a->on_init = [&](Process& p) {
         const ObjId self_mod = *op_id_self();
         const ObjId node = *op_topo_parent(self_mod);
@@ -255,6 +256,17 @@ TEST_CASE("oms_pr_* process registry is scoped to a node") {
         stringlist_refused =
             oms_pr_attr_get(registered[self_mod], "protocol", OMSC_PR_STRINGLIST).error() == KpError::Unimplemented;
         bad_node = !oms_pr_process_discover(9999, "ip_encap").has_value();
+        // The three of the four attributes utilities/oms/oms_pr.ex.c:129-134 sets on every record
+        // that a registry attribute can hold, which the reference's models read back from records
+        // they did not make (eth_mac_v2.pr.c:946-951 asks ARP's for its "module objid").
+        auto mod_attr = oms_pr_attr_get(registered[self_mod], "module objid", OMSC_PR_OBJID);
+        auto node_attr = oms_pr_attr_get(registered[self_mod], "node objid", OMSC_PR_OBJID);
+        auto name_attr = oms_pr_attr_get(registered[self_mod], "process name", OMSC_PR_STRING);
+        standard_attrs.push_back(mod_attr && node_attr && name_attr && std::get<ObjId>(*mod_attr) == self_mod &&
+                                 std::get<ObjId>(*node_attr) == node &&
+                                 std::get<std::string>(*name_attr) == "ip_encap");
+        auto by_node = oms_pr_process_discover(kInvalidObjId, "", {{"node objid", AttrValue{node}}});
+        standard_attrs.push_back(by_node && by_node->size() == 1 && by_node->front().module == self_mod);
         REQUIRE(oms_pr_print_registry(node));
     };
     REQUIRE(net.run_until(sec(2)));
@@ -266,6 +278,7 @@ TEST_CASE("oms_pr_* process registry is scoped to a node") {
     CHECK(typed_mismatch);
     CHECK(stringlist_refused);
     CHECK(bad_node);
+    CHECK(standard_attrs == std::vector<bool>{true, true, true, true});
     CHECK(net.logs().size() == 2);
     CHECK(net.registry().entries()[0].node == na);
     CHECK(net.registry().entries()[1].node == nb);

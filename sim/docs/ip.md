@@ -67,9 +67,24 @@ it in use.
   distance, a backup list per entry promoted through per-protocol install hooks, multipath next
   hops chosen with probability proportional to `1/metric`, default routes held apart and condensed
   into one gateway of last resort, recursive resolution with loop detection and a 15-step limit,
-  and the `Route Table` statistics through a sink.
+  and the `Route Table` statistics through a sink. A call observer (`set_call_observer`) is told of
+  every `add`, `route_delete` and `entry_delete` call before the table acts on it, except one call
+  muted with `mute_next_call`. Only refport's bridge to the reference's IP support layer sets one
+  (`sim/docs/node-models.md`, "The IP support layer"); with none set nothing is called.
 - `ModuleData` — everything the children share (spec 3.2), installed with
-  `op_pro_modmem_install` and reached with `op_pro_modmem_access`.
+  `op_pro_modmem_install` and reached with `op_pro_modmem_access`. A module-data hook
+  (`set_module_data_ready_hook`) is called at the end of the wake-up phase that builds the
+  interface table, before any route is installed; the same bridge is its one user. A
+  failure-recovery hook (`set_fail_rec_hook`) is called at the end of every failure or recovery
+  this IP handles, after its own clients are relayed to, with the event as classified
+  (`ModuleData::last_fail_rec`): the bridge relays it to the clients of the reference's IP
+  observer, as the reference's `ip_observer` child of `ip_dispatch` does.
+- `plan_interfaces` / `discover_iface_streams` (`include/netlab/ip/iface_plan.hpp`): the part of
+  phase 2 that decides a module's interfaces, their statuses, addresses and networks. It is a pure
+  function of the module's configuration and of its streams, factored out of
+  `IpDispatch::build_interface_table` on 2026-12-24. Phase 2 builds its table from it, and so does
+  refport's bridge, before the run, for the reference's IP networks table. The ip-forward, RIP
+  and OSPF validation dumps were byte-identical before and after the factoring.
 - `RteInfoPool` — the per-packet routing records of spec 3.3, addressed by generation-tagged
   handle rather than by pointer, so no pointer value can reach a result.
 - `QueueManager` / `CarPolicer` — the QoS machinery of spec 14, owning their packets so that the

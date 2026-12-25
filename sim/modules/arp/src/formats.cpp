@@ -45,35 +45,41 @@ void register_arp_formats(packet::FormatRegistry& reg) {
     // (sim/docs/validation.md section 24).
     add_if_missing(reg, FormatDef{kIciIpMacReq,
                                   {
-                                      FieldDef::int_(ici_attr::dest_addr, 0),
-                                      FieldDef::int_(ici_attr::protocol_type, 0),
-                                      FieldDef::int_(ici_attr::vlan_id, 0),
-                                      FieldDef::int_(ici_attr::src_mac_addr, 0),
-                                      FieldDef::uint_(ici_attr::hsrp_info, 64),
+                                      // The defaults are ip/ip_mac_req.ic.m's: -1, 0, 0, -1 and a
+                                      // declared nil (sim/tools/opnet/ici_reference_defaults.tsv).
+                                      FieldDef::int_(ici_attr::dest_addr, 0, -1),
+                                      FieldDef::int_(ici_attr::protocol_type, 0, 0),
+                                      FieldDef::int_(ici_attr::vlan_id, 0, 0),
+                                      FieldDef::int_(ici_attr::src_mac_addr, 0, -1),
+                                      FieldDef::uint_(ici_attr::hsrp_info, 64, 0),
                                   }});
-    // ip_arp_req_v4: IP -> ARP.
+    // ip_arp_req_v4: IP -> ARP. ip/ip_arp_req_v4.ic.m declares `next_addr` with an EMPTY default
+    // and `minor_port` 0, `src_mac_addr` -1, `destroy_after_arping` 0. The family and the IPv6
+    // half of the address are ours (the file's one structure travels in three attributes); the
+    // family starts as IPv4, which is what IpArpV4 has always read an unwritten one as.
     add_if_missing(reg, FormatDef{kIciIpArpReqV4,
                                   {
-                                      FieldDef::int_(ici_attr::next_addr_family, 32),
+                                      FieldDef::int_(ici_attr::next_addr_family, 32, kAddrFamilyV4),
                                       FieldDef::uint_(ici_attr::next_addr_v4, 32),
                                       FieldDef::bytes(ici_attr::next_addr_v6, 128),
-                                      FieldDef::int_(ici_attr::minor_port, 32),
-                                      FieldDef::int_(ici_attr::src_mac_addr, 64),
-                                      FieldDef::int_(ici_attr::destroy_after_arping, 32),
+                                      FieldDef::int_(ici_attr::minor_port, 32, 0),
+                                      FieldDef::int_(ici_attr::src_mac_addr, 64, -1),
+                                      FieldDef::int_(ici_attr::destroy_after_arping, 32, 0),
                                   }});
-    // ip_arp_ind_v4: ARP -> IP.
+    // ip_arp_ind_v4: ARP -> IP. ip/ip_arp_ind_v4.ic.m declares -1 and -50.
     add_if_missing(reg, FormatDef{kIciIpArpIndV4,
                                   {
-                                      FieldDef::int_(ici_attr::minor_port, 32),
-                                      FieldDef::int_(ici_attr::tunnel_index, 32),
+                                      FieldDef::int_(ici_attr::minor_port, 32, -1),
+                                      FieldDef::int_(ici_attr::tunnel_index, 32, -50),
                                   }});
     // eth_mac_ind: MAC -> ARP (owned by the MAC; registered here so ARP can be tested alone).
     add_if_missing(reg, FormatDef{kIciEthMacInd,
                                   {
-                                      FieldDef::int_(ici_attr::dest_addr, 64),
-                                      FieldDef::int_(ici_attr::src_addr, 64),
-                                      FieldDef::int_(ici_attr::protocol_type, 32),
-                                      FieldDef::int_(ici_attr::vlan_id, 32),
+                                      // ethernet/eth_mac_ind.ic.m declares -1, -1, 0 and 0.
+                                      FieldDef::int_(ici_attr::dest_addr, 64, -1),
+                                      FieldDef::int_(ici_attr::src_addr, 64, -1),
+                                      FieldDef::int_(ici_attr::protocol_type, 32, 0),
+                                      FieldDef::int_(ici_attr::vlan_id, 32, 0),
                                   }});
 }
 

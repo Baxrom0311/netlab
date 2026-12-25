@@ -21,7 +21,11 @@
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "struct_fields.hpp"
+#include "netlab/refport/ip_bridge.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "ref_host_models.hpp"
+#include "ref_igrp_models.hpp"
+#include "ref_rrp_models.hpp"
 #include "ref_atm_device_models.hpp"
 #include "ref_tail_models.hpp"
 #include "ref_wlan_models.hpp"
@@ -1141,6 +1145,17 @@ const FsmDef& ams_atm_sw_v3_table() {
         };
         d.intrpts.begsim = true;
         d.intrpts.endsim = true;
+        // The dimensioned statistics, finding K122: atm/ams_atm_sw_v3.pr.m declares these eleven
+        // with a dimension of 1000 (the int32 after each name, sim/docs/process.md section 1), and
+        // the switch registers them through Oms_Dim_Stat_Reg (ref/src/ams_atm_sw_v3.pr.c:3847,
+        // :4626-4710), which registers nothing for a statistic declared with none
+        // (oms_dim_stat_support.ex.c:350). Its one other local statistic, `Cell Latency (secs)`,
+        // is declared with 0 and registered through op_stat_reg (:3914), and needs no entry.
+        for (const char* n : {"Allowed Cell Rate (per call)(Mbps)", "Buffer Usage (bytes)", "Buffer Usage (packets)",
+                              "Queue Delay Deviation (sec)", "Queuing Delay (sec)", "Traffic Dropped (bits/sec)",
+                              "Traffic Dropped (packets/sec)", "Traffic Received (bits/sec)",
+                              "Traffic Received (packets/sec)", "Traffic Sent (bits/sec)", "Traffic Sent (packets/sec)"})
+            d.statistics.push_back(StatDef{"ATM Switch", n, StatScope::Local, 1000, ""});
         d.doc = "The reference's own ATM switch fabric: queueing, scheduling and ABR rate control, from atm/ams_atm_sw_v3.pr.c.";
         return d;
     }();
@@ -1225,6 +1240,15 @@ const FsmDef& ams_atm_layer_v3_table() {
             "AtmT_Cell_Header_Fields* atm_cell_fd_ptr",
         };
         d.intrpts.begsim = true;
+        // The per-VC statistics, finding K122: atm/ams_atm_layer_v3.pr.m declares the nine
+        // `ATM VC` statistics with a dimension of 1000 (sim/docs/process.md section 1). Every one is
+        // registered against THIS module -- by the layer itself and by the switch and translator
+        // with the layer's id (ref/src/ams_atm_sw_v3.pr.c:6113, ams_atm_trans_v3.pr.c:547) --
+        // through Oms_Dim_Stat_Reg (ams_atm_support_v3.ex.c:5739-5801), which registers nothing
+        // for a statistic declared with none. The layer's other statistics are declared with 0.
+        for (const char* n : {"Load (bits)", "Load (bits/sec)", "Load (cells)", "Load (cells/sec)", "Throughput (bits)",
+                              "Throughput (bits/sec)", "Throughput (cells)", "Throughput (cells/sec)", "Utilization"})
+            d.statistics.push_back(StatDef{"ATM VC", n, StatScope::Local, 1000, ""});
         d.doc = "The reference's own ATM layer: owns the node's ATM state and joins the AAL to the switch, from atm/ams_atm_layer_v3.pr.c.";
         return d;
     }();
@@ -1811,6 +1835,8 @@ const RefModel& rpg_flow_model() { return kRpgFlow; }
 const RefModel& rpg_source_model() { return kRpgSource; }
 const RefModel& rpg_onoff_source_model() { return kRpgOnoffSource; }
 
+bool ethernet_structs_registered();   // src/ref_ethernet_support.cpp
+
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
     // replacing it, so discarding one is how a device comes to look unblocked when it is not.
@@ -1826,6 +1852,9 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // NEVER REGISTERED -- leaving the 213 devices that name it blocked while the registry looked
     // as though it held the model. A duplicate of one model must not be able to hide the rest.
     process::KpStatus first_failure{};
+    // The bridge to the reference's IP support layer: idle until a client model is in a network
+    // (src/ip_rte_bridge.cpp).
+    if (auto r = ip_bridge_register(reg); !r && first_failure) first_failure = r;
     for (const RefModel* m : {&kSink, &kIpEncapV4, &kTrMacOpV2, &kIpSystemManagement, &kLegacyProtocols,
                               &kRouterSecurity, &kOmsResourceManager, &kOmsSimpleCpu,
                               &kTrLlcInterfaceV2, &kTrHubProc, &kFddiHubProc, &kTelecomSwitch,
@@ -1834,8 +1863,17 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
                               &kIpVpnConfig, &kRpgDispatcher, &kRpgMgr, &kRpgFlow, &kRpgSource, &kRpgOnoffSource}) {
         if (auto r = add(*m); !r && first_failure) first_failure = r;
     }
+    // ethernet_v2's `fields` structure, read and written by reference code over our own format:
+    // src/ref_ethernet_support.cpp. Named here so the archive keeps that object and its registration.
+    (void)ethernet_structs_registered();
     // The models that each complete one or two devices: src/refport_tail_models.cpp.
     if (auto r = register_tail_models(reg); !r && first_failure) first_failure = r;
+    // dhcp_mgr and server_mgr: src/refport_host_models.cpp.
+    if (auto r = register_host_models(reg); !r && first_failure) first_failure = r;
+    // rrp_mgr, hsrp and hsrp_group: src/refport_rrp_models.cpp.
+    if (auto r = register_rrp_models(reg); !r && first_failure) first_failure = r;
+    // igrp: src/refport_igrp_models.cpp.
+    if (auto r = register_igrp_models(reg); !r && first_failure) first_failure = r;
     // The ATM devices' further models: src/refport_atm_devices.cpp.
     if (auto r = register_atm_device_models(reg); !r && first_failure) first_failure = r;
     // The wireless LAN MAC: src/refport_wlan_models.cpp.

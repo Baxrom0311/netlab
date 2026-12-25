@@ -14,8 +14,10 @@ extern "C" {
 /* Creation and lifetime. prg_list_create takes no arguments (145 sites); prg_list_init takes the
  * address of an embedded list (10 sites). destroy frees the list itself as well, clear does not:
  * `prg_list_clear` is followed by further use of the same list in the corpus and
- * `prg_list_destroy` never is. prg_list_free empties a list without touching its elements, which
- * is the kernel's op_prg_list_free meaning.
+ * `prg_list_destroy` never is. prg_list_free empties a list and frees its elements with
+ * prg_mem_free, but not the list itself: the kernel's prg_list_funcs.h:31-32, "empty the list,
+ * without deallocating the list itself" and "prg_list_clear (X, prg_mem_free) is equivalent to
+ * prg_list_free" (src/prg_c_shim.cpp; finding K20, which corrected the reading that stood here).
  *
  * Their second arguments are NOT the same, which is easy to get wrong and was: clear takes an
  * element deallocator -- `prg_list_clear (lptr, prg_mem_free)` and `prg_list_clear (lptr,
