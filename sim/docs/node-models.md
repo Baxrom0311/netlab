@@ -20,7 +20,7 @@ The driver and the extractor live outside this repository, under `~/netlab-oracl
 because the generated program is the reference's own output and may not enter the product. What
 enters the product is what the extractor prints: the module list, the process model each module
 runs, the stream wiring with its source and destination indices, the statistic wires with their
-source statistic and destination instat index, the transmitter and receiver channel counts, and
+source statistic, destination instat index and triggers, the transmitter and receiver channel counts, and
 the number of promoted attributes. Those are structural facts of the same kind as the packet field
 layouts and pipeline-stage orderings that `CONTRACT.md` already admits, and they are
 re-implemented in our own code, never copied.
@@ -32,6 +32,70 @@ and writes `sim/modules/model/library/devices/`, one `.nlm` JSON document per mo
 `index.tsv`, the census, and `skipped.tsv`. Measured 2026-12-20 on this machine: **1.5 to 27 s per
 model** in the VM depending on the model's size, 393 models in about 35 minutes of VM time across
 14 jobs of 30, and the nine that needed a second attempt in one 6 s job.
+
+## 1a. Statistic-wire triggers (2026-12-24, finding K115)
+
+A statistic wire in the reference's node model stores which changes of its source statistic
+interrupt the destination: an `OPC_TRIG_*` bit set (`opnet_constants.h`: rising edge 0x1, falling
+edge 0x2, repeated 0x4, zero crossing 0x8, high threshold 0x10, low threshold 0x20), with a low
+and a high threshold beside it. The EMA export carries them as the wire's `trigger`, `low thresh`
+and `high thresh` attributes. Until this date the extractor read neither threshold (it asked for
+attributes named `low bound` and `high bound`, which no wire has), the importer dropped the bit
+set, and every wire built from a device document fired on both edges.
+
+**How a wire is decoded.** `nodelib_import.py` (`wire_triggers`) turns the bit set into the six
+fields of the document's `triggers` object. A threshold is live **only when its bit is set**; its
+number is then kept, and otherwise the threshold is absent (`null`). The distinction matters at
+zero: `wlan_station_adv`'s `rxstat` stores bits 0x30 with a low threshold of 0.0, and that 0.0 is
+a live trigger, not "off" -- a disabled threshold reads `OPC_BOOLDBL_DISABLED` on the reference,
+which prints as `-1e+100`. A bit no constant names, a non-integer bit set, or a live threshold with
+no number is refused by name and the import exits 1. The known answers are in
+`sim/tools/opnet/test_nodelib_import.py` (`check_triggers`): `ethcoax_station_adv`'s `stat_0`
+(`Frame Waiting`) decodes as falling edge only, which the K88 probe printed as "rising=0
+falling=1" on all three nodes (`sim/tools/opnet/probes/k88-k89-bus/run.txt`), and the WLAN
+station's two wires decode as the VM probe of 2026-12-24 read them at run time
+(`sim/tools/opnet/probes/statwire-triggers-wlan/begsim-node-a.txt`): `txstat` falling edge only,
+`rxstat` no edge, low threshold 0.0, high threshold 3.1622776601683797e-13.
+
+**The census of the 3039 library wires**, asserted by `netlab_model_tests [k115]`
+(`tests/test_device_library.cpp`):
+
+| bit set | meaning | wires | which |
+|---|---|---|---|
+| 0x3 | both edges | 1652 | |
+| 0x2 | falling edge only | 1285 | `point-to-point transmitter.busy` 1092, ethcoax `Frame Waiting` and `Deference Variable` 110, `bus transmitter.busy` 55, `radio transmitter.busy` 24, `point-to-point transmitter.queue size (packets)` 2, `bus receiver.busy` 1, `radio receiver.busy` 1 |
+| 0x0 | nothing | 25 | `point-to-point transmitter.queue size (bits)` into `Starburst_hub` 24, `radio receiver.received power` into `802_15_4_mac` 1 |
+| 0x10 | high threshold | 55 | `bus receiver.collision status`, high threshold 1 |
+| 0x30 | low and high thresholds | 22 | `radio receiver.received power`, a low threshold of 0 and a high one |
+
+**Format.** The triggers are format minor 5 (`sim/docs/model.md`; minor 3 is the self description,
+1b, and 4 the inter-node streams' attributes): a document that declares an older minor reads every
+wire as both edges, and one that declares an older minor and carries other triggers is refused. A stream carrying triggers, and a non-finite threshold, are refused by
+`validate`.
+
+**Where they are honoured.** `model::instantiate_device` (`src/device_instance.cpp`, `triggers_of`)
+gives every wire, the bus taps included, the document's triggers; an absent threshold becomes the
+kernel's `kDisabledDouble`. `netmodel::instantiate` has no triggers on its statistic wires and
+refuses a document wire whose triggers are not both edges, by name
+(`sim/modules/netmodel/src/instantiate.cpp`, `[instantiate][k115]`), rather than build it wrong.
+
+**What moved.** No census figure: the triggers change no module, model or transceiver. Behaviour
+did: every device MAC that reads `transmitter.busy` is now interrupted on the falling edge only,
+as on the reference, and the ethcoax MAC and deference processes see `Frame Waiting` and
+`Deference Variable` falling edge only. That last needs the kernel to move a wire's level on a
+write the wire does not trigger on, which the reference does (K89 (c)) and this kernel did not;
+without it, two library `ethcoax_station_adv` stations on one segment deliver 41 and 32 of
+the 50 frames each sends the other, and with it all 50 (`netlab_device_coverage_tests`,
+`tests/test_coax_devices.cpp:317-318`; measured 2026-12-24, GCC Debug ASan/UBSan, on the merged
+tree `2f4e2a08` with the three kernel files of K89 (c) put back as they were).
+Measured 2026-12-24, GCC Debug ASan/UBSan, on main `0726a5b9` and on `71856fd5`: the validation
+suite's 141 statistics are unchanged (`validation_moves.py`: 0 moved), and every assertion the D3
+device cases held on main holds on the branch. The WLAN AP's case (`wlan_eth_bridge_adv`) is the
+device-level consequence: with both edges on its `txstat` wire it takes the wire's rising edge for
+the end of its beacon and acknowledges frames that collided with it, 32 ACKs instead of the 21 the
+probe's triggers give (measured on `sim/wlan-devices`, the radio branch). With the library's own
+triggers and no help from the test, the access point acknowledges 21
+(`netlab_device_coverage_tests "[wlan_devices]"`, `tests/test_wlan_devices.cpp`).
 
 ## 1b. The self description (2026-12-23)
 
@@ -240,20 +304,19 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **120** |
-| **D2** buildable today | **113** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 91, holding 2119 / 2119 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
-| model-complete and refused by name | 7 |
+| **D2** buildable today | **117** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 95, holding 2130 / 2130 point-to-point, 31 / 31 bus and 2 / 2 radio transmitters / receivers |
+| model-complete and refused by name | 3 |
 | partially covered | 237 |
 | no model at all | 44 |
 | exactly one model short | 31 |
 | ...of which D2 the moment that model lands | 25 |
 | ...of which transceiver-free | **22** |
 
-Refused by name although model-complete: `ethernet2_bridge_adv`,
-`ethernet8_switched_pkt_analyzer_adv`, `ethernet_pkt_analyzer_adv`, `ethernet_rpg_station_adv`,
-`ethernet_station_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short, by the model, where it
-would complete more than one device (devices/of which D2 at once): `tdma_mac` 2/0. The registry's
-names, every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
+Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
+model short, by the model, where it would complete more than one device (devices/of which D2 at
+once): `tdma_mac` 2/0. The registry's names, every D1 device and each refusal's reason are in
+`sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
@@ -269,7 +332,7 @@ for 10 ms, where under the old default it counted them for a refusal by name. `[
 (`sim/modules/model/tests/test_atm_devices.cpp`) runs `atm_uni_src_adv`, `atm4_crossconn_adv` and
 `atm_uni_dest_adv` linked, and asserts where each of their modules stands at 40 ms. Since
 2026-12-24 it also asserts what they do. The source's call goes through the switch and completes,
-and its packets reach the destination's sink: one call setup sample at 100.043705 ms, and three
+and its packets reach the destination's sink: one call setup sample at 100.027605 ms, and three
 packets by 300 ms (`sim/docs/atm.md`, "A call completes and its packets arrive"). The other six
 (`atm8_crossconn_adv`, `atm16_crossconn_adv`, the three clouds and `atm_station_adv`) are run
 only by the census case.
@@ -279,6 +342,23 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**Branch `sim/ptp-multichannel` (point-to-point transceivers of several channels), 2026-12-24.**
+The block above is `netlab_census --write` on this branch merged with main `8913dc99`. Against
+main's block there (registry 151, D2 113, refused 7, 91 devices run, 2119 / 2119 point-to-point
+objects): **D2 +4 and
+refused -4**, the four devices whose point-to-point transceivers declare four channels and were
+refused at `coverage.cpp:72` until this branch -- `ethernet_station_adv`, `ethernet_rpg_station_adv`,
+`ethernet_pkt_analyzer_adv`, `ethernet8_switched_pkt_analyzer_adv`; **run with transceivers 91 ->
+95**, and **2130 / 2130 point-to-point objects** (+11: one transmitter and one receiver object per
+port, 1 + 1 + 1 + 8 ports; each object holds four channels). Registry, D1, partial, uncovered and
+one short do not move: no process model was added. D3, each linked to a station, is
+`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`: the two stations and the RPG station
+take every frame on channel 0, the switched analyzer forwards a station's frames to another on
+channel 0 only, at one result for 1/2 partitions and 1/2/4 threads, and the packet analyzer's IP
+stack ends the run at t = 0 (finding I23, as the device loop records for four other devices); on
+every one, channels 1 to 3 are registered and never busy, which is what section 3 reads off the
+reference's MAC. Refused 3 left: `ethernet2_bridge_adv` and the two jammers.
 
 **The merge of `sim/ns3-devices` with main #331 (`cd13ea2c`, `sim/wlan-devices`), 2026-12-24:**
 the block above is `netlab_census --write` on the merged tree, GCC 15.2.0 Debug. Main's block at
@@ -1820,7 +1900,7 @@ the *link* that differs between them, and a link is not part of a device. The ma
 | `transceiver` | channels | becomes | why |
 |---|---|---|---|
 | `ptp` | 1 | `eth_pt_tx` / `eth_pt_rx` | the point-to-point pipeline, which is what the attribute names |
-| `ptp` | > 1 | **refused** | our models carry one channel (`data rate` names channel 0); and for `ethernet_station_adv` why the reference declares four is a recorded open question (§3) |
+| `ptp` | > 1 | `eth_pt_tx` / `eth_pt_rx` with that many channels (since 2026-12-24, branch `sim/ptp-multichannel`; refused before) | channel i is the transmitter's input stream i and the receiver's output stream i, and a link joins channel i to channel i; what the reference does with channels 1 to 3 of the four devices that declare four is §3 |
 | `bus` | any | **refused** | a bus transceiver is a tap, and both the carrier sense and the collision state live on `eth_bus_medium`, a network object the device document cannot carry - the reference holds it on the bus *link*. Its statistic wires name statistics the medium registers and the receiver does not. |
 | `radio` | 1, its stream peer running `wlan_dispatch` or `wlan_mac` | `wlan_radio_tx` / `wlan_radio_rx`, created as the reference's RATX / RARX objects (2026-12-24) | the wireless module's pipeline is the WLAN one, which is what the reference gives the radios of those two MACs (every node model that names `wlan_txdel` runs one of them); the medium is outside the device, as a bus is, and `wireless::attach_to_radio_medium` (`sim/modules/wireless/include/netlab/wireless/device_radio.hpp`) puts a device's radios on it |
 | `radio` | otherwise | **refused** | a radio served by any other process (the jammers', TDMA's, WiMAX's) has stages of its own (`dra_*`, `tdma_*`, `wimax_*`), which this product does not carry; refused by the serving model's name |
@@ -1843,8 +1923,8 @@ for a stated capability gap rather than an avoided guess:
 
 | device | why |
 |---|---|
-| `ethernet_station_adv` | its transmitter and receiver each declare **4 channels** (§3's open question) |
-| `ethernet8_switched_pkt_analyzer_adv` | the same, 4 channels on three receivers |
+| `ethernet_station_adv` | its transmitter and receiver each declare **4 channels** (§3; built since 2026-12-24) |
+| `ethernet8_switched_pkt_analyzer_adv` | the same, 4 channels on three receivers (built since 2026-12-24) |
 | `ethernet2_bridge_adv` | its wires want `point-to-point transmitter.queue size (packets)`, which our transceiver models do not register |
 
 **What exercising one device can and cannot show.** All 22 newly buildable devices are instantiated
@@ -2108,18 +2188,41 @@ pipeline stages; we compute it in one medium process per segment (`ethernet.md` 
 of a coax station's input wires leave a module of the medium's node. A per-node comparison cannot
 see them, and the test says so rather than quietly leaving them out.
 
-### Open question: the station's four channels
+### Settled: the four-channel devices' channels 1 to 3 are wired and never fed (2026-12-24)
 
-`ethernet_station_adv`'s single transmitter and receiver each declare **four channels**, and all
-four are wired: `hub_rx0[0..3]` into MAC streams 2..5, and MAC streams 2..5 out to
-`hub_tx0[0..3]`. Our `add_station` builds one channel and one stream each way.
+*Was an open question.* `ethernet_station_adv`'s single transmitter and receiver each declare
+**four channels**, and so do the transceivers of three more devices of the library
+(`ethernet_rpg_station_adv`, `ethernet_pkt_analyzer_adv`, and the sixteen of
+`ethernet8_switched_pkt_analyzer_adv`); every other point-to-point transceiver of the library
+declares one. What feeds channels 1 to 3, read off the device documents (the streams' indices at
+the transceiver are the channel) and the reference's MAC:
 
-The spec says the MAC reads "channel 0 of the point-to-point transmitter" and finds its
-transceiver streams as those whose remote index is 0, so channel 0 is the only one the described
-behaviour touches, and a one-channel station is equivalent for everything measured so far. Why the
-shipped station declares four, and whether any traffic can reach channels 1 to 3, is not settled
-here and is not yet answered by anything we have read. It is recorded as open rather than
-dismissed.
+| device | into tx channels 1-3 | out of rx channels 1-3 |
+|---|---|---|
+| `ethernet_station_adv` | `mac` streams 3, 4, 5 | `mac` streams 3, 4, 5 |
+| `ethernet_pkt_analyzer_adv` | `mac` streams 2, 3, 4 | `mac` streams 2, 3, 4 |
+| `ethernet8_switched_pkt_analyzer_adv` | `mac_<p>` streams 3, 4, 5, on each of the eight ports | `mac_<p>` streams 3, 4, 5 |
+| `ethernet_rpg_station_adv` | nothing: only channel 0 has a stream (`mac` stream 2) | nothing |
+
+Every one of those streams is the MAC's, and every one of those MACs is `ethernet_mac_v2`. The
+reference's `ethernet_mac_v2` takes as its lower-layer output the stream whose index at the far
+end is 0 -- "the stream index that maps to channel 0 ... a channel the receiver is capable of
+listening on" -- and as its lower-layer input the stream from channel 0
+(`ethernet/ethernet_mac_v2.pr.c:824-834` and `:849-858`), and it sends frames on that stream and no
+other (`:1669`, `:2494`, `:2499`). So **nothing ever feeds a transmitter's channels 1 to 3**, and a
+receiver's channels 1 to 3 receive only what a far transmitter's channels 1 to 3 send, which is
+nothing either: every point-to-point transceiver that can be at the other end is one of these four
+devices' (fed on channel 0 only) or declares one channel. The extra channels are wiring the node
+models carry, not a path a frame takes. (An arrival on one of them would be handled as a frame from
+the physical layer: the MAC treats every stream that is not its higher layer's that way, `:1698-1710`.)
+
+What this product does, since branch `sim/ptp-multichannel`: our point-to-point transceivers carry
+the channels a document declares (`sim/modules/ethernet/src/transceiver.cpp`), a link joins channel
+i to channel i for the channels both ends have (`process::Network::add_link`), and our
+`ethernet_mac_v2` picks its lower-layer streams by the same channel-0 rule
+(`sim/modules/ethernet/src/topology.cpp`, `*_channel0`). `sim/modules/model/tests/test_ptp_multichannel_devices.cpp`
+runs all four devices linked to stations and asserts what the reading above says: every frame on
+channel 0, and channels 1 to 3 of every transceiver registered and never busy.
 
 ### Transceiver naming is not consistent in the reference
 

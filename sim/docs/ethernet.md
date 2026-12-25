@@ -21,7 +21,7 @@ attributes with their defaults and symbol lists) and executives/conditions bound
 | `ethernet_hub_v2` (`EthernetHub`) | processor | repeater hub: central deference and collision arbitration, frame repetition |
 | `ethernet_mac_interface` (`MacInterface`) | processor | generic LLC: picks destination addresses, builds the `mac_request` ICI |
 | `eth_sink_v2` (`EthSink`) | processor | discards everything |
-| `eth_pt_tx` / `eth_pt_rx` (`PtpTransmitter`, `PtpReceiver`) | processor | point-to-point transceivers: transmission delay, `busy` statistics, abort, error/ecc stages |
+| `eth_pt_tx` / `eth_pt_rx` (`PtpTransmitter`, `PtpReceiver`) | processor | point-to-point transceivers: transmission delay, `busy` statistics, abort, error/ecc stages; one channel or as many as the module's `channel count` (since 2026-12-24): channel i is the transmitter's input stream i and the receiver's output stream i, each with its own queue, rate and `busy` (channel k > 0's registered under the index k), a link joining channel i to channel i; the abort command is channel 0's |
 | `eth_bus_tx` / `eth_bus_rx` / `eth_bus_medium` / `eth_defer_v2` | processor | shared coax: per-tap carrier sense and collisions, deference with one interframe spacing |
 | `bridge_dispatch_v2` (`BridgeDispatch`) | queue, 2 subqueues | bridge/switch root process: configuration, port map, port costs, bridge identifier, frame dispatch |
 | `bridge_mac_relay_entity_v2` (`BridgeRelay`) | child process | relay: service time, filtering database, forwarding/flooding, 802.1Q |
@@ -132,10 +132,13 @@ kernel's statistic wires are not the reference's - and none of them is a choice 
   "latent defect 1" of issue E-V6, in the machine that replaced the one it was found in.
 * **tr_5.** The reference enables only the falling edge on the frame-waiting wire, so a rising
   edge never reaches it and `!FRAME WAITING LOW` can only be about carrier sense. Our kernel
-  updates an input statistic's level when an interrupt is delivered over the wire rather than when
-  the source writes it, so a wire with the rising edge switched off would never show a 1 at all;
-  the wire carries both edges and tr_5 ignores the rising one instead, which leaves exactly the
-  reference's set of transitions live.
+  updated an input statistic's level only when an interrupt was delivered over the wire, so a
+  wire with the rising edge switched off would never have shown a 1 at all; `EthBuilder`'s wire
+  carries both edges and tr_5 ignores the rising one instead, which leaves exactly the
+  reference's set of transitions live. Since 2026-12-24 the level also moves on a write the wire
+  does not trigger on (finding K89 (c)), and a library device's wire has the falling edge only,
+  as its node model says (`sim/docs/node-models.md`, statistic-wire triggers); `EthBuilder` keeps
+  both edges, so the validated cases built by it are unchanged.
 * **tr_13.** The reference switches both statistic wires off for the whole of `SPACING` and on
   again on the way out, so nothing but the gap's own interrupt can happen there. In our kernel a
   disabled statistic interrupt is dropped *before* the level behind it is updated, and `DEF_OFF`

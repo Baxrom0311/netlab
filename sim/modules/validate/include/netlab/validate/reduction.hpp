@@ -23,6 +23,10 @@ enum class Reduction : std::uint8_t {
     Last,  // value of the last sample at or before the end of the window
     Min,
     Max,
+    // The INSTANT of the first sample in the window, in seconds: when a thing first happened (the
+    // first packet a sink takes), which is a time of the series and not one of its values. A row
+    // that carries no value is no sample here either. Appended last so that no stored ordinal moves.
+    FirstTime,
 };
 
 std::string_view to_string(Reduction r);

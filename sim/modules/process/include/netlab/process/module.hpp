@@ -70,6 +70,10 @@ struct StatwireAttrs {
     SimTime delay{};
     IntrptMethod method = IntrptMethod::Scheduled;
     StatwireTriggers triggers = {};
+    // The index the source statistic was registered under, for a transceiver of several channels
+    // whose document wires `[k].<statistic>` (k > 0); kStatIndexNone takes the first statistic of
+    // the name, whatever its index, as every wire did before.
+    int src_index = kStatIndexNone;
 };
 
 struct ModuleAttrs {
@@ -201,17 +205,23 @@ public:
         ObjId wire = kInvalidObjId;
         std::string src_stat;
         int stat_index = kStatIndexNone;  // resolved when the statistic is registered
+        int src_index = kStatIndexNone;   // the statistic's own index; none = any (StatwireAttrs)
         ObjId dest_module = kInvalidObjId;
         int dest_index = 0;
         SimTime delay{};
         IntrptMethod method = IntrptMethod::Scheduled;
         StatwireTriggers trig;
+        // Counts this wire's level changes, so that a destination never takes an older level over
+        // a newer one (K89 (c): a level can now move without an interrupt, ahead of one that is
+        // still on its way).
+        std::uint64_t seq = 0;
     };
     struct InStatwire {
         ObjId wire = kInvalidObjId;
         ObjId src_module = kInvalidObjId;
         double value = 0;
         bool written = false;
+        std::uint64_t seq = 0;  // the source wire's `seq` of the level held here
     };
     struct StatRec {
         std::string name;
@@ -380,7 +390,10 @@ public:
     // interrupt enabling (op_intrpt_disable/enable): index -1 = every index of that type
     void set_intrpt_enabled(IntrptType t, int index, bool on);
     bool intrpt_enabled(IntrptType t, int index) const;
-    void note_masked_stat(int index, double value);
+    void note_masked_stat(int index, double value, std::uint64_t seq = 0);
+    // An input statistic's level, unless the wire has already given it a newer one (`seq` 0: no
+    // order to keep).
+    void take_level(int index, double value, std::uint64_t seq);
     void enable_all_intrpts() { disabled_intrpts_.clear(); }
 
     // streams
@@ -414,7 +427,7 @@ public:
     const std::vector<InStatwire>& in_statwires() const { return instat_; }
     const std::vector<OutStatwire>& out_statwires() const { return wires_out_; }
     KpStatus add_out_statwire(ObjId wire, std::string_view src_stat, ObjId dest_module, int dest_index, SimTime delay,
-                              IntrptMethod m, StatwireTriggers t);
+                              IntrptMethod m, StatwireTriggers t, int src_index = kStatIndexNone);
     KpStatus add_in_statwire(int index, ObjId wire, ObjId src_module);
     void scalar_write(std::string_view name, double v);
     const std::vector<ScalarRecord>& scalars() const { return scalars_; }

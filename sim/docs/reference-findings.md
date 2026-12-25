@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 81
+    open findings: 80
 
 ## Settled by a reading, and NOT a finding
 
@@ -8235,7 +8235,40 @@ should not spend it again.
 ### K2 — an attribute with no declared default must make op_ici_attr_get FAIL; ours returns zero and succeeds
 
 - **Module:** process, udp, tcp, ip, apps
-- **Status:** closed 2026-12-18, VERIFIED. `op_ici_attr_get` now fails on an attribute whose format
+- **Status:** open 2026-12-24, reopened: VERIFIED wrong on the reference's kernel for every kind
+  the installation declares. Measured on 2026-12-24 by the NLAK probe in two batches
+  (`sim/tools/opnet/probes/k121-ici-struct/NLAKmk.em.c`, networks NLAK0-NLAK2; output in
+  `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/batch2/vm3-k121.txt`, batch 1 in
+  `vm-k121.txt`). An attribute nobody set, whose format declares no default, reads SUCCESS on the
+  reference with the destination written: 0 for an integer or a double, nil for a structure.
+  Ours fails the get and leaves the destination untouched, for every kind except the ATM ICI
+  structures, which K121 made nil (`netlab_refport_tests "[k121],[k2]"` pins ours line by line).
+
+  | line | format, attribute | kind | declared default | reference | ours |
+  |---|---|---|---|---|---|
+  | I2 | `atm_conn_ici` `payload type` | integer | none | SUCCESS, 0 | FAILURE, untouched |
+  | K1 | `ip_encap_req_v4` `dest_addr` | integer | none | SUCCESS, 0 | FAILURE, untouched |
+  | K2 | `ip_encap_req_v4` `multicast_major_port` | integer | none | SUCCESS, 0 | FAILURE, untouched |
+  | K5 | `ip_encap_ind_v4` `iface_load` | double | none | SUCCESS, 0 | FAILURE, untouched |
+  | K9 | `udp_command_inet` `rem_addr` | structure | none | SUCCESS, nil | FAILURE, untouched |
+  | S1 | `ams_aal_handle` (K121) | structure | none | SUCCESS, nil | SUCCESS, nil |
+  | K10 | `udp_command_inet` `src_addr` | structure | `OPC_NIL` | SUCCESS, nil | SUCCESS, a partial write: udp's `inet_addr_nil` is an empty string, and its NUL is copied over 1 byte of the 8-byte pointer (a defect of ours, K144) |
+  | K3, K7, I1, S3 | declared defaults | integer | 32, 0, -1, 0 | SUCCESS, the default | the same |
+  | K6, S2 | set, then got | double, structure | | SUCCESS, the value | the same |
+
+  No string, toggle or object-id row exists: the installation's 138 `.ic.m` files declare only
+  integer, double and structure attributes. So the "third state" below is not observable through
+  `op_ici_attr_get` on the reference: its FAILURE branches after an ICI get
+  (`ip/ip_encap_v4.pr.c:393-400` among them) are not taken for an unset attribute. K10 is a
+  second, separate difference, and a known defect of ours under finding K144 (the inet_addr
+  materialiser's handling of "", on the SAR agent's branch, not yet in this tree): udp declares
+  the nil default as an empty string, and the untyped get copies that string's NUL over the
+  destination pointer, a partial write of 1 byte of an 8-byte pointer.
+  Ours is not changed by this entry. Undoing the rule touches every module listed above and is
+  its own branch (`sim/kp-k2-unset-attrs`), which closes this entry. The text below is the
+  2026-12-18 closure as it stood.
+
+  Closed 2026-12-18, VERIFIED. `op_ici_attr_get` now fails on an attribute whose format
   declares no default, which K3's per-field flag made a one-function change: an undeclared field is
   `unset`, and `ici_get` refuses it. Scoped to ICIs deliberately -- the evidence is the `.ic.m`
   files and the ICI call sites, and `op_pk_nfd_get` keeps returning the value whether set or not,
@@ -12331,8 +12364,13 @@ should not spend it again.
 ### K121 — an ICI's structure attribute with an empty default reads as nil in the reference; K2 made ours fail
 
 - **Module:** refport (atm), process
-- **Status:** open 2026-12-24, PLAUSIBLE by a reading of the reference's code; ours measured. Not
-  measured on the reference's kernel. Changed for the twelve ATM ICIs only.
+- **Status:** closed 2026-12-24, VERIFIED on the reference's kernel. The NLAK probe
+  (`sim/tools/opnet/probes/k121-ici-struct/NLAKmk.em.c`, run in the VM under the rule-12 bound,
+  output in `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/vm-k121.txt`) reads the unset
+  `sscop prohandle` of a fresh `ams_aal_handle` as `rc=-1 untouched=0 nil=1`, which is SUCCESS and
+  nil. Ours prints the same line (`netlab_refport_tests "[k121]"`). The structure control set and
+  read back the same pointer on both. Measured for that one format; ours applies it to the twelve
+  ATM ICIs only.
 - **Reference:** `atm/ams_aal_disp_v3.pr.c:919-924` (our copy's line numbers, four ahead of the
   shipped file), `:1154-1170`; `atm/ams_aal_handle.ic.m` (`aal prohandle@structure@@`,
   `sscop prohandle@structure@@`); the only writes of `sscop prohandle` are
@@ -12358,6 +12396,37 @@ should not spend it again.
   structure attribute that was never set, on the reference's kernel.
 - **Tests:** `netlab_device_coverage_tests "[atm]"`, "an ATM UNI source's call through the switch
   completes and its packets reach the destination".
+
+### K122 — the ATM models' per-VC and switch-queue statistics were never written, their dimensions undeclared
+
+- **Module:** refport (atm)
+- **Status:** closed 2026-12-24, VERIFIED on ours: the declarations are read off the reference's
+  `.pr.m` files and the statistics are measured written. What the reference NAMES each vector
+  (`Oms_Dim_Stat_Annotate`) is not measured; the capture of `atm-uni-svc-call` settles it.
+- **Reference:** `atm/ams_atm_support_v3.ex.c:5739-5801` (our copy's line numbers) registers the
+  nine `ATM VC` statistics of a connection through `Oms_Dim_Stat_Reg`, against the ATM layer's
+  module, from the layer itself and from the switch and the translator
+  (`ams_atm_sw_v3.pr.c:6113`, `ams_atm_trans_v3.pr.c:547`); `ams_atm_sw_v3.pr.c:3847` and
+  `:4626-4710` register the eleven dimensioned `ATM Switch` statistics the same way.
+  `oms_dim_stat_support.ex.c:147-150` sizes each from its declaration and `:350` registers nothing
+  past that size. `atm/ams_atm_layer_v3.pr.m` declares the nine with a dimension of 1000 and
+  every other statistic of the layer with 0; `atm/ams_atm_sw_v3.pr.m` declares the eleven with 1000
+  and `Cell Latency (secs)`, which `:3914` registers with `op_stat_reg`, with 0 (the int32 after
+  each name, `sim/docs/process.md` section 1).
+- **Ours:** `sim/modules/refport/src/refport_models.cpp` (`ams_atm_layer_v3_table`,
+  `ams_atm_sw_v3_table`: their `statistics`)
+- **What differs:** nothing now. Until this change neither descriptor declared a statistic, so
+  every one of the twenty had dimension 0, every `Oms_Dim_Stat_Reg` returned the nil handle, and
+  every write through it was discarded in silence (`oms_dim_stat_support.ex.c:196-200`), as
+  finding U5 describes for the general case.
+- **Observable:** measured on ours, `netlab-validate run-stats atm-uni-svc-call --seed 1415`, GCC
+  15.2.0 Debug ASan/UBSan: before, no `ATM VC.*` and no `ATM Switch.*` vector in the run at all;
+  after, the data VC's `ATM VC.Load (cells) [0]` at the source's layer and `ATM VC.Throughput
+  (cells) [0]` at the destination's, 2970 samples each, and the switches' queue statistics, one
+  dimension per used queue. Every published ATM figure before this date had none of them.
+- **Tests:** `netlab_validate_tests "[atm]"`, "the ATM call case measures the call, the first
+  packet and the delays it did on 2026-12-24" (fails with the declarations removed: the case's
+  three `ATM VC` statistics are not in the run).
 
 ### K123 — in sequential SPVC set-up the call control reads through a call pointer it has just set to nil
 
@@ -12390,6 +12459,71 @@ should not spend it again.
   with 3. **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode
   and two SPVCs from one source.
 - **Tests:** none; nothing in this tree reaches it.
+
+### K124 — the ATM cell was declared with an inherited `payload`: ours charged 808 bits a cell, the reference 424
+
+- **Module:** refport (atm)
+- **Status:** closed 2026-12-25, VERIFIED on the reference's kernel by the `atm-uni-svc-call`
+  capture (batches 3 and 4, `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/`), and on ours by
+  the same case run before and after the one-line change.
+- **Reference:** `ref/src/ams_qm_support.ex.c:581-591` and `ref/include/ams_interfaces_v2.h:39`
+  (`AMSC_ATM_CELL_SIZE`, 424), against the format `atm/ams_atm_cell.pk.m`. That format declares
+  `header fields` a structure of 40 bits, unset; `payload` a `packet` field of size **0**, unset;
+  and `payload_bits` an information field of 384 bits, set: 40 + 0 + 384 = 424. The
+  format spells an inherited packet field `inherited` (`tcp/tcp_seg_v2.pk.m`), and
+  `ams_aal5_cpcs_pdu.pk.m` spells its zero-sized `payload` `0`, as this one does.
+  `ref/src/ams_atm_layer_v3.pr.c:1412-1417` creates each cell and puts the 384-bit segment in
+  `payload`. The queue manager counts `ceil(total size / 424)` cells
+  (`ref/src/ams_qm_support.ex.c:581-591`), charges that many 424-bit slots (`:670-679`), and
+  dequeues on a 424-bit slot grid (`:611-629`). Copy line numbers; the reference's are 4 fewer.
+- **Ours:** `sim/modules/refport/src/atm_formats.cpp`, the `ams_atm_cell` declaration. `payload`
+  was `FieldDef::packet` (inherited) from `e0801b54` (2026-12-23) to 2026-12-25, so a cell was
+  40 + 384 + 384 = 808 bits. It is now `FieldDef::packet_sized("payload", 0)` (finding K4's form),
+  marked ADAPTED.
+- **What differs:** nothing now. Before the fix, measured in the same statistics on both
+  kernels: `src.ATM_switch`'s `Traffic Sent (bits/sec)` peaked at 424 on the reference and 808 on
+  ours; its signalling queue's `Buffer
+  Usage (bytes)` held 53 bytes a cell there and 101 here; `ATM VC.Throughput (bits)` read 424 a
+  cell there and 808 here.
+- **What it did, per hop and per cell.** Here C is one 424-bit slot, 2.7263 us at 155.52 Mbit/s,
+  and e is 40 bits, 0.2572 us. The queue manager counted our cell as a two-cell compound and served
+  it for 2C. The transmitter sent it in 808 bits, which is 2C - e, and the next slotted stage
+  re-aligned the e away. So each cell cost one extra C per slotted hop, a cell queued behind others
+  one more C for each cell ahead, and the last hop, which is not slotted, kept the -e. This explains
+  every gap the capture showed, to the picosecond:
+  - *Call setup* was 16.100823 us later. That is 2504 bits = 6C - e: SETUP (2 cells) and CONNECT
+    (1 cell) over two hops each give 2 + 2 + 1 + 1 extra slots, and the last hop's -e is not
+    cancelled.
+  - *The packet train* started 6C - e later as well (the first cell was created 16.100864 us
+    later; the 41 ps between the two is our picosecond grid). Being 40 bits short of a whole number
+    of slots, it put the source's start-wait sawtooth 40 bits out of phase. In 94 of 990 packets,
+    those created 5.23 to 45.23 bits into a slot (e/C = 9.4 %), ours had already wrapped and waited
+    one slot less.
+  - *Cell delay:* cell k of a packet was (2 + k)C later in 896 packets and (1 + k)C in 94. After
+    whole slots are removed the residual is under 1 ps for all 2970 cells. That gives a mean gap of
+    3C - (94/990)C = 7.920148 us, a max gap of 4C - e = 10.648148 us and a min gap of 2C - e =
+    5.195473 us, each equal to the measured gap. *AAL5 delay* follows the third cell: a mean gap
+    of 4C - (94/990)C = 10.6465 us. The *first packet at the sink* was 6C - e + 4C = 27.006 us
+    later.
+  - The counts, the loads and the blocking ratio were unaffected and agreed.
+- **Propagation and switching were not involved.** Both sides use 1 us a link at 155.52 Mbit/s,
+  and the switching, fabric and AAL delays come from the same reference process models. Once the
+  slot terms are removed, cell 1 of the first packet has a remainder of 3.64753621 us on both
+  kernels.
+- **Confirmed before the fix was made.** A throwaway tree with only this declaration changed
+  matched every sample of all nine captured series within 0.949 ps in time and 0.902 ps in value,
+  with every count equal (`~/.cache/atmcall/k124/`). The fix is that change; with it,
+  `atm-uni-svc-call` passes all 16 numbers against the capture. The VC's bits are now a closed
+  form, 297 cells/s x 424 = 125928 bit/s, and the capture reads 125928.
+- **Observable:** every refport ATM device. The device library's ATM test
+  (`sim/modules/model/tests/test_atm_devices.cpp`) moved by the same arithmetic. Its call completes
+  6C - e = 16.1008 us earlier. Its first packet (727 bits, so 3 cells) arrives 6C - e + 3C =
+  24.2798 us earlier: one slot less than 4C, because it was created 38.37 bits into a slot, inside
+  the 40-bit band. `sim/modules/atm` (`atm-aal5-pvc-switching`) has its own format and already
+  charged 424 (`sim/modules/atm/src/formats.cpp:99-100`).
+- **Tests:** `netlab_refport_tests "[k124]"` replays the layer's calls on a cell and requires 424
+  bits and one queue-manager cell. It failed on the old declaration with 768, 808 and 2.
+  `netlab_validate_case_atm_uni_svc_call` requires 16 pass.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
@@ -12773,10 +12907,10 @@ should not spend it again.
 ### K89 — under the reference's code, an input statistic nobody wrote reads 0.0, and a masked wire still moves the level
 
 - **Module:** process, found from refport (`ethcoax/eth_mac_v2`)
-- **Status:** open 2026-12-23, VERIFIED BY RUNNING IT -- (a) and (b) were read from what two of
-  the reference's own models need in order to run, and the one VM run of 2026-12-23 confirmed
+- **Status:** closed 2026-12-24, VERIFIED BY RUNNING IT -- (a) and (b) were read from what two
+  of the reference's own models need in order to run, and the one VM run of 2026-12-23 confirmed
   both on the reference's kernel; the same run measured a third rule, (c) below, which this
-  kernel does not follow, and that is why the entry stays open
+  kernel now follows (`sim/statwire-triggers`); opened 2026-12-23
 - **Reference:** `ethcoax/eth_mac_v2.pr.m` as op_mko generates it: (a) FRM_START tests
   `DEFERENCE_OFF`, `op_stat_local_read (DEFERENCE_INSTAT) == 0.0` (our copy `:1103`, macro
   `:84`), when a station's first frame arrives and nothing has yet written the deference wire --
@@ -12815,16 +12949,26 @@ should not spend it again.
   write whose edge the wire does not trigger on.** `stat_0` (`Ethcoax.Frame Waiting`, mac to
   defer) has `rising edge trigger` 0 and `falling edge trigger` 1 in the reference's node
   model; a 1 written at 1.0 s delivers no interrupt and reads 1 at 1.5 s.
-- **What remains, (c):** here a level is written only by a delivered interrupt or, for a module
-  running reference code, by a masked one (`ProcessorModule::stat_wires_evaluate` posts nothing
-  when no trigger fires). Nothing reached by a test depends on it: `EthBuilder` enables both
-  edges on that wire for this reason (`sim/modules/ethernet/src/builder.cpp`, the `Frame
-  Waiting` wire, and `sim/docs/ethernet.md` section 2), and a device document carries no trigger
-  attributes, so every wire built from one has both edges as well -- which is itself unlike the
-  reference's node model for that one wire. Closing it needs the level written on every write
-  for a reference-code destination, and the node library carrying the trigger attributes.
+- **(c), answered 2026-12-24:** a write a wire does not trigger on now moves the level its
+  destination reads, for every destination (`ProcessorModule::stat_wires_evaluate`: at once on a
+  forced or undelayed wire, else by a level-only envelope after the wire's delay, which counts as
+  no interrupt). Each wire numbers its changes, and a level older than the one a destination
+  holds is dropped, so a delayed level never undoes a newer one and the order of one instant is
+  kept. It was needed as soon as the node library carried the triggers (finding K115): ethcoax's
+  `Frame Waiting` and `Deference Variable` are falling edge only on every one of their 55 library
+  wires each, and both the reference's MAC (`eth_mac_v2`, the deference level) and the deference
+  process (the frame-waiting level) read them. For a wire on both edges nothing changes, since
+  every change fires, so no statistic of this product's own models moves: the validation suite's
+  141 are unchanged (`validation_moves.py`, main `0726a5b9` against the branch, GCC Debug).
+  `EthBuilder` still enables both edges on `Frame Waiting` (`sim/docs/ethernet.md` section 2).
+  Shown red 2026-12-24 on the merged tree `2f4e2a08` with the three kernel files of
+  (c) put back as they were, GCC Debug: `[k89]` fails 6 of 48 assertions, and two library
+  `ethcoax_station_adv` stations on one segment deliver 41 and 32 of 50 frames each way instead
+  of 50 (`model/tests/test_coax_devices.cpp:317-318`).
 - **Tests:** `netlab_device_coverage_tests [eth_mac_v2]` (`model/tests/test_eth_coax_mac.cpp`);
-  the measurement itself is the probe's output, not a test of ours.
+  `netlab_process_tests "[k89]"` (`process/tests/test_streams.cpp`, (c): a falling-edge-only wire
+  with and without a delay, read at four instants, and the order of one instant); the
+  measurement itself is the probe's output, not a test of ours.
 
 ### K83 — under a burst, the reference's coax MAC on this bus finishes as sent frames that never arrive
 
@@ -13179,9 +13323,10 @@ should not spend it again.
 
 - **Module:** model (device library), wireless (the reference-layout builder); found by running
   the reference's `wlan_mac_hcf`
-- **Status:** open 2026-12-24, VERIFIED BY RUNNING IT for the WLAN station's `txstat` wire, and
-  answered there; the other 1284 wires are read from the files, not run, and the device library
-  is unchanged
+- **Status:** closed 2026-12-24, VERIFIED BY RUNNING IT -- the reference-layout builder's half
+  (`txstat` falling edge only, then `rxstat` on its thresholds, `sim/wlan-mac` and
+  `sim/wlan-devices`) and the device library's (`sim/statwire-triggers`: every library wire
+  carries its triggers, and `model::instantiate_device` honours them); opened the same day
 - **Reference:** `wireless_lan/wlan_station_adv.nd.m` (`txstat`, `radio transmitter.busy` into
   `instat [1]`: rising edge trigger disabled, falling edge trigger enabled, both thresholds
   -1e100); `wireless_lan/wlan_mac_hcf.pr.c:510` (`TX_COMPLETE` is any statistic interrupt on
@@ -13190,8 +13335,11 @@ should not spend it again.
   (`TRANSMISSION_COMPLETE`, the same test) and `:8181`
 - **Ours:** `sim/modules/wireless/src/builder.cpp` (`add_reference_station`: the `txstat` wire now
   falling edge only, `rxstat` on its two thresholds only; the native station's wires keep
-  `StatwireTriggers{}`, both edges); `sim/tools/opnet/nodelib_import.py:117` and `sim/modules/model/src/device_instance.cpp:184`
-  (a library statistic wire carries no triggers, so every device's wire gets both edges)
+  `StatwireTriggers{}`, both edges); `sim/tools/opnet/nodelib_import.py` (`wire_triggers`: the
+  bit set and both thresholds, format minor 5) and `sim/modules/model/src/device_instance.cpp`
+  (`triggers_of`: every device wire, bus taps included, gets the document's triggers);
+  `sim/modules/netmodel/src/instantiate.cpp` refuses a wire whose triggers are not both edges, by
+  name, because its wires carry none
 - **What differs:** the reference's MACs take any interrupt on the transmitter-busy wire for the
   end of a transmission. The node model makes that true by disabling the wire's rising edge. Our
   builder gave the wire both edges, so the HCF MAC entered WAIT FOR RESPONSE when the frame
@@ -13200,11 +13348,17 @@ should not spend it again.
   bytes, 1285 of 3039 statistic wires in 156 files have the rising edge disabled
   (`point-to-point transmitter.busy` 1092 of them, `bus transmitter.busy` 55, `radio
   transmitter.busy` 24, ethcoax's `Frame Waiting` and `Deference Variable` 55 each), 102 have both
-  edges disabled (the radio receivers' `received power`, which use the high threshold), and 1652
-  have both enabled. The decoding is the record layout of `nd_statistic_wire`, read once and
-  checked against the one wire a probe printed: ethcoax_station_adv's `stat_0` (`Frame Waiting`)
-  decodes as rising 0, falling 1, and `sim/tools/opnet/probes/k88-k89-bus/run.txt` prints
-  "rising=0 falling=1" for it on all three nodes.
+  edges disabled, and 1652 have both enabled. **Corrected 2026-12-24** (the importer's decoding of
+  the EMA export's `trigger`, `low thresh` and `high thresh`, `OPC_TRIG_*` of
+  `opnet_constants.h`): the 102 are not all radio receivers on the high threshold. 25 have no
+  trigger at all (24 `point-to-point transmitter.queue size (bits)` into `Starburst_hub`, one
+  `radio receiver.received power` into `802_15_4_mac`), 55 the high threshold alone (`bus
+  receiver.collision status`, at 1), and 22 both thresholds (`radio receiver.received power`, low
+  0 and high). The decoding is the record layout of `nd_statistic_wire`, read once and checked
+  against the one wire a probe printed: ethcoax_station_adv's `stat_0` (`Frame Waiting`) decodes
+  as rising 0, falling 1, and `sim/tools/opnet/probes/k88-k89-bus/run.txt` prints "rising=0
+  falling=1" for it on all three nodes; the importer's decoding agrees with both that and the
+  WLAN probe below, and `sim/docs/node-models.md` section 1a has the census.
 - **Observable:** before the answer, `test_wlan_mac.cpp`'s HCF case at 0.505 s: the timer set at
   0.100000000 (the frame's first bit, read in gdb), the HCF retrying six times a frame, and 13 of
   41 frames delivered. After it: the timer set at 0.100304727, every frame acknowledged at the
@@ -13221,12 +13375,15 @@ should not spend it again.
   Before, with both edges and no threshold, the MAC skipped the overwrite
   (`wlan_mac.pr.c:1611`, `threshold != OPC_BOOLDBL_DISABLED`) and was interrupted on every change
   of received power. Delivery did not depend on it: the DCF case delivered 91 of 91 and the HCF
-  case 41 of 41 either way, and `wlan-dcf-two-station-refmac` (below) passes with it. A library
-  device's wires are still built with both edges (`device_instance.cpp`, the device-library half
-  of this finding, which another branch carries). What that half costs, measured on a library
+  case 41 of 41 either way, and `wlan-dcf-two-station-refmac` (below) passes with it. The device
+  library's half (`sim/statwire-triggers`): the importer decodes both wires exactly as the probe
+  read them -- `rxstat` no edge, low 0.0 (a live trigger: a disabled one reads
+  `OPC_BOOLDBL_DISABLED`, `-1e+100`), high 3.1622776601683797e-13; `txstat` falling edge only
+  (`sim/tools/opnet/probes/statwire-triggers-wlan/begsim-node-a.txt`) -- and every library device
+  is built with its document's triggers. What that half is for, measured on a library
   `wlan_station_adv` broadcasting to an access-point `wlan_eth_bridge_adv`
-  (`sim/modules/model/tests/test_wlan_devices.cpp`, which sets the two wires' document triggers
-  itself until the import lands): every other frame of the station's starts at the instant of a
+  (`sim/modules/model/tests/test_wlan_devices.cpp`, which set the two wires' document triggers
+  itself until the import landed, and no longer does): every other frame of the station's starts at the instant of a
   beacon. With the document's triggers the access point marks that frame bad, because an rxstat
   interrupt comes while it transmits (`wlan_mac.pr.c:7912-7925`), and acknowledges 21 frames,
   one per frame it took. With both edges on both wires it leaves TRANSMIT at its beacon's first
@@ -13236,7 +13393,42 @@ should not spend it again.
   "with HCF enabled the dispatcher creates the reference's wlan_mac_hcf, and it delivers": red,
   13 of 41, with the rising edge on; "two reference WLAN stations exchange frames over the radio
   medium" checks both wires' triggers after the run, the high threshold the MAC's: red with
-  `rxstat` given the default triggers, which leaves it at -1e100).
+  `rxstat` given the default triggers, which leaves it at -1e100); the library half:
+  `netlab_model_tests "[k115]"` (the census of 3039 wires and the two WLAN wires as the probe read
+  them), `test_nodelib_import.py` (`check_triggers`, the K88 and WLAN known answers),
+  `netlab_netmodel_tests "[k115]"` (the refusal), and `netlab_device_coverage_tests
+  "[wlan_devices]"`, whose access point acknowledges 21 frames on the library's triggers alone.
+
+### K117 — a library switch's or bridge's port MACs lack the node model's "Default (Switch)" row, so they drop unicast for other stations
+
+- **Module:** model (device library presets), ethernet (`ethernet_mac_v2`); found by
+  branch `sim/ptp-multichannel` running `ethernet8_switched_pkt_analyzer_adv` linked to two stations
+- **Status:** open 2026-12-24, VERIFIED by reading both sides and by running the library device
+- **Reference:** `utilities/packet_analyzer/ethernet8_switched_pkt_analyzer_adv.nd.m` and
+  `ethernet/ethernet4_switch_adv.nd.m` give each `ethernet_mac_v2` port MAC the `Default (Switch)`
+  row of `MAC Parameters`: `strings -n 1` of the first shows eight `mac_<p>.MAC Parameters` promotions and eight `Default (Switch)` assignments, and
+  `ethernet/ethernet4_switch_adv.nd.m` four and four. `ethernet/ethernet_mac_v2.pr.m` declares that
+  symbol as the row with `Promiscuous Mode` = `Enabled` (its strings, after `Default (Switch)`), and
+  the MAC reads it (`ethernet_mac_v2.pr.c:541`, `op_ima_obj_attr_get (..., "Promiscuous Mode", ...)`).
+- **Ours:** `sim/tools/opnet/census/nd_mac_parameter_presets.py:41` (`MODELS` is `eth_mac_v2`,
+  `fddi_mac_v4`, `tr_mac_op_v2`: `ethernet_mac_v2` is not read), so
+  `sim/modules/model/library/devices/module_attr_presets.tsv` holds no row for any
+  `ethernet_mac_v2`, and a document-built port MAC keeps the model's default, Promiscuous Mode off;
+  `sim/modules/ethernet/src/mac.cpp:795-806` then accepts only its own address, its group, and
+  broadcast or multicast.
+- **What differs:** a library Ethernet switch or bridge built from its device document drops every
+  unicast frame addressed to a station behind another port; in the reference its port MACs are
+  promiscuous and the bridge forwards it. Broadcast crosses either way, which is why the WLAN bridge
+  case (broadcast) did not show it.
+- **Observable:** `ethernet8_switched_pkt_analyzer_adv` between two `ethernet_station_adv`, one
+  sending 50 unicast frames from 4.5 s every 10 ms to the other
+  (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`, the switched case): with the
+  document's presets, 50 frames arrive at port 0 and none leave port 1 (the one frame there is the
+  bridge's BPDU); with the eight port MACs' Promiscuous Mode set as the node model sets it, all 50
+  reach the second station's sink.
+- **Tests:** that case sets the switch's MACs promiscuous itself, marked `// K117 workaround`, until
+  the preset table carries the row; nothing yet pins the library's own presets for
+  `ethernet_mac_v2`.
 
 ### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
 
