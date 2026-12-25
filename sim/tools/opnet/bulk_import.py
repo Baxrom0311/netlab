@@ -310,6 +310,25 @@ DEFERRED = {
 }
 
 
+# Models another branch owns, with their integration and cases: measured here like every other,
+# never landed, and the row says so (the TSV's `excluded` column).
+OWNED_ELSEWHERE = {
+    'atm_spvx_conf': 'sim/atm-spvc',
+    'oms_atm_spvx_conf': 'sim/atm-spvc',
+}
+
+
+def exclusion(m):
+    """Why a model is not landed whatever it measures, or None."""
+    if m in OWNED_ELSEWHERE:
+        return 'excluded: owned by %s' % OWNED_ELSEWHERE[m]
+    if m in DEFERRED:
+        return 'deferred: %s' % DEFERRED[m]
+    if ported_elsewhere(m):
+        return 'excluded: another agent is porting it'
+    return None
+
+
 def ported_elsewhere(m):
     return m in PORTED_ELSEWHERE or m.startswith(PORTED_ELSEWHERE_PREFIXES)
 
@@ -1361,7 +1380,7 @@ def write_data(results, registry, in_refport, product, support_rows):
         if support_rows[f]:
             lines.append('# support %s\t%s' % (f, json.dumps(support_rows[f], sort_keys=True)))
     lines.append('\t'.join(('model', 'kind', 'source', 'prm', 'stage', 'native', 'causes', 'warnings', 'headers',
-                            'support', 'children', 'facts')))
+                            'support', 'children', 'facts', 'excluded')))
     for m in sorted(results):
         r = results[m]
         lines.append('\t'.join((
@@ -1369,7 +1388,7 @@ def write_data(results, registry, in_refport, product, support_rows):
             json.dumps([[k, v] for k, v in r['causes']]),
             json.dumps(r['warnings'], sort_keys=True), ' '.join(r['headers']) or '-',
             ' '.join(r['support']) or '-', ' '.join(r['children']) or '-',
-            json.dumps(r['facts'], sort_keys=True))))
+            json.dumps(r['facts'], sort_keys=True), exclusion(m) or '-')))
     with open(DATA, 'w') as fh:
         fh.write('\n'.join(lines) + '\n')
     print('bulk_import: wrote %s' % os.path.relpath(DATA, SIM))
@@ -1409,6 +1428,7 @@ def read_data(path=None):
                 for k in ('headers', 'support', 'children'):
                     r[k] = [] if r[k] == '-' else r[k].split()
                 r['native'] = r['native'] == 'yes'
+                r['excluded'] = exclusion(r['model'])
                 rows[r['model']] = r
     return meta, rows
 
@@ -1600,8 +1620,7 @@ def render(meta, rows, devices):
     if other:
         w('and %d are not: %s.' % (len(other), ', '.join(
             '`%s` (%s)' % (m, 'the product already registers a model of that name' if rows[m]['native']
-                           else 'another agent is porting it' if ported_elsewhere(m)
-                           else DEFERRED[m] if m in DEFERRED
+                           else exclusion(m) if exclusion(m)
                            else 'see its row') for m in other)))
     else:
         w('and none is left out.')
@@ -1697,8 +1716,8 @@ def render(meta, rows, devices):
         notes = []
         if r['native']:
             notes.append('native')
-        if ported_elsewhere(m):
-            notes.append('being ported by another agent: not landed here')
+        if exclusion(m):
+            notes.append('%s: not landed here' % exclusion(m))
         if r['support']:
             new = [s for s in r['support']]
             notes.append('needs %d support file%s' % (len(new), '' if len(new) == 1 else 's'))
@@ -1809,7 +1828,7 @@ def copy_in(src, dest, header, strip_cr):
 
 def landing_set(rows, exclude):
     pick = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and not r['native'] and m not in exclude
-                  and not ported_elsewhere(m) and m not in DEFERRED)
+                  and exclusion(m) is None)
     out = list(pick)
     for m in pick:
         for c in rows[m]['children']:
