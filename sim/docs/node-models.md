@@ -20,7 +20,7 @@ The driver and the extractor live outside this repository, under `~/netlab-oracl
 because the generated program is the reference's own output and may not enter the product. What
 enters the product is what the extractor prints: the module list, the process model each module
 runs, the stream wiring with its source and destination indices, the statistic wires with their
-source statistic and destination instat index, the transmitter and receiver channel counts, and
+source statistic, destination instat index and triggers, the transmitter and receiver channel counts, and
 the number of promoted attributes. Those are structural facts of the same kind as the packet field
 layouts and pipeline-stage orderings that `CONTRACT.md` already admits, and they are
 re-implemented in our own code, never copied.
@@ -32,6 +32,70 @@ and writes `sim/modules/model/library/devices/`, one `.nlm` JSON document per mo
 `index.tsv`, the census, and `skipped.tsv`. Measured 2026-12-20 on this machine: **1.5 to 27 s per
 model** in the VM depending on the model's size, 393 models in about 35 minutes of VM time across
 14 jobs of 30, and the nine that needed a second attempt in one 6 s job.
+
+## 1a. Statistic-wire triggers (2026-12-24, finding K115)
+
+A statistic wire in the reference's node model stores which changes of its source statistic
+interrupt the destination: an `OPC_TRIG_*` bit set (`opnet_constants.h`: rising edge 0x1, falling
+edge 0x2, repeated 0x4, zero crossing 0x8, high threshold 0x10, low threshold 0x20), with a low
+and a high threshold beside it. The EMA export carries them as the wire's `trigger`, `low thresh`
+and `high thresh` attributes. Until this date the extractor read neither threshold (it asked for
+attributes named `low bound` and `high bound`, which no wire has), the importer dropped the bit
+set, and every wire built from a device document fired on both edges.
+
+**How a wire is decoded.** `nodelib_import.py` (`wire_triggers`) turns the bit set into the six
+fields of the document's `triggers` object. A threshold is live **only when its bit is set**; its
+number is then kept, and otherwise the threshold is absent (`null`). The distinction matters at
+zero: `wlan_station_adv`'s `rxstat` stores bits 0x30 with a low threshold of 0.0, and that 0.0 is
+a live trigger, not "off" -- a disabled threshold reads `OPC_BOOLDBL_DISABLED` on the reference,
+which prints as `-1e+100`. A bit no constant names, a non-integer bit set, or a live threshold with
+no number is refused by name and the import exits 1. The known answers are in
+`sim/tools/opnet/test_nodelib_import.py` (`check_triggers`): `ethcoax_station_adv`'s `stat_0`
+(`Frame Waiting`) decodes as falling edge only, which the K88 probe printed as "rising=0
+falling=1" on all three nodes (`sim/tools/opnet/probes/k88-k89-bus/run.txt`), and the WLAN
+station's two wires decode as the VM probe of 2026-12-24 read them at run time
+(`sim/tools/opnet/probes/statwire-triggers-wlan/begsim-node-a.txt`): `txstat` falling edge only,
+`rxstat` no edge, low threshold 0.0, high threshold 3.1622776601683797e-13.
+
+**The census of the 3039 library wires**, asserted by `netlab_model_tests [k115]`
+(`tests/test_device_library.cpp`):
+
+| bit set | meaning | wires | which |
+|---|---|---|---|
+| 0x3 | both edges | 1652 | |
+| 0x2 | falling edge only | 1285 | `point-to-point transmitter.busy` 1092, ethcoax `Frame Waiting` and `Deference Variable` 110, `bus transmitter.busy` 55, `radio transmitter.busy` 24, `point-to-point transmitter.queue size (packets)` 2, `bus receiver.busy` 1, `radio receiver.busy` 1 |
+| 0x0 | nothing | 25 | `point-to-point transmitter.queue size (bits)` into `Starburst_hub` 24, `radio receiver.received power` into `802_15_4_mac` 1 |
+| 0x10 | high threshold | 55 | `bus receiver.collision status`, high threshold 1 |
+| 0x30 | low and high thresholds | 22 | `radio receiver.received power`, a low threshold of 0 and a high one |
+
+**Format.** The triggers are format minor 5 (`sim/docs/model.md`; minor 3 is the self description,
+1b, and 4 the inter-node streams' attributes): a document that declares an older minor reads every
+wire as both edges, and one that declares an older minor and carries other triggers is refused. A stream carrying triggers, and a non-finite threshold, are refused by
+`validate`.
+
+**Where they are honoured.** `model::instantiate_device` (`src/device_instance.cpp`, `triggers_of`)
+gives every wire, the bus taps included, the document's triggers; an absent threshold becomes the
+kernel's `kDisabledDouble`. `netmodel::instantiate` has no triggers on its statistic wires and
+refuses a document wire whose triggers are not both edges, by name
+(`sim/modules/netmodel/src/instantiate.cpp`, `[instantiate][k115]`), rather than build it wrong.
+
+**What moved.** No census figure: the triggers change no module, model or transceiver. Behaviour
+did: every device MAC that reads `transmitter.busy` is now interrupted on the falling edge only,
+as on the reference, and the ethcoax MAC and deference processes see `Frame Waiting` and
+`Deference Variable` falling edge only. That last needs the kernel to move a wire's level on a
+write the wire does not trigger on, which the reference does (K89 (c)) and this kernel did not;
+without it, two library `ethcoax_station_adv` stations on one segment deliver 41 and 32 of
+the 50 frames each sends the other, and with it all 50 (`netlab_device_coverage_tests`,
+`tests/test_coax_devices.cpp:317-318`; measured 2026-12-24, GCC Debug ASan/UBSan, on the merged
+tree `2f4e2a08` with the three kernel files of K89 (c) put back as they were).
+Measured 2026-12-24, GCC Debug ASan/UBSan, on main `0726a5b9` and on `71856fd5`: the validation
+suite's 141 statistics are unchanged (`validation_moves.py`: 0 moved), and every assertion the D3
+device cases held on main holds on the branch. The WLAN AP's case (`wlan_eth_bridge_adv`) is the
+device-level consequence: with both edges on its `txstat` wire it takes the wire's rising edge for
+the end of its beacon and acknowledges frames that collided with it, 32 ACKs instead of the 21 the
+probe's triggers give (measured on `sim/wlan-devices`, the radio branch). With the library's own
+triggers and no help from the test, the access point acknowledges 21
+(`netlab_device_coverage_tests "[wlan_devices]"`, `tests/test_wlan_devices.cpp`).
 
 ## 1b. The self description (2026-12-23)
 
