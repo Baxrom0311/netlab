@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <mutex>
@@ -1807,6 +1808,29 @@ std::size_t op_prg_cmo_live(CmoHandle h) {
     MemPools& p = pools();
     std::lock_guard lk(p.mu);
     return (h.valid() && h.id <= p.cmo.size()) ? p.cmo[h.id - 1].live : 0;
+}
+
+KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name,
+                                                   const std::vector<std::string>& search_dirs) {
+    namespace fs = std::filesystem;
+    const fs::path given{std::string(file_name)};
+    if (file_name.empty() || given.has_parent_path() || search_dirs.empty()) return op_prg_gdf_read(file_name);
+    std::vector<fs::path> names;
+    if (given.has_extension()) {
+        names.push_back(given);
+    } else {
+        names.emplace_back(std::string(file_name) + ".gdf");
+        names.emplace_back(std::string(file_name) + ".csv");
+    }
+    for (const std::string& dir : search_dirs) {
+        if (dir.empty()) continue;
+        for (const fs::path& n : names) {
+            const fs::path candidate = fs::path(dir) / n;
+            std::error_code ec;
+            if (fs::is_regular_file(candidate, ec)) return op_prg_gdf_read(candidate.string());
+        }
+    }
+    return kp_fail(KpError::NotFound);
 }
 
 KpResult<std::vector<std::string>> op_prg_gdf_read(std::string_view file_name) {

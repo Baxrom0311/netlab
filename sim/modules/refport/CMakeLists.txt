@@ -30,6 +30,7 @@ add_library(netlab_refport
   src/ref_wlan_stages.cpp
   src/ref_prm_defaults.cpp
   src/ref_ip_support.cpp
+  src/ref_ethernet_support.cpp
   src/ref_state.cpp
   src/tr_formats.cpp
   src/atm_formats.cpp
@@ -186,6 +187,11 @@ add_library(netlab_refport
   ref/src/oms_bkg_util.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
+# The reference's own data files (ref/data, ref/data/PROVENANCE.tsv): the first directory
+# op_prg_gdf_read looks in (src/opnet_c_shim.cpp). An absolute path into the source tree, as every
+# other data directory of this project is (model/library/devices, validation/reference).
+target_compile_definitions(netlab_refport PRIVATE
+  NETLAB_REFPORT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ref/data")
 
 # Finding K50: every C object of this library has its .data and .bss moved into two named sections
 # after it is compiled, so that src/ref_state.cpp can put the reference's statics back to their
@@ -231,6 +237,10 @@ target_link_libraries(netlab_refport PUBLIC netlab_udp)
 # the curve and the processing gain through the wireless module's own port of wlan_ber.ps.c
 # (wireless::stages). netlab_wireless does not link netlab_refport, so there is no cycle.
 target_link_libraries(netlab_refport PUBLIC netlab_wireless)
+# netlab_ethernet: src/ref_ethernet_support.cpp materialises the reference's ethernet_v2 `fields`
+# structure over the ethernet module's own format, and sizes the frame as its MAC does
+# (ethernet::refresh_frame_size). netlab_ethernet does not link netlab_refport, so there is no cycle.
+target_link_libraries(netlab_refport PUBLIC netlab_ethernet)
 
 # ---- the warning bar, and the one exception to it -----------------------------------------------
 #
@@ -1159,6 +1169,7 @@ set_source_files_properties(
 # as C, under the same warning set and sanitizers as ref/src, with no relaxation.
 add_executable(netlab_refport_tests
   tests/test_wlan_mac.cpp
+  tests/test_llm_support.cpp
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
   tests/test_isakmp_support.cpp
@@ -1234,7 +1245,8 @@ set_source_files_properties(tests/atm_models_c_probe.c
 target_link_libraries(netlab_refport_tests PRIVATE netlab_refport netlab_atm netlab_model_json netlab_ethernet
                       netlab_wireless Catch2::Catch2WithMain)
 target_compile_definitions(netlab_refport_tests PRIVATE
-  NLM_DEVICE_LIB_DIR="${CMAKE_SOURCE_DIR}/modules/model/library/devices")
+  NLM_DEVICE_LIB_DIR="${CMAKE_SOURCE_DIR}/modules/model/library/devices"
+  NETLAB_REFPORT_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ref/data")
 # tests/tail_c_probe.c is OURS and is C for the same reason (tests/tail_c_probe.h), and gets the
 # same relaxation for the same reason.
 set_source_files_properties(tests/tail_c_probe.c
