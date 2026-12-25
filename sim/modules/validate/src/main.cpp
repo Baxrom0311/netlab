@@ -1029,9 +1029,13 @@ int cmd_inspect_rtable(const std::vector<std::string>& args) {
 // three names, and the HCF MAC's two (wlan_mac_hcf.pr.c: "No Termination Block", :13721),
 // measured, are suppressed in refport's own tests (tests/test_ip_encap_v4.cpp); they
 // name the reference's code and nothing of ours, so every other allocation here is still checked.
+// dist_source (dist-outcome-visualizer) allocates its per-row parameter array once, in
+// dist_source_sv_init (refport/ref/src/dist_source.pr.c:137), and its termination block is empty
+// too: 48 bytes a row, MEASURED 1920 bytes in 40 allocations over the case's twenty runs.
 extern "C" const char* __lsan_default_suppressions();
 extern "C" const char* __lsan_default_suppressions() {
-    return "leak:wlan_mac_sv_init\n"
+    return "leak:dist_source_sv_init\n"
+           "leak:wlan_mac_sv_init\n"
            "leak:wlan_mac_higher_layer_intf_sv_init\n"
            "leak:ref/src/wlan_mac.pr.c\n"
            "leak:wlan_hcf_sv_init\n"

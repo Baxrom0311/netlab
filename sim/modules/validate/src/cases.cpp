@@ -4,6 +4,7 @@
 
 #include "case_eth_coax_collisions.hpp"
 #include "case_aloha_bus_collisions.hpp"
+#include "case_dist_outcome_visualizer.hpp"
 #include "case_eth_switched_lan.hpp"
 #include "case_wlan_dcf.hpp"
 #include "case_atm_svc_call.hpp"
@@ -541,6 +542,7 @@ CaseCatalogue builtin_cases() {
     (void)cat.add(ptp_link());
     (void)cat.add(mm1_queue());
     (void)cat.add(aloha_bus_collisions());  // src/case_aloha_bus_collisions.cpp
+    (void)cat.add(dist_outcome_visualizer());  // src/case_dist_outcome_visualizer.cpp
     (void)cat.add(eth_coax_bus());
     (void)cat.add(eth_coax_collisions_case());  // sim/modules/validate/src/case_eth_coax_collisions.cpp
     (void)cat.add(eth_switched_lan());  // src/case_eth_switched_lan.cpp

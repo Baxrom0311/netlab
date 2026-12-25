@@ -172,6 +172,15 @@ TEST_CASE("module and connection rules", "[model][validate]") {
                    "node_models[0].connections[0].src_index", "out of range");
     expect_invalid([](Model& m) { m.node_models[0].connections[2].src_stat.clear(); },
                    "node_models[0].connections[2].src_stat", "source statistic");
+    // A statistic wire's triggers (finding K115): a stream has none to carry, and a threshold that
+    // is stated is a number.
+    expect_invalid([](Model& m) { m.node_models[0].connections[0].triggers.rising = false; },
+                   "node_models[0].connections[0].triggers", "must not carry statistic-wire triggers");
+    expect_invalid([](Model& m) { m.node_models[0].connections[2].triggers.low = std::nan(""); },
+                   "node_models[0].connections[2].triggers.low", "finite");
+    expect_invalid(
+        [](Model& m) { m.node_models[0].connections[2].triggers.high = std::numeric_limits<double>::infinity(); },
+        "node_models[0].connections[2].triggers.high", "finite");
 }
 
 TEST_CASE("inter-node stream rules", "[model][validate]") {

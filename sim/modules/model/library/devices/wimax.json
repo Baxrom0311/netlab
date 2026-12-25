@@ -1,6 +1,6 @@
 {
  "format_major": 1,
- "format_minor": 3,
+ "format_minor": 5,
  "name": "opnet_wimax_devices",
  "description": "Device structures of the OPNET Modeler 14.5 wimax node models, extracted with Ema_Model_Code_Gen (sim/docs/node-models.md 1).",
  "node_models": [
@@ -2872,7 +2872,15 @@
      "src_module": "eth_tx_2_0",
      "dst_module": "mac_2_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_2_0_to_mac_2_0_stat",
@@ -2880,7 +2888,15 @@
      "src_module": "eth_rx_2_0",
      "dst_module": "mac_2_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_3_0_to_mac_3_0_stat",
@@ -2888,7 +2904,15 @@
      "src_module": "eth_tx_3_0",
      "dst_module": "mac_3_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_3_0_to_mac_3_0_stat",
@@ -2896,7 +2920,15 @@
      "src_module": "eth_rx_3_0",
      "dst_module": "mac_3_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "rxstat_11_0",
@@ -2904,7 +2936,15 @@
      "src_module": "wlan_port_rx_11_0",
      "dst_module": "wlan_mac_11_0",
      "src_stat": "[0].radio receiver.received power (W)",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": 0.0,
+      "high": 0.0
+     }
     },
     {
      "name": "txstat_11_0",
@@ -2912,7 +2952,15 @@
      "src_module": "wlan_port_tx_11_0",
      "dst_module": "wlan_mac_11_0",
      "src_stat": "[0].radio transmitter.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "WiMAX Base Station with 3 Sectors",
@@ -5807,7 +5855,15 @@
      "src_module": "eth_tx_2_0",
      "dst_module": "mac_2_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_2_0_to_mac_2_0_stat",
@@ -5815,7 +5871,15 @@
      "src_module": "eth_rx_2_0",
      "dst_module": "mac_2_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_3_0_to_mac_3_0_stat",
@@ -5823,7 +5887,15 @@
      "src_module": "eth_tx_3_0",
      "dst_module": "mac_3_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_3_0_to_mac_3_0_stat",
@@ -5831,7 +5903,15 @@
      "src_module": "eth_rx_3_0",
      "dst_module": "mac_3_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "rxstat_8_0",
@@ -5839,7 +5919,15 @@
      "src_module": "wlan_port_rx_8_0",
      "dst_module": "wlan_mac_8_0",
      "src_stat": "[0].radio receiver.received power (W)",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": 0.0,
+      "high": 0.0
+     }
     },
     {
      "name": "txstat_8_0",
@@ -5847,7 +5935,15 @@
      "src_module": "wlan_port_tx_8_0",
      "dst_module": "wlan_mac_8_0",
      "src_stat": "[0].radio transmitter.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "IP Router",
@@ -7630,7 +7726,15 @@
      "src_module": "eth_tx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_0_0_to_mac_0_0_stat",
@@ -7638,7 +7742,15 @@
      "src_module": "eth_rx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_1_0_to_mac_1_0_stat",
@@ -7646,7 +7758,15 @@
      "src_module": "eth_tx_1_0",
      "dst_module": "mac_1_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_1_0_to_mac_1_0_stat",
@@ -7654,7 +7774,15 @@
      "src_module": "eth_rx_1_0",
      "dst_module": "mac_1_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_2_0_to_mac_2_0_stat",
@@ -7662,7 +7790,15 @@
      "src_module": "eth_tx_2_0",
      "dst_module": "mac_2_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_2_0_to_mac_2_0_stat",
@@ -7670,7 +7806,15 @@
      "src_module": "eth_rx_2_0",
      "dst_module": "mac_2_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_3_0_to_mac_3_0_stat",
@@ -7678,7 +7822,15 @@
      "src_module": "eth_tx_3_0",
      "dst_module": "mac_3_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_3_0_to_mac_3_0_stat",
@@ -7686,7 +7838,15 @@
      "src_module": "eth_rx_3_0",
      "dst_module": "mac_3_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "WiMAX Base Station",
@@ -13165,7 +13325,15 @@
      "src_module": "eth_tx_10_0",
      "dst_module": "mac_10_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_10_0_to_mac_10_0_stat",
@@ -13173,7 +13341,15 @@
      "src_module": "eth_rx_10_0",
      "dst_module": "mac_10_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_11_0_to_mac_11_0_stat",
@@ -13181,7 +13357,15 @@
      "src_module": "eth_tx_11_0",
      "dst_module": "mac_11_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_11_0_to_mac_11_0_stat",
@@ -13189,7 +13373,15 @@
      "src_module": "eth_rx_11_0",
      "dst_module": "mac_11_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_12_0_to_mac_12_0_stat",
@@ -13197,7 +13389,15 @@
      "src_module": "eth_tx_12_0",
      "dst_module": "mac_12_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_12_0_to_mac_12_0_stat",
@@ -13205,7 +13405,15 @@
      "src_module": "eth_rx_12_0",
      "dst_module": "mac_12_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_13_0_to_mac_13_0_stat",
@@ -13213,7 +13421,15 @@
      "src_module": "eth_tx_13_0",
      "dst_module": "mac_13_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_13_0_to_mac_13_0_stat",
@@ -13221,7 +13437,15 @@
      "src_module": "eth_rx_13_0",
      "dst_module": "mac_13_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_14_0_to_mac_14_0_stat",
@@ -13229,7 +13453,15 @@
      "src_module": "eth_tx_14_0",
      "dst_module": "mac_14_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_14_0_to_mac_14_0_stat",
@@ -13237,7 +13469,15 @@
      "src_module": "eth_rx_14_0",
      "dst_module": "mac_14_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_15_0_to_mac_15_0_stat",
@@ -13245,7 +13485,15 @@
      "src_module": "eth_tx_15_0",
      "dst_module": "mac_15_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_15_0_to_mac_15_0_stat",
@@ -13253,7 +13501,15 @@
      "src_module": "eth_rx_15_0",
      "dst_module": "mac_15_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_8_0_to_mac_8_0_stat",
@@ -13261,7 +13517,15 @@
      "src_module": "eth_tx_8_0",
      "dst_module": "mac_8_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_8_0_to_mac_8_0_stat",
@@ -13269,7 +13533,15 @@
      "src_module": "eth_rx_8_0",
      "dst_module": "mac_8_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_tx_9_0_to_mac_9_0_stat",
@@ -13277,7 +13549,15 @@
      "src_module": "eth_tx_9_0",
      "dst_module": "mac_9_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_9_0_to_mac_9_0_stat",
@@ -13285,7 +13565,15 @@
      "src_module": "eth_rx_9_0",
      "dst_module": "mac_9_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "WiMAX Base Station",
@@ -14486,7 +14774,15 @@
      "src_module": "eth_tx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point transmitter.busy",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "eth_rx_0_0_to_mac_0_0_stat",
@@ -14494,7 +14790,15 @@
      "src_module": "eth_rx_0_0",
      "dst_module": "mac_0_0",
      "src_stat": "[0].point-to-point receiver.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": true,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     },
     {
      "name": "rxstat_3_0",
@@ -14502,7 +14806,15 @@
      "src_module": "wlan_port_rx_3_0",
      "dst_module": "wlan_mac_3_0",
      "src_stat": "[0].radio receiver.received power (W)",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": 0.0,
+      "high": 0.0
+     }
     },
     {
      "name": "txstat_3_0",
@@ -14510,7 +14822,15 @@
      "src_module": "wlan_port_tx_3_0",
      "dst_module": "wlan_mac_3_0",
      "src_stat": "[0].radio transmitter.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "WiMAX Subscriber Station",
@@ -16789,7 +17109,15 @@
      "src_module": "wlan_port_rx_1_0",
      "dst_module": "wlan_mac_1_0",
      "src_stat": "[0].radio receiver.received power (W)",
-     "dst_stat": "0"
+     "dst_stat": "0",
+     "triggers": {
+      "rising": false,
+      "falling": false,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": 0.0,
+      "high": 0.0
+     }
     },
     {
      "name": "txstat_1_0",
@@ -16797,7 +17125,15 @@
      "src_module": "wlan_port_tx_1_0",
      "dst_module": "wlan_mac_1_0",
      "src_stat": "[0].radio transmitter.busy",
-     "dst_stat": "1"
+     "dst_stat": "1",
+     "triggers": {
+      "rising": false,
+      "falling": true,
+      "repeated": false,
+      "zero_crossing": false,
+      "low": null,
+      "high": null
+     }
     }
    ],
    "description": "WiMAX Subscriber Station",
