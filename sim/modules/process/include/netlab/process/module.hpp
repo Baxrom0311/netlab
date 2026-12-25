@@ -478,6 +478,7 @@ private:
         bool alive = false;
     };
     struct ScopedContext;
+    void run_read_only(const std::function<void()>& fn);  // Network::read_as
     KpStatus run_process(Process& p, InvokeMode mode, ProHandle invoker, void* argmem);
     KpStatus deliver_now(ProcessorModule& dest, Interrupt in, packet::Packet* pk, ProHandle target);
     KpResult<Evhandle> post(ProcessorModule& dest, SimTime at, std::shared_ptr<Envelope> env);
@@ -631,6 +632,17 @@ public:
     // object tree may still grow; hooks run in the order they were added.
     using StartHook = std::function<KpStatus(Network&)>;
     void before_start(StartHook hook);
+    // Runs `fn` with `module` current for the KP layer, before the run only: no kernel context, no
+    // interrupt and no process. What reads the model -- attributes, topology, the registry --
+    // answers as it will to the module itself; whatever would schedule, send, invoke or cancel
+    // answers KpError::NoContext. KpError::Running once the run has started; InvalidObject when
+    // `module` is not a processor module of this network. For a ProcessModelRegistry::NetworkInit.
+    KpStatus read_as(ObjId module, const std::function<void()>& fn);
+    // The order the begin-simulation interrupts are delivered in, as the network stands now (finding
+    // K72): node priority, then module priority, higher first; then processors, queues, and
+    // transceivers running a model last; then creation order, which is object-id order. Every
+    // enabled module whose begsim interrupt is on. Network::run_until posts them in this order.
+    std::vector<ProcessorModule*> begsim_order() const;
     // The transceiver module and the remote-interrupt code a `command` on `obj` -- a transceiver or
     // one of its channels -- resolves to (op_ima_obj_command): the code that transceiver's process
     // model declares for it in FsmDef::commands. nullopt when it declares none.

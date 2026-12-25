@@ -47,6 +47,10 @@ blockers, and **two entries that would have damaged the module if applied verbat
   starts lowercase `open`/`closed` and names VERIFIED/PLAUSIBLE/unverified; `- **Ours:**` exactly,
   containing a `sim/` path; `- **Observable:**` exactly; `- **Reference:**` names a reference file
   **on its own first line**; `open findings: N` must match. Run that suite after every edit.
+- **Recount after every merge that touches the register.** Two branches that each open a finding
+  each raise `open findings: N` to N+1; git sees the same change twice and keeps it without a
+  conflict, one short. `python3 sim/tools/audit/findings_count.py --write` recounts; its docstring
+  has a merge driver that does it during the merge.
 
 ## 4. Falsify every fix
 
@@ -81,6 +85,12 @@ ledger held 73 such rows in 29 documents after that round and 76 in 32 after the
 uncommitted tokenizers found by reading the rows nobody had read), every one labelled in place
 (`python3 sim/tools/audit/figure_provenance.py` prints the current count). Put the harness in a `[.][measure]` case or `bench/`, record
 the command, and never publish a hash that no test asserts and no committed program prints.
+
+**The ledger's rows are anchored by text.** Each row of `sim/tools/audit/figure_provenance_ledger.tsv`
+stores the hash of the line it points at, and `netlab_figure_provenance_anchors` fails when that line
+moved. Editing a document with rows owes `python3 sim/tools/audit/figure_provenance.py --reanchor` in
+the same commit; in a merge that took the other side's ledger, `--reanchor --base MERGE_HEAD`. Read the
+rows it lists: their line was edited, and only a reader can say where they belong now.
 
 ## 6. What a number means
 

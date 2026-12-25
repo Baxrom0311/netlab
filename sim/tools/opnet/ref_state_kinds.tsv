@@ -6,6 +6,19 @@ apptrack_support.ex.c	apptrack_hndl	handle	the application tracker handle
 apptrack_support.ex.c	ltrace_apptrack_full_active	config	a trace flag read once
 apptrack_support.ex.c	ltrace_apptrack_info_active	config	a trace flag read once
 apptrack_support.ex.c	num_apptrack_inst	network	application-tracking instances of this run
+dhcp_pk_support.ex.c	dhcp_opt_list_pmo	handle	a pool or category handle from the kernel shim
+dhcp_pk_support.ex.c	dhcp_opt_pmo	handle	a pool or category handle from the kernel shim
+dhcp_pk_support.ex.c	dhcp_pmo_defined	handle	once-flag: the two option pools were defined (dhcp_init_pmo, :420-426)
+dhcp_pk_support.ex.c	stat_handle_ptr.0	handle	the block of DHCP global statistic handles, registered once (:515-540); written only by dhcp_client and dhcp_server (not ported)
+dhcp_pk_support.ex.c	stat_handles_registered.1	handle	once-flag: the global statistic handles were registered
+hsrp.pr.c	hsrp_init_tasks_done	handle	once-flag: the HSRP log handles and the multicast address were set up (ref/src/hsrp.pr.c:190-196)
+hsrp_group.pr.c	intrpt_code	network	the interrupt code of the invocation in progress, file scope and shared by every hsrp_group instance (:69); the FSM's conditions read it
+hsrp_group.pr.c	intrpt_type	network	the interrupt type of the invocation in progress, file scope and shared by every hsrp_group instance (:70)
+hsrp_group.pr.c	temp_addr_str	network	a scratch string at file scope that every instance prints addresses into (:68, :2328, :2440)
+hsrp_group.pr.c	temp_ip_table_handle	handle	the IP NATO table's handle, looked up by name and cached (:2309, :2744)
+hsrp_support.ex.c	HsrpI_Mcast_Address	constant	the well-known 224.0.0.2, set at first-time setup (hsrp.pr.c:194)
+hsrp_support.ex.c	first_time.0	handle	once-flag: the configuration warning log handle was created (:39-46)
+hsrp_support.ex.c	hsrp_config_warn_log_hndl	handle	a log handle from the kernel shim
 ip_addr_v4.ex.c	InetI_Addr_Htable_Cmh	handle	a pool or category handle from the kernel shim
 ip_addr_v4.ex.c	InetI_Addr_Pmh	handle	a pool or category handle from the kernel shim
 ip_addr_v4.ex.c	InetI_Addr_Range_Invalid	constant	a well-known address, mask table or name table filled by the package initialisation
@@ -42,6 +55,7 @@ ip_addr_v4.ex.c	smask_class_C.5	constant	a well-known address, mask table or nam
 ip_addr_v4.ex.c	smask_invalid.4	constant	a well-known address, mask table or name table filled by the package initialisation
 ip_addr_v4.ex.c	std_ipv6_addresses	constant	a well-known address, mask table or name table filled by the package initialisation
 ip_encap_v4.pr.c	ip_encap_ici_print_procs_set	handle	once-flag: the ICI print procedures were registered
+ip_observer.ex.c	observer_registry_htable_ptr.0	network	the observer registry of this run: which process is to be told of which failure or recovery (:31-66)
 isakmp_support.ex.c	ISAKMP_Delete_Payload_Pmh	handle	a pool or category handle from the kernel shim
 isakmp_support.ex.c	ISAKMP_Hash_Payload_Pmh	handle	a pool or category handle from the kernel shim
 isakmp_support.ex.c	ISAKMP_ID_Payload_Pmh	handle	a pool or category handle from the kernel shim
@@ -115,6 +129,46 @@ oms_sv.ex.c	pmh.3	handle	a pool or category handle from the kernel shim
 oms_sv.ex.c	redist_proto_symbol_mapping_table	constant	a const table; in .data only because it holds pointers
 oms_tan.ex.c	common_name_length.0	config	the length of the subnet-name prefix common to the scenario, computed once from the topology (:656)
 oms_tan.ex.c	common_subnet_name_ptr.1	config	the subnet-name prefix common to the scenario, computed once from the topology (:603)
+server_log_support.ex.c	log_written.0	network	this run already wrote that log message
+server_log_support.ex.c	log_written.1	network	this run already wrote that log message
+server_log_support.ex.c	msg_logged.2	network	this run already wrote that log message
+server_log_support.ex.c	msg_logged.3	network	this run already wrote that log message
+server_log_support.ex.c	msg_logged.4	network	this run already wrote that log message
+server_log_support.ex.c	msg_logged.5	network	this run already wrote that log message
+server_log_support.ex.c	server_config_adv_server_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_definition_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_disk_access_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_disk_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_job_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_missing_benchmark_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_missing_server_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_raid_group_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_config_unspecified_benchmark_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_log_handles_initialized.6	handle	once-flag: the log handles were created
+server_log_support.ex.c	server_low_level_disk_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_job_handle_errors_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_measured_io_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_missing_argmem_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_missing_attribute_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_missing_process_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_remote_io_error_loghandle	handle	a log handle from the kernel shim
+server_log_support.ex.c	server_low_level_zero_interarrival_loghandle	handle	a log handle from the kernel shim
+server_support.ex.c	cmo_handle	handle	a pool or category handle from the kernel shim
+server_support.ex.c	handle_counter.0	network	the counter that hands out job-instance identifiers (server_support_next_instance, :1817-1826)
+server_support.ex.c	initialized.14	handle	once-flag: the category handle was defined (Server_Support_init, :102-114)
+server_support.ex.c	job_pool.1	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_pool.2	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_pool.3	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_pool.4	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_pool.5	handle	a pool or category handle from the kernel shim
+server_support.ex.c	job_step_pool.6	handle	a pool or category handle from the kernel shim
+server_support.ex.c	log_written.10	network	this run already wrote that log message
+server_support.ex.c	log_written.12	network	this run already wrote that log message
+server_support.ex.c	log_written.8	network	this run already wrote that log message
+server_support.ex.c	server_job_instance_rejected_loghandle.11	handle	a log handle from the kernel shim
+server_support.ex.c	server_job_instance_rejected_loghandle.13	handle	a log handle from the kernel shim
+server_support.ex.c	server_job_instance_rejected_loghandle.9	handle	a log handle from the kernel shim
+server_support.ex.c	write_log.7	network	this run already wrote that log message
 tr_addr_resolve_sup.ex.c	max_address.0	network	the table of rings, and the next ring id and address to hand out
 tr_addr_resolve_sup.ex.c	max_ring_id.1	network	the table of rings, and the next ring id and address to hand out
 tr_addr_resolve_sup.ex.c	tr_list_init	handle	once-flag: tr_ring_list has still to be created (:104-110)
@@ -616,6 +670,297 @@ ip_vpn_conf_log_support.ex.c	ip_vpn_tunneling_log_handle	handle	a log handle fro
 ip_vpn_conf_log_support.ex.c	ip_vpn_conf_log_initialized.2	handle	once-flag of ip_vpn_conf_notif_log_init (:41, :49-52)
 ip_vpn_conf_log_support.ex.c	ip_vpn_tunneling_log_initialized.1	handle	once-flag of ip_vpn_tunneling_log_init (:245, :253-256)
 ip_vpn_conf_log_support.ex.c	warning_written.0	handle	once-flag: the segmented-packet warning is written once a run (:300, :307-340)
+ip_cmn_rte_table.ex.c	ip_cmn_rte_table_dest_src_table_entry_pmh	handle	a pool-memory or category-memory handle
+ip_cmn_rte_table.ex.c	ip_cmn_rte_table_entry_pmh	handle	a pool-memory or category-memory handle
+ip_cmn_rte_table.ex.c	ip_cmn_rte_table_next_hop_entry_pmh	handle	a pool-memory or category-memory handle
+ip_cmn_rte_table.ex.c	pmo_handles_init.7	handle	a once-flag of the package initialisation
+ip_dgram_sup.ex.c	ip_dgram_extension_headers_info_pmh	handle	a pool-memory or category-memory handle
+ip_dgram_sup.ex.c	ip_dgram_fdstruct_pmh	handle	a pool-memory or category-memory handle
+ip_dgram_sup.ex.c	ip_dgram_options_struct_pmh	handle	a pool-memory or category-memory handle
+ip_dgram_sup.ex.c	ip_dgram_package_initialized.0	handle	a once-flag of the package initialisation
+ip_dgram_sup.ex.c	ip_dgram_rte_map_set_info_pmh	handle	a pool-memory or category-memory handle
+ip_dgram_sup.ex.c	ip_rte_ind_ici_fdstruct_pmh	handle	a pool-memory or category-memory handle
+ip_firewall.ex.c	first_time.0	handle	a once-flag of the package initialisation
+ip_firewall.ex.c	first_time.1	handle	a once-flag of the package initialisation
+ip_firewall.ex.c	nat_cmo_handle	handle	a pool-memory or category-memory handle
+ip_firewall.ex.c	nat_port_pmo_handle	handle	a pool-memory or category-memory handle
+ip_firewall.ex.c	nat_xlate_pmo_handle	handle	a pool-memory or category-memory handle
+ip_firewall.ex.c	pix_cmo_handle	handle	a pool-memory or category-memory handle
+ip_notif_log_support.ex.c	firewall_dgram_reject_log_displayed.41	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	first_time.1	handle	a once-flag of the package initialisation
+ip_notif_log_support.ex.c	first_time.10	handle	a once-flag of the package initialisation
+ip_notif_log_support.ex.c	first_time.11	handle	a once-flag of the package initialisation
+ip_notif_log_support.ex.c	first_time.13	handle	a once-flag of the package initialisation
+ip_notif_log_support.ex.c	first_time.14	handle	a once-flag of the package initialisation
+ip_notif_log_support.ex.c	import_from_external_file_log_displayed.42	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	ip_addr_map_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_config_error_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_config_warning_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_kp_error_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_notif_log_handles_init.58	handle	a once-flag of the package initialisation
+ip_notif_log_support.ex.c	ip_packet_drop_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_pim_sm_config_error_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_pim_sm_config_warning_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_pim_sm_loghndls_init.9	handle	a once-flag of the package initialisation
+ip_notif_log_support.ex.c	ip_pim_sm_lowlevel_error_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_pim_sm_packet_drop_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_pim_sm_prot_result_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_pim_sm_prot_warn_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_prot_error_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_prot_warning_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_radio_2wireless_intf_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_radio_wireless_intf_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_result_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	ip_results_warn_loghndl	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	log_written.15	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.16	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.17	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.18	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.19	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.20	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.21	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.25	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.26	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.4	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	log_written.51	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	message_already_logged.43	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	message_already_logged.47	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	message_already_logged.48	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	message_printed.40	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	message_written.52	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	message_written.57	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	oms_log_handle.12	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.2	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.3	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.31	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.35	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.46	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.5	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.50	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.53	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.55	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.6	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	oms_log_handle.8	handle	a log handle the kernel shim hands out
+ip_notif_log_support.ex.c	pim_sm_sim_eff_log_displayed.0	handle	once-flag: a log message is written once a run
+ip_notif_log_support.ex.c	this_msg_printed.49	handle	once-flag: a log message is written once a run
+ip_ot_support.ex.c	file_initialized.1	handle	a once-flag of the package initialisation
+ip_ot_support.ex.c	is_error_msg_written.0	handle	once-flag: a log message is written once a run
+ip_qos_notif_log_support.ex.c	ip_qos_cfg_warn_loghndl	handle	a log handle the kernel shim hands out
+ip_qos_notif_log_support.ex.c	ip_qos_config_error_loghndl	handle	a log handle the kernel shim hands out
+ip_qos_notif_log_support.ex.c	ip_qos_notif_log_handles_init.16	handle	a once-flag of the package initialisation
+ip_qos_notif_log_support.ex.c	is_this_log_written_once.15	handle	once-flag: a log message is written once a run
+ip_qos_notif_log_support.ex.c	log_written.12	handle	once-flag: a log message is written once a run
+ip_qos_notif_log_support.ex.c	loghandle_created.11	handle	a once-flag of the package initialisation
+ip_qos_notif_log_support.ex.c	loghandle_created.3	handle	a once-flag of the package initialisation
+ip_qos_notif_log_support.ex.c	loghandle_created.7	handle	a once-flag of the package initialisation
+ip_qos_notif_log_support.ex.c	notif_log_is_print.14	handle	once-flag: a log message is written once a run
+ip_qos_notif_log_support.ex.c	oms_loghandle.10	handle	a log handle the kernel shim hands out
+ip_qos_notif_log_support.ex.c	oms_loghandle.2	handle	a log handle the kernel shim hands out
+ip_qos_notif_log_support.ex.c	oms_loghandle.6	handle	a log handle the kernel shim hands out
+ip_qos_notif_log_support.ex.c	stat_dim_notif_log_is_print.13	handle	once-flag: a log message is written once a run
+ip_qos_support.ex.c	classify_scheme_pmh.6	handle	a pool-memory or category-memory handle
+ip_qos_support.ex.c	functions_registered.8	handle	a once-flag of the package initialisation
+ip_qos_support.ex.c	queue_config_pmh.7	handle	a pool-memory or category-memory handle
+ip_qos_support.ex.c	red_params_pmh.4	handle	a pool-memory or category-memory handle
+ip_qos_support.ex.c	red_params_pmh.5	handle	a pool-memory or category-memory handle
+ip_rtab_sup_v4.ex.c	ip_nato_tables_created	handle	a once-flag of the package initialisation
+ip_rte_map_support.ex.c	first_time.0	handle	a once-flag of the package initialisation
+ip_rte_map_support.ex.c	initialization_complete.1	handle	a once-flag of the package initialisation
+ip_rte_map_support.ex.c	ip_rte_map_filter_cmh	handle	a pool-memory or category-memory handle
+ip_rte_support.ex.c	handle_created.4	handle	a once-flag of the package initialisation
+ip_rte_support.ex.c	header_size_added.0	handle	a once-flag of the package initialisation
+ip_rte_support.ex.c	ip_error_message_printed.5	handle	once-flag: a log message is written once a run
+ip_rte_support.ex.c	log_hndl.3	handle	a log handle the kernel shim hands out
+ip_rte_support.ex.c	objid_pmh	handle	a pool-memory or category-memory handle
+ip_rte_support.ex.c	objid_pmh_initialized	handle	a once-flag of the package initialisation
+ip_rte_support.ex.c	policy_action_pmh.2	handle	a pool-memory or category-memory handle
+ip_support.ex.c	file_handle_initialized.7	handle	a once-flag of the package initialisation
+ip_support.ex.c	initialization_complete.5	handle	a once-flag of the package initialisation
+ip_support.ex.c	log_handle.0	handle	a log handle the kernel shim hands out
+ip_support.ex.c	log_handle.1	handle	a log handle the kernel shim hands out
+ip_support.ex.c	log_handle.2	handle	a log handle the kernel shim hands out
+ip_support.ex.c	pvx_match_info_pmh	handle	a pool-memory or category-memory handle
+ip_vrf_table.ex.c	first_time.4	handle	a once-flag of the package initialisation
+ip_vrf_table.ex.c	ip_vrf_config_log_handle	handle	a log handle the kernel shim hands out
+ip_vrf_table.ex.c	ip_vrf_log_initialized.1	handle	a once-flag of the package initialisation
+ip_vrf_table.ex.c	ip_vrf_prot_log_handle	handle	a log handle the kernel shim hands out
+ip_vrf_table.ex.c	oms_log_handle.0	handle	a log handle the kernel shim hands out
+ip_vrf_table.ex.c	port_mpls_info_pmh	handle	a pool-memory or category-memory handle
+ipv6_extension_headers_sup.ex.c	extension_headers_initialized.0	handle	a once-flag of the package initialisation
+ipv6_extension_headers_sup.ex.c	ipv6_destination_hdr_struct_pmh	handle	a pool-memory or category-memory handle
+ipv6_extension_headers_sup.ex.c	ipv6_mobility_hdr_struct_pmh	handle	a pool-memory or category-memory handle
+ipv6_extension_headers_sup.ex.c	ipv6_routing_hdr_struct_pmh	handle	a pool-memory or category-memory handle
+mipv6_signaling_sup.ex.c	mipv6_bind_cache_entry_struct_pmh	handle	a pool-memory or category-memory handle
+mipv6_signaling_sup.ex.c	mipv6_bind_update_entry_struct_pmh	handle	a pool-memory or category-memory handle
+mobile_ip_support.ex.c	init.0	handle	a once-flag of the package initialisation
+mobile_ip_support.ex.c	init.2	handle	a once-flag of the package initialisation
+mobile_ip_support.ex.c	init.4	handle	a once-flag of the package initialisation
+mobile_ip_support.ex.c	init.5	handle	a once-flag of the package initialisation
+mobile_ip_support.ex.c	init.6	handle	a once-flag of the package initialisation
+mobile_ip_support.ex.c	mip_log_hndl.1	handle	a log handle the kernel shim hands out
+mpls_lib_support.ex.c	first_time.2	handle	a once-flag of the package initialisation
+mpls_lib_support.ex.c	nhlfe_pmh.1	handle	a pool-memory or category-memory handle
+mpls_path_support.ex.c	lsp_table_initialized.1	handle	a once-flag of the package initialisation
+mpls_support.ex.c	attr_inited.13	handle	a once-flag of the package initialisation
+mpls_support.ex.c	attr_inited.15	handle	a once-flag of the package initialisation
+mpls_support.ex.c	attr_inited.17	handle	a once-flag of the package initialisation
+mpls_support.ex.c	attr_inited.19	handle	a once-flag of the package initialisation
+mpls_support.ex.c	attr_inited.5	handle	a once-flag of the package initialisation
+mpls_support.ex.c	attr_inited.7	handle	a once-flag of the package initialisation
+mpls_support.ex.c	er_tlv_hop_pmh.1	handle	a pool-memory or category-memory handle
+mpls_support.ex.c	er_tlv_pmh.2	handle	a pool-memory or category-memory handle
+mpls_support.ex.c	mem_defined.3	handle	a once-flag of the package initialisation
+mpls_support.ex.c	str_cmh.0	handle	a pool-memory or category-memory handle
+oms_devices.ex.c	proxy_info_pmh.0	handle	a pool-memory or category-memory handle
+oms_devices.ex.c	proxy_info_poolmem_defined.1	handle	a once-flag of the package initialisation
+ip_acl_support.ex.c	acl_type_strs	constant	the printed names of the ACL types, a static initialiser never written
+ip_acl_support.ex.c	as_path_match_array	constant	the printed names of the AS-path match kinds, never written
+ip_acl_support.ex.c	new_regex.0	network	a compiled regular expression cached between calls, rebuilt from whatever list is matched: written during the run
+ip_cmn_rte_table.ex.c	Custom_Rte_Protocol_Id.6	network	the next custom routing protocol id, handed out in the order protocols register
+ip_cmn_rte_table.ex.c	Custom_Rte_Protocol_Id_Table	network	the custom routing protocols registered during the run, with the ids handed out in registration order
+ip_cmn_rte_table.ex.c	IpC_Cmn_Rte_Table_Hash_Size_Log	constant	the route table hash size, a static initialiser never written
+ip_cmn_rte_table.ex.c	IpC_Dyn_Rte_Prot_Names	constant	the printed names of the dynamic routing protocols, never written
+ip_cmn_rte_table.ex.c	dir_name.3	network	a scratch buffer of the routing-table export, written on each call
+ip_cmn_rte_table.ex.c	index.4	network	a counter of the routing-table export files written in this run
+ip_cmn_rte_table.ex.c	last_time.5	network	the simulation time of the last routing-table export
+ip_cmn_rte_table.ex.c	routing_table_import_export_flag	config	whether this scenario imports or exports routing tables, set once from a simulation attribute
+ip_cmn_rte_table.ex.c	temp_redist_info.1	network	a scratch redistribution record written on each call
+ip_cmn_rte_table.ex.c	temp_redist_matrix_entry.0	network	a scratch redistribution matrix entry written on each call
+ip_cmn_rte_table.ex.c	temp_route_proc_info.2	network	a scratch routing-process record written on each call
+ip_dgram_sup.ex.c	ip_dgram_data_field_index	constant	the field index of ip_dgram_v4's data field, looked up once from the packet format
+ip_dgram_sup.ex.c	ip_dgram_fields_index	constant	the field index of ip_dgram_v4's fields field, looked up once from the packet format
+ip_firewall.ex.c	debug_mode	config	whether the run is under the debugger, read once from op_sim_debug
+ip_notif_log_support.ex.c	already_logged_lptr.36	network	the list of objects already logged about in this run
+ip_notif_log_support.ex.c	already_logged_lptr.44	network	the list of objects already logged about in this run
+ip_notif_log_support.ex.c	call_count.45	network	how many times a log procedure has been called in this run
+ip_notif_log_support.ex.c	call_count.54	network	how many times a log procedure has been called in this run
+ip_notif_log_support.ex.c	count.24	network	how many log messages of one kind this run has written
+ip_notif_log_support.ex.c	count.27	network	how many log messages of one kind this run has written
+ip_notif_log_support.ex.c	error_count.37	network	how many errors of one kind this run has logged
+ip_notif_log_support.ex.c	error_count.38	network	how many errors of one kind this run has logged
+ip_notif_log_support.ex.c	error_count.39	network	how many errors of one kind this run has logged
+ip_notif_log_support.ex.c	error_count.56	network	how many errors of one kind this run has logged
+ip_notif_log_support.ex.c	ip_match_clause_hash_table_ptr.22	network	route-map match clauses already logged about, keyed by name
+ip_notif_log_support.ex.c	ip_pim_invalid_acl_lptr	network	the PIM ACLs already logged as invalid in this run
+ip_notif_log_support.ex.c	ip_pim_invalid_addr_lptr	network	the PIM addresses already logged as invalid in this run
+ip_notif_log_support.ex.c	ip_set_clause_hash_table_ptr.23	network	route-map set clauses already logged about, keyed by name
+ip_notif_log_support.ex.c	last_node_objid.30	network	the node of the last log message, a cache keyed by object id
+ip_notif_log_support.ex.c	last_node_objid.34	network	the node of the last log message, a cache keyed by object id
+ip_notif_log_support.ex.c	last_route_map_row_objid.29	network	the route-map row of the last log message, keyed by object id
+ip_notif_log_support.ex.c	last_route_map_row_objid.33	network	the route-map row of the last log message, keyed by object id
+ip_notif_log_support.ex.c	last_term_row_objid.28	network	the route-map term of the last log message, keyed by object id
+ip_notif_log_support.ex.c	last_term_row_objid.32	network	the route-map term of the last log message, keyed by object id
+ip_notif_log_support.ex.c	no_rp_hash_table_ptr	network	the PIM groups already logged as having no RP, keyed by group
+ip_notif_log_support.ex.c	no_ucast_route_hash_table_ptr	network	the PIM destinations already logged as having no unicast route
+ip_notif_log_support.ex.c	node_inteface_hash_table.7	network	the node interfaces already logged about, keyed by name
+ip_notif_log_support.ex.c	spt_table_hash_table_ptr	network	the PIM shortest-path-tree entries already logged about
+ip_ot_support.ex.c	cmn_rte_columns_name_array	constant	the column names of the routing-table output table, never written
+ip_ot_support.ex.c	cmn_rte_columns_tag_array	constant	the column tags of the routing-table output table, never written
+ip_ot_support.ex.c	demand_performance_columns_name_array	constant	column names of an output table, never written
+ip_ot_support.ex.c	end_of_sim_call_scheduled.2	network	whether this run has scheduled its end-of-simulation output call
+ip_ot_support.ex.c	end_of_sim_intrpt_scheduled.4	network	whether this run has scheduled its end-of-simulation output interrupt
+ip_ot_support.ex.c	eos_scheduled	network	whether this run has scheduled its end-of-simulation output
+ip_ot_support.ex.c	file_already_open.3	network	whether this run has opened its output-table file
+ip_ot_support.ex.c	file_created.6	network	whether this run has created its output-table file
+ip_ot_support.ex.c	icmp_columns_name_array	constant	column names of the ICMP output table, never written
+ip_ot_support.ex.c	num_routable	network	a count of routable destinations, accumulated during the run
+ip_ot_support.ex.c	num_unroutable	network	a count of unroutable destinations, accumulated during the run
+ip_ot_support.ex.c	ot_cmn_rte_table_template	network	the output-table template of the routing table, created during the run
+ip_ot_support.ex.c	ot_file_open_scheduled_counter	network	how many output-table file openings this run has scheduled
+ip_ot_support.ex.c	ot_icmp_table_template.7	network	the output-table template of the ICMP table, created during the run
+ip_ot_support.ex.c	ot_life_cycle_template.5	network	an output-table template created during the run
+ip_ot_support.ex.c	sec_ot_conformance_table	network	the security conformance output table, filled during the run
+ip_ot_support.ex.c	sec_ot_summary_table	network	the security summary output table, filled during the run
+ip_ot_support.ex.c	sec_ot_violations_table	network	the security violations output table, filled during the run
+ip_ot_support.ex.c	sec_ot_writer_ptr	network	the security output-table writer, opened during the run
+ip_ot_support.ex.c	security_conf_viol_columns_name_array	constant	column names of an output table, never written
+ip_ot_support.ex.c	security_life_cycle_columns_name_array	constant	column names of an output table, never written
+ip_ot_support.ex.c	security_summary_columns_name_array	constant	column names of an output table, never written
+ip_ot_support.ex.c	security_summary_columns_name_array_size	constant	the size of a column-name array, a static initialiser never written
+ip_qos_notif_log_support.ex.c	last_module_id.1	network	the module of the last QoS log message, keyed by object id
+ip_qos_notif_log_support.ex.c	last_module_id.5	network	the module of the last QoS log message, keyed by object id
+ip_qos_notif_log_support.ex.c	last_module_id.9	network	the module of the last QoS log message, keyed by object id
+ip_qos_notif_log_support.ex.c	node_name.0	network	a scratch node name written on each call
+ip_qos_notif_log_support.ex.c	node_name.4	network	a scratch node name written on each call
+ip_qos_notif_log_support.ex.c	node_name.8	network	a scratch node name written on each call
+ip_qos_notif_log_support.ex.c	problem_types_str	constant	the printed names of QoS problem types, never written
+ip_qos_notif_log_support.ex.c	rsvp_qos_lptr	network	the RSVP QoS problems collected during the run
+ip_qos_notif_log_support.ex.c	unresolved_info_str	constant	the printed names of unresolved QoS information, never written
+ip_qos_support.ex.c	DSCP_array_names	constant	the printed DSCP names, never written
+ip_qos_support.ex.c	IP_QOS_PROPERTY_DEF_INIT	constant	a zero-initialised property definition, declared and never written or read
+ip_qos_support.ex.c	congestion_threshold.0	config	the interface buffer congestion threshold, read once from a simulation attribute
+ip_qos_support.ex.c	fragmented_pk_warning.1	handle	once-flag: a log message is written once a run
+ip_qos_support.ex.c	ip_frag_dropped_msg_print	handle	once-flag: a log message is written once a run
+ip_qos_support.ex.c	tos_name.3	network	a scratch type-of-service name written on each call
+ip_qos_support.ex.c	tos_name_table.2	constant	the printed type-of-service names, a static const initialiser (:2027) never written
+ip_rtab_sup_v4.ex.c	ip_networks_table_handle	guarded	the network-wide table of IP networks, which the bridge builds and completes before the run (ip_dispatch.pr.c:2177-2184, :2664, :5427); reached only through inet_rtab_network_convert, ip_rtab_num_networks_registered and ip_rte_add_routes_to_nato_table, each renamed and wrapped, which refuse a use from a second partition once written during the run; guard: sim/modules/refport/src/ip_rte_bridge.c
+ip_rtab_sup_v4.ex.c	ip_table_handle	network	the node address table "ip_table", filled as nodes register their addresses
+ip_rte_map_support.ex.c	Ip_Rte_RPL_Policy_Apply	handle	a procedure address loaded once from a shared object, prg_dl_sym_get
+ip_rte_map_support.ex.c	match_cond_array	constant	the printed names of route-map match conditions, never written
+ip_rte_map_support.ex.c	match_prop_array	constant	the printed names of route-map match properties, never written
+ip_rte_map_support.ex.c	route_map_config_attr_name	constant	attribute names, a static initialiser never written
+ip_rte_map_support.ex.c	route_map_name_attr_name	constant	attribute names, a static initialiser never written
+ip_rte_map_support.ex.c	rpl_callback_handle_ptr	handle	a handle to a shared object loaded once
+ip_rte_map_support.ex.c	rpl_match_proc_array	constant	a procedure table each protocol fills with its own procedure address at registration; the same addresses whatever the network
+ip_rte_map_support.ex.c	rpl_set_proc_array	constant	a procedure table each protocol fills with its own procedure address at registration
+ip_rte_map_support.ex.c	rte_entry_print_proc	constant	a procedure table each protocol fills with its own procedure address at registration
+ip_rte_map_support.ex.c	rte_map_alter_proc_array	constant	a procedure table each protocol fills with its own procedure address at registration
+ip_rte_map_support.ex.c	rte_map_match_proc_array	constant	a procedure table each protocol fills with its own procedure address at registration
+ip_rte_map_support.ex.c	set_attr_array	constant	the printed names of route-map set attributes, never written
+ip_rte_map_support.ex.c	set_oper_array	constant	the printed names of route-map set operations, never written
+ip_rte_map_support.ex.c	term_action_array	constant	the printed names of route-map term actions, never written
+ip_rte_map_support.ex.c	term_name_attr_name	constant	attribute names, a static initialiser never written
+ip_rte_support.ex.c	InetI_Imep_Mcast_Addr	constant	the IMEP multicast address; no reference source assigns it, so it stays as loaded
+ip_rte_support.ex.c	IpI_Imep_Mcast_Addr	constant	the IMEP multicast address; no reference source assigns it, so it stays as loaded
+ip_rte_support.ex.c	intf_name_unknown_str	constant	the string "Unknown", a static initialiser never written
+ip_rte_support.ex.c	intf_types_str_array	constant	the printed interface types, never written
+ip_rte_support.ex.c	local_ce_intf_name.1	network	a scratch interface name written on each call
+ip_rte_support.ex.c	local_intf_name	constant	the string "Local", never written
+ip_rte_table_v4.ex.c	ip_dyn_rte_specification.0	config	the dynamic routing protocol of the scenario, read once from a simulation attribute
+ip_rte_table_v4.ex.c	ip_null0_intf_name	constant	the string "Null0", never written
+ip_support.ex.c	IpI_Dual_Msfc_Devices_Exist	network	set when a dual-MSFC device registers, a fact about the network written during initialisation
+ip_support.ex.c	addr_err_log_file_handle.6	handle	a file handle for the address-error log, opened once
+ip_support.ex.c	first_preference.4	config	the IP version preference, read once from a simulation attribute
+ip_support.ex.c	ip_module_data_htable_ptr	network	every IP node's module data, keyed by node object id, filled as the IP modules register
+ip_support.ex.c	num_ip_nodes	network	the number of IP nodes in the network
+ip_support.ex.c	second_preference.3	config	the IP version preference, read once from a simulation attribute
+ipv6_extension_headers_sup.ex.c	mobility_msg_name_tbl	constant	the printed mobility message names, never written
+ipv6_extension_headers_sup.ex.c	mobility_msg_size_in_bits	constant	the mobility message sizes, never written
+mobile_ip_support.ex.c	MipI_Anvid	handle	the animation viewer of Mobile IP, opened once
+mobile_ip_support.ex.c	MipI_Custom_Anime	handle	set once when the Mobile IP animation probe exists
+mobile_ip_support.ex.c	MipI_Position_Update_Interval	config	the Mobile IP position update interval, read once from a simulation attribute
+mobile_ip_support.ex.c	MipI_Subnet_Objid	network	the subnet of the Mobile IP nodes, an object id of the network
+mobile_ip_support.ex.c	active_time.3	config	the Mobile IP activation time, read once from a simulation attribute
+mobile_ip_support.ex.c	agent_type	constant	the printed Mobile IP agent types (:64), never written
+mobile_ip_support.ex.c	global_agent_lptr	network	every Mobile IP agent of the network
+mobile_ip_support.ex.c	global_mn_mr_lptr	network	every Mobile IP mobile node and router of the network
+mobile_ip_support.ex.c	mn_mr_status	constant	the printed mobile-node states (:65), never written
+mobile_ip_support.ex.c	mn_tunnel_lptr	network	the mobile nodes' tunnels in the network
+mpls_lib_support.ex.c	ext_file_handle.0	handle	a handle to an external file, opened once
+mpls_path_support.ex.c	global_lsp_type_catalogue	network	the LSP types present among the network's configured paths, accumulated as they are read
+mpls_path_support.ex.c	lsp_spec_file_name.0	config	the LSP specification file name, read once from a simulation attribute
+mpls_path_support.ex.c	path_list_ptr.2	network	the LSP paths of the network
+mpls_support.ex.c	end_time.16	config	an MPLS end time read once from a simulation attribute
+mpls_support.ex.c	exp_to_drop_class_map_ptr.8	config	the EXP to drop-precedence map, read once from the standard data definitions
+mpls_support.ex.c	exp_to_phb_map_ptr.10	config	the EXP to PHB map, read once from the standard data definitions
+mpls_support.ex.c	exp_to_phb_map_ptr.9	config	the EXP to PHB map, read once from the standard data definitions
+mpls_support.ex.c	lsp_registration_table_ptr	network	every LSP registered in the network
+mpls_support.ex.c	lsp_signaling_protocol.6	config	the LSP signalling protocol, read once from a simulation attribute
+mpls_support.ex.c	lsp_signaling_start_time.4	config	the LSP signalling start time, read once from a simulation attribute
+mpls_support.ex.c	mpls_lsp_table_ptr.11	network	the LSP table of the network
+mpls_support.ex.c	retry_time.12	config	an MPLS retry time read once from a simulation attribute
+mpls_support.ex.c	start_time.14	config	an MPLS start time read once from a simulation attribute
+mpls_support.ex.c	start_time.18	config	an MPLS start time read once from a simulation attribute
+igrp.pr.c	igrp_metric_component_table	config	the parsed delay table, igrp_metric_compute_support.gdf, read once and kept (ref/src/igrp.pr.c:642-730)
+igrp.pr.c	igrp_metric_component_table_size	config	the row count of the parsed delay table (:717)
+igrp.pr.c	igrp_metric_component_table_created	handle	once-flag guarding the delay table (:4646-4653)
+igrp.pr.c	igrp_sim_eff_mode	config	the simulation attribute `IGRP Sim Efficiency`, read once and kept (:775-834)
+igrp.pr.c	igrp_sim_eff_mode_determined	handle	once-flag guarding igrp_sim_eff_mode (:790-794)
+igrp.pr.c	igrp_stop_time	config	the simulation attribute `IGRP Stop Time`, read once and kept (:824-827)
+igrp.pr.c	spec_file_name.0	config	the delay table's file name, the simulation attribute `IGRP Metric Component Specification File` read once (:645-667)
+igrp.pr.c	spec_file_name_read.1	handle	once-flag guarding spec_file_name (:659-662)
+igrp_ot_support.ex.c	igrp_rte_table_columns_name_array	constant	the column names of the exported route table, an initialised array of literals (:38)
+igrp_ot_support.ex.c	ot_igrp_rte_table_template.0	network	the output-table template of igrp's route table, created during the run (:61, :86-87)
 oms_failrec_support.ex.c	oms_failrec_info_ptr.5	network	the run's one failure/recovery schedule, created by the first oms_failrec_info_record_init of any Failure Recovery node and added to by every later one (:69, :80-95)
 oms_failrec_support.ex.c	oms_failrec_info_ptr.4	network	a SECOND schedule, oms_failrec_info_record_init_from_file's own, created by its first call and separate from the one above (:109, :157-164)
 oms_failrec_support.ex.c	previous_event_schedule_time.3	network	the earliest time init_from_file has scheduled a call for, across every Failure Recovery node of the run (:124, :270-288)
@@ -659,3 +1004,26 @@ wlan_dispatch.pr.c	WLANC_DATA_QOS_FD	constant	a field index of the wlan packet f
 wlan_dispatch.pr.c	WLANC_DATA_TYPE_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
 wlan_dispatch.pr.c	bss_id_type	network	how the run's stations identify their BSS, decided by the first station from its subnet (wlan_mac.pr.c, BSS_INIT)
 wlan_dispatch.pr.c	global_ap_pos_info_head	network	the list of the run's access points and their positions
+ethernet_support.ex.c	ethernet_pk_fdstruct_pmh	handle	a pool handle from the kernel shim, for the ethernet_v2 "fields" structure (:25-26, :53-58)
+ethernet_support.ex.c	pk_fdstruct_pmo_defined	handle	once-flag: the "fields" structure pool was defined
+ethernet_support.ex.c	sim_attr_val.0	config	the "Eth Hub Optimization" simulation attribute, read once (:153-176)
+ethernet_support.ex.c	val_already_obtained.1	handle	once-flag guarding the read of "Eth Hub Optimization"
+llm_mac.pr.c	bin_size	constant	initialised to 1.0 in its declaration and never assigned (:84)
+llm_mac.pr.c	do_routed_bgutil	config	whether the run has routed background demands; every llm_mac writes the same value at its initialisation (:370-377)
+llm_mac.pr.c	last_bin_bps_load.1	network	the last load bin of whichever llm_mac called last, shared by every LAN of the run (:4070, finding K131)
+llm_mac.pr.c	last_bin_pkcount.0	network	the last packet-count bin of whichever llm_mac called last, shared by every LAN of the run (:4071, finding K131)
+llm_mac.pr.c	llm_mac_ring_id	network	a counter that hands out the Ring ID of each shared FDDI or Token Ring LAN, in initialisation order (:80, :801-818)
+llm_support.ex.c	LlmI_Lan_Handle_Table	network	the run's LAN handles, keyed by LAN node (:28, :51-82)
+llm_support.ex.c	lan_dbase_created.1	handle	once-flag: the performance database was allocated
+llm_support.ex.c	lan_dbase_ptr.0	config	the parsed performance tables, one per LAN type, read once from ref/data (:394-450)
+llm_support.ex.c	trans_conn_rec_poolmem_handle.2	handle	a pool handle from the kernel shim
+llms_notif_log_support.ex.c	incorrect_link_datarate_logged.1	network	this run already logged a link data rate unequal to the LAN's (:91-103)
+llms_notif_log_support.ex.c	incorrect_link_delay_logged.0	network	this run already logged a nonzero link delay (:186)
+llms_notif_log_support.ex.c	llm_config_warn_log_handle	handle	a log handle from the kernel shim
+llms_notif_log_support.ex.c	llm_notif_log_initialized.2	handle	once-flag: the log handles were created
+llms_notif_log_support.ex.c	llm_perf_results_log_handle	handle	a log handle from the kernel shim
+llms_notif_log_support.ex.c	llm_prot_warn_log_handle	handle	a log handle from the kernel shim
+oms_bkg_util.ex.c	already_called.3	handle	once-flag guarding the read of the traffic growth factor (:43-60)
+oms_bkg_util.ex.c	long_interval_end_num.0	config	the micro-simulation duration of the "Bgutil Traffic Config" object, or 100 without one, read once at the first rise from zero background utilisation (:299-366)
+oms_bkg_util.ex.c	long_interval_num.1	config	the analytical duration of the "Bgutil Traffic Config" object, or 150 without one, read once with long_interval_end_num (:299-366)
+oms_bkg_util.ex.c	traffic_growth_factor.2	config	the "Traffic Scaling Factor" simulation attribute, read once
