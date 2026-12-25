@@ -1,26 +1,24 @@
 /* ref_ip_rte_view.c -- a reference-layout view of one node's IP interface table, for the
  * reference models that read ANOTHER node's IP module data (ref/src/serial_hub.pr.c is the first).
  *
- * PROVENANCE: two parts, kept apart.
+ * PROVENANCE: ours, in two parts.
  *
- *   (1) OURS: netlab_ref_ip_rte_view_create and _destroy. The reference's IpT_Rte_Module_Data is
+ *   (1) netlab_ref_ip_rte_view_create and _destroy. The reference's IpT_Rte_Module_Data is
  *       the module memory of its own ip_dispatch; this product's IP is its own (sim/modules/ip),
  *       so there is no such structure to hand out. These two build one from the rows our C++
- *       seam (src/ref_ip_support.cpp, ip_support_module_data_get) reads off our IP's interface
+ *       seam (src/ref_ip_support.cpp, netlab_ref_ip_rte_view_get) reads off our IP's interface
  *       table. Only the members listed in netlab_ref_ip_rte_view_create are filled; every other
  *       member of the module data and of each interface is zero / OPC_NIL, and a model that reads
  *       one of those reads nothing this product computed. The layouts are the reference's own
- *       headers (ref/include/ip_rte_support.h, ip_rte_v4.h), included and not restated.
+ *       headers (ref/include/ip_rte_support.h, ip_rte_v4.h), included and not restated. The view
+ *       is what ip_support_module_data_get answers for an IP node the bridge to the IP support
+ *       layer built no module data for (src/ip_rte_bridge.c; finding K102).
+ *       Until the merge with the IP support layer (2026-12-24) this file also held verbatim
+ *       copies of three procedures of ip/ip_rte_support.ex.c -- ip_rte_intf_tbl_access,
+ *       inet_rte_intf_tbl_access and ip_rte_phys_intf_index_from_link_id_obtain_core -- which the
+ *       reference's whole file, now in the build (ref/src/ip_rte_support.ex.c), defines.
  *
- *   (2) THE REFERENCE'S CODE, copied verbatim (indentation and comments included) from
- *       ~/opnet_std/std/ip/ip_rte_support.ex.c: ip_rte_intf_tbl_access (:3671-3696),
- *       inet_rte_intf_tbl_access (:3725-3750) and ip_rte_phys_intf_index_from_link_id_obtain_core
- *       (:3946-4010). Not our work; used under the permission recorded in sim/CONTRACT.md. The only
- *       change is that each is preceded by a line naming its source. The rest of that file is not
- *       ported: with it, serial_hub's link closure is the 30 files sim/tools/opnet/port_rank.py
- *       measures (sim/docs/node-models.md, "serial_hub"); without it, four procedures.
- *
- * (3) OURS: rsvp_hop_in_record_route_set, a refusal by name (at the end of the file).
+ *   (2) rsvp_hop_in_record_route_set, a refusal by name (at the end of the file).
  *
  * This is C and not C++ because ip_rte_support.h reaches the reference's vos.h, which cannot be
  * compiled as C++ (vos.h:1779); oma_ot_shim.c says the same.
@@ -128,129 +126,6 @@ netlab_ref_ip_rte_view_destroy (IpT_Rte_Module_Data* iprmd_ptr)
 		}
 	free (iprmd_ptr->interface_table.intf_info_ptr_array);
 	free (iprmd_ptr);
-	}
-
-/* ---- the reference's, verbatim: ip/ip_rte_support.ex.c:3671-3696 ---------------------------- */
-IpT_Interface_Info*	
-ip_rte_intf_tbl_access (struct IpT_Rte_Module_Data* iprmd_ptr, int i)
-	{
-	/** This function returns the ith element in the table	**/
-
-	FIN (ip_rte_intf_tbl_access (iprmd_ptr, i));
-
-	/* Make sure that the index specified is less than the	*/
-	/* number of interfaces.								*/
-	if ((i < ip_rte_num_interfaces_get (iprmd_ptr)) &&
-		(i >= 0))
-		{
-		FRET (iprmd_ptr->interface_table.intf_info_ptr_array[i]);
-		}
-	else
-		{
-		/* The interface table index is invalid. Generate a	*/
-		/* recoverable error.								*/
-		char	msg_str[128];
-		sprintf (msg_str, "(%d) is invalid. The interface table size is %d.", i, ip_rte_num_interfaces_get (iprmd_ptr));
-		op_sim_error (OPC_SIM_ERROR_RECOVER, "In function ip_rte_intf_tbl_access, the specified index", msg_str);
-		}
-
-	/* Dummy return call just to avoid compilation warnings*/
-	FRET (OPC_NIL);
-	}
-
-/* ---- the reference's, verbatim: ip/ip_rte_support.ex.c:3725-3750 ---------------------------- */
-IpT_Interface_Info*	
-inet_rte_intf_tbl_access (struct IpT_Rte_Module_Data* iprmd_ptr, int i)
-	{
-	/** This function returns the ith element in the table	**/
-
-	FIN (inet_rte_intf_tbl_access (iprmd_ptr, i));
-
-	/* Make sure that the index specified is less than the	*/
-	/* number of interfaces.								*/
-	if ((i < inet_rte_num_interfaces_get (iprmd_ptr)) &&
-		(i >= 0))
-		{
-		FRET (iprmd_ptr->interface_table.intf_info_ptr_array[i]);
-		}
-	else
-		{
-		/* The interface table index is invalid. Generate a	*/
-		/* recoverable error.								*/
-		char	msg_str[128];
-		sprintf (msg_str, "(%d) is invalid. The interface table size is %d.", i, inet_rte_num_interfaces_get (iprmd_ptr));
-		op_sim_error (OPC_SIM_ERROR_RECOVER, "In function inet_rte_intf_tbl_access, the specified index", msg_str);
-		}
-
-	/* Dummy return call just to avoid compilation warnings*/
-	FRET (OPC_NIL);
-	}
-
-/* ---- the reference's, verbatim: ip/ip_rte_support.ex.c:3946-4010 ---------------------------- */
-int			
-ip_rte_phys_intf_index_from_link_id_obtain_core (IpT_Rte_Module_Data * iprmd_ptr, Objid link_objid,
-	Boolean group_intf_check, int* member_intf_index_ptr)
-	{
-	int						i, num_interfaces;
-	IpT_Interface_Info*		intf_info_ptr;
-	int						member_intf_index, num_member_intfs;
-	IpT_Group_Intf_Info*	group_info_ptr;
-	IpT_Member_Intf_Info*	member_intf_ptr;
-
-	/** This function returns the index in teh interface table	**/
-	/** of the physical interface that is connected to the		**/
-	/** specified link.											**/
-	
-	FIN (ip_rte_phys_intf_index_from_link_id_obtain_core (iprmd_ptr, link_objid));
-
-	num_interfaces = inet_rte_num_interfaces_get (iprmd_ptr);
-	
-	for (i = 0; i < num_interfaces; i++)
-		{
-		intf_info_ptr = inet_rte_intf_tbl_access (iprmd_ptr, i);
-
-		/* Check whether this interface is connected to the link*/
-		if (ip_rte_intf_conn_link_objid_get (intf_info_ptr) == link_objid)
-			{
-			/* We have found the correct interface				*/
-			FRET (i);
-			}
-
-		/* Check if we need to handle group interfaces.			*/
-		if ((group_intf_check) && (ip_rte_intf_is_group (intf_info_ptr)))
-			{
-			/* Get a handle to the group information structure	*/
-			group_info_ptr = intf_info_ptr->phys_intf_info_ptr->group_info_ptr;
-
-			/* Get the number of member interfaces.				*/
-			num_member_intfs = group_info_ptr->num_members;
-
-			/* Go through the member interfaces of this group	*/
-			/* and check if the link is connected to one of them*/
-			for (member_intf_index = 0; member_intf_index < num_member_intfs; member_intf_index++)
-				{
-				/* Get a handle to the ith member.				*/
-				member_intf_ptr = &(group_info_ptr->member_intf_array[member_intf_index]);
-
-				/* Check if the link is connected to this		*/
-				/* member interface.							*/
-				if (link_objid == member_intf_ptr->connected_link_objid)
-					{
-					/* Fill in the member interface.			*/
-					*member_intf_index_ptr = member_intf_index;
-
-					/* Return the index of the interface group	*/
-					FRET (i);
-					}
-				}
-			}
-
-		/* Skip subinterfaces									*/
-		i += ip_rte_num_subinterfaces_get (intf_info_ptr);
-		}
-
-	/* We did not find a matching interface. return undef		*/
-	FRET (IPC_INTF_INDEX_INVALID);
 	}
 
 /* ---- ours: rsvp_hop_in_record_route_set --------------------------------------------------------

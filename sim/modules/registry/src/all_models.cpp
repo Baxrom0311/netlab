@@ -47,6 +47,7 @@ RegisterResult register_all_process_models(process::Network& net, apps::EnvPtr e
     note(r.refusals, "refport::register_tr_formats", refport::register_tr_formats(net.formats()));
     note(r.refusals, "refport::register_atm_formats", refport::register_atm_formats(net.formats()));
     note(r.refusals, "refport::register_fddi_formats", refport::register_fddi_formats(net.formats()));
+    note(r.refusals, "refport::register_igrp_formats", refport::register_igrp_formats(net.formats()));
     note(r.refusals, "udp::register_udp", udp::register_udp(net));
     apps::register_models(net, env);
     arp::register_arp(net);

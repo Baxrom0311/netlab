@@ -31,6 +31,10 @@ typedef struct NetlabRefIpRteRow
 struct IpT_Rte_Module_Data* netlab_ref_ip_rte_view_create (Objid node_objid, Objid module_objid,
 	int num_rows, const NetlabRefIpRteRow* rows);
 void netlab_ref_ip_rte_view_destroy (struct IpT_Rte_Module_Data* iprmd_ptr);
+/* The view of the node's IP module data, built the first time the node is asked about in a run and
+ * kept for the run; OPC_NIL for a node with no IP, or whose IP has no interface table yet
+ * (src/ref_ip_support.cpp). */
+struct IpT_Rte_Module_Data* netlab_ref_ip_rte_view_get (Objid node_objid);
 
 #ifdef __cplusplus
 }

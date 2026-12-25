@@ -397,6 +397,17 @@ struct EvRecord {
 // op_ev_current, `rip/rip_ng.pr.c:1183` reads the ICI of a timer it scheduled earlier; both forms
 // resolve here.
 KpResult<EvRecord> ev_record(ProcessorModule& m, const Evhandle& h) {
+    // A forced interrupt is delivered inside the call that raised it and has no event record of
+    // the scheduler's, so op_ev_current hands back a handle with no id. It is still the current
+    // event, and the reference reads its state through it: the IP observer forces a remote
+    // interrupt on each client with the client's record installed as the event state
+    // (ip/ip_observer.pr.c:314-316), and rrp_mgr reads it as `op_ev_state (op_ev_current ())`
+    // (ref/src/rrp_mgr.pr.c:267-270). Answered for exactly the current forced interrupt's handle.
+    if (const Interrupt* in = m.current_interrupt(); in && in->ev_id == 0 && !h.valid()) {
+        const Evhandle cur = m.current_evhandle();
+        if (cur == h && cur.time == h.time && cur.type == h.type && cur.code == h.code)
+            return EvRecord{in->state, in->source, in->ici ? &*in->ici : nullptr};
+    }
     if (!h.valid()) return kp_fail(KpError::InvalidHandle);
     if (const Interrupt* in = m.current_interrupt(); in && m.current_evhandle() == h)
         return EvRecord{in->state, in->source, in->ici ? &*in->ici : nullptr};
@@ -2448,6 +2459,19 @@ KpResult<ProHandle> oms_pr_process_register(ObjId node, ObjId module_id, ProHand
     if (name.empty() || !h.valid()) return kp_fail(KpError::InvalidArgument);
     if (!m->network().valid(node) || !m->network().valid(module_id)) return kp_fail(KpError::InvalidObject);
     m->network().registry().register_process(node, module_id, h, std::string(name));
+    // The reference's utilities/oms/oms_pr.ex.c:129-134 sets four attributes on every record it
+    // creates, and the reference's models read them back from records that are not their own:
+    // eth_mac_v2 asks the `arp` record it discovers for its "module objid"
+    // (refport/ref/src/eth_mac_v2.pr.c:946-951) and ends the run when it is not there. The
+    // registry keeps node, module and name as members of the record, so until 2026-12-23 a record a
+    // native model registered had none of the four as attributes, and the reference's coax MAC
+    // could not find this product's ARP. Three are set here, as refport's oms_pr_process_register
+    // sets them for reference callers; "process handle" is not, there or here: a Prohandle is not
+    // an attribute value of this registry.
+    auto& reg = m->network().registry();
+    (void)reg.set_attr(h, "node objid", AttrValue{node});
+    (void)reg.set_attr(h, "module objid", AttrValue{module_id});
+    (void)reg.set_attr(h, "process name", AttrValue{std::string(name)});
     return h;
 }
 

@@ -29,6 +29,14 @@ KpStatus ProcessModelRegistry::add_declarer(std::string model, AttrDeclarer d) {
     return {};
 }
 
+KpStatus ProcessModelRegistry::add_network_init(std::string name, NetworkInit fn) {
+    if (name.empty() || !fn) return kp_fail(KpError::InvalidArgument);
+    for (const auto& [n, f] : inits_)
+        if (n == name) return kp_fail(KpError::Duplicate);
+    inits_.emplace_back(std::move(name), std::move(fn));
+    return {};
+}
+
 const ProcessModelRegistry::AttrDeclarer* ProcessModelRegistry::declarer(std::string_view model) const {
     auto it = declarers_.find(model);
     return it == declarers_.end() ? nullptr : &it->second;
