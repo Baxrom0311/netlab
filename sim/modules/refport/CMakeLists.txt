@@ -175,7 +175,15 @@ add_library(netlab_refport
   ref/src/ams_atm_call_dst_v3.pr.c
   ref/src/fddi_addr_resolve_sup_v4.ex.c
   ref/src/fddi_mac_v4.pr.c
-  ref/src/eth_mac_v2.pr.c)
+  ref/src/eth_mac_v2.pr.c
+  # llm/llm_mac.pr.c's link closure, 2026-12-25. ref/src/llm_mac.pr.c itself is copied in and NOT
+  # listed here: it calls ip_support_ip_pkt_socket_info_extract and
+  # ip_support_ip_pkt_socket_info_contents_destroy (ip/ip_support.ex.c), which no file in this
+  # build defines yet, so whole_archive_link would fail on it. It joins when ip_support.ex.c does.
+  ref/src/llm_support.ex.c
+  ref/src/llms_notif_log_support.ex.c
+  ref/src/ethernet_support.ex.c
+  ref/src/oms_bkg_util.ex.c)
 
 target_include_directories(netlab_refport PUBLIC include ref/include)
 
@@ -495,6 +503,15 @@ set_source_files_properties(ref/src/oms_buffer.ex.c
 # Process models GENERATED from the reference's .pr.m by the reference's own op_mko (each file's
 # header names its manifest row), 2026-12-22. They are the same generated form as a shipped
 # .pr.c and take the same relaxation.
+# llm_mac's support files, 2026-12-25. Nothing beyond the relaxation block is assumed; what each
+# needs is what the GCC and Clang builds of this target report, and is written here.
+set_source_files_properties(
+  ref/src/llm_support.ex.c
+  ref/src/llms_notif_log_support.ex.c
+  ref/src/ethernet_support.ex.c
+  ref/src/oms_bkg_util.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(
   ref/src/tr_hub_proc.pr.c
   ref/src/fddi_hub_proc.pr.c
