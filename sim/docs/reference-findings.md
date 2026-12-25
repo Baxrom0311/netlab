@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 72
+    open findings: 73
 
 ## Settled by a reading, and NOT a finding
 
@@ -13620,6 +13620,37 @@ should not spend it again.
   them), `test_nodelib_import.py` (`check_triggers`, the K88 and WLAN known answers),
   `netlab_netmodel_tests "[k115]"` (the refusal), and `netlab_device_coverage_tests
   "[wlan_devices]"`, whose access point acknowledges 21 frames on the library's triggers alone.
+
+### K117 — a library switch's or bridge's port MACs lack the node model's "Default (Switch)" row, so they drop unicast for other stations
+
+- **Module:** model (device library presets), ethernet (`ethernet_mac_v2`); found by
+  branch `sim/ptp-multichannel` running `ethernet8_switched_pkt_analyzer_adv` linked to two stations
+- **Status:** open 2026-12-24, VERIFIED by reading both sides and by running the library device
+- **Reference:** `utilities/packet_analyzer/ethernet8_switched_pkt_analyzer_adv.nd.m` and
+  `ethernet/ethernet4_switch_adv.nd.m` give each `ethernet_mac_v2` port MAC the `Default (Switch)`
+  row of `MAC Parameters`: `strings -n 1` of the first shows eight `mac_<p>.MAC Parameters` promotions and eight `Default (Switch)` assignments, and
+  `ethernet/ethernet4_switch_adv.nd.m` four and four. `ethernet/ethernet_mac_v2.pr.m` declares that
+  symbol as the row with `Promiscuous Mode` = `Enabled` (its strings, after `Default (Switch)`), and
+  the MAC reads it (`ethernet_mac_v2.pr.c:541`, `op_ima_obj_attr_get (..., "Promiscuous Mode", ...)`).
+- **Ours:** `sim/tools/opnet/census/nd_mac_parameter_presets.py:41` (`MODELS` is `eth_mac_v2`,
+  `fddi_mac_v4`, `tr_mac_op_v2`: `ethernet_mac_v2` is not read), so
+  `sim/modules/model/library/devices/module_attr_presets.tsv` holds no row for any
+  `ethernet_mac_v2`, and a document-built port MAC keeps the model's default, Promiscuous Mode off;
+  `sim/modules/ethernet/src/mac.cpp:795-806` then accepts only its own address, its group, and
+  broadcast or multicast.
+- **What differs:** a library Ethernet switch or bridge built from its device document drops every
+  unicast frame addressed to a station behind another port; in the reference its port MACs are
+  promiscuous and the bridge forwards it. Broadcast crosses either way, which is why the WLAN bridge
+  case (broadcast) did not show it.
+- **Observable:** `ethernet8_switched_pkt_analyzer_adv` between two `ethernet_station_adv`, one
+  sending 50 unicast frames from 4.5 s every 10 ms to the other
+  (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`, the switched case): with the
+  document's presets, 50 frames arrive at port 0 and none leave port 1 (the one frame there is the
+  bridge's BPDU); with the eight port MACs' Promiscuous Mode set as the node model sets it, all 50
+  reach the second station's sink.
+- **Tests:** that case sets the switch's MACs promiscuous itself, marked `// K117 workaround`, until
+  the preset table carries the row; nothing yet pins the library's own presets for
+  `ethernet_mac_v2`.
 
 ### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
 

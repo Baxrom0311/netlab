@@ -105,9 +105,10 @@ FormatDef wlan_mac_request_format() {
     FormatDef d;
     d.name = std::string(ici_name::kWlanMacRequest);
     d.fields = {
-        FieldDef::int_("dest_addr", 64),
-        FieldDef::int_("protocol_type", 32),
-        FieldDef::int_("type_of_service", 32),
+        // wireless_lan/wlan_mac_request.ic.m declares -1, -1 and 0.
+        FieldDef::int_("dest_addr", 64, -1),
+        FieldDef::int_("protocol_type", 32, -1),
+        FieldDef::int_("type_of_service", 32, 0),
     };
     return d;
 }
@@ -116,9 +117,10 @@ FormatDef wlan_mac_ind_format() {
     FormatDef d;
     d.name = std::string(ici_name::kWlanMacInd);
     d.fields = {
-        FieldDef::int_("dest_addr", 64),
-        FieldDef::int_("src_addr", 64),
-        FieldDef::int_("protocol_type", 32),
+        // wireless_lan/wlan_mac_ind.ic.m declares -1, -1 and 0.
+        FieldDef::int_("dest_addr", 64, -1),
+        FieldDef::int_("src_addr", 64, -1),
+        FieldDef::int_("protocol_type", 32, 0),
     };
     return d;
 }
@@ -128,10 +130,11 @@ FormatDef eth_mac_ind_format() {
     FormatDef d;
     d.name = std::string(ici_name::kEthMacInd);
     d.fields = {
-        FieldDef::int_("dest_addr", 64),
-        FieldDef::int_("src_addr", 64),
-        FieldDef::int_("protocol_type", 32),
-        FieldDef::int_("vlan_id", 32),
+        // ethernet/eth_mac_ind.ic.m declares -1, -1, 0 and 0.
+        FieldDef::int_("dest_addr", 64, -1),
+        FieldDef::int_("src_addr", 64, -1),
+        FieldDef::int_("protocol_type", 32, 0),
+        FieldDef::int_("vlan_id", 32, 0),
     };
     return d;
 }

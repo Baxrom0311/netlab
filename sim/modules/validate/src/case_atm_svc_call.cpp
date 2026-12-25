@@ -240,7 +240,8 @@ ValidationCase atm_uni_svc_call() {
         // ---- the call ----
         timed(stat("src.ATM_call_control", "ATM.Call Setup Time (sec)", Reduction::Mean, "call setup time", "s",
                    tick, "...src.ATM_call_control.ATM.Call Setup Time (sec)",
-                   "Written once, at CONNECT (ref/src/ams_atm_call_control.pr.c:2419): 43.705473 us here.")),
+                   "Written once, at CONNECT (ref/src/ams_atm_call_control.pr.c:2419): 27.60465 us here and "
+                   "on the reference's kernel (opnet.ref).")),
         stat("src.ATM_call_control", "ATM.Call Blocking Ratio (%)", Reduction::Mean, "call blocking ratio", "%",
              EquivalenceBand{.absolute = 1e-12, .relative = 0.0},
              "...src.ATM_call_control.ATM.Call Blocking Ratio (%)",
