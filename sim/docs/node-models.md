@@ -767,24 +767,25 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **157** |
+| process models in the registry | **177** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **213** |
-| **D2** buildable today | **210** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 188, holding 3265 / 3265 point-to-point, 47 / 47 bus and 3 / 3 radio transmitters / receivers |
+| **D1** model-complete | **228** |
+| **D2** buildable today | **225** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 202, holding 3294 / 3294 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 20 models |
 | model-complete and refused by name | 3 |
-| partially covered | 144 |
-| no model at all | 44 |
-| exactly one model short | 79 |
-| ...of which D2 the moment that model lands | 62 |
-| ...of which transceiver-free | **22** |
+| partially covered | 145 |
+| no model at all | 28 |
+| exactly one model short | 77 |
+| ...of which D2 the moment that model lands | 50 |
+| ...of which transceiver-free | **21** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
 model short, by the model, where it would complete more than one device (devices/of which D2 at
-once): `mobile_ip_reg_mgr` 12/12, `llm_mac` 9/9, `tdma_mac` 5/0, `docsis_cmts` 4/0, `srp_mac_v2`
-3/3, `umts_gtp` 3/3, `docsis_cm` 2/0, `frms_frad_mgr_v2` 2/2, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2,
-`wimax_mac` 2/0. The registry's names, every D1 device and each refusal's reason are in
+once): `llm_mac` 9/9, `tdma_mac` 7/0, `wimax_mac` 7/0, `docsis_cmts` 4/0, `frms_frad_mgr_v2` 3/3,
+`smart_mac` 3/0, `srp_mac_v2` 3/3, `umts_gtp` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2,
+`tpal_aal5_if_v2` 2/2. The registry's names, every D1 device and each refusal's reason are in
 `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->

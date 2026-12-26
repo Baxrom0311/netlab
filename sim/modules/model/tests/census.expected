@@ -3,28 +3,33 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 157
+registry 177
 devices 401
 library_models 165
 d0 4
-d1 213
-d2 210
-partial 144
-uncovered 44
-one_short 79
-one_short_d2 62
-one_short_txfree 22
+d1 228
+d2 225
+partial 145
+uncovered 28
+one_short 77
+one_short_d2 50
+one_short_txfree 21
 refused 3
-run_with_transceivers 188
-pt_tx 3265
-pt_rx 3265
+run_with_transceivers 202
+pt_tx 3294
+pt_rx 3294
 bus_tx 47
 bus_rx 47
-radio_tx 3
-radio_rx 3
+radio_tx 11
+radio_rx 11
+bulk_models 20
+bulk_devices_run 15
 # the registry, by name
+model 802_15_4_mac
 model Plane
 model acb_fifo
+model acb_fifo_ms
+model acp_fifo
 model ams_aal5_conn_v3
 model ams_aal_disp_v3
 model ams_aal_sscop
@@ -51,6 +56,9 @@ model bridge_dispatch_v2
 model bridge_mac_relay_entity_v2
 model bridge_protocol_entity
 model bursty_source
+model cisco_aironet
+model cloud_encap
+model csma_ca
 model dhcp_mgr
 model dist_source
 model docsis_attribute_definer
@@ -67,14 +75,19 @@ model eth_sink_v2
 model ethernet_hub_v2
 model ethernet_mac_interface
 model ethernet_mac_v2
+model fc_mac
 model fddi_hub_proc
 model fddi_mac_interface
 model fddi_mac_v4
+model fddi_ring_out_proc
 model fr_access
 model fr_switch
+model frms_mgmt_v2
+model frms_traf_gen
 model gna_clsvr_mgr
 model gna_custom_app_mgr
 model gna_database_mgr
+model gna_discv_mgr
 model gna_email_cli
 model gna_email_mgr
 model gna_ftp_cli
@@ -118,6 +131,7 @@ model isis_neighbor_fsm
 model jam_pulse_proc
 model legacy_protocols
 model manet_rte_mgr
+model mobile_ip_reg_mgr
 model mpls_config
 model mpls_discovery_mgr
 model mpls_ldp_mgr
@@ -132,6 +146,7 @@ model of_datapath_v13
 model oms_bgutil_attr_definer
 model oms_buffer_pool_demo
 model oms_failrec
+model oms_mux_demux_mac_interface
 model oms_packet_discarder
 model oms_resource_manager
 model oms_simple_cpu
@@ -161,7 +176,10 @@ model simple_jammer_source
 model simple_source
 model sink
 model smart_mac_config
+model sna_host
+model sna_sess_cntl
 model starburst_end_sim_info
+model starburst_sink
 model task_config
 model tcp_conn_v3
 model tcp_manager_v3
@@ -173,6 +191,10 @@ model tr_hub_proc
 model tr_llc_interface_v2
 model tr_mac_interface
 model tr_mac_op_v2
+model tr_ring_out_proc
+model traffic_engine
+model umts_layer1_mgr
+model wimax_attribute_definer
 model wlan_dispatch
 model wlan_mac
 model wlan_mac_hcf
@@ -225,6 +247,7 @@ device atm_wkstn_adv D2
 device eth16_ethch16_fddi16_tr16_switch_adv D2
 device eth2_fddi2_tr2_switch_adv D2
 device eth4_fddi4_tr4_switch_adv D2
+device eth4_slip4_discovery_server_adv D2
 device eth4_slip4_multihomed_client_adv D2
 device eth4_slip4_multihomed_server_adv D2
 device eth64_sl64_cloud_adv D2
@@ -328,6 +351,12 @@ device jam_sb_adv D1
 device lightweight_node D2
 device load_balancer_e16 D2
 device manet_gtwy_wlan_ethernet_slip4_adv D2
+device mip_ppp_wkstn_adv D2
+device mip_wlan_ethernet_slip4_adv D2
+device mipv6_ethernet_server_adv D2
+device mipv6_ethernet_wkstn_adv D2
+device mipv6_ppp_server_adv D2
+device mipv6_ppp_wkstn_adv D2
 device mpls_config D2
 device oms_bgutil_attrib_definer_adv D2
 device oms_buffer_pool_demo D2
@@ -354,6 +383,7 @@ device slip2_gtwy_adv D2
 device slip4_gtwy_adv D2
 device slip8_gtwy_adv D2
 device smac_config D2
+device sna_mainframe D2
 device starburst_end_sim_info D2
 device telecom_cell_site D2
 device telecom_mux D2
@@ -390,8 +420,15 @@ device tr_server_adv D2
 device tr_slip8_gtwy_adv D2
 device tr_station_adv D2
 device tr_wkstn_adv D2
+device wimax_attr_definer_adv D2
+device wlan2_router_adv D2
 device wlan_eth_bridge_adv D2
+device wlan_ethernet_router_adv D2
+device wlan_ethernet_slip4_adv D2
+device wlan_fddi2_tr2_router_adv D2
+device wlan_server_adv D2
 device wlan_station_adv D2
+device wlan_wkstn_adv D2
 device xDSL_ATM_uplink_adv D2
 device xDSL_modem_adv D2
 # model-complete and refused by name: the first reason
@@ -399,21 +436,21 @@ refusal ethernet2_bridge_adv -- statistic wire from 'hub_tx_0' names 'point-to-p
 refusal jam_pulsed_adv -- transceiver 'tx' is a radio served by 'jam_pulse_proc', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
 refusal jam_sb_adv -- transceiver 'rt_0' is a radio served by 'simple_jammer_source', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
 # exactly one model short, by the model: devices, of which D2 the moment it lands
-short mobile_ip_reg_mgr 12 12
 short llm_mac 9 9
-short tdma_mac 5 0
+short tdma_mac 7 0
+short wimax_mac 7 0
 short docsis_cmts 4 0
+short frms_frad_mgr_v2 3 3
+short smart_mac 3 0
 short srp_mac_v2 3 3
 short umts_gtp 3 3
 short docsis_cm 2 0
-short frms_frad_mgr_v2 2 2
 short h323_mgr 2 2
 short tpal_aal5_if_v2 2 2
-short wimax_mac 2 0
+short Starburst_edge 1 1
 short Starburst_hub 1 0
 short comm_station 1 0
 short gdc_dispatch 1 1
-short gna_discv_mgr 1 1
 short haipe_multicast_config 1 1
 short haipe_transform_config 1 1
 short ip_attribute_definer 1 1
@@ -441,5 +478,4 @@ short sna_tn3270_server 1 1
 short tcp_traffic_analyzer 1 1
 short tdma_config 1 1
 short umts_repeater 1 0
-short wimax_attribute_definer 1 1
 short x25_rte 1 1

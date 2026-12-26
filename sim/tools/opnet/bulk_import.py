@@ -308,6 +308,11 @@ DEFERRED = {
     'docsis_standalone_cm': 'first passes on the merge with #330, after this landing was verified: the next landing',
     'pnni_rte': 'first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing',
 }
+# First pass on the merge with #346 (sim/ip-support, whose IP support cycle was their only cause),
+# after this landing had been verified: the next landing, with the two above.
+for _m in ('app_demand', 'ip_attribute_definer', 'oms_basetraf_src', 'qos_attribute_definer', 'tpal_aal5_if_v2',
+           'umts_sgsn'):
+    DEFERRED[_m] = 'first passes on the merge with #346 (the IP support cycle was its cause): the next landing'
 
 
 # Models another branch owns, with their integration and cases: measured here like every other,
