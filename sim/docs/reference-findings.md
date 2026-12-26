@@ -10588,8 +10588,7 @@ should not spend it again.
   index above 2047 -- so this is not resolved at the boundary. `-Wno-format` is set on
   `ref/src/oms_pr.ex.c` alone, with the finding named at the line, and the encoding question is
   routed to `sim/modules/process`'s owner.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
-  no frame and B receives nothing. The warning is suppressed per file, not globally, so a second file wanting it
+- **Tests:** none yet. The warning is suppressed per file, not globally, so a second file wanting it
   has to say so.
 
 ### K40 — the reference's own header promises 256 bytes its own callers do not supply
@@ -13584,8 +13583,7 @@ should not spend it again.
   this product's IP sets the same.
 - **Observable:** a reference model that composes a metric from these (IGRP, EIGRP) computes it from
   the link speed alone, as for an interface left at its defaults with no traffic through it.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
-  no frame and B receives nothing.runs a reference model that reads them; the IGRP port is where they will be
+- **Tests:** none yet runs a reference model that reads them; the IGRP port is where they will be
   asserted.
 
 ### K104 — the mirror route table carries this product's IPv4 routes only, with integer metrics and a 32-bit process number
