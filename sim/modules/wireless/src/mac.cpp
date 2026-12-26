@@ -1090,20 +1090,28 @@ void WlanMac::defer_enter() { schedule_deference(); }
 void WlanMac::defer_exit() { handle_common_interrupt(); }
 
 void WlanMac::bkoff_needed_enter() {
-    // MEASURED: a response (ACK or CTS) never backs off, and neither does the first attempt at a
-    // frame that found the medium idle for a DIFS. A backoff is needed when the medium was busy
-    // when we wanted to send, after any failure, and after a successful transmission (the
-    // post-transmission contention window).
+    // The reference's DCF deference (`wlan_mac.pr.c:6418-6498`) decides the backoff flag in one
+    // chain, and this follows it. A response (ACK or CTS) never backs off (`:6418-6427`), nor does
+    // the data frame that follows a CTS or the next fragment of a burst, which both ride on
+    // `cts_received_` here (`:6418-6439`). A frame that found the medium idle for a DIFS never
+    // gets here: IDLE sends it at once (`tr_idle_tx`, the reference's immediate_xmt).
     if (response_to_send_ != FrameType::None) {
         need_backoff_ = false;
         return;
     }
     if (cts_received_) {
-        // The data frame of an RTS/CTS exchange follows the CTS after SIFS, with no backoff.
         need_backoff_ = false;
         return;
     }
-    need_backoff_ = need_backoff_ || short_retry_count_ + long_retry_count_ > 0;
+    // Finding W31: every other deference ends in a backoff. After an EIFS the flag was set where
+    // the EIFS was consumed (`schedule_deference`, `:6444-6462`); in a contention window the
+    // window itself is the backoff (`c_perform_backoff`, `:6467-6475`); and otherwise the
+    // reference's last branch sets it - "If the station needs to transmit or retransmit frame,
+    // it will defer for NAV duration plus DIFS duration and then backoff" (`:6490-6498`). Ours
+    // kept whatever the flag last was, so the data frame of a station that had just answered a
+    // frame (the response branch cleared the flag), or the first frame of a run that met a busy
+    // medium (the flag starts false), went a DIFS after the medium went idle with no backoff.
+    if (!cw_required_) need_backoff_ = true;
 }
 
 void WlanMac::backoff_enter() {
@@ -1182,9 +1190,15 @@ void WlanMac::transmit_enter() {
     cancel_deference();
     backoff_pending_ = false;
     backoff_frozen_ = false;
-    backoff_slots_ = kBackoffSlotsUnset;
 
     // A pending response has absolute priority: it is why we deferred only a SIFS.
+    //
+    // Finding W33: sending it leaves a frozen backoff where it is. The reference unsets its
+    // `backoff_slots` only when a backoff or a contention window completes (`wlan_mac.pr.c:8041-8052`),
+    // when IDLE sends a frame at once (`:7547`) and at initialisation - never for a response - so
+    // the slots a station had left when the frame it answers began are the slots it resumes with at
+    // its next deference (`:7740`). Ours unset them here for every transmission, so a station that
+    // answered a frame in the middle of its backoff or its contention window drew a fresh one.
     if (response_to_send_ != FrameType::None) {
         const FrameType t = response_to_send_;
         response_to_send_ = FrameType::None;
@@ -1221,6 +1235,11 @@ void WlanMac::transmit_enter() {
         note_sent(t, total, air_time(phy_, bits, control_rate_, true));
         return;
     }
+
+    // Every other frame is sent at once from IDLE, after a completed backoff or contention window,
+    // or straight after a CTS or a fragment's ACK - each a point where the reference's slots are
+    // unset or already were (W33, above).
+    backoff_slots_ = kBackoffSlotsUnset;
 
     // Finding W40: whatever is sent now ends the contention window it waited out
     // (SEND_NEW_FRAME_AFTER_CW, `wlan_mac.pr.c:290`, clears it at the window's end).
