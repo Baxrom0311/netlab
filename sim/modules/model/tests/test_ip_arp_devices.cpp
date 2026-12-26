@@ -1,0 +1,266 @@
+// D3 for the devices that hold our ip_dispatch and our ip_arp_v4 (finding I23, closed 2026-12-25):
+// two library ethernet_ip_station_adv, built from their device documents and linked by one duplex
+// point-to-point link, the first one's ip_traf_gen sending to the second's address.
+//
+// PROVENANCE: ours. What is asserted is what the reference's sources say happens:
+//   - ARP finds the node's one IP process and reads IP's interface table through the module data
+//     it publishes (ip/ip_arp_v4.pr.c:543-567, ip/ip_dispatch.pr.c:774), and serves the interface
+//     whose output stream is IP's stream to it (ip/ip_arp_v4.pr.c:431);
+//   - with ARP Sim Efficiency disabled, a datagram to an unresolved next hop is queued and one
+//     ARP request is broadcast (ip_arp_v4.pr.c, ip_packet_handle / arp_request_bcast); the
+//     destination answers with one unicast reply; the queued datagram is then sent;
+//   - ip_traf_gen sends one packet per flow at the flow's Start Time and records each packet IP
+//     hands up as "IP Traffic Generator.Traffic Received (packets/sec)" (ref/src/ip_traf_gen.pr.c:
+//     203-224, :252-314, :320-363).
+// Until I23 closed, every node holding both models ended the run at t = 0 on ARP's diagnosis, so
+// the second station received nothing (shown red by reverting sim/modules/arp/src/ip_arp_v4.cpp).
+
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "json_codec.hpp"
+#include "netlab/apps/config.hpp"
+#include "netlab/ethernet/shared.hpp"
+#include "netlab/ip/config.hpp"
+#include "netlab/model/coverage.hpp"
+#include "netlab/model/device_instance.hpp"
+#include "netlab/model/model.hpp"
+#include "netlab/process/module.hpp"
+#include "netlab/registry/all_models.hpp"
+
+namespace fs = std::filesystem;
+using namespace netlab;
+using model::NodeModel;
+using process::AttrValue;
+using process::ObjId;
+
+namespace {
+
+std::string slurp(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    REQUIRE(in.good());
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+const NodeModel& device(std::string_view name) {
+    static const std::vector<model::Model> lib = [] {
+        const fs::path dir(NLM_DEVICE_LIB_DIR);
+        std::vector<fs::path> files;
+        for (const auto& e : fs::directory_iterator(dir))
+            if (e.is_regular_file() && e.path().extension() == ".json") files.push_back(e.path());
+        std::sort(files.begin(), files.end());
+        std::vector<model::Model> out;
+        for (const auto& f : files) {
+            auto m = model::json::from_json(slurp(f));
+            REQUIRE(m.has_value());
+            out.push_back(std::move(*m));
+        }
+        REQUIRE(model::apply_module_attr_presets(out, slurp(dir / "module_attr_presets.tsv")).has_value());
+        return out;
+    }();
+    for (const auto& m : lib)
+        for (const auto& nm : m.node_models)
+            if (nm.name == name) return nm;
+    FAIL("no device " << name);
+    throw;  // unreachable
+}
+
+constexpr std::string_view kStation = "ethernet_ip_station_adv";
+
+// What the reference's node model gives the station's two streams between ip and arp and the
+// device library does not carry: the extended attribute `ip addr index` = 0, which names the
+// `Interface Information` row the stream serves (ethernet_ip_station_adv.nd.m, streams `port_0`
+// and `in_port_0`; finding K174). Our IP binds an interface to its streams by it
+// (ip/src/iface_plan.cpp, discover_iface_streams); without it IP's one interface has no stream and
+// is Unconnected, so the ARP finds no interface to serve and stays idle, as the reference's would.
+void tag_ip_arp_streams(process::Network& net, const model::DeviceInstance& d) {
+    int tagged = 0;
+    for (const auto& [from, to] : {std::pair{"ip", "arp"}, std::pair{"arp", "ip"}}) {
+        process::ProcessorModule* m = net.module(d.module(from));
+        REQUIRE(m != nullptr);
+        for (const auto& o : m->out_streams()) {
+            if (o.dest_module != d.module(to)) continue;
+            REQUIRE_FALSE(net.attr(o.stream, "ip addr index").has_value());  // the day the library carries it, this goes
+            net.set_attr(o.stream, "ip addr index", AttrValue{std::int64_t{0}});
+            ++tagged;
+        }
+    }
+    REQUIRE(tagged == 2);
+}
+constexpr double kStart = 1.0;
+
+struct Outcome {
+    bool ended = false;
+    std::string end_message;
+    std::vector<std::string> errors;
+    std::size_t a_tx = 0, b_tx = 0, a_rx = 0, b_rx = 0;  // frames each transceiver took
+    std::vector<process::Sample> b_rcvd;                // B's ip_traf_gen, packets IP handed up
+    std::vector<process::Sample> a_sent;                // A's ip_traf_gen, packets it sent
+};
+
+std::size_t frames(const process::Network& net, ObjId mod, bool tx) {
+    const auto* s = net.local_stat(mod, tx ? "point-to-point transmitter.busy" : "point-to-point receiver.busy");
+    REQUIRE(s != nullptr);
+    std::size_t n = 0;
+    for (const auto& x : *s)
+        if (x.value == 1.0) ++n;
+    return n;
+}
+
+// A and B, each an ethernet_ip_station_adv with one interface on 10.0.0.0/24, A's traffic
+// generator sending `packets` packets of 100 bytes to B every 0.5 s from kStart. With `parts` = 2
+// the two stations are in different partitions.
+Outcome run(int packets, std::uint32_t threads = 1, std::uint32_t parts = 1, bool efficiency = false) {
+    process::NetworkConfig cfg;
+    cfg.seed = 1;
+    cfg.threads = threads;
+    cfg.partitions = parts;
+    process::Network net(cfg);
+    auto env = std::make_shared<apps::AppsEnv>();
+    const auto r = registry::register_all_process_models(net, env);
+    REQUIRE(r.refusals.empty());
+    ethernet::EthShared shared;
+    ethernet::EthShared::install(net, shared);
+    // The ARP exchange itself, not the global address table the efficiency mode reads.
+    if (!efficiency) net.set_sim_attr("ARP Sim Efficiency", AttrValue{std::string("Disabled")});
+
+    auto a = model::instantiate_device(net, device(kStation), "a", 0);
+    REQUIRE(a.has_value());
+    auto b = model::instantiate_device(net, device(kStation), "b", parts > 1 ? 1 : 0);
+    REQUIRE(b.has_value());
+    tag_ip_arp_streams(net, *a);
+    tag_ip_arp_streams(net, *b);
+    process::LinkAttrs la;
+    la.data_rate = 1e8;
+    la.delay = SimTime::from_us(1);
+    REQUIRE(net.add_link("ab", process::LinkEnds{a->module("hub_tx_0_0"), a->module("hub_rx_0_0"),
+                                                 b->module("hub_tx_0_0"), b->module("hub_rx_0_0")},
+                         la)
+                .has_value());
+
+    const auto addr = [&](model::DeviceInstance& d, const char* ip, std::int64_t mac) {
+        ip::NodeIpConfig c;
+        ip::IfaceConfig f;
+        f.address = ip;
+        f.subnet_mask = "255.255.255.0";
+        c.interfaces.push_back(f);
+        ip::apply_config(net, d.module("ip"), c);
+        net.set_attr(d.module("mac"), "MAC Parameters.Address", AttrValue{mac});
+    };
+    addr(*a, "10.0.0.1", 1);
+    addr(*b, "10.0.0.2", 2);
+    // The MACs registered with the address pool before the run, as the product's builder does
+    // (tests/test_ptp_multichannel_devices.cpp, World::preregister): both are linked.
+    shared.addresses().register_mac(a->module("mac"), 1, true);
+    shared.addresses().register_mac(b->module("mac"), 2, true);
+
+    if (packets > 0) {
+        auto params = net.add_compound(a->module("traf_gen"), "Traffic Generation Parameters");
+        REQUIRE(params.has_value());
+        auto row = net.add_row(*params);
+        REQUIRE(row.has_value());
+        net.set_attr(*row, "Start Time", AttrValue{kStart});
+        net.set_attr(*row, "Packet Inter-Arrival Time", AttrValue{std::string("constant (0.5)")});
+        net.set_attr(*row, "Packet Size", AttrValue{std::string("constant (100)")});
+        net.set_attr(*row, "Destination IP Address", AttrValue{std::string("10.0.0.2")});
+        net.set_attr(*row, "Type of Service", AttrValue{std::int64_t{0}});
+    }
+    const double until = kStart + 0.5 * packets - 0.25;  // the packets' send times, and not one more
+    REQUIRE(net.run_until(SimTime::from_seconds(packets > 0 ? until : 1.0), false));
+
+    Outcome o;
+    o.ended = net.sim_ended();
+    o.end_message = o.ended ? net.end_message() : std::string();
+    for (const auto& e : net.errors()) o.errors.push_back(e.message);
+    o.a_tx = frames(net, a->module("hub_tx_0_0"), true);
+    o.b_tx = frames(net, b->module("hub_tx_0_0"), true);
+    o.a_rx = frames(net, a->module("hub_rx_0_0"), false);
+    o.b_rx = frames(net, b->module("hub_rx_0_0"), false);
+    if (const auto* s = net.local_stat(b->module("traf_gen"), "IP Traffic Generator.Traffic Received (packets/sec)"))
+        o.b_rcvd.assign(s->begin(), s->end());
+    if (const auto* s = net.local_stat(a->module("traf_gen"), "IP Traffic Generator.Traffic Sent (packets/sec)"))
+        o.a_sent.assign(s->begin(), s->end());
+    return o;
+}
+
+// The instants at which a statistic was written a non-zero value.
+std::vector<SimTime> nonzero_at(const std::vector<process::Sample>& v) {
+    std::vector<SimTime> out;
+    for (const auto& s : v)
+        if (s.value != 0.0) out.push_back(s.time);
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("two IP stations resolve each other by ARP and the datagram arrives (I23)", "[devices][ip][arp][I23]") {
+    const Outcome o = run(3);
+    INFO("end: " << o.end_message);
+    for (const auto& e : o.errors) UNSCOPED_INFO("error: " << e);
+    REQUIRE_FALSE(o.ended);
+    CHECK(o.errors.empty());
+    // Three packets sent at kStart, +0.5, +1.0.
+    REQUIRE(nonzero_at(o.a_sent).size() == 3);
+    // A: one ARP request (broadcast), then the three datagrams; the next hop is resolved once.
+    // B: one ARP reply. Each frame one transceiver sends, the other's receiver takes.
+    CHECK(o.a_tx == 1 + 3);
+    CHECK(o.b_tx == 1);
+    CHECK(o.b_rx == o.a_tx);
+    CHECK(o.a_rx == o.b_tx);
+    // B's IP hands each datagram up to its traffic generator, the first after the exchange.
+    const auto got = nonzero_at(o.b_rcvd);
+    REQUIRE(got.size() == 3);
+    CHECK(got[0] > SimTime::from_seconds(kStart));
+    CHECK(got[1] > SimTime::from_seconds(kStart + 0.5));
+    CHECK(got[1] < SimTime::from_seconds(kStart + 0.5 + 0.001));  // resolved: no second exchange
+}
+
+TEST_CASE("with no flow neither station sends a frame", "[devices][ip][arp][I23]") {
+    const Outcome o = run(0);
+    REQUIRE_FALSE(o.ended);
+    CHECK(o.errors.empty());
+    CHECK(o.a_tx == 0);
+    CHECK(o.b_tx == 0);
+    CHECK(nonzero_at(o.b_rcvd).empty());
+}
+
+TEST_CASE("the two stations' run is the same at every thread count", "[devices][ip][arp][I23][determinism]") {
+    // One partition: each station's `cpu` runs the reference's oms_resource_manager, which keeps
+    // network-wide state in file-scope variables and is refused by name in more than one partition
+    // (src/refport_fsm.cpp), so the pair cannot be split today.
+    const Outcome base = run(3);
+    REQUIRE_FALSE(base.ended);
+    for (const std::uint32_t threads : {2u, 4u}) {
+        INFO("threads " << threads);
+        const Outcome o = run(3, threads);
+        REQUIRE_FALSE(o.ended);
+        CHECK(o.a_tx == base.a_tx);
+        CHECK(o.b_tx == base.b_tx);
+        CHECK(o.a_sent == base.a_sent);
+        CHECK(o.b_rcvd == base.b_rcvd);
+    }
+}
+
+TEST_CASE("with ARP Sim Efficiency at its default no unicast datagram leaves, for want of a bound table (K176)",
+          "[devices][ip][arp][K176]") {
+    // The reference's efficiency mode resolves every next hop from IP's global table, which always
+    // exists (ip/ip_arp_v4.pr.c:488-499). Ours reads a table something must bind to the network,
+    // and in a network of library devices nothing does: ARP warns once and destroys every unicast
+    // datagram. This pins that until K176 closes.
+    const Outcome o = run(3, 1, 1, true);
+    REQUIRE_FALSE(o.ended);
+    REQUIRE(nonzero_at(o.a_sent).size() == 3);
+    CHECK(o.a_tx == 0);
+    CHECK(o.b_tx == 0);
+    CHECK(nonzero_at(o.b_rcvd).empty());
+}

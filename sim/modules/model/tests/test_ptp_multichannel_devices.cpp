@@ -314,26 +314,23 @@ TEST_CASE("an RPG station takes a station's frames on channel 0, and channels 1 
     channels_1_to_3_idle(w, "rpg", device("ethernet_rpg_station_adv"));
 }
 
-TEST_CASE("a packet analyzer's IP stack ends the run at t = 0, before any frame, on any channel",
+TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
           "[devices][ptp_multichannel][links]") {
-    // ethernet_pkt_analyzer_adv holds ip_dispatch and OUR ip_arp_v4, which does not know the
-    // module-data record our ip_dispatch publishes: every device holding both ends the run at
-    // t = 0 on ARP's diagnosis (finding I23; the device loop of tests/test_device_coverage.cpp
-    // records the same end for this device and four others). So linked to a sending station it
-    // takes nothing, and its four channels are built, registered and idle when the run stops.
+    // ethernet_pkt_analyzer_adv holds ip_dispatch and our ip_arp_v4. Until 2026-12-25 its run ended
+    // at t = 0 on ARP's diagnosis, before any frame (finding I23, closed): ARP did not know the
+    // module-data record our ip_dispatch publishes. Now it runs, and takes the station's frames.
     World w;
     w.add("ethernet_station_adv", "st");
     w.add("ethernet_pkt_analyzer_adv", "pa");
     w.link("st_pa", "st", "hub_tx0", "hub_rx0", "pa", "hub_tx_0_0", "hub_rx_0_0");
     configure_station(w, "st", 1, 2, 0.001);
+    w.net->set_attr(w.mod("pa", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{2}});
     REQUIRE(w.net->run_until(SimTime::from_ms(50)));
-    REQUIRE(w.net->sim_ended());
-    CHECK(w.net->end_message().find("module data record this model does not know") != std::string::npos);
-    for (int k = 0; k < 4; ++k) {
-        INFO("channel " << k);
-        CHECK(w.frames("st", "hub_tx0", true, k) == 0);
-        CHECK(w.frames("pa", "hub_rx_0_0", false, k) == 0);
-    }
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    const std::size_t sent = w.frames("st", "hub_tx0", true, 0);
+    CHECK(sent >= 40);
+    CHECK(w.frames("pa", "hub_rx_0_0", false, 0) == sent);
     channels_1_to_3_idle(w, "st", device("ethernet_station_adv"));
     channels_1_to_3_idle(w, "pa", device("ethernet_pkt_analyzer_adv"));
 }
