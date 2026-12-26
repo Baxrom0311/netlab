@@ -402,7 +402,9 @@ class Product:
         for a in libs:
             if 'Catch2' in a or 'catch2' in a.lower():
                 continue
-            if a.endswith('.a') and not os.path.isabs(a):
+            # A library ninja names relative to the build tree (static, or since the ns-3 import a
+            # shared one, third_party/ns3/libnetlab_ns3.so): the harness links from its scratch dir.
+            if not a.startswith('-') and re.search(r'\.(a|so(\.\d+)*)$', a) and not os.path.isabs(a):
                 a = os.path.join(self.build, a)
             keep.append(a)
         return out + ['-Wl,--start-group'] + [a for a in keep if a.endswith('.a')] + ['-Wl,--end-group'] + \
@@ -1841,6 +1843,15 @@ def land(args):
     meta, rows = read_data()
     exclude = set(w for w in args.exclude.split(',') if w)
     models = landing_set(rows, exclude)
+    # A landed model that no longer passes is a regression to look at, not a row to drop silently:
+    # on 2026-12-25 a harness link error (a relative shared library) made every model fail at link
+    # and the landing emptied itself. Dropping one takes --allow-drop.
+    was = landed_models(meta, rows)
+    dropped = sorted(was - set(models) - exclude)
+    if dropped and not args.allow_drop:
+        raise SystemExit('bulk_import: land would drop %d landed model%s that no longer pass%s: %s (see their '
+                         'rows; --allow-drop to drop them)' % (len(dropped), '' if len(dropped) == 1 else 's',
+                                                               'es' if len(dropped) == 1 else '', ', '.join(dropped)))
     uni = universe()
     have_src = set(os.listdir(REF_SRC))
     have_inc = set(os.listdir(REF_INCLUDE))
@@ -2238,6 +2249,7 @@ def main(argv=None):
     p = sub.add_parser('land')
     p.add_argument('--build', required=True, help='a configured build tree: its C flags, for the Clang pass')
     p.add_argument('--exclude', default='')
+    p.add_argument('--allow-drop', action='store_true', help='let the landing lose a model that no longer passes')
     p = sub.add_parser('render')
     p.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
