@@ -84,6 +84,7 @@ private:
     NodeIpConfig cfg_{};
     // Discovered (in, out) stream index per `Interface Information` row.
     std::vector<std::pair<std::int32_t, std::int32_t>> iface_streams_;
+    std::vector<IfaceType> iface_types_;  // what each row's output stream reaches (iface_plan.hpp)
     int phase_ = 0;
 };
 
