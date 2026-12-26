@@ -760,10 +760,23 @@ KpStatus ProcessorModule::pk_send(packet::Packet pk, int outstrm, SimTime extra_
     if (!kctx_) return kp_fail(KpError::NoContext);
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     if (outstrm < 0 || static_cast<std::size_t>(outstrm) >= out_.size()) return kp_fail(KpError::InvalidStream);
-    const OutStream& o = out_[static_cast<std::size_t>(outstrm)];
+    OutStream& o = out_[static_cast<std::size_t>(outstrm)];
     if (o.dest_module == kInvalidObjId) return kp_fail(KpError::InvalidStream);
     ProcessorModule* dest = net_->module(o.dest_module);
     if (!dest) return kp_fail(KpError::InvalidStream);
+    if (o.link_may_fail) {
+        // A link's carrier, and the link has a failure timeline: the packet is delivered only if
+        // the link is up from now until it arrives (Network::fail, finding K150). Otherwise it is
+        // lost here, and the send still succeeds -- the sender of a packet onto a failed link is
+        // not told. The timeline is fixed before the run, so this is a function of time alone.
+        const bool now_forced = forced || o.method == IntrptMethod::Forced;
+        if (extra_delay < SimTime{} && !now_forced) return kp_fail(KpError::InvalidArgument);
+        const SimTime now = kctx_->now();
+        if (!net_->link_carries(o.link, now, now_forced ? now : now + o.delay + extra_delay)) {
+            ++o.link_drops;
+            return {};
+        }
+    }
     if (forced || o.method == IntrptMethod::Forced) {
         Interrupt in;
         in.type = IntrptType::Stream;
