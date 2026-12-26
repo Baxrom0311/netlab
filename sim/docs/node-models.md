@@ -829,6 +829,17 @@ reaches its wait state with no error, and nothing asserts what it does. No run o
 data file the export lacks (`sim/docs/bulk-import.md` lists the nine its sources name, the three of
 them the full export of 2026-12-24 holds, and every model's cause).
 
+**Branch `sim/ip-arp-dispatch-i23` (finding I23 closed), 2026-12-25:** no census figure moves,
+since no process model is added and none removed; what moves is what the devices do when run.
+Measured on this branch over main `89b8d9a7`, GCC 15.2.0 Debug ASan/UBSan,
+`netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs through the
+kernel": none of the 188 ends on our ARP, where 76 did. 53 of those 76 run the 10 ms; 23 end on
+finding K173 (ours: the C shim's process discovery drops the reference's neighbour test), and with
+`DSLAM_atm8_ip8_adv` 24 do. That DSLAM was recorded below as ended by the reference's own code;
+it is K173's. The token-ring and FDDI stations end as before. The 53 run idle as far as IP goes,
+because the library's streams carry no `ip addr index` (finding K174); D3 for them is
+`sim/modules/model/tests/test_ip_arp_devices.cpp`: two `ethernet_ip_station_adv`, the two
+streams tagged by the test, resolve each other by ARP, and B receives A's three datagrams.
 
 **The merge of `sim/ip-support` with main at `ebc859f7` (#337-#342, the multichannel
 point-to-point mapping among them), 2026-12-25:** the block above is `netlab_census --write` on the
@@ -884,6 +895,10 @@ the 181 end at t = 0 on our ARP, every one holding both our `ip_dispatch` and ou
 (finding I23, four before this merge); the token-ring and FDDI stations end as before; and
 `DSLAM_atm8_ip8_adv` ends by `ams_ipif_v4`'s own check, which finds eight call controls on its node
 (`ams_ipif_v4.pr.c:4201-4207`; `sim/docs/atm.md`, "Where IP over ATM finds IP's module data").
+Corrected 2026-12-25: that end is not the reference's own code. The search names the module it is
+made from, and the reference keeps only processes in modules connected to it
+(`utilities/oms/oms_pr.ex.c:473-497`), one call control; our C shim drops that test and finds all
+eight (finding K173, ours).
 
 **The merge of `sim/ip-support` (over `sim/host-models` and `sim/bus-k83`) with main #326,
 2026-12-24:** the block above is `netlab_census --write` on the merged tree, from main's 128 / 109 /
