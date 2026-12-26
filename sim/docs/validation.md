@@ -5237,7 +5237,7 @@ wlan-dcf-two-station`, Debug build with ASan and UBSan, GCC 15.2.0, on this mach
   closed: our buffer admitted one MSDU more than `Buffer Size`. Still 29 pass.
 * 2026-12-25, the two MACs side by side beyond the capture: `netlab_wlan_refmac_grid_tests`
   (`sim/modules/validate/tests/test_wlan_refmac_grid.cpp`, one ctest entry per row,
-  `netlab_wlan_refmac_grid_0` to `_6`) runs seven scenarios the case never reaches - traffic both
+  `netlab_wlan_refmac_grid_<row>` for rows 0 to 6) runs seven scenarios the case never reaches - traffic both
   ways, Poisson arrivals, saturation, three senders to one receiver, a ring of three, a first frame
   inside the first DIFS - on five seeds each, against the reference's own MAC, and holds each of
   up to ten figures per station to a band of four standard errors (with floors). Its first run

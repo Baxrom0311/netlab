@@ -4252,7 +4252,8 @@ should not spend it again.
   fix together with W33's: row 2's b writes `Backoff Slots` 10000 times to 10000 and its media
   access delay mean is 0.6348 ms to 0.6343 ms; row 0 draws once before the first frame on all five
   seeds, as the reference's MAC does, with a delay of 40 us plus the slots drawn on both.
-- **Tests:** the grid's rows 0 and 2 (`netlab_wlan_refmac_grid_0`, `_2`). The W14 and W17 tests
+- **Tests:** the grid's rows 0 and 2 (`netlab_wlan_refmac_grid_tests "[grid0]"` and `"[grid2]"`,
+  ctest entries `netlab_wlan_refmac_grid_<row>`). The W14 and W17 tests
   of `test_wireless_findings.cpp` pinned the first bit at exactly one DIFS, "no backoff is drawn",
   a claim read and never measured; both were rewritten to a backoff before the first frame, the
   DIFS checked with the drawn slots taken off. The W7 test's counts moved (27, 573, 637 to 35,
@@ -4327,7 +4328,8 @@ should not spend it again.
   response leaves them, and the next BKOFF_NEEDED resumes them. MEASURED as above, with both
   fixes: row 2's mean 14.14 to 13.99 and 14.44 to 14.40, retransmissions 0.2 and 0 to 0.2 and 0;
   row 3's 14.35 to 14.20 and 3.40 ms to 3.33 ms; row 4's 14.00 to 14.02 and 5827.6 to 5774.2.
-- **Tests:** the grid's rows 2, 3, 4 and 6 (`netlab_wlan_refmac_grid_2` to `_6`), which no
+- **Tests:** the grid's rows 2, 3, 4 and 6 (`netlab_wlan_refmac_grid_tests "[grid2]"` to
+  `"[grid6]"`, ctest entries `netlab_wlan_refmac_grid_<row>`), which no
   test of the wireless module's own covers. Falsified: with this change alone taken back out (W31
   kept) rows 2, 3, 4 and 6 fail 9, 6, 10 and 5 figures and the W7 test fails (27 for 35, 573 for
   604); restored, all pass.
