@@ -1187,6 +1187,37 @@ TEST_CASE("a case definition that cannot be compared is refused", "[validate][ca
               c.blocked_by.clear();
           }).find("what blocks it") != std::string::npos);
 
+    // A statistic's own window: inside the run, of positive length, and never on a derived number.
+    {
+        ValidationCase c = minimal();
+        StatTarget early = c.stats[0], late = c.stats[0];
+        early.key.window = StatWindow{0.0, 1.0};  // before the warm-up ends: allowed, it is inside the run
+        late.key.window = StatWindow{5.0, 10.0};  // ends with the run: allowed
+        c.stats.push_back(early);
+        c.stats.push_back(late);
+        CHECK(c.validate().has_value());  // three numbers from one series are three keys, not a repeat
+        CHECK(c.window_of(c.stats[0].key).start == SimTime::from_seconds(1));
+        CHECK(c.window_of(c.stats[0].key).end == SimTime::from_seconds(10));
+        CHECK(c.window_of(c.stats[2].key).start == SimTime::from_seconds(5));
+        CHECK(c.window_of(c.stats[2].key).end == SimTime::from_seconds(10));
+        CHECK(c.find_stat("o|n|mean|[5,10)") == &c.stats[2]);
+        CHECK(c.find_stat("o|n|mean") == &c.stats[0]);
+    }
+    CHECK(bad([](ValidationCase& c) { c.stats[0].key.window = StatWindow{5.0, 10.5}; }).find("the run's duration") !=
+          std::string::npos);
+    CHECK(bad([](ValidationCase& c) { c.stats[0].key.window = StatWindow{5.0, 5.0}; }).find("start < end") !=
+          std::string::npos);
+    CHECK(bad([](ValidationCase& c) { c.stats[0].key.window = StatWindow{-1.0, 5.0}; }).find("0 <= start") !=
+          std::string::npos);
+    CHECK(bad([](ValidationCase& c) {
+              c.stats[0].key.window = StatWindow{2.0, 5.0};
+              c.stats.push_back(c.stats[0]);
+          }).find("twice") != std::string::npos);
+    CHECK(bad([](ValidationCase& c) {
+              c.stats[0].key.window = StatWindow{2.0, 5.0};
+              c.stats[0].derived = true;
+          }).find("derived") != std::string::npos);
+
     SECTION("a pending case may skip the run-related rules") {
         ValidationCase c = minimal();
         c.state = CaseState::Pending;

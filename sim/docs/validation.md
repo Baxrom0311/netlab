@@ -137,6 +137,23 @@ that turns the sample series into one number over the measurement window:
 A statistic key is written `owner|name|reduction`, e.g.
 `srv.sink|Traffic Sink.End-to-End Delay (seconds)|mean`.
 
+A number is reduced over its case's window, `[warmup_s, duration_s)`, unless its key says
+otherwise. A key may carry a window of its own as a fourth token,
+`owner|name|reduction|[start,end)` in seconds of simulated time, e.g.
+`Dest_3.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time|[60,70)`: the same series reduced
+over a different interval of the same run is then a different number, with its own band and its own
+entry in the reference file. That is how a case compares what happens *when* - the delivery to one
+station in each ten seconds of a reconvergence - where one window per case can only say how much
+happened in all. The rules: the window lies inside the run (`0 <= start < end <= duration_s`), it
+need not lie inside the case's window, a derived statistic cannot have one (its runner reduces over
+the case's window), and the reference side needs the sample series (`vector_data`), because a
+summary row is one number for the whole export. Both sides are reduced by the same function over
+the same window, the reference's with the edge tolerance every reference series gets. A key
+without a window is written exactly as before, so no reference file or report of a case that
+declares none changes; a captured file's `meta window` line stays the case's window. Section 8
+step 5 holds for these windows as for a case's: they are declared before the capture and not moved
+after it.
+
 Most numbers come straight out of the run directory. A few cannot: the mean number of packets in
 the system, for instance, is the difference of two counting processes that live in different
 modules, so no single statistic carries it. A runner may compute such a quantity itself and hand it

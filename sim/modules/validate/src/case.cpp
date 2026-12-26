@@ -2,6 +2,7 @@
 
 #include "netlab/validate/opnet_export.hpp"
 
+#include <cmath>
 #include <algorithm>
 #include <set>
 
@@ -44,6 +45,11 @@ std::string_view to_string(CaseState s) {
 
 Window ValidationCase::window() const {
     return Window{SimTime::from_seconds(warmup_s), SimTime::from_seconds(duration_s)};
+}
+
+Window ValidationCase::window_of(const StatKey& key) const {
+    if (!key.window) return window();
+    return Window{SimTime::from_seconds(key.window->start_s), SimTime::from_seconds(key.window->end_s)};
 }
 
 const StatTarget* ValidationCase::find_stat(const std::string& key) const {
@@ -123,6 +129,19 @@ Result<void> ValidationCase::validate() const {
         if (!keys.insert(k).second) return fail(Errc::InvalidArgument, "case '" + id + "' lists '" + k + "' twice");
         if (s.key.owner.empty() || s.key.name.empty())
             return fail(Errc::InvalidArgument, "case '" + id + "': statistic with an empty owner or name");
+        // A statistic's own window lies inside the run. It need not lie inside the case's window:
+        // the point of one is to look at an interval the case's single window does not single out.
+        if (s.key.window) {
+            const StatWindow& w = *s.key.window;
+            if (!std::isfinite(w.start_s) || !std::isfinite(w.end_s) || !(w.start_s >= 0) || !(w.end_s > w.start_s) ||
+                !(w.end_s <= duration_s))
+                return fail(Errc::InvalidArgument, "case '" + id + "': the window of '" + k +
+                                                       "' must satisfy 0 <= start < end <= the run's duration");
+            if (s.derived)
+                return fail(Errc::InvalidArgument, "case '" + id + "': '" + k +
+                                                       "' is derived by its runner, which reduces over the case's "
+                                                       "window, so it cannot declare its own");
+        }
         // The statistic key is a single '|'-separated token in reference files and reports, and a
         // quoted token in reference files, so these three characters would make a case's own data
         // unparseable.

@@ -180,6 +180,47 @@ TEST_CASE("StatKey round trips through its text form", "[validate][reduce]") {
     CHECK_FALSE(stat_key_from_string("|b|mean").has_value());
 }
 
+TEST_CASE("a StatKey with its own window carries it in its text form, and one without prints as before",
+          "[validate][reduce]") {
+    // No window: the three-token form, byte for byte what every shipped reference file holds.
+    const StatKey plain{"n.mac", "Ethernet.Traffic Received (bits/sec)", Reduction::SumPerTime};
+    CHECK(plain.to_string() == "n.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time");
+
+    StatKey k = plain;
+    k.window = StatWindow{60.0, 70.0};
+    CHECK(k.to_string() == "n.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time|[60,70)");
+    CHECK_FALSE(k == plain);
+    auto back = stat_key_from_string(k.to_string());
+    REQUIRE(back.has_value());
+    CHECK(*back == k);
+
+    // An edge that is not a short decimal survives the round trip exactly.
+    StatKey odd = plain;
+    odd.window = StatWindow{10.005, 100.00500000000001};
+    auto odd_back = stat_key_from_string(odd.to_string());
+    REQUIRE(odd_back.has_value());
+    CHECK(odd_back->window->start_s == 10.005);
+    CHECK(odd_back->window->end_s == 100.00500000000001);
+
+    // Order: the key without a window first, then by start, then by end.
+    StatKey later = plain, longer = plain;
+    later.window = StatWindow{70.0, 80.0};
+    longer.window = StatWindow{60.0, 80.0};
+    CHECK(plain < k);
+    CHECK_FALSE(k < plain);
+    CHECK(k < later);
+    CHECK(k < longer);
+    CHECK(longer < later);
+    CHECK_FALSE(k < k);
+
+    for (const char* bad : {"a|b|mean|", "a|b|mean|60,70", "a|b|mean|[60,70]", "a|b|mean|[70,60)", "a|b|mean|[60,60)",
+                            "a|b|mean|[-1,5)", "a|b|mean|[x,5)", "a|b|mean|[1,5)|more", "a|b|mean|[1,inf)",
+                            "a|b|mean|[1 ,5)"}) {
+        INFO(bad);
+        CHECK_FALSE(stat_key_from_string(bad).has_value());
+    }
+}
+
 TEST_CASE("summarize: distribution of the per-seed numbers", "[validate][stats]") {
     const SeriesSummary s = make({4, 1, 3, 2, 5});
     CHECK(s.n == 5);

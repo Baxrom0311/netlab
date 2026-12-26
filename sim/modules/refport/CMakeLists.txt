@@ -1845,7 +1845,7 @@ set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
 #
 # -Wmaybe-uninitialized, GCC only (Clang has no such class; its counterpart is the flow gate). GCC
 # 15 at -O0 reports none of these. Every site is a read of a local the reference leaves unassigned
-# on some path, and they fall in three kinds:
+# on some path, and they fall in five kinds ((e), the last, is defined at its one site below):
 #   (a) The variable Clang's flow analysis already reports in that file, so the site is counted and
 #       ratcheted by netlab_refport_flow_gate (tests/flow_gate_baseline.txt), the check this product
 #       holds the reference's uninitialised reads to; GCC names the line it inlined the read into,
@@ -1899,6 +1899,42 @@ set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
 #       `lan_speed` (:780), both K132; (d) `low_index` (:723), written by
 #       llm_lan_station_index_find (:867-910) on every path once the table is in ascending station
 #       order, which llm_lan_perf_table_create sorts it into (:602-604).
+#   From #346 (ip-support), 2026-12-25, measured by `ninja -k 0` of a GCC 15.2 Release tree over
+#   main at d7d3f0e6: 38 reports of 31 variables in 13 files (a variable inlined into two callers
+#   is reported once for each). 28 are kind (a), each checked to be the variable Clang reports in
+#   the same function: hsrp.pr.c `ith_intf_objid`; igrp.pr.c `pkptr`, `interface_table_marker`;
+#   ip_acl_support.ex.c `acl_list_ptr`, `comm_number`; ip_cmn_rte_table.ex.c `next_hop_ptr`,
+#   `old_best_default_route_proto`; ip_dgram_sup.ex.c `old_size` (GCC names the sprintf it is
+#   inlined into, bits/stdio2.h), `ext_hdr_size`; ip_firewall.ex.c `out_intf_info_ptr`;
+#   ip_ot_support.ex.c `hl_ptr3`, and `metric`, `rte_proto_id`, `route_pref` (:2161, which GCC
+#   names at the Inet_Cmn_Rte_Table_Entry_Add macro, ip_cmn_rte_table.h:586);
+#   ip_qos_support.ex.c `seg_pkptr`, `potential_compounded_debt`, `q_index`, `temp_prio_label`,
+#   `outstanding_entries` (two functions); ip_rte_map_support.ex.c `list_array_ptr`, `ret_code`;
+#   ip_rte_support.ex.c `gre_pkptr`, `decompressed_size`, `intf_info_ptr` (:7315, after the
+#   error_proc call GCC cannot know does not return; GCC names the ip_rte_intf_mcast_enabled
+#   macro, ip_rte_support.h:725); ip_support.ex.c `seg_pkptr`; mpls_lib_support.ex.c
+#   `vector_size` (two functions), `match_nhlfe_ptr`; server_mgr.pr.c `temp_iface`. The other
+#   three:
+#     (c) igrp.pr.c `ext_rte_proto` (:4555), filled through a pointer by igrp_redist_get_best_route
+#       (:3532 on a withdrawal, :3636, :3743, :3847 for a route that passes the filters) and read at
+#       :5459 when none did, only inside the `ip_redist` LTRACE branch (:5457) -- the trace no
+#       label can enable here, as for ams_ipif_v4.pr.c above.
+#     (c) ip_rte_support.ex.c `output_intf_info_ptr` (:6886, read at :6940), which
+#       ip_rte_destination_local_network writes only on success (:6900-6902), read when the
+#       route lookup then returns a direct route. Inside the MANET branch of
+#       ip_rte_host_lower_layer_datagram_dest_get, and the bridge's module data has no MANET
+#       (src/ip_rte_bridge.c:359 zeroes it, so manet_info_ptr is OPC_NIL); the function is static
+#       and reached only through ip_rte_datagram_dest_get (:5954) from ip_rte_packet_arrival
+#       (:1693), which nothing in this tree calls (its reference caller, ip_dispatch, is not here).
+#       decompressed_size and intf_info_ptr above sit on the same uncalled chain.
+#     (e) Across a call, on a path this product's reach of was NOT established: igrp.pr.c
+#       `received_intf_index` (:4524; GCC names :1517, inlined from :5162). igrp_pk_receive
+#       (:2166-2205) writes it through a pointer only when the arrival has an ICI and one of the
+#       router's interfaces holds its `interface_received` (:2196-2206); otherwise it indexes the
+#       interface table uninitialised. Clang cannot see it (its address is taken), so the flow
+#       gate does not count it. igrp runs here (tests/test_igrp_model.cpp) behind our IP, whose
+#       ICI carries `interface_received` when IP holds the arrival's routing record
+#       (ip/src/forwarding.cpp:1039-1048); that no arrival takes the unset path was not shown.
 set_property(SOURCE
   ref/src/fddi_addr_resolve_sup_v4.ex.c ref/src/fddi_mac_v4.pr.c ref/src/oms_basetraf.ex.c
   ref/src/oms_bgutil.ex.c ref/src/oms_buffer.ex.c ref/src/oms_dist_support.ex.c
@@ -1915,6 +1951,10 @@ set_property(SOURCE
   ref/src/ams_ipif_v4.pr.c ref/src/ams_qm_support.ex.c ref/src/ams_tm_support.ex.c
   ref/src/pnni_sig_support.ex.c ref/src/pnni_support.ex.c
   ref/src/llm_support.ex.c
+  ref/src/hsrp.pr.c ref/src/igrp.pr.c ref/src/ip_acl_support.ex.c ref/src/ip_cmn_rte_table.ex.c
+  ref/src/ip_dgram_sup.ex.c ref/src/ip_firewall.ex.c ref/src/ip_ot_support.ex.c
+  ref/src/ip_qos_support.ex.c ref/src/ip_rte_map_support.ex.c ref/src/ip_rte_support.ex.c
+  ref/src/ip_support.ex.c ref/src/mpls_lib_support.ex.c ref/src/server_mgr.pr.c
   TARGET_DIRECTORY netlab_refport
   APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>)
 #
@@ -1924,6 +1964,19 @@ set_property(SOURCE
 # `strncat (dst, temp_name, 80 - 1)` into a fresh 80-byte op_prg_mem_alloc, which is calloc here
 # (process/src/kp.cpp), so 79 bytes and the terminator fit. Truncating is what the branch is for.
 set_property(SOURCE ref/src/docsis_attribute_definer.pr.c TARGET_DIRECTORY netlab_refport
+  APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-stringop-truncation>)
+# server_support.ex.c:2573 (#346), `strncpy (spec_str, orig_string, sizeof (spec_str))` into
+# char spec_str[1024] in update_server_benchmark_string: GCC's "bound equals destination size".
+# Read 2026-12-25: a real truncation only for a name of 1024 bytes or more, which then leaves
+# spec_str unterminated for the strstr and strtok after it (and `result`, :2568, likewise). Not a
+# finding: no input reaches it here. Its one caller, server_lookup_server_type (:2604), has no
+# caller in this tree; in the reference it is called from server_cpu.pr.c (:311, :1034, not
+# ported) with server_mgr's type name -- read into char server_type[1024] (server_mgr.pr.c:823,
+# :847), so at most 1023 bytes and the terminator is copied -- or with a job's measured-system
+# name (server_cpu.pr.c:1032-1034), whose length nothing in the reference's code bounds. Read
+# beside it and also not reached: a name with neither "Thread" nor ":: " leaves tmp NULL at
+# :2575, and :2576 then computes a length from it.
+set_property(SOURCE ref/src/server_support.ex.c TARGET_DIRECTORY netlab_refport
   APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-stringop-truncation>)
 #
 # -Wunused-result, from _FORTIFY_SOURCE's warn_unused_result on fscanf: oms_ext_file_support.ex.c
