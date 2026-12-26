@@ -4609,7 +4609,7 @@ should not spend it again.
   instead of 1e6, its BER 5.6e-9 instead of 0 - and passes restored. The case's two lines are in
   its gate.
 
-### W48 — the hub ended the run on a port with no link; the reference's hub leaves an unlinked port out of its client table
+### W48 — an unlinked hub port took part in the hub's rate check; the reference's hub leaves an unlinked port out of its client table
 
 - **Module:** ethernet
 - **Status:** closed 2026-12-26 on branch `sim/ethernet-hub-unlinked-port`, VERIFIED by reading
@@ -4624,23 +4624,27 @@ should not spend it again.
   same data rate") and the client's entry in `client_list`. After the loop `total_client_count =
   j`, the number of linked receivers.
 - **Ours:** `sim/modules/ethernet/src/hub.cpp`, `EthernetHub::init_exit`, before the change: the
-  loop over the hub's statistic wires read `data rate` of every receiver, with 0 for one that
-  has none, and ended the simulation with "Ethernet hub: unsupported link data rate on a hub
-  port" when that was not an Ethernet rate. The test for a port nothing is attached to came
-  after it.
-- **What differs:** a hub with an unused port could not run at all here. Every hub node model of
-  the reference has more ports than most networks use.
+  loop over the hub's statistic wires read `data rate` of every receiver and put it through both
+  rate checks; the test for a port nothing is attached to came after them. A receiver no link was
+  ever connected to still has its model's default rate, 100 Mbit/s.
+- **What differs:** a hub with an unused port ran here only if its links were at 100 Mbit/s. At
+  any other rate the unused port's default disagreed with the linked ports' and the hub ended the
+  simulation with "Ethernet hub: all ports must run at the same data rate". Every hub node model
+  of the reference has more ports than most networks use.
 - **Observable:** the run ends at t = 0 with every statistic empty. Found building the
-  reference's `STB/initial` scenario, whose two `ethernet16_hub` nodes use two ports each:
-  633 events, all at t = 0, and no frame anywhere (2026-12-26, GCC 15.2 Debug with ASan and
-  UBSan, `netlab-validate run-stats`, seed 1415, on branch `sim/validate-stb-root-and-path-cost`).
+  reference's `STB/initial` scenario, whose two `ethernet16_hub` nodes use two ports each and
+  one of which, `node_5`, is on 10 Mbit/s links: 633 events, all at t = 0, and no frame anywhere
+  (2026-12-26, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run-stats`, seed 1415, on
+  branch `sim/validate-stb-root-and-path-cost`). The message was read from the test below, not
+  from that run.
 - **Fixed:** a port is a client only if its receiver is on a link, asked before anything of the
   port is read: a link object the receiver belongs to (`Network::link_of`), or, in a network
   built without link objects, a stream from a far transmitter. A linked port at a rate that is
-  not an Ethernet rate still ends the run with the same message.
+  not an Ethernet rate still ends the run, with "unsupported link data rate on a hub port".
 - **Tests:** `netlab_ethernet_tests "[hub][init]"`: a sixteen-port hub with stations on ports 10
-  and 1 carries a frame from one to the other and counts two clients; a linked port at 3 Mbit/s
-  still ends the run with the message.
+  and 1 at 10 Mbit/s carries a frame from one to the other and counts two clients; a hub with a
+  10 Mbit/s link and a link at 3 Mbit/s ends the run with the unsupported-rate message. Both
+  were red before the change, each ending with the same-data-rate message instead.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 

@@ -111,17 +111,19 @@ TEST_CASE("hub deference: a frame queued during a transmission starts after the 
 // Finding W48. The reference's hub counts a port only if its receiver has a duplex link
 // (ethernet_hub_v2, the init state: `if (op_topo_assoc_count (receiver_objid, OPC_TOPO_ASSOC_IN,
 // OPC_OBJTYPE_LKDUP) > 0)` encloses the rate read, the rate checks and the client's table entry),
-// which is what lets its sixteen-port hub node models carry two stations.
+// which is what lets its sixteen-port hub node models carry two stations. Before the fix an
+// unlinked port entered the rate check with its transceiver's default rate, 100 Mbit/s, so this
+// hub - 10 Mbit/s links, as node_5 of the reference's STB scenarios has them - ended the run at
+// t = 0 with "all ports must run at the same data rate". (At 100 Mbit/s it happened to run.)
 TEST_CASE("hub: a port with no link is not a client and does not end the run", "[hub][init]") {
     Scenario s(1);
     HubNode hub = s.build->add_hub("hub", 16);
     std::vector<StationNode> st;
-    // Two of the sixteen, and not the first two: ports 10 and 1, as node_4 of the reference's
-    // STB scenarios has them.
+    // Two of the sixteen, and not the first two.
     for (const int port : {10, 1}) {
         st.push_back(add_test_station(s, std::string("S") + std::to_string(port), false));
         LinkSpec spec;
-        spec.rate = kRate100M;
+        spec.rate = kRate10M;
         spec.delay = us(1);
         s.build->connect(hub.ports[static_cast<std::size_t>(port)], st.back().port, spec);
     }
@@ -133,7 +135,7 @@ TEST_CASE("hub: a port with no link is not a client and does not end the run", "
     auto* h = proc_of<EthernetHub>(s.n(), hub.hub);
     REQUIRE(h != nullptr);
     CHECK(h->client_count() == 2);  // the linked ports only
-    CHECK(h->bit_rate() == kRate100M);
+    CHECK(h->bit_rate() == kRate10M);
     CHECK(llc_of(s.n(), st[1].mac_if)->received().size() == 1);
     const double frame_bits = static_cast<double>(1000 + kMacHeaderSize);
     CHECK(stat_sum(s.n(), hub.hub, "Ethernet.Traffic Received (bits/sec)") == frame_bits);
