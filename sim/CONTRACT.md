@@ -160,7 +160,9 @@ fix for the `catch2 -s` aborts had to be used by four suites in four different m
 
 ## Engineering rules
 - C++23, no modules, no exceptions across module APIs (use std::expected), no raw owning pointers.
-- Builds with -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror and ASan+UBSan by default.
+- Builds with -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror, and with ASan+UBSan by default
+  for a Debug build or one with no build type (NETLAB_SANITIZE; OFF by default for the optimised
+  build types, and an explicit -DNETLAB_SANITIZE always wins).
   Also must pass with -DNETLAB_SANITIZE=OFF -DNETLAB_TSAN=ON where threads are involved.
 - Determinism: same seed => bit-identical results, independent of thread count and platform.
   No wall-clock, no unordered_* iteration in anything that affects results, no std::random_device,

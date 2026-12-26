@@ -6,7 +6,22 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(NETLAB_SANITIZE "ASan+UBSan" ON)
+# ASan+UBSan: on by default for the development build -- Debug, or no build type at all -- and off
+# by default for Release, RelWithDebInfo and MinSizeRel. An explicit -DNETLAB_SANITIZE=ON or =OFF
+# always wins. Until 2026-12-26 the default was ON for every build type, so a plain
+# `-DCMAKE_BUILD_TYPE=Release` built ASan at -O3, which GCC 15.2 failed under -Werror on 15 objects
+# in a fresh Release tree on 2026-12-26 (std::variant maybe-uninitialized in four formats.cpp,
+# packet's test_pool and bench_pool, six reference C files' stringop and format-overflow warnings)
+# that the intended optimised build, sanitizers off, compiles clean. Like any option(), the value is cached on the first configure:
+# changing CMAKE_BUILD_TYPE in an existing tree does not change it -- pass -DNETLAB_SANITIZE= then.
+string(TOUPPER "${CMAKE_BUILD_TYPE}" _netlab_build_type)
+if(_netlab_build_type STREQUAL "" OR _netlab_build_type STREQUAL "DEBUG")
+  set(_netlab_sanitize_default ON)
+else()
+  set(_netlab_sanitize_default OFF)
+endif()
+option(NETLAB_SANITIZE "ASan+UBSan (default: ON for Debug or no build type, OFF otherwise)" ${_netlab_sanitize_default})
+message(STATUS "netlab: CMAKE_BUILD_TYPE='${CMAKE_BUILD_TYPE}', NETLAB_SANITIZE=${NETLAB_SANITIZE}")
 option(NETLAB_TSAN "ThreadSanitizer (use with NETLAB_SANITIZE=OFF)" OFF)
 
 # Floating-point contraction is off, for every target, the vendored and fetched ones included.
