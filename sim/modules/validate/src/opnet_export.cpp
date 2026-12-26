@@ -898,6 +898,12 @@ Result<ReferenceSet> build_reference(const std::string& case_id, const std::vect
             const std::string key = m.key.to_string();
             std::size_t matches = 0;
             double value = 0;
+            // A summary row and a scalar are one number for the whole export: they cannot be
+            // cut to a window that is not the export's own.
+            if (m.key.window && doc.header.mode != ExportMode::VectorData)
+                return fail(Errc::InvalidArgument, "statistic '" + key + "' declares its own window, which only a sample "
+                                                       "series (mode vector_data) can be reduced over; this export is " +
+                                                       std::string(to_string(doc.header.mode)));
             if (doc.header.mode == ExportMode::VectorData) {
                 for (const auto& s : doc.series) {
                     if (!hierarchical_match(m.opnet_pattern, s.hierarchical)) continue;
@@ -908,7 +914,14 @@ Result<ReferenceSet> build_reference(const std::string& case_id, const std::vect
                     // mappings reduce the same pattern two ways.
                     if (!s.samples.empty())
                         doc_first_instant[m.opnet_pattern] = s.samples.front().time.seconds();
-                    auto v = reduce(m.key.reduction, s.samples, rw);
+                    // A key with its own window is reduced over that one, with the same edge
+                    // tolerance every reference series gets.
+                    Window mw = rw;
+                    if (m.key.window) {
+                        mw.start = SimTime::from_seconds(m.key.window->start_s);
+                        mw.end = SimTime::from_seconds(m.key.window->end_s);
+                    }
+                    auto v = reduce(m.key.reduction, s.samples, mw);
                     if (!v) return fail(v.error().code, "statistic '" + m.opnet_pattern + "': " + v.error().message);
                     value = *v;
                 }

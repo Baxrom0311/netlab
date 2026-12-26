@@ -437,6 +437,53 @@ TEST_CASE("run directories are cleaned up unless they are asked for", "[validate
     }
 }
 
+TEST_CASE("a statistic with its own window is reduced over it, and its neighbours do not move", "[validate][e2e]") {
+    const CaseCatalogue cat = builtin_cases();
+    ValidationCase c = shipped(cat, "ptp-link-throughput-delay");
+    const std::size_t n0 = c.stats.size();
+    // The link's bit rate again, over ten seconds and over twenty of the same run. The source is
+    // periodic - one 1000-bit packet every 10 ms - so both are the 100 kbit/s of the whole window.
+    StatTarget ten = c.stats[0], twenty = c.stats[0], count = c.stats[0];
+    ten.key.window = StatWindow{20.0, 30.0};
+    twenty.key.window = StatWindow{30.0, 50.0};
+    count.key.reduction = Reduction::Count;
+    count.key.window = StatWindow{20.0, 30.0};
+    c.stats.push_back(ten);
+    c.stats.push_back(twenty);
+    c.stats.push_back(count);
+    REQUIRE(c.validate().has_value());
+    auto r = run_case(c, builtin_runners(), options("e2e-stat-window", shipped_reference_root()));
+    REQUIRE(r.has_value());
+    REQUIRE(r->comparisons.size() == n0 + 3);
+    // The nine shipped numbers: same values, still compared against the capture, still passing.
+    const ShippedPtpRuns& runs = shipped_ptp_runs();
+    REQUIRE(runs.plain.has_value());
+    REQUIRE(runs.plain->has_value());
+    for (std::size_t i = 0; i < n0; ++i) {
+        INFO(r->comparisons[i].stat);
+        CHECK(r->comparisons[i].stat == (*runs.plain)->comparisons[i].stat);
+        CHECK(r->comparisons[i].ours.mean == (*runs.plain)->comparisons[i].ours.mean);
+        CHECK(r->comparisons[i].verdict == (*runs.plain)->comparisons[i].verdict);
+    }
+    CHECK(r->comparisons[n0].stat == c.stats[0].key.to_string() + "|[20,30)");
+    CHECK(r->comparisons[n0 + 1].stat == c.stats[0].key.to_string() + "|[30,50)");
+    CHECK_THAT(r->comparisons[n0].ours.mean, WithinRel(100000.0, 1e-9));
+    CHECK_THAT(r->comparisons[n0 + 1].ours.mean, WithinRel(100000.0, 1e-9));
+    // Samples in [20, 30), not in the case's ninety seconds: a count is where a wrong window shows.
+    const double per_ten = r->comparisons[n0 + 2].ours.mean;
+    StatTarget whole_count = c.stats[0];
+    whole_count.key.reduction = Reduction::Count;
+    ValidationCase w = shipped(cat, "ptp-link-throughput-delay");
+    w.stats.push_back(whole_count);
+    auto rw = run_case(w, builtin_runners(), options("e2e-stat-window-whole", shipped_reference_root()));
+    REQUIRE(rw.has_value());
+    CHECK(per_ten > 0.0);
+    CHECK_THAT(rw->comparisons[n0].ours.mean, WithinRel(9.0 * per_ten, 1e-12));
+    // The shipped reference holds none of the three, and the harness says so instead of borrowing
+    // the unwindowed entry of the same statistic.
+    for (std::size_t i = n0; i < n0 + 3; ++i) CHECK(r->comparisons[i].verdict == Verdict::NoReference);
+}
+
 TEST_CASE("the harness refuses to invent numbers", "[validate][e2e]") {
     const CaseCatalogue cat = builtin_cases();
     const ValidationCase& base = shipped(cat, "ptp-link-throughput-delay");
