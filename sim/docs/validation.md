@@ -5252,6 +5252,16 @@ wlan-dcf-two-station`, Debug build with ASan and UBSan, GCC 15.2.0, on this mach
   seed 3846, by one different backoff draw for its one retransmission (4 slots). At W40's probe
   point the two MACs agree to within a draw except in one thing, which became finding **W32**, now
   closed: our buffer admitted one MSDU more than `Buffer Size`. Still 29 pass.
+* 2026-12-25, the two MACs side by side beyond the capture: `netlab_wlan_refmac_grid_tests`
+  (`sim/modules/validate/tests/test_wlan_refmac_grid.cpp`, one ctest entry per row,
+  `netlab_wlan_refmac_grid_<row>` for rows 0 to 6) runs seven scenarios the case never reaches - traffic both
+  ways, Poisson arrivals, saturation, three senders to one receiver, a ring of three, a first frame
+  inside the first DIFS - on five seeds each, against the reference's own MAC, and holds each of
+  up to ten figures per station to a band of four standard errors (with floors). Its first run
+  confirmed finding **W31** and found **W33**. Both are now closed and every row passes; with the
+  MAC change reverted, rows 2, 3, 4 and 6 differ on 6, 6, 12 and 6 figures and row 0 on every seed
+  (Debug build with ASan and UBSan, GCC 15.2.0). This case's 29 lines are a one-way scenario that
+  neither finding reaches.
 
 **The error curve has a floor, so this is not a deterministic case.** `cck_11` ends at 5.6e-9 at
 10 dB and the kernel holds the last sample: at 47 dB a 3336-bit frame still fails once in 53 000.
