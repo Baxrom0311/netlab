@@ -775,17 +775,17 @@ assignments from the `.nd.m` files closes both, and is not done here.
 
 **D3** (`netlab_device_coverage_tests "[llm]"`, `sim/modules/model/tests/test_llm_devices.cpp`)
 asserts only what holds under the defaults. Each of the nine holds our `ip_dispatch` and
-`ip_arp_v4`, and so ends at t = 0 on finding I23 -- the general D3 case now counts 85 such devices,
-76 before. Its MAC finishes its initialisation first: two zero-time waits against ARP's five, and
-an end at t = 0 still delivers the interrupts of t = 0. So each case asserts the running module's
-record -- one process under protocol "mac", node_type "lan_mac", "wkstn count" 10, an auto-assigned
-address that is not negative, no "sub_protocol" (written for a shared LAN only) -- its state
-`idle`, and the end on I23's message and not on one of llm_mac's. Two of the nine run at 1, 2 and
-4 threads with the same result.
+`ip_arp_v4`; on this branch's tree before the merge with `df06bc7d` (#353) each ended at t = 0 on
+finding I23 (85 devices did, 76 before the nine), and since #353 closed I23 each runs the whole
+10 ms, idle as far as IP goes (K174). Each case asserts the running module's record -- one process
+under protocol "mac", node_type "lan_mac", "wkstn count" 10, an auto-assigned address that is not
+negative, no "sub_protocol" (written for a shared LAN only) -- its state `idle`, and that nothing
+ended the run. None of the nine is K173's: none holds `eth_mac_v2`, `ams_ipif_v4` or
+`wlan_dispatch`. Two of the nine run at 1, 2 and 4 threads with the same result.
 
 **On a shared LAN, finding K131 is measured** (`netlab_refport_tests "[llm]"`,
-`sim/modules/refport/tests/test_llm_mac.cpp`). The library cannot carry a frame across a LAN yet
-(I23 ends every run at t = 0), so the nodes are built by hand: llm_mac and one port, `LAN_technology`
+`sim/modules/refport/tests/test_llm_mac.cpp`). The library cannot set a LAN to Shared (K133), and
+when this was written I23 ended every library run at t = 0, so the nodes are built by hand: llm_mac and one port, `LAN_technology`
 Shared, every other attribute the default, each port linked (1 ms each way) to an endpoint of the
 test's that sends 12000-bit ethernet_v2 frames and records each frame the LAN sends back to it.
 Measured on the GCC 15.2.0 Debug ASan/UBSan build of `a100913f`:
@@ -870,7 +870,22 @@ a column.
 Debug ASan/UBSan. From main's block at `45aefdb7`: registry 157 -> 158, D1 213 -> 222, D2 210 ->
 219, run 188 -> 197, point-to-point 3265 -> 3505, partially covered 144 -> 135, one short 79 -> 70
 (of which D2 at once 62 -> 53). Exactly the nine devices `short llm_mac 9 9` named; no other line
-moved. "The LAN model", above, says what each of them does.
+moved. "The LAN model", above, says what each of them does. On its merge with `df06bc7d` (#352,
+#353, 2026-12-26) `netlab_census --check` reports the block current, and the nine join the devices
+#353 found running: of the 197 the transceiver case runs, the same 24 end on K173 and the token-ring
+and FDDI stations end as before; the nine run the 10 ms.
+
+**Branch `sim/ip-arp-dispatch-i23` (finding I23 closed), 2026-12-25:** no census figure moves,
+since no process model is added and none removed; what moves is what the devices do when run.
+Measured on this branch over main `89b8d9a7`, GCC 15.2.0 Debug ASan/UBSan,
+`netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs through the
+kernel": none of the 188 ends on our ARP, where 76 did. 53 of those 76 run the 10 ms; 23 end on
+finding K173 (ours: the C shim's process discovery drops the reference's neighbour test), and with
+`DSLAM_atm8_ip8_adv` 24 do. That DSLAM was recorded below as ended by the reference's own code;
+it is K173's. The token-ring and FDDI stations end as before. The 53 run idle as far as IP goes,
+because the library's streams carry no `ip addr index` (finding K174); D3 for them is
+`sim/modules/model/tests/test_ip_arp_devices.cpp`: two `ethernet_ip_station_adv`, the two
+streams tagged by the test, resolve each other by ARP, and B receives A's three datagrams.
 
 **The merge of `sim/ip-support` with main at `ebc859f7` (#337-#342, the multichannel
 point-to-point mapping among them), 2026-12-25:** the block above is `netlab_census --write` on the
@@ -926,6 +941,10 @@ the 181 end at t = 0 on our ARP, every one holding both our `ip_dispatch` and ou
 (finding I23, four before this merge); the token-ring and FDDI stations end as before; and
 `DSLAM_atm8_ip8_adv` ends by `ams_ipif_v4`'s own check, which finds eight call controls on its node
 (`ams_ipif_v4.pr.c:4201-4207`; `sim/docs/atm.md`, "Where IP over ATM finds IP's module data").
+Corrected 2026-12-25: that end is not the reference's own code. The search names the module it is
+made from, and the reference keeps only processes in modules connected to it
+(`utilities/oms/oms_pr.ex.c:473-497`), one call control; our C shim drops that test and finds all
+eight (finding K173, ours).
 
 **The merge of `sim/ip-support` (over `sim/host-models` and `sim/bus-k83`) with main #326,
 2026-12-24:** the block above is `netlab_census --write` on the merged tree, from main's 128 / 109 /

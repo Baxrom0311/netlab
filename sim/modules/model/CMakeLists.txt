@@ -121,6 +121,7 @@ add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp tests
   tests/test_atm_devices.cpp
   tests/test_coax_devices.cpp tests/test_wlan_devices.cpp tests/test_ptp_multichannel_devices.cpp
   tests/test_llm_devices.cpp
+  tests/test_ip_arp_devices.cpp
   tests/census_figures.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
   NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices"

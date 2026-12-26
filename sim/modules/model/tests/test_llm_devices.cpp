@@ -8,12 +8,11 @@
 // ones run as a 10BaseT switched LAN of ten workstations like the rest (finding K133). What the
 // model does on a shared LAN, and finding K131, are refport/tests/test_llm_mac.cpp.
 //
-// Each of the nine also holds this product's ip_dispatch and ip_arp_v4, and ARP ends the run at
-// t = 0 on IP's module data (finding I23), after five zero-time self interrupts of its own
-// (arp/src/ip_arp_v4.cpp, the FSM table). llm_mac needs two (ref/src/llm_mac.pr.c:5324 and :5363),
-// and an end at t = 0 still delivers the interrupts of t = 0 (process::NetworkConfig::
-// end_lookahead), so the MAC's own initialisation completes before the end, and that is what each
-// case asserts of the running module.
+// Each of the nine also holds this product's ip_dispatch and ip_arp_v4. Until finding I23 closed
+// (main df06bc7d, #353) ARP ended every such run at t = 0 on IP's module data, and this file
+// asserted that end; since then the nine run the whole 10 ms, idle as far as IP goes (the library's
+// streams carry no `ip addr index`, finding K174), and what each case asserts is what the MAC's own
+// initialisation leaves (ref/src/llm_mac.pr.c:5324 and :5363, its two self interrupts at t = 0).
 //
 // Our own code; the model it asserts on is the reference's (refport/ref/src/llm_mac.pr.c).
 #include <algorithm>
@@ -147,7 +146,7 @@ LanRun run_lan(std::string_view name, std::uint32_t threads = 1) {
 }  // namespace
 
 // Under the defaults every one of the nine is the same LAN: what the reference's source says its
-// MAC has done by the end of t = 0.
+// MAC has done by the end of t = 0, and still holds at 10 ms.
 //  - It registered ONE process record under protocol "mac", node_type "lan_mac", with the
 //    `number_of_workstations` default 10 as "wkstn count" (ref/src/llm_mac.pr.c:928-938), and no
 //    "sub_protocol": that is written only for a shared LAN (:940-946), and the default
@@ -156,7 +155,7 @@ LanRun run_lan(std::string_view name, std::uint32_t threads = 1) {
 //    (:5384-5394, :954-960): `MAC Parameters.Address` defaults to "Auto Assigned" (-2) and the
 //    resolved address is not negative.
 //  - It is in `idle`, the state `reg` goes to (:5486).
-//  - The run ended at t = 0 on ARP's diagnosis (I23), and on nothing of llm_mac's.
+//  - Nothing ends the run: it reaches the 10 ms (since #353; until then it ended at t = 0 on I23).
 TEST_CASE("each library LAN device runs its llm_mac through its initialisation under the defaults",
           "[devices][coverage][llm]") {
     for (const char* name : kLans) {
@@ -171,10 +170,8 @@ TEST_CASE("each library LAN device runs its llm_mac through its initialisation u
         CHECK(*r.wkstn_count == 10.0);
         REQUIRE(r.address.has_value());
         CHECK(*r.address >= 0.0);
-        CHECK(r.ended);
-        CHECK(r.end_time == 0.0);
-        CHECK(r.end_message.find("module data record this model does not know") != std::string::npos);
-        CHECK(r.end_message.find("llm_mac") == std::string::npos);
+        INFO("end: " << r.end_message);
+        CHECK_FALSE(r.ended);
     }
 }
 

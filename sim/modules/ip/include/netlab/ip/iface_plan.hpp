@@ -22,6 +22,10 @@ namespace netlab::ip {
 using IfaceStreamPair = std::pair<std::int32_t, std::int32_t>;
 struct IfaceStreams {
     std::vector<IfaceStreamPair> by_addr_index;
+    // Per interface row, the type its output stream decides: Smart when the stream reaches ARP,
+    // which takes the next hop in an ICI (ip/ip_dispatch.pr.c:5176-5191); Unspecified -- the row's
+    // type stands -- otherwise (finding K175).
+    std::vector<IfaceType> type_by_addr_index;
     std::int32_t from_ip_encap = kPortNumInvalid;
     std::int32_t to_ip_encap = kPortNumInvalid;
 };

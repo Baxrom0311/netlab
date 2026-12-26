@@ -143,6 +143,13 @@ extern "C" const char* __lsan_default_suppressions() {
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
            // in 4 direct allocations under this line, 14216 bytes in all beneath them.
            "leak:ip_traf_gen_dispatcher_sv_init\n"
+           // ip_encap_v4's table of the modules above it: the array and one record per upper layer
+           // (ref/src/ip_encap_v4.pr.c:985, :1038), kept for the run; the model has no termination
+           // block, and refport/tests/test_ip_encap_v4.cpp suppresses the same name. Reached here
+           // since our ARP serves our IP (finding I23) and ethernet_ip_station_adv sends: measured
+           // 2026-12-25 by tests/test_ip_arp_devices.cpp with this line off, 128 bytes in 6
+           // allocations per pair of stations, every stack under one of those two lines.
+           "leak:ip_encap_v4\n"
            // The ATM devices (tests/test_atm_devices.cpp, and the census case below): what the
            // layer, switch and translator keep for the run, for the reasons at the same lines of
            // refport/tests/test_ip_encap_v4.cpp, and what the device models' initialisation
@@ -181,7 +188,9 @@ extern "C" const char* __lsan_default_suppressions() {
            // background state are kept for the run and the model has no termination block
            // (refport/ref/src/llm_mac.pr.c:5554). Measured with this line off, GCC 15 Debug, the
            // two cases of tests/test_llm_devices.cpp: 114240 bytes in 1860 allocations, every
-           // direct one with a frame in llm_mac.pr.c.
+           // direct one with a frame in llm_mac.pr.c. On the merge with df06bc7d (#353), where the
+           // nine run the 10 ms instead of ending at t = 0, LSan counts 101280 bytes in 1755
+           // allocations under this line.
            "leak:llm_mac.pr.c\n"
            // A configured ip_traf_gen flow's table, allocated when the flows are read
            // (ref/src/ip_traf_gen.pr.c:203-226) and kept for the run. The Raw Packet Generator frees
@@ -715,7 +724,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
 
     std::size_t ran = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0, ratx = 0, rarx = 0;
     std::vector<std::pair<std::string, std::string>> ended;  // devices whose run a model ended
-    std::vector<std::string> ip_and_arp;  // devices that hold our ip_dispatch and our ip_arp_v4 (I23)
+    std::vector<std::string> k173;  // devices where a neighbour-scoped discovery finds several (K173)
     for (const auto& d : c.per_device) {
         if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
         const NodeModel* nm = nullptr;
@@ -724,9 +733,31 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         REQUIRE(nm != nullptr);
         INFO("device " << d.name);
         {
-            const auto req = model::required_process_models(*nm);
-            const auto holds = [&req](std::string_view m) { return std::find(req.begin(), req.end(), m) != req.end(); };
-            if (holds("ip_dispatch") && holds("ip_arp_v4")) ip_and_arp.push_back(d.name);
+            // A discovery the reference scopes to its module's stream neighbours, which ours scopes
+            // to the node only (finding K173), and that ends the run when it finds more than one:
+            // the device ends on it exactly when its node holds more than one module the search
+            // matches. The three such searches the library's devices reach, each with the models
+            // that register what it looks for.
+            struct Search {
+                std::string_view by;
+                std::string_view finds;
+            };
+            static constexpr Search kSearches[] = {
+                // "protocol" = "atm_call_control": ref/src/ams_ipif_v4.pr.c:4201-4207
+                {"ams_ipif_v4", "ams_atm_call_control"},
+                // "protocol" = "arp": ref/src/eth_mac_v2.pr.c:931-934, :977-982
+                {"eth_mac_v2", "ip_arp_v4"},
+                // "protocol" = "arp": ref/src/wlan_mac.pr.c:7416-7419, in the wlan_mac that the
+                // document's wlan_dispatch creates (ref/src/wlan_dispatch.pr.c:165-166)
+                {"wlan_dispatch", "ip_arp_v4"},
+            };
+            const auto count = [nm](std::string_view pm) {
+                return std::count_if(nm->modules.begin(), nm->modules.end(),
+                                     [pm](const auto& m) { return m.process_model == pm; });
+            };
+            if (std::any_of(std::begin(kSearches), std::end(kSearches),
+                            [&](const Search& q) { return count(q.by) > 0 && count(q.finds) > 1; }))
+                k173.push_back(d.name);
         }
 
         const bool radio = std::any_of(nm->modules.begin(), nm->modules.end(),
@@ -845,51 +876,56 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     CHECK(ran == expected("run_with_transceivers"));
     // Which of them a model ended inside the 10 ms, and why.
     //
-    // By OUR ip_arp_v4, which does not know the module-data record our ip_dispatch publishes: every
-    // device holding both ends at t = 0 on ARP's diagnosis (finding I23), and no other device ends
-    // on it. Four on the merge with origin/main 33f1a1ae; 74 on the merge of sim/ip-support with
-    // origin/main 2b2585c8 (measured 2026-12-25), where the host, IGRP and RRP models made 69 more
-    // IP devices model-complete and the ATM gateways joined them; 75 on the merge with 2f9ccd69,
-    // where main's radio mapping (#331) let manet_gtwy_wlan_ethernet_slip4_adv run; and those that
-    // main's multichannel point-to-point mapping (#342) made buildable, ethernet_pkt_analyzer_adv
-    // among them, which main's own list had added by name -- 76 when sim/ip-support landed (#346);
-    // and 85 since sim/llm-mac-register, whose llm_mac made the nine LAN devices buildable, each
-    // holding both (their own MAC completes its initialisation first: tests/test_llm_devices.cpp).
-    // The rule is asserted, and the count pinned.
+    // No device ends on our ip_arp_v4 any more: it reads our ip_dispatch's module data since
+    // finding I23 closed (2026-12-25; 76 of the 188 devices this loop runs ended at t = 0 on it
+    // until then, every one holding both). tests/test_ip_arp_devices.cpp is the D3 for them.
     //
-    // By the reference's own code, three:
-    //  - the token-ring and FDDI interface layers standing alone, their MAC discovery finding no
-    //    MAC process: the MAC registers only when its transmitter has a link
-    //    (ref/src/fddi_mac_v4.pr.c:4447-4460, ref/src/tr_mac_op_v2.pr.c:3077-3088) and the
-    //    interface ends the run on finding none (fddi_mac_interface.pr.c:516-535,
-    //    tr_mac_interface.pr.c:501-525); reference-findings.md, "Settled by a reading".
-    //  - DSLAM_atm8_ip8_adv, whose document holds eight ATM ports, each with its own
-    //    ams_atm_call_control and its own ams_ipif_v4. Each IP-over-ATM process looks for THE call
-    //    control of its node by node and protocol alone (ref/src/ams_ipif_v4.pr.c:4201-4204), finds
-    //    eight, and ends the run with the model's own error (:4206-4207). The one-port DSLAM
-    //    (DSLAM_atm1_ip32_adv) finds one and runs on.
+    // By finding K173, ours: the C shim's oms_pr_process_discover scopes a search to the node and
+    // drops the reference's test that the found process's module is a stream neighbour of the
+    // searching one (utilities/oms/oms_pr.ex.c:473-497), so a search that the reference answers
+    // with one neighbour finds every match in the node and ends the run. The rule above predicts
+    // which devices; on the merge with 89b8d9a7 (2026-12-25) it is 24: the 18 four-port ATM
+    // gateways, the eight-port DSLAM, four coax gateways holding one eth_mac_v2 and two or more
+    // ARPs, and the MANET gateway. DSLAM_atm8_ip8_adv was listed here until 2026-12-25 as ended
+    // "by the reference's own code", eight call controls found by node and protocol alone; that
+    // reading missed the neighbour test, and the device is K173's.
+    //
+    // By the reference's own code, two: the token-ring and FDDI interface layers standing alone,
+    // their MAC discovery finding no MAC process: the MAC registers only when its transmitter has
+    // a link (ref/src/fddi_mac_v4.pr.c:4447-4460, ref/src/tr_mac_op_v2.pr.c:3077-3088) and the
+    // interface ends the run on finding none (fddi_mac_interface.pr.c:516-535,
+    // tr_mac_interface.pr.c:501-525); reference-findings.md, "Settled by a reading".
     std::map<std::string, std::string, std::less<>> got_ended(ended.begin(), ended.end());
     for (const auto& [name, why] : got_ended) UNSCOPED_INFO("ended: " << name << ": " << why);
-    constexpr std::string_view kI23 = "module data record this model does not know";
-    std::size_t by_i23 = 0;
-    for (const auto& name : ip_and_arp) {
-        INFO("holds ip_dispatch and ip_arp_v4: " << name);
+    constexpr std::string_view kK173[] = {
+        "None or more than one call control module attached to IPAL",
+        "Found more than one IP Addr. Res. Protocol process registered in OMS PR.",
+        "Either zero or several WLAN MAC interface processes found in the node.",
+    };
+    const auto on_k173 = [&](const std::string& why) {
+        return std::any_of(std::begin(kK173), std::end(kK173),
+                           [&why](std::string_view m) { return why.find(m) != std::string::npos; });
+    };
+    for (const auto& name : k173) {
+        INFO("a neighbour-scoped search finds several: " << name);
         REQUIRE(got_ended.count(name) == 1);
-        CHECK(got_ended[name].find(kI23) != std::string::npos);
-        ++by_i23;
+        CHECK(on_k173(got_ended[name]));
     }
-    CHECK(by_i23 == 85);
+    for (const auto& [name, why] : got_ended) {
+        INFO(name << ": " << why);
+        CHECK(why.find("module data record this model does not know") == std::string::npos);  // I23
+        if (on_k173(why)) CHECK(std::find(k173.begin(), k173.end(), name) != k173.end());
+    }
+    CHECK(k173.size() == 24);
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
-        {"DSLAM_atm8_ip8_adv", "None or more than one call control module attached to IPAL"},
     };
-    CHECK(got_ended.size() == want_ended.size() + by_i23);
+    CHECK(got_ended.size() == want_ended.size() + k173.size());
     for (const auto& [name, why] : want_ended) {
         INFO(name);
         REQUIRE(got_ended.count(name) == 1);
         CHECK(got_ended[name].find(why) != std::string::npos);
-        CHECK(got_ended[name].find(kI23) == std::string::npos);
     }
     // The point-to-point and bus transmitter and receiver objects those devices hold between them
     // (the bus ones: the coax station's one port and the bridges' 2 + 4 + 8 + 16).
@@ -984,16 +1020,12 @@ TEST_CASE("the two IP stations ip_traf_gen completed run it to its wait state", 
 // in four invocations. Had it found no ip_encap_v4 and no MAC, or two, the run would have ended
 // with the model's own error (:540, :578). refport/tests/test_rpg.cpp runs an arrival process.
 //
-// The Ethernet workstation's run ENDS at t = 0, and not by the reference's code: our ip_arp_v4
-// does not know the "module data" record our ip_dispatch publishes and ends the run by design
-// (sim/docs/spec-ethernet-arp.md item 26; arp/src/ip_arp_v4.cpp:321). The PPP one has no ARP and
-// runs on. So the state block is read on the PPP workstation only: the end runs the termination
-// blocks, which free it.
+// Until 2026-12-25 the Ethernet workstation's run ended at t = 0 on our ip_arp_v4, which did not
+// know the "module data" record our ip_dispatch publishes (finding I23, closed); both run on now.
 TEST_CASE("the two RPG workstations run rpg_dispatcher over IP to its sink state", "[devices][coverage]") {
     const auto lib = load_library();
     for (const char* name : {"ethernet_rpg_wkstn_adv", "ppp_rpg_wkstn_adv"}) {
         INFO(name);
-        const bool has_arp = std::string_view(name) == "ethernet_rpg_wkstn_adv";
         const NodeModel* nm = nullptr;
         for (const auto* x : devices_of(lib))
             if (x->name == name) nm = x;
@@ -1008,7 +1040,7 @@ TEST_CASE("the two RPG workstations run rpg_dispatcher over IP to its sink state
         const process::ObjId rpg = inst->module("rpg");
         REQUIRE(net.run_until(SimTime::from_ms(999), false));
         CHECK(net.errors().empty());
-        CHECK(net.sim_ended() == has_arp);
+        CHECK_FALSE(net.sim_ended());
         process::ProcessorModule* m = net.module(rpg);
         REQUIRE(m != nullptr);
         CHECK(m->live_processes() == 1);  // no row, no rpg_mgr
@@ -1016,10 +1048,6 @@ TEST_CASE("the two RPG workstations run rpg_dispatcher over IP to its sink state
         REQUIRE(root != nullptr);
         CHECK(root->engine().state_name() == "sink");
         CHECK(root->engine().invocations() == 4);
-        if (has_arp) {
-            CHECK(net.end_message().find("module data record this model does not know") != std::string::npos);
-            continue;
-        }
         const void* mode = root->svar("mode");
         REQUIRE(mode != nullptr);
         CHECK(*static_cast<const int*>(mode) == 1);  // RpgC_Over_IP
