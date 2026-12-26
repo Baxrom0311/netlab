@@ -167,6 +167,10 @@ struct ValidationCase {
     const std::string& reference_id() const { return reference_case.empty() ? id : reference_case; }
 
     Window window() const;
+    // The window one number is reduced over: the key's own when it declares one, the case's
+    // otherwise. Every reduction of a declared statistic - ours, the reference's and the
+    // inspection command's - goes through this, so the two sides cannot be reduced differently.
+    Window window_of(const StatKey& key) const;
     const StatTarget* find_stat(const std::string& key) const;
     // Structural check: unique ids, a declared band per statistic, at least two seeds, a
     // measurement window of positive length, ...

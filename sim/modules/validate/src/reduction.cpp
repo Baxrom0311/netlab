@@ -1,5 +1,6 @@
 #include "netlab/validate/reduction.hpp"
 
+#include <charconv>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -169,14 +170,32 @@ Result<double> reduce(Reduction r, const std::vector<Sample>& all_rows, const Wi
     return fail(Errc::InvalidArgument, "unknown reduction");
 }
 
+namespace {
+// The shortest decimal that reads back as exactly `v`: a window edge is part of a key, and a key
+// has to survive a round trip through a reference file unchanged.
+std::string shortest(double v) {
+    char buf[32];
+    const auto r = std::to_chars(buf, buf + sizeof buf, v);
+    return std::string(buf, r.ptr);
+}
+}  // namespace
+
 std::string StatKey::to_string() const {
-    return owner + "|" + name + "|" + std::string(netlab::validate::to_string(reduction));
+    std::string s = owner + "|" + name + "|" + std::string(netlab::validate::to_string(reduction));
+    if (window) s += "|[" + shortest(window->start_s) + "," + shortest(window->end_s) + ")";
+    return s;
 }
 
 bool StatKey::operator<(const StatKey& o) const {
     if (owner != o.owner) return owner < o.owner;
     if (name != o.name) return name < o.name;
-    return reduction < o.reduction;
+    if (reduction != o.reduction) return reduction < o.reduction;
+    // A key with no window of its own sorts before the same key with one; two windows by start,
+    // then by end.
+    if (window.has_value() != o.window.has_value()) return !window.has_value();
+    if (!window) return false;
+    if (window->start_s != o.window->start_s) return window->start_s < o.window->start_s;
+    return window->end_s < o.window->end_s;
 }
 
 Result<StatKey> stat_key_from_string(std::string_view s) {
@@ -184,11 +203,29 @@ Result<StatKey> stat_key_from_string(std::string_view s) {
     if (a == std::string_view::npos) return fail(Errc::Parse, "statistic key needs 'owner|name|reduction': '" + std::string(s) + "'");
     const std::size_t b = s.find('|', a + 1);
     if (b == std::string_view::npos) return fail(Errc::Parse, "statistic key needs 'owner|name|reduction': '" + std::string(s) + "'");
-    if (s.find('|', b + 1) != std::string_view::npos)
-        return fail(Errc::Parse, "statistic key must not contain more than two '|': '" + std::string(s) + "'");
-    auto red = reduction_from_string(s.substr(b + 1));
-    if (!red) return std::unexpected(red.error());
+    // An optional fourth token is the key's own window, "[start,end)".
+    const std::size_t c = s.find('|', b + 1);
     StatKey k;
+    if (c != std::string_view::npos) {
+        const std::string_view w = s.substr(c + 1);
+        const std::size_t comma = w.find(',');
+        const auto bad = [&] {
+            return fail(Errc::Parse, "statistic key window needs '[start,end)' with start < end: '" + std::string(s) + "'");
+        };
+        if (w.size() < 5 || w.front() != '[' || w.back() != ')' || comma == std::string_view::npos) return bad();
+        StatWindow sw;
+        const char* a0 = w.data() + 1;
+        const char* a1 = w.data() + comma;
+        const char* b0 = a1 + 1;
+        const char* b1 = w.data() + w.size() - 1;
+        const auto ra = std::from_chars(a0, a1, sw.start_s);
+        const auto rb = std::from_chars(b0, b1, sw.end_s);
+        if (ra.ec != std::errc{} || ra.ptr != a1 || rb.ec != std::errc{} || rb.ptr != b1) return bad();
+        if (!std::isfinite(sw.start_s) || !std::isfinite(sw.end_s) || !(sw.start_s >= 0) || !(sw.end_s > sw.start_s)) return bad();
+        k.window = sw;
+    }
+    auto red = reduction_from_string(s.substr(b + 1, c == std::string_view::npos ? std::string_view::npos : c - b - 1));
+    if (!red) return std::unexpected(red.error());
     k.owner = std::string(s.substr(0, a));
     k.name = std::string(s.substr(a + 1, b - a - 1));
     k.reduction = *red;
