@@ -66,6 +66,7 @@ const FsmDef& IpDispatch::table() {
         d.state_vars = {"std::unique_ptr<ModuleData> md_",
                         "NodeIpConfig cfg_",
                         "std::vector<std::pair<std::int32_t, std::int32_t>> iface_streams_",
+                        "std::vector<IfaceType> iface_types_",
                         "int phase_"};
         d.intrpts.begsim = true;
         d.intrpts.failure = FailMode::LocalOnly;
@@ -212,6 +213,11 @@ void IpDispatch::build_interface_table(const NodeIpConfig& cfg) {
         f.mtu = std::max(c.mtu, kMinMtu);
         f.lower = c.lower;
         f.type = c.type;
+        // What the interface's output stream reaches decides, when the row has one (iface_plan.hpp,
+        // IfaceStreams::type_by_addr_index; ip/ip_dispatch.pr.c:5176-5191).
+        if (static_cast<std::size_t>(p.addr_index) < iface_types_.size() &&
+            iface_types_[static_cast<std::size_t>(p.addr_index)] != IfaceType::Unspecified)
+            f.type = iface_types_[static_cast<std::size_t>(p.addr_index)];
         f.addr_index = p.addr_index;
         f.in_strm = p.in_strm;
         f.out_strm = p.out_strm;
@@ -233,6 +239,7 @@ void IpDispatch::discover_streams() {
     ModuleData& md = *md_;
     IfaceStreams s = discover_iface_streams(md.module);
     iface_streams_ = std::move(s.by_addr_index);
+    iface_types_ = std::move(s.type_by_addr_index);
     if (md.instrm_from_ip_encap == kPortNumInvalid) md.instrm_from_ip_encap = s.from_ip_encap;
     if (md.outstrm_to_ip_encap == kPortNumInvalid) md.outstrm_to_ip_encap = s.to_ip_encap;
 }

@@ -6,7 +6,7 @@ add_library(netlab_arp
     src/ip_arp_v4.cpp
     src/models.cpp)
 target_include_directories(netlab_arp PUBLIC include)
-target_link_libraries(netlab_arp PUBLIC netlab_core netlab_packet netlab_netaddr netlab_process netlab_warnings)
+target_link_libraries(netlab_arp PUBLIC netlab_core netlab_packet netlab_netaddr netlab_process netlab_ip netlab_warnings)
 
 add_executable(netlab_arp_tests
     tests/test_formats.cpp
