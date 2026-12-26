@@ -13,6 +13,7 @@ add_library(netlab_validate
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
   src/case_wlan_dcf.cpp
+  src/case_wlan_pcf.cpp
   src/case_atm_svc_call.cpp
   src/case_ip_forward_chain.cpp
   src/case_udp_app_throughput.cpp
@@ -33,6 +34,8 @@ target_link_libraries(netlab_validate PUBLIC
   netlab_refport
   # the device library's ATM documents, instantiated for atm-uni-svc-call (src/case_atm_svc_call.cpp)
   netlab_devices netlab_model_json
+  # a device document's radios on the radio medium, for wlan-pcf-vs-dcf (src/case_wlan_pcf.cpp)
+  netlab_wireless_devices
   netlab_warnings)
 # netlab_refport: `dist-outcome-visualizer` runs the reference's own dist_source.pr.c, which that
 # module compiles and registers under the reference's model name. netlab_refport does not link
@@ -139,6 +142,13 @@ foreach(_row 0 1 2 3 4 5 6)
   add_test(NAME netlab_wlan_refmac_grid_${_row} COMMAND netlab_wlan_refmac_grid_tests "[grid${_row}]")
   set_tests_properties(netlab_wlan_refmac_grid_${_row} PROPERTIES TIMEOUT 1800)
 endforeach()
+
+# The `wlan-pcf-vs-dcf` builder run on its own (tests/test_wlan_pcf.cpp): a two-second smoke run in
+# ctest; the timed whole minute is the hidden tag [.pcf60].
+add_executable(netlab_wlan_pcf_tests tests/test_wlan_pcf.cpp)
+target_include_directories(netlab_wlan_pcf_tests PRIVATE src)
+target_link_libraries(netlab_wlan_pcf_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+add_test(NAME netlab_wlan_pcf_smoke COMMAND netlab_wlan_pcf_tests "[pcf][smoke]")
 
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links
