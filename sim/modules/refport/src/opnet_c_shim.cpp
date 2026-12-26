@@ -869,38 +869,48 @@ void refuse_foreign_write(::Objid objid) {
         unimplemented("op_ima_obj_attr_set (object another partition has read during the run)");
 }
 // A node's or a link's `condition` is how the reference FAILS it during a run: the kernel takes a
-// disabled link out of service and interrupts the modules that asked for failure interrupts
-// (oms_failrec_support.ex.c:549-591 and :656-695 write it for exactly that). Here a link can fail,
-// but only through process::Network::fail / recover between runs: its whole timeline is known
+// disabled object out of service and interrupts the modules that asked for failure interrupts
+// (oms_failrec_support.ex.c:549-591 and :656-695 write it for exactly that). Here a node or a link
+// fails only through process::Network::fail / recover between runs: its whole timeline is known
 // before the run, which is what makes "does this link carry this packet" the same in every
-// partition (finding K150). A write during the run would change a link that other partitions
-// may already have read past the writer's time, so the write is still refused by name. Writing
-// it on any other object is not refused.
-void refuse_condition_write(::Objid objid, const char* attr_name) {
-    if (attr_name == nullptr || std::string_view(attr_name) != "condition") return;
+// partition (finding K150). The reference's own Failure Recovery node has its schedules read into
+// that timeline before the run (src/refport_failrec.cpp), and its process then writes `condition`
+// at each scheduled instant as the reference does. Such a write AGREES with the timeline -- the
+// object is already in that state at that time -- and is accepted without storing anything; it is
+// the run's own cross-check of the translation. Any other write of a node's or link's `condition`
+// during the run would change an object other partitions may already have read past the writer's
+// time, and is refused by name. Writing `condition` on any other object is not refused.
+//
+// Returns true when the write is accepted here (the caller stores nothing), false when it is not
+// a `condition` write on a node or a link; does not return when it is one that disagrees.
+// `value` is the written integer, or nullopt for a string, which never agrees.
+bool condition_write_agrees(::Objid objid, const char* attr_name, std::optional<std::int64_t> value) {
+    if (attr_name == nullptr || std::string_view(attr_name) != "condition") return false;
     switch (kp::op_id_to_type(oid(objid)).value_or(np::ObjType::Invalid)) {
         case np::ObjType::Node: case np::ObjType::NodeMobile: case np::ObjType::NodeSat:
         case np::ObjType::LinkSimplex: case np::ObjType::LinkDuplex: case np::ObjType::LinkBus:
         case np::ObjType::LinkTap:
-            unimplemented("op_ima_obj_attr_set (condition of a node or link: failing one during a run)");
-        default: return;
+            if (value && kp::condition_write_agrees(oid(objid), *value).value_or(false)) return true;
+            unimplemented("op_ima_obj_attr_set (condition of a node or link: failing one during a run, "
+                          "other than as its timeline already says)");
+        default: return false;
     }
 }
 }  // namespace
 ::Compcode op_ima_obj_attr_set_dbl(::Objid objid, const char* attr_name, double value) {
+    if (condition_write_agrees(objid, attr_name, static_cast<std::int64_t>(value))) return OPC_COMPCODE_SUCCESS;
     refuse_foreign_write(objid);
-    refuse_condition_write(objid, attr_name);
     return ok_fail(kp::op_ima_obj_attr_set_dbl(oid(objid), sv(attr_name), value).has_value());
 }
 ::Compcode op_ima_obj_attr_set_int32(::Objid objid, const char* attr_name, OpT_Int32 value) {
+    if (condition_write_agrees(objid, attr_name, value)) return OPC_COMPCODE_SUCCESS;
     refuse_foreign_write(objid);
-    refuse_condition_write(objid, attr_name);
     return ok_fail(kp::op_ima_obj_attr_set(oid(objid), sv(attr_name), np::AttrValue{static_cast<std::int64_t>(value)})
                        .has_value());
 }
 ::Compcode op_ima_obj_attr_set_str(::Objid objid, const char* attr_name, const char* value) {
+    if (condition_write_agrees(objid, attr_name, std::nullopt)) return OPC_COMPCODE_SUCCESS;
     refuse_foreign_write(objid);
-    refuse_condition_write(objid, attr_name);
     return ok_fail(kp::op_ima_obj_attr_set_str(oid(objid), sv(attr_name), sv(value)).has_value());
 }
 ::Boolean op_ima_obj_attr_exists(::Objid objid, const char* attr_name) {
@@ -2464,8 +2474,15 @@ bool ici_wide_value(const npk::Ici& ic, std::string_view attr) {
 }
 
 ::Compcode op_ima_obj_attr_set(::Objid objid, const char* attr_name, ...) {
+    if (attr_name != nullptr && std::string_view(attr_name) == "condition") {
+        // An integer in the reference (OPC_BOOLINT_ENABLED / _DISABLED), as oms_failrec writes it.
+        std::va_list cap;
+        va_start(cap, attr_name);
+        const int value = va_arg(cap, int);
+        va_end(cap);
+        if (condition_write_agrees(objid, attr_name, value)) return OPC_COMPCODE_SUCCESS;
+    }
     refuse_foreign_write(objid);
-    refuse_condition_write(objid, attr_name);
     auto current = kp::op_ima_obj_attr_get(oid(objid), sv(attr_name));
     if (!current) return OPC_COMPCODE_FAILURE;
     std::va_list ap;

@@ -603,6 +603,10 @@ public:
     }
     void fail_node(const std::string& name, SimTime at) { (void)net_.fail(routers_.at(name).node, at); }
     void recover_node(const std::string& name, SimTime at) { (void)net_.recover(routers_.at(name).node, at); }
+    // A recovery interrupt to the router's IP module alone, with its node as the source: what a
+    // node recovery delivers to IP (local only), without the node's `condition` timeline, which
+    // refuses a recovery of a node that has not failed (Network::fail).
+    KpStatus recover_ip_module(const std::string& name, SimTime at) { return net_.recover(routers_.at(name).ip, at); }
 
     // ---- the PDU trace -----------------------------------------------------------------------
     const std::vector<PduTraceEntry>& trace(const std::string& name) const {

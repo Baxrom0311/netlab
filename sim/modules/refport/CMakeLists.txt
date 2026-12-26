@@ -46,6 +46,8 @@ add_library(netlab_refport
   src/igrp_struct.c
   src/ref_ip_rte_view.c
   src/struct_fields.cpp
+  src/failrec_prerun.c
+  src/refport_failrec.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
   ref/src/no_attributes.pr.c
@@ -1762,14 +1764,25 @@ add_test(NAME netlab_refport_refuses_serial_hub_cross_partition
           "-DNETLAB_MESSAGE=ip_support_module_data_get (node of another partition)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_serial_hub_cross_partition PROPERTIES TIMEOUT 120)
-# oms_failrec fails a node by writing its `condition` (ref/src/oms_failrec_support.ex.c:549), which
-# this product's nodes and links do not act on; the write is refused by name (src/opnet_c_shim.cpp).
+# A node's or a link's `condition` changes only on the timeline fixed before the run; the reference's
+# Failure Recovery writes it at each scheduled instant (ref/src/oms_failrec_support.ex.c:549), which
+# agrees with the timeline its schedules were read into (src/refport_failrec.cpp). A write from inside
+# the run that does not agree is refused by name (src/opnet_c_shim.cpp, condition_write_agrees).
 add_test(NAME netlab_refport_refuses_failrec_condition
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.failrec_condition_abort]
-          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (condition of a node or link: failing one during a run)"
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (condition of a node or link: failing one during a run, other than as its timeline already says)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_failrec_condition PROPERTIES TIMEOUT 120)
+# A schedule the timeline cannot hold -- one object failed and recovered at one instant -- is refused
+# before the run in the name of the reference procedure that would make the second write.
+add_test(NAME netlab_refport_refuses_failrec_same_instant
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.failrec_same_instant_abort]
+          "-DNETLAB_MESSAGE=oms_failrec_object_status_update (condition of b set to 1 at 3 s"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_failrec_same_instant PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
