@@ -13,8 +13,11 @@
 // (src/failrec_prerun.c), then puts every change of state on the timeline:
 //
 //   * a write that leaves the object as it already is (a link failed by its own row while a node at
-//     one end has it down, say) changes nothing and is not posted -- whether the reference's kernel
-//     interrupts again on such a write is finding K153;
+//     one end has it down, say, or a recovery row for an object that never failed) changes nothing
+//     and is not posted. That is our choice PENDING finding K153's probe, not the reference's known
+//     behaviour: whether its kernel interrupts again on such a write is K153's open question. It
+//     is not refused either, because the reference's own link counters make such writes in the
+//     ordinary `Node and attached Links` case;
 //   * every other write is Network::fail or recover at its time, which posts the interrupts the
 //     reference's kernel would on that write, in the order the reference's process makes them.
 //

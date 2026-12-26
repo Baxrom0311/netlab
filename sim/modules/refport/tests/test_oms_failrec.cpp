@@ -430,11 +430,16 @@ TEST_CASE("a condition write the timeline does not hold is refused by name", "[.
 }
 
 // Hidden: run by netlab_refport_refuses_failrec_same_instant. A node failed and recovered at one
-// instant: the timeline's times strictly increase, so the schedule is refused before the run.
+// instant: the timeline's times strictly increase, so the schedule is refused BEFORE the run. The
+// probe's write at 0 s, which nothing scheduled, would abort in the runtime refusal's name
+// (netlab_refport_refuses_failrec_condition's message) if any event of the run were executed
+// first; the ctest requires the pre-run refusal's message, so it passes only if the schedule is
+// refused before the run starts.
 TEST_CASE("a schedule that fails and recovers one object at one instant is refused before the run",
           "[.failrec_same_instant_abort]") {
     World w(0);
     w.rows("Node Failure/Recovery Configuration", {{"b", 3.0, 0}, {"b", 3.0, 1}});
+    g_writes = {{0.0, w.a, 0}};
     (void)w.net.run_until(SimTime::from_seconds(5.0));
     FAIL("the schedule was not refused");
 }

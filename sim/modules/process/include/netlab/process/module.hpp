@@ -704,6 +704,13 @@ public:
     // (refport, the Failure Recovery schedules; finding K151). A failed node's modules still run
     // and it still receives packets (finding K152).
     //
+    // For a node or a link, a call that changes nothing -- failing what is down, recovering what is
+    // up -- is refused (InvalidArgument) PENDING finding K153's probe, not because the reference
+    // forbids it: a Failure Recovery table may hold such a row, and whether the reference's kernel
+    // interrupts on that write is K153's open question. (From a table, refport/src/refport_failrec.cpp
+    // takes such a write as changing nothing and posts nothing -- the same open choice.) A test
+    // that wants the interrupt alone posts it to a module (failing or recovering the module).
+    //
     // A link (simplex or duplex; a bus or a tap is refused): the interrupt goes to every module
     // whose mode is `network wide`, with the LINK as op_intrpt_source() -- the reference's bridge
     // compares the source with each port's link (bridges/bridge_dispatch_v2.pr.c:1049-1056) -- and

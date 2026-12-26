@@ -707,6 +707,10 @@ and a read of its `condition` answers from it. Its interrupts are what they were
 the node with `local only` or `network wide`, and every `network wide` module elsewhere, with the
 node as the source. It fails none of its links, as the reference's kernel does not: a node's
 `condition` alone is the node's. A failed node still runs and still takes packets (finding K152).
+For a node or a link, a call that changes nothing (recovering what is up, failing what is down) is
+refused, `InvalidArgument`, **pending finding K153's probe** -- the reference's tables may hold
+such a row, and whether its kernel interrupts on it is K153's open question. From a table the same
+write is taken as changing nothing and posts nothing, the same open choice; it is not refused.
 
 **The Failure Recovery node drives both** (finding K151, closed for such runs). The reference's
 `oms_failrec` fails a node's attached links with it by its `Node Failure Mode`

@@ -14467,7 +14467,14 @@ should not spend it again.
 - **What differs:** here a module hears a link's or a node's failure once, when its state changes;
   if the reference's kernel interrupts on every write, a network-wide module there hears a link that
   its node and its own row both fail twice, and a recovery row for an object that never failed
-  once.
+  once. A recovery row for an up object, or a failure row for a down one, is LEGAL in the reference.
+  Pending this probe, ours does two things, neither of which is a claim about the reference: from a
+  Failure Recovery table, such a write is accepted as changing nothing and posts no interrupt
+  (`refport_failrec.cpp`; it is not refused, because the reference's own link counters make such
+  writes in the ordinary `Node and attached Links` case), and the reference's own write at that
+  time agrees with the timeline and is accepted; a DIRECT `Network::fail` / `recover` that changes
+  nothing is refused (`InvalidArgument`), so a test of ours that wants the interrupt alone posts it
+  to a module instead (IS-IS T-38b, RIP 18.12r, which recover the IP module).
 - **Observable:** the number of failure and recovery interrupts a network-wide module takes when a
   node and one of its links are both scheduled to fail, and what a model that counts them does.
   The bridge acts on each one by re-running its port's role selection, so a second interrupt would
