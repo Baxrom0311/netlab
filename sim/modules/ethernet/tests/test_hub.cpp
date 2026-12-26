@@ -108,6 +108,56 @@ TEST_CASE("hub deference: a frame queued during a transmission starts after the 
     CHECK(llc_of(h.s.n(), h.st[0].mac_if)->received().size() == 1);
 }
 
+// Finding W48. The reference's hub counts a port only if its receiver has a duplex link
+// (ethernet_hub_v2, the init state: `if (op_topo_assoc_count (receiver_objid, OPC_TOPO_ASSOC_IN,
+// OPC_OBJTYPE_LKDUP) > 0)` encloses the rate read, the rate checks and the client's table entry),
+// which is what lets its sixteen-port hub node models carry two stations.
+TEST_CASE("hub: a port with no link is not a client and does not end the run", "[hub][init]") {
+    Scenario s(1);
+    HubNode hub = s.build->add_hub("hub", 16);
+    std::vector<StationNode> st;
+    // Two of the sixteen, and not the first two: ports 10 and 1, as node_4 of the reference's
+    // STB scenarios has them.
+    for (const int port : {10, 1}) {
+        st.push_back(add_test_station(s, std::string("S") + std::to_string(port), false));
+        LinkSpec spec;
+        spec.rate = kRate100M;
+        spec.delay = us(1);
+        s.build->connect(hub.ports[static_cast<std::size_t>(port)], st.back().port, spec);
+    }
+    set_injector(s.n(), st[0].mac_if, 1000, 1, kProtoIp);
+    inject(s.n(), st[0].mac_if, SimTime::from_seconds(1.0), 1);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)));
+    INFO(s.n().end_message());
+    CHECK_FALSE(s.n().sim_ended());
+    auto* h = proc_of<EthernetHub>(s.n(), hub.hub);
+    REQUIRE(h != nullptr);
+    CHECK(h->client_count() == 2);  // the linked ports only
+    CHECK(h->bit_rate() == kRate100M);
+    CHECK(llc_of(s.n(), st[1].mac_if)->received().size() == 1);
+    const double frame_bits = static_cast<double>(1000 + kMacHeaderSize);
+    CHECK(stat_sum(s.n(), hub.hub, "Ethernet.Traffic Received (bits/sec)") == frame_bits);
+    CHECK(stat_sum(s.n(), hub.hub, "Ethernet.Traffic Forwarded (bits/sec)") == frame_bits);
+}
+
+TEST_CASE("hub: a linked port at an unsupported rate still ends the run", "[hub][init]") {
+    Scenario s(1);
+    HubNode hub = s.build->add_hub("hub", 16);
+    StationNode a = add_test_station(s, "A", false);
+    StationNode b = add_test_station(s, "B", false);
+    LinkSpec ok;
+    ok.rate = kRate10M;
+    ok.delay = us(1);
+    LinkSpec bad = ok;
+    bad.rate = 3e6;  // no Ethernet rate
+    s.build->connect(hub.ports[0], a.port, ok);
+    s.build->connect(hub.ports[5], b.port, bad);
+    (void)s.n().run_until(SimTime::from_seconds(0.01));
+    CHECK(s.n().sim_ended());
+    INFO(s.n().end_message());
+    CHECK(s.n().end_message().find("unsupported link data rate on a hub port") != std::string::npos);
+}
+
 TEST_CASE("hub forwarding: a unicast frame is repeated to every other port", "[hub][forward]") {
     HubNet h(4, kRate10M, us(1));
     set_injector(h.s.n(), h.st[0].mac_if, 1000, 1, kProtoIp);
