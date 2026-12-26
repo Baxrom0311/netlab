@@ -713,10 +713,14 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 #endif
 
 // (neighbour objid, list, name, type, value ... , OPC_NIL). utilities/oms/oms_pr.ex.c uses
-// `neighbor_objid` for one thing only: `node_objid = op_topo_parent (neighbor_objid)`, which
-// scopes the search to that MODULE's node; when it is OPC_OBJID_INVALID the scope comes instead
-// from a "node objid" match attribute, or from the parent of a "module objid" one. The attribute
-// stays in the comparison list either way. Every discovered handle is appended to the caller's
+// `neighbor_objid` for two things. It scopes the search to that MODULE's node
+// (`node_objid = op_topo_parent (neighbor_objid)`, :184-186); when it is OPC_OBJID_INVALID the
+// scope comes instead from a "node objid" match attribute, or from the parent of a "module objid"
+// one. And oms_pr_rec_verify keeps a record only if its module is connected to that module, by a
+// connection of any kind in either direction (:473-497, `op_topo_connect_count` both ways,
+// "PLP 5738"), after every attribute has matched. Until 2026-12-26 this function did the first and
+// not the second, so a search the reference answers with the one neighbour found every match in
+// the node (finding K173). The attribute stays in the comparison list either way. Every discovered handle is appended to the caller's
 // list in the order oms_pr_process_discover returns them, which is by handle and so is
 // partition-independent.
 ::Compcode oms_pr_process_discover(::Objid neighbor_objid, ::List* pr_handle_list_ptr,
@@ -787,6 +791,18 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
         }
         return false;
     });
+    // The reference's neighbour test (oms_pr.ex.c:473-497): the record's module and the searching
+    // module joined by a stream or a statistic wire, either way. The registry keeps the module
+    // beside the attributes, so a record with no "module objid" attribute is tested too.
+    if (neighbor_objid != OPC_OBJID_INVALID) {
+        const np::ObjId nb = oid(neighbor_objid);
+        std::erase_if(*r, [nb](const np::ProHandle& h) {
+            const auto there = kp::topo_connecting(nb, h.module, np::ObjType::MetaConn);
+            if (there && !there->empty()) return false;
+            const auto back = kp::topo_connecting(h.module, nb, np::ObjType::MetaConn);
+            return !(back && !back->empty());
+        });
+    }
     for (const np::ProHandle& h : *r) {
         ::OmsT_Pr_Handle b = box(h);
         if (b == nullptr) return OPC_COMPCODE_FAILURE;
