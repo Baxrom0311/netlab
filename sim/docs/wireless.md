@@ -408,6 +408,21 @@ Two things about the backoff are worth stating because they were bugs:
   starved one station completely while every aggregate number still looked plausible (open
   item 11 records how it was found).
 
+Two more were found on 2026-12-25 by running this MAC beside the reference's own in this kernel,
+on the same seeds (`sim/modules/validate/tests/test_wlan_refmac_grid.cpp`, findings W31 and W33):
+
+* Every deference that is not a response's ends in a backoff (`wlan_mac.pr.c:6490-6498`). The
+  first bullet above holds only for a frame that finds the medium idle in IDLE; a frame that does
+  not - the data frame of a station that has just answered one, or a first frame offered inside
+  the first DIFS, while the NAV term still holds - defers and then backs off. This module sent
+  both a DIFS after the medium went idle.
+* A response does not discard a frozen backoff. The reference unsets its slots only when a
+  backoff or a contention window completes, when IDLE sends at once, on a data frame's ACK outside
+  a contention window and at initialisation, so a station that answers in the middle of its
+  backoff resumes the remainder afterwards. This module drew a fresh one, which raised the mean of
+  `Backoff Slots` from about 14.0 to between 15.5 and 17.6 slots wherever stations both send and
+  answer (the grid's rows 2, 3, 4 and 6, measured 2026-12-25, Debug ASan/UBSan, GCC 15.2.0).
+
 ### 4.3 Fragmentation and RTS/CTS
 
 Both thresholds are attributes in OCTETS which the model multiplies by 8, with -1 ("None") as the

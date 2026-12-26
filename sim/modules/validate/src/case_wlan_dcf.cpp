@@ -181,6 +181,73 @@ Result<RunOutcome> run_wlan_dcf_two_station_refmac(const RunRequest& rq) {
     return finish_run(net, rq);
 }
 
+// ---- the side-by-side grid ------------------------------------------------------------------
+// The two builders above with the station list as a parameter. Every setting not named here is
+// the one the builder above uses, in the same order.
+Result<std::vector<wireless::StationNode>> build_wlan_grid_native(process::Network& net,
+                                                                  wireless::WirelessShared& shared,
+                                                                  const WlanGridScenario& s) {
+    if (s.stations.empty()) return fail(Errc::InvalidArgument, "the WLAN grid needs at least one station");
+    wireless::WlanBuilder b(net, shared);
+    wireless::StationOptions base;
+    base.phy = wireless::PhyType::DsssLong;
+    base.data_rate_bps = 11e6;
+    base.channel = 1;
+    base.buffer_bits = s.buffer_bits;
+    base.packet_size = s.packet_size;
+    base.with_traffic_stack = true;
+    std::vector<wireless::StationNode> out;
+    for (const auto& st : s.stations) {
+        wireless::StationOptions o = base;
+        o.address = st.address;
+        o.traffic_destination = st.destination;
+        o.interarrival = st.interarrival;
+        o.start_time = st.start_s;
+        o.position = wireless::Position{st.x_m, 0.0, 0.0};
+        out.push_back(b.add_station(st.name, o));
+    }
+    return out;
+}
+
+Result<std::vector<wireless::StationNode>> build_wlan_grid_refmac(process::Network& net,
+                                                                  wireless::WirelessShared& shared,
+                                                                  const WlanGridScenario& s) {
+    if (s.stations.empty()) return fail(Errc::InvalidArgument, "the WLAN grid needs at least one station");
+    if (s.buffer_bits != 256000)
+        return fail(Errc::InvalidArgument, "the reference MAC's grid runs at its declared 256000-bit buffer");
+    if (auto r = shared.pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()); !r)
+        return fail(Errc::Run, "installing the reference's wlan_txdel failed: " + r.error());
+    if (auto r = shared.pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()); !r)
+        return fail(Errc::Run, "installing the reference's wlan_ber failed: " + r.error());
+    if (auto r = refport::register_wlan_formats(net.formats()); !r)
+        return fail(Errc::Run, "registering the reference's WLAN formats failed: " + r.error().message);
+    if (auto r = refport::register_ref_models(net.models()); !r)
+        return fail(Errc::Run, "registering the reference's process models failed");
+    net.set_sim_attr("WLAN Beacon Transmission Count", process::AttrValue{std::int64_t{-1}});
+    net.set_sim_attr("Closure Method (non-TMM)", process::AttrValue{std::string("No Occlusion")});
+    net.set_sim_attr("WLAN Transmission Candidacy", process::AttrValue{std::string("Objects Across Entire Network")});
+    wireless::WlanBuilder b(net, shared);
+    wireless::StationOptions base;
+    base.phy = wireless::PhyType::DsssLong;
+    base.data_rate_bps = 11e6;
+    base.channel = 1;
+    base.packet_size = s.packet_size;
+    base.reference_layout = wireless::StationOptions::ReferenceLayout{
+        .mac = "wlan_dispatch", .interface = "ref:wlan_mac_interface", .source = "simple_source", .sink = "sink"};
+    std::vector<wireless::StationNode> out;
+    for (const auto& st : s.stations) {
+        wireless::StationOptions o = base;
+        o.address = st.address;
+        o.interarrival = st.interarrival;
+        o.start_time = st.start_s;
+        o.position = wireless::Position{st.x_m, 0.0, 0.0};
+        out.push_back(b.add_station(st.name, o));
+    }
+    for (std::size_t i = 0; i < out.size(); ++i)
+        net.set_attr(out[i].mac_if, "Destination Address", process::AttrValue{s.stations[i].destination});
+    return out;
+}
+
 // ---- the case --------------------------------------------------------------------------------
 ValidationCase wlan_dcf_two_station() {
     ValidationCase c;
