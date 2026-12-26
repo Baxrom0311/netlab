@@ -791,15 +791,28 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
         }
         return false;
     });
-    // The reference's neighbour test (oms_pr.ex.c:473-497): the record's module and the searching
-    // module joined by a stream or a statistic wire, either way. The registry keeps the module
-    // beside the attributes, so a record with no "module objid" attribute is tested too.
+    // The reference's neighbour test (oms_pr.ex.c:473-497): the record's "module objid" and the
+    // searching module joined by a stream or a statistic wire, either way. The attribute is read as
+    // the reference reads it, object id or integer, and where it exists it decides, even when it
+    // names a module other than the registering one ([K173] test, the proxy peer). In the
+    // reference's own models the two agree: every registration names its own module, and the
+    // "module objid" values naming another are search keys (ams_atm_signaling.pr.c:1471,
+    // ams_atm_sw_v3.pr.c:4044, fddi_mac_v4.pr.c:3840). ADAPTATION: a record with no "module objid"
+    // attribute -- a native process of this product need not publish one, because the registry
+    // keeps the module beside the attributes -- is tested by that module ([K173], the bare peer).
+    // The reference has no such record: oms_pr_rec_verify would read an attribute that is not there.
     if (neighbor_objid != OPC_OBJID_INVALID) {
         const np::ObjId nb = oid(neighbor_objid);
         std::erase_if(*r, [nb](const np::ProHandle& h) {
-            const auto there = kp::topo_connecting(nb, h.module, np::ObjType::MetaConn);
+            np::ObjId mod = h.module;
+            if (const auto v = oms::oms_pr_attr_get(h, "module objid", np::PrAttrType::Objid)) {
+                if (const auto* o = std::get_if<np::ObjId>(&*v)) mod = *o;
+                else if (const auto* i = std::get_if<std::int64_t>(&*v); i != nullptr && *i >= 0)
+                    mod = static_cast<np::ObjId>(*i);
+            }
+            const auto there = kp::topo_connecting(nb, mod, np::ObjType::MetaConn);
             if (there && !there->empty()) return false;
-            const auto back = kp::topo_connecting(h.module, nb, np::ObjType::MetaConn);
+            const auto back = kp::topo_connecting(mod, nb, np::ObjType::MetaConn);
             return !(back && !back->empty());
         });
     }
