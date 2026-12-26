@@ -535,7 +535,7 @@ Result<std::map<std::string, Result<double>>> measure_run_each(const ValidationC
         std::vector<Sample> samples;
         samples.reserve(static_cast<std::size_t>(v->size()));
         v->for_each([&](std::int64_t t_ps, double value) { samples.push_back(Sample{SimTime::from_ps(t_ps), value}); });
-        auto value = reduce(t.key.reduction, samples, win);
+        auto value = reduce(t.key.reduction, samples, t.key.window ? c.window_of(t.key) : win);
         if (!value) {
             out.emplace(key, fail(value.error().code, run + "'" + key + "': " + value.error().message));
             continue;

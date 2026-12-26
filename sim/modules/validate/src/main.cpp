@@ -409,6 +409,8 @@ int cmd_run_stats(const CaseCatalogue& cat, const std::vector<std::string>& args
                 static_cast<unsigned long long>(seed), static_cast<unsigned long long>(outcome->events),
                 c->warmup_s, c->duration_s);
     const Window w = c->window();
+    // The windows the case's own statistics declare, printed after the case-window reductions of
+    // the vector they belong to, so that a windowed number can be reproduced from this command too.
     for (const auto& v : reader->vectors()) {
         auto vec = reader->open_vector(v.owner, v.name);
         std::vector<Sample> samples;
@@ -434,6 +436,14 @@ int cmd_run_stats(const CaseCatalogue& cat, const std::vector<std::string>& args
                                   Reduction::Count, Reduction::Min, Reduction::Max, Reduction::FirstTime}) {
             auto red = reduce(r, samples, w);
             if (red) std::printf("      %-14s %.17g\n", std::string(to_string(r)).c_str(), *red);
+        }
+        for (const auto& st : c->stats) {
+            if (!st.key.window || st.key.owner != v.owner) continue;
+            if ((st.results_name.empty() ? st.key.name : st.results_name) != v.name) continue;
+            auto red = reduce(st.key.reduction, samples, c->window_of(st.key));
+            if (red)
+                std::printf("      %-14s %.17g   over [%.9g, %.9g) s\n", std::string(to_string(st.key.reduction)).c_str(),
+                            *red, st.key.window->start_s, st.key.window->end_s);
         }
     }
     // The run's DERIVED values - the numbers the runner computed itself because no statistic of
