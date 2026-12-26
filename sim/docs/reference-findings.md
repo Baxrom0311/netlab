@@ -14267,10 +14267,11 @@ should not spend it again.
   (`Network::post_failure`: a node's `condition` timeline and its interrupts, and no link),
   `sim/modules/ethernet/src/bridge.cpp` (`BridgeDispatch::handle_failrec`: a port's link and
   nothing else)
-- **What differed:** `Network::fail(node)` posted the node's failure interrupt and left its links
-  up, and nothing read the Failure Recovery node's tables, so a node could not fail with its links
-  at all; our bridge covered the gap by also matching the failing node against each port's far end
-  and taking every port down on its own node's failure, which the reference's bridge does not do.
+- **What differs:** nothing, for a run driven by the Failure Recovery node. Before the fix,
+  `Network::fail(node)` posted the node's failure interrupt and left its links up, and nothing read
+  the Failure Recovery node's tables, so a node could not fail with its links at all; our bridge
+  covered the gap by also matching the failing node against each port's far end and taking every
+  port down on its own node's failure, which the reference's bridge does not do.
 - **The fix:** the Failure Recovery node's `Node Failure Mode` and both schedules are read before the
   run and carried out as `oms_failrec_schedule_action` would, call after call, the link counters
   included; each change of state goes on the timeline, and the reference's own oms_failrec then
