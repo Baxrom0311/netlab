@@ -154,8 +154,8 @@ add_test(NAME netlab_device_refuses_eth_mac_v2_split
 set_tests_properties(netlab_device_refuses_eth_mac_v2_split PROPERTIES TIMEOUT 120)
 # library/devices/module_attr_presets.tsv is what sim/tools/opnet/census/nd_mac_parameter_presets.py
 # reads out of the reference's .nd.m files today: which of its two `MAC Parameters` presets each
-# token-ring or coax MAC of each node model is given. Skipped (77) on a machine without the reference
-# library, where there is nothing to read it from.
+# token-ring, FDDI, coax or point-to-point Ethernet MAC of each node model is given. Skipped (77) on a
+# machine without the reference library, where there is nothing to read it from.
 add_test(NAME netlab_device_mac_presets_current
   COMMAND ${CMAKE_COMMAND} -E env python3 -I
           ${CMAKE_SOURCE_DIR}/tools/opnet/census/nd_mac_parameter_presets.py --check)
