@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 87
+    open findings: 89
 
 ## Settled by a reading, and NOT a finding
 
@@ -4236,7 +4236,8 @@ should not spend it again.
 - **Observable:** in two-way traffic, more collisions between the answering station's data frame
   and the other stations' backoffs than the reference has, and a media access delay without the
   backoff's share for those frames. Not measured.
-- **Tests:** none yet. A fix would set the flag for every deferred data frame outside the
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
+  no frame and B receives nothing. A fix would set the flag for every deferred data frame outside the
   reference's special branches, and would move the saturated and two-way results of this
   module's own suite, so it waits for a reference capture with traffic in both directions.
 
@@ -10526,7 +10527,8 @@ should not spend it again.
   index above 2047 -- so this is not resolved at the boundary. `-Wno-format` is set on
   `ref/src/oms_pr.ex.c` alone, with the finding named at the line, and the encoding question is
   routed to `sim/modules/process`'s owner.
-- **Tests:** none yet. The warning is suppressed per file, not globally, so a second file wanting it
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
+  no frame and B receives nothing. The warning is suppressed per file, not globally, so a second file wanting it
   has to say so.
 
 ### K40 — the reference's own header promises 256 bytes its own callers do not supply
@@ -13258,8 +13260,8 @@ should not spend it again.
 ### I23 — OUR ip_arp_v4 does not know the module-data record OUR ip_dispatch publishes, and ends every run that holds both
 
 - **Module:** ip, arp (both ours)
-- **Status:** open 2026-12-23, VERIFIED by running the library's devices -- four of them end at
-  t = 0 on ARP's diagnosis
+- **Status:** closed 2026-12-25, VERIFIED BY RUNNING IT -- until then VERIFIED by running the
+  library's devices, four of them, later 76, ending at t = 0 on ARP's diagnosis
 - **Reference:** `ip/ip_dispatch.pr.m` registers its process with `"module data", OMSC_PR_POINTER,
   &module_data` -- the one IP module-data record of the node -- and `ip/ip_arp_v4.pr.m` reads the
   same attribute back as that record (`oms_pr_attr_get (process_record_handle, "module data",
@@ -13284,9 +13286,26 @@ should not spend it again.
 - **Observable:** every one of those devices' D3 is claimed from what its models do at t = 0,
   before the end; no IP traffic over Ethernet or token ring through our ARP is possible in a
   library device until IP publishes the record ARP knows (or ARP reads IP's).
+- **Closed:** ARP reads our IP's live module data through the one record, as the reference's
+  does. When the node's IP process is our `ip_dispatch`, `sim/modules/arp/src/ip_arp_v4.cpp`
+  (connected_ip_find) takes that module's shared memory as `ip::ModuleData` -- the access the
+  routing protocols already make (`sim/modules/ip/src/routing_api.cpp`, RouteApi::attach) --
+  serves the interface whose output stream is IP's stream to it (`ip/ip_arp_v4.pr.c:431`), and
+  reads it from IP's table on every use (ip_view_refresh); only the lower-layer address and type
+  and the IPv6 child's handle are ARP's own. The tagged `IpInterfaceTable` stays the second way in,
+  for this module's own harness. A snapshot of IP's table taken at ARP's initialisation was
+  considered and rejected: the reference reads the live record. On the merge with 89b8d9a7 none of
+  the 76 ends on I23; 53 run the 10 ms, and 23 end on finding K173, which ARP's end had hidden
+  (24 with DSLAM_atm8_ip8_adv, which holds no ARP).
+  Two more defects of ours stood between our IP and our ARP and are closed with this entry: K175
+  (the interface type) and, in the test only, K174 (the streams' `ip addr index`).
 - **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
-  through the kernel", which asserts that every device holding both ends on the message, that no
-  other does, and pins the count.
+  through the kernel", which asserts that no device ends on ARP's diagnosis;
+  `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[I23]`: two library
+  ethernet_ip_station_adv on one link, A's ip_traf_gen sending three packets to B with ARP Sim
+  Efficiency disabled -- one ARP request from A, one reply from B, then the three datagrams, and
+  B's traffic generator receives three; the same at 1, 2 and 4 threads. Red with
+  `sim/modules/arp/src/ip_arp_v4.cpp` reverted: the run ends at t = 0 on ARP's diagnosis.
 
 ### K92 — docsis_attribute_definer's "Suppress Ethernet" symbol has the value of "Not Suppressed"
 
@@ -13504,7 +13523,8 @@ should not spend it again.
   this product's IP sets the same.
 - **Observable:** a reference model that composes a metric from these (IGRP, EIGRP) computes it from
   the link speed alone, as for an interface left at its defaults with no traffic through it.
-- **Tests:** none yet runs a reference model that reads them; the IGRP port is where they will be
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
+  no frame and B receives nothing.runs a reference model that reads them; the IGRP port is where they will be
   asserted.
 
 ### K104 — the mirror route table carries this product's IPv4 routes only, with integer metrics and a 32-bit process number
@@ -13712,6 +13732,111 @@ should not spend it again.
   value" (`sim/modules/refport/tests/test_ip_addr_v4.cpp`), which parses `255.255.255.0` and
   `128.0.0.1` and checks the address; run with `UBSAN_OPTIONS=halt_on_error=1` it fails on the
   reference's text and passes on ours.
+
+### K173 — the C shim's process discovery drops the reference's neighbour test, so a search the reference answers with one neighbour finds every match in the node
+
+- **Module:** refport (the C shim)
+- **Status:** open 2026-12-25, VERIFIED BY RUNNING IT -- 24 library devices end at t = 0 on it
+- **Reference:** `utilities/oms/oms_pr.ex.c:473-497` (oms_pr_rec_verify): when the search names a
+  module (`neighbor_objid` != OPC_OBJID_INVALID), a process record verifies only if its module is
+  connected to that module in either direction (`op_topo_connect_count` both ways, "PLP 5738"),
+  besides matching every attribute; `:184-186` also takes the node from it. The searches it
+  decides here: `ref/src/ams_ipif_v4.pr.c:4201-4207` ("atm_call_control", ends on any count but
+  one), `ref/src/eth_mac_v2.pr.c:931-934` and `:977-982` ("arp", ends on more than one),
+  `ref/src/wlan_mac.pr.c:7416-7419` ("arp").
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp:722`, its procedure
+  oms_pr_process_discover, uses `neighbor_objid` only to scope the search to the node, and its
+  comment (`:715-717`) says that is the argument's one use.
+- **What differs:** the reference returns the matching processes in modules that are stream
+  neighbours of the searching module; ours returns every matching process in the node. A node with
+  one such process per port finds them all: two ARPs, four call controls, eight.
+- **Observable:** measured on the merge of `sim/ip-arp-dispatch-i23` with 89b8d9a7 (2026-12-25),
+  where ARP no longer ends these nodes first (I23): 24 of the 188 devices
+  `netlab_device_coverage_tests` runs end at t = 0 -- the 18 four-port ATM gateways
+  (atm4_*_gtwy_adv, atm4_*_slip8_gtwy_adv) and DSLAM_atm8_ip8_adv on ams_ipif's "None or more than
+  one call control module attached to IPAL"; ethcoax2_slip8_gtwy_adv, ethcoax_fddi_slip8_gtwy_adv,
+  ethcoax_fddi_tr_slip4_gtwy_adv and ethcoax_tr_slip8_gtwy_adv on eth_mac_v2's "Found more than one
+  IP Addr. Res. Protocol process registered in OMS PR."; manet_gtwy_wlan_ethernet_slip4_adv on
+  wlan_mac's "Either zero or several WLAN MAC interface processes found in the node.".
+  DSLAM_atm8_ip8_adv was recorded until 2026-12-25 as ended by the reference's own code; that
+  reading missed the neighbour test.
+- **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
+  through the kernel", which predicts the devices from their documents -- a node holding a module
+  that runs one of the three searches and more than one module it matches -- asserts that exactly
+  those end on one of the three messages, and pins the count at 24.
+
+### K174 — the device library carries no stream attribute, so no library IP node's interface has a stream
+
+- **Module:** model (the device library and its importer)
+- **Status:** open 2026-12-25, VERIFIED -- read in the reference's node model and in our
+  documents, and run
+- **Reference:** `ip/ethernet_ip_station_adv.nd.m`: the streams `port_0` (ip to arp) and
+  `in_port_0` (arp to ip) carry the extended attribute `ip addr index` = 0, the `Interface
+  Information` row they serve; `ip/ip_dispatch.pr.c:5140-5196` binds each interface to its streams
+  by it.
+- **Ours:** `sim/tools/opnet/nodelib_import.py` (connections_json) writes a stream's name, ends and
+  indices and none of its attributes, and the extracted node models it reads carry none either;
+  `sim/modules/model/src/device_instance.cpp` (instantiate_device) does not write
+  `Connection.attrs` to the stream it makes, where `sim/modules/registry/src/instantiate.cpp` does.
+  Our IP binds interfaces by the same attribute (`sim/modules/ip/src/iface_plan.cpp`,
+  discover_iface_streams).
+- **What differs:** in a library device, IP's interfaces have no stream and are Unconnected, so an
+  ARP finds no interface to serve and stays idle, and no datagram leaves the node; in the
+  reference the node model's streams bind them.
+- **Observable:** the 53 devices holding our IP and our ARP that run, run idle: no IP traffic over
+  a library device's interfaces. `sim/modules/model/tests/test_ip_arp_devices.cpp` sets the two
+  streams' `ip addr index` itself, with the reference's value, and requires that they arrive
+  without it.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, tag_ip_arp_streams, which fails
+  the day the library carries the attribute.
+
+### K175 — our IP took an interface's type from a configuration attribute the reference does not have, so an interface over ARP was Dumb and its datagrams went down without the next hop
+
+- **Module:** ip
+- **Status:** closed 2026-12-25, VERIFIED BY RUNNING IT -- the defect is ours
+- **Reference:** `ip/ip_dispatch.pr.c:5176-5191`: an interface's type is what its output stream
+  reaches -- a transmitter is "regarded as dumb", any other module "assumed to be smart enough" to
+  take the ICI that carries the next hop.
+- **Ours:** `sim/modules/ip/src/dispatch.cpp` (build_interface_table) copied the type from the
+  row's `interface type` (`sim/modules/ip/src/config.cpp:397`, default Dumb), our own attribute.
+- **What differs:** an interface whose stream reaches ARP was Dumb, and IP handed ARP its datagram
+  with no `ip_arp_req_v4` ICI; our ARP ends the run on that ("the packet from ip arrived without an
+  ICI"). Now an interface whose tagged output stream reaches ARP is Smart, whatever its row says
+  (`sim/modules/ip/src/iface_plan.cpp`, discover_iface_streams). Everywhere else the row's type
+  still stands, and that remainder is a narrowing of the reference's rule, said here: this product
+  wires IP to stand-ins the reference has no form of -- a stream straight into another node's
+  `ip_dispatch` in every validation case, a test's wire tap -- and the whole rule made those Smart.
+  Measured with the whole rule (GCC 15.2 Debug, 2026-12-25, the first full run of this branch):
+  `netlab_validate_tests`' ip-forward-chain case took 100 delay samples where 99 were expected,
+  each 0.00005 s where 0.031346 s was; `netlab_ip_tests`' PPP framing case lost its 56-bit header,
+  because a Smart interface adds none; and `netlab_ns3dev_tests` failed, which it does not with the
+  narrowed rule. A transmitter, which the rule makes Dumb, is left to the row
+  as well, so no row configured Smart changes. Why the whole rule cannot apply yet: our
+  validation cases and ip tests wire IP straight to a stand-in -- another node's IP, the wire tap --
+  where the reference would have a transmitter or a MAC. A later branch that gives those cases real
+  transmitters could widen the rule to the reference's.
+- **Observable:** before the fix, `[I23]` in `sim/modules/model/tests/test_ip_arp_devices.cpp`
+  ended at A's first packet on ARP's message (measured 2026-12-25, GCC 15.2 Debug).
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[I23]`.
+
+### K176 — with ARP Sim Efficiency at its default, a library network destroys every unicast datagram, because nothing binds the global address table
+
+- **Module:** arp
+- **Status:** open 2026-12-25, VERIFIED BY RUNNING IT on a pair of library stations
+- **Reference:** `ip/ip_arp_v4.pr.c:488-499`: with the efficiency mode on, ARP registers its
+  interface's address in IP's global table (`ip_rtab_intf_lower_layer_address_register`), which
+  the IP support layer always holds.
+- **Ours:** `sim/modules/arp/src/ip_arp_v4.cpp` (arp_init) finds the table only if something has
+  bound one to the network (`sim/modules/arp/src/interface.cpp`, install_address_table), and only
+  this module's tests do; without one it warns once and destroys every unicast datagram handed
+  down.
+- **What differs:** in the reference the efficiency mode resolves every next hop from the table;
+  here, in any network not built by ARP's own harness, it resolves none.
+- **Observable:** a network of library IP devices with the efficiency mode at its default carries
+  no unicast IP traffic over our ARP. `sim/modules/model/tests/test_ip_arp_devices.cpp` disables
+  the mode to exercise the exchange itself.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
+  no frame and B receives nothing.
 
 ### K172 — the refusal of a serial hub's router in another partition waited for that partition's IP to register, and was taken or not by the race between the two threads
 

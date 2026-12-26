@@ -1635,11 +1635,15 @@ now such a client (`src/refport_atm_devices.cpp`, as `igrp` and `rrp_mgr` are). 
 node holding it had no bridged module data, the read found none, and the first ATM IP device run
 faulted at :4370: the merge with main's ATM devices made `atm_wkstn_adv`, `atm_server_adv` and the
 ATM gateways model-complete, and `netlab_device_coverage_tests` ran `ams_ipif_v4` for the first
-time. On those devices it now runs past its ARP configuration. One ends the run by the model's own
-check: `DSLAM_atm8_ip8_adv` holds eight ports, each with its own call control and IP over ATM, and
-each IP-over-ATM process looks for THE call control of its node by node and protocol alone
-(:4201-4204), finds eight, and ends the run (:4206-4207). The rest that end within the case's
-10 ms end on our ARP (finding I23).
+time. On those devices it now runs past its ARP configuration. `DSLAM_atm8_ip8_adv` holds eight
+ports, each with its own call control and IP over ATM, and each IP-over-ATM process looks for THE
+call control it is attached to (:4201-4204) and ends the run on finding any number but one
+(:4206-4207). This was recorded here until 2026-12-25 as the model's own check finding eight by
+node and protocol alone. That reading was wrong: the search names the IP-over-ATM module itself,
+and the reference then keeps only processes in modules connected to it
+(`utilities/oms/oms_pr.ex.c:473-497`), which is one. Ours finds eight because the C shim drops
+that test (finding K173, ours). The eighteen four-port ATM gateways end on the same search for
+the same reason, now that our ARP no longer ends them first (finding I23, closed 2026-12-25).
 
 **Reference ATM models whose memory is reclaimed only at process exit.** `ams_atm_layer_v3`,
 `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_aal_disp_v3`, `ams_atm_call_control`,
