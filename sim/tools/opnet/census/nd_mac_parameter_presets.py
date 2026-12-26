@@ -38,7 +38,55 @@ SYMBOLS = ("Default (Host)", "Default (Switch)")
 # difference between them (2026-12-22; its row has other fields, which is the model's business).
 # ethcoax/eth_mac_v2.pr.m carries the same pair ("Default (Switch)" = Promiscuous Mode Enabled),
 # added 2026-12-23 when the coax bridges became buildable.
-MODELS, ATTR = ("eth_mac_v2", "fddi_mac_v4", "tr_mac_op_v2"), "MAC Parameters"
+# ethernet/ethernet_mac_v2.pr.m, the point-to-point and hub Ethernet MAC, carries the same pair
+# ("Default (Switch)" = Promiscuous Mode Enabled), added 2026-12-25 for finding K117: without it
+# every library switch's and bridge's port MAC kept the host row and dropped unicast for others.
+MODELS, ATTR = ("eth_mac_v2", "ethernet_mac_v2", "fddi_mac_v4", "tr_mac_op_v2"), "MAC Parameters"
+# Two ethernet_mac_v2 node models (ethernet_pkt_analyzer_adv, ethernet_cache_server_adv) assign
+# the attribute no symbol but a value spelled out field by field, "count, list, TAB, Promiscuous
+# Mode, Enabled" -- the very tokens with which ethernet_mac_v2.pr.m DEFINES "Default (Switch)".
+# For the models named here, a spelled-out value whose (field, value) pairs equal one symbol's
+# definition in the model's own .pr.m is recorded as that symbol; anything else still refuses.
+# Only ethernet_mac_v2 for now: tr_pkt_analyzer_adv spells tr_mac_op_v2's out the same way and
+# stays refused until someone takes that model's turn.
+SPELLED_OUT = {"ethernet_mac_v2": "ethernet_mac_v2.pr.m"}
+
+
+def fields_and_symbols(prm_strings):
+    """The compound's field names and each symbol's (field, value) pairs, read from a .pr.m's strings.
+
+    After the attribute's name come its default symbol's name, then each symbol as its name,
+    "count", "list", TAB and its non-default (field, value) pairs; then the attribute's description
+    and the row's own declaration, in which each field's name follows TAB TAB (the first) or "Z"
+    (the others) and "Z Z" ends the row."""
+    s = prm_strings
+    a = s.index(ATTR)
+    fields, i = [], None
+    for j in range(a, len(s) - 1):
+        if s[j] == "\t" and s[j + 1] == "\t":
+            i = j + 2
+            break
+    if i is None:
+        raise ValueError("no row declaration after the attribute")
+    fields.append(s[i])
+    for j in range(i, len(s) - 1):
+        if s[j] == "Z":
+            if s[j + 1] == "Z":
+                break
+            fields.append(s[j + 1])
+    symbols = {}
+    for j in range(a, i):
+        if s[j] in SYMBOLS and s[j + 1 : j + 4] == ["count", "list", "\t"]:
+            symbols[s[j]] = spelled_pairs(s, j + 4, fields)
+    return fields, symbols
+
+
+def spelled_pairs(s, k, fields):
+    pairs = []
+    while k + 1 < len(s) and s[k] in fields:
+        pairs.append((s[k], s[k + 1]))
+        k += 2
+    return tuple(sorted(pairs))
 
 
 def strings(path):
@@ -51,12 +99,23 @@ def main():
         print(f"nd_mac_parameter_presets: no reference library at {STD}", file=sys.stderr)
         sys.exit(77)
     want = {}  # device -> [module]
+    model_of = {}  # (device, module) -> process model
     for doc in sorted(glob.glob(os.path.join(LIB, "*.json"))):
         for nm in json.load(open(doc)).get("node_models", []):
             mods = [m["name"] for m in nm["modules"] if m.get("process_model") in MODELS]
+            for m in nm["modules"]:
+                if m.get("process_model") in MODELS:
+                    model_of[(nm["name"], m["name"])] = m["process_model"]
             if mods:
                 want[nm["name"]] = mods
     nd = {os.path.basename(p)[:-5]: p for p in sorted(glob.glob(os.path.join(STD, "**", "*.nd.m"), recursive=True))}
+    spelled = {}  # process model -> (fields, {symbol: pairs})
+    for model, prm in SPELLED_OUT.items():
+        found = sorted(glob.glob(os.path.join(STD, "**", prm), recursive=True))
+        if len(found) != 1:
+            print(f"nd_mac_parameter_presets: {prm} found {len(found)} times in {STD}", file=sys.stderr)
+            sys.exit(1)
+        spelled[model] = fields_and_symbols(strings(found[0]))
     rows, problems = [], []
     for dev in sorted(want):
         if dev not in nd:
@@ -73,6 +132,13 @@ def main():
                 continue
             name = promoted[mod]
             hits = [s[i + 1] for i, x in enumerate(s[:-1]) if x == name and s[i + 1] in SYMBOLS]
+            model = model_of[(dev, mod)]
+            if not hits and model in spelled:
+                fields, symbols = spelled[model]
+                for i, x in enumerate(s[:-4]):
+                    if x == name and s[i + 1 : i + 4] == ["count", "list", "\t"]:
+                        pairs = spelled_pairs(s, i + 4, fields)
+                        hits += [sym for sym, p in symbols.items() if p == pairs]
             if len(set(hits)) != 1:
                 problems.append(f"{dev} {mod}: `{name}` is assigned {sorted(set(hits)) or 'nothing recognised'}")
                 continue

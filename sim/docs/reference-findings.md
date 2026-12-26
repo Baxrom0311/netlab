@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 88
+    open findings: 87
 
 ## Settled by a reading, and NOT a finding
 
@@ -14057,7 +14057,12 @@ should not spend it again.
 
 - **Module:** model (device library presets), ethernet (`ethernet_mac_v2`); found by
   branch `sim/ptp-multichannel` running `ethernet8_switched_pkt_analyzer_adv` linked to two stations
-- **Status:** open 2026-12-24, VERIFIED by reading both sides and by running the library device
+- **Status:** closed 2026-12-25 on branch `sim/eth-mac-presets`, VERIFIED BY RUNNING IT -- the
+  preset table carries every `ethernet_mac_v2` (`nd_mac_parameter_presets.py` now reads that model
+  too: 1088 rows, 717 `Default (Switch)` and 371 `Default (Host)`, plus the two node models that
+  spell the switch row out field by field), and `model::instantiate_device` expands the preset
+  into the MAC's own `MAC Parameters.Promiscuous Mode`; opened 2026-12-24, VERIFIED by reading
+  both sides and by running the library device
 - **Reference:** `utilities/packet_analyzer/ethernet8_switched_pkt_analyzer_adv.nd.m` and
   `ethernet/ethernet4_switch_adv.nd.m` give each `ethernet_mac_v2` port MAC the `Default (Switch)`
   row of `MAC Parameters`: `strings -n 1` of the first shows eight `mac_<p>.MAC Parameters` promotions and eight `Default (Switch)` assignments, and
@@ -14080,9 +14085,13 @@ should not spend it again.
   document's presets, 50 frames arrive at port 0 and none leave port 1 (the one frame there is the
   bridge's BPDU); with the eight port MACs' Promiscuous Mode set as the node model sets it, all 50
   reach the second station's sink.
-- **Tests:** that case sets the switch's MACs promiscuous itself, marked `// K117 workaround`, until
-  the preset table carries the row; nothing yet pins the library's own presets for
-  `ethernet_mac_v2`.
+- **Tests:** `sim/modules/model/tests/test_ptp_multichannel_devices.cpp`: the switched analyzer's
+  case without its former workaround, unicast through `ethernet4_switch_adv` and
+  `ethernet4_bridge_adv` (every frame a station sends reaches the other's sink), and the preset
+  itself (the switch's four port MACs at 1, a station's MAC at 0, and a value written after
+  instantiation winning, which reproduces the 50 -> 0 run). Each is red with the expansion in
+  `instantiate_device` removed and with the table's `ethernet_mac_v2` rows removed;
+  `netlab_device_mac_presets_current` pins the table to the .nd.m files.
 
 ### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
 

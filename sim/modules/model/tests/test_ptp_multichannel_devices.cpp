@@ -22,8 +22,10 @@
 #include <format>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -349,15 +351,6 @@ std::vector<std::vector<process::Sample>> switched(World& w, kernel::PartitionId
     // Efficiency`, ethernet/src/bridge.cpp:334-340), so a sends from 4.5 s, every 10 ms.
     configure_station(w, "a", 1, 2, 4.5, 0.01);
     configure_station(w, "b", 2, 1, -1);
-    // K117 workaround: delete with the preset table's ethernet_mac_v2 rows.
-    // The node model gives each port MAC the "Default (Switch)" row of `MAC Parameters`, which is
-    // the host row with Promiscuous Mode enabled (the .nd.m's strings: eight `Default (Switch)`
-    // assignments, one per `mac_<p>.MAC Parameters`). The library's preset table does not carry it
-    // for ethernet_mac_v2 (sim/tools/opnet/census/nd_mac_parameter_presets.py reads eth_mac_v2,
-    // fddi_mac_v4 and tr_mac_op_v2 only), so it is set here, on the switch's eight MACs.
-    for (int p = 0; p < 8; ++p)
-        w.net->set_attr(w.mod("sw", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode",
-                        process::AttrValue{std::int64_t{1}});
     w.preregister();
     REQUIRE(w.net->run_until(SimTime::from_seconds(5.0)));
     INFO(w.net->end_message());
@@ -405,6 +398,78 @@ TEST_CASE("the switched run is the same at every thread count and partitioning",
             World w(process::NetworkConfig{.partitions = parts, .threads = threads});
             CHECK(switched(w, parts) == base);
         }
+}
+
+// ---- unicast through a library switch or bridge (finding K117, closed) ---------------------------
+// Each port MAC of a library Ethernet switch or bridge runs ethernet_mac_v2 with the node model's
+// "Default (Switch)" row of `MAC Parameters`: Promiscuous Mode enabled, which is what lets a
+// bridge port take a frame addressed to a station behind another port. The row comes from
+// library/devices/module_attr_presets.tsv, which nd_mac_parameter_presets.py reads out of the
+// .nd.m files, and instantiate_device expands it into the MAC's own attribute.
+
+namespace {
+struct Unicast {
+    std::size_t sent = 0, sunk = 0;
+};
+// Stations a and b on ports 0 and 1 of `dev`; a sends to b from 4.5 s, every 10 ms, once the
+// bridge's ports forward (two forward delays of 2 s, ethernet/src/bridge.cpp:334-340).
+// `promiscuous`, when set, is written on every port MAC after instantiation.
+Unicast unicast_through(std::string_view dev, std::optional<std::int64_t> promiscuous = std::nullopt) {
+    World w;
+    w.add("ethernet_station_adv", "a");
+    w.add(dev, "sw");
+    w.add("ethernet_station_adv", "b");
+    w.link("a_sw", "a", "hub_tx0", "hub_rx0", "sw", "hub_tx_0", "hub_rx_0");
+    w.link("b_sw", "b", "hub_tx0", "hub_rx0", "sw", "hub_tx_1", "hub_rx_1");
+    configure_station(w, "a", 1, 2, 4.5, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    if (promiscuous)
+        for (const auto& m : device(dev).modules)
+            if (m.process_model == "ethernet_mac_v2")
+                w.net->set_attr(w.mod("sw", m.name), "MAC Parameters.Promiscuous Mode",
+                                process::AttrValue{*promiscuous});
+    w.preregister();
+    REQUIRE(w.net->run_until(SimTime::from_seconds(5.0)));
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    return {w.frames("a", "hub_tx0", true, 0), w.sunk("b")};
+}
+}  // namespace
+
+TEST_CASE("a library switch and a library bridge forward unicast between two stations",
+          "[devices][ptp_multichannel][k117]") {
+    for (const char* dev : {"ethernet4_switch_adv", "ethernet4_bridge_adv"}) {
+        INFO(dev);
+        const Unicast u = unicast_through(dev);
+        CHECK(u.sent >= 40);
+        CHECK(u.sunk == u.sent);
+    }
+}
+
+TEST_CASE("a library switch's port MACs are promiscuous by their preset, and a value set later wins",
+          "[devices][ptp_multichannel][k117]") {
+    // What the preset sets: every port MAC of the switch, Promiscuous Mode 1, and a host's MAC
+    // ("Default (Host)", ethernet_station_adv's) the declared 0.
+    {
+        // Scoped: the reference code under the station's models allows one live Network at a time.
+        World w;
+        w.add("ethernet4_switch_adv", "sw");
+        w.add("ethernet_station_adv", "st");
+        for (int p = 0; p < 4; ++p) {
+            const auto v = w.net->attr(w.mod("sw", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode");
+            REQUIRE(v.has_value());
+            CHECK(std::get<std::int64_t>(*v) == 1);
+        }
+        const auto host = w.net->attr(w.mod("st", "mac"), "MAC Parameters.Promiscuous Mode");
+        REQUIRE(host.has_value());
+        CHECK(std::get<std::int64_t>(*host) == 0);
+    }
+    // A scenario's value written after the device was built overrides its node model's preset:
+    // with the port MACs set back to 0, the switch drops a's unicast frames for b, which is the
+    // run K117 recorded (50 sent, none delivered).
+    const Unicast u = unicast_through("ethernet4_switch_adv", 0);
+    CHECK(u.sent >= 40);
+    CHECK(u.sunk == 0);
 }
 
 // ---- a statistic wire on channel k ----------------------------------------------------------------
@@ -584,10 +649,6 @@ TEST_CASE("a library ethernet16_bridge_adv takes down the port whose link fails,
     w.link("b_br", "b", "hub_tx0", "hub_rx0", "br", "hub_tx_1", "hub_rx_1");
     configure_station(w, "a", 1, 2, 4.5, 0.01);
     configure_station(w, "b", 2, 1, -1);
-    // K117 workaround, as `switched` above: the port MACs' `Default (Switch)` row.
-    for (int p = 0; p < 16; ++p)
-        w.net->set_attr(w.mod("br", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode",
-                        process::AttrValue{std::int64_t{1}});
     w.preregister();
     const auto lk = w.net->link_of(w.mod("br", "hub_tx_0"));
     REQUIRE(lk.has_value());
