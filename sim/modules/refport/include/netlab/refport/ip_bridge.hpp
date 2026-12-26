@@ -38,4 +38,10 @@ void* ip_bridge_module_data(long long node);
 // yet, the shell its module data will be built in (src/ip_rte_bridge.cpp says why).
 void* ip_bridge_module_data_early(long long node);
 
+// Whether `node` holds this product's IP: a module of the node whose process model is ip_dispatch,
+// read from the network's modules, which are fixed before the run. Not the process registry, which
+// the node's IP writes at its own begsim, in its own partition's thread (finding K172). Must run
+// inside a process invocation; false outside one.
+bool node_holds_ip(process::ObjId node);
+
 }  // namespace netlab::refport

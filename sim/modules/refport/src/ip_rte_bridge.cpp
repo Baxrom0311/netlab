@@ -385,6 +385,14 @@ void* ip_bridge_module_data(long long node) {
 // hsrp_group's init_one does (ref/src/hsrp_group.pr.c:3391) -- holds it from then on. This
 // product's IP builds its interface table later in the same instant, so for a client's node the
 // first reader is given a shell, and the bridge builds the module data in that shell.
+bool node_holds_ip(np::ObjId node) {
+    const np::Network* net = np::kp::op_kp_network();
+    if (net == nullptr) return false;
+    for (const auto& m : net->modules())
+        if (m->node() == node && m->attrs().process_model == "ip_dispatch") return true;
+    return false;
+}
+
 void* ip_bridge_module_data_early(long long node) {
     np::ProcessorModule* self = np::kp::op_kp_module();
     State& s = state();
@@ -490,10 +498,9 @@ void* netlab_ipb_module_data_early(long long node_objid) {
 }
 
 int netlab_ipb_node_has_ip(long long node_objid) {
-    using namespace netlab::process;  // NOLINT(google-build-using-namespace)
-    auto h = oms::oms_pr_process_discover(static_cast<ObjId>(node_objid), "ip",
-                                          {{"protocol", AttrValue{std::string("ip")}}});
-    return (h && !h->empty()) ? 1 : 0;
+    // From the network's modules, not the registry: a node of another partition registers its IP
+    // in its own thread, so a registry lookup would answer by the race (finding K172).
+    return netlab::refport::node_holds_ip(static_cast<netlab::process::ObjId>(node_objid)) ? 1 : 0;
 }
 
 }  // extern "C"
