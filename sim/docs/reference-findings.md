@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 88
+    open findings: 89
 
 ## Settled by a reading, and NOT a finding
 
@@ -14444,25 +14444,105 @@ should not spend it again.
 
 ### K151 — failing a node fails none of its links
 
-- **Module:** process; ethernet
-- **Status:** open 2026-12-25, VERIFIED by reading both sides; an existing deviation, documented
-  when links became able to fail.
-- **Reference:** `utilities/oms/oms_failrec_support.ex.c:546-591`: a node is failed by writing its
+- **Module:** process; ethernet; refport
+- **Status:** closed 2026-12-25 for runs driven by the Failure Recovery node, VERIFIED by reading
+  both sides and by running it. A bare `Network::fail(node)` still fails no link, which is what the
+  reference's kernel does with a node's `condition` alone: the links are the Failure Recovery
+  node's to fail.
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c:547-594`: a node is failed by writing its
   `condition` and, unless its `Node Failure Mode` says the node only, the `condition` of each of
-  its attached links through `oms_failrec_link_status_set` (`:600-695`), which counts node-caused
+  its attached links through `oms_failrec_link_status_set` (`:599-707`), which counts node-caused
   and link-caused failures of a link separately and re-enables the link only when both are zero.
   A module that hears failures network wide is therefore told about the node AND each of its links.
-- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's interrupt is
-  posted and nothing else changes), `sim/modules/ethernet/src/bridge.cpp`
-  (`BridgeDispatch::handle_failrec`, which also matches a failing node against each port's far end)
-- **What differs:** `Network::fail(node)` posts the node's failure interrupt and leaves its links up:
-  a link to a failed node still carries packets, and a module that reacts to link failures (the
-  reference's bridge reacts to nothing else) hears none. Our bridge covers the gap by matching the
-  failing node against each port's far end, which the reference's bridge does not do.
-- **Observable:** frames sent towards a failed node over a link are delivered to it here (what its
-  modules do with them is theirs); a module other than the bridge that reacts only to link
-  failures does not react to a node failure.
-- **What would settle it:** nothing to measure: the reference's behaviour is in its own source.
-  Fixing it belongs with reading the Failure Recovery node's tables (`Node Failure Mode` and both
-  schedules) into `Network::fail` / `recover`, the follow-up after the STP failover case.
-- **Tests:** `netlab_ethernet_tests "[stp][failure]"` (the node path, unchanged).
+  `bridges/bridge_dispatch_v2.pr.c:1047-1056`: the bridge acts on a failure only when its source is
+  a port's connected link.
+- **Ours:** `sim/modules/refport/src/refport_failrec.cpp` and `sim/modules/refport/src/failrec_prerun.c`
+  (the Failure Recovery node's tables read before the run, by the reference's own procedures, into
+  `Network::fail` / `recover`, node and links alike), `sim/modules/process/src/network.cpp`
+  (`Network::post_failure`: a node's `condition` timeline and its interrupts, and no link),
+  `sim/modules/ethernet/src/bridge.cpp` (`BridgeDispatch::handle_failrec`: a port's link and
+  nothing else)
+- **What differs:** nothing, for a run driven by the Failure Recovery node. Before the fix,
+  `Network::fail(node)` posted the node's failure interrupt and left its links up, and nothing read
+  the Failure Recovery node's tables, so a node could not fail with its links at all; our bridge
+  covered the gap by also matching the failing node against each port's far end and taking every
+  port down on its own node's failure, which the reference's bridge does not do.
+- **The fix:** the Failure Recovery node's `Node Failure Mode` and both schedules are read before the
+  run and carried out as `oms_failrec_schedule_action` would, call after call, the link counters
+  included; each change of state goes on the timeline, and the reference's own oms_failrec then
+  writes each `condition` at its time, which the run accepts because it agrees (and refuses by name
+  if it ever did not). The bridge's node rule is removed: a node's failure reaches a port as the
+  failure of the port's link, as in the reference.
+- **Observable:** with the Failure Recovery node, a node failed in `Node and attached Links` or
+  `Attached Links Only` mode now takes its links down: frames towards it are lost on them
+  (finding K150's rule) and every module that reacts to link failures reacts. A test or a model
+  that calls `Network::fail(node)` itself and expects the node's links to go down must fail them.
+- **Tests:** `netlab_refport_tests "[failrec_tables]"` (`sim/modules/refport/tests/test_oms_failrec.cpp`:
+  each `Node Failure Mode`, link rows, the link counters, rows out of order, rows that change
+  nothing, an agreeing write accepted), `netlab_refport_refuses_failrec_condition`,
+  `netlab_refport_refuses_failrec_same_instant`, `netlab_device_coverage_tests "[failrec]"`
+  (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`: the library Failure Recovery node
+  failing a library bridge's link, and a ring of library bridges failing one bridge with its links,
+  identical at every partitioning and thread count), `netlab_ethernet_tests "[stp][failure]"` (the
+  node tests now fail the node's links).
+
+### K152 — a failed node still runs, and still takes packets
+
+- **Module:** process
+- **Status:** open 2026-12-25, PLAUSIBLE -- the reference's kernel decides it in its binary; its
+  source says only that a packet received while a node is disabled is not accepted.
+- **Reference:** `pipeline_stages/dpt_ecc.ps.c:33` (a packet "received when the node was disabled",
+  `OPC_TDA_PT_ND_FAIL`, is not accepted -- judged at reception, by the receiving node's
+  `condition`); `utilities/oms/oms_failrec_support.ex.c:547-550` (a node is failed by writing its
+  `condition`). What else a disabled node stops doing -- whether its processes are still invoked,
+  whether its self interrupts and its transmissions still happen -- is in the kernel's binary.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's failure is its
+  `condition` timeline and its failure interrupts, and nothing else)
+- **What differs:** here a failed node's processes go on being invoked, its scheduled interrupts
+  fire, it sends and its receivers accept what reaches them; only what its own models do with the
+  failure interrupt changes anything. The reference at least refuses a packet received while the
+  node is disabled.
+- **Observable:** a node failed in `Node Only` mode (the Failure Recovery node's default), whose
+  links therefore stay up, goes on taking frames here; its models may answer them. With
+  `Node and attached Links` the links' failure (finding K150's rule) stops the traffic either way.
+- **What would settle it:** a VM probe: two nodes on a point-to-point link, one sending a numbered
+  packet every 10 ms to the other, whose node the Failure Recovery node fails in `Node Only` mode
+  from 1 s to 2 s; the far node's sink and a self-interrupt counter in it read from the `.ov`.
+- **Tests:** none yet; `netlab_refport_tests "[failrec_tables]"` pins that `Node Only` leaves the
+  node's links up.
+
+### K153 — a `condition` write that changes nothing: whether the kernel interrupts again
+
+- **Module:** process; refport
+- **Status:** open 2026-12-25, PLAUSIBLE -- our choice where the reference's source is silent.
+  Not measured on the reference's kernel.
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c:653-671` (`oms_failrec_link_status_set`
+  writes DISABLED on EVERY failure of a link, by its node or by its own row, whether or not the link
+  is already disabled) and `:549`, `:566`, `:591` (a node's own `condition` written on every row
+  naming it).
+  Whether the kernel posts failure interrupts again for a write of the value the attribute already
+  holds is in its binary.
+- **Ours:** `sim/modules/refport/src/refport_failrec.cpp` (`on_write`: a write that leaves the object
+  as it is at that instant is not posted), `sim/modules/process/src/network.cpp`
+  (`Network::post_failure` / `post_link_failure` refuse a change to the state already held)
+- **What differs:** here a module hears a link's or a node's failure once, when its state changes;
+  if the reference's kernel interrupts on every write, a network-wide module there hears a link that
+  its node and its own row both fail twice, and a recovery row for an object that never failed
+  once. A recovery row for an up object, or a failure row for a down one, is LEGAL in the reference.
+  Pending this probe, ours does two things, neither of which is a claim about the reference: from a
+  Failure Recovery table, such a write is accepted as changing nothing and posts no interrupt
+  (`refport_failrec.cpp`; it is not refused, because the reference's own link counters make such
+  writes in the ordinary `Node and attached Links` case), and the reference's own write at that
+  time agrees with the timeline and is accepted; a DIRECT `Network::fail` / `recover` that changes
+  nothing is refused (`InvalidArgument`), so a test of ours that wants the interrupt alone posts it
+  to a module instead (IS-IS T-38b, RIP 18.12r, which recover the IP module).
+- **Observable:** the number of failure and recovery interrupts a network-wide module takes when a
+  node and one of its links are both scheduled to fail, and what a model that counts them does.
+  The bridge acts on each one by re-running its port's role selection, so a second interrupt would
+  restart that port's timers.
+- **What would settle it:** a VM probe, scheduled with K150's: one link failed both by its node
+  (`Node and attached Links`) and by its own row, and a recovery row for a node that never failed,
+  with a network-wide module counting failure and recovery interrupts by source, read from the
+  `.ov`.
+- **Tests:** `netlab_refport_tests "[failrec_tables]"` ("the link counters", "a recovery of a node
+  that never failed") pins OUR rule.
