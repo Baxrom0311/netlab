@@ -88,8 +88,18 @@ TEST_CASE("W14 refuted: the first frame of a run waits a DIFS on the NAV, not on
     // the first reception; after a reception both models set the idle clock to the current time.
     // Starting it two DIFS early was tried here and moved nothing at all.
     //
-    // So the behaviour to pin is the one both models have: an MSDU offered at t = 0 reaches the
-    // air at exactly one DIFS, held by the NAV term.
+    // So the behaviour to pin is the one both models have: an MSDU offered at t = 0 is held by the
+    // NAV term, and its deference ends one DIFS after zero.
+    //
+    // REWRITTEN 2026-12-25 for finding W31. This test used to pin the first bit at exactly one
+    // DIFS, "no backoff is drawn for a first attempt whose deference completed", and that half was
+    // a reading, never a measurement - and wrong. A station that does not find the medium idle in
+    // IDLE defers (`wlan_mac.pr.c:7554`), and the deference's last branch asks for a backoff before
+    // any data frame (`:6490-6498`); the medium at t = 0 is not idle, by the NAV term above. Grid
+    // row 0 (`sim/modules/validate/tests/test_wlan_refmac_grid.cpp`) measures it against the
+    // reference's own MAC: one draw before the first frame on five seeds out of five, and a media
+    // access delay of one DIFS plus the slots drawn. So the first bit is at one DIFS plus the
+    // backoff, and the DIFS is what is left when the drawn slots are taken off.
     Scenario s;
     StationOptions o = station(0.0, 1, 2);
     o.start_time = 0.0;                   // the first MSDU is offered at t = 0 exactly
@@ -100,9 +110,11 @@ TEST_CASE("W14 refuted: the first frame of a run waits a DIFS on the NAV, not on
 
     const auto air = air_of(s, a.tx);
     REQUIRE(!air.empty());
-    // One DIFS = SIFS + 2 * slot = 10 + 40 = 50 us, and not a picosecond more: no backoff is
-    // drawn for a first attempt whose deference completed.
-    CHECK(air.front().first.ps() == 50'000'000);
+    // One backoff before the first frame, and the frame at one DIFS = SIFS + 2 * slot = 10 + 40
+    // = 50 us plus its slots, and not a picosecond more.
+    const auto& draws = s.mac_of(a)->drawn_backoffs();
+    REQUIRE(!draws.empty());
+    CHECK(air.front().first.ps() == 50'000'000 + static_cast<std::int64_t>(draws.front()) * 20'000'000);
 }
 
 // ---- W8: what Queue Size counts ---------------------------------------------------------------
@@ -722,11 +734,18 @@ TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmit
     // (`wlan_mac.pr.c:6467-6470`), and so does ours now. With that one condition taken back out
     // of `c_perform_backoff` the counts return to 36, 711 and 652 (measured on the merge of the
     // case branch's 23328e8b, 2026-12-24, Debug ASan/UBSan GCC 15.2.0).
-    CHECK(simultaneous == 27);
+    //
+    // REWRITTEN 2026-12-25 for findings W31 and W33: the counts were 27, 573 and 637. Every
+    // deference that is not a response's now ends in a backoff, as the reference's does
+    // (`wlan_mac.pr.c:6490-6498`), and a frozen backoff now survives the ACK this station sends
+    // in the middle of it (`:7740`, never unset for a response). The run takes another path; b's
+    // count happens to land where it was. With mac.cpp's two changes taken back out the counts
+    // return to 27, 573 and 637 (sim/wlan-refmac-grid, 2026-12-25, Debug ASan/UBSan GCC 15.2.0).
+    CHECK(simultaneous == 35);
 
     // And the freeze itself never sees a remainder below one whole slot, which is the structural
     // reason the flag cannot matter here: a backoff with nothing left has already fired.
-    CHECK(s.mac_of(a)->backoff_freezes() == 573);
+    CHECK(s.mac_of(a)->backoff_freezes() == 604);
     CHECK(s.mac_of(b)->backoff_freezes() == 637);
 }
 
@@ -860,10 +879,12 @@ TEST_CASE("W17: an 802.11g MAC outside an infrastructure BSS uses the 20 us slot
     // names both cases, "an IBSS or ... a BSS that also has non-ERP STAs associated". This
     // module fixed the slot at 9 us for every 11g MAC.
     //
-    // The observable is the deference a first frame waits, which is one DIFS and nothing else
-    // (see the W14 test above): DIFS = SIFS + 2 slots, and 11g's SIFS is 10 us, so an ad-hoc 11g
-    // station's first bit is at 10 + 2 * 20 = 50 us and a BSS member's at 10 + 2 * 9 = 28 us.
-    auto first_bit = [](std::int64_t bss) {
+    // The observable is the deference a first frame waits, which is one DIFS (see the W14 test
+    // above): DIFS = SIFS + 2 slots, and 11g's SIFS is 10 us, so an ad-hoc 11g station's deference
+    // ends at 10 + 2 * 20 = 50 us and a BSS member's at 10 + 2 * 9 = 28 us. Since finding W31
+    // (2026-12-25) the first frame also backs off, as the reference's does, and that backoff is
+    // counted in the same slot: the first bit is at DIFS + slots * slot, which pins the slot twice.
+    auto first_bit = [](std::int64_t bss, std::int64_t slot_ps) {
         Scenario s;
         StationOptions o = station(0.0, 1, 2, 54'000'000.0);
         o.phy = PhyType::ErpOfdm11g;
@@ -879,14 +900,17 @@ TEST_CASE("W17: an 802.11g MAC outside an infrastructure BSS uses the 20 us slot
         REQUIRE(s.n().run_until(SimTime::from_seconds(0.05)).has_value());
         const auto air = air_of(s, a.tx);
         REQUIRE(!air.empty());
-        return air.front().first.ps();
+        const auto& draws = s.mac_of(a)->drawn_backoffs();
+        REQUIRE(!draws.empty());
+        // What is left of the first bit's time once the backoff's slots are taken off.
+        return air.front().first.ps() - static_cast<std::int64_t>(draws.front()) * slot_ps;
     };
 
     // Ad-hoc: no BSS identifier, so the long slot and a 50 us DIFS.
-    CHECK(first_bit(kBssidNotUsed) == 50'000'000);
+    CHECK(first_bit(kBssidNotUsed, 20'000'000) == 50'000'000);
     // An infrastructure BSS of ERP stations keeps the short slot and its 28 us DIFS, so the fix
     // moves nothing for an all-ERP BSS.
-    CHECK(first_bit(7) == 28'000'000);
+    CHECK(first_bit(7, 9'000'000) == 28'000'000);
 
     // `phy_params` itself still answers 9 us: that is the reference's INITIAL value, set before
     // the network is known, and the raise is the reference's own second step.
