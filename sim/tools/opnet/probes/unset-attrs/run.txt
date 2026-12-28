@@ -1,0 +1,408 @@
+=== op_mkema: 
+
+
+---------------------------------------------------------
+Ema executable program (NLUAmk.dev32.i0.em.x) produced.
+---------------------------------------------------------
+
+=== write o: 
+nlua: wrote NLUA0P.pr.m
+nlua: wrote NLUA0N.nd.m
+nlua: wrote network 'NLUA0'
+nlua: ALL WRITTEN (#define NLUA_WHICH 'o')
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLUA0N
+
+=== write n: 
+nlua: wrote NLUA1P.pr.m
+nlua: wrote NLUA1N.nd.m
+nlua: wrote network 'NLUA1'
+nlua: ALL WRITTEN (#define NLUA_WHICH 'n')
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLUA1N
+
+=== write a: 
+nlua: wrote NLUA2P.pr.m
+nlua: wrote NLUA2N.nd.m
+nlua: wrote network 'NLUA2'
+nlua: ALL WRITTEN (#define NLUA_WHICH 'a')
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLUA2N
+
+=== write b: 
+nlua: wrote NLUA3P.pr.m
+nlua: wrote NLUA3N.nd.m
+nlua: wrote network 'NLUA3'
+nlua: ALL WRITTEN (#define NLUA_WHICH 'b')
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLUA3N
+
+=== write p: 
+nlua: wrote NLUA4P.pr.m
+nlua: wrote NLUA4N.nd.m
+nlua: wrote network 'NLUA4'
+nlua: ALL WRITTEN (#define NLUA_WHICH 'p')
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLUA4N
+
+=== write q: 
+nlua: wrote NLUA5P.pr.m
+nlua: wrote NLUA5N.nd.m
+nlua: wrote network 'NLUA5'
+nlua: ALL WRITTEN (#define NLUA_WHICH 'q')
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLUA5N
+
+=== write r: 
+nlua: wrote NLUA6P.pr.m
+nlua: wrote NLUA6N.nd.m
+nlua: wrote network 'NLUA6'
+nlua: ALL WRITTEN (#define NLUA_WHICH 'r')
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      09:53:28 Mon Dec 28 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLUA6N
+
+=== U0: start  9:53:29.00 deadline 120 s
+=== U0: ENDED by itself, no op_runsim* image left, polled 0 s, at  9:53:34.20
+=== NLUA0 o output: 
+NLUA START which=o success=-1 failure=0
+NLUA O1: object attribute priority exists=1
+NLUA O2: object attribute that the object does not have exists=0
+NLUA O3: object attribute nobody assigned, priority: rc=-1 untouched=0 value=0
+NLUA DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLUA0                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (4); Average Speed (0 events/sec.)                            |
+| Time  : Elapsed (0.00 sec.); Simulated (1.0 sec.)                           |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== U1: start  9:53:34.25 deadline 120 s
+=== U1: ENDED by itself, no op_runsim* image left, polled 0 s, at  9:53:39.20
+=== NLUA1 n output: 
+NLUA START which=n success=-1 failure=0
+NLUA N1: get of an object attribute that the object does not have: rc=0 untouched=1 value=-7
+NLUA DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLUA1                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Attribute name (NLUA no such attribute) is unrecognized for object (3).     |
+| T (0), EV (0), MOD (top.lab.probe.pa), KP (op_ima_obj_attr_get)             |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (4); Average Speed (129 events/sec.)                          |
+| Time  : Elapsed (0.03 sec.); Simulated (1.0 sec.)                           |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== U2: start  9:53:39.25 deadline 120 s
+=== U2: ENDED by itself, no op_runsim* image left, polled 0 s, at  9:53:44.21
+=== NLUA2 a output: 
+NLUA START which=a success=-1 failure=0
+NLUA A1: simulation attribute nobody gave exists=0
+NLUA A2: get of a simulation attribute nobody gave: rc=0 untouched=1 value=-7
+NLUA DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLUA2                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (4); Average Speed (0 events/sec.)                            |
+| Time  : Elapsed (0.00 sec.); Simulated (1.0 sec.)                           |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== U3: start  9:53:44.28 deadline 120 s
+=== U3: ENDED by itself, no op_runsim* image left, polled 0 s, at  9:53:49.25
+=== NLUA3 b output: 
+NLUA START which=b success=-1 failure=0
+NLUA B1: simulation attribute given on the command line, declared by no model, exists=1
+NLUA B2: get of it: rc=-1 untouched=0 value=7
+NLUA DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLUA3                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (4); Average Speed (0 events/sec.)                            |
+| Time  : Elapsed (0.00 sec.); Simulated (1.0 sec.)                           |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== U4: start  9:53:49.29 deadline 120 s
+=== U4: ENDED by itself, no op_runsim* image left, polled 0 s, at  9:53:54.14
+=== NLUA4 p output: 
+NLUA START which=p success=-1 failure=0
+NLUA P0: pk_create_fmt tcp_seg_v2 nil=0
+NLUA P1: unset integer field MSS Option is_set=0
+NLUA P2: integer field set then got: rc_set=-1 rc_get=-1 value=3
+NLUA P3: is_set after the set and the get=1
+NLUA P4: get of the unset integer field: rc=0 untouched=1 value=-7
+NLUA P5: is_set after that get=0
+NLUA P6: get of a field the format does not have: rc=0 untouched=1 value=-7
+NLUA DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLUA4                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| No field named (NLUA no such field) in packet (0).                          |
+| T (0), EV (0), MOD (top.lab.probe.pa), KP (op_pk_nfd_get)                   |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (4); Average Speed (129 events/sec.)                          |
+| Time  : Elapsed (0.03 sec.); Simulated (1.0 sec.)                           |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== U5: start  9:53:54.20 deadline 120 s
+=== U5: ENDED by itself, no op_runsim* image left, polled 0 s, at  9:53:59.15
+=== NLUA5 q output: 
+NLUA START which=q success=-1 failure=0
+NLUA Q0: pk_create_fmt gna nil=0
+NLUA Q1: integer field the format sets at creation, command, is_set=1
+NLUA Q2: get of it: rc=-1 untouched=0 value=0
+NLUA Q3: pk_create_fmt bpdu_format nil=0
+NLUA Q4: unset floating point field root_path_cost is_set=0
+NLUA Q5: get of the unset floating point field: rc=0 untouched=1 value=-7.5
+NLUA Q6: is_set after that get=0
+NLUA DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLUA5                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (4); Average Speed (0 events/sec.)                            |
+| Time  : Elapsed (0.00 sec.); Simulated (1.0 sec.)                           |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== U6: start  9:53:59.20 deadline 120 s
+=== U6: ENDED by itself, no op_runsim* image left, polled 0 s, at  9:54:04.17
+=== NLUA6 r output: 
+NLUA START which=r success=-1 failure=0
+NLUA R0: pk_create_fmt tcp_seg_v2 nil=0
+NLUA R1: unset structure field fields is_set=0
+NLUA R2: get of the unset structure field: rc=0 untouched=1 nil=0
+NLUA R3: is_set after that get=0
+NLUA DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLUA6                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (4); Average Speed (0 events/sec.)                            |
+| Time  : Elapsed (0.00 sec.); Simulated (1.0 sec.)                           |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+NLUA_END
