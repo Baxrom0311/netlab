@@ -209,66 +209,6 @@ private:
     }
 };
 
-// The default row of `ATM Parameters` -> `Per-Port Configuration`, added again for ports 1..n-1,
-// read from the decoder's ops the way ref_prm_defaults.cpp builds a compound.
-void add_port_rows(process::Network& net, process::ObjId layer, std::size_t model, int ports) {
-    namespace prm = netlab::refport::prm;
-    using process::AttrValue;
-    const auto ops = prm::ops_at(model);
-    std::size_t k = 0;
-    while (k < ops.size() && !(ops[k].op == prm::Op::Compound && std::string_view(ops[k].name) == "Per-Port Configuration")) ++k;
-    REQUIRE(k < ops.size());
-    REQUIRE(ops[k].i == 1);
-    const int row_depth = ops[k].depth + 1;
-    const std::size_t first = k + 2;  // past the Row op
-    std::size_t end = first;
-    while (end < ops.size() && ops[end].depth > row_depth) ++end;
-    const auto value_of = [](const prm::PrmOp& o) {
-        if (o.op == prm::Op::Int) return AttrValue{o.i};
-        if (o.op == prm::Op::Dbl) return AttrValue{o.d};
-        return AttrValue{std::string(o.str ? o.str : "")};
-    };
-    // Fields one level below the row; a nested compound and its rows, recursively.
-    std::function<std::size_t(process::ObjId, std::size_t, int)> fill = [&](process::ObjId owner, std::size_t i, int depth) {
-        while (i < end && ops[i].depth == depth) {
-            if (ops[i].op == prm::Op::Compound) {
-                const auto comp = net.add_compound(owner, ops[i].name);
-                REQUIRE(comp.has_value());
-                const std::int64_t rows = ops[i].i;
-                ++i;
-                for (std::int64_t r = 0; r < rows; ++r) {
-                    const int field_depth = ops[i].depth + 1;
-                    ++i;  // the Row op
-                    const auto row = net.add_row(*comp);
-                    REQUIRE(row.has_value());
-                    i = fill(*row, i, field_depth);
-                }
-            } else if (ops[i].op == prm::Op::Symbol) {
-                ++i;
-            } else {
-                net.set_attr(owner, ops[i].name, value_of(ops[i]));
-                ++i;
-            }
-        }
-        return i;
-    };
-    const auto params = net.find_child(layer, process::ObjType::Generic, "ATM Parameters");
-    REQUIRE(params.has_value());
-    REQUIRE_FALSE(net.object(*params).children.empty());
-    const process::ObjId params_row = net.object(*params).children.front();
-    const auto table = net.find_child(params_row, process::ObjType::Generic, "Per-Port Configuration");
-    REQUIRE(table.has_value());
-    REQUIRE_FALSE(net.object(*table).children.empty());
-    net.set_attr(net.object(*table).children.front(), "Port Name", AttrValue{std::string("P0")});
-    for (int p = 1; p < ports; ++p) {
-        const auto row = net.add_row(*table);
-        REQUIRE(row.has_value());
-        (void)fill(*row, first, ops[first].depth);
-        net.set_attr(*row, "Port Number", AttrValue{std::int64_t{p}});
-        net.set_attr(*row, "Port Name", AttrValue{"P" + std::to_string(p)});
-    }
-}
-
 SwitchNode build_switch_node(process::Network& net, process::ObjId node) {
     using process::ModuleKind;
     auto add = [&](std::string name, const char* pm, ModuleKind k) {
@@ -342,12 +282,11 @@ SwitchNode build_switch_node(process::Network& net, process::ObjId node) {
         net.set_attr(*rx, "data rate", process::AttrValue{la.data_rate});
         REQUIRE(net.add_link("l" + std::to_string(i), process::LinkEnds{n.pt[i], n.pr[i], *tx, *rx}, la).has_value());
     }
-    constexpr auto layer_prm = netlab::refport::prm::index_of("ams_atm_layer_v3");
-    REQUIRE(netlab::refport::prm::declare_compounds_at(net, n.layer, layer_prm).has_value());
     // atm4_crossconn_adv's node model gives `Per-Port Configuration` four rows where the .pr.m's
     // default has one (EMA export, obj [134]: count 4), each at the declared defaults but for
-    // `Port Number` i and `Port Name` "P<i>" (obj [135], [140], [152], [164]).
-    add_port_rows(net, n.layer, layer_prm, 4);
+    // `Port Number` i and `Port Name` "P<i>" (obj [135], [140], [152], [164]). Since 2026-12-25 the
+    // product's helper (finding K125), which replaced this file's own copy of the same steps.
+    REQUIRE(netlab::refport::add_atm_switch_port_rows(net, n.layer, 4).has_value());
     return n;
 }
 }  // namespace
@@ -756,3 +695,50 @@ TEST_CASE("sim/modules/atm's switch statistics on the same cells do not depend o
             CHECK(run(partitions, threads) == serial);
         }
 }
+
+// Finding K125: the helper gives a layer the node model's four Per-Port Configuration rows, each
+// the .pr.m's default row (ref_prm_defaults.inc) but for its number and name, and refuses a table
+// that is not the one default row.
+TEST_CASE("add_atm_switch_port_rows gives the layer the node model's four port rows", "[refport][atm][k125]") {
+    using process::AttrValue;
+    process::Network net({});
+    REQUIRE(netlab::refport::register_ref_models(net.models()).has_value());
+    auto node = net.add_node("sw");
+    REQUIRE(node.has_value());
+    process::ModuleAttrs a;
+    a.process_model = "ams_atm_layer_v3";
+    auto layer = net.add_module(*node, "ATM_layer", process::ModuleKind::Processor, a);
+    REQUIRE(layer.has_value());
+    REQUIRE(netlab::refport::add_atm_switch_port_rows(net, *layer, 4).has_value());
+
+    const auto params = net.find_child(*layer, process::ObjType::Generic, "ATM Parameters");
+    REQUIRE(params.has_value());
+    const auto table =
+        net.find_child(net.object(*params).children.front(), process::ObjType::Generic, "Per-Port Configuration");
+    REQUIRE(table.has_value());
+    const auto rows = net.object(*table).children;
+    REQUIRE(rows.size() == 4);
+    const auto num = [&](process::ObjId o, const char* n) { return process::attr_as_double(*net.attr(o, n)); };
+    for (std::size_t p = 0; p < rows.size(); ++p) {
+        INFO("row " << p);
+        CHECK(process::attr_as_int(*net.attr(rows[p], "Port Number")) == (p == 0 ? -1 : std::int64_t(p)));
+        CHECK(process::attr_as_string(*net.attr(rows[p], "Port Name")) == "P" + std::to_string(p));
+        CHECK(process::attr_as_int(*net.attr(rows[p], "Queuing Scheme")) == 5);  // Round Robin
+        CHECK(num(rows[p], "Buffer Size") == 0.512);
+        // What a port without its row read uninitialised: the CBR QoS parameters.
+        const auto qos = net.find_child(rows[p], process::ObjType::Generic, "QoS Parameters");
+        REQUIRE(qos.has_value());
+        const auto cbr = net.find_child(net.object(*qos).children.front(), process::ObjType::Generic, "CBR");
+        REQUIRE(cbr.has_value());
+        const process::ObjId cbr_row = net.object(*cbr).children.front();
+        CHECK(num(cbr_row, "ppCDV") == 0.005);
+        CHECK(num(cbr_row, "maxCTD") == 0.015);
+        CHECK(num(cbr_row, "CLR") == 3e-07);
+    }
+    // A second call finds four rows, not the one default, and refuses.
+    CHECK_FALSE(netlab::refport::add_atm_switch_port_rows(net, *layer, 4).has_value());
+    // add_default_row: an unknown model or compound is NotFound.
+    CHECK_FALSE(netlab::refport::add_default_row(net, *table, "no_such_model", "Per-Port Configuration").has_value());
+    CHECK_FALSE(netlab::refport::add_default_row(net, *table, "ams_atm_layer_v3", "No Such Compound").has_value());
+}
+
