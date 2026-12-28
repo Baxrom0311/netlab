@@ -97,7 +97,7 @@ of `sim/docs/wireless.md` carries the full-precision powers, pathlosses and SNRs
 | 4 | `tagain` | tx, per rx | 0 dB (isotropic) | `tx_gain_db` |
 | 5 | `propdel` | tx, per rx | distance / c at start and at end of transmission (mobility aware) | `start_dist`, `end_dist`, `prop_delay`, `end_prop_delay` |
 | 6 | `ragain` | rx | 0 dB (isotropic) | `rx_gain_db` |
-| 7 | `power` | rx | `P_rx = P_tx * G_t * G_r * (lambda / (4 pi d))^2 * overlap`, lambda from the tx band centre, `overlap` = fraction of the tx band inside the rx band; d == 0 -> no path loss | `rcvd_power_w` |
+| 7 | `power` | rx | `P_rx = P_tx * G_t * G_r * (lambda / (4 pi d))^2 * overlap`, lambda from the tx band centre, `overlap` = fraction of the tx band inside the rx band; d == 0 -> no path loss; then a `Valid` match becomes `Noise` when the node-failure flag is set **[verified: `dra_power.ps.c:49-58`; finding K152]** | `rcvd_power_w`, `match` |
 | 8 | `bkgnoise` | rx | `noise figure * k_B * 290 K * rx bandwidth + 1e-26 W/Hz * rx bandwidth`, i.e. receiver noise `(NF - 1) T0` plus the background at `T0` (the thermal floor `k T0 B` is present for an ideal receiver, NF = 1) plus ambient noise **[verified: constants k_B = 1.379e-23, T0 = 290, ambient 1e-26 in the std headers; the `(NF-1) T0 + T0` form in the std library's generic bkgnoise helper]** | `bkg_noise_w` |
 | 9 | `inoise` | rx, on every arrival/departure at the channel | sum of received power of the other packets currently arriving on the same rx channel (valid and noise ones) | `noise_accum_w` |
 | 10 | `snr` | rx, per segment | `10 log10(P_rx / (bkg + inoise))` | `snr_db` |
@@ -918,7 +918,12 @@ fact to that open item: the opening row of a *Sample* statistic with no value ye
 * Background-utilisation ("bgutil") stage variants and link failure/recovery are not modelled.
 * OPNET samples bit errors by inverting the binomial CMF with one uniform draw; we use the
   rng module's binomial sampler (same distribution, different draw sequence).
-* Node failure / recovery (`node_failed`) is carried in `TransmissionData` but never set.
+* Node failure / recovery: `netmodel::Network` has none, so nothing in this module sets
+  `TransmissionData::node_failed` (checked 2026-12-28: no writer in `sim/modules/netmodel`), and no
+  run of it -- the validation cases built on it among them -- has the flag set. The stages act on
+  it as the reference's do (`ecc`, all three families; `power`, radio). The process layer's
+  receivers that reuse these records set it from the node's timeline: the wireless medium
+  (`sim/docs/wireless.md` 3.1; finding K152).
 * Packet ids use a 16-bit stream number = node index mod 65536; networks with more nodes may
   issue duplicate packet ids (the packet module's limit).
 * Radio receptions whose channel match is `Noise` are kept only as interference; they are not

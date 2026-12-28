@@ -208,6 +208,49 @@ TEST_CASE("radio chanmatch classifies by band, rate, code and modulation", "[pip
     REQUIRE_THAT(td.rcvd_power_w, WithinRel(0.5, 1e-12));
 }
 
+TEST_CASE("K152 radio power: a valid packet to a disabled node is noise, and its power still counts",
+          "[pipeline][k152]") {
+    // dra_power.ps.c:49-58: a VALID match becomes NOISE on OPC_TDA_RA_ND_FAIL; the power is computed
+    // all the same. A NOISE match is left as it is.
+    auto p = default_radio_pipeline();
+    TxChannelAttrs tx;
+    tx.data_rate_bps = 1e6;
+    tx.bandwidth_hz = 20e6;
+    tx.min_frequency_hz = 2.4e9;
+    tx.power_w = 1.0;
+    RxChannelAttrs rx = {};
+    rx.data_rate_bps = 1e6;
+    rx.bandwidth_hz = 20e6;
+    rx.min_frequency_hz = 2.4e9;
+    TransmissionData up;
+    up.tx_attrs = &tx;
+    up.rx_attrs = &rx;
+    up.distance_m = 100.0;
+    StageContext sc{SimTime{}, nullptr, nullptr, nullptr};
+    p.power(up, sc);
+    REQUIRE(up.match == MatchStatus::Valid);
+    TransmissionData down = up;
+    down.node_failed = true;
+    down.rcvd_power_w = 0.0;
+    p.power(down, sc);
+    CHECK(down.match == MatchStatus::Noise);
+    CHECK(down.rcvd_power_w == up.rcvd_power_w);
+    CHECK(down.rcvd_power_w > 0.0);
+    TransmissionData noise = down;
+    noise.match = MatchStatus::Noise;
+    p.power(noise, sc);
+    CHECK(noise.match == MatchStatus::Noise);
+    // And the ecc stage refuses it (dra_ecc.ps.c:36-39) even with no errors.
+    TransmissionData late = up;
+    late.node_failed = true;
+    late.size_bits = 1000;
+    p.ecc(late, sc);
+    CHECK_FALSE(late.accept);
+    up.size_bits = 1000;
+    p.ecc(up, sc);
+    CHECK(up.accept);
+}
+
 TEST_CASE("standard modulation curves match committed reference values", "[pipeline]") {
     // The seven textbook curves are generated from libm (erfc/exp/pow) at start-up, so their
     // sampled points are not guaranteed bit-identical across libm implementations (documented in
