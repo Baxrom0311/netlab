@@ -21,6 +21,7 @@
 #include "netlab/refport/ref_process.hpp"
 #include "ref_prm_defaults.hpp"
 #include "ref_tail_models.hpp"
+#include "refport_failrec.hpp"
 
 extern "C" {
 // The entry points ref/src/test_flow_parameters.pr.c defines.
@@ -357,10 +358,11 @@ const FsmDef& serial_hub_table() {
 // name other than NOT_USED, the file to oms_failrec_info_record_init_from_file
 // (ref/src/oms_failrec.pr.c:109-167), which schedule a call for each row's time and write the
 // named node's or link's `condition` when it comes. With no rows, its default, nothing is
-// scheduled; a row that names an object is refused by name at its time (src/opnet_c_shim.cpp,
-// refuse_condition_write). The animation probe it asks for is the no-animation kernel's
-// OPC_ANIM_ANVID_NONE, so the custom-animation branch (oms_failrec_support.ex.c:504-508) is
-// never taken.
+// scheduled. The same schedules are read before the run into the failure timeline
+// (src/refport_failrec.cpp), so each write it makes agrees with the timeline and is accepted; any
+// other is refused by name (src/opnet_c_shim.cpp, condition_write_agrees). The animation probe it
+// asks for is the no-animation kernel's OPC_ANIM_ANVID_NONE, so the custom-animation branch
+// (oms_failrec_support.ex.c:504-508) is never taken.
 const FsmDef& oms_failrec_table() {
     static const FsmDef def = [] {
         // Read from ref/src/oms_failrec.pr.c by sim/tools/opnet/pr_fsm_table.py.
@@ -830,6 +832,8 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
     };
     for (const Declarer& dc : kDeclarers)
         if (auto r = reg.add_declarer(dc.model, dc.fn); !r && first_failure) first_failure = r;
+    // oms_failrec's schedules, read before the run into the failure timeline (src/refport_failrec.cpp).
+    if (auto r = failrec_register(reg); !r && first_failure) first_failure = r;
     return first_failure;
 }
 

@@ -313,9 +313,14 @@ Here:
   object, and `BridgeDispatch::handle_failrec` takes the port whose link is the interrupt's source,
   as `bridges/bridge_dispatch_v2.pr.c:1049-1056` does with `connected_link_objid`: an inactive
   port is left alone; a failure hands the port to the spanning-tree entity's `make_disabled`; a
-  recovery sets it BLOCKING and invokes the entity with the port number (`:1065-1072`). The old
-  node rule stays beside it, because `Network::fail(node)` fails no link (finding K151) and a
-  network built without link objects has none to name.
+  recovery sets it BLOCKING and invokes the entity with the port number (`:1065-1072`). Any
+  other source is ignored, as the reference ignores it (`:1047-1056`). Until 2026-12-25 ours also
+  took every port down on its own node's failure and the port facing a failed node -- a rule of
+  ours that stood in for links that could not fail with their node. It is removed (finding K151):
+  a node's failure reaches a port as the failure of the port's link, which the Failure Recovery
+  node writes by its `Node Failure Mode` (`sim/docs/process.md` 8.1c). A network built without
+  link objects has nothing a failure can name here; the STP tests that failed a node now fail its
+  links (`tests/test_stp.cpp`).
 * **The hub does nothing.** The reference's `ethernet_hub_v2` declares failure and recovery
   interrupts `disabled` and has no failure code (`ethernet/ethernet_hub_v2.pr.m`). It goes on
   repeating into a failed link, and the link loses the copies; ours is unchanged and does the same.

@@ -631,6 +631,12 @@ KpStatus op_prg_mt_mutex_unlock(Mutex& m);
 
 // ---- op_ima_* --------------------------------------------------------------------------------
 KpResult<AttrValue> op_ima_obj_attr_get(ObjId obj, std::string_view name);
+// Whether writing `condition` = `value` on `obj` now agrees with its state at the caller's time
+// (Network::condition_at: its timeline, or its starting `condition` without one). Not a reference
+// KP: the C shim
+// accepts such a write as the reference's Failure Recovery carrying out what was read from its
+// schedules before the run, and refuses every other `condition` write on a node or link.
+KpResult<bool> condition_write_agrees(ObjId obj, std::int64_t value);
 KpStatus op_ima_obj_attr_get(ObjId obj, std::string_view name, int& out);
 KpStatus op_ima_obj_attr_get(ObjId obj, std::string_view name, std::int64_t& out);
 KpStatus op_ima_obj_attr_get(ObjId obj, std::string_view name, double& out);
