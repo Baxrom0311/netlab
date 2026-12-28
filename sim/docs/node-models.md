@@ -2115,9 +2115,11 @@ verbatim: the only process of `Failure Recovery`. Census, measured on the merge 
 node has no transceiver. What it does by default is read two empty schedules and wait in `init`.
 A row naming a node or link schedules a call at its time, and the call writes that object's
 `condition` (`oms_failrec_support.ex.c:549-591`, `:656-695`) -- the reference's way to fail it.
-This product's nodes and links do not act on `condition` (a link carries on, failure interrupts
-are injected between runs by `process::Network::fail`), so that write is **refused by name** in
-the C shim, for nodes and links and no other object (`ctest -R refuses_failrec_condition`).
+Until 2026-12-25 this product's nodes and links did not act on `condition`, so that write was
+**refused by name** in the C shim. Since then the node's two schedules and its `Node Failure Mode`
+are read before the run into `process::Network::fail` / `recover` (`refport/src/refport_failrec.cpp`,
+`sim/docs/process.md` 8.1c, finding K151), so the write agrees with the timeline and is accepted;
+one that does not agree is still refused by name (`ctest -R refuses_failrec`).
 Porting it found a gap of ours: `op_id_from_name` compared the object type exactly, so the
 metatype lookups of `oms_failrec_support.ex.c:238`, `:1026` and `oms_tan.ex.c:493` all answered
 not found, and a row was silently skipped; it now takes a metatype, as `op_topo_child` does.
@@ -2125,7 +2127,9 @@ The support file's information record leaves two fields unset, finding K130; her
 zero, which is harmless.
 Tests: `netlab_refport_tests "[oms_failrec],[anim]"` (each no-animation answer; the defaults; a
 row ignored with modeling disabled, a row naming nothing skipped, a row acting only at its time)
-and `netlab_device_coverage_tests` (the library's `Failure Recovery`, D3), each shown red once.
+and `netlab_device_coverage_tests` (the library's `Failure Recovery`, D3), each shown red once;
+`netlab_refport_tests "[failrec_tables]"` and `netlab_device_coverage_tests "[failrec]"` for the
+schedules read into the failure timeline (2026-12-25).
 
 ### The models that ship without C (2026-12-22)
 
