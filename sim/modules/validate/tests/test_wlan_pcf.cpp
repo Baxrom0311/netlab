@@ -39,12 +39,17 @@ struct Run {
     double wall_s = 0;
 };
 
-Run run(std::uint64_t seed, double until_s) {
+Run run(std::uint64_t seed, double until_s, bool trace = false) {
     Run r;
     r.net = std::make_unique<process::Network>(process::NetworkConfig{.seed = seed, .partitions = 1, .threads = 1});
     auto built = validate::build_wlan_pcf_vs_dcf(*r.net, *r.shared);
     if (!built) FAIL("build: " << built.error().message);
     r.nodes = std::move(*built);
+    if (trace) {
+        // The reference MAC's own ODB trace (`wlan_trace_active`, wlan_mac.pr.c:4330), for debugging.
+        r.net->set_debug_mode(true);
+        r.net->enable_trace_label("wlan");
+    }
     const auto t0 = std::chrono::steady_clock::now();
     const auto ok = r.net->run_until(SimTime::from_seconds(until_s), false);
     r.wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -117,4 +122,13 @@ TEST_CASE("wlan-pcf-vs-dcf: one whole run, timed", "[.pcf60]") {
                     m.mean(), m.n);
     }
     std::fflush(stdout);
+}
+
+// The reference MAC's own trace up to NETLAB_PCF_TRACE_UNTIL seconds (default 0.1), for debugging a
+// run: every line `wlan_mac` prints through op_prg_odb_print_major/minor, tagged with time and module.
+TEST_CASE("wlan-pcf-vs-dcf: the reference MAC's trace", "[.pcftrace]") {
+    const char* u = std::getenv("NETLAB_PCF_TRACE_UNTIL");
+    const double until = u != nullptr ? std::atof(u) : 0.1;
+    Run r = run(1415, until, true);
+    for (const auto& line : r.net->logs()) std::printf("%s\n", line.c_str());
 }
