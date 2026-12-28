@@ -46,7 +46,9 @@ cmake --build sim/build -j8
 ctest --test-dir sim/build -j4 --output-on-failure
 ```
 
-The tree builds with `-Werror`, and ASan/UBSan are on by default. Extra configurations:
+The tree builds with `-Werror`. ASan/UBSan are on by default for a Debug build or one with no build
+type, and off by default for Release, RelWithDebInfo and MinSizeRel; `-DNETLAB_SANITIZE=ON|OFF`
+overrides either. Extra configurations:
 
 ```bash
 # Clang

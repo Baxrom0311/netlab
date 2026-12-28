@@ -68,7 +68,9 @@ cmake --build sim/build -j8
 ctest --test-dir sim/build -j4 --output-on-failure
 ```
 
-Daraxt `-Werror` bilan quriladi, ASan/UBSan sukut bo'yicha yoqilgan. Qo'shimcha o'tishlar:
+Daraxt `-Werror` bilan quriladi. ASan/UBSan Debug yig'ilishida (yoki yig'ilish turi berilmaganda)
+sukut bo'yicha yoqilgan, Release, RelWithDebInfo va MinSizeRel'da esa o'chirilgan;
+`-DNETLAB_SANITIZE=ON|OFF` ikkalasini ham bekor qiladi. Qo'shimcha o'tishlar:
 
 ```bash
 # Clang bilan
