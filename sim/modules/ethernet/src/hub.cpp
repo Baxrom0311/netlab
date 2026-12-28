@@ -149,6 +149,15 @@ void EthernetHub::init_exit() {
         c.stat_index = static_cast<int>(i);
         c.rx = m->in_statwires()[i].src_module;
         if (c.rx == process::kInvalidObjId) continue;
+        // A port counts only if its receiver is on a link (finding W48). The reference's hub asks
+        // `op_topo_assoc_count (receiver_objid, OPC_TOPO_ASSOC_IN, OPC_OBJTYPE_LKDUP) > 0` before
+        // it reads anything of the port - rate, delay, client - so the unused ports of a
+        // sixteen-port hub are simply not clients. Here a link is either a link object the
+        // receiver is on, or, in a network built without link objects, the stream a far
+        // transmitter feeds the receiver with.
+        ObjId client_tx = process::kInvalidObjId;
+        for (const StreamRef& s : in_streams_of(c.rx)) client_tx = s.module;
+        if (client_tx == process::kInvalidObjId && !m->network().link_of(c.rx).has_value()) continue;
         const double rate = attr_dbl(c.rx, "data rate", 0.0);
         if (!valid_link_rate(rate) || rate == kRate10G) {
             (void)op_sim_end("Ethernet hub: unsupported link data rate on a hub port");
@@ -164,8 +173,6 @@ void EthernetHub::init_exit() {
         }
         c.link_delay = SimTime::from_seconds(attr_dbl(c.rx, "delay", 0.0));
         // The client MAC sits behind the transmitter that feeds our receiver.
-        ObjId client_tx = process::kInvalidObjId;
-        for (const StreamRef& s : in_streams_of(c.rx)) client_tx = s.module;
         if (client_tx == process::kInvalidObjId) continue;
         c.node = node_of(client_tx);
         if (auto peer = in_stream_from_peer(client_tx)) c.mac = peer->module;
