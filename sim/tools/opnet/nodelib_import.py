@@ -17,6 +17,9 @@ library's test checks the documents against.
         --out sim/modules/model/library/devices
 """
 import argparse, glob, json, os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nodelib_attrs as NA  # noqa: E402
 from collections import Counter
 
 # Our ModuleKind for each object kind the extractor reports.
@@ -214,9 +217,94 @@ def group(wires):
     return g
 
 
-def node_model_json(r, problems, omitted):
+def module_attrs(r, decls, records, problems):
+    """The typed values the node model sets on each processor and queue module, by module name, and
+    one record per assignment for module_attrs.tsv: what became of it and why (nodelib_attrs.py).
+
+    Status `carried`: in the document. `restates`: equal to the declared default, so left out;
+    proven here against the .pr.m, and again by instantiation once the library applies the values
+    (finding K125's branch). `refused`: not typed, the reason says why. `out of scope`: an
+    assignment that is not a process module's attribute -- the node's own (altitude, condition...),
+    a transceiver's, or one the node model states no value for."""
     name = r['name']
-    nm = {'name': name, 'modules': [module_json(m) for m in r['modules']],
+    kind = {m['name']: m['kind'] for m in r['modules']}
+    pm = {m['name']: m['process model'] or DEFAULT_PROCESS_MODEL for m in r['modules']
+          if m['kind'] in ('processor', 'queue')}
+    merged = {}
+    for p in r['promoted']:
+        merged.setdefault(p['name'], []).extend(p['merged names'])
+    out = {}
+    seen = {}
+
+    def record(module, attr, source, val, status, detail=''):
+        sym = val.get('value') if isinstance(val, dict) and val.get('kind') == 'symbol' else ''
+        records.append((name, module, attr, source, sym, status, detail))
+
+    def one(module, attr, source, val):
+        if module not in kind:
+            record(module, attr, source, val, 'out of scope', 'names no module of the node: the node\'s own attribute')
+            return
+        if module not in pm:
+            record(module, attr, source, val, 'out of scope', f'a {kind[module]} module\'s attribute')
+            return
+        if (module, attr) in seen:
+            record(module, attr, source, val, 'refused', f'also set by {seen[(module, attr)]}')
+            problems.append(f'{name}: {module}.{attr} is set by both {seen[(module, attr)]} and {source}')
+            return
+        seen[(module, attr)] = source
+        try:
+            j, restates, _child = NA.type_assignment(decls, pm[module], attr, val)
+        except NA.Refused as e:
+            record(module, attr, source, val, 'refused', str(e))
+            return
+        if restates:
+            record(module, attr, source, val, 'restates', 'equal to the declared default')
+            return
+        out.setdefault(module, []).append({'name': attr, 'value': j})
+        record(module, attr, source, val, 'carried')
+
+    for m in r['modules']:
+        for a in m.get('assignments', []):
+            one(m['name'], a['name'], 'module', a)
+    # A value stored on the module for an attribute it promotes: the node's interface decides it.
+    # One the interface assigns is typed from the assignment below; one it does not is listed.
+    assigned_here = {t for a in r.get('node assignments', []) if a['value'] is not None
+                     for t in merged.get(a['name'], [])}
+    for m in r['modules']:
+        for a in m.get('promoted values', []):
+            if f'{m["name"]}.{a["name"]}' not in assigned_here:
+                record(m['name'], a['name'], 'module (promoted)', a, 'out of scope',
+                       'promoted, and the node\'s interface assigns it nothing: its value is the scenario\'s')
+    for a in r.get('node assignments', []):
+        src = f'interface:{a["name"]}'
+        if a['value'] is None:
+            records.append((name, '', a['name'], src, '', 'out of scope', 'the node model states no value'))
+            continue
+        targets = merged.get(a['name'])
+        if not targets:
+            record('', a['name'], src, a['value'], 'out of scope', 'promotes no module attribute: the node\'s own')
+            continue
+        for t in targets:
+            module, dot, attr = t.partition('.')
+            if not dot:
+                record('', t, src, a['value'], 'out of scope', 'names no module of the node: the node\'s own attribute')
+            elif '[' in attr:
+                record(module, attr, src, a['value'], 'out of scope', 'a field of one row of a transceiver\'s compound')
+            else:
+                one(module, attr, src, a['value'])
+    return out
+
+
+def node_model_json(r, problems, omitted, decls, records):
+    name = r['name']
+    attrs = module_attrs(r, decls, records, problems)
+    mods = []
+    for m in r['modules']:
+        mj = module_json(m)
+        if attrs.get(m['name']):
+            mj['attrs'] = sorted(mj.get('attrs', []) + attrs[m['name']], key=lambda x: x['name'])
+        mods.append(mj)
+    nm = {'name': name, 'modules': mods,
           'connections': connections_json(r, problems, name, omitted)}
     if r.get('tooltip'):
         nm['description'] = r['tooltip']
@@ -226,7 +314,7 @@ def node_model_json(r, problems, omitted):
     return nm
 
 
-def census(r, nm, omitted):
+def census(r, nm, omitted, records):
     mods = [m for m in r['modules'] if m['kind'] in ('processor', 'queue')]
     tx = [m for m in r['modules'] if 'transmitter' in m['kind']]
     rx = [m for m in r['modules'] if 'receiver' in m['kind']]
@@ -244,6 +332,10 @@ def census(r, nm, omitted):
         'promoted_stats': r['extra']['stat interfaces'],
         'process_models': sorted({m['process_model'] for m in nm['modules']
                                   if m.get('process_model')}),
+        'attrs_carried': sum(1 for x in records if x[0] == r['name'] and x[5] == 'carried'),
+        'attrs_restated': sum(1 for x in records if x[0] == r['name'] and x[5] == 'restates'),
+        'attrs_refused': sum(1 for x in records if x[0] == r['name'] and x[5] == 'refused'),
+        'attrs_out_of_scope': sum(1 for x in records if x[0] == r['name'] and x[5] == 'out of scope'),
     }
 
 
@@ -252,7 +344,14 @@ def main():
     ap.add_argument('--in', dest='src', required=True)
     ap.add_argument('--out', dest='dst', required=True)
     ap.add_argument('--only', default=None, help='comma-separated families')
+    ap.add_argument('--std', default=NA.STD, help='the reference library, for the process models\' '
+                    'declarations (default $NETLAB_OPNET_STD or ~/opnet_std/std)')
     a = ap.parse_args()
+    if not os.path.isdir(a.std):
+        print(f'nodelib_import: no reference library at {a.std}', file=sys.stderr)
+        return 77
+    decls = NA.Decls(a.std)
+    records = []
     only = set(a.only.split(',')) if a.only else None
 
     problems, by_family, index, skipped = [], {}, [], []
@@ -277,9 +376,9 @@ def main():
                             '; '.join(REFUSED_KIND[k] for k in refused)))
             continue
         omitted = []
-        nm = node_model_json(r, problems, omitted)
+        nm = node_model_json(r, problems, omitted, decls, records)
         by_family.setdefault(r['family'], []).append(nm)
-        index.append(census(r, nm, omitted))
+        index.append(census(r, nm, omitted, records))
 
     os.makedirs(a.dst, exist_ok=True)
     for family, nms in sorted(by_family.items()):
@@ -305,12 +404,21 @@ def main():
     cols = ['name', 'family', 'modules', 'other_modules', 'omitted_streams',
             'transmitters', 'receivers',
             'tx_channels', 'rx_channels', 'streams', 'stat_wires', 'promoted_attrs',
-            'promoted_stats', 'process_models']
+            'promoted_stats', 'process_models', 'attrs_carried', 'attrs_restated',
+            'attrs_refused', 'attrs_out_of_scope']
     with open(os.path.join(a.dst, 'index.tsv'), 'w') as o:
         o.write('#' + '\t'.join(cols) + '\n')
         for d in index:
             d = dict(d, process_models=','.join(d['process_models']))
             o.write('\t'.join(str(d[c]) for c in cols) + '\n')
+
+    # Every attribute assignment of every imported node model and what became of it, so that
+    # which values the library carries -- and which it does not, and why -- is a file to read
+    # and diff, not a property of the importer's run (nodelib_attrs.py; sim/docs/node-models.md 2b).
+    with open(os.path.join(a.dst, 'module_attrs.tsv'), 'w') as o:
+        o.write('#device\tmodule\tattribute\tsource\tsymbol\tstatus\tdetail\n')
+        for row in sorted(records):
+            o.write('\t'.join(str(x).replace('\t', ' ').replace('\n', ' ') for x in row) + '\n')
 
     with open(os.path.join(a.dst, 'skipped.tsv'), 'w') as o:
         o.write('#name\tfamily\treason\n')
