@@ -313,17 +313,15 @@ void* encap_ind_rte_materialise(const npk::Ici& ic, std::string_view) {
 // What comes back from a get is this materialiser's buffer, valid until the next get of the same
 // attribute on the same thread -- the reference's own consumers read *addr_ptr by value at once
 // (ip_encap_v4.pr.c:806, :820, :831 write it the same way).
-bool inet_addr_attr_store(npk::Ici& ic, std::string_view attr, const void* fdstruct) {
-    const auto* a = static_cast<const ::InetT_Address*>(fdstruct);
-    // A nil structure is the empty text, the same nil the format declares (finding K144).
-    if (a == nullptr) return kp::op_ici_attr_set_str(ic, attr, std::string{}).has_value();
+// The canonical text of `*a`: the reference's own print for IPv4, "" for an invalid address.
+std::string inet_addr_text(const ::InetT_Address* a, const char* who_v6) {
     ip_addr_pkg_ready();
     if (a->addr_family == InetC_Addr_Family_v6) {
         // The v6 half of the union is a POINTER to an Ipv6T_Address, which ip_addr_v4.h:123 leaves
         // incomplete -- only mipv6_signaling_sup.h defines it -- so inet_address_ptr_print would
         // dereference what this translation unit cannot see. Aborting by name beats printing a
         // plausible address (AGENTS.md section 7).
-        unimplemented("op_ici_attr_set (InetT_Address attribute, IPv6 family)");
+        unimplemented(who_v6);
     }
     std::string text;
     if (a->addr_family == InetC_Addr_Family_v4) {
@@ -331,7 +329,15 @@ bool inet_addr_attr_store(npk::Ici& ic, std::string_view attr, const void* fdstr
         ::inet_address_ptr_print(buf, a);
         text.assign(buf);
     }
-    return kp::op_ici_attr_set_str(ic, attr, text).has_value();
+    return text;
+}
+
+bool inet_addr_attr_store(npk::Ici& ic, std::string_view attr, const void* fdstruct) {
+    const auto* a = static_cast<const ::InetT_Address*>(fdstruct);
+    // A nil structure is the empty text, the same nil the format declares (finding K144).
+    if (a == nullptr) return kp::op_ici_attr_set_str(ic, attr, std::string{}).has_value();
+    return kp::op_ici_attr_set_str(ic, attr, inet_addr_text(a, "op_ici_attr_set (InetT_Address attribute, IPv6 family)"))
+        .has_value();
 }
 
 void* inet_addr_attr_materialise(const npk::Ici& ic, std::string_view attr) {
@@ -349,6 +355,87 @@ void* inet_addr_attr_materialise(const npk::Ici& ic, std::string_view attr) {
     return &out;
 }
 
+// inet_encap_req's two addresses, which the reference's TCP sets BY POINTER and once.
+// tcp/tcp_manager_v3.pr.c:240-243 and tcp/tcp_conn_v3.pr.c:9179-9180 (installed line numbers) hand
+// op_ici_attr_set the addresses of two InetT_Address structs of the model's own; from then on a
+// send only ASSIGNS the structs, installs the ICI, sends forced and uninstalls
+// (tcp_manager_v3.pr.c:707-727, "No need to call op_ici_attr_set"; tcp_conn_v3.pr.c:3695-3710).
+// So what a reader gets must be what the struct holds at the send. A store that printed the
+// address when the pointer was set would answer every later send with the first address.
+//
+// The pointer is kept HERE, beside the ICI and keyed by the block reference C holds, and never
+// in it: the ICI's attribute stays the text `udp` declares, so no pointer reaches a record, an
+// event, a packet or another partition (sim/CONTRACT.md).
+//  * A get by reference C on that block answers the model's own pointer, so `*addr_ptr` is the
+//    struct as it stands (ip_encap_v4.pr.c:339-347 of our copy reads it so).
+//  * A reader of the TEXT -- this product's IP, and any copy of the ICI that left the block
+//    behind, a severed one included -- reads what the struct held when the ICI was last
+//    installed: encap_req_on_install prints each bound struct into its attribute then. Both of
+//    the reference's sends are forced (tcp_manager_v3.pr.c:724, with the reason in its own
+//    comment at :720-723, and tcp_conn_v3.pr.c:3707), so the receiver runs inside the sender's
+//    event and "at install" is "at the read". For a send that is NOT forced the reference's
+//    receiver would read the struct at delivery; that is finding K147, and nothing does it.
+// A binding ends when the pointer is set to nil or the ICI is destroyed.
+struct EncapReqBindings {
+    const ::InetT_Address* dest = nullptr;
+    const ::InetT_Address* src = nullptr;
+};
+std::mutex& encap_req_mutex() {
+    static std::mutex m;
+    return m;
+}
+// Membership and lookup by the block's address only: nothing iterates it, and no result depends
+// on a pointer's value. One lock, because blocks are made and destroyed on every partition's
+// thread; a block is only found from the partition that made it (opnet_c_shim.cpp, c_block_of).
+std::map<const npk::Ici*, EncapReqBindings>& encap_req_table() {
+    static std::map<const npk::Ici*, EncapReqBindings> t;
+    return t;
+}
+const ::InetT_Address* EncapReqBindings::* encap_req_member(std::string_view attr) {
+    return attr == "dest_addr" ? &EncapReqBindings::dest : &EncapReqBindings::src;
+}
+EncapReqBindings encap_req_bound(const npk::Ici& ic) {
+    const std::lock_guard lk(encap_req_mutex());
+    const auto it = encap_req_table().find(&ic);
+    return it == encap_req_table().end() ? EncapReqBindings{} : it->second;
+}
+
+bool encap_req_addr_store(npk::Ici& ic, std::string_view attr, const void* fdstruct) {
+    const auto* a = static_cast<const ::InetT_Address*>(fdstruct);
+    {
+        const std::lock_guard lk(encap_req_mutex());
+        if (a == nullptr) {
+            const auto it = encap_req_table().find(&ic);
+            if (it != encap_req_table().end()) {
+                it->second.*encap_req_member(attr) = nullptr;
+                if (it->second.dest == nullptr && it->second.src == nullptr) encap_req_table().erase(it);
+            }
+        } else {
+            encap_req_table()[&ic].*encap_req_member(attr) = a;
+        }
+    }
+    // The text as of now, which a reader that does not wait for an install sees.
+    return inet_addr_attr_store(ic, attr, fdstruct);
+}
+
+void* encap_req_addr_materialise(const npk::Ici& ic, std::string_view attr) {
+    if (const auto* bound = encap_req_bound(ic).*encap_req_member(attr); bound != nullptr)
+        return const_cast<::InetT_Address*>(bound);
+    return inet_addr_attr_materialise(ic, attr);
+}
+
+void encap_req_on_install(npk::Ici& ic) {
+    const EncapReqBindings b = encap_req_bound(ic);
+    const char* who = "op_ici_install (inet_encap_req with an IPv6 address set by pointer)";
+    if (b.dest != nullptr) (void)kp::op_ici_attr_set_str(ic, "dest_addr", inet_addr_text(b.dest, who));
+    if (b.src != nullptr) (void)kp::op_ici_attr_set_str(ic, "src_addr", inet_addr_text(b.src, who));
+}
+
+void encap_req_on_destroy(npk::Ici& ic) {
+    const std::lock_guard lk(encap_req_mutex());
+    encap_req_table().erase(&ic);
+}
+
 // Registered once, at load: the structure crossings the ported models need. The registry itself
 // (src/struct_fields.hpp) knows no protocol, and these are the only entries in it.
 const bool rte_structs_registered = [] {
@@ -358,6 +445,12 @@ const bool rte_structs_registered = [] {
                                          "rte_info_fields", &rte_ind_materialise, &rte_ind_store);
     netlab::refport::register_ici_struct(std::string(netlab::ip::fmt_name::encap_ind_v4),
                                          "rte_info_fields", &encap_ind_rte_materialise, &encap_ind_rte_store);
+    for (const char* attr : {"src_addr", "dest_addr"}) {
+        netlab::refport::register_ici_struct(std::string(netlab::udp::formats::inet_encap_req_name),
+                                             attr, &encap_req_addr_materialise, &encap_req_addr_store);
+    }
+    netlab::refport::register_ici_life_hooks(std::string(netlab::udp::formats::inet_encap_req_name),
+                                             &encap_req_on_install, &encap_req_on_destroy);
     for (const char* attr : {"src_addr", "interface_received", "dest_addr"}) {
         netlab::refport::register_ici_struct(std::string(netlab::udp::formats::inet_encap_ind_name),
                                              attr, &inet_addr_attr_materialise, &inet_addr_attr_store);
@@ -366,6 +459,14 @@ const bool rte_structs_registered = [] {
 }();
 
 }  // namespace
+
+// How many ICIs have an address bound by pointer and are not destroyed. For tests: a binding
+// that outlived its ICI would answer a later ICI at the same address with a stale pointer, and
+// an allocator that keeps freed blocks apart (ASan's) never shows that by itself.
+extern "C" std::size_t netlab_refport_encap_req_bindings(void) {
+    const std::lock_guard lk(encap_req_mutex());
+    return encap_req_table().size();
+}
 
 // The address package's initialiser, for src/ip_rte_bridge.c: the module data it builds and the
 // route-table calls it makes read ip_mask_lengths and the address globals, which are zero until
