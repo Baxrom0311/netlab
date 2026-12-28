@@ -348,7 +348,8 @@ void WirelessShared::apply_channel_attr(std::size_t radio, std::string_view name
     }
 }
 
-void WirelessShared::write_tda(packet::Packet& pk, const TransmissionData& td) const {
+void WirelessShared::write_tda(packet::Packet& pk, const TransmissionData& td, std::optional<SimTime> nd_fail,
+                               std::optional<SimTime> nd_recov) const {
     // OPC_TDA_RA_* (kernel_include/p_td_const.h). Times are seconds, as op_td_get_dbl returns them.
     enum : int {
         kNumColls = 0, kTxDelay = 1, kClosure = 2, kStartPropdel = 3, kRcvdPower = 4, kRxAlt = 7,
@@ -357,8 +358,8 @@ void WirelessShared::write_tda(packet::Packet& pk, const TransmissionData& td) c
         kTxGain = 23, kRxGain = 24, kStartDist = 29, kEndDist = 30, kRxFreq = 32, kRxBw = 33,
         kRxDrate = 34, kRxNoisefig = 37, kProcGain = 38, kEccThresh = 39, kTxAlt = 43, kTxRelX = 44,
         kTxRelY = 45, kTxFreq = 49, kTxBw = 50, kTxDrate = 51, kTxPower = 52, kEndTx = 59,
-        kStartRx = 60, kEndRx = 61, kRxObjid = 64, kRxChObjid = 65, kRxChIndex = 66, kTxObjid = 67,
-        kTxChObjid = 68, kTxChIndex = 69, kStartTx = 70,
+        kStartRx = 60, kEndRx = 61, kNdFail = 62, kNdRecov = 63, kRxObjid = 64, kRxChObjid = 65,
+        kRxChIndex = 66, kTxObjid = 67, kTxChObjid = 68, kTxChIndex = 69, kStartTx = 70,
     };
     auto set = [&pk](int i, double v) { (void)process::kp::op_td_set_dbl(pk, i, v); };
     set(kNumColls, td.num_colls);
@@ -414,6 +415,8 @@ void WirelessShared::write_tda(packet::Packet& pk, const TransmissionData& td) c
     set(kEndTx, td.end_tx.seconds());
     set(kStartRx, td.start_rx.seconds());
     set(kEndRx, td.end_rx.seconds());
+    if (nd_fail) set(kNdFail, nd_fail->seconds());
+    if (nd_fail && nd_recov) set(kNdRecov, nd_recov->seconds());
     if (const auto r = rxr) {
         set(kRxObjid, static_cast<double>(td.rx.module));
         if (radios_[*r].channel_obj != process::kInvalidObjId) set(kRxChObjid, static_cast<double>(radios_[*r].channel_obj));
@@ -865,6 +868,11 @@ void RadioReceiver::begin_reception() {
     c.packet = &rec.pk;
     c.modulations = &shared_->modulations();
     c.rng = &shared_->rx_rng(radio_);
+    // The kernel's ND_FAIL as the power stage sees it, at the first bit (finding K152): a node
+    // disabled now does not lock on to the frame -- `wlan_power.ps.c:144-149`, `dra_power.ps.c:55`
+    // make it noise (netmodel::stages::radio_power).
+    const ObjId node = shared_->radio(radio_).node;
+    rec.td.node_failed = node != process::kInvalidObjId && !module().network().node_up_throughout(node, now, now);
     shared_->pipeline().run_rx_prologue(rec.td, c);
     rec.prologue_done = true;
     // Finding W44: the receiver's throughput is the frame's bits and 1 from its first bit to its
@@ -956,6 +964,14 @@ void RadioReceiver::end_reception() {
     c.packet = &rec.pk;
     c.modulations = &shared_->modulations();
     c.rng = &shared_->rx_rng(radio_);
+    // ND_FAIL as the ecc stage sees it: the node disabled at any instant of the reception
+    // (finding K152; `wlan_ecc.ps.c:61-63`, `dra_ecc.ps.c:36-39`). The error stages above ran
+    // regardless, as `wlan_error` / `dra_error` do not read it, so the receiver's random stream
+    // is the one a run without the failure draws.
+    const ObjId node = shared_->radio(radio_).node;
+    std::optional<process::Network::NodeOutage> outage;
+    if (node != process::kInvalidObjId) outage = module().network().node_outage_within(node, rec.td.start_rx, now);
+    rec.td.node_failed = outage.has_value();
     shared_->pipeline().run_ecc(rec.td, c);
 
     const bool locked_on = rec.td.match == MatchStatus::Valid;
@@ -973,7 +989,9 @@ void RadioReceiver::end_reception() {
     // a reception it could not decode, and a receiver that quietly destroys the frame leaves the
     // MAC unable to know. A reception whose match is only Noise (a foreign channel, or this
     // node's own transmitter) was never locked on to and is still destroyed here.
-    if (rec.td.accept || locked_on) shared_->write_tda(rec.pk, rec.td);
+    if (rec.td.accept || locked_on)
+        shared_->write_tda(rec.pk, rec.td, outage ? std::optional<SimTime>(outage->down) : std::nullopt,
+                           outage ? outage->up : std::nullopt);
     if (rec.td.accept) {
         ++accepted_;
         shared_->count_accept();

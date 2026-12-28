@@ -242,7 +242,8 @@ void PtpReceiver::finish(std::size_t k) {
     Channel& c = ch_[k];
     c.done = Evhandle{};
     if (c.rx.empty()) return;
-    packet::Packet pk = std::move(c.rx.front());
+    const SimTime start = c.rx.front().start;
+    packet::Packet pk = std::move(c.rx.front().pk);
     c.rx.pop_front();
     bool accept = true;
     if (ber_ > 0) {
@@ -250,6 +251,11 @@ void PtpReceiver::finish(std::size_t k) {
         const std::int64_t errors = netmodel::stages::sample_bit_errors(rng(), bits, ber_);
         accept = bits == 0 || static_cast<double>(errors) / static_cast<double>(bits) <= ecc_threshold_;
     }
+    // `dpt_ecc.ps.c:31-33`: "Do not accept packets that were received when the node was
+    // disabled" -- after the error draw, which `dpt_error` makes without reading the flag
+    // (finding K152). The node's timeline is fixed before the run.
+    const SimTime now = op_sim_time().value_or(SimTime{});
+    if (accept && !module().network().node_up_throughout(module().node(), start, now)) accept = false;
     // The frame is delivered first and the falling edge of `busy` follows, so a module sees
     // the end-of-reception stream interrupt before the statistic interrupt.
     if (accept) {
@@ -269,9 +275,9 @@ void PtpReceiver::idle_exit() {
             in.strm >= 0 && static_cast<std::size_t>(in.strm) < ch_.size() ? static_cast<std::size_t>(in.strm) : 0;
         Channel& c = ch_[k];
         const std::uint64_t bits = pk.value().size_bits();
-        c.rx.push_back(std::move(*pk));
-        (void)op_stat_write(c.busy_stat, 1.0);
         const SimTime now = op_sim_time().value_or(SimTime{});
+        c.rx.push_back(Channel::Reception{std::move(*pk), now});
+        (void)op_stat_write(c.busy_stat, 1.0);
         const int code = k == 0 ? kTrxRxDone : kTrxRxDoneChannelBase + static_cast<int>(k);
         // A frame a hub repeats was timed on its way into the hub (W49, above).
         const SimTime hold = fed_by_hub() ? SimTime{} : bit_time(bits, c.rate);
@@ -289,7 +295,7 @@ void PtpReceiver::idle_exit() {
         (void)op_ev_cancel_if_pending(c.done);
         c.done = Evhandle{};
         if (!c.rx.empty()) {
-            packet::Packet pk = std::move(c.rx.front());
+            packet::Packet pk = std::move(c.rx.front().pk);
             c.rx.pop_front();
             (void)op_pk_destroy(pk);
         }
