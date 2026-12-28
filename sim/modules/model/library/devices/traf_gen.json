@@ -311,7 +311,16 @@
      "src_module": "arp",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "hub_rx_0_to_mac0",
@@ -335,7 +344,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "arp",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "strm_8",
@@ -545,7 +563,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ip_tx_0_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "strm_8",
@@ -569,7 +596,16 @@
      "src_module": "ip_rx_0_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "strm_4104",

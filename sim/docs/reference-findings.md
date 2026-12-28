@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 90
+    open findings: 92
 
 ## Settled by a reading, and NOT a finding
 
@@ -14007,8 +14007,10 @@ should not spend it again.
 ### K174 — the device library carries no stream attribute, so no library IP node's interface has a stream
 
 - **Module:** model (the device library and its importer)
-- **Status:** open 2026-12-25, VERIFIED -- read in the reference's node model and in our
-  documents, and run
+- **Status:** closed 2026-12-26 on branch `sim/device-stream-attrs`, VERIFIED BY RUNNING IT --
+  the extractor reads each stream's extended attributes, `nodelib_import.py` carries them into the
+  library, and `model::instantiate_device` writes them on the stream it makes; opened 2026-12-25,
+  VERIFIED -- read in the reference's node model and in our documents, and run
 - **Reference:** `ip/ethernet_ip_station_adv.nd.m`: the streams `port_0` (ip to arp) and
   `in_port_0` (arp to ip) carry the extended attribute `ip addr index` = 0, the `Interface
   Information` row they serve; `ip/ip_dispatch.pr.c:5140-5196` binds each interface to its streams
@@ -14026,8 +14028,23 @@ should not spend it again.
   a library device's interfaces. `sim/modules/model/tests/test_ip_arp_devices.cpp` sets the two
   streams' `ip addr index` itself, with the reference's value, and requires that they arrive
   without it.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, tag_ip_arp_streams, which fails
-  the day the library carries the attribute.
+- **The fix:** `~/netlab-oracles/opnet/ema/tools/ndstruct.py` (outside this repository) reports a
+  stream's extended attributes: each `Ema_Object_Attr_Add` on a stream object, with the data-type
+  code and default of the `OBJ_ATTR_PROPS` it names, whether the node model promotes it, and the
+  value it sets. The 402 extracted node models hold one such attribute, `ip addr index`, on 4026
+  streams in 215 models, every one unpromoted and an integer (measured 2026-12-26).
+  `nodelib_import.py` (stream_attr) types it by that code and refuses by name a code it does not
+  read, a promoted one, and one with no value. The regenerated library carries it on 4022 streams
+  in 214 devices; the other 4 are `fddi2_gtwy_adv`'s, which the importer skips for its duplicate
+  module name `rsvp`. Every one of the 213 devices holding `ip_dispatch` has at least one. The
+  documents stay at format minor 5: minor 4 is the first in which a connection carries attributes.
+  `instantiate_device` writes each one with `set_attr` on the stream it has just made, and refuses
+  the device by name if one is not a plain value.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`: the two stations' `port_0` and
+  `in_port_0` arrive from the library with `ip addr index` 0 (require_ip_arp_streams_tagged, which
+  until this branch wrote the two values itself), and the I23 cases run on them unchanged; "every
+  library device holding ip_dispatch has its interfaces' streams tagged (K174)" pins 4022 / 214 /
+  213.
 
 ### K175 — our IP took an interface's type from a configuration attribute the reference does not have, so an interface over ARP was Dumb and its datagrams went down without the next hop
 
@@ -14417,6 +14434,48 @@ should not spend it again.
   `netlab_netmodel_tests "[k115]"` (the refusal), and `netlab_device_coverage_tests
   "[wlan_devices]"`, whose access point acknowledges 21 frames on the library's triggers alone.
 
+### K116 — a child process's own attributes live on its module under `<child>.<attribute>`, and our kernel answers only the name as written
+
+- **Module:** process (the attribute lookup), model (the device library); found while scoping
+  branch `sim/device-node-attrs` (the node-level attributes of the library's devices)
+- **Status:** open 2026-12-26, VERIFIED by reading the reference's node models, process model and
+  code, and ours; not run, because no child process model this tree runs reads one yet
+- **Reference:** `applications/gna_load_balancer.pr.c:816`: the load balancer, a child of IP's
+  root process, reads `op_ima_obj_attr_get (load_balancer_id, "Enabled", ...)` and at `:823`
+  "Load Balancer Configuration", where `load_balancer_id` is `iprmd_ptr->module_id` (`:813`), the
+  IP module it runs in. `applications/gna_load_balancer.pr.m` declares both attributes under those
+  bare names. The node models give the IP module the same two attributes under the child's name:
+  `ethernet_ip_station_adv.nd.m`, read from its EMA dump
+  `~/netlab-oracles/opnet/ema/nodes/ethernet_ip_station_adv.em.c:6880-6890`, promotes and sets
+  `gna_load_balancer.Enabled` and `gna_load_balancer.Load Balancer Configuration` on module
+  `obj [99]`, and 214 of the 402 extracted node models do the same. So a module's attribute list
+  holds its child process models' attributes as `<child model>.<attribute>`, and a child asks for
+  its own by the bare name.
+- **Ours:** `Network::attr` (`sim/modules/process/src/network.cpp:614-617`) answers the name as
+  written, from the module's attribute store, whoever asks; nothing maps a child's bare name to
+  `<child model>.<attribute>`. Our native IGMP reads `Robustness Variable` on the IP module
+  (`sim/modules/multicast/src/igmp_attrs.cpp:145-151`, the names in
+  `sim/modules/multicast/include/netlab/multicast/igmp_attrs.hpp:30-31`), bare and flattened,
+  where the node models assign the compound `ip_igmp_host.IGMP Parameters`.
+- **What differs:** a value a node model or a scenario gives `<child>.<attribute>` never reaches
+  the child that reads `<attribute>`, and a value set under the bare name is one the reference's
+  node models never write.
+- **Observable:** nothing yet: the device library carries no module attribute values
+  (`sim/docs/node-models.md` 2a), and none of the child models these names belong to that this
+  tree registers (`mpls_mgr`, `ip_igmp_host`) reads one by the reference's name. It becomes
+  observable when the library carries node-level assignments (the branch after
+  `sim/device-stream-attrs`): measured 2026-12-26 from the 402 EMA dumps, 3,037 node-interface
+  assignments name an attribute of the form `<x>.<y>` on their module (the most frequent:
+  `manet_mgr.AODV Parameters` 213, `manet_mgr.AD-HOC Routing Protocol` 210,
+  `mpls_mgr.Cross-Connects Parameters` 209, `nhrp.NHRP Parameters` 205, `ip_igmp_host.IGMP
+  Parameters` 200), and 669 values set on the module objects themselves do
+  (`gna_load_balancer.Enabled` 214, `gna_load_balancer.Load Balancer Configuration` 214,
+  `ip_vpn.NAPT Cache Size` 214).
+- **Fix, not made here:** the lookup a child process makes for a name its own model declares
+  falls back to `<child model>.<name>` on its module, which is the kernel change this finding
+  records; the library carries the assignments under the reference's qualified names either way.
+- **Tests:** none yet; the branch that applies node-level assignments adds the child case.
+
 ### K117 — a library switch's or bridge's port MACs lack the node model's "Default (Switch)" row, so they drop unicast for other stations
 
 - **Module:** model (device library presets), ethernet (`ethernet_mac_v2`); found by
@@ -14642,6 +14701,71 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[k144]"` (a destination of `0x5a5a5a5a5a5a5aa5` must come back
   nil; it came back `0x5a5a5a5a5a5a5a00`), `netlab_refport_refuses_text_struct_get`,
   `netlab_refport_refuses_text_struct_set`.
+
+### K145 — op_pk_nfd_get of an integer or floating point field nobody set: the reference fails, ours answers 0
+
+- **Module:** process (the KP layer), refport (the C entry points)
+- **Status:** open 2026-12-28, VERIFIED on the reference's kernel by the NLUA probe
+  (`sim/tools/opnet/probes/unset-attrs/`, networks NLUA4 and NLUA5; its output is `run.txt`
+  there, lines P4 and Q5): ours differs and is not changed here
+- **Reference:** `tcp/tcp_conn_v3.pr.c` and 100 other call sites of the model library test
+  `op_pk_nfd_get (...) == OPC_COMPCODE_FAILURE` (101 lines in its `.pr.c` and `.ex.c` files);
+  the formats probed are `tcp/tcp_seg_v2.pk.m` (`MSS Option`, integer, unset at creation) and
+  `bridges/bpdu_format.pk.m` (`root_path_cost`, floating point, unset at creation)
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_nfd_get`, which every typed getter goes
+  through, reads the record's value whether or not the field is set)
+- **What differs:** the reference's `op_pk_nfd_get` of a field that exists in the format and
+  that nobody set returns FAILURE, leaves the destination as it was, and prints nothing: no
+  recoverable error, unlike a field the format does not have (line P6, which does print one).
+  `op_pk_nfd_is_set` stays false before and after. Ours returns SUCCESS and writes 0. For a
+  STRUCTURE field ours already fails and leaves the destination (line R2, the same on both). So
+  a packet field is the opposite of an ICI attribute, which reads SUCCESS and zero when nobody
+  wrote it (finding K2): the two were measured by the same method and must not be argued from
+  one to the other.
+
+  | line | field | reference | ours |
+  |---|---|---|---|
+  | P4 | `tcp_seg_v2` `MSS Option`, integer, unset | FAILURE, untouched | SUCCESS, 0 |
+  | Q5 | `bpdu_format` `root_path_cost`, floating point, unset | FAILURE, untouched | SUCCESS, 0 |
+  | R2 | `tcp_seg_v2` `fields`, structure, unset | FAILURE, untouched | the same |
+  | P2, P3 | `Window Scaling Option` set then got | SUCCESS, 3, still set | the same |
+  | P6 | a field the format does not have | FAILURE, untouched, a recoverable error | FAILURE, untouched |
+- **Observable:** a ported model that reads an optional field without asking `op_pk_nfd_is_set`
+  first, and relies on its own variable keeping the value it had, sees 0 here instead. None is
+  known; none was looked for beyond the count above.
+- **Why it is not fixed here:** the change is one line, and it cannot be made alone. Our
+  hand-written formats do not record which fields the reference sets at creation (finding
+  K146), so failing the get of an unset field would fail gets the reference answers. K146 is
+  first.
+- **Tests:** `netlab_refport_tests "[nlua]"` (`sim/modules/refport/tests/test_nlua_probe.cpp`)
+  pins ours and the reference's line for each, and fails if either moves.
+
+### K146 — which packet fields a format sets at creation: our hand-written formats do not say
+
+- **Module:** apps (measured), every module that declares a packet format by hand (not measured)
+- **Status:** open 2026-12-28, VERIFIED on the reference's kernel for one field, by the NLUA
+  probe (`sim/tools/opnet/probes/unset-attrs/run.txt`, network NLUA5, line Q1); the extent is
+  unverified
+- **Reference:** `applications/gna_clsvr_mgr.pr.c` and the other users of `applications/gna.pk.m`,
+  whose `command` field is marked set at creation: a packet fresh from `op_pk_create_fmt ("gna")`
+  answers `op_pk_nfd_is_set (pk, "command")` with true and a get of it with SUCCESS and 0
+  (lines Q1 and Q2)
+- **Ours:** `sim/modules/apps/src/common.cpp` (the `gna` format: `FieldDef::int_("command", 0)`,
+  no default, so `initially_set` is false); `sim/modules/packet/include/netlab/packet/format.hpp`
+  (`FieldDef::initially_set`, raised only by a factory that is given a default)
+- **What differs:** ours answers `op_pk_nfd_is_set` with false for that field on a fresh packet.
+  The get agrees today, SUCCESS and 0, only because ours does not fail an unset get (finding
+  K145). A reading of the installation's format files with `strings` counts 322 fields marked
+  set at creation out of 509 in 205 `.pk.m` files; that count is a reading, not a parse, and how
+  many of them our formats declare without the flag has not been counted.
+- **Observable:** `op_pk_nfd_is_set` on such a field, which the reference's models call 86 times
+  across the library. In a format's total size, if the reference counts a set field of non-zero
+  size that ours leaves out: not measured, and `gna`'s `command` is 0 bits wide here.
+- **What would settle it:** the packet-format twin of
+  `sim/tools/opnet/ici_reference_defaults.tsv` and its test: one table of every field of every
+  `.pk.m` with its set-at-creation flag, and a ctest that holds each registered format of the
+  same name to it. Then K145's one line.
+- **Tests:** `netlab_refport_tests "[nlua]"` pins both lines.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 

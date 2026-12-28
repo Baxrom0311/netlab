@@ -27,6 +27,17 @@ std::string join(const std::vector<MissingModel>& v) {
     return s;
 }
 
+std::optional<process::AttrValue> scalar(const Value& v) {
+    switch (v.kind) {
+        case ValueKind::Bool: return process::AttrValue{static_cast<std::int64_t>(v.b ? 1 : 0)};
+        case ValueKind::Int: return process::AttrValue{v.i};
+        case ValueKind::Double: return process::AttrValue{v.d};
+        case ValueKind::String:
+        case ValueKind::Enum: return process::AttrValue{v.s};
+        default: return std::nullopt;
+    }
+}
+
 }  // namespace
 
 process::ObjId DeviceInstance::module(std::string_view name) const {
@@ -250,9 +261,24 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
             process::StreamAttrs sa;
             sa.src_index = static_cast<int>(c.src_index);
             sa.dest_index = static_cast<int>(c.dst_index);
-            if (!net.add_stream(s->second, d->second, sa))
+            const auto strm = net.add_stream(s->second, d->second, sa);
+            if (!strm)
                 return fail(DeviceErrc::Network, nm.name,
                             "device '" + nm.name + "': add_stream refused connection '" + c.name + "'");
+            // The stream's own attributes, as the node model sets them on its stream object: IP's
+            // `ip addr index`, the row of `Interface Information` the stream serves, by which our IP
+            // binds an interface to its streams (iface_plan.cpp, discover_iface_streams) as the
+            // reference's does (ip/ip_dispatch.pr.c:5140-5196). Finding K174: until 2026-12-26 the
+            // library carried none and this loop wrote none, so no library IP node's interface had a
+            // stream. registry/src/instantiate.cpp writes a scenario's stream attributes the same way.
+            for (const NamedValue& nv : c.attrs) {
+                auto v = scalar(nv.value);
+                if (!v)
+                    return fail(DeviceErrc::Structure, nm.name,
+                                "device '" + nm.name + "': connection '" + c.name + "' carries attribute '" + nv.name +
+                                    "', which is not a plain value (bool, int, double or string)");
+                net.set_attr(*strm, nv.name, std::move(*v));
+            }
         } else {
             process::StatwireAttrs wa;
             // `[0].point-to-point receiver.busy` -> `point-to-point receiver.busy`: the bracketed
@@ -419,17 +445,6 @@ const NamedValue* named(const std::vector<NamedValue>& attrs, std::string_view n
     for (const NamedValue& nv : attrs)
         if (nv.name == name) return &nv;
     return nullptr;
-}
-
-std::optional<process::AttrValue> scalar(const Value& v) {
-    switch (v.kind) {
-        case ValueKind::Bool: return process::AttrValue{static_cast<std::int64_t>(v.b ? 1 : 0)};
-        case ValueKind::Int: return process::AttrValue{v.i};
-        case ValueKind::Double: return process::AttrValue{v.d};
-        case ValueKind::String:
-        case ValueKind::Enum: return process::AttrValue{v.s};
-        default: return std::nullopt;
-    }
 }
 
 // Union-find over node indices, smallest index as the root so a group is named by its first node.
