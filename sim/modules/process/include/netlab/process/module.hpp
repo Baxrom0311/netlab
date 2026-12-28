@@ -692,9 +692,24 @@ public:
 
     // failure/recovery injection (between runs): a node, a module, or a point-to-point link.
     //
-    // A node or a module: its failure or recovery interrupt is posted to the modules that asked
-    // for it, with the node as op_intrpt_source(), and nothing else changes. Failing a node does
-    // NOT fail its links (finding K151).
+    // A module: its failure or recovery interrupt is posted to the modules that asked for it, with
+    // its node as op_intrpt_source(), and nothing else changes.
+    //
+    // A node: the same interrupts, with the node as the source, and the node holds its `condition`
+    // as a timeline under the same rules as a link's below (alternating from its `condition`, or
+    // up when it has none; strictly increasing times; refused during a run). Its `condition`
+    // reads from that timeline. Nothing else changes: failing a node does not fail its links,
+    // as writing a node's `condition` does not in the reference's kernel -- the reference's
+    // Failure Recovery node fails them itself, by its `Node Failure Mode`, and so does ours
+    // (refport, the Failure Recovery schedules; finding K151). A failed node's modules still run
+    // and it still receives packets (finding K152).
+    //
+    // For a node or a link, a call that changes nothing -- failing what is down, recovering what is
+    // up -- is refused (InvalidArgument) PENDING finding K153's probe, not because the reference
+    // forbids it: a Failure Recovery table may hold such a row, and whether the reference's kernel
+    // interrupts on that write is K153's open question. (From a table, refport/src/refport_failrec.cpp
+    // takes such a write as changing nothing and posts nothing -- the same open choice.) A test
+    // that wants the interrupt alone posts it to a module (failing or recovering the module).
     //
     // A link (simplex or duplex; a bus or a tap is refused): the interrupt goes to every module
     // whose mode is `network wide`, with the LINK as op_intrpt_source() -- the reference's bridge
@@ -716,6 +731,10 @@ public:
     bool link_carries(ObjId link, SimTime from, SimTime to) const;
     // Whether the link has a failure timeline at all (a fail/recover posted, or created disabled).
     bool link_has_timeline(ObjId link) const;
+    // A node's or a link's `condition` at `t` from its timeline (true = enabled), and whether it
+    // has one. Anything without a timeline is enabled.
+    bool condition_at(ObjId obj, SimTime t) const;
+    bool condition_has_timeline(ObjId obj) const;
     // Packets lost to the link's failures so far, both directions and every channel.
     std::uint64_t link_drops(ObjId link) const;
     // A module's failure or recovery interrupt mode, and its `failure intrpts` / `recovery
@@ -906,6 +925,11 @@ public:
         std::vector<SimTime> changes;
     };
     const LinkRec* link(ObjId id) const;
+    // A node's `condition` timeline (Network::fail/recover of a node), as LinkRec's.
+    struct NodeCondRec {
+        bool up_at_start = true;
+        std::vector<SimTime> changes;
+    };
     struct BusRec {
         ObjId medium = kInvalidObjId;
         std::vector<ObjId> taps;  // creation order
@@ -967,7 +991,7 @@ private:
     KpStatus post_link_failure(ObjId link, SimTime at, bool recover);
     void mark_link_may_fail(ObjId link);
     bool failures_posted_ = false;
-    bool in_run_ = false;  // inside run_until's kernel call: fail/recover of a link is refused
+    bool in_run_ = false;  // inside run_until's kernel call: fail/recover of a link or node is refused
     void apply_statwire_attr(ObjId wire, std::string_view name, const AttrValue& v);
     void apply_stream_attr(ObjId stream, std::string_view name, const AttrValue& v);
     void apply_channel_attr(ObjId obj, std::string_view name, const AttrValue& v);
@@ -1006,6 +1030,7 @@ private:
     std::map<ObjId, StreamRec> streams_;
     std::map<ObjId, WireRec> wires_;
     std::map<ObjId, LinkRec> links_;
+    std::map<ObjId, NodeCondRec> node_conds_;
     std::map<ObjId, ObjId> link_of_;  // transceiver -> link
     std::map<ObjId, BusRec> buses_;
     std::map<ObjId, TapRec> taps_;

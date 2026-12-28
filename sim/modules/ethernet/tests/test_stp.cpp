@@ -17,9 +17,11 @@ struct Switches {
     Scenario s;
     std::vector<SwitchNode> sw;
     std::vector<StationNode> host;
+    std::vector<ObjId> host_link;  // host i's link object, with link objects on
 
-    Switches(int n, int ports, bool sim_efficiency = true, StpVersion stp = StpVersion::Rstp)
+    Switches(int n, int ports, bool sim_efficiency = true, StpVersion stp = StpVersion::Rstp, bool link_objects = false)
         : s(1) {
+        s.build->set_link_objects(link_objects);
         for (int i = 0; i < n; ++i) host.push_back(add_test_station(s, std::string("H") + std::to_string(i)));
         for (int i = 0; i < n; ++i) {
             sw.push_back(s.build->add_switch(std::string("SW") + std::to_string(i), ports));
@@ -32,15 +34,15 @@ struct Switches {
         for (int i = 0; i < n; ++i) {
             LinkSpec spec;
             spec.rate = kRate100M;
-            s.build->connect(host[static_cast<std::size_t>(i)].port,
-                             sw[static_cast<std::size_t>(i)].ports[static_cast<std::size_t>(ports - 1)], spec);
+            host_link.push_back(s.build->connect(host[static_cast<std::size_t>(i)].port,
+                                                 sw[static_cast<std::size_t>(i)].ports[static_cast<std::size_t>(ports - 1)], spec));
         }
     }
 
-    void link(int a, int pa, int b, int pb, double rate = kRate100M) {
+    ObjId link(int a, int pa, int b, int pb, double rate = kRate100M) {
         LinkSpec spec;
         spec.rate = rate;
-        s.build->connect(sw[static_cast<std::size_t>(a)].ports[static_cast<std::size_t>(pa)],
+        return s.build->connect(sw[static_cast<std::size_t>(a)].ports[static_cast<std::size_t>(pa)],
                          sw[static_cast<std::size_t>(b)].ports[static_cast<std::size_t>(pb)], spec);
     }
     void priority(int i, int value) {
@@ -186,18 +188,21 @@ TEST_CASE("the spanning tree performance checks end the simulation", "[stp][time
 }
 
 TEST_CASE("a failing root makes the other bridge the root", "[stp][failure]") {
-    Switches t(2, 2);
+    Switches t(2, 2, true, StpVersion::Rstp, /*link_objects=*/true);
     t.priority(0, 4096);
-    t.link(0, 0, 1, 0);
+    const ObjId trunk = t.link(0, 0, 1, 0);
+    REQUIRE(trunk != process::kInvalidObjId);
     REQUIRE(t.s.n().run_until(SimTime::from_seconds(5.0), false));
     REQUIRE(t.bpe(1)->is_root() == false);
-    // The root switch node fails: SW1's port to it goes down and SW1 elects itself.
-    REQUIRE(t.s.n().fail(t.sw[0].node, SimTime::from_seconds(6.0)));
+    // The root switch fails as the Failure Recovery node fails a node with its attached links
+    // (oms_failrec_support.ex.c:558-579): its links go down, and a bridge hears a link and never a
+    // node (bridge_dispatch_v2.pr.c:1047-1056). SW1's port to it goes down and SW1 elects itself.
+    for (ObjId lk : {trunk, t.host_link[0]}) REQUIRE(t.s.n().fail(lk, SimTime::from_seconds(6.0)));
     REQUIRE(t.s.n().run_until(SimTime::from_seconds(8.0), false));
     CHECK(t.bpe(1)->is_root());
     CHECK(t.bpe(1)->state_of(1) == PortState::Disabled);
     // And it comes back as a blocked port that re-runs the role selection.
-    REQUIRE(t.s.n().recover(t.sw[0].node, SimTime::from_seconds(9.0)));
+    for (ObjId lk : {trunk, t.host_link[0]}) REQUIRE(t.s.n().recover(lk, SimTime::from_seconds(9.0)));
     REQUIRE(t.s.n().run_until(SimTime::from_seconds(12.0)));
     CHECK(t.bpe(1)->state_of(1) != PortState::Disabled);
 }
@@ -266,13 +271,16 @@ TEST_CASE("the switch node model's port rows: P0 is an edge port, the others lis
 TEST_CASE("an administratively disabled port is not re-enabled by a failure and a recovery",
           "[stp][disabled]") {
     Scenario s(1);
+    s.build->set_link_objects(true);
     std::vector<StationNode> h;
     for (int i = 0; i < 3; ++i) h.push_back(add_test_station(s, std::string("H") + std::to_string(i)));
     auto sw = s.build->add_switch("SW", 3);
+    std::vector<ObjId> links;
     for (int i = 0; i < 3; ++i) {
         LinkSpec spec;
         spec.rate = kRate100M;
-        s.build->connect(h[static_cast<std::size_t>(i)].port, sw.ports[static_cast<std::size_t>(i)], spec);
+        links.push_back(s.build->connect(h[static_cast<std::size_t>(i)].port, sw.ports[static_cast<std::size_t>(i)], spec));
+        REQUIRE(links.back() != process::kInvalidObjId);
     }
     // The middle port is administratively disabled.
     s.n().set_attr(sw.dispatch, "Port Configuration.1.Status", process::AttrValue{std::int64_t{0}});
@@ -284,10 +292,11 @@ TEST_CASE("an administratively disabled port is not re-enabled by a failure and 
     CHECK(b->state_of(2) == PortState::Disabled);
     CHECK(b->role_of(2) == PortRole::Disabled);
 
-    // The whole switch node fails and recovers: the disabled port must stay DISABLED and must
-    // not be given a role, while the other ports come back.
-    REQUIRE(s.n().fail(sw.node, SimTime::from_seconds(6.0)));
-    REQUIRE(s.n().recover(sw.node, SimTime::from_seconds(7.0)));
+    // The whole switch fails and recovers with its links, as the Failure Recovery node fails a node
+    // and its attached links: the disabled port must stay DISABLED and must not be given a role,
+    // while the other ports come back.
+    for (ObjId lk : links) REQUIRE(s.n().fail(lk, SimTime::from_seconds(6.0)));
+    for (ObjId lk : links) REQUIRE(s.n().recover(lk, SimTime::from_seconds(7.0)));
     REQUIRE(s.n().run_until(SimTime::from_seconds(12.0), false));
     CHECK(b->state_of(2) == PortState::Disabled);
     CHECK(b->role_of(2) == PortRole::Disabled);
@@ -349,19 +358,21 @@ TEST_CASE("a flapping port serves a full forward delay after every recovery", "[
     // The port is not an edge port, so it has to listen and learn again after the link comes
     // back: the timers of a failed port must not survive the failure.
     Scenario s(1);
+    s.build->set_link_objects(true);
     auto h = add_test_station(s, "H");
     auto sw = s.build->add_switch("SW", 2);
     LinkSpec spec;
     spec.rate = kRate100M;
-    s.build->connect(h.port, sw.ports[1], spec);
+    const ObjId lk = s.build->connect(h.port, sw.ports[1], spec);
+    REQUIRE(lk != process::kInvalidObjId);
     auto* d = proc_of<BridgeDispatch>(s.n(), sw.dispatch);
     REQUIRE(s.n().run_until(SimTime::from_seconds(0.4), false));
     auto* m = s.n().module(sw.dispatch);
     auto* b = dynamic_cast<BridgeProtocolEntity*>(m->process(d->bpe()));
     REQUIRE(b != nullptr);
     CHECK(b->state_of(1) == PortState::Listening);
-    REQUIRE(s.n().fail(h.node, SimTime::from_seconds(0.5)));
-    REQUIRE(s.n().recover(h.node, SimTime::from_seconds(1.0)));
+    REQUIRE(s.n().fail(lk, SimTime::from_seconds(0.5)));
+    REQUIRE(s.n().recover(lk, SimTime::from_seconds(1.0)));
     REQUIRE(s.n().run_until(SimTime::from_seconds(0.6), false));
     CHECK(b->state_of(1) == PortState::Disabled);
     REQUIRE(s.n().run_until(SimTime::from_seconds(1.1), false));
