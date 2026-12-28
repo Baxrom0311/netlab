@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 89
+    open findings: 91
 
 ## Settled by a reading, and NOT a finding
 
@@ -14667,6 +14667,71 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[k144]"` (a destination of `0x5a5a5a5a5a5a5aa5` must come back
   nil; it came back `0x5a5a5a5a5a5a5a00`), `netlab_refport_refuses_text_struct_get`,
   `netlab_refport_refuses_text_struct_set`.
+
+### K145 — op_pk_nfd_get of an integer or floating point field nobody set: the reference fails, ours answers 0
+
+- **Module:** process (the KP layer), refport (the C entry points)
+- **Status:** open 2026-12-28, VERIFIED on the reference's kernel by the NLUA probe
+  (`sim/tools/opnet/probes/unset-attrs/`, networks NLUA4 and NLUA5; its output is `run.txt`
+  there, lines P4 and Q5): ours differs and is not changed here
+- **Reference:** `tcp/tcp_conn_v3.pr.c` and 100 other call sites of the model library test
+  `op_pk_nfd_get (...) == OPC_COMPCODE_FAILURE` (101 lines in its `.pr.c` and `.ex.c` files);
+  the formats probed are `tcp/tcp_seg_v2.pk.m` (`MSS Option`, integer, unset at creation) and
+  `bridges/bpdu_format.pk.m` (`root_path_cost`, floating point, unset at creation)
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_nfd_get`, which every typed getter goes
+  through, reads the record's value whether or not the field is set)
+- **What differs:** the reference's `op_pk_nfd_get` of a field that exists in the format and
+  that nobody set returns FAILURE, leaves the destination as it was, and prints nothing: no
+  recoverable error, unlike a field the format does not have (line P6, which does print one).
+  `op_pk_nfd_is_set` stays false before and after. Ours returns SUCCESS and writes 0. For a
+  STRUCTURE field ours already fails and leaves the destination (line R2, the same on both). So
+  a packet field is the opposite of an ICI attribute, which reads SUCCESS and zero when nobody
+  wrote it (finding K2): the two were measured by the same method and must not be argued from
+  one to the other.
+
+  | line | field | reference | ours |
+  |---|---|---|---|
+  | P4 | `tcp_seg_v2` `MSS Option`, integer, unset | FAILURE, untouched | SUCCESS, 0 |
+  | Q5 | `bpdu_format` `root_path_cost`, floating point, unset | FAILURE, untouched | SUCCESS, 0 |
+  | R2 | `tcp_seg_v2` `fields`, structure, unset | FAILURE, untouched | the same |
+  | P2, P3 | `Window Scaling Option` set then got | SUCCESS, 3, still set | the same |
+  | P6 | a field the format does not have | FAILURE, untouched, a recoverable error | FAILURE, untouched |
+- **Observable:** a ported model that reads an optional field without asking `op_pk_nfd_is_set`
+  first, and relies on its own variable keeping the value it had, sees 0 here instead. None is
+  known; none was looked for beyond the count above.
+- **Why it is not fixed here:** the change is one line, and it cannot be made alone. Our
+  hand-written formats do not record which fields the reference sets at creation (finding
+  K146), so failing the get of an unset field would fail gets the reference answers. K146 is
+  first.
+- **Tests:** `netlab_refport_tests "[nlua]"` (`sim/modules/refport/tests/test_nlua_probe.cpp`)
+  pins ours and the reference's line for each, and fails if either moves.
+
+### K146 — which packet fields a format sets at creation: our hand-written formats do not say
+
+- **Module:** apps (measured), every module that declares a packet format by hand (not measured)
+- **Status:** open 2026-12-28, VERIFIED on the reference's kernel for one field, by the NLUA
+  probe (`sim/tools/opnet/probes/unset-attrs/run.txt`, network NLUA5, line Q1); the extent is
+  unverified
+- **Reference:** `applications/gna_clsvr_mgr.pr.c` and the other users of `applications/gna.pk.m`,
+  whose `command` field is marked set at creation: a packet fresh from `op_pk_create_fmt ("gna")`
+  answers `op_pk_nfd_is_set (pk, "command")` with true and a get of it with SUCCESS and 0
+  (lines Q1 and Q2)
+- **Ours:** `sim/modules/apps/src/common.cpp` (the `gna` format: `FieldDef::int_("command", 0)`,
+  no default, so `initially_set` is false); `sim/modules/packet/include/netlab/packet/format.hpp`
+  (`FieldDef::initially_set`, raised only by a factory that is given a default)
+- **What differs:** ours answers `op_pk_nfd_is_set` with false for that field on a fresh packet.
+  The get agrees today, SUCCESS and 0, only because ours does not fail an unset get (finding
+  K145). A reading of the installation's format files with `strings` counts 322 fields marked
+  set at creation out of 509 in 205 `.pk.m` files; that count is a reading, not a parse, and how
+  many of them our formats declare without the flag has not been counted.
+- **Observable:** `op_pk_nfd_is_set` on such a field, which the reference's models call 86 times
+  across the library. In a format's total size, if the reference counts a set field of non-zero
+  size that ours leaves out: not measured, and `gna`'s `command` is 0 bits wide here.
+- **What would settle it:** the packet-format twin of
+  `sim/tools/opnet/ici_reference_defaults.tsv` and its test: one table of every field of every
+  `.pk.m` with its set-at-creation flag, and a ctest that holds each registered format of the
+  same name to it. Then K145's one line.
+- **Tests:** `netlab_refport_tests "[nlua]"` pins both lines.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 

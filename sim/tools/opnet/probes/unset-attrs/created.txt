@@ -1,0 +1,29 @@
+What the one VM run of nlua_capture.sh created, and what was removed (2026-12-28).
+PROVENANCE: ours. The listings are ~/netlab-oracles/opnet/ema/refroot/unset-attrs/*.txt, written
+by the run itself into \\172.30.0.1\Data\export\nlua\ (mod_*, moddirs_*, admin_*, inst_* and
+tree_* for the tags b0 = before anything, c1-pre = after the run, c1-post = after the clean).
+
+Commands, in order, one submission each except `show`:
+  nlua_capture.sh show            printed the 238-line batch; touched nothing
+  nlua_capture.sh check           NL_POLLER_OK; 0 op_runsim* images
+  nlua_capture.sh base b0
+  nlua_capture.sh run             op_mkema, seven networks written, seven bounded runs; each ended
+                                  by itself inside the first 5 s poll (deadline 120 s); run.txt
+  nlua_capture.sh clean b0 c1
+
+Created in C:\Users\Docker\op_models: 83 files, every name starting NLUA (NLUAmk and its build
+products, NLUArun.bat, and for each of NLUA0..NLUA6 the network, node and process models, their
+objects and the run's output), no directory. Created in C:\Users\Docker\op_admin\tmp: 32 files,
+8 named NLUA*.tmp.c and 24 named by a process id (bind_err_, cc_err_, so_objs., so_syms. of pids
+1120, 1200, 1204, 1560, 1848, 2516, 3016). All 115 were deleted by exact name (clean_c1.bat).
+
+After the clean: op_models and its directories equal their b0 listings, line for line. The
+installation listing (13101 lines, name, size and write time) is identical before the run, after
+the run and after the clean.
+
+One name differs under op_admin, and the clean did not touch it: op_admin\tmp\bind_err_2864 is in
+the b0 listing and in neither later one. It was a leftover of an earlier run of somebody's, named
+by a process id; it was gone when the run ended, before the clean listed anything, and the clean
+deletes only names that are NEW since the baseline. The likeliest cause is a tool of this run
+being given process id 2864 and removing its own file of that name on success. Not restored: its
+content was not ours to know.
