@@ -169,6 +169,7 @@ void BusMedium::init_enter() {
     for (const Tap& t : taps_) {
         if (t.tx == process::kInvalidObjId) continue;
         auto m = op_kp_module_of(t.tx);
+        if (m) taps_[static_cast<std::size_t>(t.index)].node = (*m)->node();
         if (m && (*m)->partition() != module().partition()) {
             // The medium and its taps exchange zero-delay events, so they must share a partition.
             (void)op_sim_end("Ethernet bus: a tap is in another partition "
@@ -220,7 +221,15 @@ void BusMedium::carrier_off(Tap& t, int transmission) {
     auto it = tx_.find(transmission);
     if (it != tx_.end()) {
         Transmission& tr = it->second;
-        const bool deliverable = !was_collision && !tr.aborted && tr.tap != t.index;
+        bool deliverable = !was_collision && !tr.aborted && tr.tap != t.index;
+        if (deliverable && t.node != process::kInvalidObjId) {
+            // `dbu_ecc.ps.c:31-34`: not accepted "if the receiving node was disabled during
+            // reception" (finding K152) -- at this tap, from the first bit to now, the last.
+            const SimTime d = SimTime::from_ps(
+                std::abs(t.offset.ps() - taps_[static_cast<std::size_t>(tr.tap)].offset.ps()));
+            const SimTime now = op_sim_time().value_or(SimTime{});
+            deliverable = module().network().node_up_throughout(t.node, tr.start + d, now);
+        }
         if (deliverable && tr.pk) {
             if (auto copy = op_pk_copy(*tr.pk)) {
                 ++delivered_;
