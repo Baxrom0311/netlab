@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -292,4 +293,58 @@ TEST_CASE("K150 link failure and carriage are identical across partitions and th
         INFO("partitions " << parts << " threads " << threads);
         CHECK(same(base, r));
     }
+}
+
+// Finding K152: a node's outage within a reception, which every receiver asks of its own node.
+// The rule is a link's (K150): a failure covers [t_fail, t_recover), and the interval asked about
+// is closed, so a reception ending at the failure instant overlaps it and one starting at the
+// recovery instant does not.
+TEST_CASE("K152 node_outage_within at every edge of a node's failure", "[links][failure][k152]") {
+    Network net({.seed = 1});
+    auto mac = add_scripted(net, "mac");
+    auto trx = add_scripted(net, "trx");
+    passthrough(net, *trx);
+    const Station a = add_station(net, "a", "mac", 0);
+    const Station b = add_station(net, "b", "mac", 0);
+    const Station c = add_station(net, "c", "mac", 0);
+    net.set_attr(c.node, "condition", AttrValue{std::int64_t{0}});  // disabled from the start
+    REQUIRE(net.fail(a.node, ms(100)));
+    REQUIRE(net.recover(a.node, ms(200)));
+    REQUIRE(net.fail(a.node, ms(300)));
+
+    using O = std::optional<Network::NodeOutage>;
+    auto outage = [&](ObjId n, int from, int to) { return net.node_outage_within(n, ms(from), ms(to)); };
+    auto down_up = [](const O& o) {
+        return o ? std::pair{o->down.ps(), o->up ? o->up->ps() : std::int64_t{-1}} : std::pair{std::int64_t{-2}, std::int64_t{-2}};
+    };
+    auto p = [](int down, int up) { return std::pair{ms(down).ps(), up < 0 ? std::int64_t{-1} : ms(up).ps()}; };
+    // Before the failure, and ending one picosecond short of it.
+    CHECK_FALSE(outage(a.node, 10, 99).has_value());
+    CHECK_FALSE(net.node_outage_within(a.node, ms(10), ms(100) - SimTime::from_ps(1)).has_value());
+    // Ending exactly at the failure instant: down from it.
+    CHECK(down_up(outage(a.node, 10, 100)) == p(100, -1));
+    // Starting at the failure, inside it, and ending at the recovery instant: down, and the
+    // recovery is within (from, to] only when `to` reaches it.
+    CHECK(down_up(outage(a.node, 100, 150)) == p(100, -1));
+    CHECK(down_up(outage(a.node, 120, 199)) == p(120, -1));
+    CHECK(down_up(outage(a.node, 120, 200)) == p(120, 200));
+    // Spanning the whole failure.
+    CHECK(down_up(outage(a.node, 50, 250)) == p(100, 200));
+    // Starting at the recovery instant: up throughout.
+    CHECK_FALSE(outage(a.node, 200, 299).has_value());
+    CHECK(net.node_up_throughout(a.node, ms(200), ms(299)));
+    // The second failure, never recovered.
+    CHECK(down_up(outage(a.node, 250, 400)) == p(300, -1));
+    // A node that never fails, and one disabled from the start (before the run: its attribute).
+    CHECK(net.node_up_throughout(b.node, ms(0), sec(10)));
+    CHECK(down_up(outage(c.node, 0, 10)) == p(0, -1));
+    // Once the run has started, the disabled node holds a constant timeline and still reads down,
+    // its `condition` the same.
+    REQUIRE(net.run_until(ms(1), false));
+    CHECK(net.condition_has_timeline(c.node));
+    CHECK_FALSE(net.condition_at(c.node, ms(5)));
+    CHECK(down_up(outage(c.node, 5, 10)) == p(5, -1));
+    CHECK_FALSE(net.condition_has_timeline(b.node));
+    CHECK(net.node_up_throughout(b.node, ms(0), sec(10)));
+    (void)mac;
 }

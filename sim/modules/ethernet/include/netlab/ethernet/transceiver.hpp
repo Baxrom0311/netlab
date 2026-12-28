@@ -93,6 +93,12 @@ private:
 // and delivers it on output stream i, with its own `data rate` and busy statistic. Arrivals on a
 // stream with no channel of that index are channel 0's, and every frame of channel 0 leaves on
 // output stream 0, as before. The abort the far transmitter forwards is channel 0's.
+//
+// A frame received while this receiver's node is disabled, at any instant from its first bit to
+// its last, is not accepted (finding K152): the reference's `dpt_ecc` refuses one on the kernel's
+// `OPC_TDA_PT_ND_FAIL` (`pipeline_stages/dpt_ecc.ps.c:31-33`). The bit errors are drawn first all
+// the same, as `dpt_error` draws them without reading the flag, so the random stream is the one a
+// run without the failure draws.
 class PtpReceiver final : public Process {
 public:
     static const FsmDef& table();
@@ -104,7 +110,11 @@ private:
         double rate = kRate100M;
         Stathandle busy_stat{};
         Evhandle done{};
-        std::deque<packet::Packet> rx;  // receptions in flight (one on a point-to-point channel)
+        struct Reception {
+            packet::Packet pk;
+            SimTime start;  // the first bit's arrival
+        };
+        std::deque<Reception> rx;  // receptions in flight (one on a point-to-point channel)
     };
     void init_enter();
     void idle_exit();

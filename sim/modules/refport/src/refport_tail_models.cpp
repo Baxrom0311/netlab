@@ -761,6 +761,15 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
         {"smart_mac_config", &declare_from_prm<prm::index_of("smart_mac_config")>},
         {"docsis_attribute_definer", &declare_from_prm<prm::index_of("docsis_attribute_definer")>},
         {"manet_rte_mgr", &declare_from_prm<prm::index_of("manet_rte_mgr")>},
+        // Both of oms_failrec's configuration compounds, empty when not given. The reference always
+        // resolves a compound attribute to an object, so oms_failrec.pr.c:148-152 read them into
+        // temporaries it never initialises (:114-115); without the compound the get failed, the
+        // uninitialised value went to oms_failrec_info_record_init, and if it happened to name a
+        // live object (it named the module itself, objid 2, in one ASLR layout) that object's
+        // children were read as rows: a row with no Name, an empty decomposition at
+        // oms_tan.ex.c:413 that :417-421 return without freeing, and a run that depended on the
+        // stack. Found as a LeakSanitizer report once in about ten runs, 2026-12-28.
+        {"oms_failrec", &declare_from_prm<prm::index_of("oms_failrec")>},
     };
     for (const Declarer& dc : kDeclarers)
         if (auto r = reg.add_declarer(dc.model, dc.fn); !r && first_failure) first_failure = r;
