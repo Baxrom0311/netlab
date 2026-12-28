@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 89
+    open findings: 88
 
 ## Settled by a reading, and NOT a finding
 
@@ -13736,7 +13736,8 @@ should not spend it again.
 ### K173 — the C shim's process discovery drops the reference's neighbour test, so a search the reference answers with one neighbour finds every match in the node
 
 - **Module:** refport (the C shim)
-- **Status:** open 2026-12-25, VERIFIED BY RUNNING IT -- 24 library devices end at t = 0 on it
+- **Status:** closed 2026-12-26, VERIFIED BY RUNNING IT -- the defect is ours; the 24 library
+  devices it ended at t = 0 all run
 - **Reference:** `utilities/oms/oms_pr.ex.c:473-497` (oms_pr_rec_verify): when the search names a
   module (`neighbor_objid` != OPC_OBJID_INVALID), a process record verifies only if its module is
   connected to that module in either direction (`op_topo_connect_count` both ways, "PLP 5738"),
@@ -13744,11 +13745,17 @@ should not spend it again.
   decides here: `ref/src/ams_ipif_v4.pr.c:4201-4207` ("atm_call_control", ends on any count but
   one), `ref/src/eth_mac_v2.pr.c:931-934` and `:977-982` ("arp", ends on more than one),
   `ref/src/wlan_mac.pr.c:7416-7419` ("arp").
-- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp:722`, its procedure
-  oms_pr_process_discover, uses `neighbor_objid` only to scope the search to the node, and its
-  comment (`:715-717`) says that is the argument's one use.
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp`, its procedure oms_pr_process_discover,
+  used `neighbor_objid` only to scope the search to the node, and its comment said that was the
+  argument's one use. It now also keeps, after the attribute match, only the records whose module
+  has a stream or statistic wire to or from the neighbour (kp::topo_connecting both ways, what the
+  shim's op_topo_connect_count answers). The module is the one the record's "module objid" names,
+  as the reference reads it, wherever the record has that attribute. Adaptation, by name: a record
+  with no "module objid" -- a native process of this product need not publish one, because our
+  registry keeps the registering module beside the attributes -- is tested by that module; the
+  reference has no such record, and its `:489` would dereference the missing attribute.
 - **What differs:** the reference returns the matching processes in modules that are stream
-  neighbours of the searching module; ours returns every matching process in the node. A node with
+  neighbours of the searching module; ours returned every matching process in the node. A node with
   one such process per port finds them all: two ARPs, four call controls, eight.
 - **Observable:** measured on the merge of `sim/ip-arp-dispatch-i23` with 89b8d9a7 (2026-12-25),
   where ARP no longer ends these nodes first (I23): 24 of the 188 devices
@@ -13760,10 +13767,18 @@ should not spend it again.
   wlan_mac's "Either zero or several WLAN MAC interface processes found in the node.".
   DSLAM_atm8_ip8_adv was recorded until 2026-12-25 as ended by the reference's own code; that
   reading missed the neighbour test.
-- **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
-  through the kernel", which predicts the devices from their documents -- a node holding a module
-  that runs one of the three searches and more than one module it matches -- asserts that exactly
-  those end on one of the three messages, and pins the count at 24.
+- **Closed:** measured 2026-12-26 on `sim/refport-discover-neighbour` over df06bc7d, GCC 15.2
+  Debug ASan/UBSan: none of the 24 ends; of the 188 devices the loop runs only fddi_station_adv and
+  tr_station_adv end, by the reference's own code ("Settled by a reading").
+- **Tests:** `sim/modules/refport/tests/test_pr_discover_neighbour.cpp`, `[K173]`: of seven peers
+  in one node, the search from a module finds the ones joined to it by an out stream, an in
+  stream and a statistic wire, the one whose record names a connected module although its own
+  module is not, and the one with no "module objid" by its registry module; without a neighbour it
+  finds all seven. Red on df06bc7d's shim (7 found where 5 are asserted).
+  `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs through the
+  kernel", predicts the devices from their documents -- a node holding a module that runs one of
+  the three searches and more than one module it matches -- pins them at 24, and asserts that none
+  ends and that no device ends on one of the three messages.
 
 ### K174 — the device library carries no stream attribute, so no library IP node's interface has a stream
 
