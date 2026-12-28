@@ -69,14 +69,11 @@ constexpr std::array<StationSpec, 10> kStations{{
 constexpr int kPortA_toB = 10, kPortB_toA = 0, kPortA_toC = 1, kPortC_toA = 10;
 constexpr int kPortB_toHub4 = 10, kPortD_toHub4 = 14, kPortC_toHub5 = 0, kPortD_toHub5 = 2;
 constexpr int kSwitchPorts = 16;  // `ethernet16_switch`
-// `ethernet16_hub` has sixteen ports, and each hub of the ring uses two of them: node_4 its ports
-// 10 (`SWITCH B`) and 1 (the fourth switch), node_5 its ports 0 (the third switch) and 1 (the
-// fourth). Ours are built with those two only, as ports 0 and 1: this module's hub ends the run
-// on a port with no link ("unsupported link data rate on a hub port"), where the reference's hub
-// leaves an unconnected port alone, and a hub treats all its ports alike, so the index of a port
-// reaches nothing. The case notes name this as a setup deviation.
-constexpr int kHubPorts = 2;
-constexpr int kHub4_toB = 0, kHub4_toD = 1, kHub5_toC = 0, kHub5_toD = 1;
+constexpr int kHubPorts = 16;  // `ethernet16_hub`; each hub of the ring uses two of them
+// The hubs' own port indices: node_4 has `SWITCH B` on port 10 and the fourth switch on port 1,
+// node_5 the third switch on port 0 and the fourth on port 1. (A hub with unused ports on
+// 10 Mbit/s links is what finding W48 was found on.)
+constexpr int kHub4_toB = 10, kHub4_toD = 1, kHub5_toC = 0, kHub5_toD = 1;
 
 // A link's `delay` is the symbol "Distance Based" on all sixteen: the reference's link_delay.ex.c
 // divides the distance between the two nodes by the link's `Propagation Speed`. The positions
