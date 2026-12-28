@@ -1523,6 +1523,9 @@ set_source_files_properties(tests/k121_ici_probe.c
 set_source_files_properties(tests/nlua_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}"
              INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/tools/opnet/probes/unset-attrs")
+# What the reference printed for the unset-attribute probe (2026-12-28).
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NETLAB_NLUA_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/unset-attrs/run.txt")
 # What the reference printed for that probe, which the test compares against line for line.
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")

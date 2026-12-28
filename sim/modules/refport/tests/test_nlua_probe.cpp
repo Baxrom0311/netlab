@@ -1,10 +1,10 @@
-// The unset-attribute probe (sim/tools/opnet/probes/unset-attrs/) run against OUR kernel: the dry
-// run a process of ours gets before it is submitted to the reference, and a record of what ours
-// answers to each of its questions BEFORE the reference has been asked.
+// The unset-attribute probe (sim/tools/opnet/probes/unset-attrs/) run against OUR kernel and laid
+// beside what the reference printed for the same text on 2026-12-28 (run.txt in that directory).
 //
-// PROVENANCE: ours. Every expected line below is OURS and says nothing about the reference. When
-// the reference has run the probe, its run.txt goes beside NLUAmk.em.c and this test compares
-// with it, line for line, as the K121 probe's does.
+// PROVENANCE: ours. kOurs is what our kernel prints; the reference's lines are read from its
+// run.txt. They agree on 37 of 40 lines. The three that differ are named below with the finding
+// each belongs to, and the test fails if a fourth appears or one of the three goes away without
+// this list being changed.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -46,7 +46,7 @@ std::vector<std::string> run_probe(char which, std::vector<std::string>& errors)
     return out;
 }
 
-// What OUR kernel prints, mode by mode. Not the reference's answers: nobody has asked it yet.
+// What OUR kernel prints, mode by mode (GCC Debug and Clang Debug, 2026-12-28).
 const std::map<char, std::vector<std::string>> kOurs = {
     {'o',
      {
@@ -111,9 +111,39 @@ const std::map<char, std::vector<std::string>> kOurs = {
      }},
 };
 
+// Ours -> the reference's, for the lines that differ.
+const std::map<std::string, std::string> kDiffers = {
+    // Finding K145: the reference FAILS the get of an integer field nobody set, silently, and
+    // leaves the destination as it was. Ours succeeds with 0.
+    {"NLUA P4: get of the unset integer field: rc=-1 untouched=0 value=0",
+     "NLUA P4: get of the unset integer field: rc=0 untouched=1 value=-7"},
+    // K145 again, for a floating point field.
+    {"NLUA Q5: get of the unset floating point field: rc=-1 untouched=0 value=0",
+     "NLUA Q5: get of the unset floating point field: rc=0 untouched=1 value=-7.5"},
+    // Finding K146: gna's `command` is set at creation in the reference's format file; our
+    // declaration of the format does not say so.
+    {"NLUA Q1: integer field the format sets at creation, command, is_set=0",
+     "NLUA Q1: integer field the format sets at creation, command, is_set=1"},
+};
+
+// The NLUA lines the reference printed in the run of mode `which` (run.txt holds all seven runs,
+// each opening with its START line).
+std::vector<std::string> reference_lines(char which) {
+    std::vector<std::string> out;
+    std::ifstream in(NETLAB_NLUA_CAPTURE);
+    bool on = false;
+    for (std::string line; std::getline(in, line);) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.rfind("NLUA START which=", 0) == 0) on = line[17] == which;
+        if (on && line.rfind("NLUA ", 0) == 0) out.push_back(line);
+    }
+    return out;
+}
+
 }  // namespace
 
-TEST_CASE("the unset-attribute probe runs to its end in our kernel, in every mode", "[refport][nlua][probe]") {
+TEST_CASE("the unset-attribute probe: ours runs to its end and differs from the reference on three named lines", "[refport][nlua][probe]") {
+    std::size_t differing = 0;
     for (const char which : std::string("onabpqr")) {
         std::vector<std::string> errors;
         const auto ours = run_probe(which, errors);
@@ -129,7 +159,19 @@ TEST_CASE("the unset-attribute probe runs to its end in our kernel, in every mod
         CHECK(ours.front() == std::string("NLUA START which=") + which + " success=-1 failure=0");
         CHECK(ours.back() == "NLUA DONE");
         CHECK(errors.empty());
-        // OURS, as measured on 2026-12-28 (GCC Debug), not the reference's.
         CHECK(ours == kOurs.at(which));
+        // Against the reference's own lines for this mode.
+        const auto theirs = reference_lines(which);
+        REQUIRE(theirs.size() == ours.size());
+        for (std::size_t i = 0; i < ours.size(); ++i) {
+            const auto known = kDiffers.find(ours[i]);
+            if (known != kDiffers.end()) {
+                CHECK(theirs[i] == known->second);
+                ++differing;
+            } else {
+                CHECK(theirs[i] == ours[i]);
+            }
+        }
     }
+    CHECK(differing == kDiffers.size());
 }
