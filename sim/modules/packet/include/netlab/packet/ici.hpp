@@ -17,6 +17,21 @@ public:
 
     const std::shared_ptr<const Format>& format() const { return rec_->format(); }
     const Record& rec() const { return *rec_; }
+    // Whether `attr` holds a value: one that somebody wrote, or the default its format declares.
+    // False for an attribute nobody wrote whose format declares no default, and for a name the
+    // format does not have.
+    //
+    // OURS, and beyond the reference: its kernel offers no such question for an ICI, and its
+    // `op_ici_attr_get` answers an unwritten attribute with 0 or nil and SUCCESS (finding K2),
+    // so a model of the reference cannot tell "never written" from "written as 0". A
+    // hand-written module of this product may ask, where a refusal by name is better than acting
+    // on a zero nobody meant. Not reachable from a port of reference C, deliberately.
+    bool attr_is_written(std::string_view attr) const {
+        const auto& fmt = rec_->format();
+        if (!fmt) return false;
+        const auto i = fmt->index_of(attr);
+        return i && rec_->is_set(*i);
+    }
     Record& rec_mut();  // detaches if shared -- unless this ICI is an object (see Identity)
     // In-place access to the shared record: a write is seen by every copy instead of detaching.
     // The reference simulator installs an ICI by pointer, so a called model writes into the
