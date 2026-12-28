@@ -48,8 +48,10 @@ Run run(std::uint64_t seed, double until_s) {
     const auto t0 = std::chrono::steady_clock::now();
     const auto ok = r.net->run_until(SimTime::from_seconds(until_s), false);
     r.wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    for (const auto& e : r.net->errors()) UNSCOPED_INFO("error: " << e.message);
-    if (r.net->sim_ended()) UNSCOPED_INFO("ended: " << r.net->end_message());
+    for (const auto& e : r.net->errors()) std::printf("error: %s\n", e.message.c_str());
+    if (r.net->sim_ended())
+        std::printf("ended at %.9f s: %s\n", r.net->end_time().seconds(), r.net->end_message().c_str());
+    std::fflush(stdout);
     REQUIRE(ok.has_value());
     REQUIRE(r.net->errors().empty());
     REQUIRE_FALSE(r.net->sim_ended());
