@@ -1,4 +1,5 @@
-/* NLACmk.em.c - the reference side of the netlab validation case `atm-uni-svc-call`: private
+/* NLACmk.em.c - the reference side of the netlab validation cases `atm-uni-svc-call` and, since
+ * 2026-12-25, `atm-cbr-ubr-priority` (`net2`, `probe2`, the same copies): private
  * copies of every ATM model the run names that the installation has never compiled, a link model
  * of our own, the three-node network and its probe list.  It runs NO simulation, and writes only
  * into the model directory, under names that start NLAC (anything else is refused).
@@ -24,6 +25,11 @@
  *                                                       the network: nodes src, sw, dst, duplex links
  *                                                       src_sw and sw_dst, the source's application
  *   NLACmk.em.x probe <out>                             the probe list, same base name as the network
+ *   NLACmk.em.x net2  <out> <src> <sw> <dst> <link> <access bps> <trunk bps> <delay s> <interarrival>
+ *                     <transmission> <ubr start> <ubr size> <cbr start> <cbr size> [<probe node>]
+ *                                                       atm-cbr-ubr-priority's network (2026-12-25):
+ *                                                       nodes ubr, cbr, sw, dst (write_network2)
+ *   NLACmk.em.x probe2 <out>                            its probe list
  *   NLACmk.em.x extcheck <net> <copy>... -- <req>... -- <own>...  after a prune: the copies' and the network's
  *                                                       external files, read back, against what the
  *                                                       pruned models declare (see ext_check)
@@ -547,9 +553,10 @@ sprobe (EmaT_Model_Id pm, const char* name, const char* subnet, const char* node
 
 /* ===== begin: written by gen_app_compound.py from ref_prm_defaults.inc - do not edit ===== */
 /* `ATM Application Parameters` of ams_traf_gen_v3: its declared default, 54 leaves, with the
-   three arguments in place of their defaults. */
+   five arguments in place of their defaults. */
 static EmaT_Object_Id
-app_params (const char* call_start, const char* interarrival, const char* pksize)
+app_params (const char* call_start, const char* interarrival, const char* pksize, const char* transmission,
+	const char* category)
 	{
 	EmaT_Object_Id	v1, v3, v5, v7, v9, v11, v13, v15, v17, v19, v21, v23, v25, v27, v29, v31, v33, r2, r4, r6, r8, r10, r12, r14, r16, r18, r20, r22, r24, r26, r28, r30, r32, r34;
 
@@ -570,7 +577,7 @@ app_params (const char* call_start, const char* interarrival, const char* pksize
 	Ema_Object_Attr_Set (M, r4, "Call Duration", COMP_PROMOTE, EMAC_DISABLED, "Call Duration", COMP_CONTENTS, "constant (300)", EMAC_EOL);
 	check ("Call Duration");
 	Ema_Object_Prom_Attr_Set (M, r4, "Transmission Size", props_string ());
-	Ema_Object_Attr_Set (M, r4, "Transmission Size", COMP_PROMOTE, EMAC_DISABLED, "Transmission Size", COMP_CONTENTS, "constant (1)", EMAC_EOL);
+	Ema_Object_Attr_Set (M, r4, "Transmission Size", COMP_PROMOTE, EMAC_DISABLED, "Transmission Size", COMP_CONTENTS, (char *) transmission, EMAC_EOL);
 	check ("Transmission Size");
 	Ema_Object_Prom_Attr_Set (M, r4, "Call Interarrival Time", props_string ());
 	Ema_Object_Attr_Set (M, r4, "Call Interarrival Time", COMP_PROMOTE, EMAC_DISABLED, "Call Interarrival Time", COMP_CONTENTS, "exponential (50)", EMAC_EOL);
@@ -654,7 +661,7 @@ app_params (const char* call_start, const char* interarrival, const char* pksize
 	v15 = Ema_Object_Create (M, OBJ_ATTR_COMP_VALUE);
 	r16 = Ema_Object_Create (M, OBJ_ATTR_COMP_OBJ);
 	Ema_Object_Prom_Attr_Set (M, r16, "Category", props_string ());
-	Ema_Object_Attr_Set (M, r16, "Category", COMP_PROMOTE, EMAC_DISABLED, "Category", COMP_CONTENTS, "UBR", EMAC_EOL);
+	Ema_Object_Attr_Set (M, r16, "Category", COMP_PROMOTE, EMAC_DISABLED, "Category", COMP_CONTENTS, (char *) category, EMAC_EOL);
 	check ("Category");
 	v17 = Ema_Object_Create (M, OBJ_ATTR_COMP_VALUE);
 	r18 = Ema_Object_Create (M, OBJ_ATTR_COMP_OBJ);
@@ -1027,7 +1034,7 @@ write_network (const char* base, const char* srcm, const char* swm, const char* 
 	Ema_Object_Prom_Attr_Set (M, nd [0], "ATM Application Parameters", props_compound ());
 	check ("promoting ATM Application Parameters");
 	Ema_Object_Attr_Set (M, nd [0],
-		"ATM Application Parameters",	COMP_CONTENTS,	app_params (call_start, interarrival, pksize),
+		"ATM Application Parameters",	COMP_CONTENTS,	app_params (call_start, interarrival, pksize, "constant (1)", "UBR"),
 		EMAC_EOL);
 	check ("ATM Application Parameters");
 
@@ -1088,6 +1095,162 @@ write_network (const char* base, const char* srcm, const char* swm, const char* 
 	return 1;
 	}
 
+/* ------------------------------------------------------------- the network of atm-cbr-ubr-priority */
+
+/* NLAC2 (2026-12-25): two sources into one switch port. Nodes ubr, cbr, sw, dst in that order,
+   which is the order sim/modules/validate/src/case_atm_cbr_ubr.cpp creates them in; duplex links
+   ubr_sw (ubr.pt_0 - sw.pt_0) and cbr_sw (cbr.pt_0 - sw.pt_2) at the access rate, sw_dst
+   (sw.pt_1 - dst.pt_0) at the trunk rate, all three with one delay. Each source's one application
+   is the model's default but for the five arguments of app_params: the UBR source asks for a UBR
+   call, the CBR source for a CBR call, both to the destination by name resolution. */
+static int
+write_network2 (const char* base, const char* srcm, const char* swm, const char* dstm, const char* lkm,
+	double access_rate, double trunk_rate, double delay, const char* interarrival, const char* transmission,
+	const char* ubr_start, const char* ubr_size, const char* cbr_start, const char* cbr_size, const char* drpm)
+	{
+	EmaT_Object_Id	top, topview, net, netview, nd [4], lk;
+	static const char*	names [4] = { "ubr", "cbr", "sw", "dst" };
+	const char*		models [4];
+	static const char*	ends [3][4] = {
+		{ "ubr.pt_0", "sw.pt_0", "ubr.pr_0", "sw.pr_0" },
+		{ "sw.pt_1", "dst.pt_0", "sw.pr_1", "dst.pr_0" },
+		{ "cbr.pt_0", "sw.pt_2", "cbr.pr_0", "sw.pr_2" } };
+	static const char*	lnames [3] = { "ubr_sw", "sw_dst", "cbr_sw" };
+	static const int	site [3][2] = { { 0, 2 }, { 2, 3 }, { 1, 2 } };
+	static const double	xy [4][2] = { { 0, 0 }, { 0, 100 }, { 100, 50 }, { 200, 50 } };
+	double			rates [3];
+	Prg_List*		extfiles;
+	Prg_List*		empty2;
+	Prg_List*		empty3;
+	int				i;
+
+	models [0] = srcm; models [1] = srcm; models [2] = swm; models [3] = dstm;
+	rates [0] = access_rate; rates [1] = trunk_rate; rates [2] = access_rate;
+	M = Ema_Model_Create (MOD_NETWORK);
+
+	top		= Ema_Object_Create (M, OBJ_NT_SUBNET_FIX);
+	topview	= Ema_Object_Create (M, OBJ_NT_SUBNET_VIEW);
+	Ema_Object_Attr_Set (M, top,
+		"name",			COMP_CONTENTS,				"top",
+		"x position",	COMP_CONTENTS,				(double) 0,
+		"y position",	COMP_CONTENTS,				(double) 0,
+		"x span",		COMP_CONTENTS,				(double) 360,
+		"y span",		COMP_CONTENTS,				(double) 180,
+		"subnet",		COMP_CONTENTS,				EMAC_NULL_OBJ_ID,
+		"view stack",	COMP_ARRAY_CONTENTS (0),	topview,
+		"grid unit",	COMP_CONTENTS,				OPC_GRID_UNIT_DEG,
+		EMAC_EOL);
+	check ("subnet top");
+
+	net		= Ema_Object_Create (M, OBJ_NT_SUBNET_FIX);
+	netview	= Ema_Object_Create (M, OBJ_NT_SUBNET_VIEW);
+	Ema_Object_Attr_Set (M, net,
+		"name",			COMP_CONTENTS,				"net",
+		"x position",	COMP_CONTENTS,				(double) 0,
+		"y position",	COMP_CONTENTS,				(double) 0,
+		"x span",		COMP_CONTENTS,				(double) 0.01,
+		"y span",		COMP_CONTENTS,				(double) 0.01,
+		"subnet",		COMP_CONTENTS,				top,
+		"view stack",	COMP_ARRAY_CONTENTS (0),	netview,
+		"grid unit",	COMP_CONTENTS,				OPC_GRID_UNIT_METER,
+		EMAC_EOL);
+	check ("subnet net");
+
+	for (i = 0; i < 4; i++)
+		{
+		nd [i] = Ema_Object_Create (M, OBJ_NT_NODE_FIXED);
+		Ema_Object_Attr_Set (M, nd [i],
+			"name",			COMP_CONTENTS,	names [i],
+			"model",		COMP_CONTENTS,	(char *) models [i],
+			"x position",	COMP_CONTENTS,	xy [i][0],
+			"y position",	COMP_CONTENTS,	xy [i][1],
+			"subnet",		COMP_CONTENTS,	net,
+			EMAC_EOL);
+		check (names [i]);
+		}
+
+	/* The routing-protocol probe, as in NLAC1. */
+	if (drpm != 0)
+		{
+		EmaT_Object_Id	dp = Ema_Object_Create (M, OBJ_NT_NODE_FIXED);
+
+		Ema_Object_Attr_Set (M, dp,
+			"name",			COMP_CONTENTS,	"drp",
+			"model",		COMP_CONTENTS,	(char *) drpm,
+			"x position",	COMP_CONTENTS,	(double) 100,
+			"y position",	COMP_CONTENTS,	(double) 150,
+			"subnet",		COMP_CONTENTS,	net,
+			EMAC_EOL);
+		check ("drp");
+		}
+
+	for (i = 0; i < 2; i++)
+		{
+		Ema_Object_Prom_Attr_Set (M, nd [i], "ATM Application Parameters", props_compound ());
+		check ("promoting ATM Application Parameters");
+		Ema_Object_Attr_Set (M, nd [i],
+			"ATM Application Parameters",	COMP_CONTENTS,
+				i == 0 ? app_params (ubr_start, interarrival, ubr_size, transmission, "UBR")
+					   : app_params (cbr_start, interarrival, cbr_size, transmission, "CBR"),
+			EMAC_EOL);
+		check ("ATM Application Parameters");
+		}
+
+	for (i = 0; i < 3; i++)
+		{
+		lk = Ema_Object_Create (M, OBJ_NT_PTDUP_LINK);
+		Ema_Object_Attr_Set (M, lk,
+			"name",		COMP_CONTENTS,	lnames [i],
+			"model",	COMP_CONTENTS,	(char *) lkm,
+			EMAC_EOL);
+		Ema_Object_Attr_Set (M, lk, "transmitter a", COMP_CONTENTS, ends [i][0], EMAC_EOL);
+		Ema_Object_Attr_Set (M, lk, "transmitter b", COMP_CONTENTS, ends [i][1], EMAC_EOL);
+		Ema_Object_Attr_Set (M, lk, "receiver a", COMP_CONTENTS, ends [i][2], EMAC_EOL);
+		Ema_Object_Attr_Set (M, lk, "receiver b", COMP_CONTENTS, ends [i][3], EMAC_EOL);
+		Ema_Object_Attr_Set (M, lk,
+			"data rate",		COMP_CONTENTS,				rates [i],
+			"packet formats",	COMP_CONTENTS,				"all formatted,unformatted",
+			"delay",			COMP_CONTENTS,				delay,
+			"site a",			COMP_CONTENTS,				nd [site [i][0]],
+			"site b",			COMP_CONTENTS,				nd [site [i][1]],
+			"subnet",			COMP_CONTENTS,				net,
+			"path",				COMP_ARRAY_CONTENTS (0),	nt_position (xy [site [i][0]][0], xy [site [i][0]][1]),
+			"path",				COMP_ARRAY_CONTENTS (1),	nt_position (xy [site [i][1]][0], xy [site [i][1]][1]),
+			EMAC_EOL);
+		check (lnames [i]);
+		}
+
+	extfiles = (Prg_List *) prg_list_create ();
+	empty2 = (Prg_List *) prg_list_create ();
+	empty3 = (Prg_List *) prg_list_create ();
+	prg_list_insert (extfiles, (void *) "link_delay", PRGC_LISTPOS_TAIL);
+	for (i = 0; i < nnet_ext; i++)
+		{
+		prg_list_insert (extfiles, (void *) net_ext [i], PRGC_LISTPOS_TAIL);
+		printf ("NLACmk:   network external file: %s\n", net_ext [i]);
+		}
+	Ema_Model_Attr_Set (M,
+		"ext fileset",		COMP_CONTENTS,	extfiles,
+		"keywords list",	COMP_CONTENTS,	empty2,
+		"view subnet",		COMP_CONTENTS,	net,
+		"view index list",	COMP_CONTENTS,	empty3,
+		EMAC_EOL);
+	check ("network model attributes");
+	if (errors)
+		{
+		printf ("NLACmk: network '%s': %d error(s) - NOT written\n", base, errors);
+		return 0;
+		}
+	if (Ema_Model_Write (M, (char *) base) == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("NLACmk: network write failed: %s\n", EmaS_Error_Condition);
+		return 0;
+		}
+	printf ("NLACmk: wrote network '%s': ubr+cbr %s, sw %s, dst %s, links %s at %.17g and %.17g bit/s and %.17g s\n",
+		base, srcm, swm, dstm, lkm, access_rate, trunk_rate, delay);
+	return 1;
+	}
+
 /* ------------------------------------------------------------- the probe list */
 
 /* Every statistic the case compares, every ATM VC and ATM Switch statistic of every node (K122:
@@ -1124,6 +1287,75 @@ write_probes (const char* base)
 	sprobe (pm, "cell_delay", "net", "dst", "ATM_layer", "ATM", "Cell Delay (sec)");
 	/* finding K122: the dimensioned statistics, every node */
 	for (n = 0; n < 3; n++)
+		{
+		for (k = 0; k < 9; k++)
+			{
+			sprintf (nm, "%s_vc%d", nodes [n], k);
+			sprobe (pm, nm, "net", nodes [n], "ATM_layer", "ATM VC", vc [k]);
+			}
+		for (k = 0; k < 12; k++)
+			{
+			sprintf (nm, "%s_sw%d", nodes [n], k);
+			sprobe (pm, nm, "net", nodes [n], "ATM_switch", "ATM Switch", sw [k]);
+			}
+		}
+	if (errors)
+		{
+		printf ("NLACmk: probe list: %d error(s) - NOT written\n", errors);
+		return 0;
+		}
+	if (Ema_Model_Write (pm, (char *) base) == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("NLACmk: probe write failed: %s\n", EmaS_Error_Condition);
+		return 0;
+		}
+	printf ("NLACmk: wrote probe list '%s' (%d probes)\n", base, pb_y / 40);
+	return 1;
+	}
+
+/* NLAC2's probe list: per source the call and the load, at the destination the traffic, the AAL5
+   delay and the three class delays, the per-application packet delay (the generator registers
+   "ATM.Delay (secs) -->" and the sink writes it through the packet's handle, so it is recorded
+   under the source: ams_traf_gen_v3.pr.c:1119, :1173-1176), and every ATM VC and ATM Switch
+   statistic of every node, so that the header shows the names the reference gives them. */
+static int
+write_probes2 (const char* base)
+	{
+	EmaT_Model_Id	pm;
+	static const char*	nodes [4] = { "ubr", "cbr", "sw", "dst" };
+	static const char*	vc [9] = { "Load (bits)", "Load (bits/sec)", "Load (cells)", "Load (cells/sec)",
+		"Throughput (bits)", "Throughput (bits/sec)", "Throughput (cells)", "Throughput (cells/sec)", "Utilization" };
+	static const char*	sw [12] = { "Allowed Cell Rate (per call)(Mbps)", "Buffer Usage (bytes)",
+		"Buffer Usage (packets)", "Cell Latency (secs)", "Queue Delay Deviation (sec)", "Queuing Delay (sec)",
+		"Traffic Dropped (bits/sec)", "Traffic Dropped (packets/sec)", "Traffic Received (bits/sec)",
+		"Traffic Received (packets/sec)", "Traffic Sent (bits/sec)", "Traffic Sent (packets/sec)" };
+	char			nm [64];
+	int				n, k;
+
+	pm = Ema_Model_Create (MOD_PROBES);
+	Ema_Model_Attr_Set (pm, "network name", COMP_CONTENTS, (char *) base, EMAC_EOL);
+	check ("probe list network name");
+
+	for (n = 0; n < 2; n++)
+		{
+		sprintf (nm, "%s_setup", nodes [n]);
+		sprobe (pm, nm, "net", nodes [n], "ATM_call_control", "ATM", "Call Setup Time (sec)");
+		sprintf (nm, "%s_blocking", nodes [n]);
+		sprobe (pm, nm, "net", nodes [n], "ATM_call_control", "ATM", "Call Blocking Ratio (%)");
+		sprintf (nm, "%s_load_bits", nodes [n]);
+		sprobe (pm, nm, "net", nodes [n], "traf_src", "ATM", "Load (bits)");
+		sprintf (nm, "%s_load_pkts", nodes [n]);
+		sprobe (pm, nm, "net", nodes [n], "traf_src", "ATM", "Load (pkts)");
+		sprintf (nm, "%s_pkt_delay", nodes [n]);
+		sprobe (pm, nm, "net", nodes [n], "traf_src", "ATM", "Delay (secs) -->");
+		}
+	sprobe (pm, "thru_bits",  "net", "dst", "traf_sink", "ATM", "Throughput (bits)");
+	sprobe (pm, "thru_pkts",  "net", "dst", "traf_sink", "ATM", "Throughput (pkts)");
+	sprobe (pm, "aal5_delay", "net", "dst", "AAL",       "ATM", "AAL5 Delay (sec)");
+	sprobe (pm, "cbr_delay",  "net", "dst", "ATM_layer", "ATM", "CBR Cell Delay (sec)");
+	sprobe (pm, "ubr_delay",  "net", "dst", "ATM_layer", "ATM", "UBR Cell Delay (sec)");
+	sprobe (pm, "cell_delay", "net", "dst", "ATM_layer", "ATM", "Cell Delay (sec)");
+	for (n = 0; n < 4; n++)
 		{
 		for (k = 0; k < 9; k++)
 			{
@@ -1263,6 +1495,40 @@ ext_check (int argc, char* argv [])
 	return bad ? 1 : 0;
 	}
 
+/* The optional tail of `net` and `net2`: an NLAK probe node, and ext=<NLAC file> ... */
+static int
+net_tail (int argc, char* argv[], int first, const char** drpm)
+	{
+	int	i;
+
+	for (i = first; i < argc; i++)
+		{
+		if (strncmp (argv [i], "ext=", 4) == 0)
+			{
+			if (!prefixed (argv [i] + 4) || nnet_ext >= 8)
+				{
+				printf ("NLACmk: network external file '%s' refused (not NLAC, or more than 8)\n", argv [i] + 4);
+				return 0;
+				}
+			net_ext [nnet_ext++] = argv [i] + 4;
+			}
+		else if (*drpm == 0 && strncmp (argv [i], "NLAK", 4) == 0)
+			*drpm = argv [i];
+		else
+			{
+			printf ("NLACmk: net argument '%s' is neither an NLAK probe node nor ext=<NLAC file> - refused\n", argv [i]);
+			return 0;
+			}
+		}
+	for (i = 3; i <= 6; i++)
+		if (!prefixed (argv [i]))
+			{
+			printf ("NLACmk: model '%s' does not start NLAC - refused\n", argv [i]);
+			return 0;
+			}
+	return 1;
+	}
+
 int main (int argc, char* argv[])
 	{
 	static struct Rename	r [64];
@@ -1277,7 +1543,8 @@ int main (int argc, char* argv[])
 		}
 	if (strcmp (argv [1], "extcheck") == 0)
 		return ext_check (argc, argv);
-	if (strcmp (argv [1], "link") == 0 || strcmp (argv [1], "probe") == 0 || strcmp (argv [1], "net") == 0)
+	if (strcmp (argv [1], "link") == 0 || strcmp (argv [1], "probe") == 0 || strcmp (argv [1], "net") == 0 ||
+		strcmp (argv [1], "net2") == 0 || strcmp (argv [1], "probe2") == 0)
 		{
 		if (!prefixed (argv [2]))
 			{
@@ -1288,6 +1555,22 @@ int main (int argc, char* argv[])
 			ok = write_link_model (argv [2]);
 		else if (strcmp (argv [1], "probe") == 0)
 			ok = write_probes (argv [2]);
+		else if (strcmp (argv [1], "probe2") == 0)
+			ok = write_probes2 (argv [2]);
+		else if (strcmp (argv [1], "net2") == 0)
+			{
+			const char*	drpm = 0;
+
+			if (argc < 16)
+				{
+				printf ("NLACmk: net2 <out> <src> <sw> <dst> <link> <access rate> <trunk rate> <delay> <interarrival> <transmission> <ubr start> <ubr size> <cbr start> <cbr size> [<probe node>] [ext=<file> ...]\n");
+				return 1;
+				}
+			if (!net_tail (argc, argv, 16, &drpm))
+				return 1;
+			ok = write_network2 (argv [2], argv [3], argv [4], argv [5], argv [6], atof (argv [7]), atof (argv [8]),
+				atof (argv [9]), argv [10], argv [11], argv [12], argv [13], argv [14], argv [15], drpm);
+			}
 		else
 			{
 			const char*	drpm = 0;

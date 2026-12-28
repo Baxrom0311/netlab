@@ -8,6 +8,7 @@
 #include "case_eth_switched_lan.hpp"
 #include "case_wlan_dcf.hpp"
 #include "case_atm_svc_call.hpp"
+#include "case_atm_cbr_ubr.hpp"
 #include "case_ospf_convergence.hpp"
 #include "netlab/validate/case.hpp"
 #include "case_tcp_transfer.hpp"
@@ -549,6 +550,7 @@ CaseCatalogue builtin_cases() {
     (void)cat.add(wlan_dcf_two_station());  // src/case_wlan_dcf.cpp
     (void)cat.add(wlan_dcf_two_station_refmac());  // src/case_wlan_dcf.cpp
     (void)cat.add(atm_uni_svc_call());  // src/case_atm_svc_call.cpp
+    (void)cat.add(atm_cbr_ubr_priority());  // src/case_atm_cbr_ubr.cpp
     (void)cat.add(udp_app_throughput());  // sim/modules/validate/src/case_udp_app_throughput.cpp
     (void)cat.add(ospf_convergence_case());
     (void)cat.add(ip_forward_chain());

@@ -23,6 +23,7 @@
 #include "netlab/model/device_instance.hpp"
 #include "netlab/model/model.hpp"
 #include "netlab/process/module.hpp"
+#include "netlab/refport/ref_process.hpp"
 #include "netlab/registry/all_models.hpp"
 
 // ref/src/ams_atm_global_support.ex.c:143: what atm_spvx_conf's "ATM VC Record Routes" attribute
@@ -118,6 +119,9 @@ AtmRun run_atm_uni(const AtmCfg& c) {
     REQUIRE(src.has_value());
     REQUIRE(sw.has_value());
     REQUIRE(dst.has_value());
+    // Finding K125: the switch's node model assigns four Per-Port Configuration rows, which the
+    // device document does not carry; without them ports 1-3 read uninitialised QoS parameters.
+    REQUIRE(netlab::refport::add_atm_switch_port_rows(net, sw->module("ATM_layer"), 4).has_value());
     process::LinkAttrs la;
     la.data_rate = 155.52e6;
     la.delay = SimTime::from_us(1);
