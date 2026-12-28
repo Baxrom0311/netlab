@@ -706,7 +706,34 @@ the same rules as a link's (alternating from its `condition`, strictly increasin
 and a read of its `condition` answers from it. Its interrupts are what they were: every module of
 the node with `local only` or `network wide`, and every `network wide` module elsewhere, with the
 node as the source. It fails none of its links, as the reference's kernel does not: a node's
-`condition` alone is the node's. A failed node still runs and still takes packets (finding K152).
+`condition` alone is the node's.
+
+**A failed node takes no packet** (finding K152, the part the reference's source settles). Each of
+this product's receiver models asks `Network::node_outage_within(node, first bit, last bit)` of its
+own node: the first instant of the reception at which the node is disabled, and the instant it is
+enabled again if that is within the reception too, from the same timeline and the same half-open rule as a link's
+([t_fail, t_recover); a reception ending at the failure instant overlaps it, one starting at the
+recovery instant does not). `node_up_throughout` is its negation. The reference's kernel puts the
+answer on the packet as `OPC_TDA_*_ND_FAIL` and its pipeline stages act on it: `dpt_ecc` and
+`dbu_ecc` refuse the packet (`pipeline_stages/dpt_ecc.ps.c:31-33`, "received when the node was
+disabled"; `dbu_ecc.ps.c:31-34`, "disabled during reception"), and the radio power stages make a
+valid packet noise so the receiver never locks on to it (`dra_power.ps.c:49-58`,
+`wlan_power.ps.c:144-149`). Ours does the same in each receiver: `eth_pt_rx`, the coax bus medium
+and the radio receiver (`sim/docs/ethernet.md` 6d, `sim/docs/wireless.md` 3.1). The kernel's own
+carrier does not ask: a process model of a test's or a user's that receives off a link decides for
+itself, as a reference model's pipeline stage would. The error stages
+do not read the flag in the reference and do not here: a refused frame's bit errors are still
+drawn, so no random stream moves. A node whose `condition` is disabled when the run starts and
+which has no timeline is given a constant one then, so that no receiver reads the attribute store
+during the run; a node's timeline, like a link's, cannot change during a run, so every answer is
+the same in every partition and thread.
+
+**A failed node's processes still run** (finding K154, PLAUSIBLE): they are invoked for every
+interrupt as before -- stream arrivals that did not come through a receiver, self and remote
+interrupts, statistic wires -- and only what a model does with its failure interrupt changes
+anything. What the reference's kernel withholds from a disabled node is in its binary, and its
+models point both ways (K154 cites them); the probe that settles it is written
+(`sim/tools/opnet/probes/k154-node-fail-intrpts/`) and not yet run.
 For a node or a link, a call that changes nothing (recovering what is up, failing what is down) is
 refused, `InvalidArgument`, **pending finding K153's probe** -- the reference's tables may hold
 such a row, and whether its kernel interrupts on it is K153's open question. From a table the same
@@ -727,7 +754,9 @@ before the run: one object changed twice at one instant (the timeline's times st
 and an object the timeline cannot hold (a bus, a tap, a mobile or satellite node).
 
 Measured: `netlab_process_tests "[links][failure]"` and `netlab_ethernet_tests "[link-failure]"`;
-the figures are in `sim/docs/ethernet.md`, section 6c.
+the figures are in `sim/docs/ethernet.md`, section 6c. A node's outage at its receivers:
+`netlab_process_tests "[k152]"`, `netlab_ethernet_tests "[k152]"`, `netlab_wireless_tests "[k152]"`,
+`netlab_netmodel_tests "[k152]"` and `netlab_device_coverage_tests "[k152]"`.
 
 ### 8.1a Bus links, taps and bus transceivers (finding K88, 2026-12-22; measured 2026-12-23)
 
