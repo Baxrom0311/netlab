@@ -753,6 +753,16 @@ and the reference's own execution are checked against each other on every run. R
 before the run: one object changed twice at one instant (the timeline's times strictly increase),
 and an object the timeline cannot hold (a bus, a tap, a mobile or satellite node).
 
+**A table the network does not give: no deviation (since 2026-12-28).** In the reference both of
+the node's configuration compounds always exist, empty by default, and `oms_failrec.pr.c:148-152`
+relies on it: it reads them into temporaries it never initialises (`:114-115`). Until 2026-12-28 a
+compound the network did not give was absent here, the read failed, and stack contents went to
+`oms_failrec_info_record_init`; in about one address layout in ten they named a live object whose
+children were read as rows (`sim/docs/node-models.md`, "Both compounds always exist"). Its
+compound declarer now creates both, empty, before the first begin-simulation interrupt, which is
+what the reference does. Test: `netlab_refport_tests "[oms_failrec]"`, "oms_failrec's two compounds
+exist".
+
 Measured: `netlab_process_tests "[links][failure]"` and `netlab_ethernet_tests "[link-failure]"`;
 the figures are in `sim/docs/ethernet.md`, section 6c. A node's outage at its receivers:
 `netlab_process_tests "[k152]"`, `netlab_ethernet_tests "[k152]"`, `netlab_wireless_tests "[k152]"`,
