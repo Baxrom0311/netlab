@@ -251,7 +251,16 @@
      "src_module": "ARP0",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ARP1_to_mac1",
@@ -267,7 +276,16 @@
      "src_module": "ARP1",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 2
+     "dst_index": 2,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp_1",
@@ -315,7 +333,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ARP0",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "port_1",
@@ -323,7 +350,16 @@
      "src_module": "ip",
      "src_index": 2,
      "dst_module": "ARP1",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
