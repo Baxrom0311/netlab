@@ -46,6 +46,7 @@ struct IpRequest {
     std::int32_t minor_port = 0;
     std::int64_t src_mac_addr = kMacBroadcast;  // HSRP virtual MAC, -1 = none
     std::int32_t family = kAddrFamilyV4;
+    bool omit_next_hop = false;  // leave `next_addr` unwritten: an ICI built wrongly
 };
 
 // What came back up from ARP.
@@ -98,9 +99,13 @@ private:
             if (!pk) return;
             Network* net = op_kp_network();
             if (!net) return;
-            packet::Ici ici = make_ip_arp_req_v4(net->formats());
+            // make_ip_arp_req_v4 writes every attribute; an ICI with `next_addr` never written is
+            // one created bare, as a caller of op_ici_create would have it.
+            packet::Ici ici = r.omit_next_hop ? packet::Ici(net->formats().find(kIciIpArpReqV4))
+                                              : make_ip_arp_req_v4(net->formats());
             (void)op_ici_attr_set_int32(ici, ici_attr::next_addr_family, r.family);
-            (void)op_ici_attr_set(ici, ici_attr::next_addr_v4,
+            if (!r.omit_next_hop)
+                (void)op_ici_attr_set(ici, ici_attr::next_addr_v4,
                                   packet::Value{static_cast<std::uint64_t>(r.next_hop.value())});
             (void)op_ici_attr_set_int32(ici, ici_attr::minor_port, r.minor_port);
             (void)op_ici_attr_set_int64(ici, ici_attr::src_mac_addr, r.src_mac_addr);
