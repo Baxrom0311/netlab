@@ -270,6 +270,24 @@ TEST_CASE("N8: erlang's argument order against the reference's own generator") {
     }
 }
 
+TEST_CASE("W34: an exponential with a mean of zero loads, as the reference's does") {
+    // Finding W34. The reference's own example network WLAN/PCF_vs_DCF gives its access point an
+    // `OFF State Time` of "exponential (0)"; bursty_source loads it at initialisation
+    // (traf_gen/bursty_source.pr.c:193) through oms_dist_load_from_string, which ends the run on a
+    // nil handle (oms_dist_support.ex.c:239-246, finding N7) -- and all twenty runs of the
+    // reference's capture of that network ran their minute (wlan-pcf-vs-dcf, 2026-12-24). So the
+    // reference's op_dist_load accepts a zero mean. Ours refused it and ended the run at t = 0.
+    auto x = op_dist_load("exponential", 0.0, 0.0);
+    REQUIRE(x.has_value());
+    CHECK(x->mean() == 0.0);
+    CHECK(x->variance() == 0.0);
+    auto y = op_dist_load_from_string("exponential (0)");
+    REQUIRE(y.has_value());
+    CHECK(y->mean() == 0.0);
+    // A negative mean is still refused: nothing of the reference's shows it accepted.
+    CHECK_FALSE(op_dist_load("exponential", -1.0, 0.0).has_value());
+}
+
 TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the outcome") {
     // Finding N5. `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:336-358) multiplies
     // arg0 by the factor and reloads; arg1 is multiplied only for `uniform` and `uniform_int`.
