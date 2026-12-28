@@ -15,9 +15,10 @@
 // The rule, per attribute of the reference's file:
 //   * declared default  -> ours declares the same value. A `structure` attribute's declared nil
 //     (`OPC_NIL`, or `0`) is the nil of whatever carries it here: 0, 0.0 or "".
-//   * EMPTY default     -> ours declares none. That is finding K2 as it stands today: the attribute
-//     has no value until written. The reference's kernel was since measured to answer 0 or nil
-//     for these, and the branch that follows this one changes the rule; this line changes with it.
+//   * EMPTY default     -> ours declares none, or the zero of the kind (0, 0.0, ""). The two read
+//     the same: the reference's kernel answers an attribute nobody set with 0 or nil and SUCCESS
+//     whether its file declares a default or not (finding K2, measured 2026-12-24), and so does
+//     ours. Until 2026-12-25 ours failed that get, and this line demanded that none be declared.
 // Three lists pin what is deliberately otherwise, each entry by name and with its reason, and each
 // list is exact in both directions: an entry the declarations no longer need fails the test.
 #include <cstdint>
@@ -101,7 +102,14 @@ std::optional<std::string> disagreement(const RefAttr& a, const packet::FieldDef
     const bool carries_no_default =
         fd.kind == FieldKind::Packet || fd.kind == FieldKind::Bytes || fd.kind == FieldKind::Struct;
     if (a.dflt.empty()) {
-        if (fd.initial) return "the reference declares no default, ours has " + shown(fd);
+        if (!fd.initial) return std::nullopt;
+        const bool zero = std::visit(
+            []<class T>(const T& v) -> bool {
+                if constexpr (std::is_same_v<T, std::string>) return v.empty();
+                else return v == T{};
+            },
+            *fd.initial);
+        if (!zero) return "the reference declares no default, which reads as 0 or nil; ours has " + shown(fd);
         return std::nullopt;
     }
     if (carries_no_default) {
@@ -149,40 +157,6 @@ const Pins& carried_otherwise() {
 // An attribute declared under the reference's name whose default is deliberately not the file's.
 const Pins& default_is_ours() {
     static const Pins p = {
-        {"ams_aal_handle/aal connection info",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_aal_handle/aal prohandle",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_aal_handle/sscop prohandle",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_aal_request/interface ICI",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_if_ici_v2/AAL parameters",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_if_ici_v2/QoS parameters",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_if_ici_v2/lower layer handle",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_if_ici_v2/traffic contract",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_if_ici_v2/upper layer handle",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_saal_ici/saal prohandle",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_saal_ici/signal packet",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_sscop_ici/sscop pdu",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_sscop_ici/sscop prohandle",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"ams_traf_src_handle/session ID",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"atm_conn_ici/atm conn handle",
-         "finding K121: the reference's own code reads this structure unwritten and tests it against nil"},
-        {"oms_job_data/job data",
-         "a pointer attribute held as a 64-bit integer whose nil is 0 (refport_models.cpp, register_ref_formats)"},
-        {"oms_job_data/job id",
-         "as `job data`"},
         {"tpal_ind/interface received",
          "the invalid IPv4 address, so an indication for a session that has not received a datagram yet reads as no interface and not as 0.0.0.0"},
     };

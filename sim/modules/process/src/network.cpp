@@ -664,6 +664,24 @@ KpStatus Network::post_failure(ObjId obj, SimTime at, bool recover) {
     if (o.type == ObjType::LinkSimplex || o.type == ObjType::LinkDuplex) return post_link_failure(obj, at, recover);
     if (o.type != ObjType::Node && module(obj) == nullptr) return kp_fail(KpError::InvalidObject);
     const ObjId src_node = o.type == ObjType::Node ? obj : o.parent;
+    if (o.type == ObjType::Node) {
+        // The node's `condition` timeline, under a link's rules (post_link_failure), checked
+        // before anything is posted so that a refused call posts nothing.
+        if (in_run_) return kp_fail(KpError::Running);
+        if (at < sim_->now()) return kp_fail(KpError::InvalidArgument);
+        auto [it, fresh] = node_conds_.try_emplace(obj);
+        NodeCondRec& rec = it->second;
+        if (fresh) {
+            const auto c = attr(obj, "condition");
+            rec.up_at_start = !(c && std::holds_alternative<std::int64_t>(*c) && std::get<std::int64_t>(*c) == 0);
+        }
+        const bool up_now = rec.changes.size() % 2 == 0 ? rec.up_at_start : !rec.up_at_start;
+        if (up_now == recover || (!rec.changes.empty() && at <= rec.changes.back())) {
+            if (fresh) node_conds_.erase(it);
+            return kp_fail(KpError::InvalidArgument);
+        }
+        rec.changes.push_back(at);
+    }
     failures_posted_ = true;
     for (auto& m : mods_) {
         const FailMode mode = recover ? m->intrpts_.recovery : m->intrpts_.failure;
@@ -715,6 +733,25 @@ void Network::mark_link_may_fail(ObjId link) {
 bool Network::link_has_timeline(ObjId link) const {
     auto it = links_.find(link);
     return it != links_.end() && (!it->second.up_at_start || !it->second.changes.empty());
+}
+
+bool Network::condition_has_timeline(ObjId obj) const {
+    if (auto it = node_conds_.find(obj); it != node_conds_.end()) return true;
+    return link_has_timeline(obj);
+}
+
+bool Network::condition_at(ObjId obj, SimTime t) const {
+    if (auto it = node_conds_.find(obj); it != node_conds_.end()) {
+        const NodeCondRec& r = it->second;
+        const auto k = static_cast<std::size_t>(std::upper_bound(r.changes.begin(), r.changes.end(), t) - r.changes.begin());
+        return k % 2 == 0 ? r.up_at_start : !r.up_at_start;
+    }
+    if (valid(obj) && objects_[obj].type == ObjType::Node) {
+        // No timeline: the node's own `condition`, enabled when it has none.
+        const auto c = attr(obj, "condition");
+        return !(c && std::holds_alternative<std::int64_t>(*c) && std::get<std::int64_t>(*c) == 0);
+    }
+    return link_up(obj, t);
 }
 
 bool Network::link_up(ObjId link, SimTime t) const {

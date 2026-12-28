@@ -4208,11 +4208,13 @@ should not spend it again.
   with the old condition restored it stops after stepping to 1.53 s and is killed at 120 s;
   restored, it passes in about 8 s. The RTS/CTS-and-fragmentation determinism test hung on it too.
 
-### W31 — a data frame deferred after this station answered a frame goes without a backoff here; the reference backs off before every deferred data frame
+### W31 — a data frame deferred after this station answered a frame, or a first frame that met a busy medium, went without a backoff here; the reference backs off before every deferred data frame
 
 - **Module:** wireless
-- **Status:** open 2026-12-24, PLAUSIBLE: both sides were read and the path traced by hand; it was
-  not measured on either side. Found while fixing W40.
+- **Status:** closed 2026-12-25 on branch `sim/wlan-refmac-grid`, VERIFIED. Filed 2026-12-24 as
+  PLAUSIBLE, from a reading of both sides while fixing W40; measured on 2026-12-25 against the
+  reference's own MAC in this kernel (the refmac grid, below), on five seeds per row. Fixed toward
+  the reference: see **Fixed** below.
 - **Reference:** `wireless_lan/wlan_mac.pr.c:6490-6498` (the generated C), the last branch of the
   DCF deference: "If the station needs to transmit or retransmit frame, it will defer for NAV
   duration plus DIFS duration and then backoff" - `wlan_flags->backoff_flag = OPC_TRUE`, for any
@@ -4221,25 +4223,44 @@ should not spend it again.
   response branch clears `backoff_flag` for the response alone; the next deference sets it
   again. The fragment-burst branch does not catch a new MSDU: the fragmentation buffer is filled
   only when the frame is transmitted (`:2534-2600`), so it is empty during that MSDU's deference.
-  A frame that finds the medium idle in IDLE goes at once and never reaches this code.
-- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::bkoff_needed_enter`, clears
-  `need_backoff_` when the frame to send is a response, and nothing sets it again for the data
-  frame that follows; `c_perform_backoff` then backs off only for `need_backoff_`, a retry or
-  `cw_required_`. A first frame that arrives on a busy medium (IDLE to DEFER, `c_idle_defer`) does
+  A frame that finds the medium idle in IDLE goes at once (`:7541-7548`) and never reaches this
+  code; one that does not - a first frame inside the first DIFS included, because the NAV starts
+  at zero and `MEDIUM_IS_IDLE` wants a DIFS after it (`:220-225`) - is deferred (`:7554`).
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::bkoff_needed_enter`, cleared
+  `need_backoff_` when the frame to send was a response, and nothing set it again for the data
+  frame that followed; `c_perform_backoff` then backed off only for `need_backoff_`, a retry or
+  `cw_required_`. A first frame that arrived on a busy medium (IDLE to DEFER, `c_idle_defer`) did
   not set it either, because `need_backoff_` starts false.
-- **What differs:** a station whose contention window is over (`cw_required_` false), which answers
-  a frame and then has data of its own - or whose first frame of the run met a busy medium - sends
-  that data a DIFS after the medium goes idle, discarding any frozen backoff, where the reference
-  draws or resumes a backoff first. With traffic in one direction only, as in
-  `wlan-dcf-two-station`, the path is not reached: the receiver never has data, and the sender's
-  `need_backoff_` stays set from its first success.
-- **Observable:** in two-way traffic, more collisions between the answering station's data frame
-  and the other stations' backoffs than the reference has, and a media access delay without the
-  backoff's share for those frames. Not measured.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
-  no frame and B receives nothing. A fix would set the flag for every deferred data frame outside the
-  reference's special branches, and would move the saturated and two-way results of this
-  module's own suite, so it waits for a reference capture with traffic in both directions.
+- **What differs:** a station whose contention window was over (`cw_required_` false), which
+  answered a frame and then had data of its own - or whose first frame of the run met a busy
+  medium - sent that data a DIFS after the medium went idle, where the reference draws or resumes
+  a backoff first. With traffic in one direction only, as in `wlan-dcf-two-station`, the answering
+  path is not reached: the receiver never has data, and the sender's `need_backoff_` stays set
+  from its first success.
+- **Observable:** `Wireless Lan.Backoff Slots (slots)` (count and mean), `Media Access Delay
+  (sec)` and `Delay (sec)` of any station that both sends and answers. MEASURED 2026-12-25, Debug
+  build with ASan and UBSan, GCC 15.2.0, `netlab_wlan_refmac_grid_tests` (five seeds, 10 s
+  windows, the means of the five; the reference's MAC is the second figure):
+  - row 2, both ways every 2 ms, b's arrival inside a's exchange: b wrote `Backoff Slots` 5001.4
+    times to 10000, and its media access delay mean was 0.367 ms to 0.634 ms;
+  - row 0, a first frame offered at 10 us: no draw before it and a media access delay of 40 us on
+    five seeds of five, where the reference's MAC draws once on all five and its delay is 40 us
+    plus the slots drawn.
+- **Fixed:** `bkoff_needed_enter` sets `need_backoff_` for every deference outside the response
+  and CTS-follow branches unless a contention window is pending, which is the reference's
+  `perform_cw` branch and already a backoff (`c_perform_backoff`). MEASURED as above, after the
+  fix together with W33's: row 2's b writes `Backoff Slots` 10000 times to 10000 and its media
+  access delay mean is 0.6348 ms to 0.6343 ms; row 0 draws once before the first frame on all five
+  seeds, as the reference's MAC does, with a delay of 40 us plus the slots drawn on both.
+- **Tests:** the grid's rows 0 and 2 (`netlab_wlan_refmac_grid_tests "[grid0]"` and `"[grid2]"`,
+  ctest entries `netlab_wlan_refmac_grid_<row>`). The W14 and W17 tests
+  of `test_wireless_findings.cpp` pinned the first bit at exactly one DIFS, "no backoff is drawn",
+  a claim read and never measured; both were rewritten to a backoff before the first frame, the
+  DIFS checked with the drawn slots taken off. The W7 test's counts moved (27, 573, 637 to 35,
+  604, 637) and were rewritten. Falsified: with mac.cpp reverted to main the grid's rows 0, 2, 3,
+  4 and 6 fail (row 0: 0 draws for 1 on every seed; row 2: 5001.4 backoffs for 10000) and the
+  three tests fail (27 for 35, 573 for 604; the W14 and W17 arithmetic); restored, all pass. Row 0
+  is this finding's alone: no response comes before a first frame, so W33 cannot reach it.
 
 ### W32 — the buffer admission test left out the MSDU in service, so the queue held one more than `Buffer Size`
 
@@ -4272,6 +4293,46 @@ should not spend it again.
   dropped. W40's test's largest media access delay was rewritten (0.254749 to 0.254284 s).
   Falsified: with the MAC change reverted the two tests fail three assertions - 257 for 256, 169
   drops for 170, 0.254749 for 0.254284 - and pass restored.
+
+### W33 — sending a response threw away a frozen backoff here; the reference resumes it after the response
+
+- **Module:** wireless
+- **Status:** closed 2026-12-25 on branch `sim/wlan-refmac-grid`, VERIFIED: read on both sides and
+  measured against the reference's own MAC in this kernel (the refmac grid, five seeds per row).
+  Found and fixed together with W31, and falsified apart from it. Fixed toward the reference.
+- **Reference:** `wireless_lan/wlan_mac.pr.c` (the generated C): `backoff_slots` is set to
+  `BACKOFF_SLOTS_UNSET` only at initialisation (`:1425`, `:7081`), on the ACK of a data frame
+  outside a contention window (`:5081`), when IDLE sends a frame at once (`:7547`) and when a
+  backoff or a contention window completes (`:8041-8052`). A freeze keeps the remainder
+  (`:8060-8073`), and BKOFF_NEEDED draws only when the slots are unset (`:7738-7780`), so the
+  slots a station had left when the frame it answers began are the slots it resumes with at its
+  next deference. Transmitting a response (`:6418-6427`) touches none of it.
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, `WlanMac::transmit_enter`, set `backoff_slots_`
+  to `kBackoffSlotsUnset` at the top, for every transmission - the ACK and the CTS included.
+- **What differs:** a station that answered a frame in the middle of its backoff or its
+  contention window drew a fresh backoff afterwards, where the reference resumes the remainder.
+  A fresh draw is longer on average than a remainder, so every station that both sends and
+  answers waited more slots, and two stations that had each frozen a remainder collided more.
+- **Observable:** `Wireless Lan.Backoff Slots (slots)` mean, `Media Access Delay (sec)`, `Delay
+  (sec)`, retransmissions and, past saturation, delivered MSDUs. MEASURED 2026-12-25, Debug build
+  with ASan and UBSan, GCC 15.2.0, `netlab_wlan_refmac_grid_tests` (five seeds, 10 s windows,
+  the means of the five; the reference's MAC is the second figure), with W31 fixed and this not:
+  - row 2, both ways every 2 ms: `Backoff Slots` mean 15.62 to 13.99 at a and 15.52 to 14.40 at
+    b, and 12.6 and 12.4 retransmissions to 0.2 and 0;
+  - row 3, both ways, Poisson, 2 ms: mean 16.44 to 14.20, media access delay mean 5.51 ms to
+    3.33 ms;
+  - row 4, both ways past saturation: mean 17.65 to 14.02, MSDUs received 5508.8 to 5774.2.
+- **Fixed:** `transmit_enter` unsets the slots only for frames that are not responses - each sent
+  at once from IDLE, after a completed backoff or contention window, or right after a CTS or a
+  fragment's ACK, every one a point where the reference's slots are unset or already were. A
+  response leaves them, and the next BKOFF_NEEDED resumes them. MEASURED as above, with both
+  fixes: row 2's mean 14.14 to 13.99 and 14.44 to 14.40, retransmissions 0.2 and 0 to 0.2 and 0;
+  row 3's 14.35 to 14.20 and 3.40 ms to 3.33 ms; row 4's 14.00 to 14.02 and 5827.6 to 5774.2.
+- **Tests:** the grid's rows 2, 3, 4 and 6 (`netlab_wlan_refmac_grid_tests "[grid2]"` to
+  `"[grid6]"`, ctest entries `netlab_wlan_refmac_grid_<row>`), which no
+  test of the wireless module's own covers. Falsified: with this change alone taken back out (W31
+  kept) rows 2, 3, 4 and 6 fail 9, 6, 10 and 5 figures and the W7 test fails (27 for 35, 573 for
+  604); restored, all pass.
 
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
@@ -8461,14 +8522,17 @@ should not spend it again.
 ### K2 — an attribute with no declared default must make op_ici_attr_get FAIL; ours returns zero and succeeds
 
 - **Module:** process, udp, tcp, ip, apps
-- **Status:** open 2026-12-24, reopened: VERIFIED wrong on the reference's kernel for every kind
-  the installation declares. Measured on 2026-12-24 by the NLAK probe in two batches
+- **Status:** closed 2026-12-25, VERIFIED on the reference's kernel for every kind the
+  installation declares, and ours now answers as it does. Measured on 2026-12-24 by the NLAK
+  probe in two batches
   (`sim/tools/opnet/probes/k121-ici-struct/NLAKmk.em.c`, networks NLAK0-NLAK2; output in
   `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/batch2/vm3-k121.txt`, batch 1 in
   `vm-k121.txt`). An attribute nobody set, whose format declares no default, reads SUCCESS on the
   reference with the destination written: 0 for an integer or a double, nil for a structure.
-  Ours fails the get and leaves the destination untouched, for every kind except the ATM ICI
-  structures, which K121 made nil (`netlab_refport_tests "[k121],[k2]"` pins ours line by line).
+  From 2026-12-18 to 2026-12-25 ours failed that get and left the destination untouched, for
+  every kind except the ATM ICI structures, which K121 made nil. It no longer does:
+  `netlab_refport_tests "[k121],[k2]"` compares ours with the reference's lines, and they are the
+  same lines. The column `ours` of the table is ours as it stood BEFORE this closure.
 
   | line | format, attribute | kind | declared default | reference | ours |
   |---|---|---|---|---|---|
@@ -8490,8 +8554,8 @@ should not spend it again.
   materialiser's handling of "", on the SAR agent's branch, not yet in this tree): udp declares
   the nil default as an empty string, and the untyped get copies that string's NUL over the
   destination pointer, a partial write of 1 byte of an 8-byte pointer.
-  Ours is not changed by this entry. Undoing the rule touches every module listed above and is
-  its own branch (`sim/kp-k2-unset-attrs`), which closes this entry. The text below is the
+  The rule was undone on `sim/kp-k2-unset-attrs`, after `sim/ici-reference-defaults` had declared
+  the 48 reference defaults that callers' fallbacks were standing in for. The text below is the
   2026-12-18 closure as it stood.
 
   Closed 2026-12-18, VERIFIED. `op_ici_attr_get` now fails on an attribute whose format
@@ -8520,7 +8584,16 @@ should not spend it again.
   formats. `handle()` now carries the nil default in all three modules, because every handle
   attribute in all nine files is declared nil.
 - **Reference:** `ip/ip_encap_req_v4.ic.m` (`dest_addr@integer@@`, `multicast_major_port@integer@@` -- empty default); `ip/ip_encap_ind_v4.ic.m` (six such); `ip/ip_encap_v4.pr.c:393-400`, `:299-320`; `tpal/tpal_intf_fr_v2.pr.c:1060-1064`
-- **Ours:** `sim/modules/process/src/kp.cpp:853`, `:885-888`
+- **Ours:** `sim/modules/process/src/kp.cpp` (`ici_get`: an attribute the format has reads its
+  value, written or not); `sim/modules/refport/src/opnet_c_shim.cpp` (`structure_get`, the untyped
+  `op_ici_attr_get` and `op_ici_attr_get_ptr`: a structure nobody set, and a packet attribute that
+  holds none, read nil with SUCCESS); `sim/modules/refport/src/struct_fields.hpp` (a materialiser
+  answers a struct, nil, or `ici_struct_unbuildable()`, and only the last fails the get);
+  `sim/modules/packet/include/netlab/packet/ici.hpp` (`Ici::attr_is_written`, ours and beyond the
+  reference: the one place a hand-written module can still ask, used by
+  `sim/modules/arp/src/ip_arp_v4.cpp` to keep refusing an ICI with no next hop);
+  `sim/modules/validate/tests/test_ici_reference_defaults.cpp` (an empty reference default now
+  admits no default or the kind's zero)
 - **What differs:** An EMPTY default field in the `.ic.m` is a third state -- the attribute is in
   the format but has no value until written -- and the get fails for it. `ip_encap_v4` uses
   exactly that to tell "the higher layer did not name a multicast major port" (warn, use 0) from a
@@ -14359,6 +14432,66 @@ should not spend it again.
   two labelled packets") and `netlab_refport_tests "[bitrange]"`
   (`sim/modules/refport/tests/test_kp_wired.cpp`) pin OUR reading, not the reference's answer.
 
+### K143 — two reference models dereference the nil an unset ICI structure reads as; ours refuses at the get
+
+- **Module:** refport (ip, atm)
+- **Status:** open 2026-12-25, VERIFIED by reading for the dereference and by measurement for the
+  nil (finding K2): refused by name, not reproduced
+- **Reference:** `ip/ip_encap_v4.pr.c:331-339` (the get of `dest_addr` from a version-6
+  `inet_encap_req`, then `dest_addr = *addr_ptr`; `:339-347` in our copy);
+  `atm/ams_ipif_v4.pr.c:1078-1084` (`op_ici_attr_get_ptr (iciptr, "next_addr", ...)`, then
+  `next_addr = *inet_next_addr_ptr`; `:1082-1088` in our copy); `ip/inet_encap_req.ic.m`
+  (`dest_addr@structure@@`) and `ip/ip_arp_req_v4.ic.m` (`next_addr@structure@@`)
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_nil_the_reference_dereferences`,
+  called from `structure_get` and `op_ici_attr_get_ptr`)
+- **What differs:** both attributes have an empty default, so on the reference an ICI on which
+  nobody set them reads SUCCESS and a nil pointer (finding K2, measured on this kind), and the
+  model's `== OPC_COMPCODE_FAILURE` test, with its "Unable to get ..." message, is not taken. The
+  next statement reads through the pointer. The reference therefore faults there; what its kernel
+  then does with the fault was not measured. Ours ends the run by name at the get that would hand
+  the nil over, with the format, the attribute and the model in the message. While ours still
+  failed the get (until 2026-12-25) each model ended the run with its own message instead.
+- **Observable:** only for an ICI built wrongly -- a higher layer that sends to `ip_encap` with no
+  destination, an IP that hands the ATM interface no next hop. No device of the library and no
+  validation case does either. The run ends in both simulators, with a different message.
+- **Also seen and not changed:** `ip_arp_req_v4`'s `next_addr` is the IPv4 address itself here, a
+  32-bit integer, where the reference holds a pointer to an `InetT_Address`. A port that read a
+  WRITTEN one through `op_ici_attr_get_ptr` would be handed the address as a pointer. Nothing
+  does: `ams_ipif_v4`'s arrival path under this product's IP is not exercised by any test.
+- **Tests:** `netlab_refport_refuses_unset_encap_dest_addr`,
+  `netlab_refport_refuses_unset_arp_next_addr`
+  (`sim/modules/refport/tests/test_ici_unset_attrs.cpp`).
+
+### K144 — a structure attribute carried as text crossed to reference C as the text's bytes
+
+- **Module:** refport (the C entry points), udp and tcp (whose ICIs carry addresses as text)
+- **Status:** closed 2026-12-25, VERIFIED: a defect of ours, found by the K2 probe's K10 line and
+  fixed; the reference's answer on that line is measured
+- **Reference:** `ip/ip_encap_v4.pr.c:341-349` (the get of `src_addr`, then
+  `if (OPC_NIL == addr_ptr)`; `:349-357` in our copy); `rip/udp_command_inet.ic.m`
+  (`src_addr@structure@OPC_NIL@`, `rem_addr@structure@@`). No `.ic.m` of the installation declares a
+  string attribute (`sim/tools/opnet/ici_reference_defaults.tsv`).
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`structure_get`; the string branch of the
+  untyped `op_ici_attr_set`); `sim/modules/refport/src/ref_ip_support.cpp`
+  (`inet_addr_attr_materialise`, `inet_addr_attr_store`)
+- **What differs:** nothing any more. Until 2026-12-25: the transports declare an address attribute as a string, "" for nil. The
+  untyped `op_ici_attr_get` treated a string attribute as a C string and copied its bytes and
+  terminator into the caller's destination, which reference C always declares as a pointer: for
+  "" that was one NUL over the pointer's low byte, the other seven left as they were, and for an
+  address of eight characters or more it would have written past the pointer. The untyped
+  `op_ici_attr_set` read the caller's structure pointer as a C string. And the one registered
+  materialiser, for `inet_encap_ind`, answered "" with a pointer to an invalid address rather
+  than nil, so the reference's own nil test could not be true here. Now: the empty text is a
+  whole nil pointer in both directions; text that only a materialiser could turn into the
+  reference's struct, and a struct that only a store could print, are refused by name where none
+  is registered; `op_ici_attr_get_ptr` takes the same path.
+- **Observable:** before the fix, a port reading `src_addr` of a `udp_command_inet` nobody set it
+  on saw a pointer that was neither nil nor what it held before. The probe's own sentinel showed
+  it only while its address did not end in 0x00.
+- **Tests:** `netlab_refport_tests "[k144]"` (a destination of `0x5a5a5a5a5a5a5aa5` must come back
+  nil; it came back `0x5a5a5a5a5a5a5a00`), `netlab_refport_refuses_text_struct_get`,
+  `netlab_refport_refuses_text_struct_set`.
+
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 
 - **Module:** process (links); ethernet
@@ -14398,25 +14531,105 @@ should not spend it again.
 
 ### K151 — failing a node fails none of its links
 
-- **Module:** process; ethernet
-- **Status:** open 2026-12-25, VERIFIED by reading both sides; an existing deviation, documented
-  when links became able to fail.
-- **Reference:** `utilities/oms/oms_failrec_support.ex.c:546-591`: a node is failed by writing its
+- **Module:** process; ethernet; refport
+- **Status:** closed 2026-12-25 for runs driven by the Failure Recovery node, VERIFIED by reading
+  both sides and by running it. A bare `Network::fail(node)` still fails no link, which is what the
+  reference's kernel does with a node's `condition` alone: the links are the Failure Recovery
+  node's to fail.
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c:547-594`: a node is failed by writing its
   `condition` and, unless its `Node Failure Mode` says the node only, the `condition` of each of
-  its attached links through `oms_failrec_link_status_set` (`:600-695`), which counts node-caused
+  its attached links through `oms_failrec_link_status_set` (`:599-707`), which counts node-caused
   and link-caused failures of a link separately and re-enables the link only when both are zero.
   A module that hears failures network wide is therefore told about the node AND each of its links.
-- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's interrupt is
-  posted and nothing else changes), `sim/modules/ethernet/src/bridge.cpp`
-  (`BridgeDispatch::handle_failrec`, which also matches a failing node against each port's far end)
-- **What differs:** `Network::fail(node)` posts the node's failure interrupt and leaves its links up:
-  a link to a failed node still carries packets, and a module that reacts to link failures (the
-  reference's bridge reacts to nothing else) hears none. Our bridge covers the gap by matching the
-  failing node against each port's far end, which the reference's bridge does not do.
-- **Observable:** frames sent towards a failed node over a link are delivered to it here (what its
-  modules do with them is theirs); a module other than the bridge that reacts only to link
-  failures does not react to a node failure.
-- **What would settle it:** nothing to measure: the reference's behaviour is in its own source.
-  Fixing it belongs with reading the Failure Recovery node's tables (`Node Failure Mode` and both
-  schedules) into `Network::fail` / `recover`, the follow-up after the STP failover case.
-- **Tests:** `netlab_ethernet_tests "[stp][failure]"` (the node path, unchanged).
+  `bridges/bridge_dispatch_v2.pr.c:1047-1056`: the bridge acts on a failure only when its source is
+  a port's connected link.
+- **Ours:** `sim/modules/refport/src/refport_failrec.cpp` and `sim/modules/refport/src/failrec_prerun.c`
+  (the Failure Recovery node's tables read before the run, by the reference's own procedures, into
+  `Network::fail` / `recover`, node and links alike), `sim/modules/process/src/network.cpp`
+  (`Network::post_failure`: a node's `condition` timeline and its interrupts, and no link),
+  `sim/modules/ethernet/src/bridge.cpp` (`BridgeDispatch::handle_failrec`: a port's link and
+  nothing else)
+- **What differs:** nothing, for a run driven by the Failure Recovery node. Before the fix,
+  `Network::fail(node)` posted the node's failure interrupt and left its links up, and nothing read
+  the Failure Recovery node's tables, so a node could not fail with its links at all; our bridge
+  covered the gap by also matching the failing node against each port's far end and taking every
+  port down on its own node's failure, which the reference's bridge does not do.
+- **The fix:** the Failure Recovery node's `Node Failure Mode` and both schedules are read before the
+  run and carried out as `oms_failrec_schedule_action` would, call after call, the link counters
+  included; each change of state goes on the timeline, and the reference's own oms_failrec then
+  writes each `condition` at its time, which the run accepts because it agrees (and refuses by name
+  if it ever did not). The bridge's node rule is removed: a node's failure reaches a port as the
+  failure of the port's link, as in the reference.
+- **Observable:** with the Failure Recovery node, a node failed in `Node and attached Links` or
+  `Attached Links Only` mode now takes its links down: frames towards it are lost on them
+  (finding K150's rule) and every module that reacts to link failures reacts. A test or a model
+  that calls `Network::fail(node)` itself and expects the node's links to go down must fail them.
+- **Tests:** `netlab_refport_tests "[failrec_tables]"` (`sim/modules/refport/tests/test_oms_failrec.cpp`:
+  each `Node Failure Mode`, link rows, the link counters, rows out of order, rows that change
+  nothing, an agreeing write accepted), `netlab_refport_refuses_failrec_condition`,
+  `netlab_refport_refuses_failrec_same_instant`, `netlab_device_coverage_tests "[failrec]"`
+  (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`: the library Failure Recovery node
+  failing a library bridge's link, and a ring of library bridges failing one bridge with its links,
+  identical at every partitioning and thread count), `netlab_ethernet_tests "[stp][failure]"` (the
+  node tests now fail the node's links).
+
+### K152 — a failed node still runs, and still takes packets
+
+- **Module:** process
+- **Status:** open 2026-12-25, PLAUSIBLE -- the reference's kernel decides it in its binary; its
+  source says only that a packet received while a node is disabled is not accepted.
+- **Reference:** `pipeline_stages/dpt_ecc.ps.c:33` (a packet "received when the node was disabled",
+  `OPC_TDA_PT_ND_FAIL`, is not accepted -- judged at reception, by the receiving node's
+  `condition`); `utilities/oms/oms_failrec_support.ex.c:547-550` (a node is failed by writing its
+  `condition`). What else a disabled node stops doing -- whether its processes are still invoked,
+  whether its self interrupts and its transmissions still happen -- is in the kernel's binary.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's failure is its
+  `condition` timeline and its failure interrupts, and nothing else)
+- **What differs:** here a failed node's processes go on being invoked, its scheduled interrupts
+  fire, it sends and its receivers accept what reaches them; only what its own models do with the
+  failure interrupt changes anything. The reference at least refuses a packet received while the
+  node is disabled.
+- **Observable:** a node failed in `Node Only` mode (the Failure Recovery node's default), whose
+  links therefore stay up, goes on taking frames here; its models may answer them. With
+  `Node and attached Links` the links' failure (finding K150's rule) stops the traffic either way.
+- **What would settle it:** a VM probe: two nodes on a point-to-point link, one sending a numbered
+  packet every 10 ms to the other, whose node the Failure Recovery node fails in `Node Only` mode
+  from 1 s to 2 s; the far node's sink and a self-interrupt counter in it read from the `.ov`.
+- **Tests:** none yet; `netlab_refport_tests "[failrec_tables]"` pins that `Node Only` leaves the
+  node's links up.
+
+### K153 — a `condition` write that changes nothing: whether the kernel interrupts again
+
+- **Module:** process; refport
+- **Status:** open 2026-12-25, PLAUSIBLE -- our choice where the reference's source is silent.
+  Not measured on the reference's kernel.
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c:653-671` (`oms_failrec_link_status_set`
+  writes DISABLED on EVERY failure of a link, by its node or by its own row, whether or not the link
+  is already disabled) and `:549`, `:566`, `:591` (a node's own `condition` written on every row
+  naming it).
+  Whether the kernel posts failure interrupts again for a write of the value the attribute already
+  holds is in its binary.
+- **Ours:** `sim/modules/refport/src/refport_failrec.cpp` (`on_write`: a write that leaves the object
+  as it is at that instant is not posted), `sim/modules/process/src/network.cpp`
+  (`Network::post_failure` / `post_link_failure` refuse a change to the state already held)
+- **What differs:** here a module hears a link's or a node's failure once, when its state changes;
+  if the reference's kernel interrupts on every write, a network-wide module there hears a link that
+  its node and its own row both fail twice, and a recovery row for an object that never failed
+  once. A recovery row for an up object, or a failure row for a down one, is LEGAL in the reference.
+  Pending this probe, ours does two things, neither of which is a claim about the reference: from a
+  Failure Recovery table, such a write is accepted as changing nothing and posts no interrupt
+  (`refport_failrec.cpp`; it is not refused, because the reference's own link counters make such
+  writes in the ordinary `Node and attached Links` case), and the reference's own write at that
+  time agrees with the timeline and is accepted; a DIRECT `Network::fail` / `recover` that changes
+  nothing is refused (`InvalidArgument`), so a test of ours that wants the interrupt alone posts it
+  to a module instead (IS-IS T-38b, RIP 18.12r, which recover the IP module).
+- **Observable:** the number of failure and recovery interrupts a network-wide module takes when a
+  node and one of its links are both scheduled to fail, and what a model that counts them does.
+  The bridge acts on each one by re-running its port's role selection, so a second interrupt would
+  restart that port's timers.
+- **What would settle it:** a VM probe, scheduled with K150's: one link failed both by its node
+  (`Node and attached Links`) and by its own row, and a recovery row for a node that never failed,
+  with a network-wide module counting failure and recovery interrupts by source, read from the
+  `.ov`.
+- **Tests:** `netlab_refport_tests "[failrec_tables]"` ("the link counters", "a recovery of a node
+  that never failed") pins OUR rule.

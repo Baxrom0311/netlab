@@ -15,19 +15,20 @@ using packet::FormatDef;
 namespace {
 // A field the reference model fills with a pointer: we carry a dense id instead, 0 == NIL.
 // A handle attribute. Every one of these in the nine reference ICI files is declared `@OPC_NIL@`
-// or `@0@` -- a DECLARED nil default, so the attribute has a value and `op_ici_attr_get` answers
-// it. That is why the default is here and not at the call sites: an undeclared field would read as
-// unset and the get would fail (finding K2). A future attribute the reference declares `@@` must
-// use num()/FieldDef::int_ directly, and netlab_format_agreement_tests checks that
+// or `@0@` -- a DECLARED nil default. The default is here and not at the call sites so that every
+// reader sees the same one. An attribute the reference declares `@@` reads as 0 or nil as well
+// (finding K2, measured), so declaring nothing for one gives the same answer;
+// netlab_format_agreement_tests holds both to the reference's files
 // (sim/modules/validate/tests/test_ici_reference_defaults.cpp).
 FieldDef handle(std::string n) { return FieldDef::int_(std::move(n), 64, 0); }
 // A field that carries an address of either family as canonical text; "" == invalid / NIL.
 FieldDef inet_addr(std::string n) { return FieldDef::string(std::move(n)); }
-// The same, declared with OPC_NIL as its default -- which for this representation is "". The
-// distinction matters and it is not cosmetic: a field the reference declares `@OPC_NIL@` HAS a
-// value and reads as set, while one declared `@@` has none and the get fails for it (findings K1
-// and K2). `rip/udp_command_inet.ic.m` declares `src_addr@structure@OPC_NIL@` and, three lines
-// above it, `rem_addr@structure@@` -- so the two are genuinely different states in one file.
+// The same, declared with OPC_NIL as its default -- which for this representation is "".
+// `rip/udp_command_inet.ic.m` declares `src_addr@structure@OPC_NIL@` and, three lines above it,
+// `rem_addr@structure@@`. The two read the same, nil with SUCCESS, on the reference's kernel and
+// here (finding K2, measured); what differs is only what the file says, and the declarations
+// follow the file. To a port of reference C either one is a nil POINTER, never the empty
+// string's bytes (finding K144).
 FieldDef inet_addr_nil(std::string n) { return FieldDef::string(std::move(n), 0, std::string{}); }
 // A plain model-data integer: no wire width, unrestricted range (pseudo field).
 FieldDef num(std::string n) { return FieldDef::int_(std::move(n), 0); }
@@ -231,8 +232,7 @@ FormatDef tpal_serv_reg() {
                 num("Port", 0),
                 FieldDef::real("Popularity", 0.0),
                 // tpal/tpal_serv_reg.ic.m declares `Server Type@integer@@` -- an empty
-                // default, i.e. no value until written (finding K2). It reads as 0 either way
-                // today; not declaring one keeps the claim honest.
+                // default, which reads as 0 (finding K2).
                 num("Server Type"),
             }};
 }

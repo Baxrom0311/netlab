@@ -81,10 +81,10 @@ struct FieldDef {
     // reference's TCP sets, every TCP datagram was sent with a TTL of zero and forced out of
     // interface 0 with no route lookup (finding K1).
     //
-    // Empty means "this format declares no default", which is still the kind's zero. An *empty*
-    // declared default in the reference file is a third state -- the attribute exists but has no
-    // value until written, and the get fails -- that this slot cannot express; that is finding K2,
-    // and it needs a per-field written flag, which is also what K3 needs.
+    // Empty means "this format declares no default", which is still the kind's zero -- and that is
+    // also what the reference's kernel answers for an ICI attribute whose file declares an EMPTY
+    // default: 0 or nil, with SUCCESS (finding K2, measured). Whether a field has been written is
+    // a separate flag (`initially_set` below, finding K3).
     std::optional<FieldDefault> initial;
     // Whether the field starts SET. The reference's format files declare this per field, as a
     // `set` or `unset` token after the size: 778 `set` and 475 `unset` across `*/*.pk.m`. It is

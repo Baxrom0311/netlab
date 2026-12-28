@@ -564,6 +564,28 @@ TEST_CASE("an IPv6 next hop is handed off, and dropped while there is no child m
     CHECK(!fx.net().sim_ended());
 }
 
+TEST_CASE("an ip ICI whose next hop nobody wrote ends the simulation", "[arp][acceptance][errors][k2]") {
+    // `ip/ip_arp_req_v4.ic.m` declares `next_addr@structure@@`, and the get of an attribute nobody
+    // wrote succeeds with the zero of its kind (finding K2). Resolving 0.0.0.0 would be acting on
+    // a zero nobody meant; the module asks whether the attribute was written and refuses.
+    Fixture fx;
+    fx.set_sim_efficiency(false);
+    HostSpec sa;
+    sa.name = "A";
+    sa.ip = ip("10.0.0.1");
+    sa.mac = 1;
+    Host& a = fx.add_host(sa);
+    fx.connect_all(us(20));
+    IpRequest r;
+    r.at = sec(1.0);
+    r.omit_next_hop = true;
+    fx.script(a, {r});
+    (void)fx.run(sec(2.0));
+    CHECK(fx.net().sim_ended());
+    CHECK(fx.net().end_message().find("carries no next-hop address") != std::string::npos);
+    CHECK(a.mac_hooks->sent.empty());
+}
+
 TEST_CASE("a packet on any other stream is destroyed", "[arp][acceptance][fsm]") {
     // The UNKNOWN_PACKET transition: a stream that is neither the one from IP nor the one from
     // the lower layer. Here a second IP-like module is wired into ARP's input stream 2.

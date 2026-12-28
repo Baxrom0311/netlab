@@ -42,8 +42,7 @@ void register_formats(packet::FormatRegistry& reg) {
     // Application Type of 0 instead of -2 (finding K1, the same shape as the TCP one).
     auto numd = [](std::string n, std::int64_t d) { return FieldDef::int_(std::move(n), 0, d); };
     // A handle attribute, carrying the nil default the reference declares for every one of them in
-    // these ICI files (`@OPC_NIL@` in tpal_req, `@0@` in tpal_ind). Without it the field reads as
-    // unset and `op_ici_attr_get` fails on an attribute the reference answers (finding K2). Must
+    // these ICI files (`@OPC_NIL@` in tpal_req, `@0@` in tpal_ind). Must
     // stay in step with `handle()` in sim/modules/udp/src/formats.cpp, which declares the same
     // formats; netlab_format_agreement_tests holds the two to it.
     auto handle = [](std::string n) { return FieldDef::int_(std::move(n), 64, 0); };
@@ -80,9 +79,9 @@ void register_formats(packet::FormatRegistry& reg) {
         // `Protocol` is the file's FIRST attribute, not its last.
         (void)reg.add({std::string(kFmtServReg),
                        {FieldDef::string("Protocol", 0, std::string{}), FieldDef::string("Service Name", 0, std::string{}), numd("Port", 0),
-                        FieldDef::real("Popularity", 0.0), // tpal/tpal_serv_reg.ic.m declares `Server Type@integer@@` -- no default,
-                        // i.e. no value until written (finding K2). It reads as 0 either way
-                        // today; not declaring one keeps the claim honest.
+                        FieldDef::real("Popularity", 0.0),
+                        // tpal/tpal_serv_reg.ic.m declares `Server Type@integer@@` -- no default,
+                        // which reads as 0 (finding K2).
                         num("Server Type")}});
     }
     if (!reg.find(kFmtDdpCmd)) {
