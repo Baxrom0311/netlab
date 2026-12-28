@@ -1644,6 +1644,8 @@ and the reference then keeps only processes in modules connected to it
 (`utilities/oms/oms_pr.ex.c:473-497`), which is one. Ours finds eight because the C shim drops
 that test (finding K173, ours). The eighteen four-port ATM gateways end on the same search for
 the same reason, now that our ARP no longer ends them first (finding I23, closed 2026-12-25).
+Since K173 closed (2026-12-26) the shim applies that test, each IP-over-ATM process finds its one
+call control, and the DSLAM and the eighteen gateways run.
 
 **Reference ATM models whose memory is reclaimed only at process exit.** `ams_atm_layer_v3`,
 `ams_atm_sw_v3`, `ams_atm_trans_v3`, `ams_aal_disp_v3`, `ams_atm_call_control`,

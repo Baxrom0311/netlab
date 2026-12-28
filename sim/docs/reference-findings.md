@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 90
+    open findings: 91
 
 ## Settled by a reading, and NOT a finding
 
@@ -13926,7 +13926,8 @@ should not spend it again.
 ### K173 — the C shim's process discovery drops the reference's neighbour test, so a search the reference answers with one neighbour finds every match in the node
 
 - **Module:** refport (the C shim)
-- **Status:** open 2026-12-25, VERIFIED BY RUNNING IT -- 24 library devices end at t = 0 on it
+- **Status:** closed 2026-12-26, VERIFIED BY RUNNING IT -- the defect is ours; the 24 library
+  devices it ended at t = 0 all run
 - **Reference:** `utilities/oms/oms_pr.ex.c:473-497` (oms_pr_rec_verify): when the search names a
   module (`neighbor_objid` != OPC_OBJID_INVALID), a process record verifies only if its module is
   connected to that module in either direction (`op_topo_connect_count` both ways, "PLP 5738"),
@@ -13934,11 +13935,17 @@ should not spend it again.
   decides here: `ref/src/ams_ipif_v4.pr.c:4201-4207` ("atm_call_control", ends on any count but
   one), `ref/src/eth_mac_v2.pr.c:931-934` and `:977-982` ("arp", ends on more than one),
   `ref/src/wlan_mac.pr.c:7416-7419` ("arp").
-- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp:722`, its procedure
-  oms_pr_process_discover, uses `neighbor_objid` only to scope the search to the node, and its
-  comment (`:715-717`) says that is the argument's one use.
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp`, its procedure oms_pr_process_discover,
+  used `neighbor_objid` only to scope the search to the node, and its comment said that was the
+  argument's one use. It now also keeps, after the attribute match, only the records whose module
+  has a stream or statistic wire to or from the neighbour (kp::topo_connecting both ways, what the
+  shim's op_topo_connect_count answers). The module is the one the record's "module objid" names,
+  as the reference reads it, wherever the record has that attribute. Adaptation, by name: a record
+  with no "module objid" -- a native process of this product need not publish one, because our
+  registry keeps the registering module beside the attributes -- is tested by that module; the
+  reference has no such record, and its `:489` would dereference the missing attribute.
 - **What differs:** the reference returns the matching processes in modules that are stream
-  neighbours of the searching module; ours returns every matching process in the node. A node with
+  neighbours of the searching module; ours returned every matching process in the node. A node with
   one such process per port finds them all: two ARPs, four call controls, eight.
 - **Observable:** measured on the merge of `sim/ip-arp-dispatch-i23` with 89b8d9a7 (2026-12-25),
   where ARP no longer ends these nodes first (I23): 24 of the 188 devices
@@ -13950,10 +13957,18 @@ should not spend it again.
   wlan_mac's "Either zero or several WLAN MAC interface processes found in the node.".
   DSLAM_atm8_ip8_adv was recorded until 2026-12-25 as ended by the reference's own code; that
   reading missed the neighbour test.
-- **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
-  through the kernel", which predicts the devices from their documents -- a node holding a module
-  that runs one of the three searches and more than one module it matches -- asserts that exactly
-  those end on one of the three messages, and pins the count at 24.
+- **Closed:** measured 2026-12-26 on `sim/refport-discover-neighbour` over df06bc7d, GCC 15.2
+  Debug ASan/UBSan: none of the 24 ends; of the 188 devices the loop runs only fddi_station_adv and
+  tr_station_adv end, by the reference's own code ("Settled by a reading").
+- **Tests:** `sim/modules/refport/tests/test_pr_discover_neighbour.cpp`, `[K173]`: of seven peers
+  in one node, the search from a module finds the ones joined to it by an out stream, an in
+  stream and a statistic wire, the one whose record names a connected module although its own
+  module is not, and the one with no "module objid" by its registry module; without a neighbour it
+  finds all seven. Red on df06bc7d's shim (7 found where 5 are asserted).
+  `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs through the
+  kernel", predicts the devices from their documents -- a node holding a module that runs one of
+  the three searches and more than one module it matches -- pins them at 24, and asserts that none
+  ends and that no device ends on one of the three messages.
 
 ### K174 — the device library carries no stream attribute, so no library IP node's interface has a stream
 
@@ -14652,6 +14667,71 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[k144]"` (a destination of `0x5a5a5a5a5a5a5aa5` must come back
   nil; it came back `0x5a5a5a5a5a5a5a00`), `netlab_refport_refuses_text_struct_get`,
   `netlab_refport_refuses_text_struct_set`.
+
+### K145 — op_pk_nfd_get of an integer or floating point field nobody set: the reference fails, ours answers 0
+
+- **Module:** process (the KP layer), refport (the C entry points)
+- **Status:** open 2026-12-28, VERIFIED on the reference's kernel by the NLUA probe
+  (`sim/tools/opnet/probes/unset-attrs/`, networks NLUA4 and NLUA5; its output is `run.txt`
+  there, lines P4 and Q5): ours differs and is not changed here
+- **Reference:** `tcp/tcp_conn_v3.pr.c` and 100 other call sites of the model library test
+  `op_pk_nfd_get (...) == OPC_COMPCODE_FAILURE` (101 lines in its `.pr.c` and `.ex.c` files);
+  the formats probed are `tcp/tcp_seg_v2.pk.m` (`MSS Option`, integer, unset at creation) and
+  `bridges/bpdu_format.pk.m` (`root_path_cost`, floating point, unset at creation)
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_nfd_get`, which every typed getter goes
+  through, reads the record's value whether or not the field is set)
+- **What differs:** the reference's `op_pk_nfd_get` of a field that exists in the format and
+  that nobody set returns FAILURE, leaves the destination as it was, and prints nothing: no
+  recoverable error, unlike a field the format does not have (line P6, which does print one).
+  `op_pk_nfd_is_set` stays false before and after. Ours returns SUCCESS and writes 0. For a
+  STRUCTURE field ours already fails and leaves the destination (line R2, the same on both). So
+  a packet field is the opposite of an ICI attribute, which reads SUCCESS and zero when nobody
+  wrote it (finding K2): the two were measured by the same method and must not be argued from
+  one to the other.
+
+  | line | field | reference | ours |
+  |---|---|---|---|
+  | P4 | `tcp_seg_v2` `MSS Option`, integer, unset | FAILURE, untouched | SUCCESS, 0 |
+  | Q5 | `bpdu_format` `root_path_cost`, floating point, unset | FAILURE, untouched | SUCCESS, 0 |
+  | R2 | `tcp_seg_v2` `fields`, structure, unset | FAILURE, untouched | the same |
+  | P2, P3 | `Window Scaling Option` set then got | SUCCESS, 3, still set | the same |
+  | P6 | a field the format does not have | FAILURE, untouched, a recoverable error | FAILURE, untouched |
+- **Observable:** a ported model that reads an optional field without asking `op_pk_nfd_is_set`
+  first, and relies on its own variable keeping the value it had, sees 0 here instead. None is
+  known; none was looked for beyond the count above.
+- **Why it is not fixed here:** the change is one line, and it cannot be made alone. Our
+  hand-written formats do not record which fields the reference sets at creation (finding
+  K146), so failing the get of an unset field would fail gets the reference answers. K146 is
+  first.
+- **Tests:** `netlab_refport_tests "[nlua]"` (`sim/modules/refport/tests/test_nlua_probe.cpp`)
+  pins ours and the reference's line for each, and fails if either moves.
+
+### K146 — which packet fields a format sets at creation: our hand-written formats do not say
+
+- **Module:** apps (measured), every module that declares a packet format by hand (not measured)
+- **Status:** open 2026-12-28, VERIFIED on the reference's kernel for one field, by the NLUA
+  probe (`sim/tools/opnet/probes/unset-attrs/run.txt`, network NLUA5, line Q1); the extent is
+  unverified
+- **Reference:** `applications/gna_clsvr_mgr.pr.c` and the other users of `applications/gna.pk.m`,
+  whose `command` field is marked set at creation: a packet fresh from `op_pk_create_fmt ("gna")`
+  answers `op_pk_nfd_is_set (pk, "command")` with true and a get of it with SUCCESS and 0
+  (lines Q1 and Q2)
+- **Ours:** `sim/modules/apps/src/common.cpp` (the `gna` format: `FieldDef::int_("command", 0)`,
+  no default, so `initially_set` is false); `sim/modules/packet/include/netlab/packet/format.hpp`
+  (`FieldDef::initially_set`, raised only by a factory that is given a default)
+- **What differs:** ours answers `op_pk_nfd_is_set` with false for that field on a fresh packet.
+  The get agrees today, SUCCESS and 0, only because ours does not fail an unset get (finding
+  K145). A reading of the installation's format files with `strings` counts 322 fields marked
+  set at creation out of 509 in 205 `.pk.m` files; that count is a reading, not a parse, and how
+  many of them our formats declare without the flag has not been counted.
+- **Observable:** `op_pk_nfd_is_set` on such a field, which the reference's models call 86 times
+  across the library. In a format's total size, if the reference counts a set field of non-zero
+  size that ours leaves out: not measured, and `gna`'s `command` is 0 bits wide here.
+- **What would settle it:** the packet-format twin of
+  `sim/tools/opnet/ici_reference_defaults.tsv` and its test: one table of every field of every
+  `.pk.m` with its set-at-creation flag, and a ctest that holds each registered format of the
+  same name to it. Then K145's one line.
+- **Tests:** `netlab_refport_tests "[nlua]"` pins both lines.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 
