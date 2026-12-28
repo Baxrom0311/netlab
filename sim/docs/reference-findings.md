@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 61
+    open findings: 62
 
 ## Settled by a reading, and NOT a finding
 
@@ -12381,3 +12381,46 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests [oms_failrec]` schedules a first row through (a) and sees
   nothing happen before its time; `ctest -R refuses_failrec_condition` runs past it and sees the
   action, at its time, refused by name.
+
+### K117 — server_mgr and dhcp_mgr run their default modes; the children of every other mode are refused by name, and the Detailed Server's trace print reads an unassigned pointer
+
+- **Module:** refport (servers, dhcp)
+- **Status:** open 2026-12-24, VERIFIED -- the reference's own shipped C, compiled and not
+  patched; (a) and (d) by running it, (b) found by `netlab_refport_flow_gate` and read by hand,
+  (c) from the compilers
+- **Reference:** `servers/server_mgr.pr.c` and `dhcp/dhcp_mgr.pr.c`, both shipped as C, with
+  `servers/server_support.ex.c`, `servers/server_log_support.ex.c`, `dhcp/dhcp_pk_support.ex.c`
+  and `utilities/oms/oms_tps_ia_support.ex.c`, verbatim at `sim/modules/refport/ref/src/`. Line
+  numbers are our copies', four ahead of the reference's own.
+  (a) Seven child process models the two managers create on a path other than their default:
+  `server_dispatch`, `server_cpu` and `server_disk` (`server_mgr.pr.c:407-409`) and
+  `server_calibrate` (`:418`) in the Detailed Server mode, `mframe_base` (`:431`) in the Mainframe
+  mode, and `dhcp_client` and `dhcp_server` (`dhcp_mgr.pr.c:91`, `:96`) when exactly one DHCPv6
+  role is enabled. None is ported.
+  (b) `server_mgr.pr.c:517` -- the second interface loop of
+  `server_mgr_print_advanced_server_configuration` (`:445`) prints `temp_iface` and never assigns
+  it from the interface it is meant to print, so every line repeats the last interface the loop
+  before it left there, or reads an unset pointer when that loop did not run. Reached only in the
+  Detailed Server mode with the `job_mgr` trace on.
+  (c) Compiler diagnostics in the reference's text, kept: `-Wshadow` at `server_mgr.pr.c:2248`
+  (both compilers), `-Wformat-overflow` at `:2136` and `:2394` (GCC: a name of up to 511 bytes
+  `sprintf`'d into a 512-byte message after its literal, on a configuration error's way to ending
+  the run), `-Wstringop-overflow` at `server_support.ex.c:2588-2595` (GCC: `strncat` bounded by
+  the source's own length, which is what the calls mean).
+  (d) The support files link against two IP procedures this product does not port:
+  `inet_rte_is_local_intf_name` (`ip/ip_rte_support.ex.c`, called from
+  `dhcp_pk_support.ex.c:446` for DHCPv6 alone) and `ip_qos_tos_value_to_tos_name_convert`
+  (`ip/ip_qos_support.ex.c`, called from the trace print at `server_mgr.pr.c:693`).
+- **Ours:** (a) `op_pro_create` in `sim/modules/refport/src/opnet_c_shim.cpp` refuses each of the
+  seven by name (`kRefusedChildren`) where the kernel would answer an invalid handle that the
+  manager then invokes and carries on past. (d) both refused by name in
+  `sim/modules/refport/src/ref_ip_rte_view.c`. (b) counted in
+  `sim/modules/refport/tests/flow_gate_baseline.txt`; (c) relaxed per file in
+  `sim/modules/refport/CMakeLists.txt`.
+- **What differs:** a network that sets `Compatibility Mode` to Detailed Server or Mainframe, or
+  enables one DHCPv6 role, stops here by name at t = 0 where the reference runs the mode. The
+  default modes -- the Simple CPU and no DHCPv6 -- run the reference's code unchanged.
+- **Observable:** the run of any such network. (b) only in a trace.
+- **Tests:** `netlab_refport_tests "[server]"` runs both default modes and the "both roles" case;
+  `ctest -R refuses_server_` runs the three refusals; `netlab_device_coverage_tests "[server]"`
+  runs the twenty library hosts the two models completed.
