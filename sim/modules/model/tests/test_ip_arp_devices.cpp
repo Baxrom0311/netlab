@@ -29,6 +29,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "json_codec.hpp"
+#include "netlab/arp/interface.hpp"
 #include "netlab/apps/config.hpp"
 #include "netlab/ethernet/shared.hpp"
 #include "netlab/ip/config.hpp"
@@ -116,6 +117,8 @@ struct Outcome {
     std::size_t a_tx = 0, b_tx = 0, a_rx = 0, b_rx = 0;  // frames each transceiver took
     std::vector<process::Sample> b_rcvd;                // B's ip_traf_gen, packets IP handed up
     std::vector<process::Sample> a_sent;                // A's ip_traf_gen, packets it sent
+    bool table_bound = false;                           // an address table was bound (K176)
+    bool time0_may_race = true;                         // and its decision of finding K177
 };
 
 std::size_t frames(const process::Network& net, ObjId mod, bool tx) {
@@ -130,7 +133,8 @@ std::size_t frames(const process::Network& net, ObjId mod, bool tx) {
 // A and B, each an ethernet_ip_station_adv with one interface on 10.0.0.0/24, A's traffic
 // generator sending `packets` packets of 100 bytes to B every 0.5 s from kStart. With `parts` = 2
 // the two stations are in different partitions.
-Outcome run(int packets, std::uint32_t threads = 1, std::uint32_t parts = 1, bool efficiency = false) {
+Outcome run(int packets, std::uint32_t threads = 1, std::uint32_t parts = 1, bool efficiency = false,
+            const char* dest = "10.0.0.2") {
     process::NetworkConfig cfg;
     cfg.seed = 1;
     cfg.threads = threads;
@@ -182,13 +186,17 @@ Outcome run(int packets, std::uint32_t threads = 1, std::uint32_t parts = 1, boo
         net.set_attr(*row, "Start Time", AttrValue{kStart});
         net.set_attr(*row, "Packet Inter-Arrival Time", AttrValue{std::string("constant (0.5)")});
         net.set_attr(*row, "Packet Size", AttrValue{std::string("constant (100)")});
-        net.set_attr(*row, "Destination IP Address", AttrValue{std::string("10.0.0.2")});
+        net.set_attr(*row, "Destination IP Address", AttrValue{std::string(dest)});
         net.set_attr(*row, "Type of Service", AttrValue{std::int64_t{0}});
     }
     const double until = kStart + 0.5 * packets - 0.25;  // the packets' send times, and not one more
     REQUIRE(net.run_until(SimTime::from_seconds(packets > 0 ? until : 1.0), false));
 
     Outcome o;
+    if (const arp::AddressTable* t = arp::find_address_table(net)) {
+        o.table_bound = true;
+        o.time0_may_race = t->time0_lookup_may_race();
+    }
     o.ended = net.sim_ended();
     o.end_message = o.ended ? net.end_message() : std::string();
     for (const auto& e : net.errors()) o.errors.push_back(e.message);
@@ -261,18 +269,65 @@ TEST_CASE("the two stations' run is the same at every thread count", "[devices][
     }
 }
 
-TEST_CASE("with ARP Sim Efficiency at its default no unicast datagram leaves, for want of a bound table (K176)",
+TEST_CASE("with ARP Sim Efficiency at its default the datagrams go out at once, with no ARP frame (K176)",
           "[devices][ip][arp][K176]") {
-    // The reference's efficiency mode resolves every next hop from IP's global table, which always
-    // exists (ip/ip_arp_v4.pr.c:488-499). Ours reads a table something must bind to the network,
-    // and in a network of library devices nothing does: ARP warns once and destroys every unicast
-    // datagram. This pins that until K176 closes.
+    // The reference's efficiency mode resolves every next hop from IP's global address table,
+    // which the IP support layer always holds (ip/ip_rtab_sup_v4.ex.c:26, ip_table_handle) and
+    // every ARP fills at its initialisation (ip/ip_arp_v4.pr.c:488-499); a unicast datagram is then
+    // sent at once (:2040-2048), and no ARP frame is ever built. Until K176 closed (2026-12-28)
+    // nothing bound a table in a network of library devices, ARP warned once, and every unicast
+    // datagram was destroyed: A sent no frame and B received nothing.
     const Outcome o = run(3, 1, 1, true);
+    INFO("end: " << o.end_message);
+    for (const auto& e : o.errors) UNSCOPED_INFO("error: " << e);
+    REQUIRE_FALSE(o.ended);
+    CHECK(o.errors.empty());
+    REQUIRE(nonzero_at(o.a_sent).size() == 3);
+    CHECK(o.table_bound);
+    // Both stations hold a `cpu` running oms_resource_manager, a model confined to one partition
+    // (finding K50), so their ARPs are too and a time-0 lookup would be served (finding K177).
+    CHECK_FALSE(o.time0_may_race);
+    CHECK(o.a_tx == 3);  // the three datagrams, and no ARP request
+    CHECK(o.b_tx == 0);  // and no ARP reply
+    CHECK(o.b_rx == o.a_tx);
+    const auto got = nonzero_at(o.b_rcvd);
+    REQUIRE(got.size() == 3);
+    for (std::size_t i = 0; i < got.size(); ++i) {
+        INFO("datagram " << i);
+        const double sent = kStart + 0.5 * static_cast<double>(i);
+        CHECK(got[i] > SimTime::from_seconds(sent));
+        CHECK(got[i] < SimTime::from_seconds(sent + 0.001));  // no exchange first
+    }
+}
+
+TEST_CASE("in efficiency mode a next hop no ARP registered is destroyed, and nothing is sent (K176)",
+          "[devices][ip][arp][K176]") {
+    // ip/ip_arp_v4.pr.c:2050-2053: a lookup that fails destroys the datagram. 10.0.0.3 is on the
+    // stations' subnet and held by nobody.
+    const Outcome o = run(3, 1, 1, true, "10.0.0.3");
     REQUIRE_FALSE(o.ended);
     REQUIRE(nonzero_at(o.a_sent).size() == 3);
     CHECK(o.a_tx == 0);
     CHECK(o.b_tx == 0);
     CHECK(nonzero_at(o.b_rcvd).empty());
+}
+
+TEST_CASE("the efficiency mode's run is the same at every thread count (K176)",
+          "[devices][ip][arp][K176][determinism]") {
+    // One partition, for the reason the cache-mode case above gives (oms_resource_manager). That
+    // same confinement is what lets these ARPs look up at time 0 at all (finding K177).
+    const Outcome base = run(3, 1, 1, true);
+    REQUIRE_FALSE(base.ended);
+    REQUIRE(base.a_tx == 3);
+    for (const std::uint32_t threads : {2u, 4u}) {
+        INFO("threads " << threads);
+        const Outcome o = run(3, threads, 1, true);
+        REQUIRE_FALSE(o.ended);
+        CHECK(o.a_tx == base.a_tx);
+        CHECK(o.b_tx == base.b_tx);
+        CHECK(o.a_sent == base.a_sent);
+        CHECK(o.b_rcvd == base.b_rcvd);
+    }
 }
 
 // Finding K174, closed 2026-12-26: the library carries every stream's extended attribute as the
