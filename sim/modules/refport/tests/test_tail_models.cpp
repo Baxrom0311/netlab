@@ -1431,3 +1431,153 @@ TEST_CASE("manet_rte_mgr does the same at every thread count and partitioning",
             CHECK(once(partitions, threads) == base);
         }
 }
+
+// ---- mobile_ip_reg_mgr --------------------------------------------------------------------------
+// The reference's own mobile_ip_reg_mgr (mobile_ip/mobile_ip_reg_mgr.pr.m, C form by op_mko): the
+// module above UDP that carries Mobile IP's registration messages. PROVENANCE of these cases:
+// ours. What is asserted is what ref/src/mobile_ip_reg_mgr.pr.c says.
+//
+// What its default configuration does is wait in its initial state: it registers the process and
+// the protocol "ip-ip (MIP)" and "will not enable itself unless it is invoked by Mobile IP manager
+// process in the node" (:367-390). What is NOT run here: the wake-up and everything after it,
+// which needs the node's `mobile_ip_mgr` -- a child of the reference's IP that this product does
+// not have -- and is unguarded without one (src/refport_tail_models.cpp says how).
+
+namespace {
+
+struct MipSeen {
+    std::size_t found = 0;
+    bool own_process = false;
+    bool operator==(const MipSeen&) const = default;
+};
+MipSeen g_mip_seen;
+
+// Another module of the node, looking for the registration manager at 1 s as the reference's
+// Mobile IP manager would: by node and process name.
+class MipReader final : public Process {
+public:
+    const FsmDef& fsm() const override {
+        static const FsmDef def = [] {
+            FsmDef d;
+            d.model = "test_tail_mip_reader";
+            d.initial = "init";
+            d.states = {{"init", true, "init", "", "ask for the reading"}, {"idle", false, "", "", "read"}};
+            d.transitions = {{"init", "idle", "", "", "tr_0"}, {"idle", "idle", "", "read", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    void bind(Binder& b) override {
+        b.exec("init", &MipReader::init);
+        b.exec("read", &MipReader::read);
+    }
+
+private:
+    void init() { (void)kp::op_intrpt_schedule_self(1.0, 0); }
+    void read() {
+        const ObjId node = *kp::op_id_parent(*kp::op_id_self());
+        auto found = oms::oms_pr_process_discover(kInvalidObjId, "",
+                                                  {{"node objid", AttrValue{node}},
+                                                   {"process name", AttrValue{std::string("mobile_ip_reg_mgr")}}});
+        REQUIRE(found.has_value());
+        g_mip_seen.found = found->size();
+        if (found->size() == 1) g_mip_seen.own_process = found->front().module == g_kick_target;
+    }
+};
+
+Run mip_run(std::uint32_t partitions = 1, std::uint32_t threads = 1) {
+    g_mip_seen = {};
+    return run({.model = "mobile_ip_reg_mgr", .seconds = 5.0, .partitions = partitions, .threads = threads,
+                .setup = [](Network& net, ObjId mod) {
+                    REQUIRE(net.models()
+                                .add("test_tail_mip_reader",
+                                     [] { return std::unique_ptr<Process>(std::make_unique<MipReader>()); })
+                                .has_value());
+                    ModuleAttrs a;
+                    a.process_model = "test_tail_mip_reader";
+                    REQUIRE(net.add_module(net.object(mod).parent, "reader", ModuleKind::Processor, a).has_value());
+                }});
+}
+
+}  // namespace
+
+TEST_CASE("mobile_ip_reg_mgr with its defaults registers itself and waits for the Mobile IP manager",
+          "[refport][tail][mobile_ip_reg_mgr]") {
+    const Run r = mip_run();
+    INFO(joined(r.errors) << " | " << joined(r.driver_errors));
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    // One invocation, the begin-simulation interrupt: `Wait` is the initial state and blocks.
+    CHECK(r.invocations == 1);
+    CHECK(r.state == "Wait");
+    CHECK(r.ends == 0);
+    // :379-380 -- registered for the node under its own name, where the manager looks for it.
+    CHECK(g_mip_seen.found == 1);
+    CHECK(g_mip_seen.own_process);
+}
+
+TEST_CASE("mobile_ip_reg_mgr registers in every run of one program, not only the first",
+          "[refport][tail][mobile_ip_reg_mgr]") {
+    // `proto_reg_done` (:370) is a function static. The reference runs once a process; here the
+    // reference's statics start over with each network (finding K50), so a second run takes the
+    // same path as the first.
+    const Run a = mip_run();
+    const MipSeen first = g_mip_seen;
+    const Run b = mip_run();
+    CHECK(a.errors.empty());
+    CHECK(b.errors.empty());
+    CHECK(b.state == "Wait");
+    CHECK(b.calls == a.calls);
+    CHECK(g_mip_seen == first);
+}
+
+TEST_CASE("mobile_ip_reg_mgr declares the .pr.m's four Mobile IP compounds with their defaults",
+          "[refport][tail][mobile_ip_reg_mgr]") {
+    std::vector<AttrValue> got;
+    std::size_t v6_router_rows = 99;
+    (void)run({.model = "mobile_ip_reg_mgr", .seconds = 1.0,
+               .setup = [&](Network& net, ObjId mod) {
+                   REQUIRE((*net.models().declarer("mobile_ip_reg_mgr"))(net, mod).has_value());
+                   const ObjId host = std::get<ObjId>(*net.attr(mod, "Mobile IP Host Parameters"));
+                   REQUIRE(net.object(host).children.size() == 1);
+                   const ObjId row = net.object(host).children.at(0);
+                   got.push_back(*net.attr(row, "Home Agent IP Address"));
+                   const ObjId reg = std::get<ObjId>(*net.attr(row, "Registration Parameters"));
+                   REQUIRE(net.object(reg).children.size() == 1);
+                   got.push_back(*net.attr(net.object(reg).children.at(0), "Lifetime Request"));
+                   const ObjId v6 = std::get<ObjId>(*net.attr(mod, "Mobile IPv6 Host Parameters"));
+                   REQUIRE(net.object(v6).children.size() == 1);
+                   got.push_back(*net.attr(net.object(v6).children.at(0), "Home Agent Address"));
+                   v6_router_rows =
+                       net.object(std::get<ObjId>(*net.attr(mod, "Mobile IPv6 Router Parameters"))).children.size();
+                   REQUIRE(net.attr(mod, "Mobile IP Router Parameters").has_value());
+               }});
+    REQUIRE(got.size() == 3);
+    CHECK(std::get<std::string>(got[0]) == "Unassigned");
+    CHECK(std::get<std::int64_t>(got[1]) == 1800);
+    CHECK(std::get<std::string>(got[2]) == "-1");
+    CHECK(v6_router_rows == 0);
+}
+
+TEST_CASE("mobile_ip_reg_mgr does the same at every thread count and partitioning",
+          "[refport][tail][mobile_ip_reg_mgr][determinism]") {
+    struct Key {
+        std::string state;
+        std::uint64_t invocations, calls;
+        MipSeen seen;
+        std::vector<std::string> errors;
+        bool operator==(const Key&) const = default;
+    };
+    auto once = [](std::uint32_t partitions, std::uint32_t threads) {
+        const Run r = mip_run(partitions, threads);
+        return Key{r.state, r.invocations, r.calls, g_mip_seen, r.errors};
+    };
+    const Key base = once(1, 1);
+    REQUIRE(base.state == "Wait");
+    for (std::uint32_t partitions : {1u, 2u})
+        for (std::uint32_t threads : {1u, 2u, 4u}) {
+            INFO("partitions " << partitions << ", threads " << threads);
+            CHECK(once(partitions, threads) == base);
+        }
+}

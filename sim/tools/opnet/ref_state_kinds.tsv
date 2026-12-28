@@ -458,3 +458,4 @@ wlan_dispatch.pr.c	WLANC_DATA_QOS_FD	constant	a field index of the wlan packet f
 wlan_dispatch.pr.c	WLANC_DATA_TYPE_FD	constant	a field index of the wlan packet formats, looked up by name by the first station to start (wlan_support.ex.c:37-58)
 wlan_dispatch.pr.c	bss_id_type	network	how the run's stations identify their BSS, decided by the first station from its subnet (wlan_mac.pr.c, BSS_INIT)
 wlan_dispatch.pr.c	global_ap_pos_info_head	network	the list of the run's access points and their positions
+mobile_ip_reg_mgr.pr.c	proto_reg_done.0	handle	once-flag: the higher-layer protocol "ip-ip (MIP)" was registered in this run (:370, :384-388); the table it guards is ip_higher_layer_protocol_id_table, guarded in its own rows

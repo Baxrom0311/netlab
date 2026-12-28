@@ -116,6 +116,14 @@ void* _op_tcp_traffic_analyzer_alloc(::VosT_Poolmem_Class_Desc* obtype, int init
 void _op_tcp_traffic_analyzer_terminate(void);
 void _op_tcp_traffic_analyzer_diag(void);
 void _op_tcp_traffic_analyzer_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/mobile_ip_reg_mgr.pr.c defines.
+void mobile_ip_reg_mgr(void);
+::VosT_Poolmem_Class_Desc* _op_mobile_ip_reg_mgr_init(int* init_block_ptr);
+void* _op_mobile_ip_reg_mgr_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_mobile_ip_reg_mgr_terminate(void);
+void _op_mobile_ip_reg_mgr_diag(void);
+void _op_mobile_ip_reg_mgr_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/manet_rte_mgr.pr.c defines.
 void manet_rte_mgr(void);
 ::VosT_Poolmem_Class_Desc* _op_manet_rte_mgr_init(int* init_block_ptr);
@@ -702,6 +710,64 @@ const FsmDef& manet_rte_mgr_table() {
     return def;
 }
 
+// mobile_ip/mobile_ip_reg_mgr: the module above UDP that carries Mobile IP's registration
+// messages, in the library's WLAN, WiMAX, TDMA and smart-MAC stations and routers. Its initial
+// state `Wait` registers the process under the name "mobile_ip_reg_mgr" and, once a run, the
+// higher-layer protocol "ip-ip (MIP)" (ref/src/mobile_ip_reg_mgr.pr.c:367-390), and blocks: "This
+// process will not enable itself unless it is invoked by Mobile IP manager process in the node".
+// The interrupt that wakes it finds the process registered as "mobile_ip_mgr" and the node's UDP,
+// opens UDP port 434 and registers four statistics (:397-461); from then on `Idle` turns a
+// process interrupt into a registration request or reply sent to UDP, and a packet from UDP into
+// an ICI and a process interrupt for the manager.
+//
+// What this product does with it:
+//  - Nothing here is `mobile_ip_mgr`: in the reference it is a child of IP, and our IP creates
+//    none. With Mobile IP at its default, disabled, the reference's does not wake this process
+//    either, so the default configuration is the same on both sides: it waits for the whole run.
+//  - The wake-up is unguarded in the reference. ANY interrupt in `Wait` runs it; on a node with no
+//    manager the first op_prg_list_access answers OPC_NIL, oms_pr_attr_get fails without writing
+//    `mip_mgr_phndl`, and when the node has no UDP either `neighbor_mod_objid` is read
+//    uninitialised at :430 (finding K142). Nothing in a library device sends this module an interrupt.
+//  - `proto_reg_done` (:370) is a once-flag shared by every instance in the run
+//    (sim/tools/opnet/ref_state_kinds.tsv).
+const FsmDef& mobile_ip_reg_mgr_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/mobile_ip_reg_mgr.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "mobile_ip_reg_mgr";
+        d.initial = "Wait";
+        d.states = {
+            {"Idle", false, "e0", "x0", ""},
+            {"To mobile IP", true, "e1", "", ""},
+            {"To UDP", true, "e2", "", ""},
+            {"Wait", false, "e3", "x3", ""},
+        };
+        d.transitions = {
+            {"Idle", "To UDP", "c0_0", "", "tr_7"},  // REMOTE_INTRPT
+            {"Idle", "To mobile IP", "c0_1", "", "tr_8"},  // PK_ARRIVAL
+            {"To mobile IP", "Idle", "default", "", "tr_10"},
+            {"To UDP", "Idle", "default", "", "tr_9"},
+            {"Wait", "Idle", "default", "", "tr_12"},
+        };
+        d.state_vars = {"Objid own_objid", "Objid own_node_objid", "int input_strm", "int output_strm",
+                        "Ici* command_ici_ptr", "Prohandle mip_mgr_phndl", "Stathandle reg_rcvd_pkts_sh",
+                        "Stathandle reg_rcvd_bits_sh", "Stathandle reg_sent_pkts_sh", "Stathandle reg_sent_bits_sh"};
+        d.temp_vars = {"int intrpt_type", "int ind", "List proc_record_handle_list",
+                       "OmsT_Pr_Handle process_record_handle", "Objid neighbor_mod_objid", "char pk_format_name[128]",
+                       "IpT_Address home_address", "IpT_Address ha_address", "IpT_Address care_of_address",
+                       "IpT_Address dest_address", "int reg_type", "int lifetime_req", "int lifetime_grant",
+                       "int reply_code", "int identification", "Packet* reg_pkptr", "Ici* reg_ici_ptr",
+                       "Boolean simultaneous_binding"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("mobile_ip_reg_mgr"));
+        d.doc = "The reference's own mobile_ip_reg_mgr, generated from mobile_ip/mobile_ip_reg_mgr.pr.m by the "
+                "reference's op_mko: waits for the node's Mobile IP manager, then carries its registration "
+                "requests and replies over UDP port 434.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -722,6 +788,7 @@ NETLAB_REF_MODEL(kDocsisAttributeDefiner, docsis_attribute_definer);
 NETLAB_REF_MODEL(kSerialHub, serial_hub);
 NETLAB_REF_MODEL(kOmsFailrec, oms_failrec);
 NETLAB_REF_MODEL(kManetRteMgr, manet_rte_mgr);
+NETLAB_REF_MODEL(kMobileIpRegMgr, mobile_ip_reg_mgr);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -742,7 +809,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
                               &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo,
                               &kSmartMacConfig, &kDocsisAttributeDefiner, &kSerialHub, &kOmsFailrec,
-                              &kManetRteMgr}) {
+                              &kManetRteMgr, &kMobileIpRegMgr}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
     }
@@ -759,6 +826,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
         {"smart_mac_config", &declare_from_prm<prm::index_of("smart_mac_config")>},
         {"docsis_attribute_definer", &declare_from_prm<prm::index_of("docsis_attribute_definer")>},
         {"manet_rte_mgr", &declare_from_prm<prm::index_of("manet_rte_mgr")>},
+        {"mobile_ip_reg_mgr", &declare_from_prm<prm::index_of("mobile_ip_reg_mgr")>},
     };
     for (const Declarer& dc : kDeclarers)
         if (auto r = reg.add_declarer(dc.model, dc.fn); !r && first_failure) first_failure = r;

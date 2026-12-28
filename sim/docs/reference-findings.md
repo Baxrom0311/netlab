@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 75
+    open findings: 76
 
 ## Settled by a reading, and NOT a finding
 
@@ -12806,3 +12806,35 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[manet_rte_mgr]"`
   (`sim/modules/refport/tests/test_tail_models.cpp`) pin the waiting; nothing pins the missing
   refusal.
+
+### K142 — `mobile_ip_reg_mgr` wakes on any interrupt, and without a Mobile IP manager it reads an object id it never wrote
+
+- **Module:** refport (`mobile_ip_reg_mgr`); found by porting it
+- **Status:** open 2026-12-24, PLAUSIBLE: read from the source on both sides, not run -- running
+  it is the undefined read itself
+- **Reference:** `mobile_ip/mobile_ip_reg_mgr.pr.m` (its generated C form,
+  `sim/modules/refport/ref/src/mobile_ip_reg_mgr.pr.c`): `:367` (`Wait`, the initial state, is
+  unforced and has one transition, `default`, at `:466`), `:397-412` (on the next interrupt of ANY
+  kind: discover the process named "mobile_ip_mgr" on the node, take the list's head, read its
+  "process handle"), `:417-427` (discover the node's "udp", take the head, read its "module
+  objid" into `neighbor_mod_objid`, a temporary declared at `:138` with no initial value),
+  `:430` (`oms_tan_neighbor_streams_find (own_objid, neighbor_mod_objid, ...)`), `:441-445`
+  (create a UDP port by a forced remote interrupt at `neighbor_mod_objid`)
+- **Ours:** `sim/modules/refport/src/refport_tail_models.cpp` (`mobile_ip_reg_mgr_table`, which
+  says so); `sim/modules/refport/src/ref_ip_support.cpp` (`oms_pr_attr_get` answers failure for a
+  nil handle and writes nothing, as the reference's does)
+- **What differs:** nothing: the hazard is the reference's and is carried verbatim. The model's
+  own comment says it "will not enable itself unless it is invoked by Mobile IP manager process in
+  the node", and nothing enforces that. With no "mobile_ip_mgr" on the node the first list is
+  empty, its head is nil, and `mip_mgr_phndl` is left unwritten; with no UDP either,
+  `neighbor_mod_objid` is read uninitialised at `:430` and a remote interrupt is forced at
+  whatever it holds. With a UDP and no manager the wake-up completes and the first later packet
+  or process interrupt schedules an interrupt for the unwritten process handle (`:251`).
+- **Observable:** none here. Nothing in this product is `mobile_ip_mgr` -- in the reference it is
+  a child of IP, and our IP creates none -- and no module of a library device sends this one an
+  interrupt, so the model stays in `Wait` for the run. Clang's flow analysis reports no site for
+  the file (the gate's run, 2026-12-24): the value is written through a pointer on the path that
+  succeeds, which is why this is a reading and not a compiler's finding.
+- **Tests:** `netlab_refport_tests "[mobile_ip_reg_mgr]"`
+  (`sim/modules/refport/tests/test_tail_models.cpp`) pin the waiting; the wake-up is deliberately
+  not run.

@@ -396,6 +396,7 @@ GENERATED = [
     'ip/serial_hub.pr.m',
     'utilities/oms/oms_failrec.pr.m',
     'manet/manet_rte_mgr.pr.m',
+    'mobile_ip/mobile_ip_reg_mgr.pr.m',
     'wireless_lan/wlan_dispatch.pr.m',
     'wireless_lan/wlan_mac_interface.pr.m',
 ]
