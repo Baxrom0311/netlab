@@ -12,6 +12,7 @@
 // Timing uses netlab::netmodel's pipeline arithmetic (`stages::transmission_delay`) and its
 // `dpt_error`/`dpt_ecc` semantics: `ber` bit errors drawn binomially, a frame rejected when the
 // error fraction exceeds the receiver's `ecc threshold`. Ethernet links default to ber = 0.
+#include <optional>
 #include <cstdint>
 #include <deque>
 #include <string_view>
@@ -82,11 +83,16 @@ private:
     void init_enter();
     void idle_exit();
     void start_next(std::size_t ch);
+    bool in_hub();
 
     std::vector<Channel> ch_;
     ObjId self_ = process::kInvalidObjId;
     ObjId peer_rx_ = process::kInvalidObjId;
     SimTime prop_delay_{};
+    // Whether this transmitter is a hub's (finding W49), asked once, at the first frame: the hub
+    // registers its protocol in its own begin-simulation interrupt, which may run after this
+    // module's.
+    std::optional<bool> in_hub_;
 };
 
 // `eth_pt_rx`: channel i takes what arrives on input stream i (the far transmitter's channel i)
@@ -114,6 +120,10 @@ private:
     double ecc_threshold_ = 0;
     std::vector<Channel> ch_;
     ObjId self_ = process::kInvalidObjId;
+    bool fed_by_hub();
+    // Whether the transmitter at the far end of this receiver's link is a hub's (finding W49),
+    // asked once, at the first frame.
+    std::optional<bool> fed_by_hub_;
 };
 
 void register_transceiver_models(process::ProcessModelRegistry& reg);
