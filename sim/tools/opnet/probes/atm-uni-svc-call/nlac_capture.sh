@@ -29,12 +29,18 @@ BIN='C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin'
 INST='C:\Program Files\OPNET\14.5.A\models'
 MOD='C:\Users\Docker\op_models'
 ADM='C:\Users\Docker\op_admin'
-SUB=${NLAC_SUB:-nlac}
+# NLAC_CASE=cbr (2026-12-25) builds and captures atm-cbr-ubr-priority instead: the same copies,
+# the network NLAC2 and its probe list (NLACmk net2/probe2), its own patterns, share directory
+# and staging. Unset, everything below is what captured atm-uni-svc-call.
+CASE=${NLAC_CASE:-svc}
+case "$CASE" in svc|cbr) ;; *) echo "NLAC_CASE must be svc or cbr"; exit 64 ;; esac
+if [ "$CASE" = cbr ]; then SUB=${NLAC_SUB:-nlac2}; else SUB=${NLAC_SUB:-nlac}; fi
 SRC="\\\\172.30.0.1\\Data\\export\\$SUB"
 HOSTDIR="$HOME/windows_share/export/$SUB"
 HERE=$(cd "$(dirname "$0")" && pwd)
 NET=NLAC1
 DURATION=10.005
+[ "$CASE" = cbr ] && { NET=NLAC2; DURATION=1.005; }
 DEADLINE=${NLAC_DEADLINE:-900}     # s per run; the reference's speed on this network is unmeasured
 LOCAL='C:\Users\Docker\nlac_stage'
 mkdir -p "$HOSTDIR"
@@ -150,9 +156,29 @@ PATTERNS=(
   "...dst.ATM_layer.ATM VC.Throughput (cells) $VCDST"
   "...dst.ATM_layer.ATM VC.Throughput (bits) $VCDST"
 )
+TRY_IDX=(0 3 9)   # try's three quick exports: the setup time, the packets, a VC series
+# atm-cbr-ubr-priority (sim/validation/cases/atm-cbr-ubr-priority.md): none of its patterns names an
+# annotated vector, so none waits on a header.
+if [ "$CASE" = cbr ]; then
+  PATTERNS=(
+    "...ubr.ATM_call_control.ATM.Call Setup Time (sec)"
+    "...cbr.ATM_call_control.ATM.Call Setup Time (sec)"
+    "...ubr.ATM_call_control.ATM.Call Blocking Ratio (%)"
+    "...cbr.ATM_call_control.ATM.Call Blocking Ratio (%)"
+    "...ubr.traf_src.ATM.Load (bits)"
+    "...cbr.traf_src.ATM.Load (bits)"
+    "...ubr.traf_src.ATM.Delay (secs) -->"
+    "...cbr.traf_src.ATM.Delay (secs) -->"
+    "...dst.traf_sink.ATM.Throughput (pkts)"
+    "...dst.traf_sink.ATM.Throughput (bits)"
+    "...dst.ATM_layer.ATM.CBR Cell Delay (sec)"
+    "...dst.ATM_layer.ATM.UBR Cell Delay (sec)"
+  )
+  TRY_IDX=(1 8 10)
+fi
 FORMAT='HOS#'; HDRFORMAT='HOSF#tT-vsmM'
 
-run_lines() {   # <seed>: one bounded run of NLAC1 (run.sh's form of the command), its output shown
+run_lines() {   # <seed>: one bounded run of $NET (run.sh's form of the command), its output shown
   local s=$1
   bounded "R$s" op_runsim.exe "$DEADLINE" "\"$BIN\\op_runsim.exe\" -net_name $NET -duration $DURATION -seed $s -kernel_type development -probe $NET -ov_file NLACs$s -log_file NLACs$s -noprompt >\"$MOD\\NLACs$s.run.out\" 2>&1"
   printf '%s\n' "echo === run output: & type \"$MOD\\NLACs$s.run.out\""
@@ -190,8 +216,14 @@ gen)
   COPIED=$(for n in $EXS; do echo "${n##*/}"; done | paste -sd,)
   SETS=$(python3 -I "$HERE/ext_sets.py" "${NLAC_STD:-$HOME/opnet_std/std-full-2026-12-24}" --pruned "$PRUNED" --kept "$KEPT" --copied "$COPIED") || exit 1
   REQUIRED=$(sed -n 's/^required //p' <<< "$SETS"); NETEXT=$(sed -n 's/^network //p' <<< "$SETS")
-  echo "pruned models require: $REQUIRED"; echo "NLAC1 adds: $NETEXT"
+  echo "pruned models require: $REQUIRED"; echo "$NET adds: $NETEXT"
   NETARGS=""; for n in $NETEXT; do NETARGS="$NETARGS ext=$n"; done
+  if [ "$CASE" = cbr ]; then
+    # The values of sim/modules/validate/src/case_atm_cbr_ubr.cpp's c.model.params, in net2's order.
+    NETLINE="NLACmk.dev32.i0.em.x net2 $NET NLACsrc NLACsw NLACdst NLAClk 155520000 77760000 1e-06 \"constant (0.01)\" \"constant (1000)\" \"constant (0.1)\" \"constant (9180)\" \"constant (0.1005)\" \"constant (40)\" NLAK3N$NETARGS"; PROBECMD=probe2
+  else
+    NETLINE="NLACmk.dev32.i0.em.x net $NET NLACsrc NLACsw NLACdst NLAClk 155520000 1e-06 \"constant (0.1)\" \"constant (0.01)\" \"constant (125)\" NLAK3N$NETARGS"; PROBECMD=probe
+  fi
   COPIES=$(echo "$PROCS" | awk '{n=$1; sub(/.*\//,"",n); print n}' | while read -r n; do target "$n"; done | paste -sd' ')
   # One .bat on the share, called in one submission: 27 process lines each carry all 42 renames.
   cp "$HERE/NLACmk.em.c" "$HERE/../k121-ici-struct/NLAKmk.em.c" "$HOSTDIR/"
@@ -210,8 +242,8 @@ gen)
     while read -r p w d; do n=${p##*/}; printf '%s\n' "echo === proc $n: & NLACmk.dev32.i0.em.x proc $n $(target "$n") $w$R${d:+ $d}"; done <<< "$PROCS"
     while read -r nd out; do printf '%s\n' "echo === node $nd: & NLACmk.dev32.i0.em.x node $nd $out 7$R"; done <<< "$NODES"
     printf '%s\n' "echo === link: & NLACmk.dev32.i0.em.x link NLAClk" \
-      "echo === net: & NLACmk.dev32.i0.em.x net $NET NLACsrc NLACsw NLACdst NLAClk 155520000 1e-06 \"constant (0.1)\" \"constant (0.01)\" \"constant (125)\" NLAK3N$NETARGS" \
-      "echo === probe: & NLACmk.dev32.i0.em.x probe $NET" \
+      "echo === net: & $NETLINE" \
+      "echo === probe: & NLACmk.dev32.i0.em.x $PROBECMD $NET" \
       "echo === extcheck: & NLACmk.dev32.i0.em.x extcheck $NET $COPIES -- $REQUIRED -- link_delay" \
       "echo === NLAC files now: & dir /a-d NLAC*" "echo NLAC_GEN_END"; } | sed 's/$/\r/' > "$bat"
   TMO=3600 submit "copy /y \"$SRC\\NLACgen.bat\" \"$MOD\\NLACgen.bat\" >nul & cd /d \"$MOD\" & call NLACgen.bat" | tr -d '\r' | tee "$HOSTDIR/gen.txt"
@@ -229,9 +261,9 @@ try)
     run_lines "$s"
     printf '%s\n' "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_after_try.txt\"" \
       "echo === header: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_header -vector_header_format $HDRFORMAT -output_file_path \"$SRC\\NLAChdr-try.txt\" -time_precision 17 -data_precision 17" \
-      "echo === setup: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-setup.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[0]}\"" \
-      "echo === packets: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-pkts.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[3]}\"" \
-      "echo === vc: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-vc.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[9]}\"" \
+      "echo === setup: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-setup.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[${TRY_IDX[0]}]}\"" \
+      "echo === packets: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-pkts.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[${TRY_IDX[1]}]}\"" \
+      "echo === vc: & \"$BIN\\op_cvov.exe\" -m NLACs$s -vector_data -vector_data_format $FORMAT -output_file_path \"$SRC\\NLACtry-vc.txt\" -time_precision 17 -data_precision 17 -vector_patterns \"${PATTERNS[${TRY_IDX[2]}]}\"" \
       "echo NLAC_TRY_END"; } | sed 's/$/\r/' > "$bat"
   TMO=$((DEADLINE + 600)) submit "copy /y \"$SRC\\NLACtry.bat\" \"$MOD\\NLACtry.bat\" >nul & cd /d \"$MOD\" & call NLACtry.bat" | tr -d '\r' | tee "$HOSTDIR/try.txt"
   same_inst inst_before_try.txt inst_after_try.txt
@@ -263,7 +295,8 @@ seeds|stage)
     TMO=$(( n * (DEADLINE + 300) + 600 )) submit "copy /y \"$SRC\\NLACcap.bat\" \"$MOD\\NLACcap.bat\" >nul & cd /d \"$MOD\" & (call NLACcap.bat) > \"$SRC\\NLAClog_capture.txt\" 2>&1 & echo CAPTURE_SUBMITTED_DONE"
     same_inst inst_before_seeds.txt inst_after_seeds.txt
   else
-    STAGE="${NLAC_STAGE:-$HOME/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/staging}"; mkdir -p "$STAGE"
+    stage_case=atm-uni-svc-call; [ "$CASE" = cbr ] && stage_case=atm-cbr-ubr-priority
+    STAGE="${NLAC_STAGE:-$HOME/netlab-oracles/opnet/ema/refroot/$stage_case/staging}"; mkdir -p "$STAGE"
     for s in $SEEDS; do
       out="$STAGE/seed-$s.txt"
       { printf '#!netlab-opnet-export 1\n#@tool     op_cvov\n#@mode     vector_data\n#@format   %s\n' "$FORMAT"
