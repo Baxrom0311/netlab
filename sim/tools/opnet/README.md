@@ -294,3 +294,43 @@ inflates the arity of every procedure that takes prose.
 ```sh
 python3 sim/tools/opnet/port_gap.py ~/opnet_std/std --mode arity --names op_pk_nfd_set,op_sim_end
 ```
+
+### Two figures, not one: the ceiling moves with the flags
+
+`port_gap.py` sets `HOST_PC_INTEL_LINUX` and `OPD_PARALLEL` as defaults rather than as `--cflags`,
+because `sim/modules/refport/CMakeLists.txt` sets both and a tool that measures a configuration
+nobody builds is worse than no tool. `OPD_PARALLEL` was set in the build by #215 and reached this
+script only on 2026-12-21; every figure published in between described a tree that does not exist.
+
+It matters because the define does not move both trees the same way. Measured here, gcc 15.2,
+all 555 sources:
+
+| | our headers | the reference's own `sys/include` |
+|---|---|---|
+| without `-DOPD_PARALLEL` | 469 | 476 |
+| with it (what the build uses) | 473 | **473** |
+
+So the honest statement is "473 of 555, against a ceiling of 473 under the same flags", and a
+`syntax` figure quoted without the ceiling beside it, measured the same way, says very little.
+
+### libxml2: measured and refused
+
+Two sources, `mainframe/mframe_supp.ex.c` and `servers/server_import.ex.c`, include
+`libxml/tree.h`. The reference bundles libxml2 2.4.20 inside its own
+`sys/include/libxml/`, which is how those two clear at the ceiling.
+
+They are not blocked on anything in `refport/include/`. With `-I/usr/include/libxml2` from this
+machine's system package both compile clean and `syntax` reads **475 of 555 against 473** --
+measured 2026-12-21, and above the ceiling only because the ceiling's own run has no such flag.
+
+It is refused, on two grounds that are worth keeping separate:
+
+* **Licence, for copying.** libxml2 is Daniel Veillard's, not Riverbed's. `sim/CONTRACT.md`'s
+  permission reaches Riverbed's code and nothing else, so the bundled copy must not go under
+  `ref/`. Linking the system library would be permissible -- libxml2 is MIT and linking is not
+  copying -- so this ground rules out vendoring, not the dependency.
+* **Proportion, for linking.** It buys two utility sources, neither a protocol model, at the price
+  of a hard external dependency on the module that carries the whole port. This tree configures
+  and builds with no Qt on a machine with no Qt; `refport` keeps the same property.
+
+Revisit it if a protocol model turns out to want libxml2, and name that model when you do.

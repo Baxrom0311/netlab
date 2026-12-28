@@ -71,6 +71,16 @@ that run. Never `git add -A`. Never `git add -u` on a merge you have not re-read
 marker has been committed that way. **Build and run the merge, not just your branch**: four times
 across two waves a defect appeared only on the merged tree while both branches passed.
 
+**A check that cannot fail is not a check**, and this is the same failure wearing different
+clothes. `ninja -C build | grep -E 'error|FAILED' | head` reported nothing and exited **0** while
+the build had failed: `head` closed the pipe, and the exit status came from the tail of the
+pipeline rather than from `ninja`. A clean build was reported on that basis; Clang and `ctest`
+caught it minutes later. Redirect to a log and read the **builder's own** exit code —
+`ninja … > build.log 2>&1; echo $?` — then grep the log. The same question settles the whole
+family, figures included: *if this had gone wrong, would what I just ran have told me?* Ask it of
+your own `static_assert`s too — a tautology compiles forever and guards nothing, so when you add
+one, make it fail once on purpose before you trust it.
+
 ## 6. What a number means
 
 - **preprocesses** → every header was found. Nothing about declarations.

@@ -67,6 +67,28 @@ static_assert(static_cast<np::ObjId>(OPC_OBJID_INVALID) == np::kInvalidObjId);
 static_assert(static_cast<np::ObjId>(OPC_OBJID_UNIVERSAL) != np::kInvalidObjId);
 static_assert(static_cast<np::ObjId>(OPC_OBJID_KERNEL) != np::kInvalidObjId);
 static_assert(static_cast<np::ObjId>(OPC_OBJID_NULL) != np::kInvalidObjId);
+// DISTINCT means pairwise, and the three above only check each against INVALID. The collapse that
+// #207 fixed was INVALID onto UNIVERSAL; nothing yet stopped the same thing happening between the
+// other two. atm/ams_support_v2.ex.c:985-987 switches on OPC_OBJID_NULL and OPC_OBJID_INVALID in
+// adjacent cases, which stops compiling the moment any pair coincides.
+static_assert(static_cast<np::ObjId>(OPC_OBJID_UNIVERSAL) != static_cast<np::ObjId>(OPC_OBJID_KERNEL));
+static_assert(static_cast<np::ObjId>(OPC_OBJID_UNIVERSAL) != static_cast<np::ObjId>(OPC_OBJID_NULL));
+static_assert(static_cast<np::ObjId>(OPC_OBJID_KERNEL) != static_cast<np::ObjId>(OPC_OBJID_NULL));
+
+// KNOWN DEVIATION, asserted so that closing it cannot be done silently. ::Objid is `int`
+// (opnet.h:61, p_objid_type.h:30-31) and netlab::process::ObjId is std::uint32_t
+// (process/types.hpp:19). The sizes match and the four constants above agree bit for bit, so
+// every id crossing this seam round-trips -- but the two types disagree about ORDER, and
+// `if (objid < 0)` is a valid invalid-check in reference C that can never be true in ours.
+//
+// It is left open on purpose. Measured 2026-12-21: 51 std::map/std::set containers across the
+// simulator are keyed on ObjId and several are iterated, so flipping ObjId to signed reorders
+// every one of them -- a change to the determinism contract, which CLAUDE.md requires be tested
+// as such, and not worth the two reference sources it would buy. If someone makes the two agree,
+// THIS assert fires and sends them here to read why, which a comment alone would not.
+static_assert(std::is_signed_v<::Objid> != std::is_signed_v<np::ObjId>,
+              "Objid/ObjId signedness now agrees -- see the note above: re-test determinism "
+              "against the 51 ObjId-keyed ordered containers before deleting this assert.");
 static_assert(OPC_DBL_INFINITY == np::kInfiniteDouble);
 static_assert(OPC_DBL_INVALID == np::kDisabledDouble);
 
@@ -1544,8 +1566,8 @@ NETLAB_NO_ANALOGUE(::Compcode, op_sar_rsmbuf_pk_flush, (::Sbhandle, double))
 NETLAB_NO_ANALOGUE(int, op_anim_macro_create, (const char*))
 NETLAB_NO_ANALOGUE(::Anvid, op_anim_lprobe_anvid, (const char*))
 NETLAB_NO_ANALOGUE(void, op_anim_macro_close, (int))
-NETLAB_NO_ANALOGUE(void*, op_apptrack_create, (const char*, const char*))
-NETLAB_NO_ANALOGUE(void, op_apptrack_destroy, (void*))
+NETLAB_NO_ANALOGUE(::Apptrackhandle, op_apptrack_create, (const char*, const char*))
+NETLAB_NO_ANALOGUE(::Compcode, op_apptrack_destroy, (::Apptrackhandle))
 NETLAB_NO_ANALOGUE(::Compcode, op_radio_txch_rxgroup_get, (::Objid, int*, ::Objid**))
 NETLAB_NO_ANALOGUE(::Compcode, op_radio_txch_rxgroup_set, (::Objid, int, ::Objid*))
 NETLAB_NO_ANALOGUE(void, op_rte_topo_print, (::Topology*))
