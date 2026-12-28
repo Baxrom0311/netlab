@@ -15,6 +15,7 @@
 // Until I23 closed, every node holding both models ended the run at t = 0 on ARP's diagnosis, so
 // the second station received nothing (shown red by reverting sim/modules/arp/src/ip_arp_v4.cpp).
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -22,6 +23,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -52,7 +54,7 @@ std::string slurp(const fs::path& p) {
     return ss.str();
 }
 
-const NodeModel& device(std::string_view name) {
+const std::vector<model::Model>& library() {
     static const std::vector<model::Model> lib = [] {
         const fs::path dir(NLM_DEVICE_LIB_DIR);
         std::vector<fs::path> files;
@@ -68,7 +70,11 @@ const NodeModel& device(std::string_view name) {
         REQUIRE(model::apply_module_attr_presets(out, slurp(dir / "module_attr_presets.tsv")).has_value());
         return out;
     }();
-    for (const auto& m : lib)
+    return lib;
+}
+
+const NodeModel& device(std::string_view name) {
+    for (const auto& m : library())
         for (const auto& nm : m.node_models)
             if (nm.name == name) return nm;
     FAIL("no device " << name);
@@ -77,21 +83,25 @@ const NodeModel& device(std::string_view name) {
 
 constexpr std::string_view kStation = "ethernet_ip_station_adv";
 
-// What the reference's node model gives the station's two streams between ip and arp and the
-// device library does not carry: the extended attribute `ip addr index` = 0, which names the
+// What the reference's node model gives the station's two streams between ip and arp, and the
+// device library now carries: the extended attribute `ip addr index` = 0, which names the
 // `Interface Information` row the stream serves (ethernet_ip_station_adv.nd.m, streams `port_0`
-// and `in_port_0`; finding K174). Our IP binds an interface to its streams by it
-// (ip/src/iface_plan.cpp, discover_iface_streams); without it IP's one interface has no stream and
-// is Unconnected, so the ARP finds no interface to serve and stays idle, as the reference's would.
-void tag_ip_arp_streams(process::Network& net, const model::DeviceInstance& d) {
+// and `in_port_0`). Our IP binds an interface to its streams by it (ip/src/iface_plan.cpp,
+// discover_iface_streams); without it IP's one interface has no stream and is Unconnected, so the
+// ARP finds no interface to serve and stays idle. Until finding K174 was closed this test wrote the
+// two values itself; now it requires that they arrive from the library, and writes nothing.
+void require_ip_arp_streams_tagged(const process::Network& net, const model::DeviceInstance& d) {
     int tagged = 0;
     for (const auto& [from, to] : {std::pair{"ip", "arp"}, std::pair{"arp", "ip"}}) {
-        process::ProcessorModule* m = net.module(d.module(from));
+        const process::ProcessorModule* m = net.module(d.module(from));
         REQUIRE(m != nullptr);
         for (const auto& o : m->out_streams()) {
             if (o.dest_module != d.module(to)) continue;
-            REQUIRE_FALSE(net.attr(o.stream, "ip addr index").has_value());  // the day the library carries it, this goes
-            net.set_attr(o.stream, "ip addr index", AttrValue{std::int64_t{0}});
+            INFO(from << " -> " << to);
+            const auto v = net.attr(o.stream, "ip addr index");
+            REQUIRE(v.has_value());
+            REQUIRE(std::holds_alternative<std::int64_t>(*v));
+            CHECK(std::get<std::int64_t>(*v) == 0);
             ++tagged;
         }
     }
@@ -138,8 +148,8 @@ Outcome run(int packets, std::uint32_t threads = 1, std::uint32_t parts = 1, boo
     REQUIRE(a.has_value());
     auto b = model::instantiate_device(net, device(kStation), "b", parts > 1 ? 1 : 0);
     REQUIRE(b.has_value());
-    tag_ip_arp_streams(net, *a);
-    tag_ip_arp_streams(net, *b);
+    require_ip_arp_streams_tagged(net, *a);
+    require_ip_arp_streams_tagged(net, *b);
     process::LinkAttrs la;
     la.data_rate = 1e8;
     la.delay = SimTime::from_us(1);
@@ -263,4 +273,38 @@ TEST_CASE("with ARP Sim Efficiency at its default no unicast datagram leaves, fo
     CHECK(o.a_tx == 0);
     CHECK(o.b_tx == 0);
     CHECK(nonzero_at(o.b_rcvd).empty());
+}
+
+// Finding K174, closed 2026-12-26: the library carries every stream's extended attribute as the
+// node model sets it. Measured from the regenerated library the same day: 4022 streams in 214
+// devices carry `ip addr index` (the extracted node models hold 4026; the other 4 are
+// fddi2_gtwy_adv's, which the importer skips for its duplicate module name), and every one of the
+// 213 devices holding ip_dispatch has at least one, so none of them is left with an interface that
+// no stream reaches.
+TEST_CASE("every library device holding ip_dispatch has its interfaces' streams tagged (K174)", "[devices][ip][k174]") {
+    std::size_t tagged = 0, with_tags = 0, with_ip = 0;
+    for (const auto& m : library())
+        for (const auto& nm : m.node_models) {
+            std::size_t here = 0;
+            for (const auto& c : nm.connections)
+                for (const auto& a : c.attrs)
+                    if (a.name == "ip addr index") {
+                        INFO(nm.name << " connection " << c.name);
+                        CHECK(c.kind == model::ConnKind::Stream);
+                        CHECK(a.value.kind == model::ValueKind::Int);
+                        CHECK(a.value.i >= 0);
+                        ++here;
+                    }
+            tagged += here;
+            if (here > 0) ++with_tags;
+            const bool ip = std::any_of(nm.modules.begin(), nm.modules.end(),
+                                        [](const model::Module& x) { return x.process_model == "ip_dispatch"; });
+            if (!ip) continue;
+            ++with_ip;
+            INFO(nm.name);
+            CHECK(here > 0);
+        }
+    CHECK(tagged == 4022);
+    CHECK(with_tags == 214);
+    CHECK(with_ip == 213);
 }
