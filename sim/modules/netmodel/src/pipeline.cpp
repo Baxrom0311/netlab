@@ -356,6 +356,12 @@ Stage radio_power() {
         const double centre = tx->min_frequency_hz + tx->bandwidth_hz / 2.0;
         const double overlap = band_overlap(tx->min_frequency_hz, tx->bandwidth_hz, rx->min_frequency_hz, rx->bandwidth_hz);
         td.rcvd_power_w = friis_power_w(tx->power_w, td.tx_gain_db, td.rx_gain_db, centre, td.distance_m) * overlap;
+        // `dra_power.ps.c:49-58`: a VALID packet, but "if the receiving node is disabled, then the
+        // channel match should be set to noise" (`OPC_TDA_RA_ND_FAIL`; `wlan_power.ps.c:144-149`
+        // likewise). The power is computed all the same, in both, so the frame still counts as
+        // interference (finding K152). Nothing in netmodel::Network sets node_failed (it has no
+        // failures); the wireless medium does.
+        if (td.node_failed && td.match == MatchStatus::Valid) td.match = MatchStatus::Noise;
     };
 }
 
