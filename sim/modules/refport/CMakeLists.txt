@@ -1465,6 +1465,7 @@ add_executable(netlab_refport_tests
   tests/test_k6_struct_fields.cpp
   tests/k121_ici_probe.c
   tests/test_k121_ici_probe.cpp
+  tests/test_ici_unset_attrs.cpp
   tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
@@ -1576,6 +1577,33 @@ add_test(NAME netlab_refport_refuses_ici_write_in_flight
           "-DNETLAB_MESSAGE=op_ici_attr_set_int32 (an ICI with a copy on its way to another partition; finding K58)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_ici_write_in_flight PROPERTIES TIMEOUT 120)
+# Findings K144 and K143 (tests/test_ici_unset_attrs.cpp): a structure this product carries as text
+# crosses to reference C as a whole pointer or not at all, and the two places where the reference
+# itself would dereference the nil an unset attribute reads as are refused by name.
+add_test(NAME netlab_refport_refuses_text_struct_get
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k144_get_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_get (a structure attribute carried as text, with no materialiser registered for it; finding K144)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_text_struct_get PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_text_struct_set
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k144_set_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_set (a structure attribute carried as text, with no store registered for it; finding K144)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_text_struct_set PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_unset_encap_dest_addr
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k143_encap_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_get (inet_encap_req dest_addr reads nil, and the reference's ip_encap_v4 dereferences it; finding K143)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_unset_encap_dest_addr PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_unset_arp_next_addr
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k143_ipif_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_get_ptr (ip_arp_req_v4 next_addr reads nil, and the reference's ams_ipif_v4 dereferences it; finding K143)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_unset_arp_next_addr PROPERTIES TIMEOUT 120)
 # Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
 # other for the whole run, whichever comes first.
 add_test(NAME netlab_refport_refuses_attr_read_of_written

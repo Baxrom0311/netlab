@@ -8522,14 +8522,17 @@ should not spend it again.
 ### K2 — an attribute with no declared default must make op_ici_attr_get FAIL; ours returns zero and succeeds
 
 - **Module:** process, udp, tcp, ip, apps
-- **Status:** open 2026-12-24, reopened: VERIFIED wrong on the reference's kernel for every kind
-  the installation declares. Measured on 2026-12-24 by the NLAK probe in two batches
+- **Status:** closed 2026-12-25, VERIFIED on the reference's kernel for every kind the
+  installation declares, and ours now answers as it does. Measured on 2026-12-24 by the NLAK
+  probe in two batches
   (`sim/tools/opnet/probes/k121-ici-struct/NLAKmk.em.c`, networks NLAK0-NLAK2; output in
   `~/netlab-oracles/opnet/ema/refroot/atm-uni-svc-call/batch2/vm3-k121.txt`, batch 1 in
   `vm-k121.txt`). An attribute nobody set, whose format declares no default, reads SUCCESS on the
   reference with the destination written: 0 for an integer or a double, nil for a structure.
-  Ours fails the get and leaves the destination untouched, for every kind except the ATM ICI
-  structures, which K121 made nil (`netlab_refport_tests "[k121],[k2]"` pins ours line by line).
+  From 2026-12-18 to 2026-12-25 ours failed that get and left the destination untouched, for
+  every kind except the ATM ICI structures, which K121 made nil. It no longer does:
+  `netlab_refport_tests "[k121],[k2]"` compares ours with the reference's lines, and they are the
+  same lines. The column `ours` of the table is ours as it stood BEFORE this closure.
 
   | line | format, attribute | kind | declared default | reference | ours |
   |---|---|---|---|---|---|
@@ -8551,8 +8554,8 @@ should not spend it again.
   materialiser's handling of "", on the SAR agent's branch, not yet in this tree): udp declares
   the nil default as an empty string, and the untyped get copies that string's NUL over the
   destination pointer, a partial write of 1 byte of an 8-byte pointer.
-  Ours is not changed by this entry. Undoing the rule touches every module listed above and is
-  its own branch (`sim/kp-k2-unset-attrs`), which closes this entry. The text below is the
+  The rule was undone on `sim/kp-k2-unset-attrs`, after `sim/ici-reference-defaults` had declared
+  the 48 reference defaults that callers' fallbacks were standing in for. The text below is the
   2026-12-18 closure as it stood.
 
   Closed 2026-12-18, VERIFIED. `op_ici_attr_get` now fails on an attribute whose format
@@ -8581,7 +8584,16 @@ should not spend it again.
   formats. `handle()` now carries the nil default in all three modules, because every handle
   attribute in all nine files is declared nil.
 - **Reference:** `ip/ip_encap_req_v4.ic.m` (`dest_addr@integer@@`, `multicast_major_port@integer@@` -- empty default); `ip/ip_encap_ind_v4.ic.m` (six such); `ip/ip_encap_v4.pr.c:393-400`, `:299-320`; `tpal/tpal_intf_fr_v2.pr.c:1060-1064`
-- **Ours:** `sim/modules/process/src/kp.cpp:853`, `:885-888`
+- **Ours:** `sim/modules/process/src/kp.cpp` (`ici_get`: an attribute the format has reads its
+  value, written or not); `sim/modules/refport/src/opnet_c_shim.cpp` (`structure_get`, the untyped
+  `op_ici_attr_get` and `op_ici_attr_get_ptr`: a structure nobody set, and a packet attribute that
+  holds none, read nil with SUCCESS); `sim/modules/refport/src/struct_fields.hpp` (a materialiser
+  answers a struct, nil, or `ici_struct_unbuildable()`, and only the last fails the get);
+  `sim/modules/packet/include/netlab/packet/ici.hpp` (`Ici::attr_is_written`, ours and beyond the
+  reference: the one place a hand-written module can still ask, used by
+  `sim/modules/arp/src/ip_arp_v4.cpp` to keep refusing an ICI with no next hop);
+  `sim/modules/validate/tests/test_ici_reference_defaults.cpp` (an empty reference default now
+  admits no default or the kind's zero)
 - **What differs:** An EMPTY default field in the `.ic.m` is a third state -- the attribute is in
   the format but has no value until written -- and the get fails for it. `ip_encap_v4` uses
   exactly that to tell "the higher layer did not name a multicast major port" (warn, use 0) from a
@@ -14486,6 +14498,66 @@ should not spend it again.
 - **Tests:** `netlab_process_tests` ("op_sar_seg_bitrange_list_get: the ranges of each segment of
   two labelled packets") and `netlab_refport_tests "[bitrange]"`
   (`sim/modules/refport/tests/test_kp_wired.cpp`) pin OUR reading, not the reference's answer.
+
+### K143 — two reference models dereference the nil an unset ICI structure reads as; ours refuses at the get
+
+- **Module:** refport (ip, atm)
+- **Status:** open 2026-12-25, VERIFIED by reading for the dereference and by measurement for the
+  nil (finding K2): refused by name, not reproduced
+- **Reference:** `ip/ip_encap_v4.pr.c:331-339` (the get of `dest_addr` from a version-6
+  `inet_encap_req`, then `dest_addr = *addr_ptr`; `:339-347` in our copy);
+  `atm/ams_ipif_v4.pr.c:1078-1084` (`op_ici_attr_get_ptr (iciptr, "next_addr", ...)`, then
+  `next_addr = *inet_next_addr_ptr`; `:1082-1088` in our copy); `ip/inet_encap_req.ic.m`
+  (`dest_addr@structure@@`) and `ip/ip_arp_req_v4.ic.m` (`next_addr@structure@@`)
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_nil_the_reference_dereferences`,
+  called from `structure_get` and `op_ici_attr_get_ptr`)
+- **What differs:** both attributes have an empty default, so on the reference an ICI on which
+  nobody set them reads SUCCESS and a nil pointer (finding K2, measured on this kind), and the
+  model's `== OPC_COMPCODE_FAILURE` test, with its "Unable to get ..." message, is not taken. The
+  next statement reads through the pointer. The reference therefore faults there; what its kernel
+  then does with the fault was not measured. Ours ends the run by name at the get that would hand
+  the nil over, with the format, the attribute and the model in the message. While ours still
+  failed the get (until 2026-12-25) each model ended the run with its own message instead.
+- **Observable:** only for an ICI built wrongly -- a higher layer that sends to `ip_encap` with no
+  destination, an IP that hands the ATM interface no next hop. No device of the library and no
+  validation case does either. The run ends in both simulators, with a different message.
+- **Also seen and not changed:** `ip_arp_req_v4`'s `next_addr` is the IPv4 address itself here, a
+  32-bit integer, where the reference holds a pointer to an `InetT_Address`. A port that read a
+  WRITTEN one through `op_ici_attr_get_ptr` would be handed the address as a pointer. Nothing
+  does: `ams_ipif_v4`'s arrival path under this product's IP is not exercised by any test.
+- **Tests:** `netlab_refport_refuses_unset_encap_dest_addr`,
+  `netlab_refport_refuses_unset_arp_next_addr`
+  (`sim/modules/refport/tests/test_ici_unset_attrs.cpp`).
+
+### K144 — a structure attribute carried as text crossed to reference C as the text's bytes
+
+- **Module:** refport (the C entry points), udp and tcp (whose ICIs carry addresses as text)
+- **Status:** closed 2026-12-25, VERIFIED: a defect of ours, found by the K2 probe's K10 line and
+  fixed; the reference's answer on that line is measured
+- **Reference:** `ip/ip_encap_v4.pr.c:341-349` (the get of `src_addr`, then
+  `if (OPC_NIL == addr_ptr)`; `:349-357` in our copy); `rip/udp_command_inet.ic.m`
+  (`src_addr@structure@OPC_NIL@`, `rem_addr@structure@@`). No `.ic.m` of the installation declares a
+  string attribute (`sim/tools/opnet/ici_reference_defaults.tsv`).
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`structure_get`; the string branch of the
+  untyped `op_ici_attr_set`); `sim/modules/refport/src/ref_ip_support.cpp`
+  (`inet_addr_attr_materialise`, `inet_addr_attr_store`)
+- **What differs:** nothing any more. Until 2026-12-25: the transports declare an address attribute as a string, "" for nil. The
+  untyped `op_ici_attr_get` treated a string attribute as a C string and copied its bytes and
+  terminator into the caller's destination, which reference C always declares as a pointer: for
+  "" that was one NUL over the pointer's low byte, the other seven left as they were, and for an
+  address of eight characters or more it would have written past the pointer. The untyped
+  `op_ici_attr_set` read the caller's structure pointer as a C string. And the one registered
+  materialiser, for `inet_encap_ind`, answered "" with a pointer to an invalid address rather
+  than nil, so the reference's own nil test could not be true here. Now: the empty text is a
+  whole nil pointer in both directions; text that only a materialiser could turn into the
+  reference's struct, and a struct that only a store could print, are refused by name where none
+  is registered; `op_ici_attr_get_ptr` takes the same path.
+- **Observable:** before the fix, a port reading `src_addr` of a `udp_command_inet` nobody set it
+  on saw a pointer that was neither nil nor what it held before. The probe's own sentinel showed
+  it only while its address did not end in 0x00.
+- **Tests:** `netlab_refport_tests "[k144]"` (a destination of `0x5a5a5a5a5a5a5aa5` must come back
+  nil; it came back `0x5a5a5a5a5a5a5a00`), `netlab_refport_refuses_text_struct_get`,
+  `netlab_refport_refuses_text_struct_set`.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 
