@@ -13,7 +13,7 @@ in its wait, and **det**, two instances on two partitions at 1 and at 2 threads 
 digests. What stopped a model is its **first blocking cause**, and a cause is data: no reference file
 was edited to get past one. `sim/tools/opnet/bulk_import.py` says how each stage is measured.
 
-Measured 2026-12-26 on be5906b7, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan.
+Measured 2026-12-28 on 7a6db5dc, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan.
 
 **Read every ranking below as an upper bound.** A cause is the first thing that stopped a model, not
 the only thing: a model freed of it is tried again only by the next measurement, and the next stage
@@ -28,15 +28,15 @@ as it stands after this landing; it says nothing about D2 or D3.
 | source -- no C to compile | 6 |
 | compile | 47 |
 | link | 61 |
-| run alone for 10 ms | 132 |
+| run alone for 10 ms | 133 |
 | determinism at 1 and 2 threads | 0 |
 | passes, but its closure needs a product module refport does not link | 0 |
-| **passes all four** | 40 |
+| **passes all four** | 39 |
 | **candidates** (not in refport) | **286** |
 
-Of the 40 that pass, **19 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`),
+Of the 39 that pass, **19 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`),
 with the 1 child models they create, **20 models in all**: `csma_ca` (created by `802_15_4_mac`) -- each landed for its parent, and measured with it, not alone (its own row says what stops it alone)
-and 21 are not: `acb_fifo` (the product already registers a model of that name), `app_demand` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `bursty_source` (the product already registers a model of that name), `docsis_standalone_cm` (deferred: first passes on the merge with #330, after this landing was verified: the next landing), `eigrp` (the product already registers a model of that name), `ethernet_hub_v2` (the product already registers a model of that name), `ip_attribute_definer` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `isis` (the product already registers a model of that name), `mpls_config` (the product already registers a model of that name), `mpls_ldp_mgr` (the product already registers a model of that name), `oms_atm_spvx_conf` (excluded: owned by sim/atm-spvc), `oms_basetraf_src` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `pnni_rte` (deferred: first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing), `profile_config` (the product already registers a model of that name), `qos_attribute_definer` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `rip_udp_v3` (the product already registers a model of that name), `rip_v3` (the product already registers a model of that name), `tcp_manager_v3` (the product already registers a model of that name), `tpal_aal5_if_v2` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `tpal_v3` (the product already registers a model of that name), `umts_sgsn` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing).
+and 20 are not: `acb_fifo` (the product already registers a model of that name), `app_demand` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `bursty_source` (the product already registers a model of that name), `docsis_standalone_cm` (deferred: first passes on the merge with #330, after this landing was verified: the next landing), `eigrp` (the product already registers a model of that name), `ethernet_hub_v2` (the product already registers a model of that name), `ip_attribute_definer` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `isis` (the product already registers a model of that name), `mpls_config` (the product already registers a model of that name), `mpls_ldp_mgr` (the product already registers a model of that name), `oms_atm_spvx_conf` (excluded: owned by sim/atm-spvc), `oms_basetraf_src` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `pnni_rte` (deferred: first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing), `profile_config` (the product already registers a model of that name), `qos_attribute_definer` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `rip_udp_v3` (the product already registers a model of that name), `rip_v3` (the product already registers a model of that name), `tpal_aal5_if_v2` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `tpal_v3` (the product already registers a model of that name), `umts_sgsn` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing).
 **Every landed model has a smoke test only** (`sim/modules/refport/tests/test_bulk_smoke.cpp`): it
 reaches its wait state with no error, and two instances give identical results at 1 and 2 threads.
 Nothing asserts what any of them does; the deep tests are the next waves' work.
@@ -130,22 +130,23 @@ The devices that become model-complete: `eth4_slip4_discovery_server_adv`, `mip_
 | 79 | defined nowhere, declared in umts_adm_cntl_support.h | 0 | 0 | 4 | 3 |
 | 80 | KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected | 0 | 0 | 2 | 11 |
 | 81 | defined and declared nowhere: VosI_Globals | 0 | 0 | 2 | 11 |
-| 82 | duplicate definition: rsvp_hop_in_record_route_set | 0 | 0 | 1 | 180 |
-| 83 | the model ended the simulation: Error: either zero or several ip processes found in the local node | 0 | 0 | 1 | 173 |
-| 84 | the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t | 0 | 0 | 1 | 118 |
-| 85 | child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h | 0 | 0 | 1 | 57 |
-| 86 | duplicate definition: __odr_asan.global_actual_load_bits | 0 | 0 | 1 | 6 |
-| 87 | duplicate definition: __odr_asan.global_actual_load_pkts | 0 | 0 | 1 | 6 |
-| 88 | duplicate definition: global_actual_load_bits | 0 | 0 | 1 | 6 |
-| 89 | duplicate definition: global_actual_load_pkts | 0 | 0 | 1 | 6 |
-| 90 | the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface | 0 | 0 | 1 | 2 |
-| 91 | compile: 'PrgC_Tfile_Type_Packet_Format' undeclared | 0 | 0 | 1 | 1 |
-| 92 | ASan SEGV in mpls_mgr_state_vars_init | 0 | 0 | 1 | 0 |
-| 93 | compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr' | 0 | 0 | 1 | 0 |
-| 94 | compile: no member 'process_desc_ptr' in 'Prohandle' | 0 | 0 | 1 | 0 |
-| 95 | defined and declared nowhere: bgp_global_traffic_sent_stat_hndl | 0 | 0 | 1 | 0 |
-| 96 | defined and declared nowhere: bgp_sim_efficiency_enabled | 0 | 0 | 1 | 0 |
-| 97 | died (exit 3): no output | 0 | 0 | 1 | 0 |
+| 82 | abort: netlab: reference code called op_ici_attr_set (a structure attribute carried as text, with no store registered for it; finding K144), which this produ | 0 | 0 | 1 | 203 |
+| 83 | duplicate definition: rsvp_hop_in_record_route_set | 0 | 0 | 1 | 180 |
+| 84 | the model ended the simulation: Error: either zero or several ip processes found in the local node | 0 | 0 | 1 | 173 |
+| 85 | the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t | 0 | 0 | 1 | 118 |
+| 86 | child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h | 0 | 0 | 1 | 57 |
+| 87 | duplicate definition: __odr_asan.global_actual_load_bits | 0 | 0 | 1 | 6 |
+| 88 | duplicate definition: __odr_asan.global_actual_load_pkts | 0 | 0 | 1 | 6 |
+| 89 | duplicate definition: global_actual_load_bits | 0 | 0 | 1 | 6 |
+| 90 | duplicate definition: global_actual_load_pkts | 0 | 0 | 1 | 6 |
+| 91 | the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface | 0 | 0 | 1 | 2 |
+| 92 | compile: 'PrgC_Tfile_Type_Packet_Format' undeclared | 0 | 0 | 1 | 1 |
+| 93 | ASan SEGV in mpls_mgr_state_vars_init | 0 | 0 | 1 | 0 |
+| 94 | compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr' | 0 | 0 | 1 | 0 |
+| 95 | compile: no member 'process_desc_ptr' in 'Prohandle' | 0 | 0 | 1 | 0 |
+| 96 | defined and declared nowhere: bgp_global_traffic_sent_stat_hndl | 0 | 0 | 1 | 0 |
+| 97 | defined and declared nowhere: bgp_sim_efficiency_enabled | 0 | 0 | 1 | 0 |
+| 98 | died (exit 3): no output | 0 | 0 | 1 | 0 |
 
 ### Each cause: the models it stops and the devices it would unblock
 
@@ -230,22 +231,23 @@ The devices that become model-complete: `eth4_slip4_discovery_server_adv`, `mip_
 79. **defined nowhere, declared in umts_adm_cntl_support.h** -- stops `umts_rnc`*, `umts_rnc_ranap_nbap`*, `umts_rnc_rlc_mac`*, `umts_rnc_rrc`*.
 80. **KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected** -- stops `fc_rtebrowse`*, `fc_trans`*.
 81. **defined and declared nowhere: VosI_Globals** -- stops `fc_rtebrowse`*, `fc_trans`*.
-82. **duplicate definition: rsvp_hop_in_record_route_set** -- stops `rsvp`.
-83. **the model ended the simulation: Error: either zero or several ip processes found in the local node** -- stops `ip_arp_v4`.
-84. **the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t** -- stops `ethernet_mac_v2`.
-85. **child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h** -- stops `bridge_dispatch_v2`.
-86. **duplicate definition: __odr_asan.global_actual_load_bits** -- stops `umts_atm_iface`*.
-87. **duplicate definition: __odr_asan.global_actual_load_pkts** -- stops `umts_atm_iface`*.
-88. **duplicate definition: global_actual_load_bits** -- stops `umts_atm_iface`*.
-89. **duplicate definition: global_actual_load_pkts** -- stops `umts_atm_iface`*.
-90. **the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface** -- stops `ethernet_mac_interface`.
-91. **compile: 'PrgC_Tfile_Type_Packet_Format' undeclared** -- stops `simple_source`.
-92. **ASan SEGV in mpls_mgr_state_vars_init** -- stops `mpls_mgr`.
-93. **compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr'** -- stops `ip_pim_sm`.
-94. **compile: no member 'process_desc_ptr' in 'Prohandle'** -- stops `ip_rte_distrib_cpu`.
-95. **defined and declared nowhere: bgp_global_traffic_sent_stat_hndl** -- stops `bgp_conn`*.
-96. **defined and declared nowhere: bgp_sim_efficiency_enabled** -- stops `bgp_conn`*.
-97. **died (exit 3): no output** -- stops `ospf_neighbor_v2`.
+82. **abort: netlab: reference code called op_ici_attr_set (a structure attribute carried as text, with no store registered for it; finding K144), which this produ** -- stops `tcp_manager_v3`.
+83. **duplicate definition: rsvp_hop_in_record_route_set** -- stops `rsvp`.
+84. **the model ended the simulation: Error: either zero or several ip processes found in the local node** -- stops `ip_arp_v4`.
+85. **the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t** -- stops `ethernet_mac_v2`.
+86. **child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h** -- stops `bridge_dispatch_v2`.
+87. **duplicate definition: __odr_asan.global_actual_load_bits** -- stops `umts_atm_iface`*.
+88. **duplicate definition: __odr_asan.global_actual_load_pkts** -- stops `umts_atm_iface`*.
+89. **duplicate definition: global_actual_load_bits** -- stops `umts_atm_iface`*.
+90. **duplicate definition: global_actual_load_pkts** -- stops `umts_atm_iface`*.
+91. **the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface** -- stops `ethernet_mac_interface`.
+92. **compile: 'PrgC_Tfile_Type_Packet_Format' undeclared** -- stops `simple_source`.
+93. **ASan SEGV in mpls_mgr_state_vars_init** -- stops `mpls_mgr`.
+94. **compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr'** -- stops `ip_pim_sm`.
+95. **compile: no member 'process_desc_ptr' in 'Prohandle'** -- stops `ip_rte_distrib_cpu`.
+96. **defined and declared nowhere: bgp_global_traffic_sent_stat_hndl** -- stops `bgp_conn`*.
+97. **defined and declared nowhere: bgp_sim_efficiency_enabled** -- stops `bgp_conn`*.
+98. **died (exit 3): no output** -- stops `ospf_neighbor_v2`.
 
 A `*` marks a model this cause does not stop alone: other causes at the same stage stop it too.
 
@@ -284,17 +286,17 @@ server_calibrate_results.txt
 
 The same measurement, made again with `NETLAB_OPNET_STD` at the full export of `models/std`
 (`sim/tools/opnet/bulk_import_full_export.tsv`), which carries the reference's data files and the
-`.c` the first export lacked. Above: 2026-12-26 on be5906b7, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std`. Here: 2026-12-26 on be5906b7 (with uncommitted changes), cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std-full-2026-12-24`.
+`.c` the first export lacked. Above: 2026-12-28 on 7a6db5dc, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std`. Here: 2026-12-28 on 7a6db5dc (with uncommitted changes), cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std-full-2026-12-24`.
 
 | first failing stage | first export | full export |
 |---|---|---|
 | source | 6 | 6 |
 | compile | 47 | 47 |
 | link | 61 | 61 |
-| run | 132 | 132 |
+| run | 133 | 133 |
 | det | 0 | 0 |
 | land | 0 | 0 |
-| pass | 40 | 40 |
+| pass | 39 | 39 |
 | candidates | 286 | 286 |
 
 Every model with a cause in the first export that names something it did not carry (no C, a
@@ -475,6 +477,7 @@ beside it and completes nothing.
 | `services` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 1 | 1 |  |
 | `tcp_traffic_analyzer` | generated | run | the model ended the simulation: Error loading distribution "" Please check the input string ..... | 1 | 1 |  |
 | `umts_repeater` | generated | run | the model ended the simulation: Error reported by Repeater process model: node0. Cannot find donor Node-B cell (-1) in autoaddress. Please configure repeater with valid Node-B Cell I | 1 | 1 | needs 3 support files, bar: -Wformat-overflow |
+| `tcp_manager_v3` | shipped | run | abort: netlab: reference code called op_ici_attr_set (a structure attribute carried as text, with no store registered for it; finding K144), which this produ | 203 | 0 | native, needs 4 support files, needs 1 header copied, bar: -Warray-parameter -Wformat-overflow -Wpointer-to-int-cast -Wshadow, creates `tcp_conn_tao_v3` |
 | `ip_arp_v4` | shipped | run | the model ended the simulation: Error: either zero or several ip processes found in the local node | 173 | 0 | native, needs 2 support files, needs 2 headers copied, bar: -Wformat-overflow -Woverflow -Wpedantic, creates `ipv6_nd` |
 | `ethernet_mac_v2` | shipped | run | the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t | 118 | 0 | native, needs 1 support file, bar: -Wstringop-overread |
 | `frms_fr_ipif_v3` | shipped | run | the model ended the simulation: Reason: Either zero or several ip processes connected to the Frame Relay IP interface layer. Solution: Connect an IP process to the interfaces or remo | 29 | 0 | excluded: another agent is porting it: not landed here, needs 4 support files, bar: -Wformat-overflow |
@@ -606,7 +609,6 @@ beside it and completes nothing.
 | `qos_attribute_definer` | generated | pass | passes | 1 | 1 | deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing: not landed here, leaks at exit |
 | `tpal_v3` | shipped | pass | passes | 214 | 0 | native, needs 4 support files, needs 2 headers copied, creates `tpal_intf_rsvp`, leaks at exit |
 | `rip_udp_v3` | shipped | pass | passes | 206 | 0 | native, needs 2 support files, needs 1 header copied, leaks at exit |
-| `tcp_manager_v3` | shipped | pass | passes | 203 | 0 | native, needs 4 support files, needs 1 header copied, bar: -Warray-parameter -Wformat-overflow -Wpointer-to-int-cast -Wshadow, creates `tcp_conn_tao_v3`, leaks at exit |
 | `rip_v3` | shipped | pass | passes | 171 | 0 | native, needs 3 support files, needs 3 headers copied, creates `rip_ng`, leaks at exit |
 | `eigrp` | shipped | pass | passes | 148 | 0 | native, needs 9 support files, needs 8 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wimplicit-fallthrough, leaks at exit |
 | `isis` | shipped | pass | passes | 145 | 0 | native, needs 13 support files, needs 17 headers copied, bar: -Wformat -Wformat-overflow -Wpointer-to-int-cast -Wsequence-point -Wswitch |
