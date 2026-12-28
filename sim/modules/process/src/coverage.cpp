@@ -181,7 +181,10 @@ const std::vector<KpCoverageRow> kRows = {
     {"ici", "op_ici_attr_set_dbl", I, true, 8, ""},
     {"ici", "op_ici_attr_set_ptr", A, true, 58, "pointer stored in an unsigned field"},
     {"ici", "op_ici_attr_set_str", I, false, 0, "our addition: OPNET sets ICI strings through op_ici_attr_set"},
-    {"ici", "op_ici_attr_get", I, true, 1871, ""},
+    {"ici", "op_ici_attr_get", I, true, 1871,
+     "An attribute nobody wrote reads SUCCESS with its declared default, or with the zero of "
+     "its kind where the format declares none, as the reference's kernel does (finding K2, "
+     "measured). The same for the typed getters below."},
     {"ici", "op_ici_attr_get_int32", I, true, 51, ""},
     {"ici", "op_ici_attr_get_int64", I, true, 56, ""},
     {"ici", "op_ici_attr_get_dbl", I, true, 16, ""},

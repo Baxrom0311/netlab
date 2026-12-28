@@ -106,16 +106,11 @@ void register_tcp_formats(process::Network& net) {
     // reference's TCP sets, ip read TTL == 0 and out_intf_index == 0 and forced every segment out
     // of interface 0 with no route lookup (finding K1).
     //
-    // `dest_addr` and `multicast_major_port` carry an EMPTY default there, which means "no value
-    // until written", and `op_ici_attr_get` FAILS for them (finding K2) -- so they are left
-    // undeclared here, which is what makes them unset.
+    // `dest_addr` and `multicast_major_port` carry an EMPTY default there and are left undeclared
+    // here; an unwritten one reads as nil or 0 either way (finding K2, measured).
     //
-    // `src_addr` is declared OPC_NIL, and the distinction is the whole of K2. When K1 added these
-    // defaults this comment said OPC_NIL "is the empty string, already the kind's zero" and left it
-    // undeclared -- true about the VALUE and wrong about the STATE. A field the reference declares
-    // `@OPC_NIL@` HAS a value and reads as set; one declared `@@` has none. Leaving it undeclared
-    // made the get fail on a field the reference answers. `rip/udp_command_inet.ic.m` carries both
-    // tokens three lines apart, so they are not two spellings of one thing.
+    // `src_addr` is declared OPC_NIL there and so declared with "" here; `dest_addr`, declared `@@`,
+    // is not. The declarations follow the file, and netlab_format_agreement_tests holds them to it.
     add_shared_format(net, FormatDef{std::string(kEncapReqIci),
                                      {FieldDef::int_("connection_class", 0, 0), FieldDef::string("dest_addr"),
                                       FieldDef::int_("multicast_major_port", 0), FieldDef::int_("Type of Service", 0, 0),
