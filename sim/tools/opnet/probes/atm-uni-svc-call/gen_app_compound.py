@@ -4,17 +4,20 @@
 PROVENANCE: ours (2026-12-24). The tree is ams_traf_gen_v3's declared default, as
 sim/modules/refport/src/ref_prm_defaults.inc decodes it from atm/ams_traf_gen_v3.pr.m: every
 compound, row and leaf in the file's order, every leaf at its declared default. The only
-values that are not the default are the three the case sets (Call Start Time, Packet
-Interarrival Time, Packet Size), which the C function takes as arguments. This side of the
-case declares the same defaults and sets the same three leaves
-(sim/modules/validate/src/case_atm_svc_call.cpp), so the two runs are given one compound.
+values that are not the default are the ones a case sets (Call Start Time, Packet Interarrival
+Time, Packet Size, Transmission Size and the traffic contract's Category), which the C function
+takes as arguments. Each case's own side declares the same defaults and sets the same leaves
+(sim/modules/validate/src/case_atm_svc_call.cpp, case_atm_cbr_ubr.cpp), so the two runs are
+given one compound. atm-uni-svc-call passes the defaults of the last two, "constant (1)" and
+"UBR" (2026-12-25, when atm-cbr-ubr-priority made them arguments).
 
 usage: gen_app_compound.py <ref_prm_defaults.inc>   (C on stdout, pasted between the markers)
 """
 import re
 import sys
 
-ARGS = {"Call Start Time": "call_start", "Packet Interarrival Time": "interarrival", "Packet Size": "pksize"}
+ARGS = {"Call Start Time": "call_start", "Packet Interarrival Time": "interarrival", "Packet Size": "pksize",
+        "Transmission Size": "transmission", "Category": "category"}
 ROW = re.compile(r'\{Op::(\w+), (\d+), (nullptr|"[^"]*"), (nullptr|"[^"]*"), (-?\d+), (-?[0-9.e+-]+), nullptr\}')
 
 
@@ -97,9 +100,10 @@ def main():
     print("/* ===== begin: written by gen_app_compound.py from ref_prm_defaults.inc - do not edit ===== */")
     print("/* `ATM Application Parameters` of ams_traf_gen_v3: its declared default, %d leaves, with the"
           % leaves[0])
-    print("   three arguments in place of their defaults. */")
+    print("   five arguments in place of their defaults. */")
     print("static EmaT_Object_Id")
-    print("app_params (const char* call_start, const char* interarrival, const char* pksize)")
+    print("app_params (const char* call_start, const char* interarrival, const char* pksize, const char* transmission,")
+    print("\tconst char* category)")
     print("\t{")
     names = ["v%d" % k for k in range(1, counter[0] + 1)] + ["r%d" % k for k in range(1, counter[0] + 1)]
     used = [n for n in names if any(re.search(r"\b%s\b" % n, l) for l in lines)]
