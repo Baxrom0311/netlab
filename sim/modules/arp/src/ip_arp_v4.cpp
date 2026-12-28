@@ -1,5 +1,8 @@
 #include "netlab/arp/ip_arp_v4.hpp"
 
+#include "netlab/ip/iface.hpp"
+#include "netlab/ip/module_data.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -152,6 +155,8 @@ const FsmDef& IpArpV4::table() {
                         "packet::Ici mac_ici_, ind_ici_",
                         "std::int32_t local_intf_index_",
                         "IpInterfaceTable* ip_table_",
+                        "const void* ip_md_",
+                        "Interface ip_view_",
                         "AddressTable* addr_table_",
                         "process::ProHandle ipv6_nd_",
                         "std::vector<VlanEntry> vlan_to_subintf_",
@@ -299,7 +304,7 @@ bool IpArpV4::unknown_packet() const {
 
 // ---- initialisation ----------------------------------------------------------------------------
 
-bool IpArpV4::connected_ip_find(IpInterfaceTable** table, ObjId* ip_module) {
+bool IpArpV4::connected_ip_find(IpInterfaceTable** table, const void** md, ObjId* ip_module) {
     // Node-scoped (the real search passes no neighbour restriction for IP).
     auto hs = oms_pr_process_discover(my_node_id_, "", {{"protocol", AttrValue{std::string("ip")}}});
     if (!hs || hs->size() != 1) {
@@ -316,12 +321,21 @@ bool IpArpV4::connected_ip_find(IpInterfaceTable** table, ObjId* ip_module) {
     // `ip_module_data` verifies the type tag beside the handle, so a process that publishes
     // something else as its "module data" is reported instead of being dereferenced.
     *table = net ? ip_module_data(*net, h) : nullptr;
-    if (*table == nullptr) {
-        if (oms_pr_attr_get(h, kRegAttrModuleData))
-            fatal("the ip process of this node publishes a module data record this model does not know");
-        return false;
+    *md = nullptr;
+    if (*table != nullptr) return true;
+    // This product's IP (finding I23). The reference's ARP takes the node's one IP record and reads
+    // IP's module data through it -- the live interface table, the one record
+    // (ip/ip_arp_v4.pr.c:543-567, ip/ip_dispatch.pr.c:774). Our ip_dispatch's module data is its
+    // module's shared memory, which the routing protocols reach through the same record
+    // (ip/src/routing_api.cpp, RouteApi::attach); so does ARP. The module is checked to run
+    // ip_dispatch before its memory is taken as IP's.
+    if (auto mod = op_kp_module_of(h.module); mod && *mod != nullptr && (*mod)->attrs().process_model == "ip_dispatch") {
+        *md = (*mod)->modmem();
+        if (*md != nullptr) return true;
     }
-    return true;
+    if (oms_pr_attr_get(h, kRegAttrModuleData))
+        fatal("the ip process of this node publishes a module data record this model does not know");
+    return false;
 }
 
 bool IpArpV4::connected_mac_find(ObjId* mac_module, ObjId* mac_if, std::int64_t* phys_addr) {
@@ -418,7 +432,7 @@ void IpArpV4::vlan_tables_create(const Interface& intf) {
 
 void IpArpV4::arp_init() {
     ObjId ip_module = kInvalidObjId;
-    if (!connected_ip_find(&ip_table_, &ip_module)) return;
+    if (!connected_ip_find(&ip_table_, &ip_md_, &ip_module)) return;
 
     ObjId mac_module = kInvalidObjId;
     ObjId mac_if = kInvalidObjId;
@@ -459,11 +473,23 @@ void IpArpV4::arp_init() {
     // match through their member streams; we keep the hook but have no member table yet, so a
     // group interface matches on its own port number too.
     local_intf_index_ = -1;
-    for (std::size_t i = 0; i < ip_table_->interfaces.size(); ++i) {
-        const Interface& intf = ip_table_->interfaces[i];
-        if (intf.port_num != ip_out_stream || intf.shutdown) continue;
-        local_intf_index_ = static_cast<std::int32_t>(i);
-        break;
+    if (ip_table_ != nullptr) {
+        for (std::size_t i = 0; i < ip_table_->interfaces.size(); ++i) {
+            const Interface& intf = ip_table_->interfaces[i];
+            if (intf.port_num != ip_out_stream || intf.shutdown) continue;
+            local_intf_index_ = static_cast<std::int32_t>(i);
+            break;
+        }
+    } else {
+        // Our IP's table: the interface whose output stream is IP's stream to this ARP, the
+        // reference's `phys_intf_info_ptr->port_num == outstrm` (ip/ip_arp_v4.pr.c:431). A shut-down
+        // interface is left out as above. Our IP has no VLAN sub-interfaces and no groups.
+        const auto& all = static_cast<const ip::ModuleData*>(ip_md_)->ifaces.all();
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            if (all[i].out_strm != ip_out_stream || all[i].status == ip::IfaceStatus::Shutdown) continue;
+            local_intf_index_ = static_cast<std::int32_t>(i);
+            break;
+        }
     }
     Interface* found = local_intf();
     if (!found) return;  // an interface that is not connected at the network level: never used
@@ -555,17 +581,40 @@ void IpArpV4::arp_init() {
 }
 
 Interface* IpArpV4::local_intf() {
-    if (!ip_table_ || local_intf_index_ < 0) return nullptr;
-    const auto i = static_cast<std::size_t>(local_intf_index_);
-    if (i >= ip_table_->interfaces.size()) return nullptr;
-    return &ip_table_->interfaces[i];
+    return const_cast<Interface*>(static_cast<const IpArpV4*>(this)->local_intf());
 }
 
 const Interface* IpArpV4::local_intf() const {
-    if (!ip_table_ || local_intf_index_ < 0) return nullptr;
+    if (local_intf_index_ < 0) return nullptr;
     const auto i = static_cast<std::size_t>(local_intf_index_);
-    if (i >= ip_table_->interfaces.size()) return nullptr;
-    return &ip_table_->interfaces[i];
+    if (ip_table_ != nullptr) {
+        if (i >= ip_table_->interfaces.size()) return nullptr;
+        return &ip_table_->interfaces[i];
+    }
+    if (ip_md_ == nullptr || i >= static_cast<const ip::ModuleData*>(ip_md_)->ifaces.size()) return nullptr;
+    ip_view_refresh();
+    return &ip_view_;
+}
+
+void IpArpV4::ip_view_refresh() const {
+    const ip::Iface& f = static_cast<const ip::ModuleData*>(ip_md_)->ifaces.at(local_intf_index_);
+    Interface& v = ip_view_;
+    v.name = f.name;
+    v.port_num = f.out_strm;
+    v.shutdown = f.status == ip::IfaceStatus::Shutdown;
+    v.group = false;
+    const auto range = [](const ip::AddressRange& r) {
+        return IpAddressRange{r.addr, static_cast<unsigned>(r.prefix.length())};
+    };
+    v.physical.primary = f.has_address ? range(f.primary) : IpAddressRange{};
+    v.physical.secondary.clear();
+    for (const ip::AddressRange& r : f.secondary) v.physical.secondary.push_back(range(r));
+    v.physical.vid = kVlanNullVid;
+    v.physical.ipv6_active = false;
+    v.physical.ipv4_active = f.has_address;
+    v.physical.unnumbered = f.unnumbered;
+    v.subinterfaces.clear();
+    // lower_layer_addr, lower_layer_type and physical.nd_prohandle are ARP's and stay as written.
 }
 
 // ---- helpers -----------------------------------------------------------------------------------
@@ -716,8 +765,13 @@ void IpArpV4::ip_packet_handle() {
         }
         return;
     }
+    // `next_addr` has no declared default (ip/ip_arp_req_v4.ic.m) and the get answers an
+    // unwritten one with 0 (finding K2). The reference then dereferences the nil it read
+    // (ip_arp_v4.pr.c:1933); this module refuses instead, and to keep refusing it asks the ICI
+    // whether the attribute was ever written -- a question of ours, which the reference's kernel
+    // does not offer (packet::Ici::attr_is_written).
     auto next = op_ici_attr_get_int64(*ici, ici_attr::next_addr_v4);
-    if (!next) {
+    if (!next || !ici->attr_is_written(ici_attr::next_addr_v4)) {
         fatal("the ip ICI carries no next-hop address");
         (void)op_pk_destroy(pk);
         return;

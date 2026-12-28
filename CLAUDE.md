@@ -94,6 +94,14 @@ cmake -S sim -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
 ninja -C build && ctest --test-dir build
 ```
 
+**`NETLAB_SANITIZE` (ASan+UBSan) follows the build type** (2026-12-26): ON for `Debug` and for no
+build type at all, OFF for `Release`, `RelWithDebInfo` and `MinSizeRel`. An explicit
+`-DNETLAB_SANITIZE=ON` or `=OFF` always wins. Until then it was ON for every build type, so a plain
+Release configure built ASan at `-O3` and failed `-Werror` on 15 objects. The value is cached on the
+first configure like any option: changing `CMAKE_BUILD_TYPE` in an existing tree keeps the old one,
+so pass `-DNETLAB_SANITIZE=` with it, or start a fresh tree. The configure prints the choice
+(`netlab: CMAKE_BUILD_TYPE='...', NETLAB_SANITIZE=...`).
+
 These flags are about **this machine**, not the project. `TMPDIR` is set because `/tmp` here is a
 RAM disk. The three `FETCHCONTENT_SOURCE_DIR_*` are set because without them every build tree
 clones Catch2, flatbuffers and nlohmann_json for itself -- measured 2026-12-21: 29 build trees, 29
@@ -116,8 +124,11 @@ ships optimised, and GCC at `-O3` reports warnings it never reports at `-O0` (in
 header many modules include, or a reference file, run:
 
 ```bash
-cmake -S sim -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DNETLAB_SANITIZE=OFF && ninja -C build-release
+cmake -S sim -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build-release
 ```
+
+(`NETLAB_SANITIZE` is OFF by default for Release; writing `-DNETLAB_SANITIZE=OFF` as well, as the
+commands recorded elsewhere in the tree do, changes nothing.)
 
 with the same `TMPDIR` and `FETCHCONTENT_SOURCE_DIR_*` as above. It must end with ninja's exit
 status 0 and no `FAILED:` line; add `-DCMAKE_C_COMPILER=clang-21 -DCMAKE_CXX_COMPILER=clang++-21`

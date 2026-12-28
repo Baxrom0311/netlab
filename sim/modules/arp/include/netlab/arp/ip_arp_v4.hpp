@@ -115,7 +115,12 @@ private:
 
     // ---- procedures (the model's own function block) -----------------------------------------
     void arp_init();
-    bool connected_ip_find(IpInterfaceTable** table, process::ObjId* ip_module);
+    // Finds the node's one IP process and what it publishes: either the tagged interface table of
+    // this module's own test harness (`*table`), or this product's IP, whose live module data is
+    // reached through the record's module, as the routing protocols reach it (`*md`; finding I23).
+    // `*ip_md` is an `ip::ModuleData`; this header names no type of the ip module, because doing so
+    // would bring the namespace netlab::ip into every user of this header.
+    bool connected_ip_find(IpInterfaceTable** table, const void** ip_md, process::ObjId* ip_module);
     // True when the node has no lower layer at all ("unconnected").
     bool connected_mac_find(process::ObjId* mac_module, process::ObjId* mac_if, std::int64_t* phys_addr);
     void vlan_tables_create(const Interface& intf);
@@ -137,6 +142,10 @@ private:
     // while the simulation runs, which would invalidate any stored element pointer.
     Interface* local_intf();
     const Interface* local_intf() const;
+    // The second backend: ARP's view of interface `local_intf_index_` of this product's IP, read
+    // from IP's live record on every use. Only ARP's own fields (the lower-layer address and type,
+    // the IPv6 child's handle) are kept from one read to the next; they are ARP's, not IP's.
+    void ip_view_refresh() const;
 
     // ---- state -------------------------------------------------------------------------------
     process::ObjId my_id_ = process::kInvalidObjId;
@@ -145,6 +154,8 @@ private:
     packet::Ici ind_ici_;  // ip_arp_ind_v4, built once like mac_ici_
     std::int32_t local_intf_index_ = -1;
     IpInterfaceTable* ip_table_ = nullptr;
+    const void* ip_md_ = nullptr;  // this product's IP's ip::ModuleData, when it is the node's (I23)
+    mutable Interface ip_view_{};
     AddressTable* addr_table_ = nullptr;
     process::ProHandle ipv6_nd_{};
 

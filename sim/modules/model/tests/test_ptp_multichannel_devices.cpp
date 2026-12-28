@@ -22,8 +22,11 @@
 #include <format>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <tuple>
+#include <variant>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -311,26 +314,23 @@ TEST_CASE("an RPG station takes a station's frames on channel 0, and channels 1 
     channels_1_to_3_idle(w, "rpg", device("ethernet_rpg_station_adv"));
 }
 
-TEST_CASE("a packet analyzer's IP stack ends the run at t = 0, before any frame, on any channel",
+TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
           "[devices][ptp_multichannel][links]") {
-    // ethernet_pkt_analyzer_adv holds ip_dispatch and OUR ip_arp_v4, which does not know the
-    // module-data record our ip_dispatch publishes: every device holding both ends the run at
-    // t = 0 on ARP's diagnosis (finding I23; the device loop of tests/test_device_coverage.cpp
-    // records the same end for this device and four others). So linked to a sending station it
-    // takes nothing, and its four channels are built, registered and idle when the run stops.
+    // ethernet_pkt_analyzer_adv holds ip_dispatch and our ip_arp_v4. Until 2026-12-25 its run ended
+    // at t = 0 on ARP's diagnosis, before any frame (finding I23, closed): ARP did not know the
+    // module-data record our ip_dispatch publishes. Now it runs, and takes the station's frames.
     World w;
     w.add("ethernet_station_adv", "st");
     w.add("ethernet_pkt_analyzer_adv", "pa");
     w.link("st_pa", "st", "hub_tx0", "hub_rx0", "pa", "hub_tx_0_0", "hub_rx_0_0");
     configure_station(w, "st", 1, 2, 0.001);
+    w.net->set_attr(w.mod("pa", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{2}});
     REQUIRE(w.net->run_until(SimTime::from_ms(50)));
-    REQUIRE(w.net->sim_ended());
-    CHECK(w.net->end_message().find("module data record this model does not know") != std::string::npos);
-    for (int k = 0; k < 4; ++k) {
-        INFO("channel " << k);
-        CHECK(w.frames("st", "hub_tx0", true, k) == 0);
-        CHECK(w.frames("pa", "hub_rx_0_0", false, k) == 0);
-    }
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    const std::size_t sent = w.frames("st", "hub_tx0", true, 0);
+    CHECK(sent >= 40);
+    CHECK(w.frames("pa", "hub_rx_0_0", false, 0) == sent);
     channels_1_to_3_idle(w, "st", device("ethernet_station_adv"));
     channels_1_to_3_idle(w, "pa", device("ethernet_pkt_analyzer_adv"));
 }
@@ -349,15 +349,6 @@ std::vector<std::vector<process::Sample>> switched(World& w, kernel::PartitionId
     // Efficiency`, ethernet/src/bridge.cpp:334-340), so a sends from 4.5 s, every 10 ms.
     configure_station(w, "a", 1, 2, 4.5, 0.01);
     configure_station(w, "b", 2, 1, -1);
-    // K117 workaround: delete with the preset table's ethernet_mac_v2 rows.
-    // The node model gives each port MAC the "Default (Switch)" row of `MAC Parameters`, which is
-    // the host row with Promiscuous Mode enabled (the .nd.m's strings: eight `Default (Switch)`
-    // assignments, one per `mac_<p>.MAC Parameters`). The library's preset table does not carry it
-    // for ethernet_mac_v2 (sim/tools/opnet/census/nd_mac_parameter_presets.py reads eth_mac_v2,
-    // fddi_mac_v4 and tr_mac_op_v2 only), so it is set here, on the switch's eight MACs.
-    for (int p = 0; p < 8; ++p)
-        w.net->set_attr(w.mod("sw", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode",
-                        process::AttrValue{std::int64_t{1}});
     w.preregister();
     REQUIRE(w.net->run_until(SimTime::from_seconds(5.0)));
     INFO(w.net->end_message());
@@ -405,6 +396,78 @@ TEST_CASE("the switched run is the same at every thread count and partitioning",
             World w(process::NetworkConfig{.partitions = parts, .threads = threads});
             CHECK(switched(w, parts) == base);
         }
+}
+
+// ---- unicast through a library switch or bridge (finding K117, closed) ---------------------------
+// Each port MAC of a library Ethernet switch or bridge runs ethernet_mac_v2 with the node model's
+// "Default (Switch)" row of `MAC Parameters`: Promiscuous Mode enabled, which is what lets a
+// bridge port take a frame addressed to a station behind another port. The row comes from
+// library/devices/module_attr_presets.tsv, which nd_mac_parameter_presets.py reads out of the
+// .nd.m files, and instantiate_device expands it into the MAC's own attribute.
+
+namespace {
+struct Unicast {
+    std::size_t sent = 0, sunk = 0;
+};
+// Stations a and b on ports 0 and 1 of `dev`; a sends to b from 4.5 s, every 10 ms, once the
+// bridge's ports forward (two forward delays of 2 s, ethernet/src/bridge.cpp:334-340).
+// `promiscuous`, when set, is written on every port MAC after instantiation.
+Unicast unicast_through(std::string_view dev, std::optional<std::int64_t> promiscuous = std::nullopt) {
+    World w;
+    w.add("ethernet_station_adv", "a");
+    w.add(dev, "sw");
+    w.add("ethernet_station_adv", "b");
+    w.link("a_sw", "a", "hub_tx0", "hub_rx0", "sw", "hub_tx_0", "hub_rx_0");
+    w.link("b_sw", "b", "hub_tx0", "hub_rx0", "sw", "hub_tx_1", "hub_rx_1");
+    configure_station(w, "a", 1, 2, 4.5, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    if (promiscuous)
+        for (const auto& m : device(dev).modules)
+            if (m.process_model == "ethernet_mac_v2")
+                w.net->set_attr(w.mod("sw", m.name), "MAC Parameters.Promiscuous Mode",
+                                process::AttrValue{*promiscuous});
+    w.preregister();
+    REQUIRE(w.net->run_until(SimTime::from_seconds(5.0)));
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    return {w.frames("a", "hub_tx0", true, 0), w.sunk("b")};
+}
+}  // namespace
+
+TEST_CASE("a library switch and a library bridge forward unicast between two stations",
+          "[devices][ptp_multichannel][k117]") {
+    for (const char* dev : {"ethernet4_switch_adv", "ethernet4_bridge_adv"}) {
+        INFO(dev);
+        const Unicast u = unicast_through(dev);
+        CHECK(u.sent >= 40);
+        CHECK(u.sunk == u.sent);
+    }
+}
+
+TEST_CASE("a library switch's port MACs are promiscuous by their preset, and a value set later wins",
+          "[devices][ptp_multichannel][k117]") {
+    // What the preset sets: every port MAC of the switch, Promiscuous Mode 1, and a host's MAC
+    // ("Default (Host)", ethernet_station_adv's) the declared 0.
+    {
+        // Scoped: the reference code under the station's models allows one live Network at a time.
+        World w;
+        w.add("ethernet4_switch_adv", "sw");
+        w.add("ethernet_station_adv", "st");
+        for (int p = 0; p < 4; ++p) {
+            const auto v = w.net->attr(w.mod("sw", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode");
+            REQUIRE(v.has_value());
+            CHECK(std::get<std::int64_t>(*v) == 1);
+        }
+        const auto host = w.net->attr(w.mod("st", "mac"), "MAC Parameters.Promiscuous Mode");
+        REQUIRE(host.has_value());
+        CHECK(std::get<std::int64_t>(*host) == 0);
+    }
+    // A scenario's value written after the device was built overrides its node model's preset:
+    // with the port MACs set back to 0, the switch drops a's unicast frames for b, which is the
+    // run K117 recorded (50 sent, none delivered).
+    const Unicast u = unicast_through("ethernet4_switch_adv", 0);
+    CHECK(u.sent >= 40);
+    CHECK(u.sunk == 0);
 }
 
 // ---- a statistic wire on channel k ----------------------------------------------------------------
@@ -584,10 +647,6 @@ TEST_CASE("a library ethernet16_bridge_adv takes down the port whose link fails,
     w.link("b_br", "b", "hub_tx0", "hub_rx0", "br", "hub_tx_1", "hub_rx_1");
     configure_station(w, "a", 1, 2, 4.5, 0.01);
     configure_station(w, "b", 2, 1, -1);
-    // K117 workaround, as `switched` above: the port MACs' `Default (Switch)` row.
-    for (int p = 0; p < 16; ++p)
-        w.net->set_attr(w.mod("br", std::format("mac_{}", p)), "MAC Parameters.Promiscuous Mode",
-                        process::AttrValue{std::int64_t{1}});
     w.preregister();
     const auto lk = w.net->link_of(w.mod("br", "hub_tx_0"));
     REQUIRE(lk.has_value());
@@ -617,4 +676,145 @@ TEST_CASE("a library ethernet16_bridge_adv takes down the port whose link fails,
     REQUIRE(w.net->run_until(SimTime::from_seconds(14.0)));
     CHECK(bpe->state_of(1) != ethernet::PortState::Disabled);
     CHECK(w.sunk("b") > before);  // after the recovery, frames cross again
+}
+
+// ---- the library Failure Recovery node (findings K150, K151) -------------------------------------
+
+namespace {
+// A table of the library `Failure Recovery` node's module: each row names an object, a time and a
+// status (0 fails, 1 recovers), as the node's attribute dialog writes them.
+void failrec_rows(World& w, std::string_view node, const char* compound,
+                  const std::vector<std::tuple<std::string, double, std::int64_t>>& rows) {
+    auto comp = w.net->add_compound(w.mod(node, "failrec"), compound);
+    REQUIRE(comp.has_value());
+    for (const auto& [name, time, status] : rows) {
+        auto row = w.net->add_row(*comp);
+        REQUIRE(row.has_value());
+        w.net->set_attr(*row, "Name", process::AttrValue{name});
+        w.net->set_attr(*row, "Time", process::AttrValue{time});
+        w.net->set_attr(*row, "Status", process::AttrValue{status});
+    }
+}
+
+ethernet::BridgeProtocolEntity* bridge_bpe(World& w, std::string_view node) {
+    auto* m = w.net->module(w.mod(node, "stb_bridge_functions"));
+    REQUIRE(m != nullptr);
+    auto* d = dynamic_cast<ethernet::BridgeDispatch*>(m->process(m->root()));
+    REQUIRE(d != nullptr);
+    auto* bpe = dynamic_cast<ethernet::BridgeProtocolEntity*>(m->process(d->bpe()));
+    REQUIRE(bpe != nullptr);
+    return bpe;
+}
+}  // namespace
+
+TEST_CASE("the library Failure Recovery node fails and recovers a bridge's link from its link table",
+          "[devices][ptp_multichannel][links][link-failure][failrec]") {
+    // The case above, with the failure scheduled the reference's way: a row of the Failure Recovery
+    // node's `Link Failure/Recovery Configuration`, read before the run into the link's timeline
+    // (refport/src/refport_failrec.cpp). The reference's own oms_failrec then writes the link's
+    // `condition` at 6 s and 8 s, which agrees with the timeline and is accepted.
+    World w;
+    w.add("Failure Recovery", "fr");
+    w.add("ethernet_station_adv", "a");
+    w.add("ethernet16_bridge_adv", "br");
+    w.add("ethernet_station_adv", "b");
+    w.link("a_br", "a", "hub_tx0", "hub_rx0", "br", "hub_tx_0", "hub_rx_0");
+    w.link("b_br", "b", "hub_tx0", "hub_rx0", "br", "hub_tx_1", "hub_rx_1");
+    configure_station(w, "a", 1, 2, 4.5, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    failrec_rows(w, "fr", "Link Failure/Recovery Configuration", {{"a_br", 6.0, 0}, {"a_br", 8.0, 1}});
+    w.preregister();
+    const auto lk = w.net->link_of(w.mod("br", "hub_tx_0"));
+    REQUIRE(lk.has_value());
+    REQUIRE(w.net->run_until(SimTime::from_seconds(7.0), false));
+    INFO(w.net->end_message());
+    REQUIRE_FALSE(w.net->sim_ended());
+    REQUIRE(w.net->errors().empty());
+    CHECK_FALSE(w.net->condition_at(*lk, SimTime::from_seconds(6.0)));
+    CHECK(w.net->condition_at(*lk, SimTime::from_seconds(8.0)));
+    auto* bpe = bridge_bpe(w, "br");
+    CHECK(bpe->state_of(1) == ethernet::PortState::Disabled);
+    CHECK(bpe->state_of(2) != ethernet::PortState::Disabled);
+    CHECK(w.net->link_drops(*lk) > 0);
+    const std::size_t before = w.sunk("b");
+    CHECK(before > 0);
+    REQUIRE(w.net->run_until(SimTime::from_seconds(14.0)));
+    REQUIRE(w.net->errors().empty());
+    CHECK(bpe->state_of(1) != ethernet::PortState::Disabled);
+    CHECK(w.sunk("b") > before);
+}
+
+namespace {
+// Three library bridges in a ring, br0 - br1 - br2 - br0, a station on br0 sending to one on br2,
+// and the library Failure Recovery node failing br1 with its attached links (`Node Failure Mode`
+// 1) at 6 s and recovering it at 9 s. Each bridge and its station in partition i % parts. Returns
+// every channel-0 busy statistic of the bridges and the stations, the stations' sinks, the links'
+// drops and the run's errors, in order, for the determinism case.
+std::string failrec_ring(World& w, std::uint32_t parts) {
+    const auto part = [parts](int i) { return kernel::PartitionId{static_cast<std::uint32_t>(i) % parts}; };
+    w.add("Failure Recovery", "fr", 0);
+    for (int i = 0; i < 3; ++i) w.add("ethernet16_bridge_adv", std::format("br{}", i), part(i));
+    w.add("ethernet_station_adv", "a", part(0));
+    w.add("ethernet_station_adv", "b", part(2));
+    w.link("br0_br1", "br0", "hub_tx_0", "hub_rx_0", "br1", "hub_tx_0", "hub_rx_0");
+    w.link("br1_br2", "br1", "hub_tx_1", "hub_rx_1", "br2", "hub_tx_0", "hub_rx_0");
+    w.link("br2_br0", "br2", "hub_tx_1", "hub_rx_1", "br0", "hub_tx_1", "hub_rx_1");
+    w.link("a_br0", "a", "hub_tx0", "hub_rx0", "br0", "hub_tx_2", "hub_rx_2");
+    w.link("b_br2", "b", "hub_tx0", "hub_rx0", "br2", "hub_tx_2", "hub_rx_2");
+    configure_station(w, "a", 1, 2, 4.5, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    w.net->set_attr(w.mod("fr", "failrec"), "Node Failure Mode", process::AttrValue{std::int64_t{1}});
+    failrec_rows(w, "fr", "Node Failure/Recovery Configuration", {{"br1", 6.0, 0}, {"br1", 9.0, 1}});
+    w.preregister();
+    REQUIRE(w.net->run_until(SimTime::from_seconds(12.0)));
+    std::string d;
+    for (const auto& [node, model_name] : w.models) {
+        if (model_name == "Failure Recovery") continue;
+        for (const auto& m : device(model_name).modules) {
+            if (model::medium_of(m) != model::Medium::Ptp) continue;
+            const bool tx = m.kind == model::ModuleKind::Transmitter;
+            if (!w.net->link_of(w.mod(node, m.name)).has_value()) continue;  // an unconnected port
+            d += std::format("{}.{}", node, m.name);
+            for (const auto& s : w.busy(node, m.name, tx, 0)) d += std::format(" {}:{}", s.time.ps(), s.value);
+            d += '\n';
+        }
+    }
+    d += std::format("sunk a {} b {}\n", w.sunk("a"), w.sunk("b"));
+    for (const char* l : {"br0_br1", "br1_br2", "br2_br0", "a_br0", "b_br2"}) {
+        const auto id = w.net->find_child(0, process::ObjType::LinkDuplex, l);
+        REQUIRE(id.has_value());
+        d += std::format("{} drops {} down@7 {}\n", l, w.net->link_drops(*id),
+                         !w.net->condition_at(*id, SimTime::from_seconds(7.0)));
+    }
+    for (const auto& e : w.net->errors()) d += "error " + e.message + "\n";
+    d += std::format("ended {}\n", w.net->sim_ended());
+    return d;
+}
+}  // namespace
+
+TEST_CASE("a ring of library bridges with the library Failure Recovery node runs the same at every partitioning",
+          "[devices][ptp_multichannel][links][link-failure][failrec][determinism]") {
+    std::string base;
+    {
+        World w;
+        base = failrec_ring(w, 1);
+    }
+    INFO(base);
+    REQUIRE(base.find("error ") == std::string::npos);
+    REQUIRE(base.find("ended false") != std::string::npos);
+    // br1 failed with its two links, and no other link did.
+    const auto line_of = [&base](std::string_view link) {
+        const auto at = base.find(std::format("{} drops ", link));
+        REQUIRE(at != std::string::npos);
+        return base.substr(at, base.find('\n', at) - at);
+    };
+    for (const char* l : {"br0_br1", "br1_br2"}) CHECK(line_of(l).ends_with("down@7 true"));
+    for (const char* l : {"br2_br0", "a_br0", "b_br2"}) CHECK(line_of(l).ends_with("down@7 false"));
+    CHECK(line_of("a_br0") == "a_br0 drops 0 down@7 false");
+    for (auto [parts, threads] : {std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{3u, 1u}, std::pair{3u, 2u},
+                                  std::pair{3u, 4u}}) {
+        INFO("partitions " << parts << " threads " << threads);
+        World w(process::NetworkConfig{.partitions = parts, .threads = threads});
+        CHECK(failrec_ring(w, parts) == base);
+    }
 }

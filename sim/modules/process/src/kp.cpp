@@ -91,17 +91,22 @@ KpResult<packet::Value> rec_get(const R& obj, std::string_view f) {
     return obj.rec().at(*i);
 }
 
-// `op_ici_attr_get` on an ICI: an attribute whose format declares NO default has no value until
-// something writes one, and the get FAILS for it (finding K2). That third state is what
-// `ip_encap_v4.pr.c:394-397` uses to tell "the higher layer did not name a multicast major port"
-// (warn, then use 0) from a port it did name as 0. Scoped to ICIs deliberately: the evidence is the
-// `.ic.m` files and the ICI call sites, and `op_pk_nfd_get` keeps returning the value whether the
-// field is set or not, which is why `tcp_conn_v3.pr.c:6227` guards it with `op_pk_nfd_is_set`
-// rather than relying on the get to fail.
+// `op_ici_attr_get` on an ICI: an attribute nobody has written reads as the default its format
+// declares, and where the format declares none, as the zero of its kind -- 0, 0.0, the empty
+// string, the null packet, which is nil for whatever a 64-bit handle stands for. The get SUCCEEDS
+// either way. That is the reference's kernel, measured on every kind its ICI files declare
+// (finding K2: integer, double and structure; the NLAK probe, 2026-12-24).
+//
+// From 2026-12-18 to 2026-12-25 this refused an attribute with no declared default, on a reading
+// of `ip_encap_v4.pr.c:403-407`, which tests such a get for FAILURE. The reference never takes
+// that branch for an unset attribute; it is taken for an attribute the format does not have,
+// which `field_index` still refuses. The record keeps its per-field written flag
+// (`Record::is_set`), which the packet KPs need (finding K3) and which a hand-written module of
+// ours may ask where it wants to tell "never written" from "written as 0"; no KP reports it for
+// an ICI, because the reference's does not.
 KpResult<packet::Value> ici_get(const packet::Ici& ici, std::string_view f) {
     auto i = field_index(ici, f);
     if (!i) return kp_fail(i.error());
-    if (!ici.rec().is_set(*i)) return kp_fail(KpError::NotFound);
     return ici.rec().at(*i);
 }
 
@@ -1898,15 +1903,24 @@ KpStatus op_prg_mt_mutex_unlock(Mutex& m) {
 KpResult<AttrValue> op_ima_obj_attr_get(ObjId obj, std::string_view name) {
     NETLAB_KP_CTX(m);
     if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
-    // A link that can fail answers its `condition` from its timeline at the reader's time: the
+    // A node or link that can fail answers its `condition` from its timeline at the reader's time: the
     // reference's models read it during the run (atm/ams_atm_call_src_v3.pr.c:512,
     // ams_atm_ima_support.ex.c:787). The timeline is fixed before the run (Network::fail), so
     // this is the same in every partition and thread.
-    if (name == "condition" && m->network().link_has_timeline(obj))
-        return AttrValue{static_cast<std::int64_t>(m->network().link_up(obj, m->now()) ? 1 : 0)};
+    if (name == "condition" && m->network().condition_has_timeline(obj))
+        return AttrValue{static_cast<std::int64_t>(m->network().condition_at(obj, m->now()) ? 1 : 0)};
     auto v = m->network().attr(obj, name);
     if (!v) return kp_fail(KpError::NotFound);
     return *v;
+}
+KpResult<bool> condition_write_agrees(ObjId obj, std::int64_t value) {
+    NETLAB_KP_CTX(m);
+    if (!m->network().valid(obj)) return kp_fail(KpError::InvalidObject);
+    const Network& net = m->network();
+    // Against the object's state at now, timeline or not: a write that leaves it as it is (a
+    // recovery of a node that never failed, say) changes nothing, and is what the pre-run reading
+    // of the same schedule skipped.
+    return net.condition_at(obj, m->now()) == (value != 0);
 }
 KpStatus op_ima_obj_attr_get(ObjId obj, std::string_view name, int& out) {
     auto v = op_ima_obj_attr_get(obj, name);

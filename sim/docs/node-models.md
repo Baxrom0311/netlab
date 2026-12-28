@@ -812,6 +812,18 @@ Everything from here to "The tail" is history, kept as written. The tables in it
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
 
+**Branch `sim/ip-arp-dispatch-i23` (finding I23 closed), 2026-12-25:** no census figure moves,
+since no process model is added and none removed; what moves is what the devices do when run.
+Measured on this branch over main `89b8d9a7`, GCC 15.2.0 Debug ASan/UBSan,
+`netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs through the
+kernel": none of the 188 ends on our ARP, where 76 did. 53 of those 76 run the 10 ms; 23 end on
+finding K173 (ours: the C shim's process discovery drops the reference's neighbour test), and with
+`DSLAM_atm8_ip8_adv` 24 do. That DSLAM was recorded below as ended by the reference's own code;
+it is K173's. The token-ring and FDDI stations end as before. The 53 run idle as far as IP goes,
+because the library's streams carry no `ip addr index` (finding K174); D3 for them is
+`sim/modules/model/tests/test_ip_arp_devices.cpp`: two `ethernet_ip_station_adv`, the two
+streams tagged by the test, resolve each other by ARP, and B receives A's three datagrams.
+
 **The merge of `sim/ip-support` with main at `ebc859f7` (#337-#342, the multichannel
 point-to-point mapping among them), 2026-12-25:** the block above is `netlab_census --write` on the
 merged tree, GCC 15.2.0 Debug ASan/UBSan. Main's block at `ebc859f7` had registry 151, D1 120, D2
@@ -866,6 +878,10 @@ the 181 end at t = 0 on our ARP, every one holding both our `ip_dispatch` and ou
 (finding I23, four before this merge); the token-ring and FDDI stations end as before; and
 `DSLAM_atm8_ip8_adv` ends by `ams_ipif_v4`'s own check, which finds eight call controls on its node
 (`ams_ipif_v4.pr.c:4201-4207`; `sim/docs/atm.md`, "Where IP over ATM finds IP's module data").
+Corrected 2026-12-25: that end is not the reference's own code. The search names the module it is
+made from, and the reference keeps only processes in modules connected to it
+(`utilities/oms/oms_pr.ex.c:473-497`), one call control; our C shim drops that test and finds all
+eight (finding K173, ours).
 
 **The merge of `sim/ip-support` (over `sim/host-models` and `sim/bus-k83`) with main #326,
 2026-12-24:** the block above is `netlab_census --write` on the merged tree, from main's 128 / 109 /
@@ -2081,9 +2097,11 @@ verbatim: the only process of `Failure Recovery`. Census, measured on the merge 
 node has no transceiver. What it does by default is read two empty schedules and wait in `init`.
 A row naming a node or link schedules a call at its time, and the call writes that object's
 `condition` (`oms_failrec_support.ex.c:549-591`, `:656-695`) -- the reference's way to fail it.
-This product's nodes and links do not act on `condition` (a link carries on, failure interrupts
-are injected between runs by `process::Network::fail`), so that write is **refused by name** in
-the C shim, for nodes and links and no other object (`ctest -R refuses_failrec_condition`).
+Until 2026-12-25 this product's nodes and links did not act on `condition`, so that write was
+**refused by name** in the C shim. Since then the node's two schedules and its `Node Failure Mode`
+are read before the run into `process::Network::fail` / `recover` (`refport/src/refport_failrec.cpp`,
+`sim/docs/process.md` 8.1c, finding K151), so the write agrees with the timeline and is accepted;
+one that does not agree is still refused by name (`ctest -R refuses_failrec`).
 Porting it found a gap of ours: `op_id_from_name` compared the object type exactly, so the
 metatype lookups of `oms_failrec_support.ex.c:238`, `:1026` and `oms_tan.ex.c:493` all answered
 not found, and a row was silently skipped; it now takes a metatype, as `op_topo_child` does.
@@ -2091,7 +2109,9 @@ The support file's information record leaves two fields unset, finding K130; her
 zero, which is harmless.
 Tests: `netlab_refport_tests "[oms_failrec],[anim]"` (each no-animation answer; the defaults; a
 row ignored with modeling disabled, a row naming nothing skipped, a row acting only at its time)
-and `netlab_device_coverage_tests` (the library's `Failure Recovery`, D3), each shown red once.
+and `netlab_device_coverage_tests` (the library's `Failure Recovery`, D3), each shown red once;
+`netlab_refport_tests "[failrec_tables]"` and `netlab_device_coverage_tests "[failrec]"` for the
+schedules read into the failure timeline (2026-12-25).
 
 ### The models that ship without C (2026-12-22)
 
@@ -2358,7 +2378,21 @@ files by `sim/tools/opnet/census/nd_mac_parameter_presets.py` and committed as
 2026-12-22 (597 MACs in 84 node models, 117 host, 480 switch, two refused) and the coax MAC
 `eth_mac_v2`'s since 2026-12-23: 652 MACs in 97 node models, 142 host and 510 switch, the two
 refusals (`fddi_cache_server_adv`, `tr_pkt_analyzer_adv`, whose parameters are assigned no symbol
-the script recognises) unchanged. And an installed ICI carried what it held when
+the script recognises) unchanged. Since 2026-12-25 (branch `sim/eth-mac-presets`, finding K117) it
+reads this product's point-to-point and hub Ethernet MAC `ethernet_mac_v2` too: 1742 MACs in 196
+node models, 513 host and 1229 switch, the same two refused. That adds 1088 rows in 116 node
+models, 717 switch (every port of the `eth*`/`ethernet*` switches and bridges) and 371 host, and
+moves no existing row. Two `ethernet_mac_v2` node models, `ethernet_pkt_analyzer_adv` and
+`ethernet_cache_server_adv`, assign no symbol: they spell the row out field by field, "count, list,
+TAB, Promiscuous Mode, Enabled", which are exactly the tokens with which
+`ethernet/ethernet_mac_v2.pr.m` defines "Default (Switch)". For that model the script records a
+spelled-out value equal to one symbol's definition as that symbol (`SPELLED_OUT`, reading the
+definition from the `.pr.m`); `tr_pkt_analyzer_adv` spells `tr_mac_op_v2`'s out the same way and
+is left refused. Our `ethernet_mac_v2` keeps `MAC Parameters` as flat scalars, so
+`model::instantiate_device` expands its preset into `MAC Parameters.Promiscuous Mode` when it
+builds the module, and a value written afterwards still wins. Without that, a library switch or
+bridge built from its document dropped unicast for every station behind another port (K117,
+measured 50 frames in, 0 out; now 50 of 50). And an installed ICI carried what it held when
 it was installed (finding K75).
 
 **`.pr.m` is not the end of the road: the reference's own `op_mko` turns one into C.** This

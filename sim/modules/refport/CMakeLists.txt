@@ -46,6 +46,8 @@ add_library(netlab_refport
   src/igrp_struct.c
   src/ref_ip_rte_view.c
   src/struct_fields.cpp
+  src/failrec_prerun.c
+  src/refport_failrec.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
   ref/src/no_attributes.pr.c
@@ -1463,6 +1465,7 @@ add_executable(netlab_refport_tests
   tests/test_k6_struct_fields.cpp
   tests/k121_ici_probe.c
   tests/test_k121_ici_probe.cpp
+  tests/test_ici_unset_attrs.cpp
   tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
@@ -1574,6 +1577,33 @@ add_test(NAME netlab_refport_refuses_ici_write_in_flight
           "-DNETLAB_MESSAGE=op_ici_attr_set_int32 (an ICI with a copy on its way to another partition; finding K58)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_ici_write_in_flight PROPERTIES TIMEOUT 120)
+# Findings K144 and K143 (tests/test_ici_unset_attrs.cpp): a structure this product carries as text
+# crosses to reference C as a whole pointer or not at all, and the two places where the reference
+# itself would dereference the nil an unset attribute reads as are refused by name.
+add_test(NAME netlab_refport_refuses_text_struct_get
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k144_get_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_get (a structure attribute carried as text, with no materialiser registered for it; finding K144)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_text_struct_get PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_text_struct_set
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k144_set_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_set (a structure attribute carried as text, with no store registered for it; finding K144)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_text_struct_set PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_unset_encap_dest_addr
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k143_encap_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_get (inet_encap_req dest_addr reads nil, and the reference's ip_encap_v4 dereferences it; finding K143)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_unset_encap_dest_addr PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_unset_arp_next_addr
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k143_ipif_abort]
+          "-DNETLAB_MESSAGE=op_ici_attr_get_ptr (ip_arp_req_v4 next_addr reads nil, and the reference's ams_ipif_v4 dereferences it; finding K143)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_unset_arp_next_addr PROPERTIES TIMEOUT 120)
 # Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
 # other for the whole run, whichever comes first.
 add_test(NAME netlab_refport_refuses_attr_read_of_written
@@ -1734,14 +1764,25 @@ add_test(NAME netlab_refport_refuses_serial_hub_cross_partition
           "-DNETLAB_MESSAGE=ip_support_module_data_get (node of another partition)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_serial_hub_cross_partition PROPERTIES TIMEOUT 120)
-# oms_failrec fails a node by writing its `condition` (ref/src/oms_failrec_support.ex.c:549), which
-# this product's nodes and links do not act on; the write is refused by name (src/opnet_c_shim.cpp).
+# A node's or a link's `condition` changes only on the timeline fixed before the run; the reference's
+# Failure Recovery writes it at each scheduled instant (ref/src/oms_failrec_support.ex.c:549), which
+# agrees with the timeline its schedules were read into (src/refport_failrec.cpp). A write from inside
+# the run that does not agree is refused by name (src/opnet_c_shim.cpp, condition_write_agrees).
 add_test(NAME netlab_refport_refuses_failrec_condition
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.failrec_condition_abort]
-          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (condition of a node or link: failing one during a run)"
+          "-DNETLAB_MESSAGE=op_ima_obj_attr_set (condition of a node or link: failing one during a run, other than as its timeline already says)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_failrec_condition PROPERTIES TIMEOUT 120)
+# A schedule the timeline cannot hold -- one object failed and recovered at one instant -- is refused
+# before the run in the name of the reference procedure that would make the second write.
+add_test(NAME netlab_refport_refuses_failrec_same_instant
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.failrec_same_instant_abort]
+          "-DNETLAB_MESSAGE=oms_failrec_object_status_update (condition of b set to 1 at 3 s"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_failrec_same_instant PROPERTIES TIMEOUT 120)
 set_tests_properties(netlab_refport_oma_ot_refusal PROPERTIES TIMEOUT 120)
 
 # Requires EVERY object in this library to resolve. An ordinary link does not: a static archive
