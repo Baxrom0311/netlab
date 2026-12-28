@@ -129,7 +129,7 @@ struct TapEnds {
 
 // A traffic demand between two nodes (sim/docs/process.md 8.1d): what the reference's sources find
 // with op_topo_object (OPC_OBJTYPE_DEMAND_CONN / _FLOW, i) and read with op_ima_obj_attr_get. The
-// demand's `technology` names what it is for ("ATM SPVx", atm/atm_spvx_conf.pr.c:3946-3955); every
+// demand's `technology` names what it is for ("ATM SPVx", atm/atm_spvx_conf.pr.c:5619-5626); every
 // other attribute is the demand model's and is written as given, in order.
 struct DemandAttrs {
     std::string technology;  // "technology"; empty = not stated, and no attribute is written

@@ -51,7 +51,7 @@ TEST_CASE("a demand is an object under the top level, of its kind, in creation o
     CHECK(net.demand(*d1)->src == a);
     CHECK(net.demand(*d1)->dst == c);
     CHECK(net.demand(a) == nullptr);
-    // `technology` (atm/atm_spvx_conf.pr.c:3946-3955 reads it to tell an SPVx from a PVx); not
+    // `technology` (atm/atm_spvx_conf.pr.c:5619-5626 reads it to tell an SPVx from a PVx); not
     // stated, no attribute.
     CHECK(attr_as_string(*net.attr(*d1, "technology")) == "ATM SPVx");
     CHECK(attr_as_string(*net.attr(d2, "technology")) == "ATM PVx");

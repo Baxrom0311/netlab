@@ -876,6 +876,50 @@ a single `RATX` count or walk each; then `umts_node_b` 11, `tdma_mac` 8, `wimax_
 `op_radio_txch_rxgroup_compute` are not declared in this product's `opnet.h` at all; their one
 caller, `receiver_group_config`, is not ported.
 
+### 8.1d Demand objects (2026-12-28)
+
+`Network::add_demand (name, kind, src, dst, DemandAttrs)` makes a traffic demand from node `src`
+to node `dst`. `kind` is `ObjType::DemandConn` or `DemandFlow`, which are `OPC_OBJTYPE_DEMAND_CONN`
+(11) and `_FLOW` (12). A demand is an object under the top-level object, as a link is. It has no
+module, no kernel object and no partition. It is topology that every partition reads, so it joins
+nodes of different partitions freely. `DemandAttrs::technology` becomes the `technology`
+attribute ("ATM SPVx", "ATM PVx"; `atm/atm_spvx_conf.pr.c:5619-5626` tells the two apart by it),
+and `DemandAttrs::attrs` are written as given. Compounds go on with `add_compound`, as on any
+object, and the SPVx demand's `Ingress Parameters` is one (`:4114-4120`).
+`Network::demand (id)` answers the two ends.
+
+What the reference's sources ask of one, and what this answers. Every row is a reading of the
+cited sites, and none is a measurement on the reference's kernel:
+
+| asked | answer | read from |
+|---|---|---|
+| `op_topo_object (DEMAND_CONN / _FLOW, i)`, `_count` | the demands of that kind, in creation order | `atm/atm_spvx_conf.pr.c:5618`, `atm/ams_atm_global_support.ex.c:382`, `frelay/fr_pvc_conf.pr.c:351` |
+| demand `OUT NDFIX` | its source node | `atm/atm_spvx_conf.pr.c:4061`, `ip/ip_support.ex.c:1542`, `applications/app_demand.pr.c:222` |
+| demand `IN NDFIX` | its destination node | `atm/atm_spvx_conf.pr.c:4070`, `ip/ip_support.ex.c:1543`, `applications/app_demand.pr.c:223` |
+| node `OUT DEMAND_*` | the demands of that kind it is the source of | `applications/app_demand.pr.c:114-120`, `ip/ip_icmp.pr.c:346-366` |
+| node `IN DEMAND_*` | the demands of that kind it is the destination of | `applications/app_demand.pr.c:169-174`, `ip/ip_dispatch.pr.c:2708` |
+| `THROUGH` either way | the union, source side first | no source asks it |
+
+Not settled by any source: the order among several demands of one node. Here it is object-id
+order. No source depends on it, since each walks them all. A node's demands are not links:
+`MTYPE_LINK` from a node still answers its links alone.
+
+Refused: a kind that is not a demand, an end that is not a node, `src == dst`, an empty name, a
+name a demand of the same kind already has, and anything once the run has started. A refusal
+leaves nothing behind.
+
+**How much reference code names them.** `grep -rl` over the 2026-12-24 extraction finds
+`OPC_OBJTYPE_DEMAND_CONN` in 8 files (19 uses) and `OPC_OBJTYPE_DEMAND_FLOW` in 7 (18 uses).
+`OPC_OBJMTYPE_DEMAND` is in none. Their first users here are the ATM SPVC models
+(`atm_spvx_conf`, `oms_atm_spvx_conf`), whose port is on its own branch. The call control's spawn
+of `ams_basetraf` (`atm/ams_atm_call_control.pr.c:376-379`) turns on as soon as a node has a
+demand.
+
+`sim/modules/process/tests/test_demand_objects.cpp` asserts every row of the table, the refusals, and reads of
+attributes and compounds through the KP. It also runs a determinism walk: every node of eight walks
+its demands from its own invocation, and the walk and the event log are identical at
+(partitions, threads) (1,1), (1,2), (2,4) and (4,8).
+
 ### 8.2 Pointer attributes in the process registry, and what one partition may touch of another (findings K49, K50; 2026-12-22)
 
 The reference's registry (`utilities/oms/oms_pr.ex.c`) carries `OMSC_PR_POINTER`: a process

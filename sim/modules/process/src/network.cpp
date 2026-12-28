@@ -299,8 +299,21 @@ KpResult<ObjId> Network::add_tap(std::string name, ObjId bus_id, TapEnds e) {
     return id;
 }
 
-KpResult<ObjId> Network::add_demand(std::string, ObjType, ObjId, ObjId, DemandAttrs) {
-    return kp_fail(KpError::NotFound);  // RED STUB
+// A demand (sim/docs/process.md 8.1d). Topology only: no module, no partition, no kernel object;
+// what the reference's sources do with one is read its attributes and walk to its two nodes.
+KpResult<ObjId> Network::add_demand(std::string name, ObjType kind, ObjId src, ObjId dst, DemandAttrs attrs) {
+    if (started_) return kp_fail(KpError::Running);
+    if (kind != ObjType::DemandConn && kind != ObjType::DemandFlow) return kp_fail(KpError::InvalidArgument);
+    if (name.empty()) return kp_fail(KpError::InvalidArgument);
+    const auto is_node = [this](ObjId o) { return valid(o) && matches(objects_[o].type, ObjType::MetaNode); };
+    if (!is_node(src) || !is_node(dst)) return kp_fail(KpError::InvalidObject);
+    if (src == dst) return kp_fail(KpError::InvalidArgument);
+    if (find_child(0, kind, name)) return kp_fail(KpError::Duplicate);
+    const ObjId id = new_object(kind, std::move(name), 0);
+    if (!attrs.technology.empty()) attrs_->set(id, "technology", AttrValue{std::move(attrs.technology)});
+    for (auto& [n, v] : attrs.attrs) attrs_->set(id, n, std::move(v));
+    demands_[id] = DemandRec{src, dst};
+    return id;
 }
 
 KpStatus Network::connect_kernel(ProcessorModule& a, ProcessorModule& b, SimTime delay) {
@@ -1531,7 +1544,20 @@ std::vector<ObjId> Network::associations(ObjId obj, TopoAssoc assoc, ObjType typ
             std::sort(found.begin(), found.end());
         }
         for (ObjId x : found) add(x);
+    } else if (const auto* d = demand(obj)) {
+        // sim/docs/process.md 8.1d: OUT is the source node and IN the destination, as every
+        // reference source that walks one reads it (atm/atm_spvx_conf.pr.c:4061 and :4070,
+        // ip/ip_support.ex.c:1542-1543, applications/app_demand.pr.c:222-223). THROUGH: no source
+        // asks it; both, the source first.
+        if (want_out) add(d->src);
+        if (want_in) add(d->dst);
     } else if (self == ObjType::Node) {
+        // Its demands: OUT those it is the source of, IN those it is the destination of, in
+        // object-id order (applications/app_demand.pr.c:114-120 and :169-174,
+        // atm/ams_atm_call_control.pr.c:376-379). Not measured on the reference: the order among
+        // several, which no source depends on -- each walks them all.
+        for (const auto& [id, rec] : demands_)
+            if ((want_out && rec.src == obj) || (want_in && rec.dst == obj)) add(id);
         for (const auto& [id, rec] : links_) {
             const bool a = rec.node_a == obj, b = rec.node_b == obj;
             if (rec.duplex ? (a || b) : ((want_out && a) || (want_in && b))) add(id);
