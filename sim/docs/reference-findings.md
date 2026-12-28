@@ -4334,6 +4334,35 @@ should not spend it again.
   kept) rows 2, 3, 4 and 6 fail 9, 6, 10 and 5 figures and the W7 test fails (27 for 35, 573 for
   604); restored, all pass.
 
+### W34 — an exponential with a mean of zero ended the run here; the reference loads it
+
+- **Module:** process
+- **Status:** closed 2026-12-28 on branch `sim/wlan-pcf-vs-dcf`, VERIFIED for the load, by the
+  reference's own run; what the reference DRAWS from it is unverified.
+- **Reference:** `traf_gen/bursty_source.pr.c:192-193` loads `OFF State Time` at initialisation
+  through `oms_dist_load_from_string`, which ends the run on a nil handle
+  (`oms_dist_support.ex.c:239-246`, finding N7). The reference's example network
+  `WLAN/PCF_vs_DCF` gives its access point an `OFF State Time` of `exponential (0)`
+  (`NLVCx5.em.c`, the scenario dump of `validation-candidates/run2-beacon-2026-12-24`), and all
+  twenty runs of its capture (`cap5-2026-12-24`) ran their 60 s. So the kernel's `op_dist_load`
+  accepts a zero mean.
+- **Ours:** `sim/modules/process/src/kp.cpp`, `op_dist_load`, handed `exponential` to
+  `rng::Distribution`, which refuses a non-positive mean as its own contract
+  (`sim/modules/rng/src/pdf_spec.cpp`, `Kind::Exponential`).
+- **What differs:** the load failed, `DistAttr::load` ended the run as N7 makes it, and
+  `wlan-pcf-vs-dcf` stopped at t = 0 with `Error loading distribution "exponential (0)"`.
+- **Observable:** a run that ends at t = 0. Any scenario with a zero exponential mean in any
+  distribution attribute.
+- **Fixed:** `op_dist_load` loads `exponential` with a mean of exactly 0 as the distribution it
+  degenerates to, `constant (0)`: mean 0, variance 0. A negative mean is still refused. NOT
+  verified, and the reason the status says so: whether the reference's kernel draws a random
+  number for that outcome. `-0 * log (u)` is 0 either way, so the outcome agrees; a constant
+  consumes no draw, so under per-process streams (finding N2) the access point's later draws move.
+  That shifts which numbers it draws, not their distribution.
+- **Tests:** `netlab_process_tests "W34*"` (`sim/modules/process/tests/test_kp.cpp`). Falsified:
+  on the commit before the fix it fails (`op_dist_load ("exponential", 0, 0)` has no value, test
+  line 281); with it, 6 of 6 assertions pass (Debug, ASan and UBSan, GCC 15.2.0, 2026-12-28).
+
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
 - **Module:** wireless
@@ -6282,11 +6311,11 @@ should not spend it again.
   `min`, `location`, `shape` and arg1 against `variance`, `shape`, `max`, `scale`
   (+ `success_prob` in the scaled form). Anything else non-numeric is NOT rejected -- it goes
   through `atof`, which yields 0, so `exponential (abc)` is `exponential (0)` there and a fatal
-  parse failure here. Not shipped, because whether `op_dist_load ("exponential", 0, 0)` is itself
-  an error in the reference's kernel is not readable from the extraction (our `rng` refuses a
-  non-positive exponential mean, `sim/modules/rng/src/pdf_spec.cpp:177-178`), and the two would
-  then agree anyway for that name. Recorded here rather than guessed; a new entry is not worth it
-  until a case needs it.
+  parse failure here. Not shipped. That `op_dist_load ("exponential", 0, 0)` is NOT an error in
+  the reference's kernel was settled 2026-12-28 by a case that needed it (finding W34), and ours
+  now loads it too, so for that name the two no longer agree: `exponential (abc)` loads as a zero
+  mean there and is refused here. Still recorded rather than shipped, because no case writes a
+  non-numeric argument.
 
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 
