@@ -1,0 +1,31 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case atm-cbr-ubr-priority
+source analytic
+meta derivation Closed form. Two atm_uni_src_adv, one asking for a UBR call at 0.1 s and one for a CBR call at 0.1005 s, through an atm4_crossconn_adv to an atm_uni_dest_adv: the sources on 155.52 Mbit/s links into switch ports 0 and 2, the destination on a 77.76 Mbit/s link out of port 1, every link 1 us. Once its call is up, the UBR source sends a 9180-byte packet and the CBR source a 40-byte one every 10 ms. Eight of the case's twenty-two numbers have a closed form; the other fourteen are times and delays the reference's signalling and cell scheduling decide, declared in `no-closed-form`.
+meta packets The generator schedules its first packet one interarrival after its call completes and each next one an interarrival after that (ams_traf_gen_v3.pr.c, the call-connected branch and ams_traf_gen_send_data), so a call starting at t_s and completing at t_c sends at t_c + 0.01 k, k = 1, 2, .... For a call completing within 4 ms of its start (this product measures 41.2 us for the UBR call and 37.4 us for the CBR call), the window [0.005, 1.005) holds k = 1 .. floor((1.005 - t_s) / 0.01): 90 for t_s = 0.1 (90.5) and 90 for t_s = 0.1005 (90.45). Every one is delivered inside the window: a packet crosses in under 1.07 ms, and the window ends 4.46 ms after the last.
+meta sizes A packet is `Packet Size` x 8 bits: 73440 for UBR, 320 for CBR. The generator writes its Load at that size and the sink its Throughput (bits) at op_pk_total_size_get, so UBR Load is 90 x 73440 = 6609600 bit/s over the 1 s window, CBR Load 90 x 320 = 28800 bit/s, and the destination's Throughput (bits) their sum, 6638400 bit/s, of 180 packets.
+meta cells An AAL5 CPCS-PDU is the packet plus the 8-byte trailer, padded to whole 48-byte cell payloads: 9188 bytes are 192 cells, 48 bytes one. The destination ATM layer writes a class's Cell Delay once per user cell it takes of that class; each class has one VC. 90 x 192 = 17280 UBR cells and 90 CBR cells.
+meta blocking Each call control writes its blocking ratio once per completed call, as rejected / attempted x 100: 0 of 1 for each. The CBR call is admitted at every port only when the switch carries its node model's four port rows (finding K125).
+meta no-closed-form "cbr.ATM_call_control|ATM.Call Setup Time (sec)|mean" "cbr.traf_src|ATM.Delay (secs) -->|max" "cbr.traf_src|ATM.Delay (secs) -->|mean" "cbr.traf_src|ATM.Delay (secs) -->|min" "dst.ATM_layer|ATM.CBR Cell Delay (sec)|max" "dst.ATM_layer|ATM.CBR Cell Delay (sec)|mean" "dst.ATM_layer|ATM.CBR Cell Delay (sec)|min" "dst.ATM_layer|ATM.UBR Cell Delay (sec)|max" "dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean" "dst.ATM_layer|ATM.UBR Cell Delay (sec)|min" "ubr.ATM_call_control|ATM.Call Setup Time (sec)|mean" "ubr.traf_src|ATM.Delay (secs) -->|max" "ubr.traf_src|ATM.Delay (secs) -->|mean" "ubr.traf_src|ATM.Delay (secs) -->|min" - the setup times are the SSCOP and UNI signalling exchanges through the switch, and the delays are what the reference's cell scheduling makes of two trains meeting at the switch's 77.76 Mbit/s port. Each is a constant of the scenario and none is derived here; they rest on the reference simulator's capture.
+meta window The measurement window is [0.005, 1.005) s: it holds both calls, completed at 0.1 s and 0.1005 s plus their setup times, and its end is 4.96 ms after the last UBR packet and 4.46 ms after the last CBR one.
+meta checked-by sim/modules/validate/tests/test_cases.cpp recomputes all eight numbers from the case parameters.
+meta author netlab validate module, 2026-12-25
+
+value "cbr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 0
+
+value "cbr.traf_src|ATM.Load (bits)|sum-per-time" 28800
+
+value "dst.ATM_layer|ATM.CBR Cell Delay (sec)|count" 90
+
+value "dst.ATM_layer|ATM.UBR Cell Delay (sec)|count" 17280
+
+value "dst.traf_sink|ATM.Throughput (bits)|sum-per-time" 6638400
+
+value "dst.traf_sink|ATM.Throughput (pkts)|count" 180
+
+value "ubr.ATM_call_control|ATM.Call Blocking Ratio (%)|mean" 0
+
+value "ubr.traf_src|ATM.Load (bits)|sum-per-time" 6609600

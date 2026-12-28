@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 89
+    open findings: 90
 
 ## Settled by a reading, and NOT a finding
 
@@ -12866,6 +12866,88 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[k124]"` replays the layer's calls on a cell and requires 424
   bits and one queue-manager cell. It failed on the old declaration with 768, 808 and 2.
   `netlab_validate_case_atm_uni_svc_call` requires 16 pass.
+
+### K125 — a library ATM switch has one Per-Port Configuration row where its node model has four: ports 1-3 admit calls on uninitialised QoS values
+
+- **Module:** refport (atm), model (device library)
+- **Status:** open 2026-12-25, VERIFIED on this product's kernel; the reference's node model READ
+  from its EMA dump. Worked around by fix (a) below; it stays open until fix (b) lands and the
+  helper can be retired.
+- **Reference:** `ref/src/ams_atm_sw_v3.pr.c:1367` (`op_topo_child (port_conf_table, ...,
+  port_id)`: each port's row of `ATM Parameters` -> `Per-Port Configuration`), `:1414-1443` (that
+  row's `QoS Parameters`, then one `ams_atm_sw_qos_parms_read` per class), `:1725-1747`
+  (`ams_atm_sw_qos_parms_read`: `ppcdv`, `maxctd` and `clr` are locals that the three
+  `op_ima_obj_attr_get` calls write only if they succeed); `ref/src/ams_tm_support.ex.c:1534-1590`
+  (`ams_tm_compare_qos_parms`); `ref/src/ams_atm_sw_v3.pr.c:1359` and
+  `ref/src/ams_atm_ima_support.ex.c:119`, `:131`, `:70-78` (each port's row is asked for its `IMA
+  Group Name`, read into `char ima_grp_name [256]`, which nothing initialises, and compared with
+  "Unassigned"), `:367-372`, `:687-768` (the global check, whose three `op_sim_end` calls are at
+  `:703`, `:755` and `:768`). The node model is `atm4_crossconn_adv.nd.m`, read from its EMA dump
+  `~/netlab-oracles/opnet/ema/nodes/atm4_crossconn_adv.em.c:2944-3131`. It gives `Per-Port
+  Configuration` four rows, P0 at `:2972-2976`, and P1-P3 at `:3006-3030`, `:3058-3082` and
+  `:3110` on. Every value in them is the `ams_atm_layer_v3.pr.m` row default (Auto Calculate 0,
+  PNNI 0, Auto Assigned -1, Round Robin 5, 512 KB, QoS Parameters Default) except each row's
+  `Port Number` and `Port Name`. The `.pr.m`'s default has one row. Its other node-level `ATM
+  Parameters` values (SPVC Reroute, Policing, ABR Feedback, Processing, Queue Configuration) are
+  the `.pr.m` defaults too.
+- **Ours:** the device library carries structure and no attribute values
+  (`sim/docs/node-models.md`, section 2a, "Three things had to be true"), so a library
+  `atm4_crossconn_adv` (`sim/modules/model/library/devices/atm.json`) has the `.pr.m`'s one row.
+  `sim/modules/refport/ref/src/ams_atm_sw_v3.pr.c` is verbatim and not patched. Fix (a) is
+  `refport::add_atm_switch_port_rows` and `refport::add_default_row`
+  (`sim/modules/refport/include/netlab/refport/ref_process.hpp`,
+  `sim/modules/refport/src/ref_prm_defaults.cpp`). It adds a compound's default row from the
+  `.pr.m`'s declaration, nested compounds included, and gives a switch's layer the node model's
+  rows. Every ATM switch this tree builds now calls it:
+  `sim/modules/validate/src/case_atm_svc_call.cpp`,
+  `sim/modules/validate/src/case_atm_cbr_ubr.cpp`,
+  `sim/modules/model/tests/test_atm_devices.cpp` and `sim/modules/refport/tests/test_atm_models.cpp`.
+  The last of these had its own copy of the same steps since 2026-12-23, and now uses the helper.
+- **What differs:** without fix (a), a library switch's ports 1-3 find no row. The reads fail, and
+  `ams_atm_sw_qos_parms_read` stores whatever was on the stack as the port's supported ppCDV,
+  maxCTD and CLR for all five classes. Call admission compares a call's requested parameters with
+  those at every port it crosses. On the reference's own node model, every port has its row and
+  reads the `.pr.m`'s values (CBR 5 us / 15 us / 3e-7 after the code's x 0.001, through UBR
+  20 us / 3 ms / -1).
+- **Observable:** a CBR call through a library switch's port 1 is refused. Measured 2026-12-25
+  (GCC 15.2.0 Debug ASan/UBSan, `atm-cbr-ubr-priority` built before fix (a), CBR call at 0.2 s):
+  blocking ratio 100 at 0.200016030576. `sw.ATM_sig` logged "A QoS Level match comparison has
+  failed", with "Requested ppCDV 1.000000, maxCTD 5.000000, CLR -1" against "Supported pCDV: nan,
+  Supported maxCTD: -nan, CLR 0.000000", then "Failure to admit call ... rejected in Forward
+  direction ... QoS Class AMSC_QOS_CLASS_CBR". With the rows, the same call completes 37.841275 us
+  after its start and nothing is logged. The garbage depends on the stack, so the outcome does too.
+  In the device test's one-source topology (`test_atm_devices.cpp`), a CBR call through the same
+  port 1 without the rows was admitted on the same build.
+- **A second read of the same missing rows ends the run.** Without its rows, the case's own pin
+  test (`tests/test_case_atm_cbr_ubr.cpp`, built 2026-12-25 to show it failing) stopped at 0 s with
+  the reference's "Error with the configuration of IMA link group!". In that build, a port without
+  a row finds stack bytes in `ima_grp_name` that are not "Unassigned", so it is taken for an IMA
+  link-group member, and `ams_atm_ima_sup_global_check` ends the simulation. The exploration builds
+  without rows ran to the end. Which of the three `op_sim_end` calls fired was not determined.
+- **UBR admission reads them as well.** Under gdb, breaking on `ams_tm_compare_qos_levels`
+  (UBR-only run, no rows), a UBR call is compared against all five levels at each port. At port 1
+  the supported values were levels 0 and 2 NaN, level 1 denormals around 6.7e-313, level 3 zeros,
+  and level 4 (UBR) ppCDV 6.76e-313, maxCTD 6.74e-313, CLR 7.4e-323. The UBR call passes because
+  its own level's garbage happened to be below the requested 1 and 5 (`requested >= supported`),
+  and the forward direction's CLR clause, `out_CLR >= -1.0` (`ams_tm_support.ex.c`, the
+  `rev_dir_flag == 0` branch), is true for any requested CLR the generator writes. So
+  `atm-uni-svc-call` passed against the capture with one row by the stack's luck. Its 16 numbers
+  are bit-identical with the rows added: the same values to the last digit as the run before fix
+  (a) (`~/.cache/atmcall/k124/fixed-run.json` against `~/.cache/atmcall/k125/svc.json`), 16 pass.
+- **Both calls at one instant.** The UBR call and the CBR call, both asked for at 0.1 s through ports
+  0 -> 1 and 2 -> 1, were both blocked without the rows. With them, both complete: UBR in
+  41.236337 us, CBR in 52.141687 us. So the earlier double block was this finding, not a second one.
+- **Remaining work, fix (b):** the device library carrying the node models' module attribute
+  assignments, read from the `.nd.m` files the way `module_attr_presets.tsv` already does for the
+  token-ring, FDDI and coax MACs. It touches every device in the census and is a branch of its
+  own. When it lands, a library `atm4_crossconn_adv` has its four rows, the helper's callers drop
+  it, and this finding closes.
+- **Tests:** `netlab_refport_tests "[k125]"` builds a layer, calls the helper, and requires four
+  rows: P0 with Port Number -1, P1-P3 numbered, each with the `.pr.m`'s Round Robin, 512 KB and CBR
+  QoS values. A second call is refused. It failed with the row loop disabled (`1 == 4`).
+  `netlab_validate_case_atm_uni_svc_call` requires 16 pass with the rows.
+  `netlab_device_coverage_tests "[atm]"` keeps its pins (setup 100.027605 ms, first packet
+  164.944426 ms, 727 bits) with the rows.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
