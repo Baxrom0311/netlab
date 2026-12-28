@@ -1,6 +1,7 @@
 #include "netlab/apps/dist.hpp"
 
 #include <cmath>
+#include <vector>
 
 #include "netlab/process/kp.hpp"
 
@@ -16,13 +17,59 @@ std::string_view trim(std::string_view s) {
     while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
     return s;
 }
+// `prg_str_decomp (dist_string, "(,)")` as `oms_dist_load_from_string:142` uses it: fields that
+// are whitespace only are dropped, so "constant ()" decomposes to one field and "  " to none.
+// Field 0 is the name, 1 and 2 the arguments. Finding N7.
+std::vector<std::string_view> decomp(std::string_view s) {
+    std::vector<std::string_view> out;
+    std::size_t i = 0;
+    while (i <= s.size()) {
+        const std::size_t j = s.find_first_of("(,)", i);
+        const std::string_view f = trim(s.substr(i, j == std::string_view::npos ? j : j - i));
+        if (!f.empty()) out.push_back(f);
+        if (j == std::string_view::npos) break;
+        i = j + 1;
+    }
+    return out;
+}
+
+// The one way `oms_dist_load` can fail to produce a usable handle, and therefore the whole of what
+// `oms_dist_load_from_string` ends the run for. `oms_dist_load` itself NEVER returns OPC_NIL --
+// an unknown name falls back to `constant (arg0)` (`:600-612`), and the two custom names get their
+// own outcome procedure -- so every nil handle comes from the string layer:
+//   * no fields at all, i.e. the string is empty or punctuation only (`:163-166`);
+//   * the name `unset` (`:177-182`);
+//   * an argument that is one of nine PLACEHOLDER WORDS, the ones the attribute help text itself
+//     offers as a template (`:215-222`; the scaled form at `:329-336` adds `success_prob`).
+// Note what is NOT in that list and so must not be fatal: a bare name with no parentheses, and a
+// non-numeric argument that is not one of the nine. The reference loads those -- the first as
+// `name (0, 0)` and the second with `oms_string_to_double_unlocalize` giving 0.0 -- and carries
+// on. That is item 3 of N7 and it is NOT closed here; those strings stay silently absent, exactly
+// as they were before this split, so the fatal half adds no new disagreement of its own.
+bool reference_refuses(std::string_view text, bool scaled) {
+    const std::vector<std::string_view> f = decomp(text);
+    if (f.empty()) return true;
+    if (f[0] == "unset") return true;
+    const std::string_view a0 = f.size() > 1 ? f[1] : std::string_view{};
+    const std::string_view a1 = f.size() > 2 ? f[2] : std::string_view{};
+    const bool bad0 = a0 == "mean" || a0 == "order" || a0 == "min" || a0 == "location" || a0 == "shape" ||
+                      (scaled && a0 == "success_prob");
+    const bool bad1 = a1 == "variance" || a1 == "shape" || a1 == "max" || a1 == "scale" ||
+                      (scaled && a1 == "success_prob");
+    return bad0 || bad1;
+}
+
 bool absent_symbol(std::string_view s) {
     return s.empty() || s == "None" || s == "Unlimited" || s == "End of Profile" || s == "End of Simulation" ||
            s == "No Stream" || s == "constant (No Stream)" || s == "Not Used" || s == "Not Applicable";
 }
 }  // namespace
 
-DistAttr DistAttr::load(std::string_view text, double scaling_factor) {
+// The two roles of what used to be one `load`, split 2026-12-20 for finding N7. `fatal` selects
+// the reference's behaviour on a handle it could not build -- `op_sim_end` with a message naming
+// the string (`oms_dist_load_from_string:238-246`, `oms_dist_scaled_load_from_string:369-376`) --
+// over the silent absence a probe of a double attribute needs.
+DistAttr DistAttr::load_impl(std::string_view text, double scaling_factor, bool fatal) {
     DistAttr d;
     const std::string_view s = trim(text);
     d.text_ = std::string(s);
@@ -54,18 +101,31 @@ DistAttr DistAttr::load(std::string_view text, double scaling_factor) {
     auto loaded = d.scale_ == 1.0 ? kp::op_dist_load_from_string(spec)
                                   : kp::op_dist_scaled_load_from_string(spec, d.scale_);
     if (!loaded) {
-        // NOT made fatal, though the reference is: see the N7 entry in
-        // sim/docs/reference-findings.md. `DistAttr::load` is used in two roles in this tree --
-        // for a real distribution attribute, and to probe whether a plain-double attribute was
-        // written as a distribution instead (the server's `Overhead`, clsvr.cpp:288-290) -- and
-        // only the first may end the run. Splitting the two is what the rest of N7 needs.
         d.symbol_ = DistSymbol::Absent;
         d.error_ = true;
+        if (fatal && reference_refuses(spec, d.scale_ != 1.0)) {
+            // The reference's own two lines, verbatim in shape: `sprintf (msg_string1, "Error
+            // loading distribution \"%s\"", dist_string); op_sim_end (msg_string1, "Please check
+            // the input string .....", OPC_NIL, OPC_NIL);` (`:243-245`, and `:373-375` for the
+            // scaled form). The third line is ours: the reference has none, and a reader of the
+            // log needs to know which of the two roles refused the string.
+            (void)kp::op_sim_end("error loading distribution \"" + d.text_ + "\"",
+                                 "please check the input string",
+                                 "this attribute's value is a distribution, not a number");
+        }
         return d;
     }
     d.dist_ = std::move(*loaded);
     d.symbol_ = DistSymbol::None;
     return d;
+}
+
+DistAttr DistAttr::load(std::string_view text, double scaling_factor) {
+    return load_impl(text, scaling_factor, true);
+}
+
+DistAttr DistAttr::probe(std::string_view text, double scaling_factor) {
+    return load_impl(text, scaling_factor, false);
 }
 
 DistAttr DistAttr::make(std::string_view name, double a, double b, double scaling_factor) {

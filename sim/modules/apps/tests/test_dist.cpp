@@ -267,23 +267,85 @@ TEST_CASE("an unknown distribution name becomes constant(arg0) and the run goes 
     CHECK(said);
 }
 
-TEST_CASE("a distribution string that will not load stays absent, for now", "[dist][n7]") {
-    // The reference ENDS THE RUN here (oms_dist_support.ex.c:236-246, :366-376) and we do not.
-    // That half of N7 is not shipped and the entry stays open for it: `DistAttr::load` is also
-    // used to probe whether a plain-double attribute was written as a distribution instead
-    // (clsvr.cpp:288-290), and making every failed load fatal ended the run in 16 apps cases that
-    // have nothing wrong with them. This case pins the behaviour that IS shipped, so the day the
-    // roles are split it fails and says so.
+TEST_CASE("N7: a distribution string the reference refuses ends the run", "[dist][n7]") {
+    // REWRITTEN 2026-12-20. It used to assert the opposite and said so: "this case pins the
+    // behaviour that IS shipped, so the day the roles are split it fails and says so". The roles
+    // are split -- `DistAttr::load` for an attribute that IS a distribution, `DistAttr::probe` for
+    // a double attribute a scenario may have written one into -- and this is the day.
+    //
+    // Fatal for exactly the strings the reference cannot build a handle for. `oms_dist_load`
+    // NEVER returns OPC_NIL (an unknown name falls back to `constant (arg0)`, :600-612), so every
+    // nil handle comes from the string layer: no fields at all (:163-166), the name `unset`
+    // (:177-182), or an argument that is one of the nine placeholder words the attribute help text
+    // itself offers as a template (:215-222, and :329-336 for the scaled form, which adds
+    // `success_prob`). Each of the five below is one of those, and each ends the reference's run
+    // at `:243-245`.
     for (const char* bad : {"unset (1)", "exponential (mean)", "normal (mean, variance)",
-                            "uniform (min, max)", "weibull (shape, scale)"}) {
+                            "uniform (min, max)", "weibull (shape, scale)", "pareto (location, shape)",
+                            "lognormal (mean, variance)", "triangular (min, max)", "(((", "unset"}) {
         INFO(bad);
         const Run r = in_process([&] {
             const DistAttr d = DistAttr::load(bad);
             CHECK_FALSE(d.present());
             CHECK(d.error());
         });
+        CHECK(r.sim_ended);
+        bool said = false;
+        for (const std::string& l : r.logs)
+            if (l.find("error loading distribution") != std::string::npos) said = true;
+        CHECK(said);
+    }
+    // `success_prob` is in the SCALED list only, so it is fatal with a factor and not without --
+    // the reference's own asymmetry between :215-222 and :329-336.
+    const Run scaled = in_process([&] { (void)DistAttr::load("binomial (success_prob, 10)", 2.0); });
+    const Run unscaled = in_process([&] { (void)DistAttr::load("binomial (success_prob, 10)"); });
+    CHECK(scaled.sim_ended);
+    CHECK_FALSE(unscaled.sim_ended);
+
+    // And NOT fatal for the two shapes the reference loads rather than refuses: a bare name with
+    // no parentheses, which it takes as `name (0, 0)`, and a non-numeric argument that is not one
+    // of the nine, which `oms_string_to_double_unlocalize` turns into 0.0. Those stay silently
+    // absent here, which is item 3 of N7 and still open -- the point of this half is that it adds
+    // no disagreement the tree did not already have.
+    for (const char* tolerated : {"exponential (abc)", "normal (1, junk)", "gauss", "exponential"}) {
+        INFO(tolerated);
+        const Run r = in_process([&] {
+            const DistAttr d = DistAttr::load(tolerated);
+            CHECK_FALSE(d.present());
+            CHECK(d.error());
+        });
         CHECK_FALSE(r.sim_ended);
     }
+}
+
+TEST_CASE("N7: probe is the same parse without the fatality", "[dist][n7]") {
+    // The second of the two roles. `Overhead` is a double attribute (clsvr.cpp:297-298 reads the
+    // double first and overrides it only `if (d.present())`), so a string that will not load is
+    // the EXPECTED case there and must not end the run. Before the split this one caller shared a
+    // fatal `load` with fifty-two real distribution attributes, and that is what ended sixteen
+    // sound apps cases when the fatal half was first tried.
+    for (const char* bad : {"unset (1)", "exponential (mean)", "1.0E-06", "0.0005", "(((", ""}) {
+        INFO(bad);
+        const Run r = in_process([&] {
+            const DistAttr d = DistAttr::probe(bad);
+            CHECK_FALSE(d.present());
+        });
+        CHECK_FALSE(r.sim_ended);
+    }
+    // A probe that DOES find a distribution returns it, which is the whole reason the role exists.
+    const Run ok = in_process([&] {
+        const DistAttr d = DistAttr::probe("constant (0.004)");
+        REQUIRE(d.present());
+        CHECK_THAT(d.mean(), WithinAbs(0.004, 1e-12));
+    });
+    CHECK_FALSE(ok.sim_ended);
+    // A plain number must NOT become a distribution, whatever the role: that is what keeps the
+    // server's sub-microsecond Overhead from being rounded to constant(0). Checked here because
+    // closing item 3 of N7 -- the bare-name tolerance -- would break it if it reached `probe`.
+    bool numeric_present = true;
+    const Run numeric = in_process([&] { numeric_present = DistAttr::probe("1.0E-06").present(); });
+    CHECK_FALSE(numeric_present);
+    CHECK_FALSE(numeric.sim_ended);
 }
 
 TEST_CASE("the symbolic no-distribution values stay absent and benign", "[dist][n7]") {

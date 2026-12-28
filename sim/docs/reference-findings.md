@@ -3780,41 +3780,79 @@ should not spend it again.
 ### N7 — an unloadable distribution string is fatal there and silently absent here
 
 - **Module:** rng
-- **Status:** open, VERIFIED -- all three cited sites were read on 2026-12-20. **Half of this
-  entry was closed that day** (the `constant (arg0)` fallback); what remains is the fatal half,
-  narrowed below, and it needs a change to `DistAttr`'s API first.
-- **Reference:** `oms_dist_support.ex.c:239-246`, `:600-612`, `:215-222`; the placeholder
-  rejection lists are `:325-333` (scaled form, which adds `success_prob`) and `:212-219`
-- **Ours:** `sim/modules/apps/src/dist.cpp:56-70`
+- **Status:** open, VERIFIED -- every cited site was read on 2026-12-20, twice. **Two of the three
+  behaviours in this entry are now closed**: the `constant (arg0)` fallback, and the fatal half,
+  which shipped that evening once `DistAttr::load` was split from `DistAttr::probe`. What is left
+  open is behaviour 3, and the reason it stays open changed -- see below.
+- **Reference:** `oms_dist_support.ex.c:238-246`, `:600-612`, `:215-219`; the placeholder
+  rejection lists are `:329-333` (scaled form, which adds `success_prob`) and `:215-219`
+  (unscaled). **The two ranges this entry gave for them, `:325-333` and `:212-219`, were a line or
+  three off** and are corrected here: the `if` conditions are `:215-219` and `:329-333`, and
+  `:212-214`/`:325-328` are the comment and the `prg_list_access` above them.
+- **Ours:** `sim/modules/apps/src/dist.cpp` (`decomp`, `reference_refuses`, `load_impl`, `load`,
+  `probe`), `sim/modules/apps/src/clsvr.cpp:297-298`
 - **What differs:** three behaviours were in this entry, and one of them is now closed.
   1. **An unknown NAME falls back to `constant (arg0)`** with an `op_sim_message`, and the run
      continues (`:584-612`). **CLOSED 2026-12-20** in `op_dist_load`; `gauss (7, 1)` now loads as
      `constant (7)` and says so, where it used to come back absent and silently produce no
      traffic. The test is "an unknown distribution name becomes constant(arg0) and the run goes
      on" in `sim/modules/apps/tests/test_dist.cpp`.
-  2. **A nil handle ends the run** with a named message (`:236-246`, `:366-376`). **NOT closed.**
+  2. **A nil handle ends the run** with a named message (`:238-246`, `:369-376`). **CLOSED
+     2026-12-20**, after the split described below. `DistAttr::load` now calls `op_sim_end` with
+     the reference's two lines -- `Error loading distribution "<string>"` / `Please check the
+     input string .....` (`:243-245`) -- and a third of our own naming the role.
   3. **A bare name with no parentheses** decomposes to that name with both arguments zero
      (`:140-230`), so `NONE` is `constant (0)` there and a parse failure here. **NOT closed**, and
-     entangled with 2.
-- **Observable:** for what is left -- a typo in a distribution argument -- `exponential (mean)`,
-  the literal placeholder the attribute's own text offers -- aborts the reference run; here it
-  silently disables the traffic source and the run completes with zero load and no error.
-- **What 2 needs before it can be fixed, found by trying it on 2026-12-20.** `DistAttr::load` is
-  used in **two roles** in this tree and only one of them may end the run. Besides real
-  distribution attributes, it is used to PROBE whether a plain-double attribute was written as a
-  distribution instead -- the server's `Overhead` (`clsvr.cpp:288-290`) reads the double first and
-  overrides it only `if (d.present())`. Making every failed load fatal ended the run in **16
-  otherwise-sound cases** of `netlab_apps_tests` (voice and video CLOSE packets, HTTP pipelining,
-  email receive groups, `Server Performance.Load`, TPAL selection weight, and the server
-  service-time cases). Accepting a bare name to fix 3 instead turned `Overhead`'s own numeric
-  string into `constant (0)`, which is the defect the regression test "the server Overhead
-  survives values below the sixth decimal" exists to catch. **So 2 and 3 are blocked on splitting
-  `DistAttr::load` into a strict form for a distribution attribute and a probing form for a
-  double attribute, and auditing all 36 call sites into one or the other.** That is a change to
-  the apps module's API, not to `rng`, and it should be sized as such.
-- **Do not retry 2 without doing that split first.** It was attempted and withdrawn on
-  2026-12-20; the withdrawal is the evidence that the entry is about the API and not about the
-  message.
+     no longer entangled with 2: see "what still blocks 3" below.
+- **Observable:** for 2, which is closed: `exponential (mean)` -- the literal placeholder the
+  attribute's own text offers -- aborted the reference run and here silently disabled the traffic
+  source, so the run completed with zero load and no error. It now ends the run, and the test
+  `"N7: a distribution string the reference refuses ends the run"` in
+  `sim/modules/apps/tests/test_dist.cpp` is the one that used to assert the opposite.
+  For 3, which is open: `Packet Size` of `NONE` is `constant (0)` there -- a stream of zero-bit
+  packets -- and here the attribute is absent, so no packets at all.
+- **The split, done 2026-12-20, and the audit it needed.** `DistAttr::load` was used in **two
+  roles** and only one of them may end the run. Besides real distribution attributes, it PROBED
+  whether a plain-double attribute was written as a distribution instead -- the server's
+  `Overhead` (`clsvr.cpp:297-298`) reads the double first and overrides it only
+  `if (d.present())`. It is now two entry points over one `load_impl(text, factor, fatal)`:
+  `load` ends the run, `probe` does not. Separate names rather than a flag, so a caller has to say
+  which it means.
+  - **The entry said 36 call sites. There are 53**, counted 2026-12-20 with
+    `grep -rn 'DistAttr::load' sim/modules/apps/src/`: `std_apps.cpp` 14, `custom.cpp` 10,
+    `http.cpp` 7, `traf_gen.cpp` 7, `clsvr.cpp` 6, `profile.cpp` 5, `media.cpp` 4 (plus 20 more in
+    `tests/test_dist.cpp`, which are the suite's own and were classified by hand).
+  - **Exactly one of the 53 is the probe role**: `clsvr.cpp`'s `Overhead`. Every other site reads
+    an attribute whose value IS a distribution. That is the whole audit, and it is why the "16
+    otherwise-sound cases" of the earlier attempt were not sixteen different problems -- they were
+    sixteen cases reaching that ONE caller through the shared function. With `Overhead` routed to
+    `probe`, the fatal `load` broke nothing else: `netlab_apps_tests` went to 102 of 103 cases
+    passing, and the one failure was the test that existed to assert the defect.
+- **The fatal surface is exactly the reference's, which took establishing.** `oms_dist_load`
+  NEVER returns `OPC_NIL` -- an unknown name falls back to `constant (arg0)` (`:600-612`) and the
+  two custom names get their own outcome procedure -- so every nil handle, and therefore every
+  `op_sim_end`, comes from the string layer. There are exactly three sources:
+  no fields at all after `prg_str_decomp (dist_string, "(,)")` (`:163-166`); the name `unset`
+  (`:177-182`); and an argument equal to one of **nine placeholder words** (`:215-219`: `mean`,
+  `order`, `min`, `location`, `shape` for arg0, `variance`, `shape`, `max`, `scale` for arg1;
+  `:329-333` adds `success_prob` to BOTH, so the scaled form refuses one string the unscaled form
+  loads -- an asymmetry of the reference's, reproduced and tested).
+  `DistAttr::load` is fatal for those and only those, which is why it adds no disagreement the tree
+  did not already have: a bare name and a non-numeric non-placeholder argument -- the two shapes
+  the reference LOADS -- stay silently absent, as before.
+  A fourth nil source is a **reference defect**: `scripted` with an argument count other than 1
+  leaves `dist_handle` **uninitialised** (`:184-196` sets it only inside `if (dist_arg_count == 1)`)
+  and `:238` reads it. Our `op_dist_load_from_string` returns `InvalidArgument` there.
+- **What still blocks 3, which is NOT what this entry said.** It is no longer the API: the split is
+  done. It is that `probe` must keep refusing a bare token. Teaching the string layer to take
+  `NONE` as `constant (0)` would also take `1.0E-06` -- `Overhead`'s own value -- as
+  `constant (0)`, which is the defect the regression test "the server Overhead survives values
+  below the sixth decimal" exists to catch. So 3 needs the tolerance applied in `load` and refused
+  in `probe`, i.e. the reference's `oms_dist_load_from_string` reimplemented INSIDE `DistAttr`
+  (decompose, placeholder check, `atof`-prefix conversion, then `op_dist_load` numerically)
+  rather than `op_dist_load_from_string` being made tolerant for all thirteen of its callers
+  across `rip`, `eigrp`, `ip`, `ospf`, `isis`, `validate` and `apps`. That is a day's work with a
+  52-site blast radius and it is deliberately not started here.
 
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 

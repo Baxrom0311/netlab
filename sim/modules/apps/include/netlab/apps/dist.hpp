@@ -28,9 +28,23 @@ enum class DistSymbol : std::uint8_t {
 class DistAttr {
 public:
     DistAttr() = default;
-    // Parses `text`, scaling it by `scaling_factor` as `oms_dist_scaled_load_from_string` does.
-    // Unparsable text yields an absent distribution and sets `error`.
+    // ---- the two roles, split 2026-12-20 (finding N7) ------------------------------------------
+    // `load` is for an attribute whose value IS a distribution. Parses `text`, scaling it by
+    // `scaling_factor` as `oms_dist_scaled_load_from_string` does. Text that will not load ENDS
+    // THE RUN with `op_sim_end`, as `oms_dist_load_from_string:238-246` and
+    // `oms_dist_scaled_load_from_string:369-376` do; `error()` is set either way, and the symbolic
+    // no-distribution values ("None", "Unlimited", "Never", ... -- `DistSymbol`) are not failures,
+    // because the reference's managers test for them before they call it.
     static DistAttr load(std::string_view text, double scaling_factor = 1.0);
+    // `probe` is for an attribute whose value is a plain DOUBLE, where a scenario may have written
+    // a distribution string instead: the server's `Overhead` (`clsvr.cpp:297-298`) reads the
+    // double first and overrides it only `if (d.present())`. Identical to `load` except that
+    // failure is silent -- `present()` false, `error()` true, the run continues -- because here a
+    // failure means "this was not a distribution string", which is the expected case and not an
+    // error at all. It is a separate entry point rather than a flag so that a caller has to say
+    // which of the two it means; the sixteen apps cases a single fatal `load` ended were all this
+    // role, reached through the one shared function.
+    static DistAttr probe(std::string_view text, double scaling_factor = 1.0);
     // A distribution built numerically, with no string round trip: `op_dist_load (name, a, b)`.
     // `normal (mean, variance)` is OPNET's argument order, as the string grammar uses it.
     static DistAttr make(std::string_view name, double a, double b = 0, double scaling_factor = 1.0);
@@ -58,6 +72,8 @@ public:
     double mean() const;
 
 private:
+    // `load` and `probe` differ only in `fatal`; see the definition.
+    static DistAttr load_impl(std::string_view text, double scaling_factor, bool fatal);
     // The reference's retry loop: `allow_zero` selects the non-negative form (>= 0) over the
     // positive one (> 0). See the definition for what it reproduces.
     process::KpResult<double> try_outcome(bool allow_zero) const;

@@ -1902,9 +1902,9 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
         // distribution" -- so `gauss(0,1)` or `chi_square(5)` silently produced no traffic at all
         // instead of a constant stream, and the run completed looking healthy. (`chi_square` is
         // no longer an example of that: finding N9 added it and the five other missing OPNET
-        // names above. What still reaches this arm is a name OPNET does not have either, and
-        // `smoothed pareto` / `oms_pareto`, which are custom names registered by
-        // `oms_dist_load:588-598` rather than predefined distributions.)
+        // names above, and `oms_pareto` / `smoothed pareto`, the two custom names
+        // `oms_dist_load:588-598` registers by hand, now have arms of their own. What still
+        // reaches this arm is a name OPNET does not have either.)
         //
         // No draw is consumed by the fallback, and `constant` consumes none when sampled either,
         // so a scenario that reaches it keeps every other stream where it was.

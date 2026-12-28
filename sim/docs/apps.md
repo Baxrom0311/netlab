@@ -114,6 +114,37 @@ Per-process RNG streams do the rest: every distribution outcome is drawn through
 `op_dist_outcome`, i.e. from the drawing process's own substream, so the interleaving of processes
 cannot change any sequence.
 
+### `DistAttr::load` and `DistAttr::probe` (finding N7, split 2026-12-20)
+
+`DistAttr` is this tree's `oms_dist_load_from_string`, and until 2026-12-20 it served two roles
+through one entry point:
+
+* **`load`** -- the attribute's value IS a distribution. 52 of the 53 call sites in
+  `sim/modules/apps/src/` are this role. A string the reference could not build a handle for
+  **ends the run**, with the reference's own two lines (`Error loading distribution "<string>"` /
+  `Please check the input string .....`, `oms_dist_support.ex.c:243-245`) and a third of ours
+  naming the role.
+* **`probe`** -- the attribute's value is a plain DOUBLE and a scenario may have written a
+  distribution string instead. Exactly one call site: the server's `Overhead`
+  (`clsvr.cpp:297-298`), which reads the double first and overrides it only `if (d.present())`.
+  Failure is the expected case here and is silent.
+
+They are separate names over one `load_impl(text, factor, fatal)` rather than a flag, so a caller
+has to say which it means. The split is what made the fatal half of N7 shippable: the "16
+otherwise-sound cases" an earlier attempt broke were sixteen cases reaching that ONE probe caller
+through the shared function, not sixteen separate problems.
+
+What is fatal is exactly what the reference refuses, no more. `oms_dist_load` never returns
+`OPC_NIL` -- an unknown name falls back to `constant (arg0)` (`:600-612`) -- so every nil handle
+comes from the string layer, and there are three sources: no fields at all after
+`prg_str_decomp (dist_string, "(,)")` (`:163-166`), the name `unset` (`:177-182`), and an argument
+equal to one of nine placeholder words (`:215-219`; the scaled form at `:329-333` adds
+`success_prob` to both positions, so it refuses one string the unscaled form loads). A bare name
+with no parentheses and a non-numeric argument that is not one of the nine are **loaded** by the
+reference, and stay silently absent here -- item 3 of N7, still open, and the reason it is open is
+now that `probe` must keep refusing a bare token: `1.0E-06` becoming `constant (0)` is the defect
+that role exists to prevent.
+
 ## Transport
 
 Applications only ever talk to TPAL (`tpal::session_open` / `session_send` / `session_close` and

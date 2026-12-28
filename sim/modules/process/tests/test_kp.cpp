@@ -202,8 +202,10 @@ TEST_CASE("op_dist_load maps OPNET names and argument order onto rng distributio
     }
     // A string with no parentheses at all is still a parse failure here. The reference would
     // decompose it to that name with both arguments zero and reach the constant fallback, so
-    // "NONE" is `constant (0)` there; matching that turned out to need `DistAttr::load` split
-    // into its two roles first, and is left in the N7 entry.
+    // "NONE" is `constant (0)` there. That is item 3 of N7 and it is still open: `DistAttr::load`
+    // and `DistAttr::probe` were split on 2026-12-20, which was the first thing it needed, but
+    // `probe` must keep refusing a bare token -- the server's `Overhead` is a plain double and
+    // `1.0E-06` becoming `constant (0)` is the defect that role exists to prevent.
     CHECK(!op_dist_load_from_string("NONE"));
     // `unset` is the one name the fallback does not absorb: the reference tests for it before
     // loading and yields a nil handle, which its callers make fatal (:176-181, :236-246).

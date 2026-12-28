@@ -294,7 +294,9 @@ void ClsvrMgr::read_services() {
             // rounded the rest to six decimals, so the mean is kept as a double and the
             // normal(m, m^2/100) the service time draws from is built once, numerically.
             s.overhead_mean = row_dbl(row, "Overhead", kServerOverheadDefault);
-            if (DistAttr d = DistAttr::load(row_str(row, "Overhead")); d.present())
+            // PROBE, not load (finding N7): `Overhead` is a double attribute, so a string that
+            // will not load is the ordinary case here and must not end the run.
+            if (DistAttr d = DistAttr::probe(row_str(row, "Overhead")); d.present())
                 s.overhead_mean = d.mean();  // a distribution string, if a scenario wrote one
             s.overhead = s.overhead_mean > 0
                              ? DistAttr::make_normal(s.overhead_mean, s.overhead_mean * s.overhead_mean / 100.0)
