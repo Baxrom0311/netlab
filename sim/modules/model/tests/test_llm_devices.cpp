@@ -10,9 +10,14 @@
 //
 // Each of the nine also holds this product's ip_dispatch and ip_arp_v4. Until finding I23 closed
 // (main df06bc7d, #353) ARP ended every such run at t = 0 on IP's module data, and this file
-// asserted that end; since then the nine run the whole 10 ms, idle as far as IP goes (the library's
-// streams carry no `ip addr index`, finding K174), and what each case asserts is what the MAC's own
-// initialisation leaves (ref/src/llm_mac.pr.c:5324 and :5363, its two self interrupts at t = 0).
+// asserted that end; since then the nine run the whole 10 ms, idle as far as IP goes, and what each
+// case asserts is what the MAC's own initialisation leaves (ref/src/llm_mac.pr.c:5324 and :5363, its
+// two self interrupts at t = 0) and where IP and ARP stand. IP is idle because the node has no IP
+// interface: the device library carries no `Interface Information` rows (a run that needs one
+// writes it, as tests/test_ip_arp_devices.cpp does with ip::apply_config), so ip_dispatch goes to
+// `inactive`, "the node has no active interface" (ip/src/dispatch.cpp:29, :96). Since main #361
+// (finding K174 closed) the nine's streams carry `ip addr index`; that changed none of this,
+// measured on the merge of 2d5b7cbd.
 //
 // Our own code; the model it asserts on is the reference's (refport/ref/src/llm_mac.pr.c).
 #include <algorithm>
@@ -99,6 +104,7 @@ struct LanRun {
     std::size_t mac_records = 0;  // registry records of the node with protocol "mac"
     std::string node_type, sub_protocol;
     std::optional<double> wkstn_count, address;
+    std::string ip_state, arp_state;
     bool operator==(const LanRun&) const = default;
 };
 
@@ -140,6 +146,18 @@ LanRun run_lan(std::string_view name, std::uint32_t threads = 1) {
         out.wkstn_count = number(at("wkstn count"));
         out.address = number(at("address"));
     }
+    // IP's and ARP's root states. The ARP module is `arp` in seven of the nine and `ARP` in the two
+    // eth10T64 devices.
+    const auto root_state = [&](ObjId id) -> std::string {
+        process::ProcessorModule* m = net.module(id);
+        process::Process* p = m != nullptr ? m->process(m->root()) : nullptr;
+        return p != nullptr ? std::string(p->engine().state_name()) : std::string();
+    };
+    out.ip_state = root_state(inst->module("ip"));
+    ObjId arp = inst->module("arp");
+    if (arp == process::kInvalidObjId) arp = inst->module("ARP");
+    REQUIRE(arp != process::kInvalidObjId);
+    out.arp_state = root_state(arp);
     return out;
 }
 
@@ -156,6 +174,7 @@ LanRun run_lan(std::string_view name, std::uint32_t threads = 1) {
 //    resolved address is not negative.
 //  - It is in `idle`, the state `reg` goes to (:5486).
 //  - Nothing ends the run: it reaches the 10 ms (since #353; until then it ended at t = 0 on I23).
+//  - IP is in `inactive` (no interface rows; see the head of this file) and ARP waits in `WAIT`.
 TEST_CASE("each library LAN device runs its llm_mac through its initialisation under the defaults",
           "[devices][coverage][llm]") {
     for (const char* name : kLans) {
@@ -172,6 +191,8 @@ TEST_CASE("each library LAN device runs its llm_mac through its initialisation u
         CHECK(*r.address >= 0.0);
         INFO("end: " << r.end_message);
         CHECK_FALSE(r.ended);
+        CHECK(r.ip_state == "inactive");
+        CHECK(r.arp_state == "WAIT");
     }
 }
 

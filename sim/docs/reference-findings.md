@@ -14531,7 +14531,9 @@ should not spend it again.
   previous one comes back after 2.0011545 ms when LAN A carried 3 Mbit/s in its first bin, and
   after 2.000 ms (the two link delays, no contention) when A carried nothing
   (`sim/docs/node-models.md`, "The LAN model"). No library device shows it yet: the nine LAN
-  devices run switched (K133), and since I23 closed (#353) they run idle as far as IP goes (K174).
+  devices run switched (K133), and since I23 closed (#353) they run idle as far as IP goes: the
+  library carries no IP `Interface Information` rows, so their ip_dispatch is `inactive` (still so
+  on the merge of main 2d5b7cbd, where K174's closing gave their streams `ip addr index`).
 - **Tests:** `netlab_refport_tests "[k131]"` (`sim/modules/refport/tests/test_llm_mac.cpp`) pins the
   leak and its absence; ctest `netlab_refport_refuses_llm_mac_two_partitions` pins the refusal.
 

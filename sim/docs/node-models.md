@@ -777,10 +777,15 @@ assignments from the `.nd.m` files closes both, and is not done here.
 asserts only what holds under the defaults. Each of the nine holds our `ip_dispatch` and
 `ip_arp_v4`; on this branch's tree before the merge with `df06bc7d` (#353) each ended at t = 0 on
 finding I23 (85 devices did, 76 before the nine), and since #353 closed I23 each runs the whole
-10 ms, idle as far as IP goes (K174). Each case asserts the running module's record -- one process
+10 ms, idle as far as IP goes. Each case asserts the running module's record -- one process
 under protocol "mac", node_type "lan_mac", "wkstn count" 10, an auto-assigned address that is not
-negative, no "sub_protocol" (written for a shared LAN only) -- its state `idle`, and that nothing
-ended the run. None of the nine is K173's: none holds `eth_mac_v2`, `ams_ipif_v4` or
+negative, no "sub_protocol" (written for a shared LAN only) -- its state `idle`, that nothing
+ended the run, IP in `inactive` and ARP in `WAIT`. IP is inactive because the node has no IP
+interface: the library carries no `Interface Information` rows (`test_ip_arp_devices.cpp` writes
+its stations' rows with `ip::apply_config`), and ip_dispatch with none goes to `inactive`, "the
+node has no active interface" (`sim/modules/ip/src/dispatch.cpp:29`, `:96`). Since main #361
+closed K174 the nine's streams carry `ip addr index` (two each); on the merge of `2d5b7cbd` that
+changed none of the above. None of the nine is K173's: none holds `eth_mac_v2`, `ams_ipif_v4` or
 `wlan_dispatch`. Two of the nine run at 1, 2 and 4 threads with the same result.
 
 **On a shared LAN, finding K131 is measured** (`netlab_refport_tests "[llm]"`,
