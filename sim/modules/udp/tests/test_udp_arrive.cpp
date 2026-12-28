@@ -334,21 +334,20 @@ TEST_CASE("the application ICI of a delivered datagram carries the declared fiel
     REQUIRE(f.got.size() == 2);
     const Received& inet = f.got[0];
     CHECK(inet.inet);
-    // `rip/udp_command_inet.ic.m` declares `src_addr@structure@OPC_NIL@`: the field HAS a value,
-    // the nil one, so the get succeeds and returns it. Contrast `local_minor_port` below, which is
-    // declared `@@` -- no value at all. Until 2026-12-18 both read back as a successful zero.
+    // `rip/udp_command_inet.ic.m` declares `src_addr@structure@OPC_NIL@`, a declared nil, and
+    // `local_minor_port@integer@@`, no default at all. Both read back with SUCCESS: an attribute
+    // nobody wrote answers its declared default, or the zero of its kind where none is declared
+    // (finding K2, measured on the reference's kernel).
     CHECK(inet.src_addr.empty());
     CHECK(inet.src_mac == -1);
     CHECK(inet.routing_instance == -1);
     CHECK(inet.status == UDPC_IND_NONE);
     CHECK(inet.conn_class == 0);
     CHECK(inet.strm_index == 0);
-    // `local_minor_port@integer@@` in both udp_command ICI files: NO declared default, so the
-    // attribute has no value until something writes one and `op_ici_attr_get` FAILS (finding K2).
-    // The helper's fallback of -1 is what an application actually sees. Asserting 0 here was the
-    // old "every get succeeds with zero" behaviour, which erased the difference between a minor
-    // port nobody specified and one genuinely specified as 0.
-    CHECK(inet.local_minor_port == -1);
+    // `local_minor_port@integer@@` in both udp_command ICI files: 0, and not the helper's
+    // fallback of -1, which is now reached only for an attribute the format does not have. From
+    // 2026-12-18 to 2026-12-25 the get failed here and this line asserted the -1.
+    CHECK(inet.local_minor_port == 0);
 
     const Received& v4 = f.got[1];
     CHECK(!v4.inet);

@@ -229,18 +229,22 @@ bool rte_ind_store(npk::Ici& ic, std::string_view attr, const void* fdstruct) {
 
 void* rte_ind_materialise(const npk::Ici& ic, std::string_view attr) {
     auto v = kp::op_ici_attr_get(ic, attr);
-    if (!v) return nullptr;
+    if (!v) return netlab::refport::ici_struct_unbuildable();
     const auto* h = std::get_if<std::int64_t>(&*v);
-    if (h == nullptr) return nullptr;
+    if (h == nullptr) return netlab::refport::ici_struct_unbuildable();
+    // Handle 0 is what the attribute holds until rte_ind_store writes one: nil, which is what
+    // the reference reads from `rte_info_fields@structure@@` unwritten (finding K2).
+    if (*h == 0) return nullptr;
     RteIndFields held;
     {
         const std::lock_guard lk(rte_ind_mutex());
         const auto it = rte_ind_table().find(*h);
-        if (it == rte_ind_table().end()) return nullptr;
+        // A handle whose record has been dropped is not nil: the get fails, as it always has.
+        if (it == rte_ind_table().end()) return netlab::refport::ici_struct_unbuildable();
         held = it->second;
     }
     auto* out = ip_rte_ind_ici_fdstruct_create();
-    if (out == OPC_NIL) return nullptr;
+    if (out == OPC_NIL) return netlab::refport::ici_struct_unbuildable();
     out->interface_received = held.interface_received;
     out->major_port_received = held.major_port_received;
     out->minor_port_received = held.minor_port_received;
@@ -268,12 +272,21 @@ bool encap_ind_rte_store(npk::Ici&, std::string_view, const void*) {
 }
 
 void* encap_ind_rte_materialise(const npk::Ici& ic, std::string_view) {
+    // Never nil: this indication carries the eight values themselves, so there is always a struct.
     auto* out = ip_rte_ind_ici_fdstruct_create();
-    if (out == OPC_NIL) return nullptr;
+    if (out == OPC_NIL) return netlab::refport::ici_struct_unbuildable();
     ip_addr_pkg_ready();
-    const auto i64 = [&](std::string_view a, std::int64_t dflt) { return kp::op_ici_attr_get_int64(ic, a).value_or(dflt); };
+    // An attribute nobody wrote keeps what ip_rte_ind_ici_fdstruct_create put in the struct, as it
+    // did while the get of one failed. The get now answers 0 for it (finding K2), and a 0 nobody
+    // meant is not the creator's value, so this seam asks the ICI whether the attribute was
+    // written (packet::Ici::attr_is_written, a question of ours).
+    const auto i64 = [&](std::string_view a, std::int64_t dflt) {
+        return ic.attr_is_written(a) ? kp::op_ici_attr_get_int64(ic, a).value_or(dflt) : dflt;
+    };
     const auto i32 = [&](std::string_view a, int dflt) { return static_cast<int>(i64(a, dflt)); };
-    const auto dbl = [&](std::string_view a, double dflt) { return kp::op_ici_attr_get_dbl(ic, a).value_or(dflt); };
+    const auto dbl = [&](std::string_view a, double dflt) {
+        return ic.attr_is_written(a) ? kp::op_ici_attr_get_dbl(ic, a).value_or(dflt) : dflt;
+    };
     if (kp::op_ici_attr_exists(ic, "interface_received").value_or(false))
         out->interface_received =
             ::inet_address_from_ipv4_address_create(static_cast<::IpT_Address>(i64("interface_received", 0)));
@@ -302,7 +315,8 @@ void* encap_ind_rte_materialise(const npk::Ici& ic, std::string_view) {
 // (ip_encap_v4.pr.c:806, :820, :831 write it the same way).
 bool inet_addr_attr_store(npk::Ici& ic, std::string_view attr, const void* fdstruct) {
     const auto* a = static_cast<const ::InetT_Address*>(fdstruct);
-    if (a == nullptr) return false;
+    // A nil structure is the empty text, the same nil the format declares (finding K144).
+    if (a == nullptr) return kp::op_ici_attr_set_str(ic, attr, std::string{}).has_value();
     ip_addr_pkg_ready();
     if (a->addr_family == InetC_Addr_Family_v6) {
         // The v6 half of the union is a POINTER to an Ipv6T_Address, which ip_addr_v4.h:123 leaves
@@ -323,11 +337,15 @@ bool inet_addr_attr_store(npk::Ici& ic, std::string_view attr, const void* fdstr
 void* inet_addr_attr_materialise(const npk::Ici& ic, std::string_view attr) {
     static thread_local std::map<std::string, ::InetT_Address> held;
     auto text = kp::op_ici_attr_get_str(ic, attr);
-    if (!text) return nullptr;
+    if (!text) return netlab::refport::ici_struct_unbuildable();
+    // "" is nil, and nil is what crosses: a null pointer, which is what the reference reads from
+    // an address nobody set and what its own code tests for (ip_encap_v4.pr.c:357,
+    // `OPC_NIL == addr_ptr`). Until 2026-12-25 this answered a pointer to an invalid address, so
+    // that test could never be true here (finding K144).
+    if (text->empty()) return nullptr;
     ip_addr_pkg_ready();
     ::InetT_Address& out = held[std::string(attr)];
-    out = text->empty() ? InetI_Invalid_Addr
-                        : ::inet_address_create(text->c_str(), InetC_Addr_Family_v4);
+    out = ::inet_address_create(text->c_str(), InetC_Addr_Family_v4);
     return &out;
 }
 

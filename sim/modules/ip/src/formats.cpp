@@ -85,10 +85,11 @@ inline constexpr std::int64_t kSrcAddrUnspecified = -16843010;
 // A structure attribute is carried as a handle into the owning module's pool, never as a pointer
 // value (sim/CONTRACT.md: a pointer must not influence results).
 // A handle attribute. Every one of these in the nine reference ICI files is declared `@OPC_NIL@`
-// or `@0@` -- a DECLARED nil default, so the attribute has a value and `op_ici_attr_get` answers
-// it. That is why the default is here and not at the call sites: an undeclared field would read as
-// unset and the get would fail (finding K2). A future attribute the reference declares `@@` must
-// use num()/FieldDef::int_ directly, and sim/tools/opnet/ici_default_check.py checks that.
+// or `@0@` -- a DECLARED nil default. The default is here and not at the call sites so that every
+// reader sees the same one. An attribute the reference declares `@@` reads as 0 or nil as well
+// (finding K2, measured), so declaring nothing for one gives the same answer;
+// netlab_format_agreement_tests holds both to the reference's files
+// (sim/modules/validate/tests/test_ici_reference_defaults.cpp).
 FieldDef handle(std::string n) { return FieldDef::int_(std::move(n), 64, 0); }
 
 FormatDef ici(std::string_view name, std::vector<FieldDef> f) {
@@ -120,10 +121,9 @@ void register_formats(packet::FormatRegistry& reg) {
     // layer that set only the attributes it cares about -- which is what the reference's own TCP
     // does -- had its datagram sent with a TTL of zero and forced out of interface 0 (finding K1).
     // `dest_addr` and `multicast_major_port` are declared with an EMPTY default in the reference,
-    // which means "no value until written" and makes the get fail; this slot cannot say that
-    // (finding K2), so they keep the kind's zero. For `multicast_major_port` that matches the
-    // reference's effective behaviour anyway: ip_encap_v4.pr.c:395-397 answers the failed get with
-    // 0 and a warning, so only the warning is missing.
+    // and read as 0 until written, there as here (finding K2, measured). The FAILURE branch after
+    // the get of `multicast_major_port` (ip_encap_v4.pr.c:403-407, a warning and 0) is therefore
+    // not taken for a port nobody named: the port is 0 and there is no warning.
     add(ici(fmt_name::encap_req_v4,
             {num("connection_class", 0), num("dest_addr"), num("multicast_major_port"),
              num("Type of Service", 0), num("src_addr", kSrcAddrUnspecified),

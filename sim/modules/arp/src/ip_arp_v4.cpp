@@ -765,8 +765,13 @@ void IpArpV4::ip_packet_handle() {
         }
         return;
     }
+    // `next_addr` has no declared default (ip/ip_arp_req_v4.ic.m) and the get answers an
+    // unwritten one with 0 (finding K2). The reference then dereferences the nil it read
+    // (ip_arp_v4.pr.c:1933); this module refuses instead, and to keep refusing it asks the ICI
+    // whether the attribute was ever written -- a question of ours, which the reference's kernel
+    // does not offer (packet::Ici::attr_is_written).
     auto next = op_ici_attr_get_int64(*ici, ici_attr::next_addr_v4);
-    if (!next) {
+    if (!next || !ici->attr_is_written(ici_attr::next_addr_v4)) {
         fatal("the ip ICI carries no next-hop address");
         (void)op_pk_destroy(pk);
         return;
