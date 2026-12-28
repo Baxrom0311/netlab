@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 90
+    open findings: 89
 
 ## Settled by a reading, and NOT a finding
 
@@ -13829,8 +13829,10 @@ should not spend it again.
 ### K174 — the device library carries no stream attribute, so no library IP node's interface has a stream
 
 - **Module:** model (the device library and its importer)
-- **Status:** open 2026-12-25, VERIFIED -- read in the reference's node model and in our
-  documents, and run
+- **Status:** closed 2026-12-26 on branch `sim/device-stream-attrs`, VERIFIED BY RUNNING IT --
+  the extractor reads each stream's extended attributes, `nodelib_import.py` carries them into the
+  library, and `model::instantiate_device` writes them on the stream it makes; opened 2026-12-25,
+  VERIFIED -- read in the reference's node model and in our documents, and run
 - **Reference:** `ip/ethernet_ip_station_adv.nd.m`: the streams `port_0` (ip to arp) and
   `in_port_0` (arp to ip) carry the extended attribute `ip addr index` = 0, the `Interface
   Information` row they serve; `ip/ip_dispatch.pr.c:5140-5196` binds each interface to its streams
@@ -13848,8 +13850,23 @@ should not spend it again.
   a library device's interfaces. `sim/modules/model/tests/test_ip_arp_devices.cpp` sets the two
   streams' `ip addr index` itself, with the reference's value, and requires that they arrive
   without it.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, tag_ip_arp_streams, which fails
-  the day the library carries the attribute.
+- **The fix:** `~/netlab-oracles/opnet/ema/tools/ndstruct.py` (outside this repository) reports a
+  stream's extended attributes: each `Ema_Object_Attr_Add` on a stream object, with the data-type
+  code and default of the `OBJ_ATTR_PROPS` it names, whether the node model promotes it, and the
+  value it sets. The 402 extracted node models hold one such attribute, `ip addr index`, on 4026
+  streams in 215 models, every one unpromoted and an integer (measured 2026-12-26).
+  `nodelib_import.py` (stream_attr) types it by that code and refuses by name a code it does not
+  read, a promoted one, and one with no value. The regenerated library carries it on 4022 streams
+  in 214 devices; the other 4 are `fddi2_gtwy_adv`'s, which the importer skips for its duplicate
+  module name `rsvp`. Every one of the 213 devices holding `ip_dispatch` has at least one. The
+  documents stay at format minor 5: minor 4 is the first in which a connection carries attributes.
+  `instantiate_device` writes each one with `set_attr` on the stream it has just made, and refuses
+  the device by name if one is not a plain value.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`: the two stations' `port_0` and
+  `in_port_0` arrive from the library with `ip addr index` 0 (require_ip_arp_streams_tagged, which
+  until this branch wrote the two values itself), and the I23 cases run on them unchanged; "every
+  library device holding ip_dispatch has its interfaces' streams tagged (K174)" pins 4022 / 214 /
+  213.
 
 ### K175 — our IP took an interface's type from a configuration attribute the reference does not have, so an interface over ARP was Dumb and its datagrams went down without the next hop
 
