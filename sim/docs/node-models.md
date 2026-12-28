@@ -2107,6 +2107,17 @@ metatype lookups of `oms_failrec_support.ex.c:238`, `:1026` and `oms_tan.ex.c:49
 not found, and a row was silently skipped; it now takes a metatype, as `op_topo_child` does.
 The support file's information record leaves two fields unset, finding K130; here both read
 zero, which is harmless.
+**Both compounds always exist (2026-12-28).** `oms_failrec.pr.c:148-152` reads the two
+configuration compounds into temporaries it never initialises (`:114-115`); the reference always
+resolves a compound attribute to an object, so there that is safe. Here a compound the network did
+not give stayed absent, the get failed, and the stack's contents went to
+`oms_failrec_info_record_init`: in one address layout in about ten, the stale value was the
+module's own objid, its `Node Failure/Recovery Configuration` compound was read as a link row with
+no `Name`, and `oms_tan.ex.c:413-421` returned that empty decomposition without freeing it, which
+is how LeakSanitizer found it (`netlab_device_coverage_tests "[failrec]"`, Debug ASan, GCC 15.2.0,
+on the K152 branch). The run itself depended on the stack. oms_failrec now has a compound
+declarer like the other tail models (`refport_tail_models.cpp`, `kDeclarers`), so both exist,
+empty, before the first begin-simulation interrupt; test `oms_failrec's two compounds exist`.
 Tests: `netlab_refport_tests "[oms_failrec],[anim]"` (each no-animation answer; the defaults; a
 row ignored with modeling disabled, a row naming nothing skipped, a row acting only at its time)
 and `netlab_device_coverage_tests` (the library's `Failure Recovery`, D3), each shown red once;
