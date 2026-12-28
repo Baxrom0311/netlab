@@ -114,6 +114,14 @@ Result<std::vector<WlanPcfNode>> build_wlan_pcf_vs_dcf(process::Network& net, wi
         return fail(Errc::Run, "installing the reference's wlan_txdel failed: " + r.error());
     if (auto r = shared.pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()); !r)
         return fail(Errc::Run, "installing the reference's wlan_ber failed: " + r.error());
+    // And its wlan_power's receiver lock (finding W35): the reference's MAC reads its receiver's
+    // reception end time out of the state that stage keeps, and without it a frame overlapping
+    // another was handed to the MAC as well, which double-scheduled a backoff at seed 1415.
+    if (auto r = shared.pipeline().replace(
+            wireless::StageId::Power,
+            refport::wlan_power_stage(shared, shared.pipeline().stage(wireless::StageId::Power)));
+        !r)
+        return fail(Errc::Run, "installing the reference's wlan_power failed: " + r.error());
     // The reference's formats and models first: wireless and the standard models register theirs
     // only where the name is free, and the reference's `sink` must be the one that runs.
     if (auto r = refport::register_wlan_formats(net.formats()); !r)
