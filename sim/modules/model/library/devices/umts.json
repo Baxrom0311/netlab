@@ -2551,7 +2551,16 @@
      "src_module": "ARP10",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 11
+     "dst_index": 11,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 10
+       }
+      }
+     ]
     },
     {
      "name": "ARP11_to_mac11",
@@ -2567,7 +2576,16 @@
      "src_module": "ARP11",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 12
+     "dst_index": 12,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 11
+       }
+      }
+     ]
     },
     {
      "name": "ARP12_to_mac12",
@@ -2583,7 +2601,16 @@
      "src_module": "ARP12",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 13
+     "dst_index": 13,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 12
+       }
+      }
+     ]
     },
     {
      "name": "ARP13_to_mac13",
@@ -2599,7 +2626,16 @@
      "src_module": "ARP13",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 14
+     "dst_index": 14,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 13
+       }
+      }
+     ]
     },
     {
      "name": "ARP14_to_mac14",
@@ -2615,7 +2651,16 @@
      "src_module": "ARP14",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 15
+     "dst_index": 15,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 14
+       }
+      }
+     ]
     },
     {
      "name": "ARP15_to_mac15",
@@ -2631,7 +2676,16 @@
      "src_module": "ARP15",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 16
+     "dst_index": 16,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 15
+       }
+      }
+     ]
     },
     {
      "name": "ARP8_to_mac8",
@@ -2647,7 +2701,16 @@
      "src_module": "ARP8",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 9
+     "dst_index": 9,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "ARP9_to_mac9",
@@ -2663,7 +2726,16 @@
      "src_module": "ARP9",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 10
+     "dst_index": 10,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "ATM_call_control_0_to_AAL_0",
@@ -3247,7 +3319,16 @@
      "src_module": "IPAL_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_0_to_ATM_call_control_0",
@@ -3263,7 +3344,16 @@
      "src_module": "IPAL_1",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 2
+     "dst_index": 2,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_1_to_ATM_call_control_1",
@@ -3279,7 +3369,16 @@
      "src_module": "IPAL_2",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 3
+     "dst_index": 3,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_2_to_ATM_call_control_2",
@@ -3295,7 +3394,16 @@
      "src_module": "IPAL_3",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 4
+     "dst_index": 4,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_3_to_ATM_call_control_3",
@@ -3311,7 +3419,16 @@
      "src_module": "IPAL_4",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 5
+     "dst_index": 5,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_4_to_ATM_call_control_4",
@@ -3327,7 +3444,16 @@
      "src_module": "IPAL_5",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 6
+     "dst_index": 6,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_5_to_ATM_call_control_5",
@@ -3343,7 +3469,16 @@
      "src_module": "IPAL_6",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 7
+     "dst_index": 7,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_6_to_ATM_call_control_6",
@@ -3359,7 +3494,16 @@
      "src_module": "IPAL_7",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 8
+     "dst_index": 8,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_7_to_ATM_call_control_7",
@@ -3551,7 +3695,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "IPAL_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "port_1",
@@ -3559,7 +3712,16 @@
      "src_module": "ip",
      "src_index": 2,
      "dst_module": "IPAL_1",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "port_2",
@@ -3567,7 +3729,16 @@
      "src_module": "ip",
      "src_index": 3,
      "dst_module": "IPAL_2",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "port_3",
@@ -3575,7 +3746,16 @@
      "src_module": "ip",
      "src_index": 4,
      "dst_module": "IPAL_3",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "port_4",
@@ -3583,7 +3763,16 @@
      "src_module": "ip",
      "src_index": 5,
      "dst_module": "IPAL_4",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "port_5",
@@ -3591,7 +3780,16 @@
      "src_module": "ip",
      "src_index": 6,
      "dst_module": "IPAL_5",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "port_6",
@@ -3599,7 +3797,16 @@
      "src_module": "ip",
      "src_index": 7,
      "dst_module": "IPAL_6",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "port_7",
@@ -3607,7 +3814,16 @@
      "src_module": "ip",
      "src_index": 8,
      "dst_module": "IPAL_7",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "port_8",
@@ -3615,7 +3831,16 @@
      "src_module": "ip",
      "src_index": 9,
      "dst_module": "ARP8",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "port_9",
@@ -3623,7 +3848,16 @@
      "src_module": "ip",
      "src_index": 10,
      "dst_module": "ARP9",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "port_10",
@@ -3631,7 +3865,16 @@
      "src_module": "ip",
      "src_index": 11,
      "dst_module": "ARP10",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 10
+       }
+      }
+     ]
     },
     {
      "name": "port_11",
@@ -3639,7 +3882,16 @@
      "src_module": "ip",
      "src_index": 12,
      "dst_module": "ARP11",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 11
+       }
+      }
+     ]
     },
     {
      "name": "port_12",
@@ -3647,7 +3899,16 @@
      "src_module": "ip",
      "src_index": 13,
      "dst_module": "ARP12",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 12
+       }
+      }
+     ]
     },
     {
      "name": "port_13",
@@ -3655,7 +3916,16 @@
      "src_module": "ip",
      "src_index": 14,
      "dst_module": "ARP13",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 13
+       }
+      }
+     ]
     },
     {
      "name": "port_14",
@@ -3663,7 +3933,16 @@
      "src_module": "ip",
      "src_index": 15,
      "dst_module": "ARP14",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 14
+       }
+      }
+     ]
     },
     {
      "name": "port_15",
@@ -3671,7 +3950,16 @@
      "src_module": "ip",
      "src_index": 16,
      "dst_module": "ARP15",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 15
+       }
+      }
+     ]
     },
     {
      "name": "port_16",
@@ -3679,7 +3967,16 @@
      "src_module": "ip",
      "src_index": 17,
      "dst_module": "ppp_tx_16_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 16
+       }
+      }
+     ]
     },
     {
      "name": "port_17",
@@ -3687,7 +3984,16 @@
      "src_module": "ip",
      "src_index": 18,
      "dst_module": "ppp_tx_17_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 17
+       }
+      }
+     ]
     },
     {
      "name": "port_18",
@@ -3695,7 +4001,16 @@
      "src_module": "ip",
      "src_index": 19,
      "dst_module": "ppp_tx_18_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 18
+       }
+      }
+     ]
     },
     {
      "name": "port_19",
@@ -3703,7 +4018,16 @@
      "src_module": "ip",
      "src_index": 20,
      "dst_module": "ppp_tx_19_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 19
+       }
+      }
+     ]
     },
     {
      "name": "port_20",
@@ -3711,7 +4035,16 @@
      "src_module": "ip",
      "src_index": 21,
      "dst_module": "ppp_tx_20_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 20
+       }
+      }
+     ]
     },
     {
      "name": "port_21",
@@ -3719,7 +4052,16 @@
      "src_module": "ip",
      "src_index": 22,
      "dst_module": "ppp_tx_21_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 21
+       }
+      }
+     ]
     },
     {
      "name": "port_22",
@@ -3727,7 +4069,16 @@
      "src_module": "ip",
      "src_index": 23,
      "dst_module": "ppp_tx_22_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 22
+       }
+      }
+     ]
     },
     {
      "name": "port_23",
@@ -3735,7 +4086,16 @@
      "src_module": "ip",
      "src_index": 24,
      "dst_module": "ppp_tx_23_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 23
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -3959,7 +4319,16 @@
      "src_module": "ppp_rx_16_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 17
+     "dst_index": 17,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 16
+       }
+      }
+     ]
     },
     {
      "name": "in_port_17",
@@ -3967,7 +4336,16 @@
      "src_module": "ppp_rx_17_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 18
+     "dst_index": 18,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 17
+       }
+      }
+     ]
     },
     {
      "name": "in_port_18",
@@ -3975,7 +4353,16 @@
      "src_module": "ppp_rx_18_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 19
+     "dst_index": 19,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 18
+       }
+      }
+     ]
     },
     {
      "name": "in_port_19",
@@ -3983,7 +4370,16 @@
      "src_module": "ppp_rx_19_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 20
+     "dst_index": 20,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 19
+       }
+      }
+     ]
     },
     {
      "name": "in_port_20",
@@ -3991,7 +4387,16 @@
      "src_module": "ppp_rx_20_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 21
+     "dst_index": 21,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 20
+       }
+      }
+     ]
     },
     {
      "name": "in_port_21",
@@ -3999,7 +4404,16 @@
      "src_module": "ppp_rx_21_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 22
+     "dst_index": 22,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 21
+       }
+      }
+     ]
     },
     {
      "name": "in_port_22",
@@ -4007,7 +4421,16 @@
      "src_module": "ppp_rx_22_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 23
+     "dst_index": 23,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 22
+       }
+      }
+     ]
     },
     {
      "name": "in_port_23",
@@ -4015,7 +4438,16 @@
      "src_module": "ppp_rx_23_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 24
+     "dst_index": 24,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 23
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",
@@ -5284,7 +5716,16 @@
      "src_module": "arp_8",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 2
+     "dst_index": 2,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "strm_410118",
@@ -5300,7 +5741,16 @@
      "src_module": "arp_9",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "strm_410117",
@@ -5380,7 +5830,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "arp_9",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "port_10",
@@ -5388,7 +5847,16 @@
      "src_module": "ip",
      "src_index": 2,
      "dst_module": "arp_8",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "port_4",
@@ -5396,7 +5864,16 @@
      "src_module": "ip",
      "src_index": 3,
      "dst_module": "ppp_tx_4_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "port_6",
@@ -5404,7 +5881,16 @@
      "src_module": "ip",
      "src_index": 4,
      "dst_module": "ppp_tx_6_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "port_0",
@@ -5412,7 +5898,16 @@
      "src_module": "ip",
      "src_index": 5,
      "dst_module": "ppp_tx_0_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "port_1",
@@ -5420,7 +5915,16 @@
      "src_module": "ip",
      "src_index": 6,
      "dst_module": "ppp_tx_1_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "port_2",
@@ -5428,7 +5932,16 @@
      "src_module": "ip",
      "src_index": 7,
      "dst_module": "ppp_tx_2_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "port_3",
@@ -5436,7 +5949,16 @@
      "src_module": "ip",
      "src_index": 8,
      "dst_module": "ppp_tx_3_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "port_5",
@@ -5444,7 +5966,16 @@
      "src_module": "ip",
      "src_index": 9,
      "dst_module": "ppp_tx_5_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "port_7",
@@ -5452,7 +5983,16 @@
      "src_module": "ip",
      "src_index": 10,
      "dst_module": "ppp_tx_7_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "strm_8",
@@ -5580,7 +6120,16 @@
      "src_module": "ppp_rx_0_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 5
+     "dst_index": 5,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "in_port_1",
@@ -5588,7 +6137,16 @@
      "src_module": "ppp_rx_1_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 6
+     "dst_index": 6,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "in_port_2",
@@ -5596,7 +6154,16 @@
      "src_module": "ppp_rx_2_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 7
+     "dst_index": 7,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "in_port_3",
@@ -5604,7 +6171,16 @@
      "src_module": "ppp_rx_3_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 8
+     "dst_index": 8,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "in_port_4",
@@ -5612,7 +6188,16 @@
      "src_module": "ppp_rx_4_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 3
+     "dst_index": 3,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "in_port_5",
@@ -5620,7 +6205,16 @@
      "src_module": "ppp_rx_5_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 9
+     "dst_index": 9,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "in_port_6",
@@ -5628,7 +6222,16 @@
      "src_module": "ppp_rx_6_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 4
+     "dst_index": 4,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "in_port_7",
@@ -5636,7 +6239,16 @@
      "src_module": "ppp_rx_7_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 10
+     "dst_index": 10,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "strm_10",
@@ -6584,7 +7196,16 @@
      "src_module": "ip",
      "src_index": 3,
      "dst_module": "ppp_tx_4_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "port_6",
@@ -6592,7 +7213,16 @@
      "src_module": "ip",
      "src_index": 4,
      "dst_module": "ppp_tx_6_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "port_0",
@@ -6600,7 +7230,16 @@
      "src_module": "ip",
      "src_index": 5,
      "dst_module": "ppp_tx_0_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "port_1",
@@ -6608,7 +7247,16 @@
      "src_module": "ip",
      "src_index": 6,
      "dst_module": "ppp_tx_1_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "port_2",
@@ -6616,7 +7264,16 @@
      "src_module": "ip",
      "src_index": 7,
      "dst_module": "ppp_tx_2_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "port_3",
@@ -6624,7 +7281,16 @@
      "src_module": "ip",
      "src_index": 8,
      "dst_module": "ppp_tx_3_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "port_5",
@@ -6632,7 +7298,16 @@
      "src_module": "ip",
      "src_index": 9,
      "dst_module": "ppp_tx_5_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "port_7",
@@ -6640,7 +7315,16 @@
      "src_module": "ip",
      "src_index": 10,
      "dst_module": "ppp_tx_7_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "strm_8",
@@ -6736,7 +7420,16 @@
      "src_module": "ppp_rx_0_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 5
+     "dst_index": 5,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "in_port_1",
@@ -6744,7 +7437,16 @@
      "src_module": "ppp_rx_1_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 6
+     "dst_index": 6,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "in_port_2",
@@ -6752,7 +7454,16 @@
      "src_module": "ppp_rx_2_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 7
+     "dst_index": 7,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "in_port_3",
@@ -6760,7 +7471,16 @@
      "src_module": "ppp_rx_3_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 8
+     "dst_index": 8,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "in_port_4",
@@ -6768,7 +7488,16 @@
      "src_module": "ppp_rx_4_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 3
+     "dst_index": 3,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "in_port_5",
@@ -6776,7 +7505,16 @@
      "src_module": "ppp_rx_5_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 9
+     "dst_index": 9,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "in_port_6",
@@ -6784,7 +7522,16 @@
      "src_module": "ppp_rx_6_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 4
+     "dst_index": 4,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "in_port_7",
@@ -6792,7 +7539,16 @@
      "src_module": "ppp_rx_7_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 10
+     "dst_index": 10,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "strm_10",
@@ -8258,7 +9014,16 @@
      "src_module": "IPAL_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_0_to_ATM_call_control_0",
@@ -8322,7 +9087,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "IPAL_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -9269,7 +10043,16 @@
      "src_module": "ARP0",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "bgp_to_tcp",
@@ -9325,7 +10108,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ARP0",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -10336,7 +11128,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ppp_tx_0_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -10560,7 +11361,16 @@
      "src_module": "ppp_rx_0_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",
@@ -11666,7 +12476,16 @@
      "src_module": "IPAL_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_0_to_ATM_call_control_0",
@@ -11730,7 +12549,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "IPAL_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -13148,7 +13976,16 @@
      "src_module": "ARP0",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "bgp_to_tcp",
@@ -13204,7 +14041,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ARP0",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -14686,7 +15532,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ppp_tx_0_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -15030,7 +15885,16 @@
      "src_module": "ppp_rx_0_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",
@@ -16222,7 +17086,16 @@
      "src_module": "IPAL_0",
      "src_index": 2,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "atm_rx_0_0_to_ATM_trans_0",
@@ -16278,7 +17151,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "IPAL_0",
-     "dst_index": 2
+     "dst_index": 2,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -16911,7 +17793,16 @@
      "src_module": "ARP0",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "bgp_to_tcp",
@@ -16967,7 +17858,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ARP0",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -17664,7 +18564,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ppp_tx_0_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -17808,7 +18717,16 @@
      "src_module": "ppp_rx_0_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",
@@ -21384,7 +22302,16 @@
      "src_module": "ARP2",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 3
+     "dst_index": 3,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "ARP1_to_mac1",
@@ -21400,7 +22327,16 @@
      "src_module": "ARP3",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 4
+     "dst_index": 4,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "ATM_call_control_0_to_AAL_1",
@@ -21840,7 +22776,16 @@
      "src_module": "IPAL_4",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 5
+     "dst_index": 5,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_0_to_ATM_call_control_1",
@@ -21856,7 +22801,16 @@
      "src_module": "IPAL_5",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 6
+     "dst_index": 6,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_0_to_ATM_call_control_0",
@@ -22024,7 +22978,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ppp_tx_0_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "port_1",
@@ -22032,7 +22995,16 @@
      "src_module": "ip",
      "src_index": 2,
      "dst_module": "ppp_tx_1_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "port_2",
@@ -22040,7 +23012,16 @@
      "src_module": "ip",
      "src_index": 3,
      "dst_module": "ARP2",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "port_3",
@@ -22048,7 +23029,16 @@
      "src_module": "ip",
      "src_index": 4,
      "dst_module": "ARP3",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "port_4",
@@ -22056,7 +23046,16 @@
      "src_module": "ip",
      "src_index": 5,
      "dst_module": "IPAL_4",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "port_5",
@@ -22064,7 +23063,16 @@
      "src_module": "ip",
      "src_index": 6,
      "dst_module": "IPAL_5",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -22224,7 +23232,16 @@
      "src_module": "ppp_rx_0_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "in_port_1",
@@ -22232,7 +23249,16 @@
      "src_module": "ppp_rx_1_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 2
+     "dst_index": 2,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",
@@ -23896,7 +24922,16 @@
      "src_module": "ARP1",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 2
+     "dst_index": 2,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "ATM_call_control_0_to_AAL_0",
@@ -24552,7 +25587,16 @@
      "src_module": "IPAL_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_0_to_ATM_call_control_0",
@@ -24768,7 +25812,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "IPAL_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "port_1",
@@ -24776,7 +25829,16 @@
      "src_module": "ip",
      "src_index": 2,
      "dst_module": "ARP1",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "port_2",
@@ -24784,7 +25846,16 @@
      "src_module": "ip",
      "src_index": 3,
      "dst_module": "ppp_tx_2_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -24960,7 +26031,16 @@
      "src_module": "ppp_rx_2_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 3
+     "dst_index": 3,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",
@@ -25048,7 +26128,16 @@
      "src_module": "rnc",
      "src_index": 9,
      "dst_module": "udp",
-     "dst_index": 5
+     "dst_index": 5,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "rsvp_to_ip_encap",
@@ -25459,7 +26548,16 @@
      "src_module": "GMM",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "strm_33",
@@ -25523,7 +26621,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "GMM",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "strm_8",
@@ -28677,7 +29784,16 @@
      "src_module": "ARP1",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 2
+     "dst_index": 2,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "ARP2_to_mac2",
@@ -28693,7 +29809,16 @@
      "src_module": "ARP2",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 3
+     "dst_index": 3,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "ARP3_to_mac3",
@@ -28709,7 +29834,16 @@
      "src_module": "ARP3",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 4
+     "dst_index": 4,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "ARP4_to_mac4",
@@ -28725,7 +29859,16 @@
      "src_module": "ARP4",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 5
+     "dst_index": 5,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "ARP5_to_mac5",
@@ -28741,7 +29884,16 @@
      "src_module": "ARP5",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 6
+     "dst_index": 6,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "ARP6_to_mac6",
@@ -28757,7 +29909,16 @@
      "src_module": "ARP6",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 7
+     "dst_index": 7,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "ARP7_to_mac7",
@@ -28773,7 +29934,16 @@
      "src_module": "ARP7",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 8
+     "dst_index": 8,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "ARP8_to_mac8",
@@ -28789,7 +29959,16 @@
      "src_module": "ARP8",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 9
+     "dst_index": 9,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "ARP9_to_mac9",
@@ -28805,7 +29984,16 @@
      "src_module": "ARP9",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 10
+     "dst_index": 10,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "ATM_call_control_0_to_AAL_0",
@@ -28885,7 +30073,16 @@
      "src_module": "IPAL_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_0_to_ATM_call_control_0",
@@ -29037,7 +30234,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "IPAL_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "port_1",
@@ -29045,7 +30251,16 @@
      "src_module": "ip",
      "src_index": 2,
      "dst_module": "ARP1",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "port_2",
@@ -29053,7 +30268,16 @@
      "src_module": "ip",
      "src_index": 3,
      "dst_module": "ARP2",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "port_3",
@@ -29061,7 +30285,16 @@
      "src_module": "ip",
      "src_index": 4,
      "dst_module": "ARP3",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "port_4",
@@ -29069,7 +30302,16 @@
      "src_module": "ip",
      "src_index": 5,
      "dst_module": "ARP4",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "port_5",
@@ -29077,7 +30319,16 @@
      "src_module": "ip",
      "src_index": 6,
      "dst_module": "ARP5",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "port_6",
@@ -29085,7 +30336,16 @@
      "src_module": "ip",
      "src_index": 7,
      "dst_module": "ARP6",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "port_7",
@@ -29093,7 +30353,16 @@
      "src_module": "ip",
      "src_index": 8,
      "dst_module": "ARP7",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "port_8",
@@ -29101,7 +30370,16 @@
      "src_module": "ip",
      "src_index": 9,
      "dst_module": "ARP8",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "port_9",
@@ -29109,7 +30387,16 @@
      "src_module": "ip",
      "src_index": 10,
      "dst_module": "ARP9",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "port_10",
@@ -29117,7 +30404,16 @@
      "src_module": "ip",
      "src_index": 11,
      "dst_module": "ppp_tx_10_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 10
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -29357,7 +30653,16 @@
      "src_module": "ppp_rx_10_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 11
+     "dst_index": 11,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 10
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",
@@ -31389,7 +32694,16 @@
      "src_module": "ARP9",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 10
+     "dst_index": 10,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "ATM_call_control_0_to_AAL_0",
@@ -32045,7 +33359,16 @@
      "src_module": "IPAL_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_0_to_ATM_call_control_0",
@@ -32061,7 +33384,16 @@
      "src_module": "IPAL_1",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 2
+     "dst_index": 2,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_1_to_ATM_call_control_1",
@@ -32077,7 +33409,16 @@
      "src_module": "IPAL_2",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 3
+     "dst_index": 3,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_2_to_ATM_call_control_2",
@@ -32093,7 +33434,16 @@
      "src_module": "IPAL_3",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 4
+     "dst_index": 4,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_3_to_ATM_call_control_3",
@@ -32109,7 +33459,16 @@
      "src_module": "IPAL_4",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 5
+     "dst_index": 5,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_4_to_ATM_call_control_4",
@@ -32125,7 +33484,16 @@
      "src_module": "IPAL_5",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 6
+     "dst_index": 6,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_5_to_ATM_call_control_5",
@@ -32141,7 +33509,16 @@
      "src_module": "IPAL_6",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 7
+     "dst_index": 7,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_6_to_ATM_call_control_6",
@@ -32157,7 +33534,16 @@
      "src_module": "IPAL_7",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 8
+     "dst_index": 8,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_7_to_ATM_call_control_7",
@@ -32173,7 +33559,16 @@
      "src_module": "IPAL_8",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 9
+     "dst_index": 9,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_8_to_ATM_call_control_8",
@@ -32325,7 +33720,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "IPAL_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "port_1",
@@ -32333,7 +33737,16 @@
      "src_module": "ip",
      "src_index": 2,
      "dst_module": "IPAL_1",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "port_2",
@@ -32341,7 +33754,16 @@
      "src_module": "ip",
      "src_index": 3,
      "dst_module": "IPAL_2",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "port_3",
@@ -32349,7 +33771,16 @@
      "src_module": "ip",
      "src_index": 4,
      "dst_module": "IPAL_3",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "port_4",
@@ -32357,7 +33788,16 @@
      "src_module": "ip",
      "src_index": 5,
      "dst_module": "IPAL_4",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "port_5",
@@ -32365,7 +33805,16 @@
      "src_module": "ip",
      "src_index": 6,
      "dst_module": "IPAL_5",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "port_6",
@@ -32373,7 +33822,16 @@
      "src_module": "ip",
      "src_index": 7,
      "dst_module": "IPAL_6",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "port_7",
@@ -32381,7 +33839,16 @@
      "src_module": "ip",
      "src_index": 8,
      "dst_module": "IPAL_7",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "port_8",
@@ -32389,7 +33856,16 @@
      "src_module": "ip",
      "src_index": 9,
      "dst_module": "IPAL_8",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "port_9",
@@ -32397,7 +33873,16 @@
      "src_module": "ip",
      "src_index": 10,
      "dst_module": "ARP9",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "port_10",
@@ -32405,7 +33890,16 @@
      "src_module": "ip",
      "src_index": 11,
      "dst_module": "ppp_tx_10_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 10
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -32517,7 +34011,16 @@
      "src_module": "ppp_rx_10_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 11
+     "dst_index": 11,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 10
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",
@@ -33717,7 +35220,16 @@
      "src_module": "ARP1",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 2
+     "dst_index": 2,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "ATM_call_control_0_to_AAL_0",
@@ -33797,7 +35309,16 @@
      "src_module": "IPAL_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "IPAL_0_to_ATM_call_control_0",
@@ -33885,7 +35406,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "IPAL_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "port_1",
@@ -33893,7 +35423,16 @@
      "src_module": "ip",
      "src_index": 2,
      "dst_module": "ARP1",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      }
+     ]
     },
     {
      "name": "port_2",
@@ -33901,7 +35440,16 @@
      "src_module": "ip",
      "src_index": 3,
      "dst_module": "ppp_tx_2_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "port_3",
@@ -33909,7 +35457,16 @@
      "src_module": "ip",
      "src_index": 4,
      "dst_module": "ppp_tx_3_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "port_4",
@@ -33917,7 +35474,16 @@
      "src_module": "ip",
      "src_index": 5,
      "dst_module": "ppp_tx_4_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "port_5",
@@ -33925,7 +35491,16 @@
      "src_module": "ip",
      "src_index": 6,
      "dst_module": "ppp_tx_5_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "port_6",
@@ -33933,7 +35508,16 @@
      "src_module": "ip",
      "src_index": 7,
      "dst_module": "ppp_tx_6_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "port_7",
@@ -33941,7 +35525,16 @@
      "src_module": "ip",
      "src_index": 8,
      "dst_module": "ppp_tx_7_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "port_8",
@@ -33949,7 +35542,16 @@
      "src_module": "ip",
      "src_index": 9,
      "dst_module": "ppp_tx_8_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "port_9",
@@ -33957,7 +35559,16 @@
      "src_module": "ip",
      "src_index": 10,
      "dst_module": "ppp_tx_9_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "port_10",
@@ -33965,7 +35576,16 @@
      "src_module": "ip",
      "src_index": 11,
      "dst_module": "ppp_tx_10_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 10
+       }
+      }
+     ]
     },
     {
      "name": "ip_encap_to_ip",
@@ -34077,7 +35697,16 @@
      "src_module": "ppp_rx_10_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 11
+     "dst_index": 11,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 10
+       }
+      }
+     ]
     },
     {
      "name": "in_port_2",
@@ -34085,7 +35714,16 @@
      "src_module": "ppp_rx_2_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 3
+     "dst_index": 3,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 2
+       }
+      }
+     ]
     },
     {
      "name": "in_port_3",
@@ -34093,7 +35731,16 @@
      "src_module": "ppp_rx_3_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 4
+     "dst_index": 4,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 3
+       }
+      }
+     ]
     },
     {
      "name": "in_port_4",
@@ -34101,7 +35748,16 @@
      "src_module": "ppp_rx_4_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 5
+     "dst_index": 5,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 4
+       }
+      }
+     ]
     },
     {
      "name": "in_port_5",
@@ -34109,7 +35765,16 @@
      "src_module": "ppp_rx_5_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 6
+     "dst_index": 6,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 5
+       }
+      }
+     ]
     },
     {
      "name": "in_port_6",
@@ -34117,7 +35782,16 @@
      "src_module": "ppp_rx_6_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 7
+     "dst_index": 7,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 6
+       }
+      }
+     ]
     },
     {
      "name": "in_port_7",
@@ -34125,7 +35799,16 @@
      "src_module": "ppp_rx_7_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 8
+     "dst_index": 8,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 7
+       }
+      }
+     ]
     },
     {
      "name": "in_port_8",
@@ -34133,7 +35816,16 @@
      "src_module": "ppp_rx_8_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 9
+     "dst_index": 9,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 8
+       }
+      }
+     ]
     },
     {
      "name": "in_port_9",
@@ -34141,7 +35833,16 @@
      "src_module": "ppp_rx_9_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 10
+     "dst_index": 10,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 9
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",
@@ -34881,7 +36582,16 @@
      "src_module": "GMM",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "strm_33",
@@ -34945,7 +36655,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "GMM",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "strm_8",
