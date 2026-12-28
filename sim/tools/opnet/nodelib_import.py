@@ -4,9 +4,10 @@
 Input: the staging directory written by ~/netlab-oracles/opnet/ema/tools/nd-json.py, one JSON
 file per reference node model holding the structural facts `ndstruct.py` prints -- the module
 list, the process model each module runs, the stream wiring with its source and destination
-indices, the statistic wires with their source statistic, destination instat index and triggers
-(format minor 5), the transceiver channel counts, the promoted attributes, and the node's self
-description (its characteristics, comparators and values, format minor 3).  The extractor and the
+indices and each stream's extended attributes (IP's `ip addr index`), the statistic wires with
+their source statistic, destination instat index and triggers (format minor 5), the transceiver
+channel counts, the promoted attributes, and the node's self description (its characteristics,
+comparators and values, format minor 3).  The extractor and the
 generated EMA sources it reads stay outside this repository (sim/docs/node-models.md section 1).
 
 Output: one .nlm JSON document per reference model family, plus index.json, the census the
@@ -88,6 +89,37 @@ def value(kind, v):
     return {'t': kind, 'v': v}
 
 
+# A stream's extended attribute (finding K174): the node model adds it to the stream object with
+# its own properties -- the reference's data-type code and a default -- and sets its value there.
+# The codes are the ones prm_attrs.py decodes in a .pr.m's attribute records (0 integer, 1 double,
+# 2 toggle, 4 string); the corpus holds one such attribute, IP's `ip addr index` (integer, 4026
+# streams in 215 node models, measured 2026-12-26). It is carried with the value the node model
+# sets: the attribute does not exist on a stream without it, so there is no default to restate.
+STREAM_ATTR_TYPES = {0: 'int', 1: 'double', 2: 'bool', 4: 'string'}
+
+
+def stream_attr(a):
+    """The typed `value` of a stream's extended attribute, or a string saying why it is refused."""
+    kind = STREAM_ATTR_TYPES.get(a.get('data type'))
+    if kind is None:
+        return f'has the data-type code {a.get("data type")!r}, which no type here reads'
+    if a.get('promoted') is not False:
+        return 'is promoted (or its promotion is not stated): its value is set outside the node model'
+    raw = a.get('value')
+    if raw is None:
+        return 'is added and given no value'
+    try:
+        if kind == 'int':
+            return value('int', int(raw))
+        if kind == 'double':
+            return value('double', float(raw))
+        if kind == 'bool':
+            return value('bool', int(raw) != 0)
+    except ValueError:
+        return f'has the value {raw!r}, which is not a {kind}'
+    return value('string', raw)
+
+
 def module_json(m):
     kind = MODULE_KIND[m['kind']]
     o = {'name': m['name'], 'kind': kind}
@@ -134,9 +166,19 @@ def connections_json(r, problems, name, omitted):
         if kind[s['src']] not in STREAM_SOURCE or kind[s['dst']] not in STREAM_SINK:
             omitted.append((s['src'], s['dst']))
             continue
-        out.append({'name': s['name'] or f'strm_{i}', 'kind': 'stream',
-                    'src_module': s['src'], 'src_index': int(s['src stream'] or 0),
-                    'dst_module': s['dst'], 'dst_index': int(s['dest stream'] or 0)})
+        c = {'name': s['name'] or f'strm_{i}', 'kind': 'stream',
+             'src_module': s['src'], 'src_index': int(s['src stream'] or 0),
+             'dst_module': s['dst'], 'dst_index': int(s['dest stream'] or 0)}
+        attrs = []
+        for a in s.get('attrs', []):
+            v = stream_attr(a)
+            if isinstance(v, str):
+                problems.append(f'{name}: stream {c["name"]}: extended attribute {a.get("name")!r} {v}')
+                continue
+            attrs.append({'name': a['name'], 'value': v})
+        if attrs:
+            c['attrs'] = sorted(attrs, key=lambda x: x['name'])
+        out.append(c)
     # Statistic wires carry their destination instat index in the reference and no index at all
     # in ours: netmodel numbers them per destination in node-model order (`kAutoWireIndex`).  So
     # they are emitted in that order, and `dst_stat` records the index they must come out as.
@@ -246,7 +288,8 @@ def main():
                         if m.get('process_model')})
         doc = {
             # Minor 5: the first that carries a statistic wire's triggers; 3 is the self
-            # description and 4 the inter-node streams' attributes (model.hpp).
+            # description and 4 the streams' attributes (model.hpp), which a device's own streams
+            # carry from 2026-12-26 (finding K174).
             'format_major': 1, 'format_minor': 5,
             'name': f'opnet_{family}_devices',
             'description': f'Device structures of the OPNET Modeler 14.5 {family} node models, '
