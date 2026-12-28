@@ -816,19 +816,26 @@ Everything from here to "The tail" is history, kept as written. The tables in it
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
 
-**The bulk import (`sim/bulk-import`, on its merge with main at `bbf9565e`, #328), 2026-12-24:** the
+**The bulk import (`sim/bulk-import`, on its merge with main at `86158b6b`, #363), 2026-12-28:** the
 block above is `netlab_census --write` on the merged tree (GCC 15.2.0 Debug ASan/UBSan).
-`sim/tools/opnet/bulk_import.py` measured all 310 reference process models not in refport: 24
-compile, link, run alone for 10 ms and give identical results at 1 and 2 threads, 5 of them already
-registered by the product, and the other 19 are landed unchanged, with the child model one of them
-creates (`csma_ca`): 20 models. On main at `bbf9565e` the block reads registry 132, D1 111, D2 102,
-80 devices run with 1983 point-to-point objects, refused 9, partial 228, no model 62, one short 31
-(25 of them D2 at once), transceiver-free 22; with the landing it reads 152, 113, 104, 81 with 1984,
-9, 242, 46, 32 (26), 21. `sna_mainframe` and `wimax_attr_definer_adv` become model-complete, and
-both are D2. **Those 20 models, and the two devices they complete, are smoke-tested only**: each
-reaches its wait state with no error, and nothing asserts what it does. No run opened a reference
-data file the export lacks (`sim/docs/bulk-import.md` lists the nine its sources name, the three of
-them the full export of 2026-12-24 holds, and every model's cause).
+`sim/tools/opnet/bulk_import.py` measured the 286 reference process models not in refport: 39
+compile, link, run alone for 10 ms and give identical results at 1 and 2 threads. Of those, 11 are
+names the product already registers, 1 is another branch's (`oms_atm_spvx_conf`, sim/atm-spvc),
+8 first passed after this landing was verified and are deferred to the next one (`pnni_rte`,
+`docsis_standalone_cm`, and six the IP support cycle of #346 had blocked), and the other 19 are
+landed unchanged, with the child model one of them creates (`csma_ca`): 20 models. On main at
+`86158b6b` the block reads registry 157, D1 213, D2 210, partial 144, no model 44, one short 79
+(62 of them D2 at once), transceiver-free 22, 188 devices run with 3265 point-to-point and 3 radio
+objects; with the landing it reads 177, 228, 225, 145, 28, 77 (50), 21, 202 with 3294 and 11.
+Fifteen devices become model-complete, all D2: `sna_mainframe`, `wimax_attr_definer_adv`,
+`eth4_slip4_discovery_server_adv` (`gna_discv_mgr`), and twelve Mobile IP and WLAN hosts and
+routers that `mobile_ip_reg_mgr` completes. **Those 20
+models, and the fifteen devices, are smoke-tested only**: each model reaches its wait state with
+no error, each device runs 10 ms (the eight without a radio in the bulk case of
+`netlab_device_coverage_tests`, the seven with one in its transceiver case, radios on a medium),
+and nothing asserts what any of them does. No run opened a reference data file the export lacks
+(`sim/docs/bulk-import.md` lists the nine its sources name, the three of them the full export of
+2026-12-24 holds, and every model's cause).
 
 **Branch `sim/ip-arp-dispatch-i23` (finding I23 closed), 2026-12-25:** no census figure moves,
 since no process model is added and none removed; what moves is what the devices do when run.
@@ -901,7 +908,7 @@ the 181 end at t = 0 on our ARP, every one holding both our `ip_dispatch` and ou
 Corrected 2026-12-25: that end is not the reference's own code. The search names the module it is
 made from, and the reference keeps only processes in modules connected to it
 (`utilities/oms/oms_pr.ex.c:473-497`), one call control; our C shim drops that test and finds all
-eight (finding K173, ours).
+eight (finding K173, ours; closed 2026-12-26, and the DSLAM runs).
 
 **The merge of `sim/ip-support` (over `sim/host-models` and `sim/bus-k83`) with main #326,
 2026-12-24:** the block above is `netlab_census --write` on the merged tree, from main's 128 / 109 /

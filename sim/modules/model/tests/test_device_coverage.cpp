@@ -726,7 +726,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
 
     std::size_t ran = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0, ratx = 0, rarx = 0;
     std::vector<std::pair<std::string, std::string>> ended;  // devices whose run a model ended
-    std::vector<std::string> k173;  // devices where a neighbour-scoped discovery finds several (K173)
+    std::vector<std::string> k173;  // devices whose node holds several matches of a neighbour-scoped search
     for (const auto& d : c.per_device) {
         if (!d.buildable() || d.shape.transceivers == 0) continue;  // the 8 already covered above
         const NodeModel* nm = nullptr;
@@ -735,11 +735,11 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         REQUIRE(nm != nullptr);
         INFO("device " << d.name);
         {
-            // A discovery the reference scopes to its module's stream neighbours, which ours scopes
-            // to the node only (finding K173), and that ends the run when it finds more than one:
-            // the device ends on it exactly when its node holds more than one module the search
-            // matches. The three such searches the library's devices reach, each with the models
-            // that register what it looks for.
+            // A discovery the reference scopes to its module's stream neighbours, and that ends the
+            // run when it finds more than one. Until finding K173 closed (2026-12-26) ours scoped it
+            // to the node only, and a device ended on it exactly when its node held more than one
+            // module the search matches; those devices must now run. The three such searches the
+            // library's devices reach, each with the models that register what it looks for.
             struct Search {
                 std::string_view by;
                 std::string_view finds;
@@ -882,15 +882,15 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
     // finding I23 closed (2026-12-25; 76 of the 188 devices this loop runs ended at t = 0 on it
     // until then, every one holding both). tests/test_ip_arp_devices.cpp is the D3 for them.
     //
-    // By finding K173, ours: the C shim's oms_pr_process_discover scopes a search to the node and
-    // drops the reference's test that the found process's module is a stream neighbour of the
-    // searching one (utilities/oms/oms_pr.ex.c:473-497), so a search that the reference answers
-    // with one neighbour finds every match in the node and ends the run. The rule above predicts
-    // which devices; on the merge with 89b8d9a7 (2026-12-25) it is 24: the 18 four-port ATM
-    // gateways, the eight-port DSLAM, four coax gateways holding one eth_mac_v2 and two or more
-    // ARPs, and the MANET gateway. DSLAM_atm8_ip8_adv was listed here until 2026-12-25 as ended
-    // "by the reference's own code", eight call controls found by node and protocol alone; that
-    // reading missed the neighbour test, and the device is K173's.
+    // No device ends on a neighbour-scoped search any more. Until finding K173 closed (2026-12-26)
+    // the C shim's oms_pr_process_discover scoped such a search to the node and dropped the
+    // reference's test that the found process's module is connected to the searching one
+    // (utilities/oms/oms_pr.ex.c:473-497), so a search that the reference answers with one
+    // neighbour found every match in the node and ended the run. The rule above names the devices
+    // that held several matches, 24 on df06bc7d: the 18 four-port ATM gateways, the eight-port
+    // DSLAM, four coax gateways holding one eth_mac_v2 and two or more ARPs, and the MANET gateway.
+    // All 24 ended at t = 0 then; all 24 run now. DSLAM_atm8_ip8_adv was listed here until
+    // 2026-12-25 as ended "by the reference's own code"; that reading missed the neighbour test.
     //
     // By the reference's own code, two: the token-ring and FDDI interface layers standing alone,
     // their MAC discovery finding no MAC process: the MAC registers only when its transmitter has
@@ -909,18 +909,19 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                            [&why](std::string_view m) { return why.find(m) != std::string::npos; });
     };
     for (const auto& name : k173) {
-        INFO("a neighbour-scoped search finds several: " << name);
-        REQUIRE(got_ended.count(name) == 1);
-        CHECK(on_k173(got_ended[name]));
+        INFO("its node holds several matches of a neighbour-scoped search: " << name);
+        CHECK(got_ended.count(name) == 0);  // K173
     }
     for (const auto& [name, why] : got_ended) {
         INFO(name << ": " << why);
         CHECK(why.find("module data record this model does not know") == std::string::npos);  // I23
-        if (on_k173(why)) CHECK(std::find(k173.begin(), k173.end(), name) != k173.end());
+        CHECK_FALSE(on_k173(why));                                                            // K173
     }
     // 24 on main. The devices the bulk import completed (the case below) add five, each named here:
     // the WLAN routers and the Mobile IP WLAN host that mobile_ip_reg_mgr made model-complete, whose
-    // wlan_dispatch-created wlan_mac finds the node's two or more ARPs (the third search above).
+    // wlan_dispatch-created wlan_mac searches a node holding two or more ARPs (the third search
+    // above). On the merge with K173's close (86158b6b) they run like the 24, which the two loops
+    // above check by name: none of the 29 ends, and nothing ends on a K173 message.
     const auto& bulk_models = netlab::refport::bulk_model_names();
     std::vector<std::string> k173_bulk;
     for (const auto& name : k173)
@@ -929,7 +930,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                     return std::find(bulk_models.begin(), bulk_models.end(), r) != bulk_models.end();
                 }))
                 k173_bulk.push_back(name);
-    for (const auto& name : k173_bulk) std::cout << "K173, bulk-completed: " << name << '\n';
+    for (const auto& name : k173_bulk) std::cout << "several matches of a neighbour-scoped search, bulk-completed: " << name << '\n';
     CHECK(k173.size() - k173_bulk.size() == 24);
     CHECK(k173_bulk == std::vector<std::string>{"mip_wlan_ethernet_slip4_adv", "wlan2_router_adv",
                                                  "wlan_ethernet_router_adv", "wlan_ethernet_slip4_adv",
@@ -938,7 +939,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
     };
-    CHECK(got_ended.size() == want_ended.size() + k173.size());
+    CHECK(got_ended.size() == want_ended.size());
     for (const auto& [name, why] : want_ended) {
         INFO(name);
         REQUIRE(got_ended.count(name) == 1);
