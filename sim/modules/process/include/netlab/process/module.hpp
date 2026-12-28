@@ -127,6 +127,15 @@ struct TapEnds {
     ObjId rx = kInvalidObjId;
 };
 
+// A traffic demand between two nodes (sim/docs/process.md 8.1d): what the reference's sources find
+// with op_topo_object (OPC_OBJTYPE_DEMAND_CONN / _FLOW, i) and read with op_ima_obj_attr_get. The
+// demand's `technology` names what it is for ("ATM SPVx", atm/atm_spvx_conf.pr.c:3946-3955); every
+// other attribute is the demand model's and is written as given, in order.
+struct DemandAttrs {
+    std::string technology;  // "technology"; empty = not stated, and no attribute is written
+    std::vector<std::pair<std::string, AttrValue>> attrs;
+};
+
 struct NetworkConfig {
     std::uint64_t seed = 1;
     std::uint32_t partitions = 1;
@@ -618,6 +627,12 @@ public:
     // with KpError::CrossPartition.
     KpResult<ObjId> add_bus(std::string name, BusAttrs attrs = {});
     KpResult<ObjId> add_tap(std::string name, ObjId bus, TapEnds ends);
+    // A demand of `kind` (ObjType::DemandConn or DemandFlow) from node `src` to node `dst`: an
+    // object under the top-level object, as a link is. It belongs to no partition -- it is
+    // topology, and every partition reads it -- so it joins nodes of different partitions freely.
+    // Refused: a kind that is not a demand, an end that is not a node, `src == dst`, an empty name
+    // or one a demand of the same kind already has; a refusal leaves nothing behind.
+    KpResult<ObjId> add_demand(std::string name, ObjType kind, ObjId src, ObjId dst, DemandAttrs attrs = {});
     // Turns a processor module into a bus transmitter or receiver with its `channel` compound,
     // which is what add_module does for ModuleKind::BuTx / BuRx at creation. For a builder that
     // must not move the object ids of what it has already built: called from a before_start hook,
@@ -942,6 +957,10 @@ public:
     };
     const BusRec* bus(ObjId id) const;
     const TapRec* tap(ObjId id) const;
+    struct DemandRec {
+        ObjId src = kInvalidObjId, dst = kInvalidObjId;
+    };
+    const DemandRec* demand(ObjId id) const;
     // The tap a bus transmitter or receiver is attached to, or nullopt.
     std::optional<ObjId> tap_of(ObjId transceiver) const;
     // The link a transmitter or receiver is attached to, or nullopt.
@@ -1035,6 +1054,7 @@ private:
     std::map<ObjId, BusRec> buses_;
     std::map<ObjId, TapRec> taps_;
     std::map<ObjId, ObjId> tap_of_;  // bus transceiver -> tap
+    std::map<ObjId, DemandRec> demands_;
     std::vector<StartHook> start_hooks_;
     std::vector<AttrListener> attr_listeners_;
     std::shared_ptr<RadioService> radio_service_;

@@ -299,6 +299,10 @@ KpResult<ObjId> Network::add_tap(std::string name, ObjId bus_id, TapEnds e) {
     return id;
 }
 
+KpResult<ObjId> Network::add_demand(std::string, ObjType, ObjId, ObjId, DemandAttrs) {
+    return kp_fail(KpError::NotFound);  // RED STUB
+}
+
 KpStatus Network::connect_kernel(ProcessorModule& a, ProcessorModule& b, SimTime delay) {
     const auto key = std::pair<kernel::ModuleId, kernel::ModuleId>{a.kid_, b.kid_};
     SimTime la = delay;
@@ -1374,6 +1378,10 @@ const Network::BusRec* Network::bus(ObjId id) const {
 const Network::TapRec* Network::tap(ObjId id) const {
     auto it = taps_.find(id);
     return it == taps_.end() ? nullptr : &it->second;
+}
+const Network::DemandRec* Network::demand(ObjId id) const {
+    auto it = demands_.find(id);
+    return it == demands_.end() ? nullptr : &it->second;
 }
 std::optional<ObjId> Network::tap_of(ObjId transceiver) const {
     auto it = tap_of_.find(transceiver);
