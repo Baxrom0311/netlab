@@ -195,6 +195,37 @@ TEST_CASE("a delivered packet carries the reference's transmission data attribut
     // Latitude is not something this medium has: unset, and said so.
     CHECK(process::kp::op_td_get_dbl(pk, 5).error() == process::KpError::NotFound);
     CHECK(!process::kp::op_td_set_dbl(pk, 71, 0.0).has_value());
+    // No outage of the receiving node: OPC_TDA_RA_ND_FAIL 62 and _ND_RECOV 63 stay unset, which is
+    // what the reference's stages test (`op_td_is_set`, wlan_ecc.ps.c:63, wlan_power.ps.c:144).
+    CHECK_FALSE(*process::kp::op_td_is_set(pk, 62));
+    CHECK_FALSE(*process::kp::op_td_is_set(pk, 63));
+}
+
+TEST_CASE("K152 a reception during a node's outage carries ND_FAIL, and ND_RECOV when it recovered within it",
+          "[wireless][radio_objects][td][k152]") {
+    WirelessShared shared;
+    process::Network net(process::NetworkConfig{});
+    WlanBuilder builder(net, shared);
+    auto a = builder.add_station("a", ad_hoc(0.0, 1, 2, 1.0));
+    auto b = builder.add_station("b", ad_hoc(100.0, 2, 1, -1.0));
+    REQUIRE(shared.make_radio_objects(net).has_value());
+    packet::PacketIdGenerator ids;
+    TransmissionData td;
+    td.tx = shared.ref_of(a.tx_radio);
+    td.rx = shared.ref_of(b.rx_radio);
+    packet::Packet failed = packet::Packet::create(ids, SimTime{});
+    shared.write_tda(failed, td, SimTime::from_seconds(1.5));
+    CHECK(*process::kp::op_td_is_set(failed, 62));
+    CHECK(*process::kp::op_td_get_dbl(failed, 62) == 1.5);
+    CHECK_FALSE(*process::kp::op_td_is_set(failed, 63));
+    packet::Packet both = packet::Packet::create(ids, SimTime{});
+    shared.write_tda(both, td, SimTime::from_seconds(1.5), SimTime::from_seconds(1.75));
+    CHECK(*process::kp::op_td_get_dbl(both, 62) == 1.5);
+    CHECK(*process::kp::op_td_get_dbl(both, 63) == 1.75);
+    // A recovery without a failure is not an outage, and is not written.
+    packet::Packet neither = packet::Packet::create(ids, SimTime{});
+    shared.write_tda(neither, td, std::nullopt, SimTime::from_seconds(1.75));
+    CHECK_FALSE(*process::kp::op_td_is_set(neither, 63));
 }
 
 TEST_CASE("the radio objects leave a run the same at every thread count", "[wireless][radio_objects][determinism]") {
