@@ -453,7 +453,16 @@
      "src_module": "arp",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "dhcp_to_udp",
@@ -685,7 +694,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "arp",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "strm_8",
@@ -1125,7 +1143,16 @@
      "src_module": "arp",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "dhcp_to_udp",
@@ -1213,7 +1240,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "arp",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "strm_8",
@@ -15263,7 +15299,16 @@
      "src_module": "ARP0",
      "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "bgp_to_tcp",
@@ -15391,7 +15436,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "ARP0",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ARP0_to_mac2",
@@ -16092,7 +16146,16 @@
      "src_module": "ip",
      "src_index": 1,
      "dst_module": "pt_0_0",
-     "dst_index": 0
+     "dst_index": 0,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "ARP0_to_mac2",
@@ -16188,7 +16251,16 @@
      "src_module": "pr_0_0",
      "src_index": 0,
      "dst_module": "ip",
-     "dst_index": 1
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
     },
     {
      "name": "rip_to_udp",

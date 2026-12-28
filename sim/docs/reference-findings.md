@@ -13958,8 +13958,10 @@ should not spend it again.
 ### K174 — the device library carries no stream attribute, so no library IP node's interface has a stream
 
 - **Module:** model (the device library and its importer)
-- **Status:** open 2026-12-25, VERIFIED -- read in the reference's node model and in our
-  documents, and run
+- **Status:** closed 2026-12-26 on branch `sim/device-stream-attrs`, VERIFIED BY RUNNING IT --
+  the extractor reads each stream's extended attributes, `nodelib_import.py` carries them into the
+  library, and `model::instantiate_device` writes them on the stream it makes; opened 2026-12-25,
+  VERIFIED -- read in the reference's node model and in our documents, and run
 - **Reference:** `ip/ethernet_ip_station_adv.nd.m`: the streams `port_0` (ip to arp) and
   `in_port_0` (arp to ip) carry the extended attribute `ip addr index` = 0, the `Interface
   Information` row they serve; `ip/ip_dispatch.pr.c:5140-5196` binds each interface to its streams
@@ -13977,8 +13979,23 @@ should not spend it again.
   a library device's interfaces. `sim/modules/model/tests/test_ip_arp_devices.cpp` sets the two
   streams' `ip addr index` itself, with the reference's value, and requires that they arrive
   without it.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, tag_ip_arp_streams, which fails
-  the day the library carries the attribute.
+- **The fix:** `~/netlab-oracles/opnet/ema/tools/ndstruct.py` (outside this repository) reports a
+  stream's extended attributes: each `Ema_Object_Attr_Add` on a stream object, with the data-type
+  code and default of the `OBJ_ATTR_PROPS` it names, whether the node model promotes it, and the
+  value it sets. The 402 extracted node models hold one such attribute, `ip addr index`, on 4026
+  streams in 215 models, every one unpromoted and an integer (measured 2026-12-26).
+  `nodelib_import.py` (stream_attr) types it by that code and refuses by name a code it does not
+  read, a promoted one, and one with no value. The regenerated library carries it on 4022 streams
+  in 214 devices; the other 4 are `fddi2_gtwy_adv`'s, which the importer skips for its duplicate
+  module name `rsvp`. Every one of the 213 devices holding `ip_dispatch` has at least one. The
+  documents stay at format minor 5: minor 4 is the first in which a connection carries attributes.
+  `instantiate_device` writes each one with `set_attr` on the stream it has just made, and refuses
+  the device by name if one is not a plain value.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`: the two stations' `port_0` and
+  `in_port_0` arrive from the library with `ip addr index` 0 (require_ip_arp_streams_tagged, which
+  until this branch wrote the two values itself), and the I23 cases run on them unchanged; "every
+  library device holding ip_dispatch has its interfaces' streams tagged (K174)" pins 4022 / 214 /
+  213.
 
 ### K175 — our IP took an interface's type from a configuration attribute the reference does not have, so an interface over ARP was Dumb and its datagrams went down without the next hop
 
@@ -14367,6 +14384,48 @@ should not spend it again.
   them), `test_nodelib_import.py` (`check_triggers`, the K88 and WLAN known answers),
   `netlab_netmodel_tests "[k115]"` (the refusal), and `netlab_device_coverage_tests
   "[wlan_devices]"`, whose access point acknowledges 21 frames on the library's triggers alone.
+
+### K116 — a child process's own attributes live on its module under `<child>.<attribute>`, and our kernel answers only the name as written
+
+- **Module:** process (the attribute lookup), model (the device library); found while scoping
+  branch `sim/device-node-attrs` (the node-level attributes of the library's devices)
+- **Status:** open 2026-12-26, VERIFIED by reading the reference's node models, process model and
+  code, and ours; not run, because no child process model this tree runs reads one yet
+- **Reference:** `applications/gna_load_balancer.pr.c:816`: the load balancer, a child of IP's
+  root process, reads `op_ima_obj_attr_get (load_balancer_id, "Enabled", ...)` and at `:823`
+  "Load Balancer Configuration", where `load_balancer_id` is `iprmd_ptr->module_id` (`:813`), the
+  IP module it runs in. `applications/gna_load_balancer.pr.m` declares both attributes under those
+  bare names. The node models give the IP module the same two attributes under the child's name:
+  `ethernet_ip_station_adv.nd.m`, read from its EMA dump
+  `~/netlab-oracles/opnet/ema/nodes/ethernet_ip_station_adv.em.c:6880-6890`, promotes and sets
+  `gna_load_balancer.Enabled` and `gna_load_balancer.Load Balancer Configuration` on module
+  `obj [99]`, and 214 of the 402 extracted node models do the same. So a module's attribute list
+  holds its child process models' attributes as `<child model>.<attribute>`, and a child asks for
+  its own by the bare name.
+- **Ours:** `Network::attr` (`sim/modules/process/src/network.cpp:614-617`) answers the name as
+  written, from the module's attribute store, whoever asks; nothing maps a child's bare name to
+  `<child model>.<attribute>`. Our native IGMP reads `Robustness Variable` on the IP module
+  (`sim/modules/multicast/src/igmp_attrs.cpp:145-151`, the names in
+  `sim/modules/multicast/include/netlab/multicast/igmp_attrs.hpp:30-31`), bare and flattened,
+  where the node models assign the compound `ip_igmp_host.IGMP Parameters`.
+- **What differs:** a value a node model or a scenario gives `<child>.<attribute>` never reaches
+  the child that reads `<attribute>`, and a value set under the bare name is one the reference's
+  node models never write.
+- **Observable:** nothing yet: the device library carries no module attribute values
+  (`sim/docs/node-models.md` 2a), and none of the child models these names belong to that this
+  tree registers (`mpls_mgr`, `ip_igmp_host`) reads one by the reference's name. It becomes
+  observable when the library carries node-level assignments (the branch after
+  `sim/device-stream-attrs`): measured 2026-12-26 from the 402 EMA dumps, 3,037 node-interface
+  assignments name an attribute of the form `<x>.<y>` on their module (the most frequent:
+  `manet_mgr.AODV Parameters` 213, `manet_mgr.AD-HOC Routing Protocol` 210,
+  `mpls_mgr.Cross-Connects Parameters` 209, `nhrp.NHRP Parameters` 205, `ip_igmp_host.IGMP
+  Parameters` 200), and 669 values set on the module objects themselves do
+  (`gna_load_balancer.Enabled` 214, `gna_load_balancer.Load Balancer Configuration` 214,
+  `ip_vpn.NAPT Cache Size` 214).
+- **Fix, not made here:** the lookup a child process makes for a name its own model declares
+  falls back to `<child model>.<name>` on its module, which is the kernel change this finding
+  records; the library carries the assignments under the reference's qualified names either way.
+- **Tests:** none yet; the branch that applies node-level assignments adds the child case.
 
 ### K117 — a library switch's or bridge's port MACs lack the node model's "Default (Switch)" row, so they drop unicast for other stations
 
