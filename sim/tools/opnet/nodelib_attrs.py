@@ -122,7 +122,13 @@ def default_of(a, path=()):
 def plain(a, raw, quoted):
     t = a['type']
     if t == 'compound':
-        raise Refused(f'attribute {a["name"]!r} is a compound and is given a plain value')
+        if raw == 'EMAC_NULL_OBJ_ID':
+            # 161 node-interface assignments: no compound object at all. Whether the reference
+            # reads that as zero rows or as the declared default is not settled here, so it is
+            # not guessed at.
+            raise Refused(f'attribute {a["name"]!r} is a compound given EMAC_NULL_OBJ_ID '
+                          '(no rows, or the default: not settled)')
+        raise Refused(f'attribute {a["name"]!r} is a compound and is given the plain value {raw!r}')
     if t in ('string', 'file'):
         if not quoted:
             raise Refused(f'attribute {a["name"]!r} is a string and is given {raw!r}')
