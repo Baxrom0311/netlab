@@ -296,8 +296,10 @@ TEST_CASE("18.12r: a recovery posted to a healthy node does not multiply the upd
     CHECK(before == 4);
     // A recovery of a node that never failed. IP relays it to RIP whether or not the node was
     // down, and `node_recover` schedules a regular update: it must REPLACE the pending one, not
-    // start a second chain beside it.
-    REQUIRE(t.net().recover(t.node("R1").node, sec(100)).has_value());
+    // start a second chain beside it. Posted to R1's IP module, which hears it as a node recovery
+    // with the node as its source (local only): the node's `condition` timeline refuses a
+    // recovery of a node that is up (process::Network::fail, finding K153).
+    REQUIRE(t.net().recover(t.node("R1").ip, sec(100)).has_value());
     REQUIRE(t.run(sec(220)).has_value());
     // One chain, rephased on the recovery: 130, 160, 190. Two chains would give six or seven
     // more (127 and 130, 157 and 160, ...). The update due at 220 is at exactly the duration and
@@ -316,7 +318,7 @@ TEST_CASE("18.12r: every extra recovery still leaves exactly one regular-update 
     const RipState* s = t.state("R1");
     REQUIRE(s != nullptr);
     for (const double at : {100.0, 101.0, 102.0, 103.0}) {
-        REQUIRE(t.net().recover(t.node("R1").node, sec(at)).has_value());
+        REQUIRE(t.net().recover(t.node("R1").ip, sec(at)).has_value());  // as the case above
     }
     REQUIRE(t.run(sec(230)).has_value());
     // The last recovery wins: 133, 163, 193, 223.
