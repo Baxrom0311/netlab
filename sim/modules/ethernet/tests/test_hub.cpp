@@ -201,6 +201,56 @@ TEST_CASE("hub: a frame through a hub takes one transmission time, not two", "[h
     CHECK(busy.back().value == 0.0);
 }
 
+// W49 with K152: the reception of a frame a hub repeats has no length, so the receiving node's
+// outage check (K152, [first bit, last bit]) is a test of the one instant the frame arrives. The
+// frame's transmission time was spent on the link into the hub, and there it is the hub's node
+// that the check reads. So a station that is down while the frame is on its way into the hub but
+// up again when the hub repeats it accepts it, and one that fails at the arrival instant does
+// not ([t_fail, t_recover), as everywhere).
+TEST_CASE("hub: a hub-repeated frame is refused only if its station is down at the arrival instant",
+          "[hub][txdel][k152]") {
+    const double rate = kRate10M;
+    const SimTime d = us(1);
+    const std::uint64_t payload = 1000;
+    const SimTime ft = bit_time(payload + kMacHeaderSize, rate);
+    const SimTime t0 = SimTime::from_seconds(1.0);
+    const SimTime arrival = t0 + d + ft + d;
+    struct Case {
+        SimTime fail, recover;
+        bool delivered;
+    };
+    const SimTime half = SimTime::from_ps(ft.ps() / 2);
+    const Case c = GENERATE_COPY(
+        Case{arrival - half, arrival, true},                       // down during the flight in, up at the instant
+        Case{arrival - half, arrival + us(1), false},              // down across the instant
+        Case{arrival, arrival + us(1), false},                     // fails at the instant
+        Case{arrival + SimTime::from_ps(1), arrival + us(1), true} // fails just after it
+    );
+    CAPTURE(c.fail.ps(), c.recover.ps(), arrival.ps());
+    Scenario s(1);
+    HubNode hub = s.build->add_hub("hub", 2);
+    std::vector<StationNode> st;
+    for (int i = 0; i < 2; ++i) {
+        st.push_back(add_test_station(s, std::string("S") + std::to_string(i), false));
+        LinkSpec spec;
+        spec.rate = rate;
+        spec.delay = d;
+        s.build->connect(hub.ports[static_cast<std::size_t>(i)], st.back().port, spec);
+    }
+    set_injector(s.n(), st[0].mac_if, payload, 1, kProtoIp);
+    inject(s.n(), st[0].mac_if, t0, 1);
+    REQUIRE(s.n().fail(st[1].node, c.fail));
+    REQUIRE(s.n().recover(st[1].node, c.recover));
+    REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)));
+    const auto& got = llc_of(s.n(), st[1].mac_if)->received();
+    if (c.delivered) {
+        REQUIRE(got.size() == 1);
+        CHECK(got[0].time == arrival);
+    } else {
+        CHECK(got.empty());
+    }
+}
+
 TEST_CASE("hub forwarding: a unicast frame is repeated to every other port", "[hub][forward]") {
     HubNet h(4, kRate10M, us(1));
     set_injector(h.s.n(), h.st[0].mac_if, 1000, 1, kProtoIp);

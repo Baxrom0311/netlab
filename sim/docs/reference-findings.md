@@ -4750,10 +4750,17 @@ should not spend it again.
   frame, because the hub registers its protocol in its own begin-simulation interrupt. The
   reference's second way into the mode, a `shared_lan` sub-protocol, is not implemented: no
   module here registers it.
+  With K152 (merged 2026-12-28): the reception of a hub-repeated frame has no length, so the
+  receiver's node-outage check over [first bit, last bit] is a test of the arrival instant
+  alone, and that is intended - the frame's transmission time was spent on the link into the
+  hub, where the check reads the hub's node. That the reference's kernel sets `ND_FAIL` the
+  same way for a zero `tx_delay` is INFERRED from the delay it is given, not probed.
 - **Tests:** `netlab_ethernet_tests "[hub][txdel]"`: one 1208-bit frame through a two-port hub at
   10 Mbit/s with 1 us links arrives one frame time and two link delays after it was sent, built
   with and without link objects, and the far receiver's busy statistic rises and falls at one
-  instant. Red before the change (4 assertions, 2026-12-28), and the other fifteen `[hub]` test
+  instant. `"[hub][txdel][k152]"`: a station down while the frame is on its way into the hub and
+  up again at the arrival instant accepts it; down across the instant, or failing at it, it
+  does not; failing one picosecond after it, it does. Red before the change (4 assertions, 2026-12-28), and the other fifteen `[hub]` test
   cases - the vulnerable window, the saturated efficiency, the deference timing among them -
   pass unchanged before and after it.
 

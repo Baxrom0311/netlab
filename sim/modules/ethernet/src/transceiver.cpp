@@ -280,6 +280,8 @@ void PtpReceiver::idle_exit() {
         (void)op_stat_write(c.busy_stat, 1.0);
         const int code = k == 0 ? kTrxRxDone : kTrxRxDoneChannelBase + static_cast<int>(k);
         // A frame a hub repeats was timed on its way into the hub (W49, above).
+        // Its reception here then has no length, and the node-outage check in finish() (K152) is
+        // a test of this one instant: the reference's kernel is given the same zero delay.
         const SimTime hold = fed_by_hub() ? SimTime{} : bit_time(bits, c.rate);
         if (auto ev = op_intrpt_schedule_self(now + hold, code)) c.done = *ev;
         return;
