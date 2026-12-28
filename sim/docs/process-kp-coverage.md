@@ -168,7 +168,7 @@ Provenance (so that name fidelity is not taken on trust): `kernel name` is yes w
 | ici | `op_ici_attr_set_dbl` | implemented | yes | 8 |  |
 | ici | `op_ici_attr_set_ptr` | adapted | yes | 58 | pointer stored in an unsigned field |
 | ici | `op_ici_attr_set_str` | implemented | no | 0 | our addition: OPNET sets ICI strings through op_ici_attr_set |
-| ici | `op_ici_attr_get` | implemented | yes | 1871 |  |
+| ici | `op_ici_attr_get` | implemented | yes | 1871 | An attribute nobody wrote reads SUCCESS with its declared default, or with the zero of its kind where the format declares none, as the reference's kernel does (finding K2, measured). The same for the typed getters below. |
 | ici | `op_ici_attr_get_int32` | implemented | yes | 51 |  |
 | ici | `op_ici_attr_get_int64` | implemented | yes | 56 |  |
 | ici | `op_ici_attr_get_dbl` | implemented | yes | 16 |  |

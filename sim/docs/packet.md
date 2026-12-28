@@ -145,14 +145,18 @@ Depends only on `core` (SimTime). Behaviour requirements only were taken from th
   with `sim/tools/opnet/ici_reference_defaults.tsv`, the 610 attribute records of those files
   (184 of them with an empty default) as `sim/tools/opnet/ici_default_check.py --write` reads
   them. What is deliberately otherwise is pinned there by name: 4 reference attributes carried
-  another way, 18 defaults of ours, 16 attributes of ours. Before 2026-12-25 the tool itself did
-  the comparison, on 9 of the 47 formats, and was not a ctest.
+  another way, 1 default of ours, 16 attributes of ours. Where the reference's default is empty,
+  ours may declare none or the zero of the kind, the two being one answer (below). Before
+  2026-12-25 the tool itself did the comparison, on 9 of the 47 formats, and was not a ctest.
 
-  One thing this does **not** express: an *empty* declared default in a reference format file is a
-  third state — the attribute exists but has no value until written, and `op_ici_attr_get` fails
-  for it, which is how `ip_encap_v4` tells "the higher layer named no multicast major port" from a
-  port it did name. That needs a per-field written flag and is finding K2, which is also what K3
-  (`op_pk_nfd_is_set` as a flag rather than a test against zero) needs.
+  An *empty* declared default in a reference format file is not a third state. The reference's
+  kernel answers `op_ici_attr_get` on such an attribute, when nobody has written it, with SUCCESS
+  and 0 for an integer or a double and nil for a structure, the only three kinds its `.ic.m`
+  files declare (finding K2, measured in the reference). Ours does the same. From 2026-12-18 to
+  2026-12-25 ours failed that get instead, on a reading of the files that the measurement
+  contradicted. The record still keeps a per-field written flag, which is what K3
+  (`op_pk_nfd_is_set` as a flag rather than a test against zero) uses, and `Ici::attr_is_written`
+  exposes it for an ICI. That query is ours: the reference has no such call.
 
 ## Benchmark
 `netlab_packet_bench` (`sim/modules/packet/bench/bench_pool.cpp`), built with
