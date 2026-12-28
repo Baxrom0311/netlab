@@ -330,7 +330,11 @@ Stage error();
 
 // accept = match == Valid && !node_failed && received power >= the reception power threshold &&
 // num_errors / size_bits <= the receiver's ecc threshold. The threshold is the receiver's own
-// when `threshold_of` answers for it, and `rx_power_threshold_w` otherwise.
+// when `threshold_of` answers for it, and `rx_power_threshold_w` otherwise. `node_failed` is the
+// kernel's OPC_TDA_RA_ND_FAIL, which `wlan_ecc.ps.c:61-63` reads ("Do not accept packets that were
+// received when the node was disabled"); the radio receiver sets it when the node was disabled at
+// any instant of the reception (finding K152), and the power stage has already made a frame
+// noise whose first bit found the node disabled (`wlan_power.ps.c:144-149`).
 Stage ecc(double rx_power_threshold_w,
           std::function<double(const ChannelRef&)> threshold_of = {});
 
