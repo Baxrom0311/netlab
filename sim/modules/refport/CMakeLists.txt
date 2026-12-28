@@ -47,6 +47,7 @@ add_library(netlab_refport
   src/ref_ip_rte_view.c
   src/struct_fields.cpp
   src/failrec_prerun.c
+  src/ref_wlan_power.c
   src/refport_failrec.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c

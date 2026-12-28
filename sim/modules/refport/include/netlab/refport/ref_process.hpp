@@ -36,6 +36,10 @@ class Network;
 // Clang build this tree ever completed; GCC has no equivalent check. Finding K46.
 struct VosT_Poolmem_Class_Desc;
 
+namespace netlab::wireless {
+class WirelessShared;
+}  // namespace netlab::wireless
+
 namespace netlab::refport {
 
 // Thrown by the C boundary's op_sim_end, which does not return -- the reference's does not either
@@ -193,6 +197,13 @@ packet::Status register_wlan_formats(packet::FormatRegistry& reg);
 // Install with wireless::RadioPipeline::replace(StageId::TxDel, ...) and (StageId::Ber, ...).
 netmodel::Stage wlan_txdel_stage();
 netmodel::Stage wlan_ber_stage();
+// The reference's wlan_power stage (src/ref_wlan_power.c, src/ref_wlan_stages.cpp): `power`, the
+// received power, then the receiver lock -- a frame arriving while the receiver is busy, or below
+// its threshold, is noise -- and the reception end times the reference's MAC reads out of the state
+// it hangs on its receiver channel (`rx_end_time`, wlan_mac.pr.c:4366 and :6721). Without it a
+// reference MAC on this medium reads an `rx_end_time` that nothing writes (finding W35). Install
+// with replace(StageId::Power, wlan_power_stage(shared, pipeline.stage(StageId::Power))).
+netmodel::Stage wlan_power_stage(const wireless::WirelessShared& shared, netmodel::Stage power);
 
 // The formats the ported ATM translator, switch and layer create -- ams_atm_cell,
 // ams_neighbor_notify, ams_qos -- from the reference's format files (src/atm_formats.cpp).
