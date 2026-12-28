@@ -13777,6 +13777,12 @@ should not spend it again.
   networks table"), so this finding's first form -- `inet_rtab_network_convert` refused by name --
   is retired with its test. The ADDRESS table is not built: `ip_table_handle` stays `OPC_NIL`, and
   the two node-from-address lookups of `ip_support.ex.c` answer "absent" (the same file).
+  Narrowed 2026-12-28 (finding K176 closed): the table's lower-layer half, which the efficiency
+  mode of ARP fills (`ip/ip_rtab_sup_v4.ex.c:237-330`, from `ip/ip_arp_v4.pr.c:488-499`), is built
+  on our side: `sim/modules/arp/src/interface.cpp` (bind_address_table_at_start binds it before the
+  run) and `sim/modules/arp/src/ip_arp_v4.cpp` (arp_init registers into it). It is ARP's table, not
+  `ip_table_handle`: what is left of this finding is the node-from-address half that reference code
+  of the IP support layer reads.
 - **What differs:** a reference reader of the address table finds no address:
   `inet_support_node_id_from_ip_address_get` and `inet_address_to_nodename` answer as the reference
   does for an address nobody holds, and `hsrp_group` does not register its virtual address. The
@@ -14044,21 +14050,71 @@ should not spend it again.
 ### K176 — with ARP Sim Efficiency at its default, a library network destroys every unicast datagram, because nothing binds the global address table
 
 - **Module:** arp
-- **Status:** open 2026-12-25, VERIFIED BY RUNNING IT on a pair of library stations
+- **Status:** closed 2026-12-28, VERIFIED BY RUNNING IT on a pair of library stations -- the defect
+  is ours
 - **Reference:** `ip/ip_arp_v4.pr.c:488-499`: with the efficiency mode on, ARP registers its
   interface's address in IP's global table (`ip_rtab_intf_lower_layer_address_register`), which
   the IP support layer always holds.
-- **Ours:** `sim/modules/arp/src/ip_arp_v4.cpp` (arp_init) finds the table only if something has
+- **Ours:** `sim/modules/arp/src/ip_arp_v4.cpp` (arp_init) found the table only if something had
   bound one to the network (`sim/modules/arp/src/interface.cpp`, install_address_table), and only
-  this module's tests do; without one it warns once and destroys every unicast datagram handed
-  down.
+  this module's tests did; without one it warned once and destroyed every unicast datagram handed
+  down. Now `ip_arp_v4` registers a network initialisation (`sim/modules/arp/src/models.cpp`;
+  `sim/modules/arp/src/interface.cpp`, bind_address_table_at_start) that, before the first begsim,
+  binds a table to every network holding an ARP and none, and arp_init registers into it as before,
+  in the reference's order: each ARP at the end of its own time-0 initialisation. A lookup at
+  exactly time 0 is the one case this does not serve as the reference does (finding K177).
 - **What differs:** in the reference the efficiency mode resolves every next hop from the table;
-  here, in any network not built by ARP's own harness, it resolves none.
+  here, in any network not built by ARP's own harness, it resolved none.
 - **Observable:** a network of library IP devices with the efficiency mode at its default carries
   no unicast IP traffic over our ARP. `sim/modules/model/tests/test_ip_arp_devices.cpp` disables
   the mode to exercise the exchange itself.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
-  no frame and B receives nothing.
+- **Closed:** measured 2026-12-28 on `sim/arp-sim-efficiency-table` over 86158b6b, GCC 15.2 Debug
+  ASan/UBSan: with the mode at its default, A sends its three datagrams and no ARP frame, and B
+  receives each within a millisecond of its sending.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`: the pair with the mode at
+  its default (A sends three frames and B none, B receives all three at once, a table is bound);
+  a next hop nobody holds (nothing sent, the datagrams destroyed, `ip_arp_v4.pr.c:2050-2053`); the
+  run the same at 1, 2 and 4 threads. The first was red with the initialisation unregistered (A
+  sent no frame).
+
+### K177 — in efficiency mode a unicast lookup at time 0 is refused by name when the network's ARPs may be split across partitions
+
+- **Module:** arp
+- **Status:** open 2026-12-28, VERIFIED BY RUNNING IT on ARP's test network -- a refusal of ours,
+  by name, kept on purpose
+- **Reference:** `ip/ip_arp_v4.pr.c:2040-2055`: in efficiency mode a unicast datagram is resolved
+  from IP's global address table, and destroyed on a miss. Every ARP registers its interface there
+  at the end of its own time-0 initialisation (`:310`, arp_init, `:488-499`, reached after the
+  chain of time-0 self interrupts `:2825-3119`). The reference runs time 0 in one sequential event
+  order, so a lookup at time 0 finds what the ARPs ordered before it have registered, and misses a
+  next hop whose ARP has not registered yet.
+- **Ours:** `sim/modules/arp/src/ip_arp_v4.cpp`, the efficiency branch of its datagram hand-down,
+  refuses a unicast lookup at exactly time 0 by name, through `op_sim_end`, when the bound table says
+  the lookup may race (`sim/modules/arp/include/netlab/arp/interface.hpp`, time0_lookup_may_race).
+  That is decided before the run, from the network as built
+  (`sim/modules/arp/src/interface.cpp`, bind_address_table_at_start): it may race unless the ARPs
+  are on one node, or every node holding an ARP also holds a module of one model confined to one
+  partition (finding K50; `sim/modules/process/include/netlab/process/process.hpp`,
+  confined_to_one_partition, which the refport shim sets for every reference model of
+  `ref_network_wide_models.inc`).
+- **What differs:** the reference serves the lookup; ours refuses the run at it. The ARPs of other
+  partitions register at time 0 too, beside the lookup: the kernel keeps every time-0 event of every
+  partition ahead of any later event only with a zero end lookahead
+  (`sim/modules/kernel/src/simulation.cpp`, the run-ahead cap and the join after each window), which
+  the efficiency mode already requires, and that ordering does not reach events of the same
+  instant. Serving the lookup would make its answer depend on the partitioning. The refusal is
+  decided from the network, not from the run's partition count, so a network is refused at 1, 2 and
+  4 partitions alike. A network whose ARPs are confined -- every library network, whose IP
+  devices each hold a `cpu` running oms_resource_manager -- is served in event order, as the
+  reference serves it.
+- **Observable:** a run whose IP hands a unicast datagram to an ARP at time 0, in a network of this
+  product's own models with ARPs on more than one node, ends at time 0 with the message
+  "ARP Sim Efficiency: a unicast lookup at time 0 ... (finding K177)". No validation case and no
+  library network reaches it.
+- **Tests:** `netlab_arp_tests "[K177]"` (`sim/modules/arp/tests/test_efficiency.cpp`): two test
+  hosts, a lookup at time 0 refused with the same message at 1, 2 and 4 partitions, served one
+  nanosecond later; one node's ARP served at time 0 (a miss). `netlab_device_coverage_tests
+  "[K176]"` asserts that the library pair is confined.
 
 ### K172 — the refusal of a serial hub's router in another partition waited for that partition's IP to register, and was taken or not by the race between the two threads
 
