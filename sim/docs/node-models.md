@@ -878,7 +878,20 @@ Debug ASan/UBSan. From main's block at `45aefdb7`: registry 157 -> 158, D1 213 -
 moved. "The LAN model", above, says what each of them does. On its merge with `df06bc7d` (#352,
 #353, 2026-12-26) `netlab_census --check` reports the block current, and the nine join the devices
 #353 found running: of the 197 the transceiver case runs, the same 24 end on K173 and the token-ring
-and FDDI stations end as before; the nine run the 10 ms.
+and FDDI stations end as before; the nine run the 10 ms. On its merge with `86158b6b` (#363, K173
+closed) the block is still current and none of the 197 ends on K173: the two that end are the
+token-ring and FDDI stations, by the reference's own code.
+
+**Branch `sim/refport-discover-neighbour` (finding K173 closed), 2026-12-26:** no census figure
+moves; what moves is what the devices do when run. Measured on this branch over main `df06bc7d`,
+GCC 15.2.0 Debug ASan/UBSan, `netlab_device_coverage_tests`, "every device the transceiver mapping
+unlocked runs through the kernel": the 24 devices that ended at t = 0 on K173 -- the 18 four-port
+ATM gateways, `DSLAM_atm8_ip8_adv`, `ethcoax2_slip8_gtwy_adv`, `ethcoax_fddi_slip8_gtwy_adv`,
+`ethcoax_fddi_tr_slip4_gtwy_adv`, `ethcoax_tr_slip8_gtwy_adv` and
+`manet_gtwy_wlan_ethernet_slip4_adv` -- all run the 10 ms now, and none is left: the C shim's
+process discovery keeps only the records whose module is connected to the searching one, as
+`utilities/oms/oms_pr.ex.c:473-497` does. Of the 188 devices the loop runs, two end, the
+token-ring and FDDI stations, by the reference's own code as before.
 
 **Branch `sim/ip-arp-dispatch-i23` (finding I23 closed), 2026-12-25:** no census figure moves,
 since no process model is added and none removed; what moves is what the devices do when run.
@@ -951,7 +964,7 @@ the 181 end at t = 0 on our ARP, every one holding both our `ip_dispatch` and ou
 Corrected 2026-12-25: that end is not the reference's own code. The search names the module it is
 made from, and the reference keeps only processes in modules connected to it
 (`utilities/oms/oms_pr.ex.c:473-497`), one call control; our C shim drops that test and finds all
-eight (finding K173, ours).
+eight (finding K173, ours; closed 2026-12-26, and the DSLAM runs).
 
 **The merge of `sim/ip-support` (over `sim/host-models` and `sim/bus-k83`) with main #326,
 2026-12-24:** the block above is `netlab_census --write` on the merged tree, from main's 128 / 109 /
