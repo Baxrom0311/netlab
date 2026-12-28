@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 89
+    open findings: 90
 
 ## Settled by a reading, and NOT a finding
 
@@ -4670,6 +4670,43 @@ should not spend it again.
   field ignored (the production change reverted) it fails 7 assertions - the ACK's rate 11e6
   instead of 1e6, its BER 5.6e-9 instead of 0 - and passes restored. The case's two lines are in
   its gate.
+
+### W48 — an unlinked hub port took part in the hub's rate check; the reference's hub leaves an unlinked port out of its client table
+
+- **Module:** ethernet
+- **Status:** closed 2026-12-26 on branch `sim/ethernet-hub-unlinked-port`, VERIFIED by reading
+  both and by a test that was red before the change. Fixed toward the reference: see **Fixed**.
+- **Reference:** `ethernet_hub_v2` (the installation ships the process model's `.pr.m` and no
+  `.pr.c`; read from `~/opnet_std/std-full-2026-12-24/ethernet/ethernet_hub_v2.pr.m`, whose code
+  blocks are plain text inside the file). In the init state the hub counts its receivers with
+  `op_topo_assoc_count (hub_obj_id, OPC_TOPO_ASSOC_IN, OPC_OBJTYPE_PTRX)` and, for each, does
+  everything else inside `if (op_topo_assoc_count (receiver_objid, OPC_TOPO_ASSOC_IN,
+  OPC_OBJTYPE_LKDUP) > 0)`: the read of the channel's `data rate`, the two checks that end the
+  simulation ("Invalid data rate specified at hub", "Not all connections to hub ... are of the
+  same data rate") and the client's entry in `client_list`. After the loop `total_client_count =
+  j`, the number of linked receivers.
+- **Ours:** `sim/modules/ethernet/src/hub.cpp`, `EthernetHub::init_exit`, before the change: the
+  loop over the hub's statistic wires read `data rate` of every receiver and put it through both
+  rate checks; the test for a port nothing is attached to came after them. A receiver no link was
+  ever connected to still has its model's default rate, 100 Mbit/s.
+- **What differs:** a hub with an unused port ran here only if its links were at 100 Mbit/s. At
+  any other rate the unused port's default disagreed with the linked ports' and the hub ended the
+  simulation with "Ethernet hub: all ports must run at the same data rate". Every hub node model
+  of the reference has more ports than most networks use.
+- **Observable:** the run ends at t = 0 with every statistic empty. Found building the
+  reference's `STB/initial` scenario, whose two `ethernet16_hub` nodes use two ports each and
+  one of which, `node_5`, is on 10 Mbit/s links: 633 events, all at t = 0, and no frame anywhere
+  (2026-12-26, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run-stats`, seed 1415, on
+  branch `sim/validate-stb-root-and-path-cost`). The message was read from the test below, not
+  from that run.
+- **Fixed:** a port is a client only if its receiver is on a link, asked before anything of the
+  port is read: a link object the receiver belongs to (`Network::link_of`), or, in a network
+  built without link objects, a stream from a far transmitter. A linked port at a rate that is
+  not an Ethernet rate still ends the run, with "unsupported link data rate on a hub port".
+- **Tests:** `netlab_ethernet_tests "[hub][init]"`: a sixteen-port hub with stations on ports 10
+  and 1 at 10 Mbit/s carries a frame from one to the other and counts two clients; a hub with a
+  10 Mbit/s link and a link at 3 Mbit/s ends the run with the unsupported-rate message. Both
+  were red before the change, each ending with the same-data-rate message instead.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -10600,8 +10637,7 @@ should not spend it again.
   index above 2047 -- so this is not resolved at the boundary. `-Wno-format` is set on
   `ref/src/oms_pr.ex.c` alone, with the finding named at the line, and the encoding question is
   routed to `sim/modules/process`'s owner.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
-  no frame and B receives nothing. The warning is suppressed per file, not globally, so a second file wanting it
+- **Tests:** none yet. The warning is suppressed per file, not globally, so a second file wanting it
   has to say so.
 
 ### K40 — the reference's own header promises 256 bytes its own callers do not supply
@@ -12831,6 +12867,88 @@ should not spend it again.
   bits and one queue-manager cell. It failed on the old declaration with 768, 808 and 2.
   `netlab_validate_case_atm_uni_svc_call` requires 16 pass.
 
+### K125 — a library ATM switch has one Per-Port Configuration row where its node model has four: ports 1-3 admit calls on uninitialised QoS values
+
+- **Module:** refport (atm), model (device library)
+- **Status:** open 2026-12-25, VERIFIED on this product's kernel; the reference's node model READ
+  from its EMA dump. Worked around by fix (a) below; it stays open until fix (b) lands and the
+  helper can be retired.
+- **Reference:** `ref/src/ams_atm_sw_v3.pr.c:1367` (`op_topo_child (port_conf_table, ...,
+  port_id)`: each port's row of `ATM Parameters` -> `Per-Port Configuration`), `:1414-1443` (that
+  row's `QoS Parameters`, then one `ams_atm_sw_qos_parms_read` per class), `:1725-1747`
+  (`ams_atm_sw_qos_parms_read`: `ppcdv`, `maxctd` and `clr` are locals that the three
+  `op_ima_obj_attr_get` calls write only if they succeed); `ref/src/ams_tm_support.ex.c:1534-1590`
+  (`ams_tm_compare_qos_parms`); `ref/src/ams_atm_sw_v3.pr.c:1359` and
+  `ref/src/ams_atm_ima_support.ex.c:119`, `:131`, `:70-78` (each port's row is asked for its `IMA
+  Group Name`, read into `char ima_grp_name [256]`, which nothing initialises, and compared with
+  "Unassigned"), `:367-372`, `:687-768` (the global check, whose three `op_sim_end` calls are at
+  `:703`, `:755` and `:768`). The node model is `atm4_crossconn_adv.nd.m`, read from its EMA dump
+  `~/netlab-oracles/opnet/ema/nodes/atm4_crossconn_adv.em.c:2944-3131`. It gives `Per-Port
+  Configuration` four rows, P0 at `:2972-2976`, and P1-P3 at `:3006-3030`, `:3058-3082` and
+  `:3110` on. Every value in them is the `ams_atm_layer_v3.pr.m` row default (Auto Calculate 0,
+  PNNI 0, Auto Assigned -1, Round Robin 5, 512 KB, QoS Parameters Default) except each row's
+  `Port Number` and `Port Name`. The `.pr.m`'s default has one row. Its other node-level `ATM
+  Parameters` values (SPVC Reroute, Policing, ABR Feedback, Processing, Queue Configuration) are
+  the `.pr.m` defaults too.
+- **Ours:** the device library carries structure and no attribute values
+  (`sim/docs/node-models.md`, section 2a, "Three things had to be true"), so a library
+  `atm4_crossconn_adv` (`sim/modules/model/library/devices/atm.json`) has the `.pr.m`'s one row.
+  `sim/modules/refport/ref/src/ams_atm_sw_v3.pr.c` is verbatim and not patched. Fix (a) is
+  `refport::add_atm_switch_port_rows` and `refport::add_default_row`
+  (`sim/modules/refport/include/netlab/refport/ref_process.hpp`,
+  `sim/modules/refport/src/ref_prm_defaults.cpp`). It adds a compound's default row from the
+  `.pr.m`'s declaration, nested compounds included, and gives a switch's layer the node model's
+  rows. Every ATM switch this tree builds now calls it:
+  `sim/modules/validate/src/case_atm_svc_call.cpp`,
+  `sim/modules/validate/src/case_atm_cbr_ubr.cpp`,
+  `sim/modules/model/tests/test_atm_devices.cpp` and `sim/modules/refport/tests/test_atm_models.cpp`.
+  The last of these had its own copy of the same steps since 2026-12-23, and now uses the helper.
+- **What differs:** without fix (a), a library switch's ports 1-3 find no row. The reads fail, and
+  `ams_atm_sw_qos_parms_read` stores whatever was on the stack as the port's supported ppCDV,
+  maxCTD and CLR for all five classes. Call admission compares a call's requested parameters with
+  those at every port it crosses. On the reference's own node model, every port has its row and
+  reads the `.pr.m`'s values (CBR 5 us / 15 us / 3e-7 after the code's x 0.001, through UBR
+  20 us / 3 ms / -1).
+- **Observable:** a CBR call through a library switch's port 1 is refused. Measured 2026-12-25
+  (GCC 15.2.0 Debug ASan/UBSan, `atm-cbr-ubr-priority` built before fix (a), CBR call at 0.2 s):
+  blocking ratio 100 at 0.200016030576. `sw.ATM_sig` logged "A QoS Level match comparison has
+  failed", with "Requested ppCDV 1.000000, maxCTD 5.000000, CLR -1" against "Supported pCDV: nan,
+  Supported maxCTD: -nan, CLR 0.000000", then "Failure to admit call ... rejected in Forward
+  direction ... QoS Class AMSC_QOS_CLASS_CBR". With the rows, the same call completes 37.841275 us
+  after its start and nothing is logged. The garbage depends on the stack, so the outcome does too.
+  In the device test's one-source topology (`test_atm_devices.cpp`), a CBR call through the same
+  port 1 without the rows was admitted on the same build.
+- **A second read of the same missing rows ends the run.** Without its rows, the case's own pin
+  test (`tests/test_case_atm_cbr_ubr.cpp`, built 2026-12-25 to show it failing) stopped at 0 s with
+  the reference's "Error with the configuration of IMA link group!". In that build, a port without
+  a row finds stack bytes in `ima_grp_name` that are not "Unassigned", so it is taken for an IMA
+  link-group member, and `ams_atm_ima_sup_global_check` ends the simulation. The exploration builds
+  without rows ran to the end. Which of the three `op_sim_end` calls fired was not determined.
+- **UBR admission reads them as well.** Under gdb, breaking on `ams_tm_compare_qos_levels`
+  (UBR-only run, no rows), a UBR call is compared against all five levels at each port. At port 1
+  the supported values were levels 0 and 2 NaN, level 1 denormals around 6.7e-313, level 3 zeros,
+  and level 4 (UBR) ppCDV 6.76e-313, maxCTD 6.74e-313, CLR 7.4e-323. The UBR call passes because
+  its own level's garbage happened to be below the requested 1 and 5 (`requested >= supported`),
+  and the forward direction's CLR clause, `out_CLR >= -1.0` (`ams_tm_support.ex.c`, the
+  `rev_dir_flag == 0` branch), is true for any requested CLR the generator writes. So
+  `atm-uni-svc-call` passed against the capture with one row by the stack's luck. Its 16 numbers
+  are bit-identical with the rows added: the same values to the last digit as the run before fix
+  (a) (`~/.cache/atmcall/k124/fixed-run.json` against `~/.cache/atmcall/k125/svc.json`), 16 pass.
+- **Both calls at one instant.** The UBR call and the CBR call, both asked for at 0.1 s through ports
+  0 -> 1 and 2 -> 1, were both blocked without the rows. With them, both complete: UBR in
+  41.236337 us, CBR in 52.141687 us. So the earlier double block was this finding, not a second one.
+- **Remaining work, fix (b):** the device library carrying the node models' module attribute
+  assignments, read from the `.nd.m` files the way `module_attr_presets.tsv` already does for the
+  token-ring, FDDI and coax MACs. It touches every device in the census and is a branch of its
+  own. When it lands, a library `atm4_crossconn_adv` has its four rows, the helper's callers drop
+  it, and this finding closes.
+- **Tests:** `netlab_refport_tests "[k125]"` builds a layer, calls the helper, and requires four
+  rows: P0 with Port Number -1, P1-P3 numbered, each with the `.pr.m`'s Round Robin, 512 KB and CBR
+  QoS values. A second call is refused. It failed with the row loop disabled (`1 == 4`).
+  `netlab_validate_case_atm_uni_svc_call` requires 16 pass with the rows.
+  `netlab_device_coverage_tests "[atm]"` keeps its pins (setup 100.027605 ms, first packet
+  164.944426 ms, 727 bits) with the rows.
+
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
 - **Module:** process (link set-up), model (device instantiation)
@@ -13596,8 +13714,7 @@ should not spend it again.
   this product's IP sets the same.
 - **Observable:** a reference model that composes a metric from these (IGRP, EIGRP) computes it from
   the link speed alone, as for an interface left at its defaults with no traffic through it.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
-  no frame and B receives nothing.runs a reference model that reads them; the IGRP port is where they will be
+- **Tests:** none yet runs a reference model that reads them; the IGRP port is where they will be
   asserted.
 
 ### K104 — the mirror route table carries this product's IPv4 routes only, with integer metrics and a 32-bit process number

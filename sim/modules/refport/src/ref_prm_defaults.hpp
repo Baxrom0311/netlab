@@ -12,6 +12,8 @@
 #include <string_view>
 #include <vector>
 
+#include <optional>
+
 #include "netlab/process/fsm.hpp"
 #include "netlab/process/module.hpp"
 
@@ -58,5 +60,14 @@ std::vector<process::AttrDef> attr_defs_at(std::size_t model_index);
 
 // Every depth-0 compound the module does not already carry, with its default rows.
 process::KpStatus declare_compounds_at(process::Network& net, process::ObjId module, std::size_t model_index);
+
+// The Model op of `model`, at run time (index_of is the compile-time form).
+std::optional<std::size_t> find_model(std::string_view model);
+
+// One more row on `compound` (an existing compound object), filled as the FIRST default row the
+// model's .pr.m declares for the compound named `compound_name`, nested compounds included, exactly
+// as declare_compounds_at fills it. NotFound when the model declares no such compound or no row.
+process::KpResult<process::ObjId> add_default_row(process::Network& net, process::ObjId compound,
+                                                  std::size_t model_index, std::string_view compound_name);
 
 }  // namespace netlab::refport::prm
