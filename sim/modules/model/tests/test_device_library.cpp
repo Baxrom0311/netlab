@@ -18,6 +18,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "json_codec.hpp"
@@ -105,6 +106,26 @@ struct Loaded {
     std::string family;
     Model model;
 };
+
+std::vector<std::vector<std::string>> tsv_rows(const fs::path& p);
+
+// The rows of a tab-separated library file, its '#' header line left out.
+std::vector<std::vector<std::string>> tsv_rows(const fs::path& p) {
+    std::vector<std::vector<std::string>> out;
+    std::istringstream in(read_file(p));
+    for (std::string line; std::getline(in, line);) {
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> col;
+        for (std::size_t b = 0;;) {
+            const auto t = line.find('\t', b);
+            col.push_back(line.substr(b, t == std::string::npos ? std::string::npos : t - b));
+            if (t == std::string::npos) break;
+            b = t + 1;
+        }
+        out.push_back(std::move(col));
+    }
+    return out;
+}
 
 std::vector<Loaded> load_library() {
     std::vector<Loaded> out;
@@ -314,6 +335,15 @@ TEST_CASE("index.tsv counts what the device documents hold", "[model][devices]")
             b = c + 1;
         }
         CHECK(said == needed);
+        // The module attribute values the device carries: a process module had none before them.
+        std::int64_t carried = 0;
+        for (const auto& m : nm.modules)
+            if (m.kind == ModuleKind::Processor || m.kind == ModuleKind::Queue)
+                carried += static_cast<std::int64_t>(m.attrs.size());
+        CHECK(column("attrs_carried") == carried);
+        column("attrs_restated");
+        column("attrs_refused");
+        column("attrs_out_of_scope");
     }
     CHECK(listed.size() == devices.size());
 
@@ -399,4 +429,107 @@ TEST_CASE("every library statistic wire carries the reference's triggers", "[mod
     REQUIRE(wlan_rx.has_value());
     CHECK(wlan_rx->triggers == WireTriggers{.rising = false, .falling = false, .low = 0.0, .high = 3.16e-13});
     CHECK(wlan_rx->triggers.low.has_value());
+}
+
+// The values a node model sets on its process modules (sim/tools/opnet/nodelib_attrs.py,
+// sim/docs/node-models.md section 2b). module_attrs.tsv records every assignment of every imported
+// node model and what became of it; a `carried` one is in the documents and nothing else is, so
+// the file and the documents cannot drift apart. The counts are the import of 2026-12-28 and are
+// asserted, so a re-import that types more or fewer is red here and has to say why.
+namespace {
+constexpr std::size_t kAttrsCarried = 0, kAttrsRestated = 0, kAttrsRefused = 0, kAttrsOutOfScope = 0;
+}  // namespace
+
+TEST_CASE("module_attrs.tsv accounts for every module attribute value the documents carry",
+          "[model][devices][module-attrs]") {
+    std::set<std::tuple<std::string, std::string, std::string>> in_docs;
+    for (const auto& l : load_library())
+        for (const auto& nm : l.model.node_models)
+            for (const auto& m : nm.modules)
+                if (m.kind == ModuleKind::Processor || m.kind == ModuleKind::Queue)
+                    for (const auto& a : m.attrs) {
+                        INFO(nm.name << " " << m.name << " " << a.name);
+                        CHECK_FALSE(a.name.ends_with(" preset"));  // the preset table's spelling
+                        in_docs.emplace(nm.name, m.name, a.name);
+                    }
+    std::set<std::tuple<std::string, std::string, std::string>> carried;
+    std::map<std::string, std::size_t> status;
+    for (const auto& r : tsv_rows(library_dir() / "module_attrs.tsv")) {
+        REQUIRE(r.size() == 7);
+        INFO("module_attrs.tsv: " << r[0] << " " << r[1] << " " << r[2] << " " << r[5]);
+        ++status[r[5]];
+        if (r[5] == "carried") CHECK(carried.emplace(r[0], r[1], r[2]).second);
+        else if (r[5] == "refused" || r[5] == "out of scope") CHECK_FALSE(r[6].empty());
+        else CHECK(r[5] == "restates");
+    }
+    CHECK(carried == in_docs);
+    CHECK(status.size() == 4);
+    CHECK(status["carried"] == kAttrsCarried);
+    CHECK(status["restates"] == kAttrsRestated);
+    CHECK(status["refused"] == kAttrsRefused);
+    CHECK(status["out of scope"] == kAttrsOutOfScope);
+}
+
+// Finding K117's preset table, module_attr_presets.tsv, read `MAC Parameters` of the four MAC
+// models out of the .nd.m strings; the documents now carry the same choice as a typed value. Every
+// row of the table is reproduced: "Default (Host)" is the model's own default and restates it,
+// "Default (Switch)" is carried. The documents carry one more than the table's 1229: the token-ring
+// MAC of tr_pkt_analyzer_adv, whose node model spells "Default (Switch)" out field by field and
+// which the table's script refuses (it reads spelled-out values for ethernet_mac_v2 only). That is
+// the 1,230 the classifier counted. Every carried value of one MAC model is the same value.
+TEST_CASE("the documents' typed MAC Parameters reproduce module_attr_presets.tsv",
+          "[model][devices][module-attrs][k117]") {
+    const std::set<std::string> macs{"eth_mac_v2", "ethernet_mac_v2", "fddi_mac_v4", "tr_mac_op_v2"};
+    std::map<std::pair<std::string, std::string>, const Module*> mods;
+    const auto lib = load_library();
+    for (const auto& l : lib)
+        for (const auto& nm : l.model.node_models)
+            for (const auto& m : nm.modules) mods.emplace(std::pair{nm.name, m.name}, &m);
+    std::map<std::pair<std::string, std::string>, std::string> st;
+    for (const auto& r : tsv_rows(library_dir() / "module_attrs.tsv"))
+        if (r[2] == "MAC Parameters") st.emplace(std::pair{r[0], r[1]}, r[5]);
+    const auto mac_params = [](const Module& m) -> const Value* {
+        for (const auto& a : m.attrs)
+            if (a.name == "MAC Parameters") return &a.value;
+        return nullptr;
+    };
+
+    std::size_t host = 0, sw = 0;
+    std::set<std::pair<std::string, std::string>> table;
+    for (const auto& r : tsv_rows(library_dir() / "module_attr_presets.tsv")) {
+        REQUIRE(r.size() == 4);
+        const std::pair key{r[0], r[1]};
+        INFO("preset " << r[0] << " " << r[1] << " " << r[3]);
+        table.insert(key);
+        REQUIRE(mods.contains(key));
+        REQUIRE(st.contains(key));
+        if (r[3] == "Default (Switch)") {
+            ++sw;
+            CHECK(st[key] == "carried");
+            CHECK(mac_params(*mods[key]) != nullptr);
+        } else {
+            REQUIRE(r[3] == "Default (Host)");
+            ++host;
+            CHECK(st[key] == "restates");
+            CHECK(mac_params(*mods[key]) == nullptr);
+        }
+    }
+    CHECK(sw == 1229);
+    CHECK(host == 513);
+
+    std::map<std::string, const Value*> first;
+    std::size_t carried = 0;
+    std::vector<std::pair<std::string, std::string>> beyond;
+    for (const auto& [key, m] : mods) {
+        if (!macs.contains(m->process_model)) continue;
+        const Value* v = mac_params(*m);
+        if (v == nullptr) continue;
+        ++carried;
+        INFO(key.first << " " << key.second << " " << m->process_model);
+        if (!table.contains(key)) beyond.push_back(key);
+        auto [it, fresh] = first.emplace(m->process_model, v);
+        if (!fresh) CHECK(*it->second == *v);
+    }
+    CHECK(carried == 1230);
+    CHECK(beyond == std::vector<std::pair<std::string, std::string>>{{"tr_pkt_analyzer_adv", "mac"}});
 }
