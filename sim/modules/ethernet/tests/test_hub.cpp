@@ -1,5 +1,6 @@
 // The repeater hub: initialisation, deference timing, forwarding, collisions, statistics and the
 // analytic CSMA/CD checks (acceptance tests 11-15 and the shared-medium throughput check).
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
@@ -158,6 +159,46 @@ TEST_CASE("hub: a linked port at an unsupported rate still ends the run", "[hub]
     CHECK(s.n().sim_ended());
     INFO(s.n().end_message());
     CHECK(s.n().end_message().find("unsupported link data rate on a hub port") != std::string::npos);
+}
+
+// Finding W49. A hub repeats; it does not store and forward. In the reference a frame leaving a
+// hub is charged no transmission time (eth_hub_txdel_bgutil.ps.c:143-147: the channel's mode is
+// EthC_From_Hub, `tx_delay = 0.0`, "the transmission delay was already calculated enroute to the
+// hub"), so a frame through a hub costs one transmission time and the two propagation delays.
+TEST_CASE("hub: a frame through a hub takes one transmission time, not two", "[hub][txdel]") {
+    const bool link_objects = GENERATE(false, true);
+    CAPTURE(link_objects);
+    const double rate = kRate10M;
+    const SimTime d = us(1);
+    Scenario s(1);
+    s.build->set_link_objects(link_objects);
+    HubNode hub = s.build->add_hub("hub", 2);
+    std::vector<StationNode> st;
+    for (int i = 0; i < 2; ++i) {
+        st.push_back(add_test_station(s, std::string("S") + std::to_string(i), false));
+        LinkSpec spec;
+        spec.rate = rate;
+        spec.delay = d;
+        s.build->connect(hub.ports[static_cast<std::size_t>(i)], st.back().port, spec);
+    }
+    const std::uint64_t payload = 1000;
+    const std::uint64_t frame_bits = payload + kMacHeaderSize;
+    set_injector(s.n(), st[0].mac_if, payload, 1, kProtoIp);
+    const SimTime t0 = SimTime::from_seconds(1.0);
+    inject(s.n(), st[0].mac_if, t0, 1);
+    REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)));
+    const auto& got = llc_of(s.n(), st[1].mac_if)->received();
+    REQUIRE(got.size() == 1);
+    // Out of S0 at t0; its last bit reaches the hub one link delay and one frame time later; the
+    // hub repeats it at once and it is at S1 one link delay after that.
+    CHECK(got[0].time == t0 + d + bit_time(frame_bits, rate) + d);
+    // The hub's own transmitter is never busy for a frame time, and S1's receiver does not hold
+    // the frame for one: both mark the instant only.
+    const auto busy = stat(s.n(), st[1].port.rx, stat_name::kRxBusy);
+    REQUIRE(busy.size() >= 2);
+    CHECK(busy[busy.size() - 2].value == 1.0);
+    CHECK(busy[busy.size() - 2].time == busy.back().time);
+    CHECK(busy.back().value == 0.0);
 }
 
 TEST_CASE("hub forwarding: a unicast frame is repeated to every other port", "[hub][forward]") {
