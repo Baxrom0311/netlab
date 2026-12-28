@@ -841,6 +841,8 @@ it is K173's. The token-ring and FDDI stations end as before. The 53 run idle as
 because the library's streams carry no `ip addr index` (finding K174); D3 for them is
 `sim/modules/model/tests/test_ip_arp_devices.cpp`: two `ethernet_ip_station_adv`, the two
 streams tagged by the test, resolve each other by ARP, and B receives A's three datagrams.
+(K174 closed 2026-12-26 on branch `sim/device-stream-attrs`: the library's streams carry the node
+models' `ip addr index`, 4022 streams in 214 devices, and the test no longer tags them.)
 
 **The merge of `sim/ip-support` with main at `ebc859f7` (#337-#342, the multichannel
 point-to-point mapping among them), 2026-12-25:** the block above is `netlab_census --write` on the
