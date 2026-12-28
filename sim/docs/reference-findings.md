@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 89
+    open findings: 90
 
 ## Settled by a reading, and NOT a finding
 
@@ -14238,6 +14238,48 @@ should not spend it again.
   them), `test_nodelib_import.py` (`check_triggers`, the K88 and WLAN known answers),
   `netlab_netmodel_tests "[k115]"` (the refusal), and `netlab_device_coverage_tests
   "[wlan_devices]"`, whose access point acknowledges 21 frames on the library's triggers alone.
+
+### K116 — a child process's own attributes live on its module under `<child>.<attribute>`, and our kernel answers only the name as written
+
+- **Module:** process (the attribute lookup), model (the device library); found while scoping
+  branch `sim/device-node-attrs` (the node-level attributes of the library's devices)
+- **Status:** open 2026-12-26, VERIFIED by reading the reference's node models, process model and
+  code, and ours; not run, because no child process model this tree runs reads one yet
+- **Reference:** `applications/gna_load_balancer.pr.c:816`: the load balancer, a child of IP's
+  root process, reads `op_ima_obj_attr_get (load_balancer_id, "Enabled", ...)` and at `:823`
+  "Load Balancer Configuration", where `load_balancer_id` is `iprmd_ptr->module_id` (`:813`), the
+  IP module it runs in. `applications/gna_load_balancer.pr.m` declares both attributes under those
+  bare names. The node models give the IP module the same two attributes under the child's name:
+  `ethernet_ip_station_adv.nd.m`, read from its EMA dump
+  `~/netlab-oracles/opnet/ema/nodes/ethernet_ip_station_adv.em.c:6880-6890`, promotes and sets
+  `gna_load_balancer.Enabled` and `gna_load_balancer.Load Balancer Configuration` on module
+  `obj [99]`, and 214 of the 402 extracted node models do the same. So a module's attribute list
+  holds its child process models' attributes as `<child model>.<attribute>`, and a child asks for
+  its own by the bare name.
+- **Ours:** `Network::attr` (`sim/modules/process/src/network.cpp:614-617`) answers the name as
+  written, from the module's attribute store, whoever asks; nothing maps a child's bare name to
+  `<child model>.<attribute>`. Our native IGMP reads `Robustness Variable` on the IP module
+  (`sim/modules/multicast/src/igmp_attrs.cpp:145-151`, the names in
+  `sim/modules/multicast/include/netlab/multicast/igmp_attrs.hpp:30-31`), bare and flattened,
+  where the node models assign the compound `ip_igmp_host.IGMP Parameters`.
+- **What differs:** a value a node model or a scenario gives `<child>.<attribute>` never reaches
+  the child that reads `<attribute>`, and a value set under the bare name is one the reference's
+  node models never write.
+- **Observable:** nothing yet: the device library carries no module attribute values
+  (`sim/docs/node-models.md` 2a), and none of the child models these names belong to that this
+  tree registers (`mpls_mgr`, `ip_igmp_host`) reads one by the reference's name. It becomes
+  observable when the library carries node-level assignments (the branch after
+  `sim/device-stream-attrs`): measured 2026-12-26 from the 402 EMA dumps, 3,037 node-interface
+  assignments name an attribute of the form `<x>.<y>` on their module (the most frequent:
+  `manet_mgr.AODV Parameters` 213, `manet_mgr.AD-HOC Routing Protocol` 210,
+  `mpls_mgr.Cross-Connects Parameters` 209, `nhrp.NHRP Parameters` 205, `ip_igmp_host.IGMP
+  Parameters` 200), and 669 values set on the module objects themselves do
+  (`gna_load_balancer.Enabled` 214, `gna_load_balancer.Load Balancer Configuration` 214,
+  `ip_vpn.NAPT Cache Size` 214).
+- **Fix, not made here:** the lookup a child process makes for a name its own model declares
+  falls back to `<child model>.<name>` on its module, which is the kernel change this finding
+  records; the library carries the assignments under the reference's qualified names either way.
+- **Tests:** none yet; the branch that applies node-level assignments adds the child case.
 
 ### K117 — a library switch's or bridge's port MACs lack the node model's "Default (Switch)" row, so they drop unicast for other stations
 
