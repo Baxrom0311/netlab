@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -174,8 +175,18 @@ public:
     KpStatus add_network_init(std::string name, NetworkInit fn);
     const std::vector<std::pair<std::string, NetworkInit>>& network_inits() const { return inits_; }
 
+    // A model whose instances may run in ONE partition of a network and no more: it keeps
+    // network-wide state with nothing of ours ordering the accesses, and a network holding its
+    // modules in two partitions is refused by name (finding K50; the refport shim marks every
+    // reference model of ref_network_wide_models.inc). Asked BEFORE the run, from the network as
+    // built: every node holding a module of such a model is in one partition in any run that is
+    // not refused, whatever the partition count. Marking twice is not an error.
+    void confine_to_one_partition(std::string model) { one_partition_.insert(std::move(model)); }
+    bool confined_to_one_partition(std::string_view model) const { return one_partition_.contains(model); }
+
 private:
     std::map<std::string, ProcessFactory, std::less<>> m_;
+    std::set<std::string, std::less<>> one_partition_;
     std::map<std::string, AttrDeclarer, std::less<>> declarers_;
     std::vector<std::pair<std::string, NetworkInit>> inits_;
 };
