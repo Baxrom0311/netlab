@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <bit>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -39,9 +40,9 @@ struct Run {
     double wall_s = 0;
 };
 
-Run run(std::uint64_t seed, double until_s, bool trace = false) {
+Run run(std::uint64_t seed, double until_s, bool trace = false, std::uint32_t threads = 1) {
     Run r;
-    r.net = std::make_unique<process::Network>(process::NetworkConfig{.seed = seed, .partitions = 1, .threads = 1});
+    r.net = std::make_unique<process::Network>(process::NetworkConfig{.seed = seed, .partitions = 1, .threads = threads});
     auto built = validate::build_wlan_pcf_vs_dcf(*r.net, *r.shared);
     if (!built) FAIL("build: " << built.error().message);
     r.nodes = std::move(*built);
@@ -97,6 +98,47 @@ TEST_CASE("wlan-pcf-vs-dcf: two seconds of the nine nodes run clean", "[pcf][smo
         CHECK(mad.n > 0);
     }
     std::fflush(stdout);
+}
+
+// Determinism (CONTRACT.md): the same seed at 1, 2 and 4 threads gives the same events and the same
+// samples, bit for bit, in every series the case compares. One partition: the medium and every radio
+// share one (WirelessShared), and the reference's WLAN MAC refuses a second (finding K50).
+TEST_CASE("wlan-pcf-vs-dcf: two seconds give one result at every thread count", "[pcf][determinism]") {
+    const auto series = [](const Run& r) {
+        std::vector<std::vector<process::Sample>> out;
+        for (const char* g : {"Wireless LAN.Load (bits/sec)", "Wireless LAN.Throughput (bits/sec)",
+                              "Wireless LAN.Delay (sec)", "Wireless LAN.Media Access Delay (sec)"})
+            out.push_back(r.net->global_stat(g));
+        for (const auto& n : r.nodes)
+            for (const char* l : {"Wireless Lan.Delay (sec)", "Wireless Lan.Media Access Delay (sec)"}) {
+                const auto* s = r.net->local_stat(n.dev.module("wireless_lan_mac"), l);
+                out.push_back(s != nullptr ? *s : std::vector<process::Sample>{});
+            }
+        return out;
+    };
+    const auto same = [](const std::vector<std::vector<process::Sample>>& a,
+                         const std::vector<std::vector<process::Sample>>& b) {
+        if (a.size() != b.size()) return false;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            if (a[i].size() != b[i].size()) return false;
+            for (std::size_t j = 0; j < a[i].size(); ++j)
+                if (a[i][j].time != b[i][j].time ||
+                    std::bit_cast<std::uint64_t>(a[i][j].value) != std::bit_cast<std::uint64_t>(b[i][j].value))
+                    return false;
+        }
+        return true;
+    };
+    const Run one = run(1415, 2.0);
+    const auto ref = series(one);
+    std::size_t samples = 0;
+    for (const auto& s : ref) samples += s.size();
+    REQUIRE(samples > 1000);
+    for (std::uint32_t threads : {2u, 4u}) {
+        INFO("threads " << threads);
+        const Run r = run(1415, 2.0, false, threads);
+        CHECK(r.net->sim().events_executed() == one.net->sim().events_executed());
+        CHECK(same(series(r), ref));
+    }
 }
 
 TEST_CASE("wlan-pcf-vs-dcf: one whole run, timed", "[.pcf60]") {

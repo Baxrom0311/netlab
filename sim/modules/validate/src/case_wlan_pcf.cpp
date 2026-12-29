@@ -201,4 +201,112 @@ Result<std::vector<WlanPcfNode>> build_wlan_pcf_vs_dcf(process::Network& net, wi
     return out;
 }
 
+Result<RunOutcome> run_wlan_pcf_vs_dcf(const RunRequest& rq) {
+    const ValidationCase& c = *rq.kase;
+    wireless::WirelessShared shared;
+    process::Network net({.seed = rq.seed, .partitions = rq.partitions == 0 ? 1u : rq.partitions,
+                          .threads = rq.threads});
+    auto nodes = build_wlan_pcf_vs_dcf(net, shared);
+    if (!nodes) return std::unexpected(nodes.error());
+    if (auto r = net.run_until(SimTime::from_seconds(c.duration_s)); !r)
+        return fail(Errc::Run, "the wlan-pcf-vs-dcf run was refused by the engine");
+    const auto errors = net.errors();
+    if (!errors.empty()) return fail(Errc::Run, "the wlan-pcf-vs-dcf run reported an error: " + errors.front().message);
+    // The reference's MAC ends a run it cannot continue with op_sim_end and no error, and so does a
+    // distribution that cannot be loaded (finding W34): a run that stopped early measured something else.
+    if (net.sim_ended() && net.end_time() < SimTime::from_seconds(c.duration_s))
+        return fail(Errc::Run, "the wlan-pcf-vs-dcf run ended at " + std::to_string(net.end_time().seconds()) +
+                                   " s: " + net.end_message());
+    auto w = make_run_writer(rq);
+    if (!w) return std::unexpected(w.error());
+    if (auto r = net.write_results(*w); !r) return fail(Errc::Io, "writing results failed: " + r.error().message);
+    if (auto r = w->close(); !r) return fail(Errc::Io, "closing the run directory failed: " + r.error().message);
+    RunOutcome out;
+    out.seed = rq.seed;
+    out.dir = rq.out_dir;
+    out.events = net.sim().events_executed();
+    // Every radio and the medium share one partition (sim/modules/wireless/include/netlab/wireless/medium.hpp,
+    // WirelessShared), so the model occupies exactly one.
+    out.partitions = 1;
+    out.threads = rq.threads == 0 ? 1u : rq.threads;
+    return out;
+}
+
+namespace {
+StatTarget pcf_stat(std::string owner, std::string name, Reduction red, std::string title, std::string unit,
+                    double relative_band, std::string opnet_pattern) {
+    StatTarget t;
+    t.key = StatKey{std::move(owner), std::move(name), red};
+    t.title = std::move(title);
+    t.unit = std::move(unit);
+    t.band = EquivalenceBand{.absolute = 0.0, .relative = relative_band};
+    t.opnet_pattern = std::move(opnet_pattern);
+    return t;
+}
+}  // namespace
+
+ValidationCase wlan_pcf_vs_dcf() {
+    ValidationCase c;
+    c.id = "wlan-pcf-vs-dcf";
+    c.title = "One BSS, six polled stations and two contending: the reference's PCF_vs_DCF";
+    c.description =
+        "The reference's own example network WLAN/PCF_vs_DCF, unchanged: an access point, six "
+        "stations with the point coordination function enabled and two without, frequency hopping "
+        "at 2 Mbit/s, every station sending exponential(92)-byte packets every exponential(0.020) s "
+        "from 0.02 s. On our side the nine nodes are the device library's wlan_station_adv, whose "
+        "MAC is the reference's own wlan_dispatch, wlan_mac and wlan_mac_interface (refport), over "
+        "this product's radio medium with the reference's wlan_txdel, wlan_ber and wlan_power "
+        "stages. The reference side is twenty runs of the reference simulator, captured 2026-12-24.";
+    c.model.kind = ModelKind::Builtin;
+    c.model.builder = "wlan-pcf-vs-dcf";
+    // The first twenty four-digit blocks of the decimals of pi, declared before the capture
+    // (sim/validation/cases/wlan-pcf-vs-dcf.md, section 2).
+    c.seeds = {1415, 9265, 3589, 7932, 3846, 2643, 3832, 7950, 2884, 1971,
+               6939, 9375, 1058, 2097, 4944, 5923, 781,  6406, 2862, 899};
+    c.warmup_s = 10.0;
+    c.duration_s = 60.0;
+    c.partitions = 1;
+    c.threads = 1;
+    c.opnet_scenario = "NLVC5";
+    c.opnet_probe = "NLVC5";
+    c.opnet_record_gstats = false;
+    c.opnet_sim_attrs = {{"WLAN Beacon Transmission Count", "Periodic"},
+                         {"Closure Method (non-TMM)", "No Occlusion"},
+                         {"WLAN Transmission Candidacy", "Objects Across Entire Network"},
+                         {"WLAN AP Connectivity Check Interval", "10"}};
+    c.opnet_note =
+        "Captured 2026-12-24 from NLVC5, a private copy of the installed WLAN/PCF_vs_DCF whose nodes "
+        "run private copies of the WLAN process models, with the scenario's own 28 probes set to "
+        "capture mode normal; the 21 vectors of each run exported with op_cvov -vector_data at 17 "
+        "digits (the case notes, section 3). The capture is kept outside this repository.";
+
+    // The bands: four standard errors of the difference of the two twenty-run means, rounded up to
+    // one significant figure, relative to the reference's mean (the case notes, section 2).
+    // PLACEHOLDER 0.5 until both sides' per-run standard deviations are measured.
+    const double band = 0.5;
+    const std::string G = "(global)";
+    c.stats = {
+        pcf_stat(G, "Wireless LAN.Load (bits/sec)", Reduction::SumPerTime, "global: load", "bit/s", band,
+                 "Wireless LAN.Load (bits/sec)"),
+        pcf_stat(G, "Wireless LAN.Throughput (bits/sec)", Reduction::SumPerTime, "global: throughput", "bit/s", band,
+                 "Wireless LAN.Throughput (bits/sec)"),
+        pcf_stat(G, "Wireless LAN.Delay (sec)", Reduction::Mean, "global: delay, mean", "s", band,
+                 "Wireless LAN.Delay (sec)"),
+        pcf_stat(G, "Wireless LAN.Media Access Delay (sec)", Reduction::Mean, "global: media access delay, mean", "s",
+                 band, "Wireless LAN.Media Access Delay (sec)"),
+    };
+    for (const char* n : {"PCF_wkstn 1", "PCF_wkstn 2", "DCF_wkstn 3", "DCF_wkstn 4", "PCF_wkstn 5", "PCF_wkstn 6",
+                          "PCF_wkstn 7", "PCF_wkstn 8", "AP"}) {
+        const std::string node = n;
+        const std::string owner = node + ".wireless_lan_mac";
+        const std::string probe = "Independent BSS." + node + ".Wireless Lan.";
+        if (node != "AP")  // the access point records no delay: nothing is addressed to it
+            c.stats.push_back(pcf_stat(owner, "Wireless Lan.Delay (sec)", Reduction::Mean, node + ": delay, mean", "s",
+                                       band, probe + "Delay (sec)"));
+        c.stats.push_back(pcf_stat(owner, "Wireless Lan.Media Access Delay (sec)", Reduction::Mean,
+                                   node + ": media access delay, mean", "s", band, probe + "Media Access Delay (sec)"));
+    }
+    return c;
+}
+
 }  // namespace netlab::validate

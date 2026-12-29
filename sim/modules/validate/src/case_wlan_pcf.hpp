@@ -14,6 +14,7 @@
 #include "netlab/model/device_instance.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/validate/case.hpp"
+#include "netlab/validate/runner.hpp"
 #include "netlab/wireless/medium.hpp"
 
 namespace netlab::validate {
@@ -28,5 +29,12 @@ struct WlanPcfNode {
 // and formats it needs, installs the reference's WLAN txdel and ber stages in `shared`'s pipeline,
 // sets the four simulation attributes of the capture, and adds the nine nodes in the dump's order.
 Result<std::vector<WlanPcfNode>> build_wlan_pcf_vs_dcf(process::Network& net, wireless::WirelessShared& shared);
+
+// The case's runner: the scenario above, one seed, run to the case's duration and written to the
+// run directory.
+Result<RunOutcome> run_wlan_pcf_vs_dcf(const RunRequest& rq);
+
+// The case: 21 statistics of the reference's own capture (2026-12-24), twenty seeds, [10 s, 60 s).
+ValidationCase wlan_pcf_vs_dcf();
 
 }  // namespace netlab::validate

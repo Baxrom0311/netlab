@@ -48,6 +48,9 @@ int usage() {
         "                                  turn OT routing-table exports into reference samples\n"
         "  inspect-export <staging file>...  what a staging file holds (statistics, counts, window)\n"
         "  inspect-rtable <staging file>...  what an OT routing-table export holds, per object\n"
+        "  run-seed <case> --seed <n> --work-dir <dir>\n"
+        "                                  run one seed and keep what it measured, for a later\n"
+        "                                  run --measured-from <dir> (one test per seed)\n"
         "  run-stats <case> [--seed <n>]   run one seed and list every statistic it recorded,\n"
         "                                  including the values its runner derived\n"
         "  sweep <case> --seeds <rule>     our model over a seed list named by a rule: per statistic\n"
@@ -65,6 +68,7 @@ int usage() {
         "                           reference tree that has gone missing, which on its own only\n"
         "                           turns every comparison into 'no-reference')\n"
         "  --no-reference-is-failure  exit 1 when a ready case has a comparison without a reference\n"
+        "  --measured-from <dir>    run nothing: compare the numbers run-seed kept under <dir>\n"
         "\n"
         "options for sweep:\n"
         "  --seeds <rule>           case (default) | pi:A-B | e:A-B (four-digit blocks A to B of the\n"
@@ -233,10 +237,11 @@ int cmd_run(const CaseCatalogue& cat, const std::vector<std::string>& args) {
     RunOptions opt;
     opt.reference_root = default_reference_root();
     SuiteGate gate;
-    std::string reference_root, work, text_out, json_out, ci_out, require_pass;
+    std::string reference_root, work, text_out, json_out, ci_out, require_pass, measured_from;
     Options o;
     o.value("--reference-root", &reference_root);
     o.value("--work-dir", &work);
+    o.value("--measured-from", &measured_from);
     o.value("--text", &text_out);
     o.value("--json", &json_out);
     o.value("--ci", &ci_out);
@@ -246,6 +251,7 @@ int cmd_run(const CaseCatalogue& cat, const std::vector<std::string>& args) {
     if (!o.parse(args)) return 64;
     if (!reference_root.empty()) opt.reference_root = reference_root;
     if (!work.empty()) opt.work_dir = work;
+    if (!measured_from.empty()) opt.measured_dir = measured_from;
     if (!require_pass.empty()) {
         char* end = nullptr;
         const long n = std::strtol(require_pass.c_str(), &end, 10);
@@ -359,6 +365,35 @@ int cmd_capture(const CaseCatalogue& cat, const std::vector<std::string>& args) 
     auto f = capture_reference(*c, root);
     if (!f) return die(f.error());
     std::printf("wrote %s\n", f->string().c_str());
+    return 0;
+}
+
+// One seed of one case, its measured numbers kept for `run --measured-from`: what a long case's
+// per-seed tests run (sim/modules/validate/CMakeLists.txt, wlan-pcf-vs-dcf).
+int cmd_run_seed(const CaseCatalogue& cat, const std::vector<std::string>& args) {
+    std::string seed_arg, work_arg;
+    RunOptions opt;
+    Options o;
+    o.value("--seed", &seed_arg);
+    o.value("--work-dir", &work_arg);
+    o.flag("--keep-runs", &opt.keep_runs);
+    if (!o.parse(args)) return 64;
+    if (o.positional().size() != 1 || seed_arg.empty() || work_arg.empty()) return usage();
+    const ValidationCase* c = cat.find(o.positional()[0]);
+    if (!c) {
+        std::fprintf(stderr, "netlab-validate: no case '%s'\n", o.positional()[0].c_str());
+        return 64;
+    }
+    char* end = nullptr;
+    const unsigned long long seed = std::strtoull(seed_arg.c_str(), &end, 10);
+    if (end == nullptr || *end != '\0') {
+        std::fprintf(stderr, "netlab-validate: --seed needs a number, got '%s'\n", seed_arg.c_str());
+        return 64;
+    }
+    opt.work_dir = work_arg;
+    auto r = run_case_seed(*c, builtin_runners(), opt, seed);
+    if (!r) return die(r.error());
+    std::printf("%s seed %llu: measured, %s\n", c->id.c_str(), seed, r->string().c_str());
     return 0;
 }
 
@@ -1089,6 +1124,7 @@ int main(int argc, char** argv) {
     if (cmd == "inspect-rtable") return cmd_inspect_rtable(rest);
     if (cmd == "inspect-export") return cmd_inspect_export(rest);
     if (cmd == "run-stats") return rest.empty() ? usage() : cmd_run_stats(cat, rest);
+    if (cmd == "run-seed") return rest.empty() ? usage() : cmd_run_seed(cat, rest);
     if (cmd == "sweep") return rest.empty() ? usage() : cmd_sweep(cat, rest);
     if (cmd == "-h" || cmd == "--help" || cmd == "help") {
         usage();

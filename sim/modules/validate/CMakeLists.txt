@@ -151,6 +151,7 @@ add_executable(netlab_wlan_pcf_tests tests/test_wlan_pcf.cpp)
 target_include_directories(netlab_wlan_pcf_tests PRIVATE src)
 target_link_libraries(netlab_wlan_pcf_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
 add_test(NAME netlab_wlan_pcf_smoke COMMAND netlab_wlan_pcf_tests "[pcf][smoke]")
+add_test(NAME netlab_wlan_pcf_determinism COMMAND netlab_wlan_pcf_tests "[pcf][determinism]")
 
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links
@@ -439,6 +440,39 @@ add_test(NAME netlab_validate_case_wlan_dcf_two_station_refmac
 set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: 29 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 3600)
+
+# `wlan-pcf-vs-dcf`: the reference's own PCF_vs_DCF, nine wlan_station_adv with the reference's MAC,
+# against twenty runs of the reference captured 2026-12-24 (sim/validation/cases/wlan-pcf-vs-dcf.md).
+# A LONG GATE, spread over one test per seed and one comparison. One seed is 5.1 million events:
+# MEASURED 2026-12-28 at 39710b93, GCC 15.2 Debug with ASan and UBSan, seed 1415 alone
+# (netlab_wlan_pcf_tests "[.pcf60]"): 255.6 s of user CPU, 4:17 wall, 1 043 288 kB peak resident.
+# Twenty in one process would be 85 minutes on one core; as twenty tests ctest spreads them, and
+# each seed's test keeps what it measured (`run-seed`) for the comparison (`run --measured-from`),
+# which reads them back exactly and runs nothing. The comparison requires every seed's test through
+# the fixture, so asking ctest for it alone runs the twenty first.
+#
+# Named `netlab_validate_suite_long_*` so that the quick-run exclusion `-E "collisions|validate_suite"`
+# leaves the whole gate out without anyone's command changing, and labelled `long`. It is run
+# before merging anything that touches wlan or refport (CLAUDE.md, Building). The same ASan binary
+# as every other test: a gate on an optimised build would not test what ships to the suite.
+set(NETLAB_WLAN_PCF_SEEDS 1415 9265 3589 7932 3846 2643 3832 7950 2884 1971
+                          6939 9375 1058 2097 4944 5923 781 6406 2862 899)
+foreach(_seed ${NETLAB_WLAN_PCF_SEEDS})
+  add_test(NAME netlab_validate_suite_long_wlan_pcf_vs_dcf_seed_${_seed}
+    COMMAND netlab-validate run-seed wlan-pcf-vs-dcf --seed ${_seed}
+            --work-dir "${CMAKE_CURRENT_BINARY_DIR}/wlan-pcf-work")
+  set_tests_properties(netlab_validate_suite_long_wlan_pcf_vs_dcf_seed_${_seed} PROPERTIES
+    LABELS long FIXTURES_SETUP wlan_pcf_seeds TIMEOUT 2400)
+endforeach()
+add_test(NAME netlab_validate_suite_long_wlan_pcf_vs_dcf
+  COMMAND netlab-validate run wlan-pcf-vs-dcf
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --measured-from "${CMAKE_CURRENT_BINARY_DIR}/wlan-pcf-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-pcf-report.json")
+set_tests_properties(netlab_validate_suite_long_wlan_pcf_vs_dcf PROPERTIES
+  LABELS long FIXTURES_REQUIRED wlan_pcf_seeds
+  PASS_REGULAR_EXPRESSION "summary: 0 pass, 0 fail, 0 inconclusive, 21 without reference, 0 error"
+  TIMEOUT 300)
 
 # `atm-uni-svc-call`: one ATM switched virtual circuit through one switch, the reference's own ATM
 # process models (sim/modules/refport) in the library's atm_uni_src_adv, atm4_crossconn_adv and
