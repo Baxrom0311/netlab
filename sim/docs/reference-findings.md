@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 93
+    open findings: 92
 
 ## Settled by a reading, and NOT a finding
 
@@ -13926,7 +13926,8 @@ should not spend it again.
 ### K173 — the C shim's process discovery drops the reference's neighbour test, so a search the reference answers with one neighbour finds every match in the node
 
 - **Module:** refport (the C shim)
-- **Status:** open 2026-12-25, VERIFIED BY RUNNING IT -- 24 library devices end at t = 0 on it
+- **Status:** closed 2026-12-26, VERIFIED BY RUNNING IT -- the defect is ours; the 24 library
+  devices it ended at t = 0 all run
 - **Reference:** `utilities/oms/oms_pr.ex.c:473-497` (oms_pr_rec_verify): when the search names a
   module (`neighbor_objid` != OPC_OBJID_INVALID), a process record verifies only if its module is
   connected to that module in either direction (`op_topo_connect_count` both ways, "PLP 5738"),
@@ -13934,11 +13935,17 @@ should not spend it again.
   decides here: `ref/src/ams_ipif_v4.pr.c:4201-4207` ("atm_call_control", ends on any count but
   one), `ref/src/eth_mac_v2.pr.c:931-934` and `:977-982` ("arp", ends on more than one),
   `ref/src/wlan_mac.pr.c:7416-7419` ("arp").
-- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp:722`, its procedure
-  oms_pr_process_discover, uses `neighbor_objid` only to scope the search to the node, and its
-  comment (`:715-717`) says that is the argument's one use.
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp`, its procedure oms_pr_process_discover,
+  used `neighbor_objid` only to scope the search to the node, and its comment said that was the
+  argument's one use. It now also keeps, after the attribute match, only the records whose module
+  has a stream or statistic wire to or from the neighbour (kp::topo_connecting both ways, what the
+  shim's op_topo_connect_count answers). The module is the one the record's "module objid" names,
+  as the reference reads it, wherever the record has that attribute. Adaptation, by name: a record
+  with no "module objid" -- a native process of this product need not publish one, because our
+  registry keeps the registering module beside the attributes -- is tested by that module; the
+  reference has no such record, and its `:489` would dereference the missing attribute.
 - **What differs:** the reference returns the matching processes in modules that are stream
-  neighbours of the searching module; ours returns every matching process in the node. A node with
+  neighbours of the searching module; ours returned every matching process in the node. A node with
   one such process per port finds them all: two ARPs, four call controls, eight.
 - **Observable:** measured on the merge of `sim/ip-arp-dispatch-i23` with 89b8d9a7 (2026-12-25),
   where ARP no longer ends these nodes first (I23): 24 of the 188 devices
@@ -13950,10 +13957,18 @@ should not spend it again.
   wlan_mac's "Either zero or several WLAN MAC interface processes found in the node.".
   DSLAM_atm8_ip8_adv was recorded until 2026-12-25 as ended by the reference's own code; that
   reading missed the neighbour test.
-- **Tests:** `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs
-  through the kernel", which predicts the devices from their documents -- a node holding a module
-  that runs one of the three searches and more than one module it matches -- asserts that exactly
-  those end on one of the three messages, and pins the count at 24.
+- **Closed:** measured 2026-12-26 on `sim/refport-discover-neighbour` over df06bc7d, GCC 15.2
+  Debug ASan/UBSan: none of the 24 ends; of the 188 devices the loop runs only fddi_station_adv and
+  tr_station_adv end, by the reference's own code ("Settled by a reading").
+- **Tests:** `sim/modules/refport/tests/test_pr_discover_neighbour.cpp`, `[K173]`: of seven peers
+  in one node, the search from a module finds the ones joined to it by an out stream, an in
+  stream and a statistic wire, the one whose record names a connected module although its own
+  module is not, and the one with no "module objid" by its registry module; without a neighbour it
+  finds all seven. Red on df06bc7d's shim (7 found where 5 are asserted).
+  `netlab_device_coverage_tests`, "every device the transceiver mapping unlocked runs through the
+  kernel", predicts the devices from their documents -- a node holding a module that runs one of
+  the three searches and more than one module it matches -- pins them at 24, and asserts that none
+  ends and that no device ends on one of the three messages.
 
 ### K174 — the device library carries no stream attribute, so no library IP node's interface has a stream
 
@@ -14846,30 +14861,49 @@ should not spend it again.
   identical at every partitioning and thread count), `netlab_ethernet_tests "[stp][failure]"` (the
   node tests now fail the node's links).
 
-### K152 — a failed node still runs, and still takes packets
+### K152 — a failed node still takes packets
 
-- **Module:** process
-- **Status:** open 2026-12-25, PLAUSIBLE -- the reference's kernel decides it in its binary; its
-  source says only that a packet received while a node is disabled is not accepted.
-- **Reference:** `pipeline_stages/dpt_ecc.ps.c:33` (a packet "received when the node was disabled",
-  `OPC_TDA_PT_ND_FAIL`, is not accepted -- judged at reception, by the receiving node's
-  `condition`); `utilities/oms/oms_failrec_support.ex.c:547-550` (a node is failed by writing its
-  `condition`). What else a disabled node stops doing -- whether its processes are still invoked,
-  whether its self interrupts and its transmissions still happen -- is in the kernel's binary.
-- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's failure is its
-  `condition` timeline and its failure interrupts, and nothing else)
-- **What differs:** here a failed node's processes go on being invoked, its scheduled interrupts
-  fire, it sends and its receivers accept what reaches them; only what its own models do with the
-  failure interrupt changes anything. The reference at least refuses a packet received while the
-  node is disabled.
+- **Module:** process; ethernet; wireless; netmodel
+- **Status:** closed 2026-12-28, VERIFIED by reading both sides and by running it, for what the
+  reference's source settles: a packet received while its node is disabled is not accepted. What
+  else a disabled node stops doing -- whether its processes are still invoked -- is finding K154,
+  open. The exact edges of "during reception" are the kernel's and are ours here (below).
+- **Reference:** `kernel_include/p_td_const.h:36-37`, `:67-68`, `:146-147` (`OPC_TDA_PT_ND_FAIL`,
+  `_BU_ND_FAIL`, `_RA_ND_FAIL` and their `_ND_RECOV`, "set by kernel (read-only by models)");
+  `pipeline_stages/dpt_ecc.ps.c:31-33` ("Do not accept packets that were received when the node
+  was disabled"), `dbu_ecc.ps.c:31-34` ("If the receiving node was disabled during reception"),
+  `dra_ecc.ps.c:36-39`, `wlan_ecc.ps.c:61-63` (refused at the ecc stage); `dra_power.ps.c:49-58`
+  and `wlan_power.ps.c:144-149` (a radio packet to a disabled node is made noise, so the receiver
+  never locks on to it). No error stage reads the flag (`dpt_error`, `dbu_error`, `dra_error`,
+  `wlan_error`), and no stage or model reads `_ND_RECOV`; every read of `_ND_FAIL` is
+  `op_td_is_set`.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::node_outage_within`, from the node's
+  `condition` timeline; a node disabled from the start is given a constant one when the run starts),
+  `sim/modules/ethernet/src/transceiver.cpp` (`PtpReceiver::finish`),
+  `sim/modules/ethernet/src/bus.cpp` (`BusMedium::carrier_off`),
+  `sim/modules/wireless/src/medium.cpp` (`RadioReceiver::begin_reception` / `end_reception`,
+  `WirelessShared::write_tda`), `sim/modules/netmodel/src/pipeline.cpp` (`stages::radio_power`),
+  `sim/modules/wireless/src/propagation.cpp` (`power_stage`)
+- **What differs:** nothing that the source settles. Before the fix, every receiver accepted what
+  reached it whatever its node's state, and `TransmissionData::node_failed`, which the stages
+  already read, was set by nothing. Ours decides "disabled during reception" as the node being
+  disabled at any instant of [first bit, last bit], a failure covering [t_fail, t_recover) as a
+  link's does (finding K150): a frame ending at the failure instant is lost, one starting at the
+  recovery instant is delivered. The radio power stage reads the node at the first bit. Where the
+  kernel draws those edges is in its binary.
 - **Observable:** a node failed in `Node Only` mode (the Failure Recovery node's default), whose
-  links therefore stay up, goes on taking frames here; its models may answer them. With
-  `Node and attached Links` the links' failure (finding K150's rule) stops the traffic either way.
-- **What would settle it:** a VM probe: two nodes on a point-to-point link, one sending a numbered
-  packet every 10 ms to the other, whose node the Failure Recovery node fails in `Node Only` mode
-  from 1 s to 2 s; the far node's sink and a self-interrupt counter in it read from the `.ov`.
-- **Tests:** none yet; `netlab_refport_tests "[failrec_tables]"` pins that `Node Only` leaves the
-  node's links up.
+  links stay up, takes no frame from its failure to its recovery: its receivers time the frames and
+  hand none up, and a radio receiver locks on to nothing. Frames ending or starting exactly at an
+  edge are the only ones the kernel's edges could move.
+- **Tests:** `netlab_process_tests "[k152]"` (`test_link_failure.cpp`: every edge of
+  `node_outage_within`, and the constant timeline of a node disabled from the start);
+  `netlab_ethernet_tests "[k152]"` (`tests/test_node_failure.cpp`: point-to-point and bus, every edge
+  placed on a baseline's reception intervals; with bit errors, the delivered frames are the
+  baseline's minus the outage's, so no draw moved; identical at every partition and thread count);
+  `netlab_wireless_tests "[k152]"` (`test_medium.cpp`, `test_radio_objects.cpp`: ND_FAIL and
+  ND_RECOV on the packet); `netlab_netmodel_tests "[k152]"`; `netlab_device_coverage_tests "[k152]"`
+  (two library stations and the library Failure Recovery node, `Node Only`, at three
+  partition/thread combinations).
 
 ### K153 — a `condition` write that changes nothing: whether the kernel interrupts again
 
@@ -14906,3 +14940,41 @@ should not spend it again.
   `.ov`.
 - **Tests:** `netlab_refport_tests "[failrec_tables]"` ("the link counters", "a recovery of a node
   that never failed") pins OUR rule.
+
+### K154 — a failed node's processes: which interrupts the kernel still delivers
+
+- **Module:** process
+- **Status:** open 2026-12-28, PLAUSIBLE -- the reference's kernel decides it in its binary, and
+  its models point both ways. Not measured.
+- **Reference:** `ip/ip_dispatch.pr.c:8961-8969`: on the node's recovery IP flushes every input
+  stream ("Destroy all packets that might be waiting on a stream from ip_encap process. These
+  packets were created just before the node failed and should not be sent out, but destroyed"),
+  which reads as stream arrivals left queued, not delivered, while the node was down.
+  `bgp/bgp.pr.c:6611-6640`: BGP's "Node failure" state says "While the process is in this
+  state, all interrupts are ignored except for the one which indicates that the parent node has
+  recovered" -- the model ignoring interrupts itself, which reads as the kernel still delivering
+  them. `rip/rip_v3.pr.c:5325-5345` cancels its own pending events on a failure
+  (`rip_node_fail`), which points the same way for self interrupts. What the kernel does with a
+  self, remote, stream or statistic interrupt addressed to a module of a disabled node is in its
+  binary.
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's failure is its
+  `condition` timeline, its failure interrupts, and its receivers' refusal of what arrives (finding
+  K152); interrupt dispatch does not read the timeline)
+- **What differs:** here a failed node's processes are invoked for every interrupt, as before its
+  failure: their self interrupts fire, packets sent to them over a stream (not through a receiver)
+  arrive, remote and statistic interrupts are delivered, and they send. If the reference's kernel
+  withholds some kind while the node is disabled -- the IP flush suggests stream arrivals, queued in
+  the stream until the recovery -- its models do less while down than ours.
+- **Observable:** what a failed node's models do between its failure and its recovery: timers that
+  fire, packets they answer or originate (a node failed in `Node Only` mode keeps its links up, so
+  what it sends still crosses them), and, after the recovery, packets an IP module finds queued in
+  its streams.
+- **What would settle it:** the VM probe written in `sim/tools/opnet/probes/k154-node-fail-intrpts/`
+  (not yet run; to be batched with K150's and K153's): a node failed in `Node Only` mode from 1 s
+  to 2 s whose process counts, by kind, the self, remote, stream (from its own node and from
+  another) and statistic interrupts addressed to it inside the outage, reads `op_strm_pksize` on
+  its input streams after the recovery, and whose statistic wire to a module of a healthy node
+  shows whether its own statistic writes still propagate; the counts are read from the `.ov`.
+- **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
+  fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
+  interrupts to a failed node's module.

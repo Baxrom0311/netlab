@@ -295,6 +295,54 @@ microsecond of each other (two stations chose the same slot, the only way a corr
 can collide) or one began while the other was already on the air at it. The second count is
 asserted to be **zero**, with no tolerance, at 2, 5 and 10 stations.
 
+### 3.1 A receiver whose node is disabled (2026-12-28; finding K152)
+
+The reference's kernel sets `OPC_TDA_RA_ND_FAIL` (`kernel_include/p_td_const.h:146`) on a packet
+whose receiving node is disabled, and two of the WLAN stages read it, each with `op_td_is_set`:
+
+* **power** -- `wlan_power.ps.c:144-149`: "The receiving node is disabled. Change the channel match
+  status to noise", after the received power is computed. `dra_power.ps.c:49-58` does the same to a
+  valid packet. Ours: `RadioReceiver::begin_reception` sets `TransmissionData::node_failed` when the
+  node is disabled at the first bit, and the standard pipeline's power stage turns a `Valid` match
+  into `Noise` -- `netmodel::stages::radio_power` for the reference's propagation, and the stage
+  `propagation::power_stage` builds for an imported model (section 12), which keeps the rule. The
+  receiver does not lock on: no
+  throughput is written, the frame is destroyed at its end, and its power still counts as
+  interference.
+* **ecc** -- `wlan_ecc.ps.c:61-63`: "Do not accept packets that were received when the node was
+  disabled" (`dra_ecc.ps.c:36-39` likewise). Ours: `RadioReceiver::end_reception` sets
+  `node_failed` when the node was disabled at any instant from the first bit to the last
+  (`Network::node_outage_within`, `sim/docs/process.md` 8.1c), and `stages::ecc` refuses. A frame
+  locked on to before the failure is handed up with `Accept` cleared, as any locked-on frame the
+  ecc stage refuses is (fact 32), and the MAC does not acknowledge it.
+
+The error stages do not read the flag (`wlan_error.ps.c`, `dra_error.ps.c`) and ours still draw
+every segment's errors, so the receiver's random stream does not move. A delivered packet carries
+`OPC_TDA_RA_ND_FAIL` (62) set to the instant the node was disabled, and `OPC_TDA_RA_ND_RECOV` (63)
+to the instant it was enabled again when that too fell within the reception (`write_tda`). Every
+reader in the reference tests only whether ND_FAIL is set, and none reads ND_RECOV, so the values
+are ours. Tests: `netlab_wireless_tests "[k152]"` (`test_medium.cpp`: a node failed in the middle
+of a locked-on frame accepts nothing and locks on to nothing until it recovers, then delivers
+again; `test_radio_objects.cpp`: the two attributes), `netlab_netmodel_tests "[k152]"` (the power
+stage).
+
+Every WLAN stage of the reference checked for either flag (`grep -c` over
+`pipeline_stages/wlan_*.ps.c`, 2026-12-28), against the stage of ours in that slot:
+
+| reference stage | reads ND_FAIL / ND_RECOV | ours |
+|---|---|---|
+| `wlan_rxgroup.ps.c` | no | `stages::rxgroup` (W18) |
+| `wlan_txdel.ps.c` | no | `stages::txdel`; `refport/src/ref_wlan_stages.cpp` `wlan_txdel_stage` |
+| `wlan_chanmatch.ps.c`, `wlan_strict_chanmatch.ps.c` | no | `stages::chanmatch` (W20) |
+| `wlan_propdel.ps.c` | no | `netmodel::stages::radio_propdel` (W21) |
+| `wlan_power.ps.c` | ND_FAIL, `:144` | `netmodel::stages::radio_power`, `propagation::power_stage` |
+| `wlan_inoise.ps.c` | no | `stages::inoise` |
+| `wlan_ber.ps.c` | no | `stages::wlan_ber` (W27); `ref_wlan_stages.cpp` `wlan_ber_stage` |
+| `wlan_error.ps.c`, `wlan_error_all_stats.ps.c` | no | `netmodel::stages::radio_error` |
+| `wlan_ecc.ps.c` | ND_FAIL, `:63` | `stages::ecc` |
+
+No reference stage reads ND_RECOV (`grep` over all of `pipeline_stages/`).
+
 ## 4. The MAC
 
 Nine states, 20 transitions, in the reference's own state names (fact 23): INIT, BSS_INIT, IDLE,

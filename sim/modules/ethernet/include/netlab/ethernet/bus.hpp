@@ -72,6 +72,12 @@ private:
 };
 
 // The bus medium.
+//
+// A frame is delivered to a tap only if the tap's node is enabled for the whole of its reception
+// there, first bit to last (finding K152): the reference's `dbu_ecc` refuses a packet "if the
+// receiving node was disabled during reception" (`pipeline_stages/dbu_ecc.ps.c:31-34`). The
+// carrier and collision state of a disabled node's tap are kept as before: the reference's
+// `dbu_coll` does not read the flag.
 class BusMedium final : public Process {
 public:
     static const FsmDef& table();
@@ -87,6 +93,7 @@ private:
     struct Tap {
         int index = 0;
         ObjId tx = process::kInvalidObjId;  // the tap's bus transmitter (our input stream)
+        ObjId node = process::kInvalidObjId;  // the node the tap's transceivers are in
         SimTime offset{};                   // distance from the bus origin, in seconds
         int busy = 0;                       // number of transmissions currently audible
         bool collision = false;
