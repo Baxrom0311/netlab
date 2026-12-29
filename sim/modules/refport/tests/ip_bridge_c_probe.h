@@ -45,6 +45,12 @@ int ipb_probe_network_convert (unsigned int v4);
 int ipb_probe_num_interfaces (void* iprmd);
 int ipb_probe_mirror_iface (void* iprmd, unsigned int dest, int len);
 
+/* hsrp_group's two calls into the address table, as its Initial (ref/src/hsrp_group.pr.c:2309,
+ * :2317) and Active (:2744-2755) states make them, for the IPv4 address `v4`, through the names
+ * they are renamed to on that file (src/ip_rte_bridge.c). Each returns what the call returned. */
+int ipb_probe_hsrp_vip_register (unsigned int v4, long long node_objid);
+int ipb_probe_hsrp_vmac_write (unsigned int v4, long long vmac);
+
 #if defined(__cplusplus)
 }
 #endif

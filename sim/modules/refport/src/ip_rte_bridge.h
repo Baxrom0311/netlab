@@ -99,6 +99,17 @@ void netlab_ipb_networks_table_complete (void);
  * the node that registered it. */
 int netlab_ipb_networks_table_size (void);
 unsigned int netlab_ipb_networks_table_at (int index, long long* node_objid);
+/* The network-wide IP address table (src/ip_rte_bridge.c, "The address table, before the run"):
+ * created with the networks table; one HSRP group's configured virtual address, as the text
+ * `Primary IP Address` holds it, registered as hsrp_group's Initial state does (once per address);
+ * one interface address registered as ip_dispatch's phase 2 does; completed. Before the run only. */
+void netlab_ipb_hsrp_vip_register (const char* virtual_ip_addr_str, long long node_objid, long long module_objid);
+void netlab_ipb_address_register (unsigned int address, long long node_objid, long long module_objid);
+void netlab_ipb_address_table_complete (void);
+/* Read back, for tests: the size (-1 when it does not exist) and entry `index`, with its node and
+ * its lower-layer address of type 0 (NATOC_LOWER_LAYER_ADDR_UNDEFINED, -2, until one is written). */
+int netlab_ipb_address_table_size (void);
+unsigned int netlab_ipb_address_table_at (int index, long long* node_objid, long long* lower_layer_addr_0);
 /* A use of the table by a reference procedure, `write` or not (src/ip_rte_bridge.cpp): refused by
  * name once the run has started if the table has been written during it and used from two
  * partitions (finding K50). */

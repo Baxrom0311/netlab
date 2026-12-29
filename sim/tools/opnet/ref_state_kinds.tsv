@@ -894,7 +894,7 @@ ip_qos_support.ex.c	ip_frag_dropped_msg_print	handle	once-flag: a log message is
 ip_qos_support.ex.c	tos_name.3	network	a scratch type-of-service name written on each call
 ip_qos_support.ex.c	tos_name_table.2	constant	the printed type-of-service names, a static const initialiser (:2027) never written
 ip_rtab_sup_v4.ex.c	ip_networks_table_handle	guarded	the network-wide table of IP networks, which the bridge builds and completes before the run (ip_dispatch.pr.c:2177-2184, :2664, :5427); reached only through inet_rtab_network_convert, ip_rtab_num_networks_registered and ip_rte_add_routes_to_nato_table, each renamed and wrapped, which refuse a use from a second partition once written during the run; guard: sim/modules/refport/src/ip_rte_bridge.c
-ip_rtab_sup_v4.ex.c	ip_table_handle	network	the node address table "ip_table", filled as nodes register their addresses
+ip_rtab_sup_v4.ex.c	ip_table_handle	network	the node address table "ip_table", which the bridge builds and completes before the run (ip_dispatch.pr.c:2177-2181, hsrp_group.pr.c:2304-2345); written during the run only in hsrp_group's virtual MAC field (:2755), from the one partition K50 confines it to (finding K106)
 ip_rte_map_support.ex.c	Ip_Rte_RPL_Policy_Apply	handle	a procedure address loaded once from a shared object, prg_dl_sym_get
 ip_rte_map_support.ex.c	match_cond_array	constant	the printed names of route-map match conditions, never written
 ip_rte_map_support.ex.c	match_prop_array	constant	the printed names of route-map match properties, never written

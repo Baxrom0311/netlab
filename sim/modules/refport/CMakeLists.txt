@@ -1016,10 +1016,17 @@ set_source_files_properties(ref/src/hsrp.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
     "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;-Wno-pointer-to-int-cast;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+# hsrp_group.pr.c's two calls into the network-wide IP address table are renamed, on this file
+# alone, to wrappers in src/ip_rte_bridge.c ("The address table, before the run"): the bridge has
+# registered every virtual address before the run, so the Initial state's registration (:2317)
+# answers from the complete table, and the Active state's virtual MAC write (:2755) ends the run by
+# name at the index -1 the reference would write through (finding K178). The file itself is byte
+# for byte the reference's.
 set_source_files_properties(ref/src/hsrp_group.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS
-    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>"
+  COMPILE_DEFINITIONS "nato_table_inet_address_register=netlab_hsrp_nato_table_inet_address_register;nato_table_lower_layer_address_register=netlab_hsrp_nato_table_lower_layer_address_register")
 # igrp, verbatim (sim/docs/node-models.md, "igrp"). Under the relaxation alone on GCC 15.2: the
 # conversion family (igrp.pr.c 11 sites, igrp_support.ex.c 1) and the unused family (the
 # generated op_sv_ptr in 18 helpers; three set-but-unused locals, igrp.pr.c :2931, :2734, :3511
@@ -1039,9 +1046,9 @@ set_source_files_properties(ref/src/ip_cmn_rte_table.ex.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}"
   COMPILE_DEFINITIONS "Inet_Cmn_Rte_Table_Entry_Add_Options=netlab_ref_Inet_Cmn_Rte_Table_Entry_Add_Options;Inet_Cmn_Rte_Table_Entry_Delete=netlab_ref_Inet_Cmn_Rte_Table_Entry_Delete;Inet_Cmn_Rte_Table_Route_Delete=netlab_ref_Inet_Cmn_Rte_Table_Route_Delete;Inet_Cmn_Rte_Table_Entry_Update=netlab_ref_Inet_Cmn_Rte_Table_Entry_Update")
 # ref/src/ip_support.ex.c -- three definitions renamed, on this file alone. The node-from-address
-# lookups read the reference's network-wide address table, and this product's IP does not build
-# it: src/ip_rte_bridge.c answers "absent" while the table does not exist and calls these
-# otherwise. ip_support_module_data_get answers OPC_NIL, "not an IP node", for a node with no
+# lookups read the reference's network-wide address table, which the bridge builds only for a
+# network that holds a client model of it: src/ip_rte_bridge.c refuses them by name while the
+# table does not exist and calls these otherwise. ip_support_module_data_get answers OPC_NIL, "not an IP node", for a node with no
 # module data, and here an IP node may have none: src/ip_rte_bridge.c refuses that case by name.
 # The file itself is byte for byte the reference's.
 set_source_files_properties(ref/src/ip_support.ex.c
@@ -1618,6 +1625,28 @@ add_test(NAME netlab_refport_refuses_unset_arp_next_addr
           "-DNETLAB_MESSAGE=op_ici_attr_get_ptr (ip_arp_req_v4 next_addr reads nil, and the reference's ams_ipif_v4 dereferences it; finding K143)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_unset_arp_next_addr PROPERTIES TIMEOUT 120)
+# Finding K106: the address table is built only for a network that holds a client model of the IP
+# bridge; a lookup with none is refused by name (src/ip_rte_bridge.c). hsrp_group's two calls into
+# it: a registration the bridge did not make before the run, and the virtual MAC write at the
+# index -1 the reference writes through (finding K178).
+add_test(NAME netlab_refport_refuses_ip_table_absent
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ip_table_absent_abort]
+          "-DNETLAB_MESSAGE=inet_support_node_id_from_ip_address_get (the network-wide IP address table, which is built only for a network that holds a client model of the bridge)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ip_table_absent PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_hsrp_vip_unregistered
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.hsrp_vip_unregistered_abort]
+          "-DNETLAB_MESSAGE=nato_table_inet_address_register at hsrp_group.pr.c:2317 (a virtual address the bridge did not register before the run: the address table would grow during it, finding K106)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_hsrp_vip_unregistered PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_hsrp_vmac_invalid_index
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.hsrp_vmac_invalid_index_abort]
+          "-DNETLAB_MESSAGE=nato_table_lower_layer_address_register at hsrp_group.pr.c:2755 (index -1 from inet_rtab_addr_convert: the virtual address is not in the address table, and the reference writes address_array[-1], finding K178)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_hsrp_vmac_invalid_index PROPERTIES TIMEOUT 120)
 # Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
 # other for the whole run, whichever comes first.
 add_test(NAME netlab_refport_refuses_attr_read_of_written

@@ -9,22 +9,20 @@
  * lines 81-245 and 296-322 of the installation's copy), copied and adapted where marked
  * "ADAPTED", and the block is fenced by REFERENCE-COPY BEGIN and END lines.
  *
- * ---- The address table nobody builds --------------------------------------------------------
+ * ---- The address table ------------------------------------------------------------------------
  * ip/ip_support.ex.c answers "which node has this address" from the network-wide NATO table
- * `ip_table_handle` (ip_rtab_sup_v4.ex.c:31), through inet_rtab_unique_addr_convert, which hands
- * the handle to nato_table_inet_address_to_index with no check (ip_rtab_sup_v4.ex.c:74), and that
- * dereferences it (nato.ex.c, `table_handle->table_form`). The reference's ip_dispatch builds the
- * table at the start of every run (ip_rte_support.ex.c:10547, from ip_dispatch.pr.c); this
- * product's IP is its own and does not, so in a run here the handle is OPC_NIL.
+ * `ip_table_handle` (ref/src/ip_rtab_sup_v4.ex.c:31), through inet_rtab_unique_addr_convert, which
+ * hands the handle to nato_table_inet_address_to_index with no check (:74), and that dereferences
+ * it (nato.ex.c, `table_handle->table_form`). The reference's ip_dispatch builds the table at the
+ * start of every run (ip_dispatch.pr.c:4883, ip_rtab_init); this product's IP is its own, so since
+ * 2026-12-30 the bridge builds it before the run, beside the IP networks table, for a network that
+ * holds a client model of the bridge ("The IP networks table" below; finding K106). For any other
+ * network the handle stays OPC_NIL, and the two lookups below refuse by name rather than read
+ * through it: no reference reader of the table runs in such a network today.
  *
  * Until 2026-12-23 two stand-ins of ours answered for these names and read the table by name,
- * nato_table_handle_get ("ip_table"), so a table that did not exist answered "absent". The
- * reference's own bodies now run, and with OPC_NIL they would read through a null pointer. The
- * two wrappers below give the absent answer when the table does not exist -- OPC_OBJID_INVALID,
- * and the string "Unknown" that the reference itself writes for an absent address
- * (ip_support.ex.c:95) -- and otherwise call the reference's. inet_address_to_nodename's
- * own call to the lookup is inside ip_support.ex.c and goes to the reference's directly, which is
- * why both are wrapped. */
+ * nato_table_handle_get ("ip_table"), so a table that did not exist answered "absent"; until
+ * 2026-12-30 the wrappers below answered "absent" in the same case. */
 
 #include <opnet.h>
 #include <string.h>
@@ -59,11 +57,14 @@ extern NatoT_Table_Handle ip_networks_table_handle;
 Objid netlab_ref_inet_support_node_id_from_ip_address_get (InetT_Address node_ip_addr);
 char* netlab_ref_inet_address_to_nodename (const InetT_Address ip_address, char* node_name);
 
+extern void netlab_refport_unimplemented (const char* name);
+
 DLLEXPORT Objid
 inet_support_node_id_from_ip_address_get (InetT_Address node_ip_addr)
 	{
 	if (ip_table_handle == OPC_NIL)
-		return OPC_OBJID_INVALID;
+		netlab_refport_unimplemented ("inet_support_node_id_from_ip_address_get (the network-wide IP address table, "
+			"which is built only for a network that holds a client model of the bridge)");
 	return netlab_ref_inet_support_node_id_from_ip_address_get (node_ip_addr);
 	}
 
@@ -71,10 +72,8 @@ DLLEXPORT char*
 inet_address_to_nodename (const InetT_Address ip_address, char* node_name)
 	{
 	if (ip_table_handle == OPC_NIL)
-		{
-		strcpy (node_name, "Unknown");
-		return node_name;
-		}
+		netlab_refport_unimplemented ("inet_address_to_nodename (the network-wide IP address table, which is built "
+			"only for a network that holds a client model of the bridge)");
 	return netlab_ref_inet_address_to_nodename (ip_address, node_name);
 	}
 
@@ -87,7 +86,8 @@ inet_address_to_nodename (const InetT_Address ip_address, char* node_name)
  * network of every subnetted one (nato.ex.c, nato_table_build_complete). This product's IP does
  * not; the bridge builds it before the run, in the reference's order, from each IP module's
  * configuration (src/ip_rte_bridge.cpp, networks_init, says which order and why), with the
- * procedures below. The address table `ip_table` is NOT built (finding K106).
+ * procedures below. The address table `ip_table` is built by the same pass ("The address table,
+ * before the run", below).
  *
  * The three reference procedures that reach the table are renamed on their files alone
  * (CMakeLists.txt) and wrapped here, so that once the run has started a write is refused, by name,
@@ -95,7 +95,6 @@ inet_address_to_nodename (const InetT_Address ip_address, char* node_name)
  * ip_networks_table_handle `guarded`, with this file as the guard). Nothing ported writes it
  * during a run. */
 extern Boolean ip_nato_tables_created;
-extern void netlab_refport_unimplemented (const char* name);
 int netlab_ref_inet_rtab_network_convert (InetT_Address addr);
 int netlab_ref_ip_rtab_num_networks_registered (void);
 void netlab_ref_ip_rte_add_routes_to_nato_table (Objid node_objid, Objid module_objid, Objid attr_objid,
@@ -154,8 +153,7 @@ netlab_ipb_networks_table_create (void)
 		{
 		/* Create a table to contain all possible IP interface			*/
 		/* addresses in the network.									*/
-		/* ADAPTED: not created (finding K106); the reference's statement is				*/
-		/* ip_table_handle = nato_table_build_start ("ip_table", NATOC_ONE_COMPONENT_ADDR);	*/
+		ip_table_handle = nato_table_build_start ("ip_table", NATOC_ONE_COMPONENT_ADDR);
 
 		/* Create a tabel to contain possible IP networks in the model.	*/
 		ip_networks_table_handle = nato_table_build_start ("ip_networks_table", NATOC_ONE_COMPONENT_ADDR);
@@ -228,6 +226,154 @@ netlab_ipb_networks_table_at (int index, long long* node_objid)
 	if (node_objid != OPC_NIL)
 		*node_objid = (long long) nato_table_address_node_objid_get (ip_networks_table_handle, index);
 	return (unsigned int) inet_ipv4_address_get (addr);
+	}
+
+/* ---- The address table, before the run ------------------------------------------------------
+ * The reference fills `ip_table` from two places at the first instant (finding K106 has the rest):
+ *   - hsrp_group's Initial state registers its group's configured virtual address, once per
+ *     address, under the group's node and module (ref/src/hsrp_group.pr.c:2304-2345);
+ *   - ip_dispatch_init_phase_2 registers each numbered interface's address through
+ *     ip_rtab_local_addr_register (ip/ip_dispatch.pr.c:2177-2184; ref/src/ip_rtab_sup_v4.ex.c:37-62).
+ * The bridge does both before the run, in that order (src/ip_rte_bridge.cpp, networks_init, says
+ * why that order), then completes the table, which the reference's first reader does
+ * (nato.ex.c:589-610). The table then holds every entry it will hold: no registration is made
+ * during the run.
+ *
+ * hsrp_group still runs the reference's statements at both of its sites, and two of the
+ * procedures it calls there are renamed on hsrp_group.pr.c alone (CMakeLists.txt) and wrapped
+ * below; its lines are the reference's, unchanged:
+ *   - :2317, nato_table_inet_address_register. The reference's guard before it, :2313-2314, asks
+ *     nato_table_one_component_inet_address_entry_exists, which searches the table's build list
+ *     only (nato.ex.c:357); the list is empty once the table is complete, so here the guard
+ *     always lets the call through. The wrapper answers NATOC_TABLE_FORM_VALID for an address the
+ *     table holds -- the bridge registered it before the run, in this call's place -- and refuses
+ *     by name an address it does not hold, a registration the bridge did not make.
+ *   - :2755, nato_table_lower_layer_address_register, which writes the group's virtual MAC
+ *     address into the entry of its virtual address -- a write of one field during the run, from
+ *     the partition hsrp_group runs in (K50 confines it to one), into an entry registered before
+ *     it. The index is inet_rtab_addr_convert's (:2752), and for an address the table does not
+ *     hold that is IPC_FAST_ADDR_INVALID, -1; the reference's procedure checks only the upper
+ *     bound (nato.ex.c:664) and writes address_array[-1] (:672). The wrapper ends the run by name
+ *     at that index instead (finding K178). */
+
+/* ref/src/hsrp_group.pr.c's two NATO calls, as renamed on that file (CMakeLists.txt). */
+int netlab_hsrp_nato_table_inet_address_register (NatoT_Table_Handle table_handle, InetT_Address* addr_major_ptr,
+	int addr_minor, Objid node_objid, Objid module_objid);
+int netlab_hsrp_nato_table_lower_layer_address_register (NatoT_Table_Handle table_handle, int index,
+	OpT_Int64 lower_layer_address, int lower_layer_addr_type);
+
+void
+netlab_ipb_hsrp_vip_register (const char* virtual_ip_addr_str, long long node_objid, long long module_objid)
+	{
+	int					status;
+	NatoT_Table_Handle	temp_ip_table_handle;
+	InetT_Address		virtual_ip_address;
+
+	/* REFERENCE-COPY BEGIN rrp/hsrp.pr.c:629 (ref/src/hsrp.pr.c), hsrp_groups_start */
+	virtual_ip_address	= inet_address_create (virtual_ip_addr_str, InetC_Addr_Family_Unknown);
+	/* REFERENCE-COPY END */
+
+	/* REFERENCE-COPY BEGIN rrp/hsrp_group.pr.c:2304-2345 (ref/src/hsrp_group.pr.c), Initial enter execs */
+	if (!inet_address_equal (INETC_ADDRESS_INVALID, virtual_ip_address))
+		{
+		/* Get handle to IP Networks Nato table							*/
+		temp_ip_table_handle = nato_table_handle_get ("ip_table");
+
+		/* Check to see if this network address has already been		*/
+		/* registered. If it has been, then do not register it again.   */
+		if ((temp_ip_table_handle != OPC_NIL) &&
+			(nato_table_one_component_inet_address_entry_exists (temp_ip_table_handle, &(virtual_ip_address)) == OPC_FALSE))
+			{
+			/* The IP network address has not yet been registered.      */
+			/* ADAPTED: the group's node_objid and module_objid state variables are the arguments,	*/
+			/* and the trace the reference prints here under LTRACE_ACTIVE is left out.				*/
+			status = nato_table_inet_address_register(temp_ip_table_handle,
+														&(virtual_ip_address),
+														0 /* minor address, not used */, (Objid) node_objid, (Objid) module_objid);
+
+			/* If the registration was not successful, return an error. */
+			if (status == NATOC_TABLE_FORM_INVALID)
+				{
+				op_sim_end ("Error at HSRP while registering Virtual IP and MAC addresses",
+							"Global ip table is in usage mode and no further",
+							"registrations can be performed", OPC_NIL);
+				}
+			}
+		}
+	/* REFERENCE-COPY END */
+	}
+
+void
+netlab_ipb_address_register (unsigned int address, long long node_objid, long long module_objid)
+	{
+	InetT_Address			temp_inet_addr;
+	IpT_Rte_Module_Data		module_data;
+
+	/* ADAPTED: the reference's caller passes its own module data (ip_dispatch.pr.c:2180-2181), of	*/
+	/* which ip_rtab_local_addr_register reads node_id and module_id alone; the reference's own		*/
+	/* procedure is called with a zeroed one carrying those two.									*/
+	memset (&module_data, 0, sizeof (module_data));
+	module_data.node_id = (Objid) node_objid;
+	module_data.module_id = (Objid) module_objid;
+
+	/* REFERENCE-COPY BEGIN ip/ip_dispatch.pr.c:2180-2181 */
+	temp_inet_addr = inet_address_from_ipv4_address_create ((IpT_Address) address);
+	ip_rtab_local_addr_register (&temp_inet_addr, &module_data);
+	/* REFERENCE-COPY END */
+	}
+
+void
+netlab_ipb_address_table_complete (void)
+	{
+	/* What the table's first reader does (nato.ex.c:595); done here, before the run, so that no
+	 * reader during it writes the table. */
+	if (ip_table_handle != OPC_NIL)
+		nato_table_build_complete (ip_table_handle);
+	}
+
+int
+netlab_ipb_address_table_size (void)
+	{
+	return ip_table_handle == OPC_NIL ? -1 : nato_table_size (ip_table_handle);
+	}
+
+unsigned int
+netlab_ipb_address_table_at (int index, long long* node_objid, long long* lower_layer_addr_0)
+	{
+	InetT_Address addr = nato_table_index_to_major_inet_address (ip_table_handle, index);
+	if (node_objid != OPC_NIL)
+		*node_objid = (long long) nato_table_address_node_objid_get (ip_table_handle, index);
+	if (lower_layer_addr_0 != OPC_NIL)
+		*lower_layer_addr_0 = (long long) nato_table_lower_layer_address_lookup (ip_table_handle, index,
+			NATOC_LOWER_LAYER_ADDR_TYPE_0);
+	return (unsigned int) inet_ipv4_address_get (addr);
+	}
+
+int
+netlab_hsrp_nato_table_inet_address_register (NatoT_Table_Handle table_handle, InetT_Address* addr_major_ptr,
+	int addr_minor, Objid node_objid, Objid module_objid)
+	{
+	/* The table is complete before the run, so a call here holds its address already, under the
+	 * node of the group that came first, or the run ends by name. */
+	if (table_handle == ip_table_handle && ip_table_handle != OPC_NIL)
+		{
+		if (nato_table_inet_address_to_index (table_handle, addr_major_ptr, addr_minor) != NATOC_INDEX_INVALID)
+			return NATOC_TABLE_FORM_VALID;
+		netlab_refport_unimplemented ("nato_table_inet_address_register at hsrp_group.pr.c:2317 (a virtual address "
+			"the bridge did not register before the run: the address table would grow during it, finding K106)");
+		}
+	return nato_table_inet_address_register (table_handle, addr_major_ptr, addr_minor, node_objid, module_objid);
+	}
+
+int
+netlab_hsrp_nato_table_lower_layer_address_register (NatoT_Table_Handle table_handle, int index,
+	OpT_Int64 lower_layer_address, int lower_layer_addr_type)
+	{
+	if (index < 0)
+		netlab_refport_unimplemented ("nato_table_lower_layer_address_register at hsrp_group.pr.c:2755 (index -1 from "
+			"inet_rtab_addr_convert: the virtual address is not in the address table, and the reference writes "
+			"address_array[-1], finding K178)");
+	return nato_table_lower_layer_address_register (table_handle, index, lower_layer_address, lower_layer_addr_type);
 	}
 
 /* ---- The module data ------------------------------------------------------------------------

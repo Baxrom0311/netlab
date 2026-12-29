@@ -8,13 +8,16 @@
 // installation's own numbering).
 #include <catch2/catch_test_macros.hpp>
 
+#include <map>
 #include <memory>
 #include <sstream>
+#include <tuple>
 #include <string>
 #include <vector>
 
 #include "../src/ip_rte_bridge.h"
 #include "../src/ref_rrp_models.hpp"
+#include "ip_bridge_c_probe.h"
 #include "netlab/ip/processes.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
@@ -42,6 +45,8 @@ struct RrpRun {
     int mirror_10_0_2_proto = -1;     // the owning protocol of R1's mirror entry for 10.0.2.0/24
     bool fib_10_0_2 = false;          // R1's ip::Fib has an entry for 10.0.2.0/24
     long long network_lookups = 0;    // inet_rtab_network_convert calls in the run
+    // The address table at the end: address, node name, lower-layer address of type 0.
+    std::vector<std::tuple<std::string, std::string, long long>> address_table;
 };
 
 struct RunCfg {
@@ -51,6 +56,9 @@ struct RunCfg {
     double fail_at = -1;  // >=0: R1's interface `fail_iface` fails then, and recovers 10 s later
     std::int32_t fail_iface = 1;
     bool rip = true;  // false: R1 and R2 run no RIP process, so no RIP route
+    // Set: R2 carries an rrp module too, configured by it, and R2's node priority is 5, so that its
+    // begsim interrupts -- rrp's and IP's -- are delivered before R1's. One partition only.
+    std::function<void(np::Network&, np::ObjId)> setup_r2;
 };
 
 std::string serialise_globals(const np::Network& net) {
@@ -94,6 +102,15 @@ RrpRun run_rrp(const std::function<void(np::Network&, np::ObjId)>& setup = {}, R
     (void)t.net().add_stream(rrp, udp, StreamAttrs{0, 3, SimTime{}, IntrptMethod::Scheduled});
     (void)t.net().add_stream(udp, rrp, StreamAttrs{3, 0, SimTime{}, IntrptMethod::Scheduled});
     if (setup) setup(t.net(), rrp);
+    if (rc.setup_r2) {
+        const auto added2 = t.net().add_module(t.node("R2").node, "rrp", np::ModuleKind::Processor, a);
+        REQUIRE(added2.has_value());
+        const np::ObjId udp2 = t.node("R2").udp;
+        (void)t.net().add_stream(*added2, udp2, StreamAttrs{0, 3, SimTime{}, IntrptMethod::Scheduled});
+        (void)t.net().add_stream(udp2, *added2, StreamAttrs{3, 0, SimTime{}, IntrptMethod::Scheduled});
+        rc.setup_r2(t.net(), *added2);
+        t.net().set_attr(t.node("R2").node, "priority", np::AttrValue{std::int64_t{5}});
+    }
     if (rc.fail_at >= 0) {
         const np::ObjId ip = t.node("R1").ip;
         REQUIRE(netlab::ip::post_iface_event(t.net(), ip, rc.fail_iface, true, sec(rc.fail_at)).has_value());
@@ -142,6 +159,14 @@ RrpRun run_rrp(const std::function<void(np::Network&, np::ObjId)>& setup = {}, R
         for (const auto& e : md->fib.entries())
             if (e.prefix.to_string() == "10.0.2.0/24") r.fib_10_0_2 = true;
     r.network_lookups = netlab_ipb_network_convert_calls();
+    std::map<long long, std::string> names;
+    for (const char* n : {"R1", "R2", "H1", "H2"}) names[static_cast<long long>(t.node(n).node)] = n;
+    const int size = netlab_ipb_address_table_size();
+    for (int k = 0; k < size; ++k) {
+        long long node = 0, lower = 0;
+        const unsigned int a = netlab_ipb_address_table_at(k, &node, &lower);
+        r.address_table.emplace_back(netlab::netaddr::Ipv4Address{a}.to_string(), names[node], lower);
+    }
     return r;
 }
 
@@ -296,4 +321,99 @@ TEST_CASE("an interface failure under a RIP backup promotes it, through the netw
         CHECK(r.fib_10_0_2 == (at < 40 || at > 50));
         CHECK(r.mirror_10_0_2_proto == (at < 40 || at > 50 ? 0 : -1));  // 0: IpC_Rte_Directly_Connected
     }
+}
+
+// ---- The address table and HSRP's virtual addresses ----------------------------------------------
+//
+// The bridge registers each HSRP group's configured virtual address before the run, ahead of every
+// interface address, as hsrp_group's Initial state does in the reference one generation before
+// ip_dispatch's phase 2 (src/ip_rte_bridge.cpp, "The address table, before the run"; finding
+// K106). The group's Initial state still makes the reference's registration call
+// (ref/src/hsrp_group.pr.c:2317), which answers from the complete table, and on its first election
+// its Active state writes the group's virtual MAC address into the entry of its virtual address
+// (:2744-2755): one field of an entry registered before the run, written during it.
+
+namespace {
+
+constexpr long long kLowerUndefined = -2;  // NATOC_LOWER_LAYER_ADDR_UNDEFINED, nato.h
+
+}  // namespace
+
+TEST_CASE("the virtual MAC write lands in the entry registered before the run, and the address table does not grow",
+          "[refport][rrp]") {
+    for (const double at : {29.5, 30.5}) {
+        const RrpRun r = run_rrp(one_group, RunCfg{at});
+        INFO("at " << at << " errors: " << joined(r.errors) << " driver: " << joined(r.driver_errors));
+        CHECK(r.errors.empty());
+        CHECK(r.driver_errors.empty());
+        REQUIRE(r.address_table.size() == 7);  // the virtual address and six interface addresses
+        // The virtual address first, under the group's node; then R1, R2, H1, H2 by object id.
+        std::vector<std::pair<std::string, std::string>> order;
+        for (const auto& [a, node, lower] : r.address_table) order.emplace_back(a, node);
+        CHECK(order == std::vector<std::pair<std::string, std::string>>{{"10.0.2.254", "R1"},
+                                                                        {"10.0.1.1", "R1"},
+                                                                        {"10.0.2.1", "R1"},
+                                                                        {"10.0.2.2", "R2"},
+                                                                        {"10.0.3.1", "R2"},
+                                                                        {"10.0.1.2", "H1"},
+                                                                        {"10.0.3.2", "H2"}});
+        // Standby at 29.5 s, nothing written; Active at 30.5 s, the virtual MAC address in the
+        // virtual address's entry alone.
+        const long long vmac = std::get<2>(r.address_table.front());
+        if (at < 30.0) {
+            CHECK(vmac == kLowerUndefined);
+        } else {
+            CHECK(vmac != kLowerUndefined);
+            CHECK(vmac >= 0);
+        }
+        for (std::size_t k = 1; k < r.address_table.size(); ++k) CHECK(std::get<2>(r.address_table[k]) == kLowerUndefined);
+    }
+}
+
+// The same virtual address configured on R1 and on R2: the reference registers it once, under the
+// node of the group whose Initial state runs first (hsrp_group.pr.c:2313-2314) -- R2's, whose
+// begsim is delivered first.
+TEST_CASE("a virtual address two routers configure is registered once, under the first router's node",
+          "[refport][rrp]") {
+    RunCfg rc{1.0};
+    rc.setup_r2 = [](np::Network& net, np::ObjId rrp) { group_on(net, rrp, "IF0", "10.0.2.254"); };
+    const RrpRun r = run_rrp(one_group, rc);
+    INFO("errors: " << joined(r.errors) << " driver: " << joined(r.driver_errors));
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    std::vector<std::pair<std::string, std::string>> order;
+    for (const auto& [a, node, lower] : r.address_table) order.emplace_back(a, node);
+    CHECK(order == std::vector<std::pair<std::string, std::string>>{{"10.0.2.254", "R2"},
+                                                                    {"10.0.2.2", "R2"},
+                                                                    {"10.0.3.1", "R2"},
+                                                                    {"10.0.1.1", "R1"},
+                                                                    {"10.0.2.1", "R1"},
+                                                                    {"10.0.1.2", "H1"},
+                                                                    {"10.0.3.2", "H2"}});
+}
+
+// hsrp_group's two calls, made as its states make them, after a run that built the table. A
+// virtual address the table holds is answered from it, and the table does not grow.
+TEST_CASE("hsrp_group's registration call answers from the complete table", "[refport][rrp]") {
+    (void)run_rrp(one_group, RunCfg{1.0});
+    const int before = netlab_ipb_address_table_size();
+    CHECK(ipb_probe_hsrp_vip_register((10u << 24) | (2u << 8) | 254u, 1) == 1);  // NATOC_TABLE_FORM_VALID
+    CHECK(netlab_ipb_address_table_size() == before);
+}
+
+// A virtual address the bridge did not register: the reference's call would append it to the
+// complete table during the run. Refused by name (netlab_refport_refuses_hsrp_vip_unregistered).
+TEST_CASE("hsrp_group's registration of an address the bridge did not register", "[.hsrp_vip_unregistered_abort]") {
+    (void)run_rrp(one_group, RunCfg{1.0});
+    (void)ipb_probe_hsrp_vip_register((10u << 24) | (2u << 8) | 253u, 1);
+    FAIL("the registration returned");
+}
+
+// The virtual MAC write for an address the table does not hold: inet_rtab_addr_convert answers -1
+// (ref/src/hsrp_group.pr.c:2752), and the reference writes address_array[-1] (nato.ex.c:664-672,
+// finding K178). Refused by name (netlab_refport_refuses_hsrp_vmac_invalid_index).
+TEST_CASE("hsrp_group's virtual MAC write at the invalid index", "[.hsrp_vmac_invalid_index_abort]") {
+    (void)run_rrp(one_group, RunCfg{1.0});
+    (void)ipb_probe_hsrp_vmac_write((10u << 24) | (2u << 8) | 253u, 7);
+    FAIL("the write returned");
 }

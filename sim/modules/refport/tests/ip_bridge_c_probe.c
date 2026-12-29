@@ -141,3 +141,24 @@ ipb_probe_mirror_iface (void* iprmd_v, unsigned int dest, int len)
 	hop = (IpT_Next_Hop_Entry*) op_prg_list_access (entry->next_hop_list, OPC_LISTPOS_HEAD);
 	return hop->port_info.intf_tbl_index;
 	}
+
+int netlab_hsrp_nato_table_inet_address_register (NatoT_Table_Handle table_handle, InetT_Address* addr_major_ptr,
+	int addr_minor, Objid node_objid, Objid module_objid);
+int netlab_hsrp_nato_table_lower_layer_address_register (NatoT_Table_Handle table_handle, int index,
+	OpT_Int64 lower_layer_address, int lower_layer_addr_type);
+
+int
+ipb_probe_hsrp_vip_register (unsigned int v4, long long node_objid)
+	{
+	InetT_Address a = ipb_v4 (v4);
+	return netlab_hsrp_nato_table_inet_address_register (nato_table_handle_get ("ip_table"), &a, 0,
+		(Objid) node_objid, (Objid) node_objid);
+	}
+
+int
+ipb_probe_hsrp_vmac_write (unsigned int v4, long long vmac)
+	{
+	int fast_addr = inet_rtab_addr_convert (ipb_v4 (v4));
+	return netlab_hsrp_nato_table_lower_layer_address_register (nato_table_handle_get ("ip_table"), fast_addr,
+		(OpT_Int64) vmac, NATOC_LOWER_LAYER_ADDR_TYPE_0);
+	}

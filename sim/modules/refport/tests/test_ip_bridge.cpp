@@ -23,18 +23,15 @@ constexpr unsigned int kAddr = (192u << 24) | (0u << 16) | (2u << 8) | 7u;  // 1
 constexpr long long kInvalidObjid = -2147483647;  // OPC_OBJID_INVALID, include/opnet.h
 }  // namespace
 
-// ip/ip_support.ex.c answers from the network-wide NATO table `ip_table_handle`, which the
-// reference's ip_dispatch builds and this product's IP does not. The reference's lookup hands the
-// handle to nato.ex.c with no check, so with no table it reads through a null pointer; the retired
-// stand-ins answered "absent", and so must the wrappers that replaced them.
-TEST_CASE("with no address table, a node lookup by address answers absent, as the reference does for an absent address",
-          "[refport][ip_bridge]") {
+// ip/ip_support.ex.c answers from the network-wide NATO table `ip_table_handle`, which the bridge
+// builds only for a network that holds a client model of it (src/ip_rte_bridge.c). The reference's
+// lookup hands the handle to nato.ex.c with no check, so with no table it would read through a null
+// pointer: the wrapper refuses by name instead. Until 2026-12-30 it answered "absent".
+TEST_CASE("with no address table, a node lookup by address is refused by name", "[.ip_table_absent_abort]") {
     ipb_probe_table_remove();
     long long objid = 0;
-    char name[256] = {};
-    ipb_probe_lookup(kAddr, 1, &objid, name);
-    CHECK(objid == kInvalidObjid);
-    CHECK(std::string(name) == "Unknown");  // ip_support.ex.c:95
+    ipb_probe_lookup(kAddr, 0, &objid, nullptr);
+    FAIL("the lookup answered " << objid);
 }
 
 TEST_CASE("with an address table, the reference's own lookup answers from it",
@@ -518,6 +515,102 @@ TEST_CASE("the networks table holds the reference's networks in the reference's 
     CHECK(ipb_probe_network_convert(v4("10.0.7.0")) == 6);
     CHECK(run(2, 2) == one);
     CHECK(run(2, 1) == one);
+}
+
+// ---- The address table -----------------------------------------------------------------------
+//
+// The bridge builds the reference's network-wide address table `ip_table` before the run, beside
+// the networks table (src/ip_rte_bridge.cpp, "The address table, before the run"; finding K106):
+// every numbered interface's address that the reference's interface table holds, under its node,
+// IP modules in begsim order and interfaces in table order (ip/ip_dispatch.pr.c:2177-2181). The
+// virtual addresses of HSRP, which precede them, are tested with the models (tests/test_rrp_models.cpp).
+
+namespace {
+
+using AddrEntry = std::pair<std::string, std::string>;  // address, node name
+
+struct AddressRun {
+    std::vector<AddrEntry> table;
+    std::vector<std::string> lookups;  // "<address> <node name or Unknown> <objid is the node's>"
+    int size_at_start = -1;
+};
+
+AddressRun run_addresses(std::uint32_t partitions, std::uint32_t threads) {
+    np::NetworkConfig cfg;
+    cfg.seed = 20261230;
+    cfg.partitions = partitions;
+    cfg.threads = threads;
+    Topology t{cfg};
+    build_nets(t, 0, partitions > 1 ? partitions - 1 : 0);
+    auto hooks = std::make_shared<DriverHooks>();
+    AddressRun out;
+    std::map<long long, std::string> names;
+    // Every address of the network, the two the reference's table leaves out (R1's IF2 and R3's
+    // IF1: no output stream), and one nobody holds -- each looked up from R1 during the run, by the
+    // reference's own procedures (ip/ip_support.ex.c:754, :82).
+    const std::vector<std::string> asked = {"10.0.2.2",  "10.0.3.1", "10.0.1.1",  "10.0.2.1",   "192.168.50.1",
+                                            "10.0.3.2",  "10.0.7.1", "10.0.8.1",  "10.0.1.2",   "10.0.7.2",
+                                            "10.0.8.2",  "172.16.9.1", "150.10.4.1", "10.0.99.99"};
+    hooks->steps.push_back({1.0, [&out, &names, asked](long long) {
+                                out.size_at_start = netlab_ipb_address_table_size();
+                                for (const std::string& a : asked) {
+                                    long long objid = 0;
+                                    char name[256] = {};
+                                    ipb_probe_lookup(v4(a), 1, &objid, name);
+                                    const auto it = names.find(objid);
+                                    const bool same = objid == kInvalidObjid
+                                                          ? std::string(name) == "Unknown"
+                                                          : it != names.end() && it->second == name;
+                                    out.lookups.push_back(a + " " + name + (same ? "" : " MISMATCH"));
+                                }
+                            }});
+    add_driver(t, "R1", hooks);
+    for (const char* n : {"R1", "R2", "R3", "H1", "H3"}) names[static_cast<long long>(t.node(n).node)] = n;
+    REQUIRE(t.run(sec(2)));
+    const int n = netlab_ipb_address_table_size();
+    for (int k = 0; k < n; ++k) {
+        long long node = 0;
+        const unsigned int a = netlab_ipb_address_table_at(k, &node, nullptr);
+        out.table.emplace_back(netlab::netaddr::Ipv4Address{a}.to_string(), names[node]);
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("the address table holds every interface address the reference's would, under its node, in the "
+          "reference's order, and the reference's lookups answer from it",
+          "[refport][ip_bridge]") {
+    const AddressRun one = run_addresses(1, 1);
+    // R2 first (its node priority), then R1, R3, H1, H3 by object id; R1's 172.16.9.1 and R3's
+    // 150.10.4.1 absent (no output stream, ip_dispatch.pr.c:1585-1592), R3's Shutdown 10.0.7.1
+    // present (it has a stream), R1's loopback after its interfaces.
+    CHECK(one.table == std::vector<AddrEntry>{{"10.0.2.2", "R2"},
+                                              {"10.0.3.1", "R2"},
+                                              {"10.0.1.1", "R1"},
+                                              {"10.0.2.1", "R1"},
+                                              {"192.168.50.1", "R1"},
+                                              {"10.0.3.2", "R3"},
+                                              {"10.0.7.1", "R3"},
+                                              {"10.0.8.1", "R3"},
+                                              {"10.0.1.2", "H1"},
+                                              {"10.0.7.2", "H3"},
+                                              {"10.0.8.2", "H3"}});
+    // Complete before the run and the same during it: no reader grew it.
+    CHECK(one.size_at_start == 11);
+    // The node's object id and its name, or OPC_OBJID_INVALID and "Unknown" (ip_support.ex.c:95).
+    CHECK(one.lookups == std::vector<std::string>{"10.0.2.2 R2",   "10.0.3.1 R2",      "10.0.1.1 R1",
+                                                  "10.0.2.1 R1",   "192.168.50.1 R1",  "10.0.3.2 R3",
+                                                  "10.0.7.1 R3",   "10.0.8.1 R3",      "10.0.1.2 H1",
+                                                  "10.0.7.2 H3",   "10.0.8.2 H3",      "172.16.9.1 Unknown",
+                                                  "150.10.4.1 Unknown", "10.0.99.99 Unknown"});
+    for (const auto& [partitions, threads] : std::vector<std::pair<std::uint32_t, std::uint32_t>>{{2, 2}, {2, 1}, {4, 4}}) {
+        const AddressRun other = run_addresses(partitions, threads);
+        INFO("partitions " << partitions << " threads " << threads);
+        CHECK(other.table == one.table);
+        CHECK(other.lookups == one.lookups);
+        CHECK(other.size_at_start == one.size_at_start);
+    }
 }
 
 // The reference's interface table leaves out a physical interface with no output stream

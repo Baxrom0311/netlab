@@ -306,6 +306,81 @@ void on_fail_rec(ip::ModuleData& md, const ip::FailRecEvent& ev) {
 // schedules at the same instant (:5345), one generation after every module's phase 2, so the
 // table it reads is this one. Tested against the order this product's phase 2 runs in, in one
 // partition under the reference's event order (tests/test_ip_bridge.cpp, "the networks table").
+// ---- The address table, before the run ---------------------------------------------------------
+//
+// The reference fills the network-wide address table `ip_table` at the first instant from two
+// places, and the bridge does both here, before the run, in the reference's order
+// (src/ip_rte_bridge.c, "The address table, before the run", says what is copied):
+//   - first, every HSRP group's configured virtual address. hsrp_group registers it on entering
+//     Initial, three self interrupts after its creation (init_one -> init_two -> init_three ->
+//     Initial, ref/src/hsrp_group.pr.c:3407, :3450, :3466), and hsrp creates and invokes every
+//     group from rrp_mgr's begsim (ref/src/rrp_mgr.pr.c:364-367, ref/src/hsrp.pr.c:1672, :157, :742): the
+//     registrations are the fourth generation of the instant, rrp modules in begsim order and, in
+//     a module, groups in the order hsrp_groups_start creates them (hsrp_groups below);
+//   - then every numbered interface's address, at ip_dispatch_init_phase_2, the FIFTH generation
+//     (init -> wait -> wait_1 -> wait_2 -> cmn_rte_tbl: self interrupts at ip/ip_dispatch.pr.c:850,
+//     :1302, :13062 and :13091, and phase 2 on the transition at :13111), in the order and with the filters of the networks table below
+//     (ip/ip_dispatch.pr.c:2177-2181 registers the address beside the network).
+// An instant's events run in order of their parents (sim/docs/kernel.md, "the reference's key"),
+// so every event of one generation runs before any of the next: every virtual address precedes
+// every interface address. The reference's other sites are not reached here, and finding K106
+// says why for each: subinterfaces and secondary addresses (:3121-3134, :9579) and the router id
+// (:6299), which this product's IP has no configuration for; dual-MSFC (:11669, :11697) and DHCP
+// (:12271).
+
+std::int64_t attr_int(np::ObjId obj, std::string_view name) {
+    auto v = np::kp::op_ima_obj_attr_get(obj, name);
+    if (!v) return 0;
+    if (const auto* i = std::get_if<std::int64_t>(&*v)) return *i;
+    if (const auto* b = std::get_if<bool>(&*v)) return *b ? 1 : 0;
+    if (const auto* d = std::get_if<double>(&*v)) return static_cast<std::int64_t>(*d);
+    return 0;
+}
+
+int rows_of(np::ObjId compound) {
+    return np::kp::op_topo_child_count(compound, np::kp::OPC_OBJTYPE_GENERIC).value_or(0);
+}
+
+np::ObjId row_of(np::ObjId compound, int index) {
+    return np::kp::op_topo_child(compound, np::kp::OPC_OBJTYPE_GENERIC, index).value_or(np::kInvalidObjId);
+}
+
+np::ObjId compound_of(np::ObjId obj, std::string_view name) {
+    return np::kp::op_ima_obj_attr_get_objid(obj, name).value_or(np::kInvalidObjId);
+}
+
+// The groups hsrp_groups_start creates, in its order (ref/src/hsrp.pr.c:363-742): for each row of
+// `params`, its subinterfaces' groups first (the same procedure on `Subinterface Information`,
+// :424-454), then -- with the row's `Status` on -- each of its `Group Information` rows (:488-742),
+// unless a group of the same "<interface>:<number>" has been created already (:503-511; the hash
+// table is the process's, shared by the recursion). A row's interface is `Interface Name` for a
+// physical row and `Name` for a subinterface (:387, :408). What is kept of each group is the text
+// of its first `Virtual Address Information` row's `Primary IP Address` (:524-530).
+void hsrp_groups(np::ObjId params, bool subinterfaces, std::set<std::string, std::less<>>& created,
+                 std::vector<std::string>& vips) {
+    const int n = rows_of(params);
+    for (int index = 0; index < n; ++index) {
+        const np::ObjId row = row_of(params, index);
+        const std::string iface =
+            np::kp::op_ima_obj_attr_get_str(row, subinterfaces ? "Name" : "Interface Name").value_or("");
+        const bool status = attr_int(row, "Status") != 0;
+        const np::ObjId groups = status ? compound_of(row, "Group Information") : np::kInvalidObjId;
+        if (np::kp::op_ima_obj_attr_exists(row, "Subinterface Information").value_or(false)) {
+            const np::ObjId subs = compound_of(row, "Subinterface Information");
+            if (rows_of(subs) > 0) hsrp_groups(subs, true, created, vips);
+        }
+        if (!status) continue;
+        const int num_groups = rows_of(groups);
+        for (int g = 0; g < num_groups; ++g) {
+            const np::ObjId group = row_of(groups, g);
+            const std::string key = iface + ":" + std::to_string(static_cast<std::int32_t>(attr_int(group, "Number")));
+            if (!created.insert(key).second) continue;
+            const np::ObjId vaddr = row_of(compound_of(group, "Virtual Address Information"), 0);
+            vips.push_back(np::kp::op_ima_obj_attr_get_str(vaddr, "Primary IP Address").value_or(""));
+        }
+    }
+}
+
 bool network_has_client(State& s, const np::Network& net) {
     std::size_t partitions = 0;
     (void)client_node(s, net, np::kInvalidObjId, partitions);  // fills the census
@@ -323,6 +398,19 @@ np::KpStatus networks_init(np::Network& net) {
     if (!owns_reference_state(net)) return {};
     netlab_ipb_networks_table_create();
     for (np::ProcessorModule* m : net.begsim_order()) {
+        if (m->attrs().process_model != "rrp_mgr") continue;
+        const np::ObjId module = m->objid();
+        auto r = net.read_as(module, [&] {
+            std::set<std::string, std::less<>> created;
+            std::vector<std::string> vips;
+            hsrp_groups(compound_of(module, "HSRP Parameters"), false, created, vips);
+            for (const std::string& vip : vips)
+                netlab_ipb_hsrp_vip_register(vip.c_str(), static_cast<long long>(m->node()),
+                                             static_cast<long long>(module));
+        });
+        if (!r) return r;
+    }
+    for (np::ProcessorModule* m : net.begsim_order()) {
         if (m->attrs().process_model != ip::kModelDispatch) continue;
         const np::ObjId module = m->objid();
         const auto node = static_cast<long long>(m->node());
@@ -332,6 +420,7 @@ np::KpStatus networks_init(np::Network& net) {
             for (const ip::PlannedIface& p : ip::plan_interfaces(cfg, streams.by_addr_index)) {
                 if (p.invalid_address || !p.has_address || !reference_keeps(p.logical, p.out_strm)) continue;
                 if (p.primary.addr == netaddr::Ipv4Address::unspecified()) continue;  // IpI_No_Ip_Address, :2177
+                netlab_ipb_address_register(p.primary.addr.value(), node, static_cast<long long>(module));
                 netlab_ipb_network_register(p.primary.prefix.network().value(), node, static_cast<long long>(module));
             }
             if (cfg.gateway || cfg.passive_rip) {
@@ -344,6 +433,7 @@ np::KpStatus networks_init(np::Network& net) {
         if (!r) return r;
     }
     netlab_ipb_networks_table_complete();
+    netlab_ipb_address_table_complete();
     return {};
 }
 
