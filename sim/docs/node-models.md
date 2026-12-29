@@ -2766,9 +2766,9 @@ row per assignment (device, module, attribute, source, symbol, status, reason), 
 
 | status | count | meaning |
 |---|---:|---|
-| carried | 2,605 | in the documents: 2,566 from the interface, 39 from module objects; 69 under a `<child>.<attribute>` name |
+| carried | 2,479 | in the documents: {IFACE} from the interface, {MOD} from module objects; {CHILD} under a `<child>.<attribute>` name |
 | restates | 15,786 | equal to the declared default, proven against the `.pr.m`; not written |
-| refused | 4,742 | not typed; the reason is in the file |
+| refused | 4,868 | not typed; the reason is in the file |
 | out of scope | 5,230 | not a process module's attribute, or no value |
 
 Refused, by reason:
@@ -2782,6 +2782,7 @@ Refused, by reason:
 | the process model declares no such attribute: all 125 are `fc_attr_index` | 125 |
 | a symbol the attribute's map does not hold (`TEMP` in `RIPng Parameters`, a CPU name in `Advanced Server Configuration`) | 117 |
 | a row field of a public type, whose default is not in the `.pr.m` | 26 |
+| a row field the `.pr.m` declares with no default, which the format cannot carry: all 126 are `Export Policies` of `mpls_ldp_mgr`'s `LDP Parameters` | 126 |
 | the process model has no `.pr.m` (`Starburst_edge`) | 1 |
 
 Out of scope, by reason:

@@ -205,6 +205,11 @@ def to_json(a, v, path):
     """The library's typed value ({'t', 'v'}) for effective value `v` of attribute `a`: a compound is
     a list of rows, each row a compound of its row attributes in declaration order."""
     t = a['type']
+    if t != 'compound' and v is None:
+        # A string the .pr.m declares with no default stores none (prm_attrs.value); 126 rows of
+        # mpls_ldp_mgr's `LDP Parameters` fill `Export Policies` from one. What the reference
+        # reads from it is not settled here, and the library format has no null.
+        raise Refused(f'{"/".join(path)} has no value: the .pr.m declares no default for it')
     if t == 'compound':
         rows = []
         for i, r in enumerate(v):

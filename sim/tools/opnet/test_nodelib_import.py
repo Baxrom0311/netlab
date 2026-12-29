@@ -149,6 +149,9 @@ def check_module_attrs():
     mac = {a['name']: a for a in [
         scalar('Rate', 'double', 10.0, [('Fast', 100.0)]), scalar('Label', 'string', 'x'),
         scalar('On', 'toggle', 0), scalar('Count', 'integer', 3), params,
+        {'name': 'Policies', 'type': 'compound', 'default': rows_value([]), 'default_symbol': None,
+         'symbols': [], 'children': [scalar('count', 'integer', 0),
+                                     {'name': 'list', 'type': 'list', 'row': [scalar('Export', 'string', None)]}]},
         {'name': 'Capture', 'type': 'compound', 'public': 'packet_analyzer'}]}
     kid = {'Robustness': scalar('Robustness', 'integer', 2)}
     with tempfile.TemporaryDirectory() as d:
@@ -187,6 +190,7 @@ def check_module_attrs():
         ('Count', sca('1.5'), "is an integer and is given '1.5'"),
         ('Capture', sym('Not Used'), "is of public type 'packet_analyzer'"),
         ('Missing', sca('1'), "mac.pr.m declares no attribute 'Missing'"),
+        ('Policies', comp([[]]), 'Policies/[0]/Export has no value'),
         ('kid.Missing', sca('1'), "child process model kid declares no attribute 'Missing'"),
     ]
     fail = []
