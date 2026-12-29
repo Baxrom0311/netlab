@@ -378,6 +378,18 @@ std::map<std::string, double> closed_forms(const ValidationCase& c) {
         // And its bits: a cell is 424 bits, the 40-bit header and the 384 of `payload_bits`, its
         // `payload` sized 0 (atm/ams_atm_cell.pk.m; finding K124).
         out["dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time"] = packets * cells * 424.0 / window;
+    } else if (c.id.starts_with("stb-")) {
+        // The three numbers that read the side of the ring the spanning tree blocks: the switch
+        // on that side receives and forwards no station frame and its hub repeats none. Which
+        // side is the scenario's whole point, so it is spelled out here and not read from the
+        // case: `initial` and `new_root` block the side through the third switch (`SWITCH C`,
+        // renamed `ROOT` in `new_root`) and `node_5`; `new_port_path_cost`, the side through
+        // `SWITCH B` and `node_4`.
+        const std::string sw = c.id == "stb-initial" ? "SWITCH C" : c.id == "stb-new-root" ? "ROOT" : "SWITCH B";
+        const std::string hub = c.id == "stb-new-port-path-cost" ? "node_4" : "node_5";
+        out[sw + ".eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time"] = 0.0;
+        out[sw + ".eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time"] = 0.0;
+        out[hub + ".hub|Ethernet.Traffic Received (bits/sec)|sum-per-time"] = 0.0;
     } else if (c.id == "atm-cbr-ubr-priority") {
         // The eight counts, atm-uni-svc-call's arithmetic once per source: each call completes
         // within 4 ms of its start (41.2 and 37.4 us here), so the window [warmup, duration)
@@ -480,6 +492,16 @@ std::map<std::string, std::string> no_closed_form(const ValidationCase& c) {
             if (t.no_closed_form) out[t.key.to_string()] = why;
         return out;
     }
+    if (c.id.starts_with("stb-")) {
+        // Eighteen of each one's twenty-one: every number on the side of the ring that carries
+        // the traffic is one run's draw of ten Poisson sources.
+        const std::string why = "one run's draw of a Poisson source's count and sizes; its expectation has a closed "
+                                "form, a run's value has none";
+        std::map<std::string, std::string> out;
+        for (const auto& t : c.stats)
+            if (t.no_closed_form) out[t.key.to_string()] = why;
+        return out;
+    }
     if (c.id == "wlan-dcf-two-station") {
         // Ten of its twenty-nine, and one reason: a retransmission moves each of them, and the
         // reference's cck_11 curve ends at 5.6e-9 and is held there, so a 3336-bit frame carries
@@ -564,7 +586,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
                                           "eth-coax-bus-csmacd", "eth-coax-collisions", "eth-switched-lan",
                                           "ip-forward-chain", "mm1-queue",
                                           "ospf-convergence", "ptp-link-throughput-delay",
-                                          "rip-convergence", "tcp-transfer", "udp-app-throughput",
+                                          "rip-convergence", "stb-initial", "stb-new-port-path-cost", "stb-new-root",
+                                          "tcp-transfer", "udp-app-throughput",
                                           "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
     std::size_t ready = 0, pending = 0;
     for (const auto& c : cat.all()) {
@@ -606,7 +629,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
     // 14 since 2026-12-24 with atm-uni-svc-call, whose eight closed forms and the capture of
     // 2026-12-25 are its references; 15 with dist-outcome-visualizer (both merged 2026-12-25);
     // 16 with atm-cbr-ubr-priority, declared 2026-12-25 with its eight closed forms.
-    CHECK(ready == 16);
+    // 19 with the three stb-* cases (2026-12-30), one per scenario of the reference's `STB` project.
+    CHECK(ready == 19);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
     // is kept, because the next case to be written starts there.
@@ -634,7 +658,7 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
                                    "eth-coax-collisions",
                                    "eth-switched-lan",
                                    "ip-forward-chain", "mm1-queue", "nlm", "ospf-convergence", "ptp-link",
-                                   "rip-convergence", "tcp-transfer", "udp-app-throughput",
+                                   "rip-convergence", "stb-ring", "tcp-transfer", "udp-app-throughput",
                                    "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
 }
 
@@ -653,7 +677,8 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         {"ospf-convergence", 8},      {"ptp-link-throughput-delay", 9},
         {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9},
         {"wlan-dcf-two-station", 29}, {"wlan-dcf-two-station-refmac", 29},
-        {"atm-uni-svc-call", 16},     {"atm-cbr-ubr-priority", 22}};
+        {"atm-uni-svc-call", 16},     {"atm-cbr-ubr-priority", 22},
+        {"stb-initial", 21},          {"stb-new-root", 21},        {"stb-new-port-path-cost", 21}};
     std::size_t in_the_suite = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -668,8 +693,10 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // reference's gamma sampler.
         // atm-uni-svc-call has one too (16 pass of its 16, against the capture of 2026-12-25), and
         // atm-cbr-ubr-priority (22 pass of its 22, against the capture of 2026-12-25).
+        // The three stb-* cases have one each (17, 19 and 21 pass of 21, the rest inconclusive:
+        // finding W50).
         if (c.id != "eth-coax-collisions" && c.id != "dist-outcome-visualizer" &&
-            c.id != "atm-uni-svc-call" && c.id != "atm-cbr-ubr-priority" &&
+            c.id != "atm-uni-svc-call" && c.id != "atm-cbr-ubr-priority" && !c.id.starts_with("stb-") &&
             !c.id.starts_with("wlan-dcf-two-station"))
             in_the_suite += c.stats.size();
     }
@@ -734,7 +761,8 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
     // 158 since 2026-12-24: atm-uni-svc-call's 7; 159 on 2026-12-25 with its VC's bits (K124).
     // dist-outcome-visualizer adds 8, all of them closed forms: 167 since both were merged.
     // atm-cbr-ubr-priority adds 8 of its 22: 175 since 2026-12-25.
-    CHECK(checked == 175);
+    // The three stb-* cases add 3 each, the zeros of the blocked side: 184 since 2026-12-30.
+    CHECK(checked == 184);
 }
 
 TEST_CASE("the coax case's captured reference is paired with our seeds and exact",

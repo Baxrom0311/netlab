@@ -102,6 +102,15 @@ StatTarget stat(std::string owner, std::string name, Reduction red, std::string 
 // above it.
 #include "case_stb_root_and_path_cost_bands.inc"
 
+// The statistics that read the blocked side of the ring, by the index they are declared at: the
+// switch on that side (received 2k, forwarded 2k + 1 of switch k) and its hub (8 `node_4`, 9
+// `node_5`). `initial` and `new_root` block the side through the third switch and `node_5`;
+// `new_port_path_cost` blocks the side through the second and `node_4`.
+bool stb_blocked_side(int scenario, std::size_t index) {
+    if (scenario == 2) return index == 2 || index == 3 || index == 8;
+    return index == 4 || index == 5 || index == 9;
+}
+
 ValidationCase stb_case(int scenario) {
     static constexpr std::array<const char*, 3> kIds{"stb-initial", "stb-new-root", "stb-new-port-path-cost"};
     static constexpr std::array<const char*, 3> kRef{"initial", "new_root", "new_port_path_cost"};
@@ -187,6 +196,12 @@ ValidationCase stb_case(int scenario) {
                            "the receiving MAC's decapsulation. Two transmissions for a frame between two stations of "
                            "one switch and four for one that crosses the ring, and the two through `node_5` are ten "
                            "times as long - which is how the path shows in this number."));
+
+    // Which of the 21 are a closed form: the three that read the side of the ring the tree blocks,
+    // which are zero - no frame of a station crosses a blocked port once the tree stands. The other
+    // eighteen are one run's draw of a Poisson source's count and sizes; their expectation has a
+    // closed form and a run's value has none.
+    for (std::size_t k = 0; k < c.stats.size(); ++k) c.stats[k].no_closed_form = !stb_blocked_side(scenario, k);
 
     c.opnet_scenario = kNet[s];
     c.opnet_probe = kNet[s];
