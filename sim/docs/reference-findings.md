@@ -11217,7 +11217,9 @@ should not spend it again.
   generated `sim/modules/refport/src/ref_network_wide_models.inc`);
   `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_foreign_write`, `refuse_read_of_written`);
   `sim/modules/process/src/network.cpp` (`Network::note_foreign_read`, `note_runtime_write`,
-  `note_shared_state_use`); `sim/modules/refport/src/ref_ip_support.cpp` (the protocol table's guard)
+  `note_shared_state_use`); `sim/modules/refport/src/ref_ip_support.cpp` (the protocol table's guard);
+  `sim/modules/refport/src/ref_shared_state.cpp` (the refusal across models, from the generated
+  `sim/modules/refport/src/ref_shared_state.inc`)
 - **What differs:** the reference is one simulation per process on one thread of events, so a
   table of rings or a pool of addresses kept in a `static` is simply the network's. Here the same
   C objects are shared by every partition's thread and by every `Network` the process ever builds,
@@ -11296,6 +11298,14 @@ should not spend it again.
   seen, so a model can be unmarked wrongly. (b) Memory: what a finished network's reference code
   allocated is never given back (`process.md` section 8.3). (c) Two networks alive at once cannot
   both run reference models. (d) A link's attributes are outside both attribute refusals.
+  **Two models, one object (2026-12-30).** The refusal per model left a gap: two DIFFERENT models
+  that reach one `network` object, each in one partition but not the same one. ATM showed it:
+  `atm_spvx_conf` writes six flags of `ams_atm_global_support.ex.c` at its begsim
+  (`atm_spvx_conf.pr.c:785-788`, `:5928`, `:5929`) that every call control reads; the six were
+  `config` and are now `network`. The audit now derives every such object, 57 on 2026-12-30, with
+  the group of models they join: one group of 44 of the 67 models. A network-wide initialisation
+  refuses, before the run and by name, two models of one object in two partitions
+  (`process.md` section 8.3a). The check is per object; the group is reported, not enforced.
 - **Tests:** `netlab_refport_state_audit` (the audit is current and complete);
   `netlab_refport_tests "[k50]"` (six networks in one process each equal to a process of its own,
   now with a frame crossing each ring; ring identifiers start again; a CPU network after another
@@ -11308,7 +11318,10 @@ should not spend it again.
   `netlab_refport_refuses_attr_write_after_read`,
   `netlab_refport_refuses_proto_table_read_of_written` and
   `netlab_refport_refuses_proto_table_write_after_read` (the last two fail, both, with the guard
-  taken out); and the determinism case of
+  taken out); `netlab_refport_refuses_shared_state_two_partitions` and
+  `netlab_refport_tests "[K50]"` (`tests/test_shared_state.cpp`: the refusal across models, the
+  same network in one partition at 1, 2 and 4 threads, the generated list against the audit's);
+  and the determinism case of
   `tests/test_tr_ring.cpp`, which builds its networks in one process.
 
 ### K51 — a packet format could not declare an integer field wider than 64 bits

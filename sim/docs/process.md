@@ -1152,6 +1152,55 @@ applies as well: `traffic_growth_factor` is read from the `Traffic Scaling Facto
 attribute by the FIRST network in the process to build a CPU, and every later network in that
 process gets the same value whatever its own attribute says (finding K53).
 
+### 8.3a Objects two models share: the refusal across models (finding K50; 2026-12-30)
+
+**What the mark per model left open.** The refusal above is per model: a `network` object's
+model in two partitions is refused at its first invocation. Two DIFFERENT models that reach one
+object were not covered. Each could sit in one partition, but not the same one, and the object
+was read and written from both, unordered. The case that showed it is ATM's: the configuration
+node's `atm_spvx_conf` writes `spvx_setup_mode` and five flags beside it in
+`ams_atm_global_support.ex.c` during its Init executive at its begsim (`atm_spvx_conf.pr.c:785-788`,
+`:5928`, `:5929`), and every switch's `ams_atm_call_control` reads them
+(`ams_atm_call_control.pr.c:779`, `:2643-2645`). The six rows were `config`, as if read once from
+the scenario. They are written during the run, so they are now `network`
+(`sim/tools/opnet/ref_state_kinds.tsv`). `atm_spvx_conf` is not ported yet. When it joins the
+build, the audit puts it beside the call control on all six with no further row.
+
+**The list is derived, not written.** `sim/tools/opnet/ref_state_audit.py` uses the same compiled
+objects and reachability as the mark per model. It lists every `network` object that more than one
+model reaches, function statics and file-scope objects alike, in the generated
+`sim/modules/refport/src/ref_shared_state.inc`. Each object is given with its models and its
+group: the connected set of models that shared objects join. `--check` (the ctest entry
+`netlab_refport_state_audit`) fails when the file is not what the script prints. Counted by the
+script on 2026-12-30 (GCC 15.2.0, no optimiser, no sanitizer, commit `771f619e` with the reasons
+reworded): **57 shared objects, 17 of them function statics, joining 44 of the 67 audited models
+into one group.** The single group is the support packages': `oms_dist_support.ex.c`'s cache of
+distribution handles alone is reached by 20 models, `oms_data_def.ex.c`'s category table by 15 and
+`oms_auto_addr_support.ex.c`'s address table by 11.
+
+**The refusal is per object, not per group.** One group of 44 would confine every network that
+holds any two of them, for example a WLAN station and an `ip_traf_gen` that share nothing but a
+third model the network does not hold. So the check, a network-wide initialisation that refport
+registers (section 8.4, `sim/modules/refport/src/ref_shared_state.cpp`), reads the network before
+any begsim. For each shared object, it takes the models of that object the network holds, and it
+refuses when two of them are in two partitions. The refusal aborts in the same form as the others,
+naming both models, the object, a module of each with its partition, and the group:
+`dist_source and simple_jammer_source share oms_dist_support.ex.c:known_dist_handle_mapping in two
+partitions: source.proc in partition 0, jammer.proc in partition 1 (shared-state group 1 of 44
+models; ...)`. One model in two partitions is left to its own refusal, at its first invocation and
+in its own words, so the gates that expect those words are unchanged. A model is placed by the
+module that runs it. A child process is charged to the model that creates it, as the audit
+charges it.
+
+**What it does not change.** The registry's mark per model (`confine_to_one_partition`) and
+everything that reads it, ARP's decision of finding K177 included, are as they were. A network
+the new refusal allows runs as it did. A network it refuses was a data race on a C object and
+gave no result to compare. Three tests prove it: the refusal itself
+(`netlab_refport_refuses_shared_state_two_partitions`); the same two models in one partition of
+four at 1, 2 and 4 threads against the single-partition, single-thread result
+(`netlab_refport_tests "[K50]"`, `tests/test_shared_state.cpp`); and the generated list read back
+against the per-model list.
+
 ### 8.3 Compound attribute defaults: a model's attribute declarer (2026-12-22)
 
 `FsmDef::attributes` carries a model's scalar attribute defaults and `Network::add_module` applies

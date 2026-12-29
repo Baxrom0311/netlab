@@ -70,8 +70,38 @@ const std::vector<std::vector<std::string_view>>& shared_state_groups() {
     return all;
 }
 
-std::string shared_state_conflict(const np::Network&) {
-    return {};  // RED: the check is not made yet
+std::string shared_state_conflict(const np::Network& net) {
+    // Each root model in the network: the partitions it runs in, and its first module in each
+    // (object-id order). A child model is charged to its creator by the audit, so the root decides.
+    std::map<std::string_view, std::map<kernel::PartitionId, const np::ProcessorModule*>, std::less<>> where;
+    for (const auto& m : net.modules()) where[m->attrs().process_model].emplace(m->partition(), m.get());
+    for (const SharedObject& s : shared_objects()) {
+        std::vector<std::pair<std::string_view, const np::ProcessorModule*>> present;
+        bool split = false;
+        for (std::string_view model : s.models) {
+            const auto it = where.find(model);
+            if (it == where.end()) continue;
+            // One model in two partitions is refused in that model's own name at its first
+            // invocation (refport_fsm.cpp), with the message its tests expect.
+            if (it->second.size() > 1) split = true;
+            present.emplace_back(model, it->second.begin()->second);
+        }
+        if (split) continue;
+        for (std::size_t i = 0; i < present.size(); ++i)
+            for (std::size_t j = i + 1; j < present.size(); ++j) {
+                const np::ProcessorModule& a = *present[i].second;
+                const np::ProcessorModule& b = *present[j].second;
+                if (a.partition() == b.partition()) continue;
+                const auto& members = shared_state_groups().at(static_cast<std::size_t>(s.group - 1));
+                return std::string(present[i].first) + " and " + std::string(present[j].first) + " share " +
+                       std::string(s.object) + " in two partitions: " + a.hname() + " in partition " +
+                       std::to_string(a.partition()) + ", " + b.hname() + " in partition " +
+                       std::to_string(b.partition()) + " (shared-state group " + std::to_string(s.group) + " of " +
+                       std::to_string(members.size()) +
+                       " models; the reference keeps the object as one C object for the whole network)";
+            }
+    }
+    return {};
 }
 
 np::KpStatus shared_state_register(np::ProcessModelRegistry& reg) {
