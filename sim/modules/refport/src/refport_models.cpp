@@ -1842,6 +1842,7 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
     // replacing it, so discarding one is how a device comes to look unblocked when it is not.
     auto add = [&reg](const RefModel& m) {
+        if (m.network_wide_state) reg.confine_to_one_partition(m.name);  // finding K50
         return reg.add(m.name, [&m] {
             return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(m));
         });

@@ -214,6 +214,7 @@ process::KpStatus register_rrp_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kRrpMgr, &kHsrp, &kHsrpGroup}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
+        if (m->network_wide_state) reg.confine_to_one_partition(m->name);  // finding K50
         // All three read the reference's IP module data of their node (rrp_mgr.pr.c:205,
         // hsrp.pr.c:345, hsrp_group.pr.c:3391): the module's root is rrp_mgr, and the other two
         // are named for completeness.
