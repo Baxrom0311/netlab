@@ -48,6 +48,8 @@ std::vector<FormatDef> format_defs() {
         FormatDef d;
         d.name = std::string(BGPC_KEEPALIVE_PACKET);
         push_header(d.fields);
+        // Set at creation in the reference's file (finding K146).
+        d = packet::with_set_at_creation(std::move(d), {"Marker", "Length", "Type"});
         out.push_back(std::move(d));
     }
     {
@@ -68,6 +70,8 @@ std::vector<FormatDef> format_defs() {
         // capability negotiation, are not modelled at all (18.1 row 4).
         d.fields.push_back(FieldDef::uint_(std::string(fields::kOptionalPrameterLength), 0));
         d.fields.push_back(FieldDef::uint_(std::string(fields::kOptionalParameters), 0));
+        // Set at creation in the reference's file (finding K146).
+        d = packet::with_set_at_creation(std::move(d), {"Marker", "Length", "Type", "Version", "My Autonomous System", "Hold Time", "BGP Identifier"});
         out.push_back(std::move(d));
     }
     {
@@ -87,6 +91,8 @@ std::vector<FormatDef> format_defs() {
         // packet's structural size and only invisible because the call replaced that size
         // wholesale. Finding K10; see sim/docs/packet.md, Field sizing.
         d.fields.push_back(FieldDef::bytes_pseudo(std::string(fields::kNlrInformation)));
+        // Set at creation in the reference's file (finding K146).
+        d = packet::with_set_at_creation(std::move(d), {"Marker", "Length", "Type", "Withdrawn Rte Length", "Path Attrs Length"});
         out.push_back(std::move(d));
     }
     {
@@ -97,6 +103,8 @@ std::vector<FormatDef> format_defs() {
         d.fields.push_back(FieldDef::int_(std::string(fields::kErrorSubcode), 8));
         // 19 octets, exactly one BGP header, never written.
         d.fields.push_back(FieldDef::bytes(std::string(fields::kData), 152));
+        // Set at creation in the reference's file (finding K146).
+        d = packet::with_set_at_creation(std::move(d), {"Marker", "Length", "Type", "Error Code", "Error Subcode", "Data"});
         out.push_back(std::move(d));
     }
     return out;
