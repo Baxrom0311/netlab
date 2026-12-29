@@ -13841,23 +13841,23 @@ should not spend it again.
   and groups in the order `hsrp` creates them (`ref/src/hsrp.pr.c:363-742`); then every numbered
   interface's address that the reference's interface table holds, in the networks table's order.
   That is the reference's order: `hsrp_group` registers at the fourth generation of the first
-  instant (rrp_mgr's begsim, then three self interrupts, `ref/src/hsrp_group.pr.c:3407`, `:3450`,
-  `:3466`) and `ip_dispatch_init_phase_2` runs at the fifth (`ip/ip_dispatch.pr.c:850`, `:1302`,
-  `:13062`, `:13091`, `:13111`), and an instant's events run in order of their parents. The table
+  instant (rrp_mgr's begsim, then three self interrupts, `ref/src/hsrp_group.pr.c:3407, :3450,
+  :3466`) and `ip_dispatch_init_phase_2` runs at the fifth (`ip/ip_dispatch.pr.c:850, :1302,
+  :13062, :13091, :13111`), and an instant's events run in order of their parents. The table
   is complete before the run. The two node-from-address lookups of `ip_support.ex.c` run the
   reference's bodies; in a network with no client model there is no table, and they refuse by name.
   The ARP efficiency mode's lower-layer half is ARP's own table since K176 closed
   (`sim/modules/arp/src/interface.cpp`), not this one.
   hsrp_group's lines run unchanged, and its two NATO calls are renamed on its file alone
   (`sim/modules/refport/CMakeLists.txt`) to wrappers in `sim/modules/refport/src/ip_rte_bridge.c`:
-  - the registration at `:2317`. The reference's guard (`:2313-2314`) asks
-    `nato_table_one_component_inet_address_entry_exists`, which searches the table's build list
+  - the registration at `ref/src/hsrp_group.pr.c:2317`. The reference's guard
+    (`ref/src/hsrp_group.pr.c:2313-2314`) asks `nato_table_one_component_inet_address_entry_exists`, which searches the table's build list
     only (`nato.ex.c:357`); once the table is complete the list is empty and the guard always lets
     the call through, and the reference's procedure would then append the address during the run
     (`nato.ex.c:461-464`, `nato_table_entry_add`, which may reallocate the array). The wrapper
     answers `NATOC_TABLE_FORM_VALID` for an address the table holds -- the bridge registered it in
     this call's place -- and refuses by name one it does not;
-  - the virtual MAC write at `:2755`, which runs as the reference's: one field of an entry
+  - the virtual MAC write at `ref/src/hsrp_group.pr.c:2755`, which runs as the reference's: one field of an entry
     registered before the run, written during it, from the partition `hsrp_group` runs in (K50
     confines the HSRP models to one). The wrapper adds the stop at an invalid index (finding K178).
 - **What differs:** (a) the dual-MSFC alternate addresses (`:11669`, `:11697`) and a DHCP client's
