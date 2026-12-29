@@ -2149,7 +2149,8 @@ def write_cmake(sources, rows, models, meta, clang_w=None):
         for f, cls in support.items():
             if os.path.basename(f) == s:
                 w.update(cls)
-        cw = {k: v for k, v in (clang_w or {}).get(s, {}).items() if k not in w}
+        clang_all = (clang_w or {}).get(s, {})
+        cw = {k: v for k, v in clang_all.items() if k not in w}
         if not w and not cw:
             plain.append(s)
             continue
@@ -2157,9 +2158,14 @@ def write_cmake(sources, rows, models, meta, clang_w=None):
         out.append('# ref/src/%s -- beyond the relaxation%s' % (s, ', GCC 15 (measured by bulk_import.py measure):' if w else ':'))
         for cls in sorted(w):
             n, site = w[cls]
-            out.append('#   -W%s, %d site%s, first at %s' % (cls, n, '' if n == 1 else 's', site))
+            # A class named in GCC_ONLY is GCC's alone only when Clang did not raise it on this file
+            # too: sna_support.ex.c's -Wpointer-to-int-cast is both compilers', and the GNU-only
+            # spelling stopped the Clang build (2026-12-28).
+            both = cls in clang_all
+            out.append('#   -W%s, %d site%s, first at %s%s' % (cls, n, '' if n == 1 else 's', site,
+                                                         ' (Clang raises it too)' if both and cls in GCC_ONLY else ''))
             flag = '-Wno-%s' % cls
-            flags.append('$<$<C_COMPILER_ID:GNU>:%s>' % flag if cls in GCC_ONLY else flag)
+            flags.append('$<$<C_COMPILER_ID:GNU>:%s>' % flag if cls in GCC_ONLY and not both else flag)
         if cw:
             out.append('#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):')
         for cls in sorted(cw):

@@ -78,10 +78,10 @@ set_source_files_properties(ref/src/sna_sess_cntl.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 # ref/src/sna_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
-#   -Wpointer-to-int-cast, 1 site, first at sna_support.ex.c:119
+#   -Wpointer-to-int-cast, 1 site, first at sna_support.ex.c:119 (Clang raises it too)
 set_source_files_properties(ref/src/sna_support.ex.c
   TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-pointer-to-int-cast>")
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-pointer-to-int-cast")
 # ref/src/tpal_api.ex.c -- beyond the relaxation:
 #   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
 #   -Wsometimes-uninitialized, 1 site, first at tpal_api.ex.c:469
@@ -117,14 +117,14 @@ set_source_files_properties(ref/src/wimax_phy_support.ex.c
 # ref/src/wimax_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
 #   -Wformat, 33 sites, first at wimax_support.ex.c:602
 #   -Wformat-overflow, 4 sites, first at wimax_support.ex.c:690
-#   -Wpedantic, 2 sites, first at wimax_support.ex.c:2272
+#   -Wpedantic, 2 sites, first at wimax_support.ex.c:2272 (Clang raises it too)
 #   -Wshadow, 1 site, first at wimax_support.ex.c:6376
 #   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
 #   -Wformat-pedantic, 15 sites, first at wimax_support.ex.c:608
 #   -Wsometimes-uninitialized, 2 sites, first at wimax_support.ex.c:118
 set_source_files_properties(ref/src/wimax_support.ex.c
   TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>;-Wno-shadow;$<$<C_COMPILER_ID:Clang>:-Wno-format-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-format;$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;-Wno-pedantic;-Wno-shadow;$<$<C_COMPILER_ID:Clang>:-Wno-format-pedantic>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(
   ref/src/802_15_4_mac.pr.c
   ref/src/acb_fifo_ms.pr.c
