@@ -471,7 +471,7 @@ add_test(NAME netlab_validate_suite_long_wlan_pcf_vs_dcf
           --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-pcf-report.json")
 set_tests_properties(netlab_validate_suite_long_wlan_pcf_vs_dcf PROPERTIES
   LABELS long FIXTURES_REQUIRED wlan_pcf_seeds
-  PASS_REGULAR_EXPRESSION "summary: 0 pass, 0 fail, 0 inconclusive, 21 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: 21 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 300)
 
 # `atm-uni-svc-call`: one ATM switched virtual circuit through one switch, the reference's own ATM

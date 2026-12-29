@@ -921,7 +921,9 @@ TEST_CASE("a case's reference is the same file whatever order its staging docume
     c.duration_s = 1000;
     const StatKey key{"srv.sink", "Traffic Sink.End-to-End Delay (seconds)", Reduction::Mean};
     const std::vector<StatMapping> mappings{{"...sink.Traffic Sink.End-to-End Delay (seconds)", key}};
-    // 0.3, 0.1, 0.2 in the case's order; (0.1 + 0.2) + 0.3 and (0.3 + 0.1) + 0.2 are different doubles.
+    // 0.3, 0.1, 0.2 in the case's order. (0.3 + 0.1) + 0.2 and (0.3 + 0.2) + 0.1 are different
+    // doubles, so the order {3, 2, 1} moves the mean; {1, 2, 3} sums to the case order's double and
+    // moves only the provenance lines, which are the first document's.
     const auto build = [&](std::initializer_list<std::uint64_t> order) {
         std::vector<ExportDocument> docs;
         for (std::uint64_t s : order) docs.push_back(doc(s, s == 1 ? "0.1" : s == 2 ? "0.2" : "0.3"));
@@ -932,8 +934,9 @@ TEST_CASE("a case's reference is the same file whatever order its staging docume
     const std::string in_case_order = build({3, 1, 2});
     CHECK(build({1, 2, 3}) == in_case_order);
     CHECK(build({2, 3, 1}) == in_case_order);
+    CHECK(build({3, 2, 1}) == in_case_order);
     // The provenance lines are the case's first seed's, not the first argument's.
     CHECK(in_case_order.find("meta command op_cvov -m demo-s3") != std::string::npos);
     // And the sum really is order-sensitive, or this test would prove nothing.
-    CHECK((0.1 + 0.2) + 0.3 != (0.3 + 0.1) + 0.2);
+    CHECK((0.3 + 0.1) + 0.2 != (0.3 + 0.2) + 0.1);
 }

@@ -1,11 +1,10 @@
 # Case notes: `wlan-pcf-vs-dcf`
 
-**State: built on ours and gated; the reference file is still to be written.** The
-`ValidationCase` is `wlan-pcf-vs-dcf` (`sim/modules/validate/src/case_wlan_pcf.cpp`), its bands are
-set by the rule of section 2 from both sides' measured spread (section 5), and its gate is
-registered (section 6). What it compares against, `opnet.ref`, is produced from the staged capture
-by `netlab-validate parse-export --case wlan-pcf-vs-dcf`, and until it is committed the gate reads
-"21 without reference". Sections 1 to 3 were written before our side existed and are kept as they
+**State: built, gated and compared (2026-12-30): 21 of 21 statistics pass against the reference's
+twenty runs.** The `ValidationCase` is `wlan-pcf-vs-dcf` (`sim/modules/validate/src/case_wlan_pcf.cpp`),
+its bands are set by the rule of section 2 from both sides' measured spread (section 5), its
+reference file `opnet.ref` was derived from the staged capture (section 3), and its gate is
+registered (section 6). Sections 1 to 3 were written before our side existed and are kept as they
 were, except where they said what was not built yet.
 
 ## 1. What the case is
@@ -71,9 +70,35 @@ the installed scenario's only in those names). Each run was bounded from inside 
 by itself, 5 256 067 to 5 362 663 events; the installation's listing did not change. The probe list
 is the scenario's own 28 probes with capture mode `normal`. The 21 vectors of every run were
 exported with `op_cvov -vector_data` at 17 digits. Everything is outside this repository
-(`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap5-2026-12-24/`). `opnet.ref` is
-written from those files by `netlab-validate parse-export --case wlan-pcf-vs-dcf`, now that the
-case names the owners our side gives these statistics (section 4).
+(`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap5-2026-12-24/`).
+
+**The reference file (2026-12-30).** `sim/validation/reference/wlan-pcf-vs-dcf/opnet.ref` was
+derived from the twenty staging files of that capture, `staging/seed-<seed>.txt`, 159 MB together,
+by this command, run in the `staging/` directory with the files in the case's seed order:
+
+```sh
+netlab-validate parse-export --case wlan-pcf-vs-dcf \
+    --out <repository>/sim/validation/reference/wlan-pcf-vs-dcf/opnet.ref \
+    seed-1415.txt seed-9265.txt seed-3589.txt seed-7932.txt seed-3846.txt \
+    seed-2643.txt seed-3832.txt seed-7950.txt seed-2884.txt seed-1971.txt \
+    seed-6939.txt seed-9375.txt seed-1058.txt seed-2097.txt seed-4944.txt \
+    seed-5923.txt seed-781.txt seed-6406.txt seed-2862.txt seed-899.txt
+```
+
+It was first written by the build of `20623882` (GCC 15.2 Debug with ASan and UBSan). The
+input files' sha256 are kept beside it, in `sim/validation/reference/wlan-pcf-vs-dcf/staging.sha256`,
+in the same order (a document of this tree holds no digest; `sha256sum -c --quiet` on that file in
+the `staging/` directory checks all twenty). The build of `a24c47ae`, which carries the order fix
+below, wrote the same file byte for byte twice: from that command, and from the glob `seed-*.txt`.
+
+**One difference before landing, and its fix.** A scratch copy derived on 2026-12-29 from the glob
+`seed-*.txt` (lexical order: 1058, 1415, 1971, ...) did not match the first file derived from the
+command above: every `sample` line was equal, but 11 of the 21 twenty-run means differed by one
+ulp, because the mean is a floating-point sum and the documents were summed in the order given, and
+the `exported` and `command` lines named different runs, because they are copied from the first
+document. `parse-export --case` now reduces in the case's seed order whatever order its command line
+gives (`sim/docs/validation.md` section 5, "One capture, one file", which also lists seven
+shipped references derived out of order).
 
 Reduced over [10 s, 60 s) by a script of ours over the exported series (not by the harness, so
 these are a preview and not the reference file): the mean over the twenty runs, and the per-run
@@ -184,7 +209,12 @@ All 21 carry the label `long`, and their names contain `validate_suite`, so the 
 wlan or refport (`CLAUDE.md`, Building). They run the same ASan and UBSan binary as every other
 test. MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan built at `7bfac881`,
 `ctest -j4 -L long` with the machine shared (load 14 to 27): 21 of 21 passed in 1 248 s of wall
-time, each seed between 220 and 286 s and the comparison 0.17 s.
+time, each seed between 220 and 286 s and the comparison 0.17 s. That run had no `opnet.ref` yet
+and read "21 without reference". MEASURED again 2026-12-30 on the merge with main, `a24c47ae` (GCC
+15.2 Debug with ASan and UBSan), against the `opnet.ref` of section 3, `ctest -j4 -L long` at load 7 to
+12: 21 of 21 passed in 1 528 s of wall time, each seed between 261 and 329 s, and the comparison
+read "21 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error". Our twenty runs gave the
+numbers of section 5 to the digits shown there.
 
 Two shorter tests stay in the normal suite: `netlab_wlan_pcf_smoke` (two seconds of seed 1415, every
 MAC delivering) and `netlab_wlan_pcf_determinism` (the same two seconds at 1, 2 and 4 threads, the
@@ -192,6 +222,6 @@ same event count and the same samples bit for bit in every series the case compa
 
 ## 7. What is left
 
-`opnet.ref`, from the staging files by `parse-export --case wlan-pcf-vs-dcf`; with it the gate's
-expected line becomes "21 pass, 0 fail" (`sim/modules/validate/CMakeLists.txt`). Then W35's stage
-in the other refmac builders, and W35 closed.
+W35's stage in the other refmac builders and in the three tests it names, and then W35 closed
+(`sim/docs/reference-findings.md`). The DCF-low pattern of section 5 is a note to recheck against a
+second capture, not a finding.
