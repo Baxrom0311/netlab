@@ -86,6 +86,12 @@ struct RunOptions {
     std::filesystem::path work_dir;        // run directories live here; empty = a temporary directory
     std::filesystem::path reference_root;  // the checked-in reference tree (sim/validation/reference)
     bool keep_runs = false;                // keep the run directories after the comparison
+    // When set, run_case runs nothing: it reads each seed's measured numbers from
+    // <measured_dir>/<case>/seed-<n>/measured.tsv, which run_case_seed wrote. This is how a long
+    // case is spread over one test per seed and one comparison (sim/modules/validate/CMakeLists.txt,
+    // wlan-pcf-vs-dcf); the numbers are the ones run_case would have measured in-process, at 17
+    // significant digits, which a double survives exactly.
+    std::filesystem::path measured_dir;
 };
 
 struct CaseResult {
@@ -122,6 +128,13 @@ Result<std::map<std::string, double>> measure_run(const ValidationCase& c, const
 // Runs every seed, aggregates and compares. A Pending case is not run: its comparisons are
 // reported as NoReference with the reason, so a report always lists the whole catalogue.
 Result<CaseResult> run_case(const ValidationCase& c, const RunnerRegistry& runners, const RunOptions& opt);
+
+// Runs ONE seed of `c` (which must be one of the case's seeds) and writes what run_case would have
+// measured from it to <work_dir>/<case>/seed-<n>/measured.tsv, for a later run_case with
+// measured_dir set to the same work directory. The run directory itself is removed unless
+// keep_runs. Returns the path of the file written.
+Result<std::filesystem::path> run_case_seed(const ValidationCase& c, const RunnerRegistry& runners,
+                                            const RunOptions& opt, std::uint64_t seed);
 
 SuiteResult summarize_suite(std::vector<CaseResult> cases);
 
