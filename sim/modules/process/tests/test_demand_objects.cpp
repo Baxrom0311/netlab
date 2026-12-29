@@ -196,7 +196,7 @@ DemandWalk run_demand_walk(std::uint32_t parts, std::uint32_t threads) {
     ModuleAttrs ma;
     ma.process_model = "m";
     for (int i = 0; i < kNodes; ++i) {
-        nodes.push_back(*net.add_node("n" + std::to_string(i), static_cast<kernel::PartitionId>(i % parts)));
+        nodes.push_back(*net.add_node("n" + std::to_string(i), static_cast<kernel::PartitionId>(static_cast<std::uint32_t>(i) % parts)));
         mods.push_back(*net.add_module(nodes.back(), "p", ModuleKind::Processor, ma));
     }
     for (int i = 0; i < kNodes; ++i) {
