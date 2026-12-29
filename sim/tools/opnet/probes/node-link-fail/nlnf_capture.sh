@@ -18,11 +18,13 @@
 # (rule 1): the node model NLNF<n>N is the installation's ethernet_station_adv read with
 # Ema_Model_Read, every processor and queue given NLNF<n>P (ours, compiled where it is written; no
 # child process, no external file) and its failure and recovery interrupts set network wide; its
-# transmitter and receiver are the node model's own. The link is the installation's 100BaseT with
-# four stages named, all four compiled in the installation for dev32 (its listing of 2026-12-28,
-# ~/windows_share/export/nlua/inst_b0.txt): dpt_txdel, dpt_propdel (which reads link_delay, also
-# compiled), error_zero_err and ecc_zero_err_bgutil (100BaseT's own, with oms_rr and oms_bgutil,
-# compiled). The one packet format, ethernet_v2, is a data file. No pipeline stage is copied.
+# transmitter and receiver are the node model's own. The link model NLNF<n>L is ours, made from
+# scratch, because the installed 100BaseT does not bind without an IP node (first visit,
+# 2026-12-30, run1.txt: 82 unresolved externals from its package list); its four stages, fixed in
+# the model, are each compiled in the installation for dev32 (std\links, listing
+# ~/windows_share/export/nlnf/inst_b0.txt): dpt_txdel, dpt_propdel, error_zero_err and
+# ecc_zero_err. The network's ext fileset names link_delay (compiled, std\links), which
+# dpt_propdel calls. The one packet format, ethernet_v2, is a data file. No pipeline stage is copied.
 set -u
 BIN='C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin'
 INST='C:\Program Files\OPNET\14.5.A\models'

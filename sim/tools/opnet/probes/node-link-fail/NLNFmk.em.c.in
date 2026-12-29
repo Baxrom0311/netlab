@@ -9,12 +9,14 @@
  *
  * Two nodes s0 and s1 of node model NLNF<n>N -- the library's ethernet_station_adv with every
  * processor and queue given process NLNF<n>P, failure and recovery interrupts network wide --
- * joined by one duplex point-to-point link `s0 <-> s1' of model 100BaseT, 100 Mbit/s, delay
- * 2^-5 s.  Its stages are named, each one the installation has compiled (dev32 objects in its
- * listing of 2026-12-28): dpt_txdel and dpt_propdel, the kernel's defaults, and 100BaseT's own
- * error_zero_err (no bit errors) and ecc_zero_err_bgutil, which refuses a packet on
- * OPC_TDA_PT_ND_FAIL (ecc_zero_err_bgutil.ps.c, the rule of dpt_ecc.ps.c:31-33; dpt_ecc and
- * dpt_error have no object, and a run naming them would compile into the installation).
+ * joined by one duplex point-to-point link `s0 <-> s1' of link model NLNF<n>L, ours, made from
+ * scratch (see write_link_model: the installed 100BaseT cannot bind in a network with no IP
+ * node), 100 Mbit/s, delay 2^-5 s.  Its stages, fixed in the model, are each one the
+ * installation has compiled (dev32 objects in its listing of 2026-12-30): dpt_txdel and
+ * dpt_propdel, the kernel's defaults, error_zero_err (no bit errors) and ecc_zero_err, which
+ * refuses a packet on OPC_TDA_PT_ND_FAIL (ecc_zero_err.ps.c, the rule of dpt_ecc.ps.c:31-33;
+ * dpt_ecc and dpt_error have no object, and a run naming them would compile into the
+ * installation).  The network's ext fileset names link_delay, which dpt_propdel calls.
  * s0.mac writes `condition' as oms_failrec_support.ex.c:549 and :656 write it.  One letter per
  * network, each its own run:
  *     k   K154: what the kernel delivers to the modules of s1 while s1 is disabled (1 s to 2 s):
@@ -33,8 +35,8 @@
  * (rule 10 of ~/netlab-oracles/opnet/ema/README.md), on the library's ethernet_station_adv, with
  * the failures given to the timeline before the run so that every write the process makes is
  * checked against it.  Rule 11: the process ends the run after 4000 invocations.  Nothing here
- * names a model the installation has not compiled: ethernet_station_adv, 100BaseT, the dpt_*
- * stages and the ethernet_v2 format are the installation's, read where they are.
+ * names a model the installation has not compiled: ethernet_station_adv, the four stages,
+ * link_delay and the ethernet_v2 format are the installation's, read where they are.
  */
 #include <opnet.h>
 #include <ema.h>
@@ -245,6 +247,152 @@ replace_all (EmaT_Model_Id m, int obtype, const char* proc)
 	return done;
 	}
 
+/* ------------------------------------------------------------------ the link model */
+
+/* PROVENANCE: ours. lk_assign and write_link_model are copied from
+ * ~/netlab-oracles/opnet/ema/src/nlptp.em.c (ours; the README's "point-to-point link scenario",
+ * Trap 1), with the prefix nlnf, data rate 1e8, delay 2^-5 s and packet format ethernet_v2 for
+ * its 1e6, 0 and "all formatted,unformatted".  WHY: the first visit (2026-12-30) named the
+ * installed 100BaseT, whose base 100BaseT_adv declares some forty ip_/mpls_/oms_ packages; with
+ * no IP node in the network to supply what they call, every network library ended in 82
+ * unresolved externals and no run took an event (run1.txt).  A model created from scratch
+ * declares none.  Its ecc stage is ecc_zero_err, which refuses a packet on OPC_TDA_PT_ND_FAIL
+ * exactly as ecc_zero_err_bgutil does, without the tracer-packet call that needed oms_rr. */
+/* a link-model attribute assignment.  `op` is 3 for "set inside the model"
+ * (fixed) and 2 for "promote" (still settable on the link object). */
+static EmaT_Object_Id
+lk_assign (EmaT_Model_Id m, const char* name, int op, int ema_type, int type_code,
+	const char* sval, double dval, int ival, int is_symbol)
+	{
+	EmaT_Object_Id	o;
+
+	o = Ema_Object_Create (m, OBJ_LNK_ATTR_ASSGN);
+	Ema_Object_Attr_Set (m, o,
+		"name",			COMP_CONTENTS,	(char *) name,
+		"operation",	COMP_CONTENTS,	op,
+		EMAC_EOL);
+	if (is_symbol)
+		Ema_Object_Attr_Set (m, o,
+			"value",	COMP_CONTENTS_TYPE,		ema_type,
+			"value",	COMP_CONTENTS_SYMBOL,	(char *) sval,
+			EMAC_EOL);
+	else if (ema_type == EMAC_DOUBLE)
+		Ema_Object_Attr_Set (m, o,
+			"value",	COMP_CONTENTS_TYPE,	ema_type,
+			"value",	COMP_CONTENTS,		dval,
+			EMAC_EOL);
+	else if (ema_type == EMAC_INTEGER || ema_type == EMAC_COLOR)
+		Ema_Object_Attr_Set (m, o,
+			"value",	COMP_CONTENTS_TYPE,	ema_type,
+			"value",	COMP_CONTENTS,		ival,
+			EMAC_EOL);
+	else if (ema_type == EMAC_TOGGLE)
+		Ema_Object_Attr_Set (m, o,
+			"value",	COMP_CONTENTS_TYPE,	ema_type,
+			"value",	COMP_TOGGLE,		ival ? EMAC_ENABLED : EMAC_DISABLED,
+			EMAC_EOL);
+	else
+		Ema_Object_Attr_Set (m, o,
+			"value",	COMP_CONTENTS_TYPE,	ema_type,
+			"value",	COMP_CONTENTS,		(char *) sval,
+			EMAC_EOL);
+	Ema_Object_Attr_Set (m, o,
+		"type",			COMP_CONTENTS,	type_code,
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: link attr '%s' failed: %s\n", name, EmaS_Error_Condition);
+	return o;
+	}
+
+/* Writes a MINIMAL duplex/simplex point-to-point link model.
+ *
+ * WHY a link model of our own instead of the installed `ppp_adv`: a link model
+ * carries a list of the model packages it supports, and the installed
+ * point-to-point one lists the whole IP/MPLS/UMTS/background-utilisation set.
+ * MEASURED: a scenario whose only other models are two small node models of
+ * ours cannot link its object repository against that list - the build of the
+ * network's own library ends in 67 unresolved externals (ip_nat, ip_firewall,
+ * umts_gtp_support, apptrack, oms_sv, oms_rr, Oms_Ot_*, Oms_Sim_Attr_*) and the
+ * run aborts in the repository loader before a single event.  The shipped
+ * scenarios that use that link model all contain a router or host node model
+ * that drags those packages in.  A model created from scratch carries no
+ * package list, which is the fix.
+ *
+ * It is not a lighter copy of the installed model's BEHAVIOUR: the two
+ * transmission/propagation pipeline stages chosen here are the installation's
+ * own plain ones, and the delay they compute is identical to the
+ * background-utilisation variants' - both set OPC_TDA_PT_TX_DELAY to
+ * (packet bits / channel data rate) and OPC_TDA_PT_PROP_DELAY to the link's
+ * own `delay`, and the extra term the bgutil variants add is a background-
+ * utilisation delay that is zero with no background load configured.  Errors
+ * are off on both (`error_zero_err`), so nothing is lost either way.
+ */
+static int
+write_link_model (const char* base)
+	{
+	EmaT_Model_Id	m;
+	EmaT_Object_Id	asg [24];
+	Prg_List*		comments;
+	Prg_List*		keywords;
+	int				na = 0, i;
+
+	m = Ema_Model_Create (MOD_LINK);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("nlnf: cannot create link model: %s\n", EmaS_Error_Condition);
+		return 0;
+		}
+
+	/* the three that decide the physics, promoted so the scenario sets them */
+	asg [na++] = lk_assign (m, "data rate",		2, EMAC_DOUBLE,   1, 0, 100000000.0, 0, 0);
+	asg [na++] = lk_assign (m, "delay",			2, EMAC_DOUBLE,   1, 0, 0.03125, 0, 0);
+	asg [na++] = lk_assign (m, "packet formats",2, EMAC_STRING,   4, "ethernet_v2", 0, 0, 0);
+	/* the pipeline: transmission delay, propagation delay, no errors */
+	asg [na++] = lk_assign (m, "txdel model",	3, EMAC_DATAFILE, 6, "dpt_txdel", 0, 0, 0);
+	asg [na++] = lk_assign (m, "propdel model",	3, EMAC_DATAFILE, 6, "dpt_propdel", 0, 0, 0);
+	asg [na++] = lk_assign (m, "error model",	3, EMAC_DATAFILE, 6, "error_zero_err", 0, 0, 0);
+	asg [na++] = lk_assign (m, "ecc model",		3, EMAC_DATAFILE, 6, "ecc_zero_err", 0, 0, 0);
+	asg [na++] = lk_assign (m, "coll model",	3, EMAC_DATAFILE, 6, "NONE", 0, 0, 0);
+	asg [na++] = lk_assign (m, "closure model",	3, EMAC_DATAFILE, 6, "NONE", 0, 0, 0);
+	asg [na++] = lk_assign (m, "ber",			3, EMAC_DOUBLE,   1, 0, 0.0, 0, 0);
+	asg [na++] = lk_assign (m, "channel count",	3, EMAC_INTEGER,  0, 0, 0.0, 1, 0);
+	asg [na++] = lk_assign (m, "user id",		3, EMAC_INTEGER,  0, 0, 0.0, 0, 0);
+	/* cosmetics, promoted exactly as the installed model leaves them */
+	asg [na++] = lk_assign (m, "arrowheads",	2, EMAC_STRING,   8, "head and tail", 0, 0, 0);
+	asg [na++] = lk_assign (m, "color",			2, EMAC_COLOR,   10, 0, 0.0, 0, 0);
+	asg [na++] = lk_assign (m, "condition",		2, EMAC_TOGGLE,   2, 0, 0.0, 1, 0);
+	asg [na++] = lk_assign (m, "cost",			2, EMAC_DOUBLE,   1, 0, 0.0, 0, 0);
+	asg [na++] = lk_assign (m, "financial cost",2, EMAC_STRING,   4, "0.00", 0, 0, 0);
+	asg [na++] = lk_assign (m, "line style",	2, EMAC_STRING,   8, "solid", 0, 0, 0);
+	asg [na++] = lk_assign (m, "symbol",		2, EMAC_STRING,   8, "none", 0, 0, 0);
+	asg [na++] = lk_assign (m, "thickness",		2, EMAC_INTEGER,  0, 0, 0.0, 1, 0);
+
+	comments = (Prg_List *) prg_list_create ();
+	keywords = (Prg_List *) prg_list_create ();
+	for (i = 0; i < na; i++)
+		Ema_Model_Attr_Set (m,
+			"attribute assignments",	COMP_ARRAY_CONTENTS (i),	asg [i],
+			EMAC_EOL);
+	Ema_Model_Attr_Set (m,
+		"model comments",		COMP_CONTENTS,	comments,
+		"keywords",				COMP_CONTENTS,	keywords,
+		"simplex link icon",	COMP_CONTENTS,	"PPP_simplex_link",
+		"duplex link icon",		COMP_CONTENTS,	"PPP_duplex_link",
+		"tooltip",				COMP_CONTENTS,	"netlab node and link failure probe link",
+		"doc file",				COMP_CONTENTS,	"nt_link",
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: link model attrs failed: %s\n", EmaS_Error_Condition);
+
+	if (Ema_Model_Write (m, (char *) base) == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("nlnf: link model write of '%s' failed: %s\n", base, EmaS_Error_Condition);
+		return 0;
+		}
+	printf ("nlnf: wrote link model '%s'\n", base);
+	return 1;
+	}
+
 /* ------------------------------------- the station: ethernet_station_adv, every process ours */
 
 static int
@@ -277,7 +425,7 @@ int
 main (int argc, char* argv [])
 	{
 	EmaT_Object_Id	top, topview, seg, segview, node [2], lk;
-	char			base [64], proc [80], nodem [80], name [32], which_line [64];
+	char			base [64], proc [80], nodem [80], linkm [80], name [32], which_line [64];
 	int				i;
 	Prg_List		*e1, *e2, *e3;
 
@@ -290,9 +438,11 @@ main (int argc, char* argv [])
 	strcpy (base, argv [1]);
 	sprintf (proc, "%sP", base);
 	sprintf (nodem, "%sN", base);
+	sprintf (linkm, "%sL", base);
 	sprintf (which_line, "#define NLNF_WHICH '%c'", argv [2][0]);
 	if (!write_process (proc, which_line)) return 1;
 	if (!write_station_node (nodem, proc)) return 1;
+	if (!write_link_model (linkm)) return 1;
 
 	M = Ema_Model_Create (MOD_NETWORK);
 	top		= Ema_Object_Create (M, OBJ_NT_SUBNET_FIX);
@@ -335,25 +485,23 @@ main (int argc, char* argv [])
 			printf ("nlnf: node %s failed: %s\n", name, EmaS_Error_Condition);
 		}
 
-	/* One duplex link, channel 0 of each end; the stages as the header says.  `data rate' is
-	 * 100BaseT's own 100 Mbit/s and is not set.  If `delay' does not take, the process measures
-	 * the delay from its control frame instead (nlnf_fb.c). */
+	/* One duplex link of our model NLNF<n>L, channel 0 of each end.  Its stages are fixed inside
+	 * the model (dpt_txdel, dpt_propdel, error_zero_err, ecc_zero_err); data rate and delay are
+	 * set here as well as defaulted there.  If `delay' does not take, the process measures the
+	 * delay from its control frame instead (nlnf_fb.c). */
 	lk = Ema_Object_Create (M, OBJ_NT_PTDUP_LINK);
 	Ema_Object_Attr_Set (M, lk,
 		"name",			COMP_CONTENTS,	"s0 <-> s1",
-		"model",		COMP_CONTENTS,	"100BaseT",
+		"model",		COMP_CONTENTS,	linkm,
 		EMAC_EOL);
 	Ema_Object_Attr_Set (M, lk, "transmitter a", COMP_CONTENTS, "s0.hub_tx0", EMAC_EOL);
 	Ema_Object_Attr_Set (M, lk, "transmitter b", COMP_CONTENTS, "s1.hub_tx0", EMAC_EOL);
 	Ema_Object_Attr_Set (M, lk, "receiver a", COMP_CONTENTS, "s0.hub_rx0", EMAC_EOL);
 	Ema_Object_Attr_Set (M, lk, "receiver b", COMP_CONTENTS, "s1.hub_rx0", EMAC_EOL);
 	Ema_Object_Attr_Set (M, lk,
+		"data rate",		COMP_CONTENTS,				(double) 100000000.0,
 		"packet formats",	COMP_CONTENTS,				"ethernet_v2",
 		"delay",			COMP_CONTENTS,				(double) 0.03125,	/* 2^-5 s */
-		"txdel model",		COMP_CONTENTS,				"dpt_txdel",
-		"propdel model",	COMP_CONTENTS,				"dpt_propdel",
-		"error model",		COMP_CONTENTS,				"error_zero_err",
-		"ecc model",		COMP_CONTENTS,				"ecc_zero_err_bgutil",
 		"site a",			COMP_CONTENTS,				node [0],
 		"site b",			COMP_CONTENTS,				node [1],
 		"subnet",			COMP_CONTENTS,				seg,
@@ -363,7 +511,10 @@ main (int argc, char* argv [])
 	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
 		printf ("nlnf: link failed: %s\n", EmaS_Error_Condition);
 
+	/* dpt_propdel calls link_delay () (its Distance Based branch, never taken here), and a link
+	 * model cannot declare the package: the network's ext fileset does (README Trap 2). */
 	e1 = (Prg_List *) prg_list_create ();
+	prg_list_insert (e1, (void *) "link_delay", PRGC_LISTPOS_TAIL);
 	e2 = (Prg_List *) prg_list_create ();
 	e3 = (Prg_List *) prg_list_create ();
 	Ema_Model_Attr_Set (M,
