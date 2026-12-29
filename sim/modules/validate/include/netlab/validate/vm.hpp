@@ -91,6 +91,17 @@ Result<std::vector<std::filesystem::path>> fetch_opnet_exports(const FetchReques
 // guard for the rest of its life.
 void add_case_provenance(ReferenceSet& ref, const ValidationCase& c);
 
+// build_reference over `docs` put first into the order the case lists its seeds, whatever order
+// they were given in (seeds the case does not list follow, ascending). Both routes to an opnet.ref
+// go through it. The order is not cosmetic: the 20-run mean is a floating-point sum, which moves by
+// an ulp with the order of its terms; the `exported` and `command` lines are the first document's;
+// and seed_order_check reads the first write instants by their position in the case's seed list.
+// Until 2026-12-30 parse-export took the order of its command line, so a shell glob (lexical:
+// 1058, 1415, 1971, ...) and the case's own list wrote two different files from one capture
+// (sim/docs/validation.md section 5, "One capture, one file").
+Result<ReferenceSet> build_reference_for_case(const ValidationCase& c, std::vector<ExportDocument> docs,
+                                              const std::vector<StatMapping>& mappings);
+
 // Convenience: fetch, parse, map onto the case's statistics and write the reference file under
 // `reference_root`. The mappings come from the case's `opnet_pattern` fields.
 Result<std::filesystem::path> capture_reference(const ValidationCase& c, const std::filesystem::path& reference_root,

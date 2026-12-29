@@ -1239,9 +1239,11 @@ POSITIONAL list of literal placeholder names -- arg0 against `mean`, `order`, `m
 `shape`, arg1 against `variance`, `shape`, `max`, `scale` (+ `success_prob` in the scaled form). Any
 OTHER non-numeric argument goes through `oms_string_to_double_unlocalize`, which is `atof` in the
 POSIX locale, so `exponential (abc)` is `exponential (0)` there and a parse failure here. Not
-matched, because `rng` refuses a non-positive exponential mean anyway
-(`sim/modules/rng/src/pdf_spec.cpp:177-178`), so for that name the two agree on the outcome and
-differ only on where the error comes from. Recorded in the N7 entry rather than guessed at.
+matched: no case writes a non-numeric argument. It used not to matter for that name either, while
+both sides refused a zero mean; since finding W34 (2026-12-28) neither does -- `op_dist_load` loads
+`exponential` with a mean of 0 as `constant (0)`, because the reference's `WLAN/PCF_vs_DCF` loads
+`exponential (0)` and runs -- so `exponential (abc)` now differs in outcome as well. Recorded in the
+N7 entry.
 
 ### 9.1 A segment's bit ranges (`op_sar_seg_bitrange_list_get`, 2026-12-24)
 
