@@ -728,16 +728,18 @@ which has no timeline is given a constant one then, so that no receiver reads th
 during the run; a node's timeline, like a link's, cannot change during a run, so every answer is
 the same in every partition and thread.
 
-**A failed node's processes still run** (finding K154, PLAUSIBLE): they are invoked for every
-interrupt as before -- stream arrivals that did not come through a receiver, self and remote
-interrupts, statistic wires -- and only what a model does with its failure interrupt changes
-anything. What the reference's kernel withholds from a disabled node is in its binary, and its
-models point both ways (K154 cites them); the probe that settles it is written
-(`sim/tools/opnet/probes/node-link-fail/`, run `k`) and not yet run.
+**A failed node's processes still run** (finding K154, open, VERIFIED against us on
+2026-12-30): they are invoked for every interrupt as before -- stream arrivals that did not come
+through a receiver, self and remote interrupts, statistic wires -- and only what a model does with
+its failure interrupt changes anything. **The reference's kernel does the opposite**: run `k` of
+`sim/tools/opnet/probes/node-link-fail/` shows a disabled node's modules taking no interrupt at
+all, none deferred to the recovery, and a stream arrival left queued in its stream. Its failure
+and recovery interrupts are delivered inside the writer's `condition` write and not to the writer
+(finding K178). Neither is changed here yet.
 For a node or a link, a call that changes nothing (recovering what is up, failing what is down) is
-refused, `InvalidArgument`, **pending finding K153's probe** -- the reference's tables may hold
-such a row, and whether its kernel interrupts on it is K153's open question. From a table the same
-write is taken as changing nothing and posts nothing, the same open choice; it is not refused.
+refused, `InvalidArgument` -- a choice of this API's. From a table the same write is taken as
+changing nothing and posts nothing, which is what the reference's kernel does (finding K153, closed
+2026-12-30 by run `c` of the `node-link-fail` probe); it is not refused.
 
 **The Failure Recovery node drives both** (finding K151, closed for such runs). The reference's
 `oms_failrec` fails a node's attached links with it by its `Node Failure Mode`

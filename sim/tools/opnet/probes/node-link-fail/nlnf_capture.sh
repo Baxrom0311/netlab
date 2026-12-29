@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds and runs the node and link failure probe (NLNF; findings K150, K152, K153, K154) in the
-# OPNET VM: five two-node networks, one question set each, six seconds of simulated time. NOT RUN
-# YET: written 2026-12-28, to be sequenced by the coordinator (the VM is one queue for everybody).
+# OPNET VM: five two-node networks, one question set each, six seconds of simulated time. Run in
+# the VM on 2026-12-30, twice (created.txt: the first visit's link did not bind; run.txt is the second).
 # PROVENANCE: ours (2026-12-28). ../unset-attrs/nlua_capture.sh (ours; run in the VM on 2026-12-28)
 # with the prefix NLNF, five networks for its seven, a duration of 6 s, a deadline of 300 s, and the
 # letters k e l m c.
