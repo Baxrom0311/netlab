@@ -849,24 +849,25 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **158** |
+| process models in the registry | **178** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **222** |
-| **D2** buildable today | **219** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 197, holding 3505 / 3505 point-to-point, 47 / 47 bus and 3 / 3 radio transmitters / receivers |
+| **D1** model-complete | **237** |
+| **D2** buildable today | **234** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 211, holding 3534 / 3534 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 20 models |
 | model-complete and refused by name | 3 |
-| partially covered | 135 |
-| no model at all | 44 |
-| exactly one model short | 70 |
-| ...of which D2 the moment that model lands | 53 |
-| ...of which transceiver-free | **22** |
+| partially covered | 136 |
+| no model at all | 28 |
+| exactly one model short | 68 |
+| ...of which D2 the moment that model lands | 41 |
+| ...of which transceiver-free | **21** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
 model short, by the model, where it would complete more than one device (devices/of which D2 at
-once): `mobile_ip_reg_mgr` 12/12, `tdma_mac` 5/0, `docsis_cmts` 4/0, `srp_mac_v2` 3/3, `umts_gtp`
-3/3, `docsis_cm` 2/0, `frms_frad_mgr_v2` 2/2, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2, `wimax_mac`
-2/0. The registry's names, every D1 device and each refusal's reason are in
+once): `tdma_mac` 7/0, `wimax_mac` 7/0, `docsis_cmts` 4/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0,
+`srp_mac_v2` 3/3, `umts_gtp` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The
+registry's names, every D1 device and each refusal's reason are in
 `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
@@ -878,6 +879,9 @@ kernel"), the five coax devices on buses by the `[coax]` cases of the same binar
 (`sim/modules/model/tests/test_coax_devices.cpp`; they needed the reference's order of one instant,
 which is the kernel's since finding K72 closed), and each transceiver-free device by the case its own
 paragraph below names. A change that makes a device D2 without a test that runs it says so here.
+The bulk import's D2 devices are run by `netlab_device_coverage_tests`, "every device a
+bulk-imported model completed runs 10 ms with no error", and that is all that runs them: the models
+they name have a smoke test only (`sim/docs/bulk-import.md`).
 **The nine ATM devices are D2 and D3.** Since K72 closed, the case the table names runs all nine
 for 10 ms, where under the old default it counted them for a refusal by name. `[atm]`
 (`sim/modules/model/tests/test_atm_devices.cpp`) runs `atm_uni_src_adv`, `atm4_crossconn_adv` and
@@ -893,6 +897,31 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The bulk import (`sim/bulk-import`, on its merge with main at `86158b6b`, #363), 2026-12-28:** the
+block above is `netlab_census --write` on the merged tree (GCC 15.2.0 Debug ASan/UBSan).
+`sim/tools/opnet/bulk_import.py` measured the 286 reference process models not in refport: 39
+compile, link, run alone for 10 ms and give identical results at 1 and 2 threads. Of those, 11 are
+names the product already registers, 1 is another branch's (`oms_atm_spvx_conf`, sim/atm-spvc),
+8 first passed after this landing was verified and are deferred to the next one (`pnni_rte`,
+`docsis_standalone_cm`, and six the IP support cycle of #346 had blocked), and the other 19 are
+landed unchanged, with the child model one of them creates (`csma_ca`): 20 models. On main at
+`86158b6b` the block reads registry 157, D1 213, D2 210, partial 144, no model 44, one short 79
+(62 of them D2 at once), transceiver-free 22, 188 devices run with 3265 point-to-point and 3 radio
+objects; with the landing it reads 177, 228, 225, 145, 28, 77 (50), 21, 202 with 3294 and 11.
+Fifteen devices become model-complete, all D2: `sna_mainframe`, `wimax_attr_definer_adv`,
+`eth4_slip4_discovery_server_adv` (`gna_discv_mgr`), and twelve Mobile IP and WLAN hosts and
+routers that `mobile_ip_reg_mgr` completes. **Those 20
+models, and the fifteen devices, are smoke-tested only**: each model reaches its wait state with
+no error, each device runs 10 ms (the eight without a radio in the bulk case of
+`netlab_device_coverage_tests`, the seven with one in its transceiver case, radios on a medium),
+and nothing asserts what any of them does. No run opened a reference data file the export lacks
+(`sim/docs/bulk-import.md` lists the nine its sources name, the three of them the full export of
+2026-12-24 holds, and every model's cause). On its merge with `b508a437` (#368, `llm_mac`,
+2026-12-30) the block above is `netlab_census --write` on the merged tree: main's block there reads
+registry 158, D1 222, D2 219, partial 135, no model 44, one short 70 (53), transceiver-free 22, 197
+devices run with 3505 point-to-point and 3 radio objects; with the landing 178, 237, 234, 136, 28,
+68 (41), 21, 211 with 3534 and 11. The same fifteen devices move, and nothing else.
 
 **Branch `sim/llm-mac-register` (`llm_mac`), on main `45aefdb7` (#346) and its merge with
 `9b891423` (#347), 2026-12-25:** the block above is `netlab_census --write` on that tree, GCC 15.2.0

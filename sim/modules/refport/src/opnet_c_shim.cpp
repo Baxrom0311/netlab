@@ -1753,6 +1753,7 @@ void op_ici_destroy(::Ici* i) {
     }
     kp::ici_forget_origin(i);  // its address may be handed out again (finding K75)
     std::unique_ptr<npk::Ici> owned(ici(i));
+    netlab::refport::run_ici_destroy_hook(*owned);  // and whatever a crossing keyed by it
     (void) kp::op_ici_destroy(*owned);
 }
 // The reference's kernel takes the installed ICI by pointer and it stays the MODEL'S object:
@@ -1785,6 +1786,9 @@ namespace {
 }
 }  // namespace
 ::Compcode op_ici_install(::Ici* i) {
+    // A crossing that keeps something beside the ICI brings the ICI up to date first
+    // (struct_fields.hpp, register_ici_life_hooks).
+    if (i) netlab::refport::run_ici_install_hook(*ici(i));
     return i ? ok_fail(kp::ici_install_from(*ici(i), i).has_value())
              : ok_fail(kp::op_ici_install(std::nullopt).has_value());
 }
@@ -1802,6 +1806,11 @@ namespace {
 }
 ::Compcode op_ici_attr_set_ptr(::Ici* i, const char* a, void* v) {
     if (i) refuse_severed(ici(i), "op_ici_attr_set_ptr");
+    // A registered structure first, as the untyped set and op_ici_attr_get_ptr do: OSPF writes
+    // inet_encap_req's addresses with this name (ospf_interface_v2.ex.c:540-552), and without
+    // this the set of a text-carried attribute failed where the reference's succeeds.
+    if (i && netlab::refport::has_ici_struct(*ici(i), sv(a)))
+        return ici_written(i, ok_fail(netlab::refport::store_ici_struct(*ici(i), sv(a), v)));
     return i ? ici_written(i, ok_fail(kp::op_ici_attr_set_ptr(*ici(i), sv(a), v).has_value())) : OPC_COMPCODE_FAILURE;
 }
 ::Compcode op_ici_attr_set_str(::Ici* i, const char* a, const char* v) {
