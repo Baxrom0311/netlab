@@ -14270,9 +14270,12 @@ should not spend it again.
 - **What differs:** where the reference faults, ours stops by name (the rule of K143). What the
   reference's kernel then does was not measured.
 - **Observable:** a model that asks a discovery's head for an attribute when the discovery found
-  nothing. MEASURE-PENDING. The first known caller to reach it is a library GGSN's `umts_gtp`, run
-  as an SGSN because its node type is not carried (`umts_gtp.pr.c:528`, :3378-3428), which is not
-  yet registered.
+  nothing. Measured 2026-12-30 before relying on the old failure being unused: no case of the
+  whole suite passes a nil handle there -- the full GCC Debug run with the refusal in place
+  (`ctest -j4` on 732e18b2, 120 tests) printed the refusal 0 times, and its one failure was this
+  register's citation check, unrelated. The first known caller to reach it is a library GGSN's
+  `umts_gtp`, run as an SGSN because its node type is not carried (`umts_gtp.pr.c:528`,
+  :3378-3428), which is not yet registered.
 - **Tests:** `netlab_refport_refuses_pr_attr_get_nil_handle`
   (`sim/modules/refport/tests/test_ip_view_loopback.cpp`, the call as `umts_gtp.pr.c:449` makes it).
 
@@ -14282,8 +14285,9 @@ should not spend it again.
   through the view every reference model that reads another node's address (refport)
 - **Status:** open 2026-12-30, VERIFIED by reading for the reference and BY RUNNING IT for ours;
   the reference's assigned addresses were not measured
-- **Reference:** the `Address` column of an `Interface Information` row and of a `Loopback
-  Interfaces` row defaults to "Auto Assigned" (`ip/ip_dispatch.pr.m`, both column definitions), and
+- **Reference:** `ip/ip_dispatch.pr.c:1661-1670`, `:1766-1813` and `ip/ip_auto_addr_sup_v4.ex.c:2860`.
+  The `Address` column of an `Interface Information` row and of a `Loopback Interfaces` row
+  defaults to "Auto Assigned" (`ip/ip_dispatch.pr.m`, both column definitions), and
   the simulation attribute `IP Interface Addressing Mode` defaults to "Auto Addressed"
   (`sim/docs/spec-ip-icmp.md`, 16.7). In that mode `ip_dispatch` resolves each interface through
   `ip3_addr_resolve` (`ip/ip_dispatch.pr.c:1661-1670`), which walks the IP network on the
@@ -14296,8 +14300,8 @@ should not spend it again.
   Mode`. A row whose `Address` is "Auto Assigned", "No IP Address" or empty becomes an interface
   without an address, 0.0.0.0/255.255.255.255 (`sim/modules/ip/src/iface_plan.cpp:145`), and it
   stays in the table; the reader's own fallback for a row with no `Address` is "No IP Address"
-  (`config.cpp:393`), where the reference's default is "Auto Assigned". Nothing in `sim/docs/ip.md` or in this register
-  recorded it before 2026-12-30.
+  (`sim/modules/ip/src/config.cpp:393`), where the reference's default is "Auto Assigned".
+  Nothing in `sim/docs/ip.md` or in this register recorded it before 2026-12-30.
 - **What differs:** a node whose interfaces or loopback are left "Auto Assigned" has addresses in
   the reference and none here, and its table may hold rows the reference's leaves out. Measured
   here: `ip_loopback_address_from_node_id` (`ip/ip_rte_support.ex.c:9102-9143`) over the view of
@@ -14309,7 +14313,10 @@ should not spend it again.
   so it holds the default (`~/netlab-oracles/opnet/ema/nodes/umts_ggsn_slip8_adv.em.c:25432-25439`),
   and `umts_ggsn_atm8_ethernet8_slip8_adv` sets "Auto Assigned" on its `LB0`. Their `umts_gtp`, once
   it is registered and reads its node type, ends the run with "The IP address of the loopback
-  interface cannot be read." (`umts_gtp.pr.c:3378-3428`), where the reference's runs on. Which other
+  interface cannot be read." (`umts_gtp.pr.c:3378-3428`), where the reference's runs on. (Today
+  the device library does not carry their loopback row at all, nor the GGSN node type; that is
+  recorded with the registration of umts_gtp. This finding is what remains once the row is
+  carried.) Which other
   devices and models depend on an auto-assigned address was not surveyed; every validation case
   configures its addresses.
 - **Tests:** `netlab_refport_tests "[K180]"` (`sim/modules/refport/tests/test_ip_view_loopback.cpp`:
