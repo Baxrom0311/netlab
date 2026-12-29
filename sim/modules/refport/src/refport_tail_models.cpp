@@ -790,12 +790,14 @@ const FsmDef& llm_mac_table() {
 // (umts_sgsn_ethernet9_atm_slip_adv, umts_sgsn_ethernet_atm9_slip_adv,
 // umts_sgsn_ethernet_atm_slip9_adv) and of the two RNCs. `UMTS node type` (SGSN, GGSN, RNC) says
 // which. `init1` (begsim) initialises its state and registers the process, then waits one
-// zero-time self interrupt; the three `init_before_ip` states wait three more, and on their way
-// check that exactly one UDP process is connected to it and ask it for a receive port
-// (ref/src/umts_gtp.pr.c, umts_gtp_udp_initial_setup); `init2` and `init3`, after IP has
-// initialised, find the node's higher layer (an SGSN's or an RNC's) or, on a GGSN, the address of
-// its loopback (ip_loopback_address_from_node_id). In `idle` a packet goes up, down or into a
-// tunnel.
+// zero-time self interrupt. `init_before_ip1` checks that exactly one UDP process is connected
+// and asks it for a receive port (ref/src/umts_gtp.pr.c, umts_gtp_udp_initial_setup), and on
+// leaving it an SGSN's or an RNC's GTP finds its node's higher layer
+// (umts_gtp_higher_layer_info_get, :4160-4167); two more such states wait for IP. `init2` finds
+// the higher layer again and reads the node's loopback address
+// (ip_loopback_address_from_node_id), ending the run if it is invalid (:3392-3428); `init3`
+// sets up the RNC-SGSN tunnels on an RNC or SGSN and the SGSN-GGSN tunnels on an SGSN or GGSN
+// (:3473-3497). In `idle` a packet goes up, down or into a tunnel.
 //
 // What this product does with it:
 //  - It reaches network-wide state (the HLR database, the UMTS UE tables, the logical channels;
@@ -866,10 +868,12 @@ const FsmDef& umts_gtp_table() {
 
 // umts/umts_sgsn: the SGSN's mobility and session management -- the `sgsn` module of the SGSN
 // devices (umts_sgsn_adv and the three SGSN gateways), each of which also holds a umts_gtp.
-// `INIT` (begsim) initialises and registers the process under umts_protocol "cn"; the three
-// `init_before_ip` states wait one zero-time self interrupt each, and `INIT2`, after IP, finds the
-// node's GTP and checks, once for the network, that the CN IDs are unique (ref/src/umts_sgsn.pr.c,
-// :2155-2190). `WAIT` takes the UE's attach, PDP, RAB, service and detach messages and the timers.
+// `INIT` (begsim) initialises and registers the process under umts_protocol "cn" and waits one
+// zero-time self interrupt; on leaving it, the SGSN counts the network's UEs, checks once for the
+// network that the CN IDs are unique, and finds its node's IP (ref/src/umts_sgsn.pr.c,
+// :2099-2270). Three `init_before_ip` states wait for IP, and `INIT2` reads the node's loopback
+// address, finds the node's one GTP and reads the GGSNs' ToS-to-QoS maps (:4575-4592). `WAIT`
+// takes the UE's attach, PDP, RAB, service and detach messages and the timers.
 //
 // What this product does with it:
 //  - It reaches network-wide state (src/ref_network_wide_models.inc): the FSM refuses it in more
