@@ -4708,6 +4708,62 @@ should not spend it again.
   10 Mbit/s link and a link at 3 Mbit/s ends the run with the unsupported-rate message. Both
   were red before the change, each ending with the same-data-rate message instead.
 
+### W49 — a frame a hub repeated was transmitted a second time; the reference charges a frame leaving a hub no transmission time
+
+- **Module:** ethernet
+- **Status:** closed 2026-12-28 on branch `sim/ethernet-hub-txdel`, VERIFIED by reading the
+  reference's pipeline stages and by a test that was red before the change. Fixed toward the
+  reference: see **Fixed**.
+- **Reference:** `~/opnet_std/std-full-2026-12-24/ethernet/eth_hub_txdel_bgutil.ps.c`, the
+  transmission delay stage of every Ethernet link model. Line 143 asks `if
+  (chan_state_ptr->chan_mode == EthC_From_Hub)` and line 147 sets `tx_delay = 0.0` ("when the
+  packet is coming from a hub, we don't want to calculate a transmission delay because the
+  transmission delay was already calculated enroute to the hub"); line 222 writes it to
+  `OPC_TDA_PT_TX_DELAY`. The mode comes from `oms_pipeline_tx_ch_mode_determine`
+  (`utilities/oms/oms_pipeline.ex.c`, `result = EthC_From_Hub` at line 216): the module feeding
+  the transmitter registered the protocol `eth_hub`. No other stage of the pipeline reads the
+  mode: `links/dpt_propdel_bgutil.ps.c` sets the propagation delay only (line 83),
+  `links/error_zero_err.ps.c` no errors (line 26), `links/ecc_zero_err_bgutil.ps.c` accepts
+  unless the node failed (lines 28, 36). That the far receiver is busy for the same
+  `tx_delay`, so for no time, is the kernel's and is INFERRED from the capture below, not read.
+- **Ours:** `sim/modules/ethernet/src/transceiver.cpp` before the change. `PtpTransmitter::
+  start_next` kept every transmitter busy for the frame's bit time and `PtpReceiver::idle_exit`
+  held every arriving frame for its bit time before delivering it, whoever sent it. The hub
+  takes a frame from its receiver at the frame's end and repeats it, so the client's receiver
+  held it for a second frame time.
+- **What differs:** a frame through a hub took two transmission times here and takes one in the
+  reference. Deference and collisions are not touched: on a hub the MAC takes both from the hub
+  (its deference cells and its collision interrupt), not from its own receiver.
+- **Observable:** `Ethernet.Delay (sec)` of any frame that crosses a hub is long by one frame
+  time at the hub's rate, and a hub's transmitter queues frames it should pass at once. Found on
+  the reference's `STB/new_port_path_cost`, where every frame between the two groups of
+  stations crosses a 10 Mbit/s hub: the reference's mean delay over twenty runs is 0.000509 s
+  and its largest in the run of seed 1415 is 0.001626 s, about one 1500-byte frame at 10 Mbit/s
+  and three at 100 Mbit/s (producer: the capture of 2026-12-25, `cap124-2026-12-25`, reduced
+  over [40, 120) s); ours for seed 1415 was 0.000846 s (2026-12-26, GCC 15.2 Debug with ASan and
+  UBSan, `netlab-validate run-stats stb-new-port-path-cost --seed 1415` on branch
+  `sim/validate-stb-root-and-path-cost` at `b17d30b9`). In `STB/initial`, through a 100 Mbit/s
+  hub, 0.000201 s against 0.000236 s.
+- **Fixed:** a transmitter whose node registered `eth_hub` charges a frame no time
+  (`PtpTransmitter::in_hub`), and a receiver whose far transmitter is such a one delivers the
+  frame at the instant it arrives (`PtpReceiver::fed_by_hub`); each asks once, at its first
+  frame, because the hub registers its protocol in its own begin-simulation interrupt. The
+  reference's second way into the mode, a `shared_lan` sub-protocol, is not implemented: no
+  module here registers it.
+  With K152 (merged 2026-12-28): the reception of a hub-repeated frame has no length, so the
+  receiver's node-outage check over [first bit, last bit] is a test of the arrival instant
+  alone, and that is intended - the frame's transmission time was spent on the link into the
+  hub, where the check reads the hub's node. That the reference's kernel sets `ND_FAIL` the
+  same way for a zero `tx_delay` is INFERRED from the delay it is given, not probed.
+- **Tests:** `netlab_ethernet_tests "[hub][txdel]"`: one 1208-bit frame through a two-port hub at
+  10 Mbit/s with 1 us links arrives one frame time and two link delays after it was sent, built
+  with and without link objects, and the far receiver's busy statistic rises and falls at one
+  instant. `"[hub][txdel][k152]"`: a station down while the frame is on its way into the hub and
+  up again at the arrival instant accepts it; down across the instant, or failing at it, it
+  does not; failing one picosecond after it, it does. Red before the change (4 assertions, 2026-12-28), and the other fifteen `[hub]` test
+  cases - the vulnerable window, the saturated efficiency, the deference timing among them -
+  pass unchanged before and after it.
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
