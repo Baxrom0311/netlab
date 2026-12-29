@@ -893,7 +893,11 @@ no error, each device runs 10 ms (the eight without a radio in the bulk case of
 `netlab_device_coverage_tests`, the seven with one in its transceiver case, radios on a medium),
 and nothing asserts what any of them does. No run opened a reference data file the export lacks
 (`sim/docs/bulk-import.md` lists the nine its sources name, the three of them the full export of
-2026-12-24 holds, and every model's cause).
+2026-12-24 holds, and every model's cause). On its merge with `b508a437` (#368, `llm_mac`,
+2026-12-30) the block above is `netlab_census --write` on the merged tree: main's block there reads
+registry 158, D1 222, D2 219, partial 135, no model 44, one short 70 (53), transceiver-free 22, 197
+devices run with 3505 point-to-point and 3 radio objects; with the landing 178, 237, 234, 136, 28,
+68 (41), 21, 211 with 3534 and 11. The same fifteen devices move, and nothing else.
 
 **Branch `sim/llm-mac-register` (`llm_mac`), on main `45aefdb7` (#346) and its merge with
 `9b891423` (#347), 2026-12-25:** the block above is `netlab_census --write` on that tree, GCC 15.2.0
