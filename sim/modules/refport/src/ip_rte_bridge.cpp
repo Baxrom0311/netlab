@@ -332,7 +332,6 @@ std::int64_t attr_int(np::ObjId obj, std::string_view name) {
     auto v = np::kp::op_ima_obj_attr_get(obj, name);
     if (!v) return 0;
     if (const auto* i = std::get_if<std::int64_t>(&*v)) return *i;
-    if (const auto* b = std::get_if<bool>(&*v)) return *b ? 1 : 0;
     if (const auto* d = std::get_if<double>(&*v)) return static_cast<std::int64_t>(*d);
     return 0;
 }

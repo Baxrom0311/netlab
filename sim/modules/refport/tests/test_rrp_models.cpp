@@ -58,7 +58,7 @@ struct RunCfg {
     bool rip = true;  // false: R1 and R2 run no RIP process, so no RIP route
     // Set: R2 carries an rrp module too, configured by it, and R2's node priority is 5, so that its
     // begsim interrupts -- rrp's and IP's -- are delivered before R1's. One partition only.
-    std::function<void(np::Network&, np::ObjId)> setup_r2;
+    std::function<void(np::Network&, np::ObjId)> setup_r2 = {};
 };
 
 std::string serialise_globals(const np::Network& net) {
@@ -164,8 +164,8 @@ RrpRun run_rrp(const std::function<void(np::Network&, np::ObjId)>& setup = {}, R
     const int size = netlab_ipb_address_table_size();
     for (int k = 0; k < size; ++k) {
         long long node = 0, lower = 0;
-        const unsigned int a = netlab_ipb_address_table_at(k, &node, &lower);
-        r.address_table.emplace_back(netlab::netaddr::Ipv4Address{a}.to_string(), names[node], lower);
+        const unsigned int addr = netlab_ipb_address_table_at(k, &node, &lower);
+        r.address_table.emplace_back(netlab::netaddr::Ipv4Address{addr}.to_string(), names[node], lower);
     }
     return r;
 }
