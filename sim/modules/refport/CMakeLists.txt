@@ -1495,6 +1495,7 @@ add_executable(netlab_refport_tests
   tests/test_serial_hub.cpp
   tests/ip_view_loopback_c_probe.c
   tests/test_ip_view_loopback.cpp
+  tests/test_pr_prohandle.cpp
   tests/test_oms_failrec.cpp
   tests/k81_field_width_probe.c
   tests/ip_bridge_c_probe.c
@@ -1687,6 +1688,15 @@ add_test(NAME netlab_refport_refuses_pr_attr_get_nil_handle
           "-DNETLAB_MESSAGE=oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:731, finding K179)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_pr_attr_get_nil_handle PROPERTIES TIMEOUT 120)
+# OMSC_PR_PROHANDLE (tests/test_pr_prohandle.cpp): the registry carries only a record's own
+# "process handle" (utilities/oms/oms_pr.ex.c:132), and a set of anything else is refused by name.
+add_test(NAME netlab_refport_refuses_pr_prohandle_set_foreign
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.prohandle_set_foreign_abort]
+          "-DNETLAB_MESSAGE=oms_pr_attr_set (OMSC_PR_PROHANDLE other than the record's own"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_pr_prohandle_set_foreign PROPERTIES TIMEOUT 120)
 # Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
 # other for the whole run, whichever comes first.
 add_test(NAME netlab_refport_refuses_attr_read_of_written
