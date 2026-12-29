@@ -97,7 +97,8 @@ nlnf_write (Objid obj, int value)
 	printf ("NLNF WROTE obj=%s t=%.17g after=%d\n", name, op_sim_time (), nlnf_cond (obj));
 	}
 
-/* What waits on each input stream, unread (op_strm_pksize). */
+/* Whether anything waits on each input stream, unread (op_strm_empty: this product has no
+ * op_strm_pksize, and empty or not is the question). */
 static void
 nlnf_queued (const char* ndname, const char* myname, Objid me)
 	{
@@ -112,7 +113,7 @@ nlnf_queued (const char* ndname, const char* myname, Objid me)
 		s = op_topo_assoc (me, OPC_TOPO_ASSOC_IN, OPC_OBJTYPE_STRM, i);
 		idx = -1;
 		op_ima_obj_attr_get (s, "dest stream", &idx);
-		if (idx >= 0) printf (" [%d]=%d", idx, op_strm_pksize (idx));
+		if (idx >= 0) printf (" [%d]=%s", idx, op_strm_empty (idx) ? "empty" : "waiting");
 		}
 	printf ("\n");
 	}

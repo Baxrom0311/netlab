@@ -14985,8 +14985,9 @@ should not spend it again.
   (not yet run; batched with K150's, K152's and K153's): a node disabled from 1 s to 2 s, its
   links up, whose every module prints each interrupt it takes -- self, remote, forced remote, a
   stream from its own node and frames from the other, statistic wires, failure and recovery --
-  with its node's `condition` at that instant, and prints `op_strm_pksize` of its input streams
-  after the recovery. The same text runs on our kernel (`netlab_nlnf_probe_tests`).
+  with its node's `condition` at that instant, and prints whether anything waits on its input
+  streams after the recovery (`op_strm_empty`). The same text runs on our kernel
+  (`netlab_nlnf_probe_tests`).
 - **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
   fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
   interrupts to a failed node's module.
