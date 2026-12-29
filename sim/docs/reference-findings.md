@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 92
+    open findings: 93
 
 ## Settled by a reading, and NOT a finding
 
@@ -11302,8 +11302,8 @@ should not spend it again.
   that reach one `network` object, each in one partition but not the same one. ATM showed it:
   `atm_spvx_conf` writes six flags of `ams_atm_global_support.ex.c` at its begsim
   (`atm_spvx_conf.pr.c:785-788`, `:5928`, `:5929`) that every call control reads; the six were
-  `config` and are now `network`. The audit now derives every such object, 57 on 2026-12-30, with
-  the group of models they join: one group of 44 of the 67 models. A network-wide initialisation
+  `config` and are now `network`. The audit now derives every such object, 58 on 2026-12-30 after
+  the bulk import, with the group of models they join: one group of 52 of the 87 models. A network-wide initialisation
   refuses, before the run and by name, two models of one object in two partitions
   (`process.md` section 8.3a). The check is per object; the group is reported, not enforced.
 - **Tests:** `netlab_refport_state_audit` (the audit is current and complete);
@@ -13218,6 +13218,34 @@ should not spend it again.
   does", "op_ima_obj_pos_get places our metre grid with its corner at 0, 0" (the choice that is
   ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory".
 
+### K160 — a once-a-run log flag of the reference makes a two-partition run differ by thread count
+
+- **Module:** refport (bulk import)
+- **Status:** closed 2026-12-24 by the bulk import's landing, VERIFIED by measurement: the
+  generated smoke test failed on it, and passes since the flag's kind changed
+- **Reference:** `wireless/cisco_aironet.pr.m` as op_mko generated it
+  (`sim/modules/refport/ref/src/cisco_aironet.pr.c:33`, line numbers ours): the file-scope
+  `Boolean des_log_written = OPC_FALSE`, which the SIM_BEGIN state tests and sets (:137, :152) around the one
+  "Cisco Aironet AP devices are not supported in discrete event simulations" log entry, so that a
+  network of many access points logs it once per run.
+- **Ours:** `sim/tools/opnet/ref_state_kinds.tsv` classed it `handle` by the bulk import's rule (a
+  Boolean once-flag); `netlab_refport_bulk_smoke`'s case "cisco_aironet is the same at 1 and 2
+  threads" (`sim/modules/refport/tests/test_bulk_smoke.cpp`, two instances on two partitions)
+  found the digest at 1 thread holding one entry and at 2 threads two. It and the seven other
+  flags of the landed files that gate a once-a-run log entry (`log_written`, `message_written`,
+  `unsuccesful_rach_log_flag`) are now `network`, which makes every model reaching one refuse a
+  second partition (`sim/modules/refport/src/ref_network_wide_models.inc`).
+- **What differs:** nothing, since the change. Before it, a network with the model in two
+  partitions logged the entry once at 1 thread (the partitions run in turn and the second finds the
+  flag set) and once per partition that reached it first at 2 threads -- a result that depended on
+  the thread count, which the determinism contract forbids.
+- **Observable:** the log of a run; no statistic. The same class sits in the hand-landed files as
+  `handle` (ip_vpn_conf_log_support.ex.c's `warning_written`, for one); none of those models has a
+  two-partition determinism test that reaches its flag, so whether they show it is not measured.
+- **Tests:** `netlab_refport_bulk_smoke` ("cisco_aironet is the same at 1 and 2 threads"; the
+  harness `sim/tools/opnet/bulk/harness_main.cpp` had put both instances in one partition, because
+  the file has static objects, and so missed it).
+
 ### K96 — six flow-analysis sites in the Raw Packet Generator, each read and none reachable
 
 - **Module:** refport (rpg)
@@ -14835,6 +14863,10 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[k144]"` (a destination of `0x5a5a5a5a5a5a5aa5` must come back
   nil; it came back `0x5a5a5a5a5a5a5a00`), `netlab_refport_refuses_text_struct_get`,
   `netlab_refport_refuses_text_struct_set`.
+- **Since (2026-12-28):** the refusal of a set with no store registered stopped the reference's
+  own TCP at its first line that writes an address, `tcp/tcp_manager_v3.pr.c:240`. The two
+  addresses of `inet_encap_req` have a store now, which keeps the caller's pointer beside the
+  ICI; what that leaves different is finding K147.
 
 ### K145 — op_pk_nfd_get of an integer or floating point field nobody set: the reference fails, ours answers 0
 
@@ -14900,6 +14932,49 @@ should not spend it again.
   `.pk.m` with its set-at-creation flag, and a ctest that holds each registered format of the
   same name to it. Then K145's one line.
 - **Tests:** `netlab_refport_tests "[nlua]"` pins both lines.
+
+### K147 — an address set by pointer in inet_encap_req: its text is the struct at the install, not at the read
+
+- **Module:** refport (the C entry points); udp and tcp (whose `inet_encap_req` carries addresses as text)
+- **Status:** open 2026-12-28, PLAUSIBLE: a rule of ours that differs from the reference's only
+  on a path none of its callers takes. Read from the source; not measured on the reference's kernel.
+- **Reference:** `tcp/tcp_manager_v3.pr.c:237-243` (the two addresses set once, by pointer to the
+  model's own structs: "Every time we need to send an packet, we just need to set the variables
+  used here appropriately. No need to call op_ici_attr_set"), `:707-727` (assign, install,
+  `op_pk_send_forced`, uninstall; the comment at `:720-723` gives the reason: "the variables for
+  storing the destination or source might get overwritten before ip_encap gets the packet");
+  `tcp/tcp_conn_v3.pr.c:9172-9180` and `:3695-3710`, and `tcp/tcp_conn_tao_v3.pr.c` at the same
+  lines, the same pattern per connection; `rip/rip_udp_v3.pr.c:693-721`,
+  `ospf/ospf_interface_v2.ex.c:540-636` and `ospf/ospf_neighbor_v2.ex.c:500-733` (a pointer set
+  before each send, also forced);
+  `ip/ip_encap_v4.pr.c:331-349` (the reader: `dest_addr = *addr_ptr`, at the delivery)
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp` (`encap_req_addr_store`,
+  `encap_req_addr_materialise`, `encap_req_on_install`, `encap_req_on_destroy`);
+  `sim/modules/refport/src/struct_fields.hpp` (`register_ici_life_hooks`);
+  `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ici_install`, `op_ici_destroy`,
+  `op_ici_attr_set_ptr`); `sim/modules/udp/src/formats.cpp` (the format: each address one string)
+- **What differs:** the reference's ICI holds the pointer, so every reader sees the struct as it
+  stands when it reads. Ours keeps the pointer beside the ICI, keyed by the block reference C
+  holds, and the ICI itself holds text, because an ICI here carries no pointer. Reference C that
+  gets the attribute from that block is answered the very pointer, as in the reference. A reader
+  of the text is answered what the struct held when the ICI was last installed: this product's
+  own IP reads text, and so does any copy that has left the block behind, one severed on its way
+  to another partition included. For a forced send the two are the same instant. For a send that
+  is not forced, a struct assigned between the install and the delivery reads new through the
+  pointer and old through the text.
+- **Observable:** nothing found in the reference's library: the six files that create an
+  `inet_encap_req` by name and write these two attributes all send it forced. A model of a user's that set the pointer, sent with `op_pk_send` and
+  assigned the struct before the delivery would see our IP route on the earlier address.
+- **Not this finding:** one `ip_encap_ici_info` shared by every `tcp_manager_v3` in the
+  simulation (`tcp/tcp_manager_v3.pr.c:64`, file scope) and what partitioning does to it. That is
+  the classification of the model's state (finding K50, `sim/tools/opnet/ref_state_kinds.tsv`),
+  open until `tcp_manager_v3` is ported.
+- **What would settle it:** resolving a bound pointer at the reader's get of the text, which
+  needs the text reader to be told of the binding; or a measurement showing a caller that
+  depends on it.
+- **Tests:** `netlab_refport_tests "[encap_req_ptr]"`: the pointer set once and the struct
+  assigned before each of two forced sends, both readers seeing each send's address; the case
+  tagged `[k147]` pins the difference above.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 

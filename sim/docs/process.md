@@ -1172,13 +1172,15 @@ model reaches, function statics and file-scope objects alike, in the generated
 `sim/modules/refport/src/ref_shared_state.inc`. Each object is given with its models and its
 group: the connected set of models that shared objects join. `--check` (the ctest entry
 `netlab_refport_state_audit`) fails when the file is not what the script prints. Counted by the
-script on 2026-12-30 (GCC 15.2.0, no optimiser, no sanitizer, commit `771f619e` with the reasons
-reworded): **57 shared objects, 17 of them function statics, joining 44 of the 67 audited models
-into one group.** The single group is the support packages': `oms_dist_support.ex.c`'s cache of
-distribution handles alone is reached by 20 models, `oms_data_def.ex.c`'s category table by 15 and
-`oms_auto_addr_support.ex.c`'s address table by 11.
+script on 2026-12-30 (GCC 15.2.0, no optimiser, no sanitizer), on this branch merged with main
+`5eefef34`, after the bulk import: **58 shared objects, 17 of them function statics, joining 52 of
+the 87 audited models into one group.** Before bulk it was 57 objects and 44 of 67 models, also
+in one group; the twenty models bulk added made no new group. The single group is the support
+packages': `oms_dist_support.ex.c`'s cache of distribution handles alone is reached by 26 models,
+`oms_data_def.ex.c`'s category table by 17 and `oms_auto_addr_support.ex.c`'s address table by
+12.
 
-**The refusal is per object, not per group.** One group of 44 would confine every network that
+**The refusal is per object, not per group.** One group of 52 would confine every network that
 holds any two of them, for example a WLAN station and an `ip_traf_gen` that share nothing but a
 third model the network does not hold. So the check, a network-wide initialisation that refport
 registers (section 8.4, `sim/modules/refport/src/ref_shared_state.cpp`), reads the network before
@@ -1186,7 +1188,7 @@ any begsim. For each shared object, it takes the models of that object the netwo
 refuses when two of them are in two partitions. The refusal aborts in the same form as the others,
 naming both models, the object, a module of each with its partition, and the group:
 `dist_source and simple_jammer_source share oms_dist_support.ex.c:known_dist_handle_mapping in two
-partitions: source.proc in partition 0, jammer.proc in partition 1 (shared-state group 1 of 44
+partitions: source.proc in partition 0, jammer.proc in partition 1 (shared-state group 1 of 52
 models; ...)`. One model in two partitions is left to its own refusal, at its first invocation and
 in its own words, so the gates that expect those words are unchanged. A model is placed by the
 module that runs it. A child process is charged to the model that creates it, as the audit
