@@ -47,6 +47,9 @@ struct IpRequest {
     std::int64_t src_mac_addr = kMacBroadcast;  // HSRP virtual MAC, -1 = none
     std::int32_t family = kAddrFamilyV4;
     bool omit_next_hop = false;  // leave `next_addr` unwritten: an ICI built wrongly
+    // Self interrupts at the same instant before the hand-down: a request `at` time 0 with a few
+    // reaches ARP after ARP's own time-0 initialisation chain instead of in the middle of it.
+    int defer = 0;
 };
 
 // What came back up from ARP.
@@ -86,8 +89,11 @@ private:
         const ObjId me = op_id_self().value_or(kInvalidObjId);
         Network* net = op_kp_network();
         if (net && hooks_->table) (void)publish_ip_module_data(*net, self(), me, *hooks_->table);
-        for (std::size_t i = 0; i < hooks_->script.size(); ++i)
+        left_.clear();
+        for (std::size_t i = 0; i < hooks_->script.size(); ++i) {
+            left_.push_back(hooks_->script[i].defer);
             (void)op_intrpt_schedule_self(hooks_->script[i].at, static_cast<int>(i));
+        }
     }
     void handle() {
         const Interrupt& in = intrpt();
@@ -95,6 +101,11 @@ private:
             const auto i = static_cast<std::size_t>(in.code);
             if (i >= hooks_->script.size()) return;
             const IpRequest& r = hooks_->script[i];
+            if (left_[i] > 0) {
+                --left_[i];
+                (void)op_intrpt_schedule_self(in.time, static_cast<int>(i));
+                return;
+            }
             auto pk = op_pk_create(r.size_bits);
             if (!pk) return;
             Network* net = op_kp_network();
@@ -131,6 +142,7 @@ private:
     }
 
     std::shared_ptr<IpHooks> hooks_;
+    std::vector<int> left_;  // deferrals still to take, per script entry
     FsmDef def_;
 };
 

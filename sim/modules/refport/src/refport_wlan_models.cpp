@@ -865,6 +865,7 @@ process::KpStatus register_wlan_models(process::ProcessModelRegistry& reg) {
     for (const RefModel* m : {&kWlanDispatch, &kWlanMac, &kWlanMacHcf, &kWlanMacInterface}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
+        if (m->network_wide_state) reg.confine_to_one_partition(m->name);  // finding K50
     }
     if (auto r = reg.add_declarer("wlan_dispatch", &declare_wlan_dispatch); !r && first_failure) first_failure = r;
     return first_failure;

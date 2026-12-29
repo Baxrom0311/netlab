@@ -87,9 +87,13 @@ active and which is not unnumbered is registered, and every record carries the s
 index the address belongs to. The reference implementation reaches that table through a
 model-wide function; we hold one `AddressTable` per network, bound through the sim attribute
 `ARP Lower Layer Address Table` plus its type tag `ARP Lower Layer Address Table Type` (the
-handle is an opaque number that never takes part in a result). The caller owns the table and
-keeps it alive for the run; if the mode is on and no table is bound, ARP says so once in the log
-instead of blackholing the run in silence.
+handle is an opaque number that never takes part in a result). Since finding K176 closed
+(2026-12-28) `ip_arp_v4` binds one itself: its network initialisation (bind_address_table_at_start,
+`src/interface.cpp`) runs before the first begsim and, when the network holds an ARP and nothing is
+bound under those two attributes, creates a table, keeps it alive with the first ARP module and
+binds it, as the reference's IP support layer always holds its table. A caller that binds its own
+first (ARP's test fixture) keeps it. If something other than a table is bound, or the binding was
+cleared on purpose, ARP says so once in the log instead of blackholing the run in silence.
 
 Determinism of that table: entries live in an ordered map and are only ever looked up by key,
 never iterated for a result. Registrations all happen at time 0 and may run concurrently in a
@@ -104,6 +108,15 @@ with a run-ahead one partition can reach its first datagram before another has r
 the frames on the medium would depend on the thread count. The cache mode keeps no shared state
 and is bit-identical for any lookahead (`test_determinism.cpp`). Lifting the restriction needs a
 kernel-level "every partition has finished time 0" barrier.
+
+**A lookup at exactly time 0 (finding K177).** With a zero lookahead the kernel runs every time-0
+event of every partition before any later one (`sim/modules/kernel/src/simulation.cpp`, the
+run-ahead cap and the join after each window), so every lookup after time 0 sees every
+registration. A lookup at time 0 runs beside the other partitions' registrations, and is refused by
+name when the network as built does not confine its ARPs to one partition: decided before the run,
+the same at every partition count. ARPs on one node, or on nodes that each hold a module of one
+model confined to one partition (finding K50, ProcessModelRegistry::confined_to_one_partition), are
+served in event order, as the reference serves them; that is every library network.
 
 ## Determinism
 
