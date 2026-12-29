@@ -223,6 +223,7 @@ process::KpStatus register_igrp_models(process::ProcessModelRegistry& reg) {
     process::KpStatus first_failure{};
     auto r = reg.add(kIgrp.name, [] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(kIgrp)); });
     if (!r && first_failure) first_failure = r;
+    if (kIgrp.network_wide_state) reg.confine_to_one_partition(kIgrp.name);  // finding K50
     // igrp reads the reference's IP module data of its node (ref/src/igrp.pr.c:613).
     ip_bridge_client(kIgrp.name);
     if (auto d = reg.add_declarer("igrp", &declare_igrp); !d && first_failure) first_failure = d;

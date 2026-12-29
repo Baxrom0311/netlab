@@ -808,6 +808,18 @@ void IpArpV4::ip_packet_handle() {
     }
 
     if (arp_sim_eff_) {
+        // Finding K177. The reference serves a lookup at time 0 in its one sequential event order,
+        // and misses a next hop whose ARP has not registered yet. Here the ARPs of other
+        // partitions register at time 0 beside this lookup, so its answer would depend on the
+        // partitioning; it is refused by name instead, at every partition count, unless the
+        // network as built confines every ARP to one partition (bind_address_table_at_start).
+        if (addr_table_ && addr_table_->time0_lookup_may_race() && op_sim_time().value_or(SimTime{}) == SimTime{}) {
+            fatal("ARP Sim Efficiency: a unicast lookup at time 0 reads registrations that ARPs of "
+                  "other partitions make at time 0 too, in a network whose ARPs are not confined to "
+                  "one partition (finding K177)");
+            (void)op_pk_destroy(pk);
+            return;
+        }
         std::optional<AddressTable::Record> rec;
         if (addr_table_) rec = addr_table_->record(next_addr);
         if (rec) {
