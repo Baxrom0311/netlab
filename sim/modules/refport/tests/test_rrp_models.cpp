@@ -366,7 +366,8 @@ TEST_CASE("the virtual MAC write lands in the entry registered before the run, a
             CHECK(vmac != kLowerUndefined);
             CHECK(vmac >= 0);
         }
-        for (std::size_t k = 1; k < r.address_table.size(); ++k) CHECK(std::get<2>(r.address_table[k]) == kLowerUndefined);
+        for (std::size_t k = 1; k < r.address_table.size(); ++k)
+            CHECK(std::get<2>(r.address_table[k]) == kLowerUndefined);
     }
 }
 

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 91
+    open findings: 92
 
 ## Settled by a reading, and NOT a finding
 
@@ -13817,38 +13817,74 @@ should not spend it again.
 - **Tests:** none can be: the sites are not reached. The flow gate reads the three files
   (`netlab_refport_flow_gate`).
 
-### K106 — the reference's network-wide IP address table is not built
+### K106 — the reference's network-wide IP address table is built without its dual-MSFC and DHCP registrations
 
 - **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.c`)
-- **Status:** open 2026-12-23, VERIFIED -- by test; narrowed 2026-12-24 to the address table
-- **Reference:** `ip/ip_rtab_sup_v4.ex.c:26-27`, the NATO tables `ip_networks_table_handle` and
-  `ip_table_handle`, which the reference's `ip_dispatch` creates in `ip_rtab_init`
-  (`ip/ip_dispatch.pr.c:4872-4893`) and fills in `ip_dispatch_init_phase_2`: one address and one
-  network per numbered interface (`:2177-2184`) and per subinterface (`:3121-3134`, through
-  `ip_rtab_local_network_register`, `:5427`), the static routes' destinations (`:2664`), and
-  addresses alone at `:6299`, `:11669`, `:11697` and `:12271`. `hsrp_group` registers its virtual
-  address in the address table at run time (`rrp/hsrp_group.pr.c:2309-2341`).
-- **Ours:** the NETWORKS table is built since 2026-12-24, before the run, in the reference's order
-  (`sim/modules/refport/src/ip_rte_bridge.cpp`, `networks_init`; `sim/docs/node-models.md`, "The IP
-  networks table"), so this finding's first form -- `inet_rtab_network_convert` refused by name --
-  is retired with its test. The ADDRESS table is not built: `ip_table_handle` stays `OPC_NIL`, and
-  the two node-from-address lookups of `ip_support.ex.c` answer "absent" (the same file).
-  Narrowed 2026-12-28 (finding K176 closed): the table's lower-layer half, which the efficiency
-  mode of ARP fills (`ip/ip_rtab_sup_v4.ex.c:237-330`, from `ip/ip_arp_v4.pr.c:488-499`), is built
-  on our side: `sim/modules/arp/src/interface.cpp` (bind_address_table_at_start binds it before the
-  run) and `sim/modules/arp/src/ip_arp_v4.cpp` (arp_init registers into it). It is ARP's table, not
-  `ip_table_handle`: what is left of this finding is the node-from-address half that reference code
-  of the IP support layer reads.
-- **What differs:** a reference reader of the address table finds no address:
-  `inet_support_node_id_from_ip_address_get` and `inet_address_to_nodename` answer as the reference
-  does for an address nobody holds, and `hsrp_group` does not register its virtual address. The
-  table is left out because `hsrp_group` writes it during the run, from the partition it runs in,
-  and calls `op_sim_end` if it is already complete; and because the reference's order for it needs
-  the sites above, which this product's IP has no counterpart for.
-- **Observable:** a reference model of the layer naming a node by its address prints "Unknown".
-  No validation case holds a reference model of the layer.
-- **Tests:** `netlab_refport_tests "[ip_bridge]"`, "with no address table, a node lookup by address
-  answers absent".
+- **Status:** open 2026-12-23, VERIFIED -- by test; narrowed 2026-12-24 to the address table,
+  2026-12-28 to its node-from-address half, and 2026-12-30 to the dual-MSFC and DHCP
+  registrations, which are stated narrowings
+- **Reference:** `ip/ip_dispatch.pr.c:4872-4893` (`ip_rtab_init`), which creates the NATO tables
+  `ip_networks_table_handle` and `ip_table_handle` (`ip/ip_rtab_sup_v4.ex.c:26-27`). The address
+  table is filled through `ip_rtab_local_addr_register` (`ref/src/ip_rtab_sup_v4.ex.c:37-62`):
+  one address per numbered interface in `ip_dispatch_init_phase_2` (`:2177-2181`), per subinterface
+  (`:3121-3127`), per secondary address (`:9579`), the router id of an all-unnumbered OSPF router
+  (`:6299`), the dual-MSFC alternate addresses (`:11669`, `:11697`) and a DHCP client's dynamic
+  address (`:12271`). `hsrp_group` registers its configured virtual address on entering Initial
+  (`rrp/hsrp_group.pr.c:2304-2345`, our copy's lines) and writes its virtual MAC address into that
+  entry on its first election (`:2744-2760`). The first reader completes the table
+  (`nato.ex.c:589-610`).
+- **Ours:** since 2026-12-30 the bridge builds the address table before the run, beside the
+  networks table, for a network that holds a client model of the bridge
+  (`sim/modules/refport/src/ip_rte_bridge.cpp`, networks_init; the reference's procedures, copied
+  and marked, in `sim/modules/refport/src/ip_rte_bridge.c`, "The address table, before the run"):
+  every HSRP group's configured virtual address first, once per address, rrp modules in begsim order
+  and groups in the order `hsrp` creates them (`ref/src/hsrp.pr.c:363-742`); then every numbered
+  interface's address that the reference's interface table holds, in the networks table's order.
+  That is the reference's order: `hsrp_group` registers at the fourth generation of the first
+  instant (rrp_mgr's begsim, then three self interrupts, `ref/src/hsrp_group.pr.c:3407`, `:3450`,
+  `:3466`) and `ip_dispatch_init_phase_2` runs at the fifth (`ip/ip_dispatch.pr.c:850`, `:1302`,
+  `:13062`, `:13091`, `:13111`), and an instant's events run in order of their parents. The table
+  is complete before the run. The two node-from-address lookups of `ip_support.ex.c` run the
+  reference's bodies; in a network with no client model there is no table, and they refuse by name.
+  The ARP efficiency mode's lower-layer half is ARP's own table since K176 closed
+  (`sim/modules/arp/src/interface.cpp`), not this one.
+  hsrp_group's lines run unchanged, and its two NATO calls are renamed on its file alone
+  (`sim/modules/refport/CMakeLists.txt`) to wrappers in `sim/modules/refport/src/ip_rte_bridge.c`:
+  - the registration at `:2317`. The reference's guard (`:2313-2314`) asks
+    `nato_table_one_component_inet_address_entry_exists`, which searches the table's build list
+    only (`nato.ex.c:357`); once the table is complete the list is empty and the guard always lets
+    the call through, and the reference's procedure would then append the address during the run
+    (`nato.ex.c:461-464`, `nato_table_entry_add`, which may reallocate the array). The wrapper
+    answers `NATOC_TABLE_FORM_VALID` for an address the table holds -- the bridge registered it in
+    this call's place -- and refuses by name one it does not;
+  - the virtual MAC write at `:2755`, which runs as the reference's: one field of an entry
+    registered before the run, written during it, from the partition `hsrp_group` runs in (K50
+    confines the HSRP models to one). The wrapper adds the stop at an invalid index (finding K178).
+- **What differs:** (a) the dual-MSFC alternate addresses (`:11669`, `:11697`) and a DHCP client's
+  dynamic address (`:12271`) are not registered: this product's IP has neither a dual-MSFC device
+  nor a DHCP client, and the reference registers the DHCP address during the run, which would
+  grow the complete table. (b) Subinterfaces, secondary addresses and the router id of an
+  all-unnumbered router are not registered either: this product's IP reads none of those
+  configurations (its interface configuration, `sim/modules/ip/include/netlab/ip/config.hpp`, has
+  no subinterface, secondary or unnumbered form), so no such address exists here to register.
+  (c) The virtual MAC field is written during the run, from hsrp_group's partition. No reader of
+  it runs today: `ams_ipif_v4` reads lower-layer addresses (`ref/src/ams_ipif_v4.pr.c:4171-4177`)
+  through the handle IP's process record publishes as "ip table handle" (`:4355`), which this
+  product's IP does not publish, so its handle is nil and that path already ends the run; and the
+  reference's ARP helpers that read and write the field (`ref/src/ip_rtab_sup_v4.ex.c:237-370`) are
+  not called, this product's ARP keeping its own table since K176. A future reader of lower-layer
+  addresses from another partition than hsrp_group's would read a field written during the run
+  without an order between them, and needs a barrier or a refusal by name before it may run.
+- **Observable:** (a) and (b) none: the configurations they need do not exist in this product.
+  (c) none today, as above.
+- **Tests:** `netlab_refport_tests "[ip_bridge]"`, "the address table holds every interface
+  address the reference's would, under its node, in the reference's order, and the reference's
+  lookups answer from it" (the order, the node of each, the lookups and "Unknown", at 1, 2 and 4
+  partitions); `netlab_refport_tests "[rrp]"`, "the virtual MAC write lands in the entry
+  registered before the run, and the address table does not grow", "a virtual address two
+  routers configure is registered once, under the first router's node" and "hsrp_group's
+  registration call answers from the complete table"; `netlab_refport_refuses_ip_table_absent`
+  and `netlab_refport_refuses_hsrp_vip_unregistered` (the two refusals).
 
 ### K107 — the reference's view of an IP interface table keeps a Shutdown interface that has no link
 
@@ -14171,6 +14207,31 @@ should not spend it again.
   hosts, a lookup at time 0 refused with the same message at 1, 2 and 4 partitions, served one
   nanosecond later; one node's ARP served at time 0 (a miss). `netlab_device_coverage_tests
   "[K176]"` asserts that the library pair is confined.
+
+### K178 — hsrp_group writes its virtual MAC address through an unchecked index, -1 for an address the table does not hold
+
+- **Module:** refport (hsrp_group, `ref/src/hsrp_group.pr.c`)
+- **Status:** open 2026-12-30, VERIFIED by reading -- the reference's defect, refused by name
+  here, not reproduced
+- **Reference:** `rrp/hsrp_group.pr.c:2752-2757` (our copy's lines): on its first election the
+  Active state converts the group's virtual address with `inet_rtab_addr_convert`, which answers
+  `IPC_FAST_ADDR_INVALID`, -1, for an address the address table does not hold
+  (`ip/ip_rtab_sup_v4.ex.c:74-82`, `ip/ip_rte_v4.h:762`), and hands the index unchecked to
+  `nato_table_lower_layer_address_register` (`utilities/oms/nato.ex.c:651-678`), which tests only
+  `index >= array_size` (`:664`) and writes `address_array[index]->lower_layer_addr[...]` (`:672`):
+  for -1, the word before the array is read as an entry pointer and written through.
+- **Ours:** `sim/modules/refport/src/ip_rte_bridge.c`, `netlab_hsrp_nato_table_lower_layer_address_register`:
+  the call is renamed on `hsrp_group.pr.c` alone (`sim/modules/refport/CMakeLists.txt`), and the
+  wrapper ends the run by name at a negative index -- naming the procedure, `hsrp_group.pr.c:2755`
+  and this finding -- before calling the reference's procedure. hsrp_group's lines are unchanged.
+- **What differs:** where the reference corrupts memory, or faults, ours stops by name (the rule
+  of K143). What the reference's kernel then does was not measured.
+- **Observable:** none known. The group's virtual address is either its own configured one,
+  registered before the run (finding K106), or one learned from the Active router's hello
+  (`:870-900`), which is that router's configured one; neither path yields an address the table
+  lacks. The defect is in the reference's code and is reached only if that ever fails.
+- **Tests:** `netlab_refport_refuses_hsrp_vmac_invalid_index` (`sim/modules/refport/tests/test_rrp_models.cpp`,
+  the call as the Active state makes it, for an address the table does not hold).
 
 ### K172 — the refusal of a serial hub's router in another partition waited for that partition's IP to register, and was taken or not by the race between the two threads
 

@@ -604,7 +604,8 @@ TEST_CASE("the address table holds every interface address the reference's would
                                                   "10.0.7.1 R3",   "10.0.8.1 R3",      "10.0.1.2 H1",
                                                   "10.0.7.2 H3",   "10.0.8.2 H3",      "172.16.9.1 Unknown",
                                                   "150.10.4.1 Unknown", "10.0.99.99 Unknown"});
-    for (const auto& [partitions, threads] : std::vector<std::pair<std::uint32_t, std::uint32_t>>{{2, 2}, {2, 1}, {4, 4}}) {
+    const std::vector<std::pair<std::uint32_t, std::uint32_t>> splits{{2, 2}, {2, 1}, {4, 4}};
+    for (const auto& [partitions, threads] : splits) {
         const AddressRun other = run_addresses(partitions, threads);
         INFO("partitions " << partitions << " threads " << threads);
         CHECK(other.table == one.table);

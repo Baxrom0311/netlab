@@ -314,13 +314,15 @@ void on_fail_rec(ip::ModuleData& md, const ip::FailRecEvent& ev) {
 //   - first, every HSRP group's configured virtual address. hsrp_group registers it on entering
 //     Initial, three self interrupts after its creation (init_one -> init_two -> init_three ->
 //     Initial, ref/src/hsrp_group.pr.c:3407, :3450, :3466), and hsrp creates and invokes every
-//     group from rrp_mgr's begsim (ref/src/rrp_mgr.pr.c:364-367, ref/src/hsrp.pr.c:1672, :157, :742): the
-//     registrations are the fourth generation of the instant, rrp modules in begsim order and, in
-//     a module, groups in the order hsrp_groups_start creates them (hsrp_groups below);
+//     group from rrp_mgr's begsim (ref/src/rrp_mgr.pr.c:364-367; ref/src/hsrp.pr.c:1672, :157,
+//     :742): the registrations are the fourth generation of the instant, rrp modules in begsim
+//     order and, in a module, groups in the order hsrp_groups_start creates them (hsrp_groups,
+//     below);
 //   - then every numbered interface's address, at ip_dispatch_init_phase_2, the FIFTH generation
 //     (init -> wait -> wait_1 -> wait_2 -> cmn_rte_tbl: self interrupts at ip/ip_dispatch.pr.c:850,
-//     :1302, :13062 and :13091, and phase 2 on the transition at :13111), in the order and with the filters of the networks table below
-//     (ip/ip_dispatch.pr.c:2177-2181 registers the address beside the network).
+//     :1302, :13062 and :13091, and phase 2 on the transition at :13111), in the order and with
+//     the filters of the networks table below (:2177-2181 registers the address beside the
+//     network).
 // An instant's events run in order of their parents (sim/docs/kernel.md, "the reference's key"),
 // so every event of one generation runs before any of the next: every virtual address precedes
 // every interface address. The reference's other sites are not reached here, and finding K106

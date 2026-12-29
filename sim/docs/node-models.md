@@ -412,9 +412,11 @@ and `inet_address_to_nodename` (`ip_support.ex.c`), `ipnl_protwarn_mcast_no_majo
 `inet_rte_is_local_intf_name` and `ip_qos_tos_value_to_tos_name_convert`. The first two read the
 reference's network-wide address table, `ip_table_handle`, which the reference's `ip_dispatch`
 builds and this product's IP does not, and the reference's lookup dereferences it unchecked. So
-`src/ip_rte_bridge.c` answers "absent" (`OPC_OBJID_INVALID`, and the reference's own "Unknown"
-from `ip_support.ex.c:95`) while the table does not exist, which is what the stand-ins answered,
-and calls the reference's otherwise. This was missed in the first commit of the layer and found
+`src/ip_rte_bridge.c` answered "absent" (`OPC_OBJID_INVALID`, and the reference's own "Unknown"
+from `ip_support.ex.c:95`) while the table did not exist, which is what the stand-ins answered,
+and called the reference's otherwise. Since 2026-12-30 the bridge builds the table ("The IP
+networks table" below), and with no table -- a network with no client model -- the two refuse by
+name. This was missed in the first commit of the layer and found
 by reading the bridge's needs: no test reaches either name, and the one caller in a ported file
 (`oms_pkt_analyzer.ex.c:453`) runs only with a packet capture configured. `netlab_refport_tests
 [ip_bridge]` drives both outcomes, and without the guard the first case fails with an ASan SEGV in
@@ -611,11 +613,25 @@ as Unconnected or Shutdown. Interface indices are mapped across the bridge where
 The reference also leaves out a Shutdown interface with no link (`:1863`). This product's
 interface knows no link, so that rule is not applied (finding K107).
 
-**Only the networks table.** The address table `ip_table` is not built (finding K106, narrowed).
-`hsrp_group` writes it during the run and ends the simulation if it is complete; and the
-reference's order for it needs sites this product's IP has no counterpart for.
+**The address table too, since 2026-12-30** (finding K106, narrowed to the dual-MSFC and DHCP
+registrations). The same pass builds `ip_table` (`src/ip_rte_bridge.cpp`, "The address table,
+before the run"):
+- every HSRP group's configured virtual address first, once per address, rrp modules in begsim
+  order and groups in the order `hsrp` creates them. `hsrp_group` registers it on entering
+  Initial, the fourth generation of the instant, and `ip_dispatch_init_phase_2` runs at the fifth;
+- then every numbered interface's address the reference's interface table holds, in the networks
+  table's order (`:2177-2181` registers the address beside the network).
 
-**Partitions.** The table is written before the run and only read during it. Its three reference
+It is complete before the run and does not grow during it. `hsrp_group`'s two calls into it are
+renamed on its file and wrapped: its registration (`ref/src/hsrp_group.pr.c:2317`), which the
+reference's guard lets through once the table is complete because the guard searches the build
+list only, answers from the table, and an address the bridge did not register is refused by
+name; its virtual MAC write (`:2755`) is a write of one field during the run, from the one
+partition the HSRP models are confined to, into an entry registered before it, and ends the run by
+name at the index -1 the reference would write through (finding K178). No reader of that field
+runs today (finding K106 says why); one in another partition would need a barrier or a refusal.
+
+**Partitions.** The networks table is written before the run and only read during it. Its three reference
 procedures are renamed on their files and wrapped, and a use from a second partition once the
 table has been written during the run is refused by name (finding K50).
 `ref_state_kinds.tsv` marks `ip_networks_table_handle` `guarded`.
@@ -635,6 +651,14 @@ with one; a /32 loopback; two static routes):
 - **Index mapping.** On R3, whose IF1 has no stream, a reference route out of the reference's
   index 2 reaches ip::Fib out of this product's 3, and the mirror holds 4 interfaces to this
   product's 5.
+- **The address table** (2026-12-30). On the same network, the table holds the eleven addresses
+  the reference's would, under their nodes, in the reference's order, and the reference's own
+  lookups from R1 answer each node's object id and name, and "Unknown" for the two stream-less
+  interfaces' addresses and one nobody holds, the same at 1, 2 and 4 partitions. With HSRP
+  (`netlab_refport_tests "[rrp]"`): the virtual address first, under its router; registered once,
+  under the router whose begsim comes first, when two configure it; the virtual MAC address in its
+  entry after the first election and in no other, and the table's size unchanged. Shown red with
+  the table not built: an empty table, and a null-pointer read in the reference's registration.
 
 Each was shown red once: the order by creation instead of begsim order (both order cases), and
 the mirror unfiltered (the mapping case).
