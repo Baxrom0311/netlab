@@ -15,6 +15,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "netlab/netmodel/pipeline.hpp"
@@ -215,6 +216,28 @@ process::KpStatus register_ref_formats(packet::FormatRegistry& reg);
 // (process::ProcessModelRegistry::add_declarer), and Network::run_until runs it for every module
 // of the model at the start of the run. It is declared for the tests that check what it builds.
 process::KpStatus declare_model_attributes(process::Network& net, process::ObjId module);
+
+// One more row on `compound`, an existing compound object of a module running `process_model`,
+// filled as the FIRST default row the model's .pr.m declares for the compound named
+// `compound_name` (ref_prm_defaults.inc), nested compounds and their rows included. The row the
+// declarer gives a module and the rows this adds are the same. NotFound when the model or the
+// compound is not in the .inc, or the compound declares no row.
+// For a device whose node model assigns more rows than the .pr.m declares: the device library
+// carries no node-level attribute assignment (sim/docs/node-models.md section 2, finding K125).
+process::KpResult<process::ObjId> add_default_row(process::Network& net, process::ObjId compound,
+                                                  std::string_view process_model, std::string_view compound_name);
+
+// Finding K125, until the device library carries node-level attribute assignments. An ATM
+// switch's node model assigns one `Per-Port Configuration` row per port, P0..P<n-1>, on its
+// ATM_layer's `ATM Parameters` (atm4_crossconn_adv: four, read from its EMA dump,
+// ~/netlab-oracles/opnet/ema/nodes/atm4_crossconn_adv.em.c:2944-3131), and every value in them is
+// the .pr.m's row default but the port's number and name. The .pr.m declares one row, so a
+// library device has one: ports 1..n-1 then read their QoS parameters from a row that does not
+// exist, into uninitialised locals (ref/src/ams_atm_sw_v3.pr.c:1367, :1414-1443, :1725-1747).
+// This gives `atm_layer` (a module running ams_atm_layer_v3, before the run) the node model's
+// rows: row 0 named P0, and rows 1..ports-1 added with Port Number p and Port Name "P<p>".
+// Duplicate when the table does not hold exactly the one default row.
+process::KpStatus add_atm_switch_port_rows(process::Network& net, process::ObjId atm_layer, int ports);
 
 // The models themselves, for tests that want the table without a network.
 const RefModel& sink_model();

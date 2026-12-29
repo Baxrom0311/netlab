@@ -24,6 +24,7 @@
 #include <memory>
 #include <string>
 #include <tuple>
+#include <variant>
 #include <vector>
 
 #include "netlab/process/kp.hpp"
@@ -64,6 +65,9 @@ struct Run {
     std::vector<std::string> errors;
     std::string state;
     std::uint64_t invocations = 0;
+    // Each configuration compound's rows after the run; -1 where the module holds no compound.
+    int node_rows = -1;
+    int link_rows = -1;
 };
 
 // One node holding the Failure Recovery process, and a second node, `target`, for a row to name.
@@ -97,6 +101,13 @@ Run run(double until, std::int64_t modeling, const std::vector<Row>& node_rows) 
     REQUIRE(root != nullptr);
     out.state = std::string(root->engine().state_name());
     out.invocations = root->engine().invocations();
+    const auto rows_of = [&](const char* compound) {
+        const auto v = net.attr(fr, compound);
+        const ObjId* id = v ? std::get_if<ObjId>(&*v) : nullptr;
+        return id && net.valid(*id) ? static_cast<int>(net.object(*id).children.size()) : -1;
+    };
+    out.node_rows = rows_of("Node Failure/Recovery Configuration");
+    out.link_rows = rows_of("Link Failure/Recovery Configuration");
     return out;
 }
 
@@ -131,6 +142,23 @@ TEST_CASE("oms_failrec with its defaults reads two empty schedules and waits", "
     CHECK(r.errors.empty());
     CHECK(r.state == "init");
     CHECK(r.invocations == 1);
+}
+
+TEST_CASE("oms_failrec's two compounds exist, empty, when the network gives neither or only one",
+          "[refport][pr][oms_failrec]") {
+    // oms_failrec.pr.c:148-152 read both compounds into temporaries it never initialises
+    // (:114-115): the reference always resolves a compound attribute to an object, and so must
+    // this product, or an absent one hands stack contents to oms_failrec_info_record_init. Until
+    // 2026-12-28 an absent compound stayed absent; in one ASLR layout the stale value named the
+    // module itself and its children were read as rows (refport_tail_models.cpp, kDeclarers).
+    const Run none = run(1.0, 1, {});
+    CHECK(none.ok);
+    CHECK(none.node_rows == 0);
+    CHECK(none.link_rows == 0);
+    const Run node_only = run(1.0, 1, {{"target", 3.0, 0}});
+    CHECK(node_only.ok);
+    CHECK(node_only.node_rows == 1);
+    CHECK(node_only.link_rows == 0);
 }
 
 TEST_CASE("oms_failrec with modeling disabled reads no row", "[refport][pr][oms_failrec]") {

@@ -1431,6 +1431,7 @@ add_executable(netlab_refport_tests
   tests/test_fddi_ring.cpp
   tests/test_tr_ring.cpp
   tests/test_pr_pointer.cpp
+  tests/test_pr_discover_neighbour.cpp
   tests/test_esys_refusal.cpp
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp
@@ -1466,6 +1467,8 @@ add_executable(netlab_refport_tests
   tests/k121_ici_probe.c
   tests/test_k121_ici_probe.cpp
   tests/test_ici_unset_attrs.cpp
+  tests/nlua_probe.c
+  tests/test_nlua_probe.cpp
   tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
@@ -1516,6 +1519,14 @@ set_source_files_properties(tests/k6_struct_probe.c
 # tests/k121_ici_probe.c is OURS: the process code of the K121/K2 VM probe, the same way.
 set_source_files_properties(tests/k121_ici_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/nlua_probe.c is OURS: the unset-attribute VM probe's process code, INCLUDED from the probe's
+# own directory so that the text the reference runs and the text run here are one file.
+set_source_files_properties(tests/nlua_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}"
+             INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/tools/opnet/probes/unset-attrs")
+# What the reference printed for the unset-attribute probe (2026-12-28).
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NETLAB_NLUA_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/unset-attrs/run.txt")
 # What the reference printed for that probe, which the test compares against line for line.
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
@@ -1524,6 +1535,8 @@ target_compile_definitions(netlab_refport_tests PRIVATE
 # tests/test_ip_bridge.cpp runs the bridge on real routers: this product's IP with native RIP, built
 # by the RIP suite's own harness, rip/tests/ripnet.hpp, which is header-only.
 target_link_libraries(netlab_refport_tests PRIVATE netlab_rip)
+# tests/test_nlua_probe.cpp registers the three packet formats the probe creates.
+target_link_libraries(netlab_refport_tests PRIVATE netlab_apps netlab_tcp)
 target_include_directories(netlab_refport_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../rip/tests)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 

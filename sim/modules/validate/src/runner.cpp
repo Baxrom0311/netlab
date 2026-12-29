@@ -4,6 +4,7 @@
 #include "case_stb_root_and_path_cost.hpp"
 #include "case_wlan_dcf.hpp"
 #include "case_atm_svc_call.hpp"
+#include "case_atm_cbr_ubr.hpp"
 #include "case_ip_forward_chain.hpp"
 
 #include <unistd.h>
@@ -488,6 +489,7 @@ RunnerRegistry builtin_runners() {
     r.add("wlan-dcf-two-station", run_wlan_dcf_two_station);  // src/case_wlan_dcf.cpp
     r.add("wlan-dcf-two-station-refmac", run_wlan_dcf_two_station_refmac);  // src/case_wlan_dcf.cpp
     r.add("atm-uni-svc-call", run_atm_uni_svc_call);  // src/case_atm_svc_call.cpp
+    r.add("atm-cbr-ubr-priority", run_atm_cbr_ubr_priority);  // src/case_atm_cbr_ubr.cpp
     r.add("ip-forward-chain", run_ip_forward_chain);
     r.add("udp-app-throughput", run_udp_app_throughput);
     r.add("ospf-convergence", run_ospf_convergence);

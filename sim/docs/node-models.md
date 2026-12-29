@@ -812,6 +812,17 @@ Everything from here to "The tail" is history, kept as written. The tables in it
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
 
+**Branch `sim/refport-discover-neighbour` (finding K173 closed), 2026-12-26:** no census figure
+moves; what moves is what the devices do when run. Measured on this branch over main `df06bc7d`,
+GCC 15.2.0 Debug ASan/UBSan, `netlab_device_coverage_tests`, "every device the transceiver mapping
+unlocked runs through the kernel": the 24 devices that ended at t = 0 on K173 -- the 18 four-port
+ATM gateways, `DSLAM_atm8_ip8_adv`, `ethcoax2_slip8_gtwy_adv`, `ethcoax_fddi_slip8_gtwy_adv`,
+`ethcoax_fddi_tr_slip4_gtwy_adv`, `ethcoax_tr_slip8_gtwy_adv` and
+`manet_gtwy_wlan_ethernet_slip4_adv` -- all run the 10 ms now, and none is left: the C shim's
+process discovery keeps only the records whose module is connected to the searching one, as
+`utilities/oms/oms_pr.ex.c:473-497` does. Of the 188 devices the loop runs, two end, the
+token-ring and FDDI stations, by the reference's own code as before.
+
 **Branch `sim/ip-arp-dispatch-i23` (finding I23 closed), 2026-12-25:** no census figure moves,
 since no process model is added and none removed; what moves is what the devices do when run.
 Measured on this branch over main `89b8d9a7`, GCC 15.2.0 Debug ASan/UBSan,
@@ -823,6 +834,8 @@ it is K173's. The token-ring and FDDI stations end as before. The 53 run idle as
 because the library's streams carry no `ip addr index` (finding K174); D3 for them is
 `sim/modules/model/tests/test_ip_arp_devices.cpp`: two `ethernet_ip_station_adv`, the two
 streams tagged by the test, resolve each other by ARP, and B receives A's three datagrams.
+(K174 closed 2026-12-26 on branch `sim/device-stream-attrs`: the library's streams carry the node
+models' `ip addr index`, 4022 streams in 214 devices, and the test no longer tags them.)
 
 **The merge of `sim/ip-support` with main at `ebc859f7` (#337-#342, the multichannel
 point-to-point mapping among them), 2026-12-25:** the block above is `netlab_census --write` on the
@@ -881,7 +894,7 @@ the 181 end at t = 0 on our ARP, every one holding both our `ip_dispatch` and ou
 Corrected 2026-12-25: that end is not the reference's own code. The search names the module it is
 made from, and the reference keeps only processes in modules connected to it
 (`utilities/oms/oms_pr.ex.c:473-497`), one call control; our C shim drops that test and finds all
-eight (finding K173, ours).
+eight (finding K173, ours; closed 2026-12-26, and the DSLAM runs).
 
 **The merge of `sim/ip-support` (over `sim/host-models` and `sim/bus-k83`) with main #326,
 2026-12-24:** the block above is `netlab_census --write` on the merged tree, from main's 128 / 109 /
@@ -2107,6 +2120,17 @@ metatype lookups of `oms_failrec_support.ex.c:238`, `:1026` and `oms_tan.ex.c:49
 not found, and a row was silently skipped; it now takes a metatype, as `op_topo_child` does.
 The support file's information record leaves two fields unset, finding K130; here both read
 zero, which is harmless.
+**Both compounds always exist (2026-12-28).** `oms_failrec.pr.c:148-152` reads the two
+configuration compounds into temporaries it never initialises (`:114-115`); the reference always
+resolves a compound attribute to an object, so there that is safe. Here a compound the network did
+not give stayed absent, the get failed, and the stack's contents went to
+`oms_failrec_info_record_init`: in one address layout in about ten, the stale value was the
+module's own objid, its `Node Failure/Recovery Configuration` compound was read as a link row with
+no `Name`, and `oms_tan.ex.c:413-421` returned that empty decomposition without freeing it, which
+is how LeakSanitizer found it (`netlab_device_coverage_tests "[failrec]"`, Debug ASan, GCC 15.2.0,
+on the K152 branch). The run itself depended on the stack. oms_failrec now has a compound
+declarer like the other tail models (`refport_tail_models.cpp`, `kDeclarers`), so both exist,
+empty, before the first begin-simulation interrupt; test `oms_failrec's two compounds exist`.
 Tests: `netlab_refport_tests "[oms_failrec],[anim]"` (each no-animation answer; the defaults; a
 row ignored with modeling disabled, a row naming nothing skipped, a row acting only at its time)
 and `netlab_device_coverage_tests` (the library's `Failure Recovery`, D3), each shown red once;
