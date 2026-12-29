@@ -5,7 +5,7 @@
  *
  * PROVENANCE: ours (2026-12-28).  The EMA scaffolding -- the two-state process, its model
  * attributes, the module replacement, the subnet in metres, the link -- is the K154 probe's that
- * stood in ../k154-node-fail-intrpts/NLNFmk.em.c (ours, never run), itself copied from
+ * stood in ../k154-node-fail-intrpts/NLKFmk.em.c (ours, never run, removed 2026-12-28), itself copied from
  * ../k88-k89-bus/NLBUmk.em.c (ours, run in the VM); the process code is nlnf_fb.c, nlnf_init.c
  * and nlnf_exit.c beside this file, put in as string lists by mk_em.py.
  *
