@@ -124,12 +124,14 @@ nlnf_queued (const char* ndname, const char* myname, Objid me)
 static void
 nlnf_measure (Objid nd)
 	{
-	Objid	lk, tx, ch;
+	Objid	lk, tx, comp = OPC_OBJID_INVALID, ch = OPC_OBJID_INVALID;
 	double	rate = -1.0, lrate = -1.0;
 
 	lk = nlnf_link ();
 	tx = op_id_from_name (nd, OPC_OBJTYPE_PTTX, "hub_tx0");
-	ch = (tx == OPC_OBJID_INVALID) ? OPC_OBJID_INVALID : op_topo_child (tx, OPC_OBJTYPE_PTTXCH, 0);
+	/* The channel is a child of the transmitter's "channel" compound, the walk eth_mac_v2.pr.c:778 makes. */
+	if (tx != OPC_OBJID_INVALID && op_ima_obj_attr_get (tx, "channel", &comp) != OPC_COMPCODE_FAILURE && comp != OPC_OBJID_INVALID)
+		ch = op_topo_child (comp, OPC_OBJTYPE_PTTXCH, 0);
 	if (ch != OPC_OBJID_INVALID) op_ima_obj_attr_get (ch, "data rate", &rate);
 	if (lk != OPC_OBJID_INVALID)
 		{

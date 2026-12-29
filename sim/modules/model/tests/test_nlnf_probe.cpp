@@ -186,8 +186,8 @@ TEST_CASE("the node and link failure probe prints, on our kernel, the lines it i
         CHECK(r.ok);
         CHECK(r.errors.empty());
         const auto it = kOurs.find(which);
-        REQUIRE(it != kOurs.end());
-        CHECK(r.lines == it->second);
+        CHECK(it != kOurs.end());  // not REQUIRE: every run is dumped before any is pinned
+        if (it != kOurs.end()) CHECK(r.lines == it->second);
     }
 }
 
