@@ -174,8 +174,8 @@ traffic flows; in `new_port_path_cost` it is the other way round, through the th
 
 ## 6. Our side, and where it is not the reference's scenario
 
-One builder, `stb-ring`, for the three cases (`sim/modules/validate/src/
-case_stb_root_and_path_cost.cpp`): this product's own switch, hub, MAC and ON/OFF source, wired
+One builder, `stb-ring`, for the three cases
+(`sim/modules/validate/src/case_stb_root_and_path_cost.cpp`): this product's own switch, hub, MAC and ON/OFF source, wired
 port for port as the three network models have it - sixteen-port switches and sixteen-port hubs,
 the stations' explicit addresses, `Priority` 30000 on the third switch and `Cost` 50 on port 2 of
 the fourth where the scenarios set them. Three things on our side are not read from the reference:
@@ -235,6 +235,6 @@ reference's source runs high or its twenty runs drew high is not established; fi
 both sides' numbers and what would settle it. Section 3 said this case does not resolve a
 per-cent difference in rate, and it does not.
 
-**The gates.** `netlab_validate_case_stb_initial`, `_stb_new_root` and
-`_stb_new_port_path_cost` each demand their line above exactly, so a number that moves in either
+**The gates.** `netlab_validate_case_stb_initial`, `netlab_validate_case_stb_new_root` and
+`netlab_validate_case_stb_new_port_path_cost` each demand their line above exactly, so a number that moves in either
 direction fails one.

@@ -4767,7 +4767,8 @@ should not spend it again.
 ### W50 — in the `STB` ring the reference's stations deliver 1 to 1.6 % more frames than their configured rate over the declared seeds, and ours do not; six switch rates are inconclusive for it
 
 - **Module:** ethernet (validate, cases `stb-initial`, `stb-new-root`, `stb-new-port-path-cost`)
-- **Status:** open 2026-12-30, MEASURED on both sides, cause NOT established. It is not known
+- **Status:** open 2026-12-30, VERIFIED as a difference by measurement on both sides (the
+  figures below); its cause is NOT established. It is not known
   whether the reference's source runs above its configured rate or its twenty runs drew high;
   what is established is that ours runs at the configured rate.
 - **Reference:** `~/opnet_std/std-full-2026-12-24/traf_gen/bursty_source.pr.c`, the stations'
@@ -4776,8 +4777,9 @@ should not spend it again.
   packet while it falls before the end of the ON period (lines 460-463). Read 2026-12-30;
   nothing in it was found that would send more than one packet per drawn interarrival. The
   scenarios set `exponential (0.5)`, two packets a second.
-- **Ours:** `sim/modules/apps` `BurstySource`, as `sim/modules/validate/src/
-  case_stb_root_and_path_cost.cpp` configures it from the same five attributes.
+- **Ours:** the apps module's `BurstySource`, as
+  `sim/modules/validate/src/case_stb_root_and_path_cost.cpp` configures it from the same five
+  attributes.
 - **What differs:** the number of frames, not their size and not their path. Over the declared
   twenty seeds and the window [40, 120) s the reference's ten stations each receive 2.032,
   2.025 and 2.019 frames a second in the three scenarios (standard error of the twenty-run mean

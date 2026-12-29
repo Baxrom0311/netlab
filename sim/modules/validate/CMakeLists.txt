@@ -480,21 +480,30 @@ set_tests_properties(netlab_validate_case_atm_cbr_ubr_priority PROPERTIES
 # MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run <case>` one after
 # the other with other agents on the machine: 109 s, 146 s and 85 s wall, twenty runs of 120 s
 # each. The budget is over ten times the longest.
-foreach(stb_gate IN ITEMS "stb-initial|17|4" "stb-new-root|19|2" "stb-new-port-path-cost|21|0")
-  string(REPLACE "|" ";" stb_gate "${stb_gate}")
-  list(GET stb_gate 0 stb_id)
-  list(GET stb_gate 1 stb_pass)
-  list(GET stb_gate 2 stb_inconclusive)
-  string(REPLACE "-" "_" stb_name "${stb_id}")
-  add_test(NAME netlab_validate_case_${stb_name}
-    COMMAND netlab-validate run ${stb_id}
-            --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
-            --work-dir "${CMAKE_CURRENT_BINARY_DIR}/${stb_id}-work"
-            --json "${CMAKE_CURRENT_BINARY_DIR}/${stb_id}-report.json")
-  set_tests_properties(netlab_validate_case_${stb_name} PROPERTIES
-    PASS_REGULAR_EXPRESSION "summary: ${stb_pass} pass, 0 fail, ${stb_inconclusive} inconclusive, 0 without reference, 0 error"
-    TIMEOUT 1800)
-endforeach()
+add_test(NAME netlab_validate_case_stb_initial
+  COMMAND netlab-validate run stb-initial
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/stb-initial-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/stb-initial-report.json")
+set_tests_properties(netlab_validate_case_stb_initial PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 17 pass, 0 fail, 4 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 1800)
+add_test(NAME netlab_validate_case_stb_new_root
+  COMMAND netlab-validate run stb-new-root
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/stb-new-root-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/stb-new-root-report.json")
+set_tests_properties(netlab_validate_case_stb_new_root PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 19 pass, 0 fail, 2 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 1800)
+add_test(NAME netlab_validate_case_stb_new_port_path_cost
+  COMMAND netlab-validate run stb-new-port-path-cost
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/stb-new-port-path-cost-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/stb-new-port-path-cost-report.json")
+set_tests_properties(netlab_validate_case_stb_new_port_path_cost PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 21 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 1800)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.
