@@ -1,0 +1,384 @@
+/* NLNFmk.em.c.in - the template mk_em.py fills to make NLNFmk.em.c, the node and link failure
+ * probe for NetLab (findings K150, K152, K153, K154).
+ *
+ * PROVENANCE: ours (2026-12-28).  The EMA scaffolding -- the two-state process, its model
+ * attributes, the module replacement, the subnet in metres, the link -- is the K154 probe's that
+ * stood in ../k154-node-fail-intrpts/NLNFmk.em.c (ours, never run), itself copied from
+ * ../k88-k89-bus/NLBUmk.em.c (ours, run in the VM); the process code is nlnf_fb.c, nlnf_init.c
+ * and nlnf_exit.c beside this file, put in as string lists by mk_em.py.
+ *
+ * Two nodes s0 and s1 of node model NLNF<n>N -- the library's ethernet_station_adv with every
+ * processor and queue given process NLNF<n>P, failure and recovery interrupts network wide --
+ * joined by one duplex point-to-point link `s0 <-> s1' of model 100BaseT, 100 Mbit/s, delay
+ * 2^-5 s.  Its stages are named, each one the installation has compiled (dev32 objects in its
+ * listing of 2026-12-28): dpt_txdel and dpt_propdel, the kernel's defaults, and 100BaseT's own
+ * error_zero_err (no bit errors) and ecc_zero_err_bgutil, which refuses a packet on
+ * OPC_TDA_PT_ND_FAIL (ecc_zero_err_bgutil.ps.c, the rule of dpt_ecc.ps.c:31-33; dpt_ecc and
+ * dpt_error have no object, and a run naming them would compile into the installation).
+ * s0.mac writes `condition' as oms_failrec_support.ex.c:549 and :656 write it.  One letter per
+ * network, each its own run:
+ *     k   K154: what the kernel delivers to the modules of s1 while s1 is disabled (1 s to 2 s):
+ *         self, remote, forced remote, an intra-node stream, link frames both ways, statistic
+ *         wires, failure and recovery interrupts
+ *     e   K152's edges: s1 disabled five times, a frame placed on each edge of an outage
+ *     l   K150's edges for the link: the frames that leave before a failure or at a recovery
+ *     m   K150: the frames that leave while the link is disabled (alone: such a send may be fatal)
+ *     c   K153: writes that change nothing -- a link failed by its node and by its own row, a
+ *         recovery of a node that never failed, a failure of one already down -- and the failure
+ *         and recovery interrupts every module takes, by source
+ *     NLNFmk.dev32.i0.em.x <base> k|e|l|m|c
+ *     op_runsim -net_name <base> -duration 6 -seed 11 -noprompt
+ *
+ * sim/modules/model/tests/nlnf_probe.c is the same process text compiled against our kernel
+ * (rule 10 of ~/netlab-oracles/opnet/ema/README.md), on the library's ethernet_station_adv, with
+ * the failures given to the timeline before the run so that every write the process makes is
+ * checked against it.  Rule 11: the process ends the run after 4000 invocations.  Nothing here
+ * names a model the installation has not compiled: ethernet_station_adv, 100BaseT, the dpt_*
+ * stages and the ethernet_v2 format are the installation's, read where they are.
+ */
+#include <opnet.h>
+#include <ema.h>
+#include <opnet_emadefs.h>
+#include <opnet_constants.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+EMA_EXT_DECS
+
+static EmaT_Model_Id	M;
+
+static EmaT_Object_Id
+pr_position (EmaT_Model_Id m, double x, double y)
+	{
+	EmaT_Object_Id	o;
+	o = Ema_Object_Create (m, OBJ_PR_POS);
+	Ema_Object_Attr_Set (m, o, "x", COMP_CONTENTS, x, "y", COMP_CONTENTS, y, EMAC_EOL);
+	return o;
+	}
+
+static EmaT_Object_Id
+nt_position (double x, double y)
+	{
+	EmaT_Object_Id	o;
+	o = Ema_Object_Create (M, OBJ_NT_POS);
+	Ema_Object_Attr_Set (M, o, "x", COMP_CONTENTS, x, "y", COMP_CONTENTS, y, EMAC_EOL);
+	return o;
+	}
+
+/* ------------------------------------------------------------ the process */
+
+static int
+write_process (const char* out_base, const char* which_line)
+	{
+	EmaT_Model_Id	m;
+	EmaT_Object_Id	init, idle, tr, tr2;
+	Prg_List		*sv, *tv, *hb, *fb, *db, *tb, *cp, *mc, *ef, *pf, *od, *odd, *code, *xcode;
+
+	m = Ema_Model_Create (MOD_PROCESS);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("nlnf: cannot create a process model: %s\n", EmaS_Error_Condition);
+		return 0;
+		}
+	sv = (Prg_List *) prg_list_create ();
+	tv = (Prg_List *) prg_list_create ();
+	prg_list_strings_append (tv,
+		"int\t\t\titype, icode;",
+		"char\t\t\tmyname [128];",
+		"char\t\t\tndname [128];",
+		"Objid\t\t\tme, nd, peer;",
+		"Packet*\t\tpk;",
+		PRGC_NIL);
+	hb = (Prg_List *) prg_list_create ();
+	prg_list_strings_append (hb,
+		"#include <stdio.h>",
+		"#include <string.h>",
+		which_line,
+		PRGC_NIL);
+	fb = (Prg_List *) prg_list_create ();
+	prg_list_strings_append (fb,
+@FB@		PRGC_NIL);
+	code = (Prg_List *) prg_list_create ();
+	prg_list_strings_append (code,
+@INIT@		PRGC_NIL);
+	xcode = (Prg_List *) prg_list_create ();
+	prg_list_strings_append (xcode,
+@EXIT@		PRGC_NIL);
+	ef  = (Prg_List *) prg_list_create ();
+	db  = (Prg_List *) prg_list_create ();
+	tb  = (Prg_List *) prg_list_create ();
+	cp  = (Prg_List *) prg_list_create ();
+	mc  = (Prg_List *) prg_list_create ();
+	prg_list_strings_append (mc, "netlab node and link failure probe (K150, K152, K153, K154).  Not a model: a measurement harness.", PRGC_NIL);
+	pf  = (Prg_List *) prg_list_create ();
+	/* the format the process creates, declared as a process model declares the ones it uses (the
+	   NLUA probe's form); a data file of the installation, read where it is */
+	prg_list_strings_append (pf, "ethernet_v2", PRGC_NIL);
+	od  = (Prg_List *) prg_list_create ();
+	odd = (Prg_List *) prg_list_create ();
+
+	init = Ema_Object_Create (m, OBJ_PR_STATE);
+	Ema_Object_Attr_Set (m, init,
+		"name",			COMP_CONTENTS,	"INIT",
+		"Enter Execs",	COMP_CONTENTS,	code,
+		"status",		COMP_TOGGLE,	EMAC_ENABLED,	/* forced (measured, NLFDmk.em.c) */
+		"position",		COMP_CONTENTS,	pr_position (m, 100.0, 100.0),
+		"initial",		COMP_TOGGLE,	EMAC_ENABLED,
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: INIT state failed: %s\n", EmaS_Error_Condition);
+	idle = Ema_Object_Create (m, OBJ_PR_STATE);
+	Ema_Object_Attr_Set (m, idle,
+		"name",			COMP_CONTENTS,	"IDLE",
+		"Exit Execs",	COMP_CONTENTS,	xcode,
+		"status",		COMP_TOGGLE,	EMAC_DISABLED,	/* unforced */
+		"position",		COMP_CONTENTS,	pr_position (m, 300.0, 100.0),
+		"initial",		COMP_TOGGLE,	EMAC_DISABLED,
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: IDLE state failed: %s\n", EmaS_Error_Condition);
+	tr = Ema_Object_Create (m, OBJ_PR_TRANS);
+	Ema_Object_Attr_Set (m, tr,
+		"name",			COMP_CONTENTS,				"tr_0",
+		"condition",	COMP_CONTENTS,				"",
+		"condition",	COMP_INTENDED,				EMAC_DISABLED,
+		"executive",	COMP_CONTENTS,				"",
+		"executive",	COMP_INTENDED,				EMAC_DISABLED,
+		"src state",	COMP_CONTENTS,				init,
+		"dest state",	COMP_CONTENTS,				idle,
+		"path",			COMP_ARRAY_CONTENTS (0),	pr_position (m, 100.0, 100.0),
+		"path",			COMP_ARRAY_CONTENTS (1),	pr_position (m, 300.0, 100.0),
+		"label pos",	COMP_CONTENTS,				pr_position (m, 200.0, 90.0),
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: transition failed: %s\n", EmaS_Error_Condition);
+	tr2 = Ema_Object_Create (m, OBJ_PR_TRANS);
+	Ema_Object_Attr_Set (m, tr2,
+		"name",			COMP_CONTENTS,				"tr_1",
+		"condition",	COMP_CONTENTS,				"",
+		"condition",	COMP_INTENDED,				EMAC_DISABLED,
+		"executive",	COMP_CONTENTS,				"",
+		"executive",	COMP_INTENDED,				EMAC_DISABLED,
+		"src state",	COMP_CONTENTS,				idle,
+		"dest state",	COMP_CONTENTS,				idle,
+		"path",			COMP_ARRAY_CONTENTS (0),	pr_position (m, 300.0, 100.0),
+		"path",			COMP_ARRAY_CONTENTS (1),	pr_position (m, 340.0, 60.0),
+		"path",			COMP_ARRAY_CONTENTS (2),	pr_position (m, 300.0, 100.0),
+		"label pos",	COMP_CONTENTS,				pr_position (m, 340.0, 50.0),
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: self transition failed: %s\n", EmaS_Error_Condition);
+
+	Ema_Model_Attr_Set (m,
+		"state vars",			COMP_CONTENTS,	sv,
+		"temp vars",			COMP_CONTENTS,	tv,
+		"header block",			COMP_CONTENTS,	hb,
+		"function block",		COMP_CONTENTS,	fb,
+		"diag block",			COMP_CONTENTS,	db,
+		"termination block",	COMP_CONTENTS,	tb,
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: code blocks failed: %s\n", EmaS_Error_Condition);
+	Ema_Model_Attr_Set (m,
+		"child processes",		COMP_CONTENTS,	cp,
+		"model comments",		COMP_CONTENTS,	mc,
+		"ext fileset",			COMP_CONTENTS,	ef,
+		"packet formats",		COMP_CONTENTS,	pf,
+		"simulation attributes",COMP_INTENDED,	EMAC_DISABLED,
+		"ODB labels",			COMP_CONTENTS,	od,
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: model attrs failed: %s\n", EmaS_Error_Condition);
+	Ema_Model_Attr_Set (m,
+		"ODB labels descriptions",			COMP_CONTENTS,	odd,
+		"code language",					COMP_CONTENTS,	"C",
+		"temp vars in diagnostic block",	COMP_TOGGLE,	EMAC_ENABLED,
+		"temp vars in termination block",	COMP_TOGGLE,	EMAC_ENABLED,
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: model attrs 2 failed: %s\n", EmaS_Error_Condition);
+	if (Ema_Model_Write (m, (char *) out_base) == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("nlnf: process write failed: %s\n", EmaS_Error_Condition);
+		return 0;
+		}
+	printf ("nlnf: wrote %s.pr.m\n", out_base);
+	return 1;
+	}
+
+static int
+replace_all (EmaT_Model_Id m, int obtype, const char* proc)
+	{
+	EmaT_Object_Id	mod;
+	char			name [256];
+	int				n, i, done = 0;
+
+	n = 0;
+	Ema_Model_Attr_Get (m, ATTR_EMA_NUM_OBJECTS, COMP_OBTYPE (obtype), &n, EMAC_EOL);
+	for (i = 0; i < n; i++)
+		{
+		mod = Ema_Object_Nth (m, obtype, i);
+		name[0] = '\0';
+		Ema_Object_Attr_Get (m, mod, "name", COMP_CONTENTS, name, EMAC_EOL);
+		Ema_Object_Attr_Set (m, mod, "process model", COMP_CONTENTS, (char *) proc, EMAC_EOL);
+		if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+			printf ("nlnf: replacing the process of %s failed: %s\n", name, EmaS_Error_Condition);
+		/* every module hears every failure and recovery, as a routing protocol's does
+		 * (the form of ~/netlab-oracles/opnet/ema/nodes/tdma_eth_switch_adv.em.c:1565-1568) */
+		Ema_Object_Attr_Set (m, mod, "failure intrpts", COMP_CONTENTS, "network wide", EMAC_EOL);
+		if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+			printf ("nlnf: failure intrpts on %s failed: %s\n", name, EmaS_Error_Condition);
+		Ema_Object_Attr_Set (m, mod, "recovery intrpts", COMP_CONTENTS, "network wide", EMAC_EOL);
+		if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+			printf ("nlnf: recovery intrpts on %s failed: %s\n", name, EmaS_Error_Condition);
+		/* MEASURED 2026-12-22 (NLTRmk.em.c): a replaced module loses its begsim interrupt */
+		Ema_Object_Attr_Set (m, mod, "begsim intrpt", COMP_TOGGLE, EMAC_ENABLED, EMAC_EOL);
+		if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+			printf ("nlnf: begsim on %s failed: %s\n", name, EmaS_Error_Condition);
+		else
+			{
+			printf ("nlnf: %s now runs %s\n", name, proc);
+			++done;
+			}
+		}
+	return done;
+	}
+
+/* ------------------------------------- the station: ethernet_station_adv, every process ours */
+
+static int
+write_station_node (const char* base, const char* proc)
+	{
+	EmaT_Model_Id	m;
+	int				n;
+
+	m = Ema_Model_Read (MOD_NODE, "ethernet_station_adv");
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("nlnf: cannot read node model 'ethernet_station_adv': %s\n", EmaS_Error_Condition);
+		return 0;
+		}
+	n = replace_all (m, OBJ_ND_PROCESSOR, proc) + replace_all (m, OBJ_ND_QUEUE, proc);
+	if (n != 4)
+		printf ("nlnf: expected 4 modules (bursty_gen, eth_mac_intf, sink, mac), replaced %d\n", n);
+	if (Ema_Model_Write (m, (char *) base) == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("nlnf: write of %s failed: %s\n", base, EmaS_Error_Condition);
+		return 0;
+		}
+	printf ("nlnf: wrote %s.nd.m\n", base);
+	return 1;
+	}
+
+/* ------------------------------------------------------------------ the network */
+
+int
+main (int argc, char* argv [])
+	{
+	EmaT_Object_Id	top, topview, seg, segview, node [2], lk;
+	char			base [64], proc [80], nodem [80], name [32], which_line [64];
+	int				i;
+	Prg_List		*e1, *e2, *e3;
+
+	if (argc < 3 || strlen (argv [2]) != 1 || strchr ("kelmc", argv [2][0]) == NULL)
+		{
+		printf ("usage: NLNFmk.dev32.i0.em.x <base> k|e|l|m|c\n");
+		return 1;
+		}
+	Ema_Init (EMAC_MODE_ERR_PRINT, 0, (char **) 0);
+	strcpy (base, argv [1]);
+	sprintf (proc, "%sP", base);
+	sprintf (nodem, "%sN", base);
+	sprintf (which_line, "#define NLNF_WHICH '%c'", argv [2][0]);
+	if (!write_process (proc, which_line)) return 1;
+	if (!write_station_node (nodem, proc)) return 1;
+
+	M = Ema_Model_Create (MOD_NETWORK);
+	top		= Ema_Object_Create (M, OBJ_NT_SUBNET_FIX);
+	topview	= Ema_Object_Create (M, OBJ_NT_SUBNET_VIEW);
+	Ema_Object_Attr_Set (M, top,
+		"name",			COMP_CONTENTS,				"top",
+		"x position",	COMP_CONTENTS,				(double) 0,
+		"y position",	COMP_CONTENTS,				(double) 0,
+		"x span",		COMP_CONTENTS,				(double) 360,
+		"y span",		COMP_CONTENTS,				(double) 180,
+		"subnet",		COMP_CONTENTS,				EMAC_NULL_OBJ_ID,
+		"view stack",	COMP_ARRAY_CONTENTS (0),	topview,
+		"grid unit",	COMP_CONTENTS,				OPC_GRID_UNIT_DEG,
+		EMAC_EOL);
+	seg		= Ema_Object_Create (M, OBJ_NT_SUBNET_FIX);
+	segview	= Ema_Object_Create (M, OBJ_NT_SUBNET_VIEW);
+	Ema_Object_Attr_Set (M, seg,
+		"name",			COMP_CONTENTS,				"seg",
+		"x position",	COMP_CONTENTS,				(double) 0,
+		"y position",	COMP_CONTENTS,				(double) 0,
+		"x span",		COMP_CONTENTS,				(double) 0.01,
+		"y span",		COMP_CONTENTS,				(double) 0.01,
+		"subnet",		COMP_CONTENTS,				top,
+		"view stack",	COMP_ARRAY_CONTENTS (0),	segview,
+		"grid unit",	COMP_CONTENTS,				OPC_GRID_UNIT_METER,
+		EMAC_EOL);
+
+	for (i = 0; i < 2; i++)
+		{
+		sprintf (name, "s%d", i);
+		node [i] = Ema_Object_Create (M, OBJ_NT_NODE_FIXED);
+		Ema_Object_Attr_Set (M, node [i],
+			"name",			COMP_CONTENTS,	name,
+			"model",		COMP_CONTENTS,	nodem,
+			"x position",	COMP_CONTENTS,	(double) (10 * i),
+			"y position",	COMP_CONTENTS,	(double) 0,
+			"subnet",		COMP_CONTENTS,	seg,
+			EMAC_EOL);
+		if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+			printf ("nlnf: node %s failed: %s\n", name, EmaS_Error_Condition);
+		}
+
+	/* One duplex link, channel 0 of each end; the stages as the header says.  `data rate' is
+	 * 100BaseT's own 100 Mbit/s and is not set.  If `delay' does not take, the process measures
+	 * the delay from its control frame instead (nlnf_fb.c). */
+	lk = Ema_Object_Create (M, OBJ_NT_PTDUP_LINK);
+	Ema_Object_Attr_Set (M, lk,
+		"name",			COMP_CONTENTS,	"s0 <-> s1",
+		"model",		COMP_CONTENTS,	"100BaseT",
+		EMAC_EOL);
+	Ema_Object_Attr_Set (M, lk, "transmitter a", COMP_CONTENTS, "s0.hub_tx0", EMAC_EOL);
+	Ema_Object_Attr_Set (M, lk, "transmitter b", COMP_CONTENTS, "s1.hub_tx0", EMAC_EOL);
+	Ema_Object_Attr_Set (M, lk, "receiver a", COMP_CONTENTS, "s0.hub_rx0", EMAC_EOL);
+	Ema_Object_Attr_Set (M, lk, "receiver b", COMP_CONTENTS, "s1.hub_rx0", EMAC_EOL);
+	Ema_Object_Attr_Set (M, lk,
+		"packet formats",	COMP_CONTENTS,				"ethernet_v2",
+		"delay",			COMP_CONTENTS,				(double) 0.03125,	/* 2^-5 s */
+		"txdel model",		COMP_CONTENTS,				"dpt_txdel",
+		"propdel model",	COMP_CONTENTS,				"dpt_propdel",
+		"error model",		COMP_CONTENTS,				"error_zero_err",
+		"ecc model",		COMP_CONTENTS,				"ecc_zero_err_bgutil",
+		"site a",			COMP_CONTENTS,				node [0],
+		"site b",			COMP_CONTENTS,				node [1],
+		"subnet",			COMP_CONTENTS,				seg,
+		"path",				COMP_ARRAY_CONTENTS (0),	nt_position (0.0, 0.0),
+		"path",				COMP_ARRAY_CONTENTS (1),	nt_position (10.0, 0.0),
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: link failed: %s\n", EmaS_Error_Condition);
+
+	e1 = (Prg_List *) prg_list_create ();
+	e2 = (Prg_List *) prg_list_create ();
+	e3 = (Prg_List *) prg_list_create ();
+	Ema_Model_Attr_Set (M,
+		"ext fileset",		COMP_CONTENTS,	e1,
+		"keywords list",	COMP_CONTENTS,	e2,
+		"view subnet",		COMP_CONTENTS,	seg,
+		"view index list",	COMP_CONTENTS,	e3,
+		EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		printf ("nlnf: network attrs failed: %s\n", EmaS_Error_Condition);
+	if (Ema_Model_Write (M, (char *) base) == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("nlnf: network write failed: %s\n", EmaS_Error_Condition);
+		return 1;
+		}
+	printf ("nlnf: ALL WRITTEN %s (%s)\n", base, which_line);
+	return 0;
+	}

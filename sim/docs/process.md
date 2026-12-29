@@ -733,7 +733,7 @@ interrupt as before -- stream arrivals that did not come through a receiver, sel
 interrupts, statistic wires -- and only what a model does with its failure interrupt changes
 anything. What the reference's kernel withholds from a disabled node is in its binary, and its
 models point both ways (K154 cites them); the probe that settles it is written
-(`sim/tools/opnet/probes/k154-node-fail-intrpts/`) and not yet run.
+(`sim/tools/opnet/probes/node-link-fail/`, run `k`) and not yet run.
 For a node or a link, a call that changes nothing (recovering what is up, failing what is down) is
 refused, `InvalidArgument`, **pending finding K153's probe** -- the reference's tables may hold
 such a row, and whether its kernel interrupts on it is K153's open question. From a table the same

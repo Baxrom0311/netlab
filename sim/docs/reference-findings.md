@@ -14760,11 +14760,13 @@ should not spend it again.
 - **Observable:** the count of frames delivered across a failure, and which ones: at most the
   frames in flight at the failure instant and the recovery instant can differ, a handful per
   failure at the rates of the validation cases.
-- **What would settle it:** a VM probe: two nodes on a point-to-point link with a long delay
-  (10 ms), one sending a numbered frame every 1 ms across a `condition` write at a known instant
-  (failure, then recovery) from an `oms_failrec` schedule, the far node's received count read from
-  the `.ov` and each frame's number from a sink trace; compare with the frames ours delivers under
-  the same schedule (`netlab_process_tests` "K150 a failed link carries nothing").
+- **What would settle it:** runs `l` and `m` of the VM probe in
+  `sim/tools/opnet/probes/node-link-fail/` (written 2026-12-28, not yet run): a 100BaseT link of
+  delay 2^-5 s failed five times by writing its `condition`, with 2^-8 s frames placed on each edge
+  of an outage -- last bit, first bit, straddling, in flight, sent at the failure or the recovery
+  -- and the far node printing each frame it takes; `m` holds the frames sent while the link is
+  down, apart, in case such a send ends the run. The same text runs on our kernel
+  (`netlab_nlnf_probe_tests`).
 - **Tests:** `netlab_process_tests "[links][failure]"` (`sim/modules/process/tests/test_link_failure.cpp`)
   pins OUR rule, both directions and every edge, and its determinism across partitions and threads
   with the link's ends in different partitions; `netlab_ethernet_tests "[link-failure]"`
@@ -14887,10 +14889,11 @@ should not spend it again.
   node and one of its links are both scheduled to fail, and what a model that counts them does.
   The bridge acts on each one by re-running its port's role selection, so a second interrupt would
   restart that port's timers.
-- **What would settle it:** a VM probe, scheduled with K150's: one link failed both by its node
-  (`Node and attached Links`) and by its own row, and a recovery row for a node that never failed,
-  with a network-wide module counting failure and recovery interrupts by source, read from the
-  `.ov`.
+- **What would settle it:** run `c` of the VM probe in `sim/tools/opnet/probes/node-link-fail/`
+  (written 2026-12-28, not yet run): a node and its link disabled together, the link disabled
+  again, a node that never failed enabled, the node disabled again, both enabled, the link enabled
+  again, with every module of both nodes network wide printing each failure and recovery interrupt
+  and its source. The same text runs on our kernel (`netlab_nlnf_probe_tests`).
 - **Tests:** `netlab_refport_tests "[failrec_tables]"` ("the link counters", "a recovery of a node
   that never failed") pins OUR rule.
 
@@ -14922,12 +14925,12 @@ should not spend it again.
   fire, packets they answer or originate (a node failed in `Node Only` mode keeps its links up, so
   what it sends still crosses them), and, after the recovery, packets an IP module finds queued in
   its streams.
-- **What would settle it:** the VM probe written in `sim/tools/opnet/probes/k154-node-fail-intrpts/`
-  (not yet run; to be batched with K150's and K153's): a node failed in `Node Only` mode from 1 s
-  to 2 s whose process counts, by kind, the self, remote, stream (from its own node and from
-  another) and statistic interrupts addressed to it inside the outage, reads `op_strm_pksize` on
-  its input streams after the recovery, and whose statistic wire to a module of a healthy node
-  shows whether its own statistic writes still propagate; the counts are read from the `.ov`.
+- **What would settle it:** run `k` of the VM probe in `sim/tools/opnet/probes/node-link-fail/`
+  (not yet run; batched with K150's, K152's and K153's): a node disabled from 1 s to 2 s, its
+  links up, whose every module prints each interrupt it takes -- self, remote, forced remote, a
+  stream from its own node and frames from the other, statistic wires, failure and recovery --
+  with its node's `condition` at that instant, and prints `op_strm_pksize` of its input streams
+  after the recovery. The same text runs on our kernel (`netlab_nlnf_probe_tests`).
 - **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
   fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
   interrupts to a failed node's module.
