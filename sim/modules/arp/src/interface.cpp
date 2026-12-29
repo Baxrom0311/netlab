@@ -1,5 +1,9 @@
 #include "netlab/arp/interface.hpp"
 
+#include <algorithm>
+#include <map>
+#include <memory>
+#include <set>
 #include <tuple>
 
 namespace netlab::arp {
@@ -99,6 +103,52 @@ void AddressTable::clear() {
 std::size_t AddressTable::conflicts() const {
     std::lock_guard lk(mu_);
     return conflicts_;
+}
+
+process::KpStatus bind_address_table_at_start(process::Network& net) {
+    // The nodes holding an ARP, and for each node the models of its modules, in module order.
+    std::map<process::ObjId, std::set<std::string, std::less<>>> models_of_node;
+    std::set<process::ObjId> arp_nodes;
+    process::ProcessorModule* first_arp = nullptr;
+    for (const auto& m : net.modules()) {
+        const std::string& pm = m->attrs().process_model;
+        models_of_node[m->node()].insert(pm);
+        if (pm == kModelName) {
+            arp_nodes.insert(m->node());
+            if (first_arp == nullptr) first_arp = m.get();
+        }
+    }
+    if (first_arp == nullptr) return {};  // no ARP: nothing reads or writes a table
+
+    AddressTable* table = find_address_table(net);
+    // Only when nothing at all is bound: a handle someone else wrote under the two attributes, even
+    // one that is not a table, is theirs, and ARP's guards answer it (no table, wrong type tag).
+    if (table == nullptr && !net.sim_attr(kSimAttrAddressTable) && !net.sim_attr(kSimAttrAddressTableKind)) {
+        auto owned = std::make_shared<AddressTable>();
+        table = owned.get();
+        first_arp->keep_alive(owned);
+        install_address_table(net, *table);
+    }
+    if (table == nullptr) return {};
+
+    // Finding K177. One node's ARPs share the node's partition. Several nodes' ARPs share one
+    // partition in every run that is not refused when each of those nodes holds a module of one
+    // model confined to one partition (finding K50: such a model's modules in two partitions are
+    // refused by name at their first invocation).
+    bool confined = arp_nodes.size() <= 1;
+    if (!confined) {
+        const auto& first = models_of_node[*arp_nodes.begin()];
+        for (const std::string& pm : first) {
+            if (!net.models().confined_to_one_partition(pm)) continue;
+            if (std::all_of(arp_nodes.begin(), arp_nodes.end(),
+                            [&](process::ObjId n) { return models_of_node[n].contains(pm); })) {
+                confined = true;
+                break;
+            }
+        }
+    }
+    table->set_time0_lookup_may_race(!confined);
+    return {};
 }
 
 void install_address_table(process::Network& net, AddressTable& table) {

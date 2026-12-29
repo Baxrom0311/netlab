@@ -1130,6 +1130,7 @@ process::KpStatus register_atm_device_models(process::ProcessModelRegistry& reg)
                               &kAmsAtmCallSrcV3, &kAmsAtmCallNetV3, &kAmsAtmCallDstV3}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
+        if (m->network_wide_state) reg.confine_to_one_partition(m->name);  // finding K50
     }
     // ams_ipif_v4 reads the reference's IP module data of its node through IP's process record
     // (ref/src/ams_ipif_v4.pr.c:4349) and dereferences it unchecked (:4370), so its node is a
