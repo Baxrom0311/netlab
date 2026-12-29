@@ -1499,6 +1499,8 @@ add_executable(netlab_refport_tests
   tests/test_ici_unset_attrs.cpp
   tests/nlua_probe.c
   tests/test_nlua_probe.cpp
+  tests/encap_req_ptr_probe.c
+  tests/test_encap_req_pointer.cpp
   tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
@@ -1548,6 +1550,9 @@ set_source_files_properties(tests/k6_struct_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/k121_ici_probe.c is OURS: the process code of the K121/K2 VM probe, the same way.
 set_source_files_properties(tests/k121_ici_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/encap_req_ptr_probe.c is OURS and C for the reason tests/tail_c_probe.h gives.
+set_source_files_properties(tests/encap_req_ptr_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/nlua_probe.c is OURS: the unset-attribute VM probe's process code, INCLUDED from the probe's
 # own directory so that the text the reference runs and the text run here are one file.
