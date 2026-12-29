@@ -43,6 +43,22 @@ std::map<Key, IciEntry>& ici_registry() {
     static std::map<Key, IciEntry> r;
     return r;
 }
+struct IciHooks {
+    IciLifeHook on_install = nullptr;
+    IciLifeHook on_destroy = nullptr;
+};
+std::map<std::string, IciHooks>& ici_hooks() {
+    static std::map<std::string, IciHooks> r;
+    return r;
+}
+// A copy of the entry, so that no hook runs under the registry's lock.
+IciHooks hooks_of(const packet::Ici& ici) {
+    auto fmt = kp::op_ici_format(ici);
+    if (!fmt) return {};
+    const std::lock_guard lk(registry_mutex());
+    const auto it = ici_hooks().find(*fmt);
+    return it == ici_hooks().end() ? IciHooks{} : it->second;
+}
 
 }  // namespace
 
@@ -153,6 +169,19 @@ std::int64_t next_struct_handle() {
     const std::lock_guard lk(m);
     const std::int64_t n = ++seq[self];
     return (static_cast<std::int64_t>(self) << 32) | (n & 0xFFFFFFFF);
+}
+
+void register_ici_life_hooks(std::string format, IciLifeHook on_install, IciLifeHook on_destroy) {
+    const std::lock_guard lk(registry_mutex());
+    ici_hooks()[std::move(format)] = IciHooks{on_install, on_destroy};
+}
+
+void run_ici_install_hook(packet::Ici& ici) {
+    if (const auto h = hooks_of(ici); h.on_install != nullptr) h.on_install(ici);
+}
+
+void run_ici_destroy_hook(packet::Ici& ici) {
+    if (const auto h = hooks_of(ici); h.on_destroy != nullptr) h.on_destroy(ici);
 }
 
 }  // namespace netlab::refport
