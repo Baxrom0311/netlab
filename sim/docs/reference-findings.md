@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 93
+    open findings: 94
 
 ## Settled by a reading, and NOT a finding
 
@@ -15161,3 +15161,55 @@ should not spend it again.
 - **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
   fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
   interrupts to a failed node's module.
+
+### K162 — nothing in this product creates mobile_ip_mgr, so mobile_ip_reg_mgr never leaves its wait and Mobile IPv4 cannot be enabled
+
+- **Module:** ip (the child processes IP creates); refport (`mobile_ip_reg_mgr`, landed by the bulk
+  import, smoke-tested only)
+- **Status:** open 2026-12-30, VERIFIED: both sides read by hand. The reference's side is its
+  source; its behaviour with Mobile IPv4 configured was not measured on the reference's kernel.
+- **Reference:** `ip/ip_dispatch.pr.c:4491-4498`, in `ip_dispatch_cleanup_and_create_child_processes`
+  (`:4371`): "See if the local node has Mobile IP support", and if
+  `mip_sup_is_mobility_enabled (module_data)` is true, `op_pro_create ("mobile_ip_mgr", OPC_NIL)`
+  and `op_pro_invoke`, its handle kept in `module_data.mip_info_ptr->mgr_phndl`.
+  `mobile_ip/mobile_ip_support.ex.c:121-167` is the condition: the node has the attribute
+  `Mobile IPv4 Parameters`, and its row 0 is configured -- on a gateway
+  (`ip_rte_node_is_gateway`), row 0's `Interface Information` has at least one row; on a host,
+  row 0's `Home Agent IP Address` is not the text "Unassigned". `mobile_ip/mobile_ip_mgr.pr.c:150-165`:
+  the manager discovers the node's `mobile_ip_reg_mgr` by "process name" and sends it the
+  interrupt that wakes it. `mobile_ip/mobile_ip_reg_mgr.pr.c` (`ref/src`, `:369-397` and
+  `:399-466`): "This process will not enable itself unless it is invoked by Mobile IP manager
+  process in the node"; until then it registers itself and waits.
+  The node models: `Mobile IPv4 Parameters` is `Disabled` in `mobile_ip/mip_ppp_wkstn_adv.nd.m`,
+  `mobile_ip/mip_wlan_ethernet_slip4_adv.nd.m` and the six `wireless_lan/wlan*_adv.nd.m` the
+  bulk import completed, and the four `mobile_ip/mipv6_*_adv.nd.m` do not have the attribute at
+  all (read with `strings`).
+- **Ours:** `sim/modules/ip/src/dispatch.cpp` (`IpDispatch::create_children`: the output
+  interface children and the central CPU child, and no other); no process model named
+  `mobile_ip_mgr` is registered (`sim/tools/opnet/bulk_import.tsv`: it stops at "never invoked in
+  10 ms alone", being a child); none of `mobile_ip_reg_req`, `mobile_ip_reg_reply` or
+  `mobile_ip_reg_ici` is a registered format.
+- **What differs:** with Mobile IPv4 configured on a node, the reference creates `mobile_ip_mgr`,
+  which wakes `mobile_ip_reg_mgr`, which opens UDP port 434 and relays registrations. Here nothing
+  is created, so `mobile_ip_reg_mgr` stays in its wait for the whole run, and even if it were woken
+  its packets and ICI could not be created. On the four `mipv6_*` devices the two agree: the
+  attribute is absent, so the reference never creates the manager and the module never wakes
+  there either. On the other eight the default is the symbol `Disabled`; that it leaves row 0
+  unconfigured, so that the reference does not create the manager at the default either, is an
+  inference from the symbol's name -- the public attribute's definition, which maps it, is not
+  in the export (the only other files naming it are
+  `ip/ip_network_attr_conv.m.conv` and a device-creator `.gdf`).
+- **Observable:** a node with `Mobile IPv4 Parameters` configured: no registration traffic, none
+  of the "Mobile IP.Registration Traffic" statistics, no binding at the home agent. The twelve
+  devices are D2 by the census (each module's process model is registered) and their Mobile IPv4
+  is unreachable.
+- **What would settle it:** IP creating `mobile_ip_mgr` under the condition above, from the same
+  place in its child creation; `mobile_ip_mgr` (and the agent and mobile-node processes it
+  creates) registered; the three formats registered. `mobile_ip_reg_mgr` itself needs nothing:
+  the test below runs it as the reference's code is.
+- **Tests:** `netlab_refport_tests "[mobile_ip]"` (`tests/test_mobile_ip_reg.cpp`): woken by a
+  stub registered as `mobile_ip_mgr`, beside a stub UDP, `mobile_ip_reg_mgr` opens port 434,
+  turns a request's and a reply's ICI into packets to UDP field for field, turns each back into
+  the ICI it began as, and writes its four statistics -- the sent bits before the two addresses
+  are set, as `mobile_ip_reg_mgr.pr.c:329-330` and `:338-339` order it. The three formats are
+  declared in the test, from the reference's `.pk.m` and `.ic.m`.

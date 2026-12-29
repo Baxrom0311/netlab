@@ -1501,6 +1501,7 @@ add_executable(netlab_refport_tests
   tests/test_nlua_probe.cpp
   tests/encap_req_ptr_probe.c
   tests/test_encap_req_pointer.cpp
+  tests/test_mobile_ip_reg.cpp
   tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp

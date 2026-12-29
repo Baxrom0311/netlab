@@ -899,6 +899,18 @@ registry 158, D1 222, D2 219, partial 135, no model 44, one short 70 (53), trans
 devices run with 3505 point-to-point and 3 radio objects; with the landing 178, 237, 234, 136, 28,
 68 (41), 21, 211 with 3534 and 11. The same fifteen devices move, and nothing else.
 
+**Twelve of those fifteen are D2 by the census, and their Mobile IP cannot be reached yet** (finding
+K162, 2026-12-30). `mip_ppp_wkstn_adv`, `mip_wlan_ethernet_slip4_adv`, the four `mipv6_*` hosts and
+servers, and the six `wlan*_adv` routers and hosts are model-complete because `mobile_ip_reg_mgr`
+is registered, and D2 means exactly that: every module's process model is registered. It does not
+mean the module does anything. `mobile_ip_reg_mgr` waits until the node's `mobile_ip_mgr` wakes it,
+and nothing in this product creates `mobile_ip_mgr`. The reference's IP creates it only when Mobile
+IPv4 is configured on the node (`ip/ip_dispatch.pr.c:4491-4498`). So with Mobile IPv4 configured,
+these devices send no registration. At their defaults the module stays idle in the reference as
+well: on the four `mipv6_*` devices the attribute is absent, and on the other eight it is
+`Disabled`. The census definition is unchanged. What the module does once woken is checked on its
+own by `netlab_refport_tests "[mobile_ip]"`, between two stubs.
+
 **Branch `sim/llm-mac-register` (`llm_mac`), on main `45aefdb7` (#346) and its merge with
 `9b891423` (#347), 2026-12-25:** the block above is `netlab_census --write` on that tree, GCC 15.2.0
 Debug ASan/UBSan. From main's block at `45aefdb7`: registry 157 -> 158, D1 213 -> 222, D2 210 ->
