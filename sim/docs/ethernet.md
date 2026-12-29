@@ -348,6 +348,36 @@ the direct port is back as root port and forwarding by 200 s, 60 s after the rec
 the test's checkpoints, not measured convergence times. The whole of `netlab_ethernet_tests` took
 19.35 s in that run.
 
+## 6d. A frame received while its node is disabled (2026-12-28; finding K152)
+
+The reference's kernel marks a packet whose receiving node is disabled during the reception
+(`OPC_TDA_PT_ND_FAIL`, `OPC_TDA_BU_ND_FAIL`; `kernel_include/p_td_const.h:36`, `:67`) and the ecc
+stage refuses it: `dpt_ecc.ps.c:31-33` ("Do not accept packets that were received when the node was
+disabled"), `dbu_ecc.ps.c:31-34` ("If the receiving node was disabled during reception"). Ours asks
+the node's timeline the same question (`Network::node_outage_within`, `sim/docs/process.md` 8.1c)
+where each of our receivers decides:
+
+* **`eth_pt_rx`** remembers each frame's first-bit time and, at its last bit, refuses the frame if
+  its node was disabled at any instant in between -- after the bit errors are drawn, as `dpt_error`
+  draws them without reading the flag, so the receiver's random stream does not move.
+* **The coax bus medium** (`eth_bus_medium`, which delivers to every tap) refuses delivery to a tap
+  whose node was disabled from the frame's first bit there to its last. The carrier and the
+  collision state at that tap are unchanged, as `dbu_coll` does not read the flag.
+
+A frame refused this way arrived -- the receiver's busy statistic still rises and falls for it --
+and is not handed up. A node failed in `Node Only` mode (the Failure Recovery node's default) keeps
+its links up, so this, not the link, is what stops its traffic. Its own processes still run and
+still send (finding K154).
+
+Tests: `netlab_ethernet_tests "[k152]"` (`tests/test_node_failure.cpp`: every edge, placed on the
+baseline run's own reception intervals -- a frame ending at the failure instant is lost, one
+starting at the recovery instant is delivered, one spanning either edge is lost -- on a
+point-to-point link and on a bus; with bit errors, the frames delivered with an outage are exactly
+the baseline's minus those the outage covered; and the same run at every partition and thread
+count with the two stations in different partitions); `netlab_device_coverage_tests "[k152]"`
+(`model/tests/test_ptp_multichannel_devices.cpp`: two library stations and the library Failure
+Recovery node failing one in `Node Only` mode, at three partition/thread combinations).
+
 ## 7. Validation against the reference simulator (status 2026-12-10, second session)
 
 `sim/validation` has three Ethernet cases, all built through `EthBuilder`. Two of them sit at a

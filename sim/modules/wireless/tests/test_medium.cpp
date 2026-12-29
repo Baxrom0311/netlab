@@ -307,3 +307,77 @@ TEST_CASE("two overlapping transmissions interfere and both are lost", "[wireles
         CHECK(delivered > 0);
     }
 }
+
+// Finding K152: a receiver whose node is disabled. A frame whose first bit finds the node disabled
+// is noise -- the receiver does not lock on to it (`wlan_power.ps.c:144-149`) -- and a frame it
+// locked on to is refused if the node is disabled before its last bit (`wlan_ecc.ps.c:61-63`):
+// handed up with `Accept` cleared, as every locked-on frame the ecc stage refuses is (fact 32), so
+// the MAC does not acknowledge it. From the recovery on, frames lock and are delivered again.
+TEST_CASE("K152 a radio whose node is disabled locks on to nothing and accepts nothing", "[wireless][medium][k152]") {
+    const auto samples = [](Scenario& s, ObjId module, std::string_view name) {
+        std::vector<process::Sample> out;
+        if (const auto* m = s.n().module(module))
+            for (const auto& st : m->stats())
+                if (st.name == name) out.insert(out.end(), st.samples.begin(), st.samples.end());
+        return out;
+    };
+    const auto build = [](Scenario& s) {
+        auto a = s.b().add_station("a", ad_hoc(0.0, 1, 2));
+        StationOptions bo = ad_hoc(100.0, 2, 1);
+        bo.start_time = -1.0;
+        bo.interarrival = "constant (1000.0)";
+        auto b = s.b().add_station("b", bo);
+        return std::pair{a, b};
+    };
+    // The baseline: where a's first frame is at b.
+    SimTime first_start, first_end;
+    {
+        Scenario s;
+        auto [a, b] = build(s);
+        REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)).has_value());
+        REQUIRE(s.rx_of(b)->rejected() == 0);
+        bool on = false;
+        for (const auto& sm : samples(s, b.rx, stat::kRadioRxBusy)) {
+            if (sm.value == 1.0 && !on) {
+                on = true;
+                first_start = sm.time;
+            } else if (sm.value == 0.0 && on) {
+                first_end = sm.time;
+                break;
+            }
+        }
+        REQUIRE(first_end > first_start);
+    }
+    // b's node fails in the middle of that frame and recovers at 1.45 s.
+    const SimTime fail_at = SimTime::from_ps(first_start.ps() + (first_end.ps() - first_start.ps()) / 2);
+    const SimTime recover_at = SimTime::from_seconds(1.45);
+    Scenario s;
+    auto [a, b] = build(s);
+    REQUIRE(s.n().fail(b.node, fail_at));
+    REQUIRE(s.n().recover(b.node, recover_at));
+    REQUIRE(s.n().run_until(recover_at, false).has_value());
+    CHECK(s.n().errors().empty());
+    WlanMac* mb = s.mac_of(b);
+    REQUIRE(mb != nullptr);
+    // Nothing was delivered while the node was down: the first frame was refused at its end, and
+    // every reception that began during the outage was noise.
+    CHECK(mb->msdus_delivered() == 0);
+    CHECK(s.rx_of(b)->accepted() == 0);
+    CHECK(s.rx_of(b)->rejected() > 1);
+    CHECK(s.mac_of(a)->retries() > 0);
+    // The receiver locked on to the first frame -- its node was up at the first bit, so the
+    // frame's throughput is written at its start -- and to nothing that began while it was down.
+    std::size_t locked_first = 0, locked_during = 0;
+    for (const auto& sm : samples(s, b.rx, stat::kRadioRxThroughputBits)) {
+        if (sm.value <= 0.0) continue;
+        if (sm.time == first_start) ++locked_first;
+        else if (sm.time > first_start && sm.time < recover_at) ++locked_during;
+    }
+    CHECK(locked_first == 1);
+    CHECK(locked_during == 0);
+    // From the recovery on, frames lock and are delivered again.
+    REQUIRE(s.n().run_until(SimTime::from_seconds(2.5)).has_value());
+    CHECK(s.n().errors().empty());
+    CHECK(mb->msdus_delivered() > 0);
+    CHECK(s.rx_of(b)->accepted() > 0);
+}

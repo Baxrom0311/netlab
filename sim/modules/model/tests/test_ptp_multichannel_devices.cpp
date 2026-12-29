@@ -18,6 +18,7 @@
 // rpg_dispatcher.
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -816,5 +817,81 @@ TEST_CASE("a ring of library bridges with the library Failure Recovery node runs
         INFO("partitions " << parts << " threads " << threads);
         World w(process::NetworkConfig{.partitions = parts, .threads = threads});
         CHECK(failrec_ring(w, parts) == base);
+    }
+}
+
+// ---- a node failed alone (finding K152) ---------------------------------------------------------
+
+namespace {
+// Two library stations on one link, a sending to b every 10 ms from 4.5 s, and the library Failure
+// Recovery node failing b in `Node Only` mode (its default) at 6 s and recovering it at 9 s. b in
+// partition 1 when there are two. Returns what b's sink took by 6, 9 and 12 s, the frames b's
+// receiver timed by then, the link's drops and the conditions at 7 s, and both receivers' busy
+// statistics, for the determinism case.
+std::string node_only(World& w, std::uint32_t parts) {
+    w.add("Failure Recovery", "fr", 0);
+    w.add("ethernet_station_adv", "a", 0);
+    w.add("ethernet_station_adv", "b", parts > 1 ? 1 : 0);
+    w.link("a_b", "a", "hub_tx0", "hub_rx0", "b", "hub_tx0", "hub_rx0");
+    configure_station(w, "a", 1, 2, 4.5, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    failrec_rows(w, "fr", "Node Failure/Recovery Configuration", {{"b", 6.0, 0}, {"b", 9.0, 1}});
+    w.preregister();
+    std::string d;
+    for (double t : {6.0, 9.0, 12.0}) {
+        REQUIRE(w.net->run_until(SimTime::from_seconds(t), t == 12.0));
+        d += std::format("by {} sunk {} timed {}\n", t, w.sunk("b"), w.frames("b", "hub_rx0", false, 0));
+    }
+    const auto lk = w.net->find_child(0, process::ObjType::LinkDuplex, "a_b");
+    REQUIRE(lk.has_value());
+    const ObjId b_node = w.net->object(w.mod("b", "sink")).parent;
+    d += std::format("drops {} link up@7 {} node up@7 {}\n", w.net->link_drops(*lk),
+                     w.net->condition_at(*lk, SimTime::from_seconds(7.0)),
+                     w.net->condition_at(b_node, SimTime::from_seconds(7.0)));
+    for (const char* node : {"a", "b"}) {
+        d += node;
+        for (const auto& s : w.busy(node, "hub_rx0", false, 0)) d += std::format(" {}:{}", s.time.ps(), s.value);
+        d += '\n';
+    }
+    for (const auto& e : w.net->errors()) d += "error " + e.message + "\n";
+    d += std::format("ended {}\n", w.net->sim_ended());
+    return d;
+}
+}  // namespace
+
+TEST_CASE("a library station failed alone by the Failure Recovery node takes no frame until it recovers",
+          "[devices][ptp_multichannel][failrec][k152]") {
+    std::string base;
+    {
+        World w;
+        base = node_only(w, 1);
+    }
+    INFO(base);
+    REQUIRE(base.find("error ") == std::string::npos);
+    REQUIRE(base.find("ended false") != std::string::npos);
+    // `Node Only`: the link stays up and loses nothing; the node is down at 7 s.
+    CHECK(base.find("drops 0 link up@7 true node up@7 false") != std::string::npos);
+    std::size_t sunk[3] = {}, timed[3] = {};
+    {
+        std::size_t at = 0;
+        for (int i = 0; i < 3; ++i) {
+            at = base.find("sunk ", at);
+            REQUIRE(at != std::string::npos);
+            REQUIRE(std::sscanf(base.c_str() + at, "sunk %zu timed %zu", &sunk[i], &timed[i]) == 2);
+            ++at;
+        }
+    }
+    // The frames still arrive at b's receiver throughout -- about 300 of them during the outage --
+    // but none it times between the failure and the recovery is accepted. A frame accepted at its
+    // last bit just before 6 s may reach the sink at 6 s itself, hence the one.
+    CHECK(timed[1] - timed[0] > 250);
+    CHECK(sunk[0] > 100);
+    CHECK(sunk[1] - sunk[0] <= 1);
+    // From the recovery on, b takes frames again.
+    CHECK(sunk[2] - sunk[1] > 250);
+    for (auto [parts, threads] : {std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{2u, 4u}}) {
+        INFO("partitions " << parts << " threads " << threads);
+        World w(process::NetworkConfig{.partitions = parts, .threads = threads});
+        CHECK(node_only(w, parts) == base);
     }
 }
