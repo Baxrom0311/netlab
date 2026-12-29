@@ -2071,6 +2071,7 @@ def write_landed_cpp(models, rows, uni):
     out.append('    for (const RefModel* m : kAll) {')
     out.append('        auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });')
     out.append('        if (!r && first_failure) first_failure = r;')
+    out.append('        if (m->network_wide_state) reg.confine_to_one_partition(m->name);  // finding K50')
     out.append('    }')
     if decl:
         out.append('    struct Declarer {')
