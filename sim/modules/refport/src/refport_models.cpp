@@ -17,6 +17,7 @@
 #include <string_view>
 #include <variant>
 
+#include "ref_shared_state.hpp"
 #include "netlab/packet/format.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
@@ -1838,6 +1839,8 @@ const RefModel& rpg_onoff_source_model() { return kRpgOnoffSource; }
 bool ethernet_structs_registered();   // src/ref_ethernet_support.cpp
 
 process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
+    // The cross-model half of finding K50 (src/ref_shared_state.cpp); idempotent.
+    if (auto r = shared_state_register(reg); !r) return r;
     // Every model's status is reported. ProcessModelRegistry::add REFUSES a duplicate rather than
     // replacing it, so discarding one is how a device comes to look unblocked when it is not.
     auto add = [&reg](const RefModel& m) {
