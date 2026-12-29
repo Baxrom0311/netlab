@@ -2,7 +2,7 @@
 # Builds and runs the node and link failure probe (NLNF; findings K150, K152, K153, K154) in the
 # OPNET VM: five two-node networks, one question set each, six seconds of simulated time. NOT RUN
 # YET: written 2026-12-28, to be sequenced by the coordinator (the VM is one queue for everybody).
-# PROVENANCE: ours (2026-12-28). ../unset-attrs/nlnf_capture.sh (ours; run in the VM on 2026-12-28)
+# PROVENANCE: ours (2026-12-28). ../unset-attrs/nlua_capture.sh (ours; run in the VM on 2026-12-28)
 # with the prefix NLNF, five networks for its seven, a duration of 6 s, a deadline of 300 s, and the
 # letters k e l m c.
 #
@@ -20,7 +20,7 @@
 # child process, no external file) and its failure and recovery interrupts set network wide; its
 # transmitter and receiver are the node model's own. The link is the installation's 100BaseT with
 # four stages named, all four compiled in the installation for dev32 (its listing of 2026-12-28,
-# ~/windows_share/export/nlnf/inst_b0.txt): dpt_txdel, dpt_propdel (which reads link_delay, also
+# ~/windows_share/export/nlua/inst_b0.txt): dpt_txdel, dpt_propdel (which reads link_delay, also
 # compiled), error_zero_err and ecc_zero_err_bgutil (100BaseT's own, with oms_rr and oms_bgutil,
 # compiled). The one packet format, ethernet_v2, is a data file. No pipeline stage is copied.
 set -u
