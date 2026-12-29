@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 91
+    open findings: 92
 
 ## Settled by a reading, and NOT a finding
 
@@ -14656,8 +14656,8 @@ should not spend it again.
 ### K131 — llm_mac's previous-bin load is one pair of function statics shared by every LAN of the run
 
 - **Module:** refport (llm)
-- **Status:** open 2026-12-25, VERIFIED BY READING -- the reference's own process model, copied in
-  and not patched; not run here yet, because llm_mac links only once ip/ip_support.ex.c is ported
+- **Status:** open 2026-12-25, VERIFIED BY RUNNING the reference's own process model, copied in and
+  not patched (registered by branch `sim/llm-mac-register`, once ip/ip_support.ex.c was ported)
 - **Reference:** `llm/llm_mac.pr.m` as op_mko generated it, verbatim at
   `sim/modules/refport/ref/src/llm_mac.pr.c` (line numbers ours).
   (a) `llm_mac_previous_bin_stats_get` keeps `last_bin_bps_load` and `last_bin_pkcount` as
@@ -14671,7 +14671,8 @@ should not spend it again.
   by it. So `last_bin_avg_pksize` (`:300`), a state variable, becomes an infinity or a NaN. It is
   the same object the caller passed for the second result (`:3973`), and `:4149-4155` overwrites it
   before the function returns. Nothing reads the bad value.
-- **Ours:** none yet. The file is compiled as written once it joins the build. The audit
+- **Ours:** none. The file is compiled as written (`sim/modules/refport/src/refport_tail_models.cpp`,
+  `llm_mac_table`). The audit
   (`sim/tools/opnet/ref_state_kinds.tsv`) classifies both statics `network`, and so
   `sim/modules/refport/src/ref_network_wide_models.inc` marks llm_mac network-wide. The FSM
   therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-235`).
@@ -14680,8 +14681,16 @@ should not spend it again.
   partitions the order would not be, and that is what the refusal prevents.
 - **Observable:** in a network with two or more shared LANs in "Load Based" mode, one LAN's
   contention delay depends on the load another LAN had in its last bin. The leak is bounded by
-  the bin (`bin_size`, 1 s, `:84`).
-- **Tests:** none run yet. The partition refusal gets its ctest when llm_mac is registered.
+  the bin (`bin_size`, 1 s, `:84`). Measured on two hand-built shared 10BaseT LANs, GCC 15.2.0
+  Debug, branch `sim/llm-mac-register` at `a100913f`: LAN B's frame in the same bin as its
+  previous one comes back after 2.0011545 ms when LAN A carried 3 Mbit/s in its first bin, and
+  after 2.000 ms (the two link delays, no contention) when A carried nothing
+  (`sim/docs/node-models.md`, "The LAN model"). No library device shows it yet: the nine LAN
+  devices run switched (K133), and since I23 closed (#353) they run idle as far as IP goes: the
+  library carries no IP `Interface Information` rows, so their ip_dispatch is `inactive` (still so
+  on the merge of main 2d5b7cbd, where K174's closing gave their streams `ip addr index`).
+- **Tests:** `netlab_refport_tests "[k131]"` (`sim/modules/refport/tests/test_llm_mac.cpp`) pins the
+  leak and its absence; ctest `netlab_refport_refuses_llm_mac_two_partitions` pins the refusal.
 
 ### K132 — nineteen flow-analysis sites in llm_mac and its support file, two of them reachable
 
@@ -14712,6 +14721,40 @@ should not spend it again.
   this product that is an ASan report and an abort. What it does in the reference depends on its
   allocator.
 - **Tests:** `netlab_refport_flow_gate`, which fails if any count moves.
+
+### K133 — the nine library LAN devices all run as a 10BaseT switched LAN, whatever their node model says
+
+- **Module:** model (the device library), refport (llm); found by registering the reference's
+  `llm_mac`
+- **Status:** open 2026-12-25, VERIFIED by running the nine devices from their documents; what each
+  node model sets the attributes to is read from the strings of its `.nd.m`, not decoded
+- **Reference:** each of the nine node models (`llm/eth10T64_lan_adv.nd.m`,
+  `eth10T64_shared_lan_adv`, `eth_shared_lan_adv`, `eth_switched_lan_adv`, `fddi_shared_lan_adv`,
+  `fddi_switched_lan_adv`, `llm_lan_adv`, `tr_shared_lan_adv`, `tr_switched_lan_adv`) carries
+  node-level assignments to its `llm_mac` module's attributes -- `llm_mac.LAN_type`,
+  `llm_mac.LAN_technology` and `llm_mac.number_of_workstations` in every one, and
+  `llm_mac.eth_lan_performance` or `llm_mac.ring_lan_performance` in those whose medium uses it --
+  and names its LAN in its own description ("FDDI Shared LAN", "Ethernet Switched LAN"). The
+  model reads the three at `sim/modules/refport/ref/src/llm_mac.pr.c:393`, `:407` and `:411`.
+- **Ours:** `sim/modules/model/library/devices/llm.json` gives the `llm_mac` module no attributes,
+  and `module_attr_presets.tsv` carries `MAC Parameters` presets only. So the module gets the
+  `.pr.m`'s declared defaults (`sim/modules/refport/src/ref_prm_defaults.inc`): `LAN_type`
+  Ethernet (10BaseT), `LAN_technology` Switched, ten workstations, `eth_lan_performance` "Load
+  Based".
+- **What differs:** all nine devices run as a 10BaseT switched LAN of ten workstations. The two
+  FDDI and the two token-ring devices run as Ethernet, and the four shared devices run as switched.
+  In the reference each runs as its node model sets it.
+- **Observable:** every result of a network that holds one of these devices: the LAN's speed (10
+  Mbit/s instead of FDDI's 100, token ring's 4 or 16), its service (the switched LAN's three
+  stages instead of the shared medium's contention), and its registry record (no
+  `sub_protocol` "shared_lan" on a shared device, `llm_mac.pr.c:940-946`).
+- **Same root as K125:** the device library drops the attribute assignments a node model makes to
+  its modules. K125 is the ATM switch's `Per-Port Configuration` rows; this is llm_mac's
+  attributes. The fix that closes both is one piece of work, not per device: decode the node-level
+  attribute assignments from each `.nd.m` into the library. It is not done on this branch.
+- **Tests:** `netlab_device_coverage_tests "[llm]"` (`sim/modules/model/tests/test_llm_devices.cpp`)
+  asserts only what holds under the defaults, and pins the missing `sub_protocol` on the four
+  shared devices.
 
 ### K141 — a SAR segment's bit ranges: the kernel names four properties, and what their values are is read here, not measured
 

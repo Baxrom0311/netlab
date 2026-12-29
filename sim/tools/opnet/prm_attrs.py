@@ -426,6 +426,7 @@ GENERATED = [
     'manet/manet_rte_mgr.pr.m',
     'wireless_lan/wlan_dispatch.pr.m',
     'wireless_lan/wlan_mac_interface.pr.m',
+    'llm/llm_mac.pr.m',
     # The models the bulk import landed (sim/tools/opnet/bulk_import.py land, sim/docs/bulk-import.md).
     'zigbee/802_15_4_mac.pr.m',
     'base/acb_fifo_ms.pr.m',

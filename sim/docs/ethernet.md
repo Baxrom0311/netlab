@@ -1862,3 +1862,6 @@ One difference is stated, not hidden: taking the structure out does not shrink t
 144 bits. Whether the reference's get does is not measured. The one caller destroys the frame
 before anything reads its size (`llm_mac.pr.c:4678`). `netlab_refport_tests "[llm]"` runs all
 three ways through the reference's own create, copy and destroy procedures, in both directions.
+Since branch `sim/llm-mac-register` the model itself runs: `sim/modules/refport/tests/test_llm_mac.cpp`
+sends frames whose fields are set as named fields across shared LANs, and llm_mac reads them in
+place (`llm_mac.pr.c:1699`, `:1838`, `:3553`) and copies them to every linked member.

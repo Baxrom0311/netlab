@@ -750,6 +750,64 @@ merge with that finding's closing all 51 run. In 10 ms igrp runs
 its begsim and initial states and sends nothing (its first update is at 5 s), so in those devices
 it is started, not exercised; the igrp cases above are its test.
 
+### The LAN model (2026-12-25)
+
+**`llm_mac` runs as itself.** `llm/llm_mac.pr.c`, verbatim in `sim/modules/refport/ref/src/` since
+#345, joins the build now that `ip/ip_support.ex.c` does (#346). Its table is read off the file by
+`pr_fsm_table.py` and its interrupt settings and attribute defaults off `llm/llm_mac.pr.m` by
+`prm_attrs.py` (`src/refport_tail_models.cpp`, `llm_mac_table`; `src/ref_prm_defaults.inc`). A whole
+LAN is one node: `number_of_workstations` internal members behind the node's IP and ARP, and one
+external member at the far end of each linked port.
+
+**It completes nine devices, all D2:** the nine the census named one model short of it
+(`eth10T64_lan_adv`, `eth10T64_shared_lan_adv`, `eth_shared_lan_adv`, `eth_switched_lan_adv`,
+`fddi_shared_lan_adv`, `fddi_switched_lan_adv`, `llm_lan_adv`, `tr_shared_lan_adv`,
+`tr_switched_lan_adv`). The block below is `netlab_census --write` on the branch after the merge
+with main `9b891423`, GCC 15.2.0 Debug ASan/UBSan: registry 157 -> 158, D1 213 -> 222, D2 210 ->
+219, run with transceivers 188 -> 197, point-to-point transmitters and receivers 3265 -> 3505 each
+(two devices of 64 ports, seven of 16).
+
+**They all run as a 10BaseT switched LAN (finding K133).** The library gives the `llm_mac` module no
+attributes, so every one of the nine runs with the `.pr.m`'s defaults: Ethernet (10BaseT),
+switched, ten workstations, `eth_lan_performance` "Load Based". The node models set their own; the
+library drops them, as it drops the ATM switch's port rows (K125). Decoding node-level attribute
+assignments from the `.nd.m` files closes both, and is not done here.
+
+**D3** (`netlab_device_coverage_tests "[llm]"`, `sim/modules/model/tests/test_llm_devices.cpp`)
+asserts only what holds under the defaults. Each of the nine holds our `ip_dispatch` and
+`ip_arp_v4`; on this branch's tree before the merge with `df06bc7d` (#353) each ended at t = 0 on
+finding I23 (85 devices did, 76 before the nine), and since #353 closed I23 each runs the whole
+10 ms, idle as far as IP goes. Each case asserts the running module's record -- one process
+under protocol "mac", node_type "lan_mac", "wkstn count" 10, an auto-assigned address that is not
+negative, no "sub_protocol" (written for a shared LAN only) -- its state `idle`, that nothing
+ended the run, IP in `inactive` and ARP in `WAIT`. IP is inactive because the node has no IP
+interface: the library carries no `Interface Information` rows (`test_ip_arp_devices.cpp` writes
+its stations' rows with `ip::apply_config`), and ip_dispatch with none goes to `inactive`, "the
+node has no active interface" (`sim/modules/ip/src/dispatch.cpp:29`, `:96`). Since main #361
+closed K174 the nine's streams carry `ip addr index` (two each); on the merge of `2d5b7cbd` that
+changed none of the above. None of the nine is K173's: none holds `eth_mac_v2`, `ams_ipif_v4` or
+`wlan_dispatch`. Two of the nine run at 1, 2 and 4 threads with the same result.
+
+**On a shared LAN, finding K131 is measured** (`netlab_refport_tests "[llm]"`,
+`sim/modules/refport/tests/test_llm_mac.cpp`). The library cannot set a LAN to Shared (K133), and
+when this was written I23 ended every library run at t = 0, so the nodes are built by hand: llm_mac and one port, `LAN_technology`
+Shared, every other attribute the default, each port linked (1 ms each way) to an endpoint of the
+test's that sends 12000-bit ethernet_v2 frames and records each frame the LAN sends back to it.
+Measured on the GCC 15.2.0 Debug ASan/UBSan build of `a100913f`:
+
+| | B's frame at 1.2 s | B's frame at 1.6 s |
+|---|---|---|
+| LAN A idle in its first bin | 2.000 ms | 2.000 ms |
+| LAN A at 3 Mbit/s in its first bin (250 frames) | 2.000 ms | 2.0011545 ms |
+
+2.000 ms is the two link delays: with no load in the previous bin the contention delay is exactly
+zero (`llm_mac.pr.c:4175-4179`). B's second frame is in the same bin as its first, so it reads the
+function static that A's frame at 1.5 s has just set to A's first-bin load (`:4104`, `:4147`), and
+waits 1.15 us of contention drawn at 3 Mbit/s, though nothing of A's ever reaches B. The idle case
+runs after the loaded one in the same process, which also shows that the static is put back
+between runs. The two LANs give the same echoes, to the bit, at 1, 2 and 4 threads; in two
+partitions the model is refused by name (ctest `netlab_refport_refuses_llm_mac_two_partitions`).
+
 ### The census
 
 **The figures, generated.** The block below is written by `netlab_census --write`
@@ -767,25 +825,24 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **177** |
+| process models in the registry | **158** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **228** |
-| **D2** buildable today | **225** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 202, holding 3294 / 3294 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 20 models |
+| **D1** model-complete | **222** |
+| **D2** buildable today | **219** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 197, holding 3505 / 3505 point-to-point, 47 / 47 bus and 3 / 3 radio transmitters / receivers |
 | model-complete and refused by name | 3 |
-| partially covered | 145 |
-| no model at all | 28 |
-| exactly one model short | 77 |
-| ...of which D2 the moment that model lands | 50 |
-| ...of which transceiver-free | **21** |
+| partially covered | 135 |
+| no model at all | 44 |
+| exactly one model short | 70 |
+| ...of which D2 the moment that model lands | 53 |
+| ...of which transceiver-free | **22** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
 model short, by the model, where it would complete more than one device (devices/of which D2 at
-once): `llm_mac` 9/9, `tdma_mac` 7/0, `wimax_mac` 7/0, `docsis_cmts` 4/0, `frms_frad_mgr_v2` 3/3,
-`smart_mac` 3/0, `srp_mac_v2` 3/3, `umts_gtp` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2,
-`tpal_aal5_if_v2` 2/2. The registry's names, every D1 device and each refusal's reason are in
+once): `mobile_ip_reg_mgr` 12/12, `tdma_mac` 5/0, `docsis_cmts` 4/0, `srp_mac_v2` 3/3, `umts_gtp`
+3/3, `docsis_cm` 2/0, `frms_frad_mgr_v2` 2/2, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2, `wimax_mac`
+2/0. The registry's names, every D1 device and each refusal's reason are in
 `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
@@ -836,6 +893,29 @@ no error, each device runs 10 ms (the eight without a radio in the bulk case of
 and nothing asserts what any of them does. No run opened a reference data file the export lacks
 (`sim/docs/bulk-import.md` lists the nine its sources name, the three of them the full export of
 2026-12-24 holds, and every model's cause).
+
+**Branch `sim/llm-mac-register` (`llm_mac`), on main `45aefdb7` (#346) and its merge with
+`9b891423` (#347), 2026-12-25:** the block above is `netlab_census --write` on that tree, GCC 15.2.0
+Debug ASan/UBSan. From main's block at `45aefdb7`: registry 157 -> 158, D1 213 -> 222, D2 210 ->
+219, run 188 -> 197, point-to-point 3265 -> 3505, partially covered 144 -> 135, one short 79 -> 70
+(of which D2 at once 62 -> 53). Exactly the nine devices `short llm_mac 9 9` named; no other line
+moved. "The LAN model", above, says what each of them does. On its merge with `df06bc7d` (#352,
+#353, 2026-12-26) `netlab_census --check` reports the block current, and the nine join the devices
+#353 found running: of the 197 the transceiver case runs, the same 24 end on K173 and the token-ring
+and FDDI stations end as before; the nine run the 10 ms. On its merge with `86158b6b` (#363, K173
+closed) the block is still current and none of the 197 ends on K173: the two that end are the
+token-ring and FDDI stations, by the reference's own code.
+
+**Branch `sim/refport-discover-neighbour` (finding K173 closed), 2026-12-26:** no census figure
+moves; what moves is what the devices do when run. Measured on this branch over main `df06bc7d`,
+GCC 15.2.0 Debug ASan/UBSan, `netlab_device_coverage_tests`, "every device the transceiver mapping
+unlocked runs through the kernel": the 24 devices that ended at t = 0 on K173 -- the 18 four-port
+ATM gateways, `DSLAM_atm8_ip8_adv`, `ethcoax2_slip8_gtwy_adv`, `ethcoax_fddi_slip8_gtwy_adv`,
+`ethcoax_fddi_tr_slip4_gtwy_adv`, `ethcoax_tr_slip8_gtwy_adv` and
+`manet_gtwy_wlan_ethernet_slip4_adv` -- all run the 10 ms now, and none is left: the C shim's
+process discovery keeps only the records whose module is connected to the searching one, as
+`utilities/oms/oms_pr.ex.c:473-497` does. Of the 188 devices the loop runs, two end, the
+token-ring and FDDI stations, by the reference's own code as before.
 
 **Branch `sim/ip-arp-dispatch-i23` (finding I23 closed), 2026-12-25:** no census figure moves,
 since no process model is added and none removed; what moves is what the devices do when run.
