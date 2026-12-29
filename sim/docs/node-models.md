@@ -2865,6 +2865,14 @@ devices, 0 of 820. `netlab_device_coverage_tests` passes with no pin moved, and 
 the re-import that followed moved 204 restatements back from refused, which changes
 module_attrs.tsv and index.tsv only.)
 
+**What the registry does not move.** These counts come from the documents and the reference's
+`.pr.m` files alone, so a model joining the registry moves none of them: the bulk import (#370) took
+D2 from 219 to 234 and left every one as it was. What it changes is how many of the values sit in a
+device that runs. Of the bulk's 15 newly model-complete devices, 13 carry 71 values between them
+(`wlan2_router_adv` 10, `eth4_slip4_discovery_server_adv` 9, the four `mipv6_*` and `wlan_server_adv`
+and `wlan_wkstn_adv` 6 each, ...), with 857 restatements, 139 refused and 218 out of scope;
+`sna_mainframe` and `wimax_attr_definer_adv` carry none.
+
 **What became of every assignment** is `sim/modules/model/library/devices/module_attrs.tsv`, one
 row per assignment (device, module, attribute, source, symbol, status, reason), and four columns of
 `index.tsv` count them per device. Over the 401 imported node models:
