@@ -128,6 +128,14 @@ add_library(netlab_refport
   ref/src/ip_rte_slot.ex.c
   ref/src/ip_sim_attr_cache.ex.c
   ref/src/umts_gtp_support.ex.c
+  # umts/umts_gtp.pr.c and umts/umts_sgsn.pr.c, the core network's GTP and SGSN processes
+  # (sim/umts-gtp, 2026-12-30), registered in src/refport_tail_models.cpp, with the one file of
+  # their closure the build did not already hold: umts_logical_ch_support.ex.c. The other three --
+  # umts_support.ex.c, umts_pathloss_file_support.ex.c, oms_wireless_support.ex.c -- came in with
+  # the bulk import's umts_layer1_mgr (cmake/bulk_models.cmake).
+  ref/src/umts_gtp.pr.c
+  ref/src/umts_sgsn.pr.c
+  ref/src/umts_logical_ch_support.ex.c
   ref/src/oms_buffer.ex.c
   ref/src/oms_dim_stat_support.ex.c
   ref/src/oms_dl.ex.c

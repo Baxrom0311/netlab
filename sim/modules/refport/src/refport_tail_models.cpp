@@ -133,6 +133,20 @@ void _op_llm_mac_terminate(void);
 void _op_llm_mac_diag(void);
 void _op_llm_mac_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/umts_gtp.pr.c and ref/src/umts_sgsn.pr.c define.
+void umts_gtp(void);
+::VosT_Poolmem_Class_Desc* _op_umts_gtp_init(int* init_block_ptr);
+void* _op_umts_gtp_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_umts_gtp_terminate(void);
+void _op_umts_gtp_diag(void);
+void _op_umts_gtp_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+void umts_sgsn(void);
+::VosT_Poolmem_Class_Desc* _op_umts_sgsn_init(int* init_block_ptr);
+void* _op_umts_sgsn_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_umts_sgsn_terminate(void);
+void _op_umts_sgsn_diag(void);
+void _op_umts_sgsn_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/oms_failrec.pr.c defines.
 void oms_failrec(void);
 ::VosT_Poolmem_Class_Desc* _op_oms_failrec_init(int* init_block_ptr);
@@ -770,6 +784,154 @@ const FsmDef& llm_mac_table() {
     return def;
 }
 
+// umts/umts_gtp: the GTP tunnelling process of the UMTS core network -- the `gtp` module of the
+// three library GGSNs (umts_ggsn_slip8_adv, umts_ggsn_ethernet2_slip8_adv,
+// umts_ggsn_atm8_ethernet8_slip8_adv), of the three SGSN gateways beside umts_sgsn
+// (umts_sgsn_ethernet9_atm_slip_adv, umts_sgsn_ethernet_atm9_slip_adv,
+// umts_sgsn_ethernet_atm_slip9_adv) and of the two RNCs. `UMTS node type` (SGSN, GGSN, RNC) says
+// which. `init1` (begsim) initialises its state and registers the process, then waits one
+// zero-time self interrupt; the three `init_before_ip` states wait three more, and on their way
+// check that exactly one UDP process is connected to it and ask it for a receive port
+// (ref/src/umts_gtp.pr.c, umts_gtp_udp_initial_setup); `init2` and `init3`, after IP has
+// initialised, find the node's higher layer (an SGSN's or an RNC's) or, on a GGSN, the address of
+// its loopback (ip_loopback_address_from_node_id). In `idle` a packet goes up, down or into a
+// tunnel.
+//
+// What this product does with it:
+//  - It reaches network-wide state (the HLR database, the UMTS UE tables, the logical channels;
+//    src/ref_network_wide_models.inc): the FSM refuses it in more than one partition (finding K50).
+//  - A nil process handle, where an SGSN or RNC finds no higher layer (:446-449), is refused by
+//    name (finding K179).
+const FsmDef& umts_gtp_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/umts_gtp.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "umts_gtp";
+        d.initial = "init1";
+        d.states = {
+            {"idle", false, "e0", "x0", ""},
+            {"init1", false, "e1", "x1", ""},
+            {"init2", false, "e2", "x2", ""},
+            {"init3", false, "e3", "x3", ""},
+            {"tunnel search", true, "e4", "", ""},
+            {"decap", true, "e5", "", ""},
+            {"to high", true, "e6", "", ""},
+            {"tunnel mgmt", true, "e7", "", ""},
+            {"gtp encap", true, "e8", "", ""},
+            {"to udp", true, "e9", "", ""},
+            {"to ip", true, "e10", "", ""},
+            {"init_before_ip1", false, "e11", "x11", ""},
+            {"init_before_ip2", false, "e12", "x12", ""},
+            {"init_before_ip3", false, "e13", "x13", ""},
+        };
+        d.transitions = {
+            {"idle", "tunnel search", "c0_0", "", ""},  // FWD_PKT
+            {"idle", "to udp", "c0_1", "", ""},  // SEND_TO_UDP
+            {"idle", "tunnel mgmt", "c0_2", "", ""},  // TIMER_EXPIRED || REM_MSG
+            {"idle", "decap", "c0_3", "", ""},  // PROCESS_PKT
+            {"idle", "idle", "default", "", ""},
+            {"init1", "init_before_ip1", "c1_0", "", ""},  // SELF_NOTIF
+            {"init1", "init1", "default", "", ""},
+            {"init2", "init3", "default", "", ""},
+            {"init3", "idle", "default", "", ""},
+            {"tunnel search", "gtp encap", "c4_0", "", ""},  // TUNNEL_FOUND
+            {"tunnel search", "tunnel mgmt", "c4_1", "", ""},  // START_TUNNEL
+            {"tunnel search", "idle", "c4_2", "", ""},  // TUNNEL_ERROR
+            {"decap", "tunnel mgmt", "c5_0", "", ""},  // RCVD_GTP_MSG
+            {"decap", "to high", "c5_1", "", ""},  // TO_HIGH_LAYER
+            {"decap", "to ip", "c5_2", "", ""},  // TO_IP
+            {"decap", "idle", "c5_3", "", ""},  // !TUNNEL_FOUND
+            {"to high", "idle", "default", "", ""},
+            {"tunnel mgmt", "gtp encap", "c7_0", "", ""},  // SEND_GTP_MSG
+            {"tunnel mgmt", "idle", "default", "", ""},
+            {"gtp encap", "to udp", "default", "", ""},
+            {"to udp", "idle", "default", "", ""},
+            {"to ip", "idle", "default", "", ""},
+            {"init_before_ip1", "init_before_ip2", "c11_0", "", ""},  // SELF_NOTIF
+            {"init_before_ip1", "init_before_ip1", "default", "", ""},
+            {"init_before_ip2", "init_before_ip3", "c12_0", "", ""},  // SELF_NOTIF
+            {"init_before_ip2", "init_before_ip2", "default", "", ""},
+            {"init_before_ip3", "init2", "c13_0", "", ""},  // SELF_NOTIF
+            {"init_before_ip3", "init_before_ip3", "default", "", ""},
+        };
+        // The model's state variables are the struct in ref/src/umts_gtp.pr.c and are not restated.
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("umts_gtp"));
+        d.doc = "The reference's own umts_gtp, generated from umts/umts_gtp.pr.m by the reference's op_mko: "
+                "GTP tunnelling between an SGSN, a GGSN and an RNC, over UDP.";
+        return d;
+    }();
+    return def;
+}
+
+// umts/umts_sgsn: the SGSN's mobility and session management -- the `sgsn` module of the SGSN
+// devices (umts_sgsn_adv and the three SGSN gateways), each of which also holds a umts_gtp.
+// `INIT` (begsim) initialises and registers the process under umts_protocol "cn"; the three
+// `init_before_ip` states wait one zero-time self interrupt each, and `INIT2`, after IP, finds the
+// node's GTP and checks, once for the network, that the CN IDs are unique (ref/src/umts_sgsn.pr.c,
+// :2155-2190). `WAIT` takes the UE's attach, PDP, RAB, service and detach messages and the timers.
+//
+// What this product does with it:
+//  - It reaches network-wide state (src/ref_network_wide_models.inc): the FSM refuses it in more
+//    than one partition (finding K50).
+const FsmDef& umts_sgsn_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/umts_sgsn.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "umts_sgsn";
+        d.initial = "INIT";
+        d.states = {
+            {"INIT", false, "e0", "x0", ""},
+            {"WAIT", false, "e1", "x1", ""},
+            {"ATTACH", true, "e2", "", ""},
+            {"PDP ACTIVATE", true, "e3", "", ""},
+            {"RAB SETUP", true, "e4", "", ""},
+            {"SERVICE REQ", true, "e5", "", ""},
+            {"PAGING", true, "e6", "", ""},
+            {"PDP MODIFY", true, "e7", "", ""},
+            {"DETACH", true, "e8", "", ""},
+            {"INIT2", false, "e9", "x9", ""},
+            {"init_before_ip1", false, "e10", "x10", ""},
+            {"init_before_ip2", false, "e11", "x11", ""},
+            {"init_before_ip3", false, "e12", "x12", ""},
+        };
+        d.transitions = {
+            {"INIT", "init_before_ip1", "default", "", ""},
+            {"WAIT", "ATTACH", "c1_0", "", ""},  // ATTACH
+            {"WAIT", "PDP ACTIVATE", "c1_1", "", ""},  // PDP_REQ || T3385_EXP || GTP_RES
+            {"WAIT", "DETACH", "c1_2", "", ""},  // DETACH
+            {"WAIT", "RAB SETUP", "c1_3", "", ""},  // RAB_RESP || RAB_REL || TRAB_ASSGT_EXP
+            {"WAIT", "PDP MODIFY", "c1_4", "", ""},  // RAB_MODIFY || PDP_MODIFY || T3386_EXP
+            {"WAIT", "SERVICE REQ", "c1_5", "", ""},  // SERVICE
+            {"WAIT", "PAGING", "c1_6", "", ""},  // PKT_ARVL
+            {"WAIT", "WAIT", "default", "", ""},
+            {"ATTACH", "WAIT", "default", "", ""},
+            {"PDP ACTIVATE", "RAB SETUP", "c3_0", "", ""},  // (CONN_M && PDP_REQ) || (GTP_READY)
+            {"PDP ACTIVATE", "WAIT", "default", "", ""},
+            {"RAB SETUP", "PDP ACTIVATE", "c4_0", "", ""},  // !PDP_C && RAB_RESP
+            {"RAB SETUP", "WAIT", "default", "", ""},
+            {"SERVICE REQ", "WAIT", "c5_0", "", ""},  // RAB
+            {"SERVICE REQ", "PDP ACTIVATE", "c5_1", "", ""},  // CONN_M && !PDP_C && !RAB
+            {"SERVICE REQ", "RAB SETUP", "c5_2", "", ""},  // CONN_M && PDP_C && !RAB
+            {"PAGING", "WAIT", "default", "", ""},
+            {"PDP MODIFY", "RAB SETUP", "c7_0", "", ""},  // PDP_MODIFY
+            {"PDP MODIFY", "WAIT", "default", "", ""},
+            {"DETACH", "WAIT", "default", "", ""},
+            {"INIT2", "WAIT", "default", "", ""},
+            {"init_before_ip1", "init_before_ip2", "default", "", ""},
+            {"init_before_ip2", "init_before_ip3", "default", "", ""},
+            {"init_before_ip3", "INIT2", "default", "", ""},
+        };
+        // The model's state variables are the struct in ref/src/umts_sgsn.pr.c and are not restated.
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("umts_sgsn"));
+        d.doc = "The reference's own umts_sgsn, generated from umts/umts_sgsn.pr.m by the reference's op_mko: "
+                "the SGSN's attach, PDP context and RAB management for the UEs of its routing area.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -791,6 +953,8 @@ NETLAB_REF_MODEL(kSerialHub, serial_hub);
 NETLAB_REF_MODEL(kOmsFailrec, oms_failrec);
 NETLAB_REF_MODEL(kManetRteMgr, manet_rte_mgr);
 NETLAB_REF_MODEL(kLlmMac, llm_mac);
+NETLAB_REF_MODEL(kUmtsGtp, umts_gtp);
+NETLAB_REF_MODEL(kUmtsSgsn, umts_sgsn);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -811,7 +975,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
                               &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo,
                               &kSmartMacConfig, &kDocsisAttributeDefiner, &kSerialHub, &kOmsFailrec,
-                              &kManetRteMgr, &kLlmMac}) {
+                              &kManetRteMgr, &kLlmMac, &kUmtsGtp, &kUmtsSgsn}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
         if (m->network_wide_state) reg.confine_to_one_partition(m->name);  // finding K50
@@ -830,6 +994,8 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
         {"docsis_attribute_definer", &declare_from_prm<prm::index_of("docsis_attribute_definer")>},
         {"manet_rte_mgr", &declare_from_prm<prm::index_of("manet_rte_mgr")>},
         {"llm_mac", &declare_from_prm<prm::index_of("llm_mac")>},
+        {"umts_gtp", &declare_from_prm<prm::index_of("umts_gtp")>},
+        {"umts_sgsn", &declare_from_prm<prm::index_of("umts_sgsn")>},
         // Both of oms_failrec's configuration compounds, empty when not given. The reference always
         // resolves a compound attribute to an object, so oms_failrec.pr.c:148-152 read them into
         // temporaries it never initialises (:114-115); without the compound the get failed, the
