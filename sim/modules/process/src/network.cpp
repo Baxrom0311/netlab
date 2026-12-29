@@ -771,6 +771,32 @@ bool Network::condition_at(ObjId obj, SimTime t) const {
     return link_up(obj, t);
 }
 
+std::optional<Network::NodeOutage> Network::node_outage_within(ObjId node, SimTime from, SimTime to) const {
+    auto it = node_conds_.find(node);
+    if (it == node_conds_.end()) {
+        // Once the run has started, a node without a timeline is enabled throughout (run_until
+        // gave every node disabled at the start one). Before it, its own `condition` decides.
+        if (started_ || condition_at(node, from)) return std::nullopt;
+        return NodeOutage{from, std::nullopt};
+    }
+    const NodeCondRec& r = it->second;
+    if (to < from) to = from;
+    // The state after the k-th flip is the start's when k is even (link_up's rule).
+    auto first = std::upper_bound(r.changes.begin(), r.changes.end(), from);
+    const auto k = static_cast<std::size_t>(first - r.changes.begin());
+    const bool up_at_from = k % 2 == 0 ? r.up_at_start : !r.up_at_start;
+    SimTime down = from;
+    if (up_at_from) {
+        // Up at `from`: the next flip, if it is within (from, to], is a failure.
+        if (first == r.changes.end() || *first > to) return std::nullopt;
+        down = *first;
+        ++first;
+    }
+    // Down from `down`: the next flip is the recovery, if it is still within the reception.
+    if (first != r.changes.end() && *first <= to) return NodeOutage{down, *first};
+    return NodeOutage{down, std::nullopt};
+}
+
 bool Network::link_up(ObjId link, SimTime t) const {
     auto it = links_.find(link);
     if (it == links_.end()) return true;
@@ -947,6 +973,14 @@ KpStatus Network::run_until(SimTime end, bool final) {
                 return kp_fail(KpError::InvalidArgument);
             }
             m->node_priority_ = static_cast<std::int32_t>(np);
+        }
+        // A node disabled from the start and never failed or recovered gets its constant
+        // timeline now, so that node_outage_within reads no attribute during the run (finding
+        // K152). Its `condition` reads the same from it (condition_at).
+        for (std::size_t i = 0; i < objects_.size(); ++i) {
+            const auto id = static_cast<ObjId>(i);
+            if (objects_[i].type != ObjType::Node || node_conds_.contains(id)) continue;
+            if (!condition_at(id, sim_->now())) node_conds_.try_emplace(id, NodeCondRec{false, {}});
         }
         started_ = true;
         const SimTime t0 = sim_->now();

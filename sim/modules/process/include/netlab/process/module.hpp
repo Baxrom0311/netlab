@@ -717,7 +717,9 @@ public:
     // as writing a node's `condition` does not in the reference's kernel -- the reference's
     // Failure Recovery node fails them itself, by its `Node Failure Mode`, and so does ours
     // (refport, the Failure Recovery schedules; finding K151). A failed node's modules still run
-    // and it still receives packets (finding K152).
+    // (finding K154), but a packet it receives while it is disabled is not accepted: each receiver
+    // model (eth_pt_rx, the coax bus medium, the radio receiver) asks node_outage_within over the
+    // reception, as the reference's ecc stages read the kernel's `ND_FAIL` (finding K152).
     //
     // For a node or a link, a call that changes nothing -- failing what is down, recovering what is
     // up -- is refused (InvalidArgument) PENDING finding K153's probe, not because the reference
@@ -750,6 +752,28 @@ public:
     // has one. Anything without a timeline is enabled.
     bool condition_at(ObjId obj, SimTime t) const;
     bool condition_has_timeline(ObjId obj) const;
+    // A node's outage within a reception, from its `condition` timeline: the first instant of
+    // [from, to] at which the node is disabled, and the first instant after it, still within
+    // (from, to], at which it is enabled again; nullopt when it is enabled for the whole of
+    // [from, to]. A failure covers [t_fail, t_recover), as a link's does (finding K150), so a
+    // reception that ends at the failure instant overlaps it and one that starts at the recovery
+    // instant does not. Each receiver model asks this of its own node (finding K152): the
+    // reference's ecc stages refuse a packet "received when the node was disabled"
+    // (`pipeline_stages/dpt_ecc.ps.c:31-33`), "during reception" (`dbu_ecc.ps.c:31-34`).
+    //
+    // A pure function of a timeline that no partition can change during a run (fail / recover
+    // are refused then), so the answer is the same in every partition and thread. A node whose
+    // `condition` is disabled when the run starts and which has no timeline is given a constant
+    // one then (run_until), so that this never reads the attribute store during a run; a write of
+    // a node's `condition` after the run has started does not move it.
+    struct NodeOutage {
+        SimTime down;
+        std::optional<SimTime> up;
+    };
+    std::optional<NodeOutage> node_outage_within(ObjId node, SimTime from, SimTime to) const;
+    bool node_up_throughout(ObjId node, SimTime from, SimTime to) const {
+        return !node_outage_within(node, from, to).has_value();
+    }
     // Packets lost to the link's failures so far, both directions and every channel.
     std::uint64_t link_drops(ObjId link) const;
     // A module's failure or recovery interrupt mode, and its `failure intrpts` / `recovery

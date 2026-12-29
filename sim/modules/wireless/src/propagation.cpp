@@ -496,6 +496,10 @@ netmodel::Stage power_stage(const Config& c, std::function<RunContext*()> run) {
             p = dbm_to_w(w_to_dbm(p) + ns3::jakes_gain_db(osc, t_s));
         }
         td.rcvd_power_w = p;
+        // The reference power stage's node rule, which no propagation model changes
+        // (`wlan_power.ps.c:144-149`; netmodel::stages::radio_power; finding K152): a valid
+        // packet to a disabled node is noise, its power computed and drawn all the same.
+        if (td.node_failed && td.match == netmodel::MatchStatus::Valid) td.match = netmodel::MatchStatus::Noise;
     };
 }
 

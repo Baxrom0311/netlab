@@ -204,8 +204,17 @@ public:
     // indexed by OPC_TDA_RA_*, kernel_include/p_td_const.h:83-155), as the reference's kernel
     // leaves them on a packet its pipeline delivers. The attributes this medium has no value for
     // (latitude and longitude, geocentric positions, antenna patterns and pointing, modulation
-    // and spreading-code objects, node failure times) stay unset.
-    void write_tda(packet::Packet& pk, const TransmissionData& td) const;
+    // and spreading-code objects) stay unset.
+    //
+    // `nd_fail` and `nd_recov` are the receiving node's outage within the reception
+    // (Network::node_outage_within; finding K152): OPC_TDA_RA_ND_FAIL (62) is set, to the instant
+    // the node was disabled, when there was one, and OPC_TDA_RA_ND_RECOV (63), to the instant it
+    // was enabled again, when that was within the reception too (p_td_const.h:146-147). Every
+    // reader of either in the reference asks only whether it is set (`op_td_is_set`:
+    // `wlan_power.ps.c:144`, `wlan_ecc.ps.c:63`, `dra_power.ps.c:55`, `dra_ecc.ps.c:38`, and no
+    // pipeline stage or process model reads ND_RECOV at all), so the VALUES are ours.
+    void write_tda(packet::Packet& pk, const TransmissionData& td, std::optional<SimTime> nd_fail = std::nullopt,
+                   std::optional<SimTime> nd_recov = std::nullopt) const;
 
     // ---- per-receiver reception state ---------------------------------------------------------
     // The inbox is keyed by (start_rx in ps, reception id) because receptions do NOT arrive in
