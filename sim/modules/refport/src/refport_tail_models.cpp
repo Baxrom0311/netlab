@@ -814,6 +814,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
                               &kManetRteMgr, &kLlmMac}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
+        if (m->network_wide_state) reg.confine_to_one_partition(m->name);  // finding K50
     }
     struct Declarer {
         const char* model;
