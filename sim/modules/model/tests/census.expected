@@ -3,21 +3,21 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 157
+registry 158
 devices 401
 library_models 165
 d0 4
-d1 213
-d2 210
-partial 144
+d1 222
+d2 219
+partial 135
 uncovered 44
-one_short 79
-one_short_d2 62
+one_short 70
+one_short_d2 53
 one_short_txfree 22
 refused 3
-run_with_transceivers 188
-pt_tx 3265
-pt_rx 3265
+run_with_transceivers 197
+pt_tx 3505
+pt_rx 3505
 bus_tx 47
 bus_rx 47
 radio_tx 3
@@ -117,6 +117,7 @@ model isis_interface_fsm
 model isis_neighbor_fsm
 model jam_pulse_proc
 model legacy_protocols
+model llm_mac
 model manet_rte_mgr
 model mpls_config
 model mpls_discovery_mgr
@@ -222,6 +223,8 @@ device atm_station_adv D2
 device atm_uni_dest_adv D2
 device atm_uni_src_adv D2
 device atm_wkstn_adv D2
+device eth10T64_lan_adv D2
+device eth10T64_shared_lan_adv D2
 device eth16_ethch16_fddi16_tr16_switch_adv D2
 device eth2_fddi2_tr2_switch_adv D2
 device eth4_fddi4_tr4_switch_adv D2
@@ -229,6 +232,8 @@ device eth4_slip4_multihomed_client_adv D2
 device eth4_slip4_multihomed_server_adv D2
 device eth64_sl64_cloud_adv D2
 device eth6_ethch6_fddi6_tr6_switch_adv D2
+device eth_shared_lan_adv D2
+device eth_switched_lan_adv D2
 device ethcoax16_bridge_adv D2
 device ethcoax2_bridge_adv D2
 device ethcoax2_slip8_gtwy_adv D2
@@ -310,8 +315,10 @@ device fddi8_hub_adv D2
 device fddi_cache_server_adv D2
 device fddi_one_armed_router_adv D2
 device fddi_server_adv D2
+device fddi_shared_lan_adv D2
 device fddi_slip8_gtwy_adv D2
 device fddi_station_adv D2
+device fddi_switched_lan_adv D2
 device fddi_tr_slip8_gtwy_adv D2
 device fddi_wkstn_adv D2
 device flan_config D2
@@ -326,6 +333,7 @@ device ip_vpn_config D2
 device jam_pulsed_adv D1
 device jam_sb_adv D1
 device lightweight_node D2
+device llm_lan_adv D2
 device load_balancer_e16 D2
 device manet_gtwy_wlan_ethernet_slip4_adv D2
 device mpls_config D2
@@ -387,8 +395,10 @@ device tr_one_armed_router_adv D2
 device tr_pkt_analyzer_adv D2
 device tr_printer_adv D2
 device tr_server_adv D2
+device tr_shared_lan_adv D2
 device tr_slip8_gtwy_adv D2
 device tr_station_adv D2
+device tr_switched_lan_adv D2
 device tr_wkstn_adv D2
 device wlan_eth_bridge_adv D2
 device wlan_station_adv D2
@@ -400,7 +410,6 @@ refusal jam_pulsed_adv -- transceiver 'tx' is a radio served by 'jam_pulse_proc'
 refusal jam_sb_adv -- transceiver 'rt_0' is a radio served by 'simple_jammer_source', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
 # exactly one model short, by the model: devices, of which D2 the moment it lands
 short mobile_ip_reg_mgr 12 12
-short llm_mac 9 9
 short tdma_mac 5 0
 short docsis_cmts 4 0
 short srp_mac_v2 3 3

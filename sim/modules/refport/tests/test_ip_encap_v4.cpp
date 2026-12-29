@@ -188,6 +188,13 @@ extern "C" const char* __lsan_default_suppressions() {
            // Debug: 53616 bytes in 2140 allocations, every direct one under one of the two.
            "leak:llm_lan_performance_table_build\n"
            "leak:llm_lan_performance_adjustment_table_build\n"
+           // llm_mac itself (tests/test_llm_mac.cpp, 2026-12-25): its state-variable initialiser,
+           // its two waits and its per-member set-up allocate the LAN's queues, lists, tables, ICI
+           // and background state for the life of the run, and the model has no termination
+           // block (ref/src/llm_mac.pr.c:5554), so its terminate frees the state block only.
+           // Measured with this line off, GCC 15 Debug, the five [llm] cases: 13896 bytes in 218
+           // allocations, every direct one with a frame in llm_mac.pr.c.
+           "leak:llm_mac.pr.c\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes

@@ -81,7 +81,11 @@ OBSERVES = {"lock": ("no", "yes, on purpose"), "constant": ("no", "no"),
 
 
 def compiled_in():
-    text = open(os.path.join(refport, "CMakeLists.txt")).read()
+    # Comments first: a comment inside the list may name a file that is not in it, or close a
+    # parenthesis, and until 2026-12-25 one did both -- the list was read as ending inside the
+    # comment above llm_support.ex.c, so the three files after it read as not compiled and
+    # ref/src/llm_mac.pr.c, which the comment named, as compiled.
+    text = re.sub(r"#[^\n]*", "", open(os.path.join(refport, "CMakeLists.txt")).read())
     block = text[text.index("add_library(netlab_refport"):]
     block = block[:block.index(")")]
     return set(re.findall(r"ref/src/(\S+\.c)", block))
