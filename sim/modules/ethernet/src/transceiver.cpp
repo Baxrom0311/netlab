@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "netlab/ethernet/formats.hpp"
+#include "netlab/ethernet/topology.hpp"
 #include "netlab/netmodel/pipeline.hpp"
 
 namespace netlab::ethernet {
@@ -85,6 +86,39 @@ void PtpTransmitter::init_enter() {
     }
 }
 
+// A hub repeats a frame as it arrives; it does not transmit it again. The reference's transmission
+// delay stage for Ethernet links, eth_hub_txdel_bgutil.ps.c, asks once per channel whether the
+// module feeding the transmitter registered the protocol `eth_hub`
+// (oms_pipeline_tx_ch_mode_determine, oms_pipeline.ex.c: `result = EthC_From_Hub`) and then charges
+// such a frame nothing: `if (chan_state_ptr->chan_mode == EthC_From_Hub) ... tx_delay = 0.0;`,
+// "the transmission delay was already calculated enroute to the hub". The value goes into the
+// packet's OPC_TDA_PT_TX_DELAY, which is also how long the far receiver is busy with the frame; no
+// other stage of the pipeline (dpt_propdel_bgutil, error_zero_err, ecc_zero_err_bgutil) looks at
+// the channel's mode. So both ends are instantaneous here: the hub's transmitter (in_hub) and the
+// receiver its frames arrive at (PtpReceiver::fed_by_hub). Finding W49.
+bool PtpTransmitter::in_hub() {
+    if (!in_hub_) in_hub_ = node_has_protocol(node_of(self_), "eth_hub");
+    return *in_hub_;
+}
+
+bool PtpReceiver::fed_by_hub() {
+    if (fed_by_hub_) return *fed_by_hub_;
+    bool hub = false;
+    const ObjId here = node_of(self_);
+    // The far transmitter: the source of the stream that carries the link, or, in a network built
+    // with link objects, the transmitter on this receiver's link that is not this node's.
+    for (const StreamRef& s : in_streams_of(self_))
+        if (node_of(s.module) != here && node_has_protocol(node_of(s.module), "eth_hub")) hub = true;
+    if (auto* m = op_kp_module(); m != nullptr && !hub) {
+        const process::Network& net = m->network();
+        if (const auto link = net.link_of(self_))
+            for (ObjId tx : net.associations(*link, process::TopoAssoc::In, process::ObjType::PtTx))
+                if (node_of(tx) != here && node_has_protocol(node_of(tx), "eth_hub")) hub = true;
+    }
+    fed_by_hub_ = hub;
+    return hub;
+}
+
 void PtpTransmitter::start_next(std::size_t k) {
     Channel& c = ch_[k];
     if (c.queue.empty()) return;
@@ -95,7 +129,8 @@ void PtpTransmitter::start_next(std::size_t k) {
     (void)op_stat_write(c.busy_stat, 1.0);
     const SimTime now = op_sim_time().value_or(SimTime{});
     const int code = k == 0 ? kTrxTxDone : kTrxTxDoneChannelBase + static_cast<int>(k);
-    if (auto ev = op_intrpt_schedule_self(now + bit_time(bits, c.rate), code)) c.done = *ev;
+    const SimTime on_the_wire = in_hub() ? SimTime{} : bit_time(bits, c.rate);  // W49
+    if (auto ev = op_intrpt_schedule_self(now + on_the_wire, code)) c.done = *ev;
     // The frame reaches the far receiver when its first bit arrives: the stream carries the
     // link's propagation delay.
     (void)op_pk_send(std::move(pk), static_cast<int>(k));
@@ -244,7 +279,11 @@ void PtpReceiver::idle_exit() {
         c.rx.push_back(Channel::Reception{std::move(*pk), now});
         (void)op_stat_write(c.busy_stat, 1.0);
         const int code = k == 0 ? kTrxRxDone : kTrxRxDoneChannelBase + static_cast<int>(k);
-        if (auto ev = op_intrpt_schedule_self(now + bit_time(bits, c.rate), code)) c.done = *ev;
+        // A frame a hub repeats was timed on its way into the hub (W49, above).
+        // Its reception here then has no length, and the node-outage check in finish() (K152) is
+        // a test of this one instant: the reference's kernel is given the same zero delay.
+        const SimTime hold = fed_by_hub() ? SimTime{} : bit_time(bits, c.rate);
+        if (auto ev = op_intrpt_schedule_self(now + hold, code)) c.done = *ev;
         return;
     }
     if (in.type == process::IntrptType::Self) {
