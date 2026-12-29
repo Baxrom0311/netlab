@@ -286,31 +286,48 @@ ValidationCase wlan_pcf_vs_dcf() {
         "capture mode normal; the 21 vectors of each run exported with op_cvov -vector_data at 17 "
         "digits (the case notes, section 3). The capture is kept outside this repository.";
 
-    // The bands: four standard errors of the difference of the two twenty-run means, rounded up to
-    // one significant figure, relative to the reference's mean (the case notes, section 2).
-    // PLACEHOLDER 0.5 until both sides' per-run standard deviations are measured.
-    const double band = 0.5;
+    // The bands, by the rule declared before the capture (the case notes, section 2): four standard
+    // errors of the difference of the two twenty-run means, each side's per-run sample standard
+    // deviation over sqrt(20), added in quadrature, rounded UP to one significant figure, relative
+    // to the reference's mean. MEASURED 2026-12-30: ours by the twenty per-seed tests of this case
+    // built at 7bfac881 (GCC 15.2 Debug, ASan and UBSan), the reference's from the staged capture
+    // of 2026-12-24 through parse-export; both reduced by the harness. 4 SE in percent before the
+    // rounding is the comment on each line. A band is never loosened afterwards.
     const std::string G = "(global)";
     c.stats = {
-        pcf_stat(G, "Wireless LAN.Load (bits/sec)", Reduction::SumPerTime, "global: load", "bit/s", band,
+        pcf_stat(G, "Wireless LAN.Load (bits/sec)", Reduction::SumPerTime, "global: load", "bit/s", 0.02,  // 1.19
                  "Wireless LAN.Load (bits/sec)"),
-        pcf_stat(G, "Wireless LAN.Throughput (bits/sec)", Reduction::SumPerTime, "global: throughput", "bit/s", band,
+        pcf_stat(G, "Wireless LAN.Throughput (bits/sec)", Reduction::SumPerTime, "global: throughput", "bit/s",
+                 0.02,  // 1.19
                  "Wireless LAN.Throughput (bits/sec)"),
-        pcf_stat(G, "Wireless LAN.Delay (sec)", Reduction::Mean, "global: delay, mean", "s", band,
+        pcf_stat(G, "Wireless LAN.Delay (sec)", Reduction::Mean, "global: delay, mean", "s", 0.2,  // 12.07
                  "Wireless LAN.Delay (sec)"),
         pcf_stat(G, "Wireless LAN.Media Access Delay (sec)", Reduction::Mean, "global: media access delay, mean", "s",
-                 band, "Wireless LAN.Media Access Delay (sec)"),
+                 0.2,  // 12.89
+                 "Wireless LAN.Media Access Delay (sec)"),
     };
-    for (const char* n : {"PCF_wkstn 1", "PCF_wkstn 2", "DCF_wkstn 3", "DCF_wkstn 4", "PCF_wkstn 5", "PCF_wkstn 6",
-                          "PCF_wkstn 7", "PCF_wkstn 8", "AP"}) {
-        const std::string node = n;
+    struct NodeBands {
+        const char* node;
+        double delay;  // 0 for the access point, which records none: nothing is addressed to it
+        double mad;
+    };
+    for (const NodeBands& b : {NodeBands{"PCF_wkstn 1", 0.05, 0.04},   // 4.19, 3.33
+                               NodeBands{"PCF_wkstn 2", 0.05, 0.04},   // 4.45, 3.99
+                               NodeBands{"DCF_wkstn 3", 0.3, 0.2},     // 21.59, 12.66
+                               NodeBands{"DCF_wkstn 4", 0.3, 0.2},     // 21.86, 13.61
+                               NodeBands{"PCF_wkstn 5", 0.04, 0.04},   // 3.68, 3.59
+                               NodeBands{"PCF_wkstn 6", 0.05, 0.05},   // 4.03, 4.72
+                               NodeBands{"PCF_wkstn 7", 0.06, 0.07},   // 5.05, 6.74
+                               NodeBands{"PCF_wkstn 8", 0.2, 0.09},    // 14.19, 8.10
+                               NodeBands{"AP", 0.0, 0.2}}) {           // -, 15.39
+        const std::string node = b.node;
         const std::string owner = node + ".wireless_lan_mac";
         const std::string probe = "Independent BSS." + node + ".Wireless Lan.";
-        if (node != "AP")  // the access point records no delay: nothing is addressed to it
+        if (b.delay > 0)
             c.stats.push_back(pcf_stat(owner, "Wireless Lan.Delay (sec)", Reduction::Mean, node + ": delay, mean", "s",
-                                       band, probe + "Delay (sec)"));
+                                       b.delay, probe + "Delay (sec)"));
         c.stats.push_back(pcf_stat(owner, "Wireless Lan.Media Access Delay (sec)", Reduction::Mean,
-                                   node + ": media access delay, mean", "s", band, probe + "Media Access Delay (sec)"));
+                                   node + ": media access delay, mean", "s", b.mad, probe + "Media Access Delay (sec)"));
     }
     return c;
 }
