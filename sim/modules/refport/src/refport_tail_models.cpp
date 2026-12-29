@@ -825,34 +825,34 @@ const FsmDef& umts_gtp_table() {
             {"init_before_ip3", false, "e13", "x13", ""},
         };
         d.transitions = {
-            {"idle", "tunnel search", "c0_0", "", ""},  // FWD_PKT
-            {"idle", "to udp", "c0_1", "", ""},  // SEND_TO_UDP
-            {"idle", "tunnel mgmt", "c0_2", "", ""},  // TIMER_EXPIRED || REM_MSG
-            {"idle", "decap", "c0_3", "", ""},  // PROCESS_PKT
-            {"idle", "idle", "default", "", ""},
-            {"init1", "init_before_ip1", "c1_0", "", ""},  // SELF_NOTIF
-            {"init1", "init1", "default", "", ""},
-            {"init2", "init3", "default", "", ""},
-            {"init3", "idle", "default", "", ""},
-            {"tunnel search", "gtp encap", "c4_0", "", ""},  // TUNNEL_FOUND
-            {"tunnel search", "tunnel mgmt", "c4_1", "", ""},  // START_TUNNEL
-            {"tunnel search", "idle", "c4_2", "", ""},  // TUNNEL_ERROR
-            {"decap", "tunnel mgmt", "c5_0", "", ""},  // RCVD_GTP_MSG
-            {"decap", "to high", "c5_1", "", ""},  // TO_HIGH_LAYER
-            {"decap", "to ip", "c5_2", "", ""},  // TO_IP
-            {"decap", "idle", "c5_3", "", ""},  // !TUNNEL_FOUND
-            {"to high", "idle", "default", "", ""},
-            {"tunnel mgmt", "gtp encap", "c7_0", "", ""},  // SEND_GTP_MSG
-            {"tunnel mgmt", "idle", "default", "", ""},
-            {"gtp encap", "to udp", "default", "", ""},
-            {"to udp", "idle", "default", "", ""},
-            {"to ip", "idle", "default", "", ""},
-            {"init_before_ip1", "init_before_ip2", "c11_0", "", ""},  // SELF_NOTIF
-            {"init_before_ip1", "init_before_ip1", "default", "", ""},
-            {"init_before_ip2", "init_before_ip3", "c12_0", "", ""},  // SELF_NOTIF
-            {"init_before_ip2", "init_before_ip2", "default", "", ""},
-            {"init_before_ip3", "init2", "c13_0", "", ""},  // SELF_NOTIF
-            {"init_before_ip3", "init_before_ip3", "default", "", ""},
+            {"idle", "tunnel search", "c0_0", "", "tr_78"},  // FWD_PKT
+            {"idle", "to udp", "c0_1", "", "tr_75"},  // SEND_TO_UDP
+            {"idle", "tunnel mgmt", "c0_2", "", "tr_79"},  // TIMER_EXPIRED || REM_MSG
+            {"idle", "decap", "c0_3", "", "tr_68"},  // PROCESS_PKT
+            {"idle", "idle", "default", "", "tr_140"},
+            {"init1", "init_before_ip1", "c1_0", "", "tr_21"},  // SELF_NOTIF
+            {"init1", "init1", "default", "", "tr_26"},
+            {"init2", "init3", "default", "", "tr_31"},
+            {"init3", "idle", "default", "", "tr_32"},
+            {"tunnel search", "gtp encap", "c4_0", "", "tr_74"},  // TUNNEL_FOUND
+            {"tunnel search", "tunnel mgmt", "c4_1", "", "tr_118"},  // START_TUNNEL
+            {"tunnel search", "idle", "c4_2", "", "tr_129"},  // TUNNEL_ERROR
+            {"decap", "tunnel mgmt", "c5_0", "", "tr_73"},  // RCVD_GTP_MSG
+            {"decap", "to high", "c5_1", "", "tr_71"},  // TO_HIGH_LAYER
+            {"decap", "to ip", "c5_2", "", "tr_72"},  // TO_IP
+            {"decap", "idle", "c5_3", "", "tr_141"},  // !TUNNEL_FOUND
+            {"to high", "idle", "default", "", "tr_77"},
+            {"tunnel mgmt", "gtp encap", "c7_0", "", "tr_76"},  // SEND_GTP_MSG
+            {"tunnel mgmt", "idle", "default", "", "tr_80"},
+            {"gtp encap", "to udp", "default", "", "tr_82"},
+            {"to udp", "idle", "default", "", "tr_81"},
+            {"to ip", "idle", "default", "", "tr_83"},
+            {"init_before_ip1", "init_before_ip2", "c11_0", "", "tr_22"},  // SELF_NOTIF
+            {"init_before_ip1", "init_before_ip1", "default", "", "tr_27"},
+            {"init_before_ip2", "init_before_ip3", "c12_0", "", "tr_23"},  // SELF_NOTIF
+            {"init_before_ip2", "init_before_ip2", "default", "", "tr_28"},
+            {"init_before_ip3", "init2", "c13_0", "", "tr_24"},  // SELF_NOTIF
+            {"init_before_ip3", "init_before_ip3", "default", "", "tr_29"},
         };
         // The model's state variables are the struct in ref/src/umts_gtp.pr.c and are not restated.
         // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
@@ -896,31 +896,31 @@ const FsmDef& umts_sgsn_table() {
             {"init_before_ip3", false, "e12", "x12", ""},
         };
         d.transitions = {
-            {"INIT", "init_before_ip1", "default", "", ""},
-            {"WAIT", "ATTACH", "c1_0", "", ""},  // ATTACH
-            {"WAIT", "PDP ACTIVATE", "c1_1", "", ""},  // PDP_REQ || T3385_EXP || GTP_RES
-            {"WAIT", "DETACH", "c1_2", "", ""},  // DETACH
-            {"WAIT", "RAB SETUP", "c1_3", "", ""},  // RAB_RESP || RAB_REL || TRAB_ASSGT_EXP
-            {"WAIT", "PDP MODIFY", "c1_4", "", ""},  // RAB_MODIFY || PDP_MODIFY || T3386_EXP
-            {"WAIT", "SERVICE REQ", "c1_5", "", ""},  // SERVICE
-            {"WAIT", "PAGING", "c1_6", "", ""},  // PKT_ARVL
-            {"WAIT", "WAIT", "default", "", ""},
-            {"ATTACH", "WAIT", "default", "", ""},
-            {"PDP ACTIVATE", "RAB SETUP", "c3_0", "", ""},  // (CONN_M && PDP_REQ) || (GTP_READY)
-            {"PDP ACTIVATE", "WAIT", "default", "", ""},
-            {"RAB SETUP", "PDP ACTIVATE", "c4_0", "", ""},  // !PDP_C && RAB_RESP
-            {"RAB SETUP", "WAIT", "default", "", ""},
-            {"SERVICE REQ", "WAIT", "c5_0", "", ""},  // RAB
-            {"SERVICE REQ", "PDP ACTIVATE", "c5_1", "", ""},  // CONN_M && !PDP_C && !RAB
-            {"SERVICE REQ", "RAB SETUP", "c5_2", "", ""},  // CONN_M && PDP_C && !RAB
-            {"PAGING", "WAIT", "default", "", ""},
-            {"PDP MODIFY", "RAB SETUP", "c7_0", "", ""},  // PDP_MODIFY
-            {"PDP MODIFY", "WAIT", "default", "", ""},
-            {"DETACH", "WAIT", "default", "", ""},
-            {"INIT2", "WAIT", "default", "", ""},
-            {"init_before_ip1", "init_before_ip2", "default", "", ""},
-            {"init_before_ip2", "init_before_ip3", "default", "", ""},
-            {"init_before_ip3", "INIT2", "default", "", ""},
+            {"INIT", "init_before_ip1", "default", "", "tr_168"},
+            {"WAIT", "ATTACH", "c1_0", "", "tr_97"},  // ATTACH
+            {"WAIT", "PDP ACTIVATE", "c1_1", "", "tr_106"},  // PDP_REQ || T3385_EXP || GTP_RES
+            {"WAIT", "DETACH", "c1_2", "", "tr_122"},  // DETACH
+            {"WAIT", "RAB SETUP", "c1_3", "", "tr_132"},  // RAB_RESP || RAB_REL || TRAB_ASSGT_EXP
+            {"WAIT", "PDP MODIFY", "c1_4", "", "tr_134"},  // RAB_MODIFY || PDP_MODIFY || T3386_EXP
+            {"WAIT", "SERVICE REQ", "c1_5", "", "tr_138"},  // SERVICE
+            {"WAIT", "PAGING", "c1_6", "", "tr_146"},  // PKT_ARVL
+            {"WAIT", "WAIT", "default", "", "tr_148"},
+            {"ATTACH", "WAIT", "default", "", "tr_98"},
+            {"PDP ACTIVATE", "RAB SETUP", "c3_0", "", "tr_108"},  // (CONN_M && PDP_REQ) || (GTP_READY)
+            {"PDP ACTIVATE", "WAIT", "default", "", "tr_107"},
+            {"RAB SETUP", "PDP ACTIVATE", "c4_0", "", "tr_109"},  // !PDP_C && RAB_RESP
+            {"RAB SETUP", "WAIT", "default", "", "tr_133"},
+            {"SERVICE REQ", "WAIT", "c5_0", "", "tr_154"},  // RAB
+            {"SERVICE REQ", "PDP ACTIVATE", "c5_1", "", "tr_156"},  // CONN_M && !PDP_C && !RAB
+            {"SERVICE REQ", "RAB SETUP", "c5_2", "", "tr_158"},  // CONN_M && PDP_C && !RAB
+            {"PAGING", "WAIT", "default", "", "tr_147"},
+            {"PDP MODIFY", "RAB SETUP", "c7_0", "", "tr_165"},  // PDP_MODIFY
+            {"PDP MODIFY", "WAIT", "default", "", "tr_116"},
+            {"DETACH", "WAIT", "default", "", "tr_123"},
+            {"INIT2", "WAIT", "default", "", "tr_96"},
+            {"init_before_ip1", "init_before_ip2", "default", "", "tr_164"},
+            {"init_before_ip2", "init_before_ip3", "default", "", "tr_166"},
+            {"init_before_ip3", "INIT2", "default", "", "tr_167"},
         };
         // The model's state variables are the struct in ref/src/umts_sgsn.pr.c and are not restated.
         // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
