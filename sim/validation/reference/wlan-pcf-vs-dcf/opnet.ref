@@ -1,0 +1,483 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case wlan-pcf-vs-dcf
+source opnet
+meta tool op_cvov
+meta mode vector_data
+meta net_name NLVC5
+meta window 10.000000..60.000000 s
+meta edge-tolerance 1000 ps (a sample printed within this of a window edge is reduced as if it sat on it)
+meta runs 20
+meta selection probe=NLVC5
+meta run-duration 60 s (-duration of every run)
+meta exported 2026-12-24T10:35:29Z
+meta command "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLVC5 -duration 60 -seed 1415 -kernel_type development -probe NLVC5 -ov_file NLVC5s1415 -log_file NLVC5s1415 -noprompt -"Closure Method (non-TMM)" "No Occlusion" -"WLAN Transmission Candidacy" "Objects Across Entire Network" -"WLAN Beacon Transmission Count" "Periodic" -"WLAN AP Connectivity Check Interval" 10 ; (then one op_cvov per vector, 21, of the form) "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m NLVC5s1415 -vector_data -vector_data_format HOS# -output_file_path "C:\Users\Docker\nlvc_stage\NLVC5s1415.ser1.txt" -time_precision 17 -data_precision 17 -vector_patterns "...Wireless LAN.Load (bits/sec)"
+meta captured-by netlab-validate parse-export
+meta derived-by netlab-validate parse-export --case wlan-pcf-vs-dcf
+meta statistic-selection probe NLVC5
+meta case-duration 60.000000 s
+meta simulation-attributes WLAN Beacon Transmission Count = Periodic, Closure Method (non-TMM) = No Occlusion, WLAN Transmission Candidacy = Objects Across Entire Network, WLAN AP Connectivity Check Interval = 10
+
+value "(global)|Wireless LAN.Delay (sec)|mean" 0.026187989022071412
+sample "(global)|Wireless LAN.Delay (sec)|mean" 781 0.026749911725572405
+sample "(global)|Wireless LAN.Delay (sec)|mean" 899 0.025740743226690972
+sample "(global)|Wireless LAN.Delay (sec)|mean" 1058 0.027895269650212044
+sample "(global)|Wireless LAN.Delay (sec)|mean" 1415 0.029137865357978267
+sample "(global)|Wireless LAN.Delay (sec)|mean" 1971 0.024155851632319932
+sample "(global)|Wireless LAN.Delay (sec)|mean" 2097 0.028522987648223801
+sample "(global)|Wireless LAN.Delay (sec)|mean" 2643 0.024280050715485071
+sample "(global)|Wireless LAN.Delay (sec)|mean" 2862 0.032545899122695399
+sample "(global)|Wireless LAN.Delay (sec)|mean" 2884 0.027235362021676347
+sample "(global)|Wireless LAN.Delay (sec)|mean" 3589 0.025514837098851134
+sample "(global)|Wireless LAN.Delay (sec)|mean" 3832 0.02459917047884163
+sample "(global)|Wireless LAN.Delay (sec)|mean" 3846 0.022232218147411414
+sample "(global)|Wireless LAN.Delay (sec)|mean" 4944 0.023219885830537697
+sample "(global)|Wireless LAN.Delay (sec)|mean" 5923 0.025512058857720635
+sample "(global)|Wireless LAN.Delay (sec)|mean" 6406 0.027592602552315351
+sample "(global)|Wireless LAN.Delay (sec)|mean" 6939 0.02753170077561283
+sample "(global)|Wireless LAN.Delay (sec)|mean" 7932 0.025445328328312623
+sample "(global)|Wireless LAN.Delay (sec)|mean" 7950 0.025161965962985873
+sample "(global)|Wireless LAN.Delay (sec)|mean" 9265 0.021936088705694731
+sample "(global)|Wireless LAN.Delay (sec)|mean" 9375 0.02874998260229018
+
+value "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 331357.39999999997
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 781 333487.03999999998
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 899 334057.12
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 1058 331292.15999999997
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 1415 330556.15999999997
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 1971 332057.12
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 2097 334860.79999999999
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 2643 329973.91999999998
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 2862 331924.64000000001
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 2884 333924.79999999999
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 3589 330152.64000000001
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 3832 331074.56
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 3846 324572.32000000001
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 4944 328106.71999999997
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 5923 332901.12
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 6406 337305.12
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 6939 334108.47999999998
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 7932 329773.76000000001
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 7950 328938.40000000002
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 9265 326915.67999999999
+sample "(global)|Wireless LAN.Load (bits/sec)|sum-per-time" 9375 331165.44
+
+value "(global)|Wireless LAN.Media Access Delay (sec)|mean" 0.012765270926547095
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 781 0.013023000620382351
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 899 0.012547068721204533
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 1058 0.013661788886446631
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 1415 0.014312584100401564
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 1971 0.011649640237620525
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 2097 0.013972591161071208
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 2643 0.01176067996145333
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 2862 0.016116273762939316
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 2884 0.013310350885014218
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 3589 0.012445443838164148
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 3832 0.011935809856311359
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 3846 0.010742722275215968
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 4944 0.011234604593654298
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 5923 0.012365252846672449
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 6406 0.013450025531441171
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 6939 0.013467411513401551
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 7932 0.012367426973436917
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 7950 0.012218571410264719
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 9265 0.010544258264585313
+sample "(global)|Wireless LAN.Media Access Delay (sec)|mean" 9375 0.014179913091260344
+
+value "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 331336.48800000001
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 781 333554.23999999999
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 899 334064.15999999997
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 1058 331110.56
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 1415 330792.32000000001
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 1971 332126.88
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 2097 335023.03999999998
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 2643 329839.20000000001
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 2862 332157.44
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 2884 334429.12
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 3589 330126.71999999997
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 3832 331019.84000000003
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 3846 324711.20000000001
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 4944 328018.88
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 5923 332830.40000000002
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 6406 337207.20000000001
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 6939 334101.76000000001
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 7932 329561.76000000001
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 7950 328766.08000000002
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 9265 327053.59999999998
+sample "(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time" 9375 330235.35999999999
+
+value "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 0.018322018425093439
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 781 0.018456827099009088
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 899 0.018040093557860605
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1058 0.019844379013986894
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1415 0.021250586668398526
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1971 0.016255453862980062
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2097 0.020563235950793696
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2643 0.016718909075211192
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2862 0.024440107066386232
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2884 0.019258198054819146
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3589 0.017869092154959503
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3832 0.016843825231161805
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3846 0.015023359318223704
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 4944 0.015795527657971487
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 5923 0.017251632208417009
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6406 0.019282930677506492
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6939 0.019623141705521797
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7932 0.017705628973246689
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7950 0.017124723351305628
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9265 0.014558508282194975
+sample "AP.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9375 0.020534208591914255
+
+value "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 0.049989341201059176
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 781 0.051268053760285287
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 899 0.050747973743242296
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1058 0.05826880461598366
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1415 0.055077284467576204
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1971 0.039339149933691156
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2097 0.054611946623079145
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2643 0.043973854942470768
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2862 0.073946660889211299
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2884 0.049592349574835701
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3589 0.047673045938253784
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3832 0.04264692131146168
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3846 0.038836304766257844
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 4944 0.041572709300194445
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 5923 0.045881160808767751
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6406 0.056633590675694852
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6939 0.054082150972313218
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7932 0.047101540659475034
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7950 0.044652628826002336
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9265 0.038048162351824885
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9375 0.065832529860562455
+
+value "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 0.012588711827403912
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 781 0.013433640013182431
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 899 0.012402147582495717
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1058 0.013730591726983066
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1415 0.013517734300132048
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1971 0.01289814316417872
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2097 0.013288403151679217
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2643 0.011037815770123719
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2862 0.012883728678379109
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2884 0.012028001376512169
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3589 0.011997528793197834
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3832 0.013004888645997905
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3846 0.010102760630287363
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 4944 0.011346613407089421
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 5923 0.012714946333961613
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6406 0.014558923228579244
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6939 0.013025499657472888
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7932 0.013360767306982178
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7950 0.012093260274716555
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9265 0.010563426920347247
+sample "DCF_wkstn 3.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9375 0.013785415585779807
+
+value "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 0.048568814318591877
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 781 0.05026010930816837
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 899 0.049061432512934794
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1058 0.055064440392606183
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1415 0.055300291753410752
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1971 0.040231456564115899
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2097 0.054948878155174366
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2643 0.041376538429167171
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2862 0.072401938814001351
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2884 0.048592357627327595
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3589 0.045906814876431376
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3832 0.043532328229006462
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3846 0.035299719101603476
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 4944 0.040053163000143749
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 5923 0.043784822911460221
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6406 0.056119804286134688
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6939 0.054939693460636763
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7932 0.050129932642996138
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7950 0.040882915788904468
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9265 0.035268719477108953
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9375 0.058220929040504632
+
+value "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 0.013293325412889832
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 781 0.014520478334831147
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 899 0.012884752227884263
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1058 0.013268587883495712
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1415 0.012000193388827473
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1971 0.012673757559645003
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2097 0.012267741834170426
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2643 0.012231892656481277
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2862 0.013650628283351431
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2884 0.013311754692420571
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3589 0.013113953997301043
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3832 0.012248830908446974
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3846 0.012458675167745754
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 4944 0.012279600878010203
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 5923 0.014761327032670609
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6406 0.013579114995642716
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6939 0.012915565761687954
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7932 0.012449222938398197
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7950 0.015493365332897463
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9265 0.012958392746630687
+sample "DCF_wkstn 4.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9375 0.016798671637257741
+
+value "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 0.013392552613600636
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 781 0.013134414534919654
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 899 0.013422322909679691
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1058 0.013118312750324284
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1415 0.013268898661297157
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1971 0.013635411081747111
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2097 0.01417453206171513
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2643 0.01355451714938557
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2862 0.013607965420222986
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2884 0.013934162186686977
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3589 0.013293977787569864
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3832 0.013311589318678553
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3846 0.01285547615295031
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 4944 0.012924404344870143
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 5923 0.014127227664262049
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6406 0.013523581581972935
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6939 0.013834711363177406
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7932 0.013033496825533042
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7950 0.013154536948260541
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9265 0.012944838175732134
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9375 0.012996675353027183
+
+value "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 0.003819758607415691
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 781 0.0038360111015267582
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 899 0.0038809330233616894
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1058 0.003778332391136811
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1415 0.0037563139548661855
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1971 0.0038654065480871204
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2097 0.0038482799448341788
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2643 0.0036402753153482177
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2862 0.0039512773649551247
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2884 0.0038877161624471641
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3589 0.0037634272156385085
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3832 0.003831724763660276
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3846 0.0038304303300342778
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 4944 0.0038061833189587816
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 5923 0.0039032502311264821
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6406 0.003817390262891681
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6939 0.0038149421714951362
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7932 0.0037644377878941386
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7950 0.0038725330613215469
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9265 0.0037157115237725536
+sample "PCF_wkstn 1.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9375 0.0038305956749571778
+
+value "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 0.010314885066003464
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 781 0.010033229769947938
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 899 0.01023450124620901
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1058 0.010121059069524587
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1415 0.01041010576428191
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1971 0.010301393068260655
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2097 0.010852445822651673
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2643 0.010764995398174876
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2862 0.010663816437853014
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2884 0.010501621941240744
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3589 0.0099795342794319758
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3832 0.010293622503296391
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3846 0.010102569209198104
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 4944 0.010103031061614197
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 5923 0.01070922984592442
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6406 0.010223431393930345
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6939 0.010108176517137604
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7932 0.0098943684687650291
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7950 0.010596984128794723
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9265 0.010082543960387333
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9375 0.010321041433444733
+
+value "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 0.0036796046690396019
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 781 0.0037644375515842308
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 899 0.0037277191478410779
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1058 0.0035700345378014402
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1415 0.0036635755639254012
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1971 0.0036732996829697603
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2097 0.0038422007804083109
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2643 0.0036838743647280956
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2862 0.0037529643989590101
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2884 0.0038360860070325922
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3589 0.0036581409703048372
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3832 0.003802863011827546
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3846 0.0035359548705373128
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 4944 0.003620779828037888
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 5923 0.0037244077142762292
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6406 0.0038804938508799867
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6939 0.003749150251760348
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7932 0.0034904029348378717
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7950 0.0034977871789610691
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9265 0.0034831734612340787
+sample "PCF_wkstn 2.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9375 0.0036347472728849449
+
+value "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 0.016279760131693539
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 781 0.016139402284242769
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 899 0.01635978119866387
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1058 0.016230031601659381
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1415 0.016263066646737809
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1971 0.016544785226829853
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2097 0.017125912726065045
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2643 0.016693436039113253
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2862 0.01658668077058531
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2884 0.016859875195215424
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3589 0.015745184176704449
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3832 0.016376255300443704
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3846 0.015627361652896448
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 4944 0.015656259981131713
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 5923 0.016952808897468929
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6406 0.016387004582676428
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6939 0.016357007683276976
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7932 0.01556081769803104
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7950 0.016567368464840474
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9265 0.015617658390258193
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9375 0.015944504117029721
+
+value "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 0.003693386454850353
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 781 0.0036747928781853956
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 899 0.0037082644886295853
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1058 0.0037890605592016445
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1415 0.0036432587346394976
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1971 0.0036998159037483179
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2097 0.0037678439716116504
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2643 0.0036084482689653433
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2862 0.0036977006008104022
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2884 0.0038025214128533606
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3589 0.0035122457186359769
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3832 0.0038670413346188234
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3846 0.0036030293448043684
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 4944 0.003595833600520704
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 5923 0.0036865772415799638
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6406 0.0038424617449657346
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6939 0.0036560657596245044
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7932 0.003730365812353659
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7950 0.0037680755076645706
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9265 0.0035611962097239344
+sample "PCF_wkstn 5.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9375 0.0036531300038696478
+
+value "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 0.012608341272768095
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 781 0.012434887810899164
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 899 0.012563008144910497
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1058 0.012157671748394565
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1415 0.012783072743455545
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1971 0.012888190094353351
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2097 0.013317505443514174
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2643 0.012618103496644996
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2862 0.012532784838465396
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2884 0.013137457287624504
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3589 0.012316516722594959
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3832 0.012734074814889619
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3846 0.012332396750716172
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 4944 0.011945167576802118
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 5923 0.012882438510022682
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6406 0.012898139389356415
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6939 0.012231372876719784
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7932 0.012406838728492377
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7950 0.013388511827084016
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9265 0.012248519694169542
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9375 0.012350166956252011
+
+value "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 0.0039717559948354028
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 781 0.0040186897812622543
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 899 0.0039916020234124737
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1058 0.0040156131856674453
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1415 0.0040537850992498582
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1971 0.0041177753080703676
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2097 0.0040515157354763425
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2643 0.0039045210870691733
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2862 0.0039795923352145494
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2884 0.0041743677309751615
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3589 0.003717951719844063
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3832 0.0040776125317714589
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3846 0.0037562060921259451
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 4944 0.003817399650312147
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 5923 0.0042863882689929108
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6406 0.0041314278708785689
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6939 0.004016604529262547
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7932 0.0037312086470128467
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7950 0.0039184407809500473
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9265 0.0037908574090875489
+sample "PCF_wkstn 6.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9375 0.0038835601100723257
+
+value "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 0.024149589033122094
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 781 0.024387640503682039
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 899 0.023132975286366497
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1058 0.024017870565394461
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1415 0.025469319060870754
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1971 0.024732178234247115
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2097 0.025388194600019495
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2643 0.02460713771424115
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2862 0.023966965189581659
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2884 0.025729901659500905
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3589 0.023758755859414744
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3832 0.024150298256444033
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3846 0.022287954843960109
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 4944 0.023347800103813404
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 5923 0.024955528078284245
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6406 0.024811972714680615
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6939 0.023795648680717658
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7932 0.022776403077399462
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7950 0.024775206509039888
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9265 0.023386125567767764
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9375 0.023513904157015889
+
+value "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 0.0048580977009159993
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 781 0.0049719619537969698
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 899 0.0048895237866403811
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1058 0.0047742281608886125
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1415 0.0047559278642615235
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1971 0.0047741185530054062
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2097 0.0050455255183212396
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2643 0.0048829849308833226
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2862 0.0053527048328900553
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2884 0.0050404824885766529
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3589 0.0047244895440638661
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3832 0.0046351546122650267
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3846 0.004444664088950355
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 4944 0.0044406734615493621
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 5923 0.0053011222322514101
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6406 0.0054147395526625043
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6939 0.0048080541013994921
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7932 0.0047545112002850189
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7950 0.0049029135191759826
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9265 0.0047325654271680615
+sample "PCF_wkstn 7.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9375 0.0045156081892847519
+
+value "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 0.034381884946377506
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 781 0.036184453978443221
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 899 0.032105568726244739
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1058 0.035003257120677603
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1415 0.044420468300654881
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 1971 0.035625152744394692
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2097 0.038320221380847487
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2643 0.031159430683859738
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2862 0.034682338387823898
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 2884 0.038656742037423052
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3589 0.035596352278881527
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3832 0.035117803532995429
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 3846 0.030269737562618197
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 4944 0.030113625209655388
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 5923 0.034799373293431947
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6406 0.030921998409048385
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 6939 0.034779297316903678
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7932 0.032192024889055239
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 7950 0.03788308257488289
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9265 0.029262305491111851
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Delay (sec)|mean" 9375 0.030544465008596356
+
+value "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 0.0062908398855695252
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 781 0.0066968944230516745
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 899 0.0057773285359479457
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1058 0.0069183380469973179
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1415 0.0067211233996960929
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 1971 0.0060211229553427678
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2097 0.0066192724108710332
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2643 0.006654248386238854
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2862 0.00656052085535471
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 2884 0.0068091927227327247
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3589 0.0061885788975783521
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3832 0.0062983485228878975
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 3846 0.0055787448920542144
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 4944 0.005944149920885735
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 5923 0.0064807318340661512
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6406 0.0061495840503512826
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 6939 0.0064336464246718718
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7932 0.0056442876012375012
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 7950 0.0065471388100092464
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9265 0.0057899309537285792
+sample "PCF_wkstn 8.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|mean" 9375 0.005983614067686575
