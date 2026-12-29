@@ -15172,8 +15172,10 @@ should not spend it again.
   the link failed at the instant s1 had failed interrupts s0's modules only). None of them is
   deferred: after the recovery none of the self or remote interrupts arrives. The stream packet
   stays in its stream without an interrupt: at 2.125 `NLNF QUEUED node=s1 module=eth_mac_intf
-  t=2.125 instreams=2 : [1]=empty [0]=waiting` (`:317`), and no `STRM` for it follows before the
-  run ends -- what `ip/ip_dispatch.pr.c:8961-8969` flushes at a recovery. Ours prints, in that
+  t=2.125 instreams=2 : [1]=empty [0]=waiting` (`:317`) -- what `ip/ip_dispatch.pr.c:8961-8969`
+  flushes at a recovery. It interrupts nobody when the node comes back: the next `STRM` on that
+  stream is the second packet's arrival at 2.375, whose `op_pk_get` takes the stream's head (both
+  packets were created at 0, so the line cannot tell which one), leaving one packet queued. Ours prints, in that
   second, `NLNF SELF node=s1 module=mac t=1.25 ...`, `NLNF REMOTE node=s1 module=mac t=1.3125
   ...`, `NLNF STRM node=s1 module=eth_mac_intf t=1.375 ...`, `NLNF STAT node=s1 module=mac
   t=1.46875 ...`, `NLNF SELF ... t=1.5 code=150`, `NLNF REMOTE ... t=1.625 code=400` (and what
