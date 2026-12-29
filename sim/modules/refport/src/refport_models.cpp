@@ -28,6 +28,7 @@
 #include "ref_rrp_models.hpp"
 #include "ref_atm_device_models.hpp"
 #include "ref_tail_models.hpp"
+#include "netlab/refport/bulk_models.hpp"
 #include "ref_wlan_models.hpp"
 
 extern "C" {
@@ -1869,6 +1870,9 @@ process::KpStatus register_ref_models(process::ProcessModelRegistry& reg) {
     (void)ethernet_structs_registered();
     // The models that each complete one or two devices: src/refport_tail_models.cpp.
     if (auto r = register_tail_models(reg); !r && first_failure) first_failure = r;
+    // The models the bulk import landed as they stand (src/refport_bulk_models.cpp, generated;
+    // sim/docs/bulk-import.md). Smoke-tested only.
+    if (auto r = register_bulk_models(reg); !r && first_failure) first_failure = r;
     // dhcp_mgr and server_mgr: src/refport_host_models.cpp.
     if (auto r = register_host_models(reg); !r && first_failure) first_failure = r;
     // rrp_mgr, hsrp and hsrp_group: src/refport_rrp_models.cpp.
