@@ -2857,7 +2857,13 @@ reads them before then.
 
 **Nothing reads them yet.** `instantiate_device` reads a transceiver's `data rate`, names ending
 in ` preset`, and the `ethernet_mac_v2` preset expansion; none of the new values is any of those.
-So this branch moves no run: {RUNPROOF}
+So this branch moves no run. Measured on `1078f261` (this branch merged with main `b508a437`), GCC
+15.2.0 Debug ASan/UBSan, same tree, against `b508a437`: **0 of 141 statistics moved**;
+eth-coax-collisions' report 0 of 856 leaves differ; atm-uni-svc-call's, which builds library
+devices, 0 of 820. `netlab_device_coverage_tests` passes with no pin moved, and `netlab_census
+--write` leaves the census as it was. (The documents carried no different value after `1078f261`:
+the re-import that followed moved 204 restatements back from refused, which changes
+module_attrs.tsv and index.tsv only.)
 
 **What became of every assignment** is `sim/modules/model/library/devices/module_attrs.tsv`, one
 row per assignment (device, module, attribute, source, symbol, status, reason), and four columns of
@@ -2865,7 +2871,7 @@ row per assignment (device, module, attribute, source, symbol, status, reason), 
 
 | status | count | meaning |
 |---|---:|---|
-| carried | 2,479 | in the documents: {IFACE} from the interface, {MOD} from module objects; {CHILD} under a `<child>.<attribute>` name |
+| carried | 2,479 | in the documents: 2,440 from the interface, 39 from module objects; 69 under a `<child>.<attribute>` name |
 | restates | 15,786 | equal to the declared default, proven against the `.pr.m`; not written |
 | refused | 4,868 | not typed; the reason is in the file |
 | out of scope | 5,230 | not a process module's attribute, or no value |
