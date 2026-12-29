@@ -13205,6 +13205,34 @@ should not spend it again.
   does", "op_ima_obj_pos_get places our metre grid with its corner at 0, 0" (the choice that is
   ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory".
 
+### K160 — a once-a-run log flag of the reference makes a two-partition run differ by thread count
+
+- **Module:** refport (bulk import)
+- **Status:** closed 2026-12-24 by the bulk import's landing, VERIFIED by measurement: the
+  generated smoke test failed on it, and passes since the flag's kind changed
+- **Reference:** `wireless/cisco_aironet.pr.m` as op_mko generated it
+  (`sim/modules/refport/ref/src/cisco_aironet.pr.c:33`, line numbers ours): the file-scope
+  `Boolean des_log_written = OPC_FALSE`, which the SIM_BEGIN state tests and sets (:137, :152) around the one
+  "Cisco Aironet AP devices are not supported in discrete event simulations" log entry, so that a
+  network of many access points logs it once per run.
+- **Ours:** `sim/tools/opnet/ref_state_kinds.tsv` classed it `handle` by the bulk import's rule (a
+  Boolean once-flag); `netlab_refport_bulk_smoke`'s case "cisco_aironet is the same at 1 and 2
+  threads" (`sim/modules/refport/tests/test_bulk_smoke.cpp`, two instances on two partitions)
+  found the digest at 1 thread holding one entry and at 2 threads two. It and the seven other
+  flags of the landed files that gate a once-a-run log entry (`log_written`, `message_written`,
+  `unsuccesful_rach_log_flag`) are now `network`, which makes every model reaching one refuse a
+  second partition (`sim/modules/refport/src/ref_network_wide_models.inc`).
+- **What differs:** nothing, since the change. Before it, a network with the model in two
+  partitions logged the entry once at 1 thread (the partitions run in turn and the second finds the
+  flag set) and once per partition that reached it first at 2 threads -- a result that depended on
+  the thread count, which the determinism contract forbids.
+- **Observable:** the log of a run; no statistic. The same class sits in the hand-landed files as
+  `handle` (ip_vpn_conf_log_support.ex.c's `warning_written`, for one); none of those models has a
+  two-partition determinism test that reaches its flag, so whether they show it is not measured.
+- **Tests:** `netlab_refport_bulk_smoke` ("cisco_aironet is the same at 1 and 2 threads"; the
+  harness `sim/tools/opnet/bulk/harness_main.cpp` had put both instances in one partition, because
+  the file has static objects, and so missed it).
+
 ### K96 — six flow-analysis sites in the Raw Packet Generator, each read and none reachable
 
 - **Module:** refport (rpg)

@@ -10,6 +10,7 @@
 #include "json_codec.hpp"
 #include "netlab/apps/config.hpp"
 #include "netlab/process/process.hpp"
+#include "netlab/refport/bulk_models.hpp"
 #include "netlab/registry/all_models.hpp"
 
 namespace fs = std::filesystem;
@@ -66,8 +67,18 @@ Figures measure(const std::vector<model::Model>& library, const model::Available
     // device the transceiver mapping unlocked runs through the kernel"): D2 with transceivers. What
     // they hold is read off the document here and off the running modules there.
     std::size_t run = 0, pttx = 0, ptrx = 0, butx = 0, burx = 0, ratx = 0, rarx = 0;
+    // The buildable devices that name a model the bulk import landed (refport/bulk_models.hpp):
+    // what "every device a bulk-imported model completed runs" runs, and what is smoke-tested only.
+    const auto& bulk = refport::bulk_model_names();
+    std::size_t bulk_in_registry = 0, bulk_devices = 0;
+    for (const std::string& b : bulk)
+        if (have.find(b) != have.end()) ++bulk_in_registry;
     for (std::size_t i = 0; i < c.per_device.size(); ++i) {
         const auto& d = c.per_device[i];
+        if (d.buildable() && std::any_of(d.required.begin(), d.required.end(), [&bulk](const std::string& r) {
+                return std::find(bulk.begin(), bulk.end(), r) != bulk.end();
+            }))
+            ++bulk_devices;
         if (d.missing.size() == 1) {
             ++one_short;
             if (d.shape.transceivers == 0) ++one_short_txfree;
@@ -119,6 +130,8 @@ Figures measure(const std::vector<model::Model>& library, const model::Available
         {"bus_rx", burx},
         {"radio_tx", ratx},
         {"radio_rx", rarx},
+        {"bulk_models", bulk_in_registry},
+        {"bulk_devices_run", bulk_devices},
     };
     return f;
 }
@@ -179,6 +192,8 @@ std::string render_doc_block(const Figures& f) {
       << f.count("run_with_transceivers") << ", holding " << f.count("pt_tx") << " / " << f.count("pt_rx")
       << " point-to-point, " << f.count("bus_tx") << " / " << f.count("bus_rx") << " bus and "
       << f.count("radio_tx") << " / " << f.count("radio_rx") << " radio transmitters / receivers |\n"
+      << "| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | "
+      << f.count("bulk_devices_run") << ", through " << f.count("bulk_models") << " models |\n"
       << "| model-complete and refused by name | " << f.count("refused") << " |\n"
       << "| partially covered | " << f.count("partial") << " |\n"
       << "| no model at all | " << f.count("uncovered") << " |\n"
