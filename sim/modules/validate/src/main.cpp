@@ -918,7 +918,10 @@ int cmd_parse_export(const std::vector<std::string>& args) {
                      "netlab-validate: warning: %zu of %zu staging files declare no '#@duration', so the run length "
                      "they were produced at cannot be checked against the case's %g s\n",
                      without_duration, files.size(), c->duration_s);
-    auto ref = build_reference(out_case, docs, mappings, window);
+    // With --case, in the case's seed order whatever the command line's (build_reference_for_case).
+    const std::size_t runs = docs.size();
+    auto ref = c != nullptr ? build_reference_for_case(*c, std::move(docs), mappings)
+                            : build_reference(out_case, docs, mappings, window);
     if (!ref) return die(ref.error());
     // Both capture-time warnings, loud: each one changes what the capture may be said to
     // establish and nothing in the numbers shows it. They stay in the reference file's own
@@ -942,7 +945,7 @@ int cmd_parse_export(const std::vector<std::string>& args) {
     }
     if (out.empty()) out = reference_file(default_reference_root(), case_id, ReferenceKind::Opnet);
     if (auto r = save_reference(*ref, out); !r) return die(r.error());
-    std::printf("wrote %s (%zu statistics, %zu runs)\n", out.string().c_str(), ref->entries.size(), docs.size());
+    std::printf("wrote %s (%zu statistics, %zu runs)\n", out.string().c_str(), ref->entries.size(), runs);
     return 0;
 }
 

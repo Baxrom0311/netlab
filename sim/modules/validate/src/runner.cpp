@@ -707,6 +707,11 @@ Result<std::map<std::string, Result<double>>> read_measured(const fs::path& p, c
         if (!out.contains(t.key.to_string()))
             return fail(Errc::InvalidArgument, p.string() + " has no line for " + t.key.to_string() +
                                                    " (written by another definition of the case?)");
+    for (const auto& [k, v] : out)
+        if (c.find_stat(k) == nullptr)
+            return fail(Errc::InvalidArgument, p.string() + " has a line for " + k +
+                                                   ", which the case does not compare (written by another "
+                                                   "definition of the case?)");
     return out;
 }
 }  // namespace
