@@ -173,7 +173,7 @@ def check_module_attrs():
         {'name': 'Mode', 'value': {'t': 'int', 'v': 1}}, {'name': 'Size', 'value': {'t': 'double', 'v': 1.5}}]}]}
     cases = [  # (attribute, value, wanted: (json, restates, child) or a fragment of the refusal)
         ('Rate', sym('Fast'), ({'t': 'double', 'v': 100.0}, False, None)),
-        ('Rate', sca('(double) 10'), ({'t': 'double', 'v': 10.0}, True, None)),
+        ('Rate', sca('(double) 10'), None),
         ('Label', sca('y', True), ({'t': 'string', 'v': 'y'}, False, None)),
         ('On', sca('1'), ({'t': 'bool', 'v': True}, False, None)),
         ('Params', sym('Switch'), (switch_row, False, None)),
@@ -191,6 +191,7 @@ def check_module_attrs():
         ('Capture', sym('Not Used'), "is of public type 'packet_analyzer'"),
         ('Missing', sca('1'), "mac.pr.m declares no attribute 'Missing'"),
         ('Policies', comp([[]]), 'Policies/[0]/Export has no value'),
+        ('Policies', comp([]), None),  # zero rows: the default, though its row has a field with no value
         ('kid.Missing', sca('1'), "child process model kid declares no attribute 'Missing'"),
     ]
     fail = []

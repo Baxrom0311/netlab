@@ -127,7 +127,7 @@ std::vector<std::vector<std::string>> tsv_rows(const fs::path& p) {
     return out;
 }
 
-std::vector<Loaded> load_library() {
+std::vector<Loaded> parse_library() {
     std::vector<Loaded> out;
     for (const auto& f : family_files()) {
         const auto text = read_file(f);
@@ -140,10 +140,17 @@ std::vector<Loaded> load_library() {
     return out;
 }
 
+// Parsed once per test binary: the documents carry the node models' attribute values from
+// 2026-12-28 (32 MB), and parsing them in every test case made this binary ten times slower.
+const std::vector<Loaded>& load_library() {
+    static const std::vector<Loaded> lib = parse_library();
+    return lib;
+}
+
 }  // namespace
 
 TEST_CASE("every device library document loads and round-trips through the binary format", "[model][devices]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     REQUIRE_FALSE(lib.empty());
     std::size_t devices = 0;
     for (const auto& l : lib) {
@@ -173,7 +180,7 @@ TEST_CASE("every device library document loads and round-trips through the binar
 // caller reads (ams_atm_layer_v3.pr.c:254, bridge_dispatch_v2.pr.c:1721, ospf_lsa_v3.ex.c:294).
 TEST_CASE("the node models' self descriptions are carried as the reference stores them",
           "[model][devices][selfdesc]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     std::map<std::string, std::vector<SelfdescCharacteristic>> sd;
     std::size_t with = 0, without = 0;
     for (const auto& l : lib)
@@ -260,7 +267,7 @@ TEST_CASE("index.tsv counts what the device documents hold", "[model][devices]")
 
     std::map<std::string, const NodeModel*> devices;
     std::map<std::string, std::string> family_of;
-    const auto lib = load_library();
+    const auto& lib = load_library();
     for (const auto& l : lib)
         for (const auto& nm : l.model.node_models) {
             devices.emplace(nm.name, &nm);
@@ -481,7 +488,7 @@ TEST_CASE("the documents' typed MAC Parameters reproduce module_attr_presets.tsv
           "[model][devices][module-attrs][k117]") {
     const std::set<std::string> macs{"eth_mac_v2", "ethernet_mac_v2", "fddi_mac_v4", "tr_mac_op_v2"};
     std::map<std::pair<std::string, std::string>, const Module*> mods;
-    const auto lib = load_library();
+    const auto& lib = load_library();
     for (const auto& l : lib)
         for (const auto& nm : l.model.node_models)
             for (const auto& m : nm.modules) mods.emplace(std::pair{nm.name, m.name}, &m);

@@ -245,8 +245,11 @@ def type_assignment(decls, model, name, val):
     a, child = decls.declaration(model, name)
     path = (name,)
     eff = effective(a, val, path)
-    restates = same(eff, default_of(a, path))
+    if same(eff, default_of(a, path)):
+        # Proven equal to the declared default, so not written: whether it could be is moot. (A
+        # default holding a string with no value, 204 of them, is still a restatement.)
+        return None, True, child
     j = to_json(a, eff, path)
     if depth(j) > 32:
         raise Refused(f'{name} nests deeper than the library format allows (32)')
-    return j, restates, child
+    return j, False, child
