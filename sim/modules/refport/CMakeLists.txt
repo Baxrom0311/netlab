@@ -232,12 +232,11 @@ add_library(netlab_refport
   ref/src/igrp.pr.c
   ref/src/igrp_support.ex.c
   ref/src/igrp_ot_support.ex.c
-  # llm/llm_mac.pr.c's link closure, 2026-12-25. ref/src/llm_mac.pr.c itself is copied in and NOT
-  # listed here: it calls ip_support_ip_pkt_socket_info_extract and
-  # ip_support_ip_pkt_socket_info_contents_destroy (ip/ip_support.ex.c), which no file of main's
-  # build defined when it was copied in, so whole_archive_link would have failed on it. The IP
-  # support layer above (sim/ip-support) now compiles ip_support.ex.c; llm_mac.pr.c joins with the
-  # step that registers the model.
+  # llm/llm_mac.pr.c and its link closure, 2026-12-25. The model was copied in a step before it
+  # joined the build: it calls ip_support_ip_pkt_socket_info_extract and
+  # ip_support_ip_pkt_socket_info_contents_destroy (ip/ip_support.ex.c), which the IP support layer
+  # above compiles since sim/ip-support (#346). Registered in src/refport_tail_models.cpp.
+  ref/src/llm_mac.pr.c
   ref/src/llm_support.ex.c
   ref/src/llms_notif_log_support.ex.c
   ref/src/ethernet_support.ex.c
@@ -589,6 +588,25 @@ set_source_files_properties(
   ref/src/oms_bkg_util.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# ref/src/llm_mac.pr.c, the model itself, 2026-12-25, measured with the same two compilers when it
+# joined the build (sim/llm-mac-register):
+#   * -Wimplicit-fallthrough, 1 site (:482), GCC: in llm_mac_sv_init the `LlmC_Shared_Lan` case of
+#     the switch over the LAN technology ends without a break (:576), so a shared LAN also runs the
+#     `LlmC_Switched_Lan` case: it reads `switching_speed` and creates the IP fragment list as a
+#     switched LAN does. Kept as the reference wrote it.
+#   * -Wstringop-overread, 2 diagnostics at 1 site (:398), GCC alone: oms_aa_address_handle_get
+#     declares its two parameters `const char [128]` and is passed 14- and 8-byte literals. It reads
+#     them with strcmp and strcpy only (ref/src/oms_auto_addr_support.ex.c), up to the terminator.
+#     The same shape as ams_atm_sw_v3.pr.c:233.
+#   * -Wsometimes-uninitialized, 4 sites (:3359, :3572, :3896, :4578), Clang alone. All four are in
+#     tests/flow_gate_baseline.txt and read in finding K132: :4578 `pk_fd_ptr` and :3359
+#     `llc_pkptr` are reachable on an Ethernet frame with no `data` field and are the reference's
+#     defects; :3572 `source_address` and :3896 `pkptr` need a LAN_type outside the six the
+#     attribute's symbol map allows. Compiled as written; the flow gate's ratchet keeps the count.
+set_source_files_properties(ref/src/llm_mac.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS
+    "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-implicit-fallthrough;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>")
 set_source_files_properties(
   ref/src/tr_hub_proc.pr.c
   ref/src/fddi_hub_proc.pr.c
@@ -1411,6 +1429,7 @@ set_source_files_properties(
 add_executable(netlab_refport_tests
   tests/test_wlan_mac.cpp
   tests/test_llm_support.cpp
+  tests/test_llm_mac.cpp
   tests/test_oms_stat_support.cpp
   tests/test_oms_gw.cpp
   tests/test_isakmp_support.cpp
@@ -1432,6 +1451,7 @@ add_executable(netlab_refport_tests
   tests/test_tr_ring.cpp
   tests/test_pr_pointer.cpp
   tests/test_pr_discover_neighbour.cpp
+  tests/test_confined_models.cpp
   tests/test_esys_refusal.cpp
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp
@@ -1469,6 +1489,8 @@ add_executable(netlab_refport_tests
   tests/test_ici_unset_attrs.cpp
   tests/nlua_probe.c
   tests/test_nlua_probe.cpp
+  tests/encap_req_ptr_probe.c
+  tests/test_encap_req_pointer.cpp
   tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
@@ -1518,6 +1540,9 @@ set_source_files_properties(tests/k6_struct_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/k121_ici_probe.c is OURS: the process code of the K121/K2 VM probe, the same way.
 set_source_files_properties(tests/k121_ici_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/encap_req_ptr_probe.c is OURS and C for the reason tests/tail_c_probe.h gives.
+set_source_files_properties(tests/encap_req_ptr_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/nlua_probe.c is OURS: the unset-attribute VM probe's process code, INCLUDED from the probe's
 # own directory so that the text the reference runs and the text run here are one file.
@@ -1753,6 +1778,14 @@ add_test(NAME netlab_refport_refuses_server_mgr_mainframe
           "-DNETLAB_MESSAGE=op_pro_create (process model 'mframe_base', which is not in this product's registry)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_server_mgr_mainframe PROPERTIES TIMEOUT 120)
+# llm_mac keeps the previous statistics bin in two function statics, one per run (finding K131;
+# ref_state_kinds.tsv): two LANs in two partitions.
+add_test(NAME netlab_refport_refuses_llm_mac_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.llm_two_abort]
+          "-DNETLAB_MESSAGE=llm_mac in more than one partition (it keeps network-wide state in file-scope variables)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_llm_mac_two_partitions PROPERTIES TIMEOUT 120)
 # The Raw Packet Generator keeps network-wide state too (ref_state_kinds.tsv): two dispatchers in
 # two partitions.
 add_test(NAME netlab_refport_refuses_rpg_two_partitions
@@ -1953,6 +1986,13 @@ set_property(SOURCE ${_netlab_refport_sources} TARGET_DIRECTORY netlab_refport
 #       `lan_speed` (:780), both K132; (d) `low_index` (:723), written by
 #       llm_lan_station_index_find (:867-910) on every path once the table is in ascending station
 #       order, which llm_lan_perf_table_create sorts it into (:602-604).
+#   llm_mac.pr.c, 2026-12-25, measured by `ninja -k 0` of a GCC 15.2 Release tree of
+#       sim/llm-mac-register at c9e2886d: two reports, both kind (a) and both K132. `pkptr` (GCC
+#       names the FRET at :3906, declared :3782) in llm_mac_higher_layer_pkt_encap, Clang's
+#       sometimes-uninitialized site at :3896 (a LAN_type outside the attribute's six values);
+#       `mac_address` (GCC names its declaration, :983) in
+#       llm_mac_external_member_update_in_lanhandle, Clang's conditional-uninitialized site at
+#       :1070 (a linked member whose MAC has no "MAC Parameters" attribute).
 #   From #346 (ip-support), 2026-12-25, measured by `ninja -k 0` of a GCC 15.2 Release tree over
 #   main at d7d3f0e6: 38 reports of 31 variables in 13 files (a variable inlined into two callers
 #   is reported once for each). 28 are kind (a), each checked to be the variable Clang reports in
@@ -2004,7 +2044,7 @@ set_property(SOURCE
   ref/src/ams_atm_support_v3.ex.c ref/src/ams_atm_sw_v3.pr.c ref/src/ams_atm_trans_v3.pr.c
   ref/src/ams_ipif_v4.pr.c ref/src/ams_qm_support.ex.c ref/src/ams_tm_support.ex.c
   ref/src/pnni_sig_support.ex.c ref/src/pnni_support.ex.c
-  ref/src/llm_support.ex.c
+  ref/src/llm_support.ex.c ref/src/llm_mac.pr.c
   ref/src/hsrp.pr.c ref/src/igrp.pr.c ref/src/ip_acl_support.ex.c ref/src/ip_cmn_rte_table.ex.c
   ref/src/ip_dgram_sup.ex.c ref/src/ip_firewall.ex.c ref/src/ip_ot_support.ex.c
   ref/src/ip_qos_support.ex.c ref/src/ip_rte_map_support.ex.c ref/src/ip_rte_support.ex.c

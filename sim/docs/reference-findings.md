@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 91
+    open findings: 93
 
 ## Settled by a reading, and NOT a finding
 
@@ -13833,6 +13833,12 @@ should not spend it again.
   networks table"), so this finding's first form -- `inet_rtab_network_convert` refused by name --
   is retired with its test. The ADDRESS table is not built: `ip_table_handle` stays `OPC_NIL`, and
   the two node-from-address lookups of `ip_support.ex.c` answer "absent" (the same file).
+  Narrowed 2026-12-28 (finding K176 closed): the table's lower-layer half, which the efficiency
+  mode of ARP fills (`ip/ip_rtab_sup_v4.ex.c:237-330`, from `ip/ip_arp_v4.pr.c:488-499`), is built
+  on our side: `sim/modules/arp/src/interface.cpp` (bind_address_table_at_start binds it before the
+  run) and `sim/modules/arp/src/ip_arp_v4.cpp` (arp_init registers into it). It is ARP's table, not
+  `ip_table_handle`: what is left of this finding is the node-from-address half that reference code
+  of the IP support layer reads.
 - **What differs:** a reference reader of the address table finds no address:
   `inet_support_node_id_from_ip_address_get` and `inet_address_to_nodename` answer as the reference
   does for an address nobody holds, and `hsrp_group` does not register its virtual address. The
@@ -14100,21 +14106,71 @@ should not spend it again.
 ### K176 — with ARP Sim Efficiency at its default, a library network destroys every unicast datagram, because nothing binds the global address table
 
 - **Module:** arp
-- **Status:** open 2026-12-25, VERIFIED BY RUNNING IT on a pair of library stations
+- **Status:** closed 2026-12-28, VERIFIED BY RUNNING IT on a pair of library stations -- the defect
+  is ours
 - **Reference:** `ip/ip_arp_v4.pr.c:488-499`: with the efficiency mode on, ARP registers its
   interface's address in IP's global table (`ip_rtab_intf_lower_layer_address_register`), which
   the IP support layer always holds.
-- **Ours:** `sim/modules/arp/src/ip_arp_v4.cpp` (arp_init) finds the table only if something has
+- **Ours:** `sim/modules/arp/src/ip_arp_v4.cpp` (arp_init) found the table only if something had
   bound one to the network (`sim/modules/arp/src/interface.cpp`, install_address_table), and only
-  this module's tests do; without one it warns once and destroys every unicast datagram handed
-  down.
+  this module's tests did; without one it warned once and destroyed every unicast datagram handed
+  down. Now `ip_arp_v4` registers a network initialisation (`sim/modules/arp/src/models.cpp`;
+  `sim/modules/arp/src/interface.cpp`, bind_address_table_at_start) that, before the first begsim,
+  binds a table to every network holding an ARP and none, and arp_init registers into it as before,
+  in the reference's order: each ARP at the end of its own time-0 initialisation. A lookup at
+  exactly time 0 is the one case this does not serve as the reference does (finding K177).
 - **What differs:** in the reference the efficiency mode resolves every next hop from the table;
-  here, in any network not built by ARP's own harness, it resolves none.
+  here, in any network not built by ARP's own harness, it resolved none.
 - **Observable:** a network of library IP devices with the efficiency mode at its default carries
   no unicast IP traffic over our ARP. `sim/modules/model/tests/test_ip_arp_devices.cpp` disables
   the mode to exercise the exchange itself.
-- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`, which pins that A sends
-  no frame and B receives nothing.
+- **Closed:** measured 2026-12-28 on `sim/arp-sim-efficiency-table` over 86158b6b, GCC 15.2 Debug
+  ASan/UBSan: with the mode at its default, A sends its three datagrams and no ARP frame, and B
+  receives each within a millisecond of its sending.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, `[K176]`: the pair with the mode at
+  its default (A sends three frames and B none, B receives all three at once, a table is bound);
+  a next hop nobody holds (nothing sent, the datagrams destroyed, `ip_arp_v4.pr.c:2050-2053`); the
+  run the same at 1, 2 and 4 threads. The first was red with the initialisation unregistered (A
+  sent no frame).
+
+### K177 — in efficiency mode a unicast lookup at time 0 is refused by name when the network's ARPs may be split across partitions
+
+- **Module:** arp
+- **Status:** open 2026-12-28, VERIFIED BY RUNNING IT on ARP's test network -- a refusal of ours,
+  by name, kept on purpose
+- **Reference:** `ip/ip_arp_v4.pr.c:2040-2055`: in efficiency mode a unicast datagram is resolved
+  from IP's global address table, and destroyed on a miss. Every ARP registers its interface there
+  at the end of its own time-0 initialisation (`:310`, arp_init, `:488-499`, reached after the
+  chain of time-0 self interrupts `:2825-3119`). The reference runs time 0 in one sequential event
+  order, so a lookup at time 0 finds what the ARPs ordered before it have registered, and misses a
+  next hop whose ARP has not registered yet.
+- **Ours:** `sim/modules/arp/src/ip_arp_v4.cpp`, the efficiency branch of its datagram hand-down,
+  refuses a unicast lookup at exactly time 0 by name, through `op_sim_end`, when the bound table says
+  the lookup may race (`sim/modules/arp/include/netlab/arp/interface.hpp`, time0_lookup_may_race).
+  That is decided before the run, from the network as built
+  (`sim/modules/arp/src/interface.cpp`, bind_address_table_at_start): it may race unless the ARPs
+  are on one node, or every node holding an ARP also holds a module of one model confined to one
+  partition (finding K50; `sim/modules/process/include/netlab/process/process.hpp`,
+  confined_to_one_partition, which the refport shim sets for every reference model of
+  `ref_network_wide_models.inc`).
+- **What differs:** the reference serves the lookup; ours refuses the run at it. The ARPs of other
+  partitions register at time 0 too, beside the lookup: the kernel keeps every time-0 event of every
+  partition ahead of any later event only with a zero end lookahead
+  (`sim/modules/kernel/src/simulation.cpp`, the run-ahead cap and the join after each window), which
+  the efficiency mode already requires, and that ordering does not reach events of the same
+  instant. Serving the lookup would make its answer depend on the partitioning. The refusal is
+  decided from the network, not from the run's partition count, so a network is refused at 1, 2 and
+  4 partitions alike. A network whose ARPs are confined -- every library network, whose IP
+  devices each hold a `cpu` running oms_resource_manager -- is served in event order, as the
+  reference serves it.
+- **Observable:** a run whose IP hands a unicast datagram to an ARP at time 0, in a network of this
+  product's own models with ARPs on more than one node, ends at time 0 with the message
+  "ARP Sim Efficiency: a unicast lookup at time 0 ... (finding K177)". No validation case and no
+  library network reaches it.
+- **Tests:** `netlab_arp_tests "[K177]"` (`sim/modules/arp/tests/test_efficiency.cpp`): two test
+  hosts, a lookup at time 0 refused with the same message at 1, 2 and 4 partitions, served one
+  nanosecond later; one node's ARP served at time 0 (a miss). `netlab_device_coverage_tests
+  "[K176]"` asserts that the library pair is confined.
 
 ### K172 — the refusal of a serial hub's router in another partition waited for that partition's IP to register, and was taken or not by the race between the two threads
 
@@ -14572,8 +14628,8 @@ should not spend it again.
 ### K131 — llm_mac's previous-bin load is one pair of function statics shared by every LAN of the run
 
 - **Module:** refport (llm)
-- **Status:** open 2026-12-25, VERIFIED BY READING -- the reference's own process model, copied in
-  and not patched; not run here yet, because llm_mac links only once ip/ip_support.ex.c is ported
+- **Status:** open 2026-12-25, VERIFIED BY RUNNING the reference's own process model, copied in and
+  not patched (registered by branch `sim/llm-mac-register`, once ip/ip_support.ex.c was ported)
 - **Reference:** `llm/llm_mac.pr.m` as op_mko generated it, verbatim at
   `sim/modules/refport/ref/src/llm_mac.pr.c` (line numbers ours).
   (a) `llm_mac_previous_bin_stats_get` keeps `last_bin_bps_load` and `last_bin_pkcount` as
@@ -14587,7 +14643,8 @@ should not spend it again.
   by it. So `last_bin_avg_pksize` (`:300`), a state variable, becomes an infinity or a NaN. It is
   the same object the caller passed for the second result (`:3973`), and `:4149-4155` overwrites it
   before the function returns. Nothing reads the bad value.
-- **Ours:** none yet. The file is compiled as written once it joins the build. The audit
+- **Ours:** none. The file is compiled as written (`sim/modules/refport/src/refport_tail_models.cpp`,
+  `llm_mac_table`). The audit
   (`sim/tools/opnet/ref_state_kinds.tsv`) classifies both statics `network`, and so
   `sim/modules/refport/src/ref_network_wide_models.inc` marks llm_mac network-wide. The FSM
   therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-235`).
@@ -14596,8 +14653,16 @@ should not spend it again.
   partitions the order would not be, and that is what the refusal prevents.
 - **Observable:** in a network with two or more shared LANs in "Load Based" mode, one LAN's
   contention delay depends on the load another LAN had in its last bin. The leak is bounded by
-  the bin (`bin_size`, 1 s, `:84`).
-- **Tests:** none run yet. The partition refusal gets its ctest when llm_mac is registered.
+  the bin (`bin_size`, 1 s, `:84`). Measured on two hand-built shared 10BaseT LANs, GCC 15.2.0
+  Debug, branch `sim/llm-mac-register` at `a100913f`: LAN B's frame in the same bin as its
+  previous one comes back after 2.0011545 ms when LAN A carried 3 Mbit/s in its first bin, and
+  after 2.000 ms (the two link delays, no contention) when A carried nothing
+  (`sim/docs/node-models.md`, "The LAN model"). No library device shows it yet: the nine LAN
+  devices run switched (K133), and since I23 closed (#353) they run idle as far as IP goes: the
+  library carries no IP `Interface Information` rows, so their ip_dispatch is `inactive` (still so
+  on the merge of main 2d5b7cbd, where K174's closing gave their streams `ip addr index`).
+- **Tests:** `netlab_refport_tests "[k131]"` (`sim/modules/refport/tests/test_llm_mac.cpp`) pins the
+  leak and its absence; ctest `netlab_refport_refuses_llm_mac_two_partitions` pins the refusal.
 
 ### K132 — nineteen flow-analysis sites in llm_mac and its support file, two of them reachable
 
@@ -14628,6 +14693,40 @@ should not spend it again.
   this product that is an ASan report and an abort. What it does in the reference depends on its
   allocator.
 - **Tests:** `netlab_refport_flow_gate`, which fails if any count moves.
+
+### K133 — the nine library LAN devices all run as a 10BaseT switched LAN, whatever their node model says
+
+- **Module:** model (the device library), refport (llm); found by registering the reference's
+  `llm_mac`
+- **Status:** open 2026-12-25, VERIFIED by running the nine devices from their documents; what each
+  node model sets the attributes to is read from the strings of its `.nd.m`, not decoded
+- **Reference:** each of the nine node models (`llm/eth10T64_lan_adv.nd.m`,
+  `eth10T64_shared_lan_adv`, `eth_shared_lan_adv`, `eth_switched_lan_adv`, `fddi_shared_lan_adv`,
+  `fddi_switched_lan_adv`, `llm_lan_adv`, `tr_shared_lan_adv`, `tr_switched_lan_adv`) carries
+  node-level assignments to its `llm_mac` module's attributes -- `llm_mac.LAN_type`,
+  `llm_mac.LAN_technology` and `llm_mac.number_of_workstations` in every one, and
+  `llm_mac.eth_lan_performance` or `llm_mac.ring_lan_performance` in those whose medium uses it --
+  and names its LAN in its own description ("FDDI Shared LAN", "Ethernet Switched LAN"). The
+  model reads the three at `sim/modules/refport/ref/src/llm_mac.pr.c:393`, `:407` and `:411`.
+- **Ours:** `sim/modules/model/library/devices/llm.json` gives the `llm_mac` module no attributes,
+  and `module_attr_presets.tsv` carries `MAC Parameters` presets only. So the module gets the
+  `.pr.m`'s declared defaults (`sim/modules/refport/src/ref_prm_defaults.inc`): `LAN_type`
+  Ethernet (10BaseT), `LAN_technology` Switched, ten workstations, `eth_lan_performance` "Load
+  Based".
+- **What differs:** all nine devices run as a 10BaseT switched LAN of ten workstations. The two
+  FDDI and the two token-ring devices run as Ethernet, and the four shared devices run as switched.
+  In the reference each runs as its node model sets it.
+- **Observable:** every result of a network that holds one of these devices: the LAN's speed (10
+  Mbit/s instead of FDDI's 100, token ring's 4 or 16), its service (the switched LAN's three
+  stages instead of the shared medium's contention), and its registry record (no
+  `sub_protocol` "shared_lan" on a shared device, `llm_mac.pr.c:940-946`).
+- **Same root as K125:** the device library drops the attribute assignments a node model makes to
+  its modules. K125 is the ATM switch's `Per-Port Configuration` rows; this is llm_mac's
+  attributes. The fix that closes both is one piece of work, not per device: decode the node-level
+  attribute assignments from each `.nd.m` into the library. It is not done on this branch.
+- **Tests:** `netlab_device_coverage_tests "[llm]"` (`sim/modules/model/tests/test_llm_devices.cpp`)
+  asserts only what holds under the defaults, and pins the missing `sub_protocol` on the four
+  shared devices.
 
 ### K141 — a SAR segment's bit ranges: the kernel names four properties, and what their values are is read here, not measured
 
@@ -14723,6 +14822,10 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[k144]"` (a destination of `0x5a5a5a5a5a5a5aa5` must come back
   nil; it came back `0x5a5a5a5a5a5a5a00`), `netlab_refport_refuses_text_struct_get`,
   `netlab_refport_refuses_text_struct_set`.
+- **Since (2026-12-28):** the refusal of a set with no store registered stopped the reference's
+  own TCP at its first line that writes an address, `tcp/tcp_manager_v3.pr.c:240`. The two
+  addresses of `inet_encap_req` have a store now, which keeps the caller's pointer beside the
+  ICI; what that leaves different is finding K147.
 
 ### K145 — op_pk_nfd_get of an integer or floating point field nobody set: the reference fails, ours answers 0
 
@@ -14788,6 +14891,49 @@ should not spend it again.
   `.pk.m` with its set-at-creation flag, and a ctest that holds each registered format of the
   same name to it. Then K145's one line.
 - **Tests:** `netlab_refport_tests "[nlua]"` pins both lines.
+
+### K147 — an address set by pointer in inet_encap_req: its text is the struct at the install, not at the read
+
+- **Module:** refport (the C entry points); udp and tcp (whose `inet_encap_req` carries addresses as text)
+- **Status:** open 2026-12-28, PLAUSIBLE: a rule of ours that differs from the reference's only
+  on a path none of its callers takes. Read from the source; not measured on the reference's kernel.
+- **Reference:** `tcp/tcp_manager_v3.pr.c:237-243` (the two addresses set once, by pointer to the
+  model's own structs: "Every time we need to send an packet, we just need to set the variables
+  used here appropriately. No need to call op_ici_attr_set"), `:707-727` (assign, install,
+  `op_pk_send_forced`, uninstall; the comment at `:720-723` gives the reason: "the variables for
+  storing the destination or source might get overwritten before ip_encap gets the packet");
+  `tcp/tcp_conn_v3.pr.c:9172-9180` and `:3695-3710`, and `tcp/tcp_conn_tao_v3.pr.c` at the same
+  lines, the same pattern per connection; `rip/rip_udp_v3.pr.c:693-721`,
+  `ospf/ospf_interface_v2.ex.c:540-636` and `ospf/ospf_neighbor_v2.ex.c:500-733` (a pointer set
+  before each send, also forced);
+  `ip/ip_encap_v4.pr.c:331-349` (the reader: `dest_addr = *addr_ptr`, at the delivery)
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp` (`encap_req_addr_store`,
+  `encap_req_addr_materialise`, `encap_req_on_install`, `encap_req_on_destroy`);
+  `sim/modules/refport/src/struct_fields.hpp` (`register_ici_life_hooks`);
+  `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ici_install`, `op_ici_destroy`,
+  `op_ici_attr_set_ptr`); `sim/modules/udp/src/formats.cpp` (the format: each address one string)
+- **What differs:** the reference's ICI holds the pointer, so every reader sees the struct as it
+  stands when it reads. Ours keeps the pointer beside the ICI, keyed by the block reference C
+  holds, and the ICI itself holds text, because an ICI here carries no pointer. Reference C that
+  gets the attribute from that block is answered the very pointer, as in the reference. A reader
+  of the text is answered what the struct held when the ICI was last installed: this product's
+  own IP reads text, and so does any copy that has left the block behind, one severed on its way
+  to another partition included. For a forced send the two are the same instant. For a send that
+  is not forced, a struct assigned between the install and the delivery reads new through the
+  pointer and old through the text.
+- **Observable:** nothing found in the reference's library: the six files that create an
+  `inet_encap_req` by name and write these two attributes all send it forced. A model of a user's that set the pointer, sent with `op_pk_send` and
+  assigned the struct before the delivery would see our IP route on the earlier address.
+- **Not this finding:** one `ip_encap_ici_info` shared by every `tcp_manager_v3` in the
+  simulation (`tcp/tcp_manager_v3.pr.c:64`, file scope) and what partitioning does to it. That is
+  the classification of the model's state (finding K50, `sim/tools/opnet/ref_state_kinds.tsv`),
+  open until `tcp_manager_v3` is ported.
+- **What would settle it:** resolving a bound pointer at the reader's get of the text, which
+  needs the text reader to be told of the binding; or a measurement showing a caller that
+  depends on it.
+- **Tests:** `netlab_refport_tests "[encap_req_ptr]"`: the pointer set once and the struct
+  assigned before each of two forced sends, both readers seeing each send's address; the case
+  tagged `[k147]` pins the difference above.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 

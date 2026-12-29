@@ -109,6 +109,17 @@ void* materialise_ici_struct(const packet::Ici& ici, std::string_view attr);
 bool has_ici_struct(const packet::Ici& ici, std::string_view attr);
 bool store_ici_struct(packet::Ici& ici, std::string_view attr, const void* fdstruct);
 
+// Two moments in the life of an ICI that reference C holds, for a crossing that keeps something
+// BESIDE the ICI and not in it (2026-12-28: the address structs the reference's TCP sets by
+// pointer in `inet_encap_req`, src/ref_ip_support.cpp). `on_install` runs when reference code
+// installs the ICI, before the kernel takes it, and may write its attributes; `on_destroy` runs
+// when reference code destroys it, while it still exists. Both are given the block reference C
+// holds, whose address is that ICI's identity for as long as it lives. Either may be null.
+using IciLifeHook = void (*)(packet::Ici& ici);
+void register_ici_life_hooks(std::string format, IciLifeHook on_install, IciLifeHook on_destroy);
+void run_ici_install_hook(packet::Ici& ici);
+void run_ici_destroy_hook(packet::Ici& ici);
+
 // The handle an ICI structure attribute carries. Deterministic by construction: the high half is
 // the setting module's own object id and the low half a per-module sequence number, so it depends
 // on nothing but that module's own event order, which is itself deterministic. It is never a

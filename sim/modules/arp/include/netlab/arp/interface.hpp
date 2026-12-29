@@ -125,11 +125,32 @@ public:
     // Addresses whose registration was refused because another interface already held them.
     std::size_t conflicts() const;
 
+    // Whether a lookup at exactly time 0 may race a registration (finding K177). The ARPs write
+    // this table at time 0, from their own partitions, and the kernel keeps every time-0 event of
+    // every partition ahead of any later one only with a zero end lookahead (which the efficiency
+    // mode requires); a lookup AT time 0 runs beside them. It is safe only when the network as
+    // built confines every ARP to one partition, which holds when every node holding an ARP also
+    // holds a module of one model that is confined to one partition (finding K50). Decided before
+    // the run (bind_address_table_at_start), so it is the same at every partition count; true
+    // until then.
+    void set_time0_lookup_may_race(bool v) { time0_may_race_ = v; }
+    bool time0_lookup_may_race() const { return time0_may_race_; }
+
 private:
+    bool time0_may_race_ = true;  // written before the run only
     mutable std::mutex mu_;
     std::map<std::uint32_t, Record> by_ip_;
     std::size_t conflicts_ = 0;
 };
+
+// The network-wide initialisation `ip_arp_v4` registers (ProcessModelRegistry::add_network_init),
+// run once before the first begsim interrupt. When the network holds an ip_arp_v4 module and
+// nothing is bound under kSimAttrAddressTable or kSimAttrAddressTableKind, it creates one, keeps it alive with the first such module and binds
+// it: the reference's IP support layer always holds its address table (ip/ip_rtab_sup_v4.ex.c:26,
+// ip_table_handle), and the efficiency mode registers into it at ARP's initialisation
+// (ip/ip_arp_v4.pr.c:488-499). Either way it decides the bound table's
+// time0_lookup_may_race from the network as built.
+process::KpStatus bind_address_table_at_start(process::Network& net);
 
 // Binds `table` to `net` (through the sim attributes kSimAttrAddressTable and
 // kSimAttrAddressTableKind) so that every ARP process of the network finds it. The caller keeps

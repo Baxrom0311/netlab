@@ -125,6 +125,14 @@ void _op_manet_rte_mgr_terminate(void);
 void _op_manet_rte_mgr_diag(void);
 void _op_manet_rte_mgr_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 
+// The entry points ref/src/llm_mac.pr.c defines.
+void llm_mac(void);
+::VosT_Poolmem_Class_Desc* _op_llm_mac_init(int* init_block_ptr);
+void* _op_llm_mac_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_llm_mac_terminate(void);
+void _op_llm_mac_diag(void);
+void _op_llm_mac_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+
 // The entry points ref/src/oms_failrec.pr.c defines.
 void oms_failrec(void);
 ::VosT_Poolmem_Class_Desc* _op_oms_failrec_init(int* init_block_ptr);
@@ -704,6 +712,64 @@ const FsmDef& manet_rte_mgr_table() {
     return def;
 }
 
+// llm/llm_mac: the one MAC of the nine LAN devices of the library (eth10T64_lan_adv,
+// eth10T64_shared_lan_adv, eth_shared_lan_adv, eth_switched_lan_adv, fddi_shared_lan_adv,
+// fddi_switched_lan_adv, llm_lan_adv, tr_shared_lan_adv, tr_switched_lan_adv). A whole LAN is one
+// node: `number_of_workstations` internal members behind the node's IP and ARP, and an external
+// member at the far end of each linked port. `init` (begsim) reads the attributes, builds the LAN's
+// state and registers the process under protocol "mac", node_type "lan_mac" (:915-947), and waits
+// one zero-time self interrupt; its exit assigns the MAC address. `reg` waits one more, so that
+// every address of the network is final, then publishes the address, finds the node's ARP and
+// every linked member (:5373-5486). In `idle` a stream interrupt is a frame -- from ARP (an
+// internal member) or from a port -- and a self interrupt the end of a service.
+//
+// What this product does with it:
+//  - The shared LAN in "Load Based" mode (the default `eth_lan_performance`) keeps the previous
+//    statistics bin in two FUNCTION statics shared by every LAN of the run; finding K131. The
+//    audit therefore marks the model network-wide, and the FSM refuses it in more than one
+//    partition (src/refport_fsm.cpp).
+//  - The library's nine devices carry no attribute settings for the module, so every one of them
+//    runs with the .pr.m's defaults below: 10BaseT, switched, ten workstations -- the FDDI and
+//    token-ring devices included; finding K133.
+//  - An `idle` interrupt that is neither a stream nor a self interrupt matches neither condition
+//    and is the engine's no-transition error, as it is the reference's (:5175-5176).
+const FsmDef& llm_mac_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/llm_mac.pr.c by sim/tools/opnet/pr_fsm_table.py.
+        FsmDef d;
+        d.model = "llm_mac";
+        d.initial = "init";
+        d.states = {
+            {"pkt_arrival", true, "e0", "", ""},
+            {"idle", false, "e1", "x1", ""},
+            {"svc_start", true, "e2", "", ""},
+            {"svc_compl", true, "e3", "", ""},
+            {"init", false, "e4", "x4", ""},
+            {"reg", false, "e5", "x5", ""},
+        };
+        d.transitions = {
+            {"pkt_arrival", "svc_start", "c0_0", "", "tr_3"},  // SVC_START
+            {"pkt_arrival", "idle", "default", "", "tr_61"},
+            {"idle", "svc_compl", "c1_0", "", "tr_6"},  // SVC_COMPLETION
+            {"idle", "pkt_arrival", "c1_1", "", "tr_59"},  // ARRIVAL
+            {"svc_start", "idle", "default", "", "tr_7"},
+            {"svc_compl", "svc_start", "c3_0", "", "tr_8"},  // !QUEUE_EMPTY
+            {"svc_compl", "idle", "default", "", "tr_9"},
+            {"init", "reg", "default", "", "tr_78"},
+            {"reg", "idle", "default", "", "tr_79"},
+        };
+        // The model's 88 state variables are the struct at ref/src/llm_mac.pr.c:126-243 and are
+        // not restated here.
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        from_prm(d, prm::index_of("llm_mac"));
+        d.doc = "The reference's own llm_mac, generated from llm/llm_mac.pr.m by the reference's op_mko: "
+                "a whole LAN as one node, its workstations behind the node's IP and its linked "
+                "members on its ports, shared or switched.";
+        return d;
+    }();
+    return def;
+}
+
 #define NETLAB_REF_MODEL(ident, name)                                                           \
     const RefModel ident{#name,           &name##_table(),        &name,            &_op_##name##_init, \
                          &_op_##name##_alloc, &_op_##name##_terminate, &_op_##name##_diag, &_op_##name##_svar, \
@@ -724,6 +790,7 @@ NETLAB_REF_MODEL(kDocsisAttributeDefiner, docsis_attribute_definer);
 NETLAB_REF_MODEL(kSerialHub, serial_hub);
 NETLAB_REF_MODEL(kOmsFailrec, oms_failrec);
 NETLAB_REF_MODEL(kManetRteMgr, manet_rte_mgr);
+NETLAB_REF_MODEL(kLlmMac, llm_mac);
 #undef NETLAB_REF_MODEL
 
 // A model's compound attributes, with the default rows its .pr.m declares, on a module that does
@@ -744,9 +811,10 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
                               &kJamPulseProc, &kSimpleJammerSource, &kOmsPacketDiscarder, &kPnniOverloadProc,
                               &kOmsBgutilAttrDefiner, &kOmsBufferPoolDemo, &kStarburstEndSimInfo,
                               &kSmartMacConfig, &kDocsisAttributeDefiner, &kSerialHub, &kOmsFailrec,
-                              &kManetRteMgr}) {
+                              &kManetRteMgr, &kLlmMac}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });
         if (!r && first_failure) first_failure = r;
+        if (m->network_wide_state) reg.confine_to_one_partition(m->name);  // finding K50
     }
     struct Declarer {
         const char* model;
@@ -761,6 +829,7 @@ process::KpStatus register_tail_models(process::ProcessModelRegistry& reg) {
         {"smart_mac_config", &declare_from_prm<prm::index_of("smart_mac_config")>},
         {"docsis_attribute_definer", &declare_from_prm<prm::index_of("docsis_attribute_definer")>},
         {"manet_rte_mgr", &declare_from_prm<prm::index_of("manet_rte_mgr")>},
+        {"llm_mac", &declare_from_prm<prm::index_of("llm_mac")>},
         // Both of oms_failrec's configuration compounds, empty when not given. The reference always
         // resolves a compound attribute to an object, so oms_failrec.pr.c:148-152 read them into
         // temporaries it never initialises (:114-115); without the compound the get failed, the
