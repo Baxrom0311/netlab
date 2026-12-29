@@ -106,15 +106,23 @@ private:
         Prohandle got{};
         g_seen->get_peer = ::oms_pr_attr_get(h, "process handle", OMSC_PR_PROHANDLE, &got);
         g_seen->peer_matches = same(got, g_seen->owner);
+        // Both rules of oms_pr_attr_get together (coordinator, 2026-12-30, for the merge of this
+        // function's two changes): a valid handle answers "process handle", and only then a nil
+        // one is refused by name (finding K179), so the ctest's message proves both.
+        if (g_then_nil && g_seen->get_peer == OPC_COMPCODE_SUCCESS && g_seen->peer_matches) {
+            Objid m = OPC_OBJID_INVALID;
+            (void)::oms_pr_attr_get(nullptr, "module objid", OMSC_PR_OBJID, &m);
+        }
         Prohandle other{};
         g_seen->get_other_name = ::oms_pr_attr_get(h, "server handle", OMSC_PR_PROHANDLE, &other);
     }
 };
 
-Seen run(bool set_foreign) {
+Seen run(bool set_foreign, bool then_nil = false) {
     Seen s;
     g_seen = &s;
     g_set_foreign = set_foreign;
+    g_then_nil = then_nil;
     Network net({.seed = 1});
     REQUIRE(net.models().add("test_prh_peer", [] { return std::unique_ptr<Process>(std::make_unique<Peer>()); }).has_value());
     const ObjId node = *net.add_node("n0");
@@ -149,4 +157,10 @@ TEST_CASE("an OMSC_PR_PROHANDLE set other than the record's own handle is refuse
           "[.prohandle_set_foreign_abort]") {
     (void)run(true);
     FAIL("oms_pr_attr_set returned for a PROHANDLE attribute other than \"process handle\"");
+}
+
+TEST_CASE("a valid handle answers \"process handle\" and a nil one is then refused by name",
+          "[.prohandle_then_nil_abort]") {
+    (void)run(false, true);
+    FAIL("the run returned: either the PROHANDLE read did not answer, or the nil handle was not refused");
 }

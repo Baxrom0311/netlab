@@ -1697,6 +1697,15 @@ add_test(NAME netlab_refport_refuses_pr_prohandle_set_foreign
           -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_pr_prohandle_set_foreign PROPERTIES TIMEOUT 120)
+# oms_pr_attr_get's two rules together: a valid handle answers OMSC_PR_PROHANDLE "process handle",
+# and a nil handle after it is refused by name (finding K179). The message is K179's, reached only
+# if the read before it answered.
+add_test(NAME netlab_refport_pr_prohandle_then_nil_handle
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.prohandle_then_nil_abort]
+          "-DNETLAB_MESSAGE=oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:731, finding K179)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_pr_prohandle_then_nil_handle PROPERTIES TIMEOUT 120)
 # Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
 # other for the whole run, whichever comes first.
 add_test(NAME netlab_refport_refuses_attr_read_of_written
