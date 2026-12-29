@@ -437,7 +437,7 @@ TEST_CASE("every library statistic wire carries the reference's triggers", "[mod
 // the file and the documents cannot drift apart. The counts are the import of 2026-12-28 and are
 // asserted, so a re-import that types more or fewer is red here and has to say why.
 namespace {
-constexpr std::size_t kAttrsCarried = 0, kAttrsRestated = 0, kAttrsRefused = 0, kAttrsOutOfScope = 0;
+constexpr std::size_t kAttrsCarried = 2605, kAttrsRestated = 15786, kAttrsRefused = 4742, kAttrsOutOfScope = 5230;
 }  // namespace
 
 TEST_CASE("module_attrs.tsv accounts for every module attribute value the documents carry",

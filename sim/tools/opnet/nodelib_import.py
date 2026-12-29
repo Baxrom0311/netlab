@@ -16,7 +16,7 @@ library's test checks the documents against.
     python3 sim/tools/opnet/nodelib_import.py --in ~/netlab-oracles/opnet/ema/nd-json \
         --out sim/modules/model/library/devices
 """
-import argparse, glob, json, os, sys
+import argparse, glob, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nodelib_attrs as NA  # noqa: E402
@@ -314,6 +314,27 @@ def node_model_json(r, problems, omitted, decls, records):
     return nm
 
 
+def dump_document(doc):
+    """The document as indented JSON, except that a process module's attribute value is written on
+    one line. A compound value nests rows within rows (`RSVP Protocol Parameters` is four levels
+    deep), and indented it made the library 80 MB where it is 30 MB this way (2026-12-28); the
+    structure around the values stays one item per line, so a diff still reads by device."""
+    vals = []
+    for nm in doc['node_models']:
+        for m in nm['modules']:
+            if m['kind'] in ('processor', 'queue'):
+                for a in m.get('attrs', []):
+                    vals.append(json.dumps(a['value'], separators=(',', ':')))
+                    a['value'] = f'\0{len(vals) - 1}\0'
+    text = json.dumps(doc, indent=1)
+    for nm in doc['node_models']:  # put the values back: the caller's document is unchanged
+        for m in nm['modules']:
+            if m['kind'] in ('processor', 'queue'):
+                for a in m.get('attrs', []):
+                    a['value'] = json.loads(vals[int(a['value'][1:-1])])
+    return re.sub(r'"\\u0000(\d+)\\u0000"', lambda x: vals[int(x.group(1))], text)
+
+
 def census(r, nm, omitted, records):
     mods = [m for m in r['modules'] if m['kind'] in ('processor', 'queue')]
     tx = [m for m in r['modules'] if 'transmitter' in m['kind']]
@@ -397,7 +418,7 @@ def main():
             'process_models': [{'name': p} for p in procs],
         }
         with open(os.path.join(a.dst, family + '.json'), 'w') as o:
-            json.dump(doc, o, indent=1)
+            o.write(dump_document(doc))
             o.write('\n')
 
     index.sort(key=lambda x: (x['family'], x['name']))
