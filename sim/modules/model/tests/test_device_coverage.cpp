@@ -43,6 +43,7 @@
 // one.
 #include "netlab/apps/config.hpp"
 #include "netlab/registry/all_models.hpp"
+#include "netlab/refport/bulk_models.hpp"
 // Four cases below build a DELIBERATELY PARTIAL registry -- `register_std_models` alone, `apps`
 // alone, `ethernet` alone -- to show what a device census says against one, and two of them need
 // EthShared installed because the hub and bridge models read it at init. Those are the only
@@ -138,6 +139,15 @@ extern "C" const char* __lsan_default_suppressions() {
            // FDDI station pair with the suppression off: 4062 bytes in 32 allocations, every one
            // under one of those two lines.
            "leak:fddi_mac_interface\n"
+           // The bulk import's sna_mainframe (sim/docs/bulk-import.md): sna_host and sna_sess_cntl
+           // allocate their state variables' lists and tables in their `sv_init` and on their first
+           // invocation (sna_host.pr.c:256-285 and :1096, sna_sess_cntl.pr.c:179-186 and :1049,
+           // oms_dt_table_create under them) and free none of it. Measured in this binary on
+           // 2026-12-24 by "every device a bulk-imported model completed runs" with no suppression:
+           // every leaked allocation had one of the two files on its stack. Both models are smoke-
+           // tested only; the leak is the reference's and is not fixed.
+           "leak:sna_host.pr.c\n"
+           "leak:sna_sess_cntl.pr.c\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
@@ -922,7 +932,24 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         CHECK(why.find("module data record this model does not know") == std::string::npos);  // I23
         CHECK_FALSE(on_k173(why));                                                            // K173
     }
-    CHECK(k173.size() == 24);
+    // 24 on main. The devices the bulk import completed (the case below) add five, each named here:
+    // the WLAN routers and the Mobile IP WLAN host that mobile_ip_reg_mgr made model-complete, whose
+    // wlan_dispatch-created wlan_mac searches a node holding two or more ARPs (the third search
+    // above). On the merge with K173's close (86158b6b) they run like the 24, which the two loops
+    // above check by name: none of the 29 ends, and nothing ends on a K173 message.
+    const auto& bulk_models = netlab::refport::bulk_model_names();
+    std::vector<std::string> k173_bulk;
+    for (const auto& name : k173)
+        for (const auto& d : c.per_device)
+            if (d.name == name && std::any_of(d.required.begin(), d.required.end(), [&](const std::string& r) {
+                    return std::find(bulk_models.begin(), bulk_models.end(), r) != bulk_models.end();
+                }))
+                k173_bulk.push_back(name);
+    for (const auto& name : k173_bulk) std::cout << "several matches of a neighbour-scoped search, bulk-completed: " << name << '\n';
+    CHECK(k173.size() - k173_bulk.size() == 24);
+    CHECK(k173_bulk == std::vector<std::string>{"mip_wlan_ethernet_slip4_adv", "wlan2_router_adv",
+                                                 "wlan_ethernet_router_adv", "wlan_ethernet_slip4_adv",
+                                                 "wlan_fddi2_tr2_router_adv"});
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
@@ -1090,6 +1117,57 @@ TEST_CASE("the two VPN configuration objects run to their parse state", "[device
         CHECK(root->engine().state_name() == "parse");
         CHECK(root->engine().invocations() == 6);
     }
+}
+
+// D3 for every device a bulk-imported model completed (sim/docs/bulk-import.md). Those models are
+// SMOKE-TESTED ONLY: refport/tests/test_bulk_smoke.cpp runs each alone to its wait, and this runs
+// each buildable device that names one for 10 ms, in its own Network, and requires that the run
+// completes with no error and that nothing ended the simulation. It is the device-level form of
+// the same claim and asserts nothing about what any of those models does. The devices with
+// transceivers among them are run a second time, with their transceivers asked, by the case above.
+TEST_CASE("every device a bulk-imported model completed runs 10 ms with no error", "[devices][coverage][bulk]") {
+    const auto lib = load_library();
+    const auto devices = devices_of(lib);
+    const auto c = model::census(devices, product_models());
+    const auto& bulk = netlab::refport::bulk_model_names();
+    std::size_t ran = 0, via_radio = 0;
+    for (const auto& d : c.per_device) {
+        if (!d.buildable()) continue;
+        if (std::none_of(d.required.begin(), d.required.end(), [&bulk](const std::string& r) {
+                return std::find(bulk.begin(), bulk.end(), r) != bulk.end();
+            }))
+            continue;
+        const NodeModel* nm = nullptr;
+        for (const auto* x : devices)
+            if (x->name == d.name) nm = x;
+        REQUIRE(nm != nullptr);
+        INFO("device " << d.name);
+        // A device with a radio needs its radios on a medium before it runs, and the case above
+        // does exactly that for every buildable device with transceivers, and accounts for how
+        // each one ends (K173 among them): it is run there, and counted here.
+        if (std::any_of(nm->modules.begin(), nm->modules.end(),
+                        [](const auto& m) { return model::medium_of(m) == model::Medium::Radio; })) {
+            std::cout << "bulk-completed, run with its radios by the transceiver case: " << d.name << '\n';
+            ++via_radio;
+            continue;
+        }
+        process::Network net(process::NetworkConfig{});
+        auto env = std::make_shared<apps::AppsEnv>();
+        register_everything(net, env);
+        ethernet::EthShared shared;
+        ethernet::EthShared::install(net, shared);
+        auto inst = model::instantiate_device(net, *nm);
+        REQUIRE(inst.has_value());
+        CHECK(net.run_until(SimTime::from_ms(10), false).has_value());
+        for (const auto& e : net.errors()) {
+            INFO("error: " << e.message);
+            CHECK(false);
+        }
+        CHECK_FALSE(net.sim_ended());
+        ++ran;
+    }
+    std::cout << "bulk-completed devices run: " << ran << " here, " << via_radio << " with their radios above\n";
+    CHECK(ran + via_radio == expected("bulk_devices_run"));
 }
 
 TEST_CASE("the devices oms_resource_manager completed run the reference's CPU",
