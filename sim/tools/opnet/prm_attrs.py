@@ -426,6 +426,7 @@ GENERATED = [
     'manet/manet_rte_mgr.pr.m',
     'wireless_lan/wlan_dispatch.pr.m',
     'wireless_lan/wlan_mac_interface.pr.m',
+    'llm/llm_mac.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's
