@@ -67,6 +67,7 @@ add_executable(netlab_process_tests
   tests/test_links.cpp
   tests/test_link_failure.cpp
   tests/test_bus_objects.cpp
+  tests/test_demand_objects.cpp
   tests/test_dim_stat.cpp
   tests/test_mm1.cpp
   tests/test_determinism.cpp

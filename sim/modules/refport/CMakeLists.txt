@@ -1432,6 +1432,7 @@ add_executable(netlab_refport_tests
   tests/test_tr_ring.cpp
   tests/test_pr_pointer.cpp
   tests/test_pr_discover_neighbour.cpp
+  tests/test_confined_models.cpp
   tests/test_esys_refusal.cpp
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp

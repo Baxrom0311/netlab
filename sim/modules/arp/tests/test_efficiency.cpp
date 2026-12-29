@@ -3,7 +3,9 @@
 // (spec-ethernet-arp.md section 14 and acceptance test 27).
 #include <catch2/catch_test_macros.hpp>
 
+#include <memory>
 #include <string>
+#include <utility>
 
 #include "arpnet.hpp"
 
@@ -390,4 +392,73 @@ TEST_CASE("the efficiency switch accepts the toggle spellings", "[arp][efficienc
         INFO("value " << v);
         CHECK(fx.arp_of(a)->sim_efficiency());
     }
+}
+
+TEST_CASE("a unicast lookup at time 0 is refused at every partition count when the ARPs may be split (K177)",
+          "[arp][efficiency][K177]") {
+    // Two hosts with nothing confining them to one partition (test stubs, no model of finding
+    // K50), so ARPs of different partitions may register at time 0 beside the lookup. The
+    // reference serves it in its one sequential order; ours refuses it by name, and identically at
+    // 1, 2 and 4 partitions -- the refusal is decided from the network as built, not from this
+    // run's partitioning. One nanosecond later the same lookup is served.
+    const auto run = [](std::uint32_t parts, SimTime at) {
+        NetworkConfig cfg;
+        cfg.partitions = parts;
+        cfg.threads = parts;
+        auto fx = std::make_unique<Fixture>(cfg);
+        HostSpec sa;
+        sa.name = "A";
+        sa.ip = ip("10.0.0.1");
+        sa.mac = 1;
+        HostSpec sb;
+        sb.name = "B";
+        sb.ip = ip("10.0.0.2");
+        sb.mac = 2;
+        sb.partition = static_cast<kernel::PartitionId>(1u % parts);
+        Host& a = fx->add_host(sa);
+        (void)fx->add_host(sb);
+        fx->connect_all(us(20));
+        IpRequest r{at, ip("10.0.0.2"), 300};
+        r.defer = 32;  // after ARP's own time-0 initialisation, so the lookup itself is reached
+        fx->script(a, {r});
+        (void)fx->run(sec(1.0));
+        return std::pair{std::move(fx), &a};
+    };
+    std::string first_message;
+    for (const std::uint32_t parts : {1u, 2u, 4u}) {
+        INFO("partitions " << parts);
+        auto [fx, a] = run(parts, SimTime{});
+        CHECK(fx->address_table().time0_lookup_may_race());
+        REQUIRE(fx->net().sim_ended());
+        CHECK(fx->net().end_time() == SimTime{});
+        const std::string msg = fx->net().end_message();
+        CHECK(msg.find("finding K177") != std::string::npos);
+        CHECK(a->mac_hooks->sent.empty());
+        if (first_message.empty()) first_message = msg;
+        CHECK(msg == first_message);
+    }
+    for (const std::uint32_t parts : {1u, 2u}) {
+        INFO("partitions " << parts << ", one nanosecond later");
+        auto [fx, a] = run(parts, SimTime::from_ps(1000));
+        CHECK_FALSE(fx->net().sim_ended());
+        CHECK(a->mac_hooks->sent.size() == 1);
+    }
+}
+
+TEST_CASE("one node's ARP may look up at time 0: nothing of another partition writes beside it (K177)",
+          "[arp][efficiency][K177]") {
+    Fixture fx;
+    HostSpec sa;
+    sa.name = "A";
+    sa.ip = ip("10.0.0.1");
+    sa.mac = 1;
+    Host& a = fx.add_host(sa);
+    fx.connect_all(us(20));
+    IpRequest r{SimTime{}, ip("10.0.0.2"), 300};
+    r.defer = 32;
+    fx.script(a, {r});
+    REQUIRE(fx.run(sec(1.0)));
+    CHECK_FALSE(fx.address_table().time0_lookup_may_race());
+    CHECK_FALSE(fx.net().sim_ended());
+    CHECK(fx.arp_of(a)->counters().lookup_failures == 1);  // nobody holds 10.0.0.2: a miss, as the reference
 }
