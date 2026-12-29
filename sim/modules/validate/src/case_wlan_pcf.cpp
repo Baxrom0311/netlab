@@ -241,6 +241,12 @@ StatTarget pcf_stat(std::string owner, std::string name, Reduction red, std::str
     t.unit = std::move(unit);
     t.band = EquivalenceBand{.absolute = 0.0, .relative = relative_band};
     t.opnet_pattern = std::move(opnet_pattern);
+    // Every one of the 21: exponential arrivals and sizes into one contended medium. The offered
+    // load's EXPECTATION has a closed form; a run's value does not, and an expectation is not
+    // shipped as a reference number (sim/docs/validation.md section 3). analytic.ref says the same.
+    t.no_closed_form = true;
+    t.comment = "No closed form: exponential arrivals and sizes, and contention for the medium; the "
+                "reference is the twenty captured runs.";
     return t;
 }
 }  // namespace
@@ -252,8 +258,8 @@ ValidationCase wlan_pcf_vs_dcf() {
     c.description =
         "The reference's own example network WLAN/PCF_vs_DCF, unchanged: an access point, six "
         "stations with the point coordination function enabled and two without, frequency hopping "
-        "at 2 Mbit/s, every station sending exponential(92)-byte packets every exponential(0.020) s "
-        "from 0.02 s. On our side the nine nodes are the device library's wlan_station_adv, whose "
+        "at 2 Mbit/s, every node sending exponential(92)-byte packets from 0.02 s, the stations "
+        "every exponential(0.020) s and the access point every 0.02 s. On our side the nine nodes are the device library's wlan_station_adv, whose "
         "MAC is the reference's own wlan_dispatch, wlan_mac and wlan_mac_interface (refport), over "
         "this product's radio medium with the reference's wlan_txdel, wlan_ber and wlan_power "
         "stages. The reference side is twenty runs of the reference simulator, captured 2026-12-24.";

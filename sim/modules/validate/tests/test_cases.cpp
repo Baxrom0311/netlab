@@ -429,6 +429,13 @@ std::map<std::string, double> closed_forms(const ValidationCase& c) {
 // not simply omit one: the test below checks that the analytic file covers every statistic
 // except exactly these, so a statistic that quietly lost its reference number is a failure.
 std::map<std::string, std::string> no_closed_form(const ValidationCase& c) {
+    if (c.id == "wlan-pcf-vs-dcf") {
+        // All 21: exponential arrivals and packet sizes into one contended medium. Even the offered
+        // load is a random variable of a run; only its expectation has a closed form.
+        std::map<std::string, std::string> out;
+        for (const auto& t : c.stats) out.emplace(t.key.to_string(), "exponential traffic and contention");
+        return out;
+    }
     if (c.id == "ospf-convergence") {
         // Three of its eight. The window holds a number of Hellos that is itself random - a
         // steady-state Hello timer is now + HelloInterval + uniform(0, HelloInterval/10) - so the
@@ -690,7 +697,9 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
             continue;
         }
         const auto expected = closed_forms(c);
-        if (expected.empty()) {
+        // A case none of whose statistics has a closed form (wlan-pcf-vs-dcf) still ships an
+        // analytic.ref, holding no number and declaring all of them; it is checked below like any.
+        if (expected.empty() && no_closed_form(c).size() != c.stats.size()) {
             CHECK(c.state == CaseState::Pending);
             continue;
         }

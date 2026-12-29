@@ -128,16 +128,21 @@ TEST_CASE("wlan-pcf-vs-dcf: two seconds give one result at every thread count", 
         }
         return true;
     };
-    const Run one = run(1415, 2.0);
-    const auto ref = series(one);
+    // One Network at a time: the reference library's state is one per process, and a second
+    // Network alive beside the first is refused (abort). So each run is reduced and dropped.
+    const auto run_once = [&](std::uint32_t threads) {
+        const Run r = run(1415, 2.0, false, threads);
+        return std::pair{r.net->sim().events_executed(), series(r)};
+    };
+    const auto [events, ref] = run_once(1);
     std::size_t samples = 0;
     for (const auto& s : ref) samples += s.size();
     REQUIRE(samples > 1000);
     for (std::uint32_t threads : {2u, 4u}) {
         INFO("threads " << threads);
-        const Run r = run(1415, 2.0, false, threads);
-        CHECK(r.net->sim().events_executed() == one.net->sim().events_executed());
-        CHECK(same(series(r), ref));
+        const auto [e, got] = run_once(threads);
+        CHECK(e == events);
+        CHECK(same(got, ref));
     }
 }
 
