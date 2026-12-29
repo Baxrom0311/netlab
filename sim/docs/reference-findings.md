@@ -15206,7 +15206,12 @@ should not spend it again.
 - **What would settle it:** IP creating `mobile_ip_mgr` under the condition above, from the same
   place in its child creation; `mobile_ip_mgr` (and the agent and mobile-node processes it
   creates) registered; the three formats registered. `mobile_ip_reg_mgr` itself needs nothing:
-  the test below runs it as the reference's code is.
+  the test below runs it as the reference's code is. One thing in its way was the C shim's, and is
+  fixed with this entry: `oms_pr_attr_get` refused `OMSC_PR_PROHANDLE` by name, and
+  `mobile_ip_reg_mgr.pr.c:414` reads the manager's "process handle" with it (as do
+  `wimax_support.ex.c:123` and `server_support.ex.c:153-163`). `sim/modules/refport/src/ref_ip_support.cpp`
+  answers it with the record's own handle, which is what `utilities/oms/oms_pr.ex.c:131-136`
+  stores there.
 - **Tests:** `netlab_refport_tests "[mobile_ip]"` (`tests/test_mobile_ip_reg.cpp`): woken by a
   stub registered as `mobile_ip_mgr`, beside a stub UDP, `mobile_ip_reg_mgr` opens port 434,
   turns a request's and a reply's ICI into packets to UDP field for field, turns each back into

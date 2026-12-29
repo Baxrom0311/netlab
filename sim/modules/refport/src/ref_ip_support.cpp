@@ -779,6 +779,21 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
             }
             break;
         }
+        // "process handle": utilities/oms/oms_pr.ex.c:131-136 sets it on every record to the
+        // handle the registering process passed, and this registry keys every record by that
+        // very handle (oms_pr_process_register above, kp.cpp), so the record's handle IS the
+        // attribute; no other name holds a process handle. Until 2026-12-30 the type was refused
+        // by name, and the four reference callers -- mobile_ip_reg_mgr.pr.c:414 (the manager that
+        // wakes it), wimax_support.ex.c:123, server_support.ex.c:153-163 -- ended the run there
+        // (found by tests/test_mobile_ip_reg.cpp; finding K162).
+        case OMSC_PR_PROHANDLE: {
+            auto* out = va_arg(ap, ::Prohandle*);
+            if (out != nullptr && std::string_view(sv(attr_name)) == "process handle") {
+                *out = ::Prohandle{h.module, h.slot, h.gen};
+                rc = OPC_COMPCODE_SUCCESS;
+            }
+            break;
+        }
         // Finding K49: the address the owner published, for the caller to dereference. Refused
         // by name when the owner is in another partition -- see the rule in kp.hpp.
         case OMSC_PR_POINTER: {

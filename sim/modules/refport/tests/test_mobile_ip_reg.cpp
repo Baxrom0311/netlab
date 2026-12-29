@@ -21,6 +21,11 @@
 // activating interrupt, no ICI), mobile_ip/mobile_ip_mn.pr.c:202-233 (a request's ICI) and
 // mobile_ip/mobile_ip_agent.pr.c:181-190 (a reply's ICI, installed for a process interrupt).
 //
+// Written, it found a gap of the C shim's at once: oms_pr_attr_get refused OMSC_PR_PROHANDLE by
+// name, so "process handle" -- which reg_mgr reads at :414 to address the manager, and the stub
+// reads as mobile_ip_mgr.pr.c:162 does -- ended the run. src/ref_ip_support.cpp answers it now
+// (the record's own handle, which is what utilities/oms/oms_pr.ex.c:131-136 stores).
+//
 // The three formats are declared HERE, from the reference's mobile_ip/mobile_ip_reg_req.pk.m,
 // mobile_ip_reg_reply.pk.m and mobile_ip_reg_ici.ic.m, because the product registers none of
 // them -- part of what K162 records. Field names, types, sizes, set flags and defaults are the
@@ -155,6 +160,8 @@ private:
         (void)::op_intrpt_schedule_process(reg_, ::op_sim_time(), 0);
         ::op_ici_install(OPC_NIL);
     }
+    // The ICI of a process interrupt is the receiver's to destroy, as mobile_ip_mn.pr.c:1501 and
+    // :1577 do with the one reg_mgr hands on.
     void record(::Ici* ici) {
         MgrSeen m;
         if (ici != OPC_NIL) {
@@ -173,6 +180,7 @@ private:
             }
         }
         g.to_mgr.push_back(m);
+        if (ici != OPC_NIL) ::op_ici_destroy(ici);
     }
 };
 
