@@ -623,6 +623,15 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 #pragma clang diagnostic ignored "-Wvarargs"
 #endif
 ::Compcode oms_pr_attr_get(::OmsT_Pr_Handle pr_handle, const char* attr_name, ::OmsC_Attr_Type attr_type, ...) {
+    // Finding K179. The reference takes the handle as the process record's address and locks the
+    // record's spinlock through it before anything else (utilities/oms/oms_pr.ex.c:728-731), so a
+    // nil handle faults there; the "attribute does not exist" failure comes only after (:737-743).
+    // Until 2026-12-30 ours returned that failure for a nil handle, and a caller that tests for it
+    // went on where the reference's would have stopped. Ended by name, by the rule of K143.
+    if (pr_handle == nullptr) {
+        unimplemented("oms_pr_attr_get (a nil process handle, which the reference dereferences at "
+                      "utilities/oms/oms_pr.ex.c:731, finding K179)");
+    }
     const np::ProHandle h = unbox(pr_handle);
     if (!h.valid()) return OPC_COMPCODE_FAILURE;
     auto r = oms::oms_pr_attr_get(h, sv(attr_name), static_cast<np::PrAttrType>(attr_type));

@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 92
+    open findings: 94
 
 ## Settled by a reading, and NOT a finding
 
@@ -13720,7 +13720,8 @@ should not spend it again.
 - **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.cpp`, `src/ip_rte_bridge.c`; the view, `src/ref_ip_rte_view.c`, `src/ref_ip_support.cpp`)
 - **Status:** open 2026-12-23, VERIFIED -- by construction; narrowed 2026-12-24 on the merge with
   main's `serial_hub` (#325), which brought the view: the refusal that stood for the other IP
-  nodes is gone
+  nodes is gone; narrowed again 2026-12-30: the view fills `addr_range_ptr` and both loopback
+  indices, which it had left nil and zero -- a defect of ours, VERIFIED BY RUNNING IT
 - **Reference:** `ip/ip_dispatch.pr.c:954`, where every IP module registers its `IpT_Rte_Module_Data`
   with `ip_support_module_data_htable_entry_add` (`ip/ip_support.ex.c:839`) when it initialises, so
   `ip_support_module_data_get` (`ip/ip_support.ex.c:867`) answers for every IP node of the network
@@ -13747,9 +13748,30 @@ should not spend it again.
   does not fill reads zero, where the reference's reads what its IP computed; `serial_hub` reads
   only filled members (its cases in `netlab_refport_tests`). A model that reads it twice across an
   interface change sees the first.
+- **Fixed 2026-12-30, the view's own defect.** Until then the view left `first_loopback_intf_index`
+  and `first_ipv6_loopback_intf_index` zero and every interface's `addr_range_ptr` nil. A zero index
+  is a valid one, so every node's first loopback was its interface 0 and every node read as
+  IPv6-active (`ip_rte_support.h:617`); a nil `addr_range_ptr` reads as "IPv4 is not active on this
+  interface" (`ip_rte_support.h:638`), and `ip_rte_intf_no_ip_address` (`:720`) and
+  `ip_loopback_address_from_node_id` (`ip/ip_rte_support.ex.c:9130`) read through it. Measured
+  before the fix: `ip_loopback_address_from_node_id` answered `IPC_ADDR_INVALID` for a router of
+  this product's IP whose addressed loopback comes after a physical interface; by reading, a node
+  whose interface 0 is a loopback would have faulted there. The view now fills `addr_range_ptr`
+  from the same address and prefix as `inet_addr_range` (0.0.0.0/255.255.255.255 for a row with
+  no address, as `ip/ip_dispatch.pr.c:3343` makes it), sets `first_loopback_intf_index` by
+  ip_dispatch's own rule (`:8427-8742`: the first addressed loopback with no input stream, else
+  the first interface not shut down with an address, else interface 0), and leaves
+  `first_ipv6_loopback_intf_index` at `IPC_INTF_INDEX_INVALID` (`:8428`) -- in
+  `sim/modules/refport/src/ref_ip_rte_view.c`, whose comment carries the lines.
+  Also seen and not changed: the bridge's own computation of the same index
+  (`sim/modules/refport/src/ip_rte_bridge.cpp`, reference_first_loopback) stops at the first
+  loopback when it has no address, where ip_dispatch goes on to a later loopback that has one.
 - **Tests:** `netlab_refport_tests "[ip_bridge]"`, "a node holding a client of the bridge gets
   module data ..." (the non-client router has none and no observer); the `serial_hub` cases of
-  `netlab_refport_tests`; `netlab_refport_refuses_serial_hub_cross_partition` (the partition refusal).
+  `netlab_refport_tests`; `netlab_refport_refuses_serial_hub_cross_partition` (the partition refusal);
+  `netlab_refport_tests "[ip_view]"` (`sim/modules/refport/tests/test_ip_view_loopback.cpp`: the
+  rows' address ranges, the loopback rule case by case, and `ip_loopback_address_from_node_id` over
+  a router of this product's IP).
 
 ### K103 — the bridge's interfaces carry the "Metric Information" defaults and a load of zero, whatever the model says
 
@@ -14200,6 +14222,70 @@ should not spend it again.
   `netlab_refport_tests "[K172]"`, "serial_hub takes a linked node of another partition that holds
   no IP as no router", five runs at two partitions and two threads
   (`sim/modules/refport/tests/test_serial_hub.cpp`).
+
+### K179 — oms_pr_attr_get on a nil process handle: the reference faults on the record's lock, ours answered failure
+
+- **Module:** refport (the process registry, `src/ref_ip_support.cpp`)
+- **Status:** open 2026-12-30, VERIFIED by reading for the dereference -- refused by name here,
+  not reproduced
+- **Reference:** `utilities/oms/oms_pr.ex.c:710-731`: `oms_pr_attr_get` takes the handle as the
+  process record's address (`pr_rec_ptr = pr_handle`, `:728`) and its first act is
+  `prg_mt_spinlock_acquire (&pr_rec_ptr->spinlock)` (`:731`); the failure for an attribute the
+  record does not hold comes only after (`:737-743`). Its callers reach a nil handle by taking the
+  head of a discovery that found nothing -- `umts/umts_gtp.pr.c:446-449` does exactly that, the
+  head of its "cn" discovery unchecked and then its "module objid".
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp`, `oms_pr_attr_get`, ends the run by name
+  for a nil handle, naming `oms_pr.ex.c:731` and this finding. Until 2026-12-30 it returned
+  OPC_COMPCODE_FAILURE, and a caller that tests for failure went on where the reference's stops.
+  A handle that is not nil but names no live record still answers failure; no path of this
+  product makes one (every handle is boxed from a registration or a discovery).
+- **What differs:** where the reference faults, ours stops by name (the rule of K143). What the
+  reference's kernel then does was not measured.
+- **Observable:** a model that asks a discovery's head for an attribute when the discovery found
+  nothing. MEASURE-PENDING. The first known caller to reach it is a library GGSN's `umts_gtp`, run
+  as an SGSN because its node type is not carried (`umts_gtp.pr.c:528`, :3378-3428), which is not
+  yet registered.
+- **Tests:** `netlab_refport_refuses_pr_attr_get_nil_handle`
+  (`sim/modules/refport/tests/test_ip_view_loopback.cpp`, the call as `umts_gtp.pr.c:449` makes it).
+
+### K180 — this product's IP assigns no address to an "Auto Assigned" interface, so an IP node's loopback has none unless one is configured
+
+- **Module:** ip (`sim/modules/ip/src/iface_plan.cpp`, `sim/modules/ip/src/config.cpp`), and
+  through the view every reference model that reads another node's address (refport)
+- **Status:** open 2026-12-30, VERIFIED by reading for the reference and BY RUNNING IT for ours;
+  the reference's assigned addresses were not measured
+- **Reference:** the `Address` column of an `Interface Information` row and of a `Loopback
+  Interfaces` row defaults to "Auto Assigned" (`ip/ip_dispatch.pr.m`, both column definitions), and
+  the simulation attribute `IP Interface Addressing Mode` defaults to "Auto Addressed"
+  (`sim/docs/spec-ip-icmp.md`, 16.7). In that mode `ip_dispatch` resolves each interface through
+  `ip3_addr_resolve` (`ip/ip_dispatch.pr.c:1661-1670`), which walks the IP network on the
+  interface's link and writes an address into the row (`ip/ip_auto_addr_sup_v4.ex.c:2860`, the
+  walk from `:2980`); a row with no link is not walked. A row still "Auto Assigned" afterwards is
+  given an address by `ip3_addr_unconn_node_create` if it is a loopback, or the last interface of
+  a node with no address yet (`ip/ip_dispatch.pr.c:1766-1792`); any other such row gets no
+  interface at all (`:1809-1813`).
+- **Ours:** this product's IP has no auto-addressing and does not read `IP Interface Addressing
+  Mode`. A row whose `Address` is "Auto Assigned", "No IP Address" or empty becomes an interface
+  without an address, 0.0.0.0/255.255.255.255 (`sim/modules/ip/src/iface_plan.cpp:145`), and it
+  stays in the table; the reader's own fallback for a row with no `Address` is "No IP Address"
+  (`config.cpp:393`), where the reference's default is "Auto Assigned". Nothing in `sim/docs/ip.md` or in this register
+  recorded it before 2026-12-30.
+- **What differs:** a node whose interfaces or loopback are left "Auto Assigned" has addresses in
+  the reference and none here, and its table may hold rows the reference's leaves out. Measured
+  here: `ip_loopback_address_from_node_id` (`ip/ip_rte_support.ex.c:9102-9143`) over the view of
+  such a router answers `IPC_ADDR_INVALID`, 254.254.254.254 (`ip_addr_v4.h:40`; the reference's
+  comment at `:9139` says 0.0.0.0), where the reference's would answer the loopback's assigned
+  address.
+- **Observable:** by reading, the three library GGSNs, each with one loopback row left to
+  auto-addressing: `umts_ggsn_slip8_adv` and `umts_ggsn_ethernet2_slip8_adv` set no `Address` on it,
+  so it holds the default (`~/netlab-oracles/opnet/ema/nodes/umts_ggsn_slip8_adv.em.c:25432-25439`),
+  and `umts_ggsn_atm8_ethernet8_slip8_adv` sets "Auto Assigned" on its `LB0`. Their `umts_gtp`, once
+  it is registered and reads its node type, ends the run with "The IP address of the loopback
+  interface cannot be read." (`umts_gtp.pr.c:3378-3428`), where the reference's runs on. Which other
+  devices and models depend on an auto-assigned address was not surveyed; every validation case
+  configures its addresses.
+- **Tests:** `netlab_refport_tests "[K180]"` (`sim/modules/refport/tests/test_ip_view_loopback.cpp`:
+  a router whose interface and loopback are "Auto Assigned" answers `IPC_ADDR_INVALID`).
 
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
