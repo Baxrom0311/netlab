@@ -15204,7 +15204,9 @@ should not spend it again.
   s1's four modules, each `cond=1`), then `NLNF WROTE obj=s1 t=1 after=0`; run `c`, `:1183-1187`
   for a link and `:1198-1215` for a recovery of a node and of a link. The probe's process prints
   `WRITE` before its `op_ima_obj_attr_set` of `condition` and `WROTE` after it
-  (`sim/tools/opnet/probes/node-link-fail/nlnf_exit.c`, `nlnf_fb.c` `nlnf_write`).
+  (`sim/tools/opnet/probes/node-link-fail/nlnf_exit.c`, `nlnf_fb.c` `nlnf_write`), writing it as
+  the reference's Failure Recovery process does (`utilities/oms/oms_failrec_support.ex.c:549`
+  for a node, `:656` for a link).
 - **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`,
   `Network::post_link_failure`: the interrupts are events of the timeline's instant, posted to
   every module of the failed node and every network-wide module elsewhere),
@@ -15241,11 +15243,13 @@ should not spend it again.
   instreams=2 : [1]=empty [0]=waiting` and `:319` `NLNF QUEUED node=s1 module=mac t=2.125
   instreams=5 : [3]=empty [0]=empty [2]=empty [5]=empty [4]=empty`. Each `[n]` is the `dest
   stream` of `op_topo_assoc (me, OPC_TOPO_ASSOC_IN, OPC_OBJTYPE_STRM, i)` for i = 0, 1, ...
-  (`nlnf_fb.c` `nlnf_queued`), on the library's `ethernet_station_adv`.
+  (`nlnf_fb.c` `nlnf_queued`), on the library's `ethernet_station_adv`
+  (`ethernet/ethernet_station_adv.nd.m`).
 - **Ours:** `sim/modules/process/src/kp.cpp` (`op_topo_assoc`), on the device library's
   `ethernet_station_adv` (`sim/modules/model/library/devices/ethernet.json`)
-- **What differs:** the reference answers a module's input streams in the node model's own order
-  of its stream objects (for `mac`: 3, 0, 2, 5, 4); ours in input-index order (`[0]=empty
+- **What differs:** the reference answers a module's input streams in an order that is not their
+  index order (for `mac`: 3, 0, 2, 5, 4; for `eth_mac_intf`: 1, 0) -- most likely the node model's
+  order of its stream objects, which is not read here; ours in input-index order (`[0]=empty
   [2]=empty [3]=empty [4]=empty [5]=empty`). The set is the same.
 - **Observable:** a model that walks its input streams with `op_topo_assoc` and stops at the first
   match, or builds a table in that order; none of this product's ported models is known to depend
@@ -15258,7 +15262,8 @@ should not spend it again.
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (every run of the `node-link-fail` probe)
 - **Reference:** measured, `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:266-272` (begsim: `eth_mac_intf`,
   `bursty_gen`, `sink` of each node, then each node's `mac`) and `:292-298` (failure interrupts:
-  `eth_mac_intf`, `bursty_gen`, `sink`, `mac`), on the library's `ethernet_station_adv`. Finding
+  `eth_mac_intf`, `bursty_gen`, `sink`, `mac`), on the library's `ethernet_station_adv`
+  (`ethernet/ethernet_station_adv.nd.m`). Finding
   K72 saw the same shape on two other networks: processors before queues, each in object order.
 - **Ours:** `sim/modules/model/library/devices/ethernet.json` (the device's `modules` list is in
   name order: `bursty_gen`, `eth_mac_intf`, `hub_rx0`, `hub_tx0`, `mac`, `sink`),
