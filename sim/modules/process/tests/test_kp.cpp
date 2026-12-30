@@ -535,6 +535,60 @@ TEST_CASE("attributes, topology and ids seen from inside a process") {
     CHECK(net.model_json("zz").error() == KpError::NotFound);
 }
 
+TEST_CASE("K145 the get of an integer or floating point field nobody set fails", "[kp][k145]") {
+    // The reference's kernel, measured (probe NLUA, lines P4, Q5, P2, Q2): FAILURE for a numeric
+    // field nobody set, SUCCESS once it is written or where the format marks it set at creation.
+    Network net({.seed = 1});
+    REQUIRE(net.formats().add(packet::with_set_at_creation(
+        packet::FormatDef{"k145",
+                          {packet::FieldDef::uint_("u", 16), packet::FieldDef::int_("i", 8),
+                           packet::FieldDef::real("d"), packet::FieldDef::int_("born set", 8),
+                           packet::FieldDef::int_("with default", 8, 5), packet::FieldDef::string("name")}},
+        {"born set"})));
+    auto a = add_scripted(net, "a");
+    const ObjId am = add_proc(net, "n", "a", "a");
+    (void)am;
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    // A failure with NotFound; written so that a get that wrongly succeeds is a failed check
+    // and not an abort in std::expected.
+    const auto not_found = [](const auto& r) { return !r.has_value() && r.error() == KpError::NotFound; };
+    a->on_init = [&](Process&) {
+        auto pk = *op_pk_create_fmt("k145");
+        // Unset: every typed get of the three numeric kinds fails, and the field stays unset.
+        check(not_found(op_pk_nfd_get_int32(pk, "u")));
+        check(not_found(op_pk_nfd_get_int64(pk, "i")));
+        check(not_found(op_pk_nfd_get_dbl(pk, "d")));
+        check(not_found(op_pk_nfd_get(pk, "i")));
+        check(!*op_pk_nfd_is_set(pk, "i") && !*op_pk_nfd_is_set(pk, "d"));
+        // Set at creation, by the token alone or by a declared default: the get succeeds.
+        check(*op_pk_nfd_get_int32(pk, "born set") == 0);
+        check(*op_pk_nfd_get_int32(pk, "with default") == 5);
+        // Written, a zero included: the get succeeds (finding K3).
+        check(op_pk_nfd_set_int32(pk, "i", 0).has_value());
+        check(*op_pk_nfd_get_int32(pk, "i") == 0);
+        check(op_pk_nfd_set_dbl(pk, "d", 0.0).has_value());
+        check(*op_pk_nfd_get_dbl(pk, "d") == 0.0);
+        // Stripped: unset again, and the get fails again.
+        check(op_pk_nfd_strip(pk, "i").has_value());
+        check(not_found(op_pk_nfd_get_int32(pk, "i")));
+        // A field the format does not have is a different failure, as before.
+        check(not_found(op_pk_nfd_get_int32(pk, "nope")));
+        // What the change leaves alone: a string field, a kind of ours, and op_pk_nfd_access.
+        check(op_pk_nfd_get(pk, "name").has_value());
+        check(op_pk_nfd_access(pk, "u").has_value());
+        (void)op_pk_destroy(pk);
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+    CHECK(net.errors().empty());
+}
+
 TEST_CASE("packet field KPs, encapsulation, priority and stamps") {
     Network net({.seed = 1});
     REQUIRE(net.formats().add(packet::FormatDef{
