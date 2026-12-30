@@ -441,10 +441,15 @@ TEST_CASE("every library statistic wire carries the reference's triggers", "[mod
 // The values a node model sets on its process modules (sim/tools/opnet/nodelib_attrs.py,
 // sim/docs/node-models.md section 2b). module_attrs.tsv records every assignment of every imported
 // node model and what became of it; a `carried` one is in the documents and nothing else is, so
-// the file and the documents cannot drift apart. The counts are the import of 2026-12-28 and are
-// asserted, so a re-import that types more or fewer is red here and has to say why.
+// the file and the documents cannot drift apart. The counts are asserted, so a re-import that
+// types more or fewer is red here and has to say why: the import of 2026-12-28, and since
+// 2026-12-30 (branch sim/device-stale-fields) a row field the .pr.m's row no longer declares is
+// dropped and named in the record's detail, `dropped <path>: <reason>`, instead of refusing the
+// whole value. kFieldsDropped counts those fields; kFieldsDroppedLost the ones whose row now
+// declares a field of that name elsewhere, where the value differs from its default.
 namespace {
 constexpr std::size_t kAttrsCarried = 2479, kAttrsRestated = 15786, kAttrsRefused = 4868, kAttrsOutOfScope = 5230;
+constexpr std::size_t kFieldsDropped = 0, kFieldsDroppedLost = 0;
 }  // namespace
 
 TEST_CASE("module_attrs.tsv accounts for every module attribute value the documents carry",
@@ -461,14 +466,44 @@ TEST_CASE("module_attrs.tsv accounts for every module attribute value the docume
                     }
     std::set<std::tuple<std::string, std::string, std::string>> carried;
     std::map<std::string, std::size_t> status;
+    std::size_t dropped = 0, lost = 0;
+    // The detail of a carried or restated value: its restatement, then each field dropped, as
+    // `dropped <attribute>/[row]/.../<field>: the row declares no such attribute[; ...]`.
+    const auto drops = [&](std::string_view detail, const std::string& attr) {
+        static constexpr std::string_view kSep = "; dropped ";
+        if (detail.empty()) return true;
+        if (detail.starts_with("dropped ")) detail.remove_prefix(8);
+        else if (detail.starts_with(kSep)) detail.remove_prefix(kSep.size());
+        else return false;
+        for (;;) {
+            const auto next = detail.find(kSep);
+            const std::string_view one = detail.substr(0, next);
+            if (!one.starts_with(attr + "/[") || one.find(": the row declares no such attribute") == std::string_view::npos)
+                return false;
+            ++dropped;
+            if (one.ends_with("and this value differs from its default there")) ++lost;
+            if (next == std::string_view::npos) return true;
+            detail.remove_prefix(next + kSep.size());
+        }
+    };
     for (const auto& r : tsv_rows(library_dir() / "module_attrs.tsv")) {
         REQUIRE(r.size() == 7);
-        INFO("module_attrs.tsv: " << r[0] << " " << r[1] << " " << r[2] << " " << r[5]);
+        INFO("module_attrs.tsv: " << r[0] << " " << r[1] << " " << r[2] << " " << r[5] << " " << r[6]);
         ++status[r[5]];
-        if (r[5] == "carried") CHECK(carried.emplace(r[0], r[1], r[2]).second);
-        else if (r[5] == "refused" || r[5] == "out of scope") CHECK_FALSE(r[6].empty());
-        else CHECK(r[5] == "restates");
+        if (r[5] == "carried") {
+            CHECK(carried.emplace(r[0], r[1], r[2]).second);
+            CHECK(drops(r[6], r[2]));
+        } else if (r[5] == "refused" || r[5] == "out of scope") {
+            CHECK_FALSE(r[6].empty());
+            CHECK(r[6].find("dropped ") == std::string::npos);
+        } else {
+            CHECK(r[5] == "restates");
+            CHECK(r[6].starts_with("equal to the declared default"));
+            CHECK(drops(r[6].substr(std::string_view("equal to the declared default").size()), r[2]));
+        }
     }
+    CHECK(dropped == kFieldsDropped);
+    CHECK(lost == kFieldsDroppedLost);
     CHECK(carried == in_docs);
     CHECK(status.size() == 4);
     CHECK(status["carried"] == kAttrsCarried);
