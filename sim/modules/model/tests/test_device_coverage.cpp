@@ -798,8 +798,8 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
             // transmitter with the receiver that feeds the same MAC, so that they register the
             // statistics their wires name. What the device does with another one in range is
             // tests/test_wlan_devices.cpp.
-            REQUIRE(air.pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
-            REQUIRE(air.pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
+            // The reference's wlan_txdel, wlan_ber and wlan_power (findings K113 and W35).
+            REQUIRE(refport::install_wlan_stages(air).has_value());
             net.set_sim_attr("WLAN Beacon Transmission Count", process::AttrValue{std::int64_t{-1}});
             auto medium = wireless::add_radio_medium(net, air);
             REQUIRE(medium.has_value());

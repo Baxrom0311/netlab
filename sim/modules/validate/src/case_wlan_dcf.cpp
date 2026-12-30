@@ -130,11 +130,9 @@ Result<RunOutcome> run_wlan_dcf_two_station_refmac(const RunRequest& rq) {
     auto shared = std::make_unique<wireless::WirelessShared>();
     // The reference's MAC sends its ACK at 1 Mbit/s and says so only in the frame's `Tx Data Rate`
     // field, so the pipeline's txdel and ber are the reference's WLAN ones, which read it
-    // (finding K113): without them the ACK takes 27.6 us on the air instead of 304.
-    if (auto r = shared->pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()); !r)
-        return fail(Errc::Run, "installing the reference's wlan_txdel failed: " + r.error());
-    if (auto r = shared->pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()); !r)
-        return fail(Errc::Run, "installing the reference's wlan_ber failed: " + r.error());
+    // (finding K113): without them the ACK takes 27.6 us on the air instead of 304. And its
+    // wlan_power, the only writer of the receiver's reception end time the MAC reads (finding W35).
+    if (auto r = refport::install_wlan_stages(*shared); !r) return fail(Errc::Run, r.error());
     process::Network net({.seed = rq.seed, .partitions = rq.partitions == 0 ? 1u : rq.partitions,
                           .threads = rq.threads});
     // The reference's packet formats before the wireless module's: wireless registers its own
@@ -215,10 +213,8 @@ Result<std::vector<wireless::StationNode>> build_wlan_grid_refmac(process::Netwo
     if (s.stations.empty()) return fail(Errc::InvalidArgument, "the WLAN grid needs at least one station");
     if (s.buffer_bits != 256000)
         return fail(Errc::InvalidArgument, "the reference MAC's grid runs at its declared 256000-bit buffer");
-    if (auto r = shared.pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()); !r)
-        return fail(Errc::Run, "installing the reference's wlan_txdel failed: " + r.error());
-    if (auto r = shared.pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()); !r)
-        return fail(Errc::Run, "installing the reference's wlan_ber failed: " + r.error());
+    // The reference's wlan_txdel, wlan_ber and wlan_power (findings K113 and W35).
+    if (auto r = refport::install_wlan_stages(shared); !r) return fail(Errc::Run, r.error());
     if (auto r = refport::register_wlan_formats(net.formats()); !r)
         return fail(Errc::Run, "registering the reference's WLAN formats failed: " + r.error().message);
     if (auto r = refport::register_ref_models(net.models()); !r)

@@ -617,7 +617,25 @@ KpStatus op_pk_nfd_set_ptr(packet::Packet& pk, std::string_view field, void* p) 
 }
 KpResult<packet::Value> op_pk_nfd_get(const packet::Packet& pk, std::string_view field) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    return rec_get(pk, field);
+    auto i = field_index(pk, field);
+    if (!i) return kp_fail(i.error());
+    // An integer or floating point field nobody has set has no value to give: the reference's
+    // kernel FAILS the get, leaves the caller's destination as it was and prints nothing
+    // (finding K145, measured 2026-12-28: `tcp_seg_v2`'s `MSS Option` and `bpdu_format`'s
+    // `root_path_cost`, probe NLUA lines P4 and Q5). A field the format marks set at creation is
+    // not such a field (finding K146), and neither is one that has been written, a zero included
+    // (finding K3). This is the opposite of an ICI attribute, which reads 0 with SUCCESS when
+    // nobody wrote it (finding K2, ici_get above): the two were measured separately and neither
+    // may be argued from the other. Until 2026-12-30 this answered 0 with SUCCESS.
+    //
+    // The measured kinds only. A string or byte field is a kind of ours with no counterpart in
+    // the reference's format files; a structure or packet field already fails this get by its
+    // own path (struct_get, op_pk_nfd_get_pkt).
+    const packet::FieldKind kind = pk.format()->fields()[*i].kind;
+    const bool numeric =
+        kind == packet::FieldKind::Int || kind == packet::FieldKind::UInt || kind == packet::FieldKind::Double;
+    if (numeric && !pk.rec().is_set(*i)) return kp_fail(KpError::NotFound);
+    return pk.rec().at(*i);
 }
 KpResult<std::int32_t> op_pk_nfd_get_int32(const packet::Packet& pk, std::string_view field) {
     auto v = op_pk_nfd_get(pk, field);
@@ -674,7 +692,12 @@ KpResult<packet::Packet> op_pk_nfd_access_pkt(const packet::Packet& pk, std::str
     if (!inner->valid()) return kp_fail(KpError::NotFound);
     return *inner;
 }
-KpResult<packet::Value> op_pk_nfd_access(const packet::Packet& pk, std::string_view field) { return op_pk_nfd_get(pk, field); }
+// Not the get: op_pk_nfd_access of an unset field has not been measured on the reference's
+// kernel, so it keeps answering the field's value whether or not the field is set (finding K145).
+KpResult<packet::Value> op_pk_nfd_access(const packet::Packet& pk, std::string_view field) {
+    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
+    return rec_get(pk, field);
+}
 KpResult<bool> op_pk_nfd_is_set(const packet::Packet& pk, std::string_view field) {
     // The per-field flag, not a guess from the value. Finding K3: this used to recompute "is set"
     // as "differs from zero", so a legal 0, 0.0, "" or empty byte string read back as unset.
