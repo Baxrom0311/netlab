@@ -1576,6 +1576,9 @@ set_source_files_properties(tests/nlua_probe.c
 # What the reference printed for the unset-attribute probe (2026-12-28).
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_NLUA_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/unset-attrs/run.txt")
+# And for the twelve modes of its second visit (2026-12-30, finding K149).
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NETLAB_NLUA_CAPTURE2="${CMAKE_SOURCE_DIR}/tools/opnet/probes/unset-attrs/run2.txt")
 # What the reference printed for that probe, which the test compares against line for line.
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
