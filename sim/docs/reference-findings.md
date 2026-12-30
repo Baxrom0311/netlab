@@ -15335,14 +15335,13 @@ should not spend it again.
 - **Module:** process; refport
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT -- every run of the `node-link-fail` probe
   shows it, for nodes and links, failures and recoveries.
-- **Reference:** measured, `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:291-299` -- `NLNF WRITE obj=s1 t=1 value=0
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c:549` (a node) and `:656` (a link) write
+  `condition` as the probe does; measured, `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:291-299` -- `NLNF WRITE obj=s1 t=1 value=0
   before=1`, then seven `NLNF FAILURE ... src=s1` lines (s0's eth_mac_intf, bursty_gen and sink,
   s1's four modules, each `cond=1`), then `NLNF WROTE obj=s1 t=1 after=0`; run `c`, `:1183-1187`
   for a link and `:1198-1215` for a recovery of a node and of a link. The probe's process prints
   `WRITE` before its `op_ima_obj_attr_set` of `condition` and `WROTE` after it
-  (`sim/tools/opnet/probes/node-link-fail/nlnf_exit.c`, `nlnf_fb.c` `nlnf_write`), writing it as
-  the reference's Failure Recovery process does (`utilities/oms/oms_failrec_support.ex.c:549`
-  for a node, `:656` for a link).
+  (`sim/tools/opnet/probes/node-link-fail/nlnf_exit.c`, `nlnf_fb.c` `nlnf_write`).
 - **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`,
   `Network::post_link_failure`: the interrupts are events of the timeline's instant, posted to
   every module of the failed node and every network-wide module elsewhere),
@@ -15375,12 +15374,11 @@ should not spend it again.
 
 - **Module:** process
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe)
-- **Reference:** measured, `sim/tools/opnet/probes/node-link-fail/run.txt`: `:317` `NLNF QUEUED node=s1 module=eth_mac_intf t=2.125
+- **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: `:317` `NLNF QUEUED node=s1 module=eth_mac_intf t=2.125
   instreams=2 : [1]=empty [0]=waiting` and `:319` `NLNF QUEUED node=s1 module=mac t=2.125
   instreams=5 : [3]=empty [0]=empty [2]=empty [5]=empty [4]=empty`. Each `[n]` is the `dest
   stream` of `op_topo_assoc (me, OPC_TOPO_ASSOC_IN, OPC_OBJTYPE_STRM, i)` for i = 0, 1, ...
-  (`nlnf_fb.c` `nlnf_queued`), on the library's `ethernet_station_adv`
-  (`ethernet/ethernet_station_adv.nd.m`).
+  (`nlnf_fb.c` `nlnf_queued`), on the library's `ethernet_station_adv`.
 - **Ours:** `sim/modules/process/src/kp.cpp` (`op_topo_assoc`), on the device library's
   `ethernet_station_adv` (`sim/modules/model/library/devices/ethernet.json`)
 - **What differs:** the reference answers a module's input streams in an order that is not their
@@ -15396,10 +15394,9 @@ should not spend it again.
 
 - **Module:** model; process
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (every run of the `node-link-fail` probe)
-- **Reference:** measured, `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:266-272` (begsim: `eth_mac_intf`,
+- **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:266-272` (begsim: `eth_mac_intf`,
   `bursty_gen`, `sink` of each node, then each node's `mac`) and `:292-298` (failure interrupts:
-  `eth_mac_intf`, `bursty_gen`, `sink`, `mac`), on the library's `ethernet_station_adv`
-  (`ethernet/ethernet_station_adv.nd.m`). Finding
+  `eth_mac_intf`, `bursty_gen`, `sink`, `mac`), on the library's `ethernet_station_adv`. Finding
   K72 saw the same shape on two other networks: processors before queues, each in object order.
 - **Ours:** `sim/modules/model/library/devices/ethernet.json` (the device's `modules` list is in
   name order: `bursty_gen`, `eth_mac_intf`, `hub_rx0`, `hub_tx0`, `mac`, `sink`),
