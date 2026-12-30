@@ -313,6 +313,14 @@ DEFERRED = {
 for _m in ('app_demand', 'ip_attribute_definer', 'oms_basetraf_src', 'qos_attribute_definer', 'tpal_aal5_if_v2',
            'umts_sgsn'):
     DEFERRED[_m] = 'first passes on the merge with #346 (the IP support cycle was its cause): the next landing'
+# Passed until 59ef121e (sim/probe-node-fail-k150-k153-k154, 2026-12-30) made a node's `condition` read 1
+# when it was given none, as the reference's does: frms_mgmt_v2.pr.c:473 reads it at init and, enabled,
+# builds the network topology graph (frms_topo_network_topology_create), whose first call,
+# prg_graph_state_handler_register, refport has no analogue for (src/prg_c_shim.cpp). It passed before only
+# because the read failed and `condition` was never set. Dropped with --allow-drop; it returns when the
+# prg_graph package is ported.
+DEFERRED['frms_mgmt_v2'] = ('blocked by prg_graph_state_handler_register (no analogue): since 59ef121e its '
+                            '`condition` reads 1, so frms_mgmt_v2.pr.c:473 takes its topology-graph path')
 
 
 # Models another branch owns, with their integration and cases: measured here like every other,
