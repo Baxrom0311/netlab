@@ -3263,6 +3263,14 @@ void op_anim_ime_gen_pos(::Anvid, double, double, int*, int*) {}
 void op_anim_ime_nmod_draw(::Anvid, ::OpT_Anim_Modtype, const char*, const char*, int, int) {}
 void op_anim_mgp_text_draw(::Anmid, int, int, int, const char*) {}
 void op_anim_mgp_reg_set(int, ...) {}
+void op_anim_mme_nobj_pos(::Anmid, int, const char*, int, int, int) {}  // :224, the same arm
+void op_anim_mgp_line_draw(::Anmid, int, int, int, int, int) {}         // :208
+void op_anim_mgp_setup_end(::Anmid) {}                                 // :217
+// The kernel's string-register alias array, which opnet.h's OPC_ANIM_REG_*_STR take addresses in.
+// Its contents are the kernel's and are not in the headers; nothing here reads them, as nothing in
+// a kernel without animation would: every op_anim_* above ignores the register it is handed.
+// ADPC_REGID_COUNT, adp_pub.h:479.
+char AdpS_String_Reg_Alias[27] = {};
 
 // Apptrack, segmentation-and-reassembly, antenna pattern: declared in opnet.h from the
 // reference's own *_prim_prototypes.h so that reference sources compile. None has an analogue.

@@ -809,6 +809,7 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_ANIM_ALIGNV_BOTTOM  134217728
 #define OPC_ANIM_COLOR_BLACK    0
 #define OPC_ANIM_COLOR_RED      768
+#define OPC_ANIM_COLOR_ORANGE   832     /* p_an_const.h:135, adp_pub.h:173: 0x340 */
 #define OPC_ANIM_COLOR_GREEN    192
 #define OPC_ANIM_COLOR_BLUE     48
 #define OPC_ANIM_COLOR_CYAN     240
@@ -837,6 +838,11 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
  * because every op_anim_* entry point ignores its arguments, as the no-animation kernel does. */
 #define OPC_ANIM_REG_TYPE_INT   ((int)(0xDE870000))
 #define OPC_ANIM_REG_TYPE_STR   ((int)(0xDE880000))
+/* The kernel DEFINES this array (p_an_const.h:311-315 declares it extern DLLIMPORT, so it lives in the
+ * kernel's own image) and no model does: until the shim defined it, every model that names an
+ * OPC_ANIM_REG_*_STR linked against nothing (the bulk census's "defined and declared nowhere:
+ * AdpS_String_Reg_Alias"). src/opnet_c_shim.cpp defines it, ADPC_REGID_COUNT (adp_pub.h:479)
+ * entries long; only addresses into it are taken, and they go to op_anim_* that ignore them. */
 extern char AdpS_String_Reg_Alias[];
 #define OPC_ANIM_REG_A_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 0))
 #define OPC_ANIM_REG_B_INT      ((int)(OPC_ANIM_REG_TYPE_INT | 1))
@@ -1590,6 +1596,16 @@ extern void         op_anim_ime_nmod_draw (Anvid anvid, OpT_Anim_Modtype mod_typ
                                            const char* view_name, int mod_options, int props);
 extern void         op_anim_mgp_text_draw (Anmid anmid, int props, int x, int y, const char* text);
 extern void         op_anim_mgp_reg_set (int anmid, ...);
+/* anim_prim_prototypes.h:141-143; the no-animation arm makes it nothing (op_kp_cover.h:224).
+ * jammers/comm_station.pr.c:579 and :583 call it. The object type is an int here, as the other
+ * OPC_ANIM_OBJTYPE_* values are. */
+extern void         op_anim_mme_nobj_pos (Anmid anmid, int object_type, const char* object_name,
+                                          int x_reg_tid, int y_reg_tid, int vertex);
+/* anim_prim_prototypes.h:116-117 and :134; both nothing in the no-animation arm
+ * (op_kp_cover.h:208, :217). comm_station.pr.c:586-590 builds its line-drawing macro with them. */
+extern void         op_anim_mgp_line_draw (Anmid anmid, int props, int x1, int y1, int x2, int y2);
+extern void         op_anim_mgp_setup_end (Anmid anmid);
+#define OPC_ANIM_VERTEX_ICON_CTR    0   /* p_an_const.h:382, adp_pub.h:364 */
 
 extern OpT_uInt32   op_apptrack_type_register (Apptrackhandle apptrack_hndl, const char* app_type_name);
 extern char*        op_apptrack_type_name_get (Apptrackhandle apptrack_hndl, OpT_uInt32 app_type_id);
