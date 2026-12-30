@@ -739,3 +739,23 @@ wimax_phy_mpath_support.ex.c
 wimax_phy_support.ex.c         sometimes-uninitialized=2 conditional-uninitialized=2
 wimax_support.ex.c             sometimes-uninitialized=2
 x25_funcs.ex.c                 conditional-uninitialized=1
+
+# The UMTS core network's (branch sim/umts-gtp, 2026-12-30): umts_gtp, umts_sgsn and the support file
+# they need beside what was already here. Measured by flow_gate.counts_for itself, /usr/bin/clang
+# as the gate runs it. Every site is the reference's own and is NOT patched. The ones a run reaches
+# today are none of these: the six devices end at t = 0 in umts_gtp's init_before_ip1 (finding K192),
+# and these sites are in its packet and signalling paths and in the SGSN's WAIT.
+#   umts_gtp.pr.c:2405 -Wsometimes-uninitialized: 'packet_size' (the `if` at :2405 false)
+#   umts_gtp.pr.c:3315, :4099 -Wsometimes-uninitialized: 'gtp_pkptr', 'local_port', 'rem_port' (two each)
+#   umts_gtp.pr.c:4099 -Wsometimes-uninitialized: 'ip_src_addr', 'ip_dest_addr', 'comm_dir'
+#   umts_gtp.pr.c:3748 -Wsometimes-uninitialized: 'payload_pkptr', 'umts_qos_type', 'rem_addr'
+#   umts_gtp.pr.c:3641 -Wsometimes-uninitialized: 'msg'; :4040 'tunnel_ptr'; :3774 'intrpt_type'
+#   umts_gtp.pr.c:3919, :3531, :3781 -Wconditional-uninitialized: 'gtp_sig_fields_ptr', 'gtp_pk_size', 'intrpt_code'
+#   umts_sgsn.pr.c:2470 -Wsometimes-uninitialized: 'type'
+#   umts_sgsn.pr.c:2480, :2588, :2595, :2729 -Wconditional-uninitialized: 'pkptr', 'strm', 'rem_addr', 'code'
+#   umts_sgsn.pr.c:2790 -Wconditional-uninitialized: 'ptmsi', 'qos_type', 'ue_profile_ptr'
+#   umts_sgsn.pr.c:2809, :2919, :2927, :2976 -Wconditional-uninitialized: 'attached_ue_id', 'ue_addr', 'gtp_cause', 'pdp_profile_ptr'
+#   umts_logical_ch_support.ex.c:538 -Wconditional-uninitialized: 'max_prio_queue_index'
+umts_gtp.pr.c                  sometimes-uninitialized=16 conditional-uninitialized=3
+umts_sgsn.pr.c                 sometimes-uninitialized=1 conditional-uninitialized=11
+umts_logical_ch_support.ex.c   conditional-uninitialized=1
