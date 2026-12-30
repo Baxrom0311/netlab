@@ -4921,9 +4921,9 @@ should not spend it again.
   the reference's side (40 pairs of captured series, below) and by a test that was red before
   the change. Fixed toward the reference: see **Fixed**. What the reference writes besides
   these two is finding W52.
-- **Reference:** no source: these statistics are the simulation kernel's, and no process model
-  registers them (the model of the queue measured has neither `queue size` nor
-  `queuing delay` anywhere in
+- **Reference:** the kernel's, not `ethernet_mac_v2.pr.c`'s: no source of it is on disk, and
+  no process model registers these statistics (the model of the queue measured has neither
+  `queue size` nor `queuing delay` anywhere in
   `~/opnet_std/std-full-2026-12-24/ethernet/ethernet_mac_v2.pr.c`). Measured on the capture of
   2026-12-25, `cap124-2026-12-25`, scenario copy `NLVC2`, twenty seeds, the `mac` queue of
   `self_similar_1` and of `regular_3`; one seed's export header is
@@ -4978,7 +4978,7 @@ should not spend it again.
   (the names and the element counts below); their series were not captured, so the instants
   and values of their rows are unverified. The per-subqueue set is PLAUSIBLE: its names are
   read off a device-creator file and no export of it exists here.
-- **Reference:** the capture finding W51 names, export header
+- **Reference:** the kernel's statistics of the queue `ethernet_mac_v2.pr.c` runs in, in the capture finding W51 names, export header
   `~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/visit2/NLVC2s1415.hdr.txt`:
   beside the two of W51, each `mac` queue carries `queue.queue size (bits)`,
   `queue.free size (packets)` and `queue.free size (bits)` with as many elements as the size
