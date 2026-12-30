@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 107
+    open findings: 106
 
 ## Settled by a reading, and NOT a finding
 
@@ -15405,12 +15405,13 @@ should not spend it again.
   (`sim/modules/refport/tests/test_nlua_probe.cpp`), which lays ours beside `run2.txt`: 70 of
   the 71 lines agree and the other is K210's.
 
-### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
+### K150 — a frame in flight when its link fails: the link's state at the send decides
 
 - **Module:** process (links); ethernet
-- **Status:** open 2026-12-25; VERIFIED BY RUNNING IT 2026-12-30 (runs `l` and `m` of the
-  `node-link-fail` probe, below) -- the reference delivers a frame that left before the failure,
-  and ours loses it.
+- **Status:** closed 2026-12-30, VERIFIED BY RUNNING IT (runs `l` and `m` of the `node-link-fail`
+  probe, below) and fixed: ours now judges a frame by the link's state when it is sent, as the
+  reference does. Opened 2026-12-25 with a rule of ours, [send, arrival], that lost a frame in
+  flight at the failure.
 - **Reference:** `bridges/bridge_dispatch_v2.pr.c:1049-1056` (a link failure's `op_intrpt_source()`
   is the link, matched against each port's `connected_link_objid`); `utilities/oms/oms_failrec_support.ex.c:656`
   (a link is failed by writing its `condition`); `pipeline_stages/dpt_ecc.ps.c:33` (the nearest the
@@ -15421,15 +15422,15 @@ should not spend it again.
   link `s0 <-> s1`, 100 Mbit/s, delay 2^-5 s, frames of 2^-8 s, the link failed by writing its
   `condition` at k and recovered at k + 0.5 for k = 1..5).
 - **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_link_failure`,
-  `Network::link_carries`), `sim/modules/process/src/module.cpp` (`ProcessorModule::pk_send`, the
-  carrier check), `sim/modules/ethernet/src/transceiver.cpp` (the abort that travels as a remote
-  interrupt)
-- **What differs:** a frame that has left the transmitter before the failure but is still on the
-  link at it. The reference delivers it; ours loses it. Run `l`, tag 3 sent at 2.96875 (first bit
+  `Network::link_up`), `sim/modules/process/src/module.cpp` (`ProcessorModule::pk_send`, the
+  carrier check), `sim/modules/ethernet/src/transceiver.cpp` (`PtpTransmitter::start_next`: a frame
+  is not transmitted on a link that is down; the abort that travels as a remote interrupt)
+- **What differs:** (until 2026-12-30) a frame that has left the transmitter before the failure but is still on the
+  link at it. The reference delivers it; ours lost it. Run `l`, tag 3 sent at 2.96875 (first bit
   arriving at exactly the failure instant 3.0) and tag 4 sent at 3.984375 (in flight across the
   failure at 4.0): the reference prints `NLNF GOT node=s1 module=mac t=3.00390625
   created=2.96875 bits=390625` (`run.txt:786`) and `NLNF GOT node=s1 module=mac t=4.01953125
-  created=3.984375 bits=390625` (`:868`); ours prints neither, because our rule wants the link up
+  created=3.984375 bits=390625` (`:868`); ours printed neither, because our rule wanted the link up
   for the whole of [send, send + delay]. The rest agrees: tag 1 (last bit at the failure) and
   tag 2 (straddling it at the receiver) are delivered by both, tag 11 sent at the recovery instant
   is delivered by both, and in run `m` none of the six frames sent while the link is down
@@ -15437,18 +15438,24 @@ should not spend it again.
   either. So the reference reads the link's state when the frame is SENT: up at the send, it
   arrives. One more difference in run `m`: a frame sent on the disabled link makes no
   busy-statistic interrupt at the sender in the reference (run `m` has no `STAT node=s0` line
-  after any of those sends), and ours does, `NLNF STAT node=s0 module=mac t=1.06640625 type=6
-  ... stat=0` once per send: ours transmits the frame and drops it on the carrier, the reference
+  after any of those sends), and ours did, `NLNF STAT node=s0 module=mac t=1.06640625 type=6
+  ... stat=0` once per send: ours transmitted the frame and dropped it on the carrier, the reference
   does not transmit it.
+- **Now:** a packet on a link's carrier is delivered when the link is up at its send and lost when
+  it is down then (`ProcessorModule::pk_send`, `Network::link_up`); `eth_pt_tx` does not transmit a
+  frame whose transmission would start on a down link -- no busy statistic, no transmission time --
+  and hands it to the carrier, which loses and counts it; the abort is judged at its send too. Runs
+  `l` and `m` of the probe on our kernel now print the reference's delivery and busy-statistic
+  lines: tag 3 at `t=3.00390625` and tag 4 at `t=4.01953125`, with s1's receiver busy statistic at
+  3, 3.00390625, 4.015625 and 4.01953125, and no `STAT node=s0` line after a send on the down link.
+  What still differs in those runs is K190's and K192's (the order and instant of the failure
+  interrupts), not this.
 - **Observable:** the count of frames delivered across a failure, and which ones: at most the
   frames in flight at the failure instant and the recovery instant can differ, a handful per
   failure at the rates of the validation cases.
-- **What would settle it:** settled by the runs above. What would make ours agree (not done): judge a
-  frame by the link's state at its send (up at the send: delivered; down: not transmitted, no busy
-  statistic), in `Network::link_carries` and `ProcessorModule::pk_send`, with the probe's pinned
-  lines (`sim/modules/model/tests/nlnf_probe_ours.hpp`) moving to the reference's.
+- **What would settle it:** settled by the runs above, and ours changed to agree.
 - **Tests:** `netlab_process_tests "[links][failure]"` (`sim/modules/process/tests/test_link_failure.cpp`)
-  pins OUR rule, both directions and every edge, and its determinism across partitions and threads
+  pins the rule, both directions and every edge, and its determinism across partitions and threads
   with the link's ends in different partitions; `netlab_ethernet_tests "[link-failure]"`
   (`sim/modules/ethernet/tests/test_link_failure.cpp`).
 

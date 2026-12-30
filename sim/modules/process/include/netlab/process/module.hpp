@@ -732,20 +732,20 @@ public:
     // whose mode is `network wide`, with the LINK as op_intrpt_source() -- the reference's bridge
     // compares the source with each port's link (bridges/bridge_dispatch_v2.pr.c:1049-1056) -- and
     // the link holds the state. A failed link carries nothing: a packet on one of its carriers is
-    // delivered only if the link is up for the whole of [send, send + delay], so one sent at the
-    // failure instant, one in flight at it and one arriving exactly at it are lost, and one sent at
-    // the recovery instant is delivered (finding K150, ours where the reference is silent). The
+    // delivered when the link is up at its SEND, whatever happens to the link while it is on it,
+    // and lost when the link is down then -- one sent at the failure instant is lost, one in flight
+    // at it or arriving exactly at it is delivered, and one sent at the recovery instant is
+    // delivered (finding K150, closed: measured in the reference, the node-link-fail probe). The
     // calls for one link must alternate, starting from its `condition`, at strictly increasing
     // times not before now, and are refused during a run: the whole timeline is known before the
     // run reads it, so whether a link carries a packet is a function of time alone and no
     // partition or thread can see it change under it.
     KpStatus fail(ObjId obj, SimTime at);
     KpStatus recover(ObjId obj, SimTime at);
-    // A point-to-point link's state from its timeline: up at `t`, and up over all of [from, to].
-    // A link with no timeline (never failed, created enabled) is always up; anything that is not
-    // a point-to-point link answers true.
+    // A point-to-point link's state from its timeline at `t`, a failure covering [t_fail,
+    // t_recover): whether a packet sent at `t` is carried. A link with no timeline (never failed,
+    // created enabled) is always up; anything that is not a point-to-point link answers true.
     bool link_up(ObjId link, SimTime t) const;
-    bool link_carries(ObjId link, SimTime from, SimTime to) const;
     // Whether the link has a failure timeline at all (a fail/recover posted, or created disabled).
     bool link_has_timeline(ObjId link) const;
     // A node's or a link's `condition` at `t` from its timeline (true = enabled), and whether it
@@ -755,7 +755,7 @@ public:
     // A node's outage within a reception, from its `condition` timeline: the first instant of
     // [from, to] at which the node is disabled, and the first instant after it, still within
     // (from, to], at which it is enabled again; nullopt when it is enabled for the whole of
-    // [from, to]. A failure covers [t_fail, t_recover), as a link's does (finding K150), so a
+    // [from, to]. A failure covers [t_fail, t_recover), as a link's does, so a
     // reception that ends at the failure instant overlaps it and one that starts at the recovery
     // instant does not. Each receiver model asks this of its own node (finding K152): the
     // reference's ecc stages refuse a packet "received when the node was disabled"
