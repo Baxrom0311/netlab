@@ -43,6 +43,46 @@
        }
       },
       {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "unformatted"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_ack"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_beacon"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_beacon_request"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_data"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_join_response"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_network_pdu"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_routing"
+         }
+        ]
+       }
+      },
+      {
        "name": "transceiver",
        "value": {
         "t": "string",
@@ -63,6 +103,46 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "unformatted"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_ack"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_beacon"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_beacon_request"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_data"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_join_response"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_network_pdu"
+         },
+         {
+          "t": "string",
+          "v": "zigbee_routing"
+         }
+        ]
        }
       },
       {

@@ -146,7 +146,8 @@ void register_formats(packet::FormatRegistry& reg) {
         // "storage widths only", and they were not: they were the packet's structural size, and
         // `op_pk_total_size_set` hid that by replacing it wholesale. Finding K10; see
         // sim/docs/packet.md, Field sizing.
-        (void)reg.add({std::string(kFmtGna),
+        (void)reg.add(packet::with_set_at_creation(
+            {std::string(kFmtGna),
                        {FieldDef::int_("service type", 0), FieldDef::int_("command", 0),
                         FieldDef::int_("response count", 0), FieldDef::real_pseudo("response size"),
                         FieldDef::int_("echo required", 0), FieldDef::string_pseudo("app name"),
@@ -161,7 +162,9 @@ void register_formats(packet::FormatRegistry& reg) {
                         FieldDef::int_("seg index", 0),
                         // The sequence number and timestamp the real voice model carries in the
                         // RTP header; we have no RTP module yet (see media.hpp).
-                        FieldDef::int_("rtp sequence", 0), FieldDef::real_pseudo("rtp timestamp")}});
+                        FieldDef::int_("rtp sequence", 0), FieldDef::real_pseudo("rtp timestamp")}},
+            // Set at creation in the reference's file (finding K146, measured for `command`).
+            {"service type", "command", "response count", "response size", "echo required", "type_of_request", "response delay"}));
     }
     if (!reg.find(kFmtPhasePacket)) {
         // Custom application phase traffic (spec 11); all fields are modelling data, so all of them

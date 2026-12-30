@@ -13,7 +13,17 @@
      "process_model": "server_mgr",
      "x": 246.0,
      "y": 62.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Resource Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Number of Resources","value":{"t":"int","v":1}},{"name":"Task Contention Mode","value":{"t":"int","v":0}},{"name":"Processing Speed Multiplier","value":{"t":"double","v":1.0}},{"name":"Multi-tasking Performance Table","value":{"t":"list","v":[]}}]}]}
+      },
+      {
+       "name": "mframe_base.Mainframe Workload Activity Table",
+       "value": {"t":"bool","v":false}
+      }
+     ]
     },
     {
      "name": "application",
@@ -37,7 +47,17 @@
      "process_model": "ip_dispatch",
      "x": 154.0,
      "y": 246.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "gateway",
+       "value": {"t":"bool","v":false}
+      },
+      {
+       "name": "ip processing information",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":1e+100}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
+      }
+     ]
     },
     {
      "name": "ip_encap",
@@ -123,7 +143,13 @@
      "process_model": "rsvp",
      "x": 246.0,
      "y": 154.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "RSVP Protocol Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Waiting Time","value":{"t":"double","v":1.0}},{"name":"Refresh Interval","value":{"t":"double","v":30.0}},{"name":"Lifetime Multiplier","value":{"t":"double","v":3.0}},{"name":"Blockade Multiplier","value":{"t":"double","v":1.0}},{"name":"Preemption","value":{"t":"string","v":"Normal"}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Neighbor Configuration","value":{"t":"list","v":[]}},{"name":"Graceful Restart","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Restart Time","value":{"t":"int","v":120}},{"name":"Interface Based","value":{"t":"int","v":0}},{"name":"Refresh Interval","value":{"t":"int","v":5000}},{"name":"Refresh Misses","value":{"t":"int","v":3}}]}]}},{"name":"Prefix Filtering","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Access List Name","value":{"t":"string","v":"Specify..."}},{"name":"Default Deny Action","value":{"t":"int","v":0}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}}]}]}
+      }
+     ]
     },
     {
      "name": "tcp",
@@ -541,7 +567,13 @@
      "process_model": "ip_dispatch",
      "x": 246.0,
      "y": 292.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "ip processing information",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":50000.0}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
+      }
+     ]
     },
     {
      "name": "ip_encap",
@@ -769,7 +801,13 @@
      "process_model": "tcp_manager_v3",
      "x": 338.0,
      "y": 200.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "TCP Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Version/Flavor","value":{"t":"string","v":"Unspecified"}},{"name":"Maximum Segment Size","value":{"t":"int","v":2147483000}},{"name":"Receive Buffer","value":{"t":"int","v":8760}},{"name":"Receive Buffer Adjustment","value":{"t":"int","v":0}},{"name":"Receive Buffer Usage Threshold","value":{"t":"double","v":0.0}},{"name":"Delayed ACK Mechanism","value":{"t":"int","v":1}},{"name":"Maximum ACK Delay","value":{"t":"double","v":0.2}},{"name":"Maximum ACK Segments","value":{"t":"int","v":2}},{"name":"Slow-Start Initial Count","value":{"t":"int","v":2}},{"name":"Fast Retransmit","value":{"t":"bool","v":false}},{"name":"Duplicate ACK Threshold","value":{"t":"int","v":3}},{"name":"Fast Recovery","value":{"t":"int","v":0}},{"name":"Window Scaling","value":{"t":"int","v":0}},{"name":"Selective ACK (SACK)","value":{"t":"int","v":0}},{"name":"ECN Capability","value":{"t":"int","v":0}},{"name":"Segment Send Threshold","value":{"t":"bool","v":false}},{"name":"Active Connection Threshold","value":{"t":"int","v":-1}},{"name":"Nagle Algorithm","value":{"t":"int","v":0}},{"name":"Karn's Algorithm","value":{"t":"bool","v":true}},{"name":"Timestamp","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Clock Tick","value":{"t":"int","v":500}}]}]}},{"name":"Initial Sequence Number","value":{"t":"int","v":-1}},{"name":"Retransmission Thresholds","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":0}},{"name":"Maximum Connect Attempts","value":{"t":"int","v":3}},{"name":"Maximum Data Attempts","value":{"t":"int","v":6}},{"name":"Maximum Connect Interval","value":{"t":"double","v":-1.0}},{"name":"Maximum Data Interval","value":{"t":"double","v":-1.0}}]}]}},{"name":"Initial RTO","value":{"t":"double","v":3.0}},{"name":"Minimum RTO","value":{"t":"double","v":1.0}},{"name":"Maximum RTO","value":{"t":"double","v":64.0}},{"name":"RTT Gain","value":{"t":"double","v":0.125}},{"name":"Deviation Gain","value":{"t":"double","v":0.25}},{"name":"RTT Deviation Coefficient","value":{"t":"double","v":4.0}},{"name":"Timer Granularity","value":{"t":"double","v":0.5}},{"name":"Persistence Timeout","value":{"t":"double","v":1.0}},{"name":"Connection Information","value":{"t":"bool","v":false}},{"name":"Acceleration","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Accelerated Open","value":{"t":"bool","v":false}},{"name":"Send FIN with Data","value":{"t":"bool","v":false}}]}]}}]}]}
+      }
+     ]
     },
     {
      "name": "tn3270_rx_4_0",
@@ -1661,7 +1699,13 @@
      "process_model": "frms_frad_mgr_v2",
      "x": 108.0,
      "y": 292.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Application Type",
+       "value": {"t":"string","v":"IP over FR"}
+      }
+     ]
     },
     {
      "name": "FRAD_3",
@@ -1669,7 +1713,13 @@
      "process_model": "frms_frad_mgr_v2",
      "x": 660.0,
      "y": 292.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Application Type",
+       "value": {"t":"string","v":"IP over FR"}
+      }
+     ]
     },
     {
      "name": "FRIPIF_2",
@@ -1871,6 +1921,26 @@
        }
       },
       {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "frms_admin_frame"
+         },
+         {
+          "t": "string",
+          "v": "frms_frame_fmt"
+         },
+         {
+          "t": "string",
+          "v": "frms_tpal_setup_frame"
+         }
+        ]
+       }
+      },
+      {
        "name": "transceiver",
        "value": {
         "t": "string",
@@ -1891,6 +1961,26 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "frms_admin_frame"
+         },
+         {
+          "t": "string",
+          "v": "frms_frame_fmt"
+         },
+         {
+          "t": "string",
+          "v": "frms_tpal_setup_frame"
+         }
+        ]
        }
       },
       {
@@ -1917,6 +2007,26 @@
        }
       },
       {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "frms_admin_frame"
+         },
+         {
+          "t": "string",
+          "v": "frms_frame_fmt"
+         },
+         {
+          "t": "string",
+          "v": "frms_tpal_setup_frame"
+         }
+        ]
+       }
+      },
+      {
        "name": "transceiver",
        "value": {
         "t": "string",
@@ -1937,6 +2047,26 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "frms_admin_frame"
+         },
+         {
+          "t": "string",
+          "v": "frms_frame_fmt"
+         },
+         {
+          "t": "string",
+          "v": "frms_tpal_setup_frame"
+         }
+        ]
        }
       },
       {
@@ -1965,7 +2095,13 @@
      "process_model": "ip_dispatch",
      "x": 476.0,
      "y": 154.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "ip processing information",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":50000.0}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
+      }
+     ]
     },
     {
      "name": "ip_encap",
@@ -2177,7 +2313,13 @@
      "process_model": "rsvp",
      "x": 338.0,
      "y": 62.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "RSVP Protocol Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Waiting Time","value":{"t":"double","v":1.0}},{"name":"Refresh Interval","value":{"t":"double","v":30.0}},{"name":"Lifetime Multiplier","value":{"t":"double","v":3.0}},{"name":"Blockade Multiplier","value":{"t":"double","v":1.0}},{"name":"Preemption","value":{"t":"string","v":"Normal"}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Neighbor Configuration","value":{"t":"list","v":[]}},{"name":"Graceful Restart","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Restart Time","value":{"t":"int","v":120}},{"name":"Interface Based","value":{"t":"int","v":0}},{"name":"Refresh Interval","value":{"t":"int","v":5000}},{"name":"Refresh Misses","value":{"t":"int","v":3}}]}]}},{"name":"Prefix Filtering","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Access List Name","value":{"t":"string","v":"Specify..."}},{"name":"Default Deny Action","value":{"t":"int","v":0}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF1"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF2"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF3"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF4"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF5"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}}]}]}
+      }
+     ]
     },
     {
      "name": "sysmgt",
@@ -2833,7 +2975,13 @@
      "process_model": "sna_tn3270_server",
      "x": 476.0,
      "y": 154.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "CIP Configuration",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Interface Type","value":{"t":"int","v":0}},{"name":"Active LU Limit","value":{"t":"int","v":16000}},{"name":"Processing Rate","value":{"t":"int","v":850}},{"name":"Inactivity Timer","value":{"t":"double","v":3600.0}}]},{"t":"compound","v":[{"name":"Interface Type","value":{"t":"int","v":0}},{"name":"Active LU Limit","value":{"t":"int","v":16000}},{"name":"Processing Rate","value":{"t":"int","v":850}},{"name":"Inactivity Timer","value":{"t":"double","v":3600.0}}]}]}
+      }
+     ]
     },
     {
      "name": "FRAD_4",
@@ -2841,7 +2989,13 @@
      "process_model": "frms_frad_mgr_v2",
      "x": 292.0,
      "y": 492.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Application Type",
+       "value": {"t":"string","v":"IP over FR"}
+      }
+     ]
     },
     {
      "name": "FRIPIF_4",
@@ -3035,6 +3189,26 @@
        }
       },
       {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "frms_admin_frame"
+         },
+         {
+          "t": "string",
+          "v": "frms_frame_fmt"
+         },
+         {
+          "t": "string",
+          "v": "frms_tpal_setup_frame"
+         }
+        ]
+       }
+      },
+      {
        "name": "transceiver",
        "value": {
         "t": "string",
@@ -3055,6 +3229,26 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "frms_admin_frame"
+         },
+         {
+          "t": "string",
+          "v": "frms_frame_fmt"
+         },
+         {
+          "t": "string",
+          "v": "frms_tpal_setup_frame"
+         }
+        ]
        }
       },
       {
@@ -3083,7 +3277,13 @@
      "process_model": "ip_dispatch",
      "x": 292.0,
      "y": 354.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "ip processing information",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":50000.0}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
+      }
+     ]
     },
     {
      "name": "ip_encap",
@@ -3295,7 +3495,13 @@
      "process_model": "tcp_manager_v3",
      "x": 384.0,
      "y": 262.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "TCP Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Version/Flavor","value":{"t":"string","v":"Unspecified"}},{"name":"Maximum Segment Size","value":{"t":"int","v":2147483000}},{"name":"Receive Buffer","value":{"t":"int","v":8760}},{"name":"Receive Buffer Adjustment","value":{"t":"int","v":0}},{"name":"Receive Buffer Usage Threshold","value":{"t":"double","v":0.0}},{"name":"Delayed ACK Mechanism","value":{"t":"int","v":1}},{"name":"Maximum ACK Delay","value":{"t":"double","v":0.2}},{"name":"Maximum ACK Segments","value":{"t":"int","v":2}},{"name":"Slow-Start Initial Count","value":{"t":"int","v":2}},{"name":"Fast Retransmit","value":{"t":"bool","v":false}},{"name":"Duplicate ACK Threshold","value":{"t":"int","v":3}},{"name":"Fast Recovery","value":{"t":"int","v":0}},{"name":"Window Scaling","value":{"t":"int","v":0}},{"name":"Selective ACK (SACK)","value":{"t":"int","v":0}},{"name":"ECN Capability","value":{"t":"int","v":0}},{"name":"Segment Send Threshold","value":{"t":"bool","v":false}},{"name":"Active Connection Threshold","value":{"t":"int","v":-1}},{"name":"Nagle Algorithm","value":{"t":"int","v":0}},{"name":"Karn's Algorithm","value":{"t":"bool","v":true}},{"name":"Timestamp","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Clock Tick","value":{"t":"int","v":500}}]}]}},{"name":"Initial Sequence Number","value":{"t":"int","v":-1}},{"name":"Retransmission Thresholds","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":0}},{"name":"Maximum Connect Attempts","value":{"t":"int","v":3}},{"name":"Maximum Data Attempts","value":{"t":"int","v":6}},{"name":"Maximum Connect Interval","value":{"t":"double","v":-1.0}},{"name":"Maximum Data Interval","value":{"t":"double","v":-1.0}}]}]}},{"name":"Initial RTO","value":{"t":"double","v":3.0}},{"name":"Minimum RTO","value":{"t":"double","v":1.0}},{"name":"Maximum RTO","value":{"t":"double","v":64.0}},{"name":"RTT Gain","value":{"t":"double","v":0.125}},{"name":"Deviation Gain","value":{"t":"double","v":0.25}},{"name":"RTT Deviation Coefficient","value":{"t":"double","v":4.0}},{"name":"Timer Granularity","value":{"t":"double","v":0.5}},{"name":"Persistence Timeout","value":{"t":"double","v":1.0}},{"name":"Connection Information","value":{"t":"bool","v":false}},{"name":"Acceleration","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Accelerated Open","value":{"t":"bool","v":false}},{"name":"Send FIN with Data","value":{"t":"bool","v":false}}]}]}}]}]}
+      }
+     ]
     },
     {
      "name": "tn3270_rx_4_0",

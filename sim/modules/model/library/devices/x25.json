@@ -1081,7 +1081,13 @@
      "process_model": "lapb",
      "x": 108.0,
      "y": 384.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "DCE",
+       "value": {"t":"bool","v":true}
+      }
+     ]
     },
     {
      "name": "lapb2",
@@ -1089,7 +1095,13 @@
      "process_model": "lapb",
      "x": 292.0,
      "y": 384.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "DCE",
+       "value": {"t":"bool","v":true}
+      }
+     ]
     },
     {
      "name": "lapb3",
@@ -1097,7 +1109,13 @@
      "process_model": "lapb",
      "x": 476.0,
      "y": 384.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "DCE",
+       "value": {"t":"bool","v":true}
+      }
+     ]
     },
     {
      "name": "phys_rx1",
@@ -1108,6 +1126,30 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
        }
       },
       {
@@ -1134,6 +1176,30 @@
        }
       },
       {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
+       }
+      },
+      {
        "name": "transceiver",
        "value": {
         "t": "string",
@@ -1154,6 +1220,30 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
        }
       },
       {
@@ -1180,6 +1270,30 @@
        }
       },
       {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
+       }
+      },
+      {
        "name": "transceiver",
        "value": {
         "t": "string",
@@ -1203,6 +1317,30 @@
        }
       },
       {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
+       }
+      },
+      {
        "name": "transceiver",
        "value": {
         "t": "string",
@@ -1223,6 +1361,30 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
        }
       },
       {
@@ -1971,7 +2133,17 @@
      "process_model": "server_mgr",
      "x": 246.0,
      "y": 62.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Resource Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Number of Resources","value":{"t":"int","v":1}},{"name":"Task Contention Mode","value":{"t":"int","v":0}},{"name":"Processing Speed Multiplier","value":{"t":"double","v":1.0}},{"name":"Multi-tasking Performance Table","value":{"t":"list","v":[]}}]}]}
+      },
+      {
+       "name": "mframe_base.Mainframe Workload Activity Table",
+       "value": {"t":"bool","v":false}
+      }
+     ]
     },
     {
      "name": "application",
@@ -1979,7 +2151,13 @@
      "process_model": "gna_clsvr_mgr",
      "x": 111.0,
      "y": 56.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Transport Protocol",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Custom Application Transport","value":{"t":"string","v":"X25"}},{"name":"Database Transport","value":{"t":"string","v":"X25"}},{"name":"Email Transport","value":{"t":"string","v":"X25"}},{"name":"Ftp Transport","value":{"t":"string","v":"X25"}},{"name":"Http Transport","value":{"t":"string","v":"TCP"}},{"name":"Remote Login Transport","value":{"t":"string","v":"X25"}},{"name":"Print Transport","value":{"t":"string","v":"X25"}},{"name":"Video Conferencing Transport","value":{"t":"string","v":"X25"}},{"name":"Voice Transport","value":{"t":"string","v":"X25"}},{"name":"Remote Storage Server Transport","value":{"t":"string","v":"TCP"}}]}]}
+      }
+     ]
     },
     {
      "name": "lapb",
@@ -1998,6 +2176,30 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
        }
       },
       {
@@ -2021,6 +2223,30 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
        }
       },
       {

@@ -1907,7 +1907,12 @@ KpResult<AttrValue> op_ima_obj_attr_get(ObjId obj, std::string_view name) {
     // reference's models read it during the run (atm/ams_atm_call_src_v3.pr.c:512,
     // ams_atm_ima_support.ex.c:787). The timeline is fixed before the run (Network::fail), so
     // this is the same in every partition and thread.
-    if (name == "condition" && m->network().condition_has_timeline(obj))
+    // A fixed node without a timeline answers its own `condition`, enabled when it was given none:
+    // every node of the reference has the attribute (oms_failrec_support.ex.c:549 writes it on any
+    // node), and until 2026-12-29 the read failed here for one that had never been given it, which
+    // the node and link failure probe's twin found (model/tests/test_nlnf_probe.cpp).
+    if (name == "condition" && (m->network().condition_has_timeline(obj) ||
+                                m->network().object(obj).type == ObjType::Node))
         return AttrValue{static_cast<std::int64_t>(m->network().condition_at(obj, m->now()) ? 1 : 0)};
     auto v = m->network().attr(obj, name);
     if (!v) return kp_fail(KpError::NotFound);
@@ -2592,6 +2597,17 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     } else if (n == "uniform_int") {
         spec.name = "uniform_int";
         spec.params = {a, b};
+    } else if (n == "exponential" && a == 0.0) {
+        // Finding W34: the reference accepts a zero mean. Its example network WLAN/PCF_vs_DCF
+        // loads "exponential (0)" at initialisation (traf_gen/bursty_source.pr.c:193) through
+        // oms_dist_load_from_string, which ends the run on a nil handle (oms_dist_support.ex.c
+        // :239-246), and every run of the reference's capture of it ran its minute. netlab::rng
+        // refuses a non-positive mean as its own contract (rng/src/pdf_spec.cpp), so the
+        // distribution a zero mean degenerates to is loaded here instead: a constant 0, with the
+        // exponential's mean and variance, 0 and 0. What the reference draws from it is not
+        // readable from the extraction; -0 * log(u) is 0, and the capture's access point sends.
+        spec.name = "constant";
+        spec.params = {0.0};
     } else if (n == "exponential") {
         spec.name = "exponential";
         spec.params = {a};

@@ -1,0 +1,19 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case stb-new-root
+source analytic
+meta derivation Closed form, and only for the three numbers that have one. A ring of four switches and two hubs, scenario `new_root`: the third switch at bridge priority 30000 (it is named `ROOT` here, and the fourth `SWITCH D`). A ring has one link too many for a tree, so the spanning tree blocks one port and the ring opens into a line: every frame between the four stations on `SWITCH A` and the six on the switch opposite goes the one way round that is left, through `SWITCH B` and `node_4`. The other way round is through the third switch (`ROOT`) and `node_5`, and no station is attached to either, so once the tree stands neither sees a station's frame: the switch receives and forwards 0 packets/s and the hub repeats 0 bit/s. Spanning-tree frames are not in these statistics (the switch counts them under `Bridge.BPDU Traffic`), and the window starts 30 s after the sources do.
+meta which-side Which way round is blocked is not derived here from the bridge identifiers and path costs: it is what the scenario exists to show, the reference's twenty runs show it, and sim/modules/validate/tests/test_cases.cpp names it per scenario.
+meta no-closed-form "(global)|Ethernet.Delay (sec)|mean" "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time"
+meta why-not The other eighteen are one run's draw of ten Poisson sources (interarrival exponential, mean 0.5 s; size uniform on 46 to 1500 bytes) over an 80 s window. Each has a closed-form EXPECTATION and no closed-form value for a run, so none is given one; the capture is their reference.
+meta window The measurement window is [40, 120) s of a 120 s run.
+meta checked-by sim/modules/validate/tests/test_cases.cpp names the three statistics from the scenario and checks each is 0 here.
+meta author netlab validate module, 2026-12-30
+
+value "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 0
+
+value "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 0
+
+value "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 0
