@@ -226,7 +226,13 @@
      "process_model": "bridge_dispatch_v2",
      "x": 338.0,
      "y": 16.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Port Configuration",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"P0"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Speed","value":{"t":"double","v":-1.0}},{"name":"Duplex Mode","value":{"t":"int","v":-1}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":128}},{"name":"Fast Start Mode","value":{"t":"int","v":2}},{"name":"Link Type","value":{"t":"int","v":0}},{"name":"VLAN Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port Type","value":{"t":"int","v":0}},{"name":"Port VLAN Identifier (PVID)","value":{"t":"int","v":1}},{"name":"Supported VLANs","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Identifier (VID)","value":{"t":"int","v":1}},{"name":"Name","value":{"t":"string","v":"default"}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":-1}},{"name":"Tagging","value":{"t":"bool","v":false}}]}]}},{"name":"Trunk Negotiation Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Encapsulation","value":{"t":"int","v":2}},{"name":"Disallowed VLANs","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"QoS Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port User Priority","value":{"t":"int","v":-1}},{"name":"QoS Scheme","value":{"t":"int","v":-1}},{"name":"Queue Configuration","value":{"t":"list","v":[]}}]}]}},{"name":"Port Grouping Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Group Name","value":{"t":"string","v":"Auto Detect"}},{"name":"Aggregation Protocol","value":{"t":"int","v":0}},{"name":"LACP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":2}},{"name":"Port Priority","value":{"t":"int","v":32768}},{"name":"Transmit Speed","value":{"t":"bool","v":true}}]}]}},{"name":"PAgP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Silent","value":{"t":"bool","v":true}},{"name":"Port Priority","value":{"t":"int","v":128}}]}]}}]}]}},{"name":"MAC Address","value":{"t":"string","v":"Not Configured"}},{"name":"Description","value":{"t":"string","v":"None"}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"P1"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Speed","value":{"t":"double","v":-1.0}},{"name":"Duplex Mode","value":{"t":"int","v":-1}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":128}},{"name":"Fast Start Mode","value":{"t":"int","v":0}},{"name":"Link Type","value":{"t":"int","v":0}},{"name":"VLAN Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port Type","value":{"t":"int","v":0}},{"name":"Port VLAN Identifier (PVID)","value":{"t":"int","v":1}},{"name":"Supported VLANs","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Identifier (VID)","value":{"t":"int","v":1}},{"name":"Name","value":{"t":"string","v":"default"}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":-1}},{"name":"Tagging","value":{"t":"bool","v":false}}]}]}},{"name":"Trunk Negotiation Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Encapsulation","value":{"t":"int","v":2}},{"name":"Disallowed VLANs","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"QoS Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port User Priority","value":{"t":"int","v":-1}},{"name":"QoS Scheme","value":{"t":"int","v":-1}},{"name":"Queue Configuration","value":{"t":"list","v":[]}}]}]}},{"name":"Port Grouping Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Group Name","value":{"t":"string","v":"Auto Detect"}},{"name":"Aggregation Protocol","value":{"t":"int","v":0}},{"name":"LACP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":2}},{"name":"Port Priority","value":{"t":"int","v":32768}},{"name":"Transmit Speed","value":{"t":"bool","v":true}}]}]}},{"name":"PAgP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Silent","value":{"t":"bool","v":true}},{"name":"Port Priority","value":{"t":"int","v":128}}]}]}}]}]}},{"name":"MAC Address","value":{"t":"string","v":"Not Configured"}},{"name":"Description","value":{"t":"string","v":"None"}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"P2"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Speed","value":{"t":"double","v":-1.0}},{"name":"Duplex Mode","value":{"t":"int","v":-1}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":128}},{"name":"Fast Start Mode","value":{"t":"int","v":0}},{"name":"Link Type","value":{"t":"int","v":0}},{"name":"VLAN Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port Type","value":{"t":"int","v":0}},{"name":"Port VLAN Identifier (PVID)","value":{"t":"int","v":1}},{"name":"Supported VLANs","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Identifier (VID)","value":{"t":"int","v":1}},{"name":"Name","value":{"t":"string","v":"default"}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":-1}},{"name":"Tagging","value":{"t":"bool","v":false}}]}]}},{"name":"Trunk Negotiation Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Encapsulation","value":{"t":"int","v":2}},{"name":"Disallowed VLANs","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"QoS Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port User Priority","value":{"t":"int","v":-1}},{"name":"QoS Scheme","value":{"t":"int","v":-1}},{"name":"Queue Configuration","value":{"t":"list","v":[]}}]}]}},{"name":"Port Grouping Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Group Name","value":{"t":"string","v":"Auto Detect"}},{"name":"Aggregation Protocol","value":{"t":"int","v":0}},{"name":"LACP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":2}},{"name":"Port Priority","value":{"t":"int","v":32768}},{"name":"Transmit Speed","value":{"t":"bool","v":true}}]}]}},{"name":"PAgP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Silent","value":{"t":"bool","v":true}},{"name":"Port Priority","value":{"t":"int","v":128}}]}]}}]}]}},{"name":"MAC Address","value":{"t":"string","v":"Not Configured"}},{"name":"Description","value":{"t":"string","v":"None"}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"P3"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Speed","value":{"t":"double","v":-1.0}},{"name":"Duplex Mode","value":{"t":"int","v":-1}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":128}},{"name":"Fast Start Mode","value":{"t":"int","v":0}},{"name":"Link Type","value":{"t":"int","v":0}},{"name":"VLAN Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port Type","value":{"t":"int","v":0}},{"name":"Port VLAN Identifier (PVID)","value":{"t":"int","v":1}},{"name":"Supported VLANs","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Identifier (VID)","value":{"t":"int","v":1}},{"name":"Name","value":{"t":"string","v":"default"}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":-1}},{"name":"Tagging","value":{"t":"bool","v":false}}]}]}},{"name":"Trunk Negotiation Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Encapsulation","value":{"t":"int","v":2}},{"name":"Disallowed VLANs","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"QoS Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port User Priority","value":{"t":"int","v":-1}},{"name":"QoS Scheme","value":{"t":"int","v":-1}},{"name":"Queue Configuration","value":{"t":"list","v":[]}}]}]}},{"name":"Port Grouping Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Group Name","value":{"t":"string","v":"Auto Detect"}},{"name":"Aggregation Protocol","value":{"t":"int","v":0}},{"name":"LACP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":2}},{"name":"Port Priority","value":{"t":"int","v":32768}},{"name":"Transmit Speed","value":{"t":"bool","v":true}}]}]}},{"name":"PAgP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Silent","value":{"t":"bool","v":true}},{"name":"Port Priority","value":{"t":"int","v":128}}]}]}}]}]}},{"name":"MAC Address","value":{"t":"string","v":"Not Configured"}},{"name":"Description","value":{"t":"string","v":"None"}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"P4"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Speed","value":{"t":"double","v":-1.0}},{"name":"Duplex Mode","value":{"t":"int","v":-1}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":128}},{"name":"Fast Start Mode","value":{"t":"int","v":0}},{"name":"Link Type","value":{"t":"int","v":0}},{"name":"VLAN Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port Type","value":{"t":"int","v":0}},{"name":"Port VLAN Identifier (PVID)","value":{"t":"int","v":1}},{"name":"Supported VLANs","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Identifier (VID)","value":{"t":"int","v":1}},{"name":"Name","value":{"t":"string","v":"default"}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":-1}},{"name":"Tagging","value":{"t":"bool","v":false}}]}]}},{"name":"Trunk Negotiation Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Encapsulation","value":{"t":"int","v":2}},{"name":"Disallowed VLANs","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"QoS Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port User Priority","value":{"t":"int","v":-1}},{"name":"QoS Scheme","value":{"t":"int","v":-1}},{"name":"Queue Configuration","value":{"t":"list","v":[]}}]}]}},{"name":"Port Grouping Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Group Name","value":{"t":"string","v":"Auto Detect"}},{"name":"Aggregation Protocol","value":{"t":"int","v":0}},{"name":"LACP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":2}},{"name":"Port Priority","value":{"t":"int","v":32768}},{"name":"Transmit Speed","value":{"t":"bool","v":true}}]}]}},{"name":"PAgP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Silent","value":{"t":"bool","v":true}},{"name":"Port Priority","value":{"t":"int","v":128}}]}]}}]}]}},{"name":"MAC Address","value":{"t":"string","v":"Not Configured"}},{"name":"Description","value":{"t":"string","v":"None"}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"P5"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Speed","value":{"t":"double","v":-1.0}},{"name":"Duplex Mode","value":{"t":"int","v":-1}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":128}},{"name":"Fast Start Mode","value":{"t":"int","v":0}},{"name":"Link Type","value":{"t":"int","v":0}},{"name":"VLAN Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port Type","value":{"t":"int","v":0}},{"name":"Port VLAN Identifier (PVID)","value":{"t":"int","v":1}},{"name":"Supported VLANs","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Identifier (VID)","value":{"t":"int","v":1}},{"name":"Name","value":{"t":"string","v":"default"}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":-1}},{"name":"Tagging","value":{"t":"bool","v":false}}]}]}},{"name":"Trunk Negotiation Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Encapsulation","value":{"t":"int","v":2}},{"name":"Disallowed VLANs","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"QoS Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port User Priority","value":{"t":"int","v":-1}},{"name":"QoS Scheme","value":{"t":"int","v":-1}},{"name":"Queue Configuration","value":{"t":"list","v":[]}}]}]}},{"name":"Port Grouping Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Group Name","value":{"t":"string","v":"Auto Detect"}},{"name":"Aggregation Protocol","value":{"t":"int","v":0}},{"name":"LACP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":2}},{"name":"Port Priority","value":{"t":"int","v":32768}},{"name":"Transmit Speed","value":{"t":"bool","v":true}}]}]}},{"name":"PAgP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Silent","value":{"t":"bool","v":true}},{"name":"Port Priority","value":{"t":"int","v":128}}]}]}}]}]}},{"name":"MAC Address","value":{"t":"string","v":"Not Configured"}},{"name":"Description","value":{"t":"string","v":"None"}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"P6"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Speed","value":{"t":"double","v":-1.0}},{"name":"Duplex Mode","value":{"t":"int","v":-1}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":128}},{"name":"Fast Start Mode","value":{"t":"int","v":0}},{"name":"Link Type","value":{"t":"int","v":0}},{"name":"VLAN Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port Type","value":{"t":"int","v":0}},{"name":"Port VLAN Identifier (PVID)","value":{"t":"int","v":1}},{"name":"Supported VLANs","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Identifier (VID)","value":{"t":"int","v":1}},{"name":"Name","value":{"t":"string","v":"default"}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":-1}},{"name":"Tagging","value":{"t":"bool","v":false}}]}]}},{"name":"Trunk Negotiation Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Encapsulation","value":{"t":"int","v":2}},{"name":"Disallowed VLANs","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"QoS Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port User Priority","value":{"t":"int","v":-1}},{"name":"QoS Scheme","value":{"t":"int","v":-1}},{"name":"Queue Configuration","value":{"t":"list","v":[]}}]}]}},{"name":"Port Grouping Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Group Name","value":{"t":"string","v":"Auto Detect"}},{"name":"Aggregation Protocol","value":{"t":"int","v":0}},{"name":"LACP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":2}},{"name":"Port Priority","value":{"t":"int","v":32768}},{"name":"Transmit Speed","value":{"t":"bool","v":true}}]}]}},{"name":"PAgP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Silent","value":{"t":"bool","v":true}},{"name":"Port Priority","value":{"t":"int","v":128}}]}]}}]}]}},{"name":"MAC Address","value":{"t":"string","v":"Not Configured"}},{"name":"Description","value":{"t":"string","v":"None"}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"P7"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Speed","value":{"t":"double","v":-1.0}},{"name":"Duplex Mode","value":{"t":"int","v":-1}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":128}},{"name":"Fast Start Mode","value":{"t":"int","v":0}},{"name":"Link Type","value":{"t":"int","v":0}},{"name":"VLAN Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port Type","value":{"t":"int","v":0}},{"name":"Port VLAN Identifier (PVID)","value":{"t":"int","v":1}},{"name":"Supported VLANs","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Identifier (VID)","value":{"t":"int","v":1}},{"name":"Name","value":{"t":"string","v":"default"}},{"name":"Cost","value":{"t":"int","v":-1}},{"name":"Priority","value":{"t":"int","v":-1}},{"name":"Tagging","value":{"t":"bool","v":false}}]}]}},{"name":"Trunk Negotiation Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Encapsulation","value":{"t":"int","v":2}},{"name":"Disallowed VLANs","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"QoS Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Port User Priority","value":{"t":"int","v":-1}},{"name":"QoS Scheme","value":{"t":"int","v":-1}},{"name":"Queue Configuration","value":{"t":"list","v":[]}}]}]}},{"name":"Port Grouping Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Group Name","value":{"t":"string","v":"Auto Detect"}},{"name":"Aggregation Protocol","value":{"t":"int","v":0}},{"name":"LACP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":2}},{"name":"Port Priority","value":{"t":"int","v":32768}},{"name":"Transmit Speed","value":{"t":"bool","v":true}}]}]}},{"name":"PAgP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Silent","value":{"t":"bool","v":true}},{"name":"Port Priority","value":{"t":"int","v":128}}]}]}}]}]}},{"name":"MAC Address","value":{"t":"string","v":"Not Configured"}},{"name":"Description","value":{"t":"string","v":"None"}}]}]}
+      }
+     ]
     },
     {
      "name": "hub_rx_0",
@@ -794,7 +800,13 @@
      "process_model": "ethernet_mac_v2",
      "x": 108.0,
      "y": 62.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Frame Bursting","value":{"t":"bool","v":true}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}}]}]}
+      }
+     ]
     },
     {
      "name": "mac_1",
@@ -802,7 +814,13 @@
      "process_model": "ethernet_mac_v2",
      "x": 660.0,
      "y": 62.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Frame Bursting","value":{"t":"bool","v":true}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}}]}]}
+      }
+     ]
     },
     {
      "name": "mac_2",
@@ -810,7 +828,13 @@
      "process_model": "ethernet_mac_v2",
      "x": 108.0,
      "y": 200.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Frame Bursting","value":{"t":"bool","v":true}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}}]}]}
+      }
+     ]
     },
     {
      "name": "mac_3",
@@ -818,7 +842,13 @@
      "process_model": "ethernet_mac_v2",
      "x": 660.0,
      "y": 200.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Frame Bursting","value":{"t":"bool","v":true}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}}]}]}
+      }
+     ]
     },
     {
      "name": "mac_4",
@@ -826,7 +856,13 @@
      "process_model": "ethernet_mac_v2",
      "x": 108.0,
      "y": 338.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Frame Bursting","value":{"t":"bool","v":true}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}}]}]}
+      }
+     ]
     },
     {
      "name": "mac_5",
@@ -834,7 +870,13 @@
      "process_model": "ethernet_mac_v2",
      "x": 660.0,
      "y": 338.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Frame Bursting","value":{"t":"bool","v":true}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}}]}]}
+      }
+     ]
     },
     {
      "name": "mac_6",
@@ -842,7 +884,13 @@
      "process_model": "ethernet_mac_v2",
      "x": 108.0,
      "y": 476.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Frame Bursting","value":{"t":"bool","v":true}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}}]}]}
+      }
+     ]
     },
     {
      "name": "mac_7",
@@ -850,7 +898,13 @@
      "process_model": "ethernet_mac_v2",
      "x": 660.0,
      "y": 476.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Frame Bursting","value":{"t":"bool","v":true}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}}]}]}
+      }
+     ]
     }
    ],
    "connections": [
@@ -1855,7 +1909,17 @@
      "process_model": "ip_dispatch",
      "x": 108.0,
      "y": 108.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "gateway",
+       "value": {"t":"bool","v":false}
+      },
+      {
+       "name": "ip router parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Router ID","value":{"t":"string","v":"Auto Assigned"}},{"name":"Autonomous System Number","value":{"t":"int","v":-1}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"N/A"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Address","value":{"t":"string","v":"Auto Assigned"}},{"name":"Subnet Mask","value":{"t":"string","v":"Auto Assigned"}},{"name":"Secondary Address Information","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Routing Protocol(s)","value":{"t":"string","v":"RIP"}},{"name":"MTU","value":{"t":"int","v":1500}},{"name":"Protocol MTUs","value":{"t":"list","v":[]}},{"name":"Metric Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"int","v":255}},{"name":"Load","value":{"t":"int","v":255}}]}]}},{"name":"Layer 2 Mappings","value":{"t":"list","v":[{"t":"compound","v":[{"name":"ATM PVC Mapping","value":{"t":"list","v":[]}},{"name":"Frame Relay PVC Mapping","value":{"t":"list","v":[]}},{"name":"VLAN Identifier","value":{"t":"int","v":1}},{"name":"Native VLAN","value":{"t":"bool","v":false}}]}]}},{"name":"Packet Filter","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Policy Routing","value":{"t":"string","v":"None"}},{"name":"Routing Instance","value":{"t":"string","v":"None"}},{"name":"Compression Information","value":{"t":"string","v":"None"}},{"name":"Interface Speed","value":{"t":"double","v":10000.0}},{"name":"Aggregation Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Aggregate Interface","value":{"t":"string","v":"Not Configured"}},{"name":"Ethernet Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Protocol","value":{"t":"int","v":1}},{"name":"PAgP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":3}},{"name":"Silent","value":{"t":"bool","v":true}}]}]}},{"name":"LACP Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Mode","value":{"t":"int","v":2}},{"name":"Port Priority","value":{"t":"int","v":32768}},{"name":"Transmit Speed","value":{"t":"bool","v":true}}]}]}}]}]}}]}]}},{"name":"Encapsulation","value":{"t":"string","v":"Not Configured"}},{"name":"VRF Sitemap","value":{"t":"string","v":"None"}},{"name":"Interface Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Directed Broadcast","value":{"t":"int","v":0}},{"name":"Helper Address","value":{"t":"string","v":"None"}},{"name":"Mask Reply","value":{"t":"int","v":0}},{"name":"Redirects","value":{"t":"int","v":0}},{"name":"ICMP Unreachable Message","value":{"t":"int","v":1}},{"name":"Layer 2 Transport","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Layer 2 Protocol","value":{"t":"int","v":0}}]}]}}]}]}},{"name":"Description","value":{"t":"string","v":"N/A"}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Loopback Interfaces","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"Loopback"}},{"name":"Status","value":{"t":"bool","v":true}},{"name":"Operational Status","value":{"t":"int","v":2}},{"name":"Address","value":{"t":"string","v":"Auto Assigned"}},{"name":"Subnet Mask","value":{"t":"string","v":"Auto Assigned"}},{"name":"Secondary Address Information","value":{"t":"list","v":[]}},{"name":"Routing Protocol(s)","value":{"t":"string","v":"None"}},{"name":"MTU","value":{"t":"int","v":1500}},{"name":"Protocol MTUs","value":{"t":"list","v":[]}},{"name":"Metric Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"int","v":255}},{"name":"Load","value":{"t":"int","v":255}}]}]}},{"name":"Packet Filter","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Policy Routing","value":{"t":"string","v":"None"}},{"name":"Routing Instance","value":{"t":"string","v":"None"}},{"name":"VRF Sitemap","value":{"t":"string","v":"None"}},{"name":"Interface Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Directed Broadcast","value":{"t":"int","v":0}},{"name":"Helper Address","value":{"t":"string","v":"None"}},{"name":"Mask Reply","value":{"t":"int","v":0}},{"name":"Redirects","value":{"t":"int","v":0}},{"name":"ICMP Unreachable Message","value":{"t":"int","v":1}},{"name":"Layer 2 Transport","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Layer 2 Protocol","value":{"t":"int","v":0}}]}]}}]}]}},{"name":"Description","value":{"t":"string","v":"N/A"}}]}]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}},{"name":"Service Interfaces","value":{"t":"list","v":[]}},{"name":"Default Gateway","value":{"t":"string","v":"Unassigned"}},{"name":"Default Network(s)","value":{"t":"list","v":[]}},{"name":"Static Routing Table","value":{"t":"list","v":[]}},{"name":"Static Routes Across VRFs","value":{"t":"int","v":1}},{"name":"Load Balancing Options","value":{"t":"int","v":1}},{"name":"Multipath Routes Threshold","value":{"t":"int","v":-1}},{"name":"Administrative Weights","value":{"t":"string","v":"(....)"}},{"name":"OS Version","value":{"t":"string","v":"Not Set"}},{"name":"Standard ACL Configuration","value":{"t":"list","v":[]}},{"name":"Extended ACL Configuration","value":{"t":"list","v":[]}},{"name":"Damping Configuration","value":{"t":"list","v":[]}},{"name":"AS Path Lists","value":{"t":"list","v":[]}},{"name":"Community Lists","value":{"t":"list","v":[]}},{"name":"Extended Community Lists","value":{"t":"list","v":[]}},{"name":"Prefix Filter Configuration","value":{"t":"list","v":[]}},{"name":"Route Map Configuration","value":{"t":"list","v":[]}},{"name":"Route Policy Configuration","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Policies","value":{"t":"list","v":[]}},{"name":"Sets","value":{"t":"list","v":[]}},{"name":"RPL Definition File","value":{"t":"string","v":"None"}}]}]}},{"name":"Firewall Filter Configuration","value":{"t":"list","v":[]}},{"name":"Local Policy","value":{"t":"string","v":"None"}},{"name":"Forwarding Table Policies","value":{"t":"string","v":"Not Configured"}},{"name":"Fate Sharing","value":{"t":"list","v":[]}},{"name":"IPv4 Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Conflict Policy","value":{"t":"int","v":-1}},{"name":"Datagram with Source Route","value":{"t":"int","v":0}},{"name":"Virtual Address/Mask","value":{"t":"string","v":"None"}},{"name":"Maximum Static Routes","value":{"t":"double","v":4000.0}}]}]}}]}]}
+      }
+     ]
     },
     {
      "name": "ip_encap",
@@ -1871,7 +1935,13 @@
      "process_model": "ethernet_mac_v2",
      "x": 108.0,
      "y": 200.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Frame Bursting","value":{"t":"bool","v":true}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}}]}]}
+      }
+     ]
     }
    ],
    "connections": [
@@ -2082,7 +2152,17 @@
      "process_model": "oms_bgutil_attr_definer",
      "x": 108.0,
      "y": 62.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Packet Interarrival Variability",
+       "value": {"t":"string","v":"Default"}
+      },
+      {
+       "name": "Packet Size Variability",
+       "value": {"t":"string","v":"Default"}
+      }
+     ]
     }
    ],
    "connections": [],
@@ -2112,7 +2192,17 @@
      "process_model": "simple_source",
      "x": 154.0,
      "y": 246.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Packet Interarrival Time",
+       "value": {"t":"string","v":"exponential (1.0)"}
+      },
+      {
+       "name": "Packet Size",
+       "value": {"t":"string","v":"uniform (100, 10000)"}
+      }
+     ]
     },
     {
      "name": "p_2",
@@ -2120,7 +2210,17 @@
      "process_model": "simple_source",
      "x": 154.0,
      "y": 154.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Packet Interarrival Time",
+       "value": {"t":"string","v":"uniform (0.1, 2.0)"}
+      },
+      {
+       "name": "Packet Size",
+       "value": {"t":"string","v":"poisson (2000)"}
+      }
+     ]
     },
     {
      "name": "p_3",
@@ -2128,7 +2228,17 @@
      "process_model": "simple_source",
      "x": 154.0,
      "y": 62.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Packet Interarrival Time",
+       "value": {"t":"string","v":"poisson (2.0)"}
+      },
+      {
+       "name": "Packet Size",
+       "value": {"t":"string","v":"exponential (1024)"}
+      }
+     ]
     }
    ],
    "connections": [
@@ -2175,7 +2285,13 @@
      "process_model": "oms_resource_manager",
      "x": 62.0,
      "y": 62.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Resource Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Number of Resources","value":{"t":"int","v":1}},{"name":"Task Contention Mode","value":{"t":"int","v":0}},{"name":"Processing Speed Multiplier","value":{"t":"double","v":1.0}},{"name":"Multi-tasking Performance Table","value":{"t":"list","v":[]}}]}]}
+      }
+     ]
     },
     {
      "name": "ip",
@@ -2183,7 +2299,17 @@
      "process_model": "ip_dispatch",
      "x": 108.0,
      "y": 108.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "gateway",
+       "value": {"t":"bool","v":false}
+      },
+      {
+       "name": "ip processing information",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":1e+100}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
+      }
+     ]
     },
     {
      "name": "ip_encap",
@@ -2199,7 +2325,13 @@
      "process_model": "tr_mac_op_v2",
      "x": 108.0,
      "y": 200.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "MAC Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Address","value":{"t":"int","v":-2}},{"name":"Hop Propagation Delay","value":{"t":"double","v":3.3e-06}},{"name":"Operational Mode","value":{"t":"bool","v":true}},{"name":"Promiscuous Mode","value":{"t":"bool","v":true}},{"name":"Ring ID","value":{"t":"int","v":-2}},{"name":"Spawn Station Offset","value":{"t":"int","v":0}},{"name":"Stack Modification Time","value":{"t":"double","v":5e-06}},{"name":"Station Latency","value":{"t":"int","v":4}},{"name":"THT Duration","value":{"t":"double","v":0.01}}]}]}
+      }
+     ]
     },
     {
      "name": "phy_rx_0_0",
@@ -2210,6 +2342,26 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "tr_llc_fr"
+         },
+         {
+          "t": "string",
+          "v": "tr_mac_fr"
+         },
+         {
+          "t": "string",
+          "v": "tr_mac_tk"
+         }
+        ]
        }
       },
       {
@@ -2233,6 +2385,26 @@
        "value": {
         "t": "int",
         "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "tr_llc_fr"
+         },
+         {
+          "t": "string",
+          "v": "tr_mac_fr"
+         },
+         {
+          "t": "string",
+          "v": "tr_mac_tk"
+         }
+        ]
        }
       },
       {
