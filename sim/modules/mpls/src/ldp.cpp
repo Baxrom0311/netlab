@@ -51,6 +51,9 @@ void register_formats(packet::FormatRegistry& reg) {
         FieldDef::uint_(std::string(ldp_field::message_type_code), 0),
         FieldDef::string(std::string(ldp_field::ldp_identifier_name)),
     };
+    // Set at creation in the reference's file (finding K146).
+    d = packet::with_set_at_creation(
+        std::move(d), {"Version", "PDU Length", "U", "Message Type", "Message Length", "Message Id", "LDP Type"});
     (void)reg.add(d);
 }
 
