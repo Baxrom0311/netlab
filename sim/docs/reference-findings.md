@@ -15266,7 +15266,7 @@ should not spend it again.
   `Network::link_up`), `sim/modules/process/src/module.cpp` (`ProcessorModule::pk_send`, the
   carrier check), `sim/modules/ethernet/src/transceiver.cpp` (`PtpTransmitter::start_next`: a frame
   is not transmitted on a link that is down; the abort that travels as a remote interrupt)
-- **What differed (until 2026-12-30):** a frame that has left the transmitter before the failure but is still on the
+- **What differs:** (until 2026-12-30) a frame that has left the transmitter before the failure but is still on the
   link at it. The reference delivers it; ours lost it. Run `l`, tag 3 sent at 2.96875 (first bit
   arriving at exactly the failure instant 3.0) and tag 4 sent at 3.984375 (in flight across the
   failure at 4.0): the reference prints `NLNF GOT node=s1 module=mac t=3.00390625
