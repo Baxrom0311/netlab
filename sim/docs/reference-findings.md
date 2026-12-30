@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 94
+    open findings: 95
 
 ## Settled by a reading, and NOT a finding
 
@@ -4839,6 +4839,66 @@ should not spend it again.
   does not; failing one picosecond after it, it does. Red before the change (4 assertions, 2026-12-28), and the other fifteen `[hub]` test
   cases - the vulnerable window, the saturated efficiency, the deference timing among them -
   pass unchanged before and after it.
+
+### W50 — in the `STB` ring the reference's stations deliver 1 to 1.6 % more frames than their configured rate over the declared seeds, and ours do not; six switch rates are inconclusive for it
+
+- **Module:** ethernet (validate, cases `stb-initial`, `stb-new-root`, `stb-new-port-path-cost`)
+- **Status:** open 2026-12-30, VERIFIED as a difference by measurement on both sides (the
+  figures below); its cause is NOT established. It is not known
+  whether the reference's source runs above its configured rate or its twenty runs drew high;
+  what is established is that ours runs at the configured rate.
+- **Reference:** `~/opnet_std/std-full-2026-12-24/traf_gen/bursty_source.pr.c`, the stations'
+  `bursty_gen`: it draws the next arrival from the `Interarrival Time` distribution at each
+  packet (line 392) and the size from `Packet Size`, floored (line 400), and schedules the next
+  packet while it falls before the end of the ON period (lines 460-463). Read 2026-12-30;
+  nothing in it was found that would send more than one packet per drawn interarrival. The
+  scenarios set `exponential (0.5)`, two packets a second.
+- **Ours:** the apps module's `BurstySource`, as
+  `sim/modules/validate/src/case_stb_root_and_path_cost.cpp` configures it from the same five
+  attributes.
+- **What differs:** the number of frames, not their size and not their path. Over the declared
+  twenty seeds and the window [40, 120) s the reference's ten stations each receive 2.032,
+  2.025 and 2.019 frames a second in the three scenarios (standard error of the twenty-run mean
+  0.012, 0.012, 0.015; 2.7, 2.1 and 1.3 standard errors above 2), at a mean size of 6176 bits
+  in `initial` against the 6180 a floored `uniform (46, 1500)` gives (producer: a count of the
+  positive samples of the ten `Ethernet.Traffic Received (bits/sec)` series of each run of the
+  capture of 2026-12-25, `cap124-2026-12-25/staging`, 2026-12-30). The three scenarios share
+  their seeds and are not three independent draws. Ours, over 200 other seeds of `stb-initial`
+  (10001 to 10200): 1.9993 frames a second sent per station, standard error 0.0034, mean size
+  6181.1 bits, and `SWITCH A` receives 13.331 frames a second, standard error 0.028, against
+  the 13.333 that eight sent and 5.333 addressed to its four stations make (producer:
+  `netlab-validate run-stats stb-initial --seed <n>`, GCC 15.2 Debug with ASan and UBSan,
+  branch `sim/validate-stb-root-and-path-cost` at `12ccbb3f`, 2026-12-30). Over the declared
+  twenty seeds ours happens to sit low, 13.143, so the two twenty-run means are further apart
+  than either is from the configured rate.
+- **Observable:** `Switch.Traffic Received (packets/sec)` and `Forwarded` of every switch on the
+  carrying side of the ring, in all three cases, 1.7 to 3.4 % under the reference's. Twenty-run
+  means and standard errors, ours then the reference's (producer: `netlab-validate run` of the
+  three cases at `12ccbb3f`, GCC 15.2 Debug with ASan and UBSan, 2026-12-30, against the
+  capture of 2026-12-25):
+
+  | case | switch | ours | reference | difference | verdict |
+  |---|---|---|---|---|---|
+  | `stb-initial` | `SWITCH A` | 13.143 (0.113) | 13.593 (0.082) | -3.3 % | inconclusive |
+  | `stb-initial` | `SWITCH B` | 10.510 (0.087) | 10.881 (0.083) | -3.4 % | inconclusive |
+  | `stb-initial` | `ROOT` | 17.211 (0.090) | 17.604 (0.118) | -2.2 % | pass |
+  | `stb-new-root` | `SWITCH A` | 13.143 (0.113) | 13.505 (0.096) | -2.7 % | pass |
+  | `stb-new-root` | `SWITCH B` | 10.510 (0.087) | 10.868 (0.097) | -3.3 % | inconclusive |
+  | `stb-new-root` | `SWITCH D` | 17.211 (0.090) | 17.611 (0.121) | -2.3 % | pass |
+  | `stb-new-port-path-cost` | `SWITCH A` | 13.143 (0.113) | 13.465 (0.098) | -2.4 % | pass |
+  | `stb-new-port-path-cost` | `ROOT` | 10.510 (0.087) | 10.774 (0.096) | -2.4 % | pass |
+  | `stb-new-port-path-cost` | `SWITCH D` | 17.211 (0.090) | 17.501 (0.142) | -1.7 % | pass |
+
+  Each row is two statistics, received and forwarded, with the same numbers. The bands are the
+  declared rule's (4 or 5 % here) and were not touched: an inconclusive line is a difference
+  inside its band that the equivalence test cannot call equal at twenty runs a side.
+- **Ruled out:** spanning-tree frames in the reference's counts (its received and forwarded
+  rates are equal on every switch, which a received BPDU would break); the window's edges (the
+  reference's `SWITCH A` rate in ten-second bins from 10 s to 120 s runs 13.3 to 14.4 with no
+  trend, the same producer as above); the frame size; the path, which the hubs and the delay
+  agree on.
+- **What would settle it:** more seeds on the reference side. At 200 runs the standard error of
+  its station rate would be near 0.004, and 2.03 against 2.00 would be eight of them.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
