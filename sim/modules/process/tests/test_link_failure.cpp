@@ -218,6 +218,33 @@ TEST_CASE("K150 a link's source, mode filtering and condition, read from inside 
     CHECK(net.link_carries(lk, ms(200), ms(300)));
 }
 
+TEST_CASE("a node's condition read from inside the run: enabled when it was never given one", "[links][failure]") {
+    // The reference's every node has `condition`, ENABLED by default. A node of ours with no
+    // timeline and no attribute answered the read with NotFound until 2026-12-29.
+    Network net({.seed = 1});
+    auto mac = add_scripted(net, "mac");
+    auto trx = add_scripted(net, "trx");
+    passthrough(net, *trx);
+    const Station a = add_station(net, "a", "mac", 0);
+    const Station b = add_station(net, "b", "mac", 0);
+    const Station c = add_station(net, "c", "mac", 0);
+    net.set_attr(c.node, "condition", AttrValue{std::int64_t{1}});
+    std::vector<std::int64_t> got;
+    bool asked = false;
+    mac->on_init = [&](Process&) {
+        if (asked) return;
+        asked = true;
+        for (const ObjId n : {a.node, b.node, c.node}) {
+            std::int64_t v = -1;
+            got.push_back(op_ima_obj_attr_get(n, "condition", v).has_value() ? v : -9);
+        }
+    };
+    REQUIRE(net.fail(b.node, ms(0)));
+    REQUIRE(net.run_until(ms(10)));
+    // a: no timeline, no attribute; b: a timeline, failed at 0; c: the attribute, enabled.
+    CHECK(got == std::vector<std::int64_t>{1, 0, 1});
+}
+
 TEST_CASE("K150 a link created disabled carries nothing until it is recovered", "[links][failure]") {
     Network net({.seed = 1});
     std::vector<Event> log;

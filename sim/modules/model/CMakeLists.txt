@@ -134,6 +134,24 @@ target_link_libraries(netlab_device_coverage_tests PRIVATE
   netlab_devices netlab_model_json netlab_registry netlab_wireless_devices
   Catch2::Catch2WithMain)
 add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
+# --- the node and link failure probe, on our kernel --------------------------------------------
+# sim/tools/opnet/probes/node-link-fail/: two library ethernet_station_adv nodes whose processors run
+# the probe's own process text (tests/nlnf_probe.c INCLUDES nlnf_fb.c, nlnf_init.c and nlnf_exit.c
+# from the probe's directory, the files NLNFmk.em.c carries into the reference), so the text the
+# reference runs and the text run here are one. Its own executable: the device coverage one takes
+# twenty minutes under the sanitizers, and this is the dry run of rule 10 before a VM visit.
+# The project enables only C++; refport enables C in its own directory, which this one precedes
+# (modules are added in name order), so it is enabled here for the one C file.
+enable_language(C)
+add_executable(netlab_nlnf_probe_tests tests/test_nlnf_probe.cpp tests/nlnf_probe.c)
+set_source_files_properties(tests/nlnf_probe.c
+  PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/tools/opnet/probes/node-link-fail")
+target_compile_definitions(netlab_nlnf_probe_tests PRIVATE
+  NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
+target_link_libraries(netlab_nlnf_probe_tests PRIVATE
+  netlab_devices netlab_model_json netlab_registry netlab_refport Catch2::Catch2WithMain)
+add_test(NAME netlab_nlnf_probe_tests COMMAND netlab_nlnf_probe_tests)
+
 # The census figures are generated, not typed: `netlab_census --write` measures this tree's registry
 # against the library and writes tests/census.expected and the block between the census markers
 # in sim/docs/node-models.md 2a. netlab_device_coverage_tests compares its own measurement with

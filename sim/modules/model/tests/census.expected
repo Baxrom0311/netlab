@@ -3,14 +3,14 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 178
+registry 177
 devices 401
 library_models 165
 d0 4
 d1 237
 d2 234
-partial 136
-uncovered 28
+partial 132
+uncovered 32
 one_short 68
 one_short_d2 41
 one_short_txfree 21
@@ -22,7 +22,7 @@ bus_tx 47
 bus_rx 47
 radio_tx 11
 radio_rx 11
-bulk_models 20
+bulk_models 19
 bulk_devices_run 15
 # the registry, by name
 model 802_15_4_mac
@@ -82,7 +82,6 @@ model fddi_mac_v4
 model fddi_ring_out_proc
 model fr_access
 model fr_switch
-model frms_mgmt_v2
 model frms_traf_gen
 model gna_clsvr_mgr
 model gna_custom_app_mgr

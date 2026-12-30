@@ -1,0 +1,198 @@
+// The node and link failure probe (sim/tools/opnet/probes/node-link-fail/) run against OUR kernel:
+// two library ethernet_station_adv nodes whose processors and queue all run the probe's own
+// process text (tests/nlnf_probe.c), on one 100 Mbit/s link of delay 2^-5 s, with the failures the
+// process writes given to the timeline before the run -- the only way this product takes them, and
+// the way every such write is checked (the C shim refuses a `condition` write that does not agree).
+//
+// PROVENANCE: ours. kOurs is what our kernel prints, one block per run letter. The test fails if a
+// line moves. When the reference's capture (run.txt) is in the probe's directory, the lines that
+// differ are named here with the finding each belongs to.
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "json_codec.hpp"
+#include "netlab/apps/config.hpp"
+#include "netlab/ethernet/shared.hpp"
+#include "netlab/model/device_instance.hpp"
+#include "netlab/model/model.hpp"
+#include "netlab/process/fsm.hpp"
+#include "netlab/process/module.hpp"
+#include "netlab/registry/all_models.hpp"
+#include "nlnf_probe.h"
+#include "nlnf_probe_ours.hpp"
+
+namespace fs = std::filesystem;
+using namespace netlab;
+using process::ObjId;
+
+namespace {
+
+std::string slurp(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    std::ostringstream s;
+    s << in.rdbuf();
+    return s.str();
+}
+
+model::NodeModel station() {
+    const fs::path dir(NLM_DEVICE_LIB_DIR);
+    auto m = model::json::from_json(slurp(dir / "ethernet.json"));
+    REQUIRE(m.has_value());
+    for (const auto& nm : m->node_models)
+        if (nm.name == "ethernet_station_adv") return nm;
+    FAIL("no ethernet_station_adv in ethernet.json");
+    throw;
+}
+
+// NLNF<n>P as NLNFmk.em.c writes it: INIT forced, its enter executive the begsim code; IDLE
+// unforced, its exit executive the code for every later interrupt; INIT -> IDLE and IDLE -> IDLE
+// unconditional; begsim on (the generator sets it on every module it gives the process).
+class NlnfProcess final : public process::Process {
+public:
+    static const process::FsmDef& table() {
+        static const process::FsmDef def = [] {
+            process::FsmDef d;
+            d.model = "nlnf_probe";
+            d.initial = "INIT";
+            d.states = {{"INIT", true, "init", "", "nlnf_init.c"}, {"IDLE", false, "", "exit", "nlnf_exit.c"}};
+            d.transitions = {{"INIT", "IDLE", "", "", "tr_0"}, {"IDLE", "IDLE", "", "", "tr_1"}};
+            d.intrpts.begsim = true;
+            return d;
+        }();
+        return def;
+    }
+    const process::FsmDef& fsm() const override { return table(); }
+    void bind(process::Binder& b) override {
+        b.exec("init", &NlnfProcess::init);
+        b.exec("exit", &NlnfProcess::exit);
+    }
+
+private:
+    void init() { nlnf_probe_init(); }
+    void exit() { nlnf_probe_exit(); }
+};
+
+struct ProbeRun {
+    std::vector<std::string> lines;
+    std::vector<std::string> errors;
+    bool ok = false;
+};
+
+// The outages each letter's process writes, given to the timeline first.
+void give_timeline(process::Network& net, char which, ObjId s0, ObjId s1, ObjId link) {
+    (void)s0;
+    const auto at = [](double s) { return SimTime::from_seconds(s); };
+    switch (which) {
+    case 'k':
+        REQUIRE(net.fail(s1, at(1.0)).has_value());
+        REQUIRE(net.recover(s1, at(2.0)).has_value());
+        break;
+    case 'e':
+    case 'l':
+    case 'm':
+        for (int k = 1; k <= 5; ++k) {
+            const ObjId obj = which == 'e' ? s1 : link;
+            REQUIRE(net.fail(obj, at(k)).has_value());
+            REQUIRE(net.recover(obj, at(k + 0.5)).has_value());
+        }
+        break;
+    case 'c':
+        // 501 and 505; 502, 503, 504 and 506 change nothing, and the C shim accepts them as such.
+        REQUIRE(net.fail(s1, at(1.0)).has_value());
+        REQUIRE(net.fail(link, at(1.0)).has_value());
+        REQUIRE(net.recover(s1, at(2.0)).has_value());
+        REQUIRE(net.recover(link, at(2.0)).has_value());
+        break;
+    default:
+        FAIL("no such run letter");
+    }
+}
+
+ProbeRun run_probe(char which) {
+    std::string buf(1u << 20, '\0');
+    nlnf_probe_reset(which, buf.data(), static_cast<int>(buf.size()));
+    ProbeRun out;
+    {
+        process::Network net({.seed = 11});
+        auto env = std::make_shared<apps::AppsEnv>();
+        const auto reg = registry::register_all_process_models(net, env);
+        REQUIRE(reg.refusals.empty());
+        ethernet::EthShared shared;
+        ethernet::EthShared::install(net, shared);
+        REQUIRE(net.models()
+                    .add("nlnf_probe", [] { return std::unique_ptr<process::Process>(std::make_unique<NlnfProcess>()); })
+                    .has_value());
+        model::NodeModel nm = station();
+        std::vector<std::string> probe_modules;
+        for (auto& m : nm.modules)
+            if (m.kind == model::ModuleKind::Processor || m.kind == model::ModuleKind::Queue) {
+                m.process_model = "nlnf_probe";
+                probe_modules.push_back(m.name);
+            }
+        REQUIRE(probe_modules.size() == 4);  // bursty_gen, eth_mac_intf, mac, sink
+        auto d0 = model::instantiate_device(net, nm, "s0");
+        auto d1 = model::instantiate_device(net, nm, "s1");
+        REQUIRE(d0.has_value());
+        REQUIRE(d1.has_value());
+        process::LinkAttrs la;
+        la.data_rate = 1e8;
+        la.delay = SimTime::from_seconds(0.03125);
+        const auto lk = net.add_link(
+            "s0 <-> s1",
+            process::LinkEnds{d0->module("hub_tx0"), d0->module("hub_rx0"), d1->module("hub_tx0"), d1->module("hub_rx0")},
+            la);
+        REQUIRE(lk.has_value());
+        for (const auto* d : {&*d0, &*d1})
+            for (const auto& name : probe_modules) {
+                REQUIRE(net.set_fail_mode(d->module(name), false, process::FailMode::NetworkWide).has_value());
+                REQUIRE(net.set_fail_mode(d->module(name), true, process::FailMode::NetworkWide).has_value());
+            }
+        give_timeline(net, which, d0->node, d1->node, *lk);
+        out.ok = net.run_until(SimTime::from_seconds(6.0)).has_value();
+        for (const auto& e : net.errors()) out.errors.push_back(e.message);
+    }
+    std::istringstream in(buf.c_str());
+    for (std::string line; std::getline(in, line);)
+        if (line.rfind("NLNF ", 0) == 0) out.lines.push_back(line);
+    return out;
+}
+
+// NLNF_DUMP=<dir> writes each run's lines to <dir>/ours_<letter>.txt, which is how kOurs is made.
+void dump(char which, const std::vector<std::string>& lines) {
+    const char* dir = std::getenv("NLNF_DUMP");
+    if (dir == nullptr) return;
+    std::ofstream f(fs::path(dir) / (std::string("ours_") + which + ".txt"));
+    for (const auto& l : lines) f << l << '\n';
+}
+
+}  // namespace
+
+TEST_CASE("the node and link failure probe prints, on our kernel, the lines it is pinned to", "[nlnf]") {
+    for (const char which : {'k', 'e', 'l', 'm', 'c'}) {
+        INFO("run " << which);
+        const ProbeRun r = run_probe(which);
+        dump(which, r.lines);
+        CHECK(r.ok);
+        CHECK(r.errors.empty());
+        const auto it = kOurs.find(which);
+        CHECK(it != kOurs.end());  // not REQUIRE: every run is dumped before any is pinned
+        if (it != kOurs.end()) CHECK(r.lines == it->second);
+    }
+}
+
+TEST_CASE("the node and link failure probe prints the same twice", "[nlnf]") {
+    const ProbeRun a = run_probe('e');
+    const ProbeRun b = run_probe('e');
+    CHECK(a.lines == b.lines);
+}
