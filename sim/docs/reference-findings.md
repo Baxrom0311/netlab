@@ -15028,7 +15028,9 @@ should not spend it again.
   `sim/modules/apps/src/media.cpp` does not write it, the parsed header now holds -1 where it
   held 0, and nothing reads that member) and `gna`'s `seg total bits` (35801 gets; the fallback
   is 0, which is what the get answered before). No call site whose fallback is not 0 was reached
-  with its field unset.
+  with its field unset. Of the 141 validation statistics, 0 moved between main `97c423ad` and
+  the change on it (GCC, the unoptimised build with ASan and UBSan; the loaded coax case's
+  collisions report byte for byte the same).
 - **What is left, and where:** the by-index `op_pk_fd_get` family and `op_pk_nfd_access`, which
   the probe did not exercise and which still answer an unset numeric field's 0 (finding K149).
 - **Tests:** `netlab_process_tests "[k145]"` (unset fails for the three numeric kinds; set at
