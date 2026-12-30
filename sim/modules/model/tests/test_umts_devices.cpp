@@ -8,6 +8,7 @@
 // umts_sgsn.pr.c).
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -16,6 +17,9 @@
 #include <sstream>
 #include <string>
 #include <vector>
+
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -144,19 +148,46 @@ void print(const std::string& what, const UmtsRun& r) {
               << " msg=[" << r.end_message << "] gtp=" << r.gtp_state << " sgsn=" << r.sgsn_state
               << " ip=" << r.ip_state << " errors=" << r.errors.size();
     for (const auto& e : r.errors) std::cout << " | " << e;
-    std::cout << "\n";
+    std::cout << std::endl;
+}
+
+// Each measured run in a child of its own, so that one that aborts or faults is reported and the
+// rest still run. MEASURE-ONLY: removed once the assertions are written.
+void measure(const std::string& what, const std::vector<std::pair<std::string, Helper>>& nodes) {
+    std::cout << std::flush;
+    const pid_t pid = ::fork();
+    if (pid == 0) {
+        try {
+            print(what, run_umts(nodes));
+        } catch (...) {
+            std::cout << "MEASURE " << what << ": threw (a REQUIRE failed)" << std::endl;
+            std::_Exit(2);
+        }
+        std::_Exit(0);
+    }
+    int st = 0;
+    (void)::waitpid(pid, &st, 0);
+    std::cout << "MEASURE " << what << " child: " << (WIFEXITED(st) ? "exit " : "signal ")
+              << (WIFEXITED(st) ? WEXITSTATUS(st) : WTERMSIG(st)) << std::endl;
 }
 
 }  // namespace
 
 TEST_CASE("measure the UMTS devices", "[.umts_measure]") {
-    for (const char* g : kGgsns) print(std::string(g) + " +ggsn+lb", run_umts({{g, {true, "192.168.10.1"}}}));
-    for (const char* g : kSgsnGateways) {
-        print(std::string(g) + " defaults", run_umts({{g, {}}}));
-        print(std::string(g) + " +lb", run_umts({{g, {false, "192.168.20.1"}}}));
-        print(std::string(g) + " +lb with a GGSN",
-              run_umts({{g, {false, "192.168.20.1"}}, {"umts_ggsn_slip8_adv", {true, "192.168.10.1"}}}));
+    for (const char* g : kGgsns) {
+        measure(std::string(g) + " defaults", {{g, {}}});
+        measure(std::string(g) + " +ggsn", {{g, {true, ""}}});
+        measure(std::string(g) + " +ggsn+lb", {{g, {true, "192.168.10.1"}}});
+        measure(std::string(g) + " +lb", {{g, {false, "192.168.10.1"}}});
     }
+    for (const char* g : kSgsnGateways) {
+        measure(std::string(g) + " defaults", {{g, {}}});
+        measure(std::string(g) + " +lb", {{g, {false, "192.168.20.1"}}});
+        measure(std::string(g) + " +lb with a GGSN",
+                {{g, {false, "192.168.20.1"}}, {"umts_ggsn_slip8_adv", {true, "192.168.10.1"}}});
+    }
+    for (const char* r : {"umts_rnc_atm2_eth2_slip2_adv", "umts_rnc_ethernet_atm_slip_adv", "umts_sgsn_adv"})
+        measure(std::string(r) + " defaults", {{r, {}}});
 }
 
 TEST_CASE("a library GGSN under the defaults runs as an SGSN and finds no higher layer: refused by name",
