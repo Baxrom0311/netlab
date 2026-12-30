@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 95
+    open findings: 99
 
 ## Settled by a reading, and NOT a finding
 
@@ -13884,7 +13884,8 @@ should not spend it again.
 - **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.cpp`, `src/ip_rte_bridge.c`; the view, `src/ref_ip_rte_view.c`, `src/ref_ip_support.cpp`)
 - **Status:** open 2026-12-23, VERIFIED -- by construction; narrowed 2026-12-24 on the merge with
   main's `serial_hub` (#325), which brought the view: the refusal that stood for the other IP
-  nodes is gone
+  nodes is gone; narrowed again 2026-12-30: the view fills `addr_range_ptr` and both loopback
+  indices, which it had left nil and zero -- a defect of ours, VERIFIED BY RUNNING IT
 - **Reference:** `ip/ip_dispatch.pr.c:954`, where every IP module registers its `IpT_Rte_Module_Data`
   with `ip_support_module_data_htable_entry_add` (`ip/ip_support.ex.c:839`) when it initialises, so
   `ip_support_module_data_get` (`ip/ip_support.ex.c:867`) answers for every IP node of the network
@@ -13911,9 +13912,30 @@ should not spend it again.
   does not fill reads zero, where the reference's reads what its IP computed; `serial_hub` reads
   only filled members (its cases in `netlab_refport_tests`). A model that reads it twice across an
   interface change sees the first.
+- **Fixed 2026-12-30, the view's own defect.** Until then the view left `first_loopback_intf_index`
+  and `first_ipv6_loopback_intf_index` zero and every interface's `addr_range_ptr` nil. A zero index
+  is a valid one, so every node's first loopback was its interface 0 and every node read as
+  IPv6-active (`ip_rte_support.h:617`); a nil `addr_range_ptr` reads as "IPv4 is not active on this
+  interface" (`ip_rte_support.h:638`), and `ip_rte_intf_no_ip_address` (`:720`) and
+  `ip_loopback_address_from_node_id` (`ip/ip_rte_support.ex.c:9130`) read through it. Measured
+  before the fix: `ip_loopback_address_from_node_id` answered `IPC_ADDR_INVALID` for a router of
+  this product's IP whose addressed loopback comes after a physical interface; by reading, a node
+  whose interface 0 is a loopback would have faulted there. The view now fills `addr_range_ptr`
+  from the same address and prefix as `inet_addr_range` (0.0.0.0/255.255.255.255 for a row with
+  no address, as `ip/ip_dispatch.pr.c:3343` makes it), sets `first_loopback_intf_index` by
+  ip_dispatch's own rule (`:8427-8742`: the first addressed loopback with no input stream, else
+  the first interface not shut down with an address, else interface 0), and leaves
+  `first_ipv6_loopback_intf_index` at `IPC_INTF_INDEX_INVALID` (`:8428`) -- in
+  `sim/modules/refport/src/ref_ip_rte_view.c`, whose comment carries the lines.
+  Also seen and not changed: the bridge's own computation of the same index
+  (`sim/modules/refport/src/ip_rte_bridge.cpp`, reference_first_loopback) stops at the first
+  loopback when it has no address, where ip_dispatch goes on to a later loopback that has one.
 - **Tests:** `netlab_refport_tests "[ip_bridge]"`, "a node holding a client of the bridge gets
   module data ..." (the non-client router has none and no observer); the `serial_hub` cases of
-  `netlab_refport_tests`; `netlab_refport_refuses_serial_hub_cross_partition` (the partition refusal).
+  `netlab_refport_tests`; `netlab_refport_refuses_serial_hub_cross_partition` (the partition refusal);
+  `netlab_refport_tests "[ip_view]"` (`sim/modules/refport/tests/test_ip_view_loopback.cpp`: the
+  rows' address ranges, the loopback rule case by case, and `ip_loopback_address_from_node_id` over
+  a router of this product's IP).
 
 ### K103 — the bridge's interfaces carry the "Metric Information" defaults and a load of zero, whatever the model says
 
@@ -14364,6 +14386,77 @@ should not spend it again.
   `netlab_refport_tests "[K172]"`, "serial_hub takes a linked node of another partition that holds
   no IP as no router", five runs at two partitions and two threads
   (`sim/modules/refport/tests/test_serial_hub.cpp`).
+
+### K179 — oms_pr_attr_get on a nil process handle: the reference faults on the record's lock, ours answered failure
+
+- **Module:** refport (the process registry, `src/ref_ip_support.cpp`)
+- **Status:** open 2026-12-30, VERIFIED by reading for the dereference -- refused by name here,
+  not reproduced
+- **Reference:** `utilities/oms/oms_pr.ex.c:710-731`: `oms_pr_attr_get` takes the handle as the
+  process record's address (`pr_rec_ptr = pr_handle`, `:728`) and its first act is
+  `prg_mt_spinlock_acquire (&pr_rec_ptr->spinlock)` (`:731`); the failure for an attribute the
+  record does not hold comes only after (`:737-743`). Its callers reach a nil handle by taking the
+  head of a discovery that found nothing -- `umts/umts_gtp.pr.c:446-449` does exactly that, the
+  head of its "cn" discovery unchecked and then its "module objid".
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp`, `oms_pr_attr_get`, ends the run by name
+  for a nil handle, naming `oms_pr.ex.c:731` and this finding. Until 2026-12-30 it returned
+  OPC_COMPCODE_FAILURE, and a caller that tests for failure went on where the reference's stops.
+  A handle that is not nil but names no live record still answers failure; no path of this
+  product makes one (every handle is boxed from a registration or a discovery).
+- **What differs:** where the reference faults, ours stops by name (the rule of K143). What the
+  reference's kernel then does was not measured.
+- **Observable:** a model that asks a discovery's head for an attribute when the discovery found
+  nothing. Measured 2026-12-30 before relying on the old failure being unused: no case of the
+  whole suite passes a nil handle there -- the full GCC Debug run with the refusal in place
+  (`ctest -j4` on 732e18b2, 120 tests) printed the refusal 0 times, and its one failure was this
+  register's citation check, unrelated. The first known caller to reach it is a library GGSN's
+  `umts_gtp`, run as an SGSN because its node type is not carried (`umts_gtp.pr.c:528`,
+  :3378-3428), which is not yet registered.
+- **Tests:** `netlab_refport_refuses_pr_attr_get_nil_handle`
+  (`sim/modules/refport/tests/test_ip_view_loopback.cpp`, the call as `umts_gtp.pr.c:449` makes it).
+
+### K180 — this product's IP assigns no address to an "Auto Assigned" interface, so an IP node's loopback has none unless one is configured
+
+- **Module:** ip (`sim/modules/ip/src/iface_plan.cpp`, `sim/modules/ip/src/config.cpp`), and
+  through the view every reference model that reads another node's address (refport)
+- **Status:** open 2026-12-30, VERIFIED by reading for the reference and BY RUNNING IT for ours;
+  the reference's assigned addresses were not measured
+- **Reference:** `ip/ip_dispatch.pr.c:1661-1670`, `:1766-1813` and `ip/ip_auto_addr_sup_v4.ex.c:2860`.
+  The `Address` column of an `Interface Information` row and of a `Loopback Interfaces` row
+  defaults to "Auto Assigned" (`ip/ip_dispatch.pr.m`, both column definitions), and
+  the simulation attribute `IP Interface Addressing Mode` defaults to "Auto Addressed"
+  (`sim/docs/spec-ip-icmp.md`, 16.7). In that mode `ip_dispatch` resolves each interface through
+  `ip3_addr_resolve` (`ip/ip_dispatch.pr.c:1661-1670`), which walks the IP network on the
+  interface's link and writes an address into the row (`ip/ip_auto_addr_sup_v4.ex.c:2860`, the
+  walk from `:2980`); a row with no link is not walked. A row still "Auto Assigned" afterwards is
+  given an address by `ip3_addr_unconn_node_create` if it is a loopback, or the last interface of
+  a node with no address yet (`ip/ip_dispatch.pr.c:1766-1792`); any other such row gets no
+  interface at all (`:1809-1813`).
+- **Ours:** this product's IP has no auto-addressing and does not read `IP Interface Addressing
+  Mode`. A row whose `Address` is "Auto Assigned", "No IP Address" or empty becomes an interface
+  without an address, 0.0.0.0/255.255.255.255 (`sim/modules/ip/src/iface_plan.cpp:145`), and it
+  stays in the table; the reader's own fallback for a row with no `Address` is "No IP Address"
+  (`sim/modules/ip/src/config.cpp:393`), where the reference's default is "Auto Assigned".
+  Nothing in `sim/docs/ip.md` or in this register recorded it before 2026-12-30.
+- **What differs:** a node whose interfaces or loopback are left "Auto Assigned" has addresses in
+  the reference and none here, and its table may hold rows the reference's leaves out. Measured
+  here: `ip_loopback_address_from_node_id` (`ip/ip_rte_support.ex.c:9102-9143`) over the view of
+  such a router answers `IPC_ADDR_INVALID`, 254.254.254.254 (`ip_addr_v4.h:40`; the reference's
+  comment at `:9139` says 0.0.0.0), where the reference's would answer the loopback's assigned
+  address.
+- **Observable:** by reading, the three library GGSNs, each with one loopback row left to
+  auto-addressing: `umts_ggsn_slip8_adv` and `umts_ggsn_ethernet2_slip8_adv` set no `Address` on it,
+  so it holds the default (`~/netlab-oracles/opnet/ema/nodes/umts_ggsn_slip8_adv.em.c:25432-25439`),
+  and `umts_ggsn_atm8_ethernet8_slip8_adv` sets "Auto Assigned" on its `LB0`. Their `umts_gtp`, once
+  it is registered and reads its node type, ends the run with "The IP address of the loopback
+  interface cannot be read." (`umts_gtp.pr.c:3378-3428`), where the reference's runs on. (Today
+  the device library does not carry their loopback row at all, nor the GGSN node type; that is
+  recorded with the registration of umts_gtp. This finding is what remains once the row is
+  carried.) Which other
+  devices and models depend on an auto-assigned address was not surveyed; every validation case
+  configures its addresses.
+- **Tests:** `netlab_refport_tests "[K180]"` (`sim/modules/refport/tests/test_ip_view_loopback.cpp`:
+  a router whose interface and loopback are "Auto Assigned" answers `IPC_ADDR_INVALID`).
 
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
@@ -15183,35 +15276,45 @@ should not spend it again.
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 
 - **Module:** process (links); ethernet
-- **Status:** open 2026-12-25, PLAUSIBLE -- a rule of ours where the reference's source is silent.
-  Not measured on the reference's kernel.
+- **Status:** open 2026-12-25; VERIFIED BY RUNNING IT 2026-12-30 (runs `l` and `m` of the
+  `node-link-fail` probe, below) -- the reference delivers a frame that left before the failure,
+  and ours loses it.
 - **Reference:** `bridges/bridge_dispatch_v2.pr.c:1049-1056` (a link failure's `op_intrpt_source()`
   is the link, matched against each port's `connected_link_objid`); `utilities/oms/oms_failrec_support.ex.c:656`
   (a link is failed by writing its `condition`); `pipeline_stages/dpt_ecc.ps.c:33` (the nearest the
   reference comes to saying what happens to a packet: one "received when the node was disabled",
   `OPC_TDA_PT_ND_FAIL`, is not accepted -- a NODE's failure, judged at reception). What the kernel
   does with a packet on a link whose `condition` turns disabled while the packet is on it is in the
-  kernel's binary.
+  kernel's binary. **Measured** (`sim/tools/opnet/probes/node-link-fail/run.txt`, run `l` from line 671, run `m` from line 935;
+  link `s0 <-> s1`, 100 Mbit/s, delay 2^-5 s, frames of 2^-8 s, the link failed by writing its
+  `condition` at k and recovered at k + 0.5 for k = 1..5).
 - **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_link_failure`,
   `Network::link_carries`), `sim/modules/process/src/module.cpp` (`ProcessorModule::pk_send`, the
   carrier check), `sim/modules/ethernet/src/transceiver.cpp` (the abort that travels as a remote
   interrupt)
-- **What differs:** possibly nothing. Our rule: a packet on a link's carrier is delivered only if
-  the link is up for the whole of [send, send + delay], a failure covering [t_fail, t_recover). So
-  a frame sent at the failure instant, one in flight at it and one arriving exactly at it are lost,
-  and one sent at the recovery instant is delivered. It does not depend on the order of events
-  within an instant, which is why it was chosen. Our carriers model the first bit's arrival (the
-  transceiver serialises), so a frame whose first bit arrived before the failure is delivered even
-  if its tail would have been on the wire at it; the reference may decide on the whole
-  transmission, at its start, or at its end.
+- **What differs:** a frame that has left the transmitter before the failure but is still on the
+  link at it. The reference delivers it; ours loses it. Run `l`, tag 3 sent at 2.96875 (first bit
+  arriving at exactly the failure instant 3.0) and tag 4 sent at 3.984375 (in flight across the
+  failure at 4.0): the reference prints `NLNF GOT node=s1 module=mac t=3.00390625
+  created=2.96875 bits=390625` (`run.txt:786`) and `NLNF GOT node=s1 module=mac t=4.01953125
+  created=3.984375 bits=390625` (`:868`); ours prints neither, because our rule wants the link up
+  for the whole of [send, send + delay]. The rest agrees: tag 1 (last bit at the failure) and
+  tag 2 (straddling it at the receiver) are delivered by both, tag 11 sent at the recovery instant
+  is delivered by both, and in run `m` none of the six frames sent while the link is down
+  (1.0625, 2.46875, 3.466796875, 4.484375, sent at the failure instant 5.0, 5.46484375) arrives in
+  either. So the reference reads the link's state when the frame is SENT: up at the send, it
+  arrives. One more difference in run `m`: a frame sent on the disabled link makes no
+  busy-statistic interrupt at the sender in the reference (run `m` has no `STAT node=s0` line
+  after any of those sends), and ours does, `NLNF STAT node=s0 module=mac t=1.06640625 type=6
+  ... stat=0` once per send: ours transmits the frame and drops it on the carrier, the reference
+  does not transmit it.
 - **Observable:** the count of frames delivered across a failure, and which ones: at most the
   frames in flight at the failure instant and the recovery instant can differ, a handful per
   failure at the rates of the validation cases.
-- **What would settle it:** a VM probe: two nodes on a point-to-point link with a long delay
-  (10 ms), one sending a numbered frame every 1 ms across a `condition` write at a known instant
-  (failure, then recovery) from an `oms_failrec` schedule, the far node's received count read from
-  the `.ov` and each frame's number from a sink trace; compare with the frames ours delivers under
-  the same schedule (`netlab_process_tests` "K150 a failed link carries nothing").
+- **What would settle it:** settled by the runs above. What would make ours agree (not done): judge a
+  frame by the link's state at its send (up at the send: delivered; down: not transmitted, no busy
+  statistic), in `Network::link_carries` and `ProcessorModule::pk_send`, with the probe's pinned
+  lines (`sim/modules/model/tests/nlnf_probe_ours.hpp`) moving to the reference's.
 - **Tests:** `netlab_process_tests "[links][failure]"` (`sim/modules/process/tests/test_link_failure.cpp`)
   pins OUR rule, both directions and every edge, and its determinism across partitions and threads
   with the link's ends in different partitions; `netlab_ethernet_tests "[link-failure]"`
@@ -15267,7 +15370,11 @@ should not spend it again.
 - **Status:** closed 2026-12-28, VERIFIED by reading both sides and by running it, for what the
   reference's source settles: a packet received while its node is disabled is not accepted. What
   else a disabled node stops doing -- whether its processes are still invoked -- is finding K154,
-  open. The exact edges of "during reception" are the kernel's and are ours here (below).
+  open. The exact edges of "during reception" are the kernel's and are ours here (below); run `e`
+  of the `node-link-fail` probe measured them on the reference on 2026-12-30 and they agree: of the
+  eleven frames placed on the edges of five outages, both take exactly tags 11 (sent at the
+  recovery), 8 (first bit at the recovery) and 10 (in flight across it)
+  (`sim/tools/opnet/probes/node-link-fail/run.txt`, run `e` from line 381).
 - **Reference:** `kernel_include/p_td_const.h:36-37`, `:67-68`, `:146-147` (`OPC_TDA_PT_ND_FAIL`,
   `_BU_ND_FAIL`, `_RA_ND_FAIL` and their `_ND_RECOV`, "set by kernel (read-only by models)");
   `pipeline_stages/dpt_ecc.ps.c:31-33` ("Do not accept packets that were received when the node
@@ -15308,8 +15415,9 @@ should not spend it again.
 ### K153 — a `condition` write that changes nothing: whether the kernel interrupts again
 
 - **Module:** process; refport
-- **Status:** open 2026-12-25, PLAUSIBLE -- our choice where the reference's source is silent.
-  Not measured on the reference's kernel.
+- **Status:** closed 2026-12-30, VERIFIED BY RUNNING IT -- run `c` of the `node-link-fail`
+  probe: the reference posts nothing for a write that changes nothing, as ours does. Opened
+  2026-12-25 as our choice where the source is silent.
 - **Reference:** `utilities/oms/oms_failrec_support.ex.c:653-671` (`oms_failrec_link_status_set`
   writes DISABLED on EVERY failure of a link, by its node or by its own row, whether or not the link
   is already disabled) and `:549`, `:566`, `:591` (a node's own `condition` written on every row
@@ -15334,18 +15442,22 @@ should not spend it again.
   node and one of its links are both scheduled to fail, and what a model that counts them does.
   The bridge acts on each one by re-running its port's role selection, so a second interrupt would
   restart that port's timers.
-- **What would settle it:** a VM probe, scheduled with K150's: one link failed both by its node
-  (`Node and attached Links`) and by its own row, and a recovery row for a node that never failed,
-  with a network-wide module counting failure and recovery interrupts by source, read from the
-  `.ov`.
+- **What would settle it:** settled. Run `c` (`sim/tools/opnet/probes/node-link-fail/run.txt`, from line 1162): the link failed
+  again at 1.125 (`run.txt:1189-1190`), node s0 enabled though it never failed at 1.25
+  (`:1192-1193`), s1 failed again at 1.375 (`:1195-1196`) and the link enabled again at 2.125
+  (`:1217-1218`) each print `WRITE` and `WROTE` with no failure or recovery interrupt between
+  them, anywhere; ours prints the same. The writes that change the state interrupt once each.
+  The link failed at the instant its node had failed reached only the modules of the node that
+  was up -- that is finding K154's rule, not this one.
 - **Tests:** `netlab_refport_tests "[failrec_tables]"` ("the link counters", "a recovery of a node
   that never failed") pins OUR rule.
 
 ### K154 — a failed node's processes: which interrupts the kernel still delivers
 
 - **Module:** process
-- **Status:** open 2026-12-28, PLAUSIBLE -- the reference's kernel decides it in its binary, and
-  its models point both ways. Not measured.
+- **Status:** open 2026-12-28; VERIFIED BY RUNNING IT 2026-12-30 (run `k` of the
+  `node-link-fail` probe, below): the reference's kernel withholds every interrupt from a disabled
+  node's modules, and ours withholds none.
 - **Reference:** `ip/ip_dispatch.pr.c:8961-8969`: on the node's recovery IP flushes every input
   stream ("Destroy all packets that might be waiting on a stream from ip_encap process. These
   packets were created just before the node failed and should not be sent out, but destroyed"),
@@ -15356,25 +15468,120 @@ should not spend it again.
   them. `rip/rip_v3.pr.c:5325-5345` cancels its own pending events on a failure
   (`rip_node_fail`), which points the same way for self interrupts. What the kernel does with a
   self, remote, stream or statistic interrupt addressed to a module of a disabled node is in its
-  binary.
+  binary. **Measured** (`sim/tools/opnet/probes/node-link-fail/run.txt`, run `k` from line 265: s1 disabled from 1 s to 2 s by
+  writing its `condition`, its links up).
 - **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's failure is its
   `condition` timeline, its failure interrupts, and its receivers' refusal of what arrives (finding
   K152); interrupt dispatch does not read the timeline)
-- **What differs:** here a failed node's processes are invoked for every interrupt, as before its
-  failure: their self interrupts fire, packets sent to them over a stream (not through a receiver)
-  arrive, remote and statistic interrupts are delivered, and they send. If the reference's kernel
-  withholds some kind while the node is disabled -- the IP flush suggests stream arrivals, queued in
-  the stream until the recovery -- its models do less while down than ours.
+- **What differs:** everything addressed to a module of the disabled node. In the reference,
+  between s1's failure and its recovery s1's modules print NOTHING: not the self interrupts s1.mac
+  had scheduled for 1.25 and 1.5, not the remote interrupt s0 scheduled to it for 1.3125, not the
+  forced remote interrupt s0 raised at 1.625 (`run.txt:305` `NLNF FORCE s1.mac t=1.625` with no
+  `REMOTE` after it), not the stream packet its own bursty_gen sent it for 1.375, not the statistic
+  wires of the frame s0 sent it at 1.4375 (`:300`), and not a link's failure interrupt (run `c`:
+  the link failed at the instant s1 had failed interrupts s0's modules only). None of them is
+  deferred: after the recovery none of the self or remote interrupts arrives. The stream packet
+  stays in its stream without an interrupt: at 2.125 `NLNF QUEUED node=s1 module=eth_mac_intf
+  t=2.125 instreams=2 : [1]=empty [0]=waiting` (`:317`) -- what `ip/ip_dispatch.pr.c:8961-8969`
+  flushes at a recovery. It interrupts nobody when the node comes back: the next `STRM` on that
+  stream is the second packet's arrival at 2.375, whose `op_pk_get` takes the stream's head (both
+  packets were created at 0, so the line cannot tell which one), leaving one packet queued. Ours prints, in that
+  second, `NLNF SELF node=s1 module=mac t=1.25 ...`, `NLNF REMOTE node=s1 module=mac t=1.3125
+  ...`, `NLNF STRM node=s1 module=eth_mac_intf t=1.375 ...`, `NLNF STAT node=s1 module=mac
+  t=1.46875 ...`, `NLNF SELF ... t=1.5 code=150`, `NLNF REMOTE ... t=1.625 code=400` (and what
+  s1.mac sends from its self interrupt at 1.25, which s0 takes), and our eth_mac_intf's stream is
+  `[0]=empty` at 2.125. Run `e` shows the same for statistic wires: the reference gives the failed
+  s1 none of the twelve that ours gives it across five outages.
 - **Observable:** what a failed node's models do between its failure and its recovery: timers that
   fire, packets they answer or originate (a node failed in `Node Only` mode keeps its links up, so
   what it sends still crosses them), and, after the recovery, packets an IP module finds queued in
   its streams.
-- **What would settle it:** the VM probe written in `sim/tools/opnet/probes/k154-node-fail-intrpts/`
-  (not yet run; to be batched with K150's and K153's): a node failed in `Node Only` mode from 1 s
-  to 2 s whose process counts, by kind, the self, remote, stream (from its own node and from
-  another) and statistic interrupts addressed to it inside the outage, reads `op_strm_pksize` on
-  its input streams after the recovery, and whose statistic wire to a module of a healthy node
-  shows whether its own statistic writes still propagate; the counts are read from the `.ov`.
+- **What would settle it:** settled by the run above. What would make ours agree (not done): in the
+  kernel's interrupt dispatch, discard an interrupt for a module of a node disabled at that
+  instant, and queue a stream arrival in its stream with no interrupt; the failure interrupts
+  themselves follow finding K190.
 - **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
   fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
   interrupts to a failed node's module.
+
+### K190 — a `condition` write interrupts inside the write, and not the module that wrote it
+
+- **Module:** process; refport
+- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT -- every run of the `node-link-fail` probe
+  shows it, for nodes and links, failures and recoveries.
+- **Reference:** `utilities/oms/oms_failrec_support.ex.c:549` (a node) and `:656` (a link) write
+  `condition` as the probe does; measured, `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:291-299` -- `NLNF WRITE obj=s1 t=1 value=0
+  before=1`, then seven `NLNF FAILURE ... src=s1` lines (s0's eth_mac_intf, bursty_gen and sink,
+  s1's four modules, each `cond=1`), then `NLNF WROTE obj=s1 t=1 after=0`; run `c`, `:1183-1187`
+  for a link and `:1198-1215` for a recovery of a node and of a link. The probe's process prints
+  `WRITE` before its `op_ima_obj_attr_set` of `condition` and `WROTE` after it
+  (`sim/tools/opnet/probes/node-link-fail/nlnf_exit.c`, `nlnf_fb.c` `nlnf_write`).
+- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`,
+  `Network::post_link_failure`: the interrupts are events of the timeline's instant, posted to
+  every module of the failed node and every network-wide module elsewhere),
+  `sim/modules/process/src/kp.cpp` (`op_ima_obj_attr_get`: `condition` answers the pre-run
+  timeline)
+- **What differs:** three things. (1) **When.** The reference runs every interrupted module's
+  invocation inside the writer's `op_ima_obj_attr_set`, before the writer's executive goes on;
+  ours runs them as events of that instant after the writer's invocation returns (ours prints
+  `WROTE` straight after `WRITE`, and the `FAILURE` lines after it). (2) **Not the writer.** The
+  module that writes the `condition` takes no failure or recovery interrupt for it: s0.mac, network
+  wide like every module of the probe, is in no `FAILURE` or `RECOVERY` line of any run; ours gives
+  it one (`NLNF FAILURE node=s0 module=mac t=1 ...`). (3) **What the failed node's modules read.**
+  In their own failure interrupts the node's `condition` still reads 1 (`cond=1` on s1's lines),
+  and in their recovery interrupts it already reads 1: the kernel interrupts before it disables
+  and after it enables, which is also why a disabled node takes no interrupt (finding K154) and
+  still hears its own failure and recovery. Ours reads the timeline: `cond=0` in s1's failure
+  interrupts. The same timeline makes the writer's own read just before its write answer the new
+  value (`before=0` where the reference prints `before=1`), the deviation `sim/docs/process.md`
+  records for the pre-run timeline.
+- **Observable:** a model that writes `condition` itself and counts on its own failure interrupt
+  (none comes); a model that reads its node's `condition` in its failure interrupt (1, not 0);
+  and, within the instant, what the failed node's modules do before or after the writer's next
+  statement. The Failure Recovery node's process writes every `condition`
+  (`oms_failrec_support.ex.c:547-594`, `:653-671`) and is one module, so (2) concerns only that
+  module's own interrupts.
+- **Tests:** none of the reference's behaviour yet; `netlab_nlnf_probe_tests` pins ours
+  (`sim/modules/model/tests/nlnf_probe_ours.hpp`), and the reference's lines are `run.txt`.
+
+### K191 — `op_topo_assoc` walks a module's input streams in another order
+
+- **Module:** process
+- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe)
+- **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: `:317` `NLNF QUEUED node=s1 module=eth_mac_intf t=2.125
+  instreams=2 : [1]=empty [0]=waiting` and `:319` `NLNF QUEUED node=s1 module=mac t=2.125
+  instreams=5 : [3]=empty [0]=empty [2]=empty [5]=empty [4]=empty`. Each `[n]` is the `dest
+  stream` of `op_topo_assoc (me, OPC_TOPO_ASSOC_IN, OPC_OBJTYPE_STRM, i)` for i = 0, 1, ...
+  (`nlnf_fb.c` `nlnf_queued`), on the library's `ethernet_station_adv`.
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_topo_assoc`), on the device library's
+  `ethernet_station_adv` (`sim/modules/model/library/devices/ethernet.json`)
+- **What differs:** the reference answers a module's input streams in an order that is not their
+  index order (for `mac`: 3, 0, 2, 5, 4; for `eth_mac_intf`: 1, 0) -- most likely the node model's
+  order of its stream objects, which is not read here; ours in input-index order (`[0]=empty
+  [2]=empty [3]=empty [4]=empty [5]=empty`). The set is the same.
+- **Observable:** a model that walks its input streams with `op_topo_assoc` and stops at the first
+  match, or builds a table in that order; none of this product's ported models is known to depend
+  on it.
+- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.
+
+### K192 — a library node's modules take their begsim and failure interrupts in name order, not the node model's
+
+- **Module:** model; process
+- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (every run of the `node-link-fail` probe)
+- **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:266-272` (begsim: `eth_mac_intf`,
+  `bursty_gen`, `sink` of each node, then each node's `mac`) and `:292-298` (failure interrupts:
+  `eth_mac_intf`, `bursty_gen`, `sink`, `mac`), on the library's `ethernet_station_adv`. Finding
+  K72 saw the same shape on two other networks: processors before queues, each in object order.
+- **Ours:** `sim/modules/model/library/devices/ethernet.json` (the device's `modules` list is in
+  name order: `bursty_gen`, `eth_mac_intf`, `hub_rx0`, `hub_tx0`, `mac`, `sink`),
+  `sim/modules/model/src/device_instance.cpp` (modules created in that order)
+- **What differs:** ours begins with `bursty_gen`, `eth_mac_intf`, `sink`, then `mac` (processors
+  before queues, in name order), and delivers a failure interrupt to `bursty_gen`,
+  `eth_mac_intf`, `mac`, `sink` (name order). The reference's object order puts `eth_mac_intf`
+  first. The device document does not carry the node model's object order, so no library device
+  can reproduce it today.
+- **Observable:** anything one module of a node does at begsim or in a failure interrupt that
+  another module of the same node reads in the same instant -- K72's coax station
+  (`eth_mac_intf` before `mac`) is one such case, which the reference's order of one instant
+  already settles; a model whose begsim depends on a sibling's having run first.
+- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.

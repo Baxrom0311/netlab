@@ -13,7 +13,7 @@ in its wait, and **det**, two instances on two partitions at 1 and at 2 threads 
 digests. What stopped a model is its **first blocking cause**, and a cause is data: no reference file
 was edited to get past one. `sim/tools/opnet/bulk_import.py` says how each stage is measured.
 
-Measured 2026-12-28 on 93656fc1, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan.
+Measured 2026-12-30 on 8fbe50d2, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan.
 
 **Read every ranking below as an upper bound.** A cause is the first thing that stopped a model, not
 the only thing: a model freed of it is tried again only by the next measurement, and the next stage
@@ -28,21 +28,21 @@ as it stands after this landing; it says nothing about D2 or D3.
 | source -- no C to compile | 6 |
 | compile | 47 |
 | link | 61 |
-| run alone for 10 ms | 133 |
+| run alone for 10 ms | 134 |
 | determinism at 1 and 2 threads | 0 |
 | passes, but its closure needs a product module refport does not link | 0 |
-| **passes all four** | 39 |
+| **passes all four** | 38 |
 | **candidates** (not in refport) | **286** |
 
-Of the 39 that pass, **19 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`),
-with the 1 child models they create, **20 models in all**: `csma_ca` (created by `802_15_4_mac`) -- each landed for its parent, and measured with it, not alone (its own row says what stops it alone)
+Of the 38 that pass, **18 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`),
+with the 1 child models they create, **19 models in all**: `csma_ca` (created by `802_15_4_mac`) -- each landed for its parent, and measured with it, not alone (its own row says what stops it alone)
 and 20 are not: `acb_fifo` (the product already registers a model of that name), `app_demand` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `bursty_source` (the product already registers a model of that name), `docsis_standalone_cm` (deferred: first passes on the merge with #330, after this landing was verified: the next landing), `eigrp` (the product already registers a model of that name), `ethernet_hub_v2` (the product already registers a model of that name), `ip_attribute_definer` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `isis` (the product already registers a model of that name), `mpls_config` (the product already registers a model of that name), `mpls_ldp_mgr` (the product already registers a model of that name), `oms_atm_spvx_conf` (excluded: owned by sim/atm-spvc), `oms_basetraf_src` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `pnni_rte` (deferred: first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing), `profile_config` (the product already registers a model of that name), `qos_attribute_definer` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `rip_udp_v3` (the product already registers a model of that name), `rip_v3` (the product already registers a model of that name), `tpal_aal5_if_v2` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing), `tpal_v3` (the product already registers a model of that name), `umts_sgsn` (deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing).
 **Every landed model has a smoke test only** (`sim/modules/refport/tests/test_bulk_smoke.cpp`): it
 reaches its wait state with no error, and two instances give identical results at 1 and 2 threads.
 Nothing asserts what any of them does; the deep tests are the next waves' work.
 
-Against the registry as measured (157 names) the library has **213** model-complete devices; with the
-landed models, **228** (+15).
+Against the registry as measured (158 names) the library has **222** model-complete devices; with the
+landed models, **237** (+15).
 The devices that become model-complete: `eth4_slip4_discovery_server_adv`, `mip_ppp_wkstn_adv`, `mip_wlan_ethernet_slip4_adv`, `mipv6_ethernet_server_adv`, `mipv6_ethernet_wkstn_adv`, `mipv6_ppp_server_adv`, `mipv6_ppp_wkstn_adv`, `sna_mainframe`, `wimax_attr_definer_adv`, `wlan2_router_adv`, `wlan_ethernet_router_adv`, `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `wlan_server_adv`, `wlan_wkstn_adv`.
 
 ## Causes, ranked by devices unblocked
@@ -89,64 +89,65 @@ The devices that become model-complete: `eth4_slip4_discovery_server_adv`, `mip_
 | 38 | the model ended the simulation: Error in Node-B mux process model: Cannot support a wireless or stand-alone Node-B. | 0 | 1 | 1 | 11 |
 | 39 | the model ended the simulation: Error reported by Node-B process model: No RNC on this network with this Node-B's assigned Serving RNC ID. Please assign this Node-B with a Serving RN | 0 | 1 | 1 | 11 |
 | 40 | the model ended the simulation: Error in process model fc_switch Exactly ONE routing module must be present in FC switches and gateways | 0 | 1 | 1 | 5 |
-| 41 | the model ended the simulation: Reason: The "frms_trans_v2" process model should be contained within a queue module. | 0 | 1 | 1 | 4 |
-| 42 | ASan SEGV in frms_switching_table_get | 0 | 1 | 1 | 3 |
-| 43 | compile: invalid application of 'sizeof' to incomplete type 'PrgT_Vector' | 0 | 1 | 1 | 3 |
-| 44 | the model ended the simulation: Error in UE GMM process model: UE node model contains either zero or multiple layer-1 manager modules. | 0 | 1 | 1 | 3 |
-| 45 | the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node | 0 | 1 | 1 | 3 |
-| 46 | the model ended the simulation: *** LAPB: FATAL ERROR lapb(INIT): The LAPB model must be installed in a queue module. | 0 | 1 | 1 | 2 |
-| 47 | no C: op_mko wrote nothing (Process model (bursty_multi_source) compilation failed) | 0 | 1 | 1 | 1 |
-| 48 | no C: op_mko wrote nothing (Process model (srp_mac_interface_v2) compilation failed) | 0 | 1 | 1 | 1 |
-| 49 | no C: op_mko wrote nothing (Process model (zigbee_application) compilation failed) | 0 | 1 | 1 | 1 |
-| 50 | no C: op_mko wrote nothing (Process model (zigbee_network) compilation failed) | 0 | 1 | 1 | 1 |
-| 51 | the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules. | 0 | 1 | 1 | 1 |
-| 52 | the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface | 0 | 1 | 1 | 1 |
-| 53 | the model ended the simulation: Reason: The FR_switch process model should be contained within a queue module. | 0 | 1 | 1 | 1 |
-| 54 | ASan SEGV in server_cpu_specs_parse | 0 | 1 | 1 | 0 |
-| 55 | ASan SEGV in server_disk_specs_parse | 0 | 1 | 1 | 0 |
-| 56 | ASan SEGV in umts_client_child_sv_init | 0 | 1 | 1 | 0 |
-| 57 | compile: 'OPC_ANIM_COLOR_ORANGE' undeclared | 0 | 1 | 1 | 0 |
-| 58 | compile: 'OPC_TDA_RA_RCVD_POWER' undeclared | 0 | 1 | 1 | 0 |
-| 59 | compile: 'SimT_Packet' undeclared | 0 | 1 | 1 | 0 |
-| 60 | compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 1 | 1 | 0 |
-| 61 | compile: implicit declaration of 'prg_djk_single_source_compute_with_options' | 0 | 1 | 1 | 0 |
-| 62 | compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion] | 0 | 1 | 1 | 0 |
-| 63 | compile: unknown type name 'Gshandle' | 0 | 1 | 1 | 0 |
-| 64 | compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type' | 0 | 1 | 1 | 0 |
-| 65 | no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed) | 0 | 1 | 1 | 0 |
-| 66 | the model ended the simulation: ERROR (oms_atm_pvc_conf.pr.m) Invalid SPVX configuration file encountered Ensure that the filename specified is a valid file | 0 | 1 | 1 | 0 |
-| 67 | the model ended the simulation: Error in server_dispatch: No information was passed from the parent | 0 | 1 | 1 | 0 |
-| 68 | the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters | 0 | 1 | 1 | 0 |
-| 69 | child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert' | 0 | 0 | 7 | 79 |
-| 70 | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
-| 71 | child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
-| 72 | child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
-| 73 | child model h323_gateway_ras does not compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 0 | 5 | 0 |
-| 74 | child model h323_terminal_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
-| 75 | defined nowhere, declared in aps.h | 0 | 0 | 4 | 79 |
-| 76 | defined nowhere, declared in gna_ace_api.h | 0 | 0 | 4 | 79 |
-| 77 | duplicate definition: __odr_asan.final_objid | 0 | 0 | 4 | 11 |
-| 78 | duplicate definition: final_objid | 0 | 0 | 4 | 11 |
-| 79 | defined nowhere, declared in umts_adm_cntl_support.h | 0 | 0 | 4 | 3 |
-| 80 | KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected | 0 | 0 | 2 | 11 |
-| 81 | defined and declared nowhere: VosI_Globals | 0 | 0 | 2 | 11 |
-| 82 | abort: netlab: reference code called op_ici_attr_set (a structure attribute carried as text, with no store registered for it; finding K144), which this produ | 0 | 0 | 1 | 203 |
-| 83 | duplicate definition: rsvp_hop_in_record_route_set | 0 | 0 | 1 | 180 |
-| 84 | the model ended the simulation: Error: either zero or several ip processes found in the local node | 0 | 0 | 1 | 173 |
-| 85 | the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t | 0 | 0 | 1 | 118 |
-| 86 | child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h | 0 | 0 | 1 | 57 |
-| 87 | duplicate definition: __odr_asan.global_actual_load_bits | 0 | 0 | 1 | 6 |
-| 88 | duplicate definition: __odr_asan.global_actual_load_pkts | 0 | 0 | 1 | 6 |
-| 89 | duplicate definition: global_actual_load_bits | 0 | 0 | 1 | 6 |
-| 90 | duplicate definition: global_actual_load_pkts | 0 | 0 | 1 | 6 |
-| 91 | the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface | 0 | 0 | 1 | 2 |
-| 92 | compile: 'PrgC_Tfile_Type_Packet_Format' undeclared | 0 | 0 | 1 | 1 |
-| 93 | ASan SEGV in mpls_mgr_state_vars_init | 0 | 0 | 1 | 0 |
-| 94 | compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr' | 0 | 0 | 1 | 0 |
-| 95 | compile: no member 'process_desc_ptr' in 'Prohandle' | 0 | 0 | 1 | 0 |
-| 96 | defined and declared nowhere: bgp_global_traffic_sent_stat_hndl | 0 | 0 | 1 | 0 |
-| 97 | defined and declared nowhere: bgp_sim_efficiency_enabled | 0 | 0 | 1 | 0 |
-| 98 | died (exit 3): no output | 0 | 0 | 1 | 0 |
+| 41 | KP refused at run time: prg_graph_state_handler_register | 0 | 1 | 1 | 4 |
+| 42 | the model ended the simulation: Reason: The "frms_trans_v2" process model should be contained within a queue module. | 0 | 1 | 1 | 4 |
+| 43 | ASan SEGV in frms_switching_table_get | 0 | 1 | 1 | 3 |
+| 44 | compile: invalid application of 'sizeof' to incomplete type 'PrgT_Vector' | 0 | 1 | 1 | 3 |
+| 45 | the model ended the simulation: Error in UE GMM process model: UE node model contains either zero or multiple layer-1 manager modules. | 0 | 1 | 1 | 3 |
+| 46 | the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node | 0 | 1 | 1 | 3 |
+| 47 | the model ended the simulation: *** LAPB: FATAL ERROR lapb(INIT): The LAPB model must be installed in a queue module. | 0 | 1 | 1 | 2 |
+| 48 | no C: op_mko wrote nothing (Process model (bursty_multi_source) compilation failed) | 0 | 1 | 1 | 1 |
+| 49 | no C: op_mko wrote nothing (Process model (srp_mac_interface_v2) compilation failed) | 0 | 1 | 1 | 1 |
+| 50 | no C: op_mko wrote nothing (Process model (zigbee_application) compilation failed) | 0 | 1 | 1 | 1 |
+| 51 | no C: op_mko wrote nothing (Process model (zigbee_network) compilation failed) | 0 | 1 | 1 | 1 |
+| 52 | the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules. | 0 | 1 | 1 | 1 |
+| 53 | the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface | 0 | 1 | 1 | 1 |
+| 54 | the model ended the simulation: Reason: The FR_switch process model should be contained within a queue module. | 0 | 1 | 1 | 1 |
+| 55 | ASan SEGV in server_cpu_specs_parse | 0 | 1 | 1 | 0 |
+| 56 | ASan SEGV in server_disk_specs_parse | 0 | 1 | 1 | 0 |
+| 57 | ASan SEGV in umts_client_child_sv_init | 0 | 1 | 1 | 0 |
+| 58 | compile: 'OPC_ANIM_COLOR_ORANGE' undeclared | 0 | 1 | 1 | 0 |
+| 59 | compile: 'OPC_TDA_RA_RCVD_POWER' undeclared | 0 | 1 | 1 | 0 |
+| 60 | compile: 'SimT_Packet' undeclared | 0 | 1 | 1 | 0 |
+| 61 | compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 1 | 1 | 0 |
+| 62 | compile: implicit declaration of 'prg_djk_single_source_compute_with_options' | 0 | 1 | 1 | 0 |
+| 63 | compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion] | 0 | 1 | 1 | 0 |
+| 64 | compile: unknown type name 'Gshandle' | 0 | 1 | 1 | 0 |
+| 65 | compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type' | 0 | 1 | 1 | 0 |
+| 66 | no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed) | 0 | 1 | 1 | 0 |
+| 67 | the model ended the simulation: ERROR (oms_atm_pvc_conf.pr.m) Invalid SPVX configuration file encountered Ensure that the filename specified is a valid file | 0 | 1 | 1 | 0 |
+| 68 | the model ended the simulation: Error in server_dispatch: No information was passed from the parent | 0 | 1 | 1 | 0 |
+| 69 | the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters | 0 | 1 | 1 | 0 |
+| 70 | child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert' | 0 | 0 | 7 | 79 |
+| 71 | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
+| 72 | child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
+| 73 | child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
+| 74 | child model h323_gateway_ras does not compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 0 | 5 | 0 |
+| 75 | child model h323_terminal_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 5 | 0 |
+| 76 | defined nowhere, declared in aps.h | 0 | 0 | 4 | 79 |
+| 77 | defined nowhere, declared in gna_ace_api.h | 0 | 0 | 4 | 79 |
+| 78 | duplicate definition: __odr_asan.final_objid | 0 | 0 | 4 | 11 |
+| 79 | duplicate definition: final_objid | 0 | 0 | 4 | 11 |
+| 80 | defined nowhere, declared in umts_adm_cntl_support.h | 0 | 0 | 4 | 3 |
+| 81 | KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected | 0 | 0 | 2 | 11 |
+| 82 | defined and declared nowhere: VosI_Globals | 0 | 0 | 2 | 11 |
+| 83 | abort: netlab: reference code called op_ici_attr_set (a structure attribute carried as text, with no store registered for it; finding K144), which this produ | 0 | 0 | 1 | 203 |
+| 84 | duplicate definition: rsvp_hop_in_record_route_set | 0 | 0 | 1 | 180 |
+| 85 | the model ended the simulation: Error: either zero or several ip processes found in the local node | 0 | 0 | 1 | 173 |
+| 86 | the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t | 0 | 0 | 1 | 118 |
+| 87 | child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h | 0 | 0 | 1 | 57 |
+| 88 | duplicate definition: __odr_asan.global_actual_load_bits | 0 | 0 | 1 | 6 |
+| 89 | duplicate definition: __odr_asan.global_actual_load_pkts | 0 | 0 | 1 | 6 |
+| 90 | duplicate definition: global_actual_load_bits | 0 | 0 | 1 | 6 |
+| 91 | duplicate definition: global_actual_load_pkts | 0 | 0 | 1 | 6 |
+| 92 | the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface | 0 | 0 | 1 | 2 |
+| 93 | compile: 'PrgC_Tfile_Type_Packet_Format' undeclared | 0 | 0 | 1 | 1 |
+| 94 | ASan SEGV in mpls_mgr_state_vars_init | 0 | 0 | 1 | 0 |
+| 95 | compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr' | 0 | 0 | 1 | 0 |
+| 96 | compile: no member 'process_desc_ptr' in 'Prohandle' | 0 | 0 | 1 | 0 |
+| 97 | defined and declared nowhere: bgp_global_traffic_sent_stat_hndl | 0 | 0 | 1 | 0 |
+| 98 | defined and declared nowhere: bgp_sim_efficiency_enabled | 0 | 0 | 1 | 0 |
+| 99 | died (exit 3): no output | 0 | 0 | 1 | 0 |
 
 ### Each cause: the models it stops and the devices it would unblock
 
@@ -190,64 +191,65 @@ The devices that become model-complete: `eth4_slip4_discovery_server_adv`, `mip_
 38. **the model ended the simulation: Error in Node-B mux process model: Cannot support a wireless or stand-alone Node-B.** -- stops `umts_nodeb_mux`.
 39. **the model ended the simulation: Error reported by Node-B process model: No RNC on this network with this Node-B's assigned Serving RNC ID. Please assign this Node-B with a Serving RN** -- stops `umts_node_b`.
 40. **the model ended the simulation: Error in process model fc_switch Exactly ONE routing module must be present in FC switches and gateways** -- stops `fc_switch`.
-41. **the model ended the simulation: Reason: The "frms_trans_v2" process model should be contained within a queue module.** -- stops `frms_trans_v2`.
-42. **ASan SEGV in frms_switching_table_get** -- stops `frms_cloud_switch`.
-43. **compile: invalid application of 'sizeof' to incomplete type 'PrgT_Vector'** -- stops `frms_atm_iwf`.
-44. **the model ended the simulation: Error in UE GMM process model: UE node model contains either zero or multiple layer-1 manager modules.** -- stops `umts_gmm`.
-45. **the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node** -- stops `fc_hub`.
-46. **the model ended the simulation: *** LAPB: FATAL ERROR lapb(INIT): The LAPB model must be installed in a queue module.** -- stops `lapb`.
-47. **no C: op_mko wrote nothing (Process model (bursty_multi_source) compilation failed)** -- stops `bursty_multi_source`.
-48. **no C: op_mko wrote nothing (Process model (srp_mac_interface_v2) compilation failed)** -- stops `srp_mac_interface_v2`.
-49. **no C: op_mko wrote nothing (Process model (zigbee_application) compilation failed)** -- stops `zigbee_application`.
-50. **no C: op_mko wrote nothing (Process model (zigbee_network) compilation failed)** -- stops `zigbee_network`.
-51. **the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules.** -- stops `umts_client_mgr`.
-52. **the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface** -- stops `wireless_mac_interface`.
-53. **the model ended the simulation: Reason: The FR_switch process model should be contained within a queue module.** -- stops `frms_switch_v2`.
-54. **ASan SEGV in server_cpu_specs_parse** -- stops `server_cpu`.
-55. **ASan SEGV in server_disk_specs_parse** -- stops `server_disk`.
-56. **ASan SEGV in umts_client_child_sv_init** -- stops `umts_client_child`.
-57. **compile: 'OPC_ANIM_COLOR_ORANGE' undeclared** -- stops `frms_bar_graph`.
-58. **compile: 'OPC_TDA_RA_RCVD_POWER' undeclared** -- stops `wimax_bs_control`.
-59. **compile: 'SimT_Packet' undeclared** -- stops `pnni_nbr_fsm`.
-60. **compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_gateway_ras`.
-61. **compile: implicit declaration of 'prg_djk_single_source_compute_with_options'** -- stops `olsr_rte`.
-62. **compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion]** -- stops `starburst_hub`.
-63. **compile: unknown type name 'Gshandle'** -- stops `tr_sink`.
-64. **compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type'** -- stops `random_waypoint`.
-65. **no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed)** -- stops `bursty_multi_source_child`.
-66. **the model ended the simulation: ERROR (oms_atm_pvc_conf.pr.m) Invalid SPVX configuration file encountered Ensure that the filename specified is a valid file** -- stops `atm_spvx_conf`.
-67. **the model ended the simulation: Error in server_dispatch: No information was passed from the parent** -- stops `server_dispatch`.
-68. **the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters** -- stops `docsis_cmts_usg`.
-69. **child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'** -- stops `gna_clsvr_mgr`*, `gna_voice_calling_mgr`*, `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-70. **child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-71. **child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-72. **child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-73. **child model h323_gateway_ras does not compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-74. **child model h323_terminal_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
-75. **defined nowhere, declared in aps.h** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*.
-76. **defined nowhere, declared in gna_ace_api.h** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*.
-77. **duplicate definition: __odr_asan.final_objid** -- stops `lms_bus_v3`*, `lms_lane_if_v3`*, `lms_lec_v3`*, `lms_les_v3`*.
-78. **duplicate definition: final_objid** -- stops `lms_bus_v3`*, `lms_lane_if_v3`*, `lms_lec_v3`*, `lms_les_v3`*.
-79. **defined nowhere, declared in umts_adm_cntl_support.h** -- stops `umts_rnc`*, `umts_rnc_ranap_nbap`*, `umts_rnc_rlc_mac`*, `umts_rnc_rrc`*.
-80. **KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected** -- stops `fc_rtebrowse`*, `fc_trans`*.
-81. **defined and declared nowhere: VosI_Globals** -- stops `fc_rtebrowse`*, `fc_trans`*.
-82. **abort: netlab: reference code called op_ici_attr_set (a structure attribute carried as text, with no store registered for it; finding K144), which this produ** -- stops `tcp_manager_v3`.
-83. **duplicate definition: rsvp_hop_in_record_route_set** -- stops `rsvp`.
-84. **the model ended the simulation: Error: either zero or several ip processes found in the local node** -- stops `ip_arp_v4`.
-85. **the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t** -- stops `ethernet_mac_v2`.
-86. **child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h** -- stops `bridge_dispatch_v2`.
-87. **duplicate definition: __odr_asan.global_actual_load_bits** -- stops `umts_atm_iface`*.
-88. **duplicate definition: __odr_asan.global_actual_load_pkts** -- stops `umts_atm_iface`*.
-89. **duplicate definition: global_actual_load_bits** -- stops `umts_atm_iface`*.
-90. **duplicate definition: global_actual_load_pkts** -- stops `umts_atm_iface`*.
-91. **the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface** -- stops `ethernet_mac_interface`.
-92. **compile: 'PrgC_Tfile_Type_Packet_Format' undeclared** -- stops `simple_source`.
-93. **ASan SEGV in mpls_mgr_state_vars_init** -- stops `mpls_mgr`.
-94. **compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr'** -- stops `ip_pim_sm`.
-95. **compile: no member 'process_desc_ptr' in 'Prohandle'** -- stops `ip_rte_distrib_cpu`.
-96. **defined and declared nowhere: bgp_global_traffic_sent_stat_hndl** -- stops `bgp_conn`*.
-97. **defined and declared nowhere: bgp_sim_efficiency_enabled** -- stops `bgp_conn`*.
-98. **died (exit 3): no output** -- stops `ospf_neighbor_v2`.
+41. **KP refused at run time: prg_graph_state_handler_register** -- stops `frms_mgmt_v2`.
+42. **the model ended the simulation: Reason: The "frms_trans_v2" process model should be contained within a queue module.** -- stops `frms_trans_v2`.
+43. **ASan SEGV in frms_switching_table_get** -- stops `frms_cloud_switch`.
+44. **compile: invalid application of 'sizeof' to incomplete type 'PrgT_Vector'** -- stops `frms_atm_iwf`.
+45. **the model ended the simulation: Error in UE GMM process model: UE node model contains either zero or multiple layer-1 manager modules.** -- stops `umts_gmm`.
+46. **the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node** -- stops `fc_hub`.
+47. **the model ended the simulation: *** LAPB: FATAL ERROR lapb(INIT): The LAPB model must be installed in a queue module.** -- stops `lapb`.
+48. **no C: op_mko wrote nothing (Process model (bursty_multi_source) compilation failed)** -- stops `bursty_multi_source`.
+49. **no C: op_mko wrote nothing (Process model (srp_mac_interface_v2) compilation failed)** -- stops `srp_mac_interface_v2`.
+50. **no C: op_mko wrote nothing (Process model (zigbee_application) compilation failed)** -- stops `zigbee_application`.
+51. **no C: op_mko wrote nothing (Process model (zigbee_network) compilation failed)** -- stops `zigbee_network`.
+52. **the model ended the simulation: Error in Client process model: Incorrect node structure! The surrounding node model contains zero or multiple GMM modules.** -- stops `umts_client_mgr`.
+53. **the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface** -- stops `wireless_mac_interface`.
+54. **the model ended the simulation: Reason: The FR_switch process model should be contained within a queue module.** -- stops `frms_switch_v2`.
+55. **ASan SEGV in server_cpu_specs_parse** -- stops `server_cpu`.
+56. **ASan SEGV in server_disk_specs_parse** -- stops `server_disk`.
+57. **ASan SEGV in umts_client_child_sv_init** -- stops `umts_client_child`.
+58. **compile: 'OPC_ANIM_COLOR_ORANGE' undeclared** -- stops `frms_bar_graph`.
+59. **compile: 'OPC_TDA_RA_RCVD_POWER' undeclared** -- stops `wimax_bs_control`.
+60. **compile: 'SimT_Packet' undeclared** -- stops `pnni_nbr_fsm`.
+61. **compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_gateway_ras`.
+62. **compile: implicit declaration of 'prg_djk_single_source_compute_with_options'** -- stops `olsr_rte`.
+63. **compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion]** -- stops `starburst_hub`.
+64. **compile: unknown type name 'Gshandle'** -- stops `tr_sink`.
+65. **compile: unknown type name 'OpT_Ima_Obj_Position_Unit_Type'** -- stops `random_waypoint`.
+66. **no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed)** -- stops `bursty_multi_source_child`.
+67. **the model ended the simulation: ERROR (oms_atm_pvc_conf.pr.m) Invalid SPVX configuration file encountered Ensure that the filename specified is a valid file** -- stops `atm_spvx_conf`.
+68. **the model ended the simulation: Error in server_dispatch: No information was passed from the parent** -- stops `server_dispatch`.
+69. **the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters** -- stops `docsis_cmts_usg`.
+70. **child model h323_mgr does not compile: incompatible pointer argument to 'prg_bin_hash_table_item_insert'** -- stops `gna_clsvr_mgr`*, `gna_voice_calling_mgr`*, `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+71. **child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+72. **child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+73. **child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+74. **child model h323_gateway_ras does not compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+75. **child model h323_terminal_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_terminal_mgr`*.
+76. **defined nowhere, declared in aps.h** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*.
+77. **defined nowhere, declared in gna_ace_api.h** -- stops `gna_ace_task_cli`*, `gna_ace_task_mgr`*, `gna_clsvr_mgr`*, `gna_custom_app_mgr`*.
+78. **duplicate definition: __odr_asan.final_objid** -- stops `lms_bus_v3`*, `lms_lane_if_v3`*, `lms_lec_v3`*, `lms_les_v3`*.
+79. **duplicate definition: final_objid** -- stops `lms_bus_v3`*, `lms_lane_if_v3`*, `lms_lec_v3`*, `lms_les_v3`*.
+80. **defined nowhere, declared in umts_adm_cntl_support.h** -- stops `umts_rnc`*, `umts_rnc_ranap_nbap`*, `umts_rnc_rlc_mac`*, `umts_rnc_rrc`*.
+81. **KP missing from the shim: Vos_Error_Fstack_Discrepancy_Detected** -- stops `fc_rtebrowse`*, `fc_trans`*.
+82. **defined and declared nowhere: VosI_Globals** -- stops `fc_rtebrowse`*, `fc_trans`*.
+83. **abort: netlab: reference code called op_ici_attr_set (a structure attribute carried as text, with no store registered for it; finding K144), which this produ** -- stops `tcp_manager_v3`.
+84. **duplicate definition: rsvp_hop_in_record_route_set** -- stops `rsvp`.
+85. **the model ended the simulation: Error: either zero or several ip processes found in the local node** -- stops `ip_arp_v4`.
+86. **the model ended the simulation: Error in Ethernet medium access control model (ethernet_mac): Unable to get Objid of transmitter module. Node model is probably incorrect; make sure t** -- stops `ethernet_mac_v2`.
+87. **child model lacp_l2 does not compile: kernel header the shim does not provide: ets_api.h** -- stops `bridge_dispatch_v2`.
+88. **duplicate definition: __odr_asan.global_actual_load_bits** -- stops `umts_atm_iface`*.
+89. **duplicate definition: __odr_asan.global_actual_load_pkts** -- stops `umts_atm_iface`*.
+90. **duplicate definition: global_actual_load_bits** -- stops `umts_atm_iface`*.
+91. **duplicate definition: global_actual_load_pkts** -- stops `umts_atm_iface`*.
+92. **the model ended the simulation: Error: either zero or several Ethernet MAC processes found in the interface** -- stops `ethernet_mac_interface`.
+93. **compile: 'PrgC_Tfile_Type_Packet_Format' undeclared** -- stops `simple_source`.
+94. **ASan SEGV in mpls_mgr_state_vars_init** -- stops `mpls_mgr`.
+95. **compile: incompatible pointer argument to 'op_pk_nfd_access_read_only_ptr'** -- stops `ip_pim_sm`.
+96. **compile: no member 'process_desc_ptr' in 'Prohandle'** -- stops `ip_rte_distrib_cpu`.
+97. **defined and declared nowhere: bgp_global_traffic_sent_stat_hndl** -- stops `bgp_conn`*.
+98. **defined and declared nowhere: bgp_sim_efficiency_enabled** -- stops `bgp_conn`*.
+99. **died (exit 3): no output** -- stops `ospf_neighbor_v2`.
 
 A `*` marks a model this cause does not stop alone: other causes at the same stage stop it too.
 
@@ -286,17 +288,17 @@ server_calibrate_results.txt
 
 The same measurement, made again with `NETLAB_OPNET_STD` at the full export of `models/std`
 (`sim/tools/opnet/bulk_import_full_export.tsv`), which carries the reference's data files and the
-`.c` the first export lacked. Above: 2026-12-28 on 93656fc1, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std`. Here: 2026-12-28 on 93656fc1 (with uncommitted changes), cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std-full-2026-12-24`.
+`.c` the first export lacked. Above: 2026-12-30 on 8fbe50d2, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std`. Here: 2026-12-28 on 93656fc1 (with uncommitted changes), cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std-full-2026-12-24`.
 
 | first failing stage | first export | full export |
 |---|---|---|
 | source | 6 | 6 |
 | compile | 47 | 47 |
 | link | 61 | 61 |
-| run | 133 | 133 |
+| run | 134 | 133 |
 | det | 0 | 0 |
 | land | 0 | 0 |
-| pass | 39 | 39 |
+| pass | 38 | 39 |
 | candidates | 286 | 286 |
 
 Every model with a cause in the first export that names something it did not carry (no C, a
@@ -487,6 +489,7 @@ beside it and completes nothing.
 | `umts_node_b` | generated | run | the model ended the simulation: Error reported by Node-B process model: No RNC on this network with this Node-B's assigned Serving RNC ID. Please assign this Node-B with a Serving RN | 11 | 0 | needs 3 support files, needs 1 header copied, bar: -Wformat-overflow -Wstringop-overread |
 | `umts_nodeb_mux` | generated | run | the model ended the simulation: Error in Node-B mux process model: Cannot support a wireless or stand-alone Node-B. | 11 | 0 | needs 4 support files, needs 1 header copied, bar: -Wformat-overflow -Wstringop-overread |
 | `fc_switch` | generated | run | the model ended the simulation: Error in process model fc_switch Exactly ONE routing module must be present in FC switches and gateways | 5 | 0 | needs 3 support files, needs 3 headers copied, bar: -Wformat-overflow |
+| `frms_mgmt_v2` | generated | run | KP refused at run time: prg_graph_state_handler_register | 4 | 0 | deferred: blocked by prg_graph_state_handler_register (no analogue): since 59ef121e its `condition` reads 1, so frms_mgmt_v2.pr.c:473 takes its topology-graph path: not landed here, needs 3 support files |
 | `frms_trans_v2` | generated | run | the model ended the simulation: Reason: The "frms_trans_v2" process model should be contained within a queue module. | 4 | 0 | needs 4 support files, bar: -Wformat-overflow |
 | `fc_hub` | generated | run | the model ended the simulation: Process Model: fc_hub Unable to obtain link interface table for this node | 3 | 0 | needs 1 support file |
 | `frms_cloud_switch` | generated | run | ASan SEGV in frms_switching_table_get | 3 | 0 | needs 4 support files, bar: -Wformat-overflow |
@@ -617,7 +620,6 @@ beside it and completes nothing.
 | `fc_mac` | generated | pass | landed | 19 | 0 | needs 2 support files |
 | `bursty_source` | generated | pass | passes | 7 | 0 | native |
 | `ethernet_hub_v2` | generated | pass | passes | 7 | 0 | native, needs 1 support file, bar: -Wformat-overflow, leaks at exit |
-| `frms_mgmt_v2` | generated | pass | landed | 4 | 0 | needs 3 support files, leaks at exit |
 | `umts_sgsn` | generated | pass | passes | 4 | 0 | deferred: first passes on the merge with #346 (the IP support cycle was its cause): the next landing: not landed here, needs 4 support files, bar: -Wformat-overflow, leaks at exit |
 | `umts_layer1_mgr` | generated | pass | landed | 3 | 0 | needs 3 support files, bar: -Wformat-overflow |
 | `gna_discv_mgr` | generated | pass | landed | 2 | 0 |  |

@@ -12,8 +12,8 @@ meta edge-tolerance 1000 ps (a sample printed within this of a window edge is re
 meta runs 20
 meta selection probe=NLVC3
 meta run-duration 3600 s (-duration of every run)
-meta exported 2026-12-24T10:02:55Z
-meta command "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLVC3 -duration 3600 -seed 1058 -kernel_type development -probe NLVC3 -ov_file NLVC3s1058 -log_file NLVC3s1058 -noprompt  ; (then one op_cvov per vector, four, of the form) "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m NLVC3s1058 -vector_data -vector_data_format HOS# -output_file_path "C:\Users\Docker\nlvc_stage\NLVC3s1058.ser1.txt" -time_precision 17 -data_precision 17 -vector_patterns "...gamma_vs_exponential.Distribution.Distribution Outcomes <gamma (1, 1) [Only Positive Outcomes]>"
+meta exported 2026-12-24T09:59:08Z
+meta command "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLVC3 -duration 3600 -seed 1415 -kernel_type development -probe NLVC3 -ov_file NLVC3s1415 -log_file NLVC3s1415 -noprompt  ; (then one op_cvov per vector, four, of the form) "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m NLVC3s1415 -vector_data -vector_data_format HOS# -output_file_path "C:\Users\Docker\nlvc_stage\NLVC3s1415.ser1.txt" -time_precision 17 -data_precision 17 -vector_patterns "...gamma_vs_exponential.Distribution.Distribution Outcomes <gamma (1, 1) [Only Positive Outcomes]>"
 meta captured-by netlab-validate parse-export
 meta derived-by netlab-validate parse-export --case dist-outcome-visualizer
 meta statistic-selection probe NLVC3
@@ -85,7 +85,7 @@ sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|
 sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 9265 10000
 sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count" 9375 10000
 
-value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 1.0035646046978359
+value "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 1.0035646046978353
 sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 781 0.99025428572157304
 sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 899 1.0040949297685637
 sample "gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean" 1058 1.0071151857996803
@@ -129,7 +129,7 @@ sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Ou
 sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 9265 100000
 sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count" 9375 100000
 
-value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 0.067338336095883813
+value "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 0.067338336095883772
 sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 781 0.067271023179653625
 sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 899 0.067111583957921189
 sample "normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean" 1058 0.067486694414306783

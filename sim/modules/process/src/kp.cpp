@@ -1930,7 +1930,12 @@ KpResult<AttrValue> op_ima_obj_attr_get(ObjId obj, std::string_view name) {
     // reference's models read it during the run (atm/ams_atm_call_src_v3.pr.c:512,
     // ams_atm_ima_support.ex.c:787). The timeline is fixed before the run (Network::fail), so
     // this is the same in every partition and thread.
-    if (name == "condition" && m->network().condition_has_timeline(obj))
+    // A fixed node without a timeline answers its own `condition`, enabled when it was given none:
+    // every node of the reference has the attribute (oms_failrec_support.ex.c:549 writes it on any
+    // node), and until 2026-12-29 the read failed here for one that had never been given it, which
+    // the node and link failure probe's twin found (model/tests/test_nlnf_probe.cpp).
+    if (name == "condition" && (m->network().condition_has_timeline(obj) ||
+                                m->network().object(obj).type == ObjType::Node))
         return AttrValue{static_cast<std::int64_t>(m->network().condition_at(obj, m->now()) ? 1 : 0)};
     auto v = m->network().attr(obj, name);
     if (!v) return kp_fail(KpError::NotFound);
