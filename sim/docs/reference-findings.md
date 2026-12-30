@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 105
+    open findings: 106
 
 ## Settled by a reading, and NOT a finding
 
@@ -15804,3 +15804,51 @@ should not spend it again.
   placeholders on both sides. Not run.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
 - **Tests:** none.
+
+### K211 — six more calls through a function pointer of another type than the function's, all in sources that are not ours
+
+- **Module:** refport (`ref/src/`, the reference's verbatim C), packet (the structure field's
+  copy and deallocation calls), third_party (picotls's bundled cifra)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT and by reading both sides of each call --
+  the same class as finding K200, which named these six and did not analyse them. In none is a
+  typedef or prototype of ours the wrong one; nothing is changed and the sanitizer is not
+  silenced
+- **Reference:** `wireless_lan/wlan_support.ex.c:192` and the four other definitions in the
+  table below, against the kernel's own types in `kernel_include/p_pk_type.h:79-80`
+  (`typedef void * (*SimT_Pk_Fd_Struct_Copy_Proc)(void * org_ptr, size_t size);` and
+  `typedef void (*SimT_Pk_Fd_Struct_Dealloc_Proc)(void * ptr);`) and, for the queue manager,
+  the model library's `utilities/oms/oms_qm.h:872`.
+- **Ours:** `sim/modules/refport/include/opnet.h` (`SimT_Pk_Fd_Struct_Copy_Proc` as C++ sees it
+  and `SimT_Pk_Fd_Struct_Dealloc_Proc`) and `sim/modules/packet/include/netlab/packet/value.hpp`
+  (`StructRef::deep_copy` and its deleter) call through exactly the kernel's two types; the
+  five reference files are byte-identical to the installation's apart from their provenance
+  headers (checked with `diff`).
+- **What differs:** nothing between the two products. Each row is a function whose own
+  declaration is not the type it is called through, in the source that declares it:
+
+  | function, as its own source declares it | called through | where the call is | whose mismatch |
+  |---|---|---|---|
+  | `wlan_pk_dhstruct_copy (void*, unsigned int)`, `wireless_lan/wlan_support.ex.c:192` | the kernel's copy type, `(void*, size_t)` | `value.hpp` `deep_copy` | the reference's: on its 32-bit host `size_t` is `unsigned int` and the two agree; on this 64-bit host they do not |
+  | `ams_traffic_contract_copy (AmsT_Traf_Contract*)`, one parameter, `atm/ams_support_v2.ex.c:1482`; handed to `op_pk_nfd_set` at `atm/ams_atm_support_v3.ex.c:3841` and `:4120` | the kernel's copy type | `value.hpp` `deep_copy` | the reference's: no size parameter, and a typed pointer |
+  | `ams_atm_cell_fdstruct_destroy (AtmT_Cell_Header_Fields*)`, `atm/ams_pk_support.ex.c:249`; handed over at `atm/ams_atm_layer_v3.pr.c:1427` and `atm/ams_tm_support.ex.c:1765` | the kernel's deallocation type, `(void*)` | `value.hpp`, the deleter | the reference's: a typed pointer where the type says `void*` |
+  | `ethernet_mac_pk_fdstruct_destroy (EthT_Frame_Fields*)`, `ethernet/ethernet_support.ex.c:101`; handed over by `llm_mac.pr.c` of our copy | the kernel's deallocation type | `sim/modules/refport/src/opnet_c_shim.cpp`, `op_pk_nfd_set` on a materialised structure field | the reference's: the same |
+  | `ams_qm_attr_get (OmsT_Qm_Queue_Pool*, int, int, double*)`, `atm/ams_qm_support.ex.c:479`, stored as a `void (*)(void)` at `:448` | `OmsT_Qm_Attribute_Get_Func`, `(OmsT_Qm_Queue_Pool*, OmsT_Qm_Attribute_Type, int, void*)`, by the macro `OMS_ATTRIBUTE_GET_FUNC` | `utilities/oms/oms_qm.ex.c:1372` and `:5048`, both the reference's | the reference's, both sides: an enumeration against `int`, `void*` against `double*`; both callers pass the address of a `double` |
+  | `cf_aes_encrypt (const cf_aes_context*, ...)`, `sim/third_party/picotls/deps/cifra/src/aes.c:241`, cast to `cf_prp_block` at `:416` | `cf_prp_block`, `(void*, ...)` | cifra's `modes.c:83`, `gcm.c:112` and `:190` | cifra's (CC0, bundled in picotls, verbatim); not the reference and not ours |
+
+  Every one is undefined behaviour in C for the reason K200 gives (C11 6.5.2.2 paragraph 9),
+  and every one works on this ABI: a pointer is a pointer whatever it points to, an argument
+  the callee does not declare is ignored, and the 32-bit size the WLAN copy reads is the low
+  half of the 64-bit one it is passed. Making them agree would mean editing a reference file
+  or a third-party one, or calling a model's function through a type the kernel does not
+  declare; neither is done. For the first row our header already leaves the C parameter list
+  of the copy type open for this reason (`opnet.h`, above the typedef), so the reference's
+  sources compile; the call itself is made from C++, through the kernel's exact type.
+- **Observable:** Clang 21.1.8 with `-fsanitize=undefined` prints `call to function ... through
+  pointer to incorrect function type` once per call site in each process: 57 reports for these
+  six in the full Clang ctest log of `a1f3c825` (2026-12-30, 147 tests; 31 for the WLAN copy,
+  10 for the queue manager at two sites, 5 for the ATM cell, 4 for the traffic contract, 6 for
+  cifra at three sites, 1 for Ethernet), and 64 for K200's, 121 in all, in 37 of the 147
+  tests. The reports are not fatal and no result depends on them. GCC 15.2 has no such check.
+  The log holds no report of this class for any other function.
+- **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
+  `netlab_device_coverage_tests` shows it.
