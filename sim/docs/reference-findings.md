@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 100
+    open findings: 101
 
 ## Settled by a reading, and NOT a finding
 
@@ -15663,3 +15663,39 @@ should not spend it again.
   (`eth_mac_intf` before `mac`) is one such case, which the reference's order of one instant
   already settles; a model whose begsim depends on a sibling's having run first.
 - **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.
+
+### K200 — ams_atm_gw hands the graph walker a neighbour query whose third parameter is `void*` where the walker's type says `List*`
+
+- **Module:** refport (`ref/src/ams_atm_gw.ex.c`, `ref/src/oms_gw.ex.c`)
+- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT -- the reference's own declarations, both
+  files verbatim; not changed here, and the sanitizer is not silenced
+- **Reference:** `atm/ams_atm_gw.ex.c:45-46` and `:309-310` declare and define the static
+  `ams_atm_gw_neighbor_query (void* collection_state_ptr, void* objptr, void* neighbor_listptr)`,
+  and `:108-109`, `:189-190` and `:270-271` cast it to `OmsT_Gw_Neighbor_Query` when they call
+  `oms_gw`. That type is `void (*)(void*, void*, List*)` (`include/oms_gw.h:37-38`), and
+  `utilities/oms/oms_gw.ex.c:90` calls through it. The neighbour query's other two siblings that
+  ams_atm_gw passes, the useful and through queries, take `Boolean*` as the type says and match.
+- **Ours:** none of ours is involved. `sim/modules/refport/ref/include/oms_gw.h` is byte-identical
+  to the installation's apart from its provenance header (checked with `diff` against
+  `~/opnet_std/std/include/oms_gw.h`), as are `sim/modules/refport/ref/src/ams_atm_gw.ex.c` and
+  `oms_gw.ex.c`. `List` is `PrgT_List` (`sim/modules/refport/include/opnet.h:250`), a struct type,
+  in the reference as here.
+- **What differs:** nothing between the two products: the call is undefined behaviour in the
+  reference's C (a call through a function pointer whose type is not compatible with the
+  function's: `void*` and `List*` are not compatible types, C11 6.5.2.2 paragraph 9). It works
+  because the two pointer types have the same representation on this ABI. Correcting it would mean
+  changing the reference's definition to take `List*` (or the call sites to pass a wrapper of the
+  walker's type), which is a change to a reference file and is not made: our rule is to implement
+  on our side or refuse, and there is no seam on our side short of wrapping a static function.
+  It is not silenced either.
+- **Observable:** Clang 21.1.8 with `-fsanitize=undefined` (which includes `-fsanitize=function`)
+  reports `oms_gw.ex.c:90:2: runtime error: call to function ams_atm_gw_neighbor_query through
+  pointer to incorrect function type 'void (*)(void *, void *, struct VosT_Ll_Desc *)'` in every
+  run of an ATM device that walks for its signalling module, routing module or ATM layer; 64 times in the Clang
+  ctest log of this branch at 6f4b07e9 (`netlab_device_coverage_tests` and the refport ATM cases),
+  and once in `netlab_device_coverage_tests "[ip_table]"`. The report is non-fatal and no result
+  depends on it. GCC 15.2 has no such check. The same log holds six other reports of this class,
+  not analysed here: `ams_atm_cell_fdstruct_destroy`, `ams_qm_attr_get`,
+  `ams_traffic_contract_copy`, `cf_aes_encrypt`, `ethernet_mac_pk_fdstruct_destroy` and
+  `wlan_pk_dhstruct_copy` (40 reports between them).
+- **Tests:** none asserts it; the Clang run of `netlab_device_coverage_tests "[ip_table]"` shows it.
