@@ -12,16 +12,12 @@ target_sources(netlab_refport PRIVATE
   ref/src/fc_mac.pr.c
   ref/src/fc_supp.ex.c
   ref/src/fddi_ring_out_proc.pr.c
-  ref/src/frms_mgmt_v2.pr.c
-  ref/src/frms_notif_log_support.ex.c
-  ref/src/frms_topo_support.ex.c
   ref/src/frms_traf_gen.pr.c
   ref/src/gna_discv_mgr.pr.c
   ref/src/harq_support.ex.c
   ref/src/mobile_ip_reg_mgr.pr.c
   ref/src/oms_buffer_bgutil.ex.c
   ref/src/oms_mux_demux_mac_interface.pr.c
-  ref/src/oms_rte_support.ex.c
   ref/src/oms_wireless_support.ex.c
   ref/src/sna_host.pr.c
   ref/src/sna_sess_cntl.pr.c
@@ -134,14 +130,10 @@ set_source_files_properties(
   ref/src/fc_mac.pr.c
   ref/src/fc_supp.ex.c
   ref/src/fddi_ring_out_proc.pr.c
-  ref/src/frms_mgmt_v2.pr.c
-  ref/src/frms_notif_log_support.ex.c
-  ref/src/frms_topo_support.ex.c
   ref/src/gna_discv_mgr.pr.c
   ref/src/harq_support.ex.c
   ref/src/mobile_ip_reg_mgr.pr.c
   ref/src/oms_buffer_bgutil.ex.c
-  ref/src/oms_rte_support.ex.c
   ref/src/oms_wireless_support.ex.c
   ref/src/starburst_sink.pr.c
   ref/src/tpal_notif_log_support.ex.c

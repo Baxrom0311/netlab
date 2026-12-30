@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "netlab/validate/opnet_export.hpp"
+#include "netlab/validate/reference.hpp"
+#include "netlab/validate/vm.hpp"
 
 using namespace netlab;
 using namespace netlab::validate;
@@ -889,4 +891,52 @@ TEST_CASE("a seed list that sweeps the model's first random draw is flagged", "[
         CHECK(r2->meta_value("seed-order-warning").empty());
         CHECK(r2->entries.begin()->second.value == r->entries.begin()->second.value);
     }
+}
+
+// One capture, one file (2026-12-30). The mean over the runs is a floating-point sum and moves by an
+// ulp with the order of its terms; the `exported` and `command` lines are the first document's; and
+// seed_order_check reads positions in the case's seed list. So a case's reference is built in the
+// case's seed order whatever order the documents arrive in. Before, parse-export took its command
+// line's order, and the staged capture of wlan-pcf-vs-dcf gave two files: one from a shell glob,
+// one from the case's list, differing in 11 of 21 means by an ulp.
+TEST_CASE("a case's reference is the same file whatever order its staging documents are given in",
+          "[validate][export]") {
+    const auto doc = [](std::uint64_t seed, const char* value) {
+        const std::string text = std::string("#!netlab-opnet-export 1\n#@tool     op_cvov\n#@mode     vector_data\n") +
+                                 "#@format   HOS#\n#@net_name demo\n#@seed     " + std::to_string(seed) +
+                                 "\n#@date     2026-12-30T00:00:0" + std::to_string(seed) +
+                                 "Z\n#@command  op_cvov -m demo-s" + std::to_string(seed) +
+                                 "\n\nHierarchical name\ttop.srv.sink.Traffic Sink.End-to-End Delay (seconds)\n"
+                                 "Object\tsink\nStatistic\tTraffic Sink.End-to-End Delay (seconds)\n"
+                                 "Number of values\t1\nSim time\tValue\n500\t" +
+                                 value + "\n";
+        auto d = parse_export(text);
+        REQUIRE(d.has_value());
+        return std::move(*d);
+    };
+    ValidationCase c;
+    c.id = "order-test";
+    c.seeds = {3, 1, 2};  // not ascending: the case's own order is what must win
+    c.warmup_s = 100;
+    c.duration_s = 1000;
+    const StatKey key{"srv.sink", "Traffic Sink.End-to-End Delay (seconds)", Reduction::Mean};
+    const std::vector<StatMapping> mappings{{"...sink.Traffic Sink.End-to-End Delay (seconds)", key}};
+    // 0.3, 0.1, 0.2 in the case's order. (0.3 + 0.1) + 0.2 and (0.3 + 0.2) + 0.1 are different
+    // doubles, so the order {3, 2, 1} moves the mean; {1, 2, 3} sums to the case order's double and
+    // moves only the provenance lines, which are the first document's.
+    const auto build = [&](std::initializer_list<std::uint64_t> order) {
+        std::vector<ExportDocument> docs;
+        for (std::uint64_t s : order) docs.push_back(doc(s, s == 1 ? "0.1" : s == 2 ? "0.2" : "0.3"));
+        auto r = build_reference_for_case(c, std::move(docs), mappings);
+        REQUIRE(r.has_value());
+        return write_reference(*r);
+    };
+    const std::string in_case_order = build({3, 1, 2});
+    CHECK(build({1, 2, 3}) == in_case_order);
+    CHECK(build({2, 3, 1}) == in_case_order);
+    CHECK(build({3, 2, 1}) == in_case_order);
+    // The provenance lines are the case's first seed's, not the first argument's.
+    CHECK(in_case_order.find("meta command op_cvov -m demo-s3") != std::string::npos);
+    // And the sum really is order-sensitive, or this test would prove nothing.
+    CHECK((0.3 + 0.1) + 0.2 != (0.3 + 0.2) + 0.1);
 }

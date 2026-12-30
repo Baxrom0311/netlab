@@ -83,7 +83,13 @@
      "process_model": "tcp_traffic_analyzer",
      "x": 154.0,
      "y": 62.0,
-     "has_position": true
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Control Segments Collection",
+       "value": {"t":"bool","v":false}
+      }
+     ]
     }
    ],
    "connections": [

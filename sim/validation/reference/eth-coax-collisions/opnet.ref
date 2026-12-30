@@ -14,7 +14,7 @@ meta selection probe=NLCOL-load2
 meta export-window 5..30 s
 meta run-duration 30 s (-duration of every run)
 meta exported 2026-12-12T05:39:29Z
-meta command cd /d "C:\Users\Docker\op_models" && "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name "NLCOL-load2" -duration 30 -seed 12001 -kernel_type optimized -ov_file "NLCOL-load2-r12001" -log_file "NLCOL-load2-r12001" -noprompt -probe "NLCOL-load2" ; cd /d "C:\Users\Docker\op_models" && "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m "NLCOL-load2-r12001" -vector_header -vector_header_format HOSF#tT-vsmM -output_file_path "\\172.30.0.1\Data\validate\col2\hdr-12001.txt" -time_precision 17 -data_precision 17 -vector_min_time 5 -vector_max_time 30
+meta command cd /d "C:\Users\Docker\op_models" && "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name "NLCOL-load2" -duration 30 -seed 1 -kernel_type optimized -ov_file "NLCOL-load2-r1" -log_file "NLCOL-load2-r1" -noprompt -probe "NLCOL-load2" ; cd /d "C:\Users\Docker\op_models" && "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m "NLCOL-load2-r1" -vector_header -vector_header_format HOSF#tT-vsmM -output_file_path "\\172.30.0.1\Data\validate\col2\hdr-1.txt" -time_precision 17 -data_precision 17 -vector_min_time 5 -vector_max_time 30
 meta captured-by netlab-validate parse-export
 meta derived-by netlab-validate parse-export --case eth-coax-collisions
 meta statistic-selection probe NLCOL-load2
@@ -42,7 +42,7 @@ sample "a2.mac|Ethcoax.Collision Count|sum" 68001 203
 sample "a2.mac|Ethcoax.Collision Count|sum" 72001 195
 sample "a2.mac|Ethcoax.Collision Count|sum" 76001 212
 
-value "a2.mac|Ethcoax.Delay (sec)|mean" 0.0010055149508007642
+value "a2.mac|Ethcoax.Delay (sec)|mean" 0.001005514950800764
 sample "a2.mac|Ethcoax.Delay (sec)|mean" 1 0.00101554177333654
 sample "a2.mac|Ethcoax.Delay (sec)|mean" 4001 0.0010134687996776299
 sample "a2.mac|Ethcoax.Delay (sec)|mean" 8001 0.00098841766228941006
@@ -108,7 +108,7 @@ sample "a2.mac|Ethcoax.Traffic Received (bits/sec)|sum" 68001 12272000
 sample "a2.mac|Ethcoax.Traffic Received (bits/sec)|sum" 72001 11864000
 sample "a2.mac|Ethcoax.Traffic Received (bits/sec)|sum" 76001 11864000
 
-value "a2.mac|Ethcoax.Transmission Attempts|mean" 1.1469123734993303
+value "a2.mac|Ethcoax.Transmission Attempts|mean" 1.1469123734993305
 sample "a2.mac|Ethcoax.Transmission Attempts|mean" 1 1.1311697092630155
 sample "a2.mac|Ethcoax.Transmission Attempts|mean" 4001 1.1329715061058345
 sample "a2.mac|Ethcoax.Transmission Attempts|mean" 8001 1.1653386454183268
@@ -152,7 +152,7 @@ sample "b2.mac|Ethcoax.Collision Count|sum" 68001 3617
 sample "b2.mac|Ethcoax.Collision Count|sum" 72001 3586
 sample "b2.mac|Ethcoax.Collision Count|sum" 76001 3627
 
-value "b2.mac|Ethcoax.Delay (sec)|mean" 0.0045053995281840757
+value "b2.mac|Ethcoax.Delay (sec)|mean" 0.0045053995281840748
 sample "b2.mac|Ethcoax.Delay (sec)|mean" 1 0.0045563508990994397
 sample "b2.mac|Ethcoax.Delay (sec)|mean" 4001 0.0052279341422757199
 sample "b2.mac|Ethcoax.Delay (sec)|mean" 8001 0.0051964493357771297

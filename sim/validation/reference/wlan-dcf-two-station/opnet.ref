@@ -12,8 +12,8 @@ meta edge-tolerance 1000 ps (a sample printed within this of a window edge is re
 meta runs 20
 meta selection probe=NLWD2
 meta run-duration 100.005 s (-duration of every run)
-meta exported 2026-12-23T17:08:25Z
-meta command cd /d "C:\Users\Docker\op_models" & "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLWD2 -duration 100.005 -seed 1058 -kernel_type development -probe NLWD2 -ov_file NLWDs1058 -log_file NLWDs1058 -noprompt -"Closure Method (non-TMM)" "No Occlusion" -"WLAN Transmission Candidacy" "Objects Across Entire Network" -"WLAN Beacon Transmission Count" "Periodic" ; (then one op_cvov per pattern, 84 patterns, of the form) "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m NLWDs1058 -vector_data -vector_data_format HOS# -output_file_path "C:\Users\Docker\nlwd_stage\NLWDser-s1058.<i>.txt" -time_precision 17 -data_precision 17 -vector_patterns "<pattern i>"
+meta exported 2026-12-23T17:08:15Z
+meta command cd /d "C:\Users\Docker\op_models" & "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLWD2 -duration 100.005 -seed 1415 -kernel_type development -probe NLWD2 -ov_file NLWDs1415 -log_file NLWDs1415 -noprompt -"Closure Method (non-TMM)" "No Occlusion" -"WLAN Transmission Candidacy" "Objects Across Entire Network" -"WLAN Beacon Transmission Count" "Periodic" ; (then one op_cvov per pattern, 84 patterns, of the form) "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m NLWDs1415 -vector_data -vector_data_format HOS# -output_file_path "C:\Users\Docker\nlwd_stage\NLWDser-s1415.<i>.txt" -time_precision 17 -data_precision 17 -vector_patterns "<pattern i>"
 meta captured-by netlab-validate parse-export
 meta derived-by netlab-validate parse-export --case wlan-dcf-two-station
 meta statistic-selection probe NLWD2
@@ -218,7 +218,7 @@ sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 7950 -1
 sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 9265 -1
 sample "a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average" 9375 -1
 
-value "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 100.0011111111111
+value "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 100.00111111111111
 sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 781 100
 sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 899 100
 sample "a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time" 1058 100
@@ -306,7 +306,7 @@ sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-tim
 sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 9265 333600
 sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time" 9375 333600
 
-value "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 100.0011111111111
+value "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 100.00111111111111
 sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 781 100
 sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 899 100
 sample "a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time" 1058 100

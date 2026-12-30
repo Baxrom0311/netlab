@@ -15,7 +15,9 @@ packet::FieldDef addr_field(std::string n) { return packet::FieldDef::uint_(std:
 
 void add_common(packet::FormatDef& d, std::uint8_t type_default) {
     (void)type_default;
+    // Set at creation in the reference's five files (finding K146).
     d.fields.push_back(packet::FieldDef::uint_("type", 8));
+    d.fields.back().initially_set = true;
     d.fields.push_back(addr_field("router_id"));
     d.fields.push_back(addr_field("area_id"));
     d.fields.push_back(packet::FieldDef::uint_("ospf_version", 8));

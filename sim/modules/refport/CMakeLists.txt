@@ -48,6 +48,7 @@ add_library(netlab_refport
   src/ref_ip_rte_view.c
   src/struct_fields.cpp
   src/failrec_prerun.c
+  src/ref_wlan_power.c
   src/refport_failrec.cpp
   # the tail, src/refport_tail_models.cpp: models that each complete one or two devices
   ref/src/test_flow_parameters.pr.c
@@ -1485,6 +1486,8 @@ add_executable(netlab_refport_tests
   tests/test_host_models.cpp
   tests/test_prm_defaults.cpp
   tests/test_serial_hub.cpp
+  tests/ip_view_loopback_c_probe.c
+  tests/test_ip_view_loopback.cpp
   tests/test_oms_failrec.cpp
   tests/k81_field_width_probe.c
   tests/ip_bridge_c_probe.c
@@ -1539,6 +1542,10 @@ set_source_files_properties(tests/tail_c_probe.c
 # tests/ip_bridge_c_probe.c is OURS and is C for the same reason (tests/ip_bridge_c_probe.h), and
 # gets the same relaxation for the same reason.
 set_source_files_properties(tests/ip_bridge_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/ip_view_loopback_c_probe.c is OURS and is C for the same reason
+# (tests/ip_view_loopback_c_probe.h), and gets the same relaxation for the same reason.
+set_source_files_properties(tests/ip_view_loopback_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/k81_field_width_probe.c is OURS: the process code of the K81 VM probe, compiled against
 # our kernel (tests/k81_field_width_probe.h). Same relaxation, same reason: what it would raise
@@ -1665,6 +1672,14 @@ add_test(NAME netlab_refport_refuses_unset_arp_next_addr
           "-DNETLAB_MESSAGE=op_ici_attr_get_ptr (ip_arp_req_v4 next_addr reads nil, and the reference's ams_ipif_v4 dereferences it; finding K143)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_unset_arp_next_addr PROPERTIES TIMEOUT 120)
+# Finding K179 (tests/test_ip_view_loopback.cpp): oms_pr_attr_get on a nil handle, which the
+# reference dereferences at utilities/oms/oms_pr.ex.c:731, is refused by name.
+add_test(NAME netlab_refport_refuses_pr_attr_get_nil_handle
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k179_pr_attr_get_nil_abort]
+          "-DNETLAB_MESSAGE=oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:731, finding K179)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_pr_attr_get_nil_handle PROPERTIES TIMEOUT 120)
 # Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
 # other for the whole run, whichever comes first.
 add_test(NAME netlab_refport_refuses_attr_read_of_written

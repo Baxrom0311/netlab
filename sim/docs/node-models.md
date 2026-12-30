@@ -825,16 +825,16 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **178** |
+| process models in the registry | **177** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **237** |
 | **D2** buildable today | **234** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 211, holding 3534 / 3534 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 20 models |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 19 models |
 | model-complete and refused by name | 3 |
-| partially covered | 136 |
-| no model at all | 28 |
+| partially covered | 132 |
+| no model at all | 32 |
 | exactly one model short | 68 |
 | ...of which D2 the moment that model lands | 41 |
 | ...of which transceiver-free | **21** |
@@ -2824,6 +2824,125 @@ reports the clash and stops, `apps::register_models` discards its own addition q
 go first or `tpal_intf_udp_v3` is lost. Both are ordering hazards of a registry that refuses
 duplicates rather than replacing them, and both are invisible without a test that asserts a name is
 there.
+
+## 2b. The values a node model sets on its modules (2026-12-28, branch `sim/device-module-attrs`)
+
+A node model does not only wire modules: it sets their attributes. `eth_shared_lan_adv` makes its
+`llm_mac` a shared LAN, every switch port's MAC is given "Default (Switch)", a router's `ip` gets
+its interface table. Until this branch the library carried none of it -- a processor module held
+its name and process model and nothing else -- and the one choice anything needed, `MAC
+Parameters` of the four MAC models, was read separately out of the `.nd.m` strings into
+`module_attr_presets.tsv` (finding K117).
+
+**Where a value is set.** In one of two places, and the extractor (`ndstruct.py`, outside the
+repository, section 1) reads both:
+
+- the node's interface: an assignment (`OBJ_ND_ATTR_ASSGN`) to one of the node's promoted
+  attributes, which the promotion's `merged names` map to `<module>.<attribute>`;
+- the module object itself: an attribute whose promotion the node model disables, given a value.
+
+A value is a symbol of the attribute's map, a plain value, or for a compound a count of rows,
+each row setting some of its row attributes. `sim/tools/opnet/nodelib_attrs.py` types each one
+against the declaration in the module's process model (`.pr.m`, read by `prm_attrs.py`), or in a
+child process model's for `<child>.<attribute>` (carried under the qualified name; finding K116 is
+that our kernel has no lookup for it). A compound becomes a list of compound rows, every row filled
+out with its row attributes' defaults as the reference fills them; each field is in declaration
+order.
+
+**Restatements are left out, and only when proven.** A value whose effective value -- rows filled
+out -- equals the attribute's effective default is recorded as `restates` and not written. That is
+proof (i) of the approved plan. Proof (ii), instantiating every device with and without them and
+comparing the attribute stores, belongs to the branch that applies the values (C), since nothing
+reads them before then.
+
+**Nothing reads them yet.** `instantiate_device` reads a transceiver's `data rate`, names ending
+in ` preset`, and the `ethernet_mac_v2` preset expansion; none of the new values is any of those.
+So this branch moves no run. Measured on `1078f261` (this branch merged with main `b508a437`), GCC
+15.2.0 Debug ASan/UBSan, same tree, against `b508a437`: **0 of 141 statistics moved**;
+eth-coax-collisions' report 0 of 856 leaves differ; atm-uni-svc-call's, which builds library
+devices, 0 of 820. `netlab_device_coverage_tests` passes with no pin moved, and `netlab_census
+--write` leaves the census as it was. (The documents carried no different value after `1078f261`:
+the re-import that followed moved 204 restatements back from refused, which changes
+module_attrs.tsv and index.tsv only.)
+
+**What the registry does not move.** These counts come from the documents and the reference's
+`.pr.m` files alone, so a model joining the registry moves none of them: the bulk import (#370) took
+D2 from 219 to 234 and left every one as it was. What it changes is how many of the values sit in a
+device that runs. Of the bulk's 15 newly model-complete devices, 13 carry 71 values between them
+(`wlan2_router_adv` 10, `eth4_slip4_discovery_server_adv` 9, the four `mipv6_*` and `wlan_server_adv`
+and `wlan_wkstn_adv` 6 each, ...), with 870 restatements, 126 refused and 218 out of scope;
+`sna_mainframe` and `wimax_attr_definer_adv` carry none.
+
+**What became of every assignment** is `sim/modules/model/library/devices/module_attrs.tsv`, one
+row per assignment (device, module, attribute, source, symbol, status, reason), and four columns of
+`index.tsv` count them per device. Over the 401 imported node models:
+
+| status | count | meaning |
+|---|---:|---|
+| carried | 2,479 | in the documents: 2,440 from the interface, 39 from module objects; 69 under a `<child>.<attribute>` name |
+| restates | 15,786 | equal to the declared default, proven against the `.pr.m`; not written |
+| refused | 4,868 | not typed; the reason is in the file |
+| out of scope | 5,230 | not a process module's attribute, or no value |
+
+Refused, by reason:
+
+| reason | count |
+|---|---:|
+| the module's process model does not decode: `ip_system_management` 1,698, `mpls_mgr` 358, `umts_gmm` 17, `umts_rach` 3 (prm_attrs.py's four) | 2,076 |
+| of a public type defined outside the `.pr.m`: `packet_analyzer` 1,452 (`pkt_capture_mode`), `3DNV_Transparency` 11, two `survan_cfg_*` | 1,465 |
+| a row sets a field the row does not declare (the node model was saved under an older layout: `RIP Parameters` rows set `Timers` and `Redistribution` at the top level, where `rip_v3.pr.m` now nests them) | 797 |
+| a compound given `EMAC_NULL_OBJ_ID`: zero rows or the default, not settled | 135 |
+| the process model declares no such attribute: all 125 are `fc_attr_index` | 125 |
+| a symbol the attribute's map does not hold (`TEMP` in `RIPng Parameters`, a CPU name in `Advanced Server Configuration`) | 117 |
+| a row field of a public type, whose default is not in the `.pr.m` | 26 |
+| a row field the `.pr.m` declares with no default, which the format cannot carry: all 126 are `Export Policies` of `mpls_ldp_mgr`'s `LDP Parameters` | 126 |
+| the process model has no `.pr.m` (`Starburst_edge`) | 1 |
+
+Out of scope, by reason:
+
+| reason | count |
+|---|---:|
+| the promotion maps to no module attribute: the node's own (`altitude`, `user id`, `TIM source`...) | 4,182 |
+| the node model states no value | 842 |
+| a radio receiver's or transmitter's attribute | 134 |
+| names no module of the node: the node's own | 32 |
+| stored on a module for an attribute it promotes, and the interface assigns it nothing: the scenario's | 29 |
+| a field of one row of a transceiver's compound (`tx.channel [0].min frequency`) | 11 |
+
+**The preset cross-check, and the 1,229 against 1,230.** `module_attr_presets.tsv` has 1,742
+rows: 513 "Default (Host)" and 1,229 "Default (Switch)". The documents reproduce every one of
+them: each Host row is a `restates` (it is the model's own default), each Switch row is
+`carried`, and every carried value of one MAC model is the same value
+(`test_device_library.cpp`, "the documents' typed MAC Parameters reproduce
+module_attr_presets.tsv"). The documents carry 1,230 for those four models, and the one more is
+the 1,230 the classifier counted (ethernet_mac_v2 719, tr_mac_op_v2 259, fddi_mac_v4 222,
+eth_mac_v2 30): the token-ring MAC of `tr_pkt_analyzer_adv`, whose node model spells "Default
+(Switch)" out field by field. `nd_mac_parameter_presets.py` reads spelled-out values for
+ethernet_mac_v2 only and refuses it, so the table says tr_mac_op_v2 258. The typed path does not
+need the symbol's name: it compares the rows. Its fourth refusal, `fddi_cache_server_adv`'s FDDI
+MAC, spells out the default and is a `restates` here. The other two the script refuses are the two
+ethernet_mac_v2 values it already maps.
+
+So when C applies the values, `tr_pkt_analyzer_adv`'s MAC becomes promiscuous, which the preset
+table never made it: a run change C has to show.
+
+**The extractor was wrong once on the way.** Its older field reader stopped a quoted value at the
+first comma, so a promotion named "Delay, Jitter and Loss" had no name: 136 promotions across the
+402 models, each read as no promotion, and their assignments as the node's own. Fixed 2026-12-28 by
+reading every field with the entry pattern the assignments already used. The same reader had
+dropped every transceiver channel's `packet formats` that names more than one format (it is one
+comma-separated string): 12,836 channels in 208 models -- the UMTS and WiMAX radios, the token-ring,
+FDDI and frame-relay point-to-point transceivers, the DOCSIS bus -- read as stating none. The
+documents now carry them. What reads `packet formats` of a library device is
+`model::transceiver_model`, which asks a bus whether it carries `ethernet`; none of the 12,836 names
+it (the DOCSIS bus carries seven `docsis_*` formats), so no device's coverage moves.
+
+**Size.** The documents write a process module's attribute value on one line; indented, the
+nested rows made the library 80 MB, on one line it is about 30 MB, against 12.8 MB before. Most of
+it is routing parameters filled out per interface (in `inet.json`, `RSVP Protocol Parameters`,
+`ip router parameters` and `IS-IS Parameters` hold 4.1 of its 5.9 MB of values). Each row is
+written filled out so that applying a value needs no declaration; writing only the fields a row
+sets would shrink it much further and is a choice for C.
 
 ## 3. What the ethernet devices confirmed, rather than revealed
 

@@ -314,6 +314,14 @@ DEFERRED = {
 # and app_demand waits for the one model that creates it.
 DEFERRED['app_demand'] = ('its only creator, gna_clsvr_mgr, does not link (its child h323_mgr): it lands with '
                           'gna_clsvr_mgr, not as a model nothing creates')
+# Passed until 59ef121e (sim/probe-node-fail-k150-k153-k154, 2026-12-30) made a node's `condition` read 1
+# when it was given none, as the reference's does: frms_mgmt_v2.pr.c:473 reads it at init and, enabled,
+# builds the network topology graph (frms_topo_network_topology_create), whose first call,
+# prg_graph_state_handler_register, refport has no analogue for (src/prg_c_shim.cpp). It passed before only
+# because the read failed and `condition` was never set. Dropped with --allow-drop; it returns when the
+# prg_graph package is ported.
+DEFERRED['frms_mgmt_v2'] = ('blocked by prg_graph_state_handler_register (no analogue): since 59ef121e its '
+                            '`condition` reads 1, so frms_mgmt_v2.pr.c:473 takes its topology-graph path')
 
 
 # Models another branch owns, with their integration and cases: measured here like every other,

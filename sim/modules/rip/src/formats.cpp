@@ -79,11 +79,14 @@ RteUpdateSet decode_updates(const packet::Bytes& blob, std::size_t count, int ve
 }
 
 packet::FormatDef rip_message2() {
-    return {std::string(kFormatRipMessage2),
+    // `header` is set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(
+        {std::string(kFormatRipMessage2),
             {packet::FieldDef::int_(std::string(fd_command), 8), packet::FieldDef::int_(std::string(fd_header), 24),
              packet::FieldDef::bytes(std::string(fd_routing_information), 0),
              // Zero-size pseudo field: the per-entry `update_version` of spec 6.2.
-             packet::FieldDef::int_(std::string(fd_update_version), 0)}};
+             packet::FieldDef::int_(std::string(fd_update_version), 0)}},
+        {"header"});
 }
 
 packet::Status register_formats(packet::FormatRegistry& reg) {
