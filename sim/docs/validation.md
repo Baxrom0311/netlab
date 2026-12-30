@@ -368,10 +368,20 @@ hand when they were first captured, carried over verbatim because they are prove
 `eth-switched-lan` keeps its `captured-by` and `seed-sensitivity` lines and `mm1-queue` its
 `captured-by` line.
 
-`aloha-bus-collisions` is not among them. The command does not reproduce its shipped samples: it
-is one of the two summary-export files, it was derived on 2026-12-10, and the correction of
-2026-12-11 for the converter's terminator in a summary row's element count (`83f76ab2`) was never
-applied to it. It is re-derived on its own, because there the values change.
+`aloha-bus-collisions` was not among them, because there the values change. It is one of the two
+summary-export files, it was derived on 2026-12-10, and the correction of 2026-12-11 for the
+converter's terminator in a summary row's element count (`83f76ab2`) was never applied to it: the
+shipped file counted one element too many in every run from 2026-12-10 to 2026-12-30. The command
+as it stood before that correction (`83f76ab2^`) reproduces the shipped file byte for byte from
+the 24 kept staging files, which is how the cause was confirmed. Re-derived 2026-12-30 with the
+command as it now stands: each of the three offered-packet counts is lower by exactly one in every
+run, and the accepted-packet sums, which were that count times the sample mean, are now whole
+packets in every run (their 24-run means 5962, 7232.625 and 5336.875, where the shipped file had
+5962.30, 7232.81 and 5336.94) with the accepted bits 1024 times them; the three loss ratios keep
+every sample. 216 of the file's 288 `sample` lines changed. Ours against it is still 12 pass of
+12 (section 19's table carries the new reference column). The other summary-export file,
+`eth-coax-collisions`, was captured again on 2026-12-12 with the correction in, and the remaining
+captured files are series exports, which have no summary row.
 
 `NETLAB_DRY_RUN=1` makes both scripts print their batch commands instead of running them; that is
 how the command construction is tested without a VM.
@@ -3686,18 +3696,18 @@ of three loads, all of them read off the monitor's receiver channel `mon<k>.bus_
 
 | load | statistic | closed form | reference | ours | ours vs ref | band | verdict |
 |---|---|---|---|---|---|---|---|
-| `G = 0.25` | offered packets (the control) | 9765.625 | 9778.42 | 9759.62 | -0.192 % | 1.50 % | pass |
+| `G = 0.25` | offered packets (the control) | 9765.625 | 9777.42 | 9759.62 | -0.182 % | 1.50 % | pass |
 | | loss ratio | 0.390937 | 0.390095 | 0.390041 | -0.014 % | 2.72 % | pass |
-| | accepted packets | 5947.88 | 5962.30 | 5952.79 | -0.160 % | 1.72 % | pass |
-| | accepted bits | 6090631.4 | 6105400.2 | 6095658.7 | -0.160 % | 1.72 % | pass |
-| `G = 0.5` | offered packets | 19531.25 | 19517.75 | 19544.79 | +0.139 % | 0.93 % | pass |
+| | accepted packets | 5947.88 | 5962.00 | 5952.79 | -0.154 % | 1.72 % | pass |
+| | accepted bits | 6090631.4 | 6105088.0 | 6095658.7 | -0.154 % | 1.72 % | pass |
+| `G = 0.5` | offered packets | 19531.25 | 19516.75 | 19544.79 | +0.144 % | 0.93 % | pass |
 | | loss ratio | 0.629042 | 0.629375 | 0.629089 | -0.045 % | 1.03 % | pass |
-| | accepted packets | 7245.27 | 7232.81 | 7249.00 | +0.224 % | 1.42 % | pass |
-| | accepted bits | 7419158.2 | 7406397.8 | 7422976.0 | +0.224 % | 1.42 % | pass |
-| `G = 1` | offered packets | 39062.5 | 39091.00 | 39050.13 | -0.105 % | 0.72 % | pass |
+| | accepted packets | 7245.27 | 7232.625 | 7249.00 | +0.226 % | 1.42 % | pass |
+| | accepted bits | 7419158.2 | 7406208.0 | 7422976.0 | +0.226 % | 1.42 % | pass |
+| `G = 1` | offered packets | 39062.5 | 39090.00 | 39050.13 | -0.102 % | 0.72 % | pass |
 | | loss ratio | 0.862390 | 0.863457 | 0.862909 | -0.064 % | 0.34 % | pass |
-| | accepted packets | 5375.38 | 5336.94 | 5353.50 | +0.310 % | 1.79 % | pass |
-| | accepted bits | 5504390.9 | 5465029.9 | 5481984.0 | +0.310 % | 1.79 % | pass |
+| | accepted packets | 5375.38 | 5336.875 | 5353.50 | +0.312 % | 1.79 % | pass |
+| | accepted bits | 5504390.9 | 5464960.0 | 5481984.0 | +0.312 % | 1.79 % | pass |
 
 `summary: 12 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error`. The largest |difference|
 of the twelve is 0.956 standard errors of the difference, the smallest 0.025; every TOST clears its
