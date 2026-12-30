@@ -18,6 +18,7 @@
 #include "netlab/apps/common.hpp"
 #include "netlab/ethernet/formats.hpp"
 #include "netlab/tcp/formats.hpp"
+#include "netlab/udp/formats.hpp"
 #include "nlua_probe.h"
 #include "script_process.hpp"
 
@@ -33,6 +34,13 @@ std::vector<std::string> run_probe(char which, std::vector<std::string>& errors)
         netlab::tcp::register_tcp_formats(net);
         netlab::ethernet::register_formats(net.formats());
         netlab::apps::register_formats(net.formats());
+        // The second visit's formats. udp_dgram_v2 is udp's own declaration; h225_ras_pkt is declared
+        // by no module of ours, so the one field the probe reads is declared here as the
+        // reference's file has it (h323/h225_ras_pkt.pk.m: `Call Source', object id, 32 bits,
+        // unset; sim/tools/opnet/pk_reference_fields.tsv).
+        (void)netlab::udp::formats::register_all(net.formats());
+        (void)net.formats().add(
+            netlab::packet::FormatDef{"h225_ras_pkt", {netlab::packet::FieldDef::int_("Call Source", 32)}});
         // The 'b' run's command line: -NLUA_given 7.
         if (which == 'b') net.set_sim_attr("NLUA_given", netlab::process::AttrValue{std::int64_t{7}});
     };
@@ -134,6 +142,21 @@ std::vector<std::string> reference_lines(char which) {
 }
 
 }  // namespace
+
+TEST_CASE("the unset-attribute probe, second visit: DRY RUN", "[refport][nlua][nlua2]") {
+    for (const char which : std::string("cdefghijklms")) {
+        std::vector<std::string> errors;
+        const auto ours = run_probe(which, errors);
+        INFO("mode " << which);
+        if (const char* dump = std::getenv("NETLAB_NLUA_DUMP")) {
+            std::ofstream f(dump, std::ios::app);
+            for (const auto& l : ours) f << l << '\n';
+            for (const auto& l : errors) f << "ERROR " << l << '\n';
+        }
+        REQUIRE(ours.size() >= 3);
+        CHECK(ours.back() == "NLUA DONE");
+    }
+}
 
 TEST_CASE("the unset-attribute probe: ours runs to its end and agrees with the reference on every line", "[refport][nlua][probe]") {
     std::size_t differing = 0;
