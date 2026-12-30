@@ -67,6 +67,9 @@ struct Result {
     process::StatwireTriggers rxstat_a;  // a's `rxstat` (instat 0) after the run
     process::StatwireTriggers txstat_a;  // a's `txstat` (instat 1)
     std::uint64_t events = 0;
+    // The reception end time in b's receiver state after the run (WlanT_Rx_State_Info::rx_end_time),
+    // which only the reference's wlan_power stage writes (finding W35); -1 when there is no state.
+    double rx_end_b = -1;
 };
 
 std::vector<double> sample_times(const Network& net, ObjId module, std::string_view stat) {
@@ -102,8 +105,8 @@ Result run(const DcfScenario& sc) {
     // The reference's own txdel and ber, which take the rate a frame was sent at from its
     // `Tx Data Rate` field (finding K113). `reference_stages` off is the kernel's txdel.
     if (sc.reference_stages) {
-        REQUIRE(shared->pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
-        REQUIRE(shared->pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
+        // The reference's wlan_txdel, wlan_ber and wlan_power (findings K113 and W35).
+        REQUIRE(refport::install_wlan_stages(*shared).has_value());
     }
     Network net({.seed = 1415, .partitions = sc.partitions, .threads = sc.threads});
     // The reference's formats first: wireless::register_models adds its own `wlan_mac` and
@@ -164,6 +167,11 @@ Result run(const DcfScenario& sc) {
     for (const auto& e : net.errors()) out.errors.push_back(e.message);
     out.end_message = net.end_message();
     out.events = net.sim().events_executed();
+    if (void* st = net.object_state(shared->radio(c.rx_radio).channel_obj); st != nullptr) {
+        NlWlanRxTimes t{};
+        nl_wlan_power_rx_times(st, &t);
+        out.rx_end_b = t.rx_end_time;
+    }
     out.sent_a = sample_times(net, a.source, "Generator.Traffic Sent (packets/sec)");
     out.rcvd_b = sample_times(net, c.sink, "Traffic Sink.Traffic Received (packets)");
     out.delay_b = sample_values(net, c.mac, "Wireless Lan.Delay (sec)");
@@ -254,6 +262,22 @@ TEST_CASE("without the reference's wlan_txdel the reference MAC's ACK goes out a
     REQUIRE(r.ok);
     CHECK(r.errors.empty());
     CHECK(std::abs(r.ack_air_s - 304.0 / 11e6) <= 1e-12);
+}
+
+// W35: the reference's MAC reads its receiver's busy state out of `rx_end_time`, which nothing but
+// the reference's wlan_power stage writes (wlan_power.ps.c:182-189). install_wlan_stages installs
+// it; without it the field keeps its initial value and a frame overlapping another is handed to the
+// MAC as if the receiver were idle (the double backoff of wlan-pcf-vs-dcf, seed 1415, at 0.294 s).
+// b receives only a's data frames, so its last reception ended just before its last delivery.
+TEST_CASE("W35: the reference's wlan_power stage keeps the MAC's reception end time", "[refport][pr][wlan][w35]") {
+    const DcfScenario sc;
+    const Result r = run(sc);
+    REQUIRE(r.ok);
+    REQUIRE(r.errors.empty());
+    REQUIRE_FALSE(r.rcvd_b.empty());
+    std::printf("b: rx_end_time %.17g s, last delivery %.17g s\n", r.rx_end_b, r.rcvd_b.back());
+    CHECK(r.rx_end_b > r.rcvd_b.back() - 1e-3);
+    CHECK(r.rx_end_b <= r.rcvd_b.back());
 }
 
 TEST_CASE("the reference's WLAN MAC: one result at every thread count", "[refport][pr][wlan]") {
