@@ -15298,6 +15298,13 @@ should not spend it again.
   (`sim/modules/bgp/src/formats.cpp`, on a byte field).
 - **Observable:** before the fix, reference C on our kernel that read an unset integer or
   floating point field by index and tested the return code took its success branch with 0.
+- **What the fix moved here:** nothing outside its own tests. A census of the whole suite but
+  the coax collisions gate (146 tests, a throwaway build of `a1f3c825` that logged every read
+  the new rule fails) recorded 13 reads, all of them the probe twin's (`tcp_seg_v2`
+  `MSS Option`, `bpdu_format` `root_path_cost`) and the `[k149]` case's own format. No model,
+  ported or written by hand, read an unset numeric field by index or through the KP layer's
+  `op_pk_nfd_access` in any test. Reference C calls `op_pk_fd_get` or one of its integer, floating point, object id and packet id forms in 14 of our copies' files (60
+  calls); no module written by hand does.
 - **What is left, and where:** the get of an information field the format SETS, which the same
   visit measured and where ours differs (finding K210). A string or byte field is a kind of
   ours with no counterpart in the reference's format files, and stays as it was.
