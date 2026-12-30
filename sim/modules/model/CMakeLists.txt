@@ -164,6 +164,13 @@ target_compile_definitions(netlab_census PRIVATE
   NLM_NODE_MODELS_MD="${CMAKE_SOURCE_DIR}/docs/node-models.md")
 target_link_libraries(netlab_census PRIVATE netlab_devices netlab_model_json netlab_registry)
 add_test(NAME netlab_census_current COMMAND netlab_census --check)
+
+# The attribute store of every library device as its run will read it, for a before/after
+# comparison of a change to how devices are built (not a gate: its output is compared by hand).
+add_executable(netlab_device_store tests/device_store_tool.cpp)
+target_compile_definitions(netlab_device_store PRIVATE
+  NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices" NLM_DEVICE_STORE_PRESETS=1)
+target_link_libraries(netlab_device_store PRIVATE netlab_devices netlab_model_json netlab_registry)
 # The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
 # K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
 add_test(NAME netlab_device_refuses_eth_mac_v2_split
