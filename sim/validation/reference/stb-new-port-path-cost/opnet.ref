@@ -12,15 +12,15 @@ meta edge-tolerance 1000 ps (a sample printed within this of a window edge is re
 meta runs 20
 meta selection probe=NLVC4c
 meta run-duration 120 s (-duration of every run)
-meta exported 2026-12-25T11:46:36Z
-meta command "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLVC4c -duration 120 -seed 0781 -kernel_type development -probe NLVC4c -ov_file NLVC4cs0781 -log_file NLVC4cs0781 -noprompt -"Eth Hub Optimization" "disabled" -"Switch Sim Efficiency" "Enabled" -"LSP Signaling Protocol" "CR-LDP" -"Tracer Packet Redundancy" "Enabled" -"RSVP Sim Efficiency" "Enabled" -"IGMP Sim Efficiency" "Enabled" -"RIP Stop Time" "65" -"RIP Sim Efficiency" "Enabled" -"Tracer Packets Per Interval" "2" -"Background Traffic Start Delay" "30" -"IP Routing Table Export/Import" "Not Used" -"IP Dynamic Routing Protocol" "Default" -"IP Interface Addressing Mode" "Auto Addressed" -"Traffic Scaling Factor" "1.0" -"Traffic Scaling Mode" "Background Traffic" -"ARP Sim Efficiency" "Enabled"
+meta exported 2026-12-25T10:49:27Z
+meta command "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLVC4c -duration 120 -seed 1415 -kernel_type development -probe NLVC4c -ov_file NLVC4cs1415 -log_file NLVC4cs1415 -noprompt -"Eth Hub Optimization" "disabled" -"Switch Sim Efficiency" "Enabled" -"LSP Signaling Protocol" "CR-LDP" -"Tracer Packet Redundancy" "Enabled" -"RSVP Sim Efficiency" "Enabled" -"IGMP Sim Efficiency" "Enabled" -"RIP Stop Time" "65" -"RIP Sim Efficiency" "Enabled" -"Tracer Packets Per Interval" "2" -"Background Traffic Start Delay" "30" -"IP Routing Table Export/Import" "Not Used" -"IP Dynamic Routing Protocol" "Default" -"IP Interface Addressing Mode" "Auto Addressed" -"Traffic Scaling Factor" "1.0" -"Traffic Scaling Mode" "Background Traffic" -"ARP Sim Efficiency" "Enabled"
 meta captured-by netlab-validate parse-export
 meta derived-by netlab-validate parse-export --case stb-new-port-path-cost
 meta statistic-selection probe NLVC4c
 meta case-duration 120.000000 s
 meta simulation-attributes Eth Hub Optimization = disabled, Switch Sim Efficiency = Enabled, LSP Signaling Protocol = CR-LDP, Tracer Packet Redundancy = Enabled, RSVP Sim Efficiency = Enabled, IGMP Sim Efficiency = Enabled, RIP Stop Time = 65, RIP Sim Efficiency = Enabled, Tracer Packets Per Interval = 2, Background Traffic Start Delay = 30, IP Routing Table Export/Import = Not Used, IP Dynamic Routing Protocol = Default, IP Interface Addressing Mode = Auto Addressed, Traffic Scaling Factor = 1.0, Traffic Scaling Mode = Background Traffic, ARP Sim Efficiency = Enabled
 
-value "(global)|Ethernet.Delay (sec)|mean" 0.00050900550798707979
+value "(global)|Ethernet.Delay (sec)|mean" 0.0005090055079870799
 sample "(global)|Ethernet.Delay (sec)|mean" 781 0.00052055712354012382
 sample "(global)|Ethernet.Delay (sec)|mean" 899 0.00052899076041504627
 sample "(global)|Ethernet.Delay (sec)|mean" 1058 0.00052702032777918152
@@ -42,7 +42,7 @@ sample "(global)|Ethernet.Delay (sec)|mean" 7950 0.00051723367215007515
 sample "(global)|Ethernet.Delay (sec)|mean" 9265 0.00051451184383980667
 sample "(global)|Ethernet.Delay (sec)|mean" 9375 0.00050235055037922227
 
-value "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 10.773749999999996
+value "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 10.773749999999998
 sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 781 11.012499999999999
 sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 899 11.9
 sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1058 10.85
@@ -64,7 +64,7 @@ sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 795
 sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9265 10.9125
 sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9375 11.4375
 
-value "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 10.773749999999996
+value "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 10.773749999999998
 sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 781 11.012499999999999
 sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 899 11.9
 sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1058 10.85
@@ -174,7 +174,7 @@ sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 
 sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9265 0
 sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9375 0
 
-value "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 17.501249999999992
+value "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 17.501250000000002
 sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 781 17.487500000000001
 sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 899 18.524999999999999
 sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1058 17.149999999999999
@@ -196,7 +196,7 @@ sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time"
 sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9265 18.012499999999999
 sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9375 18.337499999999999
 
-value "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 17.501249999999992
+value "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 17.501250000000002
 sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 781 17.487500000000001
 sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 899 18.524999999999999
 sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1058 17.149999999999999
@@ -350,7 +350,7 @@ sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 1113
 sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 14152.4
 sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 12866.200000000001
 
-value "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12379.214999999998
+value "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12379.215000000002
 sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 11591
 sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 13291.200000000001
 sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 13586.700000000001
@@ -372,7 +372,7 @@ sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 1275
 sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 13075.200000000001
 sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 11838.799999999999
 
-value "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12290.389999999999
+value "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12290.389999999998
 sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 11699.9
 sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 12887.799999999999
 sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 11436.4
@@ -416,7 +416,7 @@ sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 1219
 sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 13841
 sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 11019.200000000001
 
-value "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12390.360000000001
+value "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12390.359999999999
 sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 11997.799999999999
 sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 11869.9
 sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 11292.200000000001
@@ -460,7 +460,7 @@ sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 0
 sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 0
 sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 0
 
-value "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 68870.999999999985
+value "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 68871
 sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 70848.199999999997
 sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 75657.5
 sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 70043.399999999994
