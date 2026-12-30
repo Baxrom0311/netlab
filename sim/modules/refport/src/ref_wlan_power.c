@@ -9,7 +9,17 @@
  * return value. */
 #include <opnet.h>
 
+/* wlan_support.h brings in oms_basetraf_ext.h, oms_bgutil.h and oms_tan.h, which declare procedures
+ * without a prototype; Clang's -Wpedantic reports that and GCC's does not, as for
+ * src/failrec_prerun.c and src/ref_ip_rte_view.c. */
+#if defined(__clang__)
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wstrict-prototypes"
+#endif
 #include "wlan_support.h"
+#if defined(__clang__)
+#  pragma clang diagnostic pop
+#endif
 #include "netlab/refport/ref_wlan_power.h"
 
 int nl_wlan_power_lock(NlWlanRxTimes* t, double rx_power_thresh, double current_time, double rcvd_power,
