@@ -1,9 +1,12 @@
 # Case notes: `stb-root-and-path-cost`
 
-**State: declared and captured on the reference side (section 5); not built on ours.** There is no
-`ValidationCase` of this name yet. This file exists first so that the seed list, the run, the
-window, the statistics and the band rule are in the history before any capture
-(`sim/docs/validation.md` section 8, step 5).
+**State: built and compared (section 7, 2026-12-30).** Three cases, one per scenario:
+`stb-initial`, `stb-new-root` and `stb-new-port-path-cost`, 21 numbers each. The tree, both hubs,
+the ten stations and the frame delay agree with the reference in all three. Six switch frame
+rates, four in `stb-initial` and two in `stb-new-root`, are INCONCLUSIVE inside their bands: open
+finding W50 (`sim/docs/reference-findings.md`). This file was written before any capture, so that
+the seed list, the run, the window, the statistics and the band rule are in the history first
+(`sim/docs/validation.md` section 8, step 5); sections 6 and 7 were added when our side was built.
 
 ## 1. What the case is
 
@@ -149,8 +152,9 @@ fourteen unrecorded and on the command line); the installation's listing was ide
 each. Events per run: 94 821 to 102 670 (`initial`), 94 889 to 105 062 (`new_root`),
 95 171 to 105 545 (`new_port_path_cost`). The 21 declared vectors of every run were exported with
 `op_cvov -vector_data` at 17 digits; everything is outside this repository
-(`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/`), and `opnet.ref`
-is not written yet.
+(`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/`). The three
+`opnet.ref` files were written from it on 2026-12-26 by `netlab-validate parse-export --case`, from
+one staging file per seed holding that run's 21 exported series with carriage returns removed.
 
 Reduced over [40 s, 120 s) by a script of ours over the exported series (`red124.py`; not the
 harness, so a preview and not the reference file). Means of twenty runs:
@@ -167,3 +171,70 @@ traffic goes round through `SWITCH B` and `node_4`, and the path through `node_5
 switch carries none - lowering that switch's priority to 30000 changes its name and not where the
 traffic flows; in `new_port_path_cost` it is the other way round, through the third switch and
 `node_5`, the 10 Mbit/s side, and the mean delay is two and a half times as long.
+
+## 6. Our side, and where it is not the reference's scenario
+
+One builder, `stb-ring`, for the three cases
+(`sim/modules/validate/src/case_stb_root_and_path_cost.cpp`): this product's own switch, hub, MAC and ON/OFF source, wired
+port for port as the three network models have it - sixteen-port switches and sixteen-port hubs,
+the stations' explicit addresses, `Priority` 30000 on the third switch and `Cost` 50 on port 2 of
+the fourth where the scenarios set them. Three things on our side are not read from the reference:
+
+* **Which switch is the root in `initial`.** With every priority at 32768 the root is the bridge
+  with the lowest address, and the reference assigns the switches' addresses automatically. Ours
+  come from our automatic pool in the order the switches are made, and the builder makes the
+  fourth switch first, the one `initial` names `ROOT`. The reference's own assignment was not
+  established. It does not move a compared number as far as the comparison shows: the blocked
+  side, which is what the root decides, is the reference's in all three cases.
+* **The link delays.** All sixteen links have `delay` `Distance Based`. The node positions are
+  taken as metres and the propagation speed as c; neither the unit nor the speed was
+  established. At these distances the term is under a quarter of a microsecond a link, against a
+  frame delay of 200 microseconds.
+* **The attribute dumps truncate long lists**, so the dumps of `new_root` and
+  `new_port_path_cost` read the same; the port cost was read from that model's EMA text
+  instead.
+
+Two defects of ours were found by this case and fixed before the comparison below: a hub with
+unlinked ports ended the run (W48), and a frame a hub repeated was charged a second transmission
+time (W49).
+
+## 7. The comparison (2026-12-30)
+
+`netlab-validate run` of the three cases, twenty seeds, branch
+`sim/validate-stb-root-and-path-cost` at `12ccbb3f`, GCC 15.2 Debug with ASan and UBSan, against
+the capture of section 5.
+
+**The bands** are the rule of section 2 applied to the two sides' twenty-run spreads (producer:
+the same run at `640b3c7f` under placeholder bands, 2026-12-29; our numbers are identical in the
+two runs): 4 or 5 % on a switch rate, 6 % on the carrying hub, 9 to 20 % on a station, 3 % on the
+delay (4 % in `new_port_path_cost`), and 1e-9 absolute on the three numbers of the blocked side.
+They are in `sim/modules/validate/src/case_stb_root_and_path_cost_bands.inc` and were not changed
+after the comparison under them was read.
+
+| case | pass | fail | inconclusive |
+|---|---|---|---|
+| `stb-initial` | 17 | 0 | 4 |
+| `stb-new-root` | 19 | 0 | 2 |
+| `stb-new-port-path-cost` | 21 | 0 | 0 |
+
+**The tree is the reference's in all three.** The blocked side reads zero on both sides in every
+run: the third switch and `node_5` in `initial` and `new_root`, `SWITCH B` and `node_4` in
+`new_port_path_cost`.
+
+**The delay is the reference's.** Twenty-run means, ours against the reference's: 0.000200311 s
+against 0.000201030 s (`initial`), 0.000200311 against 0.000200956 (`new_root`), 0.000507296
+against 0.000509006 (`new_port_path_cost`), each within 0.4 %. Before W49 one seed of
+`new_port_path_cost` read 0.000846 s.
+
+**The six inconclusive numbers** are the received and forwarded rates of `SWITCH A` and
+`SWITCH B` in `initial` and of `SWITCH B` in `new_root`, 3.3 to 3.4 % under the reference's inside
+a 5 % band. Every switch rate on the carrying side is low by 1.7 to 3.4 %, passing or not. The
+stations already differ: the reference's deliver 1 to 1.6 % more frames than the configured two
+a second over these seeds, and ours, measured over 200 other seeds, deliver 1.9993. Whether the
+reference's source runs high or its twenty runs drew high is not established; finding W50 has
+both sides' numbers and what would settle it. Section 3 said this case does not resolve a
+per-cent difference in rate, and it does not.
+
+**The gates.** `netlab_validate_case_stb_initial`, `netlab_validate_case_stb_new_root` and
+`netlab_validate_case_stb_new_port_path_cost` each demand their line above exactly, so a number that moves in either
+direction fails one.

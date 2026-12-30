@@ -2597,6 +2597,17 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     } else if (n == "uniform_int") {
         spec.name = "uniform_int";
         spec.params = {a, b};
+    } else if (n == "exponential" && a == 0.0) {
+        // Finding W34: the reference accepts a zero mean. Its example network WLAN/PCF_vs_DCF
+        // loads "exponential (0)" at initialisation (traf_gen/bursty_source.pr.c:193) through
+        // oms_dist_load_from_string, which ends the run on a nil handle (oms_dist_support.ex.c
+        // :239-246), and every run of the reference's capture of it ran its minute. netlab::rng
+        // refuses a non-positive mean as its own contract (rng/src/pdf_spec.cpp), so the
+        // distribution a zero mean degenerates to is loaded here instead: a constant 0, with the
+        // exponential's mean and variance, 0 and 0. What the reference draws from it is not
+        // readable from the extraction; -0 * log(u) is 0, and the capture's access point sends.
+        spec.name = "constant";
+        spec.params = {0.0};
     } else if (n == "exponential") {
         spec.name = "exponential";
         spec.params = {a};

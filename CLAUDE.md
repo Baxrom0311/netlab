@@ -160,6 +160,17 @@ the worker pool (`sim/docs/kernel.md`, "The default changed"). Exclude the long 
 before merging anything that touches a module or a reference file. `ospf-convergence` is a case of
 the suite, so its test is `netlab_validate_suite_ospf-convergence`.
 
+A third long gate, since 2026-12-30: `wlan-pcf-vs-dcf`, twenty one-minute runs of the reference's
+PCF_vs_DCF on the reference's own WLAN MAC, registered as twenty tests
+`netlab_validate_suite_long_wlan_pcf_vs_dcf_seed_<seed>` and one comparison
+`netlab_validate_suite_long_wlan_pcf_vs_dcf` that runs nothing (label `long`; the same
+`validate_suite` regex leaves all 21 out). **It is required before merging anything that touches
+wlan or refport**: run it with `ctest -L long`. MEASURED 2026-12-30 at `7bfac881`, GCC 15.2 Debug
+with ASan and UBSan, `ctest -j4 -L long` at load 14-27: 21 of 21 passed in 1 248 s of wall time,
+each seed 220-286 s (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 6). In the same build and
+hour `netlab_validate_tests` took 97 s under `ctest -j4` beside eleven other tests (load 14-27),
+against the ~2000 s above.
+
 ## Two things worth knowing before you debug
 
 - **A GCC internal compiler error on this machine is most likely the machine.** It has logged
