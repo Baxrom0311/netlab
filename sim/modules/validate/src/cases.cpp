@@ -6,6 +6,7 @@
 #include "case_aloha_bus_collisions.hpp"
 #include "case_dist_outcome_visualizer.hpp"
 #include "case_eth_switched_lan.hpp"
+#include "case_stb_root_and_path_cost.hpp"
 #include "case_wlan_dcf.hpp"
 #include "case_wlan_pcf.hpp"
 #include "case_atm_svc_call.hpp"
@@ -548,6 +549,9 @@ CaseCatalogue builtin_cases() {
     (void)cat.add(eth_coax_bus());
     (void)cat.add(eth_coax_collisions_case());  // sim/modules/validate/src/case_eth_coax_collisions.cpp
     (void)cat.add(eth_switched_lan());  // src/case_eth_switched_lan.cpp
+    (void)cat.add(stb_initial());  // src/case_stb_root_and_path_cost.cpp
+    (void)cat.add(stb_new_root());  // src/case_stb_root_and_path_cost.cpp
+    (void)cat.add(stb_new_port_path_cost());  // src/case_stb_root_and_path_cost.cpp
     (void)cat.add(wlan_dcf_two_station());  // src/case_wlan_dcf.cpp
     (void)cat.add(wlan_dcf_two_station_refmac());  // src/case_wlan_dcf.cpp
     (void)cat.add(wlan_pcf_vs_dcf());  // src/case_wlan_pcf.cpp

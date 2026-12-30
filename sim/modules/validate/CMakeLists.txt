@@ -12,6 +12,7 @@ add_library(netlab_validate
   src/case_dist_outcome_visualizer.cpp
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
+  src/case_stb_root_and_path_cost.cpp
   src/case_wlan_dcf.cpp
   src/case_wlan_pcf.cpp
   src/case_atm_svc_call.cpp
@@ -510,6 +511,42 @@ add_test(NAME netlab_validate_case_atm_cbr_ubr_priority
           --json "${CMAKE_CURRENT_BINARY_DIR}/atm-cbr-report.json")
 set_tests_properties(netlab_validate_case_atm_cbr_ubr_priority PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: 22 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 1800)
+
+# The three `stb-*` cases: the reference's own `STB/initial`, `new_root` and `new_port_path_cost`, a
+# ring of four switches and two hubs whose spanning tree is moved by a bridge priority and then by
+# a port cost (sim/validation/cases/stb-root-and-path-cost.md). Declared 2026-12-25 before the
+# capture, twenty seeds, bands by the declared rule from both sides' spread. The tree, the hubs,
+# the ten stations and the delay pass in all three; the switches' frame rates on the carrying side
+# sit 2 to 3 % under the reference's and six of them are INCONCLUSIVE inside their band, which is
+# open finding W50. Each test demands exactly its line, so a number that moves either way fails it.
+#
+# MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run <case>` one after
+# the other with other agents on the machine: 109 s, 146 s and 85 s wall, twenty runs of 120 s
+# each. The budget is over ten times the longest.
+add_test(NAME netlab_validate_case_stb_initial
+  COMMAND netlab-validate run stb-initial
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/stb-initial-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/stb-initial-report.json")
+set_tests_properties(netlab_validate_case_stb_initial PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 17 pass, 0 fail, 4 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 1800)
+add_test(NAME netlab_validate_case_stb_new_root
+  COMMAND netlab-validate run stb-new-root
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/stb-new-root-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/stb-new-root-report.json")
+set_tests_properties(netlab_validate_case_stb_new_root PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 19 pass, 0 fail, 2 inconclusive, 0 without reference, 0 error"
+  TIMEOUT 1800)
+add_test(NAME netlab_validate_case_stb_new_port_path_cost
+  COMMAND netlab-validate run stb-new-port-path-cost
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/stb-new-port-path-cost-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/stb-new-port-path-cost-report.json")
+set_tests_properties(netlab_validate_case_stb_new_port_path_cost PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 21 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
