@@ -576,6 +576,13 @@ void ProcessorModule::take_level(int index, double value, std::uint64_t seq) {
     if (seq != 0) w.seq = seq;
 }
 
+bool ProcessorModule::node_withholds(IntrptType t, ObjId source, SimTime now) const {
+    if (!node_may_fail_) return false;
+    if (t == IntrptType::BeginSim || t == IntrptType::EndSim || t == IntrptType::Procedure) return false;
+    if (t == IntrptType::Fail && source == node_) return false;
+    return !net_->condition_at(node_, now);
+}
+
 void ProcessorModule::schedule_regular() {
     if (intrpts_.interval <= SimTime{} || !kctx_) return;
     (void)post(*this, kctx_->now() + intrpts_.interval, make_envelope(IntrptType::Regular, 0, -1, ProHandle{}));
@@ -588,6 +595,17 @@ KpStatus ProcessorModule::deliver_now(ProcessorModule& dest, Interrupt in, packe
     if (dest.part_ != part_) return kp_fail(KpError::CrossPartition);
     if (net_->after_end(kctx_->now())) return kp_fail(KpError::SimEnded);
     if (dest.disabled_) return kp_fail(KpError::Disabled);
+    if (dest.node_withholds(in.type, in.source, kctx_->now())) {
+        // Its node is disabled (finding K154): no interrupt. A packet still goes into its input
+        // stream, where it waits, as the reference leaves one; the caller is not told.
+        if (pk) {
+            if (in.strm < 0 || static_cast<std::size_t>(in.strm) >= dest.in_.size()) return kp_fail(KpError::InvalidStream);
+            dest.in_[static_cast<std::size_t>(in.strm)].queue.push_back(std::move(*pk));
+        } else if (in.type == IntrptType::Stat) {
+            dest.note_masked_stat(in.stat, in.stat_value);
+        }
+        return {};
+    }
     auto ctx2 = kctx_->rebind(dest.kid_);
     if (!ctx2) return kp_fail(KpError::CrossPartition);
     in.time = kctx_->now();
@@ -653,6 +671,21 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     }
     if (disabled_) return;
     if (env->type != IntrptType::EndSim && !env->at_end && net_->after_end(ctx.now())) return;
+    if (node_withholds(env->type, env->source, ctx.now())) {
+        // Its node is disabled (finding K154, measured in the reference): the interrupt is
+        // consumed and not deferred. A packet waits in its input stream with no interrupt; a
+        // statistic wire's level is kept as a masked one's is; the regular sequence goes on.
+        if (env->type == IntrptType::Stream) {
+            if (env->index >= 0 && static_cast<std::size_t>(env->index) < in_.size())
+                in_[static_cast<std::size_t>(env->index)].queue.push_back(std::move(env->pk));
+        } else if (env->type == IntrptType::Stat) {
+            note_masked_stat(env->index, env->stat_value, env->stat_seq);
+        } else if (env->type == IntrptType::Regular) {
+            ScopedContext sc(this, &ctx, nullptr);
+            schedule_regular();
+        }
+        return;
+    }
     // A disabled interrupt is dropped, but a packet is still deposited in its input stream.
     const bool enabled = intrpt_enabled(env->type, env->index);
     if (!enabled && env->type != IntrptType::Stream) {

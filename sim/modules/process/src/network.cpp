@@ -698,6 +698,7 @@ KpStatus Network::post_failure(ObjId obj, SimTime at, bool recover) {
             return kp_fail(KpError::InvalidArgument);
         }
         rec.changes.push_back(at);
+        mark_node_may_fail(obj);
     }
     failures_posted_ = true;
     for (auto& m : mods_) {
@@ -734,6 +735,21 @@ KpStatus Network::post_link_failure(ObjId link, SimTime at, bool recover) {
         if (auto r = post_type(*m, at, recover ? IntrptType::Recover : IntrptType::Fail, 0, link, 0); !r) return r;
     }
     return {};
+}
+
+// A node with a `condition` timeline: each of its modules but a transceiver reads it before an
+// interrupt is delivered (ProcessorModule::node_withholds, finding K154). A transceiver is exempt
+// because the reference's has no process -- its pipeline is the kernel's, and it refuses what
+// arrives while the node is down itself (finding K152) -- so withholding its interrupts would
+// leave a frame in its stream that the reference never has.
+void Network::mark_node_may_fail(ObjId node) {
+    for (auto& m : mods_) {
+        if (m->node_ != node) continue;
+        const ModuleKind k = m->kind_;
+        const bool transceiver = k == ModuleKind::PtTx || k == ModuleKind::PtRx || k == ModuleKind::BuTx ||
+                                 k == ModuleKind::BuRx || k == ModuleKind::RaTx || k == ModuleKind::RaRx;
+        if (!transceiver) m->node_may_fail_ = true;
+    }
 }
 
 void Network::mark_link_may_fail(ObjId link) {
@@ -980,7 +996,10 @@ KpStatus Network::run_until(SimTime end, bool final) {
         for (std::size_t i = 0; i < objects_.size(); ++i) {
             const auto id = static_cast<ObjId>(i);
             if (objects_[i].type != ObjType::Node || node_conds_.contains(id)) continue;
-            if (!condition_at(id, sim_->now())) node_conds_.try_emplace(id, NodeCondRec{false, {}});
+            if (!condition_at(id, sim_->now())) {
+                node_conds_.try_emplace(id, NodeCondRec{false, {}});
+                mark_node_may_fail(id);
+            }
         }
         started_ = true;
         const SimTime t0 = sim_->now();
