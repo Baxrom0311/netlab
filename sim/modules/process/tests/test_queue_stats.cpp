@@ -91,11 +91,12 @@ const std::vector<Step> kCapturedOpening = {
 };
 
 // Drives one queue module through `steps` from self interrupts, one interrupt per distinct
-// instant, and returns the module.
+// instant, and returns the module. The hooks outlive the call, so they hold their own copy of
+// the schedule.
 ObjId add_driven_queue(Network& net, const std::string& node, const std::string& model,
                        const std::vector<Step>& steps, Tally& tally, kernel::PartitionId part = 0) {
     auto h = add_scripted(net, model);
-    h->on_init = [&steps](Process&) {
+    h->on_init = [steps](Process&) {
         std::int64_t last = -1;
         for (const Step& s : steps) {
             if (s.at_us == last) continue;
@@ -103,7 +104,7 @@ ObjId add_driven_queue(Network& net, const std::string& node, const std::string&
             (void)op_intrpt_schedule_self(us(s.at_us), 0);
         }
     };
-    h->on_intrpt = [&steps, &tally](Process&, const Interrupt& in) {
+    h->on_intrpt = [steps, &tally](Process&, const Interrupt& in) {
         if (in.type != IntrptType::Self) return;
         for (const Step& s : steps) {
             if (us(s.at_us) != in.time) continue;
