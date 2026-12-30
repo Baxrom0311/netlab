@@ -546,9 +546,6 @@ set_source_files_properties(
   ref/src/ip_rte_slot.ex.c
   ref/src/ip_sim_attr_cache.ex.c
   ref/src/umts_gtp_support.ex.c
-  ref/src/umts_gtp.pr.c
-  ref/src/umts_sgsn.pr.c
-  ref/src/umts_logical_ch_support.ex.c
   ref/src/oms_dim_stat_support.ex.c
   ref/src/oms_log_support.ex.c
   ref/src/oms_path_support.ex.c
@@ -558,6 +555,21 @@ set_source_files_properties(
 set_source_files_properties(ref/src/oms_buffer.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
+# umts/umts_gtp.pr.c, umts/umts_sgsn.pr.c and their one new support file umts_logical_ch_support.ex.c,
+# 2026-12-30 (sim/umts-gtp), measured with GCC 15.2 Debug when they joined the build: everything
+# they raise beyond the block above's classes (the generated `op_sv_ptr`, the conversion family,
+# unused parameters) is one more, in umts_gtp.pr.c alone:
+#   * -Wformat-overflow, 3 sites (:1170, :1383, :1575), GCC: sprintf into a 128-byte `msg1`, each
+#     inside `if (ltrace_active)`, the ODB trace. At :1170 and :1383 the `%s` is an address
+#     ip_address_print wrote, at most 15 characters, which GCC cannot see. At :1575 it is an SGSN's
+#     node name and its address, which a long enough name would overflow: the reference's defect,
+#     reached only with the trace on. Compiled as written.
+set_source_files_properties(ref/src/umts_sgsn.pr.c ref/src/umts_logical_ch_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(ref/src/umts_gtp.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
 # The first six files of igrp's 33-file link closure, 2026-12-22: the ones sim/tools/opnet/
 # port_rank.py says link as the product stands. Three need nothing beyond the block above. Counts
 # are from this machine's GCC 15.2 build of the target; each class below is the reference's code,
