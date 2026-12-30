@@ -308,11 +308,12 @@ DEFERRED = {
     'docsis_standalone_cm': 'first passes on the merge with #330, after this landing was verified: the next landing',
     'pnni_rte': 'first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing',
 }
-# First pass on the merge with #346 (sim/ip-support, whose IP support cycle was their only cause),
-# after this landing had been verified: the next landing, with the two above.
-for _m in ('app_demand', 'ip_attribute_definer', 'oms_basetraf_src', 'qos_attribute_definer', 'tpal_aal5_if_v2',
-           'umts_sgsn'):
-    DEFERRED[_m] = 'first passes on the merge with #346 (the IP support cycle was its cause): the next landing'
+# Six first passed on the merge with #346 (sim/ip-support, whose IP support cycle was their only
+# cause). The second landing (2026-12-30) takes ip_attribute_definer, qos_attribute_definer and
+# tpal_aal5_if_v2; of the other three, oms_basetraf_src and umts_sgsn are another branch's (below)
+# and app_demand waits for the one model that creates it.
+DEFERRED['app_demand'] = ('its only creator, gna_clsvr_mgr, does not link (its child h323_mgr): it lands with '
+                          'gna_clsvr_mgr, not as a model nothing creates')
 
 
 # Models another branch owns, with their integration and cases: measured here like every other,
@@ -320,6 +321,9 @@ for _m in ('app_demand', 'ip_attribute_definer', 'oms_basetraf_src', 'qos_attrib
 OWNED_ELSEWHERE = {
     'atm_spvx_conf': 'sim/atm-spvc',
     'oms_atm_spvx_conf': 'sim/atm-spvc',
+    'oms_basetraf_src': 'sim/atm-spvc',
+    # The three SGSN gateways need umts_gtp as well, and the two share their support closure.
+    'umts_sgsn': 'the llm agent, with umts_gtp',
 }
 
 
