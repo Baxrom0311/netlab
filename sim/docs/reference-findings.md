@@ -13095,6 +13095,10 @@ should not spend it again.
   `sim/modules/validate/src/case_atm_cbr_ubr.cpp`,
   `sim/modules/model/tests/test_atm_devices.cpp` and `sim/modules/refport/tests/test_atm_models.cpp`.
   The last of these had its own copy of the same steps since 2026-12-23, and now uses the helper.
+  Since 2026-12-30 (branch `sim/device-stale-fields`) the document carries the node model's four
+  rows: `ATM Parameters` was refused whole for one field the row no longer declares, `Background
+  Traffic Characteristics`, and is now carried without it (`module_attrs.tsv`;
+  `sim/docs/node-models.md` 2b). Nothing applies a carried value yet; that is fix (b).
 - **What differs:** without fix (a), a library switch's ports 1-3 find no row. The reads fail, and
   `ams_atm_sw_qos_parms_read` stores whatever was on the stack as the port's supported ppCDV,
   maxCTD and CLR for all five classes. Call admission compares a call's requested parameters with

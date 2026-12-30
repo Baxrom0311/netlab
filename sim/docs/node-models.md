@@ -2935,6 +2935,13 @@ says so. 5,279 fields were dropped:
 | a field of that name nested deeper, where the value does not type: `Redistribution` "Off", which the new field's map does not hold (RIP 96, EIGRP 96, IS-IS 90, IGRP 3) | 285 |
 | a field of that name nested deeper, whose default the value differs from | 0 |
 
+So no dropped value is known to differ from what the field that replaced it holds: where the
+field moved, the value is that field's default (694), or the old symbol "Off" (285), which the new
+field's map no longer names -- whether the reference reads "Off" as its default there is not
+settled, and those 285 are named in the file. `test_device_library.cpp` pins 5,279 and 0. The documents of the affected devices grow with the carried values, filled out
+per row: the library is 49.4 MB, against 32.7 MB, and gzip-compressed 1.90 MB against 1.30 MB;
+`inet.json` alone is 16.2 MB, against 8.0 MB.
+
 It moves no run, since nothing applies the values yet (C does). Measured on `422f1b92`, GCC 15.2.0
 Debug ASan/UBSan, same tree, against main `ad814948`: **0 of 141 statistics moved**;
 eth-coax-collisions' report 0 of 856 leaves differ, atm-uni-svc-call's 0 of 820 and
@@ -2943,12 +2950,6 @@ now carries its `ATM Parameters` with the node model's four port rows. `netlab_d
 passes with no pin moved, and `netlab_census --write` leaves the census as it was. (wlan-pcf-vs-dcf,
 the third case that builds a library device, was not rerun: its `wlan_station_adv` document is the
 same before and after, and no code changed.)
-
-So no dropped value is known to be lost: where the field moved, the value is the new field's
-default or the old symbol "Off", which the new map no longer names. `test_device_library.cpp`
-pins 5,279 and 0. The documents of the affected devices grow with the carried values, filled out
-per row: the library is 49.4 MB, against 32.7 MB, and gzip-compressed 1.90 MB against 1.30 MB;
-`inet.json` alone is 16.2 MB, against 8.0 MB.
 
 **The preset cross-check, and the 1,229 against 1,230.** `module_attr_presets.tsv` has 1,742
 rows: 513 "Default (Host)" and 1,229 "Default (Switch)". The documents reproduce every one of
@@ -2979,7 +2980,8 @@ documents now carry them. What reads `packet formats` of a library device is
 it (the DOCSIS bus carries seven `docsis_*` formats), so no device's coverage moves.
 
 **Size.** The documents write a process module's attribute value on one line; indented, the
-nested rows made the library 80 MB, on one line it is about 30 MB, against 12.8 MB before. Most of
+nested rows made the library 80 MB, on one line it is about 30 MB, against 12.8 MB before (49.4 MB
+since the stale row fields are dropped rather than the values, above). Most of
 it is routing parameters filled out per interface (in `inet.json`, `RSVP Protocol Parameters`,
 `ip router parameters` and `IS-IS Parameters` hold 4.1 of its 5.9 MB of values). Each row is
 written filled out so that applying a value needs no declaration; writing only the fields a row
