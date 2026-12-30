@@ -12,6 +12,7 @@
 // from its own table rather than driving the blocks itself.
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <optional>
 #include <string>
@@ -204,6 +205,10 @@ netmodel::Stage wlan_ber_stage();
 // reference MAC on this medium reads an `rx_end_time` that nothing writes (finding W35). Install
 // with replace(StageId::Power, wlan_power_stage(shared, pipeline.stage(StageId::Power))).
 netmodel::Stage wlan_power_stage(const wireless::WirelessShared& shared, netmodel::Stage power);
+// The three together, on `shared`'s pipeline: wlan_txdel, wlan_ber, and wlan_power over the power
+// stage it replaces. What every medium a reference WLAN MAC runs on needs (findings K113 and W35);
+// the error names the stage that could not be installed. `shared` must outlive the pipeline's use.
+std::expected<void, std::string> install_wlan_stages(wireless::WirelessShared& shared);
 
 // The formats the ported ATM translator, switch and layer create -- ams_atm_cell,
 // ams_neighbor_notify, ams_qos -- from the reference's format files (src/atm_formats.cpp).

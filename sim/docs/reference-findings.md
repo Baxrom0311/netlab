@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 100
+    open findings: 99
 
 ## Settled by a reading, and NOT a finding
 
@@ -4366,10 +4366,9 @@ should not spend it again.
 ### W35 — a reference MAC on this medium reads a reception end time that nothing writes, and is handed every overlapping frame
 
 - **Module:** refport
-- **Status:** open, VERIFIED 2026-12-28: read on both sides, and measured as a crash of
-  `wlan-pcf-vs-dcf` at seed 1415. Fixed for that case's builder on branch `sim/wlan-pcf-vs-dcf`;
-  the other pipelines that carry the reference's MAC do not install the fix yet, which is why the
-  entry stays open.
+- **Status:** closed 2026-12-30 (branch `sim/wlan-w35-stage`), VERIFIED 2026-12-28: read on both
+  sides, and measured as a crash of `wlan-pcf-vs-dcf` at seed 1415. Fixed first for that case's
+  builder (PR #372), then on every pipeline that carries the reference's MAC.
 - **Reference:** `pipeline_stages/wlan_power.ps.c:140-306`. The power stage reads the state the
   MAC hangs on its receiver channel (`op_ima_obj_state_get`, `:159-160`; the MAC sets it at
   `wireless_lan/wlan_mac.pr.c:1576-1597`). A frame that arrives while `rx_end_time` is still ahead
@@ -4396,19 +4395,34 @@ should not spend it again.
 - **Observable:** in `wlan-pcf-vs-dcf`, a crash 0.29 s into seed 1415 (Debug, ASan and UBSan, GCC
   15.2.0, `netlab_wlan_pcf_tests "[pcf][smoke]"`, 2026-12-28). Wherever frames overlap at a
   reference MAC on this medium: duplicate transmissions, frames received that the reference
-  counts as noise, and busy periods that end early. Not yet measured in the two-station refmac
-  case or the grid.
+  counts as noise, and busy periods that end early. Measured in the two-station refmac case, where
+  nothing overlaps and nothing moved, and in the grid, where rows 5 and 6 moved (below).
 - **Fixed, for `wlan-pcf-vs-dcf`:** `refport::wlan_power_stage` (`sim/modules/refport/src/ref_wlan_stages.cpp`,
   the decision in `sim/modules/refport/src/ref_wlan_power.c`), installed by
   `sim/modules/validate/src/case_wlan_pcf.cpp`. The promotion's `Accept` write (`:199-201`) and the
   beacon-reliability evaluation (`:238-277`) stop the run rather than be skipped; neither is
   reachable in that case (one band, roaming off). With it the smoke run passes: 2 s, 170684
   events, every station's MAC delivering.
-- **Open:** install the stage in `case_wlan_dcf.cpp`'s two builders and the three tests, and re-run
-  the refmac grid and the two-station refmac case, whose figures were taken without it.
-- **Tests:** `netlab_refport_tests "[w35]"` (the lock decision, 11 assertions) and
-  `netlab_wlan_pcf_smoke`. Falsified: on 54fa2fd6, which is this branch before the stage, the
-  smoke run ends in the SEGV above; with it, it passes.
+- **Fixed, everywhere (2026-12-30):** `refport::install_wlan_stages`
+  (`sim/modules/refport/src/ref_wlan_stages.cpp`) installs `wlan_txdel`, `wlan_ber` and this stage
+  together, and every pipeline that carries the reference's MAC calls it: the two-station refmac
+  case and the refmac grid (`sim/modules/validate/src/case_wlan_dcf.cpp`), `wlan-pcf-vs-dcf`, and
+  the three tests named under Ours.
+- **Re-run with the stage** (Debug, ASan and UBSan, GCC 15.2.0, built at `7db28311`, 2026-12-30):
+  the two-station refmac case passes 29 of 29 and its whole report is identical, line for line, to
+  the run on `caf456fb` without the stage: nothing overlaps in it, so the stage only keeps the
+  reception end time. The grid's rows 0 to 4 are identical line for line to the run on `39710b93`.
+  Rows 5 and 6, where frames do overlap, moved in the reference MAC's column and pass: row 5's `a`
+  media access delay mean 2.604 ms to 2.630 ms (band 0.81 ms), `c` retransmissions 141.6 to 145.4
+  (band 25.7); row 6 in the fourth significant figure or later. `wlan-pcf-vs-dcf`'s long gate:
+  21 of 21, its numbers unchanged to the digits of its band table.
+- **Tests:** `netlab_refport_tests "[w35]"`: the lock decision (11 assertions), and "W35: the
+  reference's wlan_power stage keeps the MAC's reception end time", which reads `rx_end_time` out
+  of the receiving MAC's state after a two-station run; and `netlab_wlan_pcf_smoke`. Falsified:
+  on 54fa2fd6, which is the PCF branch before the stage, the smoke run ends in the SEGV above; with
+  it, it passes. With the power stage taken out of `install_wlan_stages` alone, the new test reads
+  `rx_end_time` 0 s against a last delivery at 1.00030330606 s and fails
+  (`test_wlan_mac.cpp:279`); restored, `rx_end_time` is 1.00030330606 s and it passes.
 
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
@@ -15088,43 +15102,52 @@ should not spend it again.
   addresses of `inet_encap_req` have a store now, which keeps the caller's pointer beside the
   ICI; what that leaves different is finding K147.
 
-### K145 — op_pk_nfd_get of an integer or floating point field nobody set: the reference fails, ours answers 0
+### K145 — op_pk_nfd_get of an integer or floating point field nobody set: the reference fails, ours answered 0
 
 - **Module:** process (the KP layer), refport (the C entry points)
-- **Status:** open 2026-12-28, VERIFIED on the reference's kernel by the NLUA probe
+- **Status:** closed 2026-12-30, VERIFIED on the reference's kernel by the NLUA probe
   (`sim/tools/opnet/probes/unset-attrs/`, networks NLUA4 and NLUA5; its output is `run.txt`
-  there, lines P4 and Q5): ours differs and is not changed here
+  there, lines P4 and Q5): a defect of ours, fixed for the calls that were measured
 - **Reference:** `tcp/tcp_conn_v3.pr.c` and 100 other call sites of the model library test
   `op_pk_nfd_get (...) == OPC_COMPCODE_FAILURE` (101 lines in its `.pr.c` and `.ex.c` files);
   the formats probed are `tcp/tcp_seg_v2.pk.m` (`MSS Option`, integer, unset at creation) and
   `bridges/bpdu_format.pk.m` (`root_path_cost`, floating point, unset at creation)
 - **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_nfd_get`, which every typed getter goes
-  through, reads the record's value whether or not the field is set)
-- **What differs:** the reference's `op_pk_nfd_get` of a field that exists in the format and
+  through; until 2026-12-30 it read the record's value whether or not the field was set)
+- **What differs:** nothing any more, for these calls. The reference's `op_pk_nfd_get` of a field that exists in the format and
   that nobody set returns FAILURE, leaves the destination as it was, and prints nothing: no
   recoverable error, unlike a field the format does not have (line P6, which does print one).
-  `op_pk_nfd_is_set` stays false before and after. Ours returns SUCCESS and writes 0. For a
+  `op_pk_nfd_is_set` stays false before and after. Until 2026-12-30 ours returned SUCCESS and wrote 0; it fails now, with the destination untouched. For a
   STRUCTURE field ours already fails and leaves the destination (line R2, the same on both). So
   a packet field is the opposite of an ICI attribute, which reads SUCCESS and zero when nobody
   wrote it (finding K2): the two were measured by the same method and must not be argued from
   one to the other.
 
-  | line | field | reference | ours |
+  | line | field | reference | ours until 2026-12-30 |
   |---|---|---|---|
   | P4 | `tcp_seg_v2` `MSS Option`, integer, unset | FAILURE, untouched | SUCCESS, 0 |
   | Q5 | `bpdu_format` `root_path_cost`, floating point, unset | FAILURE, untouched | SUCCESS, 0 |
   | R2 | `tcp_seg_v2` `fields`, structure, unset | FAILURE, untouched | the same |
   | P2, P3 | `Window Scaling Option` set then got | SUCCESS, 3, still set | the same |
   | P6 | a field the format does not have | FAILURE, untouched, a recoverable error | FAILURE, untouched |
-- **Observable:** a ported model that reads an optional field without asking `op_pk_nfd_is_set`
-  first, and relies on its own variable keeping the value it had, sees 0 here instead. None is
-  known; none was looked for beyond the count above.
-- **Why it was not fixed with the probe:** the change is one line, and it could not be made
-  alone. Until 2026-12-30 our hand-written formats did not record which fields the reference
-  sets at creation (finding K146), so failing the get of an unset field would have failed gets
-  the reference answers. K146 is closed; this is next.
-- **Tests:** `netlab_refport_tests "[nlua]"` (`sim/modules/refport/tests/test_nlua_probe.cpp`)
-  pins ours and the reference's line for each, and fails if either moves.
+- **Observable:** before the fix, a ported model that read an optional field without asking
+  `op_pk_nfd_is_set` first, and relied on its own variable keeping the value it had, saw 0.
+- **What the fix moved here:** the modules written by hand read fields through the same getter,
+  37 call sites, most with a fallback. A census of the whole suite but the coax collisions gate
+  (144 tests, a throwaway build that logged every get the new rule fails) found two fields
+  beside the probes' own: `gna`'s `http command` (59 gets; the video SETUP packet of
+  `sim/modules/apps/src/media.cpp` does not write it, the parsed header now holds -1 where it
+  held 0, and nothing reads that member) and `gna`'s `seg total bits` (35801 gets; the fallback
+  is 0, which is what the get answered before). No call site whose fallback is not 0 was reached
+  with its field unset. Of the 141 validation statistics, 0 moved between main `97c423ad` and
+  the change on it (GCC, the unoptimised build with ASan and UBSan; the loaded coax case's
+  collisions report byte for byte the same).
+- **What is left, and where:** the by-index `op_pk_fd_get` family and `op_pk_nfd_access`, which
+  the probe did not exercise and which still answer an unset numeric field's 0 (finding K149).
+- **Tests:** `netlab_process_tests "[k145]"` (unset fails for the three numeric kinds; set at
+  creation, written with a zero, and stripped); `netlab_refport_tests "[nlua]"`
+  (`sim/modules/refport/tests/test_nlua_probe.cpp`), where ours now prints the reference's line
+  for P4 and Q5 and all 40 lines agree.
 
 ### K146 — which packet fields a format sets at creation: our hand-written formats did not say
 
@@ -15245,6 +15268,28 @@ should not spend it again.
   alone; then holding declared defaults to the table in
   `sim/modules/validate/tests/test_pk_reference_fields.cpp`, as the ICI test does for attributes.
 - **Tests:** none pins the 17. `netlab_format_agreement_tests "[pk]"` holds the flag only.
+
+### K149 — an unset numeric field read by index, or by op_pk_nfd_access: ours still answers 0
+
+- **Module:** process (the KP layer), refport (the C entry points)
+- **Status:** open 2026-12-30, unverified: not measured on the reference's kernel. The named
+  get of the same field was (finding K145), and it fails there.
+- **Reference:** `wireless_lan/wlan_support.ex.c:37-58` (the WLAN MACs keep every field's index
+  in a variable) and the models that read by it with `op_pk_fd_get`: `wlan_mac.pr.c:2246` of
+  our copy (`sim/modules/refport/ref/src/`) reads `Type` so. What the kernel answers for a numeric field nobody
+  set, read by index or with `op_pk_nfd_access`, is in the kernel's binary.
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_fd_get` and its typed forms;
+  `op_pk_nfd_access`): each answers the field's value, 0, with SUCCESS, set or not. A structure
+  field read by index already fails when unset (`struct_get`).
+- **What differs:** possibly the same as finding K145 did. A named field and a numbered one are
+  one field in the reference's packet, so the likelier answer is that the get by index fails
+  too; it was left alone because the K145 rule is held to what was measured.
+- **Observable:** reference C on our kernel that reads an unset integer or floating point
+  field by index and tests the return code would take its success branch with 0.
+- **What would settle it:** two lines added to the NLUA probe
+  (`sim/tools/opnet/probes/unset-attrs/nlua_code.c`): `op_pk_fd_get` by the index of
+  `MSS Option` on a fresh `tcp_seg_v2`, and `op_pk_nfd_access` of the same field.
+- **Tests:** `netlab_process_tests "[k145]"` pins that `op_pk_nfd_access` still succeeds.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 
