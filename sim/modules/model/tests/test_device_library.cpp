@@ -465,7 +465,6 @@ TEST_CASE("module_attrs.tsv accounts for every module attribute value the docume
                 if (m.kind == ModuleKind::Processor || m.kind == ModuleKind::Queue)
                     for (const auto& a : m.attrs) {
                         INFO(nm.name << " " << m.name << " " << a.name);
-                        CHECK_FALSE(a.name.ends_with(" preset"));  // the preset table's spelling
                         in_docs.emplace(nm.name, m.name, a.name);
                     }
     std::set<std::tuple<std::string, std::string, std::string>> carried;
@@ -526,14 +525,14 @@ TEST_CASE("module_attrs.tsv accounts for every module attribute value the docume
     CHECK(status["out of scope"] == kAttrsOutOfScope);
 }
 
-// Finding K117's preset table, module_attr_presets.tsv, read `MAC Parameters` of the four MAC
-// models out of the .nd.m strings; the documents now carry the same choice as a typed value. Every
-// row of the table is reproduced: "Default (Host)" is the model's own default and restates it,
-// "Default (Switch)" is carried. The documents carry one more than the table's 1229: the token-ring
-// MAC of tr_pkt_analyzer_adv, whose node model spells "Default (Switch)" out field by field and
-// which the table's script refuses (it reads spelled-out values for ethernet_mac_v2 only). That is
-// the 1,230 the classifier counted. Every carried value of one MAC model is the same value.
-TEST_CASE("the documents' typed MAC Parameters reproduce module_attr_presets.tsv",
+// The four MAC models' `MAC Parameters`, which finding K117's preset table read out of the .nd.m
+// strings until 2026-12-30 and the documents now carry as typed values, applied by
+// instantiate_device (sim/docs/node-models.md 2b). Every carried value of one MAC model is the same
+// value, the "Default (Switch)" row, Promiscuous Mode enabled: 1,229 ports of bridges and switches
+// whose node models name that symbol, and the token-ring MAC of tr_pkt_analyzer_adv, whose node
+// model spells it out field by field and which the table never had. A "Default (Host)" restates
+// the model's own default and is not carried.
+TEST_CASE("every carried MAC Parameters of the four MAC models is that model's Default (Switch) row",
           "[model][devices][module-attrs][k117]") {
     const std::set<std::string> macs{"eth_mac_v2", "ethernet_mac_v2", "fddi_mac_v4", "tr_mac_op_v2"};
     std::map<std::pair<std::string, std::string>, const Module*> mods;
@@ -541,51 +540,28 @@ TEST_CASE("the documents' typed MAC Parameters reproduce module_attr_presets.tsv
     for (const auto& l : lib)
         for (const auto& nm : l.model.node_models)
             for (const auto& m : nm.modules) mods.emplace(std::pair{nm.name, m.name}, &m);
-    std::map<std::pair<std::string, std::string>, std::string> st;
-    for (const auto& r : tsv_rows(library_dir() / "module_attrs.tsv"))
-        if (r[2] == "MAC Parameters") st.emplace(std::pair{r[0], r[1]}, r[5]);
     const auto mac_params = [](const Module& m) -> const Value* {
         for (const auto& a : m.attrs)
             if (a.name == "MAC Parameters") return &a.value;
         return nullptr;
     };
-
-    std::size_t host = 0, sw = 0;
-    std::set<std::pair<std::string, std::string>> table;
-    for (const auto& r : tsv_rows(library_dir() / "module_attr_presets.tsv")) {
-        REQUIRE(r.size() == 4);
-        const std::pair key{r[0], r[1]};
-        INFO("preset " << r[0] << " " << r[1] << " " << r[3]);
-        table.insert(key);
-        REQUIRE(mods.contains(key));
-        REQUIRE(st.contains(key));
-        if (r[3] == "Default (Switch)") {
-            ++sw;
-            CHECK(st[key] == "carried");
-            CHECK(mac_params(*mods[key]) != nullptr);
-        } else {
-            REQUIRE(r[3] == "Default (Host)");
-            ++host;
-            CHECK(st[key] == "restates");
-            CHECK(mac_params(*mods[key]) == nullptr);
-        }
-    }
-    CHECK(sw == 1229);
-    CHECK(host == 513);
-
     std::map<std::string, const Value*> first;
     std::size_t carried = 0;
-    std::vector<std::pair<std::string, std::string>> beyond;
     for (const auto& [key, m] : mods) {
         if (!macs.contains(m->process_model)) continue;
         const Value* v = mac_params(*m);
         if (v == nullptr) continue;
         ++carried;
         INFO(key.first << " " << key.second << " " << m->process_model);
-        if (!table.contains(key)) beyond.push_back(key);
         auto [it, fresh] = first.emplace(m->process_model, v);
         if (!fresh) CHECK(*it->second == *v);
+        REQUIRE(v->kind == model::ValueKind::List);
+        REQUIRE(v->items.size() == 1);
+        bool promiscuous = false;
+        for (const auto& f : v->items.front().fields)
+            if (f.name == "Promiscuous Mode") promiscuous = f.value.kind == model::ValueKind::Bool && f.value.b;
+        CHECK(promiscuous);
     }
     CHECK(carried == 1230);
-    CHECK(beyond == std::vector<std::pair<std::string, std::string>>{{"tr_pkt_analyzer_adv", "mac"}});
+    CHECK(first.size() == 4);
 }

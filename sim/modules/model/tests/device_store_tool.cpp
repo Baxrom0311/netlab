@@ -101,13 +101,6 @@ int main(int argc, char** argv) {
         }
         lib.push_back(std::move(*m));
     }
-#ifdef NLM_DEVICE_STORE_PRESETS
-    // The preset table, while it exists: the device tests apply it, so the comparison does too.
-    if (auto r = model::apply_module_attr_presets(lib, slurp(dir / "module_attr_presets.tsv")); !r) {
-        std::cerr << "netlab_device_store: " << r.error() << "\n";
-        return 1;
-    }
-#endif
 
     std::vector<std::string> lines;
     std::size_t built = 0, refused = 0;

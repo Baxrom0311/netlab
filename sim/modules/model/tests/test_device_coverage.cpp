@@ -1914,7 +1914,9 @@ struct TrLanCfg {
     bool two_links = false;  // without stations: both ports of each bridge joined to the other's
     std::size_t port = 1;    // which port of each bridge the bridge-to-bridge link joins, in document order
     bool stations = true;
-    bool presets = true;  // library/devices/module_attr_presets.tsv applied
+    // true: each MAC carries the `MAC Parameters` row its node model gives it; false: the row is
+    // taken out of the documents, and every MAC has its model's own default, a host's
+    bool node_model_rows = true;
     // "high dest address" of each station's tr_mac_interface; -2 is the model's default, "Maximum
     // Dest Address"
     std::int64_t high_dest = -2;
@@ -1933,8 +1935,11 @@ struct TrLanCfg {
 TrLanResult run_tr_lan(const TrLanCfg& c) {
     TrLanResult out;
     auto lib = load_library();
-    if (c.presets)
-        REQUIRE(model::apply_module_attr_presets(lib, read_file(library_dir() / "module_attr_presets.tsv")).has_value());
+    if (!c.node_model_rows)
+        for (auto& doc : lib)
+            for (auto& nm : doc.node_models)
+                for (auto& m : nm.modules)
+                    std::erase_if(m.attrs, [](const model::NamedValue& nv) { return nv.name == "MAC Parameters"; });
     const NodeModel* bridge = nullptr;
     const NodeModel* station = nullptr;
     for (const auto* x : devices_of(lib)) {
@@ -2075,8 +2080,8 @@ TrLanResult run_tr_lan(const TrLanCfg& c) {
 
 // THE FOURTEEN TOKEN-RING BRIDGES AND SWITCHES OF THE LIBRARY, EACH JOINED TO ITS TWIN BY ONE
 // LINK. Nothing is configured: both devices come from their documents, the link is 16 Mbit/s, and
-// the only thing stated besides is which of each MAC's two presets its node model chose
-// (module_attr_presets.tsv, read from the .nd.m files). What has to work for the assertions below
+// the only thing stated besides is the `MAC Parameters` row each MAC's node model gives it, which
+// its document carries (sim/docs/node-models.md 2b). What has to work for the assertions below
 // to hold: each linked port's tr_mac_op_v2 takes its connected branch, registers, resolves ring and
 // address and settles in `switched` with its tr_llc_interface_v2 child; the bridge above it (OUR
 // bridge_dispatch_v2 and spanning-tree entity, not the reference's) finds that MAC as a port,
@@ -2229,7 +2234,7 @@ TEST_CASE("each of the twelve FDDI bridges and switches brings up the MAC its tw
 }
 
 // What the two things this branch changed for those devices are worth, each taken away.
-TEST_CASE("a token-ring port's cost follows the link's rate and its mode follows the node model's preset",
+TEST_CASE("a token-ring port's cost follows the link's rate and its mode follows the node model's row",
           "[devices][coverage][tr][links]") {
     TrLanCfg c;
     c.stations = false;
@@ -2246,9 +2251,9 @@ TEST_CASE("a token-ring port's cost follows the link's rate and its mode follows
     const TrLanResult fast = run_tr_lan(c);
     REQUIRE(fast.bridges.size() == 2);
     CHECK(fast.bridges[1].root_path_cost == 62.0);
-    // Without the presets every MAC is a host's: not promiscuous. A BPDU is addressed to the
-    // bridge group address, which no host MAC accepts, so none is received and both bridges stay root.
-    c.presets = false;
+    // Without the node model's rows every MAC is a host's: not promiscuous. A BPDU is addressed to
+    // the bridge group address, which no host MAC accepts, so none is received and both bridges stay root.
+    c.node_model_rows = false;
     const TrLanResult hosts = run_tr_lan(c);
     REQUIRE(hosts.bridges.size() == 2);
     CHECK(hosts.ok);
