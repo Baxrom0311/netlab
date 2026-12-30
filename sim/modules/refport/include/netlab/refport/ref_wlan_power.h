@@ -51,6 +51,10 @@ int nl_wlan_power_lock(NlWlanRxTimes* t, double rx_power_thresh, double current_
 int nl_wlan_power_rx_state(void* state, double current_time, double rcvd_power, double pk_reception_end,
                            int chanmatch_noise, int is_jammer, int* refused);
 
+/* The four fields as they stand in a WlanT_Rx_State_Info*, for a test to read what the stage left
+ * there; nothing is written. Ours, not a port. */
+void nl_wlan_power_rx_times(const void* state, NlWlanRxTimes* out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -140,8 +140,8 @@ Two findings were needed before one second of it ran:
 - **W35**: nothing on our side wrote the MAC's `rx_end_time`, which only the reference's
   `wlan_power` stage writes; during a collision the receiver read idle at the first frame's end, a
   station ran two backoffs at once and the run crashed at 0.294 s (seed 1415). The stage is ported
-  (`sim/modules/refport/src/ref_wlan_power.c`) and installed by this case's builder. W35 stays open
-  for the other refmac builders and tests, which do not install it yet
+  (`sim/modules/refport/src/ref_wlan_power.c`) and installed by this case's builder; since
+  2026-12-30 every pipeline carrying the reference's MAC installs it, and W35 is closed
   (`sim/docs/reference-findings.md`).
 
 The statistics' owners are `(global)` and `<node>.wireless_lan_mac`, where `<node>` is the
@@ -222,6 +222,6 @@ same event count and the same samples bit for bit in every series the case compa
 
 ## 7. What is left
 
-W35's stage in the other refmac builders and in the three tests it names, and then W35 closed
-(`sim/docs/reference-findings.md`). The DCF-low pattern of section 5 is a note to recheck against a
-second capture, not a finding.
+Nothing for the case itself. W35's stage is in every refmac pipeline and W35 is closed
+(2026-12-30). The DCF-low pattern of section 5 is a note to recheck against a second capture, not
+a finding.
