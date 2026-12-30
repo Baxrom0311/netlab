@@ -30,6 +30,7 @@
 #include "netlab/kernel/event.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
+#include "netlab/refport/ref_wlan_power.h"
 #include "netlab/wireless/builder.hpp"
 #include "netlab/wireless/medium.hpp"
 
@@ -314,4 +315,33 @@ TEST_CASE("with HCF enabled the dispatcher creates the reference's wlan_mac_hcf,
     // retry count when the ACK arrives).
     CHECK(r.retx_a.size() == r.sent_a.size());
     for (const double v : r.retx_a) CHECK(v == 0.0);
+}
+
+// Finding W35. The receiver lock of wlan_power.ps.c, which keeps the reception end time the
+// reference's MAC reads (wlan_mac.pr.c:4366, :6721) and makes a frame that arrives while the
+// receiver is busy noise. The numbers are the overlap that broke wlan-pcf-vs-dcf at seed 1415: a
+// first frame from 0.1515249 s to 0.1518049 s and a second one still arriving after it.
+TEST_CASE("W35: the reference's receiver lock keeps the latest reception end and makes an overlap noise",
+          "[refport][wlan][w35]") {
+    NlWlanRxTimes t{0.0, 0.0, 0.0, 0};
+    const double thresh = 1e-12;
+    int refused = 0;
+    // :178 idle, :183 above the threshold: the frame locks the receiver and keeps its status.
+    CHECK(nl_wlan_power_lock(&t, thresh, 0.1515249, 1e-9, 0.1518049, 0, 0, &refused) == NL_WLAN_POWER_KEEP);
+    CHECK(t.rx_end_time == 0.1518049);
+    CHECK(t.wlan_pk_rx_end_time == 0.1518049);
+    // :255-259 busy: a second frame is noise, and :299 still moves the end out to its own.
+    CHECK(nl_wlan_power_lock(&t, thresh, 0.1516000, 1e-9, 0.1522769, 0, 0, &refused) == NL_WLAN_POWER_NOISE);
+    CHECK(t.rx_end_time == 0.1522769);
+    // The end of the first frame is not the end of the reception.
+    CHECK(t.rx_end_time > 0.1518049);
+    // :178 `<=`: a frame arriving exactly at the end finds the receiver idle.
+    CHECK(nl_wlan_power_lock(&t, thresh, 0.1522769, 1e-9, 0.1525000, 0, 0, &refused) == NL_WLAN_POWER_KEEP);
+    // :183 strict `>`: a frame exactly at the threshold is too weak, and does not move the end.
+    CHECK(nl_wlan_power_lock(&t, thresh, 0.2, thresh, 0.3, 0, 0, &refused) == NL_WLAN_POWER_NOISE);
+    CHECK(t.rx_end_time == 0.1525000);
+    // :194-201 a powerful frame the channel match made noise is promoted, and its Accept field is
+    // the one write this port refuses.
+    CHECK(nl_wlan_power_lock(&t, thresh, 0.4, 1e-9, 0.5, 1, 0, &refused) == NL_WLAN_POWER_VALID);
+    CHECK(refused == NL_WLAN_POWER_REFUSED_ACCEPT_FIELD);
 }

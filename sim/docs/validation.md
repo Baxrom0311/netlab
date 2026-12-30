@@ -320,6 +320,27 @@ case's, one that ends before the window closes, and a set of runs of differing l
 Parsing is then a separate, offline step (`netlab-validate parse-export`), which means a staging
 file can be re-parsed after a parser fix without touching the VM again.
 
+**One capture, one file (2026-12-30).** `parse-export --case` now puts the staging files into the
+order the case lists its seeds before it reduces them, whatever order the command line gives
+(`build_reference_for_case`, `sim/modules/validate/include/netlab/validate/vm.hpp`); seeds the case
+does not list follow, ascending. Until then it took the command line's order, and the order is not
+cosmetic: the mean over the runs is a floating-point sum, which moves by an ulp with the order of
+its terms; the `exported` and `command` lines are copied from the first file; and the seed-order
+check below reads each run's position in the case's list, which a shell glob silently replaces
+with lexical order. Found on `wlan-pcf-vs-dcf`'s capture, where a glob (`seed-*.txt`: 1058, 1415,
+1971, ...) and the case's own list wrote two files from the same twenty staging files: every
+`sample` line equal, 11 of the 21 means one ulp apart, and the two provenance lines naming
+different runs. The capture route always passed the case's order. Seven shipped files were not
+derived in it: their `meta command` names a first run that is not their case's first seed
+(`aloha-bus-collisions` 2407, `dist-outcome-visualizer` 1058, `eth-coax-collisions` 12001,
+`eth-switched-lan` 17001, `mm1-queue` 1359, `udp-app-throughput` 17001, `wlan-dcf-two-station`
+1058; read off the files on 2026-12-30 by `grep '^meta command'`). Their samples are what they
+are; their means may be an ulp from what the command writes now, and their seed-order check ran
+over the order they were given in, so the absence of a `seed-order-warning` in them says nothing
+yet. Re-deriving them from their staging files is open. The test is
+`tests/test_opnet_export.cpp`, "a case's reference is the same file whatever order its staging
+documents are given in".
+
 `NETLAB_DRY_RUN=1` makes both scripts print their batch commands instead of running them; that is
 how the command construction is tested without a VM.
 

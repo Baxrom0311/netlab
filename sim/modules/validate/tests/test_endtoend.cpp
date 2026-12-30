@@ -3,6 +3,9 @@
 // run was partitioned or threaded.
 #include <unistd.h>
 
+#include <bit>
+#include <cstdint>
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <filesystem>
@@ -881,5 +884,100 @@ TEST_CASE("the numbers are identical for 1/2/4 partitions and 1/2/4/8 threads", 
                                    options("det-pending", shipped_reference_root()), configs);
         REQUIRE_FALSE(p.has_value());
         CHECK(p.error().message.find("pending") != std::string::npos);
+    }
+}
+
+// The long gates' save-and-compare path (run-seed, then run --measured-from): one test per seed
+// keeps what that seed measured, and the comparison reads it back and runs nothing
+// (sim/validation/cases/wlan-pcf-vs-dcf.md, section 6). A short mm1-queue - stochastic, so every
+// seed's numbers differ - with no reference at all, so nothing but our own numbers is compared.
+namespace {
+ValidationCase measured_case() {
+    const CaseCatalogue cat = builtin_cases();
+    return shrink(shipped(cat, "mm1-queue"), 3, 10.0, 60.0, 0.5);
+}
+fs::path empty_root(const char* name) { return work_dir(name); }
+}  // namespace
+
+TEST_CASE("saved per-seed numbers compare bit for bit as the in-process run does", "[validate][e2e]") {
+    const ValidationCase c = measured_case();
+    auto direct = run_case(c, builtin_runners(), options("e2e-measured-direct", empty_root("e2e-measured-ref1")));
+    REQUIRE(direct.has_value());
+    RunOptions save = options("e2e-measured-save", empty_root("e2e-measured-ref2"));
+    for (std::uint64_t seed : c.seeds) {
+        auto f = run_case_seed(c, builtin_runners(), save, seed);
+        REQUIRE(f.has_value());
+        CHECK(fs::exists(*f));
+    }
+    RunOptions read = options("e2e-measured-read", save.reference_root);
+    read.measured_dir = save.work_dir;
+    auto back = run_case(c, builtin_runners(), read);
+    REQUIRE(back.has_value());
+    REQUIRE(back->comparisons.size() == direct->comparisons.size());
+    std::size_t values = 0;
+    for (std::size_t i = 0; i < direct->comparisons.size(); ++i) {
+        const auto& a = direct->comparisons[i].ours;
+        const auto& b = back->comparisons[i].ours;
+        INFO(direct->comparisons[i].stat);
+        CHECK(back->comparisons[i].stat == direct->comparisons[i].stat);
+        REQUIRE(a.values.size() == c.seeds.size());
+        REQUIRE(b.values.size() == a.values.size());
+        for (std::size_t j = 0; j < a.values.size(); ++j) {
+            // %.17g is enough digits for every double to come back as itself: compare the bits.
+            CHECK(std::bit_cast<std::uint64_t>(a.values[j]) == std::bit_cast<std::uint64_t>(b.values[j]));
+            ++values;
+        }
+        CHECK(std::bit_cast<std::uint64_t>(a.mean) == std::bit_cast<std::uint64_t>(b.mean));
+        CHECK(std::bit_cast<std::uint64_t>(a.stddev) == std::bit_cast<std::uint64_t>(b.stddev));
+        // A stochastic model, or the bit comparison would be of three copies of one number.
+        CHECK(a.stddev > 0.0);
+    }
+    CHECK(values == c.stats.size() * c.seeds.size());
+}
+
+TEST_CASE("a comparison of saved numbers refuses a missing seed, another case and another statistic set",
+          "[validate][e2e]") {
+    const ValidationCase c = measured_case();
+    RunOptions save = options("e2e-measured-refuse", empty_root("e2e-measured-refuse-ref"));
+    for (std::size_t i = 0; i + 1 < c.seeds.size(); ++i) REQUIRE(run_case_seed(c, builtin_runners(), save, c.seeds[i]));
+    RunOptions read = options("e2e-measured-refuse-read", save.reference_root);
+    read.measured_dir = save.work_dir;
+    const std::string last = std::to_string(c.seeds.back());
+
+    SECTION("a seed that was not run is named, with the command that runs it") {
+        auto r = run_case(c, builtin_runners(), read);
+        REQUIRE_FALSE(r.has_value());
+        CHECK(r.error().message.find("seed " + last) != std::string::npos);
+        CHECK(r.error().message.find("run-seed mm1-queue --seed " + last) != std::string::npos);
+    }
+    REQUIRE(run_case_seed(c, builtin_runners(), save, c.seeds.back()));
+    SECTION("all seeds present: it compares") { CHECK(run_case(c, builtin_runners(), read).has_value()); }
+    SECTION("another case's file is refused by its header") {
+        ValidationCase other = c;
+        other.id = "mm1-queue-other";
+        const fs::path from = save.work_dir / c.id, to = save.work_dir / other.id;
+        fs::copy(from, to, fs::copy_options::recursive);
+        auto r = run_case(other, builtin_runners(), read);
+        REQUIRE_FALSE(r.has_value());
+        CHECK(r.error().message.find("not the measured file of mm1-queue-other") != std::string::npos);
+    }
+    SECTION("a statistic the file lacks is named") {
+        ValidationCase more = c;
+        StatTarget extra = more.stats.front();
+        extra.key.reduction = Reduction::Max;
+        extra.no_closed_form = false;
+        more.stats.push_back(extra);
+        REQUIRE(more.validate().has_value());
+        auto r = run_case(more, builtin_runners(), read);
+        REQUIRE_FALSE(r.has_value());
+        CHECK(r.error().message.find("has no line for " + extra.key.to_string()) != std::string::npos);
+    }
+    SECTION("a statistic the case does not compare is named") {
+        ValidationCase fewer = c;
+        const std::string dropped = fewer.stats.back().key.to_string();
+        fewer.stats.pop_back();
+        auto r = run_case(fewer, builtin_runners(), read);
+        REQUIRE_FALSE(r.has_value());
+        CHECK(r.error().message.find("has a line for " + dropped) != std::string::npos);
     }
 }

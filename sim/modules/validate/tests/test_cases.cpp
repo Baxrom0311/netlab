@@ -429,6 +429,13 @@ std::map<std::string, double> closed_forms(const ValidationCase& c) {
 // not simply omit one: the test below checks that the analytic file covers every statistic
 // except exactly these, so a statistic that quietly lost its reference number is a failure.
 std::map<std::string, std::string> no_closed_form(const ValidationCase& c) {
+    if (c.id == "wlan-pcf-vs-dcf") {
+        // All 21: exponential arrivals and packet sizes into one contended medium. Even the offered
+        // load is a random variable of a run; only its expectation has a closed form.
+        std::map<std::string, std::string> out;
+        for (const auto& t : c.stats) out.emplace(t.key.to_string(), "exponential traffic and contention");
+        return out;
+    }
     if (c.id == "ospf-convergence") {
         // Three of its eight. The window holds a number of Hellos that is itself random - a
         // steady-state Hello timer is now + HelloInterval + uniform(0, HelloInterval/10) - so the
@@ -565,7 +572,7 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
                                           "ip-forward-chain", "mm1-queue",
                                           "ospf-convergence", "ptp-link-throughput-delay",
                                           "rip-convergence", "tcp-transfer", "udp-app-throughput",
-                                          "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
+                                          "wlan-dcf-two-station", "wlan-dcf-two-station-refmac", "wlan-pcf-vs-dcf"});
     std::size_t ready = 0, pending = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -605,8 +612,9 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
     }
     // 14 since 2026-12-24 with atm-uni-svc-call, whose eight closed forms and the capture of
     // 2026-12-25 are its references; 15 with dist-outcome-visualizer (both merged 2026-12-25);
-    // 16 with atm-cbr-ubr-priority, declared 2026-12-25 with its eight closed forms.
-    CHECK(ready == 16);
+    // 16 with atm-cbr-ubr-priority, declared 2026-12-25 with its eight closed forms; 17 with
+    // wlan-pcf-vs-dcf (2026-12-29), against the capture of 2026-12-24.
+    CHECK(ready == 17);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
     // is kept, because the next case to be written starts there.
@@ -635,7 +643,7 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
                                    "eth-switched-lan",
                                    "ip-forward-chain", "mm1-queue", "nlm", "ospf-convergence", "ptp-link",
                                    "rip-convergence", "tcp-transfer", "udp-app-throughput",
-                                   "wlan-dcf-two-station", "wlan-dcf-two-station-refmac"});
+                                   "wlan-dcf-two-station", "wlan-dcf-two-station-refmac", "wlan-pcf-vs-dcf"});
 }
 
 TEST_CASE("each case compares the number of statistics the documents say it does", "[validate][cases]") {
@@ -653,7 +661,7 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         {"ospf-convergence", 8},      {"ptp-link-throughput-delay", 9},
         {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9},
         {"wlan-dcf-two-station", 29}, {"wlan-dcf-two-station-refmac", 29},
-        {"atm-uni-svc-call", 16},     {"atm-cbr-ubr-priority", 22}};
+        {"atm-uni-svc-call", 16},     {"atm-cbr-ubr-priority", 22}, {"wlan-pcf-vs-dcf", 21}};
     std::size_t in_the_suite = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -668,8 +676,9 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // reference's gamma sampler.
         // atm-uni-svc-call has one too (16 pass of its 16, against the capture of 2026-12-25), and
         // atm-cbr-ubr-priority (22 pass of its 22, against the capture of 2026-12-25).
+        // wlan-pcf-vs-dcf has its long gate (twenty per-seed tests and a comparison).
         if (c.id != "eth-coax-collisions" && c.id != "dist-outcome-visualizer" &&
-            c.id != "atm-uni-svc-call" && c.id != "atm-cbr-ubr-priority" &&
+            c.id != "atm-uni-svc-call" && c.id != "atm-cbr-ubr-priority" && c.id != "wlan-pcf-vs-dcf" &&
             !c.id.starts_with("wlan-dcf-two-station"))
             in_the_suite += c.stats.size();
     }
@@ -688,7 +697,9 @@ TEST_CASE("the checked-in analytic numbers are the closed forms of the case para
             continue;
         }
         const auto expected = closed_forms(c);
-        if (expected.empty()) {
+        // A case none of whose statistics has a closed form (wlan-pcf-vs-dcf) still ships an
+        // analytic.ref, holding no number and declaring all of them; it is checked below like any.
+        if (expected.empty() && no_closed_form(c).size() != c.stats.size()) {
             CHECK(c.state == CaseState::Pending);
             continue;
         }
