@@ -825,16 +825,16 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **178** |
+| process models in the registry | **177** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **237** |
 | **D2** buildable today | **234** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 211, holding 3534 / 3534 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 20 models |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 19 models |
 | model-complete and refused by name | 3 |
-| partially covered | 136 |
-| no model at all | 28 |
+| partially covered | 132 |
+| no model at all | 32 |
 | exactly one model short | 68 |
 | ...of which D2 the moment that model lands | 41 |
 | ...of which transceiver-free | **21** |
@@ -2879,10 +2879,14 @@ row per assignment (device, module, attribute, source, symbol, status, reason), 
 
 | status | count | meaning |
 |---|---:|---|
-| carried | 2,479 | in the documents: 2,440 from the interface, 39 from module objects; 69 under a `<child>.<attribute>` name |
-| restates | 15,786 | equal to the declared default, proven against the `.pr.m`; not written |
-| refused | 4,868 | not typed; the reason is in the file |
+| carried | 3,183 | in the documents: 3,144 from the interface, 39 from module objects; 69 under a `<child>.<attribute>` name |
+| restates | 15,879 | equal to the declared default, proven against the `.pr.m`; not written |
+| refused | 4,071 | not typed; the reason is in the file |
 | out of scope | 5,230 | not a process module's attribute, or no value |
+
+(Counts of the re-import of 2026-12-30, branch `sim/device-stale-fields`, below. The import of
+2026-12-28 had 2,479 carried, 15,786 restates and 4,868 refused; the 797 values it refused for a
+row field the row does not declare are now 704 carried and 93 restates.)
 
 Refused, by reason:
 
@@ -2890,7 +2894,6 @@ Refused, by reason:
 |---|---:|
 | the module's process model does not decode: `ip_system_management` 1,698, `mpls_mgr` 358, `umts_gmm` 17, `umts_rach` 3 (prm_attrs.py's four) | 2,076 |
 | of a public type defined outside the `.pr.m`: `packet_analyzer` 1,452 (`pkt_capture_mode`), `3DNV_Transparency` 11, two `survan_cfg_*` | 1,465 |
-| a row sets a field the row does not declare (the node model was saved under an older layout: `RIP Parameters` rows set `Timers` and `Redistribution` at the top level, where `rip_v3.pr.m` now nests them) | 797 |
 | a compound given `EMAC_NULL_OBJ_ID`: zero rows or the default, not settled | 135 |
 | the process model declares no such attribute: all 125 are `fc_attr_index` | 125 |
 | a symbol the attribute's map does not hold (`TEMP` in `RIPng Parameters`, a CPU name in `Advanced Server Configuration`) | 117 |
@@ -2908,6 +2911,48 @@ Out of scope, by reason:
 | names no module of the node: the node's own | 32 |
 | stored on a module for an attribute it promotes, and the interface assigns it nothing: the scenario's | 29 |
 | a field of one row of a transceiver's compound (`tx.channel [0].min frequency`) | 11 |
+
+**A row field the row no longer declares is dropped, not the value (2026-12-30, branch
+`sim/device-stale-fields`).** 797 values in 173 node models set, in some row, a field the `.pr.m`'s
+row does not declare: the node model was saved under an older layout of the row. Until this branch
+each was refused whole, and with it everything else it set -- `atm4_crossconn_adv`'s `ATM
+Parameters`, with the four `Per-Port Configuration` rows of finding K125, for one
+`Background Traffic Characteristics`; the GGSNs' `ip router parameters`, with their loopback, for
+`Multicast Mode`. Now `nodelib_attrs.py` leaves the field out, types the rest, and
+`module_attrs.tsv` names every field it left out in the value's detail, as `dropped <attribute>/
+[row]/.../<field>: the row declares no such attribute`. The 797 became 704 carried and 93 restates.
+
+Why leaving it out is what the reference does, by reading and not by a run: a model asks for an
+attribute by a name its `.pr.m` declares (`op_ima_obj_attr_get`), and no `.pr.m` declares these,
+so no model can read one. What the reference's loader does with the value -- warns, or not -- was
+not measured. The value is lost there as here; it matters only if the field moved, and the record
+says so. 5,279 fields were dropped:
+
+| what the row declares now | fields |
+|---|---:|
+| no field of that name anywhere in the row (`EIGRP Parameters` interface rows' `hello period` 1,230 and `hold time` 1,224, `ip router parameters` interface rows' `QoS Information` 1,024, `RSVP Protocol Parameters`' `Maximum Bandwidth Per LSP` 294, `ip slot information`'s `Buffer Capacity` 221, ...) | 4,300 |
+| a field of that name nested deeper, whose default the value equals (`RIP Parameters`' `Timers` 105, which `rip_v3.pr.m` now nests under `Process Parameters`; IGRP's `Timers` and `Metric Computation Coefficients`, OSPF's `Virtual Links`, `Area Summarization` and `Redistribution`, ...) | 694 |
+| a field of that name nested deeper, where the value does not type: `Redistribution` "Off", which the new field's map does not hold (RIP 96, EIGRP 96, IS-IS 90, IGRP 3) | 285 |
+| a field of that name nested deeper, whose default the value differs from | 0 |
+
+So no dropped value is known to differ from what the field that replaced it holds: where the
+field moved, the value is that field's default (694), or the old symbol "Off" (285), which the new
+field's map no longer names -- whether the reference reads "Off" as its default there is not
+settled, and those 285 are named in the file: each record says `where this value does not type
+(attribute 'Redistribution' names symbol 'Off', ...)`, and they are counted on their own, for the
+branch that applies the routing families (C3). `test_device_library.cpp` pins 5,279 dropped, 0
+differing, 694 equal, and 285 not typing, all of them `Redistribution` "Off". The documents of the affected devices grow with the carried values, filled out
+per row: the library is 49.4 MB, against 32.7 MB, and gzip-compressed 1.90 MB against 1.30 MB;
+`inet.json` alone is 16.2 MB, against 8.0 MB.
+
+It moves no run, since nothing applies the values yet (C does). Measured on `422f1b92`, GCC 15.2.0
+Debug ASan/UBSan, same tree, against main `ad814948`: **0 of 141 statistics moved**;
+eth-coax-collisions' report 0 of 856 leaves differ, atm-uni-svc-call's 0 of 820 and
+atm-cbr-ubr-priority's 0 of 1,120 -- the two cases that build `atm4_crossconn_adv`, whose document
+now carries its `ATM Parameters` with the node model's four port rows. `netlab_device_coverage_tests`
+passes with no pin moved, and `netlab_census --write` leaves the census as it was. (wlan-pcf-vs-dcf,
+the third case that builds a library device, was not rerun: its `wlan_station_adv` document is the
+same before and after, and no code changed.)
 
 **The preset cross-check, and the 1,229 against 1,230.** `module_attr_presets.tsv` has 1,742
 rows: 513 "Default (Host)" and 1,229 "Default (Switch)". The documents reproduce every one of
@@ -2938,7 +2983,8 @@ documents now carry them. What reads `packet formats` of a library device is
 it (the DOCSIS bus carries seven `docsis_*` formats), so no device's coverage moves.
 
 **Size.** The documents write a process module's attribute value on one line; indented, the
-nested rows made the library 80 MB, on one line it is about 30 MB, against 12.8 MB before. Most of
+nested rows made the library 80 MB, on one line it is about 30 MB, against 12.8 MB before (49.4 MB
+since the stale row fields are dropped rather than the values, above). Most of
 it is routing parameters filled out per interface (in `inet.json`, `RSVP Protocol Parameters`,
 `ip router parameters` and `IS-IS Parameters` hold 4.1 of its 5.9 MB of values). Each row is
 written filled out so that applying a value needs no declaration; writing only the fields a row

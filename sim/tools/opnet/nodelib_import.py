@@ -223,9 +223,11 @@ def module_attrs(r, decls, records, problems):
 
     Status `carried`: in the document. `restates`: equal to the declared default, so left out;
     proven here against the .pr.m, and again by instantiation once the library applies the values
-    (finding K125's branch). `refused`: not typed, the reason says why. `out of scope`: an
-    assignment that is not a process module's attribute -- the node's own (altitude, condition...),
-    a transceiver's, or one the node model states no value for."""
+    (branch C, sim/docs/node-models.md 2b). Either may name in its detail, as `dropped <path>:
+    <reason>`, each row field it left out because the .pr.m's row no longer declares it. `refused`:
+    not typed, the reason says why. `out of scope`: an assignment that is not a process module's
+    attribute -- the node's own (altitude, condition...), a transceiver's, or one the node model
+    states no value for."""
     name = r['name']
     kind = {m['name']: m['kind'] for m in r['modules']}
     pm = {m['name']: m['process model'] or DEFAULT_PROCESS_MODEL for m in r['modules']
@@ -252,16 +254,19 @@ def module_attrs(r, decls, records, problems):
             problems.append(f'{name}: {module}.{attr} is set by both {seen[(module, attr)]} and {source}')
             return
         seen[(module, attr)] = source
+        dropped = []
         try:
-            j, restates, _child = NA.type_assignment(decls, pm[module], attr, val)
+            j, restates, _child = NA.type_assignment(decls, pm[module], attr, val, dropped)
         except NA.Refused as e:
             record(module, attr, source, val, 'refused', str(e))
             return
+        # Each row field the row no longer declares, left out of the value (nodelib_attrs.effective).
+        gone = ''.join(f'; dropped {d}' for d in dropped)
         if restates:
-            record(module, attr, source, val, 'restates', 'equal to the declared default')
+            record(module, attr, source, val, 'restates', 'equal to the declared default' + gone)
             return
         out.setdefault(module, []).append({'name': attr, 'value': j})
-        record(module, attr, source, val, 'carried')
+        record(module, attr, source, val, 'carried', gone[2:])
 
     for m in r['modules']:
         for a in m.get('assignments', []):
