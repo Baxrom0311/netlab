@@ -375,3 +375,129 @@ TEST_CASE("K152 node_outage_within at every edge of a node's failure", "[links][
     CHECK(net.node_up_throughout(b.node, ms(0), sec(10)));
     (void)mac;
 }
+
+// Finding K154, measured in the reference (run `k` of sim/tools/opnet/probes/node-link-fail/):
+// while a node is disabled its modules take no interrupt -- not their self interrupts, not a
+// remote one, not a forced remote one, not a stream arrival, not a statistic wire, not a link's
+// failure -- and none is deferred to the recovery. A stream arrival stays queued in its stream
+// with no interrupt, so the next arrival's op_pk_get takes it first. The node's own failure
+// interrupt (at the failure instant) and its recovery interrupt are delivered. A transceiver has
+// no process in the reference (its pipeline is the kernel's), so ours keeps running: here one
+// writes a statistic during the outage, whose wire into the disabled node's module is withheld.
+namespace {
+
+struct K154Run {
+    std::vector<Event> log;
+    std::size_t errors = 0;
+};
+
+K154Run run_k154(std::uint32_t parts, std::uint32_t threads) {
+    K154Run r;
+    Network net({.seed = 3, .partitions = parts, .threads = threads});
+    const kernel::PartitionId pb = parts > 1 ? 1 : 0;
+    auto m = add_scripted(net, "m", &r.log);
+    m->failure = FailMode::NetworkWide;
+    m->recovery = FailMode::NetworkWide;
+    auto a = add_scripted(net, "a", &r.log);
+    a->failure = FailMode::NetworkWide;
+    a->recovery = FailMode::NetworkWide;
+    auto gen = add_scripted(net, "gen");
+    auto rx = add_scripted(net, "rx");
+    auto f = add_scripted(net, "f");
+    auto tx = add_scripted(net, "tx");
+    const ObjId bm = add_proc(net, "nb", "m", "m", pb);
+    const ObjId bgen = add_proc(net, "nb", "gen", "gen", pb);
+    const ObjId brx = add_proc(net, "nb", "rx", "rx", pb, ModuleKind::PtRx);
+    (void)add_proc(net, "na", "a", "a", 0);
+    const ObjId atx = add_proc(net, "na", "tx", "tx", 0, ModuleKind::PtTx);
+    (void)add_proc(net, "nc", "f", "f", pb);  // in b's partition: a forced remote interrupt cannot cross one
+    const ObjId nb = net.object(bm).parent;
+    REQUIRE(net.add_stream(bgen, bm, StreamAttrs{.src_index = 0, .dest_index = 0}));
+    REQUIRE(net.add_statwire(brx, bm, StatwireAttrs{.src_stat = "Test.Busy", .dest_index = 0}));
+    LinkAttrs la;
+    la.delay = ms(1);
+    const ObjId lk = *net.add_link("na_nb", LinkEnds{.tx_a = atx, .rx_b = brx}, la);
+    // The packets the node's own generator sent before it failed, arriving during the outage
+    // (1.375) and after it (2.375).
+    gen->on_init = [](Process&) {
+        (void)op_pk_send_delayed(*op_pk_create(100), 0, sec(1.375));
+        (void)op_pk_send_delayed(*op_pk_create(200), 0, sec(2.375));
+    };
+    m->on_init = [](Process&) {
+        for (auto [t, code] : {std::pair{0.5, 1}, std::pair{1.25, 2}, std::pair{2.5, 3}})
+            (void)op_intrpt_schedule_self(sec(t), code);
+    };
+    Stathandle busy;
+    rx->on_init = [&busy](Process&) {
+        busy = *op_stat_reg("Test.Busy", OPC_STAT_INDEX_NONE, OPC_STAT_LOCAL);
+        (void)op_intrpt_schedule_self(sec(1.46875), 1);
+        (void)op_intrpt_schedule_self(sec(2.75), 0);
+    };
+    rx->on_intrpt = [&busy](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::Self) (void)op_stat_write(busy, in.code == 1 ? 1.0 : 0.0);
+    };
+    a->on_init = [bm](Process&) {
+        (void)op_intrpt_schedule_remote(sec(1.3125), 7, bm);
+        (void)op_intrpt_schedule_remote(sec(2.25), 8, bm);
+    };
+    f->on_init = [](Process&) {
+        (void)op_intrpt_schedule_self(sec(1.625), 9);
+        (void)op_intrpt_schedule_self(sec(2.625), 10);
+    };
+    f->on_intrpt = [bm](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::Self) (void)op_intrpt_force_remote(in.code, bm);
+    };
+    (void)tx;
+    REQUIRE(net.fail(nb, sec(1.0)));
+    REQUIRE(net.recover(nb, sec(2.0)));
+    REQUIRE(net.fail(lk, sec(1.5)));
+    REQUIRE(net.recover(lk, sec(1.75)));
+    (void)net.run_until(sec(3));
+    r.errors = net.errors().size();
+    canonicalise(r.log);
+    return r;
+}
+
+std::vector<std::tuple<IntrptType, double, int, std::uint64_t>> k154_seen(const K154Run& r, const std::string& module) {
+    std::vector<std::tuple<IntrptType, double, int, std::uint64_t>> got;
+    for (const Event& e : r.log)
+        if (e.module == module) got.emplace_back(e.type, e.time.seconds(), e.code, e.pk_bits);
+    return got;
+}
+
+}  // namespace
+
+TEST_CASE("K154 a disabled node's modules take no interrupt but their own failure and recovery",
+          "[links][failure][k154]") {
+    const K154Run r = run_k154(1, 1);
+    REQUIRE(r.errors == 0);
+    using T = IntrptType;
+    // Withheld, none deferred: self 1.25, remote 1.3125, the stream arrival 1.375, the statistic
+    // wire 1.46875, the link's failure 1.5 and recovery 1.75, the forced remote 1.625. The stream
+    // arrival of 2.375 is the first stream interrupt, and its op_pk_get takes the packet that
+    // waited since 1.375 (100 bits), not its own (200).
+    const std::vector<std::tuple<IntrptType, double, int, std::uint64_t>> want = {
+        {T::Self, 0.5, 1, 0},    {T::Fail, 1.0, 0, 0},   {T::Recover, 2.0, 0, 0}, {T::Remote, 2.25, 8, 0},
+        {T::Stream, 2.375, 0, 100}, {T::Self, 2.5, 3, 0}, {T::Remote, 2.625, 10, 0}, {T::Stat, 2.75, 0, 0},
+    };
+    CHECK(k154_seen(r, "nb.m") == want);
+    // A module elsewhere hears everything: the node's failure and recovery, the link's.
+    std::vector<std::pair<IntrptType, double>> heard;
+    for (const Event& e : r.log)
+        if (e.module == "na.a") heard.emplace_back(e.type, e.time.seconds());
+    CHECK(heard == std::vector<std::pair<IntrptType, double>>{
+                       {T::Fail, 1.0}, {T::Fail, 1.5}, {T::Recover, 1.75}, {T::Recover, 2.0}});
+}
+
+TEST_CASE("K154 what a disabled node's modules take is the same at every partition and thread count",
+          "[links][failure][k154][determinism]") {
+    const K154Run base = run_k154(1, 1);
+    REQUIRE(base.errors == 0);
+    for (auto [parts, threads] : {std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{2u, 4u}}) {
+        const K154Run r = run_k154(parts, threads);
+        INFO("partitions " << parts << " threads " << threads);
+        CHECK(r.errors == 0);
+        CHECK(k154_seen(r, "nb.m") == k154_seen(base, "nb.m"));
+        CHECK(k154_seen(r, "na.a") == k154_seen(base, "na.a"));
+    }
+}

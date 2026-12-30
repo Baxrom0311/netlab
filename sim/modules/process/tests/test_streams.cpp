@@ -740,16 +740,18 @@ TEST_CASE("begsim, regular, endsim, fail and recover interrupts") {
     bool init_type_ok = false;
     a->on_init = [&](Process&) { init_type_ok = op_intrpt_type().value_or(IntrptType::Invalid) == IntrptType::BeginSim; };
     REQUIRE(net.fail(node, sec(1.5)));
-    REQUIRE(net.recover(am, sec(2.5)));
+    REQUIRE(net.recover(node, sec(2.5)));
     REQUIRE(net.post_remote(am, sec(0.25), 9));
     REQUIRE(net.run_until(sec(3.5)));
     CHECK(init_type_ok);
     std::vector<std::pair<IntrptType, double>> got;
     for (const auto& e : log) got.emplace_back(e.type, e.time.seconds());
+    // The regular interrupt of 2.0 falls while the node is disabled and is withheld, as the
+    // reference's kernel withholds every interrupt from a disabled node's modules (finding K154);
+    // the regular sequence goes on, and the one of 3.0 is delivered.
     CHECK(got == std::vector<std::pair<IntrptType, double>>{{IntrptType::Remote, 0.25},
                                                            {IntrptType::Regular, 1.0},
                                                            {IntrptType::Fail, 1.5},
-                                                           {IntrptType::Regular, 2.0},
                                                            {IntrptType::Recover, 2.5},
                                                            {IntrptType::Regular, 3.0},
                                                            {IntrptType::EndSim, 3.5}});
@@ -1127,6 +1129,7 @@ TEST_CASE("failure interrupts: disabled, local only and network wide") {
         // a's attribute is visible to models through the ordinary attribute layer
         CHECK(*net.attr(am, "failure intrpts") == AttrValue{std::string(to_string(mode))});
         REQUIRE(net.fail(na, sec(1)));      // a's own node
+        REQUIRE(net.recover(na, sec(1.5)));  // back before the other's: a disabled node hears nothing (K154)
         REQUIRE(net.fail(nb, sec(2)));      // the other node
         REQUIRE(net.recover(nb, sec(3)));
         REQUIRE(net.run_until(sec(4)));
@@ -1137,9 +1140,10 @@ TEST_CASE("failure interrupts: disabled, local only and network wide") {
         return got;
     };
     CHECK(run(FailMode::Disabled).empty());
-    CHECK(run(FailMode::LocalOnly) == std::vector<std::pair<std::string, double>>{{"na.a<-na", 1.0}});
+    CHECK(run(FailMode::LocalOnly) ==
+          std::vector<std::pair<std::string, double>>{{"na.a<-na", 1.0}, {"na.a<-na", 1.5}});
     CHECK(run(FailMode::NetworkWide) == std::vector<std::pair<std::string, double>>{
-                                            {"na.a<-na", 1.0}, {"na.a<-nb", 2.0}, {"na.a<-nb", 3.0}});
+                                            {"na.a<-na", 1.0}, {"na.a<-na", 1.5}, {"na.a<-nb", 2.0}, {"na.a<-nb", 3.0}});
 }
 
 TEST_CASE("a module's failure mode written during setup takes effect, and once a failure is posted is refused") {
