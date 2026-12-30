@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 98
+    open findings: 105
 
 ## Settled by a reading, and NOT a finding
 
@@ -15603,3 +15603,131 @@ should not spend it again.
   (`eth_mac_intf` before `mac`) is one such case, which the reference's order of one instant
   already settles; a model whose begsim depends on a sibling's having run first.
 - **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.
+
+### K220 — our `ip_dispatch` declares `gateway` 0, the reference's `.pr.m` "Enabled", so a library router that leaves it at the default does not route
+
+- **Module:** ip (`sim/modules/ip/src/dispatch.cpp:43`); found by the native-defaults scan
+  (`sim/tools/opnet/census/native_defaults.py`, branch `sim/native-defaults-scan`)
+- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (ours) and by reading the `.pr.m` (the
+  reference's default); the reference's run of the same network was not made
+- **Reference:** `ip/ip_dispatch.pr.m` declares the model attribute `gateway` with the default
+  symbol "Enabled", value 1 (`sim/tools/opnet/census/native_defaults/table.tsv`, the row
+  `ip_dispatch gateway`); `ip/ip_dispatch.pr.c:714` reads it, and a node whose `gateway` is
+  enabled forwards datagrams not addressed to it.
+- **Ours:** `sim/modules/ip/src/dispatch.cpp:43` declares `gateway` 0, which
+  `Network::add_module` writes on every `ip_dispatch` module. `NodeIpConfig::gateway` defaults to
+  true (`sim/modules/ip/include/netlab/ip/config.hpp:83`), so a node configured through
+  `ip::apply_config` gets 1, but a module that nothing configures keeps 0, and
+  `sim/modules/ip/src/config.cpp:417` reads that as not a gateway. The device library writes no
+  value for an attribute its node model leaves at the `.pr.m`'s default (`restates`,
+  `sim/docs/node-models.md` 2b): 149 library node models leave `gateway` at "Enabled" and carry
+  nothing for it, and 64 carry "Disabled".
+- **What differs:** a router built from its device document, or a user's node using the model's
+  defaults, does not forward here; in the reference it does.
+- **Observable:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, "a library router routes only
+  with gateway forced on": station a (10.0.1.2) - `ethernet2_gtwy_adv` (10.0.1.1 and 10.0.2.1) -
+  station b (10.0.2.2), three datagrams from a to b. Measured 2026-12-30 on `0eea435b` (GCC 15.2
+  Debug ASan/UBSan): with the router's `gateway` at our declared 0, b receives 0 of 3 (the router
+  takes a's one frame and sends nothing on); with `gateway` forced to 1 after instantiation, b
+  receives 3 of 3.
+- **Fix:** declare 1, the `.pr.m`'s value, in its own measured PR, as the scan's plan says: each
+  statistic that moves is either a case whose own setup has to state Disabled, as the reference
+  scenario does, or a correction.
+- **Tests:** the case above; it fails when the default is aligned, and moves with the fix.
+
+### K221 — our `wlan_mac_interface` declares `Destination Address` -1, broadcast; the reference's `.pr.m` declares "Random", -2
+
+- **Module:** wireless (`sim/modules/wireless/src/builder.cpp:38`); found by the native-defaults scan
+- **Status:** open 2026-12-30, VERIFIED by reading both sides; not run
+- **Reference:** `wireless_lan/wlan_mac_interface.pr.m`, `Destination Address` defaults to the
+  symbol "Random", -2 (`OMSC_AA_AUTO_ASSIGN`); `wlan_mac_interface.pr.c:131` reads it, and for
+  each packet from above `:329-333` draws a destination from the address package
+  (`oms_aa_dest_addr_get_core`) when it is -2, and uses the attribute's value otherwise.
+- **Ours:** `sim/modules/wireless/src/builder.cpp:38` declares -1, "broadcast", and `:56` falls
+  back to the same.
+- **What differs:** a WLAN station whose traffic destination is left at the default broadcasts
+  here and unicasts to a random station in the reference: no ACKs, no retransmissions, and a
+  different load. Cases that set a destination are not affected.
+- **Observable:** not measured; any scenario with an unconfigured `wlan_mac_interface`.
+- **Tests:** none.
+
+### K222 — our `mpls_config` declares `LSP Specification File` "None", the reference's `.pr.m` "Not Used"
+
+- **Module:** mpls (`sim/modules/mpls/src/attributes.cpp:186`); found by the native-defaults scan
+- **Status:** open 2026-12-30, VERIFIED by reading ours; what the reference does with "None"
+  was not read
+- **Reference:** `mpls/mpls_config.pr.m`, `LSP Specification File` defaults to "Not Used".
+- **Ours:** `sim/modules/mpls/src/attributes.cpp:186` declares "None"; the string is handed on
+  through `oms_pr_attr_set` (`sim/modules/mpls/src/processes.cpp:151`).
+- **What differs:** the spelling of "no file". Whether anything reading the attribute treats "None"
+  as a file name is the open question; no case reads one.
+- **Observable:** not measured; a scenario whose MPLS configuration names no LSP file, on any code that reads the attribute as a file name.
+- **Tests:** none.
+
+### K223 — our `mpls_ldp_mgr` holds `Link Hellos` as 1 = enabled, where the reference's `.pr.m` maps "Enabled" to 0
+
+- **Module:** mpls (`sim/modules/mpls/src/attributes.cpp:208`, `:349`); found by the
+  native-defaults scan (mirrored by field name: `LDP Parameters/[0]/Discovery Configuration/[0]/Link Hellos`)
+- **Status:** open 2026-12-30, VERIFIED by reading ours and the `.pr.m`'s symbol map
+- **Reference:** `mpls/mpls_ldp_mgr.pr.m`, the field `Link Hellos` of `LDP Parameters`, default the symbol "Enabled", whose
+  value in the `.pr.m`'s map is 0.
+- **Ours:** a toggle, 1 for enabled (`sim/modules/mpls/include/netlab/mpls/ldp.hpp:393`,
+  `link_hellos = true`).
+- **What differs:** the default behaves the same, but the encoding is inverted: a document or a
+  scenario that writes the reference's number, 0 for "Enabled", turns link hellos off here.
+- **Observable:** not measured; a document or scenario that writes `Link Hellos` as the reference's number.
+- **Tests:** none.
+
+### K224 — our `ospf_v2` declares `Instance ID` 0, the reference's `.pr.m` "Not Configured", -1
+
+- **Module:** ospf (`sim/modules/ospf/src/config.cpp:174`); found by the native-defaults scan
+  (by field name: `OSPF Parameters/[0]/Processes/[0]/Instance ID`)
+- **Status:** open 2026-12-30, VERIFIED by reading ours and the `.pr.m`; what the reference makes
+  of -1 was not read
+- **Reference:** `ospf/ospf_v2.pr.m`, `OSPF Parameters/[0]/Processes/[0]/Instance ID`: the default is the symbol "Not Configured", -1.
+- **Ours:** `instance_id` 0 (`sim/modules/ospf/include/netlab/ospf/config.hpp:185`), an unsigned
+  byte, so -1 cannot be held.
+- **What differs:** by reading, nothing for OSPFv2 with one instance; a document carrying -1
+  would not fit our field. Not run.
+- **Observable:** not measured; a document carrying the reference's default, -1.
+- **Tests:** none.
+
+### K225 — our `bgp` declares fifteen attributes "Not Configured" where the reference's `.pr.m` has values, none read by either side, and `Start Time` as a number
+
+- **Module:** bgp (`sim/modules/bgp/src/config.cpp`); found by the native-defaults scan, every row
+  mirrored by field name under `bgp parameters/[0]/Instances/[0]/Instance Properties/[0]/`
+- **Status:** open 2026-12-30, VERIFIED by reading ours; that the reference's process models do
+  not read them is this product's own reading (`sim/docs/spec-bgp.md` 15.1.1)
+- **Reference:** `bgp/bgp.pr.m`, `bgp parameters`: `Purge Time` 600, `Restart Time` 120, `Stalepath Time` 360, `Graceful Reset`
+  Disabled (0), `Log Neighbor Changes` Enabled (1), `Maximum Neighbor` 1024, `Redistribute
+  Internal` Disabled (0), `Enforce First AS` Enabled (1); and as numbers where ours are strings:
+  `MED Comparison` 1, `AS Path Consideration` 1, `Router ID Consideration` 0, `Missing AS Path` 1,
+  `Missing MED` 1, `MED Confed Comparison` 0, `Min AS Origination Interval` 5; `Start Time` the
+  distribution "constant (70)" where ours is the number 70.
+- **Ours:** each of the first fifteen is "Not Configured", and every one is in
+  `unread_router_attributes()` (`sim/modules/bgp/src/config.cpp:75-108`), the flow-analysis-only
+  group neither process model reads. `Start Time` 70 is read as the constant it is.
+- **What differs:** what a user or a tool sees as the default; no run, by reading.
+- **Observable:** none by reading: neither side reads the fifteen; `Start Time` is read as the same constant.
+- **Tests:** none.
+
+### K226 — our `isis` and `eigrp` declare five defaults the reference's `.pr.m` does not
+
+- **Module:** isis (`sim/modules/isis/src/config.cpp`), eigrp (`sim/modules/eigrp`); found by the
+  native-defaults scan, each mirrored by field name
+- **Status:** open 2026-12-30, VERIFIED by reading ours; the reference's use of each was not read
+- **Reference:** `isis/isis.pr.m`, under `IS-IS Parameters/[0]/Processes/[0]/Process Parameters/[0]/`: `Dynamic
+  Hostname` Enabled (1), `Network Entity Titles/[0]/Network Entity Title` "Specify...",
+  `Redistribution/[0]/Routing Protocols/[0]/BGP/[0]/Redistribution Type` "EBGP Only" (0). Under
+  `eigrp/eigrp.pr.m`, `EIGRP Parameters/[0]/.../Address Family Parameters/[0]/`: `Active Time` 3 (minutes), and
+  `Metric Parameters/[0]/Maximum Hops` 100.
+- **Ours:** isis `Dynamic Hostname` "Disabled" (and `sim/modules/isis/src/config.cpp:400` falls
+  back to it), `Network Entity Title` "" and `Redistribution Type` "" (`:316` falls back to "EBGP
+  Only", the same); eigrp `Active Time` "Disabled" and `Maximum Hops` "", as `netlab_native_defaults`
+  prints them (`sim/tools/opnet/census/native_defaults/table.tsv`).
+- **What differs:** by reading, IS-IS's dynamic hostname TLV is off here and on in the reference by
+  default, which changes LSP sizes; EIGRP's active timer never expires here and does after three
+  minutes in the reference, which only a stuck-in-active case would show. The other three are
+  placeholders on both sides. Not run.
+- **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
+- **Tests:** none.

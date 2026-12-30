@@ -2990,6 +2990,32 @@ it is routing parameters filled out per interface (in `inet.json`, `RSVP Protoco
 written filled out so that applying a value needs no declaration; writing only the fields a row
 sets would shrink it much further and is a choice for C.
 
+**Our own models' defaults against the `.pr.m`s (2026-12-30, branch `sim/native-defaults-scan`).**
+A value is not carried when it equals the `.pr.m`'s default, so a library device runs on our
+model's own default wherever its node model states nothing: our default has to be the
+reference's. `netlab_native_defaults` (`sim/modules/registry/tests/native_defaults_tool.cpp`)
+prints every attribute default of each model the full registry holds that the reference's port
+alone does not register, 548 attributes of 42 models, and
+`sim/tools/opnet/census/native_defaults.py` compares each with the `.pr.m` of the model's name,
+where it mirrors one: the same name; `<compound>.<field>`, a field of the first row, at any depth;
+or, marked "by field name", the name of exactly one field of the `.pr.m`'s compounds. The table it
+writes, `sim/tools/opnet/census/native_defaults/table.tsv`, is generated, and
+`netlab_native_defaults_current` fails when it is stale. Measured on `0eea435b`:
+
+| verdict | attributes |
+|---|---:|
+| agrees (the same value, the same distribution spelled otherwise, or the name of the symbol whose value it is) | 107 |
+| DIFFERS or KIND (ours a string and the `.pr.m`'s a number, or the reverse) | 33 |
+| not mirrored: no `.pr.m` of that name (our `atm_uni`, `fr_switch`, `of_datapath_v13`, the `ns3_*` and transceiver models), one that does not decode (`mpls_mgr`), or no attribute this rule matches | 408 |
+
+Of the 33, seven are fields of a row template, a compound whose default has no rows, which a node
+that leaves the compound alone never reads (IS-IS's `Administrative Weight (Prefix)` and
+`Address Summarization`, OSPF's `External Route Information` and `Virtual Links`). The other 26
+are filed by model: `ip_dispatch`'s `gateway` (K220, verified by running a library router),
+`wlan_mac_interface` (K221), `mpls_config` (K222), `mpls_ldp_mgr` (K223), `ospf_v2` (K224), `bgp`
+(K225, sixteen rows, none read by either side) and `isis` with `eigrp` (K226). Each is aligned in
+a PR of its own, measured; `ip_dispatch` first.
+
 ## 3. What the ethernet devices confirmed, rather than revealed
 
 The ethernet family's node structure was already studied by hand and written into
