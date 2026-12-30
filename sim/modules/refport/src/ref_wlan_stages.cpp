@@ -87,4 +87,15 @@ netmodel::Stage wlan_power_stage(const wireless::WirelessShared& shared, netmode
     };
 }
 
+std::expected<void, std::string> install_wlan_stages(wireless::WirelessShared& shared) {
+    auto& p = shared.pipeline();
+    if (auto r = p.replace(wireless::StageId::TxDel, wlan_txdel_stage()); !r)
+        return std::unexpected("installing the reference's wlan_txdel failed: " + r.error());
+    if (auto r = p.replace(wireless::StageId::Ber, wlan_ber_stage()); !r)
+        return std::unexpected("installing the reference's wlan_ber failed: " + r.error());
+    if (auto r = p.replace(wireless::StageId::Power, wlan_power_stage(shared, p.stage(wireless::StageId::Power))); !r)
+        return std::unexpected("installing the reference's wlan_power failed: " + r.error());
+    return {};
+}
+
 }  // namespace netlab::refport
