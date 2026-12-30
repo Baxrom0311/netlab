@@ -209,6 +209,10 @@ That day a Release build of main still failed `-Werror` on 12 verbatim reference
 all `-Wmaybe-uninitialized`, `acb_fifo_ms.pr.c` first; the fix landed the same day (#386).
 The measurement therefore passed `-Wno-error=` for nine optimiser-only warning classes in
 `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`. Those options change no generated code.
+Checked again on the merged tip `2585a712`, which includes #384 to #386. There the plain Release
+tree built with no warning. `ctest -j4 -L long` took 3 660 s in Debug against 95.6 s for
+`-L "long|agreement"` in Release, and the 42 files the two runs wrote were byte-identical. Clang
+21.1.8, in both Debug and Release, passes the agreement test against GCC's files.
 
 ## Two things worth knowing before you debug
 

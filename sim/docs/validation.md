@@ -1494,10 +1494,25 @@ was therefore configured with `-Wno-error=` for nine optimiser-only classes in `
 stringop-truncation, format-overflow, format-truncation, array-bounds and restrict. A warning
 option changes no generated code; only the 22 `-Wmaybe-uninitialized` warnings fired.
 
-**What it does not show.** It covers one compiler and one machine. Clang is not covered, and a
-Clang Release build against a GCC Debug build is a different claim. It covers the 20 ready cases
-on their full seed lists and nothing outside the validate harness. The agreement test below runs
-in every tree, so it also runs in a Clang tree.
+**Checked again on the merged tip.** Main then gained #384 to #386, which changed the reference
+WLAN stages, the KP layer and the refport build. So the long gates were run once more, in both
+builds, on this branch's tip `2585a712`, GCC 15.2.0, 2026-12-30/31:
+- The Debug ASan/UBSan tree ran `ctest -j4 -L long`: 32 of 32 passed in 3 660 s, load 7-12. The
+  coax gate took 2 354 s, the slowest suite case 373 s (`eth-coax-bus-csmacd`), and each seed
+  248-297 s.
+- The Release tree, plain `-O3 -DNDEBUG` with no added flag, ran `ctest -j4 -L "long|agreement"`:
+  33 of 33 passed in 95.6 s, load 9-12. The coax gate took 78 s, the slowest suite case 16 s
+  (`mm1-queue`), and each seed 3.2-6.9 s.
+- The 42 files the two runs wrote were byte-identical: ten suite reports and their CI summaries,
+  the coax and `wlan-pcf-vs-dcf` reports, and the twenty kept `measured.tsv`.
+- The whole Release tree built with no warning and no `FAILED:` line, without the nine flags above.
+
+**What it does not show.** The comparison of whole runs covers one compiler, GCC, on one machine.
+Clang was checked only through the agreement test below. Clang 21.1.8 built `netlab-validate`
+under `-Werror` in Debug (ASan/UBSan) and in Release, at `2585a712`. Both builds gave the 80
+agreement values byte for byte as GCC's Release did: one compiler and build type's committed files
+held for the other three. The comparison covers the 20 ready cases on their full seed lists, and
+nothing outside the validate harness.
 
 **What changed.**
 - The ten `netlab_validate_suite_<case>` and `netlab_validate_case_eth_coax_collisions` now carry
@@ -1507,7 +1522,8 @@ in every tree, so it also runs in a Clang tree.
   `ctest --test-dir build-gates -j4 -L "long|agreement"` (`CLAUDE.md`, Building). The Debug
   ASan/UBSan run of every other test is unchanged.
 - `netlab_validate_build_agreement`, label `agreement`, keeps the result true at the cost of
-  seconds. It runs `netlab-validate run-seed` on one seed of each of five short cases:
+  seconds: 34 s in the Debug run on `2585a712`, under a second in Release. It runs
+  `netlab-validate run-seed` on one seed of each of five short cases:
   `dist-outcome-visualizer` (the distribution library), `mm1-queue` (the parallel engine at two
   partitions and two threads), `atm-uni-svc-call` (the reference's ATM C), `stb-new-root` (the
   spanning tree) and `wlan-dcf-two-station-refmac` (the reference's WLAN MAC and pipeline stages).
