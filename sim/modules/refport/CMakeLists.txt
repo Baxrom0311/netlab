@@ -546,6 +546,9 @@ set_source_files_properties(
   ref/src/ip_rte_slot.ex.c
   ref/src/ip_sim_attr_cache.ex.c
   ref/src/umts_gtp_support.ex.c
+  ref/src/umts_gtp.pr.c
+  ref/src/umts_sgsn.pr.c
+  ref/src/umts_logical_ch_support.ex.c
   ref/src/oms_dim_stat_support.ex.c
   ref/src/oms_log_support.ex.c
   ref/src/oms_path_support.ex.c

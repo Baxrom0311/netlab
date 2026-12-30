@@ -39,8 +39,9 @@ struct Seen {
 };
 
 Seen* g_seen = nullptr;
-bool g_set_foreign = false;
-Objid g_owner = OPC_OBJID_INVALID;  // the "owner" module  // the hidden case: set a PROHANDLE attribute the record cannot hold
+bool g_set_foreign = false;  // the hidden case: set a PROHANDLE attribute the record cannot hold
+bool g_then_nil = false;     // the hidden case: a PROHANDLE read that answers, then a nil handle
+Objid g_owner = OPC_OBJID_INVALID;  // the "owner" module
 
 bool same(const Prohandle& a, const Prohandle& b) {
     return a.module == b.module && a.slot == b.slot && a.gen == b.gen;
