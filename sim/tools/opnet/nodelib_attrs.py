@@ -192,7 +192,7 @@ def effective(a, val, path, dropped=None):
                     # rest of the row is typed; module_attrs.tsv names every field dropped.
                     if dropped is None:
                         raise Refused(f'{"/".join(here)}: the row declares no such attribute')
-                    dropped.append(f'{"/".join(here)}: the row declares no such attribute')
+                    dropped.append(f'{"/".join(here)}: the row declares no such attribute' + moved(a, f, here))
                     continue
                 if f.get('promoted'):
                     raise Refused(f'{"/".join(here)} is promoted from inside a row')
@@ -200,6 +200,37 @@ def effective(a, val, path, dropped=None):
             out.append(eff)
         return out
     raise Refused(f'{"/".join(path)}: {val.get("why", "a value of kind " + repr(k))}')
+
+
+def nested(a, name, at=()):
+    """The first row attribute named `name` declared anywhere beneath compound `a`'s row, as (its
+    path below the row, its declaration), or None."""
+    for c in a['children'][1]['row']:
+        if c['name'] == name:
+            return at + (c['name'],), c
+        if c.get('type') == 'compound' and 'children' in c:
+            got = nested(c, name, at + (c['name'], '[0]'))
+            if got:
+                return got
+    return None
+
+
+def moved(a, f, here):
+    """What a dropped field's value would have been where the row now declares a field of its name
+    (`RIP Parameters` rows used to set `Timers` at the top level; rip_v3.pr.m nests it), as the tail
+    of its record: the reference's loader does not move it there either, so the value is lost
+    exactly when it differs from that field's default."""
+    got = nested(a, f['name'])
+    if got is None:
+        return ''
+    where, c = got
+    at = '/'.join(where)
+    try:
+        if same(effective(c, f, here), default_of(c, here)):
+            return f'; the row declares one at {at}, whose default this value equals'
+        return f'; the row declares one at {at}, and this value differs from its default there'
+    except Refused as e:
+        return f'; the row declares one at {at}, where this value does not type ({e})'
 
 
 def same(x, y):

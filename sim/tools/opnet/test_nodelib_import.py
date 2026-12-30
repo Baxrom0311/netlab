@@ -152,7 +152,13 @@ def check_module_attrs():
         {'name': 'Policies', 'type': 'compound', 'default': rows_value([]), 'default_symbol': None,
          'symbols': [], 'children': [scalar('count', 'integer', 0),
                                      {'name': 'list', 'type': 'list', 'row': [scalar('Export', 'string', None)]}]},
-        {'name': 'Capture', 'type': 'compound', 'public': 'packet_analyzer'}]}
+        {'name': 'Capture', 'type': 'compound', 'public': 'packet_analyzer'},
+        # A row that nests `Hello` one compound down, where an older layout set it in the row itself.
+        {'name': 'Nest', 'type': 'compound', 'default': rows_value([[]]), 'default_symbol': None, 'symbols': [],
+         'children': [scalar('count', 'integer', 1), {'name': 'list', 'type': 'list', 'row': [
+             {'name': 'Timers', 'type': 'compound', 'default': rows_value([[]]), 'default_symbol': None,
+              'symbols': [], 'children': [scalar('count', 'integer', 1),
+                                          {'name': 'list', 'type': 'list', 'row': [scalar('Hello', 'integer', 10)]}]}]}]}]}
     kid = {'Robustness': scalar('Robustness', 'integer', 2)}
     with tempfile.TemporaryDirectory() as d:
         decls = NA.Decls(d)
@@ -220,15 +226,22 @@ def check_module_attrs():
           False, None),
          ['Params/[1]/Old: the row declares no such attribute', 'Params/[1]/Gone: the row declares no such attribute']),
     ]
-    for val, want, want_dropped in stale:
+    nest = 'Nest/[0]/Hello: the row declares no such attribute; the row declares one at Timers/[0]/Hello'
+    stale = [(('Params',) + x) for x in stale] + [
+        ('Nest', comp([[('Hello', sca('10'))]]), None, [nest + ', whose default this value equals']),
+        ('Nest', comp([[('Hello', sca('20'))]]), None, [nest + ', and this value differs from its default there']),
+        ('Nest', comp([[('Hello', sca('x', True))]]), None,
+         [nest + ", where this value does not type (value 'x' is not a number)"]),
+    ]
+    for attr, val, want, want_dropped in stale:
         dropped = []
         try:
-            got = NA.type_assignment(decls, 'mac', 'Params', val, dropped)
+            got = NA.type_assignment(decls, 'mac', attr, val, dropped)
         except NA.Refused as e:
-            fail.append(f'Params = {val} with a dropped list: refused ({e})')
+            fail.append(f'{attr} = {val} with a dropped list: refused ({e})')
             continue
         if (got[1] if want is None else got == want) is not True or dropped != want_dropped:
-            fail.append(f'Params = {val} with a dropped list: {got}, dropped {dropped}; wanted {want}, {want_dropped}')
+            fail.append(f'{attr} = {val} with a dropped list: {got}, dropped {dropped}; wanted {want}, {want_dropped}')
 
     # module_attrs(): the interface's assignment reaches the module through the promotion's merged
     # name, a module object's own value is typed in place, and the rest is recorded as out of scope.
