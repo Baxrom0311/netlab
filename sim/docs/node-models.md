@@ -821,6 +821,34 @@ runs after the loaded one in the same process, which also shows that the static 
 between runs. The two LANs give the same echoes, to the bit, at 1, 2 and 4 threads; in two
 partitions the model is refused by name (ctest `netlab_refport_refuses_llm_mac_two_partitions`).
 
+### The UMTS core network (2026-12-30)
+
+**`umts_gtp` and `umts_sgsn` run as themselves.** `umts/umts_gtp.pr.c` and `umts/umts_sgsn.pr.c`,
+verbatim in `sim/modules/refport/ref/src/` (provenance headers), with the one support file their
+closure lacked, `umts/umts_logical_ch_support.ex.c`; the other three (`umts_support`,
+`umts_pathloss_file_support`, `oms_wireless_support`) were already built for `umts_layer1_mgr`.
+Their tables are `pr_fsm_table.py`'s and their defaults `prm_attrs.py`'s
+(`src/refport_tail_models.cpp`, `umts_gtp_table`, `umts_sgsn_table`). Both reach network-wide state
+and are refused in more than one partition (finding K50). The registry's `OMSC_PR_PROHANDLE`
+attribute "process handle", which the GGSN sets and the SGSN reads, is carried
+(`tests/test_pr_prohandle.cpp`).
+
+**They complete six devices, all D2:** the three GGSNs (`umts_ggsn_slip8_adv`,
+`umts_ggsn_ethernet2_slip8_adv`, `umts_ggsn_atm8_ethernet8_slip8_adv`) and the three SGSN gateways
+(`umts_sgsn_ethernet9_atm_slip_adv`, `umts_sgsn_ethernet_atm9_slip_adv`,
+`umts_sgsn_ethernet_atm_slip9_adv`), which need both models. `netlab_census --write` on the branch
+merged with main `839cd425`, GCC 15.2.0 Debug ASan/UBSan: registry 177 -> 179, D1 237 -> 243, D2
+234 -> 240. `umts_sgsn_adv` (it needs `umts_atm_iface`) and the RNCs stay short.
+
+**D3** (`netlab_device_coverage_tests "[umts]"`, `sim/modules/model/tests/test_umts_devices.cpp`):
+every one of the six ends at t = 0, and on causes of ours. The GTP asks UDP for its ports before
+UDP has finished starting, because the documents' modules start in name order and the node
+model's start in object order (finding K192); a GGSN runs as an SGSN because its node type is
+carried but not applied (K181), and given its node type it looks for IP before IP has registered
+(K192 again). With a loopback added, the atm8 GGSN and the gateways fault in `ams_ipif_v4` on the
+network-wide address table this product's IP does not build (`nato.ex.c:607`); branch
+`sim/ip-address-table` builds it.
+
 ### The census
 
 **The figures, generated.** The block below is written by `netlab_census --write`
@@ -838,26 +866,25 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **177** |
+| process models in the registry | **179** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **237** |
-| **D2** buildable today | **234** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 211, holding 3534 / 3534 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
+| **D1** model-complete | **243** |
+| **D2** buildable today | **240** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
 | ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 19 models |
 | model-complete and refused by name | 3 |
-| partially covered | 132 |
+| partially covered | 126 |
 | no model at all | 32 |
-| exactly one model short | 68 |
-| ...of which D2 the moment that model lands | 41 |
+| exactly one model short | 66 |
+| ...of which D2 the moment that model lands | 39 |
 | ...of which transceiver-free | **21** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
 model short, by the model, where it would complete more than one device (devices/of which D2 at
 once): `tdma_mac` 7/0, `wimax_mac` 7/0, `docsis_cmts` 4/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0,
-`srp_mac_v2` 3/3, `umts_gtp` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The
-registry's names, every D1 device and each refusal's reason are in
-`sim/modules/model/tests/census.expected`.
+`srp_mac_v2` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The registry's names,
+every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
