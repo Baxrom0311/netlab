@@ -205,7 +205,7 @@ Building `netlab-validate` alone in Release took 118 s. The two builds wrote 70 
 CI summaries, kept per-seed values and `run-stats` output. All 70 were byte-identical, apart from
 LeakSanitizer's exit report in five `run-stats` captures (`sim/docs/validation.md`, section 7.3).
 That day a Release build of main still failed `-Werror` on 12 verbatim reference files at `-O3`,
-all `-Wmaybe-uninitialized`, `acb_fifo_ms.pr.c` first; the fix is on `sim/bulk-release-werror`.
+all `-Wmaybe-uninitialized`, `acb_fifo_ms.pr.c` first; the fix landed the same day (#386).
 The measurement therefore passed `-Wno-error=` for nine optimiser-only warning classes in
 `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`. Those options change no generated code.
 

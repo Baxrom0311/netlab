@@ -1488,7 +1488,7 @@ tests took 3 534 s in Debug at load 6-18 and 95 s in Release at load 12-16; the 
 
 **One condition of that measurement.** That day a Release build of main still failed `-Werror` on
 12 of the reference's verbatim files at `-O3`. All twelve were `-Wmaybe-uninitialized`, with
-`acb_fifo_ms.pr.c` first; the fix is on `sim/bulk-release-werror`, then unmerged. The Release tree
+`acb_fifo_ms.pr.c` first; the fix landed the same day as #386 (`64d8a8b8`). The Release tree
 was therefore configured with `-Wno-error=` for nine optimiser-only classes in `CMAKE_C_FLAGS` and
 `CMAKE_CXX_FLAGS`: maybe-uninitialized, uninitialized, stringop-overflow, stringop-overread,
 stringop-truncation, format-overflow, format-truncation, array-bounds and restrict. A warning
