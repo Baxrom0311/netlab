@@ -735,7 +735,7 @@ its failure interrupt changes anything. **The reference's kernel does the opposi
 `sim/tools/opnet/probes/node-link-fail/` shows a disabled node's modules taking no interrupt at
 all, none deferred to the recovery, and a stream arrival left queued in its stream. Its failure
 and recovery interrupts are delivered inside the writer's `condition` write and not to the writer
-(finding K178). Neither is changed here yet.
+(finding K190). Neither is changed here yet.
 For a node or a link, a call that changes nothing (recovering what is up, failing what is down) is
 refused, `InvalidArgument` -- a choice of this API's. From a table the same write is taken as
 changing nothing and posts nothing, which is what the reference's kernel does (finding K153, closed

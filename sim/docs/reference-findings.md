@@ -15325,12 +15325,12 @@ should not spend it again.
 - **What would settle it:** settled by the run above. What would make ours agree (not done): in the
   kernel's interrupt dispatch, discard an interrupt for a module of a node disabled at that
   instant, and queue a stream arrival in its stream with no interrupt; the failure interrupts
-  themselves follow finding K178.
+  themselves follow finding K190.
 - **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
   fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
   interrupts to a failed node's module.
 
-### K178 — a `condition` write interrupts inside the write, and not the module that wrote it
+### K190 — a `condition` write interrupts inside the write, and not the module that wrote it
 
 - **Module:** process; refport
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT -- every run of the `node-link-fail` probe
@@ -15370,7 +15370,7 @@ should not spend it again.
 - **Tests:** none of the reference's behaviour yet; `netlab_nlnf_probe_tests` pins ours
   (`sim/modules/model/tests/nlnf_probe_ours.hpp`), and the reference's lines are `run.txt`.
 
-### K179 — `op_topo_assoc` walks a module's input streams in another order
+### K191 — `op_topo_assoc` walks a module's input streams in another order
 
 - **Module:** process
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe)
@@ -15390,7 +15390,7 @@ should not spend it again.
   on it.
 - **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.
 
-### K180 — a library node's modules take their begsim and failure interrupts in name order, not the node model's
+### K192 — a library node's modules take their begsim and failure interrupts in name order, not the node model's
 
 - **Module:** model; process
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (every run of the `node-link-fail` probe)

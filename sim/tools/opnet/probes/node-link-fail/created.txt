@@ -61,6 +61,6 @@ not ours to know.
 
 What the comparison with the twin (netlab_nlnf_probe_tests, sim/modules/model/tests/
 nlnf_probe_ours.hpp) found is in sim/docs/reference-findings.md: K150 and K154 measured against us,
-K152's edges and K153 measured in agreement (K153 closed), and three new findings, K178 (a
-`condition` write interrupts inside the write, and not its writer), K179 (op_topo_assoc's order of
-a module's input streams) and K180 (a library node's modules in name order).
+K152's edges and K153 measured in agreement (K153 closed), and three new findings, K190 (a
+`condition` write interrupts inside the write, and not its writer), K191 (op_topo_assoc's order of
+a module's input streams) and K192 (a library node's modules in name order).
