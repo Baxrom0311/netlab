@@ -18,6 +18,7 @@
 #include "netlab/apps/common.hpp"
 #include "netlab/ethernet/formats.hpp"
 #include "netlab/tcp/formats.hpp"
+#include "netlab/udp/formats.hpp"
 #include "nlua_probe.h"
 #include "script_process.hpp"
 
@@ -33,6 +34,13 @@ std::vector<std::string> run_probe(char which, std::vector<std::string>& errors)
         netlab::tcp::register_tcp_formats(net);
         netlab::ethernet::register_formats(net.formats());
         netlab::apps::register_formats(net.formats());
+        // The second visit's formats. udp_dgram_v2 is udp's own declaration; h225_ras_pkt is declared
+        // by no module of ours, so the one field the probe reads is declared here as the
+        // reference's file has it (h323/h225_ras_pkt.pk.m: `Call Source', object id, 32 bits,
+        // unset; sim/tools/opnet/pk_reference_fields.tsv).
+        (void)netlab::udp::formats::register_all(net.formats());
+        (void)net.formats().add(
+            netlab::packet::FormatDef{"h225_ras_pkt", {netlab::packet::FieldDef::int_("Call Source", 32)}});
         // The 'b' run's command line: -NLUA_given 7.
         if (which == 'b') net.set_sim_attr("NLUA_given", netlab::process::AttrValue{std::int64_t{7}});
     };
@@ -119,11 +127,11 @@ const std::map<char, std::vector<std::string>> kOurs = {
 //     reference's format file, and our declaration of the format did not say so.
 const std::map<std::string, std::string> kDiffers = {};
 
-// The NLUA lines the reference printed in the run of mode `which` (run.txt holds all seven runs,
-// each opening with its START line).
-std::vector<std::string> reference_lines(char which) {
+// The NLUA lines the reference printed in the run of mode `which` (run.txt holds the seven runs
+// of the first visit, run2.txt the twelve of the second, each opening with its START line).
+std::vector<std::string> reference_lines(char which, const char* capture = NETLAB_NLUA_CAPTURE) {
     std::vector<std::string> out;
-    std::ifstream in(NETLAB_NLUA_CAPTURE);
+    std::ifstream in(capture);
     bool on = false;
     for (std::string line; std::getline(in, line);) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
@@ -134,6 +142,53 @@ std::vector<std::string> reference_lines(char which) {
 }
 
 }  // namespace
+
+// The second visit (2026-12-30, finding K149): twelve more modes, the reference's lines in
+// run2.txt. Ours is compared with the reference's own lines, with no copy of them kept here; a
+// line of ours that differs has to be named in kDiffers2, as what ours prints and what the
+// reference printed, with the finding it belongs to.
+//   * K2 (finding K210, open): the get of an INFORMATION field the format sets at creation
+//     (ethernet_v2 `preamble') succeeds on the reference's kernel and writes nothing. Our formats
+//     have no information kind: `preamble' is an unsigned integer here, and its get writes 0.
+// Until the fix of 2026-12-30 three more differed, C3, D3 and E2 (finding K149): by index, ours
+// answered 0 with SUCCESS for a field nobody set.
+const std::map<std::string, std::string> kDiffers2 = {
+    {"NLUA K2: get of the set information field, into 8 bytes: rc=-1 untouched=0 value=0",
+     "NLUA K2: get of the set information field, into 8 bytes: rc=-1 untouched=1 value=-7"},
+};
+
+TEST_CASE("the unset-attribute probe, second visit: ours agrees with the reference on every line but one",
+          "[refport][nlua][nlua2][k149]") {
+    std::size_t differing = 0;
+    std::size_t lines = 0;
+    for (const char which : std::string("cdefghijklms")) {
+        std::vector<std::string> errors;
+        const auto ours = run_probe(which, errors);
+        INFO("mode " << which);
+        if (const char* dump = std::getenv("NETLAB_NLUA_DUMP")) {
+            std::ofstream f(dump, std::ios::app);
+            for (const auto& l : ours) f << l << '\n';
+        }
+        REQUIRE(ours.size() >= 3);
+        CHECK(ours.front() == std::string("NLUA START which=") + which + " success=-1 failure=0");
+        CHECK(ours.back() == "NLUA DONE");
+        CHECK(errors.empty());
+        const auto theirs = reference_lines(which, NETLAB_NLUA_CAPTURE2);
+        REQUIRE(theirs.size() == ours.size());
+        for (std::size_t i = 0; i < ours.size(); ++i) {
+            ++lines;
+            const auto known = kDiffers2.find(ours[i]);
+            if (known != kDiffers2.end()) {
+                CHECK(theirs[i] == known->second);
+                ++differing;
+            } else {
+                CHECK(theirs[i] == ours[i]);
+            }
+        }
+    }
+    CHECK(lines == 71);
+    CHECK(differing == kDiffers2.size());
+}
 
 TEST_CASE("the unset-attribute probe: ours runs to its end and agrees with the reference on every line", "[refport][nlua][probe]") {
     std::size_t differing = 0;
