@@ -4403,6 +4403,12 @@ should not spend it again.
   beacon-reliability evaluation (`:238-277`) stop the run rather than be skipped; neither is
   reachable in that case (one band, roaming off). With it the smoke run passes: 2 s, 170684
   events, every station's MAC delivering.
+- **The beacon evaluation is no longer refused (2026-12-30, `sim/wlan-hcf-first-run`):**
+  WLAN-11e_study's stations roam, and its first run stopped on the refusal at once. So the stage now
+  hands a beacon that did not lock the receiver to the reference's own `wlan_ap_reliability_eval`,
+  as `:250-259` and `:275-284` do (`nl_wlan_power_beacon_eval` in
+  `sim/modules/refport/src/ref_wlan_power.c`; `sim/validation/cases/wlan-11e-study.md`, section 4).
+  The `Accept` write still stops the run.
 - **Fixed, everywhere (2026-12-30):** `refport::install_wlan_stages`
   (`sim/modules/refport/src/ref_wlan_stages.cpp`) installs `wlan_txdel`, `wlan_ber` and this stage
   together, and every pipeline that carries the reference's MAC calls it: the two-station refmac
