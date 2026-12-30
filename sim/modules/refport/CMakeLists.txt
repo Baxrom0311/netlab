@@ -1493,6 +1493,8 @@ add_executable(netlab_refport_tests
   tests/test_host_models.cpp
   tests/test_prm_defaults.cpp
   tests/test_serial_hub.cpp
+  tests/ip_view_loopback_c_probe.c
+  tests/test_ip_view_loopback.cpp
   tests/test_oms_failrec.cpp
   tests/k81_field_width_probe.c
   tests/ip_bridge_c_probe.c
@@ -1547,6 +1549,10 @@ set_source_files_properties(tests/tail_c_probe.c
 # tests/ip_bridge_c_probe.c is OURS and is C for the same reason (tests/ip_bridge_c_probe.h), and
 # gets the same relaxation for the same reason.
 set_source_files_properties(tests/ip_bridge_c_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/ip_view_loopback_c_probe.c is OURS and is C for the same reason
+# (tests/ip_view_loopback_c_probe.h), and gets the same relaxation for the same reason.
+set_source_files_properties(tests/ip_view_loopback_c_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/k81_field_width_probe.c is OURS: the process code of the K81 VM probe, compiled against
 # our kernel (tests/k81_field_width_probe.h). Same relaxation, same reason: what it would raise
@@ -1695,6 +1701,14 @@ add_test(NAME netlab_refport_refuses_hsrp_vmac_invalid_index
           "-DNETLAB_MESSAGE=nato_table_lower_layer_address_register at hsrp_group.pr.c:2755 (index -1 from inet_rtab_addr_convert: the virtual address is not in the address table, and the reference writes address_array[-1], finding K178)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_hsrp_vmac_invalid_index PROPERTIES TIMEOUT 120)
+# Finding K179 (tests/test_ip_view_loopback.cpp): oms_pr_attr_get on a nil handle, which the
+# reference dereferences at utilities/oms/oms_pr.ex.c:731, is refused by name.
+add_test(NAME netlab_refport_refuses_pr_attr_get_nil_handle
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.k179_pr_attr_get_nil_abort]
+          "-DNETLAB_MESSAGE=oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:731, finding K179)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_pr_attr_get_nil_handle PROPERTIES TIMEOUT 120)
 # Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
 # other for the whole run, whichever comes first.
 add_test(NAME netlab_refport_refuses_attr_read_of_written
