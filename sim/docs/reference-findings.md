@@ -4953,7 +4953,9 @@ should not spend it again.
   compared row for row, with the count identity; a queue nothing enters carries the two
   opening rows and a processor nothing; a refused insertion and an empty removal write
   nothing; a suppressed statistic is not written; and the series are the same at one and two
-  partitions and threads.
+  partitions and threads. Red before the change (5 of 5 cases, 5 failed assertions, at
+  `a2710daa` with the test's own fix of `8a74703e`; 2026-12-30, GCC 15.2 Debug with ASan and
+  UBSan) and 102 assertions in 5 cases after it.
 
 ### W52 — six more kernel statistics of a queue module, and the per-subqueue set, are not written
 
