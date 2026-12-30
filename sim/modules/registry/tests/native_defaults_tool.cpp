@@ -21,7 +21,8 @@
 #include <variant>
 
 #include "netlab/apps/register.hpp"
-#include "netlab/process/network.hpp"
+#include "netlab/process/module.hpp"
+#include "netlab/process/process.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "netlab/registry/all_models.hpp"
 
