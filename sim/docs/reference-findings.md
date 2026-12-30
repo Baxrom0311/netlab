@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 95
+    open findings: 97
 
 ## Settled by a reading, and NOT a finding
 
@@ -13888,7 +13888,8 @@ should not spend it again.
 - **Module:** refport (the bridge to the IP support layer, `src/ip_rte_bridge.cpp`, `src/ip_rte_bridge.c`; the view, `src/ref_ip_rte_view.c`, `src/ref_ip_support.cpp`)
 - **Status:** open 2026-12-23, VERIFIED -- by construction; narrowed 2026-12-24 on the merge with
   main's `serial_hub` (#325), which brought the view: the refusal that stood for the other IP
-  nodes is gone
+  nodes is gone; narrowed again 2026-12-30: the view fills `addr_range_ptr` and both loopback
+  indices, which it had left nil and zero -- a defect of ours, VERIFIED BY RUNNING IT
 - **Reference:** `ip/ip_dispatch.pr.c:954`, where every IP module registers its `IpT_Rte_Module_Data`
   with `ip_support_module_data_htable_entry_add` (`ip/ip_support.ex.c:839`) when it initialises, so
   `ip_support_module_data_get` (`ip/ip_support.ex.c:867`) answers for every IP node of the network
@@ -13915,9 +13916,30 @@ should not spend it again.
   does not fill reads zero, where the reference's reads what its IP computed; `serial_hub` reads
   only filled members (its cases in `netlab_refport_tests`). A model that reads it twice across an
   interface change sees the first.
+- **Fixed 2026-12-30, the view's own defect.** Until then the view left `first_loopback_intf_index`
+  and `first_ipv6_loopback_intf_index` zero and every interface's `addr_range_ptr` nil. A zero index
+  is a valid one, so every node's first loopback was its interface 0 and every node read as
+  IPv6-active (`ip_rte_support.h:617`); a nil `addr_range_ptr` reads as "IPv4 is not active on this
+  interface" (`ip_rte_support.h:638`), and `ip_rte_intf_no_ip_address` (`:720`) and
+  `ip_loopback_address_from_node_id` (`ip/ip_rte_support.ex.c:9130`) read through it. Measured
+  before the fix: `ip_loopback_address_from_node_id` answered `IPC_ADDR_INVALID` for a router of
+  this product's IP whose addressed loopback comes after a physical interface; by reading, a node
+  whose interface 0 is a loopback would have faulted there. The view now fills `addr_range_ptr`
+  from the same address and prefix as `inet_addr_range` (0.0.0.0/255.255.255.255 for a row with
+  no address, as `ip/ip_dispatch.pr.c:3343` makes it), sets `first_loopback_intf_index` by
+  ip_dispatch's own rule (`:8427-8742`: the first addressed loopback with no input stream, else
+  the first interface not shut down with an address, else interface 0), and leaves
+  `first_ipv6_loopback_intf_index` at `IPC_INTF_INDEX_INVALID` (`:8428`) -- in
+  `sim/modules/refport/src/ref_ip_rte_view.c`, whose comment carries the lines.
+  Also seen and not changed: the bridge's own computation of the same index
+  (`sim/modules/refport/src/ip_rte_bridge.cpp`, reference_first_loopback) stops at the first
+  loopback when it has no address, where ip_dispatch goes on to a later loopback that has one.
 - **Tests:** `netlab_refport_tests "[ip_bridge]"`, "a node holding a client of the bridge gets
   module data ..." (the non-client router has none and no observer); the `serial_hub` cases of
-  `netlab_refport_tests`; `netlab_refport_refuses_serial_hub_cross_partition` (the partition refusal).
+  `netlab_refport_tests`; `netlab_refport_refuses_serial_hub_cross_partition` (the partition refusal);
+  `netlab_refport_tests "[ip_view]"` (`sim/modules/refport/tests/test_ip_view_loopback.cpp`: the
+  rows' address ranges, the loopback rule case by case, and `ip_loopback_address_from_node_id` over
+  a router of this product's IP).
 
 ### K103 — the bridge's interfaces carry the "Metric Information" defaults and a load of zero, whatever the model says
 
@@ -14368,6 +14390,77 @@ should not spend it again.
   `netlab_refport_tests "[K172]"`, "serial_hub takes a linked node of another partition that holds
   no IP as no router", five runs at two partitions and two threads
   (`sim/modules/refport/tests/test_serial_hub.cpp`).
+
+### K179 — oms_pr_attr_get on a nil process handle: the reference faults on the record's lock, ours answered failure
+
+- **Module:** refport (the process registry, `src/ref_ip_support.cpp`)
+- **Status:** open 2026-12-30, VERIFIED by reading for the dereference -- refused by name here,
+  not reproduced
+- **Reference:** `utilities/oms/oms_pr.ex.c:710-731`: `oms_pr_attr_get` takes the handle as the
+  process record's address (`pr_rec_ptr = pr_handle`, `:728`) and its first act is
+  `prg_mt_spinlock_acquire (&pr_rec_ptr->spinlock)` (`:731`); the failure for an attribute the
+  record does not hold comes only after (`:737-743`). Its callers reach a nil handle by taking the
+  head of a discovery that found nothing -- `umts/umts_gtp.pr.c:446-449` does exactly that, the
+  head of its "cn" discovery unchecked and then its "module objid".
+- **Ours:** `sim/modules/refport/src/ref_ip_support.cpp`, `oms_pr_attr_get`, ends the run by name
+  for a nil handle, naming `oms_pr.ex.c:731` and this finding. Until 2026-12-30 it returned
+  OPC_COMPCODE_FAILURE, and a caller that tests for failure went on where the reference's stops.
+  A handle that is not nil but names no live record still answers failure; no path of this
+  product makes one (every handle is boxed from a registration or a discovery).
+- **What differs:** where the reference faults, ours stops by name (the rule of K143). What the
+  reference's kernel then does was not measured.
+- **Observable:** a model that asks a discovery's head for an attribute when the discovery found
+  nothing. Measured 2026-12-30 before relying on the old failure being unused: no case of the
+  whole suite passes a nil handle there -- the full GCC Debug run with the refusal in place
+  (`ctest -j4` on 732e18b2, 120 tests) printed the refusal 0 times, and its one failure was this
+  register's citation check, unrelated. The first known caller to reach it is a library GGSN's
+  `umts_gtp`, run as an SGSN because its node type is not carried (`umts_gtp.pr.c:528`,
+  :3378-3428), which is not yet registered.
+- **Tests:** `netlab_refport_refuses_pr_attr_get_nil_handle`
+  (`sim/modules/refport/tests/test_ip_view_loopback.cpp`, the call as `umts_gtp.pr.c:449` makes it).
+
+### K180 — this product's IP assigns no address to an "Auto Assigned" interface, so an IP node's loopback has none unless one is configured
+
+- **Module:** ip (`sim/modules/ip/src/iface_plan.cpp`, `sim/modules/ip/src/config.cpp`), and
+  through the view every reference model that reads another node's address (refport)
+- **Status:** open 2026-12-30, VERIFIED by reading for the reference and BY RUNNING IT for ours;
+  the reference's assigned addresses were not measured
+- **Reference:** `ip/ip_dispatch.pr.c:1661-1670`, `:1766-1813` and `ip/ip_auto_addr_sup_v4.ex.c:2860`.
+  The `Address` column of an `Interface Information` row and of a `Loopback Interfaces` row
+  defaults to "Auto Assigned" (`ip/ip_dispatch.pr.m`, both column definitions), and
+  the simulation attribute `IP Interface Addressing Mode` defaults to "Auto Addressed"
+  (`sim/docs/spec-ip-icmp.md`, 16.7). In that mode `ip_dispatch` resolves each interface through
+  `ip3_addr_resolve` (`ip/ip_dispatch.pr.c:1661-1670`), which walks the IP network on the
+  interface's link and writes an address into the row (`ip/ip_auto_addr_sup_v4.ex.c:2860`, the
+  walk from `:2980`); a row with no link is not walked. A row still "Auto Assigned" afterwards is
+  given an address by `ip3_addr_unconn_node_create` if it is a loopback, or the last interface of
+  a node with no address yet (`ip/ip_dispatch.pr.c:1766-1792`); any other such row gets no
+  interface at all (`:1809-1813`).
+- **Ours:** this product's IP has no auto-addressing and does not read `IP Interface Addressing
+  Mode`. A row whose `Address` is "Auto Assigned", "No IP Address" or empty becomes an interface
+  without an address, 0.0.0.0/255.255.255.255 (`sim/modules/ip/src/iface_plan.cpp:145`), and it
+  stays in the table; the reader's own fallback for a row with no `Address` is "No IP Address"
+  (`sim/modules/ip/src/config.cpp:393`), where the reference's default is "Auto Assigned".
+  Nothing in `sim/docs/ip.md` or in this register recorded it before 2026-12-30.
+- **What differs:** a node whose interfaces or loopback are left "Auto Assigned" has addresses in
+  the reference and none here, and its table may hold rows the reference's leaves out. Measured
+  here: `ip_loopback_address_from_node_id` (`ip/ip_rte_support.ex.c:9102-9143`) over the view of
+  such a router answers `IPC_ADDR_INVALID`, 254.254.254.254 (`ip_addr_v4.h:40`; the reference's
+  comment at `:9139` says 0.0.0.0), where the reference's would answer the loopback's assigned
+  address.
+- **Observable:** by reading, the three library GGSNs, each with one loopback row left to
+  auto-addressing: `umts_ggsn_slip8_adv` and `umts_ggsn_ethernet2_slip8_adv` set no `Address` on it,
+  so it holds the default (`~/netlab-oracles/opnet/ema/nodes/umts_ggsn_slip8_adv.em.c:25432-25439`),
+  and `umts_ggsn_atm8_ethernet8_slip8_adv` sets "Auto Assigned" on its `LB0`. Their `umts_gtp`, once
+  it is registered and reads its node type, ends the run with "The IP address of the loopback
+  interface cannot be read." (`umts_gtp.pr.c:3378-3428`), where the reference's runs on. (Today
+  the device library does not carry their loopback row at all, nor the GGSN node type; that is
+  recorded with the registration of umts_gtp. This finding is what remains once the row is
+  carried.) Which other
+  devices and models depend on an auto-assigned address was not surveyed; every validation case
+  configures its addresses.
+- **Tests:** `netlab_refport_tests "[K180]"` (`sim/modules/refport/tests/test_ip_view_loopback.cpp`:
+  a router whose interface and loopback are "Auto Assigned" answers `IPC_ADDR_INVALID`).
 
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
@@ -15026,39 +15119,57 @@ should not spend it again.
 - **Observable:** a ported model that reads an optional field without asking `op_pk_nfd_is_set`
   first, and relies on its own variable keeping the value it had, sees 0 here instead. None is
   known; none was looked for beyond the count above.
-- **Why it is not fixed here:** the change is one line, and it cannot be made alone. Our
-  hand-written formats do not record which fields the reference sets at creation (finding
-  K146), so failing the get of an unset field would fail gets the reference answers. K146 is
-  first.
+- **Why it was not fixed with the probe:** the change is one line, and it could not be made
+  alone. Until 2026-12-30 our hand-written formats did not record which fields the reference
+  sets at creation (finding K146), so failing the get of an unset field would have failed gets
+  the reference answers. K146 is closed; this is next.
 - **Tests:** `netlab_refport_tests "[nlua]"` (`sim/modules/refport/tests/test_nlua_probe.cpp`)
   pins ours and the reference's line for each, and fails if either moves.
 
-### K146 — which packet fields a format sets at creation: our hand-written formats do not say
+### K146 — which packet fields a format sets at creation: our hand-written formats did not say
 
-- **Module:** apps (measured), every module that declares a packet format by hand (not measured)
-- **Status:** open 2026-12-28, VERIFIED on the reference's kernel for one field, by the NLUA
-  probe (`sim/tools/opnet/probes/unset-attrs/run.txt`, network NLUA5, line Q1); the extent is
-  unverified
+- **Module:** apps (measured), and every module that declares a packet format under a reference
+  file's name: arp, bgp, eigrp, ethernet, ip, mpls, multicast, ospf, rip, wireless, refport
+- **Status:** closed 2026-12-30, VERIFIED: a defect of ours, measured on the reference's kernel
+  for one field by the NLUA probe (`sim/tools/opnet/probes/unset-attrs/run.txt`, network NLUA5,
+  line Q1), read from the reference's format files for the rest, and fixed
 - **Reference:** `applications/gna_clsvr_mgr.pr.c` and the other users of `applications/gna.pk.m`,
   whose `command` field is marked set at creation: a packet fresh from `op_pk_create_fmt ("gna")`
   answers `op_pk_nfd_is_set (pk, "command")` with true and a get of it with SUCCESS and 0
-  (lines Q1 and Q2)
-- **Ours:** `sim/modules/apps/src/common.cpp` (the `gna` format: `FieldDef::int_("command", 0)`,
-  no default, so `initially_set` is false); `sim/modules/packet/include/netlab/packet/format.hpp`
-  (`FieldDef::initially_set`, raised only by a factory that is given a default)
-- **What differs:** ours answers `op_pk_nfd_is_set` with false for that field on a fresh packet.
-  The get agrees today, SUCCESS and 0, only because ours does not fail an unset get (finding
-  K145). A reading of the installation's format files with `strings` counts 322 fields marked
-  set at creation out of 509 in 205 `.pk.m` files; that count is a reading, not a parse, and how
-  many of them our formats declare without the flag has not been counted.
-- **Observable:** `op_pk_nfd_is_set` on such a field, which the reference's models call 86 times
-  across the library. In a format's total size, if the reference counts a set field of non-zero
-  size that ours leaves out: not measured, and `gna`'s `command` is 0 bits wide here.
-- **What would settle it:** the packet-format twin of
-  `sim/tools/opnet/ici_reference_defaults.tsv` and its test: one table of every field of every
-  `.pk.m` with its set-at-creation flag, and a ctest that holds each registered format of the
-  same name to it. Then K145's one line.
-- **Tests:** `netlab_refport_tests "[nlua]"` pins both lines.
+  (lines Q1 and Q2). Every `.pk.m` of the installation marks each field `set` or `unset`;
+  `sim/tools/opnet/pk_reference_fields.tsv` is all of them, 779 `set` and 476 `unset` in 1255
+  fields of 205 files, written by `sim/tools/opnet/pk_field_check.py`.
+- **Ours:** `sim/modules/packet/include/netlab/packet/format.hpp` (`FieldDef::initially_set`,
+  `with_set_at_creation`); the declarations in `sim/modules/apps/src/common.cpp`,
+  `sim/modules/arp/src/formats.cpp`, `sim/modules/bgp/src/formats.cpp`,
+  `sim/modules/eigrp/src/message.cpp`, `sim/modules/ethernet/src/formats.cpp`,
+  `sim/modules/ip/src/formats.cpp`, `sim/modules/mpls/src/ldp.cpp`,
+  `sim/modules/multicast/src/formats.cpp`, `sim/modules/ospf/src/formats.cpp`,
+  `sim/modules/rip/src/formats.cpp`, `sim/modules/wireless/src/frames.cpp` and
+  `sim/modules/refport/src/wlan_formats.cpp`
+- **What differs:** nothing any more, for the flag. Until 2026-12-30 a format written by hand
+  here started a field set only where its factory had been given a default. Of the 46 reference
+  packet formats this tree declares, 77 fields in 23 declarations started unset where the file
+  says `set`; none was wrong the other way. One of the 77 was in a format transcribed from the
+  reference: `wlan_action_mmpdu_body`'s two integers, declared unset from a `strings` reading
+  that took the default for a second token. The file says default 0 and `set`, and
+  `wlan_mac_hcf.pr.c:2920-2921` (our copy, `sim/modules/refport/ref/src/`) writes both straight after the create, so no packet
+  of that model weighed differently for it. The count of 322 of 509 that stood in this entry was
+  the `strings` reading it said it was, and it was wrong: the parse counts 779 of 1255.
+- **Observable:** before the fix, `op_pk_nfd_is_set` on such a field of a fresh packet answered
+  false, and `op_pk_fd_get` of it failed. No module written by hand here asks either; reference
+  C running on our kernel does. A packet's size did not move: every one of the 22 hand-written
+  declarations charges its fields whether set or not (`FormatDef::unset_fields_are_free` is
+  false for them).
+- **What is left, and where:** the declared DEFAULT of 17 of those fields, which is not zero in
+  the file and which the declarations here do not carry (finding K148). And what the test below
+  does not ask: the fields of a file a declaration here lacks (49, counted per declaration) and
+  the fields here a file lacks (182).
+- **Tests:** `netlab_format_agreement_tests "[pk]"`
+  (`sim/modules/validate/tests/test_pk_reference_fields.cpp`): the table's totals and its three
+  kernel-measured tokens, and every registered format that carries a reference file's name held
+  to that file's tokens, 303 fields. `netlab_refport_tests "[nlua]"` pins line Q1, which agrees
+  with the reference now.
 
 ### K147 — an address set by pointer in inet_encap_req: its text is the struct at the install, not at the read
 
@@ -15102,6 +15213,38 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[encap_req_ptr]"`: the pointer set once and the struct
   assigned before each of two forced sends, both readers seeing each send's address; the case
   tagged `[k147]` pins the difference above.
+
+### K148 — a packet field's declared default that is not zero: 17 fields here do not carry it
+
+- **Module:** arp, bgp, apps, ip, multicast, mpls, ospf, wireless
+- **Status:** open 2026-12-30, PLAUSIBLE: read from the reference's format files
+  (`sim/tools/opnet/pk_reference_fields.tsv`), not measured on the reference's kernel, and no
+  reader of one of these fields before it is written is known
+- **Reference:** `ospf/ospf_interface_v2.ex.c` and the other senders of the five OSPF packet
+  formats, whose `.pk.m` files declare `type` with defaults 1 to 5; and the format files
+  `arp/arp_v2.pk.m` (`hardware length` 6, `protocol length` 4), `bgp/bgp_open_packet.pk.m`,
+  `bgp_update_packet.pk.m`, `bgp_notification_packet.pk.m`, `bgp_keepalive_packet.pk.m` (`Type`
+  1, 3, 4, 2), `applications/gna.pk.m` (`type_of_request` -4), `ip/ip_icmp_echo.pk.m`
+  (`source module objid` -1), `ip/ip_pim_sm.pk.m` (`ver` 2), `mpls/ldp_pdu.pk.m` (`Version` 1),
+  `wireless_lan/wlan_mac.pk.m` and `wlan_control.pk.m` (`Accept` 1)
+- **Ours:** `sim/modules/arp/src/formats.cpp`, `sim/modules/bgp/src/formats.cpp`,
+  `sim/modules/apps/src/common.cpp`, `sim/modules/ip/src/formats.cpp`,
+  `sim/modules/multicast/src/formats.cpp`, `sim/modules/mpls/src/ldp.cpp`,
+  `sim/modules/ospf/src/formats.cpp`, `sim/modules/wireless/src/frames.cpp`: each declares the
+  field with no default, so a fresh packet holds 0 in it
+- **What differs:** a packet fresh from the reference's `op_pk_create_fmt` holds the declared
+  default in such a field; ours holds 0 until the module writes it. The field starts set on both
+  sides since finding K146 was closed, so the difference is the value alone. The ported WLAN
+  formats (`sim/modules/refport/src/wlan_formats.cpp`) do declare `Accept` as 1.
+- **Observable:** a reader of one of these fields on a packet whose sender did not write it.
+  The modules here write the type, version and length fields they send, which is why nothing has
+  shown it; whether every sender writes every one of the 17 has not been checked field by field.
+  Reference C that created such a packet on our kernel and relied on the default would read 0.
+- **What would settle it:** giving each of the 17 its file's default and running the validation
+  cases, since a default changes what a hand-written module sends when it leaves the field
+  alone; then holding declared defaults to the table in
+  `sim/modules/validate/tests/test_pk_reference_fields.cpp`, as the ICI test does for attributes.
+- **Tests:** none pins the 17. `netlab_format_agreement_tests "[pk]"` holds the flag only.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 
