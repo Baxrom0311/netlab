@@ -307,6 +307,16 @@ multicast branch of its own. Adopting it is a matter of calling that module's fu
 `ip_dispatch`; until then the only thing `ip` carries for it is the `mcast_type` attribute of the
 `ip_rte_req_v4` ICI.
 
+No auto-addressing (finding K180, recorded 2026-12-30). The reference's `Address` default is "Auto
+Assigned" and its `IP Interface Addressing Mode` default "Auto Addressed": `ip_dispatch` writes an
+address into such a row by walking the interface's IP network, gives a loopback still "Auto
+Assigned" an address of its own, and leaves out any other row still "Auto Assigned". This module
+reads no addressing mode, and a row that is "Auto Assigned", "No IP Address" or empty becomes an
+interface with no address, 0.0.0.0/255.255.255.255, kept in the table (`src/iface_plan.cpp`,
+plan_interfaces). A node whose addresses are left to auto-addressing therefore has none here; the
+first known consequence is a library GGSN's loopback, which the reference's
+`ip_loopback_address_from_node_id` reads as `IPC_ADDR_INVALID`.
+
 ## ICI formats this module declares that another module declares differently
 
 Found on 2026-12-17 by `netlab_format_agreement_tests`, which registers every module's formats

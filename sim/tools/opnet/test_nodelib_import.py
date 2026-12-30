@@ -90,7 +90,7 @@ def check_triggers():
         with open(os.path.join(src, 'probe_station.json'), 'w') as f:
             json.dump(good, f)
         r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'nodelib_import.py'),
-                            '--in', src, '--out', dst], capture_output=True, text=True)
+                            '--in', src, '--out', dst, '--std', src], capture_output=True, text=True)
         if r.returncode != 0:
             fail.append(f'importer exited {r.returncode}: {r.stderr}')
         else:
@@ -107,7 +107,7 @@ def check_triggers():
         with open(os.path.join(src, 'probe_station.json'), 'w') as f:
             json.dump(bad, f)
         r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'nodelib_import.py'),
-                            '--in', src, '--out', dst], capture_output=True, text=True)
+                            '--in', src, '--out', dst, '--std', src], capture_output=True, text=True)
         if r.returncode == 0 or 'no OPC_TRIG_* constant names' not in r.stderr:
             fail.append(f'a bit set with an unnamed bit was not refused: {r.returncode} {r.stderr!r}')
     for f in fail:
@@ -118,7 +118,129 @@ def check_triggers():
 
 
 def main():
-    return check_esys() | check_triggers()
+    return check_esys() | check_triggers() | check_module_attrs()
+
+
+def scalar(name, t, default, symbols=()):
+    return {'name': name, 'type': t, 'default': default, 'default_symbol': None,
+            'symbols': [list(x) for x in symbols]}
+
+
+def rows_value(rows):
+    """A compound value as prm_attrs decodes one: a count and a list of rows of entries."""
+    return {'entries': [{'name': 'count', 'value': len(rows), 'symbol': None},
+                        {'name': 'list', 'value': [[{'name': n, 'value': v, 'symbol': None}
+                                                    for n, v in r] for r in rows]}]}
+
+
+def check_module_attrs():
+    """nodelib_attrs types a node model's module assignments against hand-written declarations in
+    prm_attrs' form, and module_attrs() records what became of each: carried, restates, refused or
+    out of scope. No reference file is read; each answer follows from the declarations here."""
+    sys.path.insert(0, HERE)
+    import nodelib_attrs as NA
+    import nodelib_import as ni
+
+    row = [scalar('Mode', 'integer', 0, [('Off', 0), ('On', 1)]), scalar('Size', 'double', 1.5)]
+    params = {'name': 'Params', 'type': 'compound', 'default': {'symbol': 'Host'},
+              'default_symbol': None,
+              'symbols': [['Host', rows_value([[]])], ['Switch', rows_value([[('Mode', 1)]])]],
+              'children': [scalar('count', 'integer', 1), {'name': 'list', 'type': 'list', 'row': row}]}
+    mac = {a['name']: a for a in [
+        scalar('Rate', 'double', 10.0, [('Fast', 100.0)]), scalar('Label', 'string', 'x'),
+        scalar('On', 'toggle', 0), scalar('Count', 'integer', 3), params,
+        {'name': 'Policies', 'type': 'compound', 'default': rows_value([]), 'default_symbol': None,
+         'symbols': [], 'children': [scalar('count', 'integer', 0),
+                                     {'name': 'list', 'type': 'list', 'row': [scalar('Export', 'string', None)]}]},
+        {'name': 'Capture', 'type': 'compound', 'public': 'packet_analyzer'}]}
+    kid = {'Robustness': scalar('Robustness', 'integer', 2)}
+    with tempfile.TemporaryDirectory() as d:
+        decls = NA.Decls(d)
+    decls.path = {'mac': '-', 'kid': '-'}
+    decls.cache = {'mac': mac, 'kid': kid}
+
+    def sym(v):
+        return {'kind': 'symbol', 'value': v}
+
+    def sca(v, quoted=False):
+        return {'kind': 'scalar', 'value': v, 'quoted': quoted}
+
+    def comp(rows, count=None):
+        return {'kind': 'compound', 'count': len(rows) if count is None else count,
+                'rows': [[dict(f, name=n) for n, f in r] for r in rows]}
+
+    switch_row = {'t': 'list', 'v': [{'t': 'compound', 'v': [
+        {'name': 'Mode', 'value': {'t': 'int', 'v': 1}}, {'name': 'Size', 'value': {'t': 'double', 'v': 1.5}}]}]}
+    cases = [  # (attribute, value, wanted: (json, restates, child) or a fragment of the refusal)
+        ('Rate', sym('Fast'), ({'t': 'double', 'v': 100.0}, False, None)),
+        ('Rate', sca('(double) 10'), None),
+        ('Label', sca('y', True), ({'t': 'string', 'v': 'y'}, False, None)),
+        ('On', sca('1'), ({'t': 'bool', 'v': True}, False, None)),
+        ('Params', sym('Switch'), (switch_row, False, None)),
+        ('Params', sym('Host'), None),  # restates; its json is not looked at
+        ('Params', comp([[('Size', sca('1.5'))]]), None),
+        ('Params', comp([[('Mode', sym('On'))]]), (switch_row, False, None)),
+        ('kid.Robustness', sca('3'), ({'t': 'int', 'v': 3}, False, 'kid')),
+        ('Params', comp([[]], count=2), 'states 2 rows and lists 1'),
+        ('Params', comp([[('Timers', comp([[]]))]]), 'Params/[0]/Timers: the row declares no such attribute'),
+        ('Params', comp([[('Mode', dict(sca('1'), promoted=True))]]), 'promoted from inside a row'),
+        ('Params', sca('EMAC_NULL_OBJ_ID'), 'given EMAC_NULL_OBJ_ID'),
+        ('Rate', sym('Slow'), "names symbol 'Slow', which its map does not hold"),
+        ('Label', sca('y'), "is a string and is given 'y'"),
+        ('Count', sca('1.5'), "is an integer and is given '1.5'"),
+        ('Capture', sym('Not Used'), "is of public type 'packet_analyzer'"),
+        ('Missing', sca('1'), "mac.pr.m declares no attribute 'Missing'"),
+        ('Policies', comp([[]]), 'Policies/[0]/Export has no value'),
+        ('Policies', comp([]), None),  # zero rows: the default, though its row has a field with no value
+        ('kid.Missing', sca('1'), "child process model kid declares no attribute 'Missing'"),
+    ]
+    fail = []
+    for attr, val, want in cases:
+        try:
+            got = NA.type_assignment(decls, 'mac', attr, val)
+        except NA.Refused as e:
+            if not isinstance(want, str) or want not in str(e):
+                fail.append(f'{attr} = {val}: refused ({e}), wanted {want!r}')
+            continue
+        if want is None:
+            if not got[1]:
+                fail.append(f'{attr} = {val}: {got}, wanted a restatement of the default')
+        elif isinstance(want, str) or got != want:
+            fail.append(f'{attr} = {val}: {got}, wanted {want!r}')
+
+    # module_attrs(): the interface's assignment reaches the module through the promotion's merged
+    # name, a module object's own value is typed in place, and the rest is recorded as out of scope.
+    r = {'name': 'probe_node',
+         'modules': [{'name': 'm', 'kind': 'processor', 'process model': 'mac',
+                      'assignments': [dict(sca('(double) 1e3'), name='Rate')],
+                      'promoted values': [dict(sym('Fast'), name='Count')]},
+                     {'name': 'tx', 'kind': 'pt transmitter', 'process model': None}],
+         'promoted': [{'name': 'Port Params', 'merged names': ['m.Params']},
+                      {'name': 'Again', 'merged names': ['m.Rate']},
+                      {'name': 'Tx Rate', 'merged names': ['tx.data rate']}],
+         'node assignments': [{'name': 'Port Params', 'value': sym('Switch')},
+                              {'name': 'Again', 'value': sca('5')},
+                              {'name': 'Tx Rate', 'value': sca('1e6')},
+                              {'name': 'altitude', 'value': sca('0')},
+                              {'name': 'Port Params2', 'value': None}]}
+    records, problems = [], []
+    out = ni.module_attrs(r, decls, records, problems)
+    if out != {'m': [{'name': 'Rate', 'value': {'t': 'double', 'v': 1000.0}},
+                     {'name': 'Params', 'value': switch_row}]}:
+        fail.append(f'module_attrs carried {out}')
+    status = sorted((x[1], x[2], x[5]) for x in records)
+    want = sorted([('m', 'Rate', 'carried'), ('m', 'Params', 'carried'), ('m', 'Rate', 'refused'),
+                   ('tx', 'data rate', 'out of scope'), ('', 'altitude', 'out of scope'),
+                   ('', 'Port Params2', 'out of scope'), ('m', 'Count', 'out of scope')])
+    if status != want:
+        fail.append(f'module_attrs recorded {status}, wanted {want}')
+    if len(problems) != 1 or 'm.Rate is set by both module and interface:Again' not in problems[0]:
+        fail.append(f'a value set twice is not a problem by name: {problems}')
+    for f in fail:
+        print('FAIL ' + f, file=sys.stderr)
+    if not fail:
+        print(f'nodelib_attrs: {len(cases)} typed assignments and module_attrs\' records as declared')
+    return 1 if fail else 0
 
 
 def check_esys():
@@ -131,7 +253,7 @@ def check_esys():
             with open(os.path.join(src, doc['name'] + '.json'), 'w') as f:
                 json.dump(doc, f)
         r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'nodelib_import.py'),
-                            '--in', src, '--out', dst], capture_output=True, text=True)
+                            '--in', src, '--out', dst, '--std', src], capture_output=True, text=True)
         fail = []
         if r.returncode != 0:
             fail.append(f'importer exited {r.returncode}: {r.stderr}')
