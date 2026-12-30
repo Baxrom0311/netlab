@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 105
+    open findings: 106
 
 ## Settled by a reading, and NOT a finding
 
@@ -14482,6 +14482,43 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[K180]"` (`sim/modules/refport/tests/test_ip_view_loopback.cpp`:
   a router whose interface and loopback are "Auto Assigned" answers `IPC_ADDR_INVALID`).
 
+### K181 — a library GGSN's umts_gtp runs as an SGSN with no loopback: its node type and its loopback row are carried in the documents but not applied
+
+- **Module:** model (the device library), refport (umts); found by registering the reference's
+  `umts_gtp`
+- **Status:** open 2026-12-30, VERIFIED by running the three GGSNs from their documents; what each
+  node model sets is read from `sim/modules/model/library/devices/module_attrs.tsv` (main #375)
+- **Reference:** `umts/umts_gtp.pr.c:539` reads `UMTS node type` (`umts_gtp_support.h:68-70`: SGSN
+  0, GGSN 1, RNC 2; the `.pr.m` default is SGSN), and on a GGSN looks for the node's IP in its
+  begsim (`:570`, `:387-404`), where an SGSN or an RNC looks for the layer above it
+  (`umts_gtp_higher_layer_info_get`, `:4160-4167`, `:3392-3397`). Each of the three GGSN node models
+  (`umts_ggsn_slip8_adv`, `umts_ggsn_ethernet2_slip8_adv`, `umts_ggsn_atm8_ethernet8_slip8_adv`)
+  sets `gtp.UMTS node type` to GGSN and gives its IP an `ip router parameters` row holding one
+  loopback (`LB0` in the atm8 GGSN), whose address `init2` reads (`:3399-3428`).
+- **Ours:** since main #375 the documents carry the node type on all three
+  (`sim/modules/model/library/devices/module_attrs.tsv:23847`, `:23957`, `:24053`, `carried`), but
+  nothing applies a carried module attribute yet (`sim/docs/node-models.md`, section 2b), so the gtp
+  runs with the default, SGSN (`sim/modules/refport/src/ref_prm_defaults.inc`). `ip router
+  parameters`, with its loopback row, is carried for all three (`module_attrs.tsv:23874`, `:23984`,
+  `:24080`); until main #380 it was `refused` for the two GGSNs without ATM over a stale
+  `Interface Information/[1]/Multicast Mode` field, which is now dropped. None is applied.
+- **What differs:** in the reference a library GGSN starts as a GGSN with a loopback; here it starts
+  as an SGSN with none.
+- **Observable:** today masked at t = 0 by finding K192: under the documents each GGSN's GTP, run as
+  an SGSN, ends the run on UDP's port at `init_before_ip1` before an SGSN's search for its higher
+  layer would reach finding K179; given its node type (the test's stand-in), it ends the run in its
+  begsim, "GGSN-GTP: Incorrect number of IP modules in this GGSN node.", before its loopback is read
+  (measured 2026-12-30, GCC 15.2 Debug, on the branch merged with main `839cd425`).
+- **Same root as K125, K133 and K174:** the device library drops what a node model sets on its
+  modules. Main #375 (branch B) carried the values into the documents, and #380 the two rows it had
+  refused; the branch that applies them (C) closes this. Once the three rows are applied, what
+  remains is K180:
+  each loopback's `Address` is left to auto-addressing ("Auto Assigned" on the atm8's `LB0`, the
+  default on the other two), which this product's IP does not do.
+- **Tests:** `netlab_device_coverage_tests "[umts]"`
+  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs under the documents, and with the
+  node type supplied by the test's `Helper`, which stands in for C.
+
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
 - **Module:** process, wireless; found from refport (`wireless_lan/wlan_mac`, `wlan_support`)
@@ -15337,12 +15374,13 @@ should not spend it again.
   (`sim/modules/refport/tests/test_nlua_probe.cpp`), which lays ours beside `run2.txt`: 70 of
   the 71 lines agree and the other is K210's.
 
-### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
+### K150 — a frame in flight when its link fails: the link's state at the send decides
 
 - **Module:** process (links); ethernet
-- **Status:** open 2026-12-25; VERIFIED BY RUNNING IT 2026-12-30 (runs `l` and `m` of the
-  `node-link-fail` probe, below) -- the reference delivers a frame that left before the failure,
-  and ours loses it.
+- **Status:** closed 2026-12-30, VERIFIED BY RUNNING IT (runs `l` and `m` of the `node-link-fail`
+  probe, below) and fixed: ours now judges a frame by the link's state when it is sent, as the
+  reference does. Opened 2026-12-25 with a rule of ours, [send, arrival], that lost a frame in
+  flight at the failure.
 - **Reference:** `bridges/bridge_dispatch_v2.pr.c:1049-1056` (a link failure's `op_intrpt_source()`
   is the link, matched against each port's `connected_link_objid`); `utilities/oms/oms_failrec_support.ex.c:656`
   (a link is failed by writing its `condition`); `pipeline_stages/dpt_ecc.ps.c:33` (the nearest the
@@ -15353,15 +15391,15 @@ should not spend it again.
   link `s0 <-> s1`, 100 Mbit/s, delay 2^-5 s, frames of 2^-8 s, the link failed by writing its
   `condition` at k and recovered at k + 0.5 for k = 1..5).
 - **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_link_failure`,
-  `Network::link_carries`), `sim/modules/process/src/module.cpp` (`ProcessorModule::pk_send`, the
-  carrier check), `sim/modules/ethernet/src/transceiver.cpp` (the abort that travels as a remote
-  interrupt)
-- **What differs:** a frame that has left the transmitter before the failure but is still on the
-  link at it. The reference delivers it; ours loses it. Run `l`, tag 3 sent at 2.96875 (first bit
+  `Network::link_up`), `sim/modules/process/src/module.cpp` (`ProcessorModule::pk_send`, the
+  carrier check), `sim/modules/ethernet/src/transceiver.cpp` (`PtpTransmitter::start_next`: a frame
+  is not transmitted on a link that is down; the abort that travels as a remote interrupt)
+- **What differs:** (until 2026-12-30) a frame that has left the transmitter before the failure but is still on the
+  link at it. The reference delivers it; ours lost it. Run `l`, tag 3 sent at 2.96875 (first bit
   arriving at exactly the failure instant 3.0) and tag 4 sent at 3.984375 (in flight across the
   failure at 4.0): the reference prints `NLNF GOT node=s1 module=mac t=3.00390625
   created=2.96875 bits=390625` (`run.txt:786`) and `NLNF GOT node=s1 module=mac t=4.01953125
-  created=3.984375 bits=390625` (`:868`); ours prints neither, because our rule wants the link up
+  created=3.984375 bits=390625` (`:868`); ours printed neither, because our rule wanted the link up
   for the whole of [send, send + delay]. The rest agrees: tag 1 (last bit at the failure) and
   tag 2 (straddling it at the receiver) are delivered by both, tag 11 sent at the recovery instant
   is delivered by both, and in run `m` none of the six frames sent while the link is down
@@ -15369,18 +15407,24 @@ should not spend it again.
   either. So the reference reads the link's state when the frame is SENT: up at the send, it
   arrives. One more difference in run `m`: a frame sent on the disabled link makes no
   busy-statistic interrupt at the sender in the reference (run `m` has no `STAT node=s0` line
-  after any of those sends), and ours does, `NLNF STAT node=s0 module=mac t=1.06640625 type=6
-  ... stat=0` once per send: ours transmits the frame and drops it on the carrier, the reference
+  after any of those sends), and ours did, `NLNF STAT node=s0 module=mac t=1.06640625 type=6
+  ... stat=0` once per send: ours transmitted the frame and dropped it on the carrier, the reference
   does not transmit it.
+- **Now:** a packet on a link's carrier is delivered when the link is up at its send and lost when
+  it is down then (`ProcessorModule::pk_send`, `Network::link_up`); `eth_pt_tx` does not transmit a
+  frame whose transmission would start on a down link -- no busy statistic, no transmission time --
+  and hands it to the carrier, which loses and counts it; the abort is judged at its send too. Runs
+  `l` and `m` of the probe on our kernel now print the reference's delivery and busy-statistic
+  lines: tag 3 at `t=3.00390625` and tag 4 at `t=4.01953125`, with s1's receiver busy statistic at
+  3, 3.00390625, 4.015625 and 4.01953125, and no `STAT node=s0` line after a send on the down link.
+  What still differs in those runs is K190's and K192's (the order and instant of the failure
+  interrupts), not this.
 - **Observable:** the count of frames delivered across a failure, and which ones: at most the
   frames in flight at the failure instant and the recovery instant can differ, a handful per
   failure at the rates of the validation cases.
-- **What would settle it:** settled by the runs above. What would make ours agree (not done): judge a
-  frame by the link's state at its send (up at the send: delivered; down: not transmitted, no busy
-  statistic), in `Network::link_carries` and `ProcessorModule::pk_send`, with the probe's pinned
-  lines (`sim/modules/model/tests/nlnf_probe_ours.hpp`) moving to the reference's.
+- **What would settle it:** settled by the runs above, and ours changed to agree.
 - **Tests:** `netlab_process_tests "[links][failure]"` (`sim/modules/process/tests/test_link_failure.cpp`)
-  pins OUR rule, both directions and every edge, and its determinism across partitions and threads
+  pins the rule, both directions and every edge, and its determinism across partitions and threads
   with the link's ends in different partitions; `netlab_ethernet_tests "[link-failure]"`
   (`sim/modules/ethernet/tests/test_link_failure.cpp`).
 
@@ -15647,8 +15691,17 @@ should not spend it again.
 - **Observable:** anything one module of a node does at begsim or in a failure interrupt that
   another module of the same node reads in the same instant -- K72's coax station
   (`eth_mac_intf` before `mac`) is one such case, which the reference's order of one instant
-  already settles; a model whose begsim depends on a sibling's having run first.
-- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.
+  already settles; a model whose begsim depends on a sibling's having run first. Measured
+  2026-12-30 (branch `sim/umts-gtp`): every library GGSN and SGSN gateway ends the run at t = 0
+  because of it. `gtp` sorts before `udp` and `ip`, where in the node model `ip` is `obj [18]` and
+  `gtp` `obj [83]` (`~/netlab-oracles/opnet/ema/nodes/umts_ggsn_slip8_adv.em.c:16141`, `:16223`), and
+  the extracted node models `sim/tools/opnet/nodelib_import.py` reads already list the modules by
+  name. So the GTP sends UDP its CREATE_PORT command (`umts/umts_gtp.pr.c:775-786`) while UDP still
+  waits in `init` for its own zero-time step, and a GGSN given its node type looks for IP's process
+  record (`:387-404`) before IP has registered it.
+- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours, and
+  `netlab_device_coverage_tests "[umts]"` (`sim/modules/model/tests/test_umts_devices.cpp`) pins
+  the UMTS devices' ends.
 
 ### K210 — the get of an information field the format sets: the reference writes nothing, ours writes 0
 
@@ -15810,3 +15863,51 @@ should not spend it again.
   placeholders on both sides. Not run.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
 - **Tests:** none.
+
+### K211 — six more calls through a function pointer of another type than the function's, all in sources that are not ours
+
+- **Module:** refport (`ref/src/`, the reference's verbatim C), packet (the structure field's
+  copy and deallocation calls), third_party (picotls's bundled cifra)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT and by reading both sides of each call --
+  the same class as finding K200, which named these six and did not analyse them. In none is a
+  typedef or prototype of ours the wrong one; nothing is changed and the sanitizer is not
+  silenced
+- **Reference:** `wireless_lan/wlan_support.ex.c:192` and the four other definitions in the
+  table below, against the kernel's own types in `kernel_include/p_pk_type.h:79-80`
+  (`typedef void * (*SimT_Pk_Fd_Struct_Copy_Proc)(void * org_ptr, size_t size);` and
+  `typedef void (*SimT_Pk_Fd_Struct_Dealloc_Proc)(void * ptr);`) and, for the queue manager,
+  the model library's `utilities/oms/oms_qm.h:872`.
+- **Ours:** `sim/modules/refport/include/opnet.h` (`SimT_Pk_Fd_Struct_Copy_Proc` as C++ sees it
+  and `SimT_Pk_Fd_Struct_Dealloc_Proc`) and `sim/modules/packet/include/netlab/packet/value.hpp`
+  (`StructRef::deep_copy` and its deleter) call through exactly the kernel's two types; the
+  five reference files are byte-identical to the installation's apart from their provenance
+  headers (checked with `diff`).
+- **What differs:** nothing between the two products. Each row is a function whose own
+  declaration is not the type it is called through, in the source that declares it:
+
+  | function, as its own source declares it | called through | where the call is | whose mismatch |
+  |---|---|---|---|
+  | `wlan_pk_dhstruct_copy (void*, unsigned int)`, `wireless_lan/wlan_support.ex.c:192` | the kernel's copy type, `(void*, size_t)` | `value.hpp` `deep_copy` | the reference's: on its 32-bit host `size_t` is `unsigned int` and the two agree; on this 64-bit host they do not |
+  | `ams_traffic_contract_copy (AmsT_Traf_Contract*)`, one parameter, `atm/ams_support_v2.ex.c:1482`; handed to `op_pk_nfd_set` at `atm/ams_atm_support_v3.ex.c:3841` and `:4120` | the kernel's copy type | `value.hpp` `deep_copy` | the reference's: no size parameter, and a typed pointer |
+  | `ams_atm_cell_fdstruct_destroy (AtmT_Cell_Header_Fields*)`, `atm/ams_pk_support.ex.c:249`; handed over at `atm/ams_atm_layer_v3.pr.c:1427` and `atm/ams_tm_support.ex.c:1765` | the kernel's deallocation type, `(void*)` | `value.hpp`, the deleter | the reference's: a typed pointer where the type says `void*` |
+  | `ethernet_mac_pk_fdstruct_destroy (EthT_Frame_Fields*)`, `ethernet/ethernet_support.ex.c:101`; handed over by `llm_mac.pr.c` of our copy | the kernel's deallocation type | `sim/modules/refport/src/opnet_c_shim.cpp`, `op_pk_nfd_set` on a materialised structure field | the reference's: the same |
+  | `ams_qm_attr_get (OmsT_Qm_Queue_Pool*, int, int, double*)`, `atm/ams_qm_support.ex.c:479`, stored as a `void (*)(void)` at `:448` | `OmsT_Qm_Attribute_Get_Func`, `(OmsT_Qm_Queue_Pool*, OmsT_Qm_Attribute_Type, int, void*)`, by the macro `OMS_ATTRIBUTE_GET_FUNC` | `utilities/oms/oms_qm.ex.c:1372` and `:5048`, both the reference's | the reference's, both sides: an enumeration against `int`, `void*` against `double*`; both callers pass the address of a `double` |
+  | `cf_aes_encrypt (const cf_aes_context*, ...)`, `sim/third_party/picotls/deps/cifra/src/aes.c:241`, cast to `cf_prp_block` at `:416` | `cf_prp_block`, `(void*, ...)` | cifra's `modes.c:83`, `gcm.c:112` and `:190` | cifra's (CC0, bundled in picotls, verbatim); not the reference and not ours |
+
+  Every one is undefined behaviour in C for the reason K200 gives (C11 6.5.2.2 paragraph 9),
+  and every one works on this ABI: a pointer is a pointer whatever it points to, an argument
+  the callee does not declare is ignored, and the 32-bit size the WLAN copy reads is the low
+  half of the 64-bit one it is passed. Making them agree would mean editing a reference file
+  or a third-party one, or calling a model's function through a type the kernel does not
+  declare; neither is done. For the first row our header already leaves the C parameter list
+  of the copy type open for this reason (`opnet.h`, above the typedef), so the reference's
+  sources compile; the call itself is made from C++, through the kernel's exact type.
+- **Observable:** Clang 21.1.8 with `-fsanitize=undefined` prints `call to function ... through
+  pointer to incorrect function type` once per call site in each process: 57 reports for these
+  six in the full Clang ctest log of `a1f3c825` (2026-12-30, 147 tests; 31 for the WLAN copy,
+  10 for the queue manager at two sites, 5 for the ATM cell, 4 for the traffic contract, 6 for
+  cifra at three sites, 1 for Ethernet), and 64 for K200's, 121 in all, in 37 of the 147
+  tests. The reports are not fatal and no result depends on them. GCC 15.2 has no such check.
+  The log holds no report of this class for any other function.
+- **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
+  `netlab_device_coverage_tests` shows it.
