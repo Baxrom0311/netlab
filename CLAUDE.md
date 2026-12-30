@@ -39,8 +39,8 @@ moved off `main` on 2026-12-12. Do not re-add it here.
   is an engineering fact to plan around, not a limit on what may be taken, and ported code is held
   to the same measurement and determinism tests as ours.
   `sim/tools/opnet/cleanroom_scan.py` is now an inventory of what overlaps, not a gate that must
-  report zero. The third-party copyleft rule is untouched: Riverbed can permit Riverbed's code and
-  nothing else.
+  report zero. Third-party code is the next bullet's subject, not this one's: Riverbed can permit
+  Riverbed's code and nothing else, and the owner has decided the third-party question separately.
 - **Licensing of the reference is settled; do not raise it (owner, 2026-12-23).** The owner has a
   cooperation agreement with Riverbed/OPNET. It covers the use of OPNET Modeler: its source, the
   installation in the oracle VM and that installation's licence. How the reference or its install is
@@ -49,7 +49,8 @@ moved off `main` on 2026-12-12. Do not re-add it here.
   file as given. Provenance marking, above, stays the one condition.
 - **Third party: the copyleft rule is lifted (changed 2026-12-21).** The rule that stood here —
   never copy from ns-3, OMNeT++, INET, FRR or Linux — is withdrawn at the owner's instruction,
-  stated twice and reaffirmed when the consequence was put to them. The owner's position is that
+  stated twice and reaffirmed when the consequence was put to them, and reaffirmed again on
+  2026-12-30 ("bulardan to'liq kod olishga ruxsat bor ... tezlik kerak"). The owner's position is that
   code published openly is published to be used, that a project wanting otherwise would have kept
   it private, and that the licence does not decide the question: any of it may be copied, in full,
   kernels included, file by file. Copy it, adapt it, build around it.
