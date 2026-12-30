@@ -15661,6 +15661,7 @@ should not spend it again.
   through `oms_pr_attr_set` (`sim/modules/mpls/src/processes.cpp:151`).
 - **What differs:** the spelling of "no file". Whether anything reading the attribute treats "None"
   as a file name is the open question; no case reads one.
+- **Observable:** not measured; a scenario whose MPLS configuration names no LSP file, on any code that reads the attribute as a file name.
 - **Tests:** none.
 
 ### K223 — our `mpls_ldp_mgr` holds `Link Hellos` as 1 = enabled, where the reference's `.pr.m` maps "Enabled" to 0
@@ -15668,12 +15669,13 @@ should not spend it again.
 - **Module:** mpls (`sim/modules/mpls/src/attributes.cpp:208`, `:349`); found by the
   native-defaults scan (mirrored by field name: `LDP Parameters/[0]/Discovery Configuration/[0]/Link Hellos`)
 - **Status:** open 2026-12-30, VERIFIED by reading ours and the `.pr.m`'s symbol map
-- **Reference:** the field `Link Hellos` of `LDP Parameters`, default the symbol "Enabled", whose
+- **Reference:** `mpls/mpls_ldp_mgr.pr.m`, the field `Link Hellos` of `LDP Parameters`, default the symbol "Enabled", whose
   value in the `.pr.m`'s map is 0.
 - **Ours:** a toggle, 1 for enabled (`sim/modules/mpls/include/netlab/mpls/ldp.hpp:393`,
   `link_hellos = true`).
 - **What differs:** the default behaves the same, but the encoding is inverted: a document or a
   scenario that writes the reference's number, 0 for "Enabled", turns link hellos off here.
+- **Observable:** not measured; a document or scenario that writes `Link Hellos` as the reference's number.
 - **Tests:** none.
 
 ### K224 — our `ospf_v2` declares `Instance ID` 0, the reference's `.pr.m` "Not Configured", -1
@@ -15682,11 +15684,12 @@ should not spend it again.
   (by field name: `OSPF Parameters/[0]/Processes/[0]/Instance ID`)
 - **Status:** open 2026-12-30, VERIFIED by reading ours and the `.pr.m`; what the reference makes
   of -1 was not read
-- **Reference:** the `.pr.m`'s default is the symbol "Not Configured", -1.
+- **Reference:** `ospf/ospf_v2.pr.m`, `OSPF Parameters/[0]/Processes/[0]/Instance ID`: the default is the symbol "Not Configured", -1.
 - **Ours:** `instance_id` 0 (`sim/modules/ospf/include/netlab/ospf/config.hpp:185`), an unsigned
   byte, so -1 cannot be held.
 - **What differs:** by reading, nothing for OSPFv2 with one instance; a document carrying -1
   would not fit our field. Not run.
+- **Observable:** not measured; a document carrying the reference's default, -1.
 - **Tests:** none.
 
 ### K225 — our `bgp` declares fifteen attributes "Not Configured" where the reference's `.pr.m` has values, none read by either side, and `Start Time` as a number
@@ -15695,7 +15698,7 @@ should not spend it again.
   mirrored by field name under `bgp parameters/[0]/Instances/[0]/Instance Properties/[0]/`
 - **Status:** open 2026-12-30, VERIFIED by reading ours; that the reference's process models do
   not read them is this product's own reading (`sim/docs/spec-bgp.md` 15.1.1)
-- **Reference:** `Purge Time` 600, `Restart Time` 120, `Stalepath Time` 360, `Graceful Reset`
+- **Reference:** `bgp/bgp.pr.m`, `bgp parameters`: `Purge Time` 600, `Restart Time` 120, `Stalepath Time` 360, `Graceful Reset`
   Disabled (0), `Log Neighbor Changes` Enabled (1), `Maximum Neighbor` 1024, `Redistribute
   Internal` Disabled (0), `Enforce First AS` Enabled (1); and as numbers where ours are strings:
   `MED Comparison` 1, `AS Path Consideration` 1, `Router ID Consideration` 0, `Missing AS Path` 1,
@@ -15705,6 +15708,7 @@ should not spend it again.
   `unread_router_attributes()` (`sim/modules/bgp/src/config.cpp:75-108`), the flow-analysis-only
   group neither process model reads. `Start Time` 70 is read as the constant it is.
 - **What differs:** what a user or a tool sees as the default; no run, by reading.
+- **Observable:** none by reading: neither side reads the fifteen; `Start Time` is read as the same constant.
 - **Tests:** none.
 
 ### K226 — our `isis` and `eigrp` declare five defaults the reference's `.pr.m` does not
@@ -15712,16 +15716,18 @@ should not spend it again.
 - **Module:** isis (`sim/modules/isis/src/config.cpp`), eigrp (`sim/modules/eigrp`); found by the
   native-defaults scan, each mirrored by field name
 - **Status:** open 2026-12-30, VERIFIED by reading ours; the reference's use of each was not read
-- **Reference:** under `IS-IS Parameters/[0]/Processes/[0]/Process Parameters/[0]/`: `Dynamic
+- **Reference:** `isis/isis.pr.m`, under `IS-IS Parameters/[0]/Processes/[0]/Process Parameters/[0]/`: `Dynamic
   Hostname` Enabled (1), `Network Entity Titles/[0]/Network Entity Title` "Specify...",
   `Redistribution/[0]/Routing Protocols/[0]/BGP/[0]/Redistribution Type` "EBGP Only" (0). Under
-  `EIGRP Parameters/[0]/.../Address Family Parameters/[0]/`: `Active Time` 3 (minutes), and
+  `eigrp/eigrp.pr.m`, `EIGRP Parameters/[0]/.../Address Family Parameters/[0]/`: `Active Time` 3 (minutes), and
   `Metric Parameters/[0]/Maximum Hops` 100.
-- **Ours:** isis `Dynamic Hostname` "Disabled" (and `config.cpp:400` falls back to it), `Network
-  Entity Title` "" and `Redistribution Type` "" (`config.cpp:316` falls back to "EBGP Only", the
-  same); eigrp `Active Time` "Disabled" and `Maximum Hops` "".
+- **Ours:** isis `Dynamic Hostname` "Disabled" (and `sim/modules/isis/src/config.cpp:400` falls
+  back to it), `Network Entity Title` "" and `Redistribution Type` "" (`:316` falls back to "EBGP
+  Only", the same); eigrp `Active Time` "Disabled" and `Maximum Hops` "", as `netlab_native_defaults`
+  prints them (`sim/tools/opnet/census/native_defaults/table.tsv`).
 - **What differs:** by reading, IS-IS's dynamic hostname TLV is off here and on in the reference by
   default, which changes LSP sizes; EIGRP's active timer never expires here and does after three
   minutes in the reference, which only a stuck-in-active case would show. The other three are
   placeholders on both sides. Not run.
+- **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
 - **Tests:** none.
