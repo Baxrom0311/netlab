@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iostream>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -362,4 +363,129 @@ TEST_CASE("every library device holding ip_dispatch has its interfaces' streams 
     CHECK(tagged == 4022);
     CHECK(with_tags == 214);
     CHECK(with_ip == 213);
+}
+
+// Finding K220: our ip_dispatch declares `gateway` 0 (ip/src/dispatch.cpp), where
+// ip/ip_dispatch.pr.m declares "Enabled" (symbol value 1). 149 library node models leave the
+// attribute at the .pr.m's default -- module_attrs.tsv lists each as a `restates` -- so in the
+// reference they route, and a library router built here does not. Measured by running one: two
+// ethernet_ip_station_adv on two subnets either side of a library ethernet2_gtwy_adv, A sending
+// to B through the router. The router's interfaces are configured (ip::apply_config) and its
+// `gateway` then written back to what the module held before, our declared default, so that the
+// only difference between the two runs is the value forced in the second.
+namespace {
+
+struct Routed {
+    bool ended = false;
+    std::string end_message;
+    std::vector<std::string> errors;
+    std::int64_t declared = -1;      // the router's `gateway` as add_module left it
+    std::size_t a_tx = 0, r0_rx = 0, r1_tx = 0, b_rx = 0;
+    std::vector<process::Sample> b_rcvd, a_sent;
+};
+
+Routed run_routed(bool force_gateway) {
+    process::Network net(process::NetworkConfig{.seed = 1});
+    auto env = std::make_shared<apps::AppsEnv>();
+    const auto r = registry::register_all_process_models(net, env);
+    REQUIRE(r.refusals.empty());
+    ethernet::EthShared shared;
+    ethernet::EthShared::install(net, shared);
+    net.set_sim_attr("ARP Sim Efficiency", AttrValue{std::string("Disabled")});
+
+    auto a = model::instantiate_device(net, device(kStation), "a");
+    auto rt = model::instantiate_device(net, device("ethernet2_gtwy_adv"), "r");
+    auto b = model::instantiate_device(net, device(kStation), "b");
+    REQUIRE(a.has_value());
+    REQUIRE(rt.has_value());
+    REQUIRE(b.has_value());
+    process::LinkAttrs la;
+    la.data_rate = 1e8;
+    la.delay = SimTime::from_us(1);
+    REQUIRE(net.add_link("ar", process::LinkEnds{a->module("hub_tx_0_0"), a->module("hub_rx_0_0"),
+                                                 rt->module("hub_tx_0_0"), rt->module("hub_rx_0_0")}, la)
+                .has_value());
+    REQUIRE(net.add_link("rb", process::LinkEnds{rt->module("hub_tx_1_0"), rt->module("hub_rx_1_0"),
+                                                 b->module("hub_tx_0_0"), b->module("hub_rx_0_0")}, la)
+                .has_value());
+
+    Routed o;
+    const ObjId rip = rt->module("ip");
+    const auto g = net.attr(rip, "gateway");
+    REQUIRE(g.has_value());
+    REQUIRE(std::holds_alternative<std::int64_t>(*g));
+    o.declared = std::get<std::int64_t>(*g);
+
+    const auto iface = [](const char* ip) {
+        ip::IfaceConfig f;
+        f.address = ip;
+        f.subnet_mask = "255.255.255.0";
+        return f;
+    };
+    const auto host = [&](model::DeviceInstance& d, const char* ip, const char* via, std::int64_t mac) {
+        ip::NodeIpConfig c;
+        c.gateway = false;  // a host, as ethernet_ip_station_adv's node model sets it ("Disabled")
+        c.interfaces.push_back(iface(ip));
+        c.default_route = via;
+        ip::apply_config(net, d.module("ip"), c);
+        net.set_attr(d.module("mac"), "MAC Parameters.Address", AttrValue{mac});
+        shared.addresses().register_mac(d.module("mac"), mac, true);
+    };
+    host(*a, "10.0.1.2", "10.0.1.1", 1);
+    host(*b, "10.0.2.2", "10.0.2.1", 2);
+    ip::NodeIpConfig rc;
+    rc.interfaces = {iface("10.0.1.1"), iface("10.0.2.1")};
+    ip::apply_config(net, rip, rc);
+    net.set_attr(rip, "gateway", AttrValue{force_gateway ? std::int64_t{1} : o.declared});
+    for (const auto& [mod, mac] : {std::pair{"mac_0", std::int64_t{3}}, std::pair{"mac_1", std::int64_t{4}}}) {
+        net.set_attr(rt->module(mod), "MAC Parameters.Address", AttrValue{mac});
+        shared.addresses().register_mac(rt->module(mod), mac, true);
+    }
+
+    auto params = net.add_compound(a->module("traf_gen"), "Traffic Generation Parameters");
+    REQUIRE(params.has_value());
+    auto row = net.add_row(*params);
+    REQUIRE(row.has_value());
+    net.set_attr(*row, "Start Time", AttrValue{kStart});
+    net.set_attr(*row, "Packet Inter-Arrival Time", AttrValue{std::string("constant (0.5)")});
+    net.set_attr(*row, "Packet Size", AttrValue{std::string("constant (100)")});
+    net.set_attr(*row, "Destination IP Address", AttrValue{std::string("10.0.2.2")});
+    net.set_attr(*row, "Type of Service", AttrValue{std::int64_t{0}});
+    REQUIRE(net.run_until(SimTime::from_seconds(kStart + 0.5 * 3 - 0.25), false));
+
+    o.ended = net.sim_ended();
+    o.end_message = o.ended ? net.end_message() : std::string();
+    for (const auto& e : net.errors()) o.errors.push_back(e.message);
+    o.a_tx = frames(net, a->module("hub_tx_0_0"), true);
+    o.r0_rx = frames(net, rt->module("hub_rx_0_0"), false);
+    o.r1_tx = frames(net, rt->module("hub_tx_1_0"), true);
+    o.b_rx = frames(net, b->module("hub_rx_0_0"), false);
+    if (const auto* s = net.local_stat(b->module("traf_gen"), "IP Traffic Generator.Traffic Received (packets/sec)"))
+        o.b_rcvd.assign(s->begin(), s->end());
+    if (const auto* s = net.local_stat(a->module("traf_gen"), "IP Traffic Generator.Traffic Sent (packets/sec)"))
+        o.a_sent.assign(s->begin(), s->end());
+    return o;
+}
+
+}  // namespace
+
+TEST_CASE("a library router routes only with gateway forced on: our default is 0, the .pr.m's Enabled",
+          "[devices][ip][gateway]") {
+    const Routed off = run_routed(false);
+    const Routed on = run_routed(true);
+    for (const auto* o : {&off, &on}) {
+        INFO("end: " << o->end_message);
+        for (const auto& e : o->errors) UNSCOPED_INFO("error: " << e);
+        std::cout << "MEASURE gateway " << (o == &on ? "forced 1" : "declared") << ": declared=" << o->declared
+                  << " a_tx=" << o->a_tx << " r0_rx=" << o->r0_rx << " r1_tx=" << o->r1_tx << " b_rx=" << o->b_rx
+                  << " sent=" << nonzero_at(o->a_sent).size() << " received=" << nonzero_at(o->b_rcvd).size()
+                  << " errors=" << o->errors.size() << "\n";
+        REQUIRE_FALSE(o->ended);
+        CHECK(o->errors.empty());
+        CHECK(nonzero_at(o->a_sent).size() == 3);
+        CHECK(o->r0_rx > 0);  // A's frames reach the router either way
+    }
+    CHECK(off.declared == 0);                 // what our ip_dispatch declares today
+    CHECK(nonzero_at(off.b_rcvd).empty());    // and so the router forwards nothing
+    CHECK(nonzero_at(on.b_rcvd).size() == 3); // with the .pr.m's value it forwards every datagram
 }
