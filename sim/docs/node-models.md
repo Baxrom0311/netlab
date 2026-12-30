@@ -825,16 +825,16 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **178** |
+| process models in the registry | **177** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
 | **D1** model-complete | **237** |
 | **D2** buildable today | **234** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 211, holding 3534 / 3534 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 20 models |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 19 models |
 | model-complete and refused by name | 3 |
-| partially covered | 136 |
-| no model at all | 28 |
+| partially covered | 132 |
+| no model at all | 32 |
 | exactly one model short | 68 |
 | ...of which D2 the moment that model lands | 41 |
 | ...of which transceiver-free | **21** |
