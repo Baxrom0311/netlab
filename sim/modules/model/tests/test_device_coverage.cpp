@@ -934,7 +934,12 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         return std::any_of(std::begin(kK173), std::end(kK173),
                            [&why](std::string_view m) { return why.find(m) != std::string::npos; });
     };
+    // The UMTS core network's six (tests/test_umts_devices.cpp) end at t = 0 before any
+    // neighbour-scoped search: their GTP asks UDP for its ports before UDP's begsim has run
+    // (finding K192), so the two of them whose node holds several matches are counted apart.
+    const auto umts = [](const std::string& name) { return name.rfind("umts_", 0) == 0; };
     for (const auto& name : k173) {
+        if (umts(name)) continue;
         INFO("its node holds several matches of a neighbour-scoped search: " << name);
         CHECK(got_ended.count(name) == 0);  // K173
     }
@@ -957,13 +962,25 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                 }))
                 k173_bulk.push_back(name);
     for (const auto& name : k173_bulk) std::cout << "several matches of a neighbour-scoped search, bulk-completed: " << name << '\n';
-    CHECK(k173.size() - k173_bulk.size() == 24);
+    const auto k173_umts = static_cast<std::size_t>(std::count_if(k173.begin(), k173.end(), umts));
+    CHECK(k173_umts == 2);  // umts_ggsn_atm8_ethernet8_slip8_adv, umts_sgsn_ethernet_atm9_slip_adv
+    CHECK(k173.size() - k173_bulk.size() - k173_umts == 24);
     CHECK(k173_bulk == std::vector<std::string>{"mip_wlan_ethernet_slip4_adv", "wlan2_router_adv",
                                                  "wlan_ethernet_router_adv", "wlan_ethernet_slip4_adv",
                                                  "wlan_fddi2_tr2_router_adv"});
+    // And the six UMTS devices, at t = 0 on the UDP port end of finding K192 (umts_gtp.pr.c:786
+    // after rip_udp_v3 consumed the CREATE_PORT as its init's exit); test_umts_devices.cpp is
+    // their D3, and K181 why the three GGSNs run as SGSNs here.
+    constexpr std::string_view kUdpEnd = "received error while creating UDP ports";
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
+        {"umts_ggsn_atm8_ethernet8_slip8_adv", std::string(kUdpEnd)},
+        {"umts_ggsn_ethernet2_slip8_adv", std::string(kUdpEnd)},
+        {"umts_ggsn_slip8_adv", std::string(kUdpEnd)},
+        {"umts_sgsn_ethernet9_atm_slip_adv", std::string(kUdpEnd)},
+        {"umts_sgsn_ethernet_atm9_slip_adv", std::string(kUdpEnd)},
+        {"umts_sgsn_ethernet_atm_slip9_adv", std::string(kUdpEnd)},
     };
     CHECK(got_ended.size() == want_ended.size());
     for (const auto& [name, why] : want_ended) {
