@@ -2938,7 +2938,10 @@ says so. 5,279 fields were dropped:
 So no dropped value is known to differ from what the field that replaced it holds: where the
 field moved, the value is that field's default (694), or the old symbol "Off" (285), which the new
 field's map no longer names -- whether the reference reads "Off" as its default there is not
-settled, and those 285 are named in the file. `test_device_library.cpp` pins 5,279 and 0. The documents of the affected devices grow with the carried values, filled out
+settled, and those 285 are named in the file: each record says `where this value does not type
+(attribute 'Redistribution' names symbol 'Off', ...)`, and they are counted on their own, for the
+branch that applies the routing families (C3). `test_device_library.cpp` pins 5,279 dropped, 0
+differing, 694 equal, and 285 not typing, all of them `Redistribution` "Off". The documents of the affected devices grow with the carried values, filled out
 per row: the library is 49.4 MB, against 32.7 MB, and gzip-compressed 1.90 MB against 1.30 MB;
 `inet.json` alone is 16.2 MB, against 8.0 MB.
 
