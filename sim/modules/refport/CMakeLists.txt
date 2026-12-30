@@ -564,12 +564,24 @@ set_source_files_properties(ref/src/oms_buffer.ex.c
 #     ip_address_print wrote, at most 15 characters, which GCC cannot see. At :1575 it is an SGSN's
 #     node name and its address, which a long enough name would overflow: the reference's defect,
 #     reached only with the trace on. Compiled as written.
-set_source_files_properties(ref/src/umts_sgsn.pr.c ref/src/umts_logical_ch_support.ex.c
+# And, measured with Clang 21.1.8 Debug, one class in the two process models:
+#   * -Wsometimes-uninitialized, Clang alone: 16 sites in umts_gtp.pr.c and 1 in umts_sgsn.pr.c
+#     (:2470), each a local the FSM switch leaves unassigned on a path. RECORDED, not waved through:
+#     tests/flow_gate_baseline.txt lists every one by line, and the gate fails if a count rises.
+# And with GCC 15.2 Release, the same locals seen by the optimiser in all three files:
+#   * -Wmaybe-uninitialized, GCC at -O3 alone: 11 diagnostics in umts_gtp.pr.c (first at :2424,
+#     `packet_size`), 8 in umts_sgsn.pr.c (first at :3943, `type`), 1 in
+#     umts_logical_ch_support.ex.c (:538, `max_prio_queue_index`), every variable one the flow gate's
+#     baseline records; the same switch-off cmake/bulk_models.cmake gives the bulk import's files.
+set_source_files_properties(ref/src/umts_logical_ch_support.ex.c
   TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
+set_source_files_properties(ref/src/umts_sgsn.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
 set_source_files_properties(ref/src/umts_gtp.pr.c
   TARGET_DIRECTORY netlab_refport
-  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
 # The first six files of igrp's 33-file link closure, 2026-12-22: the ones sim/tools/opnet/
 # port_rank.py says link as the product stands. Three need nothing beyond the block above. Counts
 # are from this machine's GCC 15.2 build of the target; each class below is the reference's code,
