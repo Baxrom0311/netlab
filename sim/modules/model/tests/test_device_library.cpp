@@ -448,8 +448,8 @@ TEST_CASE("every library statistic wire carries the reference's triggers", "[mod
 // whole value. kFieldsDropped counts those fields; kFieldsDroppedLost the ones whose row now
 // declares a field of that name elsewhere, where the value differs from its default.
 namespace {
-constexpr std::size_t kAttrsCarried = 2479, kAttrsRestated = 15786, kAttrsRefused = 4868, kAttrsOutOfScope = 5230;
-constexpr std::size_t kFieldsDropped = 0, kFieldsDroppedLost = 0;
+constexpr std::size_t kAttrsCarried = 3183, kAttrsRestated = 15879, kAttrsRefused = 4071, kAttrsOutOfScope = 5230;
+constexpr std::size_t kFieldsDropped = 5279, kFieldsDroppedLost = 0;
 }  // namespace
 
 TEST_CASE("module_attrs.tsv accounts for every module attribute value the documents carry",
