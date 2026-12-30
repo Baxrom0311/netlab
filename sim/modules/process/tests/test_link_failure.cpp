@@ -1,7 +1,7 @@
 // A point-to-point link that fails and recovers during a run (Network::fail / Network::recover on
 // a link; findings K150 and K151). What is pinned here: the interrupt goes to `network wide`
 // modules with the LINK as its source; a failed link carries nothing in either direction, by the
-// rule "delivered only if the link is up for the whole of [send, send + delay]"; a link's
+// rule "delivered when the link is up at the send", the reference's (K150, measured); a link's
 // `condition` read during the run follows the timeline; what is refused; and that every one of
 // those answers is the same at every partition and thread count, with the failing link's two ends
 // in different partitions.
@@ -54,12 +54,13 @@ void passthrough(Network& net, Hooks& trx) {
 
 // The send instants, in ms, against a 10 ms link that fails at 100 ms and recovers at 200 ms; the
 // packet sent at instant k is 1000 + k bits from the first station and 2000 + k from the second,
-// so a delivery names its sender and its instant. Which are delivered is the rule of K150:
-//   50 -> 60 delivered; 89 -> 99 delivered; 90 -> 100 arrives at the failure, lost;
-//   95 -> 105 in flight at the failure, lost; 100 sent at the failure, lost; 150 lost;
+// so a delivery names its sender and its instant. Which are delivered is the rule of K150, the
+// link's state at the send, as the reference's kernel has it (the node-link-fail probe, run `l`):
+//   50 -> 60 delivered; 89 -> 99 delivered; 90 -> 100 arrives at the failure, delivered;
+//   95 -> 105 in flight at the failure, delivered; 100 sent at the failure, lost; 150 lost;
 //   199 -> 209 sent while down, lost; 200 sent at the recovery, delivered; 250 delivered.
 const std::vector<int> kSends = {50, 89, 90, 95, 100, 150, 199, 200, 250};
-const std::vector<int> kDelivered = {50, 89, 200, 250};
+const std::vector<int> kDelivered = {50, 89, 90, 95, 200, 250};
 
 struct Run {
     std::vector<Event> log;
@@ -131,20 +132,21 @@ bool same(const Run& x, const Run& y) {
 
 }  // namespace
 
-TEST_CASE("K150 a failed link carries nothing, in either direction, by the [send, arrival] rule",
+TEST_CASE("K150 a failed link carries nothing, in either direction, by its state at the send",
           "[links][failure]") {
     const Run r = run_two_links(1, 1);
     REQUIRE(r.errors == 0);
     CHECK(delivered_to(r, "b.mac", 1000) == kDelivered);
     CHECK(delivered_to(r, "a.mac", 2000) == kDelivered);
-    // Five lost each way on a-b.
-    CHECK(r.drops_ab == 10);
-    // c-d is down for [94, 97): 89 -> 99 and 90 -> 100 are in flight across it and 95 is sent in
-    // it; 100, sent after the recovery, is delivered. Three lost each way.
-    const std::vector<int> cd_delivered = {50, 100, 150, 199, 200, 250};
+    // Three lost each way on a-b: 100, 150 and 199.
+    CHECK(r.drops_ab == 6);
+    // c-d is down for [94, 97): 89 -> 99 and 90 -> 100 were sent before it and are in flight
+    // across it, so they are delivered; 95 is sent in it and lost; 100, sent after the recovery,
+    // is delivered. One lost each way.
+    const std::vector<int> cd_delivered = {50, 89, 90, 100, 150, 199, 200, 250};
     CHECK(delivered_to(r, "d.mac", 1000) == cd_delivered);
     CHECK(delivered_to(r, "c.mac", 2000) == cd_delivered);
-    CHECK(r.drops_cd == 6);
+    CHECK(r.drops_cd == 2);
     // Each delivery arrives one link delay after its send.
     for (const Event& e : r.log)
         if (e.module == "b.mac" && e.type == IntrptType::Stream)
@@ -213,9 +215,8 @@ TEST_CASE("K150 a link's source, mode filtering and condition, read from inside 
     CHECK(net.link_up(lk, ms(99)));
     CHECK_FALSE(net.link_up(lk, ms(100)));
     CHECK(net.link_up(lk, ms(200)));
-    CHECK(net.link_carries(lk, ms(10), ms(99)));
-    CHECK_FALSE(net.link_carries(lk, ms(10), ms(100)));
-    CHECK(net.link_carries(lk, ms(200), ms(300)));
+    CHECK_FALSE(net.link_up(lk, ms(199)));
+    CHECK(net.link_up(lk, ms(300)));
 }
 
 TEST_CASE("a node's condition read from inside the run: enabled when it was never given one", "[links][failure]") {
@@ -313,7 +314,7 @@ TEST_CASE("K150 link failure and carriage are identical across partitions and th
           "[links][failure][determinism]") {
     const Run base = run_two_links(1, 1);
     REQUIRE(base.errors == 0);
-    REQUIRE(base.drops_ab == 10);
+    REQUIRE(base.drops_ab == 6);
     for (auto [parts, threads] : {std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{2u, 4u}, std::pair{3u, 1u},
                                   std::pair{3u, 2u}, std::pair{3u, 4u}}) {
         const Run r = run_two_links(parts, threads);
