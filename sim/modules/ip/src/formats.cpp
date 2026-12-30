@@ -63,7 +63,8 @@ FormatDef echo_def() {
         FieldDef::uint_("checksum", 16),   FieldDef::uint_("identifier", 16),
         FieldDef::uint_("sequence number", 16), FieldDef::int_("source module objid", 64),
     };
-    return d;
+    // Set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(std::move(d), {"type", "code", "checksum", "identifier", "sequence number", "source module objid"});
 }
 
 // An ICI attribute of the reference carries no bit width: the file declares only a kind and a
