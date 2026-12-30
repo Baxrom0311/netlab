@@ -1624,10 +1624,16 @@ iteration order, every number through one formatter - which is what makes the go
 compared passed (or there was nothing to compare), 1 a failure or an error, 2 only inconclusive,
 3 the VM is unavailable, 64 a usage error.
 
-`ctest` runs two targets: `netlab_validate_tests` (the unit, parser, golden and end-to-end tests,
-with reduced variants of the cases) and `netlab_validate_suite`, which runs the real catalogue over
-its full seed lists against the checked-in reference numbers. The second one is the test that would
-notice a protocol regression, so it is in `ctest` and not only in a human's terminal.
+`ctest` runs two kinds of test. `netlab_validate_tests` holds the unit, parser, golden and
+end-to-end tests, with reduced variants of the cases. The validation suite runs the real catalogue
+over its full seed lists against the checked-in reference numbers. It is the test that would notice
+a protocol regression, so it is in `ctest` and not only in a human's terminal. Since 2026-12-23 the
+suite is ten tests, one per case, named `netlab_validate_suite_<case>`; until then it was one test,
+`netlab_validate_suite`, which no longer exists. The suite's ten tests, the coax gate
+`netlab_validate_case_eth_coax_collisions` and the 21 `netlab_validate_suite_long_wlan_pcf_vs_dcf*`
+tests carry the label `long`. Since 2026-12-30 they run from a Release tree with
+`ctest -L "long|agreement"` (section 7.3). The quick-run exclusion `-E "collisions|validate_suite"`
+matches all 32 by name.
 
 **`netlab_validate_tests` is four ctest entries and a fifth that checks them (2026-12-23).** As one
 entry it was among the three longest tests of every full run, 970 to 2160 s, and where that time
@@ -1753,14 +1759,16 @@ The suite's cost. (Since 2026-12-23 the suite is ten ctest tests, `netlab_valida
 one per case, which `ctest -j` runs side by side: measured that day, GCC 15.2 Debug + ASan/UBSan,
 `ctest -j 6`, load 57-73, the ten took 739 s of wall time, the slowest case being
 `eth-coax-bus-csmacd` 739 s, then `eth-switched-lan` 717 s and `mm1-queue` 648 s. The history
-below is of the one-process suite.) Ten cases now run in `netlab_validate_suite` and an eleventh,
+below is of the one-process suite, `netlab_validate_suite`, which no longer exists; read that name
+in this section and the next as the ten `netlab_validate_suite_<case>` tests together.) Ten cases
+ran in it and an eleventh,
 `eth-coax-collisions`, in a gate of its own, so the figure moved a long way during the 2026-12-10
 integration. MEASURED on this machine, GCC 15 + ASan/UBSan, each one alone with the rest of the
 suite idle:
 
 | run | 2026-12-10 | re-measured alone, 2026-12-11 |
 |---|---|---|
-| `netlab_validate_suite` (the ten agreeing cases, full seed lists) | **572 s** | **1219 s** |
+| `netlab_validate_suite`, one process then (the ten agreeing cases, full seed lists) | **572 s** | **1219 s** |
 | `netlab_validate_case_eth_coax_collisions` (20 seeds x 30 s, two loaded segments) | **768 s** | **1256 s** |
 
 Both roughly doubled between the two days, and neither is a regression in the simulator: the suite
@@ -1786,7 +1794,7 @@ concurrent `netlab-validate` processes when this was measured:
 
 | test | alone (GCC) | concurrent under `ctest -j4` |
 |---|---|---|
-| `netlab_validate_suite` | 1219 s | **1925 s** Clang / **1526 s** GCC |
+| `netlab_validate_suite`, one process then | 1219 s | **1925 s** Clang / **1526 s** GCC |
 | `netlab_validate_case_eth_coax_collisions` | 1256 s | **2276 s** Clang / **1709 s** GCC |
 
 2276 s is 95 % of a 2400 s budget. The Clang pair passed at those times; on the same tree under
@@ -3888,8 +3896,9 @@ series to be identical in count and in sum, for packets and for bits.
 24 runs x 45 s on each side. The reference side is 0.06 s of VM time and about 400 000 events per
 run, one batch, one summary export per seed clipped to the window. Our side is **193 s** for the
 whole case, measured 2026-12-10 with a dozen other agents' builds and validation runs on the
-machine - three buses of 120 transmit-only stations each, 24 times. That is the figure the
-`netlab_validate_suite` timeout is sized against.
+machine - three buses of 120 transmit-only stations each, 24 times. That is the figure the suite's
+timeout was sized against, when the suite was one test. The timeout is now per case, on
+`netlab_validate_suite_aloha-bus-collisions`.
 
 ## 20. The textbook queue, three ways: `mm1-queue` (2026-12-10)
 
