@@ -45,6 +45,10 @@ int ipb_probe_network_convert (unsigned int v4);
 int ipb_probe_num_interfaces (void* iprmd);
 int ipb_probe_mirror_iface (void* iprmd, unsigned int dest, int len);
 
+/* The module data's first_loopback_intf_index, and the subnet mask of its interface `index`. */
+int ipb_probe_first_loopback (void* iprmd);
+unsigned int ipb_probe_iface_mask (void* iprmd, int index);
+
 /* hsrp_group's two calls into the address table, as its Initial (ref/src/hsrp_group.pr.c:2309,
  * :2317) and Active (:2744-2755) states make them, for the IPv4 address `v4`, through the names
  * they are renamed to on that file (src/ip_rte_bridge.c). Each returns what the call returned. */

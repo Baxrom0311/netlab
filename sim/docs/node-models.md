@@ -608,7 +608,14 @@ as Unconnected or Shutdown. Interface indices are mapped across the bridge where
   not have;
 - a reference route, into ip::Fib;
 - a failure's interface, into the IP observer's relay;
-- the first loopback.
+- the first loopback, chosen by ip_dispatch's rule (`:8427-8741`): the first loopback not shut
+  down with an address, past one before it that has none; failing one, the first interface not
+  shut down with an address. Until 2026-12-30 the bridge stopped at the first loopback whether or
+  not it had an address.
+
+A mirrored row with no address has 0.0.0.0 and the mask 255.255.255.255, as `ip_dispatch` gives
+it (`:1816-1822`); the bridge gave it the mask 0 until 2026-12-30. Both were noted by the PR that
+opened K179 and K180, and are pinned by a `[ip_bridge]` case of `netlab_refport_tests`.
 
 The reference also leaves out a Shutdown interface with no link (`:1863`). This product's
 interface knows no link, so that rule is not applied (finding K107).

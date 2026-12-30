@@ -441,8 +441,10 @@ ipb_iface_build (const NetlabIpbIface* f, short index)
 	phys = (IpT_Phys_Interface_Info*) op_prg_mem_alloc (sizeof (IpT_Phys_Interface_Info));
 	memset (phys, 0, sizeof (IpT_Phys_Interface_Info));
 
+	/* A row with no address: 0.0.0.0 with the mask 255.255.255.255, as ip_dispatch gives it	*/
+	/* (ip_dispatch.pr.c:1816-1822, :2893-2899). The mask was 0 here until 2026-12-30.			*/
 	addr = f->has_address ? (IpT_Address) f->addr : IpI_No_Ip_Address;
-	mask = f->has_address ? (IpT_Address) f->mask : 0;
+	mask = f->has_address ? (IpT_Address) f->mask : IpI_Broadcast_Addr;
 	intf->addr_range_ptr = (IpT_Address_Range*) op_prg_mem_alloc (sizeof (IpT_Address_Range));
 	intf->addr_range_ptr->address = addr;
 	intf->addr_range_ptr->subnet_mask = mask;

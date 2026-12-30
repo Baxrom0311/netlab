@@ -650,3 +650,39 @@ TEST_CASE("the mirrored interface table leaves out what the reference's would, a
     // And this product's connected route on IF0 (index 0 on both sides) is mirrored out of 0.
     CHECK(ipb_probe_mirror_iface(iprmd, v4("10.0.3.0"), 24) == 0);
 }
+
+// ip_dispatch's first loopback is the first loopback with an address, past one before it that has
+// none (ip_dispatch.pr.c:8542-8558); a row with no address has the mask 255.255.255.255
+// (:1816-1822). R1: IF0 10.0.1.1/24 to H1, IF1 "No IP Address" to H2, loopback 0 "No IP Address",
+// loopback 1 192.168.51.1/32 -- the reference's indices 0 to 3.
+TEST_CASE("the mirror's first loopback is the first with an address, and a row without one has mask 255.255.255.255",
+          "[refport][ip_bridge]") {
+    Topology t;
+    netlab::ip::NodeIpConfig r1 = rip_router({"10.0.1.1/24", "10.0.2.1/24"});
+    r1.interfaces[1].address = "No IP Address";
+    r1.loopbacks.front().address = "No IP Address";
+    netlab::ip::IfaceConfig lo1 = r1.loopbacks.front();
+    lo1.name = "Loopback1";
+    lo1.address = "192.168.51.1";
+    lo1.subnet_mask = "255.255.255.255";
+    r1.loopbacks.push_back(lo1);
+    t.add("R1", r1, rip_cfg(2), 0);
+    t.add_host("H1", plain_host({"10.0.1.2/24"}), 0);
+    t.add_host("H2", plain_host({"10.0.2.2/24"}), 0);
+    const SimTime d = SimTime::from_ms(1);
+    t.connect("R1", 0, "H1", 0, d);
+    t.connect("R1", 1, "H2", 0, d);
+    add_driver(t, "R1", std::make_shared<DriverHooks>());
+    REQUIRE(t.run(sec(5)));
+    const netlab::ip::ModuleData* md = t.ip_data("R1");
+    REQUIRE(md != nullptr);
+    REQUIRE(md->ifaces.size() == 4);
+    void* iprmd = netlab::refport::ip_bridge_module_data(static_cast<long long>(t.node("R1").node));
+    REQUIRE(iprmd != nullptr);
+    REQUIRE(ipb_probe_num_interfaces(iprmd) == 4);
+    CHECK(ipb_probe_first_loopback(iprmd) == 3);
+    CHECK(ipb_probe_iface_mask(iprmd, 0) == v4("255.255.255.0"));
+    CHECK(ipb_probe_iface_mask(iprmd, 1) == v4("255.255.255.255"));
+    CHECK(ipb_probe_iface_mask(iprmd, 2) == v4("255.255.255.255"));
+    CHECK(ipb_probe_iface_mask(iprmd, 3) == v4("255.255.255.255"));
+}

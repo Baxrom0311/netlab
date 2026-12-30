@@ -142,6 +142,18 @@ ipb_probe_mirror_iface (void* iprmd_v, unsigned int dest, int len)
 	return hop->port_info.intf_tbl_index;
 	}
 
+int
+ipb_probe_first_loopback (void* iprmd)
+	{
+	return (int) ((IpT_Rte_Module_Data*) iprmd)->first_loopback_intf_index;
+	}
+
+unsigned int
+ipb_probe_iface_mask (void* iprmd, int index)
+	{
+	return (unsigned int) ip_rte_intf_tbl_access ((IpT_Rte_Module_Data*) iprmd, index)->addr_range_ptr->subnet_mask;
+	}
+
 int netlab_hsrp_nato_table_inet_address_register (NatoT_Table_Handle table_handle, InetT_Address* addr_major_ptr,
 	int addr_minor, Objid node_objid, Objid module_objid);
 int netlab_hsrp_nato_table_lower_layer_address_register (NatoT_Table_Handle table_handle, int index,

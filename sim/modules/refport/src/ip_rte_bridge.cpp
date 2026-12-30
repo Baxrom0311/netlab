@@ -155,17 +155,17 @@ void push(void* iprmd, const IndexMap& map, const ip::FibCall& c) {
     }
 }
 
-// The reference's first_loopback_intf_index (ip_dispatch.pr.c:8540-8741): the first loopback
-// with an address; failing one, the first interface not shut down with an address of its own;
-// failing that, the first IPv4 interface. This product's IfaceTable::first_loopback is the first
-// step alone. ip_cmn_rte_table_create reads it as "IPv4 is active on this node"
-// (ip_rte_support.h, ip_rte_node_ipv4_active).
+// The reference's first_loopback_intf_index (ip_dispatch.pr.c:8427-8741): the first loopback
+// not shut down with an address (:8542-8558), past any loopback before it that has none; failing
+// one, the first interface not shut down with an address of its own (:8615-8626, :8694-8705; an
+// unnumbered row has none here); failing that, the first IPv4 interface (:8728-8741).
+// ip_cmn_rte_table_create reads it as "IPv4 is active on this node" (ip_rte_support.h,
+// ip_rte_node_ipv4_active). Until 2026-12-30 the first step stopped at the first loopback even
+// when it had no address, as this product's IfaceTable::first_loopback does.
 int reference_first_loopback(const std::vector<const ip::Iface*>& kept) {
-    for (std::size_t k = 0; k < kept.size(); ++k) {
-        if (!kept[k]->is_loopback()) continue;
-        if (kept[k]->has_address) return static_cast<int>(k);
-        break;  // the first loopback alone, as IfaceTable::first_loopback
-    }
+    for (std::size_t k = 0; k < kept.size(); ++k)
+        if (kept[k]->is_loopback() && kept[k]->status != ip::IfaceStatus::Shutdown && kept[k]->has_address)
+            return static_cast<int>(k);
     for (std::size_t k = 0; k < kept.size(); ++k)
         if (kept[k]->status != ip::IfaceStatus::Shutdown && kept[k]->has_address) return static_cast<int>(k);
     return kept.empty() ? ip::kIfaceInvalid : 0;
@@ -233,7 +233,9 @@ void on_ready(ip::ModuleData& md) {
         d.name = f.name.c_str();
         d.has_address = f.has_address ? 1 : 0;
         d.addr = f.has_address ? f.primary.addr.value() : 0u;
-        d.mask = f.has_address ? mask_bits(f.primary.prefix.length()) : 0u;
+        // A row with no address has 0.0.0.0 and the mask 255.255.255.255 in the reference
+        // (ip_dispatch.pr.c:1816-1822, :2893-2899); src/ip_rte_bridge.c applies the same rule.
+        d.mask = f.has_address ? mask_bits(f.primary.prefix.length()) : 0xFFFFFFFFu;
         d.status = static_cast<int>(f.status);  // IfaceStatus numbers IpT_Interface_Status alike
         d.intf_type = static_cast<int>(f.type);  // and IfaceType IpT_Interface_Type
         d.mtu = static_cast<int>(f.mtu);
