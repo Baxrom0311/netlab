@@ -15319,6 +15319,9 @@ should not spend it again.
   ported or written by hand, read an unset numeric field by index or through the KP layer's
   `op_pk_nfd_access` in any test. Reference C calls `op_pk_fd_get` or one of its integer, floating point, object id and packet id forms in 14 of our copies' files (60
   calls); no module written by hand does.
+  Of the 141 validation statistics, 0 moved between main `5767ad98` and the change on it
+  (GCC, the unoptimised build with ASan and UBSan; the loaded coax case's collisions report
+  byte for byte the same).
 - **What is left, and where:** the get of an information field the format SETS, which the same
   visit measured and where ours differs (finding K210). A string or byte field is a kind of
   ours with no counterpart in the reference's format files, and stays as it was.
