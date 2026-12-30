@@ -232,8 +232,11 @@ public:
 
     // RNG stream of a receiver channel: the error stage must draw from a stream that belongs to
     // the receiver, never from a global generator, so the bit errors of a reception do not
-    // depend on what any other node did. Keyed by the receiver's dense radio index.
+    // depend on what any other node did. Keyed by the receiver module's name and the channel.
     rng::Rng& rx_rng(std::size_t radio);
+    // The random stream key of a node or module of the network this is installed in (its name's,
+    // process::Network::stream_key); the object id itself where there is no network or no key.
+    std::uint64_t stream_key_of(ObjId object) const;
     void set_seed(std::uint64_t s) {
         seed_ = s;
         prop_run_.seed = s;
@@ -263,6 +266,7 @@ private:
     bool writing_channel_attrs_ = false;  // make_radio_objects is writing what it already holds
     std::map<std::size_t, RxState> rx_states_;
     std::map<std::size_t, std::unique_ptr<rng::Rng>> rx_rngs_;
+    std::map<std::uint64_t, ObjId> prop_node_of_key_;  // whose key the propagation model was handed
     const process::Network* installed_in_ = nullptr;
     std::uint64_t seed_ = 1;
     std::uint64_t reception_counter_ = 0;

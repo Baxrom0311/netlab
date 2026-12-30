@@ -128,7 +128,12 @@ KpResult<ProHandle> ProcessorModule::create_process(std::string_view model, void
     p.self_ = ProHandle{self_, static_cast<std::uint32_t>(slot), s.gen};
     p.parent_ = parent;
     p.parmem_ = parmem;
-    p.rng_ = rng::Rng(net_->config().seed, (static_cast<std::uint64_t>(node_) << 32) | self_, pro_counter_++);
+    // The stream is the seed's, the module's NAME's and the count of processes this module has
+    // created: nothing in it depends on the order the network was built in, on the partitioning
+    // or on the thread count (rng.md, "A stream is keyed by a name"). Until 2026-12-31 the second
+    // coordinate was the node's and the module's object ids, which any object created earlier
+    // shifted.
+    p.rng_ = rng::Rng(net_->config().seed, stream_key_, pro_counter_++);
     p.binder_ = std::make_unique<Binder>(&p);
     p.bind(*p.binder_);
     auto eng = FsmEngine::compile(p.fsm(), *p.binder_);

@@ -26,6 +26,7 @@
 #include "netlab/process/process.hpp"
 #include "netlab/process/subqueue.hpp"
 #include "netlab/process/types.hpp"
+#include "netlab/rng/name_key.hpp"
 #include "netlab/results/series_bounds.hpp"
 #include "netlab/results/writer.hpp"
 
@@ -154,6 +155,10 @@ struct NetworkConfig {
     //   SimTime::max()   `op_sim_end` never drops an interrupt (it only records the end time and
     //                    message); the run-ahead stays unbounded.
     SimTime end_lookahead{};
+    // The hash that makes a random stream key of a node's or a module's full name. Empty: the
+    // product's own, `rng::name_key`. It is a member only so that a test can substitute one that
+    // collides and see the network refuse the second name (rng/name_key.hpp); a run never sets it.
+    std::function<std::uint64_t(std::string_view)> stream_key_hash{};
 };
 
 // One characteristic of a node's self description, as its node model stores it: the name, the
@@ -312,6 +317,9 @@ public:
     KpStatus set_intrpt_priority(IntrptType type, int code, std::int32_t priority);
     std::int32_t node_priority() const { return node_priority_; }
     const std::string& hname() const { return hname_; }
+    // The key of this module's random streams: a hash of its full name and of nothing else, so
+    // it is the same wherever the module came in the order the network was built (rng.md).
+    std::uint64_t stream_key() const { return stream_key_; }
     SimTime now() const;
 
     // processes
@@ -513,6 +521,7 @@ private:
     void* modmem_ = nullptr;
     std::vector<std::shared_ptr<void>> kept_;
     std::uint64_t pro_counter_ = 0;  // RNG substream of the next process (never reused)
+    std::uint64_t stream_key_ = 0;   // rng::name_key of hname_, claimed by Network::add_module
 
     std::vector<InStream> in_;
     std::vector<OutStream> out_;
@@ -932,6 +941,11 @@ public:
     bool valid(ObjId id) const { return id < objects_.size(); }
     std::size_t object_count() const { return objects_.size(); }
     std::string hname(ObjId id) const;
+    // The random stream key of a node or of a module: `rng::name_key` of its full name, claimed
+    // when the object was added, so no two objects of a network hold the same one. 0 for an
+    // object that is neither. A model that needs a stream of its own beside its process's
+    // derives it from this with `rng::sub_key`, never from an object id.
+    std::uint64_t stream_key(ObjId id) const;
     // The opaque per-object state pointer (op_ima_obj_state_get / _set). Non-owning.
     void* object_state(ObjId id) const;
     KpStatus set_object_state(ObjId id, void* state);
@@ -1070,6 +1084,8 @@ private:
     std::vector<std::unique_ptr<ProcessorModule>> mods_;
     std::map<ObjId, std::size_t> mod_index_;
     std::map<ObjId, kernel::PartitionId> node_part_;
+    rng::NameKeys stream_keys_;                   // every node's and module's key, by full name
+    std::map<ObjId, std::uint64_t> node_key_;     // a node's own
     std::map<ObjId, StreamRec> streams_;
     std::map<ObjId, WireRec> wires_;
     std::map<ObjId, LinkRec> links_;
