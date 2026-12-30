@@ -15676,8 +15676,8 @@ should not spend it again.
   `utilities/oms/oms_gw.ex.c:90` calls through it. The neighbour query's other two siblings that
   ams_atm_gw passes, the useful and through queries, take `Boolean*` as the type says and match.
 - **Ours:** none of ours is involved. `sim/modules/refport/ref/include/oms_gw.h` is byte-identical
-  to the installation's apart from its provenance header (checked with `diff` against
-  `~/opnet_std/std/include/oms_gw.h`), as are `sim/modules/refport/ref/src/ams_atm_gw.ex.c` and
+  to the installation's apart from its provenance header (checked with `diff` against the
+  installation's include/oms_gw.h), as are `sim/modules/refport/ref/src/ams_atm_gw.ex.c` and
   `oms_gw.ex.c`. `List` is `PrgT_List` (`sim/modules/refport/include/opnet.h:250`), a struct type,
   in the reference as here.
 - **What differs:** nothing between the two products: the call is undefined behaviour in the
