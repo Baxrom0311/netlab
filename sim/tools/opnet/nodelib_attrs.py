@@ -143,8 +143,9 @@ def plain(a, raw, quoted):
     return float(v)
 
 
-def effective(a, val, path):
-    """The effective value of the extracted assignment `val` to attribute `a`."""
+def effective(a, val, path, dropped=None):
+    """The effective value of the extracted assignment `val` to attribute `a`. A row field the
+    row no longer declares is left out and named in `dropped` (a list), with its reason."""
     public(a, path)
     k = val.get('kind')
     if k == 'symbol':
@@ -182,10 +183,20 @@ def effective(a, val, path):
                 c = row_def.get(f['name'])
                 here = path + (f'[{i}]', f['name'])
                 if c is None:
-                    raise Refused(f'{"/".join(here)}: the row declares no such attribute')
+                    # A field the node model sets and the current .pr.m row does not declare: the
+                    # node model was saved against an older row (797 values in 173 models,
+                    # measured 2026-12-30 -- `Background Traffic Characteristics` in
+                    # atm4_crossconn_adv's `ATM Parameters`, `Multicast Mode` in IP's `Interface
+                    # Information`). No model can name it: op_ima_obj_attr_get asks for a
+                    # declared attribute, and nothing declares this one. So it is left out and the
+                    # rest of the row is typed; module_attrs.tsv names every field dropped.
+                    if dropped is None:
+                        raise Refused(f'{"/".join(here)}: the row declares no such attribute')
+                    dropped.append(f'{"/".join(here)}: the row declares no such attribute')
+                    continue
                 if f.get('promoted'):
                     raise Refused(f'{"/".join(here)} is promoted from inside a row')
-                eff[f['name']] = effective(c, f, here)
+                eff[f['name']] = effective(c, f, here, dropped)
             out.append(eff)
         return out
     raise Refused(f'{"/".join(path)}: {val.get("why", "a value of kind " + repr(k))}')
@@ -240,11 +251,13 @@ def depth(v, d=0):
     return d
 
 
-def type_assignment(decls, model, name, val):
-    """(json value, restates default, child model or None) for one assignment, or Refused."""
+def type_assignment(decls, model, name, val, dropped=None):
+    """(json value, restates default, child model or None) for one assignment, or Refused. Given a
+    list `dropped`, a row field the row does not declare is left out and named there; without
+    one it is refused."""
     a, child = decls.declaration(model, name)
     path = (name,)
-    eff = effective(a, val, path)
+    eff = effective(a, val, path, dropped)
     if same(eff, default_of(a, path)):
         # Proven equal to the declared default, so not written: whether it could be is moot. (A
         # default holding a string with no value, 204 of them, is still a restatement.)

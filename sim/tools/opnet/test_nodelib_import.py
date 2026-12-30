@@ -208,12 +208,36 @@ def check_module_attrs():
         elif isinstance(want, str) or got != want:
             fail.append(f'{attr} = {val}: {got}, wanted {want!r}')
 
+    # Given a list, a row field the row does not declare is dropped and named there, and the rest of
+    # the row is typed: a stale field beside a real one, and a stale field alone (the default row).
+    stale = [  # (value, wanted (json, restates, child) or None for a restatement, wanted dropped)
+        (comp([[('Timers', comp([[]])), ('Mode', sym('On'))]]), (switch_row, False, None),
+         ['Params/[0]/Timers: the row declares no such attribute']),
+        (comp([[('Timers', sca('1'))]]), None, ['Params/[0]/Timers: the row declares no such attribute']),
+        (comp([[('Mode', sym('On'))], [('Old', sca('2')), ('Gone', sca('3'))]]),
+         ({'t': 'list', 'v': [switch_row['v'][0], {'t': 'compound', 'v': [
+             {'name': 'Mode', 'value': {'t': 'int', 'v': 0}}, {'name': 'Size', 'value': {'t': 'double', 'v': 1.5}}]}]},
+          False, None),
+         ['Params/[1]/Old: the row declares no such attribute', 'Params/[1]/Gone: the row declares no such attribute']),
+    ]
+    for val, want, want_dropped in stale:
+        dropped = []
+        try:
+            got = NA.type_assignment(decls, 'mac', 'Params', val, dropped)
+        except NA.Refused as e:
+            fail.append(f'Params = {val} with a dropped list: refused ({e})')
+            continue
+        if (got[1] if want is None else got == want) is not True or dropped != want_dropped:
+            fail.append(f'Params = {val} with a dropped list: {got}, dropped {dropped}; wanted {want}, {want_dropped}')
+
     # module_attrs(): the interface's assignment reaches the module through the promotion's merged
     # name, a module object's own value is typed in place, and the rest is recorded as out of scope.
     r = {'name': 'probe_node',
          'modules': [{'name': 'm', 'kind': 'processor', 'process model': 'mac',
                       'assignments': [dict(sca('(double) 1e3'), name='Rate')],
                       'promoted values': [dict(sym('Fast'), name='Count')]},
+                     {'name': 'n', 'kind': 'queue', 'process model': 'mac',
+                      'assignments': [dict(comp([[('Timers', sca('1')), ('Mode', sym('On'))]]), name='Params')]},
                      {'name': 'tx', 'kind': 'pt transmitter', 'process model': None}],
          'promoted': [{'name': 'Port Params', 'merged names': ['m.Params']},
                       {'name': 'Again', 'merged names': ['m.Rate']},
@@ -226,20 +250,25 @@ def check_module_attrs():
     records, problems = [], []
     out = ni.module_attrs(r, decls, records, problems)
     if out != {'m': [{'name': 'Rate', 'value': {'t': 'double', 'v': 1000.0}},
-                     {'name': 'Params', 'value': switch_row}]}:
+                     {'name': 'Params', 'value': switch_row}],
+               'n': [{'name': 'Params', 'value': switch_row}]}:
         fail.append(f'module_attrs carried {out}')
     status = sorted((x[1], x[2], x[5]) for x in records)
     want = sorted([('m', 'Rate', 'carried'), ('m', 'Params', 'carried'), ('m', 'Rate', 'refused'),
+                   ('n', 'Params', 'carried'),
                    ('tx', 'data rate', 'out of scope'), ('', 'altitude', 'out of scope'),
                    ('', 'Port Params2', 'out of scope'), ('m', 'Count', 'out of scope')])
     if status != want:
         fail.append(f'module_attrs recorded {status}, wanted {want}')
+    detail = [x[6] for x in records if x[1] == 'n']
+    if detail != ['dropped Params/[0]/Timers: the row declares no such attribute']:
+        fail.append(f'module_attrs recorded the dropped field as {detail}')
     if len(problems) != 1 or 'm.Rate is set by both module and interface:Again' not in problems[0]:
         fail.append(f'a value set twice is not a problem by name: {problems}')
     for f in fail:
         print('FAIL ' + f, file=sys.stderr)
     if not fail:
-        print(f'nodelib_attrs: {len(cases)} typed assignments and module_attrs\' records as declared')
+        print(f'nodelib_attrs: {len(cases) + len(stale)} typed assignments and module_attrs\' records as declared')
     return 1 if fail else 0
 
 
