@@ -450,3 +450,55 @@ TEST_CASE("[.][measure][oracle] print our side of the ns-3.46 propagation compar
         WARN(buf);
     }
 }
+
+// ---- name keys (rng.md, "A stream is keyed by a name") ---------------------------------------------
+
+TEST_CASE("propagation with name keys: the custom condition is still told the caller's node ids",
+          "[wireless][propagation][stream_key]") {
+    // A key that reverses the order of the ids, as a hash of names may: node 3 has the HIGHER key.
+    const auto key_of = [](std::uint64_t node) { return 0xFFFF'0000'0000'0000ULL - node * 0x1111ULL; };
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> seen;
+    prop::ThreeGpp t;
+    t.scenario = prop::ThreeGppScenario::UMa;
+    t.frequency_hz = 2e9;
+    t.condition = prop::ConditionMode::Custom;
+    t.custom_condition = [&seen](std::uint64_t a, std::uint64_t b, SimTime) {
+        seen.emplace_back(a, b);
+        return prop::LosCondition::Nlos;
+    };
+    prop::Config c;
+    c.loss = t;
+    REQUIRE(prop::validate(c).has_value());
+
+    const auto power = [&](bool keyed, std::uint32_t tx, std::uint32_t rx) {
+        prop::RunContext ctx;
+        ctx.seed = 4;
+        if (keyed) {
+            ctx.node_key = key_of;
+            ctx.node_of_key = [](std::uint64_t key) { return (0xFFFF'0000'0000'0000ULL - key) / 0x1111ULL; };
+        }
+        const netmodel::Stage s = prop::power_stage(c, [&ctx] { return &ctx; });
+        return bits_of(power_of(s, Link(150.0, tx, rx)));
+    };
+
+    // Keyed, in both directions: the function is asked about nodes 3 and 9, lower id first, and
+    // never about a key.
+    const std::uint64_t fwd = power(true, 3, 9);
+    const std::uint64_t back = power(true, 9, 3);
+    REQUIRE_FALSE(seen.empty());
+    for (const auto& [a, b] : seen) {
+        CHECK(a == 3);
+        CHECK(b == 9);
+    }
+    // The link is one link whichever end transmits: the shadowing draw is the unordered pair's.
+    CHECK(fwd == back);
+    // Without keys the function is asked the same question, and the draws are another stream's.
+    seen.clear();
+    const std::uint64_t unkeyed = power(false, 3, 9);
+    REQUIRE_FALSE(seen.empty());
+    for (const auto& [a, b] : seen) {
+        CHECK(a == 3);
+        CHECK(b == 9);
+    }
+    CHECK(unkeyed != fwd);
+}

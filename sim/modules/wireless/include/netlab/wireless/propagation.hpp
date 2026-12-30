@@ -205,6 +205,11 @@ struct RunContext {
     // model knows a node by its key only: `position` above is then asked by KEY, and the "lower
     // node first" of a link's key and of its displacement vector is the lower key.
     std::function<std::uint64_t(std::uint64_t node)> node_key;
+    // The node a key was made for: the inverse of `node_key`, for the one place where the model
+    // hands a node's identity to its user -- ThreeGpp::custom_condition, whose two arguments are
+    // the caller's own node ids, lower id first, with or without name keys. A key cannot be
+    // turned back into a node by anything but the caller. Empty with `node_key` empty.
+    std::function<std::uint64_t(std::uint64_t key)> node_of_key;
     std::function<std::uint64_t(const netmodel::ChannelRef&)> channel_key;
     std::map<std::pair<std::uint64_t, std::uint64_t>, ShadowState> shadow_memo;
     std::map<std::pair<std::uint64_t, std::uint64_t>, O2iLossState> o2i_memo;

@@ -87,6 +87,10 @@ WirelessShared::WirelessShared() : modulations_(stages::standard_modulations()) 
     prop_run_.channel_key = [this](const ChannelRef& c) {
         return rng::sub_key(stream_key_of(static_cast<ObjId>(c.module)), 0x434841004E000000ULL + c.channel);
     };
+    prop_run_.node_of_key = [this](std::uint64_t key) {
+        const auto it = prop_node_of_key_.find(key);
+        return it != prop_node_of_key_.end() ? static_cast<std::uint64_t>(it->second) : key;
+    };
     prop_run_.position = [this](std::uint64_t key, SimTime t) {
         const auto it = prop_node_of_key_.find(key);
         return position_of_node(it != prop_node_of_key_.end() ? it->second : static_cast<ObjId>(key), t);
