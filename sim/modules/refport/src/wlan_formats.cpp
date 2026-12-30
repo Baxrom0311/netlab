@@ -17,9 +17,11 @@
 //   * `information` fields carry no value in the reference, only a size, and are `set` from
 //     creation. They are fields here that start set, so they are charged: bytes where the size is
 //     whole octets (FCS, 32), an unsigned field where it is not (the PLCP overhead, 57).
-//   * wlan_action_mmpdu_body's two integers (16 and 4 bits) are followed in the file by two
-//     tokens where the others have a set flag, and then `0`; they are read as unset, with a
-//     value of 0 until written; the K6 probe does not test that reading.
+//   * wlan_action_mmpdu_body's two integers (16 and 4 bits) each declare a default of 0 and
+//     `set`. Until 2026-12-30 they were declared unset here, from a `strings` reading that took
+//     the default for a second token; sim/tools/opnet/pk_reference_fields.tsv is a parse of the
+//     file (finding K146). wlan_mac_hcf.pr.c:2920-2921 writes both straight after the create, so
+//     no packet of the model weighed differently for it.
 // The formats charge only set fields (finding K73's rule, FormatDef::unset_fields_are_free) and
 // hold an integer wider than its field whole (finding K81): both are what the reference's kernel
 // does with fddi_mac_fr, measured; for wlan_mac the fresh size and the size once `Wlan Header`
@@ -71,7 +73,7 @@ packet::Status register_wlan_formats(packet::FormatRegistry& reg) {
     beacon.fields = {FieldDef::structure("Beacon Body", 192)};
     FormatDef action;
     action.name = "wlan_action_mmpdu_body";
-    action.fields = {FieldDef::int_("Category and Action", 16), FieldDef::int_("TID", 4),
+    action.fields = {FieldDef::int_("Category and Action", 16, 0), FieldDef::int_("TID", 4, 0),
                      FieldDef::structure("Action Specific Fields", 0)};
     packet::Status first;
     for (FormatDef* d : {&data, &cntl, &beacon, &action}) {
