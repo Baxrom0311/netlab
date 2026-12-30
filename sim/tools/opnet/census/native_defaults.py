@@ -15,15 +15,21 @@ on the default gets different behaviour here -- `ip_dispatch`'s `gateway`, "Enab
 .pr.m and 0 here, is the first one found (2026-12-30). Every mismatch this lists is filed in
 sim/docs/reference-findings.md, by model.
 
-What "mirrors" means, and nothing looser: our attribute has the .pr.m attribute's name, or is
-`<compound>.<field>`, a field of the first row of a compound the .pr.m declares (our
-ethernet_mac_v2 keeps `MAC Parameters` flat that way). Anything else is listed as not mirrored,
-with the reason, and compared with nothing.
+What "mirrors" means, and nothing looser: our attribute has the .pr.m attribute's name; or is
+`<compound>.<field>`, a field of the first row of a compound the .pr.m declares, at any depth (our
+ethernet_mac_v2 keeps `MAC Parameters` flat that way); or, marked "(by field name)", has the
+name of exactly one field, at any depth, of the first rows of the .pr.m's compounds (wlan_mac's
+`Address`). Anything else is listed as not mirrored, with the reason, and compared with nothing.
+A field under a compound whose default has no rows is marked "(row template)": its default is
+what a row the user adds starts from, and no node or scenario that leaves the compound at its
+default ever reads it.
 
 Verdicts:
     agrees               the same value (numbers compared as numbers)
     agrees-spelling      the same distribution or number written differently ("exponential (10)"
                          against "exponential (10.0)")
+    agrees-symbol        ours is the name of a symbol of the .pr.m attribute, and that symbol's
+                         value is the .pr.m's default ("Auto Assigned" against -1)
     DIFFERS              another value
     KIND                 ours is a string and the .pr.m's a number, or the other way
     not mirrored: ...    no .pr.m of the model's name, one that does not decode, no attribute of
@@ -77,8 +83,10 @@ def text(v):
     return str(v)
 
 
-def compare(kind, ours_v, theirs):
-    """The verdict for our default (its kind and text) against the .pr.m's effective default."""
+def compare(kind, ours_v, theirs, symbols=()):
+    """The verdict for our default (its kind and text) against the .pr.m's effective default.
+    `symbols` is the .pr.m attribute's symbol map, [name, value] pairs: a string of ours that names
+    one of them is compared by that symbol's value."""
     if isinstance(theirs, str):
         if kind != 'string':
             return 'KIND'
@@ -87,10 +95,14 @@ def compare(kind, ours_v, theirs):
         return 'agrees-spelling' if spelling(ours_v) == spelling(theirs) else 'DIFFERS'
     if theirs is None:
         return 'not mirrored: the .pr.m declares no default'
-    if kind == 'string':
-        return 'KIND'
     if kind == 'objid':
         return 'not mirrored: ours is an object'
+    if kind == 'string':
+        named = [v for n, v in symbols if n == ours_v]
+        if not named:
+            return 'KIND'
+        a, b = named[0], theirs
+        return 'agrees-symbol' if float(a) == float(b) else 'DIFFERS'
     try:
         a, b = float(ours_v), float(theirs)
     except (TypeError, ValueError):
@@ -100,38 +112,95 @@ def compare(kind, ours_v, theirs):
     return 'DIFFERS'
 
 
+def row_decls(c):
+    return {x['name']: x for x in c['children'][1]['row']}
+
+
+def is_table(c):
+    return c.get('type') == 'compound' and 'children' in c
+
+
+def nested(decl, name, rows, path, template=False):
+    """`name` within the attributes `decl` (a name -> declaration map), where `rows` is the
+    enclosing compound's first row as default_of gives it (None: no rows, or the top level). A name
+    the map does not hold is tried as `<compound>.<rest>` at each dot, which is how our models
+    spell a field of a compound's first row (ethernet_mac_v2's `MAC Parameters.Promiscuous Mode`,
+    bridge_dispatch_v2's `Bridge Configuration.Timers.Maximum Age`). Answers (path, declaration,
+    effective default) or a reason."""
+    a = decl.get(name)
+    if a is not None:
+        if a.get('type') == 'compound':
+            return 'a compound in the .pr.m, a plain value here'
+        if rows is not None and name in rows:
+            return path + (name,), a, rows[name], template
+        try:
+            return path + (name,), a, NA.default_of(a, path + (name,)), template
+        except NA.Refused as e:
+            return str(e)
+    why = 'the .pr.m declares no such attribute' if not path else f'the .pr.m row of {"/".join(path)!r} declares no {name!r}'
+    for i, ch in enumerate(name):
+        if ch != '.':
+            continue
+        head, rest = name[:i], name[i + 1:]
+        c = decl.get(head)
+        if c is None or not is_table(c):
+            continue
+        try:
+            r = NA.default_of(c, path + (head,))
+        except NA.Refused as e:
+            return str(e)
+        first = r[0] if r else None
+        return nested(row_decls(c), rest, first, path + (head, '[0]'), template or not r)
+    return why
+
+
+def by_field_name(decl, name):
+    """Every field called `name` in the first row of a compound the .pr.m declares, at any depth:
+    (path, declaration, effective default)."""
+    found = []
+
+    def walk(d, rows, path, template):
+        for n, a in d.items():
+            if path and n == name and a.get('type') != 'compound':
+                v = rows[n] if rows is not None and n in rows else None
+                if v is None:
+                    try:
+                        v = NA.default_of(a, path + (n,))
+                    except NA.Refused:
+                        continue
+                found.append((path + (n,), a, v, template))
+            if is_table(a):
+                try:
+                    r = NA.default_of(a, path + (n,))
+                except NA.Refused:
+                    continue
+                walk(row_decls(a), r[0] if r else None, path + (n, '[0]'), template or not r)
+
+    walk(decl, None, (), False)
+    return found
+
+
 def theirs_of(decls, model, attr):
-    """(path in the .pr.m, its type, its effective default, its default symbol) or a reason str."""
+    """(path in the .pr.m, its declaration, its effective default, how it was found) or a reason."""
     try:
         decl = decls.of(model)
     except NA.Refused as e:
         return f'not mirrored: {e}'
-    a = decl.get(attr)
-    path = attr
-    if a is None:
-        comp, dot, field = attr.partition('.')
-        c = decl.get(comp) if dot else None
-        if c is None:
-            return 'not mirrored: the .pr.m declares no such attribute'
-        if c.get('type') != 'compound' or 'children' not in c:
-            return f'not mirrored: {comp!r} is not a compound in the .pr.m'
-        try:
-            rows = NA.default_of(c, (comp,))
-        except NA.Refused as e:
-            return f'not mirrored: {e}'
-        row = {x['name']: x for x in c['children'][1]['row']}
-        if field not in row:
-            return f'not mirrored: the .pr.m row of {comp!r} declares no {field!r}'
-        a = row[field]
-        path = f'{comp}/[0]/{field}'
-        if rows:
-            return path, a['type'], rows[0].get(field), a.get('default_symbol') or ''
-    if a.get('type') == 'compound':
-        return 'not mirrored: a compound in the .pr.m, a plain value here'
-    try:
-        return path, a['type'], NA.default_of(a, (attr,)), a.get('default_symbol') or ''
-    except NA.Refused as e:
-        return f'not mirrored: {e}'
+    t = nested(decl, attr, None, ())
+    if not isinstance(t, str):
+        return '/'.join(t[0]), t[1], t[2], ' (row template)' if t[3] else ''
+    if t != 'the .pr.m declares no such attribute':
+        return f'not mirrored: {t}'
+    # Our models often declare a field of the .pr.m's compound by its bare name (wlan_mac's
+    # `Address`, a field of `Wireless LAN Parameters`). Mirrored only when exactly one field of
+    # the .pr.m has that name, and marked so.
+    f = by_field_name(decl, attr)
+    if len(f) == 1:
+        path, a, v, template = f[0]
+        return '/'.join(path), a, v, ' (by field name)' + (' (row template)' if template else '')
+    if len(f) > 1:
+        return f'not mirrored: {len(f)} fields of the .pr.m are called {attr!r}'
+    return f'not mirrored: {t}'
 
 
 def table(tool, std):
@@ -142,9 +211,9 @@ def table(tool, std):
         if isinstance(t, str):
             out.append((model, attr, kind, default, '', '', '', '', t))
             continue
-        path, ptype, pdef, psym = t
-        out.append((model, attr, kind, default, path, ptype, '' if pdef is None else text(pdef), psym,
-                    compare(kind, default, pdef)))
+        path, a, pdef, how = t
+        out.append((model, attr, kind, default, path, a['type'], '' if pdef is None else text(pdef),
+                    a.get('default_symbol') or '', compare(kind, default, pdef, a.get('symbols', [])) + how))
     return out
 
 
@@ -169,11 +238,12 @@ def main():
         print(f'native_defaults: no reference library at {a.std}', file=sys.stderr)
         return 77
     rows = table(a.tool, os.path.expanduser(a.std))
-    verdicts = collections.Counter(r[8] if not r[8].startswith('not mirrored') else 'not mirrored' for r in rows)
+    verdicts = collections.Counter(r[8].split(' (')[0] if not r[8].startswith('not mirrored') else 'not mirrored'
+                                   for r in rows)
     print(f'native_defaults: {len(rows)} attributes of {len({r[0] for r in rows})} models: ' +
           ', '.join(f'{k} {v}' for k, v in sorted(verdicts.items())))
     for r in rows:
-        if r[8] in ('DIFFERS', 'KIND'):
+        if r[8].split(' (')[0] in ('DIFFERS', 'KIND'):
             print(f'  {r[8]:8} {r[0]}: {r[1]} = {r[3]!r} here, {r[4]} = {r[6]!r}'
                   + (f' ({r[7]})' if r[7] else '') + ' in the .pr.m')
     text_ = render(rows)
