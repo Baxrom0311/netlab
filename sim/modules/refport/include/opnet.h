@@ -583,6 +583,25 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 /* Traffic generators: the reference has them, this product does not model them as objects. */
 #define OPC_OBJTYPE_CGEN        16
 #define OPC_OBJTYPE_IGEN        15
+/* The 2.3-era spellings, kernel_include/p_objtype_const.h:104-119, each the same number as the
+ * name it stands for. jammers/jam_sweep_proc.pr.c:183 writes OPC_OBJTYPE_RA_TX_CH. */
+#define OPC_OBJTYPE_NODE_FIXED  OPC_OBJTYPE_NODE_FIX
+#define OPC_OBJTYPE_NODE_MOBILE OPC_OBJTYPE_NODE_MOB
+#define OPC_OBJTYPE_PT_LINK     OPC_OBJTYPE_LKSIMP
+#define OPC_OBJTYPE_BUS_LINK    OPC_OBJTYPE_LKBUS
+#define OPC_OBJTYPE_TAP         OPC_OBJTYPE_LKTAP
+#define OPC_OBJTYPE_PT_RX       OPC_OBJTYPE_PTRX
+#define OPC_OBJTYPE_PT_TX       OPC_OBJTYPE_PTTX
+#define OPC_OBJTYPE_BU_RX       OPC_OBJTYPE_BURX
+#define OPC_OBJTYPE_BU_TX       OPC_OBJTYPE_BUTX
+#define OPC_OBJTYPE_RA_RX       OPC_OBJTYPE_RARX
+#define OPC_OBJTYPE_RA_TX       OPC_OBJTYPE_RATX
+#define OPC_OBJTYPE_PT_RX_CH    OPC_OBJTYPE_PTRXCH
+#define OPC_OBJTYPE_PT_TX_CH    OPC_OBJTYPE_PTTXCH
+#define OPC_OBJTYPE_BU_RX_CH    OPC_OBJTYPE_BURXCH
+#define OPC_OBJTYPE_BU_TX_CH    OPC_OBJTYPE_BUTXCH
+#define OPC_OBJTYPE_RA_RX_CH    OPC_OBJTYPE_RARXCH
+#define OPC_OBJTYPE_RA_TX_CH    OPC_OBJTYPE_RATXCH
 
 /* Object META types. The kernel numbers them straight after the last object type
  * (kernel_include/p_obj_mtype_const.h:29-39, `OPC_OBJTYPE_COUNT + n`) and so do we: each is the
@@ -610,6 +629,12 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_IMA_PTTXCH_EVENT_PK_DEQUEUE     0
 #define OPC_SELFDESC_CHARACTERISTIC_CONTAINS 3
 #define OPC_STRING              OPC_IMA_STRING
+/* The kernel's own names for the value types, kernel_include/p_kp_type.h:56-59; the OPC_IMA_ ones
+ * above are the same numbers under p_ima_const.h:25-28. utilities/oms/oms_sim_stat_collect.pr.c:168
+ * asks op_sim_info_get for OPC_DOUBLE. */
+#define OPC_INTEGER             OPC_IMA_INTEGER
+#define OPC_DOUBLE              OPC_IMA_DOUBLE
+#define OPC_TOGGLE              OPC_IMA_TOGGLE
 
 /* Statistic registration. */
 #define OPC_STAT_LOCAL          0
@@ -645,8 +670,15 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_SIM_ERROR_WARNING       3
 #define OPC_SIM_ERROR_RECOVER       2
 #define OPC_SIM_ERROR_DIAGNOSTIC    4
+/* kernel_include/sim_prim_prototypes.h:27-37, SimT_Info_Type. What op_sim_info_get answers for
+ * each is in src/opnet_c_shim.cpp. */
 #define OPC_SIM_INFO_ELAPSED_TIME       1   /* sim_prim_prototypes.h:29 */
 #define OPC_SIM_INFO_EXECUTED_EVENTS    2   /* sim_prim_prototypes.h:30 */
+#define OPC_SIM_INFO_OPNET_RELEASE      3   /* sim_prim_prototypes.h:31 */
+#define OPC_SIM_INFO_OPNET_PATCH_LEVEL  4
+#define OPC_SIM_INFO_OPNET_BUILD_NUMBER 5
+#define OPC_SIM_INFO_NETWORK_NAME       6
+#define OPC_SIM_INFO_NETWORK_DIR        7   /* sim_prim_prototypes.h:35 */
 #define OPC_SIM_INFO_OUTPUT_FILE_NAME   8
 
 /* Logging. */
@@ -671,12 +703,86 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_TDA_PT_LINK_OBJID           15
 #define OPC_TDA_PT_TX_CH_OBJID          16
 #define OPC_TDA_PT_PK_INSERT_TIME       12
-#define OPC_TDA_RA_TX_CH_OBJID          68
-#define OPC_TDA_RA_RX_OBJID             64
-#define OPC_TDA_RA_MATCH_STATUS         15
-#define OPC_TDA_RA_MATCH_NOISE          1
-#define OPC_TDA_RA_MATCH_VALID          0
 #define OPC_TDA_BU_MAX_INDEX            20
+/* The radio pipeline's, COPIED from kernel_include/p_td_const.h:80-161 with the same numbers;
+ * wimax/wimax_bs_control.pr.c:1462 reads OPC_TDA_RA_RCVD_POWER. Which of them a transmission in
+ * this product carries is the pipeline's business: op_td_get_dbl refuses, by index, one the
+ * packet's transmission did not set (src/opnet_c_shim.cpp). */
+#define OPC_TDA_RA_NUM_COLLS            0
+#define OPC_TDA_RA_TX_DELAY             1
+#define OPC_TDA_RA_CLOSURE              2
+#define OPC_TDA_RA_START_PROPDEL        3
+#define OPC_TDA_RA_RCVD_POWER           4
+#define OPC_TDA_RA_RX_LAT               5
+#define OPC_TDA_RA_RX_LONG              6
+#define OPC_TDA_RA_RX_ALT               7
+#define OPC_TDA_RA_RX_REL_X             8
+#define OPC_TDA_RA_RX_REL_Y             9
+#define OPC_TDA_RA_RX_GEO_X             10
+#define OPC_TDA_RA_RX_GEO_Y             11
+#define OPC_TDA_RA_RX_GEO_Z             12
+#define OPC_TDA_RA_NUM_ERRORS           13
+#define OPC_TDA_RA_PK_ACCEPT            14
+#define OPC_TDA_RA_MATCH_STATUS         15
+#define OPC_TDA_RA_BKGNOISE             16
+#define OPC_TDA_RA_NOISE_ACCUM          17
+#define OPC_TDA_RA_SNR                  18
+#define OPC_TDA_RA_SNR_CALC_TIME        19
+#define OPC_TDA_RA_BER                  20
+#define OPC_TDA_RA_ACTUAL_BER           21
+#define OPC_TDA_RA_END_PROPDEL          22
+#define OPC_TDA_RA_TX_GAIN              23
+#define OPC_TDA_RA_RX_GAIN              24
+#define OPC_TDA_RA_RX_PHI_POINT         25
+#define OPC_TDA_RA_RX_THETA_POINT       26
+#define OPC_TDA_RA_RX_BORESIGHT_PHI     27
+#define OPC_TDA_RA_RX_BORESIGHT_THETA   28
+#define OPC_TDA_RA_START_DIST           29
+#define OPC_TDA_RA_END_DIST             30
+#define OPC_TDA_RA_RX_MOD               31
+#define OPC_TDA_RA_RX_FREQ              32
+#define OPC_TDA_RA_RX_BW                33
+#define OPC_TDA_RA_RX_DRATE             34
+#define OPC_TDA_RA_RX_CODE              35
+#define OPC_TDA_RA_RX_PATTERN           36
+#define OPC_TDA_RA_RX_NOISEFIG          37
+#define OPC_TDA_RA_PROC_GAIN            38
+#define OPC_TDA_RA_ECC_THRESH           39
+#define OPC_TDA_RA_TX_MOD               40
+#define OPC_TDA_RA_TX_LAT               41
+#define OPC_TDA_RA_TX_LONG              42
+#define OPC_TDA_RA_TX_ALT               43
+#define OPC_TDA_RA_TX_REL_X             44
+#define OPC_TDA_RA_TX_REL_Y             45
+#define OPC_TDA_RA_TX_GEO_X             46
+#define OPC_TDA_RA_TX_GEO_Y             47
+#define OPC_TDA_RA_TX_GEO_Z             48
+#define OPC_TDA_RA_TX_FREQ              49
+#define OPC_TDA_RA_TX_BW                50
+#define OPC_TDA_RA_TX_DRATE             51
+#define OPC_TDA_RA_TX_POWER             52
+#define OPC_TDA_RA_TX_CODE              53
+#define OPC_TDA_RA_TX_PATTERN           54
+#define OPC_TDA_RA_TX_PHI_POINT         55
+#define OPC_TDA_RA_TX_THETA_POINT       56
+#define OPC_TDA_RA_TX_BORESIGHT_PHI     57
+#define OPC_TDA_RA_TX_BORESIGHT_THETA   58
+#define OPC_TDA_RA_END_TX               59
+#define OPC_TDA_RA_START_RX             60
+#define OPC_TDA_RA_END_RX               61
+#define OPC_TDA_RA_ND_FAIL              62
+#define OPC_TDA_RA_ND_RECOV             63
+#define OPC_TDA_RA_RX_OBJID             64
+#define OPC_TDA_RA_RX_CH_OBJID          65
+#define OPC_TDA_RA_RX_CH_INDEX          66
+#define OPC_TDA_RA_TX_OBJID             67
+#define OPC_TDA_RA_TX_CH_OBJID          68
+#define OPC_TDA_RA_TX_CH_INDEX          69
+#define OPC_TDA_RA_START_TX             70
+#define OPC_TDA_RA_MAX_INDEX            70
+#define OPC_TDA_RA_MATCH_VALID          0
+#define OPC_TDA_RA_MATCH_NOISE          1
+#define OPC_TDA_RA_MATCH_IGNORE         2
 
 /* Application-track handles. */
 #define OPC_APPTRACK_APP_INSTANCE_INVALID   0xFFFFFFFF
@@ -1057,7 +1163,10 @@ extern Boolean      op_pk_fd_is_set (const Packet* pkptr, int index);
 extern int          op_pk_fd_max_index (const Packet* pkptr);
 extern OpT_Packet_Size op_pk_fd_size (const Packet* pkptr, int index);                /* pk_prim_prototypes.h:193-194 */
 extern Compcode     op_pk_fd_strip (Packet* pkptr, int index);
-extern Compcode     op_pk_bcast_unique (Packet* pkptr);
+/* pk_prim_prototypes.h:26-27: a node, and no result. It took the packet alone here, which made
+ * both reference callers a wrong argument count (jammers/comm_station.pr.c:265,
+ * docsis/docsis_cm_mac.pr.c:1845); the shim refuses it by name. */
+extern void         op_pk_bcast_unique (Packet* pkptr, Objid node_objid);
 /* Encapsulation. */
 extern void         op_pk_encap_flag_set (Packet* pkptr, int flag_index);    /* pk_prim_prototypes.h:125-126 */
 extern Boolean      op_pk_encap_flag_is_set (const Packet* pkptr, int flag_index);
@@ -1290,6 +1399,24 @@ extern Compcode     op_ima_sim_attr_get_str (const char* attr_name, size_t size,
 extern Boolean      op_ima_sim_attr_exists (const char* attr_name);
 extern Compcode     op_ima_obj_hname_get (Objid objid, char* name, int size);
 extern Compcode     op_ima_obj_attr_get_color (Objid objid, int* color_ptr);
+/* COPIED from kernel_include/p_ima_type.h:33-56: the unit a subnet's `unit` attribute is given in.
+ * wireless/random_waypoint.pr.c:188 declares one and :231 reads the attribute into it. */
+typedef enum
+    {
+    OpC_Ima_Obj_Position_Unit_Degrees   = 0,
+    OpC_Ima_Obj_Position_Unit_Meters,
+    OpC_Ima_Obj_Position_Unit_Kilometers,
+    OpC_Ima_Obj_Position_Unit_Feet,
+    OpC_Ima_Obj_Position_Unit_Miles,
+    OpC_Ima_Obj_Position_Unit_Arc_Seconds
+    } OpT_Ima_Obj_Position_Unit_Type;
+typedef OpT_Ima_Obj_Position_Unit_Type  SimT_Ima_Obj_Position_Unit_Type;
+#define SimC_Ima_Obj_Position_Unit_Degrees      OpC_Ima_Obj_Position_Unit_Degrees
+#define SimC_Ima_Obj_Position_Unit_Meters       OpC_Ima_Obj_Position_Unit_Meters
+#define SimC_Ima_Obj_Position_Unit_Kilometers   OpC_Ima_Obj_Position_Unit_Kilometers
+#define SimC_Ima_Obj_Position_Unit_Feet         OpC_Ima_Obj_Position_Unit_Feet
+#define SimC_Ima_Obj_Position_Unit_Miles        OpC_Ima_Obj_Position_Unit_Miles
+#define SimC_Ima_Obj_Position_Unit_Arc_Seconds  OpC_Ima_Obj_Position_Unit_Arc_Seconds
 extern Compcode     op_ima_obj_pos_get (Objid objid, double* lat_ptr, double* long_ptr,
                                         double* alt_ptr, double* x_ptr, double* y_ptr, double* z_ptr);
 extern Compcode     op_ima_obj_pos_notification_register (Objid objid, OpT_Int32 code, int options);
@@ -1579,6 +1706,57 @@ extern Esys_Interface op_intrpt_esys_interface (void);
 
 #if defined(__cplusplus)
 }   /* extern "C" */
+#endif
+
+/* ------------------------------------------------------------------------------------------
+ * Typed pointers handed to the kernel's untyped out-parameters, in C only.
+ *
+ * The prototypes above are the kernel's own and are NOT what is adapted here: pk_prim_prototypes.h
+ * :157, :189-191, :256, :263 and ici_prim_prototypes.h:42 declare `void **value_ptr` and the two
+ * procedure types of p_pk_type.h:79-80, exactly as above. What does not fit them is the reference's
+ * own call sites. gdc/gdc_server.pr.c:641 passes `&registration_message_ptr`, a `GdcT_...**`, where
+ * the parameter is `void**`; docsis/docsis_cm.pr.c:413-414 passes docsis_msg_mac_hdr_copy, which
+ * is `DocsisT_MAC_Header* (DocsisT_MAC_Header*)` (include/docsis_msg_support.h:34), where the
+ * parameter is SimT_Pk_Fd_Struct_Copy_Proc. Both are constraint violations in ISO C. The compilers
+ * the reference was built with warn and convert; GCC 14 and later refuse them outright
+ * (-Wincompatible-pointer-types became an error by default, and -w does not lower it), which is
+ * what stopped gdc_client, gdc_dispatch, gdc_server, haipe_ike, ike_dispatch, tdma_mac, docsis_cm
+ * and h323_mgr in the bulk census (sim/docs/bulk-import.md, causes 1, 10, 12 and 13).
+ *
+ * In the reference every one of these names is itself a macro over the kernel's prim_* procedure
+ * (op_kp_cover.h:496, :1130-1132, :1188-1190, :1243-1245, :1274-1276, :1294-1296), so covering
+ * them with a macro changes nothing a model can observe. Each cover converts what the reference's
+ * compilers converted -- the out-parameter to `void**` (or `const void**`), the copy and destroy
+ * procedures to the kernel's procedure types -- and nothing else: the packet, the name, the index,
+ * the size and the value keep their prototype's type checks. The call goes to the very same
+ * procedure, so the cover is a conversion at the call site and not a behaviour.
+ *
+ * What it costs: a pointer of the wrong level -- an `int*` where a pointer's address belongs --
+ * passes as well, where the prototype alone would have refused it. The reference's compilers let
+ * that through too. C++ is not covered: no reference file is C++, and the shim's own definitions
+ * (src/opnet_c_shim.cpp) must see the plain names.
+ * ---------------------------------------------------------------------------------------- */
+#if !defined(__cplusplus)
+#define op_pk_nfd_get_ptr(pkptr, fd_name, value_ptr) \
+    (op_pk_nfd_get_ptr) ((pkptr), (fd_name), (void**) (value_ptr))
+#define op_pk_nfd_access_read_only_ptr(pkptr, fd_name, value_ptr) \
+    (op_pk_nfd_access_read_only_ptr) ((pkptr), (fd_name), (const void**) (value_ptr))
+#define op_pk_fd_get_ptr(pkptr, fd_index, value_ptr) \
+    (op_pk_fd_get_ptr) ((pkptr), (fd_index), (void**) (value_ptr))
+#define op_pk_fd_access_ptr(pkptr, fd_index, value_ptr) \
+    (op_pk_fd_access_ptr) ((pkptr), (fd_index), (void**) (value_ptr))
+#define op_pk_fd_access_read_only_ptr(pkptr, fd_index, value_ptr) \
+    (op_pk_fd_access_read_only_ptr) ((pkptr), (fd_index), (const void**) (value_ptr))
+#define op_ici_attr_get_ptr(iciptr, attr_name, value_ptr) \
+    (op_ici_attr_get_ptr) ((iciptr), (attr_name), (void**) (value_ptr))
+#define op_pk_fd_set_ptr(pkptr, fd_index, value, fd_size, copy_proc, dealloc_proc, alloc_size) \
+    (op_pk_fd_set_ptr) ((pkptr), (fd_index), (value), (fd_size), \
+                        (SimT_Pk_Fd_Struct_Copy_Proc) (copy_proc), \
+                        (SimT_Pk_Fd_Struct_Dealloc_Proc) (dealloc_proc), (alloc_size))
+#define op_pk_nfd_set_ptr(pkptr, fd_name, value, copy_proc, dealloc_proc, alloc_size) \
+    (op_pk_nfd_set_ptr) ((pkptr), (fd_name), (value), \
+                         (SimT_Pk_Fd_Struct_Copy_Proc) (copy_proc), \
+                         (SimT_Pk_Fd_Struct_Dealloc_Proc) (dealloc_proc), (alloc_size))
 #endif
 
 /* ------------------------------------------------------------------------------------------
