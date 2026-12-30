@@ -28,6 +28,26 @@ TEST_CASE("PRGC_VECTOR_INSERT_POS_HEAD inserts before the first element, and TAI
     prg_vector_destroy(v, PRGC_FALSE);
 }
 
+TEST_CASE("prg_vector_find_and_remove takes out the element that is the pointer and keeps the order",
+          "[refport][prg][vector]") {
+    // tdma/tdma_mac.pr.c:2594 takes a node's vertex out of a network's graph with it.
+    int a = 1, b = 2, c = 3, twin = 2;
+    PrgT_Vector* v = prg_vector_create(0, nullptr, nullptr);
+    REQUIRE(v != nullptr);
+    for (int* p : {&a, &b, &c, &b}) REQUIRE(prg_vector_append(v, p) == PrgC_Compcode_Success);
+    // An equal value at another address is not the element: identity, not equivalence.
+    CHECK(prg_vector_find_and_remove(v, &twin) == PrgC_Compcode_Failure);
+    CHECK(prg_vector_size(v) == 4);
+    // The first occurrence goes, and what followed it moves up one.
+    CHECK(prg_vector_find_and_remove(v, &b) == PrgC_Compcode_Success);
+    REQUIRE(prg_vector_size(v) == 3);
+    CHECK(prg_vector_access(v, 0) == &a);
+    CHECK(prg_vector_access(v, 1) == &c);
+    CHECK(prg_vector_access(v, 2) == &b);
+    CHECK(prg_vector_find_and_remove(nullptr, &a) == PrgC_Compcode_Failure);
+    prg_vector_destroy(v, PRGC_FALSE);
+}
+
 TEST_CASE("the 2.3-era object type names are the kernel's own numbers", "[refport][objtype]") {
     // jammers/jam_sweep_proc.pr.c:183 compares an object's type with OPC_OBJTYPE_RA_TX_CH.
     STATIC_CHECK(OPC_OBJTYPE_RA_TX_CH == OPC_OBJTYPE_RATXCH);
