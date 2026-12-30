@@ -15269,27 +15269,67 @@ should not spend it again.
   `sim/modules/validate/tests/test_pk_reference_fields.cpp`, as the ICI test does for attributes.
 - **Tests:** none pins the 17. `netlab_format_agreement_tests "[pk]"` holds the flag only.
 
-### K149 — an unset numeric field read by index, or by op_pk_nfd_access: ours still answers 0
+### K149 — an unset numeric field read by index, or by op_pk_nfd_access: the reference fails, ours answered 0
 
 - **Module:** process (the KP layer), refport (the C entry points)
-- **Status:** open 2026-12-30, unverified: not measured on the reference's kernel. The named
-  get of the same field was (finding K145), and it fails there.
+- **Status:** closed 2026-12-30, VERIFIED on the reference's kernel by the second visit of the
+  NLUA probe (`sim/tools/opnet/probes/unset-attrs/`, networks NLUA7 to NLUA18; its output is
+  `run2.txt` there): a defect of ours, fixed. Opened the same day as unverified, when the named
+  get was fixed (finding K145) and these calls were left as they were for want of a measurement.
 - **Reference:** `wireless_lan/wlan_support.ex.c:37-58` (the WLAN MACs keep every field's index
   in a variable) and the models that read by it with `op_pk_fd_get`: `wlan_mac.pr.c:2246` of
-  our copy (`sim/modules/refport/ref/src/`) reads `Type` so. What the kernel answers for a numeric field nobody
-  set, read by index or with `op_pk_nfd_access`, is in the kernel's binary.
-- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_fd_get` and its typed forms;
-  `op_pk_nfd_access`): each answers the field's value, 0, with SUCCESS, set or not. A structure
-  field read by index already fails when unset (`struct_get`).
-- **What differs:** possibly the same as finding K145 did. A named field and a numbered one are
-  one field in the reference's packet, so the likelier answer is that the get by index fails
-  too; it was left alone because the K145 rule is held to what was measured.
-- **Observable:** reference C on our kernel that reads an unset integer or floating point
-  field by index and tests the return code would take its success branch with 0.
-- **What would settle it:** two lines added to the NLUA probe
-  (`sim/tools/opnet/probes/unset-attrs/nlua_code.c`): `op_pk_fd_get` by the index of
-  `MSS Option` on a fresh `tcp_seg_v2`, and `op_pk_nfd_access` of the same field.
-- **Tests:** `netlab_process_tests "[k145]"` pins that `op_pk_nfd_access` still succeeds.
+  our copy (`sim/modules/refport/ref/src/`) reads `Type` so. The formats probed are
+  `tcp/tcp_seg_v2.pk.m` (`MSS Option`, integer, unset), `bridges/bpdu_format.pk.m`
+  (`root_path_cost`, floating point; `root_id`, 64-bit integer; `version1_length`,
+  information; all unset), `applications/gna.pk.m` (`http pkt id`, packet id, unset),
+  `h323/h225_ras_pkt.pk.m` (`Call Source`, object id, unset) and `rip/udp_dgram_v2.pk.m`
+  (`data`, packet, unset).
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_fd_get`, which every typed by-index getter
+  goes through, and `op_pk_nfd_access`; `unset_numeric` is the one rule both share with
+  `op_pk_nfd_get`)
+- **What differs:** nothing any more. On the reference's kernel every read of a field nobody
+  set returns FAILURE, leaves the destination as it was and prints nothing, whatever the form
+  of the call and whatever the field's type; `is_set` is false before and after. Until
+  2026-12-30 ours answered 0 with SUCCESS for the three by-index lines and for
+  `op_pk_nfd_access` called on the KP layer directly.
+
+  | line | call, on a field nobody set | reference | ours until 2026-12-30 |
+  |---|---|---|---|
+  | C3 | `op_pk_fd_get`, integer, by index | FAILURE, untouched | SUCCESS, 0 |
+  | D3 | `op_pk_fd_get_int32`, integer, by index | FAILURE, untouched | SUCCESS, 0 |
+  | E2 | `op_pk_fd_get_dbl`, floating point, by index | FAILURE, untouched | SUCCESS, 0 |
+  | I1 | `op_pk_nfd_access`, integer | FAILURE, untouched | the same from C (since K145); SUCCESS, 0 on the KP layer |
+  | F1, G1, H2 | `op_pk_nfd_get_int32`, `_dbl`, `_int64` | FAILURE, untouched | the same (since K145) |
+  | L2, M2 | `op_pk_nfd_get_pkid`, `op_pk_nfd_get_objid` | FAILURE, untouched | the same (since K145) |
+  | J2 | `op_pk_nfd_get`, information field | FAILURE, untouched | the same |
+  | S2 | `op_pk_nfd_get_pkt`, packet field | FAILURE, untouched, not nil | the same |
+  | C1, D1 | set by index, then got by index | SUCCESS, 3 | the same |
+
+  One thing K149's first wording had wrong: `op_pk_nfd_access` as reference C calls it
+  (`sim/modules/refport/src/opnet_c_shim.cpp`) reads a scalar field through the typed named
+  getters, so it has failed for an unset numeric field since K145 was fixed. Only the KP
+  layer's own `op_pk_nfd_access` still answered 0, and one hand-written call uses that
+  (`sim/modules/bgp/src/formats.cpp`, on a byte field).
+- **Observable:** before the fix, reference C on our kernel that read an unset integer or
+  floating point field by index and tested the return code took its success branch with 0.
+- **What the fix moved here:** nothing outside its own tests. A census of the whole suite but
+  the coax collisions gate (146 tests, a throwaway build of `a1f3c825` that logged every read
+  the new rule fails) recorded 13 reads, all of them the probe twin's (`tcp_seg_v2`
+  `MSS Option`, `bpdu_format` `root_path_cost`) and the `[k149]` case's own format. No model,
+  ported or written by hand, read an unset numeric field by index or through the KP layer's
+  `op_pk_nfd_access` in any test. Reference C calls `op_pk_fd_get` or one of its integer, floating point, object id and packet id forms in 14 of our copies' files (60
+  calls); no module written by hand does.
+  Of the 141 validation statistics, 0 moved between main `5767ad98` and the change on it
+  (GCC, the unoptimised build with ASan and UBSan; the loaded coax case's collisions report
+  byte for byte the same).
+- **What is left, and where:** the get of an information field the format SETS, which the same
+  visit measured and where ours differs (finding K210). A string or byte field is a kind of
+  ours with no counterpart in the reference's format files, and stays as it was.
+- **Tests:** `netlab_process_tests "[k149]"` (by index and by access: unset fails for the three
+  numeric kinds and the object id and packet id forms; set at creation, written with a zero,
+  stripped, a numbered field, a string field); `netlab_refport_tests "[nlua2]"`
+  (`sim/modules/refport/tests/test_nlua_probe.cpp`), which lays ours beside `run2.txt`: 70 of
+  the 71 lines agree and the other is K210's.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 
@@ -15603,6 +15643,39 @@ should not spend it again.
   (`eth_mac_intf` before `mac`) is one such case, which the reference's order of one instant
   already settles; a model whose begsim depends on a sibling's having run first.
 - **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.
+
+### K210 — the get of an information field the format sets: the reference writes nothing, ours writes 0
+
+- **Module:** packet (the field kinds), refport (the C entry points)
+- **Status:** open 2026-12-30, VERIFIED on the reference's kernel by the second visit of the
+  NLUA probe (`sim/tools/opnet/probes/unset-attrs/`, network NLUA15; `run2.txt` there, lines K1
+  to K3). No ported model is known to depend on it.
+- **Reference:** `ip/ip_rte_support.ex.c:2140` (`op_pk_fd_set_info`, the one call in the model
+  library's code that sets an information field) and the format files: 129 fields of 75 formats
+  are of type `information`, 122 of them set at creation
+  (`sim/tools/opnet/pk_reference_fields.tsv`). The field probed is `preamble` of
+  `ethernet/ethernet_v2.pk.m`: information, 64 bits, set, default 0.
+- **Ours:** `sim/modules/packet/include/netlab/packet/format.hpp` (`FieldKind` has no
+  information kind: `preamble` is declared an unsigned integer of 64 bits in
+  `sim/modules/ethernet/src/formats.cpp`) and `sim/modules/refport/src/opnet_c_shim.cpp`
+  (`op_pk_nfd_get` writes the integer; `op_pk_fd_set_info` is refused by name and
+  `op_pk_nfd_set_info` is not declared)
+- **What differs:** an information field has a size and a set flag and no value. On the
+  reference's kernel `op_pk_nfd_get` of one that is set returns SUCCESS and leaves the eight
+  bytes it was given exactly as they were (line K2: `rc=-1 untouched=1 value=-7`); ours returns
+  SUCCESS and writes 0 into them. For one that is NOT set both fail and write nothing (line J2,
+  `bpdu_format`'s `version1_length`, which ours does not declare under that name; the twin
+  agrees because a field the format lacks fails too).
+- **Observable:** a model that reads an information field and then uses its variable would see
+  what the variable held before on the reference's kernel, and 0 on ours. None was found: by
+  field name, the model library's `.pr.c` and `.ex.c` files read three fields that some format
+  declares as information (`void_payload`, `Information`, `header`), and each of those calls
+  is on another format, where the field of that name is a packet or a structure.
+- **What would settle it:** an information kind in `FieldKind` (size and set flag, no value)
+  with the 129 declarations carried from the table, and the two setters implemented on it. Not done here: it changes every hand-written format that declares such a field as an
+  integer, and nothing measured needs it yet.
+- **Tests:** `netlab_refport_tests "[nlua2]"` names the line in `kDiffers2` and fails if either
+  side of it changes.
 
 ### K220 — our `ip_dispatch` declares `gateway` 0, the reference's `.pr.m` "Enabled", so a library router that leaves it at the default does not route
 
