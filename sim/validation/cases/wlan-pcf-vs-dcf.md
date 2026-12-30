@@ -206,8 +206,12 @@ A long gate, of one test per seed and one comparison:
 
 All 21 carry the label `long`, and their names contain `validate_suite`, so the quick-run exclusion
 `-E "collisions|validate_suite"` leaves them out. They are run before merging anything that touches
-wlan or refport (`CLAUDE.md`, Building). They run the same ASan and UBSan binary as every other
-test. MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan built at `7bfac881`,
+wlan or refport (`CLAUDE.md`, Building). Until 2026-12-30 they ran the same ASan and UBSan binary as
+every other test. Since then they run from a Release tree with the other long gates
+(`ctest -L "long|agreement"`), because a Release build was measured to keep every number of every
+validate case bit for bit (`sim/docs/validation.md`, section 7.3). That day, on `c65d0da1`, each seed
+took 3.5-6.2 s in Release against 257-330 s in Debug. The figures that follow are Debug.
+MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan built at `7bfac881`,
 `ctest -j4 -L long` with the machine shared (load 14 to 27): 21 of 21 passed in 1 248 s of wall
 time, each seed between 220 and 286 s and the comparison 0.17 s. That run had no `opnet.ref` yet
 and read "21 without reference". MEASURED again 2026-12-30 on the merge with main, `a24c47ae` (GCC

@@ -1448,6 +1448,77 @@ Reading the figures under `-s` afterwards changed no published number, and confi
 not previously be read at all: `sim/docs/cli.md`'s claim that the end-to-end delay is *exactly*
 `1024/10^6 + 10^-3 = 2.024 ms` for every packet now shows mean, min and max all at `0.002024`.
 
+### 7.3 Debug and Release give the same numbers, so the long gates run optimised (2026-12-30)
+
+Until 2026-12-30 every long gate ran in the Debug build with ASan and UBSan, the same binary as
+every unit suite. That build is about 37 times slower, and a pull request waited an hour for the
+gates. The owner approved running them from a Release build, on one condition: first prove that
+the two builds give bit-identical validation results. This section is that proof, and the test
+that keeps it true.
+
+**The measurement.** GCC 15.2.0, both trees built from `c65d0da1` (origin/main) at the same path,
+one after the other. Debug: `-g`, ASan and UBSan, no optimisation. Release: CMake's
+`-O3 -DNDEBUG`, no sanitizer. Both had `-ffp-contract=off` on every command line. The reference's C
+keeps its own `assert`s in both, because `sim/modules/refport/CMakeLists.txt` adds `-UNDEBUG` to
+every `ref/src/` file. Each tree built only `netlab-validate`, ran
+`ctest -j4 -R "validate_suite|validate_case|validate_run_stats"` (41 tests: the ten suite cases,
+the coax gate, the 21 `wlan-pcf-vs-dcf` tests, the other nine validate cases and the run-stats
+test), and then ran `netlab-validate run-stats <case>` on the first seed of each of the 20 ready
+cases. The script that did this, its logs and both trees' files are kept outside the tree, under
+`/home/user/.cache/relgate/` (`measure.sh`, with `compare.py` beside it), so they count as archived,
+not committed.
+
+**The result: identical.** The two trees wrote 70 files, every one compared byte for byte:
+
+| what | files | numbers in them | result |
+|---|---|---|---|
+| `--json` reports (shortest round-trip form) | 20 | 30 308, of which 8 830 are our per-seed values | identical |
+| `--ci` summaries | 10 | - | identical |
+| `wlan-pcf-vs-dcf` kept per-seed `measured.tsv` (17 digits) | 20 | 420 | identical |
+| `run-stats` output, every recorded statistic of one seed per case (17 digits) | 20 | 28 443 | identical once LeakSanitizer's report is removed |
+
+The one difference anywhere was not a number. In the Debug build, LeakSanitizer prints a
+"Suppressions used" block to stderr at exit. The capture took stdout and stderr together, so that
+block landed inside five of the Debug `run-stats` files. With the block removed, all 20 match the
+Release files byte for byte.
+
+Both runs passed 41 of 41. Wall times, per test, are in `CLAUDE.md` (Building). In short: the 41
+tests took 3 534 s in Debug at load 6-18 and 95 s in Release at load 12-16; the coax gate took
+2 120 s against 75 s.
+
+**One condition of that measurement.** That day a Release build of main still failed `-Werror` on
+12 of the reference's verbatim files at `-O3`. All twelve were `-Wmaybe-uninitialized`, with
+`acb_fifo_ms.pr.c` first; the fix is on `sim/bulk-release-werror`, then unmerged. The Release tree
+was therefore configured with `-Wno-error=` for nine optimiser-only classes in `CMAKE_C_FLAGS` and
+`CMAKE_CXX_FLAGS`: maybe-uninitialized, uninitialized, stringop-overflow, stringop-overread,
+stringop-truncation, format-overflow, format-truncation, array-bounds and restrict. A warning
+option changes no generated code; only the 22 `-Wmaybe-uninitialized` warnings fired.
+
+**What it does not show.** It covers one compiler and one machine. Clang is not covered, and a
+Clang Release build against a GCC Debug build is a different claim. It covers the 20 ready cases
+on their full seed lists and nothing outside the validate harness. The agreement test below runs
+in every tree, so it also runs in a Clang tree.
+
+**What changed.**
+- The ten `netlab_validate_suite_<case>` and `netlab_validate_case_eth_coax_collisions` now carry
+  the label `long`, which the 21 `wlan-pcf-vs-dcf` tests already had. `ctest -L long` selects
+  every long gate.
+- The gates run from a second tree that builds only `netlab-validate`:
+  `ctest --test-dir build-gates -j4 -L "long|agreement"` (`CLAUDE.md`, Building). The Debug
+  ASan/UBSan run of every other test is unchanged.
+- `netlab_validate_build_agreement`, label `agreement`, keeps the result true at the cost of
+  seconds. It runs `netlab-validate run-seed` on one seed of each of five short cases:
+  `dist-outcome-visualizer` (the distribution library), `mm1-queue` (the parallel engine at two
+  partitions and two threads), `atm-uni-svc-call` (the reference's ATM C), `stb-new-root` (the
+  spanning tree) and `wlan-dcf-two-station-refmac` (the reference's WLAN MAC and pipeline stages).
+  That is 80 values. The test compares each `measured.tsv` byte for byte against
+  `sim/validation/build-agreement/<case>.seed<N>.tsv` (`sim/tools/audit/build_agreement.py`). The
+  files were taken from the Release tree above and match the Debug run's reports. The test runs in
+  the Debug suite and in the gate run, so a change that makes the two builds disagree fails in one
+  of them, whichever build the files came from. A change that moves those numbers on purpose
+  re-takes the files with `--update` and runs the test in both trees.
+- The gates' pass criteria, seed lists and timeouts are untouched.
+
 ## 8. Adding a case
 
 1. **Write a builder** in `src/runner.cpp`: a `CaseRunner` that, given a case, a seed and a

@@ -172,6 +172,43 @@ each seed 220-286 s (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 6). In t
 hour `netlab_validate_tests` took 97 s under `ctest -j4` beside eleven other tests (load 14-27),
 against the ~2000 s above.
 
+**The long gates run from a Release tree (since 2026-12-30).** All three carry the label `long`:
+the ten suite cases, the coax gate and the 21 `wlan-pcf-vs-dcf` tests. A Release build was
+measured to give byte-identical results to the Debug ASan/UBSan build for every one of them. So
+they run from a second tree that builds only `netlab-validate`:
+
+```bash
+cmake -S sim -B build-gates -G Ninja -DCMAKE_BUILD_TYPE=Release <the three FETCHCONTENT_SOURCE_DIR_* above>
+ninja -C build-gates netlab-validate && ctest --test-dir build-gates -j4 -L "long|agreement"
+```
+
+`agreement` adds `netlab_validate_build_agreement`, the condition this arrangement rests on: one
+seed each of five short cases, compared byte for byte against `sim/validation/build-agreement/`.
+The test runs in the ordinary Debug run as well, because the exclusion regex leaves it in, so a
+change that makes the two builds disagree fails in one of them. A change that moves those numbers
+on purpose re-takes the files with `sim/tools/audit/build_agreement.py --update` and runs the test
+in both trees. **ASan and UBSan still cover every unit suite.** The Debug run
+`ctest --test-dir build -j4 -E "collisions|validate_suite"` is unchanged, and it runs every other
+test, the shorter validate cases included.
+
+MEASURED 2026-12-30 on `c65d0da1`, GCC 15.2.0, the 41 validate tests
+(`ctest -j4 -R "validate_suite|validate_case|validate_run_stats"`):
+
+| | Debug, ASan/UBSan | Release (`-O3 -DNDEBUG`, no sanitizer) |
+|---|---|---|
+| all 41 tests, wall time | 3 534 s, load 6-18 | 95 s, load 12-16 |
+| coax gate | 2 120 s | 75 s |
+| slowest suite case | 413 s (`eth-coax-bus-csmacd`) | 15 s (`mm1-queue`) |
+| each `wlan-pcf-vs-dcf` seed | 257-330 s | 3.5-6.2 s |
+
+Building `netlab-validate` alone in Release took 118 s. The two builds wrote 70 files: reports,
+CI summaries, kept per-seed values and `run-stats` output. All 70 were byte-identical, apart from
+LeakSanitizer's exit report in five `run-stats` captures (`sim/docs/validation.md`, section 7.3).
+That day a Release build of main still failed `-Werror` on 12 verbatim reference files at `-O3`,
+all `-Wmaybe-uninitialized`, `acb_fifo_ms.pr.c` first; the fix is on `sim/bulk-release-werror`.
+The measurement therefore passed `-Wno-error=` for nine optimiser-only warning classes in
+`CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`. Those options change no generated code.
+
 ## Two things worth knowing before you debug
 
 - **A GCC internal compiler error on this machine is most likely the machine.** It has logged
