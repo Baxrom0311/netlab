@@ -1,4 +1,5 @@
 #include "netlab/validate/vm.hpp"
+#include <algorithm>
 
 #include <poll.h>
 #include <signal.h>
@@ -294,6 +295,18 @@ std::string opnet_statistic_selection(const ValidationCase& c) {
 // how long it ran, and the simulation attributes without which the scenario is a different one.
 // One definition, called by `capture-reference` below and by `parse-export` in main.cpp, so an
 // offline re-derivation of a reference file carries exactly what a direct capture does.
+Result<ReferenceSet> build_reference_for_case(const ValidationCase& c, std::vector<ExportDocument> docs,
+                                              const std::vector<StatMapping>& mappings) {
+    const auto position = [&](const ExportDocument& d) {
+        if (!d.header.has_seed) return std::pair<std::size_t, std::uint64_t>{c.seeds.size() + 1, 0};
+        const auto it = std::find(c.seeds.begin(), c.seeds.end(), d.header.seed);
+        return std::pair<std::size_t, std::uint64_t>{static_cast<std::size_t>(it - c.seeds.begin()), d.header.seed};
+    };
+    std::stable_sort(docs.begin(), docs.end(),
+                     [&](const ExportDocument& a, const ExportDocument& b) { return position(a) < position(b); });
+    return build_reference(c.id, docs, mappings, c.window());
+}
+
 void add_case_provenance(ReferenceSet& ref, const ValidationCase& c) {
     ref.meta.emplace_back("statistic-selection", opnet_statistic_selection(c));
     ref.meta.emplace_back("case-duration", std::to_string(c.duration_s) + " s");
@@ -365,7 +378,7 @@ Result<fs::path> capture_reference(const ValidationCase& c, const fs::path& refe
             return fail(r.error().code, f.string() + ": " + r.error().message);
         docs.push_back(std::move(*d));
     }
-    auto ref = build_reference(c.id, docs, mappings, c.window());
+    auto ref = build_reference_for_case(c, std::move(docs), mappings);
     if (!ref) return std::unexpected(ref.error());
     ref->meta.emplace_back("captured-by", "netlab-validate capture-reference");
     add_case_provenance(*ref, c);

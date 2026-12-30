@@ -1,0 +1,483 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case stb-new-root
+source opnet
+meta tool op_cvov
+meta mode vector_data
+meta net_name NLVC4b
+meta window 40.000000..120.000000 s
+meta edge-tolerance 1000 ps (a sample printed within this of a window edge is reduced as if it sat on it)
+meta runs 20
+meta selection probe=NLVC4b
+meta run-duration 120 s (-duration of every run)
+meta exported 2026-12-25T10:44:33Z
+meta command "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLVC4b -duration 120 -seed 0781 -kernel_type development -probe NLVC4b -ov_file NLVC4bs0781 -log_file NLVC4bs0781 -noprompt -"Eth Hub Optimization" "disabled" -"Switch Sim Efficiency" "Enabled" -"LSP Signaling Protocol" "CR-LDP" -"Tracer Packet Redundancy" "Enabled" -"RSVP Sim Efficiency" "Enabled" -"IGMP Sim Efficiency" "Enabled" -"RIP Stop Time" "65" -"RIP Sim Efficiency" "Enabled" -"Tracer Packets Per Interval" "2" -"Background Traffic Start Delay" "30" -"IP Routing Table Export/Import" "Not Used" -"IP Dynamic Routing Protocol" "Default" -"IP Interface Addressing Mode" "Auto Addressed" -"Traffic Scaling Factor" "1.0" -"Traffic Scaling Mode" "Background Traffic" -"ARP Sim Efficiency" "Enabled"
+meta captured-by netlab-validate parse-export
+meta derived-by netlab-validate parse-export --case stb-new-root
+meta statistic-selection probe NLVC4b
+meta case-duration 120.000000 s
+meta simulation-attributes Eth Hub Optimization = disabled, Switch Sim Efficiency = Enabled, LSP Signaling Protocol = CR-LDP, Tracer Packet Redundancy = Enabled, RSVP Sim Efficiency = Enabled, IGMP Sim Efficiency = Enabled, RIP Stop Time = 65, RIP Sim Efficiency = Enabled, Tracer Packets Per Interval = 2, Background Traffic Start Delay = 30, IP Routing Table Export/Import = Not Used, IP Dynamic Routing Protocol = Default, IP Interface Addressing Mode = Auto Addressed, Traffic Scaling Factor = 1.0, Traffic Scaling Mode = Background Traffic, ARP Sim Efficiency = Enabled
+
+value "(global)|Ethernet.Delay (sec)|mean" 0.00020095603193790831
+sample "(global)|Ethernet.Delay (sec)|mean" 781 0.00020134085316190234
+sample "(global)|Ethernet.Delay (sec)|mean" 899 0.00020187879658982338
+sample "(global)|Ethernet.Delay (sec)|mean" 1058 0.00020565598450065679
+sample "(global)|Ethernet.Delay (sec)|mean" 1415 0.00019719519968829525
+sample "(global)|Ethernet.Delay (sec)|mean" 1971 0.00019876244633176333
+sample "(global)|Ethernet.Delay (sec)|mean" 2097 0.0002016127050468166
+sample "(global)|Ethernet.Delay (sec)|mean" 2643 0.0001941697005519783
+sample "(global)|Ethernet.Delay (sec)|mean" 2862 0.00020182421749253201
+sample "(global)|Ethernet.Delay (sec)|mean" 2884 0.0002008836844533199
+sample "(global)|Ethernet.Delay (sec)|mean" 3589 0.00020228631630063286
+sample "(global)|Ethernet.Delay (sec)|mean" 3832 0.00019786906010331676
+sample "(global)|Ethernet.Delay (sec)|mean" 3846 0.00020386235552243026
+sample "(global)|Ethernet.Delay (sec)|mean" 4944 0.00020216870421463649
+sample "(global)|Ethernet.Delay (sec)|mean" 5923 0.00020046820783971859
+sample "(global)|Ethernet.Delay (sec)|mean" 6406 0.00020801884148190233
+sample "(global)|Ethernet.Delay (sec)|mean" 6939 0.00020095645398833642
+sample "(global)|Ethernet.Delay (sec)|mean" 7932 0.00019959798032111192
+sample "(global)|Ethernet.Delay (sec)|mean" 7950 0.00020388298027147875
+sample "(global)|Ethernet.Delay (sec)|mean" 9265 0.0001979161682075305
+sample "(global)|Ethernet.Delay (sec)|mean" 9375 0.000198769982689983
+
+value "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 781 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 899 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1058 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1415 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1971 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2097 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2643 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2862 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2884 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3589 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3832 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3846 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 4944 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 5923 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 6406 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 6939 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 7932 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 7950 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9265 0
+sample "ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9375 0
+
+value "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 781 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 899 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1058 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1415 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1971 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2097 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2643 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2862 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2884 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3589 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3832 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3846 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 4944 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 5923 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 6406 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 6939 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 7932 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 7950 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9265 0
+sample "ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9375 0
+
+value "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 13.505000000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 781 13.6
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 899 13.9375
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1058 13.5375
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1415 13.262499999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1971 12.9
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2097 13.800000000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2643 13.324999999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2862 13.574999999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2884 12.775
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3589 14.137499999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3832 13.362500000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3846 12.949999999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 4944 13.762499999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 5923 13.800000000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 6406 14.199999999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 6939 13.65
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 7932 13.262499999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 7950 12.9625
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9265 13.175000000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9375 14.125
+
+value "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 13.505000000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 781 13.6
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 899 13.9375
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1058 13.5375
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1415 13.262499999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1971 12.9
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2097 13.800000000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2643 13.324999999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2862 13.574999999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2884 12.775
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3589 14.137499999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3832 13.362500000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3846 12.949999999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 4944 13.762499999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 5923 13.800000000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 6406 14.199999999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 6939 13.65
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 7932 13.262499999999999
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 7950 12.9625
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9265 13.175000000000001
+sample "SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9375 14.125
+
+value "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 10.868125000000003
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 781 11.012499999999999
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 899 11.525
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1058 10.9375
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1415 10.737500000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1971 10.487500000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2097 11.15
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2643 10.8375
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2862 10.625
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2884 10.225
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3589 11.4
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3832 10.675000000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3846 10.3375
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 4944 11.1625
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 5923 11.237500000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 6406 11.5875
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 6939 10.987500000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 7932 10.375
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 7950 10.262499999999999
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9265 10.4375
+sample "SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9375 11.362500000000001
+
+value "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 10.868125000000003
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 781 11.012499999999999
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 899 11.525
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1058 10.9375
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1415 10.737500000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1971 10.487500000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2097 11.15
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2643 10.8375
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2862 10.625
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2884 10.225
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3589 11.4
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3832 10.675000000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3846 10.3375
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 4944 11.1625
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 5923 11.237500000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 6406 11.5875
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 6939 10.987500000000001
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 7932 10.375
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 7950 10.262499999999999
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9265 10.4375
+sample "SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9375 11.362500000000001
+
+value "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 17.610625000000002
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 781 17.487500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 899 18.412500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1058 17.725000000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1415 17.637499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 1971 17.337499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2097 17.487500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2643 17.975000000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2862 17.087499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 2884 16.587499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3589 18.162500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3832 17.137499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 3846 17.199999999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 4944 17.762499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 5923 18.112500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 6406 18.274999999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 6939 18.300000000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 7932 17.037500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 7950 16.774999999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9265 17.475000000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time" 9375 18.237500000000001
+
+value "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 17.610625000000002
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 781 17.487500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 899 18.412500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1058 17.725000000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1415 17.637499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 1971 17.337499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2097 17.487500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2643 17.975000000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2862 17.087499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 2884 16.587499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3589 18.162500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3832 17.137499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 3846 17.199999999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 4944 17.762499999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 5923 18.112500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 6406 18.274999999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 6939 18.300000000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 7932 17.037500000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 7950 16.774999999999999
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9265 17.475000000000001
+sample "SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time" 9375 18.237500000000001
+
+value "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12778.839999999998
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 13480.700000000001
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 11998.9
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 12862.4
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 13733.6
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 12233
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 14552.799999999999
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 11481.299999999999
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 12659.200000000001
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 12030.200000000001
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 12644.200000000001
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 12303.4
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 12135.799999999999
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 12310.799999999999
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 12421.4
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 14568
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 12287.9
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 12441.9
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 14860.1
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 12537.5
+sample "node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 12033.700000000001
+
+value "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12660.574999999997
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 13576.799999999999
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 14966.799999999999
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 12716.4
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 12092.5
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 10652.9
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 12179.5
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 10979.700000000001
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 12733.799999999999
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 13126.5
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 13237.9
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 12293.4
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 13715.799999999999
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 11363.1
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 13962.4
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 13585.5
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 13824.6
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 11723.4
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 12013.799999999999
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 11945.4
+sample "node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 12521.299999999999
+
+value "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12568.904999999997
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 11816.9
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 11356.4
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 14245.6
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 13006.9
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 9841.1000000000004
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 10708.1
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 11837
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 13503.4
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 11061.4
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 14250.6
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 13157.799999999999
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 12525.9
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 13856.4
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 11463.799999999999
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 13862.4
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 13314
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 13945.799999999999
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 11676.5
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 12170.4
+sample "node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 13777.700000000001
+
+value "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12460.179999999998
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 12699.299999999999
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 11227.200000000001
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 12228.6
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 11895
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 12688
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 12727
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 12504.9
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 10691.9
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 11868.9
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 12395.200000000001
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 12173.700000000001
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 13160.4
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 14301.6
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 12160
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 12233.299999999999
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 14028
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 12185.4
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 13300.1
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 11325.700000000001
+sample "node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 13409.4
+
+value "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12596.76
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 10632
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 13231.5
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 13453.5
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 10939.700000000001
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 12857
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 13670
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 12797.799999999999
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 12232.200000000001
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 10676.1
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 13625.299999999999
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 11699.6
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 13928.9
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 12528.200000000001
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 13276.799999999999
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 14404.4
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 14059.4
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 11131.6
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 12738.700000000001
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 10931.9
+sample "node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 13120.6
+
+value "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12175.670000000002
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 12274.299999999999
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 13167.200000000001
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 12258.5
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 11366.200000000001
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 10901.299999999999
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 12879.1
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 14493.6
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 10220.4
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 12816.5
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 11397
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 11100.200000000001
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 11491.299999999999
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 11545
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 10790.1
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 11999.700000000001
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 11772.1
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 13540.4
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 11132.5
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 14728.799999999999
+sample "node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 13639.200000000001
+
+value "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12346.444999999998
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 11591
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 13151
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 13453.5
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 12927.799999999999
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 14027.5
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 10951.200000000001
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 11658.5
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 12142.299999999999
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 10605
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 12774.9
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 11626.200000000001
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 12991.299999999999
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 12218.5
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 12643.299999999999
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 11930.5
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 11924.200000000001
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 11657.1
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 12751.799999999999
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 14136.5
+sample "node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 11766.799999999999
+
+value "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12501.645
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 11699.9
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 12783.6
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 12658.9
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 13734.1
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 12164.6
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 13122.799999999999
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 12055.299999999999
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 13676.1
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 12878.1
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 13492.799999999999
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 12035
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 11474.799999999999
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 12346.1
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 13780.299999999999
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 12978.1
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 13317.5
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 12009.1
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 10436.6
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 11124.799999999999
+sample "node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 12264.4
+
+value "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12608.715
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 12715.700000000001
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 13999.9
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 12364.9
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 12299.700000000001
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 13577.700000000001
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 11546.6
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 12207.5
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 13112.9
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 10980.700000000001
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 13076.5
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 11359.299999999999
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 11851.1
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 14164.700000000001
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 12568.9
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 14757.4
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 12944.200000000001
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 11347.799999999999
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 12195.4
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 13515.6
+sample "node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 11587.799999999999
+
+value "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 12396.189999999999
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 11997.799999999999
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 12053.9
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 12178.5
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 11789.299999999999
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 12192.6
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 11425.799999999999
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 12503.4
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 13985.799999999999
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 12228.700000000001
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 12324.9
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 12589.4
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 12667.700000000001
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 11056
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 14383
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 11619.9
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 11988.4
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 13150.200000000001
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 11310.299999999999
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 13007.9
+sample "node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 13470.299999999999
+
+value "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 69536.850000000006
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 70848.199999999997
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 73157.300000000003
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 71694.800000000003
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 66257.300000000003
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 66596
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 70394
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 67289
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 68576.199999999997
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 65653.699999999997
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 72913.699999999997
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 67135.5
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 67406.300000000003
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 71255.5
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 70781.399999999994
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 76141.399999999994
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 72037.399999999994
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 67059.600000000006
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 67697.199999999997
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 65912.300000000003
+sample "node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 71930.199999999997
+
+value "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 781 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 899 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1058 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1415 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 1971 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2097 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2643 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2862 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 2884 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3589 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3832 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 3846 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 4944 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 5923 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6406 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 6939 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7932 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 7950 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9265 0
+sample "node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time" 9375 0
