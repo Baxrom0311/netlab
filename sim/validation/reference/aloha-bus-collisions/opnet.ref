@@ -14,37 +14,37 @@ meta selection probe=NLAL-aloha3
 meta export-window 5..45 s
 meta run-duration 45 s (-duration of every run)
 meta exported 2026-12-10T16:48:29Z
-meta command cd /d "C:\Users\Docker\op_models" && "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name "NLAL-aloha3" -duration 45 -seed 2407 -kernel_type optimized -ov_file "NLAL-aloha3-s2407" -log_file "NLAL-aloha3-s2407" -noprompt -probe "NLAL-aloha3" ; cd /d "C:\Users\Docker\op_models" && "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m "NLAL-aloha3-s2407" -vector_header -vector_header_format HOSF#tT-vsmM -output_file_path "\\172.30.0.1\Data\validate\NLAL-aloha3-s2407.txt" -time_precision 17 -data_precision 17 -vector_min_time 5 -vector_max_time 45
+meta command cd /d "C:\Users\Docker\op_models" && "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name "NLAL-aloha3" -duration 45 -seed 7182 -kernel_type optimized -ov_file "NLAL-aloha3-s7182" -log_file "NLAL-aloha3-s7182" -noprompt -probe "NLAL-aloha3" ; cd /d "C:\Users\Docker\op_models" && "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_cvov.exe" -m "NLAL-aloha3-s7182" -vector_header -vector_header_format HOSF#tT-vsmM -output_file_path "\\172.30.0.1\Data\validate\NLAL-aloha3-s7182.txt" -time_precision 17 -data_precision 17 -vector_min_time 5 -vector_max_time 45
 meta captured-by netlab-validate parse-export
 meta derived-by netlab-validate parse-export --case aloha-bus-collisions
 meta statistic-selection probe NLAL-aloha3
 meta case-duration 45.000000 s
 
-value "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 9778.4166666666661
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 287 9982
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 452 9843
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2407 9705
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2497 9879
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3535 9776
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3536 9632
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3699 9943
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3821 9721
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4571 9907
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4709 9928
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4713 9631
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4759 9700
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5166 9638
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5266 9938
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6277 9756
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6630 9720
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6967 9635
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7182 9784
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7496 9883
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7572 9735
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7852 9822
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8182 9639
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8459 9706
-sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 9595 9779
+value "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 9777.4166666666661
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 287 9981
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 452 9842
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2407 9704
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2497 9878
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3535 9775
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3536 9631
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3699 9942
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3821 9720
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4571 9906
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4709 9927
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4713 9630
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4759 9699
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5166 9637
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5266 9937
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6277 9755
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6630 9719
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6967 9634
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7182 9783
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7496 9882
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7572 9734
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7852 9821
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8182 9638
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8459 9705
+sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 9595 9778
 
 value "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 0.39009467750079013
 sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 287 0.38613365394249072
@@ -72,85 +72,85 @@ sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 8182 0.391
 sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 8459 0.39113858835651727
 sample "mona.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 9595 0.37870730210677028
 
-value "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6105400.2444644244
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 287 6273338.264014829
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 452 6081844.9740385106
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2407 5946674.4032565579
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2497 6222138.949329284
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3535 6147386.4443194019
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3536 6105404.966304969
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3699 5969196.2009757087
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3821 6089017.2371643167
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4571 6208825.3871081723
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4709 6133044.9072684227
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4713 6121789.8499402879
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4759 6178110.4921379592
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5166 6108476.9283453543
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5266 6125876.2356966743
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6277 6037813.4727561641
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6630 6116666.6757215625
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6967 6054202.2102039754
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7182 6129977.2974188607
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7496 6072627.2569953958
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7572 6075704.0867108442
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7852 6055220.2792118527
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8182 6005047.5297535667
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8459 6050103.7003452005
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 9595 6221118.1181283565
+value "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6105088
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 287 6273024
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 452 6081536
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2407 5946368.0000000009
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2497 6221824
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3535 6147071.9999999991
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3536 6105088
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3699 5968896.0000000009
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3821 6088703.9999999991
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4571 6208512
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4709 6132736
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4713 6121472
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4759 6177792
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5166 6108160
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5266 6125568
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6277 6037504
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6630 6116352
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6967 6053888
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7182 6129664
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7496 6072320
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7572 6075392
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7852 6054912
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8182 6004736
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8459 6049792
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 9595 6220800
 
-value "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5962.3049262347895
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 287 6126.3068984519814
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 452 5939.301732459483
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2407 5807.2992219302323
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2497 6076.3075677043789
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3535 6003.3070745306659
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3536 5962.3095374071963
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3699 5829.2931650153405
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3821 5946.305895668278
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4571 6063.3060420978245
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4709 5989.301667254319
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4713 5978.3104003323124
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4759 6033.3110274784758
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5166 5965.30950033726
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5266 5982.3010114225335
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6277 5896.3022194884416
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6630 5973.3073005093383
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6967 5912.3068459023198
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7182 5986.3059545106062
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7496 5930.3000556595662
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7572 5933.3047721785588
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7852 5913.3010539178249
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8182 5864.3042282749675
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8459 5908.3043948683599
-sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 9595 6075.3106622347232
+value "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5962
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 287 6126
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 452 5939
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2407 5807.0000000000009
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2497 6076
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3535 6002.9999999999991
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3536 5962
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3699 5829.0000000000009
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3821 5945.9999999999991
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4571 6063
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4709 5989
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4713 5978
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4759 6033
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5166 5965
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5266 5982
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6277 5896
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6630 5973
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6967 5912
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7182 5986
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7496 5930
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7572 5933
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7852 5913
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8182 5864
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8459 5908
+sample "mona.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 9595 6075
 
-value "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 19517.75
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 287 19418
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 452 19808
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2407 19560
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2497 19651
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3535 19416
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3536 19452
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3699 19615
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3821 19415
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4571 19569
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4709 19630
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4713 19652
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4759 19188
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5166 19532
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5266 19543
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6277 19590
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6630 19512
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6967 19465
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7182 19503
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7496 19340
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7572 19559
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7852 19493
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8182 19371
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8459 19616
-sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 9595 19528
+value "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 19516.75
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 287 19417
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 452 19807
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2407 19559
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2497 19650
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3535 19415
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3536 19451
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3699 19614
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3821 19414
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4571 19568
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4709 19629
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4713 19651
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4759 19187
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5166 19531
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5266 19542
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6277 19589
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6630 19511
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6967 19464
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7182 19502
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7496 19339
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7572 19558
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7852 19492
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8182 19370
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8459 19615
+sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 9595 19527
 
-value "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 0.6293745140587913
+value "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 0.62937451405879108
 sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 287 0.62398928773754958
 sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 452 0.63502802039682937
 sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 2407 0.62809959609386978
@@ -176,83 +176,83 @@ sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 8182 0.624
 sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 8459 0.63058883507519758
 sample "monb.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 9595 0.63655451426230347
 
-value "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7406397.7524857298
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 287 7475392.4960729275
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 452 7402682.8703708379
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2407 7448766.4227426127
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2497 7339194.7527100611
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3535 7391422.3533956576
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3536 7385277.8480205657
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3699 7408828.8706470206
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3821 7320764.5434362683
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4571 7551168.9518066132
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4709 7504063.1473622546
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4713 7478462.2819775576
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4759 7348415.4946446726
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5166 7313595.2304344494
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5266 7315643.1774428776
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6277 7437501.8387319092
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6630 7415998.0465902975
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6967 7393469.9267860353
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7182 7419070.2130605346
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7496 7447744.5576440785
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7572 7356604.0714815287
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7852 7455935.2562912041
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8182 7456960.4923331095
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8459 7419069.1220556749
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 9595 7267514.0936187655
+value "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7406208
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 287 7475200
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 452 7402496
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2407 7448576.0000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2497 7339007.9999999991
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3535 7391232
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3536 7385088
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3699 7408640.0000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3821 7320576
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4571 7550976
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4709 7503872.0000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4713 7478272
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4759 7348224
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5166 7313408.0000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5266 7315456
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6277 7437312.0000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6630 7415808
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6967 7393280
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7182 7418880.0000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7496 7447552
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7572 7356415.9999999991
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7852 7455744
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8182 7456768
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8459 7418880
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 9595 7267328.0000000009
 
-value "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7232.8103051618455
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 287 7300.1879844462183
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 452 7229.1824905965213
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2407 7274.1859597095827
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2497 7167.1823756934191
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3535 7218.1858919879469
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3536 7212.1853984575837
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3699 7235.1844439912311
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3821 7149.1841244494808
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4571 7374.1884294986457
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4709 7328.1866673459517
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4713 7303.1858222437086
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4759 7176.1870064889381
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5166 7142.182842221142
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5266 7144.1827904715601
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6277 7263.18538938663
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6630 7242.1855923733374
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6967 7220.1854753769876
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7182 7245.1857549419283
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7496 7273.1880445742954
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7572 7184.1836635561804
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7852 7281.186773721879
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8182 7282.1879807940522
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8459 7245.184689507495
-sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 9595 7097.1817320495757
+value "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7232.625
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 287 7300
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 452 7229
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2407 7274.0000000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2497 7166.9999999999991
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3535 7218
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3536 7212
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3699 7235.0000000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3821 7149
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4571 7374
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4709 7328.0000000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4713 7303
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4759 7176
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5166 7142.0000000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5266 7144
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6277 7263.0000000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6630 7242
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6967 7220
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7182 7245.0000000000009
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7496 7273
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7572 7183.9999999999991
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7852 7281
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8182 7282
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8459 7245
+sample "monb.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 9595 7097.0000000000009
 
-value "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 39091
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 287 38830
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 452 39209
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2407 39504
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2497 39133
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3535 39247
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3536 38819
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3699 39028
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3821 39049
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4571 38709
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4709 39069
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4713 39285
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4759 38976
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5166 39211
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5266 39308
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6277 38946
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6630 39396
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6967 39005
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7182 39120
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7496 39331
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7572 38920
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7852 38615
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8182 38887
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8459 39258
-sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 9595 39329
+value "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 39090
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 287 38829
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 452 39208
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2407 39503
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 2497 39132
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3535 39246
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3536 38818
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3699 39027
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 3821 39048
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4571 38708
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4709 39068
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4713 39284
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 4759 38975
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5166 39210
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 5266 39307
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6277 38945
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6630 39395
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 6967 39004
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7182 39119
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7496 39330
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7572 38919
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 7852 38614
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8182 38886
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 8459 39257
+sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|count" 9595 39328
 
 value "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 0.8634573395179822
 sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 287 0.86198459913981818
@@ -280,54 +280,54 @@ sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 8182 0.861
 sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 8459 0.86267417275899838
 sample "monc.bus_rx0.channel [0]|bus receiver.packet loss ratio|mean" 9595 0.86495626525630598
 
-value "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5465029.9080139687
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 287 5487686.6657051612
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 452 5474373.8128395444
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2407 5577798.5996835642
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2497 5482566.0522085791
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3535 5440581.3147152504
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3536 5552199.5157854063
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3699 5429317.5593706761
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3821 5343300.4205188612
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4571 5512263.2031518435
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4709 5374020.7786622979
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4713 5384260.5308148563
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4759 5485638.3738085162
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5166 5462085.6525797648
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5266 5368900.2953238692
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6277 5612616.0591618735
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6630 5290051.1411491446
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6967 5445701.8104248391
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7182 5461061.801523596
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7496 5487685.7655165391
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7572 5480518.4101957958
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7852 5552199.8936123382
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8182 5496902.6797135174
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8459 5520454.3117190786
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 9595 5438533.1441503298
+value "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5464960
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 287 5487616
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 452 5474304
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2407 5577728
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 2497 5482496
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3535 5440512
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3536 5552128
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3699 5429248
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 3821 5343231.9999999991
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4571 5512191.9999999991
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4709 5373952
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4713 5384192
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 4759 5485568
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5166 5462016
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 5266 5368832
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6277 5612544
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6630 5289984
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 6967 5445632
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7182 5460992.0000000009
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7496 5487616
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7572 5480447.9999999991
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 7852 5552128
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8182 5496831.9999999991
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 8459 5520384.0000000009
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (bits/sec)|sum" 9595 5438464
 
-value "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5336.9432695448913
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 287 5359.0690094776965
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 452 5346.0681766011176
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2407 5447.0689450034806
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2497 5354.0684103599406
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3535 5313.0676901516117
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3536 5422.0698396341859
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3699 5302.0679290729258
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3821 5218.0668169129503
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4571 5383.0695343279722
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4709 5248.0671666624003
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4713 5258.0669246238831
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4759 5357.0687244223791
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5166 5334.0680200974266
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5266 5243.066694652216
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6277 5481.0703702752671
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6630 5166.0655675284615
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6967 5318.068174243007
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7182 5333.0681655503868
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7496 5359.0681303872452
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7572 5352.0687599568319
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7852 5422.0702086057991
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8182 5368.0690231577319
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8459 5391.0686637881627
-sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 9595 5311.0675235843064
+value "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5336.875
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 287 5359
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 452 5346
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2407 5447
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 2497 5354
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3535 5313
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3536 5422
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3699 5302
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 3821 5217.9999999999991
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4571 5382.9999999999991
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4709 5248
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4713 5258
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 4759 5357
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5166 5334
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 5266 5243
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6277 5481
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6630 5166
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 6967 5318
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7182 5333.0000000000009
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7496 5359
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7572 5351.9999999999991
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 7852 5422
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8182 5367.9999999999991
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 8459 5391.0000000000009
+sample "monc.bus_rx0.channel [0]|bus receiver.throughput (packets/sec)|sum" 9595 5311
