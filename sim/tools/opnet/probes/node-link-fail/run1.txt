@@ -1,0 +1,903 @@
+=== op_mkema: 
+
+
+---------------------------------------------------------
+Ema executable program (NLNFmk.dev32.i0.em.x) produced.
+---------------------------------------------------------
+
+=== write k: 
+nlnf: wrote NLNF0P.pr.m
+nlnf: eth_mac_intf now runs NLNF0P
+nlnf: bursty_gen now runs NLNF0P
+nlnf: sink now runs NLNF0P
+nlnf: mac now runs NLNF0P
+nlnf: wrote NLNF0N.nd.m
+nlnf: ALL WRITTEN NLNF0 (#define NLNF_WHICH 'k')
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 's0': missing model NLNF0N; site 's1': missing model NLNF0N; link 's0 <-> s1': missing model 100BaseT
+
+=== write e: 
+nlnf: wrote NLNF1P.pr.m
+nlnf: eth_mac_intf now runs NLNF1P
+nlnf: bursty_gen now runs NLNF1P
+nlnf: sink now runs NLNF1P
+nlnf: mac now runs NLNF1P
+nlnf: wrote NLNF1N.nd.m
+nlnf: ALL WRITTEN NLNF1 (#define NLNF_WHICH 'e')
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 's0': missing model NLNF1N; site 's1': missing model NLNF1N; link 's0 <-> s1': missing model 100BaseT
+
+=== write l: 
+nlnf: wrote NLNF2P.pr.m
+nlnf: eth_mac_intf now runs NLNF2P
+nlnf: bursty_gen now runs NLNF2P
+nlnf: sink now runs NLNF2P
+nlnf: mac now runs NLNF2P
+nlnf: wrote NLNF2N.nd.m
+nlnf: ALL WRITTEN NLNF2 (#define NLNF_WHICH 'l')
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 's0': missing model NLNF2N; site 's1': missing model NLNF2N; link 's0 <-> s1': missing model 100BaseT
+
+=== write m: 
+nlnf: wrote NLNF3P.pr.m
+nlnf: eth_mac_intf now runs NLNF3P
+nlnf: bursty_gen now runs NLNF3P
+nlnf: sink now runs NLNF3P
+nlnf: mac now runs NLNF3P
+nlnf: wrote NLNF3N.nd.m
+nlnf: ALL WRITTEN NLNF3 (#define NLNF_WHICH 'm')
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 's0': missing model NLNF3N; site 's1': missing model NLNF3N; link 's0 <-> s1': missing model 100BaseT
+
+=== write c: 
+nlnf: wrote NLNF4P.pr.m
+nlnf: eth_mac_intf now runs NLNF4P
+nlnf: bursty_gen now runs NLNF4P
+nlnf: sink now runs NLNF4P
+nlnf: mac now runs NLNF4P
+nlnf: wrote NLNF4N.nd.m
+nlnf: ALL WRITTEN NLNF4 (#define NLNF_WHICH 'c')
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      20:32:02 Tue Dec 29 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 's0': missing model NLNF4N; site 's1': missing model NLNF4N; link 's0 <-> s1': missing model 100BaseT
+
+=== F0: start 20:32:02.71 deadline 300 s
+=== F0: ENDED by itself, no op_runsim* image left, polled 0 s, at 20:32:07.14
+=== NLNF0 k output: 
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLNF0                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object repository construction failed                                       |
+| due to errors encountered by the binder program (bind_so_msvc)              |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_rebuild)                    |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Errors reported by the binder program follow                                |
+| (these messages have been saved in (C:\Users\Docker\op_admin\tmp\bind_err_2996): |
+|    Creating library C:\Users\Docker\op_models\NLNF0.dev32.i0.nt.lib and object C:\Users\Docker\op_models\NLNF0.dev32.i0.nt.exp |
+| ecc_zero_err_bgutil.dev32.i0.ps.obj : error LNK2019: unresolved external symbol _oms_rr_info_update referenced in function _ecc_zero_err_bgutil |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_rr_info_update |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove referenced in function _ip_acl_comm_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_int referenced in function _ip_acl_comm_number_create |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_char_count referenced in function _inet_addr_str_parse_v6 |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_white_space_trim referenced in function _inet_addr_str_parse_v6 |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_create referenced in function _ip_cmn_rte_table_create |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_set referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_status_check referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_get referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_add referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_rte_addr_contained_in_local_networks referenced in function _ip_cmn_rte_table_port_info_verify |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_clear referenced in function _Inet_Cmn_Rte_Table_Clear |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_index_destroy referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access_by_index referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_exists referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_destroy referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_remove_by_index referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_event_trigger referenced in function _ip_cmn_rte_table_last_update_time_set |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_address_lookup referenced in function _ip_cmn_route_table_ptree_lookup |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare_proc referenced in function _ip_cmn_rte_table_dest_src_key_list_entry_remove |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_compare_proc |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_size referenced in function _ip_cmn_rte_table_num_entries_get |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access referenced in function _ip_cmn_rte_table_access |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_destination_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_routing_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_mobility_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_name_tbl |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_size_in_bits |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_handle_create referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_shorten referenced in function _ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_shorten |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_prune referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_uint32 referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_header_message_create referenced in function _qosnl_no_queues_configured |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_list_parse referenced in function _ip_rte_map_match_value_string_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_sv_range_invalid |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_parse referenced in function _ip_rte_map_match_value_cattr_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare referenced in function _ip_rte_map_set_info_create |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_free referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_copy referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get referenced in function _Ip_Rte_RPL_Init |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_outbound_apply referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_xlate_pkt referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_is_on_client_side referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_in_get referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_checkpoint_antispoof_check referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_verify_reverse_path referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_ot_security_demand_results_log referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_gtp_pdu_send referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_hlr_entry_find referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mipv6_sup_mobile_ipv6_packet_process referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mip_sup_packet_check referenced in function _ip_rte_packet_send |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_out_get referenced in function _ip_rte_outgoing_intf_checks_passed |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_nhlfe_for_fec_exist referenced in function _ip_mpls_lsp_status_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_label_space_handle_get referenced in function _ip_mpls_lsp_status_get |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mpls_label_space_handle_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_mcast_addr_info_get referenced in function _ip_rte_mcast_datagram_dest_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_name_get referenced in function _ip_rte_support_packet_alter |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_get referenced in function _ip_rte_support_next_hop_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_te_rsvp_max_reservable_bw_get referenced in function _ip_rte_iface_rsvp_info_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Metric_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Vendor_From_String_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Dl_Dci_Redist_Default_Metric_Init referenced in function _ip_rte_support_default_metric_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Bandwidth_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Delay_Get |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Run_Name_Get referenced in function _ip_run_name_sim_attr_get |
+| ip_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_int64 referenced in function _ip_support_module_data_htable_entry_add |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ilm_build_for_vpn_label referenced in function _ip_vrf_table_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_new_label_allocate referenced in function _ip_vrf_table_create |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append_unique referenced in function _mpls_single_hop_lsp_interference_log_write |
+| mpls_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ftn_for_igp_shortcut_build referenced in function _mpls_support_new_ftn_add |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_EndSim_Close referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Open referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Duration_Get referenced in function _oms_bgutil_congestion_area_report_process |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Close referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_Template_Create_Options referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Get referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_init_core referenced in function _oms_bgutil_link_schedule_endsim |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_destroy referenced in function _oms_bgutil_link_stat_external_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_type_name_get referenced in function _oms_bgutil_link_report_summary_info_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_dscp_symbol_for_number_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_app_symbol_for_port_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_pk_type_info_get referenced in function _oms_bgutil_process_explicit_packet |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_double_unlocalize referenced in function _oms_dist_load_from_string |
+| C:\Users\Docker\op_models\NLNF0.dev32.i0.nt.dll : fatal error LNK1120: 82 unresolved externals |
+| Microsoft (R) Manifest Tool version 5.2.3790.2014                         |
+| Copyright (c) Microsoft Corporation 2005.                                 |
+| All rights reserved.                                                      |
+|                                                                            |
+| mt.exe : general error c10100b1: Failed to load file "C:\Users\Docker\op_models\NLNF0.dev32.i0.nt.dll". The system cannot find the file specified. |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Program Abort >>>                                                       |
+| Error encountered rebuilding repository -- unable to proceed                |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)                       |
+|-----------------------------------------------------------------------------|
+
+<<< Program Abort >>>
+  * Time:      20:32:03 Tue Dec 29 2026
+  * Product:   modeler (32-bit)
+  * Package:   Simulation Kernel
+  * Function:  sim_load_repos_load
+  * Error:     Error encountered rebuilding repository -- unable to proceed
+               T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)
+
+=== F1: start 20:32:07.20 deadline 300 s
+=== F1: ENDED by itself, no op_runsim* image left, polled 0 s, at 20:32:12.15
+=== NLNF1 e output: 
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLNF1                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object repository construction failed                                       |
+| due to errors encountered by the binder program (bind_so_msvc)              |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_rebuild)                    |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Errors reported by the binder program follow                                |
+| (these messages have been saved in (C:\Users\Docker\op_admin\tmp\bind_err_2364): |
+|    Creating library C:\Users\Docker\op_models\NLNF1.dev32.i0.nt.lib and object C:\Users\Docker\op_models\NLNF1.dev32.i0.nt.exp |
+| ecc_zero_err_bgutil.dev32.i0.ps.obj : error LNK2019: unresolved external symbol _oms_rr_info_update referenced in function _ecc_zero_err_bgutil |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_rr_info_update |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove referenced in function _ip_acl_comm_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_int referenced in function _ip_acl_comm_number_create |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_char_count referenced in function _inet_addr_str_parse_v6 |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_white_space_trim referenced in function _inet_addr_str_parse_v6 |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_create referenced in function _ip_cmn_rte_table_create |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_set referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_status_check referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_get referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_add referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_rte_addr_contained_in_local_networks referenced in function _ip_cmn_rte_table_port_info_verify |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_clear referenced in function _Inet_Cmn_Rte_Table_Clear |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_index_destroy referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access_by_index referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_exists referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_destroy referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_remove_by_index referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_event_trigger referenced in function _ip_cmn_rte_table_last_update_time_set |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_address_lookup referenced in function _ip_cmn_route_table_ptree_lookup |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare_proc referenced in function _ip_cmn_rte_table_dest_src_key_list_entry_remove |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_compare_proc |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_size referenced in function _ip_cmn_rte_table_num_entries_get |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access referenced in function _ip_cmn_rte_table_access |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_destination_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_routing_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_mobility_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_name_tbl |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_size_in_bits |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_handle_create referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_shorten referenced in function _ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_shorten |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_prune referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_uint32 referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_header_message_create referenced in function _qosnl_no_queues_configured |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_list_parse referenced in function _ip_rte_map_match_value_string_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_sv_range_invalid |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_parse referenced in function _ip_rte_map_match_value_cattr_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare referenced in function _ip_rte_map_set_info_create |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_free referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_copy referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get referenced in function _Ip_Rte_RPL_Init |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_outbound_apply referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_xlate_pkt referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_is_on_client_side referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_in_get referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_checkpoint_antispoof_check referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_verify_reverse_path referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_ot_security_demand_results_log referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_gtp_pdu_send referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_hlr_entry_find referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mipv6_sup_mobile_ipv6_packet_process referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mip_sup_packet_check referenced in function _ip_rte_packet_send |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_out_get referenced in function _ip_rte_outgoing_intf_checks_passed |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_nhlfe_for_fec_exist referenced in function _ip_mpls_lsp_status_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_label_space_handle_get referenced in function _ip_mpls_lsp_status_get |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mpls_label_space_handle_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_mcast_addr_info_get referenced in function _ip_rte_mcast_datagram_dest_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_name_get referenced in function _ip_rte_support_packet_alter |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_get referenced in function _ip_rte_support_next_hop_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_te_rsvp_max_reservable_bw_get referenced in function _ip_rte_iface_rsvp_info_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Metric_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Vendor_From_String_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Dl_Dci_Redist_Default_Metric_Init referenced in function _ip_rte_support_default_metric_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Bandwidth_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Delay_Get |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Run_Name_Get referenced in function _ip_run_name_sim_attr_get |
+| ip_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_int64 referenced in function _ip_support_module_data_htable_entry_add |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ilm_build_for_vpn_label referenced in function _ip_vrf_table_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_new_label_allocate referenced in function _ip_vrf_table_create |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append_unique referenced in function _mpls_single_hop_lsp_interference_log_write |
+| mpls_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ftn_for_igp_shortcut_build referenced in function _mpls_support_new_ftn_add |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_EndSim_Close referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Open referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Duration_Get referenced in function _oms_bgutil_congestion_area_report_process |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Close referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_Template_Create_Options referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Get referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_init_core referenced in function _oms_bgutil_link_schedule_endsim |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_destroy referenced in function _oms_bgutil_link_stat_external_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_type_name_get referenced in function _oms_bgutil_link_report_summary_info_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_dscp_symbol_for_number_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_app_symbol_for_port_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_pk_type_info_get referenced in function _oms_bgutil_process_explicit_packet |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_double_unlocalize referenced in function _oms_dist_load_from_string |
+| C:\Users\Docker\op_models\NLNF1.dev32.i0.nt.dll : fatal error LNK1120: 82 unresolved externals |
+| Microsoft (R) Manifest Tool version 5.2.3790.2014                         |
+| Copyright (c) Microsoft Corporation 2005.                                 |
+| All rights reserved.                                                      |
+|                                                                            |
+| mt.exe : general error c10100b1: Failed to load file "C:\Users\Docker\op_models\NLNF1.dev32.i0.nt.dll". The system cannot find the file specified. |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Program Abort >>>                                                       |
+| Error encountered rebuilding repository -- unable to proceed                |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)                       |
+|-----------------------------------------------------------------------------|
+
+<<< Program Abort >>>
+  * Time:      20:32:07 Tue Dec 29 2026
+  * Product:   modeler (32-bit)
+  * Package:   Simulation Kernel
+  * Function:  sim_load_repos_load
+  * Error:     Error encountered rebuilding repository -- unable to proceed
+               T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)
+
+=== F2: start 20:32:12.21 deadline 300 s
+=== F2: ENDED by itself, no op_runsim* image left, polled 0 s, at 20:32:17.17
+=== NLNF2 l output: 
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLNF2                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object repository construction failed                                       |
+| due to errors encountered by the binder program (bind_so_msvc)              |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_rebuild)                    |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Errors reported by the binder program follow                                |
+| (these messages have been saved in (C:\Users\Docker\op_admin\tmp\bind_err_2768): |
+|    Creating library C:\Users\Docker\op_models\NLNF2.dev32.i0.nt.lib and object C:\Users\Docker\op_models\NLNF2.dev32.i0.nt.exp |
+| ecc_zero_err_bgutil.dev32.i0.ps.obj : error LNK2019: unresolved external symbol _oms_rr_info_update referenced in function _ecc_zero_err_bgutil |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_rr_info_update |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove referenced in function _ip_acl_comm_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_int referenced in function _ip_acl_comm_number_create |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_char_count referenced in function _inet_addr_str_parse_v6 |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_white_space_trim referenced in function _inet_addr_str_parse_v6 |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_create referenced in function _ip_cmn_rte_table_create |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_set referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_status_check referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_get referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_add referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_rte_addr_contained_in_local_networks referenced in function _ip_cmn_rte_table_port_info_verify |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_clear referenced in function _Inet_Cmn_Rte_Table_Clear |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_index_destroy referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access_by_index referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_exists referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_destroy referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_remove_by_index referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_event_trigger referenced in function _ip_cmn_rte_table_last_update_time_set |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_address_lookup referenced in function _ip_cmn_route_table_ptree_lookup |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare_proc referenced in function _ip_cmn_rte_table_dest_src_key_list_entry_remove |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_compare_proc |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_size referenced in function _ip_cmn_rte_table_num_entries_get |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access referenced in function _ip_cmn_rte_table_access |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_destination_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_routing_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_mobility_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_name_tbl |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_size_in_bits |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_handle_create referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_shorten referenced in function _ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_shorten |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_prune referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_uint32 referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_header_message_create referenced in function _qosnl_no_queues_configured |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_list_parse referenced in function _ip_rte_map_match_value_string_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_sv_range_invalid |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_parse referenced in function _ip_rte_map_match_value_cattr_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare referenced in function _ip_rte_map_set_info_create |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_free referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_copy referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get referenced in function _Ip_Rte_RPL_Init |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_outbound_apply referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_xlate_pkt referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_is_on_client_side referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_in_get referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_checkpoint_antispoof_check referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_verify_reverse_path referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_ot_security_demand_results_log referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_gtp_pdu_send referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_hlr_entry_find referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mipv6_sup_mobile_ipv6_packet_process referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mip_sup_packet_check referenced in function _ip_rte_packet_send |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_out_get referenced in function _ip_rte_outgoing_intf_checks_passed |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_nhlfe_for_fec_exist referenced in function _ip_mpls_lsp_status_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_label_space_handle_get referenced in function _ip_mpls_lsp_status_get |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mpls_label_space_handle_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_mcast_addr_info_get referenced in function _ip_rte_mcast_datagram_dest_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_name_get referenced in function _ip_rte_support_packet_alter |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_get referenced in function _ip_rte_support_next_hop_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_te_rsvp_max_reservable_bw_get referenced in function _ip_rte_iface_rsvp_info_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Metric_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Vendor_From_String_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Dl_Dci_Redist_Default_Metric_Init referenced in function _ip_rte_support_default_metric_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Bandwidth_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Delay_Get |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Run_Name_Get referenced in function _ip_run_name_sim_attr_get |
+| ip_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_int64 referenced in function _ip_support_module_data_htable_entry_add |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ilm_build_for_vpn_label referenced in function _ip_vrf_table_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_new_label_allocate referenced in function _ip_vrf_table_create |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append_unique referenced in function _mpls_single_hop_lsp_interference_log_write |
+| mpls_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ftn_for_igp_shortcut_build referenced in function _mpls_support_new_ftn_add |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_EndSim_Close referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Open referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Duration_Get referenced in function _oms_bgutil_congestion_area_report_process |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Close referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_Template_Create_Options referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Get referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_init_core referenced in function _oms_bgutil_link_schedule_endsim |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_destroy referenced in function _oms_bgutil_link_stat_external_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_type_name_get referenced in function _oms_bgutil_link_report_summary_info_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_dscp_symbol_for_number_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_app_symbol_for_port_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_pk_type_info_get referenced in function _oms_bgutil_process_explicit_packet |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_double_unlocalize referenced in function _oms_dist_load_from_string |
+| C:\Users\Docker\op_models\NLNF2.dev32.i0.nt.dll : fatal error LNK1120: 82 unresolved externals |
+| Microsoft (R) Manifest Tool version 5.2.3790.2014                         |
+| Copyright (c) Microsoft Corporation 2005.                                 |
+| All rights reserved.                                                      |
+|                                                                            |
+| mt.exe : general error c10100b1: Failed to load file "C:\Users\Docker\op_models\NLNF2.dev32.i0.nt.dll". The system cannot find the file specified. |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Program Abort >>>                                                       |
+| Error encountered rebuilding repository -- unable to proceed                |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)                       |
+|-----------------------------------------------------------------------------|
+
+<<< Program Abort >>>
+  * Time:      20:32:12 Tue Dec 29 2026
+  * Product:   modeler (32-bit)
+  * Package:   Simulation Kernel
+  * Function:  sim_load_repos_load
+  * Error:     Error encountered rebuilding repository -- unable to proceed
+               T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)
+
+=== F3: start 20:32:17.23 deadline 300 s
+=== F3: ENDED by itself, no op_runsim* image left, polled 0 s, at 20:32:22.18
+=== NLNF3 m output: 
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLNF3                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object repository construction failed                                       |
+| due to errors encountered by the binder program (bind_so_msvc)              |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_rebuild)                    |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Errors reported by the binder program follow                                |
+| (these messages have been saved in (C:\Users\Docker\op_admin\tmp\bind_err_2388): |
+|    Creating library C:\Users\Docker\op_models\NLNF3.dev32.i0.nt.lib and object C:\Users\Docker\op_models\NLNF3.dev32.i0.nt.exp |
+| ecc_zero_err_bgutil.dev32.i0.ps.obj : error LNK2019: unresolved external symbol _oms_rr_info_update referenced in function _ecc_zero_err_bgutil |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_rr_info_update |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove referenced in function _ip_acl_comm_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_int referenced in function _ip_acl_comm_number_create |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_char_count referenced in function _inet_addr_str_parse_v6 |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_white_space_trim referenced in function _inet_addr_str_parse_v6 |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_create referenced in function _ip_cmn_rte_table_create |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_set referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_status_check referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_get referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_add referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_rte_addr_contained_in_local_networks referenced in function _ip_cmn_rte_table_port_info_verify |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_clear referenced in function _Inet_Cmn_Rte_Table_Clear |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_index_destroy referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access_by_index referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_exists referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_destroy referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_remove_by_index referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_event_trigger referenced in function _ip_cmn_rte_table_last_update_time_set |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_address_lookup referenced in function _ip_cmn_route_table_ptree_lookup |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare_proc referenced in function _ip_cmn_rte_table_dest_src_key_list_entry_remove |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_compare_proc |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_size referenced in function _ip_cmn_rte_table_num_entries_get |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access referenced in function _ip_cmn_rte_table_access |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_destination_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_routing_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_mobility_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_name_tbl |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_size_in_bits |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_handle_create referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_shorten referenced in function _ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_shorten |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_prune referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_uint32 referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_header_message_create referenced in function _qosnl_no_queues_configured |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_list_parse referenced in function _ip_rte_map_match_value_string_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_sv_range_invalid |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_parse referenced in function _ip_rte_map_match_value_cattr_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare referenced in function _ip_rte_map_set_info_create |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_free referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_copy referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get referenced in function _Ip_Rte_RPL_Init |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_outbound_apply referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_xlate_pkt referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_is_on_client_side referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_in_get referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_checkpoint_antispoof_check referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_verify_reverse_path referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_ot_security_demand_results_log referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_gtp_pdu_send referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_hlr_entry_find referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mipv6_sup_mobile_ipv6_packet_process referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mip_sup_packet_check referenced in function _ip_rte_packet_send |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_out_get referenced in function _ip_rte_outgoing_intf_checks_passed |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_nhlfe_for_fec_exist referenced in function _ip_mpls_lsp_status_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_label_space_handle_get referenced in function _ip_mpls_lsp_status_get |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mpls_label_space_handle_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_mcast_addr_info_get referenced in function _ip_rte_mcast_datagram_dest_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_name_get referenced in function _ip_rte_support_packet_alter |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_get referenced in function _ip_rte_support_next_hop_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_te_rsvp_max_reservable_bw_get referenced in function _ip_rte_iface_rsvp_info_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Metric_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Vendor_From_String_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Dl_Dci_Redist_Default_Metric_Init referenced in function _ip_rte_support_default_metric_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Bandwidth_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Delay_Get |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Run_Name_Get referenced in function _ip_run_name_sim_attr_get |
+| ip_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_int64 referenced in function _ip_support_module_data_htable_entry_add |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ilm_build_for_vpn_label referenced in function _ip_vrf_table_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_new_label_allocate referenced in function _ip_vrf_table_create |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append_unique referenced in function _mpls_single_hop_lsp_interference_log_write |
+| mpls_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ftn_for_igp_shortcut_build referenced in function _mpls_support_new_ftn_add |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_EndSim_Close referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Open referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Duration_Get referenced in function _oms_bgutil_congestion_area_report_process |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Close referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_Template_Create_Options referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Get referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_init_core referenced in function _oms_bgutil_link_schedule_endsim |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_destroy referenced in function _oms_bgutil_link_stat_external_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_type_name_get referenced in function _oms_bgutil_link_report_summary_info_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_dscp_symbol_for_number_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_app_symbol_for_port_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_pk_type_info_get referenced in function _oms_bgutil_process_explicit_packet |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_double_unlocalize referenced in function _oms_dist_load_from_string |
+| C:\Users\Docker\op_models\NLNF3.dev32.i0.nt.dll : fatal error LNK1120: 82 unresolved externals |
+| Microsoft (R) Manifest Tool version 5.2.3790.2014                         |
+| Copyright (c) Microsoft Corporation 2005.                                 |
+| All rights reserved.                                                      |
+|                                                                            |
+| mt.exe : general error c10100b1: Failed to load file "C:\Users\Docker\op_models\NLNF3.dev32.i0.nt.dll". The system cannot find the file specified. |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Program Abort >>>                                                       |
+| Error encountered rebuilding repository -- unable to proceed                |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)                       |
+|-----------------------------------------------------------------------------|
+
+<<< Program Abort >>>
+  * Time:      20:32:17 Tue Dec 29 2026
+  * Product:   modeler (32-bit)
+  * Package:   Simulation Kernel
+  * Function:  sim_load_repos_load
+  * Error:     Error encountered rebuilding repository -- unable to proceed
+               T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)
+
+=== F4: start 20:32:22.23 deadline 300 s
+=== F4: ENDED by itself, no op_runsim* image left, polled 0 s, at 20:32:27.20
+=== NLNF4 c output: 
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLNF4                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object repository construction failed                                       |
+| due to errors encountered by the binder program (bind_so_msvc)              |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_rebuild)                    |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Errors reported by the binder program follow                                |
+| (these messages have been saved in (C:\Users\Docker\op_admin\tmp\bind_err_1560): |
+|    Creating library C:\Users\Docker\op_models\NLNF4.dev32.i0.nt.lib and object C:\Users\Docker\op_models\NLNF4.dev32.i0.nt.exp |
+| ecc_zero_err_bgutil.dev32.i0.ps.obj : error LNK2019: unresolved external symbol _oms_rr_info_update referenced in function _ecc_zero_err_bgutil |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_rr_info_update |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove referenced in function _ip_acl_comm_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_leading_and_trailing_spaces_remove |
+| ip_acl_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_int referenced in function _ip_acl_comm_number_create |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_to_int |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_char_count referenced in function _inet_addr_str_parse_v6 |
+| ip_addr_v4.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_white_space_trim referenced in function _inet_addr_str_parse_v6 |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_white_space_trim |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_create referenced in function _ip_cmn_rte_table_create |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_set referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_status_check referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_src_obj_get referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_add referenced in function _Inet_Cmn_Rte_Table_Entry_Add_Options |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_rte_addr_contained_in_local_networks referenced in function _ip_cmn_rte_table_port_info_verify |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_clear referenced in function _Inet_Cmn_Rte_Table_Clear |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_index_destroy referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access_by_index referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_exists referenced in function _Inet_Cmn_Rte_Table_Route_Delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_destroy referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_remove_by_index referenced in function _ip_cmn_rte_table_rte_list_entry_delete |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_routing_convergence_event_trigger referenced in function _ip_cmn_rte_table_last_update_time_set |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_address_lookup referenced in function _ip_cmn_route_table_ptree_lookup |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare_proc referenced in function _ip_cmn_rte_table_dest_src_key_list_entry_remove |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_compare_proc |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_size referenced in function _ip_cmn_rte_table_num_entries_get |
+| ip_cmn_rte_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_ptree_entry_access referenced in function _ip_cmn_rte_table_access |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_destination_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_routing_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ipv6_mobility_header_destroy referenced in function _ip_dgram_extension_headers_info_destroy |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_name_tbl |
+| ip_dgram_sup.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mobility_msg_size_in_bits |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_message_append |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_handle_create referenced in function _ipnl_incompatible_network_addresses_error |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_log_handle_create |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_shorten referenced in function _ipnl_protwarn_mcast_pim_invalid_rp_conf_log_add |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_string_shorten |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_prune referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_uint32 referenced in function _ipnl_lacp_pdu_rcvd_on_non_group_interface_log_write |
+| ip_qos_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_header_message_create referenced in function _qosnl_no_queues_configured |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_list_parse referenced in function _ip_rte_map_match_value_string_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _oms_sv_range_invalid |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_parse referenced in function _ip_rte_map_match_value_cattr_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_compare referenced in function _ip_rte_map_set_info_create |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_free referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_range_spec_copy referenced in function _ip_rte_map_redist_proto_str_parse |
+| ip_rte_map_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get referenced in function _Ip_Rte_RPL_Init |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Sim_Attr_Net_Name_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_outbound_apply referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_xlate_pkt referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_nat_is_on_client_side referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_in_get referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_checkpoint_antispoof_check referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_pix_verify_reverse_path referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_ot_security_demand_results_log referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_gtp_pdu_send referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _umts_gtp_support_hlr_entry_find referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mipv6_sup_mobile_ipv6_packet_process referenced in function _ip_rte_packet_arrival |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mip_sup_packet_check referenced in function _ip_rte_packet_send |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_firewall_filter_out_get referenced in function _ip_rte_outgoing_intf_checks_passed |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_nhlfe_for_fec_exist referenced in function _ip_mpls_lsp_status_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_label_space_handle_get referenced in function _ip_mpls_lsp_status_get |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _mpls_label_space_handle_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _inet_mcast_addr_info_get referenced in function _ip_rte_mcast_datagram_dest_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_name_get referenced in function _ip_rte_support_packet_alter |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_rte_next_hop_address_from_intf_get referenced in function _ip_rte_support_next_hop_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _ip_te_rsvp_max_reservable_bw_get referenced in function _ip_rte_iface_rsvp_info_set |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Metric_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Vendor_From_String_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Dl_Dci_Redist_Default_Metric_Init referenced in function _ip_rte_support_default_metric_get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Bandwidth_Get |
+| ip_rte_support.dev32.i0.ex.obj : error LNK2001: unresolved external symbol _Oms_Dl_Default_Delay_Get |
+| ip_sim_attr_cache.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Run_Name_Get referenced in function _ip_run_name_sim_attr_get |
+| ip_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_reverse_hex_from_int64 referenced in function _ip_support_module_data_htable_entry_add |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ilm_build_for_vpn_label referenced in function _ip_vrf_table_create |
+| ip_vrf_table.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_new_label_allocate referenced in function _ip_vrf_table_create |
+| mpls_notif_log_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_log_message_append_unique referenced in function _mpls_single_hop_lsp_interference_log_write |
+| mpls_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _mpls_support_ftn_for_igp_shortcut_build referenced in function _mpls_support_new_ftn_add |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_EndSim_Close referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Open referenced in function _oms_bgutil_state_info_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Sim_Attr_Duration_Get referenced in function _oms_bgutil_congestion_area_report_process |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Close referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_Template_Create_Options referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _Oms_Ot_File_Get referenced in function _oms_bgutil_congestion_area_reports_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_init_core referenced in function _oms_bgutil_link_schedule_endsim |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_destroy referenced in function _oms_bgutil_link_stat_external_update |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_type_name_get referenced in function _oms_bgutil_link_report_summary_info_write |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_dscp_symbol_for_number_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_sv_app_symbol_for_port_get referenced in function _oms_bgutil_link_report_flow_info_classify |
+| oms_bgutil.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _apptrack_pk_type_info_get referenced in function _oms_bgutil_process_explicit_packet |
+| oms_dist_support.dev32.i0.ex.obj : error LNK2019: unresolved external symbol _oms_string_to_double_unlocalize referenced in function _oms_dist_load_from_string |
+| C:\Users\Docker\op_models\NLNF4.dev32.i0.nt.dll : fatal error LNK1120: 82 unresolved externals |
+| Microsoft (R) Manifest Tool version 5.2.3790.2014                         |
+| Copyright (c) Microsoft Corporation 2005.                                 |
+| All rights reserved.                                                      |
+|                                                                            |
+| mt.exe : general error c10100b1: Failed to load file "C:\Users\Docker\op_models\NLNF4.dev32.i0.nt.dll". The system cannot find the file specified. |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Program Abort >>>                                                       |
+| Error encountered rebuilding repository -- unable to proceed                |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)                       |
+|-----------------------------------------------------------------------------|
+
+<<< Program Abort >>>
+  * Time:      20:32:22 Tue Dec 29 2026
+  * Product:   modeler (32-bit)
+  * Package:   Simulation Kernel
+  * Function:  sim_load_repos_load
+  * Error:     Error encountered rebuilding repository -- unable to proceed
+               T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)
+
+NLNF_END

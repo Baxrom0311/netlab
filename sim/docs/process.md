@@ -637,7 +637,7 @@ ranking and not a census).
 | `name` | 19 / 9 | 0 | link, receiver, node | answered for every object (`Network::attr`) |
 | `channel` | 16 / 8 | 0 | transmitter, receiver | the compound's objid |
 | `data rate` | 13 / 10 | 3 | channel, link | the channel's and its module's are one value (`set_attr` keeps them in step, because this product's transceiver models read channel 0's rate off the module); the link's is `LinkAttrs::data_rate`, unwritten when 0 |
-| `condition` | 12 / 10 | 2 | link, node | 1 unless `LinkAttrs::condition` is false. A link created with 0 carries nothing until recovered, and a link or node with a failure timeline answers a read during the run from the timeline at the reader's time (8.1c); a write during the run that agrees with the object's state at that time is accepted and stores nothing, and any other is refused by name (the C shim's `condition_write_agrees`) |
+| `condition` | 12 / 10 | 2 | link, node | 1 unless `LinkAttrs::condition` is false. A link created with 0 carries nothing until recovered, and a link or node with a failure timeline answers a read during the run from the timeline at the reader's time (8.1c), and a node with none answers its own `condition`, 1 when it was given none (until 2026-12-29 that read failed, NotFound: found by the `node-link-fail` probe's twin); a write during the run that agrees with the object's state at that time is accepted and stores nothing, and any other is refused by name (the C shim's `condition_write_agrees`) |
 | `channel count` | 3 / 2 | 0 | transmitter, receiver, link | written |
 | `delay` | 3 / 2 | 3 | link | seconds. **A write after creation does not move the carrier's delay** |
 | `Propagation Speed` | 3 / 2 | 0 | link model | not written |
@@ -703,7 +703,7 @@ A link's `condition` read during the run answers the timeline at the reader's ti
 
 **A node** failed or recovered with `Network::fail(node, t)` keeps a `condition` timeline under
 the same rules as a link's (alternating from its `condition`, strictly increasing, before the run),
-and a read of its `condition` answers from it. Its interrupts are what they were: every module of
+and a read of its `condition` answers from it. **At the instant of a change the read answers the new state, even for the process that writes the change and reads first**: the timeline is fixed before the run, so a writer that reads `condition` before its write at that instant reads the value it is about to write, where the reference's kernel would answer the old one until the write. The `node-link-fail` probe's `WRITE ... before=` line shows it (ours prints `before=0` for a failure at the failure's instant); it is a consequence of the pre-run timeline, not of the probe. Its interrupts are what they were: every module of
 the node with `local only` or `network wide`, and every `network wide` module elsewhere, with the
 node as the source. It fails none of its links, as the reference's kernel does not: a node's
 `condition` alone is the node's.
@@ -728,16 +728,18 @@ which has no timeline is given a constant one then, so that no receiver reads th
 during the run; a node's timeline, like a link's, cannot change during a run, so every answer is
 the same in every partition and thread.
 
-**A failed node's processes still run** (finding K154, PLAUSIBLE): they are invoked for every
-interrupt as before -- stream arrivals that did not come through a receiver, self and remote
-interrupts, statistic wires -- and only what a model does with its failure interrupt changes
-anything. What the reference's kernel withholds from a disabled node is in its binary, and its
-models point both ways (K154 cites them); the probe that settles it is written
-(`sim/tools/opnet/probes/k154-node-fail-intrpts/`) and not yet run.
+**A failed node's processes still run** (finding K154, open, VERIFIED against us on
+2026-12-30): they are invoked for every interrupt as before -- stream arrivals that did not come
+through a receiver, self and remote interrupts, statistic wires -- and only what a model does with
+its failure interrupt changes anything. **The reference's kernel does the opposite**: run `k` of
+`sim/tools/opnet/probes/node-link-fail/` shows a disabled node's modules taking no interrupt at
+all, none deferred to the recovery, and a stream arrival left queued in its stream. Its failure
+and recovery interrupts are delivered inside the writer's `condition` write and not to the writer
+(finding K190). Neither is changed here yet.
 For a node or a link, a call that changes nothing (recovering what is up, failing what is down) is
-refused, `InvalidArgument`, **pending finding K153's probe** -- the reference's tables may hold
-such a row, and whether its kernel interrupts on it is K153's open question. From a table the same
-write is taken as changing nothing and posts nothing, the same open choice; it is not refused.
+refused, `InvalidArgument` -- a choice of this API's. From a table the same write is taken as
+changing nothing and posts nothing, which is what the reference's kernel does (finding K153, closed
+2026-12-30 by run `c` of the `node-link-fail` probe); it is not refused.
 
 **The Failure Recovery node drives both** (finding K151, closed for such runs). The reference's
 `oms_failrec` fails a node's attached links with it by its `Node Failure Mode`

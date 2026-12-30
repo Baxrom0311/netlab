@@ -337,9 +337,41 @@ derived in it: their `meta command` names a first run that is not their case's f
 1058; read off the files on 2026-12-30 by `grep '^meta command'`). Their samples are what they
 are; their means may be an ulp from what the command writes now, and their seed-order check ran
 over the order they were given in, so the absence of a `seed-order-warning` in them says nothing
-yet. Re-deriving them from their staging files is open. The test is
+yet. The test is
 `tests/test_opnet_export.cpp`, "a case's reference is the same file whatever order its staging
 documents are given in".
+
+**Re-derived 2026-12-30.** Six of those seven, and the three `stb-*` files, which were written the
+same way on 2026-12-26 (first run 0781), were derived again from their kept staging files with the
+command as it now stands (producer: `netlab-validate parse-export --case <id> <staging>/*.txt` at
+`987b801d`, GCC 15.2 Debug with ASan and UBSan; staging under
+`~/netlab-oracles/opnet/ema/refroot/`). In all nine every `sample` line came out byte for byte as
+shipped, which is also what identified the staging directory where a case has two
+(`eth-coax-collisions`: `staging-2026-12-12`, not the capture of 2026-12-10 beside it;
+`udp-app-throughput`: `staging`, not `staging-ripdefault`). What moved:
+
+| file | means moved, in their last digits | provenance |
+|---|---|---|
+| `dist-outcome-visualizer` | 2 of 8 | `exported` and `command` now the first seed's, 1415 |
+| `eth-coax-collisions` | 3 of 10 | `command` now seed 1 |
+| `eth-switched-lan` | 0 of 6 | `exported` and `command` now seed 1; `derived-by` added |
+| `mm1-queue` | 2 of 5 | `exported` and `command` now seed 7182 |
+| `udp-app-throughput` | 0 of 9 | `command` now seed 1; `derived-by` and `statistic-selection` added |
+| `wlan-dcf-two-station` | 2 of 29 | `exported` and `command` now seed 1415 |
+| `stb-initial` | 10 of 21 | `exported` and `command` now seed 1415 |
+| `stb-new-root` | 7 of 21 | the same |
+| `stb-new-port-path-cost` | 9 of 21 | the same |
+
+No `seed-order-warning` and no `lattice-warning` fires in any of the nine, now that the check reads
+the runs in the case's order. Two of the files are the command's output plus lines written by
+hand when they were first captured, carried over verbatim because they are provenance:
+`eth-switched-lan` keeps its `captured-by` and `seed-sensitivity` lines and `mm1-queue` its
+`captured-by` line.
+
+`aloha-bus-collisions` is not among them. The command does not reproduce its shipped samples: it
+is one of the two summary-export files, it was derived on 2026-12-10, and the correction of
+2026-12-11 for the converter's terminator in a summary row's element count (`83f76ab2`) was never
+applied to it. It is re-derived on its own, because there the values change.
 
 `NETLAB_DRY_RUN=1` makes both scripts print their batch commands instead of running them; that is
 how the command construction is tested without a VM.
