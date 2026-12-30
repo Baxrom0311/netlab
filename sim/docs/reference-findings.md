@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 95
+    open findings: 96
 
 ## Settled by a reading, and NOT a finding
 
@@ -4334,6 +4334,82 @@ should not spend it again.
   kept) rows 2, 3, 4 and 6 fail 9, 6, 10 and 5 figures and the W7 test fails (27 for 35, 573 for
   604); restored, all pass.
 
+### W34 — an exponential with a mean of zero ended the run here; the reference loads it
+
+- **Module:** process
+- **Status:** closed 2026-12-28 on branch `sim/wlan-pcf-vs-dcf`, VERIFIED for the load, by the
+  reference's own run; what the reference DRAWS from it is unverified.
+- **Reference:** `traf_gen/bursty_source.pr.c:192-193` loads `OFF State Time` at initialisation
+  through `oms_dist_load_from_string`, which ends the run on a nil handle
+  (`oms_dist_support.ex.c:239-246`, finding N7). The reference's example network
+  `WLAN/PCF_vs_DCF` gives its access point an `OFF State Time` of `exponential (0)`
+  (`NLVCx5.em.c`, the scenario dump of `validation-candidates/run2-beacon-2026-12-24`), and all
+  twenty runs of its capture (`cap5-2026-12-24`) ran their 60 s. So the kernel's `op_dist_load`
+  accepts a zero mean.
+- **Ours:** `sim/modules/process/src/kp.cpp`, `op_dist_load`, handed `exponential` to
+  `rng::Distribution`, which refuses a non-positive mean as its own contract
+  (`sim/modules/rng/src/pdf_spec.cpp`, `Kind::Exponential`).
+- **What differs:** the load failed, `DistAttr::load` ended the run as N7 makes it, and
+  `wlan-pcf-vs-dcf` stopped at t = 0 with `Error loading distribution "exponential (0)"`.
+- **Observable:** a run that ends at t = 0. Any scenario with a zero exponential mean in any
+  distribution attribute.
+- **Fixed:** `op_dist_load` loads `exponential` with a mean of exactly 0 as the distribution it
+  degenerates to, `constant (0)`: mean 0, variance 0. A negative mean is still refused. NOT
+  verified, and the reason the status says so: whether the reference's kernel draws a random
+  number for that outcome. `-0 * log (u)` is 0 either way, so the outcome agrees; a constant
+  consumes no draw, so under per-process streams (finding N2) the access point's later draws move.
+  That shifts which numbers it draws, not their distribution.
+- **Tests:** `netlab_process_tests "W34*"` (`sim/modules/process/tests/test_kp.cpp`). Falsified:
+  on the commit before the fix it fails (`op_dist_load ("exponential", 0, 0)` has no value, test
+  line 281); with it, 6 of 6 assertions pass (Debug, ASan and UBSan, GCC 15.2.0, 2026-12-28).
+
+### W35 — a reference MAC on this medium reads a reception end time that nothing writes, and is handed every overlapping frame
+
+- **Module:** refport
+- **Status:** open, VERIFIED 2026-12-28: read on both sides, and measured as a crash of
+  `wlan-pcf-vs-dcf` at seed 1415. Fixed for that case's builder on branch `sim/wlan-pcf-vs-dcf`;
+  the other pipelines that carry the reference's MAC do not install the fix yet, which is why the
+  entry stays open.
+- **Reference:** `pipeline_stages/wlan_power.ps.c:140-306`. The power stage reads the state the
+  MAC hangs on its receiver channel (`op_ima_obj_state_get`, `:159-160`; the MAC sets it at
+  `wireless_lan/wlan_mac.pr.c:1576-1597`). A frame that arrives while `rx_end_time` is still ahead
+  is made noise (`:178-179`, `:255-259`), a frame at or below the threshold too (`:183`, strict),
+  and every frame above the threshold moves `rx_end_time` out to its own end (`:292-306`). The MAC
+  clears `receiver_busy` and `collision` only once `rx_end_time` has passed (`wlan_mac.pr.c:4366`
+  on a frame's arrival, `:6721` on the busy statistic's fall).
+- **Ours:** `sim/modules/wireless/src/medium.cpp` locks on to every reception (its own note on
+  `write_reception_stats`, and finding W19), and nothing in the pipeline wrote the MAC's state.
+  The refmac pipelines installed the reference's `wlan_txdel` and `wlan_ber` and not its
+  `wlan_power`: `sim/modules/validate/src/case_wlan_dcf.cpp` (the two-station refmac case and
+  the refmac grid), `sim/modules/refport/tests/test_wlan_mac.cpp`,
+  `sim/modules/model/tests/test_wlan_devices.cpp` and `sim/modules/model/tests/test_device_coverage.cpp`.
+- **What differs:** the MAC read `rx_end_time = 0`, so it took its receiver for idle at the end of
+  the first of two overlapping frames, and it was handed the second frame too. At seed 1415,
+  `PCF_wkstn 1`: a collision from 0.1515249 s to 0.1522769 s; the EIFS deference ended inside it at
+  0.1522009 s and drew an 11-slot backoff; the second frame then arrived in BACKOFF, which goes to
+  DEFER on `FRAME_RCVD` without cancelling the backoff (the cancel sits under `RECEIVER_BUSY_HIGH`,
+  which the collision flag masks); the deference after it drew a second backoff. Both fired, at
+  0.152750940 s and 0.153223012 s, and each built a fresh data frame: the second found the
+  fragmentation buffer empty (`op_sar_srcbuf_seg_remove` nil, 1560 bits asked of 0), sent a frame
+  with no body, and a receiver read the unset field at 0.294463843 s -- an uninitialised `Packet*`
+  (`wlan_mac.pr.c:4970`, the result unchecked) and a SEGV in `op_sar_rsmbuf_seg_insert`.
+- **Observable:** in `wlan-pcf-vs-dcf`, a crash 0.29 s into seed 1415 (Debug, ASan and UBSan, GCC
+  15.2.0, `netlab_wlan_pcf_tests "[pcf][smoke]"`, 2026-12-28). Wherever frames overlap at a
+  reference MAC on this medium: duplicate transmissions, frames received that the reference
+  counts as noise, and busy periods that end early. Not yet measured in the two-station refmac
+  case or the grid.
+- **Fixed, for `wlan-pcf-vs-dcf`:** `refport::wlan_power_stage` (`sim/modules/refport/src/ref_wlan_stages.cpp`,
+  the decision in `sim/modules/refport/src/ref_wlan_power.c`), installed by
+  `sim/modules/validate/src/case_wlan_pcf.cpp`. The promotion's `Accept` write (`:199-201`) and the
+  beacon-reliability evaluation (`:238-277`) stop the run rather than be skipped; neither is
+  reachable in that case (one band, roaming off). With it the smoke run passes: 2 s, 170684
+  events, every station's MAC delivering.
+- **Open:** install the stage in `case_wlan_dcf.cpp`'s two builders and the three tests, and re-run
+  the refmac grid and the two-station refmac case, whose figures were taken without it.
+- **Tests:** `netlab_refport_tests "[w35]"` (the lock decision, 11 assertions) and
+  `netlab_wlan_pcf_smoke`. Falsified: on 54fa2fd6, which is this branch before the stage, the
+  smoke run ends in the SEGV above; with it, it passes.
+
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
 - **Module:** wireless
@@ -6338,11 +6414,11 @@ should not spend it again.
   `min`, `location`, `shape` and arg1 against `variance`, `shape`, `max`, `scale`
   (+ `success_prob` in the scaled form). Anything else non-numeric is NOT rejected -- it goes
   through `atof`, which yields 0, so `exponential (abc)` is `exponential (0)` there and a fatal
-  parse failure here. Not shipped, because whether `op_dist_load ("exponential", 0, 0)` is itself
-  an error in the reference's kernel is not readable from the extraction (our `rng` refuses a
-  non-positive exponential mean, `sim/modules/rng/src/pdf_spec.cpp:177-178`), and the two would
-  then agree anyway for that name. Recorded here rather than guessed; a new entry is not worth it
-  until a case needs it.
+  parse failure here. Not shipped. That `op_dist_load ("exponential", 0, 0)` is NOT an error in
+  the reference's kernel was settled 2026-12-28 by a case that needed it (finding W34), and ours
+  now loads it too, so for that name the two no longer agree: `exponential (abc)` loads as a zero
+  mean there and is refused here. Still recorded rather than shipped, because no case writes a
+  non-numeric argument.
 
 ### N8 — the reference's own Erlang moment helpers contradict its own argument names
 

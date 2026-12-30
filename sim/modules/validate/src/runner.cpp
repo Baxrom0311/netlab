@@ -2,6 +2,7 @@
 
 #include "case_eth_switched_lan.hpp"
 #include "case_wlan_dcf.hpp"
+#include "case_wlan_pcf.hpp"
 #include "case_atm_svc_call.hpp"
 #include "case_atm_cbr_ubr.hpp"
 #include "case_ip_forward_chain.hpp"
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <set>
@@ -486,6 +488,7 @@ RunnerRegistry builtin_runners() {
     r.add("eth-switched-lan", run_eth_switched_lan);  // src/case_eth_switched_lan.cpp
     r.add("wlan-dcf-two-station", run_wlan_dcf_two_station);  // src/case_wlan_dcf.cpp
     r.add("wlan-dcf-two-station-refmac", run_wlan_dcf_two_station_refmac);  // src/case_wlan_dcf.cpp
+    r.add("wlan-pcf-vs-dcf", run_wlan_pcf_vs_dcf);  // src/case_wlan_pcf.cpp
     r.add("atm-uni-svc-call", run_atm_uni_svc_call);  // src/case_atm_svc_call.cpp
     r.add("atm-cbr-ubr-priority", run_atm_cbr_ubr_priority);  // src/case_atm_cbr_ubr.cpp
     r.add("ip-forward-chain", run_ip_forward_chain);
@@ -652,6 +655,98 @@ Verdict worst(Verdict a, Verdict b) {
 
 }  // namespace
 
+namespace {
+// measured.tsv: a comment line naming the case and the seed, then one line per statistic of the
+// case, `<key> TAB <value>` with the value at 17 significant digits, or `<key> TAB ! TAB <reason>`
+// for a statistic that could not be measured. A key holds no tab (StatKey::to_string).
+std::string measured_text(const ValidationCase& c, std::uint64_t seed,
+                          const std::map<std::string, Result<double>>& vals) {
+    std::string out = "# netlab-validate measured " + c.id + " seed " + std::to_string(seed) + "\n";
+    for (const auto& [k, v] : vals) {
+        out += k;
+        out += '\t';
+        if (v) {
+            char buf[40];
+            std::snprintf(buf, sizeof buf, "%.17g", *v);
+            out += buf;
+        } else {
+            out += "!\t" + v.error().message;
+        }
+        out += '\n';
+    }
+    return out;
+}
+
+Result<std::map<std::string, Result<double>>> read_measured(const fs::path& p, const ValidationCase& c,
+                                                           std::uint64_t seed) {
+    std::ifstream in(p);
+    if (!in) return fail(Errc::NotFound, "no measured numbers for seed " + std::to_string(seed) + " at " + p.string() +
+                                             " (run it first: netlab-validate run-seed " + c.id + " --seed " +
+                                             std::to_string(seed) + ")");
+    std::string line;
+    const std::string header = "# netlab-validate measured " + c.id + " seed " + std::to_string(seed);
+    if (!std::getline(in, line) || line != header)
+        return fail(Errc::InvalidArgument, p.string() + " is not the measured file of " + c.id + " seed " +
+                                               std::to_string(seed));
+    std::map<std::string, Result<double>> out;
+    while (std::getline(in, line)) {
+        const auto tab = line.find('\t');
+        if (tab == std::string::npos) return fail(Errc::InvalidArgument, p.string() + ": a line without a tab");
+        const std::string key = line.substr(0, tab);
+        const std::string rest = line.substr(tab + 1);
+        if (rest.starts_with("!\t")) {
+            out.emplace(key, fail(Errc::Run, rest.substr(2)));
+            continue;
+        }
+        char* end = nullptr;
+        const double v = std::strtod(rest.c_str(), &end);
+        if (end == rest.c_str() || *end != '\0') return fail(Errc::InvalidArgument, p.string() + ": '" + rest + "' is not a number");
+        out.emplace(key, v);
+    }
+    for (const auto& t : c.stats)
+        if (!out.contains(t.key.to_string()))
+            return fail(Errc::InvalidArgument, p.string() + " has no line for " + t.key.to_string() +
+                                                   " (written by another definition of the case?)");
+    for (const auto& [k, v] : out)
+        if (c.find_stat(k) == nullptr)
+            return fail(Errc::InvalidArgument, p.string() + " has a line for " + k +
+                                                   ", which the case does not compare (written by another "
+                                                   "definition of the case?)");
+    return out;
+}
+}  // namespace
+
+Result<std::filesystem::path> run_case_seed(const ValidationCase& c, const RunnerRegistry& runners,
+                                            const RunOptions& opt, std::uint64_t seed) {
+    if (auto r = c.validate(); !r) return std::unexpected(r.error());
+    if (std::find(c.seeds.begin(), c.seeds.end(), seed) == c.seeds.end())
+        return fail(Errc::InvalidArgument, "seed " + std::to_string(seed) + " is not one of case '" + c.id + "''s");
+    if (c.model.kind != ModelKind::Builtin) return fail(Errc::InvalidArgument, "run-seed runs built-in cases only");
+    const CaseRunner* runner = runners.find(c.model.builder);
+    if (!runner) return fail(Errc::NotFound, "case '" + c.id + "': no runner named '" + c.model.builder + "'");
+    const fs::path dir = case_work_dir(opt, c.id) / ("seed-" + std::to_string(seed));
+    RunRequest rq;
+    rq.kase = &c;
+    rq.seed = seed;
+    rq.partitions = c.partitions;
+    rq.threads = c.threads;
+    rq.out_dir = dir / "run";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    if (auto r = ensure_dir(dir); !r) return std::unexpected(r.error());
+    auto out = (*runner)(rq);
+    if (!out) return std::unexpected(out.error());
+    auto vals = measure_run_each(c, *out);
+    if (!vals) return std::unexpected(vals.error());
+    if (!opt.keep_runs) fs::remove_all(rq.out_dir, ec);
+    const fs::path file = dir / "measured.tsv";
+    std::ofstream f(file, std::ios::binary | std::ios::trunc);
+    f << measured_text(c, seed, *vals);
+    f.close();
+    if (!f) return fail(Errc::Io, "cannot write " + file.string());
+    return file;
+}
+
 Result<CaseResult> run_case(const ValidationCase& c, const RunnerRegistry& runners, const RunOptions& opt) {
     if (auto r = c.validate(); !r) return std::unexpected(r.error());
     CaseResult res;
@@ -707,7 +802,21 @@ Result<CaseResult> run_case(const ValidationCase& c, const RunnerRegistry& runne
     // be measured costs its own comparison (Verdict::Error with the reason) and nothing else, so
     // the report of every other case and statistic survives.
     std::map<std::string, std::string> stat_errors;
-    for (std::uint64_t seed : c.seeds) {
+    if (!opt.measured_dir.empty()) {
+        // The seeds were run by run_case_seed, one process each; their numbers are read back in the
+        // case's seed order, which is the order the in-process loop below appends them in.
+        for (std::uint64_t seed : c.seeds) {
+            auto vals = read_measured(opt.measured_dir / c.id / ("seed-" + std::to_string(seed)) / "measured.tsv", c, seed);
+            if (!vals) return std::unexpected(vals.error());
+            for (const auto& [k, v] : *vals) {
+                if (v)
+                    measured[k].push_back(*v);
+                else
+                    stat_errors.try_emplace(k, v.error().message);
+            }
+        }
+    }
+    for (std::uint64_t seed : opt.measured_dir.empty() ? c.seeds : std::vector<std::uint64_t>{}) {
         RunRequest rq;
         rq.kase = &c;
         rq.seed = seed;
@@ -728,7 +837,7 @@ Result<CaseResult> run_case(const ValidationCase& c, const RunnerRegistry& runne
         }
         if (!opt.keep_runs) fs::remove_all(rq.out_dir, ec);
     }
-    if (!opt.keep_runs) {
+    if (!opt.keep_runs && opt.measured_dir.empty()) {
         std::error_code ec;
         fs::remove_all(work, ec);
     }
