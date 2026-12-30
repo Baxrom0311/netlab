@@ -365,7 +365,7 @@ TEST_CASE("every library device holding ip_dispatch has its interfaces' streams 
     CHECK(with_ip == 213);
 }
 
-// Finding NATIVE_GATEWAY_K: our ip_dispatch declares `gateway` 0 (ip/src/dispatch.cpp), where
+// Finding K220: our ip_dispatch declares `gateway` 0 (ip/src/dispatch.cpp), where
 // ip/ip_dispatch.pr.m declares "Enabled" (symbol value 1). 149 library node models leave the
 // attribute at the .pr.m's default -- module_attrs.tsv lists each as a `restates` -- so in the
 // reference they route, and a library router built here does not. Measured by running one: two
