@@ -202,6 +202,17 @@ extern "C" const char* __lsan_default_suppressions() {
            // nine run the 10 ms instead of ending at t = 0, LSan counts 101280 bytes in 1755
            // allocations under this line.
            "leak:llm_mac.pr.c\n"
+           // umts_gtp and umts_sgsn, the UMTS core network's (tests/test_umts_devices.cpp): what
+           // their begsim allocates for the run -- the state block's records and lists
+           // (refport/ref/src/umts_gtp.pr.c:558, :604, and the IP discovery's list at :385), the
+           // `udp_command_v3` ICI and the receive ports' records (:777-780, :805), and the SGSN's
+           // discovery list (umts_sgsn.pr.c:2158). Neither has a
+           // termination block (umts_gtp.pr.c:4279, umts_sgsn.pr.c:4723). Measured in this binary
+           // 2026-12-30 (GCC 15 Debug, tip a4803112, the three [umts] cases, no suppression for
+           // them): 2520 bytes in 52 direct allocations, every one with a frame in one of the two
+           // files, and 54672 bytes in 426 reachable only from those.
+           "leak:umts_gtp.pr.c\n"
+           "leak:umts_sgsn.pr.c\n"
            // A configured ip_traf_gen flow's table, allocated when the flows are read
            // (ref/src/ip_traf_gen.pr.c:203-226) and kept for the run. The Raw Packet Generator frees
            // nothing it allocates for the life of the run either: the dispatch record
