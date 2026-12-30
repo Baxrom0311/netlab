@@ -13,7 +13,7 @@ add_library(netlab_registry
   src/instantiate.cpp)
 target_include_directories(netlab_registry PUBLIC include)
 target_link_libraries(netlab_registry PUBLIC
-  netlab_process netlab_model netlab_netmodel netlab_cli_registry netlab_warnings
+  netlab_process netlab_model netlab_devices netlab_netmodel netlab_cli_registry netlab_warnings
   netlab_apps netlab_arp netlab_atm netlab_bgp netlab_eigrp netlab_ethernet netlab_framerelay
   netlab_ip netlab_isis netlab_mpls netlab_multicast netlab_openflow_model netlab_ospf
   netlab_refport netlab_rip

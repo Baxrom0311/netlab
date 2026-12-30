@@ -108,7 +108,7 @@ add_test(NAME netlab_model_cli_roundtrip
 # kernel; this target is the only thing in the tree that links the format and `netlab_process`
 # together, which is what instantiating a library device needs. Keeping it apart means the loader,
 # the validator and the writer stay runnable without a simulation kernel.
-add_library(netlab_devices src/device_instance.cpp)
+add_library(netlab_devices src/device_instance.cpp src/attr_write.cpp)
 target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_warnings)
 
 # --- the device coverage census ------------------------------------------------------------
