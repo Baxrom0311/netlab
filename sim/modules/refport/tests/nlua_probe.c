@@ -57,6 +57,11 @@ nlua_probe (char which, char* buf, int cap)
 	const char		NLUA_WHICH = which;
 	char			myname [128];
 	Packet*			pk;
+	Packet*			pk2;
+	int			idx;
+	OpT_Int64		lv;
+	OpT_Packet_Id	pkid;
+	Objid			oid;
 	void*			p;
 	int			iv;
 	double			dv;
@@ -65,5 +70,5 @@ nlua_probe (char which, char* buf, int cap)
 	nlua_buf = buf; nlua_cap = cap; nlua_len = 0;
 	if (cap > 0) buf [0] = 0;
 #include "nlua_code.c"
-	(void) rc2; (void) dv; (void) p; (void) pk;
+	(void) rc2; (void) dv; (void) p; (void) pk; (void) pk2; (void) idx; (void) lv; (void) pkid; (void) oid;
 	}

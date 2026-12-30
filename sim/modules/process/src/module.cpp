@@ -798,14 +798,14 @@ KpStatus ProcessorModule::pk_send(packet::Packet pk, int outstrm, SimTime extra_
     ProcessorModule* dest = net_->module(o.dest_module);
     if (!dest) return kp_fail(KpError::InvalidStream);
     if (o.link_may_fail) {
-        // A link's carrier, and the link has a failure timeline: the packet is delivered only if
-        // the link is up from now until it arrives (Network::fail, finding K150). Otherwise it is
-        // lost here, and the send still succeeds -- the sender of a packet onto a failed link is
-        // not told. The timeline is fixed before the run, so this is a function of time alone.
+        // A link's carrier, and the link has a failure timeline: the link's state at the SEND
+        // decides (Network::fail, finding K150, measured in the reference): up now, the packet is
+        // delivered, even if the link fails while it is on it; down now, it is lost here, and the
+        // send still succeeds -- the sender of a packet onto a failed link is not told. The
+        // timeline is fixed before the run, so this is a function of time alone.
         const bool now_forced = forced || o.method == IntrptMethod::Forced;
         if (extra_delay < SimTime{} && !now_forced) return kp_fail(KpError::InvalidArgument);
-        const SimTime now = kctx_->now();
-        if (!net_->link_carries(o.link, now, now_forced ? now : now + o.delay + extra_delay)) {
+        if (!net_->link_up(o.link, kctx_->now())) {
             ++o.link_drops;
             return {};
         }

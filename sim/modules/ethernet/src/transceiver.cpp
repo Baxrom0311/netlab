@@ -119,8 +119,24 @@ bool PtpReceiver::fed_by_hub() {
     return hub;
 }
 
+bool PtpTransmitter::link_down_now() {
+    auto* m = op_kp_module();
+    if (m == nullptr) return false;
+    const auto link = m->network().link_of(self_);
+    return link && !m->network().link_up(*link, op_sim_time().value_or(SimTime{}));
+}
+
 void PtpTransmitter::start_next(std::size_t k) {
     Channel& c = ch_[k];
+    // A frame that reaches the transmitter while its link is down is not transmitted: no busy
+    // statistic, no transmission time, and the next frame is taken at once. It is handed to the
+    // link's carrier all the same, which loses it and counts it (Network::link_drops). The
+    // reference does this: in run `m` of the node-link-fail probe a frame sent on the disabled
+    // link makes no busy-statistic interrupt at its sender and never arrives (finding K150).
+    while (!c.queue.empty() && link_down_now()) {
+        (void)op_pk_send(std::move(c.queue.front()), static_cast<int>(k));
+        c.queue.pop_front();
+    }
     if (c.queue.empty()) return;
     packet::Packet pk = std::move(c.queue.front());
     c.queue.pop_front();
@@ -175,15 +191,10 @@ void PtpTransmitter::idle_exit() {
                     (void)op_stat_write(c.busy_stat, 0.0);
                     if (peer_rx_ != process::kInvalidObjId) {
                         const SimTime now = op_sim_time().value_or(SimTime{});
-                        // The abort travels the link as the frame did, so a link down at any
-                        // instant of [now, now + delay] does not carry it either (finding K150).
-                        // It is a remote interrupt and not a packet, so the carrier's own check
-                        // does not see it.
-                        bool carried = true;
-                        if (auto* m = op_kp_module())
-                            if (auto link = m->network().link_of(self_))
-                                carried = m->network().link_carries(*link, now, now + prop_delay_);
-                        if (carried) (void)op_intrpt_schedule_remote(now + prop_delay_, kTrxAbort, peer_rx_);
+                        // The abort travels the link as the frame did, so the link's state when
+                        // it is sent decides whether it arrives (finding K150). It is a remote
+                        // interrupt and not a packet, so the carrier's own check does not see it.
+                        if (!link_down_now()) (void)op_intrpt_schedule_remote(now + prop_delay_, kTrxAbort, peer_rx_);
                     }
                 }
                 start_next(0);

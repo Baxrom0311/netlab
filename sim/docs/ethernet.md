@@ -327,8 +327,15 @@ Here:
   The hub's deference cells are written into its clients directly (`hub.cpp`, as the studied model
   writes their state variables) and are not routed through the link, failed or not -- also as
   the reference does.
+* **A frame that reaches `eth_pt_tx` while its link is down is not transmitted** (finding K150,
+  closed 2026-12-30): no busy statistic and no transmission time, and the next queued frame is
+  taken at once; the frame goes to the link's carrier, which loses and counts it. A frame whose
+  transmission started while the link was up is delivered even if the link fails before it
+  arrives. Both are the reference's behaviour, measured by runs `l` and `m` of the
+  `node-link-fail` probe (`sim/docs/process.md` 8.1c).
 * **The abort that follows a jammed frame** is a remote interrupt to the far receiver, not a
-  packet, so the transceiver checks the link itself before sending it (`transceiver.cpp`).
+  packet, so the transceiver checks the link itself before sending it, by the link's state at
+  that instant (`transceiver.cpp`).
 * **`EthBuilder::set_link_objects(true)`** builds point transceivers and joins ports with
   `Network::add_link`, naming a link by its two nodes (`HUB <-> SW`). Off by default: every case
   built before it keeps its object ids and so its random streams (`process.md` 8.1).
