@@ -19,7 +19,8 @@ FormatDef igmp_def() {
         FieldDef::uint_("checksum", 16),
         FieldDef::uint_("group address", 32),
     };
-    return d;
+    // Set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(std::move(d), {"type", "max resp time", "checksum", "group address"});
 }
 
 FormatDef pim_def() {
@@ -34,7 +35,8 @@ FormatDef pim_def() {
         FieldDef::uint_("message", 0),
         FieldDef::packet("data pkt"),
     };
-    return d;
+    // Set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(std::move(d), {"ver", "type", "reserved", "checksum"});
 }
 
 }  // namespace
