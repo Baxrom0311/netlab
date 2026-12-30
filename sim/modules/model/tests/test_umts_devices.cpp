@@ -1,25 +1,34 @@
-// The library's UMTS core-network devices that hold the reference's umts_gtp and umts_sgsn, built
-// from their device documents and run (D3).
+// The library's UMTS core-network devices that hold the reference's umts_gtp and umts_sgsn -- the
+// three GGSNs and the three SGSN gateways -- built from their device documents and run (D3).
 //
-// MEASURE: this file is being written from runs; the hidden case below prints what each device
-// does, and the assertions follow from it.
+// What is asserted is what each does today, read from its code and measured on this tree (GCC 15.2
+// Debug, ASan and UBSan, 2026-12-30), and every one of them ends at t = 0 for a reason of this
+// product's, not the reference's:
+//  - Their modules start in name order, the reference's in its node model's object order
+//    (finding K192). `gtp` sorts before `udp` and `ip`, so its zero-time steps run before theirs:
+//    at `init_before_ip1` it sends UDP its CREATE_PORT command while UDP is still in `init`
+//    waiting for its own zero-time step (sim/modules/udp/src/udp.cpp), UDP takes the command as
+//    that step and leaves the ICI's status 0, and the GTP ends the run on the status it reads back
+//    (ref/src/umts_gtp.pr.c:775-786). UDP then gets its real step in `idle` and reports it.
+//  - A GGSN runs as an SGSN, because the document's `UMTS node type` is not applied yet (finding
+//    K181). Given its node type here, a GGSN looks for its node's IP in its begsim
+//    (umts_gtp.pr.c:570, :387-404), and IP, later in name order, has not registered.
+// Beyond what is asserted: given a loopback, the atm8 GGSN and the three gateways fault in
+// ams_ipif_v4 (nato.ex.c:607, through ip_rtab_intf_lower_layer_address_register) on the
+// network-wide address table this product's IP does not build; branch sim/ip-address-table builds
+// it. And a nil process handle (finding K179) is not reached by any of them today.
 //
 // Our own code; the models it asserts on are the reference's (refport/ref/src/umts_gtp.pr.c,
 // umts_sgsn.pr.c).
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <functional>
-#include <iostream>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -79,9 +88,10 @@ constexpr const char* kGgsns[] = {"umts_ggsn_slip8_adv", "umts_ggsn_ethernet2_sl
 constexpr const char* kSgsnGateways[] = {"umts_sgsn_ethernet9_atm_slip_adv", "umts_sgsn_ethernet_atm9_slip_adv",
                                          "umts_sgsn_ethernet_atm_slip9_adv"};
 
-// The settings the device library does not carry yet (finding K181): the GGSN's node type, and a
-// loopback with an address. STANDS IN until branch sim/device-module-attrs lands the node models'
-// module attributes, and an address for the loopback (finding K180).
+// The settings the device library does not apply yet: the GGSN's node type (finding K181), and a
+// loopback with an address (K181 for the row, K180 for the address). STANDS IN until the branch
+// that applies the documents' module attributes (C) lands, and the loopback's address until K180
+// closes.
 struct Helper {
     bool ggsn = false;              // gtp's `UMTS node type` = GGSN (1), as the GGSN node models set
     std::string loopback;           // empty: none
@@ -143,55 +153,82 @@ UmtsRun run_umts(const std::vector<std::pair<std::string, Helper>>& nodes, std::
     return out;
 }
 
-void print(const std::string& what, const UmtsRun& r) {
-    std::cout << "MEASURE " << what << ": ran=" << r.ran << " ended=" << r.ended << " t=" << r.end_time
-              << " msg=[" << r.end_message << "] gtp=" << r.gtp_state << " sgsn=" << r.sgsn_state
-              << " ip=" << r.ip_state << " errors=" << r.errors.size();
-    for (const auto& e : r.errors) std::cout << " | " << e;
-    std::cout << std::endl;
-}
-
-// Each measured run in a child of its own, so that one that aborts or faults is reported and the
-// rest still run. MEASURE-ONLY: removed once the assertions are written.
-void measure(const std::string& what, const std::vector<std::pair<std::string, Helper>>& nodes) {
-    std::cout << std::flush;
-    const pid_t pid = ::fork();
-    if (pid == 0) {
-        try {
-            print(what, run_umts(nodes));
-        } catch (...) {
-            std::cout << "MEASURE " << what << ": threw (a REQUIRE failed)" << std::endl;
-            std::_Exit(2);
-        }
-        std::_Exit(0);
-    }
-    int st = 0;
-    (void)::waitpid(pid, &st, 0);
-    std::cout << "MEASURE " << what << " child: " << (WIFEXITED(st) ? "exit " : "signal ")
-              << (WIFEXITED(st) ? WEXITSTATUS(st) : WTERMSIG(st)) << std::endl;
-}
-
 }  // namespace
 
-TEST_CASE("measure the UMTS devices", "[.umts_measure]") {
-    for (const char* g : kGgsns) {
-        measure(std::string(g) + " defaults", {{g, {}}});
-        measure(std::string(g) + " +ggsn", {{g, {true, ""}}});
-        measure(std::string(g) + " +ggsn+lb", {{g, {true, "192.168.10.1"}}});
-        measure(std::string(g) + " +lb", {{g, {false, "192.168.10.1"}}});
-    }
-    for (const char* g : kSgsnGateways) {
-        measure(std::string(g) + " defaults", {{g, {}}});
-        measure(std::string(g) + " +lb", {{g, {false, "192.168.20.1"}}});
-        measure(std::string(g) + " +lb with a GGSN",
-                {{g, {false, "192.168.20.1"}}, {"umts_ggsn_slip8_adv", {true, "192.168.10.1"}}});
-    }
-    for (const char* r : {"umts_rnc_atm2_eth2_slip2_adv", "umts_rnc_ethernet_atm_slip_adv", "umts_sgsn_adv"})
-        measure(std::string(r) + " defaults", {{r, {}}});
+constexpr const char* kUdpEnd =
+    "Error: process model umts_gtp received error while creating UDP ports. 0 in response to CREATE_PORT command.";
+constexpr const char* kUdpIdle = "rip_udp_v3: state 'idle' has no transition for this interrupt";
+constexpr const char* kNoIpEnd =
+    "GGSN-GTP: Incorrect number of IP modules in this GGSN node. Simulation will stop. Verify the architecture of "
+    "this GGSN node.";
+
+bool has_error(const UmtsRun& r, std::string_view text) {
+    return std::any_of(r.errors.begin(), r.errors.end(),
+                       [&](const std::string& e) { return e.find(text) != std::string::npos; });
 }
 
-TEST_CASE("a library GGSN under the defaults runs as an SGSN and finds no higher layer: refused by name",
-          "[.umts_ggsn_defaults_abort]") {
-    (void)run_umts({{"umts_ggsn_slip8_adv", {}}});
-    FAIL("the run returned");
+// Under the documents as they are: the GTP of every one of the six asks UDP for its two ports at
+// its second zero-time step, before UDP has left `init` (K192), and ends the run there. An end at
+// t = 0 still delivers the rest of that instant (sim/docs/process.md, end_cutoff), so on the
+// gateways the SGSN's own zero-time chain (INIT, three `init_before_ip`, INIT2) reaches WAIT.
+TEST_CASE("each library UMTS device ends at t = 0 on UDP's port, which its GTP asks for before UDP is up",
+          "[devices][coverage][umts]") {
+    for (const char* name : kGgsns) {
+        INFO("device " << name);
+        const UmtsRun r = run_umts({{name, {}}});
+        CHECK(r.ran);
+        CHECK(r.ended);
+        CHECK(r.end_time == 0.0);
+        CHECK(r.end_message == kUdpEnd);
+        CHECK(r.gtp_state == "init_before_ip1");
+        CHECK(r.ip_state == "inactive");  // the document carries no interface row
+        CHECK(has_error(r, kUdpIdle));
+    }
+    for (const char* name : kSgsnGateways) {
+        INFO("device " << name);
+        const UmtsRun r = run_umts({{name, {}}});
+        CHECK(r.ran);
+        CHECK(r.ended);
+        CHECK(r.end_time == 0.0);
+        CHECK(r.end_message == kUdpEnd);
+        CHECK(r.gtp_state == "init_before_ip1");
+        CHECK(r.sgsn_state == "WAIT");
+        CHECK(r.ip_state == "inactive");
+        CHECK(has_error(r, kUdpIdle));
+    }
+}
+
+// With the node type the GGSN node models set (K181), supplied here by Helper: the GTP looks for
+// its node's IP in its own begsim, which comes before IP's (K192), and ends the run. A loopback
+// changes nothing for the two GGSNs without ATM: the run ends before IP is read.
+TEST_CASE("a library GGSN given its node type looks for IP before IP has registered",
+          "[devices][coverage][umts]") {
+    for (const char* name : kGgsns) {
+        INFO("device " << name);
+        const UmtsRun r = run_umts({{name, {true, ""}}});
+        CHECK(r.ended);
+        CHECK(r.end_time == 0.0);
+        CHECK(r.end_message == kNoIpEnd);
+        CHECK(r.gtp_state == "init1");
+        CHECK(r.errors.empty());
+    }
+    for (const char* name : {"umts_ggsn_slip8_adv", "umts_ggsn_ethernet2_slip8_adv"}) {
+        INFO("device " << name << " with a loopback");
+        const UmtsRun r = run_umts({{name, {true, "192.168.10.1"}}});
+        CHECK(r.end_message == kNoIpEnd);
+        CHECK(r.ip_state == "idle");
+    }
+}
+
+// One partition, any thread count: the same. umts_gtp and umts_sgsn reach network-wide state and
+// are refused in more than one partition (finding K50; src/ref_network_wide_models.inc).
+TEST_CASE("a library UMTS device's run is the same at every thread count", "[devices][coverage][umts]") {
+    for (const char* name : {"umts_ggsn_slip8_adv", "umts_sgsn_ethernet_atm_slip9_adv"}) {
+        INFO("device " << name);
+        const UmtsRun one = run_umts({{name, {}}}, 1);
+        for (const std::uint32_t t : {2u, 4u}) {
+            INFO("threads " << t);
+            CHECK(run_umts({{name, {}}}, t) == one);
+        }
+    }
 }

@@ -808,6 +808,34 @@ runs after the loaded one in the same process, which also shows that the static 
 between runs. The two LANs give the same echoes, to the bit, at 1, 2 and 4 threads; in two
 partitions the model is refused by name (ctest `netlab_refport_refuses_llm_mac_two_partitions`).
 
+### The UMTS core network (2026-12-30)
+
+**`umts_gtp` and `umts_sgsn` run as themselves.** `umts/umts_gtp.pr.c` and `umts/umts_sgsn.pr.c`,
+verbatim in `sim/modules/refport/ref/src/` (provenance headers), with the one support file their
+closure lacked, `umts/umts_logical_ch_support.ex.c`; the other three (`umts_support`,
+`umts_pathloss_file_support`, `oms_wireless_support`) were already built for `umts_layer1_mgr`.
+Their tables are `pr_fsm_table.py`'s and their defaults `prm_attrs.py`'s
+(`src/refport_tail_models.cpp`, `umts_gtp_table`, `umts_sgsn_table`). Both reach network-wide state
+and are refused in more than one partition (finding K50). The registry's `OMSC_PR_PROHANDLE`
+attribute "process handle", which the GGSN sets and the SGSN reads, is carried
+(`tests/test_pr_prohandle.cpp`).
+
+**They complete six devices, all D2:** the three GGSNs (`umts_ggsn_slip8_adv`,
+`umts_ggsn_ethernet2_slip8_adv`, `umts_ggsn_atm8_ethernet8_slip8_adv`) and the three SGSN gateways
+(`umts_sgsn_ethernet9_atm_slip_adv`, `umts_sgsn_ethernet_atm9_slip_adv`,
+`umts_sgsn_ethernet_atm_slip9_adv`), which need both models. `netlab_census --write` on the branch
+merged with main `839cd425`, GCC 15.2.0 Debug ASan/UBSan: registry 177 -> 179, D1 237 -> 243, D2
+234 -> 240. `umts_sgsn_adv` (it needs `umts_atm_iface`) and the RNCs stay short.
+
+**D3** (`netlab_device_coverage_tests "[umts]"`, `sim/modules/model/tests/test_umts_devices.cpp`):
+every one of the six ends at t = 0, and on causes of ours. The GTP asks UDP for its ports before
+UDP has finished starting, because the documents' modules start in name order and the node
+model's start in object order (finding K192); a GGSN runs as an SGSN because its node type is
+carried but not applied (K181), and given its node type it looks for IP before IP has registered
+(K192 again). With a loopback added, the atm8 GGSN and the gateways fault in `ams_ipif_v4` on the
+network-wide address table this product's IP does not build (`nato.ex.c:607`); branch
+`sim/ip-address-table` builds it.
+
 ### The census
 
 **The figures, generated.** The block below is written by `netlab_census --write`
