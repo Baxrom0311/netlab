@@ -110,8 +110,8 @@ struct Stations {
     std::string attach_error;
 
     explicit Stations(process::NetworkConfig cfg, double distance_m = 10.0) {
-        REQUIRE(shared->pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
-        REQUIRE(shared->pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
+        // The reference's wlan_txdel, wlan_ber and wlan_power (findings K113 and W35).
+        REQUIRE(refport::install_wlan_stages(*shared).has_value());
         net = std::make_unique<process::Network>(cfg);
         // The reference's packet formats first: the wireless module registers its own `wlan_mac`
         // and `wlan_control` only when the name is free, and the reference's MAC writes the
@@ -334,8 +334,8 @@ struct StationAndBridge {
     model::DeviceInstance a, br, sw;
 
     StationAndBridge(bool access_point, std::int64_t dest, std::uint32_t threads = 1) {
-        REQUIRE(shared->pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
-        REQUIRE(shared->pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
+        // The reference's wlan_txdel, wlan_ber and wlan_power (findings K113 and W35).
+        REQUIRE(refport::install_wlan_stages(*shared).has_value());
         net = std::make_unique<process::Network>(process::NetworkConfig{.seed = 11, .threads = threads});
         REQUIRE(refport::register_wlan_formats(net->formats()).has_value());
         REQUIRE(registry::register_all_process_models(*net, env).refusals.empty());
