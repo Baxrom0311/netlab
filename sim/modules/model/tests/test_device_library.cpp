@@ -441,10 +441,19 @@ TEST_CASE("every library statistic wire carries the reference's triggers", "[mod
 // The values a node model sets on its process modules (sim/tools/opnet/nodelib_attrs.py,
 // sim/docs/node-models.md section 2b). module_attrs.tsv records every assignment of every imported
 // node model and what became of it; a `carried` one is in the documents and nothing else is, so
-// the file and the documents cannot drift apart. The counts are the import of 2026-12-28 and are
-// asserted, so a re-import that types more or fewer is red here and has to say why.
+// the file and the documents cannot drift apart. The counts are asserted, so a re-import that
+// types more or fewer is red here and has to say why: the import of 2026-12-28, and since
+// 2026-12-30 (branch sim/device-stale-fields) a row field the .pr.m's row no longer declares is
+// dropped and named in the record's detail, `dropped <path>: <reason>`, instead of refusing the
+// whole value. kFieldsDropped counts those fields, and the rest split them by what the row now
+// declares under that name deeper down (nodelib_attrs.moved): kFieldsDroppedLost, a field whose
+// default the value differs from; kFieldsDroppedEqual, one whose default it equals;
+// kFieldsDroppedUntyped, one where it does not type -- all 285 are `Redistribution` "Off", a symbol
+// the moved field's map no longer holds, left for the branch that applies the routing families (C3).
 namespace {
-constexpr std::size_t kAttrsCarried = 2479, kAttrsRestated = 15786, kAttrsRefused = 4868, kAttrsOutOfScope = 5230;
+constexpr std::size_t kAttrsCarried = 3183, kAttrsRestated = 15879, kAttrsRefused = 4071, kAttrsOutOfScope = 5230;
+constexpr std::size_t kFieldsDropped = 5279, kFieldsDroppedLost = 0, kFieldsDroppedEqual = 694,
+                      kFieldsDroppedUntyped = 285, kFieldsDroppedRedistributionOff = 285;
 }  // namespace
 
 TEST_CASE("module_attrs.tsv accounts for every module attribute value the documents carry",
@@ -461,14 +470,54 @@ TEST_CASE("module_attrs.tsv accounts for every module attribute value the docume
                     }
     std::set<std::tuple<std::string, std::string, std::string>> carried;
     std::map<std::string, std::size_t> status;
+    std::size_t dropped = 0, lost = 0, equal = 0, untyped = 0, redistribution_off = 0;
+    // The detail of a carried or restated value: its restatement, then each field dropped, as
+    // `dropped <attribute>/[row]/.../<field>: the row declares no such attribute[; ...]`.
+    const auto drops = [&](std::string_view detail, const std::string& attr) {
+        static constexpr std::string_view kSep = "; dropped ";
+        if (detail.empty()) return true;
+        if (detail.starts_with("dropped ")) detail.remove_prefix(8);
+        else if (detail.starts_with(kSep)) detail.remove_prefix(kSep.size());
+        else return false;
+        for (;;) {
+            const auto next = detail.find(kSep);
+            const std::string_view one = detail.substr(0, next);
+            if (!one.starts_with(attr + "/[") || one.find(": the row declares no such attribute") == std::string_view::npos)
+                return false;
+            ++dropped;
+            if (one.ends_with("and this value differs from its default there")) ++lost;
+            if (one.ends_with("whose default this value equals")) ++equal;
+            if (one.find(", where this value does not type (") != std::string_view::npos) {
+                ++untyped;
+                if (one.ends_with("/Redistribution, where this value does not type (attribute 'Redistribution' names "
+                                  "symbol 'Off', which its map does not hold)"))
+                    ++redistribution_off;
+            }
+            if (next == std::string_view::npos) return true;
+            detail.remove_prefix(next + kSep.size());
+        }
+    };
     for (const auto& r : tsv_rows(library_dir() / "module_attrs.tsv")) {
         REQUIRE(r.size() == 7);
-        INFO("module_attrs.tsv: " << r[0] << " " << r[1] << " " << r[2] << " " << r[5]);
+        INFO("module_attrs.tsv: " << r[0] << " " << r[1] << " " << r[2] << " " << r[5] << " " << r[6]);
         ++status[r[5]];
-        if (r[5] == "carried") CHECK(carried.emplace(r[0], r[1], r[2]).second);
-        else if (r[5] == "refused" || r[5] == "out of scope") CHECK_FALSE(r[6].empty());
-        else CHECK(r[5] == "restates");
+        if (r[5] == "carried") {
+            CHECK(carried.emplace(r[0], r[1], r[2]).second);
+            CHECK(drops(r[6], r[2]));
+        } else if (r[5] == "refused" || r[5] == "out of scope") {
+            CHECK_FALSE(r[6].empty());
+            CHECK(r[6].find("dropped ") == std::string::npos);
+        } else {
+            CHECK(r[5] == "restates");
+            CHECK(r[6].starts_with("equal to the declared default"));
+            CHECK(drops(r[6].substr(std::string_view("equal to the declared default").size()), r[2]));
+        }
     }
+    CHECK(dropped == kFieldsDropped);
+    CHECK(lost == kFieldsDroppedLost);
+    CHECK(equal == kFieldsDroppedEqual);
+    CHECK(untyped == kFieldsDroppedUntyped);
+    CHECK(redistribution_off == kFieldsDroppedRedistributionOff);
     CHECK(carried == in_docs);
     CHECK(status.size() == 4);
     CHECK(status["carried"] == kAttrsCarried);
