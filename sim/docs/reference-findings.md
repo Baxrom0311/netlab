@@ -15022,39 +15022,57 @@ should not spend it again.
 - **Observable:** a ported model that reads an optional field without asking `op_pk_nfd_is_set`
   first, and relies on its own variable keeping the value it had, sees 0 here instead. None is
   known; none was looked for beyond the count above.
-- **Why it is not fixed here:** the change is one line, and it cannot be made alone. Our
-  hand-written formats do not record which fields the reference sets at creation (finding
-  K146), so failing the get of an unset field would fail gets the reference answers. K146 is
-  first.
+- **Why it was not fixed with the probe:** the change is one line, and it could not be made
+  alone. Until 2026-12-30 our hand-written formats did not record which fields the reference
+  sets at creation (finding K146), so failing the get of an unset field would have failed gets
+  the reference answers. K146 is closed; this is next.
 - **Tests:** `netlab_refport_tests "[nlua]"` (`sim/modules/refport/tests/test_nlua_probe.cpp`)
   pins ours and the reference's line for each, and fails if either moves.
 
-### K146 — which packet fields a format sets at creation: our hand-written formats do not say
+### K146 — which packet fields a format sets at creation: our hand-written formats did not say
 
-- **Module:** apps (measured), every module that declares a packet format by hand (not measured)
-- **Status:** open 2026-12-28, VERIFIED on the reference's kernel for one field, by the NLUA
-  probe (`sim/tools/opnet/probes/unset-attrs/run.txt`, network NLUA5, line Q1); the extent is
-  unverified
+- **Module:** apps (measured), and every module that declares a packet format under a reference
+  file's name: arp, bgp, eigrp, ethernet, ip, mpls, multicast, ospf, rip, wireless, refport
+- **Status:** closed 2026-12-30, VERIFIED: a defect of ours, measured on the reference's kernel
+  for one field by the NLUA probe (`sim/tools/opnet/probes/unset-attrs/run.txt`, network NLUA5,
+  line Q1), read from the reference's format files for the rest, and fixed
 - **Reference:** `applications/gna_clsvr_mgr.pr.c` and the other users of `applications/gna.pk.m`,
   whose `command` field is marked set at creation: a packet fresh from `op_pk_create_fmt ("gna")`
   answers `op_pk_nfd_is_set (pk, "command")` with true and a get of it with SUCCESS and 0
-  (lines Q1 and Q2)
-- **Ours:** `sim/modules/apps/src/common.cpp` (the `gna` format: `FieldDef::int_("command", 0)`,
-  no default, so `initially_set` is false); `sim/modules/packet/include/netlab/packet/format.hpp`
-  (`FieldDef::initially_set`, raised only by a factory that is given a default)
-- **What differs:** ours answers `op_pk_nfd_is_set` with false for that field on a fresh packet.
-  The get agrees today, SUCCESS and 0, only because ours does not fail an unset get (finding
-  K145). A reading of the installation's format files with `strings` counts 322 fields marked
-  set at creation out of 509 in 205 `.pk.m` files; that count is a reading, not a parse, and how
-  many of them our formats declare without the flag has not been counted.
-- **Observable:** `op_pk_nfd_is_set` on such a field, which the reference's models call 86 times
-  across the library. In a format's total size, if the reference counts a set field of non-zero
-  size that ours leaves out: not measured, and `gna`'s `command` is 0 bits wide here.
-- **What would settle it:** the packet-format twin of
-  `sim/tools/opnet/ici_reference_defaults.tsv` and its test: one table of every field of every
-  `.pk.m` with its set-at-creation flag, and a ctest that holds each registered format of the
-  same name to it. Then K145's one line.
-- **Tests:** `netlab_refport_tests "[nlua]"` pins both lines.
+  (lines Q1 and Q2). Every `.pk.m` of the installation marks each field `set` or `unset`;
+  `sim/tools/opnet/pk_reference_fields.tsv` is all of them, 779 `set` and 476 `unset` in 1255
+  fields of 205 files, written by `sim/tools/opnet/pk_field_check.py`.
+- **Ours:** `sim/modules/packet/include/netlab/packet/format.hpp` (`FieldDef::initially_set`,
+  `with_set_at_creation`); the declarations in `sim/modules/apps/src/common.cpp`,
+  `sim/modules/arp/src/formats.cpp`, `sim/modules/bgp/src/formats.cpp`,
+  `sim/modules/eigrp/src/message.cpp`, `sim/modules/ethernet/src/formats.cpp`,
+  `sim/modules/ip/src/formats.cpp`, `sim/modules/mpls/src/ldp.cpp`,
+  `sim/modules/multicast/src/formats.cpp`, `sim/modules/ospf/src/formats.cpp`,
+  `sim/modules/rip/src/formats.cpp`, `sim/modules/wireless/src/frames.cpp` and
+  `sim/modules/refport/src/wlan_formats.cpp`
+- **What differs:** nothing any more, for the flag. Until 2026-12-30 a format written by hand
+  here started a field set only where its factory had been given a default. Of the 46 reference
+  packet formats this tree declares, 77 fields in 23 declarations started unset where the file
+  says `set`; none was wrong the other way. One of the 77 was in a format transcribed from the
+  reference: `wlan_action_mmpdu_body`'s two integers, declared unset from a `strings` reading
+  that took the default for a second token. The file says default 0 and `set`, and
+  `wlan_mac_hcf.pr.c:2920-2921` (our copy, `sim/modules/refport/ref/src/`) writes both straight after the create, so no packet
+  of that model weighed differently for it. The count of 322 of 509 that stood in this entry was
+  the `strings` reading it said it was, and it was wrong: the parse counts 779 of 1255.
+- **Observable:** before the fix, `op_pk_nfd_is_set` on such a field of a fresh packet answered
+  false, and `op_pk_fd_get` of it failed. No module written by hand here asks either; reference
+  C running on our kernel does. A packet's size did not move: every one of the 22 hand-written
+  declarations charges its fields whether set or not (`FormatDef::unset_fields_are_free` is
+  false for them).
+- **What is left, and where:** the declared DEFAULT of 17 of those fields, which is not zero in
+  the file and which the declarations here do not carry (finding K148). And what the test below
+  does not ask: the fields of a file a declaration here lacks (49, counted per declaration) and
+  the fields here a file lacks (182).
+- **Tests:** `netlab_format_agreement_tests "[pk]"`
+  (`sim/modules/validate/tests/test_pk_reference_fields.cpp`): the table's totals and its three
+  kernel-measured tokens, and every registered format that carries a reference file's name held
+  to that file's tokens, 303 fields. `netlab_refport_tests "[nlua]"` pins line Q1, which agrees
+  with the reference now.
 
 ### K147 — an address set by pointer in inet_encap_req: its text is the struct at the install, not at the read
 
@@ -15098,6 +15116,38 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[encap_req_ptr]"`: the pointer set once and the struct
   assigned before each of two forced sends, both readers seeing each send's address; the case
   tagged `[k147]` pins the difference above.
+
+### K148 — a packet field's declared default that is not zero: 17 fields here do not carry it
+
+- **Module:** arp, bgp, apps, ip, multicast, mpls, ospf, wireless
+- **Status:** open 2026-12-30, PLAUSIBLE: read from the reference's format files
+  (`sim/tools/opnet/pk_reference_fields.tsv`), not measured on the reference's kernel, and no
+  reader of one of these fields before it is written is known
+- **Reference:** `ospf/ospf_interface_v2.ex.c` and the other senders of the five OSPF packet
+  formats, whose `.pk.m` files declare `type` with defaults 1 to 5; and the format files
+  `arp/arp_v2.pk.m` (`hardware length` 6, `protocol length` 4), `bgp/bgp_open_packet.pk.m`,
+  `bgp_update_packet.pk.m`, `bgp_notification_packet.pk.m`, `bgp_keepalive_packet.pk.m` (`Type`
+  1, 3, 4, 2), `applications/gna.pk.m` (`type_of_request` -4), `ip/ip_icmp_echo.pk.m`
+  (`source module objid` -1), `ip/ip_pim_sm.pk.m` (`ver` 2), `mpls/ldp_pdu.pk.m` (`Version` 1),
+  `wireless_lan/wlan_mac.pk.m` and `wlan_control.pk.m` (`Accept` 1)
+- **Ours:** `sim/modules/arp/src/formats.cpp`, `sim/modules/bgp/src/formats.cpp`,
+  `sim/modules/apps/src/common.cpp`, `sim/modules/ip/src/formats.cpp`,
+  `sim/modules/multicast/src/formats.cpp`, `sim/modules/mpls/src/ldp.cpp`,
+  `sim/modules/ospf/src/formats.cpp`, `sim/modules/wireless/src/frames.cpp`: each declares the
+  field with no default, so a fresh packet holds 0 in it
+- **What differs:** a packet fresh from the reference's `op_pk_create_fmt` holds the declared
+  default in such a field; ours holds 0 until the module writes it. The field starts set on both
+  sides since finding K146 was closed, so the difference is the value alone. The ported WLAN
+  formats (`sim/modules/refport/src/wlan_formats.cpp`) do declare `Accept` as 1.
+- **Observable:** a reader of one of these fields on a packet whose sender did not write it.
+  The modules here write the type, version and length fields they send, which is why nothing has
+  shown it; whether every sender writes every one of the 17 has not been checked field by field.
+  Reference C that created such a packet on our kernel and relied on the default would read 0.
+- **What would settle it:** giving each of the 17 its file's default and running the validation
+  cases, since a default changes what a hand-written module sends when it leaves the field
+  alone; then holding declared defaults to the table in
+  `sim/modules/validate/tests/test_pk_reference_fields.cpp`, as the ICI test does for attributes.
+- **Tests:** none pins the 17. `netlab_format_agreement_tests "[pk]"` holds the flag only.
 
 ### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
 

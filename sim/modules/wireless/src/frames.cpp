@@ -76,7 +76,8 @@ FormatDef wlan_mac_format() {
         FieldDef::uint_(std::string(fd::kSignalExtension), 0),
         FieldDef::packet(std::string(fd::kFrameBody)),
     };
-    return d;
+    // Set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(std::move(d), {"PLCP_Preamble_and_Header", "Type", "FCS", "Accept"});
 }
 
 FormatDef wlan_control_format() {
@@ -96,7 +97,8 @@ FormatDef wlan_control_format() {
         FieldDef::int_(std::string(cfd::kAccept), 0),
         FieldDef::uint_(std::string(cfd::kSignalExtension), 0),
     };
-    return d;
+    // Set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(std::move(d), {"PLCP_Preamble_and_Header", "Type", "FCS", "Accept"});
 }
 
 // MEASURED (fact 11): `wlan_mac_request` carries dest_addr, protocol_type and type_of_service;

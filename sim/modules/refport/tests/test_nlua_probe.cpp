@@ -2,9 +2,9 @@
 // beside what the reference printed for the same text on 2026-12-28 (run.txt in that directory).
 //
 // PROVENANCE: ours. kOurs is what our kernel prints; the reference's lines are read from its
-// run.txt. They agree on 37 of 40 lines. The three that differ are named below with the finding
-// each belongs to, and the test fails if a fourth appears or one of the three goes away without
-// this list being changed.
+// run.txt. They agree on 38 of 40 lines (37 until 2026-12-30, when finding K146 was closed). The
+// two that differ are named below with the finding they belong to, and the test fails if a third
+// appears or one of the two goes away without this list being changed.
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -92,7 +92,7 @@ const std::map<char, std::vector<std::string>> kOurs = {
      {
          "NLUA START which=q success=-1 failure=0",
          "NLUA Q0: pk_create_fmt gna nil=0",
-         "NLUA Q1: integer field the format sets at creation, command, is_set=0",
+         "NLUA Q1: integer field the format sets at creation, command, is_set=1",
          "NLUA Q2: get of it: rc=-1 untouched=0 value=0",
          "NLUA Q3: pk_create_fmt bpdu_format nil=0",
          "NLUA Q4: unset floating point field root_path_cost is_set=0",
@@ -120,10 +120,8 @@ const std::map<std::string, std::string> kDiffers = {
     // K145 again, for a floating point field.
     {"NLUA Q5: get of the unset floating point field: rc=-1 untouched=0 value=0",
      "NLUA Q5: get of the unset floating point field: rc=0 untouched=1 value=-7.5"},
-    // Finding K146: gna's `command` is set at creation in the reference's format file; our
-    // declaration of the format does not say so.
-    {"NLUA Q1: integer field the format sets at creation, command, is_set=0",
-     "NLUA Q1: integer field the format sets at creation, command, is_set=1"},
+    // Q1 differed until 2026-12-30 (finding K146): gna's `command` is set at creation in the
+    // reference's format file, and our declaration of the format did not say so.
 };
 
 // The NLUA lines the reference printed in the run of mode `which` (run.txt holds all seven runs,
@@ -142,7 +140,7 @@ std::vector<std::string> reference_lines(char which) {
 
 }  // namespace
 
-TEST_CASE("the unset-attribute probe: ours runs to its end and differs from the reference on three named lines", "[refport][nlua][probe]") {
+TEST_CASE("the unset-attribute probe: ours runs to its end and differs from the reference on two named lines", "[refport][nlua][probe]") {
     std::size_t differing = 0;
     for (const char which : std::string("onabpqr")) {
         std::vector<std::string> errors;
