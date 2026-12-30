@@ -110,6 +110,8 @@ void netlab_ipb_address_table_complete (void);
  * its lower-layer address of type 0 (NATOC_LOWER_LAYER_ADDR_UNDEFINED, -2, until one is written). */
 int netlab_ipb_address_table_size (void);
 unsigned int netlab_ipb_address_table_at (int index, long long* node_objid, long long* lower_layer_addr_0);
+/* Entry `index`'s lower-layer address of type `type` (0 to 3), -2 until one is written. */
+long long netlab_ipb_address_table_lower (int index, int type);
 /* A use of the table by a reference procedure, `write` or not (src/ip_rte_bridge.cpp): refused by
  * name once the run has started if the table has been written during it and used from two
  * partitions (finding K50). */

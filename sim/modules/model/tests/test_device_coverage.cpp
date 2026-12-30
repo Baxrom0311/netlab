@@ -63,6 +63,9 @@
 // The IP module's own test harness, for the routers the serial switches are joined to.
 #include "../../ip/tests/ipnet.hpp"
 
+// The IP bridge's read-back of the network-wide IP address table, for the ATM case.
+#include "../../refport/src/ip_rte_bridge.h"
+
 namespace fs = std::filesystem;
 using namespace netlab;
 using netlab::model::AvailableModels;
@@ -2615,4 +2618,42 @@ TEST_CASE("a library serial switch forwards the same at every thread count", "[d
         INFO("threads " << threads);
         CHECK(key(run_serial_switch(*nm, 16, 2, threads)) == base);
     }
+}
+
+// An ATM device whose IP interface has an address: ams_ipif_v4 registers the interface's ATM
+// address and minor port against that address in the network-wide IP address table, at its ARP
+// configuration (ref/src/ams_ipif_v4.pr.c:4418, ip_rtab_intf_lower_layer_address_register;
+// ref/src/ip_rtab_sup_v4.ex.c:357 converts the address through the table). Until the table was
+// built before the run (finding K106, src/ip_rte_bridge.cpp in refport) the handle was nil and
+// the conversion faulted at nato.ex.c:607. ams_ipif_v4 is a client of the IP bridge, so the
+// table is built for any network that holds one, and the write lands in the interface's entry.
+TEST_CASE("an ATM workstation with an IP address runs ams_ipif_v4's ARP configuration against the address table",
+          "[devices][coverage][atm][ip_table]") {
+    const auto& lib = load_library();
+    const NodeModel* nm = nullptr;
+    for (const auto* x : devices_of(lib))
+        if (x->name == "atm_wkstn_adv") nm = x;
+    REQUIRE(nm != nullptr);
+    process::Network net(process::NetworkConfig{});
+    register_everything(net, std::make_shared<apps::AppsEnv>());
+    auto inst = model::instantiate_device(net, *nm);
+    REQUIRE(inst.has_value());
+    ip::NodeIpConfig cfg;
+    ip::IfaceConfig f;
+    f.address = "10.0.1.1";
+    f.subnet_mask = "255.255.255.0";
+    cfg.interfaces.push_back(f);
+    ip::apply_config(net, inst->module("ip"), cfg);
+    (void)net.run_until(SimTime::from_seconds(1), false);
+    for (const auto& e : net.errors()) UNSCOPED_INFO(e.message);
+    const int n = netlab_ipb_address_table_size();
+    INFO("address table size " << n);
+    REQUIRE(n == 1);
+    long long node = 0;
+    CHECK(netlab_ipb_address_table_at(0, &node, nullptr) == 0x0A000101u);
+    CHECK(node == static_cast<long long>(inst->node));
+    // Type 1 is the ATM address (ams_ipif_v4.pr.c:111), type 3 the minor port, the physical
+    // interface's IPC_SUBINTF_PHYS_INTF (ip_rtab_sup_v4.ex.c:280-302); -2 is unwritten.
+    CHECK(netlab_ipb_address_table_lower(0, 1) != -2);
+    CHECK(netlab_ipb_address_table_lower(0, 3) == -1);
 }

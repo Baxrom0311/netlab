@@ -349,6 +349,12 @@ netlab_ipb_address_table_at (int index, long long* node_objid, long long* lower_
 	return (unsigned int) inet_ipv4_address_get (addr);
 	}
 
+long long
+netlab_ipb_address_table_lower (int index, int type)
+	{
+	return (long long) nato_table_lower_layer_address_lookup (ip_table_handle, index, type);
+	}
+
 int
 netlab_hsrp_nato_table_inet_address_register (NatoT_Table_Handle table_handle, InetT_Address* addr_major_ptr,
 	int addr_minor, Objid node_objid, Objid module_objid)

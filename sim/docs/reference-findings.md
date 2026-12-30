@@ -14053,14 +14053,23 @@ should not spend it again.
   all-unnumbered router are not registered either: this product's IP reads none of those
   configurations (its interface configuration, `sim/modules/ip/include/netlab/ip/config.hpp`, has
   no subinterface, secondary or unnumbered form), so no such address exists here to register.
-  (c) The virtual MAC field is written during the run, from hsrp_group's partition. No reader of
-  it runs today: `ams_ipif_v4` reads lower-layer addresses (`ref/src/ams_ipif_v4.pr.c:4171-4177`)
-  through the handle IP's process record publishes as "ip table handle" (`:4355`), which this
-  product's IP does not publish, so its handle is nil and that path already ends the run; and the
-  reference's ARP helpers that read and write the field (`ref/src/ip_rtab_sup_v4.ex.c:237-370`) are
-  not called, this product's ARP keeping its own table since K176. A future reader of lower-layer
-  addresses from another partition than hsrp_group's would read a field written during the run
-  without an order between them, and needs a barrier or a refusal by name before it may run.
+  (c) Lower-layer address fields are written during the run, by two writers: hsrp_group's virtual
+  MAC, and `ams_ipif_v4`, which at its ARP configuration registers its interface's ATM address and
+  minor port against each of the interface's addresses (`ref/src/ams_ipif_v4.pr.c:4418`, through
+  `ref/src/ip_rtab_sup_v4.ex.c:241-337` and `:338-375`). Each writes fields of entries registered
+  before the run, and both are client models of the bridge, which refuses clients in more than one
+  partition (`sim/modules/refport/src/ip_rte_bridge.cpp`, on_ready), so every writer runs in one
+  partition. No reader of those fields runs today: `ams_ipif_v4` reads lower-layer addresses
+  (`ref/src/ams_ipif_v4.pr.c:4171-4177`) through the handle IP's process record publishes as
+  "ip table handle" (`:4355`), which this product's IP does not publish, so its handle is nil and
+  that path already ends the run; no other ported file reads the field
+  (`nato_table_lower_layer_address_lookup` is called at `ref/src/ams_ipif_v4.pr.c:4177` alone), and
+  this product's ARP keeps its own table since K176. A future reader of lower-layer addresses from another partition than the writers'
+  would read a field written during the run without an order between them, and needs a barrier or
+  a refusal by name before it may run. Until the table was built, an `ams_ipif_v4` interface with
+  an address ended the run with a fault at `nato.ex.c:607`, on the nil handle
+  (`ref/src/ip_rtab_sup_v4.ex.c:77`); `ams_ipif_v4`'s write goes to the reference's procedure
+  unwrapped, its address always being one the table holds.
 - **Observable:** (a) and (b) none: the configurations they need do not exist in this product.
   (c) none today, as above.
 - **Tests:** `netlab_refport_tests "[ip_bridge]"`, "the address table holds every interface
@@ -14070,7 +14079,11 @@ should not spend it again.
   registered before the run, and the address table does not grow", "a virtual address two
   routers configure is registered once, under the first router's node" and "hsrp_group's
   registration call answers from the complete table"; `netlab_refport_refuses_ip_table_absent`
-  and `netlab_refport_refuses_hsrp_vip_unregistered` (the two refusals).
+  and `netlab_refport_refuses_hsrp_vip_unregistered` (the two refusals);
+  `netlab_device_coverage_tests "[ip_table]"`, "an ATM workstation with an IP address runs
+  ams_ipif_v4's ARP configuration against the address table" (the write of the ATM address and
+  minor port lands in the interface's entry and the table keeps its one entry; with the table not
+  built, as before 2026-12-30, the case faults at `nato.ex.c:607`).
 
 ### K107 — the reference's view of an IP interface table keeps a Shutdown interface that has no link
 

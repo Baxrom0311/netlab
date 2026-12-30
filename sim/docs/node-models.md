@@ -635,8 +635,12 @@ reference's guard lets through once the table is complete because the guard sear
 list only, answers from the table, and an address the bridge did not register is refused by
 name; its virtual MAC write (`:2755`) is a write of one field during the run, from the one
 partition the HSRP models are confined to, into an entry registered before it, and ends the run by
-name at the index -1 the reference would write through (finding K178). No reader of that field
-runs today (finding K106 says why); one in another partition would need a barrier or a refusal.
+name at the index -1 the reference would write through (finding K178). `ams_ipif_v4` writes too,
+unwrapped: at its ARP configuration it registers its interface's ATM address and minor port against
+the interface's addresses (`ref/src/ams_ipif_v4.pr.c:4418`), which faulted at `nato.ex.c:607` on
+the nil handle until the table was built. Both writers are client models of the bridge, which
+refuses clients in more than one partition. No reader of those fields runs today (finding K106
+says why); one in another partition would need a barrier or a refusal.
 
 **Partitions.** The networks table is written before the run and only read during it. Its three reference
 procedures are renamed on their files and wrapped, and a use from a second partition once the
