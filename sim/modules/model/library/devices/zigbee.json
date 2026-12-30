@@ -8,14 +8,6 @@
    "name": "zigbee_station_adv",
    "modules": [
     {
-     "name": "802_15_4_mac",
-     "kind": "processor",
-     "process_model": "802_15_4_mac",
-     "x": 200.0,
-     "y": 338.0,
-     "has_position": true
-    },
-    {
      "name": "app_layer",
      "kind": "processor",
      "process_model": "zigbee_application",
@@ -29,6 +21,14 @@
      "process_model": "zigbee_network",
      "x": 200.0,
      "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "802_15_4_mac",
+     "kind": "processor",
+     "process_model": "802_15_4_mac",
+     "x": 200.0,
+     "y": 338.0,
      "has_position": true
     },
     {

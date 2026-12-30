@@ -140,7 +140,7 @@ ProbeRun run_probe(char which) {
                 m.process_model = "nlnf_probe";
                 probe_modules.push_back(m.name);
             }
-        REQUIRE(probe_modules.size() == 4);  // bursty_gen, eth_mac_intf, mac, sink
+        REQUIRE(probe_modules.size() == 4);  // eth_mac_intf, bursty_gen, sink, mac: object order (K192)
         auto d0 = model::instantiate_device(net, nm, "s0");
         auto d1 = model::instantiate_device(net, nm, "s1");
         REQUIRE(d0.has_value());

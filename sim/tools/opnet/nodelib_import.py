@@ -304,7 +304,11 @@ def node_model_json(r, problems, omitted, decls, records):
     name = r['name']
     attrs = module_attrs(r, decls, records, problems)
     mods = []
-    for m in r['modules']:
+    # The node model's object order, not the extract's name order (finding K192): the reference
+    # creates a node's modules in that order, and so delivers their begsim interrupts (processors
+    # before queues, each in object order) and their failure interrupts in it; device_instance
+    # creates the modules in the order the document lists them.
+    for m in sorted(r['modules'], key=lambda x: x['object']):
         mj = module_json(m)
         if attrs.get(m['name']):
             mj['attrs'] = sorted(mj.get('attrs', []) + attrs[m['name']], key=lambda x: x['name'])

@@ -33,6 +33,19 @@ and writes `sim/modules/model/library/devices/`, one `.nlm` JSON document per mo
 model** in the VM depending on the model's size, 393 models in about 35 minutes of VM time across
 14 jobs of 30, and the nine that needed a second attempt in one 6 s job.
 
+**Module order (2026-12-30, finding K192).** A document lists a node's modules in the node model's
+object order, the `obj [N]` index the generated program creates each one under: `ndstruct.py`
+reports it as each module's `object` (its list stays in name order, so the field is the only change
+to an extract), and `nodelib_import.py` sorts by it. `device_instance.cpp` creates the modules in
+the order the document lists them, and the kernel keeps creation order: one instant's begsim
+interrupts go processors before queues, each kind in creation order (`Network::begsim_order`, a
+stable sort), and failure interrupts go to the modules in creation order. So a library device now
+takes both in the reference's order: `ethernet_station_adv` is `eth_mac_intf`,
+`bursty_gen`, `sink`, `mac`, `hub_rx0`, `hub_tx0`, where it was in name order until this change.
+Measured: the reordering changed the module order of 333 of the library's 401 node models, in 35
+family documents, and nothing else in them: the regenerated library equals the name-ordered one
+module for module once each list is sorted by name.
+
 ## 1a. Statistic-wire triggers (2026-12-24, finding K115)
 
 A statistic wire in the reference's node model stores which changes of its source statistic
