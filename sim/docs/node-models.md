@@ -825,26 +825,25 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **177** |
+| process models in the registry | **179** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **237** |
-| **D2** buildable today | **234** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 211, holding 3534 / 3534 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
+| **D1** model-complete | **243** |
+| **D2** buildable today | **240** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
 | ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 19 models |
 | model-complete and refused by name | 3 |
-| partially covered | 132 |
+| partially covered | 126 |
 | no model at all | 32 |
-| exactly one model short | 68 |
-| ...of which D2 the moment that model lands | 41 |
+| exactly one model short | 66 |
+| ...of which D2 the moment that model lands | 39 |
 | ...of which transceiver-free | **21** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
 model short, by the model, where it would complete more than one device (devices/of which D2 at
 once): `tdma_mac` 7/0, `wimax_mac` 7/0, `docsis_cmts` 4/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0,
-`srp_mac_v2` 3/3, `umts_gtp` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The
-registry's names, every D1 device and each refusal's reason are in
-`sim/modules/model/tests/census.expected`.
+`srp_mac_v2` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The registry's names,
+every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
