@@ -93,3 +93,11 @@ int nl_wlan_power_rx_state(void* state, double current_time, double rcvd_power, 
         *refused |= NL_WLAN_POWER_REFUSED_BEACON_EVAL;
     return status;
 }
+
+void nl_wlan_power_rx_times(const void* state, NlWlanRxTimes* out) {
+    const WlanT_Rx_State_Info* rx_state_ptr = (const WlanT_Rx_State_Info*) state;
+    out->rx_end_time = rx_state_ptr->rx_end_time;
+    out->jammer_rx_end_time = rx_state_ptr->jammer_rx_end_time;
+    out->wlan_pk_rx_end_time = rx_state_ptr->wlan_pk_rx_end_time;
+    out->busy_due_to_jammer = rx_state_ptr->busy_due_to_jammer ? 1 : 0;
+}

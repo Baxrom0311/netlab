@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 100
+    open findings: 99
 
 ## Settled by a reading, and NOT a finding
 
@@ -4366,10 +4366,9 @@ should not spend it again.
 ### W35 — a reference MAC on this medium reads a reception end time that nothing writes, and is handed every overlapping frame
 
 - **Module:** refport
-- **Status:** open, VERIFIED 2026-12-28: read on both sides, and measured as a crash of
-  `wlan-pcf-vs-dcf` at seed 1415. Fixed for that case's builder on branch `sim/wlan-pcf-vs-dcf`;
-  the other pipelines that carry the reference's MAC do not install the fix yet, which is why the
-  entry stays open.
+- **Status:** closed 2026-12-30 (branch `sim/wlan-w35-stage`), VERIFIED 2026-12-28: read on both
+  sides, and measured as a crash of `wlan-pcf-vs-dcf` at seed 1415. Fixed first for that case's
+  builder (PR #372), then on every pipeline that carries the reference's MAC.
 - **Reference:** `pipeline_stages/wlan_power.ps.c:140-306`. The power stage reads the state the
   MAC hangs on its receiver channel (`op_ima_obj_state_get`, `:159-160`; the MAC sets it at
   `wireless_lan/wlan_mac.pr.c:1576-1597`). A frame that arrives while `rx_end_time` is still ahead
@@ -4396,19 +4395,34 @@ should not spend it again.
 - **Observable:** in `wlan-pcf-vs-dcf`, a crash 0.29 s into seed 1415 (Debug, ASan and UBSan, GCC
   15.2.0, `netlab_wlan_pcf_tests "[pcf][smoke]"`, 2026-12-28). Wherever frames overlap at a
   reference MAC on this medium: duplicate transmissions, frames received that the reference
-  counts as noise, and busy periods that end early. Not yet measured in the two-station refmac
-  case or the grid.
+  counts as noise, and busy periods that end early. Measured in the two-station refmac case, where
+  nothing overlaps and nothing moved, and in the grid, where rows 5 and 6 moved (below).
 - **Fixed, for `wlan-pcf-vs-dcf`:** `refport::wlan_power_stage` (`sim/modules/refport/src/ref_wlan_stages.cpp`,
   the decision in `sim/modules/refport/src/ref_wlan_power.c`), installed by
   `sim/modules/validate/src/case_wlan_pcf.cpp`. The promotion's `Accept` write (`:199-201`) and the
   beacon-reliability evaluation (`:238-277`) stop the run rather than be skipped; neither is
   reachable in that case (one band, roaming off). With it the smoke run passes: 2 s, 170684
   events, every station's MAC delivering.
-- **Open:** install the stage in `case_wlan_dcf.cpp`'s two builders and the three tests, and re-run
-  the refmac grid and the two-station refmac case, whose figures were taken without it.
-- **Tests:** `netlab_refport_tests "[w35]"` (the lock decision, 11 assertions) and
-  `netlab_wlan_pcf_smoke`. Falsified: on 54fa2fd6, which is this branch before the stage, the
-  smoke run ends in the SEGV above; with it, it passes.
+- **Fixed, everywhere (2026-12-30):** `refport::install_wlan_stages`
+  (`sim/modules/refport/src/ref_wlan_stages.cpp`) installs `wlan_txdel`, `wlan_ber` and this stage
+  together, and every pipeline that carries the reference's MAC calls it: the two-station refmac
+  case and the refmac grid (`sim/modules/validate/src/case_wlan_dcf.cpp`), `wlan-pcf-vs-dcf`, and
+  the three tests named under Ours.
+- **Re-run with the stage** (Debug, ASan and UBSan, GCC 15.2.0, built at `7db28311`, 2026-12-30):
+  the two-station refmac case passes 29 of 29 and its whole report is identical, line for line, to
+  the run on `caf456fb` without the stage: nothing overlaps in it, so the stage only keeps the
+  reception end time. The grid's rows 0 to 4 are identical line for line to the run on `39710b93`.
+  Rows 5 and 6, where frames do overlap, moved in the reference MAC's column and pass: row 5's `a`
+  media access delay mean 2.604 ms to 2.630 ms (band 0.81 ms), `c` retransmissions 141.6 to 145.4
+  (band 25.7); row 6 in the fourth significant figure or later. `wlan-pcf-vs-dcf`'s long gate:
+  21 of 21, its numbers unchanged to the digits of its band table.
+- **Tests:** `netlab_refport_tests "[w35]"`: the lock decision (11 assertions), and "W35: the
+  reference's wlan_power stage keeps the MAC's reception end time", which reads `rx_end_time` out
+  of the receiving MAC's state after a two-station run; and `netlab_wlan_pcf_smoke`. Falsified:
+  on 54fa2fd6, which is the PCF branch before the stage, the smoke run ends in the SEGV above; with
+  it, it passes. With the power stage taken out of `install_wlan_stages` alone, the new test reads
+  `rx_end_time` 0 s against a last delivery at 1.00030330606 s and fails
+  (`test_wlan_mac.cpp:279`); restored, `rx_end_time` is 1.00030330606 s and it passes.
 
 ### W40 — no contention window follows an acknowledged frame when the queue is empty; the reference backs off after every one
 
