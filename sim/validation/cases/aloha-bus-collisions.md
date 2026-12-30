@@ -266,6 +266,17 @@ The staging files carry the provenance header the repository's own `fetch_refere
 `netlab-validate parse-export` reads them unchanged and `opnet.ref` records the command, the
 window, the net name and one sample per seed.
 
+**Re-derived 2026-12-30, and the values moved.** The file shipped on 2026-12-10 was written a day
+before the reduction learned that a summary row's element count includes the converter's own
+end-of-vector marker (`83f76ab2`, `sim/docs/validation.md` section 5). So from 2026-12-10 until
+this re-derivation the three offered-packet counts were one too high in every run and the six
+accepted sums, which are that count times the sample mean, one mean sample too high. The same 24
+staging files reduced by the command as it now stands give counts lower by exactly one and
+accepted packets that are whole numbers in every run. The loss ratios are untouched. Every number
+below that comes from the reference was taken again from a run against the re-derived file
+(`netlab-validate run aloha-bus-collisions`, branch `sim/reference-aloha-terminator` on main
+`ff1d8b8d`, GCC 15.2 Debug with ASan and UBSan, 2026-12-30); our side's columns are as they were.
+
 ## 6. The seed list, and why it is not a ladder
 
 24 seeds: **the first 24 four-digit blocks of the decimal expansion of e**, in order.
@@ -403,18 +414,18 @@ of each sample beside its mean:
 
 | load | statistic | closed form | reference (sd) | ref vs cf | ours (sd) | ours vs cf | **ours vs ref** | band |
 |---|---|---|---|---|---|---|---|---|
-| `G = 0.25` | offered (control) | 9765.625 | 9778.42 (1.146 %) | +0.131 % | 9759.62 (0.914 %) | -0.061 % | **-0.192 %** | 1.50 % |
+| `G = 0.25` | offered (control) | 9765.625 | 9777.42 (1.146 %) | +0.121 % | 9759.62 (0.914 %) | -0.061 % | **-0.182 %** | 1.50 % |
 | | loss ratio | 0.390937 | 0.390095 (2.204 %) | -0.215 % | 0.390041 (1.498 %) | -0.229 % | **-0.014 %** | 2.72 % |
-| | accepted packets | 5947.88 | 5962.30 (1.298 %) | +0.242 % | 5952.79 (1.061 %) | +0.083 % | **-0.160 %** | 1.72 % |
-| | accepted bits | 6090631.4 | 6105400.2 (1.298 %) | +0.242 % | 6095658.7 (1.061 %) | +0.083 % | **-0.160 %** | 1.72 % |
-| `G = 0.5` | offered (control) | 19531.25 | 19517.75 (0.645 %) | -0.069 % | 19544.79 (0.634 %) | +0.069 % | **+0.139 %** | 0.93 % |
+| | accepted packets | 5947.88 | 5962.00 (1.298 %) | +0.237 % | 5952.79 (1.061 %) | +0.083 % | **-0.154 %** | 1.72 % |
+| | accepted bits | 6090631.4 | 6105088.0 (1.298 %) | +0.237 % | 6095658.7 (1.061 %) | +0.083 % | **-0.154 %** | 1.72 % |
+| `G = 0.5` | offered (control) | 19531.25 | 19516.75 (0.645 %) | -0.074 % | 19544.79 (0.634 %) | +0.069 % | **+0.144 %** | 0.93 % |
 | | loss ratio | 0.629042 | 0.629375 (0.619 %) | +0.053 % | 0.629089 (0.792 %) | +0.007 % | **-0.045 %** | 1.03 % |
-| | accepted packets | 7245.27 | 7232.81 (0.912 %) | -0.172 % | 7249.00 (1.048 %) | +0.051 % | **+0.224 %** | 1.42 % |
-| | accepted bits | 7419158.2 | 7406397.8 (0.912 %) | -0.172 % | 7422976.0 (1.048 %) | +0.051 % | **+0.224 %** | 1.42 % |
-| `G = 1` | offered (control) | 39062.5 | 39091.00 (0.579 %) | +0.073 % | 39050.13 (0.400 %) | -0.032 % | **-0.105 %** | 0.72 % |
+| | accepted packets | 7245.27 | 7232.625 (0.912 %) | -0.175 % | 7249.00 (1.048 %) | +0.051 % | **+0.226 %** | 1.42 % |
+| | accepted bits | 7419158.2 | 7406208.0 (0.912 %) | -0.175 % | 7422976.0 (1.048 %) | +0.051 % | **+0.226 %** | 1.42 % |
+| `G = 1` | offered (control) | 39062.5 | 39090.00 (0.579 %) | +0.070 % | 39050.13 (0.400 %) | -0.032 % | **-0.102 %** | 0.72 % |
 | | loss ratio | 0.862390 | 0.863457 (0.267 %) | +0.124 % | 0.862909 (0.192 %) | +0.060 % | **-0.064 %** | 0.34 % |
-| | accepted packets | 5375.38 | 5336.94 (1.379 %) | -0.715 % | 5353.50 (1.078 %) | -0.407 % | **+0.310 %** | 1.79 % |
-| | accepted bits | 5504390.9 | 5465029.9 (1.379 %) | -0.715 % | 5481984.0 (1.078 %) | -0.407 % | **+0.310 %** | 1.79 % |
+| | accepted packets | 5375.38 | 5336.875 (1.379 %) | -0.716 % | 5353.50 (1.078 %) | -0.407 % | **+0.312 %** | 1.79 % |
+| | accepted bits | 5504390.9 | 5464960.0 (1.379 %) | -0.716 % | 5481984.0 (1.078 %) | -0.407 % | **+0.312 %** | 1.79 % |
 
 Three things in that table, in order of how much they are worth:
 
@@ -429,8 +440,8 @@ Three things in that table, in order of how much they are worth:
   either model: it survives conditioning on each run's own offered count, and it is the same sign
   on both sides - `-0.72 %` on theirs against `-0.41 %` on ours.
 * **The control agrees first.** The offered packet count carries no collision behaviour at all - it
-  is the two generators and the work conservation of two transmitters - and it agrees to 0.19 %,
-  0.14 % and 0.11 %. Without that the other nine numbers would be uninterpretable; with it, they
+  is the two generators and the work conservation of two transmitters - and it agrees to 0.18 %,
+  0.14 % and 0.10 %. Without that the other nine numbers would be uninterpretable; with it, they
   are about the medium.
 
 ### The shape, which is the part a single operating point cannot give
@@ -440,8 +451,8 @@ Three things in that table, in order of how much they are worth:
 
 | | `G = 0.25` | `G = 0.5` | `G = 1` |
 |---|---|---|---|
-| offered (cf / ref / ours) | 9765.6 / 9778.4 / 9759.6 | 19531.3 / 19517.8 / 19544.8 | 39062.5 / 39091.0 / 39050.1 |
-| accepted (cf / ref / ours) | 5947.9 / 5962.3 / 5952.8 | 7245.3 / 7232.8 / 7249.0 | 5375.4 / 5336.9 / 5353.5 |
+| offered (cf / ref / ours) | 9765.6 / 9777.4 / 9759.6 | 19531.3 / 19516.8 / 19544.8 | 39062.5 / 39090.0 / 39050.1 |
+| accepted (cf / ref / ours) | 5947.9 / 5962.0 / 5952.8 | 7245.3 / 7232.6 / 7249.0 | 5375.4 / 5336.9 / 5353.5 |
 | accepted, as a fraction of the peak | 0.821 / 0.824 / 0.821 | 1 / 1 / 1 | 0.742 / 0.738 / 0.739 |
 
 The third row is the test a model that collides too little cannot pass: it would keep climbing past
