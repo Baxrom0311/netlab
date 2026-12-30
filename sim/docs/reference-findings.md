@@ -14498,11 +14498,15 @@ should not spend it again.
   `Interface Information/[1]/Multicast Mode` field, which is now dropped. None is applied.
 - **What differs:** in the reference a library GGSN starts as a GGSN with a loopback; here it starts
   as an SGSN with none.
-- **Observable:** today masked at t = 0 by finding K192: under the documents each GGSN's GTP, run as
-  an SGSN, ends the run on UDP's port at `init_before_ip1` before an SGSN's search for its higher
-  layer would reach finding K179; given its node type (the test's stand-in), it ends the run in its
-  begsim, "GGSN-GTP: Incorrect number of IP modules in this GGSN node.", before its loopback is read
-  (measured 2026-12-30, GCC 15.2 Debug, on the branch merged with main `839cd425`).
+- **Observable:** measured 2026-12-30 (GCC 15.2 Debug, branch `sim/module-object-order`, which
+  closed finding K192). Under the documents each GGSN's GTP, run as an SGSN, looks for its node's
+  SGSN process (`:446-456`, "umts_protocol" = "cn"), finds none, and reads the nil handle the empty
+  list gives it: finding K179, refused by name. Given its node type (the test's stand-in) it ends
+  the run at `init2`, "The IP address of the loopback interface cannot be read." (`:3421`); given a
+  loopback as well, the two GGSNs without ATM reach `init3` and end on the reference's own "Wrong
+  Core Netwrok Configuration." (`:1133`), the network holding no SGSN, and the atm8 GGSN faults in
+  ams_ipif_v4 on the network-wide address table this product's IP does not build
+  (`nato.ex.c:607`). Until K192 closed, every one of these runs ended a step earlier, on UDP's port.
 - **Same root as K125, K133 and K174:** the device library drops what a node model sets on its
   modules. Main #375 (branch B) carried the values into the documents, and #380 the two rows it had
   refused; the branch that applies them (C) closes this. Once the three rows are applied, what
@@ -14510,8 +14514,9 @@ should not spend it again.
   each loopback's `Address` is left to auto-addressing ("Auto Assigned" on the atm8's `LB0`, the
   default on the other two), which this product's IP does not do.
 - **Tests:** `netlab_device_coverage_tests "[umts]"`
-  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs under the documents, and with the
-  node type supplied by the test's `Helper`, which stands in for C.
+  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs with the node type, and the loopback,
+  supplied by the test's `Helper`, which stands in for C; `netlab_device_umts_ggsn_as_sgsn_nil_handle`,
+  a GGSN under its document.
 
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 

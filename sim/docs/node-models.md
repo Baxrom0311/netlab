@@ -841,13 +841,16 @@ merged with main `839cd425`, GCC 15.2.0 Debug ASan/UBSan: registry 177 -> 179, D
 234 -> 240. `umts_sgsn_adv` (it needs `umts_atm_iface`) and the RNCs stay short.
 
 **D3** (`netlab_device_coverage_tests "[umts]"`, `sim/modules/model/tests/test_umts_devices.cpp`):
-every one of the six ends at t = 0, and on causes of ours. The GTP asks UDP for its ports before
-UDP has finished starting, because the documents' modules start in name order and the node
-model's start in object order (finding K192); a GGSN runs as an SGSN because its node type is
-carried but not applied (K181), and given its node type it looks for IP before IP has registered
-(K192 again). With a loopback added, the atm8 GGSN and the gateways fault in `ams_ipif_v4` on the
-network-wide address table this product's IP does not build (`nato.ex.c:607`); branch
-`sim/ip-address-table` builds it.
+every one of the six ends at t = 0, and on causes of ours. Since finding K192 closed (the documents'
+modules start in the node model's object order, `udp` and `ip` before `gtp`), UDP and IP have
+started when the GTP needs them, and what stops the runs is that the documents' module values are
+carried and not applied (K181): a GGSN runs as an SGSN and its GTP reads a nil process handle
+looking for the node's SGSN process (K179, refused by name); the gateways, and the GGSNs given
+their node type, end when the GTP reads no loopback address. Given a loopback too, the two GGSNs
+without ATM reach their tunnel setup and end on the reference's own check that the network holds an
+SGSN; the atm8 GGSN and the gateways fault in `ams_ipif_v4` on the network-wide address table this
+product's IP does not build (`nato.ex.c:607`); branch `sim/ip-address-table` builds it. Until K192
+closed, all six ended one step earlier, the GTP asking UDP for its ports before UDP had started.
 
 ### The census
 
