@@ -88,6 +88,9 @@ struct Reception {
     // The SNR of the reception's first segment, the value the reference's statistic holds from
     // the instant the reception starts (finding W45). Not a number until that segment closes.
     double first_snr_db = std::numeric_limits<double>::quiet_NaN();
+    // The channel match stage's verdict, taken before any receiver-side stage can change it
+    // (finding W62; see WirelessShared::set_rx_power_counts_channel_matched).
+    bool channel_matched = false;
 };
 
 // Shared, single-partition state. Every radio node and the medium live in one partition (the
@@ -136,6 +139,14 @@ public:
 
     // ---- configuration (before the run) -----------------------------------------------------
     RadioPipeline& pipeline() { return pipeline_; }
+    // Finding W62, PLAUSIBLE. What a receiver's `received power (W)` statistic sums: every
+    // reception in progress (the default), or, when this is on, only those the CHANNEL MATCH stage
+    // made Valid -- whatever a later receiver-side stage did to the status. A reception the channel
+    // match made Noise (an overlapping but different band) still interferes; it only no longer
+    // moves the statistic the MAC senses carrier on. On a single channel the two are the same
+    // sum. `refport::install_wlan_stages` turns it on, for the reference's WLAN MAC.
+    void set_rx_power_counts_channel_matched(bool on) { rx_power_channel_matched_ = on; }
+    bool rx_power_counts_channel_matched() const { return rx_power_channel_matched_; }
     const RadioPipeline& pipeline() const { return pipeline_; }
     AntennaRegistry& antennas() { return antennas_; }
     ModulationTable& modulations() { return modulations_; }
@@ -225,6 +236,7 @@ public:
         std::vector<Reception> active;     // in arrival order
         std::map<RxKey, Reception> inbox;  // posted by the medium, not yet begun
         double total_power_w = 0.0;
+        double matched_power_w = 0.0;  // the receptions with `channel_matched` only
     };
     RxState& rx_state(std::size_t radio) { return rx_states_[radio]; }
 
@@ -260,6 +272,7 @@ private:
     std::vector<ChannelRef> all_rx_;
     std::map<std::size_t, std::vector<ChannelRef>> groups_;
     std::map<ObjId, std::size_t> by_channel_obj_;
+    bool rx_power_channel_matched_ = false;
     bool writing_channel_attrs_ = false;  // make_radio_objects is writing what it already holds
     std::map<std::size_t, RxState> rx_states_;
     std::map<std::size_t, std::unique_ptr<rng::Rng>> rx_rngs_;

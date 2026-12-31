@@ -137,6 +137,9 @@ std::expected<void, std::string> install_wlan_stages(wireless::WirelessShared& s
     auto crit = p.rxgroup_criteria();
     crit.prune_non_overlapping = false;
     p.set_rxgroup(wireless::stages::rxgroup(std::move(crit)));
+    // Finding W62: the received power the MAC senses carrier on leaves out the receptions the
+    // channel match made Noise.
+    shared.set_rx_power_counts_channel_matched(true);
     return {};
 }
 
