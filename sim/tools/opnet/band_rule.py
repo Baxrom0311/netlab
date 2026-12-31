@@ -30,12 +30,18 @@ def up1(x):
 # The last column (added 2026-12-31, for WLAN-11e_study): `in` when |ours - ref| / |ref| is inside
 # the band, `OUT` when it is not; a statistic whose reference values are all zero is compared for
 # equality instead (`equal` / `DIFFERS`), and one with no values on our side is `MISSING`.
+# `INVALID` (2026-12-31): a per-run value on either side of magnitude 1e90 or more, which only an
+# OPC_DBL_INVALID sample (3e100) in the window gives. Without it such a run's spread made the band
+# itself astronomical and the verdict `in` (finding W65: four delays of about -1e96 were `in`).
 print(f"{'statistic':<64} {'n':>2} {'ours':>11} {'ref':>11} {'diff%':>7} {'sd_o%':>6} {'sd_r%':>6} {'4SE%':>6} {'band':>6} {'z':>6} verdict")
 for k in R:
     r = list(R[k].values()); o = list(O.get(k, {}).values())
     mr, mo = st.mean(r), (st.mean(o) if o else float('nan'))
     if not o:
         print(f"{k:<64} {0:>2} {'':>11} {mr:>11.6g} {'':>7} {'':>6} {'':>6} {'':>6} {'':>6} {'':>6} MISSING")
+        continue
+    if any(abs(v) >= 1e90 for v in r + o):
+        print(f"{k:<64} {len(o):>2} {mo:>11.6g} {mr:>11.6g} {'':>7} {'':>6} {'':>6} {'':>6} {'':>6} {'':>6} INVALID")
         continue
     if all(v == 0 for v in r):
         print(f"{k:<64} {len(o):>2} {mo:>11.6g} {mr:>11.6g} {'':>7} {'':>6} {'':>6} {'':>6} {'':>6} {'':>6} "
