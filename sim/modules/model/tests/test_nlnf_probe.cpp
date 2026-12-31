@@ -192,7 +192,7 @@ void dump(char which, const std::vector<std::string>& lines) {
 // does not reproduce: ours gives the writer its recovery interrupt.
 std::vector<std::string> expected_errors(char which) {
     if (which != 'r') return {};
-    return {"top.s1.mac: interrupt scheduled in the past", "top.s1.mac: interrupt scheduled in the past"};
+    return {"s1.mac: interrupt scheduled in the past", "s1.mac: interrupt scheduled in the past"};
 }
 
 TEST_CASE("the node and link failure probe prints, on our kernel, the lines it is pinned to", "[nlnf]") {
