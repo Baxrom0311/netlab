@@ -13303,7 +13303,7 @@ should not spend it again.
   0 -> 1 and 2 -> 1, were both blocked without the rows. With them, both complete: UBR in
   41.236337 us, CBR in 52.141687 us. So the earlier double block was this finding, not a second one.
 - **Remaining work, fix (b):** the device library carrying the node models' module attribute
-  assignments, read from the `.nd.m` files the way `module_attr_presets.tsv` already does for the
+  assignments, read from the `.nd.m` files the way `module_attr_presets.tsv` then did for the
   token-ring, FDDI and coax MACs. It touches every device in the census and is a branch of its
   own. When it lands, a library `atm4_crossconn_adv` has its four rows, the helper's callers drop
   it, and this finding closes.
@@ -15042,9 +15042,11 @@ should not spend it again.
   `ethernet/ethernet4_switch_adv.nd.m` four and four. `ethernet/ethernet_mac_v2.pr.m` declares that
   symbol as the row with `Promiscuous Mode` = `Enabled` (its strings, after `Default (Switch)`), and
   the MAC reads it (`ethernet_mac_v2.pr.c:541`, `op_ima_obj_attr_get (..., "Promiscuous Mode", ...)`).
-- **Ours:** `sim/tools/opnet/census/nd_mac_parameter_presets.py:41` (`MODELS` is `eth_mac_v2`,
+- **Ours** (as found; the preset table, its script and its check were removed on 2026-12-31, branch
+  `sim/device-attrs-apply-mac`, when `sim/modules/model/src/device_instance.cpp` began writing the
+  documents' carried `MAC Parameters` rows instead): `nd_mac_parameter_presets.py:41` (`MODELS` is `eth_mac_v2`,
   `fddi_mac_v4`, `tr_mac_op_v2`: `ethernet_mac_v2` is not read), so
-  `sim/modules/model/library/devices/module_attr_presets.tsv` holds no row for any
+  `module_attr_presets.tsv` holds no row for any
   `ethernet_mac_v2`, and a document-built port MAC keeps the model's default, Promiscuous Mode off;
   `sim/modules/ethernet/src/mac.cpp:795-806` then accepts only its own address, its group, and
   broadcast or multicast.
@@ -15064,7 +15066,11 @@ should not spend it again.
   itself (the switch's four port MACs at 1, a station's MAC at 0, and a value written after
   instantiation winning, which reproduces the 50 -> 0 run). Each is red with the expansion in
   `instantiate_device` removed and with the table's `ethernet_mac_v2` rows removed;
-  `netlab_device_mac_presets_current` pins the table to the .nd.m files.
+  a ctest pinned the table to the .nd.m files. Since 2026-12-31 the same port MACs are promiscuous
+  by the document's carried row: `test_ptp_multichannel_devices.cpp`, "...promiscuous by their node
+  model's row...", requires the switch's four port MACs' `MAC Parameters` reported Adapted, and
+  `test_device_library.cpp` that every carried row of the four MAC models is its model's
+  `Default (Switch)`.
 
 ### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
 
@@ -15181,7 +15187,8 @@ should not spend it again.
   and names its LAN in its own description ("FDDI Shared LAN", "Ethernet Switched LAN"). The
   model reads the three at `sim/modules/refport/ref/src/llm_mac.pr.c:393`, `:407` and `:411`.
 - **Ours:** `sim/modules/model/library/devices/llm.json` gives the `llm_mac` module no attributes,
-  and `module_attr_presets.tsv` carries `MAC Parameters` presets only. So the module gets the
+  and `module_attr_presets.tsv` carried `MAC Parameters` presets only (the documents now carry the
+  three values; C1 applies the four MAC models' values only, and `llm_mac`'s are C2's). So the module gets the
   `.pr.m`'s declared defaults (`sim/modules/refport/src/ref_prm_defaults.inc`): `LAN_type`
   Ethernet (10BaseT), `LAN_technology` Switched, ten workstations, `eth_lan_performance` "Load
   Based".

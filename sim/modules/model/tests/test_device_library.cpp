@@ -555,11 +555,11 @@ TEST_CASE("every carried MAC Parameters of the four MAC models is that model's D
         INFO(key.first << " " << key.second << " " << m->process_model);
         auto [it, fresh] = first.emplace(m->process_model, v);
         if (!fresh) CHECK(*it->second == *v);
-        REQUIRE(v->kind == model::ValueKind::List);
+        REQUIRE(v->kind == ValueKind::List);
         REQUIRE(v->items.size() == 1);
         bool promiscuous = false;
         for (const auto& f : v->items.front().fields)
-            if (f.name == "Promiscuous Mode") promiscuous = f.value.kind == model::ValueKind::Bool && f.value.b;
+            if (f.name == "Promiscuous Mode") promiscuous = f.value.kind == ValueKind::Bool && f.value.b;
         CHECK(promiscuous);
     }
     CHECK(carried == 1230);
