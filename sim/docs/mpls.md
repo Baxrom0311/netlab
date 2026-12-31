@@ -248,6 +248,23 @@ object id, so each reads the interface off its own module over its own copy -- w
 Tests 38 to 40 are reference comparisons against a captured `opnet.ref`, which does not exist
 yet (see `sim/HANDOFF.md`); they are listed as open items below.
 
+**A failed node's LDP since finding K154 (2026-12-31).** A node a failure of the run disables
+takes no interrupt until its recovery, and nothing is deferred (`sim/docs/process.md` 8.1c,
+measured in the reference). Two consequences for this module, both the reference models' own
+under that kernel and both pinned in `test_processes.cpp` ("the LDP path writes the reroute time
+and the recovery time"):
+
+- **A hello that falls in an outage ends the node's hellos.** `mpls_discovery_mgr` schedules each
+  hello from the one before (`mpls_discovery_mgr.pr.c:184-188`) and handles no failure or
+  recovery, so the node sends no hello again after it recovers, and a neighbour that tore its
+  adjacency down at the failure never forms it again. An outage between two hellos leaves the
+  chain whole.
+- **`LSP.LSP Recovery Time` is written only for an LSP re-signalled while the failed node is still
+  down** -- around it, over another configured route. On a single path the LSP can come back only
+  through the node after its recovery, and `mpls_mgr` clears the LSP's `failed` on that recovery
+  notification first, so nothing is written. Until K154 the failed node's processes went on, the
+  LSP came back through it before its recovery, and the test recorded 10.004.
+
 ## Open items
 
 * **`Label Space Allocation` is declared and never applied.** `attributes.cpp` publishes the
