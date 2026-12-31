@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 108
+    open findings: 110
 
 ## Settled by a reading, and NOT a finding
 
@@ -16135,3 +16135,59 @@ should not spend it again.
   `bursty_source` draws its on and off periods and interarrivals as the reference's does at
   this scenario's attributes has not been compared draw for draw. The case document called the
   same lean "a pattern worth watching across a second capture, not a finding" at one draw.
+
+### K213 — a saturated half-duplex hub of ours carries 1.31 times the textbook efficiency, and the test's 1.3 held by one draw
+
+- **Module:** ethernet (`EthernetMac`, the hub)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown. Not known to
+  be a defect: the bound the measurement exceeds is a textbook approximation, not the
+  reference and not a derivation
+- **Reference:** `ethernet/ethernet_mac_v2.pr.c`, the reference's CSMA/CD MAC, which has NOT
+  been run on this topology; that run is what would settle this
+- **Ours:** `sim/modules/ethernet/src/mac.cpp` (`EthernetMac::backoff_enter`), measured by
+  `sim/modules/ethernet/tests/test_hub.cpp`, "saturated shared medium: utilisation against the
+  textbook efficiency": eight stations on a hub at 10 Mbit/s, 5 us links, 368-bit payloads,
+  every station always with a frame ready, 50 ms.
+- **What differs:** the test compares the measured efficiency with `1 / (1 + 5a)` (Kurose and
+  Ross; `a` the propagation time over the transmission time; 0.5353 here) and allowed 30 %
+  either way. Measured 2026-12-31, GCC 15.2 Release at `962e0e2b`, under 20 re-draws of the
+  random streams (a salt in the stream key, a measurement patch, not committed): efficiency
+  0.7035 with a standard deviation of 0.0063, minimum 0.692, maximum 0.715 -- 1.31 times the
+  formula, and over 1.3 times it in 17 of the 20. On main the one seed the test ran gave
+  0.69581 against the bound 0.69591: it passed by 0.0001, by its draw.
+- **Observable:** `netlab_ethernet_tests`. The original assertion is kept as `CHECK_NOFAIL` and
+  reports; beside it the measured distribution is asserted over eight fixed seeds (mean within
+  0.69 to 0.72, each within 0.68 to 0.73), for regression only.
+- **What would settle it:** the reference's own MAC on the same hub and load, through the
+  oracle; or a closed form for binary exponential backoff with eight saturated stations at
+  this `a` in place of the one-line approximation, which is expected to be beaten and does not
+  say by how much.
+
+### K214 — two hidden senders at light load lose a tenth of their transmissions without RTS/CTS, where the test's comment says almost nothing collides
+
+- **Module:** wireless (`WlanMac`, the DCF this product wrote; not the reference's MAC)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown. Not known to
+  be a defect: the 0.9 the measurement falls under rests on a sentence of the test, not on the
+  reference or a derivation
+- **Reference:** `wireless_lan/wlan_mac.pr.c`, the reference's MAC, which has NOT been run on
+  this topology; that run is what would settle this
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, measured by
+  `sim/modules/wireless/tests/test_hidden_terminal.cpp`, section "lightly loaded, where RTS/CTS
+  is only overhead": two senders hidden from each other, one receiver in range of both,
+  exponential interarrivals of mean 0.2 s each, 10 s, RTS threshold None.
+- **What differs:** the test's reasoning is that at 5 MSDUs a second each the chance of an
+  overlap is a couple of percent, "so almost nothing collides and both schemes deliver
+  essentially everything", and it required delivered over transmitted above 0.9. Measured
+  2026-12-31, GCC 15.2 Release at `962e0e2b`, under 20 re-draws of the random streams (the
+  same measurement patch as K213): 0.896 with a standard deviation of 0.052, minimum 0.756,
+  maximum 0.962, and under 0.9 in 10 of the 20. On main the one seed gave 0.917. With RTS/CTS
+  the same runs give 0.94 to 0.98. A guess, not measured: the ratio counts transmissions, and
+  one hidden collision breeds more, because the first contention window (31 slots of 20 us)
+  is shorter than the 1.7 ms frame, so two retries drawn independently overlap again more
+  often than not.
+- **Observable:** `netlab_wireless_tests`. The original assertion is kept as `CHECK_NOFAIL` and
+  reports; beside it the measured distribution is asserted over eight fixed seeds (mean within
+  0.85 to 0.95, none under 0.70), for regression only.
+- **What would settle it:** the reference's MAC on the same three stations, through the
+  oracle; or the expected number of transmissions per MSDU for two hidden senders with this
+  contention window and frame length, worked out, in place of the sentence.
