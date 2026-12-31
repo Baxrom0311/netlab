@@ -20,6 +20,22 @@
 #ifndef HDR_PRG_H
 #define HDR_PRG_H
 
+/* The prg library's export marker, as kernel_include/prg.h:18-22 defines it: DLLEXPORT inside the
+ * library, DLLIMPORT for its clients, and both are empty here (include/opnet.h). Taken from the
+ * reference, 2026-12-31: ref/include/prg_color.h, copied verbatim, declares its procedures with it.
+ * The two markers are defined here too, identically, for a file that reaches prg.h before opnet.h. */
+#ifndef DLLEXPORT
+#  define DLLEXPORT
+#endif
+#ifndef DLLIMPORT
+#  define DLLIMPORT
+#endif
+#if defined (PRG_LIB_INTERNAL) || defined (OPD_SIM_INTERNAL)
+#  define PRG_IMPORT	DLLEXPORT
+#else
+#  define PRG_IMPORT	DLLIMPORT
+#endif
+
 #include <prg_types.h>
 #include <prg_mem_funcs.h>
 #include <prg_list_funcs.h>

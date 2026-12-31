@@ -625,6 +625,9 @@ typedef int     (*OpT_Compare_Proc)       (const void* a, const void* b);
 #define OPC_IMA_DOUBLE          1
 #define OPC_IMA_STRING          2
 #define OPC_IMA_TOGGLE          3
+/* kernel_include/p_ima_const.h:31-33, the options of op_ima_obj_pos_notification_register, which
+ * refuses here whatever it is passed (src/opnet_c_shim.cpp). */
+#define OPC_IMA_NOTIFY_NO_OPTS              0
 #define OPC_IMA_NOTIFY_ONLY_WHEN_CHANGED    1
 #define OPC_IMA_PTTXCH_EVENT_PK_DEQUEUE     0
 #define OPC_SELFDESC_CHARACTERISTIC_CONTAINS 3
@@ -1404,7 +1407,10 @@ extern Compcode     op_ima_sim_attr_get_int32 (const char* attr_name, OpT_Int32*
 extern Compcode     op_ima_sim_attr_get_str (const char* attr_name, size_t size, char* value);
 extern Boolean      op_ima_sim_attr_exists (const char* attr_name);
 extern Compcode     op_ima_obj_hname_get (Objid objid, char* name, int size);
-extern Compcode     op_ima_obj_attr_get_color (Objid objid, int* color_ptr);
+/* The kernel's three arguments (op_kp_cover.h:565-567 over ima_prim_prototypes.h:47): object,
+ * attribute name, and a PrgT_Color, which is int (kernel_include/prg_color.h:31). This said two,
+ * (Objid, int*), until 2026-12-31, when the 3dnv examples were the first callers to reach it. */
+extern Compcode     op_ima_obj_attr_get_color (Objid objid, const char* attr_name, int* value_ptr);
 /* COPIED from kernel_include/p_ima_type.h:33-56: the unit a subnet's `unit` attribute is given in.
  * wireless/random_waypoint.pr.c:188 declares one and :231 reads the attribute into it. */
 typedef enum
@@ -1798,5 +1804,17 @@ extern Esys_Interface op_intrpt_esys_interface (void);
  * It comes after <prg.h> for the same reason <prg.h> comes last: it needs VosT_Obtype and size_t
  * from above, and nothing in prg needs it. */
 #include <opnet_fsm.h>
+
+/* The ETS names the simulation kernel implements, ref/include/p_ets.h, copied verbatim. The
+ * reference's own opnet.h includes it (kernel_include/opnet.h:154), after the KP prototypes and
+ * the prg headers, as here. kernel_include/ovis_base.h:311-312 relies on that: under OPD_DES it
+ * includes "opnet.h" and nothing else, then declares a procedure taking EtsT_Model_Handle (:318).
+ * p_ets.h is empty unless OPD_DES is set (kernel_include/p_ets.h:19), and
+ * sim/modules/refport/CMakeLists.txt sets it. C only, for the reason vos.h is: EtsT_Boolean is
+ * vos.h's VosT_Boolean (kernel_include/p_ets.h:40). Line numbers are the kernel file's; the copies
+ * under ref/include are offset by their provenance header. */
+#if !defined(__cplusplus)
+#include <p_ets.h>
+#endif
 
 #endif /* NETLAB_OPNET_H_INCL_ */
