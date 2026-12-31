@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 110
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -5028,6 +5028,64 @@ should not spend it again.
   rows.
 - **Tests:** none.
 
+
+### W53 — a reference model above this product's Ethernet MAC found no address pool in the MAC's record; the reference's MAC publishes one, and the Raw Packet Generator checks its destination against it
+
+- **Module:** refport (with ethernet)
+- **Status:** closed 2026-12-31 on branch `sim/refport-native-mac-aa`, VERIFIED by reading the
+  reference's models and by tests that were red before the change. Fixed in the shim, not in the
+  MAC: see **Fixed**.
+- **Reference:** `~/netlab-oracles/opnet/generated-pr/_control/ethernet/ethernet_mac_v2.pr.c`, the reference's own MAC as op_mko generated it:
+  line 569 takes the pool (`oms_aa_address_handle_get ("MAC Addresses", "Address")`), line 2248
+  publishes it in the process record as `"auto address handle"` (`OMSC_PR_POINTER`) in the INIT
+  enter executives, line 2278 resolves the MAC's own address in it, line 3455 publishes
+  `"address"` in the START exit, the second zero-delay wave after the begin of the run, and
+  line 3461 marks a switch port's address an invalid destination. The reader is
+  `sim/modules/refport/ref/src/rpg_dispatcher.pr.c`: lines 571-601, in the exit of `discover`,
+  its third wave (`:394`, `:627`, `:508` are the three self interrupts), take `"address"` and
+  `"auto address handle"` from the one MAC of the node; and
+  `sim/modules/refport/ref/src/rpg_mgr.pr.c` line 877 gives the handle and the row's
+  `MAC Address` to `oms_aa_dest_addr_check`, ending the run at lines 884-887 if the address
+  is nobody's or a switch port's. The reference's example network
+  `RPG_Traf_Gen/self_similar_vs_exponential` addresses its destinations this way.
+- **Ours:** `sim/modules/ethernet/src/mac.cpp`: the MAC resolves its address in a table of this
+  product's (`EthShared`) and registers `"protocol"`, `"mac_type"`, `"module objid"` and, in
+  `start_exit`, `"address"`; it publishes no pool.
+  `sim/modules/refport/src/ref_ip_support.cpp`, `oms_pr_attr_get`: an `OMSC_PR_POINTER` read of
+  an attribute the record lacks failed and left the caller's variable as it was.
+- **What differs:** a library device whose upper layer is a reference model and whose MAC is
+  ours (`ethernet_rpg_station_adv`) could receive and could not send to a MAC address: the
+  dispatcher got no pool, and every destination address was refused.
+- **Observable:** two `ethernet_rpg_station_adv` addressed to each other by `MAC Address` ended
+  the run at once with "Error: Non-existing MAC address is provided as the destination
+  address" (2026-12-31, GCC 15.2 Debug with ASan and UBSan, at `6089f5b2`). The case
+  `rpg-self-similar-vs-exponential` could not be built on library devices.
+- **Fixed:** `oms_pr_attr_get` answers `"auto address handle"` on the record of a process that
+  registered the protocol `mac` and has no such pointer with a pool built from the registry
+  (`native_mac_address_pool`): every `mac` record's published `"address"`, in address order,
+  one in a node that also runs a `bridge` marked an invalid destination; a MAC with no link
+  publishes no address and is not in it. The pool is built when it is asked for and is not
+  refreshed, so the reader's wave matters as it does in the reference: our MAC publishes
+  `"address"` in its second wave, where the reference's does, and the dispatcher asks in its
+  third. Three things are OURS and not the reference's: the pool is a separate one from the
+  `"MAC Addresses"` pool a ported reference MAC (`eth_mac_v2`) resolves in, so a network
+  mixing the two kinds of MAC has two pools; every address in it reads as statically assigned;
+  and it is read across the whole network's registry at one instant, which is safe for the
+  one reader there is because the RPG models are refused in a second partition
+  (`netlab_refport_refuses_rpg_two_partitions`) - a reader allowed in several partitions would
+  need the K49 rule applied here. The dispatcher's read of `"address"` as `OMSC_PR_NUMBER`
+  fails here (ours is an integer) and is harmless: it feeds `src_address` alone
+  (`rpg_dispatcher.pr.c:600`), which no RPG model reads. A verbatim reference MAC exists (the
+  file above) and is the alternative for a case that must be the reference's code end to end;
+  the adapter keeps the library's devices on this product's MAC.
+- **Tests:** `netlab_device_coverage_tests "[w53]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`):
+  two RPG stations on one link, and two through a library switch, addressed by MAC address and
+  running the example network's PowON-PowOFF row, each send and each take what the other sent;
+  a row addressed to an address nobody has, and one addressed to a switch port's, end the run
+  in the model's words. The first of them was red
+  before the adapter (1 failed assertion at `6089f5b2`); the two through a switch were written
+  after it. 190 assertions in 4 cases at `90b5855b` (2026-12-31, GCC 15.2 Debug with ASan and
+  UBSan).
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -16070,6 +16128,44 @@ should not spend it again.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
 - **Tests:** none.
 
+### K161 — qos_attribute_definer's five queuing-profile tables are read without their `RED Parameters`
+
+- **Module:** refport (bulk import, second landing); tools (`sim/tools/opnet/prm_attrs.py`)
+- **Status:** open 2026-12-30, VERIFIED by reading and by the decoder's own output: the five
+  omissions are written into `sim/modules/refport/src/ref_prm_defaults.inc` as comments
+- **Reference:** `ip/qos_attribute_definer.pr.m` (`~/opnet_std/std`). Every queue row of its five
+  compound profile tables (`FIFO Profiles`, `Custom Queuing Profiles`, `Priority Queuing
+  Profiles`, `WFQ Profiles`, `MWRR / MDRR / DWRR Profiles`) has a `RED Parameters` attribute of
+  the public type `RED_parameters`. All 125 rows in the file default to that type's symbol
+  `Disabled`. The type is defined in `ip/RED_parameters.ad.m`. That file is in the full export
+  (`~/opnet_std/std-full-2026-12-24`) and not in the installation tree the decoder reads. There,
+  `Disabled` is a one-row compound whose `RED Status` is `Not used`; the type's other symbols are
+  `RED`, `WRED`, `RED with ECN` and `WRED with ECN`.
+- **Ours:** `sim/tools/opnet/prm_attrs.py` cannot resolve a public type whose definition is not in the tree it
+  reads. It leaves the field out of each row, so the product's profile objects have no
+  `RED Parameters` attribute. Each of the five paths is commented as not declared in
+  `sim/modules/refport/src/ref_prm_defaults.inc`.
+  - `attr_def_red_parameters_get` (`sim/modules/refport/ref/src/qos_attribute_definer.pr.c:913`) reads it at line 932.
+    The read fails and leaves the local `red_parameters_objid` unset.
+  - Line 935 then asks `op_topo_child` for a child of that indeterminate value, and line 939's read of
+    `RED Status` fails.
+  - So `red_status` keeps the value the allocator gave it, `OMSC_NO_RED`
+    (`sim/modules/refport/ref/src/ip_qos_support.ex.c:1441`), and line 942 returns.
+- **What differs:** at the defaults, nothing. `Not used` is RED off, which is what `OMSC_NO_RED`
+  (`sim/modules/refport/ref/include/oms_qm.h:42`) means. That mapping is read from the names only: the integer behind `Not used`
+  is not decoded. A scenario that sets RED or WRED on a profile row gets no RED in ours, with no
+  error. The `op_topo_child` call on an uninitialised object id is the reference's own pattern,
+  reached in ours only because the first read fails. It can name a real object only if the stack
+  happens to hold a valid id.
+- **Observable:** queue drop behaviour of a QoS-configured IP interface whose profile turns RED on.
+  No library device in the census sets it, so no measured case shows it.
+- **What would settle it:** a decoder for `.ad.m` public-type files in `prm_attrs.py`. `RED_parameters.ad.m`
+  has no section directory, so `section_attributes` cannot read it, and it needs its own reader;
+  that is why this is filed and not fixed. With that reader, the five paths become a one-row
+  compound each, and `RED Status` reads `Not used`.
+- **Tests:** none of the reference's behaviour. `netlab_refport_bulk_smoke` runs the model to its
+  wait at these defaults.
+
 ### K211 — six more calls through a function pointer of another type than the function's, all in sources that are not ours
 
 - **Module:** refport (`ref/src/`, the reference's verbatim C), packet (the structure field's
@@ -16218,3 +16314,32 @@ should not spend it again.
 - **What would settle it:** the reference's MAC on the same three stations, through the
   oracle; or the expected number of transmissions per MSDU for two hidden senders with this
   contention window and frame length, worked out, in place of the sentence.
+
+### K240 — `ip_addr_v4.ex.c` was compiled without `OPD_DES`, so its fatal errors printed and carried on
+
+- **Module:** refport (`sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`); found 2026-12-31 while bringing in the kernel's `ets_api.h` and `ovis*.h`,
+  which are written for the same macro
+- **Status:** closed 2026-12-31 by `sim/shim-ovis-ets`, VERIFIED BY RUNNING IT -- the K240 test
+  fails on main `5ef5c67d` (no error reported, the run carries on) and passes with `OPD_DES` set
+- **Reference:** `ip/ip_addr_v4.ex.c:4777-4813`. `ip_addr_error_abort` and `ip_addr_error_recover`
+  call `op_sim_error (OPC_SIM_ERROR_ABORT, ...)` and `(OPC_SIM_ERROR_RECOVER, ...)` under
+  `#ifdef OPD_DES`, and otherwise "Allocate zero memory (invalid) to create a recoverable error"
+  (`prg_mem_alloc (0)`) and `fprintf` the two lines to stderr. `OPD_DES` is the macro the
+  reference's simulation compiles are made with: its kernel headers declare simulation-only names
+  under it (`kernel_include/opnet.h:141-143`, the TMM procedures; `ovis_entity.h:40-53`,
+  `Ovis_Entity_From_Objid_Get`; all of `p_ets.h`), and `ospf/ospf_v2.pr.c:2749`, a shipped model,
+  calls `Ovis_Entity_From_Objid_Get`, so the reference compiled its models with it set.
+- **Ours:** `sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`. Until 2026-12-31 it defined `HOST_PC_INTEL_LINUX` and `OPD_PARALLEL` and
+  not `OPD_DES`, so `ref/src/ip_addr_v4.ex.c` took the non-simulation arm: 23 abort sites and 3
+  recover sites (`inet_address_create`, `inet_address_mask`, `inet_address_range_*` and the rest,
+  and `inet_addr_hash_table_item_insert`) printed to stderr and returned. It defines all three now.
+- **What differs:** nothing, now. Before, an address operation the reference stops the simulation
+  for (an invalid address family, a range that does not hold the address asked for) went on here
+  with whatever the function returned after the message.
+- **Observable:** `tests/test_k240_ip_addr_abort.cpp`: `inet_address_create` with
+  `InetC_Addr_Family_Invalid` reports one simulation error, the reference's two lines, and ends the
+  run; on `5ef5c67d` it reported nothing. The validation statistics did not move (the PR says
+  which comparison).
+- **Tests:** `netlab_refport_tests` `[k240]`.

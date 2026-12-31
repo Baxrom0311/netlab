@@ -1058,6 +1058,16 @@ reaches another node's memory:
   name reach. Four models are marked today: `tr_mac_op_v2`, its child `tr_llc_interface_v2`,
   `oms_resource_manager` and `oms_simple_cpu`.
 
+**A pointer this product's own MAC does not publish (finding W53, 2026-12-31).** The reference's
+Ethernet MAC publishes `"auto address handle"`, the pool every MAC resolves its address in, and a
+reference model above a MAC reads it (`rpg_dispatcher.pr.c:593`). Our MAC keeps its addresses in
+its own table, so the shim's `oms_pr_attr_get` answers that one name on a `mac` record that lacks
+it with a pool built from the registry at the instant it is asked: every `mac` record's published
+`"address"`, in order, switch ports marked invalid destinations
+(`sim/modules/refport/src/ref_ip_support.cpp`, `native_mac_address_pool`). It is not refreshed,
+and it is read across the whole network - allowed only because its one reader, the RPG, is
+refused in a second partition; the rule above is what a second reader would need.
+
 ### 8.3 The reference's static state: the audit, and what happens to it between networks (finding K50; 2026-12-22)
 
 **The audit.** `python3 sim/tools/opnet/ref_state_audit.py` compiles every file under
