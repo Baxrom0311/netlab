@@ -390,6 +390,7 @@ namespace {
 struct K154Run {
     std::vector<Event> log;
     std::size_t errors = 0;
+    std::string messages;  // the run's errors, for INFO
 };
 
 K154Run run_k154(std::uint32_t parts, std::uint32_t threads) {
@@ -411,7 +412,7 @@ K154Run run_k154(std::uint32_t parts, std::uint32_t threads) {
     const ObjId brx = add_proc(net, "nb", "rx", "rx", pb, ModuleKind::PtRx);
     (void)add_proc(net, "na", "a", "a", 0);
     const ObjId atx = add_proc(net, "na", "tx", "tx", 0, ModuleKind::PtTx);
-    (void)add_proc(net, "nc", "f", "f", pb);  // in b's partition: a forced remote interrupt cannot cross one
+    (void)add_proc(net, "nc", "f", "f", pb);  // in b's partition: a remote interrupt cannot cross one
     const ObjId nb = net.object(bm).parent;
     REQUIRE(net.add_stream(bgen, bm, StreamAttrs{.src_index = 0, .dest_index = 0}));
     REQUIRE(net.add_statwire(brx, bm, StatwireAttrs{.src_stat = "Test.Busy", .dest_index = 0}));
@@ -437,11 +438,9 @@ K154Run run_k154(std::uint32_t parts, std::uint32_t threads) {
     rx->on_intrpt = [&busy](Process&, const Interrupt& in) {
         if (in.type == IntrptType::Self) (void)op_stat_write(busy, in.code == 1 ? 1.0 : 0.0);
     };
-    a->on_init = [bm](Process&) {
+    f->on_init = [bm](Process&) {
         (void)op_intrpt_schedule_remote(sec(1.3125), 7, bm);
         (void)op_intrpt_schedule_remote(sec(2.25), 8, bm);
-    };
-    f->on_init = [](Process&) {
         (void)op_intrpt_schedule_self(sec(1.625), 9);
         (void)op_intrpt_schedule_self(sec(2.625), 10);
     };
@@ -455,6 +454,7 @@ K154Run run_k154(std::uint32_t parts, std::uint32_t threads) {
     REQUIRE(net.recover(lk, sec(1.75)));
     (void)net.run_until(sec(3));
     r.errors = net.errors().size();
+    for (const auto& e : net.errors()) r.messages += e.message + "\n";
     canonicalise(r.log);
     return r;
 }
@@ -471,6 +471,7 @@ std::vector<std::tuple<IntrptType, double, int, std::uint64_t>> k154_seen(const 
 TEST_CASE("K154 a disabled node's modules take no interrupt but their own failure and recovery",
           "[links][failure][k154]") {
     const K154Run r = run_k154(1, 1);
+    INFO(r.messages);
     REQUIRE(r.errors == 0);
     using T = IntrptType;
     // Withheld, none deferred: self 1.25, remote 1.3125, the stream arrival 1.375, the statistic
@@ -497,6 +498,7 @@ TEST_CASE("K154 what a disabled node's modules take is the same at every partiti
     for (auto [parts, threads] : {std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{2u, 4u}}) {
         const K154Run r = run_k154(parts, threads);
         INFO("partitions " << parts << " threads " << threads);
+        INFO(r.messages);
         CHECK(r.errors == 0);
         CHECK(k154_seen(r, "nb.m") == k154_seen(base, "nb.m"));
         CHECK(k154_seen(r, "na.a") == k154_seen(base, "na.a"));
