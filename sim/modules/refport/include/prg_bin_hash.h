@@ -35,4 +35,19 @@ extern PrgT_List*           prg_bin_hash_table_item_list_get (const PrgT_Bin_Has
 }
 #endif
 
+/* The fourth argument is `void ** old_value_ptr` in the kernel's own prototype
+ * (kernel_include/prg_bin_hash.h:45-46), as above, and the reference's sites pass the address of
+ * a typed pointer: h323/h323_mgr.pr.c:1045 passes `&old_conn_info`. GCC 14 and later refuse that;
+ * the reference's compilers converted it. The cover converts the out-parameter alone, in C only,
+ * for the reason opnet.h gives at "Typed pointers handed to the kernel's untyped out-parameters". */
+#if !defined(__cplusplus)
+#define prg_bin_hash_table_item_insert(htable_ptr, key, item, old_item_ptr) \
+    (prg_bin_hash_table_item_insert) ((htable_ptr), (key), (item), (void**) (old_item_ptr))
+/* The same for the destroy procedure, `void (*) (void * item)` in the kernel
+ * (kernel_include/prg_bin_hash.h:27, :37-38): h323/h323_mgr.pr.c:1941 hands it op_ici_destroy,
+ * which takes an Ici*. */
+#define prg_bin_hash_table_destroy(htable_ptr, dealloc_proc) \
+    (prg_bin_hash_table_destroy) ((htable_ptr), (PrgT_Hash_Cell_Dealloc_Proc) (dealloc_proc))
+#endif
+
 #endif /* NETLAB_PRG_BIN_HASH_H_INCL_ */
