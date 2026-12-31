@@ -13,6 +13,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -244,4 +246,50 @@ TEST_CASE("WLAN-11e_study: the whole 720 s run clean", "[.w11e-full]") {
 
 TEST_CASE("WLAN-11e_study: the whole 720 s give one result at every thread count", "[.w11e-full-determinism]") {
     check_determinism(720.0);
+}
+
+// Our side of the comparison with the reference's capture (sim/tools/opnet/probes/wlan-11e-study/):
+// one seed's 48 series, in the layout and order the capture's op_cvov exports have (cap11e.sh
+// `PAT`), so that one reducer reads both sides (reduce11e.py). NL11E_SEED, NL11E_OUT (the
+// directory seed-<seed>/ser<i>.txt goes under) and, optionally, NL11E_DUR (default 720 s).
+TEST_CASE("WLAN-11e_study: one seed's series, written as the reference's export", "[.w11e-seed]") {
+    const char* seed_s = std::getenv("NL11E_SEED");
+    const char* out_s = std::getenv("NL11E_OUT");
+    REQUIRE(seed_s != nullptr);
+    REQUIRE(out_s != nullptr);
+    const std::uint64_t seed = std::strtoull(seed_s, nullptr, 10);
+    const double dur = std::getenv("NL11E_DUR") != nullptr ? std::strtod(std::getenv("NL11E_DUR"), nullptr) : 720.0;
+    Run r = run(seed, dur);
+    std::printf("seed %llu, %g s: %llu events, %.1f s wall\n", static_cast<unsigned long long>(seed), dur,
+                static_cast<unsigned long long>(r.net->sim().events_executed()), r.wall_s);
+    const std::filesystem::path dir = std::filesystem::path(out_s) / ("seed-" + std::to_string(seed));
+    std::filesystem::create_directories(dir);
+    int ser_index = 0;
+    const auto write = [&](const std::string& name, const std::vector<process::Sample>* s) {
+        ++ser_index;
+        std::FILE* f = std::fopen((dir / ("ser" + std::to_string(ser_index) + ".txt")).c_str(), "w");
+        REQUIRE(f != nullptr);
+        std::fprintf(f, "Hierarchical name\t%s\nNumber of values\t%zu\nSim time\tValue\n", name.c_str(),
+                     s != nullptr ? s->size() : std::size_t{0});
+        if (s != nullptr)
+            for (const auto& sm : *s) {
+                if (std::isnan(sm.value))
+                    std::fprintf(f, "%.17g\tUndefined\n", sm.time.seconds());
+                else
+                    std::fprintf(f, "%.17g\t%.17g\n", sm.time.seconds(), sm.value);
+            }
+        std::fprintf(f, "%.17g\tVector end\n", dur);
+        std::fclose(f);
+    };
+    for (const char* g : {"Wireless LAN.Load (bits/sec)", "Wireless LAN.Throughput (bits/sec)", "Wireless LAN.Delay (sec)",
+                          "Wireless LAN.Media Access Delay (sec)"}) {
+        const auto v = r.net->global_stat(g);
+        write(g, &v);
+    }
+    for (const auto& n : r.nodes)
+        for (const char* l : {"Wireless Lan.Load (bits/sec)", "Wireless Lan.Throughput (bits/sec)", "Wireless Lan.Delay (sec)",
+                              "Wireless Lan.AP Connectivity"})
+            write(n.name + "." + l, r.net->local_stat(n.dev.module("wireless_lan_mac"), l));
+    CHECK(ser_index == 48);
+    report(r, dur);
 }
