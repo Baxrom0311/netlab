@@ -1257,10 +1257,11 @@ same line for other callers; empty when nothing collapsed.
 **A layout given by hand is still refused.** The document format has no partition field, so a
 layout that breaks a constraint can come only from code that calls `add_node(name, partition)` or
 `instantiate_device(..., partition)` itself. It is refused where it was, at the confined model's
-first invocation, and the message now names both modules and their partitions, e.g. "eth_mac_v2
-in more than one partition (it keeps network-wide state in file-scope variables): seg1.st0.mac in
-partition 0, seg2.st0.mac in partition 1". The `expect_abort` tests of that message match its
-prefix.
+first invocation, and the message now names both modules and their partitions. Measured
+2026-12-31 on b7611cfd (GCC 15.2 Debug) from the hidden case `[.eth_mac_v2_split_abort]`: "eth_mac_v2
+in more than one partition (it keeps network-wide state in file-scope variables): S0_0.mac in
+partition 0, S1_0.mac in partition 1". `netlab_device_refuses_eth_mac_v2_split` requires that whole
+text; the refport `expect_abort` tests of the same message match its prefix.
 
 **ARP's time-0 check (finding K177) asks the same question.** `bind_address_table_at_start` allowed
 a time-0 lookup without a race only when every node holding an ARP also held one *same* confined

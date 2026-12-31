@@ -168,12 +168,12 @@ add_test(NAME netlab_census_current COMMAND netlab_census --check)
 # The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
 # K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
 # Only a layout given by hand can do that: instantiate_network keeps them in one partition
-# (sim/docs/process.md 8.3c). The message goes on to name both modules, hence the prefix.
+# (sim/docs/process.md 8.3c). The whole message, so this is also the test that the refusal names
+# both modules and their partitions (the refport tests of the same message match its prefix).
 add_test(NAME netlab_device_refuses_eth_mac_v2_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_device_coverage_tests>
           -DNETLAB_CASE=[.eth_mac_v2_split_abort]
-          "-DNETLAB_MESSAGE=eth_mac_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
-          -DNETLAB_MESSAGE_IS_PREFIX=1
+          "-DNETLAB_MESSAGE=eth_mac_v2 in more than one partition (it keeps network-wide state in file-scope variables): S0_0.mac in partition 0, S1_0.mac in partition 1"
           -P ${CMAKE_SOURCE_DIR}/modules/refport/tests/expect_abort.cmake)
 set_tests_properties(netlab_device_refuses_eth_mac_v2_split PROPERTIES TIMEOUT 120)
 # library/devices/module_attr_presets.tsv is what sim/tools/opnet/census/nd_mac_parameter_presets.py

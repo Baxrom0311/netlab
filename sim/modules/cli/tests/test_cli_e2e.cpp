@@ -233,6 +233,12 @@ model::Model confined_model() {
                                          {model::NamedValue{"Number of Samples/Distribution", e2e_int(100)},
                                           model::NamedValue{"Distribution Specification", rows}}});
     m.node_models = {src, snk, dist};
+    // A document names the process models its modules run; their bodies are the registry's.
+    for (const char* pm : {"simple_source", "sink", "dist_source"}) {
+        model::ProcessModel p;
+        p.name = pm;
+        m.process_models.push_back(p);
+    }
     m.nodes = {model::Node{"dA", "", "dist_node", 0, 0, {}}, model::Node{"s", "", "src_node", 0, 0, {}},
                model::Node{"d", "", "sink_node", 0, 0, {}}, model::Node{"dB", "", "dist_node", 0, 0, {}}};
     m.streams.push_back(model::Stream{"s-d", "s", "gen", 0, "d", "snk", 0, SimTime::from_seconds(1e-6), false});
@@ -251,7 +257,12 @@ TEST_CASE("a confined model runs partitioned and a run given fewer partitions th
     // dA and dB in two partitions. The partitioner now keeps them in one; when that costs a
     // partition, one line on stderr says so before the run, naming the model and the nodes.
     TempDir tmp("e2e_confined");
-    const auto model_path = write_model(confined_model(), tmp / "confined.nlm");
+    const auto model_path = (tmp / "confined.nlm").string();
+    {
+        const auto w = model::write_file(confined_model(), model_path);
+        INFO((w ? std::string() : w.error().to_string()));
+        REQUIRE(w.has_value());
+    }
     // dist_source allocates its row table in dist_source_sv_init and its termination block is
     // empty (refport/ref/src/dist_source.pr.c:137), so a sanitized netlab would end with
     // LeakSanitizer's exit code. Suppressed for that procedure only, as validate/src/main.cpp does.
