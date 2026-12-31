@@ -1543,6 +1543,7 @@ add_executable(netlab_refport_tests
   tests/typed_ptr_probe.c
   tests/test_typed_ptr_probe.cpp
   tests/test_kernel_constants_behaviour.cpp
+  tests/test_mobile_ip_reg.cpp
   tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
