@@ -15263,7 +15263,7 @@ should not spend it again.
   `ethernet/ethernet4_switch_adv.nd.m` four and four. `ethernet/ethernet_mac_v2.pr.m` declares that
   symbol as the row with `Promiscuous Mode` = `Enabled` (its strings, after `Default (Switch)`), and
   the MAC reads it (`ethernet_mac_v2.pr.c:541`, `op_ima_obj_attr_get (..., "Promiscuous Mode", ...)`).
-- **Ours** (as found; the preset table, its script and its check were removed on 2026-12-31, branch
+- **Ours:** as found (the preset table, its script and its check were removed on 2026-12-31, branch
   `sim/device-attrs-apply-mac`, when `sim/modules/model/src/device_instance.cpp` began writing the
   documents' carried `MAC Parameters` rows instead): `nd_mac_parameter_presets.py:41` (`MODELS` is `eth_mac_v2`,
   `fddi_mac_v4`, `tr_mac_op_v2`: `ethernet_mac_v2` is not read), so
@@ -15291,7 +15291,10 @@ should not spend it again.
   by the document's carried row: `test_ptp_multichannel_devices.cpp`, "...promiscuous by their node
   model's row...", requires the switch's four port MACs' `MAC Parameters` reported Adapted, and
   `test_device_library.cpp` that every carried row of the four MAC models is its model's
-  `Default (Switch)`.
+  `Default (Switch)`. `test_wlan_devices.cpp` had a loader of its own that never applied the table, so its pins
+  carried this defect until then: its bridge's and switch's port MACs were not promiscuous, and the
+  three BPDUs each bridge sends while the spanning tree settles were dropped; they are now received
+  and counted apart from the WLAN traffic those cases pin.
 
 ### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
 
