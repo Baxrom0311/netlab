@@ -1639,7 +1639,7 @@ above were measured in one worktree, the right-hand one before the first file wa
   manager's process is blocked in `Wait` after one invocation, and one process is registered on
   the node under protocol `resource`, type `CPU`, with its resource handle. The device document
   gives the `cpu` module no attributes; what it runs with is the `.pr.m`'s own defaults, built at
-  the start of the run by the model's attribute declarer (`process.md` section 8.3).
+  the start of the run by the model's attribute declarer (`process.md` section 8.3a).
 - **One short 87 -> 91** is a net figure: three devices left the list by becoming complete and
   seven joined it, devices that were two short and named one of the five. `igrp` is on it for the
   first time (one device), and it is the first entry there that ships as `.pr.c`.
