@@ -314,6 +314,139 @@ TEST_CASE("an RPG station takes a station's frames on channel 0, and channels 1 
     channels_1_to_3_idle(w, "rpg", device("ethernet_rpg_station_adv"));
 }
 
+// The reference's Raw Packet Generator SENDING over this product's own Ethernet MAC - finding W53.
+// rpg_dispatcher.pr.c:571-601 takes two things from the record its node's MAC registered: the
+// MAC's "address" and its "auto address handle", the pool every MAC of the network resolved its
+// address in; rpg_mgr.pr.c:877 then asks that pool whether the row's `MAC Address` is a valid
+// destination and ends the run if it is not. The reference's own example network
+// RPG_Traf_Gen/self_similar_vs_exponential addresses its destinations this way (`MAC Address`
+// 2 and 1, `Node Name` "Not Used"), and its arrival process is the one set here.
+//
+// The dispatcher asks in its third begin-of-run wave (begsim, then two zero-delay self interrupts,
+// "to guarantee that lower layers will have finalized their address resolution",
+// rpg_dispatcher.pr.c:625-628), so what is tested is the start-up order as much as the pool.
+void rpg_row(World& w, std::string_view node, std::int64_t dest_mac) {
+    auto& net = *w.net;
+    const ObjId rpg = w.mod(node, "rpg");
+    const ObjId row = *net.add_row(*net.add_compound(rpg, "Traffic Generation Parameters"));
+    net.set_attr(row, "Start Time", process::AttrValue{0.0});
+    net.set_attr(row, "Packet Size", process::AttrValue{std::string("constant (8192)")});
+    net.set_attr(row, "Type of Service", process::AttrValue{std::int64_t{0}});
+    const ObjId a = *net.add_row(*net.add_compound(row, "Arrival Process"));
+    net.set_attr(a, "Name", process::AttrValue{std::string("PowON-PowOFF")});
+    net.set_attr(a, "Average Arrival Rate", process::AttrValue{375.0});
+    net.set_attr(a, "Hurst Parameter", process::AttrValue{0.8});
+    net.set_attr(a, "Fractal Onset Time Scale", process::AttrValue{0.001});
+    net.set_attr(a, "Source Activity Ratio", process::AttrValue{75.0});
+    net.set_attr(a, "Peak-to-Mean Ratio", process::AttrValue{0.0});
+    net.set_attr(a, "Average Flow Duration", process::AttrValue{0.0});
+    net.set_attr(a, "Filter Window Height", process::AttrValue{std::string("N/A")});
+    const ObjId d = *net.add_row(*net.add_compound(row, "Destination Information"));
+    net.set_attr(d, "% Traffic", process::AttrValue{100.0});
+    const ObjId n = *net.add_row(*net.add_compound(d, "Destination Name"));
+    net.set_attr(n, "Node Name", process::AttrValue{std::string("Not Used")});
+    net.set_attr(n, "IP Address", process::AttrValue{std::string("Not Used")});
+    net.set_attr(n, "MAC Address", process::AttrValue{dest_mac});
+}
+
+std::size_t rpg_writes(const World& w, std::string_view node, std::string_view stat) {
+    const auto* s = w.net->local_stat(w.mod(node, "rpg"), stat);
+    std::size_t n = 0;
+    if (s != nullptr)
+        for (const auto& x : *s) n += x.value > 0.0 ? 1 : 0;
+    return n;
+}
+
+TEST_CASE("two RPG stations addressed by MAC address send to each other over the library's own MAC",
+          "[devices][ptp_multichannel][rpg][w53]") {
+    World w;
+    w.add("ethernet_rpg_station_adv", "s1");
+    w.add("ethernet_rpg_station_adv", "s2");
+    w.link("s1_s2", "s1", "hub_tx0", "hub_rx0", "s2", "hub_tx0", "hub_rx0");
+    w.net->set_attr(w.mod("s1", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{1}});
+    w.net->set_attr(w.mod("s2", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{2}});
+    rpg_row(w, "s1", 2);
+    rpg_row(w, "s2", 1);
+    const bool ran = w.net->run_until(SimTime::from_seconds(2)).has_value();
+    INFO(w.net->end_message());
+    for (const auto& e : w.net->errors()) UNSCOPED_INFO(e.message);
+    REQUIRE(ran);
+    REQUIRE_FALSE(w.net->sim_ended());
+    CHECK(w.net->errors().empty());
+    // 375 packets a second on average; a self-similar source's two seconds are not its mean, so
+    // the bound is loose. What matters is that each side sent and that the other side's
+    // dispatcher took what was sent to it.
+    const std::size_t sent1 = rpg_writes(w, "s1", "RPG.Traffic Sent (packets/sec)");
+    const std::size_t sent2 = rpg_writes(w, "s2", "RPG.Traffic Sent (packets/sec)");
+    CHECK(sent1 > 50);
+    CHECK(sent2 > 50);
+    CHECK(w.frames("s1", "hub_tx0", true, 0) > 50);
+    CHECK(rpg_writes(w, "s2", "RPG.Traffic Received (packets/sec)") > 50);
+    CHECK(rpg_writes(w, "s1", "RPG.Traffic Received (packets/sec)") > 50);
+}
+
+TEST_CASE("an RPG row addressed to a MAC address no station has ends the run in the model's words",
+          "[devices][ptp_multichannel][rpg][w53]") {
+    World w;
+    w.add("ethernet_rpg_station_adv", "s1");
+    w.add("ethernet_rpg_station_adv", "s2");
+    w.link("s1_s2", "s1", "hub_tx0", "hub_rx0", "s2", "hub_tx0", "hub_rx0");
+    w.net->set_attr(w.mod("s1", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{1}});
+    w.net->set_attr(w.mod("s2", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{2}});
+    rpg_row(w, "s1", 7);
+    (void)w.net->run_until(SimTime::from_seconds(1));
+    REQUIRE(w.net->sim_ended());
+    // rpg_mgr.pr.c:884-887
+    CHECK(w.net->end_message().find("Non-existing MAC address is provided as the destination address") !=
+          std::string::npos);
+}
+
+// A switch port's MAC has an address and is not a station: the reference's MAC marks it an invalid
+// destination in the pool (its START exit, `oms_aa_dest_status_set (...,
+// OmsC_Aa_Invalid_Destination)`), and rpg_mgr.pr.c:877-887 refuses a row addressed to it in the
+// same words as an address nobody has ("or the MAC at that address is registered as invalid
+// destination (e.g. a switch MAC)").
+namespace {
+// s1 and s2 on ports 0 and 1 of a library four-port switch whose port 0 MAC is given address 9.
+void rpg_pair_through_switch(World& w, std::int64_t s1_sends_to) {
+    w.add("ethernet_rpg_station_adv", "s1");
+    w.add("ethernet4_switch_adv", "sw");
+    w.add("ethernet_rpg_station_adv", "s2");
+    w.link("s1_sw", "s1", "hub_tx0", "hub_rx0", "sw", "hub_tx_0", "hub_rx_0");
+    w.link("s2_sw", "s2", "hub_tx0", "hub_rx0", "sw", "hub_tx_1", "hub_rx_1");
+    w.net->set_attr(w.mod("s1", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{1}});
+    w.net->set_attr(w.mod("s2", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{2}});
+    w.net->set_attr(w.mod("sw", "mac_0"), "MAC Parameters.Address", process::AttrValue{std::int64_t{9}});
+    rpg_row(w, "s1", s1_sends_to);
+    rpg_row(w, "s2", 1);
+    w.preregister();
+}
+}  // namespace
+
+TEST_CASE("two RPG stations addressed by MAC address reach each other through a library switch",
+          "[devices][ptp_multichannel][rpg][w53]") {
+    World w;
+    rpg_pair_through_switch(w, 2);
+    // The switch's ports forward after two forward delays of 2 s (ethernet/src/bridge.cpp).
+    const bool ran = w.net->run_until(SimTime::from_seconds(6)).has_value();
+    INFO(w.net->end_message());
+    REQUIRE(ran);
+    REQUIRE_FALSE(w.net->sim_ended());
+    CHECK(w.net->errors().empty());
+    CHECK(rpg_writes(w, "s1", "RPG.Traffic Sent (packets/sec)") > 50);
+    CHECK(rpg_writes(w, "s2", "RPG.Traffic Received (packets/sec)") > 50);
+    CHECK(rpg_writes(w, "s1", "RPG.Traffic Received (packets/sec)") > 50);
+}
+
+TEST_CASE("an RPG row addressed to a switch port's MAC address ends the run in the model's words",
+          "[devices][ptp_multichannel][rpg][w53]") {
+    World w;
+    rpg_pair_through_switch(w, 9);
+    (void)w.net->run_until(SimTime::from_seconds(1));
+    REQUIRE(w.net->sim_ended());
+    CHECK(w.net->end_message().find("registered as invalid destination (e.g. a switch MAC)") != std::string::npos);
+}
+
 TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
           "[devices][ptp_multichannel][links]") {
     // ethernet_pkt_analyzer_adv holds ip_dispatch and our ip_arp_v4. Until 2026-12-25 its run ended

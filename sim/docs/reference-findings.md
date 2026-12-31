@@ -5011,6 +5011,64 @@ should not spend it again.
 - **Tests:** none.
 
 
+### W53 — a reference model above this product's Ethernet MAC found no address pool in the MAC's record; the reference's MAC publishes one, and the Raw Packet Generator checks its destination against it
+
+- **Module:** refport (with ethernet)
+- **Status:** closed 2026-12-31 on branch `sim/refport-native-mac-aa`, VERIFIED by reading the
+  reference's models and by tests that were red before the change. Fixed in the shim, not in the
+  MAC: see **Fixed**.
+- **Reference:** `~/netlab-oracles/opnet/generated-pr/_control/ethernet/ethernet_mac_v2.pr.c`, the reference's own MAC as op_mko generated it:
+  line 569 takes the pool (`oms_aa_address_handle_get ("MAC Addresses", "Address")`), line 2248
+  publishes it in the process record as `"auto address handle"` (`OMSC_PR_POINTER`) in the INIT
+  enter executives, line 2278 resolves the MAC's own address in it, line 3455 publishes
+  `"address"` in the START exit, the second zero-delay wave after the begin of the run, and
+  line 3461 marks a switch port's address an invalid destination. The reader is
+  `sim/modules/refport/ref/src/rpg_dispatcher.pr.c`: lines 571-601, in the exit of `discover`,
+  its third wave (`:394`, `:627`, `:508` are the three self interrupts), take `"address"` and
+  `"auto address handle"` from the one MAC of the node; and
+  `sim/modules/refport/ref/src/rpg_mgr.pr.c` line 877 gives the handle and the row's
+  `MAC Address` to `oms_aa_dest_addr_check`, ending the run at lines 884-887 if the address
+  is nobody's or a switch port's. The reference's example network
+  `RPG_Traf_Gen/self_similar_vs_exponential` addresses its destinations this way.
+- **Ours:** `sim/modules/ethernet/src/mac.cpp`: the MAC resolves its address in a table of this
+  product's (`EthShared`) and registers `"protocol"`, `"mac_type"`, `"module objid"` and, in
+  `start_exit`, `"address"`; it publishes no pool.
+  `sim/modules/refport/src/ref_ip_support.cpp`, `oms_pr_attr_get`: an `OMSC_PR_POINTER` read of
+  an attribute the record lacks failed and left the caller's variable as it was.
+- **What differs:** a library device whose upper layer is a reference model and whose MAC is
+  ours (`ethernet_rpg_station_adv`) could receive and could not send to a MAC address: the
+  dispatcher got no pool, and every destination address was refused.
+- **Observable:** two `ethernet_rpg_station_adv` addressed to each other by `MAC Address` ended
+  the run at once with "Error: Non-existing MAC address is provided as the destination
+  address" (2026-12-31, GCC 15.2 Debug with ASan and UBSan, at `6089f5b2`). The case
+  `rpg-self-similar-vs-exponential` could not be built on library devices.
+- **Fixed:** `oms_pr_attr_get` answers `"auto address handle"` on the record of a process that
+  registered the protocol `mac` and has no such pointer with a pool built from the registry
+  (`native_mac_address_pool`): every `mac` record's published `"address"`, in address order,
+  one in a node that also runs a `bridge` marked an invalid destination; a MAC with no link
+  publishes no address and is not in it. The pool is built when it is asked for and is not
+  refreshed, so the reader's wave matters as it does in the reference: our MAC publishes
+  `"address"` in its second wave, where the reference's does, and the dispatcher asks in its
+  third. Three things are OURS and not the reference's: the pool is a separate one from the
+  `"MAC Addresses"` pool a ported reference MAC (`eth_mac_v2`) resolves in, so a network
+  mixing the two kinds of MAC has two pools; every address in it reads as statically assigned;
+  and it is read across the whole network's registry at one instant, which is safe for the
+  one reader there is because the RPG models are refused in a second partition
+  (`netlab_refport_refuses_rpg_two_partitions`) - a reader allowed in several partitions would
+  need the K49 rule applied here. The dispatcher's read of `"address"` as `OMSC_PR_NUMBER`
+  fails here (ours is an integer) and is harmless: it feeds `src_address` alone
+  (`rpg_dispatcher.pr.c:600`), which no RPG model reads. A verbatim reference MAC exists (the
+  file above) and is the alternative for a case that must be the reference's code end to end;
+  the adapter keeps the library's devices on this product's MAC.
+- **Tests:** `netlab_device_coverage_tests "[w53]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`):
+  two RPG stations on one link, and two through a library switch, addressed by MAC address and
+  running the example network's PowON-PowOFF row, each send and each take what the other sent;
+  a row addressed to an address nobody has, and one addressed to a switch port's, end the run
+  in the model's words. The first of them was red
+  before the adapter (1 failed assertion at `6089f5b2`); the two through a switch were written
+  after it. 190 assertions in 4 cases at `90b5855b` (2026-12-31, GCC 15.2 Debug with ASan and
+  UBSan).
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
@@ -14595,11 +14653,15 @@ should not spend it again.
   `Interface Information/[1]/Multicast Mode` field, which is now dropped. None is applied.
 - **What differs:** in the reference a library GGSN starts as a GGSN with a loopback; here it starts
   as an SGSN with none.
-- **Observable:** today masked at t = 0 by finding K192: under the documents each GGSN's GTP, run as
-  an SGSN, ends the run on UDP's port at `init_before_ip1` before an SGSN's search for its higher
-  layer would reach finding K179; given its node type (the test's stand-in), it ends the run in its
-  begsim, "GGSN-GTP: Incorrect number of IP modules in this GGSN node.", before its loopback is read
-  (measured 2026-12-30, GCC 15.2 Debug, on the branch merged with main `839cd425`).
+- **Observable:** measured 2026-12-30 (GCC 15.2 Debug, branch `sim/module-object-order`, which
+  closed finding K192). Under the documents each GGSN's GTP, run as an SGSN, looks for its node's
+  SGSN process (`:446-456`, "umts_protocol" = "cn"), finds none, and reads the nil handle the empty
+  list gives it: finding K179, refused by name. Given its node type (the test's stand-in) it ends
+  the run at `init2`, "The IP address of the loopback interface cannot be read." (`:3421`); given a
+  loopback as well, the two GGSNs without ATM reach `init3` and end on the reference's own "Wrong
+  Core Netwrok Configuration." (`:1133`), the network holding no SGSN, and the atm8 GGSN faults in
+  ams_ipif_v4 on the network-wide address table this product's IP does not build
+  (`nato.ex.c:607`). Until K192 closed, every one of these runs ended a step earlier, on UDP's port.
 - **Same root as K125, K133 and K174:** the device library drops what a node model sets on its
   modules. Main #375 (branch B) carried the values into the documents, and #380 the two rows it had
   refused; the branch that applies them (C) closes this. Once the three rows are applied, what
@@ -14607,8 +14669,9 @@ should not spend it again.
   each loopback's `Address` is left to auto-addressing ("Auto Assigned" on the atm8's `LB0`, the
   default on the other two), which this product's IP does not do.
 - **Tests:** `netlab_device_coverage_tests "[umts]"`
-  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs under the documents, and with the
-  node type supplied by the test's `Helper`, which stands in for C.
+  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs with the node type, and the loopback,
+  supplied by the test's `Helper`, which stands in for C; `netlab_device_umts_ggsn_as_sgsn_nil_handle`,
+  a GGSN under its document.
 
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
@@ -15823,7 +15886,9 @@ should not spend it again.
 ### K192 — a library node's modules take their begsim and failure interrupts in name order, not the node model's
 
 - **Module:** model; process
-- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (every run of the `node-link-fail` probe)
+- **Status:** closed 2026-12-31, VERIFIED BY RUNNING IT -- the device documents carry the node
+  model's object order and `device_instance` creates the modules in it. Opened 2026-12-30 from
+  every run of the `node-link-fail` probe.
 - **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:266-272` (begsim: `eth_mac_intf`,
   `bursty_gen`, `sink` of each node, then each node's `mac`) and `:292-298` (failure interrupts:
   `eth_mac_intf`, `bursty_gen`, `sink`, `mac`), on the library's `ethernet_station_adv`. Finding
@@ -15847,9 +15912,33 @@ should not spend it again.
   name. So the GTP sends UDP its CREATE_PORT command (`umts/umts_gtp.pr.c:775-786`) while UDP still
   waits in `init` for its own zero-time step, and a GGSN given its node type looks for IP's process
   record (`:387-404`) before IP has registered it.
-- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours, and
-  `netlab_device_coverage_tests "[umts]"` (`sim/modules/model/tests/test_umts_devices.cpp`) pins
-  the UMTS devices' ends.
+- **Fixed (2026-12-31, branch `sim/module-object-order`):** `sim/tools/opnet/nodelib_import.py`
+  lists each node model's modules by the extract's `object` field, the module's `obj [N]` index,
+  which `~/netlab-oracles/opnet/ema/tools/ndstruct.py` now reports. It refuses an extract
+  without that field. Regenerated: 333 of 401 node models in 35 documents change order and nothing
+  else. MEASURED, GCC 15.2 Debug ASan/UBSan at `2e377796`, the full ctest with the long gates:
+  - 0 of the 141 suite statistics moved; the suite's cases build no library device.
+  - None of `eth-coax-collisions`' 10 moved.
+  - Every case built from library documents kept its count: `atm-uni-svc-call` 16 of 16,
+    `atm-cbr-ubr-priority` 22 of 22, `wlan-pcf-vs-dcf` 21 of 21.
+  - `atm-cbr-ubr-priority` executes one event fewer, 279 281 against 279 282. That is the order and
+    not a random stream. On one build and one seed, with that case's document in name order (main's
+    `atm.json` before this change, regenerated byte-identical) and in object order, every module's
+    root process is invoked as often except the switch's `ATM_trans`: 17 388 times, then 17 387. Every
+    statistic is identical, and nothing in the case draws a number that reaches one (the case
+    document, section 1). `atm-uni-svc-call`, on the same switch device, executes 52 904 events
+    against 52 905, every statistic identical.
+  - The UMTS devices now get past UDP's port (finding K181,
+    `sim/modules/model/tests/test_umts_devices.cpp`).
+- **Open consideration, not changed here:** our per-process stream key is the module's object id
+  (`sim/modules/process/src/module.cpp:131`), so a future reorder of a node's modules re-keys their
+  streams, which this one did for the stochastic modules of library devices. A key made of the node
+  and module names would make an order change neutral to the random streams (branch
+  `sim/rng-stream-key-note`).
+- **Tests:** `netlab_nlnf_probe_tests "[nlnf][order]"` (begsim and failure in object order, against
+  run `k`), `sim/tools/opnet/test_nodelib_import.py` (object order and the refusal),
+  `netlab_device_coverage_tests "[umts]"` and `"[atm]"`, and
+  `netlab_validate_tests` (the ATM case's event count).
 
 ### K210 — the get of an information field the format sets: the reference writes nothing, ours writes 0
 
@@ -16011,6 +16100,44 @@ should not spend it again.
   placeholders on both sides. Not run.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
 - **Tests:** none.
+
+### K161 — qos_attribute_definer's five queuing-profile tables are read without their `RED Parameters`
+
+- **Module:** refport (bulk import, second landing); tools (`sim/tools/opnet/prm_attrs.py`)
+- **Status:** open 2026-12-30, VERIFIED by reading and by the decoder's own output: the five
+  omissions are written into `sim/modules/refport/src/ref_prm_defaults.inc` as comments
+- **Reference:** `ip/qos_attribute_definer.pr.m` (`~/opnet_std/std`). Every queue row of its five
+  compound profile tables (`FIFO Profiles`, `Custom Queuing Profiles`, `Priority Queuing
+  Profiles`, `WFQ Profiles`, `MWRR / MDRR / DWRR Profiles`) has a `RED Parameters` attribute of
+  the public type `RED_parameters`. All 125 rows in the file default to that type's symbol
+  `Disabled`. The type is defined in `ip/RED_parameters.ad.m`. That file is in the full export
+  (`~/opnet_std/std-full-2026-12-24`) and not in the installation tree the decoder reads. There,
+  `Disabled` is a one-row compound whose `RED Status` is `Not used`; the type's other symbols are
+  `RED`, `WRED`, `RED with ECN` and `WRED with ECN`.
+- **Ours:** `sim/tools/opnet/prm_attrs.py` cannot resolve a public type whose definition is not in the tree it
+  reads. It leaves the field out of each row, so the product's profile objects have no
+  `RED Parameters` attribute. Each of the five paths is commented as not declared in
+  `sim/modules/refport/src/ref_prm_defaults.inc`.
+  - `attr_def_red_parameters_get` (`sim/modules/refport/ref/src/qos_attribute_definer.pr.c:913`) reads it at line 932.
+    The read fails and leaves the local `red_parameters_objid` unset.
+  - Line 935 then asks `op_topo_child` for a child of that indeterminate value, and line 939's read of
+    `RED Status` fails.
+  - So `red_status` keeps the value the allocator gave it, `OMSC_NO_RED`
+    (`sim/modules/refport/ref/src/ip_qos_support.ex.c:1441`), and line 942 returns.
+- **What differs:** at the defaults, nothing. `Not used` is RED off, which is what `OMSC_NO_RED`
+  (`sim/modules/refport/ref/include/oms_qm.h:42`) means. That mapping is read from the names only: the integer behind `Not used`
+  is not decoded. A scenario that sets RED or WRED on a profile row gets no RED in ours, with no
+  error. The `op_topo_child` call on an uninitialised object id is the reference's own pattern,
+  reached in ours only because the first read fails. It can name a real object only if the stack
+  happens to hold a valid id.
+- **Observable:** queue drop behaviour of a QoS-configured IP interface whose profile turns RED on.
+  No library device in the census sets it, so no measured case shows it.
+- **What would settle it:** a decoder for `.ad.m` public-type files in `prm_attrs.py`. `RED_parameters.ad.m`
+  has no section directory, so `section_attributes` cannot read it, and it needs its own reader;
+  that is why this is filed and not fixed. With that reader, the five paths become a one-row
+  compound each, and `RED Status` reads `Not used`.
+- **Tests:** none of the reference's behaviour. `netlab_refport_bulk_smoke` runs the model to its
+  wait at these defaults.
 
 ### K211 — six more calls through a function pointer of another type than the function's, all in sources that are not ours
 

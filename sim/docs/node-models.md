@@ -33,6 +33,19 @@ and writes `sim/modules/model/library/devices/`, one `.nlm` JSON document per mo
 model** in the VM depending on the model's size, 393 models in about 35 minutes of VM time across
 14 jobs of 30, and the nine that needed a second attempt in one 6 s job.
 
+**Module order (2026-12-30, finding K192).** A document lists a node's modules in the node model's
+object order, the `obj [N]` index the generated program creates each one under: `ndstruct.py`
+reports it as each module's `object` (its list stays in name order, so the field is the only change
+to an extract), and `nodelib_import.py` sorts by it. `device_instance.cpp` creates the modules in
+the order the document lists them, and the kernel keeps creation order: one instant's begsim
+interrupts go processors before queues, each kind in creation order (`Network::begsim_order`, a
+stable sort), and failure interrupts go to the modules in creation order. So a library device now
+takes both in the reference's order: `ethernet_station_adv` is `eth_mac_intf`,
+`bursty_gen`, `sink`, `mac`, `hub_rx0`, `hub_tx0`, where it was in name order until this change.
+Measured: the reordering changed the module order of 333 of the library's 401 node models, in 35
+family documents, and nothing else in them: the regenerated library equals the name-ordered one
+module for module once each list is sorted by name.
+
 ## 1a. Statistic-wire triggers (2026-12-24, finding K115)
 
 A statistic wire in the reference's node model stores which changes of its source statistic
@@ -828,13 +841,16 @@ merged with main `839cd425`, GCC 15.2.0 Debug ASan/UBSan: registry 177 -> 179, D
 234 -> 240. `umts_sgsn_adv` (it needs `umts_atm_iface`) and the RNCs stay short.
 
 **D3** (`netlab_device_coverage_tests "[umts]"`, `sim/modules/model/tests/test_umts_devices.cpp`):
-every one of the six ends at t = 0, and on causes of ours. The GTP asks UDP for its ports before
-UDP has finished starting, because the documents' modules start in name order and the node
-model's start in object order (finding K192); a GGSN runs as an SGSN because its node type is
-carried but not applied (K181), and given its node type it looks for IP before IP has registered
-(K192 again). With a loopback added, the atm8 GGSN and the gateways fault in `ams_ipif_v4` on the
-network-wide address table this product's IP does not build (`nato.ex.c:607`); branch
-`sim/ip-address-table` builds it.
+every one of the six ends at t = 0, and on causes of ours. Since finding K192 closed (the documents'
+modules start in the node model's object order, `udp` and `ip` before `gtp`), UDP and IP have
+started when the GTP needs them, and what stops the runs is that the documents' module values are
+carried and not applied (K181): a GGSN runs as an SGSN and its GTP reads a nil process handle
+looking for the node's SGSN process (K179, refused by name); the gateways, and the GGSNs given
+their node type, end when the GTP reads no loopback address. Given a loopback too, the two GGSNs
+without ATM reach their tunnel setup and end on the reference's own check that the network holds an
+SGSN; the atm8 GGSN and the gateways fault in `ams_ipif_v4` on the network-wide address table this
+product's IP does not build (`nato.ex.c:607`); branch `sim/ip-address-table` builds it. Until K192
+closed, all six ended one step earlier, the GTP asking UDP for its ports before UDP had started.
 
 ### The census
 
@@ -853,19 +869,19 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **179** |
+| process models in the registry | **181** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **243** |
-| **D2** buildable today | **240** |
+| **D1** model-complete | **245** |
+| **D2** buildable today | **242** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 19 models |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 17, through 21 models |
 | model-complete and refused by name | 3 |
 | partially covered | 126 |
-| no model at all | 32 |
-| exactly one model short | 66 |
-| ...of which D2 the moment that model lands | 39 |
-| ...of which transceiver-free | **21** |
+| no model at all | 30 |
+| exactly one model short | 64 |
+| ...of which D2 the moment that model lands | 37 |
+| ...of which transceiver-free | **19** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
 model short, by the model, where it would complete more than one device (devices/of which D2 at

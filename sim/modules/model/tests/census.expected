@@ -3,17 +3,17 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 179
+registry 181
 devices 401
 library_models 165
 d0 4
-d1 243
-d2 240
+d1 245
+d2 242
 partial 126
-uncovered 32
-one_short 66
-one_short_d2 39
-one_short_txfree 21
+uncovered 30
+one_short 64
+one_short_d2 37
+one_short_txfree 19
 refused 3
 run_with_transceivers 217
 pt_tx 3609
@@ -22,8 +22,8 @@ bus_tx 47
 bus_rx 47
 radio_tx 11
 radio_rx 11
-bulk_models 19
-bulk_devices_run 15
+bulk_models 21
+bulk_devices_run 17
 # the registry, by name
 model 802_15_4_mac
 model Plane
@@ -107,6 +107,7 @@ model hsrp
 model hsrp_group
 model igrp
 model ip_arp_v4
+model ip_attribute_definer
 model ip_custom_mrp
 model ip_dispatch
 model ip_encap_v4
@@ -158,6 +159,7 @@ model ospf_virtual_interface_v2
 model pc_fifo
 model pnni_overload_proc
 model profile_config
+model qos_attribute_definer
 model ref:wlan_mac
 model ref:wlan_mac_interface
 model rip_udp_v3
@@ -211,10 +213,12 @@ device DSLAM_atm8_ip8_adv D2
 device Dist Outcome Visualizer D2
 device Failure Recovery D2
 device Host_adv D2
+device IP Attribute Config D2
 device IP VPN Config D2
 device PNNI Overload D2
 device Packet Discarder D2
 device Plane D2
+device QoS Attribute Config D2
 device Reachability_Info_Config D2
 device WLAN-NY_hot_spots_ISP_router_adv D2
 device atm16_crossconn_adv D2
@@ -468,7 +472,6 @@ short comm_station 1 0
 short gdc_dispatch 1 1
 short haipe_multicast_config 1 1
 short haipe_transform_config 1 1
-short ip_attribute_definer 1 1
 short jam_sweep_proc 1 0
 short manet_dispatcher 1 1
 short mframe_definition 1 1
@@ -484,7 +487,6 @@ short ovis_anim_pkstat 1 1
 short ovis_anim_radio_signal 1 1
 short ovis_anim_rxgroup 1 1
 short ovis_anim_sim_time_display 1 1
-short qos_attribute_definer 1 1
 short random_mobility_mgr 1 1
 short receiver_group_config 1 1
 short server_definer 1 1
