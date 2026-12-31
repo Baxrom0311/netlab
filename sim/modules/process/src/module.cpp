@@ -593,9 +593,9 @@ private:
 
 bool ProcessorModule::node_withholds(IntrptType t, ObjId source, SimTime now) const {
     if (!node_may_fail_) return false;
-    if (t == IntrptType::BeginSim || t == IntrptType::EndSim || t == IntrptType::Procedure) return false;
+    if (t == IntrptType::EndSim || t == IntrptType::Procedure) return false;
     if (t == IntrptType::Fail && source == node_) return false;
-    return net_->node_failed_in_run(node_, now);
+    return net_->node_down_at(node_, now);
 }
 
 void ProcessorModule::schedule_regular() {
@@ -702,7 +702,9 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
                 in_[static_cast<std::size_t>(env->index)].queue.push_back(std::move(env->pk));
         } else if (env->type == IntrptType::Stat) {
             note_masked_stat(env->index, env->stat_value, env->stat_seq);
-        } else if (env->type == IntrptType::Regular) {
+        } else if (env->type == IntrptType::Regular || env->type == IntrptType::BeginSim) {
+            // A withheld begsim still starts the regular sequence it would have started: the
+            // sequence is the kernel's, as above (not measured, ours).
             ScopedContext sc(this, &ctx, nullptr);
             schedule_regular();
         }
