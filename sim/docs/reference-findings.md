@@ -15571,7 +15571,11 @@ should not spend it again.
   outage's arrivals itself (K152). Begin- and end-simulation interrupts and scheduled procedure
   calls are still delivered: not measured, ours (`sim/docs/process.md` 8.1c). On our kernel the
   probe's runs `k`, `e` and `c` now print the reference's lines for s1 inside each of its outages,
-  `QUEUED ... [0]=waiting` included (the streams' order apart, K191).
+  `QUEUED ... [0]=waiting` included (the streams' order apart, K191). MEASURED 2026-12-31 on GCC
+  15.2 Debug, the twin's dump against `run.txt`: of s1's lines inside its outages and the `QUEUED`
+  lines, 6 of 6 match in run `k`, 20 of 20 in `e` and 0 of 0 in `c` (15 and 24 differed before);
+  over the whole runs `k`, `e` and `c` 20, 24 and 4 differing lines went and none came, and runs
+  `l` and `m` print what they printed.
 - **What would settle it:** settled by the run above, and ours changed to agree.
 - **Tests:** `netlab_process_tests "[k154]"` (`sim/modules/process/tests/test_link_failure.cpp`:
   self, remote, forced remote, stream, statistic wire and a link's failure withheld during an
