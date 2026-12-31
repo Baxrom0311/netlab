@@ -140,7 +140,7 @@ ProbeRun run_probe(char which) {
                 m.process_model = "nlnf_probe";
                 probe_modules.push_back(m.name);
             }
-        REQUIRE(probe_modules.size() == 4);  // bursty_gen, eth_mac_intf, mac, sink
+        REQUIRE(probe_modules.size() == 4);  // eth_mac_intf, bursty_gen, sink, mac: object order (K192)
         auto d0 = model::instantiate_device(net, nm, "s0");
         auto d1 = model::instantiate_device(net, nm, "s1");
         REQUIRE(d0.has_value());
@@ -189,6 +189,42 @@ TEST_CASE("the node and link failure probe prints, on our kernel, the lines it i
         CHECK(it != kOurs.end());  // not REQUIRE: every run is dumped before any is pinned
         if (it != kOurs.end()) CHECK(r.lines == it->second);
     }
+}
+
+// Finding K192: a node's modules take begsim and failure interrupts in the node model's object
+// order. The reference's lines, run `k` of sim/tools/opnet/probes/node-link-fail/run.txt: the
+// begsim interrupts of :266-272 (processors before queues, each in object order) and the failure
+// interrupts of :292-298. The failure lines are compared node by node, on the modules the
+// reference lists: it interrupts no `mac` of s0, the module that writes the outage (K190).
+TEST_CASE("the node and link failure probe's modules take begsim and failure in object order", "[nlnf][order]") {
+    const ProbeRun r = run_probe('k');
+    const auto field = [](const std::string& l, const std::string& key) {
+        const auto at = l.find(" " + key + "=");
+        if (at == std::string::npos) return std::string();
+        const auto from = at + key.size() + 2;
+        return l.substr(from, l.find(' ', from) - from);
+    };
+    std::vector<std::string> begsim;
+    for (const auto& l : r.lines) {
+        if (l.rfind("NLNF INIT ", 0) != 0) break;
+        begsim.push_back(field(l, "node") + "." + field(l, "module"));
+    }
+    const std::vector<std::string> ref_begsim = {"s0.eth_mac_intf", "s0.bursty_gen", "s0.sink", "s1.eth_mac_intf",
+                                                 "s1.bursty_gen",   "s1.sink",       "s0.mac"};
+    CHECK(begsim == ref_begsim);
+
+    const std::map<std::string, std::vector<std::string>> ref_failure = {
+        {"s0", {"eth_mac_intf", "bursty_gen", "sink"}},
+        {"s1", {"eth_mac_intf", "bursty_gen", "sink", "mac"}}};
+    std::map<std::string, std::vector<std::string>> failure;
+    for (const auto& l : r.lines) {
+        if (l.rfind("NLNF FAILURE ", 0) != 0 || field(l, "t") != "1") continue;
+        const auto node = field(l, "node");
+        const auto mod = field(l, "module");
+        const auto& listed = ref_failure.at(node);
+        if (std::find(listed.begin(), listed.end(), mod) != listed.end()) failure[node].push_back(mod);
+    }
+    CHECK(failure == ref_failure);
 }
 
 TEST_CASE("the node and link failure probe prints the same twice", "[nlnf]") {
