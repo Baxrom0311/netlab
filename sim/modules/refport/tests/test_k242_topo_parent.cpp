@@ -18,8 +18,10 @@
 #include <string>
 #include <vector>
 
-#include "opnet.h"
 #include "script_process.hpp"
+
+// Last, as in every test here that includes it: its macros would rename what C++ headers declare.
+#include "opnet.h"
 
 namespace {
 
