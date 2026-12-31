@@ -226,12 +226,22 @@ TEST_CASE("WLAN-11e_study: two seconds give one result at every thread count", "
 // the QAP of BSS 2 and 1600 m from the nQAP they started with. Roaming is exercised: a station that
 // scans hears the other stations' frames on overlapping channels, which the wlan_power stage
 // promotes to valid and marks as a neighbour BSS's (wlan_power.ps.c:194-201).
+//
+// And they find the next AP. In every one of the reference's 20 seeds (the capture,
+// sim/tools/opnet/probes/wlan-11e-study/ref-roam.txt) each of the eight stations has joined BSS 2 by
+// 274.2 s, by the beacon-based scan of wlan_mac_hcf.pr.c:10504-10542 and :12940-12990.
 TEST_CASE("WLAN-11e_study: 300 s, past the stations' first move, run clean", "[w11e][moving]") {
     Run r = run(1415, 300.0);
     std::printf("300 s, seed 1415: %llu events, %.1f s wall\n",
                 static_cast<unsigned long long>(r.net->sim().events_executed()), r.wall_s);
     const int changed = report(r, 300.0);
     CHECK(changed > 0);
+    for (const auto& n : r.nodes) {
+        if (n.name.find("QAP") != std::string::npos) continue;
+        const std::string conn = connectivity(r, n.dev.module("wireless_lan_mac"));
+        INFO(n.name << ": " << conn);
+        CHECK(conn.rfind(" 2@") != std::string::npos);
+    }
 }
 
 // The scenario's whole duration, 720 s (WLAN-11e_study.seq), and its determinism. Registered with
