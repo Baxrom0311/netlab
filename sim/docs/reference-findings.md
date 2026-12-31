@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 111
+    open findings: 110
 
 ## Settled by a reading, and NOT a finding
 
@@ -15935,12 +15935,13 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[failrec_tables]"` ("the link counters", "a recovery of a node
   that never failed") pins OUR rule.
 
-### K154 — a failed node's processes: which interrupts the kernel still delivers
+### K154 — a failed node's processes: the kernel delivers them no interrupt
 
 - **Module:** process
-- **Status:** open 2026-12-28; VERIFIED BY RUNNING IT 2026-12-30 (run `k` of the
-  `node-link-fail` probe, below): the reference's kernel withholds every interrupt from a disabled
-  node's modules, and ours withholds none.
+- **Status:** closed 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe,
+  below) and fixed: ours now withholds every interrupt from a disabled node's modules but the
+  node's own failure and recovery, as the reference's kernel does. Opened 2026-12-28 with ours
+  withholding none.
 - **Reference:** `ip/ip_dispatch.pr.c:8961-8969`: on the node's recovery IP flushes every input
   stream ("Destroy all packets that might be waiting on a stream from ip_encap process. These
   packets were created just before the node failed and should not be sent out, but destroyed"),
@@ -15953,10 +15954,11 @@ should not spend it again.
   self, remote, stream or statistic interrupt addressed to a module of a disabled node is in its
   binary. **Measured** (`sim/tools/opnet/probes/node-link-fail/run.txt`, run `k` from line 265: s1 disabled from 1 s to 2 s by
   writing its `condition`, its links up).
-- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's failure is its
-  `condition` timeline, its failure interrupts, and its receivers' refusal of what arrives (finding
-  K152); interrupt dispatch does not read the timeline)
-- **What differs:** everything addressed to a module of the disabled node. In the reference,
+- **Ours:** `sim/modules/process/src/module.cpp` (`ProcessorModule::node_withholds`, read in
+  `ProcessorModule::handle` and `deliver_now`), `sim/modules/process/src/network.cpp`
+  (`Network::post_failure`, `Network::mark_node_may_fail`: a node's failure is its `condition`
+  timeline, its failure interrupts, and its receivers' refusal of what arrives, finding K152)
+- **What differs:** (until 2026-12-30) everything addressed to a module of the disabled node. In the reference,
   between s1's failure and its recovery s1's modules print NOTHING: not the self interrupts s1.mac
   had scheduled for 1.25 and 1.5, not the remote interrupt s0 scheduled to it for 1.3125, not the
   forced remote interrupt s0 raised at 1.625 (`run.txt:305` `NLNF FORCE s1.mac t=1.625` with no
@@ -15979,13 +15981,35 @@ should not spend it again.
   fire, packets they answer or originate (a node failed in `Node Only` mode keeps its links up, so
   what it sends still crosses them), and, after the recovery, packets an IP module finds queued in
   its streams.
-- **What would settle it:** settled by the run above. What would make ours agree (not done): in the
-  kernel's interrupt dispatch, discard an interrupt for a module of a node disabled at that
-  instant, and queue a stream arrival in its stream with no interrupt; the failure interrupts
-  themselves follow finding K190.
-- **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
-  fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
-  interrupts to a failed node's module.
+- **Now:** an interrupt for a module of a node that a failure of the run has disabled at that
+  instant is consumed and not delivered, and nothing is deferred; a stream arrival is put in its stream with
+  no interrupt, a statistic wire's level is kept as a masked one's, and the regular sequence goes
+  on. The node's own failure interrupt (at the failure instant) and its recovery interrupt are
+  delivered, and so is what the node's modules deliver to each other synchronously from inside
+  their failure interrupt (forced remote interrupts and streams, IP's relay of the failure to its
+  clients among them), since the reference interrupts before it disables (K190). A node disabled
+  from the start, with no failure in the run, keeps its interrupts: not measured, ours, and the
+  reference's IS-IS reads as the kernel interrupting one. A transceiver, by its kind or by its
+  process model (the processes that stand for kernel transceivers, `mark_kernel_transceiver`), is
+  exempt, since the reference's has no process and ours refuses an outage's arrivals itself
+  (K152). Begin- and end-simulation interrupts and scheduled procedure
+  calls are still delivered: not measured, ours (`sim/docs/process.md` 8.1c). On our kernel the
+  probe's runs `k`, `e` and `c` now print the reference's lines for s1 inside each of its outages,
+  `QUEUED ... [0]=waiting` included (the streams' order apart, K191). MEASURED 2026-12-31 on GCC
+  15.2 Debug, the twin's dump against `run.txt`: of s1's lines inside its outages and the `QUEUED`
+  lines, 6 of 6 match in run `k`, 20 of 20 in `e` and 0 of 0 in `c` (15 and 24 differed before);
+  over the whole runs `k`, `e` and `c` 20, 24 and 4 differing lines went and none came, and runs
+  `l` and `m` print what they printed.
+- **What would settle it:** settled by the run above, and ours changed to agree.
+- **Tests:** `netlab_process_tests "[k154]"` (`sim/modules/process/tests/test_link_failure.cpp`:
+  self, remote, forced remote, stream, statistic wire and a link's failure withheld during an
+  outage and none deferred, a chain of forced remote interrupts from inside the node's own failure
+  interrupt delivered while one to another disabled node is still withheld, in two partitions
+  failing nodes at the same instant, the waiting packet taken by the next arrival, a transceiver running
+  through it; the same at 1 and 2 partitions and 1, 2 and 4 threads);
+  `netlab_process_tests "begsim, regular, endsim, fail and recover interrupts"` and "failure
+  interrupts: disabled, local only and network wide" (`test_streams.cpp`); the probe's twin,
+  `netlab_nlnf_probe_tests`.
 
 ### K162 — nothing in this product creates mobile_ip_mgr, so mobile_ip_reg_mgr never leaves its wait and Mobile IPv4 cannot be enabled
 
