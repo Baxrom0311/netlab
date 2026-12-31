@@ -5263,14 +5263,15 @@ should not spend it again.
   `OPC_DBL_INVALID`, 3e100. `op_pk_copy` keeps the stamp (`Packet::clone` keeps the attributes);
   the probe copied at the instant of the stamp (A4), which cannot tell a kept stamp from a new
   one, so that part is unverified, in the code's comment as here.
-- **What differed:** 66 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720) of our twenty
-  runs of `46eaeb48`, which made seven delay statistics INVALID. At the fix (`bdcb0a90`, Release
-  GCC 15.2, `netlab_wlan_11e_tests "[.w11e-seed]"`, `reduce11e.py` and `band_rule.py` against the
-  capture, 2026-12-31) none is left and all seven compare: Voice-2, Video-1, Background-1 and Best
-  Effort-1 inside their bands (0.0127, 0.0091, 0.0103, 0.0080 s against 0.0139, 0.0089, 0.0103,
-  0.0079); the Reversed and Default QAPs and the global delay outside (2.80, 1.85 and 0.124 s
-  against 1.24, 0.68 and 0.045), which is W64. Only delay series moved: 70 of the 960 series files
-  differ from those of `46eaeb48`, every one a delay, and each seed's event count is the same.
+- **What differs:** (until the fix) 66 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720)
+  of our twenty runs of `46eaeb48`, which made seven delay statistics INVALID. At the fix
+  (`bdcb0a90`, Release GCC 15.2, `netlab_wlan_11e_tests "[.w11e-seed]"`, `reduce11e.py` and
+  `band_rule.py` against the capture, 2026-12-31) none is left and all seven compare: Voice-2,
+  Video-1, Background-1 and Best Effort-1 inside their bands (0.0127, 0.0091, 0.0103, 0.0080 s
+  against 0.0139, 0.0089, 0.0103, 0.0079); the Reversed and Default QAPs and the global delay
+  outside (2.80, 1.85 and 0.124 s against 1.24, 0.68 and 0.045), which is W64. Only delay series
+  moved: 70 of the 960 series files differ from those of `46eaeb48`, every one a delay, and each
+  seed's event count is the same.
 - **Who else reads a stamp:** for a packet nothing stamped, a native reader now gets its creation
   time where it had a fallback: `sim/modules/wireless/src/mac.cpp` used the arrival time,
   `sim/modules/ip/src/central_cpu.cpp` wrote no CPU delay when the queue wait was missing too, the
