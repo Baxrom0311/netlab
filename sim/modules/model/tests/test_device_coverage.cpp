@@ -148,6 +148,15 @@ extern "C" const char* __lsan_default_suppressions() {
            // tested only; the leak is the reference's and is not fixed.
            "leak:sna_host.pr.c\n"
            "leak:sna_sess_cntl.pr.c\n"
+           // The bulk import's second landing: qos_attribute_definer ("QoS Attribute Config") parses
+           // each queuing profile into a configuration it hands to the network-wide data base
+           // (oms_data_def_entry_insert, ref/src/qos_attribute_definer.pr.c:436 and :905 among
+           // others), allocated from a pool at ref/src/ip_qos_support.ex.c:1430, and frees none of it;
+           // the model has no termination block. Measured in this binary on 2026-12-31 by the
+           // bulk-completed devices case with no suppression: 4288 bytes in 67 allocations, every one
+           // under attr_def_wfq_profiles_info_parse (:421) or attr_def_custom_queuing_profiles_info_parse
+           // (:891). The leak is the reference's and is not fixed.
+           "leak:qos_attribute_definer.pr.c\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes

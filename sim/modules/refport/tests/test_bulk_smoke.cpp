@@ -19,7 +19,7 @@ using netlab::refport::bulk_smoke::run_alone;
 
 // The product registers exactly the models these cases were generated for.
 TEST_CASE("bulk smoke: the landed models are the ones measured", "[refport][bulk][smoke]") {
-    const std::vector<std::string> expected{"802_15_4_mac", "acb_fifo_ms", "acp_fifo", "cisco_aironet", "cloud_encap", "csma_ca", "fc_mac", "fddi_ring_out_proc", "frms_traf_gen", "gna_discv_mgr", "mobile_ip_reg_mgr", "oms_mux_demux_mac_interface", "sna_host", "sna_sess_cntl", "starburst_sink", "tr_ring_out_proc", "traffic_engine", "umts_layer1_mgr", "wimax_attribute_definer"};
+    const std::vector<std::string> expected{"802_15_4_mac", "acb_fifo_ms", "acp_fifo", "cisco_aironet", "cloud_encap", "csma_ca", "fc_mac", "fddi_ring_out_proc", "frms_traf_gen", "gna_discv_mgr", "ip_attribute_definer", "mobile_ip_reg_mgr", "oms_mux_demux_mac_interface", "qos_attribute_definer", "sna_host", "sna_sess_cntl", "starburst_sink", "tr_ring_out_proc", "traffic_engine", "umts_layer1_mgr", "wimax_attribute_definer"};
     CHECK(netlab::refport::bulk_model_names() == expected);
 }
 TEST_CASE("bulk smoke: 802_15_4_mac reaches its wait", "[refport][bulk][smoke]") {
@@ -139,6 +139,19 @@ TEST_CASE("bulk smoke: gna_discv_mgr is the same at 1 and 2 threads", "[refport]
     const std::string one = digest("gna_discv_mgr", 1);
     CHECK(one == digest("gna_discv_mgr", 2));
 }
+TEST_CASE("bulk smoke: ip_attribute_definer reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("ip_attribute_definer");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "parse");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: ip_attribute_definer is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("ip_attribute_definer", 1);
+    CHECK(one == digest("ip_attribute_definer", 2));
+}
 TEST_CASE("bulk smoke: mobile_ip_reg_mgr reaches its wait", "[refport][bulk][smoke]") {
     const auto r = run_alone("mobile_ip_reg_mgr");
     CHECK(r.run_ok);
@@ -164,6 +177,19 @@ TEST_CASE("bulk smoke: oms_mux_demux_mac_interface reaches its wait", "[refport]
 TEST_CASE("bulk smoke: oms_mux_demux_mac_interface is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
     const std::string one = digest("oms_mux_demux_mac_interface", 1);
     CHECK(one == digest("oms_mux_demux_mac_interface", 2));
+}
+TEST_CASE("bulk smoke: qos_attribute_definer reaches its wait", "[refport][bulk][smoke]") {
+    const auto r = run_alone("qos_attribute_definer");
+    CHECK(r.run_ok);
+    CHECK(r.errors.empty());
+    CHECK(r.driver_errors.empty());
+    CHECK_FALSE(r.ended);
+    CHECK(r.state == "parse");
+    CHECK(r.invocations == 1);
+}
+TEST_CASE("bulk smoke: qos_attribute_definer is the same at 1 and 2 threads", "[refport][bulk][smoke][determinism]") {
+    const std::string one = digest("qos_attribute_definer", 1);
+    CHECK(one == digest("qos_attribute_definer", 2));
 }
 TEST_CASE("bulk smoke: sna_host reaches its wait", "[refport][bulk][smoke]") {
     const auto r = run_alone("sna_host");
@@ -261,7 +287,9 @@ TEST_CASE("bulk smoke: wimax_attribute_definer is the same at 1 and 2 threads", 
 //   802_15_4_mac: 5632 bytes in 228 allocations, two instances
 //   acb_fifo_ms: 48 bytes in 8 allocations, two instances
 //   frms_traf_gen: 2048 bytes in 4 allocations, two instances
+//   ip_attribute_definer: 3174 bytes in 66 allocations, two instances
 //   oms_mux_demux_mac_interface: 4276 bytes in 40 allocations, two instances
+//   qos_attribute_definer: 2712 bytes in 54 allocations, two instances
 //   sna_host: 3520 bytes in 32 allocations, two instances
 //   sna_sess_cntl: 2472 bytes in 32 allocations, two instances
 //   traffic_engine: 320 bytes in 8 allocations, two instances
@@ -272,7 +300,9 @@ extern "C" const char* __lsan_default_suppressions() {
         "leak:802_15_4_mac.pr.c\n"
         "leak:acb_fifo_ms.pr.c\n"
         "leak:frms_traf_gen.pr.c\n"
+        "leak:ip_attribute_definer.pr.c\n"
         "leak:oms_mux_demux_mac_interface.pr.c\n"
+        "leak:qos_attribute_definer.pr.c\n"
         "leak:sna_host.pr.c\n"
         "leak:sna_sess_cntl.pr.c\n"
         "leak:traffic_engine.pr.c\n"

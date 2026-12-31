@@ -15,10 +15,13 @@ target_sources(netlab_refport PRIVATE
   ref/src/frms_traf_gen.pr.c
   ref/src/gna_discv_mgr.pr.c
   ref/src/harq_support.ex.c
+  ref/src/ip_attribute_definer.pr.c
+  ref/src/ip_pim_sm_support.ex.c
   ref/src/mobile_ip_reg_mgr.pr.c
   ref/src/oms_buffer_bgutil.ex.c
   ref/src/oms_mux_demux_mac_interface.pr.c
   ref/src/oms_wireless_support.ex.c
+  ref/src/qos_attribute_definer.pr.c
   ref/src/sna_host.pr.c
   ref/src/sna_sess_cntl.pr.c
   ref/src/sna_support.ex.c
@@ -66,6 +69,18 @@ set_source_files_properties(ref/src/fc_supp.ex.c
 set_source_files_properties(ref/src/frms_traf_gen.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+# ref/src/ip_attribute_definer.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wformat-overflow, 2 sites, first at ip_attribute_definer.pr.c:185
+#   -Wstringop-overread, 2 sites, first at ip_attribute_definer.pr.c:214
+set_source_files_properties(ref/src/ip_attribute_definer.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+# ref/src/ip_pim_sm_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wformat-overflow, 1 site, first at ip_pim_sm_support.ex.c:2059
+#   -Wrestrict, 1 site, first at ip_pim_sm_support.ex.c:2059
+set_source_files_properties(ref/src/ip_pim_sm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-restrict>")
 # ref/src/oms_mux_demux_mac_interface.pr.c -- beyond the relaxation:
 #   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
 #   -Wsometimes-uninitialized, 1 site, first at oms_mux_demux_mac_interface.pr.c:530
@@ -173,6 +188,7 @@ set_source_files_properties(
   ref/src/mobile_ip_reg_mgr.pr.c
   ref/src/oms_buffer_bgutil.ex.c
   ref/src/oms_wireless_support.ex.c
+  ref/src/qos_attribute_definer.pr.c
   ref/src/starburst_sink.pr.c
   ref/src/tpal_notif_log_support.ex.c
   ref/src/tr_ring_out_proc.pr.c

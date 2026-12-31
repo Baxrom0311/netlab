@@ -447,6 +447,9 @@ GENERATED = [
     'applications/traffic_engine.pr.m',
     'umts/umts_layer1_mgr.pr.m',
     'wimax/wimax_attribute_definer.pr.m',
+    # The bulk import's second landing (2026-12-30).
+    'ip/ip_attribute_definer.pr.m',
+    'ip/qos_attribute_definer.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's

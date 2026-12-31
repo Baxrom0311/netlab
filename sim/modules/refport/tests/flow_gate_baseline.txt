@@ -739,3 +739,15 @@ wimax_phy_mpath_support.ex.c
 wimax_phy_support.ex.c         sometimes-uninitialized=2 conditional-uninitialized=2
 wimax_support.ex.c             sometimes-uninitialized=2
 x25_funcs.ex.c                 conditional-uninitialized=1
+
+# The bulk import (sim/tools/opnet/bulk_import.py land, 2026-12-31, Ubuntu clang version 21.1.8 (6ubuntu1)): the files it took in for
+# 802_15_4_mac, acb_fifo_ms, acp_fifo, cisco_aironet, cloud_encap, csma_ca, fc_mac,
+# fddi_ring_out_proc, frms_traf_gen, gna_discv_mgr, ip_attribute_definer, mobile_ip_reg_mgr,
+# oms_mux_demux_mac_interface, qos_attribute_definer, sna_host, sna_sess_cntl, starburst_sink,
+# tr_ring_out_proc, traffic_engine, umts_layer1_mgr, wimax_attribute_definer.
+# Measured by flow_gate.counts_for itself. Every site below is the reference's own and is NOT
+# patched; each model behind them has a smoke test only (sim/docs/bulk-import.md), so none of
+# None of them has a site.
+ip_attribute_definer.pr.c
+ip_pim_sm_support.ex.c
+qos_attribute_definer.pr.c
