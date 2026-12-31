@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 106
+    open findings: 108
 
 ## Settled by a reading, and NOT a finding
 
@@ -4403,6 +4403,12 @@ should not spend it again.
   beacon-reliability evaluation (`:238-277`) stop the run rather than be skipped; neither is
   reachable in that case (one band, roaming off). With it the smoke run passes: 2 s, 170684
   events, every station's MAC delivering.
+- **The beacon evaluation is no longer refused (2026-12-30, `sim/wlan-hcf-first-run`):**
+  WLAN-11e_study's stations roam, and its first run stopped on the refusal at once. So the stage now
+  hands a beacon that did not lock the receiver to the reference's own `wlan_ap_reliability_eval`,
+  as `:250-259` and `:275-284` do (`nl_wlan_power_beacon_eval` in
+  `sim/modules/refport/src/ref_wlan_power.c`; `sim/validation/cases/wlan-11e-study.md`, section 4).
+  The `Accept` write still stops the run.
 - **Fixed, everywhere (2026-12-30):** `refport::install_wlan_stages`
   (`sim/modules/refport/src/ref_wlan_stages.cpp`) installs `wlan_txdel`, `wlan_ber` and this stage
   together, and every pipeline that carries the reference's MAC calls it: the two-station refmac
@@ -14476,6 +14482,43 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[K180]"` (`sim/modules/refport/tests/test_ip_view_loopback.cpp`:
   a router whose interface and loopback are "Auto Assigned" answers `IPC_ADDR_INVALID`).
 
+### K181 — a library GGSN's umts_gtp runs as an SGSN with no loopback: its node type and its loopback row are carried in the documents but not applied
+
+- **Module:** model (the device library), refport (umts); found by registering the reference's
+  `umts_gtp`
+- **Status:** open 2026-12-30, VERIFIED by running the three GGSNs from their documents; what each
+  node model sets is read from `sim/modules/model/library/devices/module_attrs.tsv` (main #375)
+- **Reference:** `umts/umts_gtp.pr.c:539` reads `UMTS node type` (`umts_gtp_support.h:68-70`: SGSN
+  0, GGSN 1, RNC 2; the `.pr.m` default is SGSN), and on a GGSN looks for the node's IP in its
+  begsim (`:570`, `:387-404`), where an SGSN or an RNC looks for the layer above it
+  (`umts_gtp_higher_layer_info_get`, `:4160-4167`, `:3392-3397`). Each of the three GGSN node models
+  (`umts_ggsn_slip8_adv`, `umts_ggsn_ethernet2_slip8_adv`, `umts_ggsn_atm8_ethernet8_slip8_adv`)
+  sets `gtp.UMTS node type` to GGSN and gives its IP an `ip router parameters` row holding one
+  loopback (`LB0` in the atm8 GGSN), whose address `init2` reads (`:3399-3428`).
+- **Ours:** since main #375 the documents carry the node type on all three
+  (`sim/modules/model/library/devices/module_attrs.tsv:23847`, `:23957`, `:24053`, `carried`), but
+  nothing applies a carried module attribute yet (`sim/docs/node-models.md`, section 2b), so the gtp
+  runs with the default, SGSN (`sim/modules/refport/src/ref_prm_defaults.inc`). `ip router
+  parameters`, with its loopback row, is carried for all three (`module_attrs.tsv:23874`, `:23984`,
+  `:24080`); until main #380 it was `refused` for the two GGSNs without ATM over a stale
+  `Interface Information/[1]/Multicast Mode` field, which is now dropped. None is applied.
+- **What differs:** in the reference a library GGSN starts as a GGSN with a loopback; here it starts
+  as an SGSN with none.
+- **Observable:** today masked at t = 0 by finding K192: under the documents each GGSN's GTP, run as
+  an SGSN, ends the run on UDP's port at `init_before_ip1` before an SGSN's search for its higher
+  layer would reach finding K179; given its node type (the test's stand-in), it ends the run in its
+  begsim, "GGSN-GTP: Incorrect number of IP modules in this GGSN node.", before its loopback is read
+  (measured 2026-12-30, GCC 15.2 Debug, on the branch merged with main `839cd425`).
+- **Same root as K125, K133 and K174:** the device library drops what a node model sets on its
+  modules. Main #375 (branch B) carried the values into the documents, and #380 the two rows it had
+  refused; the branch that applies them (C) closes this. Once the three rows are applied, what
+  remains is K180:
+  each loopback's `Address` is left to auto-addressing ("Auto Assigned" on the atm8's `LB0`, the
+  default on the other two), which this product's IP does not do.
+- **Tests:** `netlab_device_coverage_tests "[umts]"`
+  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs under the documents, and with the
+  node type supplied by the test's `Helper`, which stands in for C.
+
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
 - **Module:** process, wireless; found from refport (`wireless_lan/wlan_mac`, `wlan_support`)
@@ -15269,34 +15312,75 @@ should not spend it again.
   `sim/modules/validate/tests/test_pk_reference_fields.cpp`, as the ICI test does for attributes.
 - **Tests:** none pins the 17. `netlab_format_agreement_tests "[pk]"` holds the flag only.
 
-### K149 — an unset numeric field read by index, or by op_pk_nfd_access: ours still answers 0
+### K149 — an unset numeric field read by index, or by op_pk_nfd_access: the reference fails, ours answered 0
 
 - **Module:** process (the KP layer), refport (the C entry points)
-- **Status:** open 2026-12-30, unverified: not measured on the reference's kernel. The named
-  get of the same field was (finding K145), and it fails there.
+- **Status:** closed 2026-12-30, VERIFIED on the reference's kernel by the second visit of the
+  NLUA probe (`sim/tools/opnet/probes/unset-attrs/`, networks NLUA7 to NLUA18; its output is
+  `run2.txt` there): a defect of ours, fixed. Opened the same day as unverified, when the named
+  get was fixed (finding K145) and these calls were left as they were for want of a measurement.
 - **Reference:** `wireless_lan/wlan_support.ex.c:37-58` (the WLAN MACs keep every field's index
   in a variable) and the models that read by it with `op_pk_fd_get`: `wlan_mac.pr.c:2246` of
-  our copy (`sim/modules/refport/ref/src/`) reads `Type` so. What the kernel answers for a numeric field nobody
-  set, read by index or with `op_pk_nfd_access`, is in the kernel's binary.
-- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_fd_get` and its typed forms;
-  `op_pk_nfd_access`): each answers the field's value, 0, with SUCCESS, set or not. A structure
-  field read by index already fails when unset (`struct_get`).
-- **What differs:** possibly the same as finding K145 did. A named field and a numbered one are
-  one field in the reference's packet, so the likelier answer is that the get by index fails
-  too; it was left alone because the K145 rule is held to what was measured.
-- **Observable:** reference C on our kernel that reads an unset integer or floating point
-  field by index and tests the return code would take its success branch with 0.
-- **What would settle it:** two lines added to the NLUA probe
-  (`sim/tools/opnet/probes/unset-attrs/nlua_code.c`): `op_pk_fd_get` by the index of
-  `MSS Option` on a fresh `tcp_seg_v2`, and `op_pk_nfd_access` of the same field.
-- **Tests:** `netlab_process_tests "[k145]"` pins that `op_pk_nfd_access` still succeeds.
+  our copy (`sim/modules/refport/ref/src/`) reads `Type` so. The formats probed are
+  `tcp/tcp_seg_v2.pk.m` (`MSS Option`, integer, unset), `bridges/bpdu_format.pk.m`
+  (`root_path_cost`, floating point; `root_id`, 64-bit integer; `version1_length`,
+  information; all unset), `applications/gna.pk.m` (`http pkt id`, packet id, unset),
+  `h323/h225_ras_pkt.pk.m` (`Call Source`, object id, unset) and `rip/udp_dgram_v2.pk.m`
+  (`data`, packet, unset).
+- **Ours:** `sim/modules/process/src/kp.cpp` (`op_pk_fd_get`, which every typed by-index getter
+  goes through, and `op_pk_nfd_access`; `unset_numeric` is the one rule both share with
+  `op_pk_nfd_get`)
+- **What differs:** nothing any more. On the reference's kernel every read of a field nobody
+  set returns FAILURE, leaves the destination as it was and prints nothing, whatever the form
+  of the call and whatever the field's type; `is_set` is false before and after. Until
+  2026-12-30 ours answered 0 with SUCCESS for the three by-index lines and for
+  `op_pk_nfd_access` called on the KP layer directly.
 
-### K150 — a frame in flight when its link fails: ours is lost, the reference's is unread
+  | line | call, on a field nobody set | reference | ours until 2026-12-30 |
+  |---|---|---|---|
+  | C3 | `op_pk_fd_get`, integer, by index | FAILURE, untouched | SUCCESS, 0 |
+  | D3 | `op_pk_fd_get_int32`, integer, by index | FAILURE, untouched | SUCCESS, 0 |
+  | E2 | `op_pk_fd_get_dbl`, floating point, by index | FAILURE, untouched | SUCCESS, 0 |
+  | I1 | `op_pk_nfd_access`, integer | FAILURE, untouched | the same from C (since K145); SUCCESS, 0 on the KP layer |
+  | F1, G1, H2 | `op_pk_nfd_get_int32`, `_dbl`, `_int64` | FAILURE, untouched | the same (since K145) |
+  | L2, M2 | `op_pk_nfd_get_pkid`, `op_pk_nfd_get_objid` | FAILURE, untouched | the same (since K145) |
+  | J2 | `op_pk_nfd_get`, information field | FAILURE, untouched | the same |
+  | S2 | `op_pk_nfd_get_pkt`, packet field | FAILURE, untouched, not nil | the same |
+  | C1, D1 | set by index, then got by index | SUCCESS, 3 | the same |
+
+  One thing K149's first wording had wrong: `op_pk_nfd_access` as reference C calls it
+  (`sim/modules/refport/src/opnet_c_shim.cpp`) reads a scalar field through the typed named
+  getters, so it has failed for an unset numeric field since K145 was fixed. Only the KP
+  layer's own `op_pk_nfd_access` still answered 0, and one hand-written call uses that
+  (`sim/modules/bgp/src/formats.cpp`, on a byte field).
+- **Observable:** before the fix, reference C on our kernel that read an unset integer or
+  floating point field by index and tested the return code took its success branch with 0.
+- **What the fix moved here:** nothing outside its own tests. A census of the whole suite but
+  the coax collisions gate (146 tests, a throwaway build of `a1f3c825` that logged every read
+  the new rule fails) recorded 13 reads, all of them the probe twin's (`tcp_seg_v2`
+  `MSS Option`, `bpdu_format` `root_path_cost`) and the `[k149]` case's own format. No model,
+  ported or written by hand, read an unset numeric field by index or through the KP layer's
+  `op_pk_nfd_access` in any test. Reference C calls `op_pk_fd_get` or one of its integer, floating point, object id and packet id forms in 14 of our copies' files (60
+  calls); no module written by hand does.
+  Of the 141 validation statistics, 0 moved between main `5767ad98` and the change on it
+  (GCC, the unoptimised build with ASan and UBSan; the loaded coax case's collisions report
+  byte for byte the same).
+- **What is left, and where:** the get of an information field the format SETS, which the same
+  visit measured and where ours differs (finding K210). A string or byte field is a kind of
+  ours with no counterpart in the reference's format files, and stays as it was.
+- **Tests:** `netlab_process_tests "[k149]"` (by index and by access: unset fails for the three
+  numeric kinds and the object id and packet id forms; set at creation, written with a zero,
+  stripped, a numbered field, a string field); `netlab_refport_tests "[nlua2]"`
+  (`sim/modules/refport/tests/test_nlua_probe.cpp`), which lays ours beside `run2.txt`: 70 of
+  the 71 lines agree and the other is K210's.
+
+### K150 — a frame in flight when its link fails: the link's state at the send decides
 
 - **Module:** process (links); ethernet
-- **Status:** open 2026-12-25; VERIFIED BY RUNNING IT 2026-12-30 (runs `l` and `m` of the
-  `node-link-fail` probe, below) -- the reference delivers a frame that left before the failure,
-  and ours loses it.
+- **Status:** closed 2026-12-30, VERIFIED BY RUNNING IT (runs `l` and `m` of the `node-link-fail`
+  probe, below) and fixed: ours now judges a frame by the link's state when it is sent, as the
+  reference does. Opened 2026-12-25 with a rule of ours, [send, arrival], that lost a frame in
+  flight at the failure.
 - **Reference:** `bridges/bridge_dispatch_v2.pr.c:1049-1056` (a link failure's `op_intrpt_source()`
   is the link, matched against each port's `connected_link_objid`); `utilities/oms/oms_failrec_support.ex.c:656`
   (a link is failed by writing its `condition`); `pipeline_stages/dpt_ecc.ps.c:33` (the nearest the
@@ -15307,15 +15391,15 @@ should not spend it again.
   link `s0 <-> s1`, 100 Mbit/s, delay 2^-5 s, frames of 2^-8 s, the link failed by writing its
   `condition` at k and recovered at k + 0.5 for k = 1..5).
 - **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_link_failure`,
-  `Network::link_carries`), `sim/modules/process/src/module.cpp` (`ProcessorModule::pk_send`, the
-  carrier check), `sim/modules/ethernet/src/transceiver.cpp` (the abort that travels as a remote
-  interrupt)
-- **What differs:** a frame that has left the transmitter before the failure but is still on the
-  link at it. The reference delivers it; ours loses it. Run `l`, tag 3 sent at 2.96875 (first bit
+  `Network::link_up`), `sim/modules/process/src/module.cpp` (`ProcessorModule::pk_send`, the
+  carrier check), `sim/modules/ethernet/src/transceiver.cpp` (`PtpTransmitter::start_next`: a frame
+  is not transmitted on a link that is down; the abort that travels as a remote interrupt)
+- **What differs:** (until 2026-12-30) a frame that has left the transmitter before the failure but is still on the
+  link at it. The reference delivers it; ours lost it. Run `l`, tag 3 sent at 2.96875 (first bit
   arriving at exactly the failure instant 3.0) and tag 4 sent at 3.984375 (in flight across the
   failure at 4.0): the reference prints `NLNF GOT node=s1 module=mac t=3.00390625
   created=2.96875 bits=390625` (`run.txt:786`) and `NLNF GOT node=s1 module=mac t=4.01953125
-  created=3.984375 bits=390625` (`:868`); ours prints neither, because our rule wants the link up
+  created=3.984375 bits=390625` (`:868`); ours printed neither, because our rule wanted the link up
   for the whole of [send, send + delay]. The rest agrees: tag 1 (last bit at the failure) and
   tag 2 (straddling it at the receiver) are delivered by both, tag 11 sent at the recovery instant
   is delivered by both, and in run `m` none of the six frames sent while the link is down
@@ -15323,18 +15407,24 @@ should not spend it again.
   either. So the reference reads the link's state when the frame is SENT: up at the send, it
   arrives. One more difference in run `m`: a frame sent on the disabled link makes no
   busy-statistic interrupt at the sender in the reference (run `m` has no `STAT node=s0` line
-  after any of those sends), and ours does, `NLNF STAT node=s0 module=mac t=1.06640625 type=6
-  ... stat=0` once per send: ours transmits the frame and drops it on the carrier, the reference
+  after any of those sends), and ours did, `NLNF STAT node=s0 module=mac t=1.06640625 type=6
+  ... stat=0` once per send: ours transmitted the frame and dropped it on the carrier, the reference
   does not transmit it.
+- **Now:** a packet on a link's carrier is delivered when the link is up at its send and lost when
+  it is down then (`ProcessorModule::pk_send`, `Network::link_up`); `eth_pt_tx` does not transmit a
+  frame whose transmission would start on a down link -- no busy statistic, no transmission time --
+  and hands it to the carrier, which loses and counts it; the abort is judged at its send too. Runs
+  `l` and `m` of the probe on our kernel now print the reference's delivery and busy-statistic
+  lines: tag 3 at `t=3.00390625` and tag 4 at `t=4.01953125`, with s1's receiver busy statistic at
+  3, 3.00390625, 4.015625 and 4.01953125, and no `STAT node=s0` line after a send on the down link.
+  What still differs in those runs is K190's and K192's (the order and instant of the failure
+  interrupts), not this.
 - **Observable:** the count of frames delivered across a failure, and which ones: at most the
   frames in flight at the failure instant and the recovery instant can differ, a handful per
   failure at the rates of the validation cases.
-- **What would settle it:** settled by the runs above. What would make ours agree (not done): judge a
-  frame by the link's state at its send (up at the send: delivered; down: not transmitted, no busy
-  statistic), in `Network::link_carries` and `ProcessorModule::pk_send`, with the probe's pinned
-  lines (`sim/modules/model/tests/nlnf_probe_ours.hpp`) moving to the reference's.
+- **What would settle it:** settled by the runs above, and ours changed to agree.
 - **Tests:** `netlab_process_tests "[links][failure]"` (`sim/modules/process/tests/test_link_failure.cpp`)
-  pins OUR rule, both directions and every edge, and its determinism across partitions and threads
+  pins the rule, both directions and every edge, and its determinism across partitions and threads
   with the link's ends in different partitions; `netlab_ethernet_tests "[link-failure]"`
   (`sim/modules/ethernet/tests/test_link_failure.cpp`).
 
@@ -15522,6 +15612,63 @@ should not spend it again.
   fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
   interrupts to a failed node's module.
 
+### K162 — nothing in this product creates mobile_ip_mgr, so mobile_ip_reg_mgr never leaves its wait and Mobile IPv4 cannot be enabled
+
+- **Module:** ip (the child processes IP creates); refport (`mobile_ip_reg_mgr`, landed by the bulk
+  import, smoke-tested only)
+- **Status:** open 2026-12-30, VERIFIED: both sides read by hand. The reference's side is its
+  source; its behaviour with Mobile IPv4 configured was not measured on the reference's kernel.
+- **Reference:** `ip/ip_dispatch.pr.c:4491-4498`, in `ip_dispatch_cleanup_and_create_child_processes`
+  (`:4371`): "See if the local node has Mobile IP support", and if
+  `mip_sup_is_mobility_enabled (module_data)` is true, `op_pro_create ("mobile_ip_mgr", OPC_NIL)`
+  and `op_pro_invoke`, its handle kept in `module_data.mip_info_ptr->mgr_phndl`.
+  `mobile_ip/mobile_ip_support.ex.c:121-167` is the condition: the node has the attribute
+  `Mobile IPv4 Parameters`, and its row 0 is configured -- on a gateway
+  (`ip_rte_node_is_gateway`), row 0's `Interface Information` has at least one row; on a host,
+  row 0's `Home Agent IP Address` is not the text "Unassigned". `mobile_ip/mobile_ip_mgr.pr.c:150-165`:
+  the manager discovers the node's `mobile_ip_reg_mgr` by "process name" and sends it the
+  interrupt that wakes it. `mobile_ip/mobile_ip_reg_mgr.pr.c` (`ref/src`, `:369-397` and
+  `:399-466`): "This process will not enable itself unless it is invoked by Mobile IP manager
+  process in the node"; until then it registers itself and waits.
+  The node models: `Mobile IPv4 Parameters` is `Disabled` in `mobile_ip/mip_ppp_wkstn_adv.nd.m`,
+  `mobile_ip/mip_wlan_ethernet_slip4_adv.nd.m` and the six `wireless_lan/wlan*_adv.nd.m` the
+  bulk import completed, and the four `mobile_ip/mipv6_*_adv.nd.m` do not have the attribute at
+  all (read with `strings`).
+- **Ours:** `sim/modules/ip/src/dispatch.cpp` (`IpDispatch::create_children`: the output
+  interface children and the central CPU child, and no other); no process model named
+  `mobile_ip_mgr` is registered (`sim/tools/opnet/bulk_import.tsv`: it stops at "never invoked in
+  10 ms alone", being a child); none of `mobile_ip_reg_req`, `mobile_ip_reg_reply` or
+  `mobile_ip_reg_ici` is a registered format.
+- **What differs:** with Mobile IPv4 configured on a node, the reference creates `mobile_ip_mgr`,
+  which wakes `mobile_ip_reg_mgr`, which opens UDP port 434 and relays registrations. Here nothing
+  is created, so `mobile_ip_reg_mgr` stays in its wait for the whole run, and even if it were woken
+  its packets and ICI could not be created. On the four `mipv6_*` devices the two agree: the
+  attribute is absent, so the reference never creates the manager and the module never wakes
+  there either. On the other eight the default is the symbol `Disabled`; that it leaves row 0
+  unconfigured, so that the reference does not create the manager at the default either, is an
+  inference from the symbol's name -- the public attribute's definition, which maps it, is not
+  in the export (the only other files naming it are
+  `ip/ip_network_attr_conv.m.conv` and a device-creator `.gdf`).
+- **Observable:** a node with `Mobile IPv4 Parameters` configured: no registration traffic, none
+  of the "Mobile IP.Registration Traffic" statistics, no binding at the home agent. The twelve
+  devices are D2 by the census (each module's process model is registered) and their Mobile IPv4
+  is unreachable.
+- **What would settle it:** IP creating `mobile_ip_mgr` under the condition above, from the same
+  place in its child creation; `mobile_ip_mgr` (and the agent and mobile-node processes it
+  creates) registered; the three formats registered. `mobile_ip_reg_mgr` itself needs nothing:
+  the test below runs it as the reference's code is. One thing in its way was the C shim's, and is
+  fixed with this entry: `oms_pr_attr_get` refused `OMSC_PR_PROHANDLE` by name, and
+  `mobile_ip_reg_mgr.pr.c:414` reads the manager's "process handle" with it (as do
+  `wimax_support.ex.c:123` and `server_support.ex.c:153-163`). `sim/modules/refport/src/ref_ip_support.cpp`
+  answers it with the record's own handle, which is what `utilities/oms/oms_pr.ex.c:131-136`
+  stores there.
+- **Tests:** `netlab_refport_tests "[mobile_ip]"` (`tests/test_mobile_ip_reg.cpp`): woken by a
+  stub registered as `mobile_ip_mgr`, beside a stub UDP, `mobile_ip_reg_mgr` opens port 434,
+  turns a request's and a reply's ICI into packets to UDP field for field, turns each back into
+  the ICI it began as, and writes its four statistics -- the sent bits before the two addresses
+  are set, as `mobile_ip_reg_mgr.pr.c:329-330` and `:338-339` order it. The three formats are
+  declared in the test, from the reference's `.pk.m` and `.ic.m`.
+
 ### K190 — a `condition` write interrupts inside the write, and not the module that wrote it
 
 - **Module:** process; refport
@@ -15601,8 +15748,50 @@ should not spend it again.
 - **Observable:** anything one module of a node does at begsim or in a failure interrupt that
   another module of the same node reads in the same instant -- K72's coax station
   (`eth_mac_intf` before `mac`) is one such case, which the reference's order of one instant
-  already settles; a model whose begsim depends on a sibling's having run first.
-- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.
+  already settles; a model whose begsim depends on a sibling's having run first. Measured
+  2026-12-30 (branch `sim/umts-gtp`): every library GGSN and SGSN gateway ends the run at t = 0
+  because of it. `gtp` sorts before `udp` and `ip`, where in the node model `ip` is `obj [18]` and
+  `gtp` `obj [83]` (`~/netlab-oracles/opnet/ema/nodes/umts_ggsn_slip8_adv.em.c:16141`, `:16223`), and
+  the extracted node models `sim/tools/opnet/nodelib_import.py` reads already list the modules by
+  name. So the GTP sends UDP its CREATE_PORT command (`umts/umts_gtp.pr.c:775-786`) while UDP still
+  waits in `init` for its own zero-time step, and a GGSN given its node type looks for IP's process
+  record (`:387-404`) before IP has registered it.
+- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours, and
+  `netlab_device_coverage_tests "[umts]"` (`sim/modules/model/tests/test_umts_devices.cpp`) pins
+  the UMTS devices' ends.
+
+### K210 — the get of an information field the format sets: the reference writes nothing, ours writes 0
+
+- **Module:** packet (the field kinds), refport (the C entry points)
+- **Status:** open 2026-12-30, VERIFIED on the reference's kernel by the second visit of the
+  NLUA probe (`sim/tools/opnet/probes/unset-attrs/`, network NLUA15; `run2.txt` there, lines K1
+  to K3). No ported model is known to depend on it.
+- **Reference:** `ip/ip_rte_support.ex.c:2140` (`op_pk_fd_set_info`, the one call in the model
+  library's code that sets an information field) and the format files: 129 fields of 75 formats
+  are of type `information`, 122 of them set at creation
+  (`sim/tools/opnet/pk_reference_fields.tsv`). The field probed is `preamble` of
+  `ethernet/ethernet_v2.pk.m`: information, 64 bits, set, default 0.
+- **Ours:** `sim/modules/packet/include/netlab/packet/format.hpp` (`FieldKind` has no
+  information kind: `preamble` is declared an unsigned integer of 64 bits in
+  `sim/modules/ethernet/src/formats.cpp`) and `sim/modules/refport/src/opnet_c_shim.cpp`
+  (`op_pk_nfd_get` writes the integer; `op_pk_fd_set_info` is refused by name and
+  `op_pk_nfd_set_info` is not declared)
+- **What differs:** an information field has a size and a set flag and no value. On the
+  reference's kernel `op_pk_nfd_get` of one that is set returns SUCCESS and leaves the eight
+  bytes it was given exactly as they were (line K2: `rc=-1 untouched=1 value=-7`); ours returns
+  SUCCESS and writes 0 into them. For one that is NOT set both fail and write nothing (line J2,
+  `bpdu_format`'s `version1_length`, which ours does not declare under that name; the twin
+  agrees because a field the format lacks fails too).
+- **Observable:** a model that reads an information field and then uses its variable would see
+  what the variable held before on the reference's kernel, and 0 on ours. None was found: by
+  field name, the model library's `.pr.c` and `.ex.c` files read three fields that some format
+  declares as information (`void_payload`, `Information`, `header`), and each of those calls
+  is on another format, where the field of that name is a packet or a structure.
+- **What would settle it:** an information kind in `FieldKind` (size and set flag, no value)
+  with the 129 declarations carried from the table, and the two setters implemented on it. Not done here: it changes every hand-written format that declares such a field as an
+  integer, and nothing measured needs it yet.
+- **Tests:** `netlab_refport_tests "[nlua2]"` names the line in `kDiffers2` and fails if either
+  side of it changes.
 
 ### K220 — our `ip_dispatch` declares `gateway` 0, the reference's `.pr.m` "Enabled", so a library router that leaves it at the default does not route
 
@@ -15769,3 +15958,51 @@ should not spend it again.
   compound each, and `RED Status` reads `Not used`.
 - **Tests:** none of the reference's behaviour. `netlab_refport_bulk_smoke` runs the model to its
   wait at these defaults.
+
+### K211 — six more calls through a function pointer of another type than the function's, all in sources that are not ours
+
+- **Module:** refport (`ref/src/`, the reference's verbatim C), packet (the structure field's
+  copy and deallocation calls), third_party (picotls's bundled cifra)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT and by reading both sides of each call --
+  the same class as finding K200, which named these six and did not analyse them. In none is a
+  typedef or prototype of ours the wrong one; nothing is changed and the sanitizer is not
+  silenced
+- **Reference:** `wireless_lan/wlan_support.ex.c:192` and the four other definitions in the
+  table below, against the kernel's own types in `kernel_include/p_pk_type.h:79-80`
+  (`typedef void * (*SimT_Pk_Fd_Struct_Copy_Proc)(void * org_ptr, size_t size);` and
+  `typedef void (*SimT_Pk_Fd_Struct_Dealloc_Proc)(void * ptr);`) and, for the queue manager,
+  the model library's `utilities/oms/oms_qm.h:872`.
+- **Ours:** `sim/modules/refport/include/opnet.h` (`SimT_Pk_Fd_Struct_Copy_Proc` as C++ sees it
+  and `SimT_Pk_Fd_Struct_Dealloc_Proc`) and `sim/modules/packet/include/netlab/packet/value.hpp`
+  (`StructRef::deep_copy` and its deleter) call through exactly the kernel's two types; the
+  five reference files are byte-identical to the installation's apart from their provenance
+  headers (checked with `diff`).
+- **What differs:** nothing between the two products. Each row is a function whose own
+  declaration is not the type it is called through, in the source that declares it:
+
+  | function, as its own source declares it | called through | where the call is | whose mismatch |
+  |---|---|---|---|
+  | `wlan_pk_dhstruct_copy (void*, unsigned int)`, `wireless_lan/wlan_support.ex.c:192` | the kernel's copy type, `(void*, size_t)` | `value.hpp` `deep_copy` | the reference's: on its 32-bit host `size_t` is `unsigned int` and the two agree; on this 64-bit host they do not |
+  | `ams_traffic_contract_copy (AmsT_Traf_Contract*)`, one parameter, `atm/ams_support_v2.ex.c:1482`; handed to `op_pk_nfd_set` at `atm/ams_atm_support_v3.ex.c:3841` and `:4120` | the kernel's copy type | `value.hpp` `deep_copy` | the reference's: no size parameter, and a typed pointer |
+  | `ams_atm_cell_fdstruct_destroy (AtmT_Cell_Header_Fields*)`, `atm/ams_pk_support.ex.c:249`; handed over at `atm/ams_atm_layer_v3.pr.c:1427` and `atm/ams_tm_support.ex.c:1765` | the kernel's deallocation type, `(void*)` | `value.hpp`, the deleter | the reference's: a typed pointer where the type says `void*` |
+  | `ethernet_mac_pk_fdstruct_destroy (EthT_Frame_Fields*)`, `ethernet/ethernet_support.ex.c:101`; handed over by `llm_mac.pr.c` of our copy | the kernel's deallocation type | `sim/modules/refport/src/opnet_c_shim.cpp`, `op_pk_nfd_set` on a materialised structure field | the reference's: the same |
+  | `ams_qm_attr_get (OmsT_Qm_Queue_Pool*, int, int, double*)`, `atm/ams_qm_support.ex.c:479`, stored as a `void (*)(void)` at `:448` | `OmsT_Qm_Attribute_Get_Func`, `(OmsT_Qm_Queue_Pool*, OmsT_Qm_Attribute_Type, int, void*)`, by the macro `OMS_ATTRIBUTE_GET_FUNC` | `utilities/oms/oms_qm.ex.c:1372` and `:5048`, both the reference's | the reference's, both sides: an enumeration against `int`, `void*` against `double*`; both callers pass the address of a `double` |
+  | `cf_aes_encrypt (const cf_aes_context*, ...)`, `sim/third_party/picotls/deps/cifra/src/aes.c:241`, cast to `cf_prp_block` at `:416` | `cf_prp_block`, `(void*, ...)` | cifra's `modes.c:83`, `gcm.c:112` and `:190` | cifra's (CC0, bundled in picotls, verbatim); not the reference and not ours |
+
+  Every one is undefined behaviour in C for the reason K200 gives (C11 6.5.2.2 paragraph 9),
+  and every one works on this ABI: a pointer is a pointer whatever it points to, an argument
+  the callee does not declare is ignored, and the 32-bit size the WLAN copy reads is the low
+  half of the 64-bit one it is passed. Making them agree would mean editing a reference file
+  or a third-party one, or calling a model's function through a type the kernel does not
+  declare; neither is done. For the first row our header already leaves the C parameter list
+  of the copy type open for this reason (`opnet.h`, above the typedef), so the reference's
+  sources compile; the call itself is made from C++, through the kernel's exact type.
+- **Observable:** Clang 21.1.8 with `-fsanitize=undefined` prints `call to function ... through
+  pointer to incorrect function type` once per call site in each process: 57 reports for these
+  six in the full Clang ctest log of `a1f3c825` (2026-12-30, 147 tests; 31 for the WLAN copy,
+  10 for the queue manager at two sites, 5 for the ATM cell, 4 for the traffic contract, 6 for
+  cifra at three sites, 1 for Ethernet), and 64 for K200's, 121 in all, in 37 of the 147
+  tests. The reports are not fatal and no result depends on them. GCC 15.2 has no such check.
+  The log holds no report of this class for any other function.
+- **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
+  `netlab_device_coverage_tests` shows it.

@@ -1859,6 +1859,45 @@ NETLAB_PRM_MODEL("llm_mac", true, false,
     {Op::Int, 2, "Ring ID", nullptr, -2, 0.0, nullptr},
 )
 
+// umts/umts_gtp.pr.m
+NETLAB_PRM_MODEL("umts_gtp", true, false,
+    {Op::Int, 0, "UMTS node type", nullptr, 0, 0.0, nullptr},
+    {Op::Symbol, 0, "SGSN", nullptr, 0, 0.0, nullptr},
+    {Op::Symbol, 0, "GGSN", nullptr, 0, 1.0, nullptr},
+    {Op::Symbol, 0, "RNC", nullptr, 0, 2.0, nullptr},
+    {Op::Compound, 0, "GTP Parameters", nullptr, 1, 0.0, nullptr},
+    {Op::Row, 1, nullptr, nullptr, 0, 0.0, nullptr},
+    {Op::Dbl, 2, "T3 Response Wait Time", nullptr, 0, 5.0, nullptr},
+    {Op::Int, 2, "N3 Request Retry Limit", nullptr, 5, 0.0, nullptr},
+    {Op::Int, 2, "N3 Buffer Size", nullptr, 8192, 0.0, nullptr},
+    {Op::Dbl, 2, "Processing Delay", nullptr, 0, 0.0, nullptr},
+    {Op::Int, 2, "Maximum Active Tunnel Count", nullptr, 10000, 0.0, nullptr},
+    {Op::Int, 0, "GGSN ID", nullptr, 0, 0.0, nullptr},
+    {Op::Symbol, 0, "0", nullptr, 0, 0.0, nullptr},
+    {Op::Symbol, 0, "1", nullptr, 0, 1.0, nullptr},
+    {Op::Symbol, 0, "2", nullptr, 0, 2.0, nullptr},
+    {Op::Symbol, 0, "3", nullptr, 0, 3.0, nullptr},
+    {Op::Symbol, 0, "4", nullptr, 0, 4.0, nullptr},
+)
+
+// umts/umts_sgsn.pr.m
+NETLAB_PRM_MODEL("umts_sgsn", true, false,
+    {Op::Str, 0, "Network Delay", "constant (0.0)", 0, 0.0, "seconds"},
+    {Op::Compound, 0, "Timers", nullptr, 1, 0.0, nullptr},
+    {Op::Row, 1, nullptr, nullptr, 0, 0.0, nullptr},
+    {Op::Dbl, 2, "T3350", nullptr, 0, 6.0, nullptr},
+    {Op::Dbl, 2, "TRABAssgt", nullptr, 0, 15.0, nullptr},
+    {Op::Dbl, 2, "T3385", nullptr, 0, 8.0, nullptr},
+    {Op::Dbl, 2, "T3386", nullptr, 0, 8.0, nullptr},
+    {Op::Dbl, 2, "Processing Time", nullptr, 0, 0.002, nullptr},
+    {Op::Int, 2, "Maximum Retry on Timer Expiry", nullptr, 4, 0.0, nullptr},
+    {Op::Int, 0, "CN ID", nullptr, 0, 0.0, nullptr},
+    {Op::Symbol, 0, "0", nullptr, 0, 0.0, nullptr},
+    {Op::Int, 0, "SGSN Behaviour", nullptr, 1, 0.0, nullptr},
+    {Op::Symbol, 0, "Enabled", nullptr, 0, 1.0, nullptr},
+    {Op::Symbol, 0, "Disabled", nullptr, 0, 0.0, nullptr},
+)
+
 // zigbee/802_15_4_mac.pr.m
 NETLAB_PRM_MODEL("802_15_4_mac", true, false,
     {Op::Int, 0, "Data Rate", nullptr, -1, 0.0, "bps"},

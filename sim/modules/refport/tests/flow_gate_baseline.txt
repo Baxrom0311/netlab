@@ -740,14 +740,22 @@ wimax_phy_support.ex.c         sometimes-uninitialized=2 conditional-uninitializ
 wimax_support.ex.c             sometimes-uninitialized=2
 x25_funcs.ex.c                 conditional-uninitialized=1
 
-# The bulk import (sim/tools/opnet/bulk_import.py land, 2026-12-31, Ubuntu clang version 21.1.8 (6ubuntu1)): the files it took in for
-# 802_15_4_mac, acb_fifo_ms, acp_fifo, cisco_aironet, cloud_encap, csma_ca, fc_mac,
-# fddi_ring_out_proc, frms_traf_gen, gna_discv_mgr, ip_attribute_definer, mobile_ip_reg_mgr,
-# oms_mux_demux_mac_interface, qos_attribute_definer, sna_host, sna_sess_cntl, starburst_sink,
-# tr_ring_out_proc, traffic_engine, umts_layer1_mgr, wimax_attribute_definer.
-# Measured by flow_gate.counts_for itself. Every site below is the reference's own and is NOT
-# patched; each model behind them has a smoke test only (sim/docs/bulk-import.md), so none of
-# None of them has a site.
-ip_attribute_definer.pr.c
-ip_pim_sm_support.ex.c
-qos_attribute_definer.pr.c
+# The UMTS core network's (branch sim/umts-gtp, 2026-12-30): umts_gtp, umts_sgsn and the support file
+# they need beside what was already here. Measured by flow_gate.counts_for itself, /usr/bin/clang
+# as the gate runs it. Every site is the reference's own and is NOT patched. The ones a run reaches
+# today are none of these: the six devices end at t = 0 in umts_gtp's init_before_ip1 (finding K192),
+# and these sites are in its packet and signalling paths and in the SGSN's WAIT.
+#   umts_gtp.pr.c:2405 -Wsometimes-uninitialized: 'packet_size' (the `if` at :2405 false)
+#   umts_gtp.pr.c:3315, :4099 -Wsometimes-uninitialized: 'gtp_pkptr', 'local_port', 'rem_port' (two each)
+#   umts_gtp.pr.c:4099 -Wsometimes-uninitialized: 'ip_src_addr', 'ip_dest_addr', 'comm_dir'
+#   umts_gtp.pr.c:3748 -Wsometimes-uninitialized: 'payload_pkptr', 'umts_qos_type', 'rem_addr'
+#   umts_gtp.pr.c:3641 -Wsometimes-uninitialized: 'msg'; :4040 'tunnel_ptr'; :3774 'intrpt_type'
+#   umts_gtp.pr.c:3919, :3531, :3781 -Wconditional-uninitialized: 'gtp_sig_fields_ptr', 'gtp_pk_size', 'intrpt_code'
+#   umts_sgsn.pr.c:2470 -Wsometimes-uninitialized: 'type'
+#   umts_sgsn.pr.c:2480, :2588, :2595, :2729 -Wconditional-uninitialized: 'pkptr', 'strm', 'rem_addr', 'code'
+#   umts_sgsn.pr.c:2790 -Wconditional-uninitialized: 'ptmsi', 'qos_type', 'ue_profile_ptr'
+#   umts_sgsn.pr.c:2809, :2919, :2927, :2976 -Wconditional-uninitialized: 'attached_ue_id', 'ue_addr', 'gtp_cause', 'pdp_profile_ptr'
+#   umts_logical_ch_support.ex.c:538 -Wconditional-uninitialized: 'max_prio_queue_index'
+umts_gtp.pr.c                  sometimes-uninitialized=16 conditional-uninitialized=3
+umts_sgsn.pr.c                 sometimes-uninitialized=1 conditional-uninitialized=11
+umts_logical_ch_support.ex.c   conditional-uninitialized=1

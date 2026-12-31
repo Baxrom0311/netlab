@@ -1,0 +1,7 @@
+# netlab-validate measured mm1-queue seed 7182
+mm1|Harness.Mean number in system (packets)|time-average	3.2016326301560785
+src.gen|Generator.Packet Interarrival Time (secs)|mean	0.14068086773581318
+src.gen|Generator.Packet Size (bits)|mean	1017.4829958564616
+srv.sink|Traffic Sink.End-to-End Delay (seconds)|mean	0.45046068262073752
+srv.sink|Traffic Sink.Traffic Received (bits/sec)|sum-per-time	7229.5727777777774
+srv.sink|Traffic Sink.Traffic Received (packets/sec)|sum-per-time	7.1050000000000004

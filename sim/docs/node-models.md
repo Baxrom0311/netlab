@@ -808,6 +808,34 @@ runs after the loaded one in the same process, which also shows that the static 
 between runs. The two LANs give the same echoes, to the bit, at 1, 2 and 4 threads; in two
 partitions the model is refused by name (ctest `netlab_refport_refuses_llm_mac_two_partitions`).
 
+### The UMTS core network (2026-12-30)
+
+**`umts_gtp` and `umts_sgsn` run as themselves.** `umts/umts_gtp.pr.c` and `umts/umts_sgsn.pr.c`,
+verbatim in `sim/modules/refport/ref/src/` (provenance headers), with the one support file their
+closure lacked, `umts/umts_logical_ch_support.ex.c`; the other three (`umts_support`,
+`umts_pathloss_file_support`, `oms_wireless_support`) were already built for `umts_layer1_mgr`.
+Their tables are `pr_fsm_table.py`'s and their defaults `prm_attrs.py`'s
+(`src/refport_tail_models.cpp`, `umts_gtp_table`, `umts_sgsn_table`). Both reach network-wide state
+and are refused in more than one partition (finding K50). The registry's `OMSC_PR_PROHANDLE`
+attribute "process handle", which the GGSN sets and the SGSN reads, is carried
+(`tests/test_pr_prohandle.cpp`).
+
+**They complete six devices, all D2:** the three GGSNs (`umts_ggsn_slip8_adv`,
+`umts_ggsn_ethernet2_slip8_adv`, `umts_ggsn_atm8_ethernet8_slip8_adv`) and the three SGSN gateways
+(`umts_sgsn_ethernet9_atm_slip_adv`, `umts_sgsn_ethernet_atm9_slip_adv`,
+`umts_sgsn_ethernet_atm_slip9_adv`), which need both models. `netlab_census --write` on the branch
+merged with main `839cd425`, GCC 15.2.0 Debug ASan/UBSan: registry 177 -> 179, D1 237 -> 243, D2
+234 -> 240. `umts_sgsn_adv` (it needs `umts_atm_iface`) and the RNCs stay short.
+
+**D3** (`netlab_device_coverage_tests "[umts]"`, `sim/modules/model/tests/test_umts_devices.cpp`):
+every one of the six ends at t = 0, and on causes of ours. The GTP asks UDP for its ports before
+UDP has finished starting, because the documents' modules start in name order and the node
+model's start in object order (finding K192); a GGSN runs as an SGSN because its node type is
+carried but not applied (K181), and given its node type it looks for IP before IP has registered
+(K192 again). With a loopback added, the atm8 GGSN and the gateways fault in `ams_ipif_v4` on the
+network-wide address table this product's IP does not build (`nato.ex.c:607`); branch
+`sim/ip-address-table` builds it.
+
 ### The census
 
 **The figures, generated.** The block below is written by `netlab_census --write`
@@ -825,26 +853,25 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **179** |
+| process models in the registry | **181** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **239** |
-| **D2** buildable today | **236** |
-| ...of which with transceivers, each run through the kernel by the D3 case | 211, holding 3534 / 3534 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
+| **D1** model-complete | **245** |
+| **D2** buildable today | **242** |
+| ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
 | ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 17, through 21 models |
 | model-complete and refused by name | 3 |
-| partially covered | 132 |
+| partially covered | 126 |
 | no model at all | 30 |
-| exactly one model short | 66 |
-| ...of which D2 the moment that model lands | 39 |
+| exactly one model short | 64 |
+| ...of which D2 the moment that model lands | 37 |
 | ...of which transceiver-free | **19** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
 model short, by the model, where it would complete more than one device (devices/of which D2 at
 once): `tdma_mac` 7/0, `wimax_mac` 7/0, `docsis_cmts` 4/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0,
-`srp_mac_v2` 3/3, `umts_gtp` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The
-registry's names, every D1 device and each refusal's reason are in
-`sim/modules/model/tests/census.expected`.
+`srp_mac_v2` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The registry's names,
+every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
@@ -898,6 +925,18 @@ and nothing asserts what any of them does. No run opened a reference data file t
 registry 158, D1 222, D2 219, partial 135, no model 44, one short 70 (53), transceiver-free 22, 197
 devices run with 3505 point-to-point and 3 radio objects; with the landing 178, 237, 234, 136, 28,
 68 (41), 21, 211 with 3534 and 11. The same fifteen devices move, and nothing else.
+
+**Twelve of those fifteen are D2 by the census, and their Mobile IP cannot be reached yet** (finding
+K162, 2026-12-30). `mip_ppp_wkstn_adv`, `mip_wlan_ethernet_slip4_adv`, the four `mipv6_*` hosts and
+servers, and the six `wlan*_adv` routers and hosts are model-complete because `mobile_ip_reg_mgr`
+is registered, and D2 means exactly that: every module's process model is registered. It does not
+mean the module does anything. `mobile_ip_reg_mgr` waits until the node's `mobile_ip_mgr` wakes it,
+and nothing in this product creates `mobile_ip_mgr`. The reference's IP creates it only when Mobile
+IPv4 is configured on the node (`ip/ip_dispatch.pr.c:4491-4498`). So with Mobile IPv4 configured,
+these devices send no registration. At their defaults the module stays idle in the reference as
+well: on the four `mipv6_*` devices the attribute is absent, and on the other eight it is
+`Disabled`. The census definition is unchanged. What the module does once woken is checked on its
+own by `netlab_refport_tests "[mobile_ip]"`, between two stubs.
 
 **Branch `sim/llm-mac-register` (`llm_mac`), on main `45aefdb7` (#346) and its merge with
 `9b891423` (#347), 2026-12-25:** the block above is `netlab_census --write` on that tree, GCC 15.2.0
@@ -1584,7 +1623,7 @@ above were measured in one worktree, the right-hand one before the first file wa
   manager's process is blocked in `Wait` after one invocation, and one process is registered on
   the node under protocol `resource`, type `CPU`, with its resource handle. The device document
   gives the `cpu` module no attributes; what it runs with is the `.pr.m`'s own defaults, built at
-  the start of the run by the model's attribute declarer (`process.md` section 8.3).
+  the start of the run by the model's attribute declarer (`process.md` section 8.3a).
 - **One short 87 -> 91** is a net figure: three devices left the list by becoming complete and
   seven joined it, devices that were two short and named one of the five. `igrp` is on it for the
   first time (one device), and it is the first entry there that ships as `.pr.c`.

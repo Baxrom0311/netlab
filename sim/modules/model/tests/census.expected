@@ -3,21 +3,21 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 179
+registry 181
 devices 401
 library_models 165
 d0 4
-d1 239
-d2 236
-partial 132
+d1 245
+d2 242
+partial 126
 uncovered 30
-one_short 66
-one_short_d2 39
+one_short 64
+one_short_d2 37
 one_short_txfree 19
 refused 3
-run_with_transceivers 211
-pt_tx 3534
-pt_rx 3534
+run_with_transceivers 217
+pt_tx 3609
+pt_rx 3609
 bus_tx 47
 bus_rx 47
 radio_tx 11
@@ -195,7 +195,9 @@ model tr_mac_interface
 model tr_mac_op_v2
 model tr_ring_out_proc
 model traffic_engine
+model umts_gtp
 model umts_layer1_mgr
+model umts_sgsn
 model wimax_attribute_definer
 model wlan_dispatch
 model wlan_mac
@@ -433,6 +435,12 @@ device tr_slip8_gtwy_adv D2
 device tr_station_adv D2
 device tr_switched_lan_adv D2
 device tr_wkstn_adv D2
+device umts_ggsn_atm8_ethernet8_slip8_adv D2
+device umts_ggsn_ethernet2_slip8_adv D2
+device umts_ggsn_slip8_adv D2
+device umts_sgsn_ethernet9_atm_slip_adv D2
+device umts_sgsn_ethernet_atm9_slip_adv D2
+device umts_sgsn_ethernet_atm_slip9_adv D2
 device wimax_attr_definer_adv D2
 device wlan2_router_adv D2
 device wlan_eth_bridge_adv D2
@@ -455,7 +463,6 @@ short docsis_cmts 4 0
 short frms_frad_mgr_v2 3 3
 short smart_mac 3 0
 short srp_mac_v2 3 3
-short umts_gtp 3 3
 short docsis_cm 2 0
 short h323_mgr 2 2
 short tpal_aal5_if_v2 2 2
@@ -487,5 +494,6 @@ short services 1 1
 short sna_tn3270_server 1 1
 short tcp_traffic_analyzer 1 1
 short tdma_config 1 1
+short umts_atm_iface 1 1
 short umts_repeater 1 0
 short x25_rte 1 1
