@@ -829,8 +829,13 @@ void RadioReceiver::close_segments(SimTime now) {
 void RadioReceiver::refresh_noise() {
     auto& st = shared_->rx_state(radio_);
     double total = 0.0;
-    for (const Reception& r : st.active) total += r.td.rcvd_power_w;
+    double valid = 0.0;
+    for (const Reception& r : st.active) {
+        total += r.td.rcvd_power_w;
+        if (r.td.match == MatchStatus::Valid) valid += r.td.rcvd_power_w;
+    }
     st.total_power_w = total;
+    st.valid_power_w = valid;
     for (Reception& r : st.active) {
         const double other = total - r.td.rcvd_power_w;
         r.td.noise_accum_w = other > 0.0 ? other : 0.0;
@@ -839,7 +844,11 @@ void RadioReceiver::refresh_noise() {
 
 void RadioReceiver::publish_power() {
     auto& st = shared_->rx_state(radio_);
-    op_stat_write(power_stat_, st.total_power_w);
+    // Finding W60: with the reference's power stage installed, the statistic is the sum over the
+    // receptions the receiver locked on to, as the reference kernel's is; a cluster of noise
+    // receptions each below the threshold no longer adds up to a carrier the reference's MAC
+    // would sense, and then waits for a frame that never comes (WLAN-11e_study, nQAP at 229.665 s).
+    op_stat_write(power_stat_, shared_->rx_power_counts_valid_only() ? st.valid_power_w : st.total_power_w);
     const bool busy = !st.active.empty();
     if (busy != busy_) {
         busy_ = busy;

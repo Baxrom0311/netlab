@@ -399,3 +399,11 @@ TEST_CASE("The reference's wlan_power marks a promoted frame as a neighbour BSS'
         CHECK_FALSE(td.accept);
     }
 }
+
+TEST_CASE("W60: installing the reference's stages makes the received power count valid receptions only",
+          "[refport][wlan][w60]") {
+    wireless::WirelessShared shared;
+    CHECK_FALSE(shared.rx_power_counts_valid_only());
+    REQUIRE(refport::install_wlan_stages(shared).has_value());
+    CHECK(shared.rx_power_counts_valid_only());
+}
