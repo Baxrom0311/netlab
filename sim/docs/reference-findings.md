@@ -5011,6 +5011,64 @@ should not spend it again.
 - **Tests:** none.
 
 
+### W53 — a reference model above this product's Ethernet MAC found no address pool in the MAC's record; the reference's MAC publishes one, and the Raw Packet Generator checks its destination against it
+
+- **Module:** refport (with ethernet)
+- **Status:** closed 2026-12-31 on branch `sim/refport-native-mac-aa`, VERIFIED by reading the
+  reference's models and by tests that were red before the change. Fixed in the shim, not in the
+  MAC: see **Fixed**.
+- **Reference:** `~/netlab-oracles/opnet/generated-pr/_control/ethernet/ethernet_mac_v2.pr.c`, the reference's own MAC as op_mko generated it:
+  line 569 takes the pool (`oms_aa_address_handle_get ("MAC Addresses", "Address")`), line 2248
+  publishes it in the process record as `"auto address handle"` (`OMSC_PR_POINTER`) in the INIT
+  enter executives, line 2278 resolves the MAC's own address in it, line 3455 publishes
+  `"address"` in the START exit, the second zero-delay wave after the begin of the run, and
+  line 3461 marks a switch port's address an invalid destination. The reader is
+  `sim/modules/refport/ref/src/rpg_dispatcher.pr.c`: lines 571-601, in the exit of `discover`,
+  its third wave (`:394`, `:627`, `:508` are the three self interrupts), take `"address"` and
+  `"auto address handle"` from the one MAC of the node; and
+  `sim/modules/refport/ref/src/rpg_mgr.pr.c` line 877 gives the handle and the row's
+  `MAC Address` to `oms_aa_dest_addr_check`, ending the run at lines 884-887 if the address
+  is nobody's or a switch port's. The reference's example network
+  `RPG_Traf_Gen/self_similar_vs_exponential` addresses its destinations this way.
+- **Ours:** `sim/modules/ethernet/src/mac.cpp`: the MAC resolves its address in a table of this
+  product's (`EthShared`) and registers `"protocol"`, `"mac_type"`, `"module objid"` and, in
+  `start_exit`, `"address"`; it publishes no pool.
+  `sim/modules/refport/src/ref_ip_support.cpp`, `oms_pr_attr_get`: an `OMSC_PR_POINTER` read of
+  an attribute the record lacks failed and left the caller's variable as it was.
+- **What differs:** a library device whose upper layer is a reference model and whose MAC is
+  ours (`ethernet_rpg_station_adv`) could receive and could not send to a MAC address: the
+  dispatcher got no pool, and every destination address was refused.
+- **Observable:** two `ethernet_rpg_station_adv` addressed to each other by `MAC Address` ended
+  the run at once with "Error: Non-existing MAC address is provided as the destination
+  address" (2026-12-31, GCC 15.2 Debug with ASan and UBSan, at `6089f5b2`). The case
+  `rpg-self-similar-vs-exponential` could not be built on library devices.
+- **Fixed:** `oms_pr_attr_get` answers `"auto address handle"` on the record of a process that
+  registered the protocol `mac` and has no such pointer with a pool built from the registry
+  (`native_mac_address_pool`): every `mac` record's published `"address"`, in address order,
+  one in a node that also runs a `bridge` marked an invalid destination; a MAC with no link
+  publishes no address and is not in it. The pool is built when it is asked for and is not
+  refreshed, so the reader's wave matters as it does in the reference: our MAC publishes
+  `"address"` in its second wave, where the reference's does, and the dispatcher asks in its
+  third. Three things are OURS and not the reference's: the pool is a separate one from the
+  `"MAC Addresses"` pool a ported reference MAC (`eth_mac_v2`) resolves in, so a network
+  mixing the two kinds of MAC has two pools; every address in it reads as statically assigned;
+  and it is read across the whole network's registry at one instant, which is safe for the
+  one reader there is because the RPG models are refused in a second partition
+  (`netlab_refport_refuses_rpg_two_partitions`) - a reader allowed in several partitions would
+  need the K49 rule applied here. The dispatcher's read of `"address"` as `OMSC_PR_NUMBER`
+  fails here (ours is an integer) and is harmless: it feeds `src_address` alone
+  (`rpg_dispatcher.pr.c:600`), which no RPG model reads. A verbatim reference MAC exists (the
+  file above) and is the alternative for a case that must be the reference's code end to end;
+  the adapter keeps the library's devices on this product's MAC.
+- **Tests:** `netlab_device_coverage_tests "[w53]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`):
+  two RPG stations on one link, and two through a library switch, addressed by MAC address and
+  running the example network's PowON-PowOFF row, each send and each take what the other sent;
+  a row addressed to an address nobody has, and one addressed to a switch port's, end the run
+  in the model's words. The first of them was red
+  before the adapter (1 failed assertion at `6089f5b2`); the two through a switch were written
+  after it. 190 assertions in 4 cases at `90b5855b` (2026-12-31, GCC 15.2 Debug with ASan and
+  UBSan).
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
