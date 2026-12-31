@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 107
+    open findings: 108
 
 ## Settled by a reading, and NOT a finding
 
@@ -16042,6 +16042,44 @@ should not spend it again.
   placeholders on both sides. Not run.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
 - **Tests:** none.
+
+### K161 — qos_attribute_definer's five queuing-profile tables are read without their `RED Parameters`
+
+- **Module:** refport (bulk import, second landing); tools (`sim/tools/opnet/prm_attrs.py`)
+- **Status:** open 2026-12-30, VERIFIED by reading and by the decoder's own output: the five
+  omissions are written into `sim/modules/refport/src/ref_prm_defaults.inc` as comments
+- **Reference:** `ip/qos_attribute_definer.pr.m` (`~/opnet_std/std`). Every queue row of its five
+  compound profile tables (`FIFO Profiles`, `Custom Queuing Profiles`, `Priority Queuing
+  Profiles`, `WFQ Profiles`, `MWRR / MDRR / DWRR Profiles`) has a `RED Parameters` attribute of
+  the public type `RED_parameters`. All 125 rows in the file default to that type's symbol
+  `Disabled`. The type is defined in `ip/RED_parameters.ad.m`. That file is in the full export
+  (`~/opnet_std/std-full-2026-12-24`) and not in the installation tree the decoder reads. There,
+  `Disabled` is a one-row compound whose `RED Status` is `Not used`; the type's other symbols are
+  `RED`, `WRED`, `RED with ECN` and `WRED with ECN`.
+- **Ours:** `sim/tools/opnet/prm_attrs.py` cannot resolve a public type whose definition is not in the tree it
+  reads. It leaves the field out of each row, so the product's profile objects have no
+  `RED Parameters` attribute. Each of the five paths is commented as not declared in
+  `sim/modules/refport/src/ref_prm_defaults.inc`.
+  - `attr_def_red_parameters_get` (`sim/modules/refport/ref/src/qos_attribute_definer.pr.c:913`) reads it at line 932.
+    The read fails and leaves the local `red_parameters_objid` unset.
+  - Line 935 then asks `op_topo_child` for a child of that indeterminate value, and line 939's read of
+    `RED Status` fails.
+  - So `red_status` keeps the value the allocator gave it, `OMSC_NO_RED`
+    (`sim/modules/refport/ref/src/ip_qos_support.ex.c:1441`), and line 942 returns.
+- **What differs:** at the defaults, nothing. `Not used` is RED off, which is what `OMSC_NO_RED`
+  (`sim/modules/refport/ref/include/oms_qm.h:42`) means. That mapping is read from the names only: the integer behind `Not used`
+  is not decoded. A scenario that sets RED or WRED on a profile row gets no RED in ours, with no
+  error. The `op_topo_child` call on an uninitialised object id is the reference's own pattern,
+  reached in ours only because the first read fails. It can name a real object only if the stack
+  happens to hold a valid id.
+- **Observable:** queue drop behaviour of a QoS-configured IP interface whose profile turns RED on.
+  No library device in the census sets it, so no measured case shows it.
+- **What would settle it:** a decoder for `.ad.m` public-type files in `prm_attrs.py`. `RED_parameters.ad.m`
+  has no section directory, so `section_attributes` cannot read it, and it needs its own reader;
+  that is why this is filed and not fixed. With that reader, the five paths become a one-row
+  compound each, and `RED Status` reads `Not used`.
+- **Tests:** none of the reference's behaviour. `netlab_refport_bulk_smoke` runs the model to its
+  wait at these defaults.
 
 ### K211 — six more calls through a function pointer of another type than the function's, all in sources that are not ours
 

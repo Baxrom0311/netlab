@@ -869,19 +869,19 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **179** |
+| process models in the registry | **181** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **243** |
-| **D2** buildable today | **240** |
+| **D1** model-complete | **245** |
+| **D2** buildable today | **242** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 15, through 19 models |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 17, through 21 models |
 | model-complete and refused by name | 3 |
 | partially covered | 126 |
-| no model at all | 32 |
-| exactly one model short | 66 |
-| ...of which D2 the moment that model lands | 39 |
-| ...of which transceiver-free | **21** |
+| no model at all | 30 |
+| exactly one model short | 64 |
+| ...of which D2 the moment that model lands | 37 |
+| ...of which transceiver-free | **19** |
 
 Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
 model short, by the model, where it would complete more than one device (devices/of which D2 at
