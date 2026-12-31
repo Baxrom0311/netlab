@@ -16186,3 +16186,32 @@ should not spend it again.
   The log holds no report of this class for any other function.
 - **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
   `netlab_device_coverage_tests` shows it.
+
+### K240 — `ip_addr_v4.ex.c` was compiled without `OPD_DES`, so its fatal errors printed and carried on
+
+- **Module:** refport (`sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`); found 2026-12-31 while bringing in the kernel's `ets_api.h` and `ovis*.h`,
+  which are written for the same macro
+- **Status:** closed 2026-12-31 by `sim/shim-ovis-ets`, VERIFIED BY RUNNING IT -- the K240 test
+  fails on main `5ef5c67d` (no error reported, the run carries on) and passes with `OPD_DES` set
+- **Reference:** `ip/ip_addr_v4.ex.c:4777-4813`. `ip_addr_error_abort` and `ip_addr_error_recover`
+  call `op_sim_error (OPC_SIM_ERROR_ABORT, ...)` and `(OPC_SIM_ERROR_RECOVER, ...)` under
+  `#ifdef OPD_DES`, and otherwise "Allocate zero memory (invalid) to create a recoverable error"
+  (`prg_mem_alloc (0)`) and `fprintf` the two lines to stderr. `OPD_DES` is the macro the
+  reference's simulation compiles are made with: its kernel headers declare simulation-only names
+  under it (`kernel_include/opnet.h:141-143`, the TMM procedures; `ovis_entity.h:40-53`,
+  `Ovis_Entity_From_Objid_Get`; all of `p_ets.h`), and `ospf/ospf_v2.pr.c:2749`, a shipped model,
+  calls `Ovis_Entity_From_Objid_Get`, so the reference compiled its models with it set.
+- **Ours:** `sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`. Until 2026-12-31 it defined `HOST_PC_INTEL_LINUX` and `OPD_PARALLEL` and
+  not `OPD_DES`, so `ref/src/ip_addr_v4.ex.c` took the non-simulation arm: 23 abort sites and 3
+  recover sites (`inet_address_create`, `inet_address_mask`, `inet_address_range_*` and the rest,
+  and `inet_addr_hash_table_item_insert`) printed to stderr and returned. It defines all three now.
+- **What differs:** nothing, now. Before, an address operation the reference stops the simulation
+  for (an invalid address family, a range that does not hold the address asked for) went on here
+  with whatever the function returned after the message.
+- **Observable:** `tests/test_k240_ip_addr_abort.cpp`: `inet_address_create` with
+  `InetC_Addr_Family_Invalid` reports one simulation error, the reference's two lines, and ends the
+  run; on `5ef5c67d` it reported nothing. The validation statistics did not move (the PR says
+  which comparison).
+- **Tests:** `netlab_refport_tests` `[k240]`.
