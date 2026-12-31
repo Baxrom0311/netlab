@@ -95,10 +95,40 @@ Result<RunOutcome> run_rpg_self_similar(const RunRequest& rq) {
                     "the network runs in one partition: the reference's Raw Packet Generator keeps network-wide "
                     "state and is refused in a second one, and each hub shares one with everything attached");
 
-    auto eth = load_family("ethernet.json");
-    if (!eth) return std::unexpected(eth.error());
-    auto gen = load_family("traf_gen.json");
-    if (!gen) return std::unexpected(gen.error());
+    auto eth_doc = load_family("ethernet.json");
+    if (!eth_doc) return std::unexpected(eth_doc.error());
+    auto gen_doc = load_family("traf_gen.json");
+    if (!gen_doc) return std::unexpected(gen_doc.error());
+    // The library's attribute presets (module_attr_presets.tsv) for the four node models of the
+    // case, as the model module's own tests apply them to the whole library: the eighteen rows
+    // are `MAC Parameters`, "Default (Switch)" on the switch's sixteen port MACs - which is what
+    // makes them promiscuous (finding K117) - and "Default (Host)" on the two station models'.
+    // Without them the switch's MACs refused every unicast frame (measured 2026-12-31, seed 1415,
+    // GCC 15.2 Debug: the busy series of the switch's four connected receivers held 71 102,
+    // 75 140, 58 828 and 75 558 rows and `Bridge.Traffic Received` not one sample).
+    std::vector<model::Model> lib;
+    lib.push_back(std::move(*eth_doc));
+    lib.push_back(std::move(*gen_doc));
+    {
+        namespace fs = std::filesystem;
+        const fs::path p = fs::path(NETLAB_VALIDATE_DEVICE_LIB_DIR) / "module_attr_presets.tsv";
+        std::ifstream in(p, std::ios::binary);
+        if (!in.good()) return fail(Errc::Io, "cannot read the attribute presets " + p.string());
+        std::string mine, line;
+        while (std::getline(in, line)) {
+            const std::string dev = line.substr(0, line.find('\t'));
+            if (dev == "ethernet_rpg_station_adv" || dev == "ethernet_station_adv" ||
+                dev == "ethernet16_switch_adv" || dev == "ethernet16_hub_adv")
+                mine += line + "\n";
+        }
+        auto applied = model::apply_module_attr_presets(lib, mine);
+        if (!applied) return fail(Errc::Parse, "the attribute presets do not apply: " + applied.error());
+        if (*applied != 18)
+            return fail(Errc::Parse, "the attribute presets name " + std::to_string(*applied) +
+                                         " modules of the case's four node models, not the 18 it was written for");
+    }
+    const model::Model* eth = &lib[0];
+    const model::Model* gen = &lib[1];
     const model::NodeModel* rpg_nm = device(*gen, "ethernet_rpg_station_adv");
     const model::NodeModel* st_nm = device(*eth, "ethernet_station_adv");
     const model::NodeModel* sw_nm = device(*eth, "ethernet16_switch_adv");

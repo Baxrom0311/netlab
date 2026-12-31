@@ -1086,6 +1086,18 @@ int cmd_inspect_rtable(const std::vector<std::string>& args) {
 extern "C" const char* __lsan_default_suppressions();
 extern "C" const char* __lsan_default_suppressions() {
     return "leak:dist_source_sv_init\n"
+           // The Raw Packet Generator of rpg-self-similar-vs-exponential: rpg_dispatcher, rpg_mgr
+           // and rpg_onoff_source keep their destination records, lists, ICIs and per-source
+           // state for the run and have "No Termination Block" (refport/ref/src/
+           // rpg_dispatcher.pr.c:671, rpg_mgr.pr.c:1623, rpg_onoff_source.pr.c:449). MEASURED
+           // 2026-12-31 with these lines off, `run-stats rpg-self-similar-vs-exponential --seed
+           // 1415` (100 s, GCC 15.2 Debug ASan/UBSan): 6744 bytes in 56 allocations, every stack
+           // through one of the five names.
+           "leak:rpg_dispatcher\n"
+           "leak:rpg_dispatcher_sv_init\n"
+           "leak:rpg_mgr\n"
+           "leak:rpg_destination_records_array_build\n"
+           "leak:rpg_onoff_source\n"
            "leak:wlan_mac_sv_init\n"
            "leak:wlan_mac_higher_layer_intf_sv_init\n"
            "leak:ref/src/wlan_mac.pr.c\n"
