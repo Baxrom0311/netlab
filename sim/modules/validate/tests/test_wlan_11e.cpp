@@ -237,7 +237,18 @@ TEST_CASE("WLAN-11e_study: 300 s, past the stations' first move, run clean", "[w
     const int changed = report(r, 300.0);
     CHECK(changed > 0);
     for (const auto& n : r.nodes) {
-        if (n.name.find("QAP") != std::string::npos) continue;
+        if (n.name.find("QAP") != std::string::npos) {
+            // The access points send nothing (`Traffic Generation Parameters` "None"): their
+            // `Wireless Lan.Load` is 0 over both windows in every one of the reference's 20 seeds
+            // (the capture's ref.samples).
+            double sent = 0;
+            if (const auto* s = r.net->local_stat(n.dev.module("wireless_lan_mac"), "Wireless Lan.Load (bits/sec)"))
+                for (const auto& sm : *s)
+                    if (sm.value > 0) sent += sm.value;
+            INFO(n.name);
+            CHECK(sent == 0);
+            continue;
+        }
         const std::string conn = connectivity(r, n.dev.module("wireless_lan_mac"));
         INFO(n.name << ": " << conn);
         CHECK(conn.rfind(" 2@") != std::string::npos);
