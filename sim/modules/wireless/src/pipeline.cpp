@@ -53,6 +53,7 @@ const AntennaMount* AntennaRegistry::find(ModuleRef m) const {
 RadioPipeline RadioPipeline::standard(const PipelineDefaults& d) {
     RadioPipeline p;
     p.rxgroup_ = stages::rxgroup(d.group);
+    p.group_ = d.group;
     // The stages whose behaviour netmodel already implements and tests are taken from there
     // rather than written a second time; the four this module changes or adds are its own.
     p.stages_[stage_order(StageId::TxDel)] = stages::txdel();

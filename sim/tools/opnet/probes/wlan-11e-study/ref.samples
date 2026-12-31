@@ -1,0 +1,1580 @@
+sample "Voice-1 delay [10, 180)" 781 0.008630576617011557
+sample "Voice-1 delay [180, 720)" 781 0.01471548661324978
+sample "Voice-1 throughput [10, 180)" 781 91139.10588235295
+sample "Voice-1 throughput [180, 720)" 781 91686.51851851853
+sample "Best Effort-2 throughput [10, 180)" 781 93253.6
+sample "Best Effort-2 throughput [180, 720)" 781 91442.48888888888
+sample "global media access delay [10, 180)" 781 0.000907988039813104
+sample "global media access delay [180, 720)" 781 0.010801661385376924
+sample "Best Effort-1 load [10, 180)" 781 93161.74117647059
+sample "Best Effort-1 load [180, 720)" 781 96453.34814814814
+sample "nQAP delay [180, 720)" 781 0.0028508853074814128
+sample "Video-2 delay [10, 180)" 781 0.008426430358786223
+sample "Video-2 delay [180, 720)" 781 0.008513595432416341
+sample "Voice-2 first roam (s)" 781 253.9836081104812
+sample "QAP with Reversed AC Config throughput [10, 180)" 781 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 781 10456.488888888889
+sample "Video-1 load [10, 180)" 781 91767.90588235293
+sample "Video-1 load [180, 720)" 781 95269.67407407408
+sample "Best Effort-2 first roam (s)" 781 244.2806670702924
+sample "global load [10, 180)" 781 758477.7882352942
+sample "global load [180, 720)" 781 771138.4
+sample "QAP with Default AC Config throughput [10, 180)" 781 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 781 19668.14814814815
+sample "Video-2 load [10, 180)" 781 94337.83529411764
+sample "Video-2 load [180, 720)" 781 96843.80740740741
+sample "Video-1 delay [10, 180)" 781 0.00849309944751101
+sample "Video-1 delay [180, 720)" 781 0.008565704330629914
+sample "Voice-1 load [10, 180)" 781 97960.04705882353
+sample "Voice-1 load [180, 720)" 781 96150.88888888889
+sample "Background-2 throughput [10, 180)" 781 98557.03529411765
+sample "Background-2 throughput [180, 720)" 781 88259.57037037038
+sample "Background-1 first roam (s)" 781 229.5206511829975
+sample "Best Effort-1 throughput [10, 180)" 781 93471.24705882353
+sample "Best Effort-1 throughput [180, 720)" 781 93996.8
+sample "Video-1 first roam (s)" 781 238.96065118262246
+sample "Voice-1 first roam (s)" 781 266.0206511830422
+sample "Background-2 first roam (s)" 781 251.62293272732745
+sample "Best Effort-1 delay [10, 180)" 781 0.008260858099931184
+sample "Best Effort-1 delay [180, 720)" 781 0.007866194018531735
+sample "Background-2 delay [10, 180)" 781 0.008683742352495598
+sample "Background-2 delay [180, 720)" 781 0.00796507535406045
+sample "Background-2 load [10, 180)" 781 98155.38823529411
+sample "Background-2 load [180, 720)" 781 95573.80740740741
+sample "Video-2 throughput [10, 180)" 781 91767.90588235293
+sample "Video-2 throughput [180, 720)" 781 82668.1037037037
+sample "Background-1 load [10, 180)" 781 98484.51764705882
+sample "Background-1 load [180, 720)" 781 96647.4074074074
+sample "Background-1 throughput [10, 180)" 781 98155.38823529411
+sample "Background-1 throughput [180, 720)" 781 88129.76296296297
+sample "Best Effort-1 first roam (s)" 781 230.82065118347631
+sample "Voice-2 throughput [10, 180)" 781 97960.04705882353
+sample "Voice-2 throughput [180, 720)" 781 91573.58518518519
+sample "QAP with Reversed AC Config delay [180, 720)" 781 1.1994028163637935
+sample "global delay [10, 180)" 781 0.00850678268753926
+sample "global delay [180, 720)" 781 0.044040976947053306
+sample "Video-1 throughput [10, 180)" 781 94337.83529411764
+sample "Video-1 throughput [180, 720)" 781 84555.22962962963
+sample "Best Effort-2 load [10, 180)" 781 93471.24705882353
+sample "Best Effort-2 load [180, 720)" 781 98426.22222222222
+sample "Best Effort-2 delay [10, 180)" 781 0.008485338567242018
+sample "Best Effort-2 delay [180, 720)" 781 0.007952393469405647
+sample "nQAP throughput [10, 180)" 781 0.0
+sample "nQAP throughput [180, 720)" 781 8609.62962962963
+sample "Video-2 first roam (s)" 781 274.1806511837917
+sample "nQAP load [10, 180)" 781 0.0
+sample "nQAP load [180, 720)" 781 0.0
+sample "Voice-2 delay [10, 180)" 781 0.008694059950972012
+sample "Voice-2 delay [180, 720)" 781 0.012147952114171405
+sample "QAP with Default AC Config delay [180, 720)" 781 0.6817174775838395
+sample "Voice-2 load [10, 180)" 781 91139.10588235295
+sample "Voice-2 load [180, 720)" 781 95773.24444444444
+sample "Background-1 delay [10, 180)" 781 0.008371303994926324
+sample "Background-1 delay [180, 720)" 781 0.009690364730243931
+sample "global throughput [10, 180)" 781 758642.1647058823
+sample "global throughput [180, 720)" 781 751046.325925926
+sample "QAP with Default AC Config load [10, 180)" 781 0.0
+sample "QAP with Default AC Config load [180, 720)" 781 0.0
+sample "QAP with Reversed AC Config load [10, 180)" 781 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 781 0.0
+sample "Voice-2 throughput [10, 180)" 899 106724.75294117647
+sample "Voice-2 throughput [180, 720)" 899 88953.05185185185
+sample "Best Effort-2 first roam (s)" 899 244.2806511835718
+sample "Video-2 load [10, 180)" 899 95204.09411764707
+sample "Video-2 load [180, 720)" 899 94783.74814814815
+sample "QAP with Reversed AC Config throughput [10, 180)" 899 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 899 10450.296296296296
+sample "nQAP load [10, 180)" 899 0.0
+sample "nQAP load [180, 720)" 899 0.0
+sample "Voice-2 first roam (s)" 899 253.9806511836849
+sample "Voice-1 delay [10, 180)" 899 0.008576434054653404
+sample "Voice-1 delay [180, 720)" 899 0.019352800740005584
+sample "Background-2 delay [10, 180)" 899 0.008683198729884873
+sample "Background-2 delay [180, 720)" 899 0.007923685922366308
+sample "Voice-2 delay [10, 180)" 899 0.008799671245807805
+sample "Voice-2 delay [180, 720)" 899 0.017647850723631273
+sample "Voice-1 load [10, 180)" 899 106724.75294117647
+sample "Voice-1 load [180, 720)" 899 93097.97037037037
+sample "Video-1 delay [10, 180)" 899 0.008669467521555098
+sample "Video-1 delay [180, 720)" 899 0.008298332434251706
+sample "Background-2 first roam (s)" 899 251.62065118281262
+sample "Voice-2 load [10, 180)" 899 99552.98823529412
+sample "Voice-2 load [180, 720)" 899 96302.2074074074
+sample "QAP with Default AC Config throughput [10, 180)" 899 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 899 20004.63703703704
+sample "Best Effort-1 first roam (s)" 899 230.8218710857177
+sample "Voice-1 first roam (s)" 899 266.0206511830422
+sample "QAP with Reversed AC Config load [10, 180)" 899 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 899 0.0
+sample "Video-1 throughput [10, 180)" 899 95204.09411764707
+sample "Video-1 throughput [180, 720)" 899 82565.8962962963
+sample "Background-1 delay [10, 180)" 899 0.00866750804665232
+sample "Background-1 delay [180, 720)" 899 0.010126303948050159
+sample "global delay [10, 180)" 899 0.008718295298221917
+sample "global delay [180, 720)" 899 0.04670115251459579
+sample "QAP with Default AC Config load [10, 180)" 899 0.0
+sample "QAP with Default AC Config load [180, 720)" 899 0.0
+sample "Best Effort-1 throughput [10, 180)" 899 93336.89411764705
+sample "Best Effort-1 throughput [180, 720)" 899 91665.14074074074
+sample "Best Effort-2 load [10, 180)" 899 93336.89411764705
+sample "Best Effort-2 load [180, 720)" 899 96551.83703703704
+sample "Video-1 first roam (s)" 899 238.96065118262246
+sample "QAP with Default AC Config delay [180, 720)" 899 0.7016154574641079
+sample "nQAP throughput [10, 180)" 899 0.0
+sample "nQAP throughput [180, 720)" 899 9099.392592592592
+sample "Best Effort-2 throughput [10, 180)" 899 96155.38823529411
+sample "Best Effort-2 throughput [180, 720)" 899 90599.73333333334
+sample "Video-2 first roam (s)" 899 274.1806511837917
+sample "Video-1 load [10, 180)" 899 92390.49411764706
+sample "Video-1 load [180, 720)" 899 98321.98518518519
+sample "Background-1 first roam (s)" 899 229.52416765208525
+sample "Best Effort-2 delay [10, 180)" 899 0.008975742055265452
+sample "Best Effort-2 delay [180, 720)" 899 0.007833385743888617
+sample "global media access delay [10, 180)" 899 0.0009712907291610774
+sample "global media access delay [180, 720)" 899 0.011833594339820544
+sample "Background-1 throughput [10, 180)" 899 100308.14117647058
+sample "Background-1 throughput [180, 720)" 899 87499.08148148148
+sample "global load [10, 180)" 899 781612.1882352941
+sample "global load [180, 720)" 899 768254.8296296296
+sample "Background-2 load [10, 180)" 899 100308.14117647058
+sample "Background-2 load [180, 720)" 899 96238.77037037037
+sample "QAP with Reversed AC Config delay [180, 720)" 899 1.2506433820291918
+sample "global throughput [10, 180)" 899 781612.1882352941
+sample "global throughput [180, 720)" 899 747008.562962963
+sample "Background-1 load [10, 180)" 899 97939.43529411765
+sample "Background-1 load [180, 720)" 899 97693.3037037037
+sample "Video-2 delay [10, 180)" 899 0.008819354810558476
+sample "Video-2 delay [180, 720)" 899 0.008462078786795505
+sample "Background-2 throughput [10, 180)" 899 97939.43529411765
+sample "Background-2 throughput [180, 720)" 899 89093.92592592593
+sample "Best Effort-1 load [10, 180)" 899 96155.38823529411
+sample "Best Effort-1 load [180, 720)" 899 95265.00740740741
+sample "Best Effort-1 delay [10, 180)" 899 0.008552466922790911
+sample "Best Effort-1 delay [180, 720)" 899 0.0079718138647518
+sample "nQAP delay [180, 720)" 899 0.002858494345324127
+sample "Video-2 throughput [10, 180)" 899 92390.49411764706
+sample "Video-2 throughput [180, 720)" 899 85323.31851851851
+sample "Voice-1 throughput [10, 180)" 899 99552.98823529412
+sample "Voice-1 throughput [180, 720)" 899 91754.08888888889
+sample "Background-1 first roam (s)" 1058 229.5336972982813
+sample "global delay [10, 180)" 1058 0.008653265315352845
+sample "global delay [180, 720)" 1058 0.045875376400003845
+sample "QAP with Reversed AC Config load [10, 180)" 1058 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 1058 0.0
+sample "Voice-2 load [10, 180)" 1058 97442.02352941176
+sample "Voice-2 load [180, 720)" 1058 95693.85185185185
+sample "QAP with Reversed AC Config throughput [10, 180)" 1058 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 1058 10471.051851851851
+sample "Best Effort-1 load [10, 180)" 1058 95024.14117647058
+sample "Best Effort-1 load [180, 720)" 1058 97575.52592592593
+sample "Voice-2 throughput [10, 180)" 1058 96650.5411764706
+sample "Voice-2 throughput [180, 720)" 1058 92003.42222222222
+sample "Background-2 load [10, 180)" 1058 91807.71764705882
+sample "Background-2 load [180, 720)" 1058 97250.44444444444
+sample "Background-2 delay [10, 180)" 1058 0.008596666583620726
+sample "Background-2 delay [180, 720)" 1058 0.008188834287006919
+sample "Video-2 delay [10, 180)" 1058 0.008894287686690474
+sample "Video-2 delay [180, 720)" 1058 0.008970711720212
+sample "Best Effort-2 throughput [10, 180)" 1058 95024.14117647058
+sample "Best Effort-2 throughput [180, 720)" 1058 92849.65925925926
+sample "Best Effort-1 delay [10, 180)" 1058 0.008536319574608495
+sample "Best Effort-1 delay [180, 720)" 1058 0.00794134493487437
+sample "nQAP throughput [10, 180)" 1058 0.0
+sample "nQAP throughput [180, 720)" 1058 8885.022222222222
+sample "Best Effort-1 throughput [10, 180)" 1058 96482.5411764706
+sample "Best Effort-1 throughput [180, 720)" 1058 89614.42962962962
+sample "Video-2 throughput [10, 180)" 1058 92557.31764705882
+sample "Video-2 throughput [180, 720)" 1058 82647.52592592593
+sample "QAP with Default AC Config load [10, 180)" 1058 0.0
+sample "QAP with Default AC Config load [180, 720)" 1058 0.0
+sample "Voice-2 first roam (s)" 1058 253.9832783667715
+sample "Best Effort-2 load [10, 180)" 1058 96482.5411764706
+sample "Best Effort-2 load [180, 720)" 1058 94375.86666666667
+sample "Background-2 first roam (s)" 1058 251.62018231092875
+sample "nQAP load [10, 180)" 1058 0.0
+sample "nQAP load [180, 720)" 1058 0.0
+sample "nQAP delay [180, 720)" 1058 0.0030629303615783985
+sample "Voice-1 first roam (s)" 1058 266.0340049363838
+sample "Video-1 throughput [10, 180)" 1058 95039.10588235295
+sample "Video-1 throughput [180, 720)" 1058 85998.74074074074
+sample "Best Effort-1 first roam (s)" 1058 230.82209323041093
+sample "Video-2 first roam (s)" 1058 274.18280990466843
+sample "QAP with Default AC Config throughput [10, 180)" 1058 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 1058 18855.25925925926
+sample "Background-1 load [10, 180)" 1058 99307.62352941177
+sample "Background-1 load [180, 720)" 1058 94854.38518518518
+sample "Voice-1 delay [10, 180)" 1058 0.008688566330679824
+sample "Voice-1 delay [180, 720)" 1058 0.011963593841391909
+sample "Best Effort-2 delay [10, 180)" 1058 0.008512504243948917
+sample "Best Effort-2 delay [180, 720)" 1058 0.00797204845813475
+sample "Video-1 first roam (s)" 1058 238.9620162974965
+sample "Background-1 delay [10, 180)" 1058 0.008669438756702936
+sample "Background-1 delay [180, 720)" 1058 0.010366417766669881
+sample "Voice-2 delay [10, 180)" 1058 0.008985016469672626
+sample "Voice-2 delay [180, 720)" 1058 0.014953680358087848
+sample "Video-1 delay [10, 180)" 1058 0.008355348439253231
+sample "Video-1 delay [180, 720)" 1058 0.008651567442518026
+sample "global media access delay [10, 180)" 1058 0.0009372104202668524
+sample "global media access delay [180, 720)" 1058 0.011261251863066465
+sample "Video-1 load [10, 180)" 1058 92557.31764705882
+sample "Video-1 load [180, 720)" 1058 95364.74074074074
+sample "Background-1 throughput [10, 180)" 1058 91807.71764705882
+sample "Background-1 throughput [180, 720)" 1058 89351.57037037038
+sample "Voice-1 load [10, 180)" 1058 96650.5411764706
+sample "Voice-1 load [180, 720)" 1058 95841.02222222222
+sample "Voice-1 throughput [10, 180)" 1058 97442.02352941176
+sample "Voice-1 throughput [180, 720)" 1058 91832.17777777778
+sample "QAP with Default AC Config delay [180, 720)" 1058 0.7415684570986256
+sample "Best Effort-2 first roam (s)" 1058 244.2896527192282
+sample "global load [10, 180)" 1058 764311.0117647059
+sample "global load [180, 720)" 1058 769184.162962963
+sample "QAP with Reversed AC Config delay [180, 720)" 1058 1.2920701915016366
+sample "global throughput [10, 180)" 1058 764311.0117647059
+sample "global throughput [180, 720)" 1058 749271.7481481482
+sample "Video-2 load [10, 180)" 1058 95039.10588235295
+sample "Video-2 load [180, 720)" 1058 98228.32592592592
+sample "Background-2 throughput [10, 180)" 1058 99307.62352941177
+sample "Background-2 throughput [180, 720)" 1058 86762.88888888889
+sample "QAP with Reversed AC Config load [10, 180)" 1415 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 1415 0.0
+sample "Voice-2 delay [10, 180)" 1415 0.00872361323020816
+sample "Voice-2 delay [180, 720)" 1415 0.013240471460860402
+sample "QAP with Reversed AC Config delay [180, 720)" 1415 1.1644950944309354
+sample "Background-2 first roam (s)" 1415 251.64203157500992
+sample "nQAP delay [180, 720)" 1415 0.0028883987342328437
+sample "global throughput [10, 180)" 1415 778065.3647058824
+sample "global throughput [180, 720)" 1415 742766.3851851852
+sample "global load [10, 180)" 1415 778124.2823529412
+sample "global load [180, 720)" 1415 762789.6148148148
+sample "Voice-1 load [10, 180)" 1415 98338.82352941176
+sample "Voice-1 load [180, 720)" 1415 95812.81481481482
+sample "Voice-1 delay [10, 180)" 1415 0.00864235558275162
+sample "Voice-1 delay [180, 720)" 1415 0.013193440306936624
+sample "Voice-2 load [10, 180)" 1415 93704.84705882354
+sample "Voice-2 load [180, 720)" 1415 96307.15555555555
+sample "Video-1 load [10, 180)" 1415 96436.98823529412
+sample "Video-1 load [180, 720)" 1415 95891.43703703703
+sample "Background-2 load [10, 180)" 1415 103255.62352941177
+sample "Background-2 load [180, 720)" 1415 94184.63703703704
+sample "Voice-2 throughput [10, 180)" 1415 98338.82352941176
+sample "Voice-2 throughput [180, 720)" 1415 90916.02962962963
+sample "QAP with Default AC Config throughput [10, 180)" 1415 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 1415 19884.696296296297
+sample "QAP with Reversed AC Config throughput [10, 180)" 1415 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 1415 10819.881481481481
+sample "Background-2 throughput [10, 180)" 1415 94556.75294117647
+sample "Background-2 throughput [180, 720)" 1415 86079.36296296296
+sample "Best Effort-2 first roam (s)" 1415 244.2806511835718
+sample "nQAP load [10, 180)" 1415 0.0
+sample "nQAP load [180, 720)" 1415 0.0
+sample "Background-1 delay [10, 180)" 1415 0.008664483140351169
+sample "Background-1 delay [180, 720)" 1415 0.010430118108748214
+sample "Video-1 throughput [10, 180)" 1415 97609.27058823529
+sample "Video-1 throughput [180, 720)" 1415 83864.63703703704
+sample "Best Effort-2 throughput [10, 180)" 1415 97034.07058823529
+sample "Best Effort-2 throughput [180, 720)" 1415 89164.71111111112
+sample "global delay [10, 180)" 1415 0.00856230592875544
+sample "global delay [180, 720)" 1415 0.0437141053409195
+sample "Video-2 delay [10, 180)" 1415 0.008617808897120235
+sample "Video-2 delay [180, 720)" 1415 0.008433886436106085
+sample "Background-1 throughput [10, 180)" 1415 103255.62352941177
+sample "Background-1 throughput [180, 720)" 1415 86320.65185185186
+sample "Video-2 first roam (s)" 1415 274.1806511837917
+sample "global media access delay [10, 180)" 1415 0.0009374890857588572
+sample "global media access delay [180, 720)" 1415 0.010645505721772279
+sample "Best Effort-2 delay [10, 180)" 1415 0.008517129766305101
+sample "Best Effort-2 delay [180, 720)" 1415 0.008021859399925509
+sample "QAP with Default AC Config delay [180, 720)" 1415 0.6674557107898141
+sample "Background-1 load [10, 180)" 1415 94556.75294117647
+sample "Background-1 load [180, 720)" 1415 94151.42222222222
+sample "Best Effort-1 first roam (s)" 1415 230.82065118347631
+sample "Best Effort-1 delay [10, 180)" 1415 0.008431531045902914
+sample "Best Effort-1 delay [180, 720)" 1415 0.007880516735007633
+sample "Video-1 first roam (s)" 1415 238.96065118262246
+sample "Voice-1 first roam (s)" 1415 266.0206511830422
+sample "Video-2 load [10, 180)" 1415 97609.27058823529
+sample "Video-2 load [180, 720)" 1415 96827.48148148147
+sample "QAP with Default AC Config load [10, 180)" 1415 0.0
+sample "QAP with Default AC Config load [180, 720)" 1415 0.0
+sample "Background-1 first roam (s)" 1415 229.53015846438038
+sample "Best Effort-1 throughput [10, 180)" 1415 97128.98823529412
+sample "Best Effort-1 throughput [180, 720)" 1415 90242.91851851852
+sample "Video-1 delay [10, 180)" 1415 0.008318684268728577
+sample "Video-1 delay [180, 720)" 1415 0.008569289974213344
+sample "Best Effort-1 load [10, 180)" 1415 97092.98823529412
+sample "Best Effort-1 load [180, 720)" 1415 94227.12592592592
+sample "Voice-1 throughput [10, 180)" 1415 93704.84705882354
+sample "Voice-1 throughput [180, 720)" 1415 92238.85925925926
+sample "Best Effort-2 load [10, 180)" 1415 97128.98823529412
+sample "Best Effort-2 load [180, 720)" 1415 95387.54074074075
+sample "Voice-2 first roam (s)" 1415 253.98185128144178
+sample "Background-2 delay [10, 180)" 1415 0.00857985474289147
+sample "Background-2 delay [180, 720)" 1415 0.008184996900153957
+sample "nQAP throughput [10, 180)" 1415 0.0
+sample "nQAP throughput [180, 720)" 1415 10104.755555555555
+sample "Video-2 throughput [10, 180)" 1415 96436.98823529412
+sample "Video-2 throughput [180, 720)" 1415 83129.88148148148
+sample "global throughput [10, 180)" 1971 772326.4941176471
+sample "global throughput [180, 720)" 1971 744721.4074074074
+sample "Background-1 throughput [10, 180)" 1971 94410.44705882353
+sample "Background-1 throughput [180, 720)" 1971 88372.28148148148
+sample "Best Effort-1 load [10, 180)" 1971 97561.03529411765
+sample "Best Effort-1 load [180, 720)" 1971 96178.19259259259
+sample "Video-2 throughput [10, 180)" 1971 98575.81176470588
+sample "Video-2 throughput [180, 720)" 1971 82425.22962962963
+sample "QAP with Default AC Config delay [180, 720)" 1971 0.6654305344601826
+sample "Voice-2 delay [10, 180)" 1971 0.008512421127771279
+sample "Voice-2 delay [180, 720)" 1971 0.012758585855068016
+sample "nQAP delay [180, 720)" 1971 0.00290020734919198
+sample "global media access delay [10, 180)" 1971 0.00090826346791633
+sample "global media access delay [180, 720)" 1971 0.010841265820220904
+sample "Voice-2 load [10, 180)" 1971 94462.35294117648
+sample "Voice-2 load [180, 720)" 1971 96869.7925925926
+sample "QAP with Reversed AC Config load [10, 180)" 1971 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 1971 0.0
+sample "Background-2 delay [10, 180)" 1971 0.00835879831283136
+sample "Background-2 delay [180, 720)" 1971 0.007987954431591655
+sample "Voice-1 load [10, 180)" 1971 94510.02352941176
+sample "Voice-1 load [180, 720)" 1971 94781.4074074074
+sample "Background-2 throughput [10, 180)" 1971 100978.07058823529
+sample "Background-2 throughput [180, 720)" 1971 87935.28888888888
+sample "Voice-2 throughput [10, 180)" 1971 94510.02352941176
+sample "Voice-2 throughput [180, 720)" 1971 90283.2
+sample "global delay [10, 180)" 1971 0.008440374979791061
+sample "global delay [180, 720)" 1971 0.044742778780671004
+sample "QAP with Reversed AC Config delay [180, 720)" 1971 1.2632684214878787
+sample "QAP with Reversed AC Config throughput [10, 180)" 1971 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 1971 10276.85925925926
+sample "Best Effort-1 delay [10, 180)" 1971 0.00829817445464617
+sample "Best Effort-1 delay [180, 720)" 1971 0.0077489034347195404
+sample "Video-2 delay [10, 180)" 1971 0.008525622920105114
+sample "Video-2 delay [180, 720)" 1971 0.008590278521749956
+sample "Background-2 first roam (s)" 1971 251.64065118355938
+sample "Video-2 load [10, 180)" 1971 94631.15294117646
+sample "Video-2 load [180, 720)" 1971 96696.1037037037
+sample "Video-1 load [10, 180)" 1971 98575.81176470588
+sample "Video-1 load [180, 720)" 1971 94762.22222222222
+sample "nQAP load [10, 180)" 1971 0.0
+sample "nQAP load [180, 720)" 1971 0.0
+sample "Background-1 load [10, 180)" 1971 100978.07058823529
+sample "Background-1 load [180, 720)" 1971 95467.61481481482
+sample "Voice-1 first roam (s)" 1971 266.0206511830422
+sample "Video-1 first roam (s)" 1971 238.96365713273173
+sample "Best Effort-2 load [10, 180)" 1971 97106.44705882353
+sample "Best Effort-2 load [180, 720)" 1971 92844.91851851852
+sample "Best Effort-1 throughput [10, 180)" 1971 97106.44705882353
+sample "Best Effort-1 throughput [180, 720)" 1971 88269.2
+sample "Best Effort-2 first roam (s)" 1971 244.2829268960751
+sample "Video-2 first roam (s)" 1971 274.1806511837917
+sample "Voice-1 delay [10, 180)" 1971 0.008324872078099387
+sample "Voice-1 delay [180, 720)" 1971 0.012650662233785123
+sample "Best Effort-1 first roam (s)" 1971 230.82178941146933
+sample "Best Effort-2 delay [10, 180)" 1971 0.008344813032869254
+sample "Best Effort-2 delay [180, 720)" 1971 0.007707620445797509
+sample "global load [10, 180)" 1971 772235.3411764706
+sample "global load [180, 720)" 1971 764128.637037037
+sample "Background-1 delay [10, 180)" 1971 0.008554867975431812
+sample "Background-1 delay [180, 720)" 1971 0.010853062053486526
+sample "Voice-1 throughput [10, 180)" 1971 94462.35294117648
+sample "Voice-1 throughput [180, 720)" 1971 92471.11111111111
+sample "QAP with Default AC Config throughput [10, 180)" 1971 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 1971 20369.11111111111
+sample "Background-1 first roam (s)" 1971 229.5221517295493
+sample "Video-1 delay [10, 180)" 1971 0.008611376619578318
+sample "Video-1 delay [180, 720)" 1971 0.00870763249836104
+sample "Best Effort-2 throughput [10, 180)" 1971 97561.03529411765
+sample "Best Effort-2 throughput [180, 720)" 1971 91132.50370370371
+sample "QAP with Default AC Config load [10, 180)" 1971 0.0
+sample "QAP with Default AC Config load [180, 720)" 1971 0.0
+sample "nQAP throughput [10, 180)" 1971 0.0
+sample "nQAP throughput [180, 720)" 1971 8581.54074074074
+sample "Video-1 throughput [10, 180)" 1971 94722.30588235294
+sample "Video-1 throughput [180, 720)" 1971 84605.08148148148
+sample "Background-2 load [10, 180)" 1971 94410.44705882353
+sample "Background-2 load [180, 720)" 1971 96528.38518518518
+sample "Voice-2 first roam (s)" 1971 253.9823868201218
+sample "global load [10, 180)" 2097 762106.4941176471
+sample "global load [180, 720)" 2097 758916.1037037037
+sample "nQAP throughput [10, 180)" 2097 0.0
+sample "nQAP throughput [180, 720)" 2097 8923.718518518519
+sample "Voice-1 load [10, 180)" 2097 94547.57647058823
+sample "Voice-1 load [180, 720)" 2097 95553.21481481481
+sample "Video-2 delay [10, 180)" 2097 0.008514585625638274
+sample "Video-2 delay [180, 720)" 2097 0.008659850755412337
+sample "Best Effort-1 load [10, 180)" 2097 98432.65882352942
+sample "Best Effort-1 load [180, 720)" 2097 94616.42962962962
+sample "nQAP delay [180, 720)" 2097 0.002947501927181653
+sample "Video-2 first roam (s)" 2097 274.1806511837917
+sample "QAP with Reversed AC Config load [10, 180)" 2097 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 2097 0.0
+sample "Background-1 throughput [10, 180)" 2097 94475.95294117647
+sample "Background-1 throughput [180, 720)" 2097 86270.47407407407
+sample "Background-2 delay [10, 180)" 2097 0.008474188550602118
+sample "Background-2 delay [180, 720)" 2097 0.008040306375380078
+sample "Voice-1 first roam (s)" 2097 266.0206511830422
+sample "Voice-2 first roam (s)" 2097 253.98814139675682
+sample "Background-1 load [10, 180)" 2097 96320.0
+sample "Background-1 load [180, 720)" 2097 96222.96296296296
+sample "Video-2 load [10, 180)" 2097 93411.29411764706
+sample "Video-2 load [180, 720)" 2097 95268.05925925926
+sample "Voice-1 delay [10, 180)" 2097 0.008381717822178222
+sample "Voice-1 delay [180, 720)" 2097 0.010859777106340868
+sample "Voice-2 throughput [10, 180)" 2097 94623.48235294118
+sample "Voice-2 throughput [180, 720)" 2097 91730.34074074074
+sample "Best Effort-1 throughput [10, 180)" 2097 98984.70588235294
+sample "Best Effort-1 throughput [180, 720)" 2097 87912.28148148148
+sample "Background-2 load [10, 180)" 2097 94475.95294117647
+sample "Background-2 load [180, 720)" 2097 92868.32592592592
+sample "Best Effort-1 first roam (s)" 2097 230.82127611980908
+sample "global throughput [10, 180)" 2097 762182.4
+sample "global throughput [180, 720)" 2097 740137.2740740741
+sample "Best Effort-2 delay [10, 180)" 2097 0.008516933838073115
+sample "Best Effort-2 delay [180, 720)" 2097 0.0081581683385393
+sample "Video-1 throughput [10, 180)" 2097 93411.29411764706
+sample "Video-1 throughput [180, 720)" 2097 82694.5925925926
+sample "Best Effort-1 delay [10, 180)" 2097 0.008466982319684917
+sample "Best Effort-1 delay [180, 720)" 2097 0.00819861547365602
+sample "QAP with Reversed AC Config delay [180, 720)" 2097 1.198343588328169
+sample "QAP with Reversed AC Config throughput [10, 180)" 2097 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 2097 10718.044444444444
+sample "Voice-2 load [10, 180)" 2097 91781.27058823529
+sample "Voice-2 load [180, 720)" 2097 94825.43703703703
+sample "Voice-1 throughput [10, 180)" 2097 91781.27058823529
+sample "Voice-1 throughput [180, 720)" 2097 90420.50370370371
+sample "Video-2 throughput [10, 180)" 2097 94153.03529411765
+sample "Video-2 throughput [180, 720)" 2097 84228.38518518518
+sample "Background-1 first roam (s)" 2097 229.52166500595266
+sample "Background-2 first roam (s)" 2097 251.64263475245738
+sample "Background-1 delay [10, 180)" 2097 0.00849640076595692
+sample "Background-1 delay [180, 720)" 2097 0.01022460422418455
+sample "Best Effort-2 throughput [10, 180)" 2097 98432.65882352942
+sample "Best Effort-2 throughput [180, 720)" 2097 90037.70370370371
+sample "Best Effort-2 load [10, 180)" 2097 98984.70588235294
+sample "Best Effort-2 load [180, 720)" 2097 92268.54814814815
+sample "Video-1 load [10, 180)" 2097 94153.03529411765
+sample "Video-1 load [180, 720)" 2097 97293.12592592592
+sample "nQAP load [10, 180)" 2097 0.0
+sample "nQAP load [180, 720)" 2097 0.0
+sample "Voice-2 delay [10, 180)" 2097 0.0086533422430008
+sample "Voice-2 delay [180, 720)" 2097 0.010547130558408632
+sample "QAP with Default AC Config throughput [10, 180)" 2097 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 2097 18430.77037037037
+sample "Video-1 first roam (s)" 2097 238.96155114534537
+sample "global media access delay [10, 180)" 2097 0.0009117429309978259
+sample "global media access delay [180, 720)" 2097 0.010670538754436857
+sample "QAP with Default AC Config load [10, 180)" 2097 0.0
+sample "QAP with Default AC Config load [180, 720)" 2097 0.0
+sample "QAP with Default AC Config delay [180, 720)" 2097 0.7224134994063562
+sample "global delay [10, 180)" 2097 0.008492439469109504
+sample "global delay [180, 720)" 2097 0.044451685128239965
+sample "Best Effort-2 first roam (s)" 2097 244.2806511835718
+sample "Video-1 delay [10, 180)" 2097 0.008434563814888751
+sample "Video-1 delay [180, 720)" 2097 0.008746293494408043
+sample "Background-2 throughput [10, 180)" 2097 96320.0
+sample "Background-2 throughput [180, 720)" 2097 88770.45925925925
+sample "Best Effort-1 delay [10, 180)" 2643 0.008849775380646277
+sample "Best Effort-1 delay [180, 720)" 2643 0.007897430946373732
+sample "Voice-2 first roam (s)" 2643 253.9806511836849
+sample "Voice-2 throughput [10, 180)" 2643 95501.69411764706
+sample "Voice-2 throughput [180, 720)" 2643 89317.55555555556
+sample "QAP with Default AC Config delay [180, 720)" 2643 0.6460482924369177
+sample "Background-1 delay [10, 180)" 2643 0.008442824021391007
+sample "Background-1 delay [180, 720)" 2643 0.010797689664170747
+sample "QAP with Reversed AC Config load [10, 180)" 2643 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 2643 0.0
+sample "global throughput [10, 180)" 2643 767394.5882352941
+sample "global throughput [180, 720)" 2643 741057.6592592592
+sample "global delay [10, 180)" 2643 0.008568954277376225
+sample "global delay [180, 720)" 2643 0.046268354457998935
+sample "Background-2 delay [10, 180)" 2643 0.008435747518538069
+sample "Background-2 delay [180, 720)" 2643 0.007849840147079191
+sample "Video-1 first roam (s)" 2643 238.96212754993962
+sample "Background-2 throughput [10, 180)" 2643 95341.83529411764
+sample "Background-2 throughput [180, 720)" 2643 86771.39259259259
+sample "global media access delay [10, 180)" 2643 0.0009309079199114535
+sample "global media access delay [180, 720)" 2643 0.011324930556037806
+sample "Best Effort-1 first roam (s)" 2643 230.82065118347631
+sample "Best Effort-2 first roam (s)" 2643 244.2821647113548
+sample "Video-1 delay [10, 180)" 2643 0.00864714669864074
+sample "Video-1 delay [180, 720)" 2643 0.008676217933578968
+sample "Voice-2 load [10, 180)" 2643 90886.02352941176
+sample "Voice-2 load [180, 720)" 2643 97331.31851851851
+sample "Background-1 load [10, 180)" 2643 95341.83529411764
+sample "Background-1 load [180, 720)" 2643 95038.85925925926
+sample "Best Effort-2 delay [10, 180)" 2643 0.008333104566717646
+sample "Best Effort-2 delay [180, 720)" 2643 0.007995181740834226
+sample "Background-2 load [10, 180)" 2643 96382.16470588236
+sample "Background-2 load [180, 720)" 2643 94416.08888888889
+sample "Background-1 throughput [10, 180)" 2643 96382.16470588236
+sample "Background-1 throughput [180, 720)" 2643 86863.52592592593
+sample "Video-1 load [10, 180)" 2643 98234.44705882353
+sample "Video-1 load [180, 720)" 2643 95016.74074074074
+sample "nQAP throughput [10, 180)" 2643 0.0
+sample "nQAP throughput [180, 720)" 2643 8966.488888888889
+sample "Video-2 load [10, 180)" 2643 97703.10588235295
+sample "Video-2 load [180, 720)" 2643 94360.02962962963
+sample "Best Effort-1 throughput [10, 180)" 2643 96137.50588235294
+sample "Best Effort-1 throughput [180, 720)" 2643 90354.77037037037
+sample "Video-2 throughput [10, 180)" 2643 98234.44705882353
+sample "Video-2 throughput [180, 720)" 2643 81210.96296296296
+sample "Voice-1 first roam (s)" 2643 266.02009919322893
+sample "Voice-2 delay [10, 180)" 2643 0.00880576975705403
+sample "Voice-2 delay [180, 720)" 2643 0.014818490843239348
+sample "QAP with Reversed AC Config delay [180, 720)" 2643 1.311272308577916
+sample "QAP with Reversed AC Config throughput [10, 180)" 2643 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 2643 10547.674074074073
+sample "nQAP delay [180, 720)" 2643 0.0029763622200915047
+sample "Video-2 first roam (s)" 2643 274.18072796991515
+sample "Background-1 first roam (s)" 2643 229.52259929043805
+sample "Voice-1 throughput [10, 180)" 2643 90886.02352941176
+sample "Voice-1 throughput [180, 720)" 2643 93005.74814814815
+sample "Video-1 throughput [10, 180)" 2643 97703.10588235295
+sample "Video-1 throughput [180, 720)" 2643 81784.4
+sample "Best Effort-1 load [10, 180)" 2643 97207.81176470588
+sample "Best Effort-1 load [180, 720)" 2643 96250.11851851852
+sample "QAP with Default AC Config throughput [10, 180)" 2643 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 2643 20587.644444444446
+sample "nQAP load [10, 180)" 2643 0.0
+sample "nQAP load [180, 720)" 2643 0.0
+sample "Background-2 first roam (s)" 2643 251.64065118355938
+sample "Voice-1 delay [10, 180)" 2643 0.008436794755072282
+sample "Voice-1 delay [180, 720)" 2643 0.015150464677779028
+sample "Voice-1 load [10, 180)" 2643 95550.02352941176
+sample "Voice-1 load [180, 720)" 2643 93610.62222222223
+sample "Video-2 delay [10, 180)" 2643 0.008594083906459278
+sample "Video-2 delay [180, 720)" 2643 0.00877980895188752
+sample "QAP with Default AC Config load [10, 180)" 2643 0.0
+sample "QAP with Default AC Config load [180, 720)" 2643 0.0
+sample "Best Effort-2 throughput [10, 180)" 2643 97207.81176470588
+sample "Best Effort-2 throughput [180, 720)" 2643 91647.49629629629
+sample "Best Effort-2 load [10, 180)" 2643 96137.50588235294
+sample "Best Effort-2 load [180, 720)" 2643 95587.45185185185
+sample "global load [10, 180)" 2643 767442.9176470588
+sample "global load [180, 720)" 2643 761611.2296296296
+sample "Background-1 load [10, 180)" 2862 97989.83529411764
+sample "Background-1 load [180, 720)" 2862 93068.41481481481
+sample "global throughput [10, 180)" 2862 767636.9882352941
+sample "global throughput [180, 720)" 2862 744088.0148148148
+sample "nQAP delay [180, 720)" 2862 0.002864708726097802
+sample "Video-1 load [10, 180)" 2862 93898.4
+sample "Video-1 load [180, 720)" 2862 95698.17777777778
+sample "QAP with Default AC Config throughput [10, 180)" 2862 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 2862 19678.103703703702
+sample "Background-1 throughput [10, 180)" 2862 96535.38823529411
+sample "Background-1 throughput [180, 720)" 2862 86306.04444444444
+sample "Video-2 first roam (s)" 2862 274.1962261730555
+sample "Background-2 delay [10, 180)" 2862 0.008327710265982077
+sample "Background-2 delay [180, 720)" 2862 0.008097433671654108
+sample "Voice-2 delay [10, 180)" 2862 0.008282967369486818
+sample "Voice-2 delay [180, 720)" 2862 0.011329998380822394
+sample "Video-2 throughput [10, 180)" 2862 93898.4
+sample "Video-2 throughput [180, 720)" 2862 83982.87407407408
+sample "Best Effort-1 load [10, 180)" 2862 95625.03529411765
+sample "Best Effort-1 load [180, 720)" 2862 98220.41481481481
+sample "Background-1 delay [10, 180)" 2862 0.00860789785544631
+sample "Background-1 delay [180, 720)" 2862 0.008740657033971543
+sample "Video-1 first roam (s)" 2862 238.96078525430875
+sample "Voice-1 first roam (s)" 2862 266.0206511830422
+sample "QAP with Reversed AC Config throughput [10, 180)" 2862 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 2862 9842.45925925926
+sample "Background-2 throughput [10, 180)" 2862 97989.83529411764
+sample "Background-2 throughput [180, 720)" 2862 85268.65185185186
+sample "Voice-1 throughput [10, 180)" 2862 96706.72941176471
+sample "Voice-1 throughput [180, 720)" 2862 93633.95555555556
+sample "Video-2 delay [10, 180)" 2862 0.008506069578892564
+sample "Video-2 delay [180, 720)" 2862 0.00865898156765355
+sample "Voice-1 delay [10, 180)" 2862 0.00826160029430735
+sample "Voice-1 delay [180, 720)" 2862 0.012458630803382501
+sample "Background-2 first roam (s)" 2862 251.62065118281262
+sample "Background-1 first roam (s)" 2862 229.52997053362952
+sample "global delay [10, 180)" 2862 0.00839545090094627
+sample "global delay [180, 720)" 2862 0.043718985379297144
+sample "Voice-2 load [10, 180)" 2862 96706.72941176471
+sample "Voice-2 load [180, 720)" 2862 97792.63703703704
+sample "Video-2 load [10, 180)" 2862 96327.76470588235
+sample "Video-2 load [180, 720)" 2862 95772.72592592593
+sample "Voice-2 throughput [10, 180)" 2862 97750.72941176471
+sample "Voice-2 throughput [180, 720)" 2862 89640.04444444444
+sample "Best Effort-2 load [10, 180)" 2862 92743.62352941177
+sample "Best Effort-2 load [180, 720)" 2862 94283.14074074074
+sample "QAP with Default AC Config delay [180, 720)" 2862 0.6938126582029615
+sample "Best Effort-2 delay [10, 180)" 2862 0.008422818591115763
+sample "Best Effort-2 delay [180, 720)" 2862 0.007838078458524233
+sample "global load [10, 180)" 2862 767577.5058823529
+sample "global load [180, 720)" 2862 763606.9777777778
+sample "Best Effort-1 throughput [10, 180)" 2862 92803.10588235295
+sample "Best Effort-1 throughput [180, 720)" 2862 89576.19259259259
+sample "Voice-2 first roam (s)" 2862 253.9806511836849
+sample "Video-1 delay [10, 180)" 2862 0.00837304643729948
+sample "Video-1 delay [180, 720)" 2862 0.00879553319452179
+sample "Best Effort-2 first roam (s)" 2862 244.2806511835718
+sample "Best Effort-2 throughput [10, 180)" 2862 95625.03529411765
+sample "Best Effort-2 throughput [180, 720)" 2862 93550.38518518518
+sample "QAP with Reversed AC Config load [10, 180)" 2862 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 2862 0.0
+sample "QAP with Default AC Config load [10, 180)" 2862 0.0
+sample "QAP with Default AC Config load [180, 720)" 2862 0.0
+sample "Best Effort-1 first roam (s)" 2862 230.8212880620325
+sample "Background-2 load [10, 180)" 2862 96535.38823529411
+sample "Background-2 load [180, 720)" 2862 94387.46666666666
+sample "Best Effort-1 delay [10, 180)" 2862 0.008388574787812646
+sample "Best Effort-1 delay [180, 720)" 2862 0.007851172985595033
+sample "nQAP throughput [10, 180)" 2862 0.0
+sample "nQAP throughput [180, 720)" 2862 8734.325925925927
+sample "global media access delay [10, 180)" 2862 0.0008879679209584657
+sample "global media access delay [180, 720)" 2862 0.010657695053615072
+sample "Video-1 throughput [10, 180)" 2862 96327.76470588235
+sample "Video-1 throughput [180, 720)" 2862 83874.97777777778
+sample "Voice-1 load [10, 180)" 2862 97750.72941176471
+sample "Voice-1 load [180, 720)" 2862 94384.0
+sample "QAP with Reversed AC Config delay [180, 720)" 2862 1.2451349535974563
+sample "nQAP load [10, 180)" 2862 0.0
+sample "nQAP load [180, 720)" 2862 0.0
+sample "nQAP load [10, 180)" 2884 0.0
+sample "nQAP load [180, 720)" 2884 0.0
+sample "Best Effort-2 load [10, 180)" 2884 100215.48235294118
+sample "Best Effort-2 load [180, 720)" 2884 95001.76296296297
+sample "Voice-2 load [10, 180)" 2884 95594.16470588236
+sample "Voice-2 load [180, 720)" 2884 95746.9037037037
+sample "Video-1 delay [10, 180)" 2884 0.008643797718927988
+sample "Video-1 delay [180, 720)" 2884 0.008844508767016602
+sample "Background-2 first roam (s)" 2884 251.62068104027156
+sample "nQAP throughput [10, 180)" 2884 0.0
+sample "nQAP throughput [180, 720)" 2884 8956.014814814815
+sample "Video-1 load [10, 180)" 2884 91519.6705882353
+sample "Video-1 load [180, 720)" 2884 93446.37037037036
+sample "Background-1 first roam (s)" 2884 229.5206511829975
+sample "Background-1 load [10, 180)" 2884 98813.4588235294
+sample "Background-1 load [180, 720)" 2884 98523.12592592592
+sample "QAP with Default AC Config throughput [10, 180)" 2884 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 2884 19666.903703703705
+sample "QAP with Default AC Config delay [180, 720)" 2884 0.6886225623258511
+sample "global delay [10, 180)" 2884 0.008642928582516895
+sample "global delay [180, 720)" 2884 0.04354081623733599
+sample "global media access delay [10, 180)" 2884 0.0009576447489173836
+sample "global media access delay [180, 720)" 2884 0.010489282461823814
+sample "nQAP delay [180, 720)" 2884 0.0030217597408676877
+sample "Video-2 load [10, 180)" 2884 93377.83529411764
+sample "Video-2 load [180, 720)" 2884 96002.16296296296
+sample "Voice-1 delay [10, 180)" 2884 0.008670691529746123
+sample "Voice-1 delay [180, 720)" 2884 0.0107993090564862
+sample "QAP with Reversed AC Config throughput [10, 180)" 2884 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 2884 10033.511111111111
+sample "global throughput [10, 180)" 2884 777012.6117647059
+sample "global throughput [180, 720)" 2884 744251.8666666667
+sample "Video-2 delay [10, 180)" 2884 0.008433434610926105
+sample "Video-2 delay [180, 720)" 2884 0.008487865667684724
+sample "Voice-2 throughput [10, 180)" 2884 96801.55294117647
+sample "Voice-2 throughput [180, 720)" 2884 90062.56296296297
+sample "Background-1 throughput [10, 180)" 2884 102636.61176470589
+sample "Background-1 throughput [180, 720)" 2884 87807.94074074074
+sample "Background-2 delay [10, 180)" 2884 0.008608793663641787
+sample "Background-2 delay [180, 720)" 2884 0.008105056171786905
+sample "Video-1 throughput [10, 180)" 2884 93377.83529411764
+sample "Video-1 throughput [180, 720)" 2884 83736.01481481481
+sample "global load [10, 180)" 2884 777012.6117647059
+sample "global load [180, 720)" 2884 764840.2962962963
+sample "Background-2 throughput [10, 180)" 2884 98813.4588235294
+sample "Background-2 throughput [180, 720)" 2884 90262.22222222222
+sample "QAP with Default AC Config load [10, 180)" 2884 0.0
+sample "QAP with Default AC Config load [180, 720)" 2884 0.0
+sample "Voice-2 delay [10, 180)" 2884 0.008780839089785747
+sample "Voice-2 delay [180, 720)" 2884 0.01125458558440277
+sample "Best Effort-2 first roam (s)" 2884 244.28339864017647
+sample "Voice-2 first roam (s)" 2884 253.9811091067662
+sample "Best Effort-2 delay [10, 180)" 2884 0.008585276011021754
+sample "Best Effort-2 delay [180, 720)" 2884 0.007960666923836452
+sample "Best Effort-1 first roam (s)" 2884 230.82231136343066
+sample "Video-2 first roam (s)" 2884 274.1806511837917
+sample "Best Effort-1 throughput [10, 180)" 2884 100215.48235294118
+sample "Best Effort-1 throughput [180, 720)" 2884 90404.28148148148
+sample "Background-1 delay [10, 180)" 2884 0.008685850052141442
+sample "Background-1 delay [180, 720)" 2884 0.009615155882369865
+sample "Background-2 load [10, 180)" 2884 102636.61176470589
+sample "Background-2 load [180, 720)" 2884 95625.83703703704
+sample "Best Effort-1 load [10, 180)" 2884 98053.83529411764
+sample "Best Effort-1 load [180, 720)" 2884 96339.65925925926
+sample "QAP with Reversed AC Config load [10, 180)" 2884 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 2884 0.0
+sample "Video-1 first roam (s)" 2884 238.96257673290341
+sample "QAP with Reversed AC Config delay [180, 720)" 2884 1.2577590564473677
+sample "Best Effort-1 delay [10, 180)" 2884 0.008718584082678388
+sample "Best Effort-1 delay [180, 720)" 2884 0.007895637353026062
+sample "Voice-1 first roam (s)" 2884 266.02768953624553
+sample "Voice-1 load [10, 180)" 2884 96801.55294117647
+sample "Voice-1 load [180, 720)" 2884 94154.47407407407
+sample "Voice-1 throughput [10, 180)" 2884 95594.16470588236
+sample "Voice-1 throughput [180, 720)" 2884 91133.67407407408
+sample "Best Effort-2 throughput [10, 180)" 2884 98053.83529411764
+sample "Best Effort-2 throughput [180, 720)" 2884 91632.63703703704
+sample "Video-2 throughput [10, 180)" 2884 91519.6705882353
+sample "Video-2 throughput [180, 720)" 2884 80556.1037037037
+sample "Background-1 first roam (s)" 3589 229.5278451346322
+sample "Best Effort-2 delay [10, 180)" 3589 0.008756160300352946
+sample "Best Effort-2 delay [180, 720)" 3589 0.008020295252640008
+sample "Background-2 throughput [10, 180)" 3589 98010.58823529411
+sample "Background-2 throughput [180, 720)" 3589 87259.15555555555
+sample "Best Effort-2 first roam (s)" 3589 244.28480839079663
+sample "Background-2 delay [10, 180)" 3589 0.008672678703025374
+sample "Background-2 delay [180, 720)" 3589 0.008287051116625003
+sample "Background-2 first roam (s)" 3589 251.64235631908366
+sample "Best Effort-1 load [10, 180)" 3589 96262.44705882353
+sample "Best Effort-1 load [180, 720)" 3589 94888.02962962963
+sample "Voice-1 load [10, 180)" 3589 98868.51764705882
+sample "Voice-1 load [180, 720)" 3589 95779.6888888889
+sample "global throughput [10, 180)" 3589 776171.0117647059
+sample "global throughput [180, 720)" 3589 745293.5703703704
+sample "QAP with Default AC Config load [10, 180)" 3589 0.0
+sample "QAP with Default AC Config load [180, 720)" 3589 0.0
+sample "global media access delay [10, 180)" 3589 0.0009236925868857244
+sample "global media access delay [180, 720)" 3589 0.011100472488455379
+sample "QAP with Reversed AC Config throughput [10, 180)" 3589 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 3589 10245.377777777778
+sample "Voice-1 throughput [10, 180)" 3589 95589.17647058824
+sample "Voice-1 throughput [180, 720)" 3589 90823.58518518519
+sample "Background-1 delay [10, 180)" 3589 0.008580084907799575
+sample "Background-1 delay [180, 720)" 3589 0.011601496475845357
+sample "nQAP load [10, 180)" 3589 0.0
+sample "nQAP load [180, 720)" 3589 0.0
+sample "Video-2 throughput [10, 180)" 3589 97705.08235294117
+sample "Video-2 throughput [180, 720)" 3589 84969.91111111111
+sample "Video-2 load [10, 180)" 3589 92668.37647058823
+sample "Video-2 load [180, 720)" 3589 96239.94074074074
+sample "Background-1 load [10, 180)" 3589 98010.58823529411
+sample "Background-1 load [180, 720)" 3589 95154.87407407408
+sample "Background-1 throughput [10, 180)" 3589 99046.02352941176
+sample "Background-1 throughput [180, 720)" 3589 87841.00740740741
+sample "Video-1 first roam (s)" 3589 238.9630895448938
+sample "Best Effort-2 throughput [10, 180)" 3589 96262.44705882353
+sample "Best Effort-2 throughput [180, 720)" 3589 89861.33333333333
+sample "Video-2 first roam (s)" 3589 274.19060020369255
+sample "Video-1 delay [10, 180)" 3589 0.008502940065544917
+sample "Video-1 delay [180, 720)" 3589 0.00833623650222186
+sample "Voice-2 first roam (s)" 3589 253.9806511836849
+sample "Voice-2 load [10, 180)" 3589 95589.17647058824
+sample "Voice-2 load [180, 720)" 3589 94893.51111111112
+sample "Voice-1 first roam (s)" 3589 266.0206511830422
+sample "Best Effort-2 load [10, 180)" 3589 98020.8
+sample "Best Effort-2 load [180, 720)" 3589 94617.74814814815
+sample "Video-1 load [10, 180)" 3589 97705.08235294117
+sample "Video-1 load [180, 720)" 3589 97528.8
+sample "Best Effort-1 first roam (s)" 3589 230.83885145803
+sample "Background-2 load [10, 180)" 3589 99046.02352941176
+sample "Background-2 load [180, 720)" 3589 96091.43703703703
+sample "global delay [10, 180)" 3589 0.00852517014899121
+sample "global delay [180, 720)" 3589 0.04542818774855156
+sample "global load [10, 180)" 3589 776171.0117647059
+sample "global load [180, 720)" 3589 765194.0296296297
+sample "QAP with Default AC Config delay [180, 720)" 3589 0.6980306841713074
+sample "nQAP throughput [10, 180)" 3589 0.0
+sample "nQAP throughput [180, 720)" 3589 9438.785185185185
+sample "QAP with Reversed AC Config delay [180, 720)" 3589 1.2922468591408094
+sample "QAP with Reversed AC Config load [10, 180)" 3589 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 3589 0.0
+sample "QAP with Default AC Config throughput [10, 180)" 3589 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 3589 19550.385185185187
+sample "Voice-1 delay [10, 180)" 3589 0.008508613073749173
+sample "Voice-1 delay [180, 720)" 3589 0.012201339556253637
+sample "Video-1 throughput [10, 180)" 3589 92668.37647058823
+sample "Video-1 throughput [180, 720)" 3589 83600.05925925926
+sample "Best Effort-1 throughput [10, 180)" 3589 98020.8
+sample "Best Effort-1 throughput [180, 720)" 3589 90429.8962962963
+sample "Voice-2 throughput [10, 180)" 3589 98868.51764705882
+sample "Voice-2 throughput [180, 720)" 3589 91274.07407407407
+sample "Voice-2 delay [10, 180)" 3589 0.008571138004048472
+sample "Voice-2 delay [180, 720)" 3589 0.013147061519734028
+sample "Video-2 delay [10, 180)" 3589 0.008338206848370314
+sample "Video-2 delay [180, 720)" 3589 0.008291397492333706
+sample "Best Effort-1 delay [10, 180)" 3589 0.008271545683126465
+sample "Best Effort-1 delay [180, 720)" 3589 0.007963402610861535
+sample "nQAP delay [180, 720)" 3589 0.0029589104703229233
+sample "Best Effort-1 delay [10, 180)" 3832 0.008541047197204107
+sample "Best Effort-1 delay [180, 720)" 3832 0.007932383836551227
+sample "Background-2 delay [10, 180)" 3832 0.008449200749835507
+sample "Background-2 delay [180, 720)" 3832 0.008053470504722956
+sample "Video-2 throughput [10, 180)" 3832 94500.98823529412
+sample "Video-2 throughput [180, 720)" 3832 82272.1037037037
+sample "nQAP load [10, 180)" 3832 0.0
+sample "nQAP load [180, 720)" 3832 0.0
+sample "global load [10, 180)" 3832 763963.7647058824
+sample "global load [180, 720)" 3832 770038.3111111111
+sample "global throughput [10, 180)" 3832 763963.7647058824
+sample "global throughput [180, 720)" 3832 750356.6518518518
+sample "QAP with Default AC Config load [10, 180)" 3832 0.0
+sample "QAP with Default AC Config load [180, 720)" 3832 0.0
+sample "Voice-1 first roam (s)" 3832 266.0206511830422
+sample "Video-1 delay [10, 180)" 3832 0.00859833720193636
+sample "Video-1 delay [180, 720)" 3832 0.008825355311932055
+sample "Voice-1 load [10, 180)" 3832 91172.23529411765
+sample "Voice-1 load [180, 720)" 3832 97185.7925925926
+sample "global media access delay [10, 180)" 3832 0.0009334752150273014
+sample "global media access delay [180, 720)" 3832 0.010911577454798042
+sample "Voice-2 delay [10, 180)" 3832 0.008666601178834245
+sample "Voice-2 delay [180, 720)" 3832 0.015308011280597675
+sample "Video-2 delay [10, 180)" 3832 0.008730822458192317
+sample "Video-2 delay [180, 720)" 3832 0.008696705345189588
+sample "Voice-1 throughput [10, 180)" 3832 96922.44705882353
+sample "Voice-1 throughput [180, 720)" 3832 91400.78518518519
+sample "Background-1 throughput [10, 180)" 3832 98378.58823529411
+sample "Background-1 throughput [180, 720)" 3832 88809.74814814815
+sample "QAP with Default AC Config throughput [10, 180)" 3832 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 3832 19163.792592592592
+sample "Best Effort-1 load [10, 180)" 3832 99584.18823529412
+sample "Best Effort-1 load [180, 720)" 3832 96125.70370370371
+sample "Best Effort-2 throughput [10, 180)" 3832 99584.18823529412
+sample "Best Effort-2 throughput [180, 720)" 3832 91047.49629629629
+sample "Video-2 first roam (s)" 3832 274.1806511837917
+sample "Voice-2 first roam (s)" 3832 253.9806511836849
+sample "Best Effort-1 first roam (s)" 3832 230.82330661308887
+sample "QAP with Reversed AC Config load [10, 180)" 3832 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 3832 0.0
+sample "Background-1 first roam (s)" 3832 229.52456686117873
+sample "Voice-2 load [10, 180)" 3832 96922.44705882353
+sample "Voice-2 load [180, 720)" 3832 95747.25925925926
+sample "nQAP delay [180, 720)" 3832 0.0029285236973740996
+sample "QAP with Reversed AC Config delay [180, 720)" 3832 1.1412048534088555
+sample "Background-2 load [10, 180)" 3832 98378.58823529411
+sample "Background-2 load [180, 720)" 3832 96053.94074074074
+sample "QAP with Default AC Config delay [180, 720)" 3832 0.7061027757839774
+sample "Best Effort-2 load [10, 180)" 3832 96256.0
+sample "Best Effort-2 load [180, 720)" 3832 94970.94814814815
+sample "Background-1 delay [10, 180)" 3832 0.008568299893378904
+sample "Background-1 delay [180, 720)" 3832 0.010161108650023997
+sample "global delay [10, 180)" 3832 0.008571644668052865
+sample "global delay [180, 720)" 3832 0.04429049594132877
+sample "Voice-2 throughput [10, 180)" 3832 91172.23529411765
+sample "Voice-2 throughput [180, 720)" 3832 92921.92592592593
+sample "Video-2 load [10, 180)" 3832 94880.75294117647
+sample "Video-2 load [180, 720)" 3832 98340.56296296297
+sample "Video-1 first roam (s)" 3832 238.9631620679388
+sample "Background-2 first roam (s)" 3832 251.62142746439298
+sample "Video-1 load [10, 180)" 3832 94500.98823529412
+sample "Video-1 load [180, 720)" 3832 94852.94814814815
+sample "Background-2 throughput [10, 180)" 3832 92268.56470588235
+sample "Background-2 throughput [180, 720)" 3832 88998.56296296297
+sample "QAP with Reversed AC Config throughput [10, 180)" 3832 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 3832 10748.355555555556
+sample "Best Effort-2 delay [10, 180)" 3832 0.008509957435305138
+sample "Best Effort-2 delay [180, 720)" 3832 0.007937825750360089
+sample "Best Effort-1 throughput [10, 180)" 3832 96256.0
+sample "Best Effort-1 throughput [180, 720)" 3832 90265.58518518519
+sample "Voice-1 delay [10, 180)" 3832 0.008515294638880627
+sample "Voice-1 delay [180, 720)" 3832 0.013668877355720638
+sample "nQAP throughput [10, 180)" 3832 0.0
+sample "nQAP throughput [180, 720)" 3832 9446.548148148147
+sample "Video-1 throughput [10, 180)" 3832 94880.75294117647
+sample "Video-1 throughput [180, 720)" 3832 85281.74814814815
+sample "Background-1 load [10, 180)" 3832 92268.56470588235
+sample "Background-1 load [180, 720)" 3832 96761.15555555555
+sample "Best Effort-2 first roam (s)" 3832 244.28081286658428
+sample "Voice-2 first roam (s)" 3846 253.9899705287977
+sample "Background-2 throughput [10, 180)" 3846 94644.75294117647
+sample "Background-2 throughput [180, 720)" 3846 87287.55555555556
+sample "Background-2 first roam (s)" 3846 251.6422790105967
+sample "Voice-2 throughput [10, 180)" 3846 95201.08235294117
+sample "Voice-2 throughput [180, 720)" 3846 94075.57037037038
+sample "Background-1 delay [10, 180)" 3846 0.008796006959371565
+sample "Background-1 delay [180, 720)" 3846 0.010534947849641619
+sample "Voice-1 first roam (s)" 3846 266.02407158783285
+sample "Video-2 load [10, 180)" 3846 98339.05882352941
+sample "Video-2 load [180, 720)" 3846 96114.66666666667
+sample "Best Effort-2 load [10, 180)" 3846 99251.62352941177
+sample "Best Effort-2 load [180, 720)" 3846 94084.56296296297
+sample "Voice-1 throughput [10, 180)" 3846 91694.91764705883
+sample "Voice-1 throughput [180, 720)" 3846 92064.75555555556
+sample "Video-2 throughput [10, 180)" 3846 89271.90588235293
+sample "Video-2 throughput [180, 720)" 3846 86034.74074074074
+sample "QAP with Default AC Config load [10, 180)" 3846 0.0
+sample "QAP with Default AC Config load [180, 720)" 3846 0.0
+sample "Best Effort-1 first roam (s)" 3846 230.82161238831816
+sample "Best Effort-1 load [10, 180)" 3846 96392.84705882354
+sample "Best Effort-1 load [180, 720)" 3846 96222.84444444445
+sample "Background-1 load [10, 180)" 3846 94726.02352941176
+sample "Background-1 load [180, 720)" 3846 96045.17037037037
+sample "nQAP load [10, 180)" 3846 0.0
+sample "nQAP load [180, 720)" 3846 0.0
+sample "Best Effort-2 delay [10, 180)" 3846 0.008643164861236879
+sample "Best Effort-2 delay [180, 720)" 3846 0.007893787718579829
+sample "Background-2 delay [10, 180)" 3846 0.008492509138271126
+sample "Background-2 delay [180, 720)" 3846 0.00820139275495406
+sample "global media access delay [10, 180)" 3846 0.0009489764103475473
+sample "global media access delay [180, 720)" 3846 0.011497080383887477
+sample "global throughput [10, 180)" 3846 760286.2117647058
+sample "global throughput [180, 720)" 3846 755097.0370370371
+sample "Background-1 first roam (s)" 3846 229.5206511829975
+sample "nQAP throughput [10, 180)" 3846 0.0
+sample "nQAP throughput [180, 720)" 3846 9393.451851851853
+sample "Video-1 load [10, 180)" 3846 89343.38823529411
+sample "Video-1 load [180, 720)" 3846 98914.65185185186
+sample "QAP with Default AC Config delay [180, 720)" 3846 0.653633362818341
+sample "Best Effort-2 throughput [10, 180)" 3846 96392.84705882354
+sample "Best Effort-2 throughput [180, 720)" 3846 91042.05925925926
+sample "nQAP delay [180, 720)" 3846 0.0029481754338754615
+sample "global delay [10, 180)" 3846 0.008649560910717915
+sample "global delay [180, 720)" 3846 0.04588408149664055
+sample "global load [10, 180)" 3846 760586.7764705883
+sample "global load [180, 720)" 3846 775635.8666666667
+sample "QAP with Default AC Config throughput [10, 180)" 3846 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 3846 20274.903703703705
+sample "Video-2 delay [10, 180)" 3846 0.008708620251375363
+sample "Video-2 delay [180, 720)" 3846 0.00932958251196557
+sample "Best Effort-1 throughput [10, 180)" 3846 99251.62352941177
+sample "Best Effort-1 throughput [180, 720)" 3846 88968.35555555555
+sample "Best Effort-1 delay [10, 180)" 3846 0.008688188823904099
+sample "Best Effort-1 delay [180, 720)" 3846 0.007986943113710072
+sample "QAP with Reversed AC Config load [10, 180)" 3846 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 3846 0.0
+sample "Background-2 load [10, 180)" 3846 95579.81176470588
+sample "Background-2 load [180, 720)" 3846 98615.15555555555
+sample "Video-1 throughput [10, 180)" 3846 98249.27058823529
+sample "Video-1 throughput [180, 720)" 3846 83983.33333333333
+sample "Video-1 first roam (s)" 3846 238.96134060580997
+sample "QAP with Reversed AC Config throughput [10, 180)" 3846 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 3846 11455.792592592592
+sample "QAP with Reversed AC Config delay [180, 720)" 3846 1.1838419030297154
+sample "Voice-1 load [10, 180)" 3846 95201.08235294117
+sample "Voice-1 load [180, 720)" 3846 99069.52592592593
+sample "Best Effort-2 first roam (s)" 3846 244.2850793232455
+sample "Voice-1 delay [10, 180)" 3846 0.00868677364448009
+sample "Voice-1 delay [180, 720)" 3846 0.013996774438661713
+sample "Background-1 throughput [10, 180)" 3846 95579.81176470588
+sample "Background-1 throughput [180, 720)" 3846 90516.51851851853
+sample "Voice-2 load [10, 180)" 3846 91752.94117647059
+sample "Voice-2 load [180, 720)" 3846 96569.28888888888
+sample "Voice-2 delay [10, 180)" 3846 0.008609918408109096
+sample "Voice-2 delay [180, 720)" 3846 0.018365865680821387
+sample "Video-1 delay [10, 180)" 3846 0.008575028389933953
+sample "Video-1 delay [180, 720)" 3846 0.009607637606304401
+sample "Video-2 first roam (s)" 3846 274.1806511837917
+sample "Voice-2 throughput [10, 180)" 4944 94006.49411764706
+sample "Voice-2 throughput [180, 720)" 4944 90586.72592592593
+sample "Voice-1 load [10, 180)" 4944 94006.49411764706
+sample "Voice-1 load [180, 720)" 4944 94754.74074074074
+sample "Best Effort-1 throughput [10, 180)" 4944 98914.4
+sample "Best Effort-1 throughput [180, 720)" 4944 93351.58518518519
+sample "Video-2 delay [10, 180)" 4944 0.00845264088509948
+sample "Video-2 delay [180, 720)" 4944 0.009208596606747223
+sample "QAP with Reversed AC Config load [10, 180)" 4944 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 4944 0.0
+sample "Video-1 load [10, 180)" 4944 91881.83529411764
+sample "Video-1 load [180, 720)" 4944 96796.3111111111
+sample "Best Effort-1 first roam (s)" 4944 230.82081605665695
+sample "QAP with Default AC Config load [10, 180)" 4944 0.0
+sample "QAP with Default AC Config load [180, 720)" 4944 0.0
+sample "Video-1 delay [10, 180)" 4944 0.008698097330594557
+sample "Video-1 delay [180, 720)" 4944 0.009189592956832969
+sample "Background-2 first roam (s)" 4944 251.64999268531952
+sample "Best Effort-2 first roam (s)" 4944 244.28146997054708
+sample "QAP with Reversed AC Config throughput [10, 180)" 4944 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 4944 10081.496296296296
+sample "Voice-1 first roam (s)" 4944 266.02612578113155
+sample "Background-2 delay [10, 180)" 4944 0.008716906223164378
+sample "Background-2 delay [180, 720)" 4944 0.008061838184464995
+sample "Best Effort-2 load [10, 180)" 4944 98914.4
+sample "Best Effort-2 load [180, 720)" 4944 98553.65925925926
+sample "Background-2 load [10, 180)" 4944 96121.1294117647
+sample "Background-2 load [180, 720)" 4944 97265.21481481481
+sample "QAP with Reversed AC Config delay [180, 720)" 4944 1.3024986542968306
+sample "Best Effort-1 delay [10, 180)" 4944 0.00836528093576216
+sample "Best Effort-1 delay [180, 720)" 4944 0.007771256733667662
+sample "Background-1 delay [10, 180)" 4944 0.008341666461017546
+sample "Background-1 delay [180, 720)" 4944 0.010235923033239563
+sample "QAP with Default AC Config throughput [10, 180)" 4944 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 4944 20347.466666666667
+sample "Voice-2 first roam (s)" 4944 253.9806511836849
+sample "Best Effort-2 delay [10, 180)" 4944 0.008476930411221108
+sample "Best Effort-2 delay [180, 720)" 4944 0.007844730622175063
+sample "Background-1 load [10, 180)" 4944 93852.0
+sample "Background-1 load [180, 720)" 4944 96505.24444444444
+sample "Background-2 throughput [10, 180)" 4944 93852.0
+sample "Background-2 throughput [180, 720)" 4944 87836.14814814815
+sample "nQAP load [10, 180)" 4944 0.0
+sample "nQAP load [180, 720)" 4944 0.0
+sample "global load [10, 180)" 4944 767777.5529411765
+sample "global load [180, 720)" 4944 772746.0592592593
+sample "Best Effort-2 throughput [10, 180)" 4944 92864.0
+sample "Best Effort-2 throughput [180, 720)" 4944 92040.88888888889
+sample "global throughput [10, 180)" 4944 767866.8235294118
+sample "global throughput [180, 720)" 4944 752105.4518518519
+sample "Voice-1 throughput [10, 180)" 4944 95401.1294117647
+sample "Voice-1 throughput [180, 720)" 4944 92754.77037037037
+sample "Voice-2 load [10, 180)" 4944 95401.1294117647
+sample "Voice-2 load [180, 720)" 4944 97178.8
+sample "Voice-2 delay [10, 180)" 4944 0.008672619460346137
+sample "Voice-2 delay [180, 720)" 4944 0.012547925843521811
+sample "Video-2 load [10, 180)" 4944 104736.56470588235
+sample "Video-2 load [180, 720)" 4944 94694.93333333333
+sample "Background-1 throughput [10, 180)" 4944 96121.1294117647
+sample "Background-1 throughput [180, 720)" 4944 89202.60740740741
+sample "Video-1 first roam (s)" 4944 238.9641759239579
+sample "global media access delay [10, 180)" 4944 0.0009306646202898235
+sample "global media access delay [180, 720)" 4944 0.010848409544691415
+sample "Best Effort-1 load [10, 180)" 4944 92864.0
+sample "Best Effort-1 load [180, 720)" 4944 96997.15555555555
+sample "Video-1 throughput [10, 180)" 4944 104736.56470588235
+sample "Video-1 throughput [180, 720)" 4944 81898.26666666666
+sample "Video-2 first roam (s)" 4944 274.1806511837917
+sample "global delay [10, 180)" 4944 0.008560747278294385
+sample "global delay [180, 720)" 4944 0.04438012984996529
+sample "Background-1 first roam (s)" 4944 229.5206511829975
+sample "Video-2 throughput [10, 180)" 4944 91971.10588235295
+sample "Video-2 throughput [180, 720)" 4944 84465.08148148148
+sample "nQAP delay [180, 720)" 4944 0.0030350270065150732
+sample "nQAP throughput [10, 180)" 4944 0.0
+sample "nQAP throughput [180, 720)" 4944 9540.414814814814
+sample "Voice-1 delay [10, 180)" 4944 0.008758132963841276
+sample "Voice-1 delay [180, 720)" 4944 0.013298115513522156
+sample "QAP with Default AC Config delay [180, 720)" 4944 0.6476755320530599
+sample "global throughput [10, 180)" 5923 761455.2470588235
+sample "global throughput [180, 720)" 5923 745488.2814814815
+sample "Best Effort-2 throughput [10, 180)" 5923 94703.34117647058
+sample "Best Effort-2 throughput [180, 720)" 5923 88566.78518518519
+sample "QAP with Reversed AC Config load [10, 180)" 5923 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 5923 0.0
+sample "Voice-1 delay [10, 180)" 5923 0.008572119767558731
+sample "Voice-1 delay [180, 720)" 5923 0.012129319426786305
+sample "Video-2 first roam (s)" 5923 274.1806511837917
+sample "Best Effort-2 load [10, 180)" 5923 88859.90588235293
+sample "Best Effort-2 load [180, 720)" 5923 96115.43703703703
+sample "Video-2 delay [10, 180)" 5923 0.00833018782949388
+sample "Video-2 delay [180, 720)" 5923 0.009021016433630047
+sample "Background-2 load [10, 180)" 5923 100576.8
+sample "Background-2 load [180, 720)" 5923 95812.05925925926
+sample "global media access delay [10, 180)" 5923 0.0009015028432469519
+sample "global media access delay [180, 720)" 5923 0.010962442749543317
+sample "Best Effort-1 first roam (s)" 5923 230.82252142671288
+sample "QAP with Default AC Config delay [180, 720)" 5923 0.7120622080143573
+sample "Voice-1 throughput [10, 180)" 5923 94499.85882352942
+sample "Voice-1 throughput [180, 720)" 5923 92030.44444444444
+sample "QAP with Reversed AC Config throughput [10, 180)" 5923 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 5923 10066.918518518518
+sample "Best Effort-1 delay [10, 180)" 5923 0.008488475715355475
+sample "Best Effort-1 delay [180, 720)" 5923 0.007856443628935974
+sample "Voice-1 first roam (s)" 5923 266.0206511830422
+sample "QAP with Default AC Config throughput [10, 180)" 5923 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 5923 18527.97037037037
+sample "Voice-2 throughput [10, 180)" 5923 93932.75294117647
+sample "Voice-2 throughput [180, 720)" 5923 91526.47407407407
+sample "Video-2 load [10, 180)" 5923 96609.08235294117
+sample "Video-2 load [180, 720)" 5923 96019.08148148148
+sample "global load [10, 180)" 5923 761397.6470588235
+sample "global load [180, 720)" 5923 765073.762962963
+sample "Video-1 delay [10, 180)" 5923 0.008639557728043286
+sample "Video-1 delay [180, 720)" 5923 0.008980513835879955
+sample "nQAP load [10, 180)" 5923 0.0
+sample "nQAP load [180, 720)" 5923 0.0
+sample "Video-2 throughput [10, 180)" 5923 96978.77647058823
+sample "Video-2 throughput [180, 720)" 5923 83977.54074074075
+sample "Video-1 throughput [10, 180)" 5923 96609.08235294117
+sample "Video-1 throughput [180, 720)" 5923 83320.13333333333
+sample "Background-2 first roam (s)" 5923 251.62341282793867
+sample "Best Effort-1 load [10, 180)" 5923 94703.34117647058
+sample "Best Effort-1 load [180, 720)" 5923 92899.76296296297
+sample "Background-1 throughput [10, 180)" 5923 100576.8
+sample "Background-1 throughput [180, 720)" 5923 87848.25185185185
+sample "Best Effort-1 throughput [10, 180)" 5923 88859.90588235293
+sample "Best Effort-1 throughput [180, 720)" 5923 91403.15555555555
+sample "QAP with Default AC Config load [10, 180)" 5923 0.0
+sample "QAP with Default AC Config load [180, 720)" 5923 0.0
+sample "Voice-2 load [10, 180)" 5923 94499.85882352942
+sample "Voice-2 load [180, 720)" 5923 96320.65185185186
+sample "Voice-2 first roam (s)" 5923 253.98305153095737
+sample "Best Effort-2 delay [10, 180)" 5923 0.008323247765055133
+sample "Best Effort-2 delay [180, 720)" 5923 0.007892460409431755
+sample "Video-1 load [10, 180)" 5923 96978.77647058823
+sample "Video-1 load [180, 720)" 5923 96064.77037037037
+sample "Voice-2 delay [10, 180)" 5923 0.008641296293022224
+sample "Voice-2 delay [180, 720)" 5923 0.010880526486991544
+sample "QAP with Reversed AC Config delay [180, 720)" 5923 1.3491130732752983
+sample "nQAP delay [180, 720)" 5923 0.003014294463199199
+sample "Background-1 first roam (s)" 5923 229.5217944195536
+sample "Voice-1 load [10, 180)" 5923 93875.15294117646
+sample "Voice-1 load [180, 720)" 5923 95761.3037037037
+sample "Background-1 load [10, 180)" 5923 95294.72941176471
+sample "Background-1 load [180, 720)" 5923 96080.6962962963
+sample "Video-1 first roam (s)" 5923 238.96065118262246
+sample "Background-2 delay [10, 180)" 5923 0.00868308033232063
+sample "Background-2 delay [180, 720)" 5923 0.008051062560282025
+sample "nQAP throughput [10, 180)" 5923 0.0
+sample "nQAP throughput [180, 720)" 5923 9916.237037037037
+sample "Background-1 delay [10, 180)" 5923 0.008218072644063991
+sample "Background-1 delay [180, 720)" 5923 0.010446441784980054
+sample "global delay [10, 180)" 5923 0.008484961717636562
+sample "global delay [180, 720)" 5923 0.0452272669779657
+sample "Best Effort-2 first roam (s)" 5923 244.2831294586674
+sample "Background-2 throughput [10, 180)" 5923 95294.72941176471
+sample "Background-2 throughput [180, 720)" 5923 88304.37037037036
+sample "Video-1 throughput [10, 180)" 6406 100198.8705882353
+sample "Video-1 throughput [180, 720)" 6406 82342.44444444444
+sample "Background-1 load [10, 180)" 6406 95366.44705882353
+sample "Background-1 load [180, 720)" 6406 93042.28148148148
+sample "Background-2 delay [10, 180)" 6406 0.008489130677261154
+sample "Background-2 delay [180, 720)" 6406 0.008128093591917386
+sample "Voice-1 delay [10, 180)" 6406 0.008399108656857852
+sample "Voice-1 delay [180, 720)" 6406 0.014057114336255068
+sample "Voice-2 load [10, 180)" 6406 96061.41176470589
+sample "Voice-2 load [180, 720)" 6406 96846.9037037037
+sample "Video-2 delay [10, 180)" 6406 0.008706957224865801
+sample "Video-2 delay [180, 720)" 6406 0.008747280109692035
+sample "Best Effort-2 load [10, 180)" 6406 100010.91764705883
+sample "Best Effort-2 load [180, 720)" 6406 96360.1037037037
+sample "global media access delay [10, 180)" 6406 0.0009254650513726008
+sample "global media access delay [180, 720)" 6406 0.010977561989198692
+sample "global delay [10, 180)" 6406 0.00854439570555885
+sample "global delay [180, 720)" 6406 0.0444115711054508
+sample "Background-1 throughput [10, 180)" 6406 97096.51764705882
+sample "Background-1 throughput [180, 720)" 6406 88445.65925925926
+sample "Voice-2 delay [10, 180)" 6406 0.008475924635613065
+sample "Voice-2 delay [180, 720)" 6406 0.015838735550216112
+sample "Voice-1 throughput [10, 180)" 6406 96061.41176470589
+sample "Voice-1 throughput [180, 720)" 6406 92595.6888888889
+sample "Best Effort-2 delay [10, 180)" 6406 0.008530814549978014
+sample "Best Effort-2 delay [180, 720)" 6406 0.007932871625599535
+sample "Best Effort-1 load [10, 180)" 6406 93083.57647058823
+sample "Best Effort-1 load [180, 720)" 6406 95086.11851851852
+sample "Video-1 delay [10, 180)" 6406 0.008684333144660156
+sample "Video-1 delay [180, 720)" 6406 0.0087346627077634
+sample "Voice-2 throughput [10, 180)" 6406 94879.85882352942
+sample "Voice-2 throughput [180, 720)" 6406 89676.71111111112
+sample "Best Effort-1 delay [10, 180)" 6406 0.008519943795211775
+sample "Best Effort-1 delay [180, 720)" 6406 0.00802340656567506
+sample "Background-1 delay [10, 180)" 6406 0.008544718542669015
+sample "Background-1 delay [180, 720)" 6406 0.009440566819996096
+sample "nQAP delay [180, 720)" 6406 0.003097755723851421
+sample "Video-2 load [10, 180)" 6406 100198.8705882353
+sample "Video-2 load [180, 720)" 6406 94423.77777777778
+sample "Background-2 load [10, 180)" 6406 97096.51764705882
+sample "Background-2 load [180, 720)" 6406 96828.96296296296
+sample "Voice-1 first roam (s)" 6406 266.0206511830422
+sample "Voice-2 first roam (s)" 6406 253.9806511836849
+sample "Video-2 first roam (s)" 6406 274.1806511837917
+sample "Video-2 throughput [10, 180)" 6406 94784.84705882354
+sample "Video-2 throughput [180, 720)" 6406 85330.34074074074
+sample "Best Effort-2 first roam (s)" 6406 244.2806511835718
+sample "global throughput [10, 180)" 6406 771482.4470588235
+sample "global throughput [180, 720)" 6406 744601.2
+sample "QAP with Default AC Config load [10, 180)" 6406 0.0
+sample "QAP with Default AC Config load [180, 720)" 6406 0.0
+sample "QAP with Reversed AC Config throughput [10, 180)" 6406 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 6406 11042.85925925926
+sample "Video-1 first roam (s)" 6406 238.9624289971662
+sample "Background-2 first roam (s)" 6406 251.62065118281262
+sample "QAP with Reversed AC Config load [10, 180)" 6406 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 6406 0.0
+sample "nQAP throughput [10, 180)" 6406 0.0
+sample "nQAP throughput [180, 720)" 6406 8891.051851851851
+sample "Best Effort-1 throughput [10, 180)" 6406 100010.91764705883
+sample "Best Effort-1 throughput [180, 720)" 6406 91538.94814814815
+sample "Background-2 throughput [10, 180)" 6406 95366.44705882353
+sample "Background-2 throughput [180, 720)" 6406 84879.88148148148
+sample "QAP with Default AC Config delay [180, 720)" 6406 0.6711856901330648
+sample "QAP with Reversed AC Config delay [180, 720)" 6406 1.1909647461411597
+sample "Voice-1 load [10, 180)" 6406 94879.85882352942
+sample "Voice-1 load [180, 720)" 6406 93929.95555555556
+sample "Background-1 first roam (s)" 6406 229.52311319612366
+sample "Best Effort-2 throughput [10, 180)" 6406 93083.57647058823
+sample "Best Effort-2 throughput [180, 720)" 6406 90545.02222222222
+sample "nQAP load [10, 180)" 6406 0.0
+sample "nQAP load [180, 720)" 6406 0.0
+sample "global load [10, 180)" 6406 771482.4470588235
+sample "global load [180, 720)" 6406 765380.3555555556
+sample "Best Effort-1 first roam (s)" 6406 230.83280093500957
+sample "Video-1 load [10, 180)" 6406 94784.84705882354
+sample "Video-1 load [180, 720)" 6406 98862.25185185185
+sample "QAP with Default AC Config throughput [10, 180)" 6406 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 6406 19312.59259259259
+sample "global load [10, 180)" 6939 765090.1647058823
+sample "global load [180, 720)" 6939 768869.4962962962
+sample "Voice-1 delay [10, 180)" 6939 0.008529448218316827
+sample "Voice-1 delay [180, 720)" 6939 0.017525070384052814
+sample "Background-1 first roam (s)" 6939 229.5206511829975
+sample "Voice-1 throughput [10, 180)" 6939 95850.58823529411
+sample "Voice-1 throughput [180, 720)" 6939 89825.7925925926
+sample "QAP with Default AC Config delay [180, 720)" 6939 0.6802817413451387
+sample "Video-1 load [10, 180)" 6939 98874.63529411764
+sample "Video-1 load [180, 720)" 6939 96118.48888888888
+sample "Voice-2 first roam (s)" 6939 253.98204151194156
+sample "Best Effort-1 delay [10, 180)" 6939 0.008334288466179144
+sample "Best Effort-1 delay [180, 720)" 6939 0.008073436640898345
+sample "Video-2 load [10, 180)" 6939 98770.35294117648
+sample "Video-2 load [180, 720)" 6939 95962.14814814815
+sample "Background-2 throughput [10, 180)" 6939 90559.76470588235
+sample "Background-2 throughput [180, 720)" 6939 86739.77777777778
+sample "Voice-2 throughput [10, 180)" 6939 93607.6705882353
+sample "Voice-2 throughput [180, 720)" 6939 93983.24444444444
+sample "nQAP throughput [10, 180)" 6939 0.0
+sample "nQAP throughput [180, 720)" 6939 10070.874074074074
+sample "Video-2 throughput [10, 180)" 6939 98874.63529411764
+sample "Video-2 throughput [180, 720)" 6939 84205.43703703703
+sample "QAP with Reversed AC Config delay [180, 720)" 6939 1.1657946764522986
+sample "Voice-2 delay [10, 180)" 6939 0.008444193906273142
+sample "Voice-2 delay [180, 720)" 6939 0.018126837835792536
+sample "Best Effort-1 first roam (s)" 6939 230.82065118347631
+sample "QAP with Default AC Config throughput [10, 180)" 6939 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 6939 19206.548148148147
+sample "Best Effort-2 throughput [10, 180)" 6939 94775.43529411765
+sample "Best Effort-2 throughput [180, 720)" 6939 90638.04444444444
+sample "Best Effort-1 throughput [10, 180)" 6939 94736.65882352942
+sample "Best Effort-1 throughput [180, 720)" 6939 90975.52592592593
+sample "Background-2 load [10, 180)" 6939 97915.05882352941
+sample "Background-2 load [180, 720)" 6939 97292.62222222223
+sample "global media access delay [10, 180)" 6939 0.0009183237230648497
+sample "global media access delay [180, 720)" 6939 0.011156234544566936
+sample "Background-1 load [10, 180)" 6939 90559.76470588235
+sample "Background-1 load [180, 720)" 6939 94771.39259259259
+sample "Best Effort-1 load [10, 180)" 6939 94775.43529411765
+sample "Best Effort-1 load [180, 720)" 6939 95515.4074074074
+sample "Best Effort-2 first roam (s)" 6939 244.2806511835718
+sample "QAP with Default AC Config load [10, 180)" 6939 0.0
+sample "QAP with Default AC Config load [180, 720)" 6939 0.0
+sample "Video-1 delay [10, 180)" 6939 0.008338547247590339
+sample "Video-1 delay [180, 720)" 6939 0.009801395593551024
+sample "Video-2 delay [10, 180)" 6939 0.008617030414155541
+sample "Video-2 delay [180, 720)" 6939 0.010091297875109746
+sample "nQAP load [10, 180)" 6939 0.0
+sample "nQAP load [180, 720)" 6939 0.0
+sample "Video-1 first roam (s)" 6939 238.9610998971716
+sample "Best Effort-2 load [10, 180)" 6939 94736.65882352942
+sample "Best Effort-2 load [180, 720)" 6939 96022.77037037037
+sample "nQAP delay [180, 720)" 6939 0.0061516538665540655
+sample "Voice-1 first roam (s)" 6939 253.9800027046195
+sample "Video-2 first roam (s)" 6939 253.98000232092912
+sample "global throughput [10, 180)" 6939 765090.1647058823
+sample "global throughput [180, 720)" 6939 748453.3481481482
+sample "Voice-2 load [10, 180)" 6939 95850.58823529411
+sample "Voice-2 load [180, 720)" 6939 94342.9037037037
+sample "Voice-1 load [10, 180)" 6939 93607.6705882353
+sample "Voice-1 load [180, 720)" 6939 98843.76296296297
+sample "Background-1 throughput [10, 180)" 6939 97915.05882352941
+sample "Background-1 throughput [180, 720)" 6939 88995.64444444445
+sample "Video-1 throughput [10, 180)" 6939 98770.35294117648
+sample "Video-1 throughput [180, 720)" 6939 83308.75555555556
+sample "Background-2 delay [10, 180)" 6939 0.008553933860803154
+sample "Background-2 delay [180, 720)" 6939 0.008207688016804165
+sample "global delay [10, 180)" 6939 0.008499931165128727
+sample "global delay [180, 720)" 6939 0.04473571607723727
+sample "Background-1 delay [10, 180)" 6939 0.008719514816625648
+sample "Background-1 delay [180, 720)" 6939 0.010778993755050384
+sample "Best Effort-2 delay [10, 180)" 6939 0.008458053524070658
+sample "Best Effort-2 delay [180, 720)" 6939 0.00795450357291161
+sample "Background-2 first roam (s)" 6939 251.64157810987024
+sample "QAP with Reversed AC Config throughput [10, 180)" 6939 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 6939 10503.703703703704
+sample "QAP with Reversed AC Config load [10, 180)" 6939 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 6939 0.0
+sample "Voice-1 load [10, 180)" 7932 95988.37647058823
+sample "Voice-1 load [180, 720)" 7932 95565.15555555555
+sample "Video-1 load [10, 180)" 7932 95027.90588235293
+sample "Video-1 load [180, 720)" 7932 94066.3111111111
+sample "Background-2 throughput [10, 180)" 7932 96840.4705882353
+sample "Background-2 throughput [180, 720)" 7932 87802.74074074074
+sample "QAP with Reversed AC Config throughput [10, 180)" 7932 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 7932 10138.222222222223
+sample "Best Effort-1 load [10, 180)" 7932 104139.71764705882
+sample "Best Effort-1 load [180, 720)" 7932 95659.62962962964
+sample "global throughput [10, 180)" 7932 763918.2588235295
+sample "global throughput [180, 720)" 7932 747507.0666666667
+sample "QAP with Default AC Config delay [180, 720)" 7932 0.6819093381399837
+sample "global delay [10, 180)" 7932 0.008470735919005375
+sample "global delay [180, 720)" 7932 0.04481888386867558
+sample "Background-2 load [10, 180)" 7932 92997.08235294117
+sample "Background-2 load [180, 720)" 7932 95114.16296296296
+sample "Video-2 throughput [10, 180)" 7932 94966.16470588236
+sample "Video-2 throughput [180, 720)" 7932 82042.44444444444
+sample "Best Effort-2 first roam (s)" 7932 244.2806511835718
+sample "Background-1 delay [10, 180)" 7932 0.008571669865094597
+sample "Background-1 delay [180, 720)" 7932 0.009998890700680742
+sample "Video-1 first roam (s)" 7932 238.96065118262246
+sample "Voice-2 throughput [10, 180)" 7932 95988.37647058823
+sample "Voice-2 throughput [180, 720)" 7932 91047.22962962963
+sample "Voice-1 throughput [10, 180)" 7932 94086.58823529411
+sample "Voice-1 throughput [180, 720)" 7932 93340.97777777778
+sample "Background-1 first roam (s)" 7932 229.5206511829975
+sample "Best Effort-1 delay [10, 180)" 7932 0.008288863464871067
+sample "Best Effort-1 delay [180, 720)" 7932 0.007922105909581773
+sample "Best Effort-2 delay [10, 180)" 7932 0.008373031149291778
+sample "Best Effort-2 delay [180, 720)" 7932 0.007827717443012378
+sample "Video-1 throughput [10, 180)" 7932 92379.43529411765
+sample "Video-1 throughput [180, 720)" 7932 82647.17037037037
+sample "nQAP throughput [10, 180)" 7932 0.0
+sample "nQAP throughput [180, 720)" 7932 8857.466666666667
+sample "global load [10, 180)" 7932 763980.0
+sample "global load [180, 720)" 7932 767892.3407407408
+sample "nQAP load [10, 180)" 7932 0.0
+sample "nQAP load [180, 720)" 7932 0.0
+sample "Best Effort-2 load [10, 180)" 7932 92520.42352941177
+sample "Best Effort-2 load [180, 720)" 7932 98055.62962962964
+sample "QAP with Default AC Config throughput [10, 180)" 7932 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 7932 20533.762962962963
+sample "global media access delay [10, 180)" 7932 0.0009009728800368868
+sample "global media access delay [180, 720)" 7932 0.010913153443367895
+sample "nQAP delay [180, 720)" 7932 0.0030212624335331675
+sample "Voice-2 load [10, 180)" 7932 94086.58823529411
+sample "Voice-2 load [180, 720)" 7932 97520.23703703703
+sample "Voice-2 delay [10, 180)" 7932 0.008478091377932278
+sample "Voice-2 delay [180, 720)" 7932 0.01194911294656555
+sample "QAP with Reversed AC Config load [10, 180)" 7932 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 7932 0.0
+sample "Video-2 first roam (s)" 7932 274.1894268694277
+sample "QAP with Default AC Config load [10, 180)" 7932 0.0
+sample "QAP with Default AC Config load [180, 720)" 7932 0.0
+sample "Background-1 throughput [10, 180)" 7932 92997.08235294117
+sample "Background-1 throughput [180, 720)" 7932 87380.19259259259
+sample "Best Effort-1 throughput [10, 180)" 7932 92520.42352941177
+sample "Best Effort-1 throughput [180, 720)" 7932 92943.57037037038
+sample "Video-2 load [10, 180)" 7932 92379.43529411765
+sample "Video-2 load [180, 720)" 7932 95792.8
+sample "Video-2 delay [10, 180)" 7932 0.008475597911081009
+sample "Video-2 delay [180, 720)" 7932 0.008392766337132125
+sample "Background-2 first roam (s)" 7932 251.64065118355938
+sample "Background-1 load [10, 180)" 7932 96840.4705882353
+sample "Background-1 load [180, 720)" 7932 96118.41481481481
+sample "Voice-2 first roam (s)" 7932 253.9806511836849
+sample "Video-1 delay [10, 180)" 7932 0.00838304570679891
+sample "Video-1 delay [180, 720)" 7932 0.008642968153388858
+sample "Best Effort-1 first roam (s)" 7932 230.8221858424695
+sample "Best Effort-2 throughput [10, 180)" 7932 104139.71764705882
+sample "Best Effort-2 throughput [180, 720)" 7932 90773.28888888888
+sample "QAP with Reversed AC Config delay [180, 720)" 7932 1.2485585599207147
+sample "Voice-1 delay [10, 180)" 7932 0.008537393803307496
+sample "Voice-1 delay [180, 720)" 7932 0.012691779749259086
+sample "Voice-1 first roam (s)" 7932 266.0206511830422
+sample "Background-2 delay [10, 180)" 7932 0.008659334573167364
+sample "Background-2 delay [180, 720)" 7932 0.00814958996445483
+sample "Video-1 throughput [10, 180)" 7950 96041.41176470589
+sample "Video-1 throughput [180, 720)" 7950 82433.21481481481
+sample "Video-1 delay [10, 180)" 7950 0.008401321247321188
+sample "Video-1 delay [180, 720)" 7950 0.008644205332467698
+sample "Background-2 load [10, 180)" 7950 93564.0
+sample "Background-2 load [180, 720)" 7950 96339.00740740741
+sample "Voice-1 delay [10, 180)" 7950 0.008652111181836685
+sample "Voice-1 delay [180, 720)" 7950 0.011572564296283958
+sample "Video-2 first roam (s)" 7950 274.1810566376314
+sample "Background-2 delay [10, 180)" 7950 0.008484240954704047
+sample "Background-2 delay [180, 720)" 7950 0.00816221281422878
+sample "QAP with Default AC Config throughput [10, 180)" 7950 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 7950 20849.792592592592
+sample "Background-2 throughput [10, 180)" 7950 99094.58823529411
+sample "Background-2 throughput [180, 720)" 7950 86463.70370370371
+sample "Voice-1 first roam (s)" 7950 266.0226229524464
+sample "Voice-2 delay [10, 180)" 7950 0.008426426768727475
+sample "Voice-2 delay [180, 720)" 7950 0.011900265660505909
+sample "Video-2 throughput [10, 180)" 7950 95804.0
+sample "Video-2 throughput [180, 720)" 7950 83627.0962962963
+sample "Background-2 first roam (s)" 7950 251.64065118355938
+sample "Best Effort-1 throughput [10, 180)" 7950 93403.38823529411
+sample "Best Effort-1 throughput [180, 720)" 7950 89278.02962962963
+sample "Best Effort-2 load [10, 180)" 7950 93403.38823529411
+sample "Best Effort-2 load [180, 720)" 7950 94607.12592592592
+sample "Best Effort-1 delay [10, 180)" 7950 0.008586091401272004
+sample "Best Effort-1 delay [180, 720)" 7950 0.007992752586111835
+sample "QAP with Reversed AC Config throughput [10, 180)" 7950 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 7950 11121.585185185186
+sample "global throughput [10, 180)" 7950 769427.2470588235
+sample "global throughput [180, 720)" 7950 742150.8296296296
+sample "Video-1 first roam (s)" 7950 238.96065118262246
+sample "nQAP delay [180, 720)" 7950 0.0031776886086135386
+sample "global delay [10, 180)" 7950 0.008493759721576068
+sample "global delay [180, 720)" 7950 0.04457483222153837
+sample "nQAP throughput [10, 180)" 7950 0.0
+sample "nQAP throughput [180, 720)" 7950 8549.422222222222
+sample "Best Effort-2 first roam (s)" 7950 244.28063799150294
+sample "Best Effort-2 delay [10, 180)" 7950 0.008414265172384298
+sample "Best Effort-2 delay [180, 720)" 7950 0.007961529732062735
+sample "Background-1 throughput [10, 180)" 7950 93564.0
+sample "Background-1 throughput [180, 720)" 7950 88771.74814814815
+sample "Video-1 load [10, 180)" 7950 95804.0
+sample "Video-1 load [180, 720)" 7950 96869.14074074074
+sample "global load [10, 180)" 7950 769427.2470588235
+sample "global load [180, 720)" 7950 763122.5777777778
+sample "Voice-2 first roam (s)" 7950 253.9806511836849
+sample "Voice-1 load [10, 180)" 7950 93283.38823529411
+sample "Voice-1 load [180, 720)" 7950 95597.80740740741
+sample "Voice-1 throughput [10, 180)" 7950 98812.98823529412
+sample "Voice-1 throughput [180, 720)" 7950 89483.25925925926
+sample "Best Effort-1 first roam (s)" 7950 230.8244641980437
+sample "Voice-2 throughput [10, 180)" 7950 93283.38823529411
+sample "Voice-2 throughput [180, 720)" 7950 91278.01481481481
+sample "Best Effort-1 load [10, 180)" 7950 99423.48235294118
+sample "Best Effort-1 load [180, 720)" 7950 95367.11111111111
+sample "Background-1 first roam (s)" 7950 229.5206511829975
+sample "QAP with Default AC Config delay [180, 720)" 7950 0.6257045392062975
+sample "Background-1 delay [10, 180)" 7950 0.008401253164182694
+sample "Background-1 delay [180, 720)" 7950 0.010291412738958136
+sample "Video-2 load [10, 180)" 7950 96041.41176470589
+sample "Video-2 load [180, 720)" 7950 95163.24444444444
+sample "Video-2 delay [10, 180)" 7950 0.008581545767282239
+sample "Video-2 delay [180, 720)" 7950 0.008948219048488661
+sample "nQAP load [10, 180)" 7950 0.0
+sample "nQAP load [180, 720)" 7950 0.0
+sample "global media access delay [10, 180)" 7950 0.0009132550043571314
+sample "global media access delay [180, 720)" 7950 0.010902287062506108
+sample "QAP with Default AC Config load [10, 180)" 7950 0.0
+sample "QAP with Default AC Config load [180, 720)" 7950 0.0
+sample "Voice-2 load [10, 180)" 7950 98812.98823529412
+sample "Voice-2 load [180, 720)" 7950 94024.96296296296
+sample "QAP with Reversed AC Config delay [180, 720)" 7950 1.2068446894627574
+sample "Background-1 load [10, 180)" 7950 99094.58823529411
+sample "Background-1 load [180, 720)" 7950 95154.17777777778
+sample "Best Effort-2 throughput [10, 180)" 7950 99423.48235294118
+sample "Best Effort-2 throughput [180, 720)" 7950 90294.96296296296
+sample "QAP with Reversed AC Config load [10, 180)" 7950 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 7950 0.0
+sample "nQAP throughput [10, 180)" 9265 0.0
+sample "nQAP throughput [180, 720)" 9265 8988.385185185185
+sample "Voice-1 delay [10, 180)" 9265 0.008852600577900178
+sample "Voice-1 delay [180, 720)" 9265 0.013501520172423568
+sample "Video-1 first roam (s)" 9265 238.96065118262246
+sample "Video-2 first roam (s)" 9265 274.1806511837917
+sample "Video-1 throughput [10, 180)" 9265 97303.48235294118
+sample "Video-1 throughput [180, 720)" 9265 84908.99259259259
+sample "Best Effort-1 first roam (s)" 9265 230.82065118347631
+sample "Video-1 load [10, 180)" 9265 96177.69411764706
+sample "Video-1 load [180, 720)" 9265 93508.82962962963
+sample "Voice-2 load [10, 180)" 9265 96200.70588235294
+sample "Voice-2 load [180, 720)" 9265 95767.6888888889
+sample "QAP with Reversed AC Config throughput [10, 180)" 9265 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 9265 10370.488888888889
+sample "QAP with Default AC Config throughput [10, 180)" 9265 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 9265 19745.244444444445
+sample "QAP with Default AC Config delay [180, 720)" 9265 0.6959958682976373
+sample "Best Effort-2 delay [10, 180)" 9265 0.008669322681718501
+sample "Best Effort-2 delay [180, 720)" 9265 0.008117455477873004
+sample "global delay [10, 180)" 9265 0.008773955528395966
+sample "global delay [180, 720)" 9265 0.046166175199200625
+sample "Voice-1 throughput [10, 180)" 9265 96145.27058823529
+sample "Voice-1 throughput [180, 720)" 9265 91116.50370370371
+sample "Video-1 delay [10, 180)" 9265 0.008866168555145897
+sample "Video-1 delay [180, 720)" 9265 0.008571954079939808
+sample "Background-2 first roam (s)" 9265 251.64065118355938
+sample "Background-1 throughput [10, 180)" 9265 95658.11764705883
+sample "Background-1 throughput [180, 720)" 9265 88777.27407407407
+sample "Best Effort-2 load [10, 180)" 9265 96630.91764705883
+sample "Best Effort-2 load [180, 720)" 9265 94462.99259259259
+sample "Background-2 load [10, 180)" 9265 95658.11764705883
+sample "Background-2 load [180, 720)" 9265 97015.8962962963
+sample "QAP with Reversed AC Config load [10, 180)" 9265 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 9265 0.0
+sample "Best Effort-2 throughput [10, 180)" 9265 95874.21176470588
+sample "Best Effort-2 throughput [180, 720)" 9265 92586.05925925926
+sample "nQAP load [10, 180)" 9265 0.0
+sample "nQAP load [180, 720)" 9265 0.0
+sample "Best Effort-1 throughput [10, 180)" 9265 96702.72941176471
+sample "Best Effort-1 throughput [180, 720)" 9265 89555.86666666667
+sample "Background-1 first roam (s)" 9265 229.52473719212196
+sample "Voice-2 throughput [10, 180)" 9265 98164.94117647059
+sample "Voice-2 throughput [180, 720)" 9265 92949.83703703704
+sample "Video-2 delay [10, 180)" 9265 0.009172608761474512
+sample "Video-2 delay [180, 720)" 9265 0.008853225513187875
+sample "Video-2 throughput [10, 180)" 9265 96177.69411764706
+sample "Video-2 throughput [180, 720)" 9265 81196.53333333334
+sample "Best Effort-2 first roam (s)" 9265 244.28573778298414
+sample "Voice-1 first roam (s)" 9265 266.0206511830422
+sample "global load [10, 180)" 9265 771401.5058823529
+sample "global load [180, 720)" 9265 765396.4444444445
+sample "Background-1 delay [10, 180)" 9265 0.008584335918321463
+sample "Background-1 delay [180, 720)" 9265 0.011230427244549994
+sample "Video-2 load [10, 180)" 9265 97303.48235294118
+sample "Video-2 load [180, 720)" 9265 96528.57777777778
+sample "Best Effort-1 delay [10, 180)" 9265 0.00848278928137612
+sample "Best Effort-1 delay [180, 720)" 9265 0.008026664513236973
+sample "nQAP delay [180, 720)" 9265 0.0030051985733181717
+sample "global media access delay [10, 180)" 9265 0.0009757483500657562
+sample "global media access delay [180, 720)" 9265 0.01127489991597293
+sample "Background-2 delay [10, 180)" 9265 0.008682272111525221
+sample "Background-2 delay [180, 720)" 9265 0.008098574574362465
+sample "global throughput [10, 180)" 9265 771417.8823529412
+sample "global throughput [180, 720)" 9265 746546.8740740741
+sample "Voice-1 load [10, 180)" 9265 98164.94117647059
+sample "Voice-1 load [180, 720)" 9265 97541.08148148148
+sample "Best Effort-1 load [10, 180)" 9265 95874.21176470588
+sample "Best Effort-1 load [180, 720)" 9265 96727.54074074075
+sample "QAP with Reversed AC Config delay [180, 720)" 9265 1.3151451133530636
+sample "Background-1 load [10, 180)" 9265 95391.43529411765
+sample "Background-1 load [180, 720)" 9265 93843.83703703704
+sample "Background-2 throughput [10, 180)" 9265 95391.43529411765
+sample "Background-2 throughput [180, 720)" 9265 86351.6888888889
+sample "Voice-2 delay [10, 180)" 9265 0.008877307069354384
+sample "Voice-2 delay [180, 720)" 9265 0.01369295761657443
+sample "Voice-2 first roam (s)" 9265 253.98068571110326
+sample "QAP with Default AC Config load [10, 180)" 9265 0.0
+sample "QAP with Default AC Config load [180, 720)" 9265 0.0
+sample "Video-1 load [10, 180)" 9375 98248.70588235294
+sample "Video-1 load [180, 720)" 9375 96334.0
+sample "QAP with Reversed AC Config throughput [10, 180)" 9375 0.0
+sample "QAP with Reversed AC Config throughput [180, 720)" 9375 10704.622222222222
+sample "Best Effort-1 load [10, 180)" 9375 96104.75294117647
+sample "Best Effort-1 load [180, 720)" 9375 93637.7925925926
+sample "Background-1 load [10, 180)" 9375 96579.38823529411
+sample "Background-1 load [180, 720)" 9375 96028.81481481482
+sample "global delay [10, 180)" 9375 0.008799115636146776
+sample "global delay [180, 720)" 9375 0.04487793289502295
+sample "QAP with Reversed AC Config delay [180, 720)" 9375 1.1648849891191468
+sample "Best Effort-2 first roam (s)" 9375 244.2806511835718
+sample "global load [10, 180)" 9375 777436.8
+sample "global load [180, 720)" 9375 767759.9703703703
+sample "Best Effort-2 delay [10, 180)" 9375 0.009031696822755992
+sample "Best Effort-2 delay [180, 720)" 9375 0.007772315960060128
+sample "Voice-2 delay [10, 180)" 9375 0.008826122817454282
+sample "Voice-2 delay [180, 720)" 9375 0.01669735510122409
+sample "nQAP delay [180, 720)" 9375 0.0029031668511048966
+sample "Background-2 first roam (s)" 9375 251.64065118355938
+sample "Background-1 throughput [10, 180)" 9375 96894.63529411764
+sample "Background-1 throughput [180, 720)" 9375 86884.53333333334
+sample "QAP with Default AC Config load [10, 180)" 9375 0.0
+sample "QAP with Default AC Config load [180, 720)" 9375 0.0
+sample "Best Effort-1 first roam (s)" 9375 230.82065118347631
+sample "Voice-1 first roam (s)" 9375 266.0213282613043
+sample "QAP with Default AC Config throughput [10, 180)" 9375 0.0
+sample "QAP with Default AC Config throughput [180, 720)" 9375 20113.51111111111
+sample "Video-2 throughput [10, 180)" 9375 98409.4588235294
+sample "Video-2 throughput [180, 720)" 9375 83370.02962962963
+sample "Background-1 first roam (s)" 9375 229.5206511829975
+sample "Voice-1 load [10, 180)" 9375 97478.44705882353
+sample "Voice-1 load [180, 720)" 9375 95482.9037037037
+sample "Background-2 delay [10, 180)" 9375 0.0086558418446405
+sample "Background-2 delay [180, 720)" 9375 0.008122921485398109
+sample "Voice-1 throughput [10, 180)" 9375 99275.2
+sample "Voice-1 throughput [180, 720)" 9375 92923.45185185185
+sample "Best Effort-2 load [10, 180)" 9375 96173.41176470589
+sample "Best Effort-2 load [180, 720)" 9375 96486.3111111111
+sample "global media access delay [10, 180)" 9375 0.000990760836696292
+sample "global media access delay [180, 720)" 9375 0.011124193009893127
+sample "Voice-2 first roam (s)" 9375 253.9806511836849
+sample "QAP with Default AC Config delay [180, 720)" 9375 0.669946749668902
+sample "Video-1 throughput [10, 180)" 9375 96682.25882352941
+sample "Video-1 throughput [180, 720)" 9375 84225.73333333334
+sample "Video-1 delay [10, 180)" 9375 0.008918992761572982
+sample "Video-1 delay [180, 720)" 9375 0.010025398384637825
+sample "nQAP throughput [10, 180)" 9375 0.0
+sample "nQAP throughput [180, 720)" 9375 9060.562962962964
+sample "Voice-2 throughput [10, 180)" 9375 97530.77647058823
+sample "Voice-2 throughput [180, 720)" 9375 90471.74814814815
+sample "Background-2 load [10, 180)" 9375 96894.63529411764
+sample "Background-2 load [180, 720)" 9375 95113.76296296297
+sample "Video-2 delay [10, 180)" 9375 0.008649924679974148
+sample "Video-2 delay [180, 720)" 9375 0.010385699633422795
+sample "Best Effort-1 delay [10, 180)" 9375 0.009107884687563694
+sample "Best Effort-1 delay [180, 720)" 9375 0.007831387432389886
+sample "Voice-2 load [10, 180)" 9375 99275.2
+sample "Voice-2 load [180, 720)" 9375 97526.37037037036
+sample "Video-2 load [10, 180)" 9375 96682.25882352941
+sample "Video-2 load [180, 720)" 9375 97150.01481481481
+sample "Voice-1 delay [10, 180)" 9375 0.008629904363268425
+sample "Voice-1 delay [180, 720)" 9375 0.015207546158080081
+sample "Background-2 throughput [10, 180)" 9375 96579.38823529411
+sample "Background-2 throughput [180, 720)" 9375 88338.57777777778
+sample "Background-1 delay [10, 180)" 9375 0.008584359268931854
+sample "Background-1 delay [180, 720)" 9375 0.009782757169258405
+sample "Video-2 first roam (s)" 9375 274.1806511837917
+sample "Best Effort-2 throughput [10, 180)" 9375 96104.75294117647
+sample "Best Effort-2 throughput [180, 720)" 9375 88748.75555555556
+sample "Best Effort-1 throughput [10, 180)" 9375 96173.41176470589
+sample "Best Effort-1 throughput [180, 720)" 9375 92007.27407407407
+sample "Video-1 first roam (s)" 9375 238.96164012627094
+sample "QAP with Reversed AC Config load [10, 180)" 9375 0.0
+sample "QAP with Reversed AC Config load [180, 720)" 9375 0.0
+sample "nQAP load [10, 180)" 9375 0.0
+sample "nQAP load [180, 720)" 9375 0.0
+sample "global throughput [10, 180)" 9375 777649.8823529412
+sample "global throughput [180, 720)" 9375 746848.8
