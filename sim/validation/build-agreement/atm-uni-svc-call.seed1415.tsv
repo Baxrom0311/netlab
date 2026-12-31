@@ -1,0 +1,17 @@
+# netlab-validate measured atm-uni-svc-call seed 1415
+dst.AAL|ATM.AAL5 Delay (sec)|max	1.732549100097458e-05
+dst.AAL|ATM.AAL5 Delay (sec)|mean	1.5988094049494412e-05
+dst.AAL|ATM.AAL5 Delay (sec)|min	1.4650592999210232e-05
+dst.ATM_layer|ATM VC.Throughput (bits) [0]|sum-per-time	125928
+dst.ATM_layer|ATM VC.Throughput (cells) [0]|sum-per-time	297
+dst.ATM_layer|ATM.UBR Cell Delay (sec)|count	2970
+dst.ATM_layer|ATM.UBR Cell Delay (sec)|max	1.7322491000726359e-05
+dst.ATM_layer|ATM.UBR Cell Delay (sec)|mean	1.3259756603028714e-05
+dst.ATM_layer|ATM.UBR Cell Delay (sec)|min	9.1969179987216876e-06
+dst.traf_sink|ATM.Throughput (bits)|sum-per-time	99000
+dst.traf_sink|ATM.Throughput (pkts)|count	990
+dst.traf_sink|ATM.Throughput (pkts)|first-time	0.11004416853599999
+src.ATM_call_control|ATM.Call Blocking Ratio (%)|mean	0
+src.ATM_call_control|ATM.Call Setup Time (sec)|mean	2.7604650000012665e-05
+src.ATM_layer|ATM VC.Load (cells) [0]|sum-per-time	297
+src.traf_src|ATM.Load (bits)|sum-per-time	99000

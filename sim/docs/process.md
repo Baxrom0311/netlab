@@ -1158,7 +1158,7 @@ applies as well: `traffic_growth_factor` is read from the `Traffic Scaling Facto
 attribute by the FIRST network in the process to build a CPU, and every later network in that
 process gets the same value whatever its own attribute says (finding K53).
 
-### 8.3 Compound attribute defaults: a model's attribute declarer (2026-12-22)
+### 8.3a Compound attribute defaults: a model's attribute declarer (2026-12-22)
 
 `FsmDef::attributes` carries a model's scalar attribute defaults and `Network::add_module` applies
 them. A compound default is not a value - it is a compound object with rows - and the reference's
@@ -1182,7 +1182,7 @@ The reference's models do their network-wide initialisation in their first invoc
 instant every module of the network shares and only one partition sees.
 `ProcessModelRegistry::add_network_init(name, fn)` is that work as this kernel does it:
 `Network::run_until` calls every one once per network, in the order they were added. It runs
-after every attribute declarer (8.3) and before the first begsim interrupt, on one thread, while
+after every attribute declarer (8.3a) and before the first begsim interrupt, on one thread, while
 nothing has run. A second init of the same name is refused. A failure ends the start of the run
 with it.
 
