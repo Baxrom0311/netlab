@@ -595,7 +595,7 @@ bool ProcessorModule::node_withholds(IntrptType t, ObjId source, SimTime now) co
     if (!node_may_fail_) return false;
     if (t == IntrptType::BeginSim || t == IntrptType::EndSim || t == IntrptType::Procedure) return false;
     if (t == IntrptType::Fail && source == node_) return false;
-    return !net_->condition_at(node_, now);
+    return net_->node_failed_in_run(node_, now);
 }
 
 void ProcessorModule::schedule_regular() {

@@ -773,6 +773,10 @@ public:
     // A node's or a link's `condition` at `t` from its timeline (true = enabled), and whether it
     // has one. Anything without a timeline is enabled.
     bool condition_at(ObjId obj, SimTime t) const;
+    // Whether a node is disabled at `t` by a failure of this run: disabled then, and that stretch
+    // began with a change on its timeline, not with the node disabled from the start (finding
+    // K154 is measured on the first; the second is not measured, and keeps its interrupts).
+    bool node_failed_in_run(ObjId node, SimTime t) const;
     bool condition_has_timeline(ObjId obj) const;
     // A node's outage within a reception, from its `condition` timeline: the first instant of
     // [from, to] at which the node is disabled, and the first instant after it, still within

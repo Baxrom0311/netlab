@@ -1017,6 +1017,8 @@ void RadioReceiver::end_reception() {
 void register_radio_models(process::ProcessModelRegistry& reg) {
     (void)reg.add<RadioTransmitter>("wlan_radio_tx");
     (void)reg.add<RadioReceiver>("wlan_radio_rx");
+    reg.mark_kernel_transceiver("wlan_radio_tx");  // finding K154: the reference's has no process
+    reg.mark_kernel_transceiver("wlan_radio_rx");
     (void)reg.add<RadioMedium>("wlan_radio_medium");
 }
 

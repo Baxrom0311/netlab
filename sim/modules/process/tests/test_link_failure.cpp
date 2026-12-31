@@ -597,3 +597,79 @@ TEST_CASE("K154 the failure interrupt's mark exempts only the failing node's mod
         CHECK(got == base);
     }
 }
+
+TEST_CASE("K154 a module a start hook makes a transceiver after its node was failed is exempt",
+          "[links][failure][k154]") {
+    // The wireless medium turns its radio modules into transceivers in a before_start hook
+    // (Network::make_radio_transceiver), after a test or a scenario has already failed the node.
+    // The exemption is decided once every kind is final, so the radio keeps its interrupts.
+    std::vector<Event> log;
+    Network net({.seed = 7});
+    auto rad = add_scripted(net, "rad", &log);
+    auto m = add_scripted(net, "m", &log);
+    rad->on_init = [](Process&) { (void)op_intrpt_schedule_self(sec(1.5), 1); };
+    m->on_init = [](Process&) { (void)op_intrpt_schedule_self(sec(1.5), 2); };
+    const ObjId r = add_proc(net, "n", "rad", "rad");
+    const ObjId mm = add_proc(net, "n", "m", "m");
+    REQUIRE(net.fail(net.object(r).parent, sec(1.0)));
+    net.before_start([r](Network& n) { return n.make_radio_transceiver(r, ModuleKind::RaRx, 1); });
+    REQUIRE(net.run_until(sec(2)));
+    CHECK(net.errors().empty());
+    std::size_t rad_self = 0, m_self = 0;
+    for (const Event& e : log) {
+        if (e.type != IntrptType::Self) continue;
+        if (e.module == "n.rad") ++rad_self;
+        if (e.module == "n.m") ++m_self;
+    }
+    (void)mm;
+    CHECK(rad_self == 1);  // a transceiver: not withheld
+    CHECK(m_self == 0);    // a processor of the same node: withheld
+}
+
+TEST_CASE("K154 a node disabled from the start keeps its interrupts; a failure during the run withholds them",
+          "[links][failure][k154]") {
+    // Measured (run `k` of node-link-fail): a node a failure disabled during the run. A node
+    // disabled from the start is not measured, and the reference's own models read as the kernel
+    // still interrupting one (IS-IS's "node failed at start time"), so it keeps its interrupts --
+    // until it is recovered and failed again, which is an outage of the run.
+    std::vector<Event> log;
+    Network net({.seed = 9});
+    auto m = add_scripted(net, "m", &log);
+    m->on_init = [](Process&) {
+        for (double t : {0.5, 1.5, 2.5}) (void)op_intrpt_schedule_self(sec(t), static_cast<int>(t * 10));
+    };
+    const ObjId mm = add_proc(net, "n", "m", "m");
+    const ObjId n = net.object(mm).parent;
+    net.set_attr(n, "condition", AttrValue{std::int64_t{0}});  // disabled from the start
+    REQUIRE(net.recover(n, sec(1.0)));
+    REQUIRE(net.fail(n, sec(2.0)));
+    REQUIRE(net.run_until(sec(3)));
+    CHECK(net.errors().empty());
+    std::vector<double> self;
+    for (const Event& e : log)
+        if (e.module == "n.m" && e.type == IntrptType::Self) self.push_back(e.time.seconds());
+    CHECK(self == std::vector<double>{0.5, 1.5});  // 2.5 falls in the run's outage
+}
+
+TEST_CASE("K154 a processor running a model marked as a kernel transceiver is exempt", "[links][failure][k154]") {
+    std::vector<Event> log;
+    Network net({.seed = 11});
+    auto trx = add_scripted(net, "k154_trx", &log);
+    auto m = add_scripted(net, "k154_proc", &log);
+    net.models().mark_kernel_transceiver("k154_trx");
+    trx->on_init = [](Process&) { (void)op_intrpt_schedule_self(sec(1.5), 1); };
+    m->on_init = [](Process&) { (void)op_intrpt_schedule_self(sec(1.5), 2); };
+    (void)add_proc(net, "n", "t", "k154_trx");
+    const ObjId mm = add_proc(net, "n", "m", "k154_proc");
+    REQUIRE(net.fail(net.object(mm).parent, sec(1.0)));
+    REQUIRE(net.run_until(sec(2)));
+    CHECK(net.errors().empty());
+    std::size_t trx_self = 0, m_self = 0;
+    for (const Event& e : log) {
+        if (e.type != IntrptType::Self) continue;
+        if (e.module == "n.t") ++trx_self;
+        if (e.module == "n.m") ++m_self;
+    }
+    CHECK(trx_self == 1);
+    CHECK(m_self == 0);
+}

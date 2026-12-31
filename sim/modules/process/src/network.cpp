@@ -747,8 +747,11 @@ void Network::mark_node_may_fail(ObjId node) {
         if (m->node_ != node) continue;
         const ModuleKind k = m->kind_;
         const bool transceiver = k == ModuleKind::PtTx || k == ModuleKind::PtRx || k == ModuleKind::BuTx ||
-                                 k == ModuleKind::BuRx || k == ModuleKind::RaTx || k == ModuleKind::RaRx;
-        if (!transceiver) m->node_may_fail_ = true;
+                                 k == ModuleKind::BuRx || k == ModuleKind::RaTx || k == ModuleKind::RaRx ||
+                                 models_.kernel_transceiver(m->attrs().process_model);
+        // Assigned, not only set: a module a start hook turns into a transceiver after the node
+        // was first marked (Network::make_radio_transceiver) is exempt from then on.
+        m->node_may_fail_ = !transceiver;
     }
 }
 
@@ -785,6 +788,15 @@ bool Network::condition_at(ObjId obj, SimTime t) const {
         return !(c && std::holds_alternative<std::int64_t>(*c) && std::get<std::int64_t>(*c) == 0);
     }
     return link_up(obj, t);
+}
+
+bool Network::node_failed_in_run(ObjId node, SimTime t) const {
+    auto it = node_conds_.find(node);
+    if (it == node_conds_.end()) return false;
+    const NodeCondRec& r = it->second;
+    const auto k = static_cast<std::size_t>(std::upper_bound(r.changes.begin(), r.changes.end(), t) - r.changes.begin());
+    const bool up = k % 2 == 0 ? r.up_at_start : !r.up_at_start;
+    return !up && k > 0;
 }
 
 std::optional<Network::NodeOutage> Network::node_outage_within(ObjId node, SimTime from, SimTime to) const {
@@ -985,11 +997,12 @@ KpStatus Network::run_until(SimTime end, bool final) {
         for (std::size_t i = 0; i < objects_.size(); ++i) {
             const auto id = static_cast<ObjId>(i);
             if (objects_[i].type != ObjType::Node || node_conds_.contains(id)) continue;
-            if (!condition_at(id, sim_->now())) {
-                node_conds_.try_emplace(id, NodeCondRec{false, {}});
-                mark_node_may_fail(id);
-            }
+            if (!condition_at(id, sim_->now())) node_conds_.try_emplace(id, NodeCondRec{false, {}});
         }
+        // Which modules a disabled node withholds interrupts from (finding K154), now that every
+        // module's kind is final: the start hooks above may have made a radio module a
+        // transceiver (the wireless medium's make_radio_objects) after a failure marked its node.
+        for (const auto& [id, rec] : node_conds_) mark_node_may_fail(id);
         started_ = true;
         const SimTime t0 = sim_->now();
         run_start_ = t0;

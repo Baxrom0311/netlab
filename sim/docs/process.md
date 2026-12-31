@@ -733,8 +733,9 @@ during the run; a node's timeline, like a link's, cannot change during a run, so
 the same in every partition and thread.
 
 **A disabled node's modules take no interrupt** (finding K154, closed 2026-12-30, measured by run
-`k` of `sim/tools/opnet/probes/node-link-fail/`). While a node's `condition` timeline has it
-disabled, an interrupt for one of its modules is consumed and not delivered, and none is deferred
+`k` of `sim/tools/opnet/probes/node-link-fail/`). While a failure of the run has a node disabled
+-- its `condition` timeline turned it off at an instant of the run -- an interrupt for one of its
+modules is consumed and not delivered, and none is deferred
 to the recovery: self, remote and forced remote interrupts, statistic wires, regular interrupts,
 another object's failure or recovery (a link's included), and stream arrivals. A stream arrival
 waits in its input stream with no interrupt, so after the recovery the module finds it there --
@@ -748,9 +749,17 @@ forced stream, and what that delivery delivers in turn -- is delivered: IP relay
 failure to its clients that way (`IpDispatch::handle_fail_rec`). The check is
 `ProcessorModule::node_withholds`, made in the module's event handler and in every synchronous
 delivery (`deliver_now`), and only for a module whose node has a timeline; `failing_node_` carries
-"inside this node's failure interrupt" down a chain of synchronous deliveries. **A transceiver is
-exempt**: the reference's has no process -- its pipeline is the kernel's -- and ours refuses what
-arrives during an outage itself (K152), so withholding its interrupts would leave in its stream a
+"inside this node's failure interrupt" down a chain of synchronous deliveries. **A node disabled
+from the start** -- its `condition` 0 before the run, no failure posted -- keeps its interrupts
+until a failure of the run disables it (`Network::node_failed_in_run`): not measured, and the
+reference's own models read as the kernel still interrupting one (IS-IS's "node failed at the
+IS-IS start time" logs and discards the PDUs that reach it), so it stays as it was. **A transceiver is
+exempt**, by its kind or by its process model (`ProcessModelRegistry::mark_kernel_transceiver`:
+`eth_pt_tx`, `eth_pt_rx`, `eth_bus_tx`, `eth_bus_rx`, `wlan_radio_tx`, `wlan_radio_rx`, which
+stand for kernel transceivers and may run in a processor module; which modules are exempt is
+settled at the start of the run, after the start hooks that make radio and bus transceivers):
+the reference's has no process -- its pipeline is the kernel's -- and ours refuses what arrives
+during an outage itself (K152), so withholding its interrupts would leave in its stream a
 frame the reference never holds. **Not measured, and ours:** begin- and end-simulation interrupts
 and scheduled procedure calls (`op_intrpt_schedule_call`) are delivered to a disabled node's
 modules; the probe has no node disabled at the start or at the end, and no procedure call during

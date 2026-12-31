@@ -15563,14 +15563,18 @@ should not spend it again.
   fire, packets they answer or originate (a node failed in `Node Only` mode keeps its links up, so
   what it sends still crosses them), and, after the recovery, packets an IP module finds queued in
   its streams.
-- **Now:** an interrupt for a module of a node that its timeline has disabled at that instant is
-  consumed and not delivered, and nothing is deferred; a stream arrival is put in its stream with
+- **Now:** an interrupt for a module of a node that a failure of the run has disabled at that
+  instant is consumed and not delivered, and nothing is deferred; a stream arrival is put in its stream with
   no interrupt, a statistic wire's level is kept as a masked one's, and the regular sequence goes
   on. The node's own failure interrupt (at the failure instant) and its recovery interrupt are
   delivered, and so is what the node's modules deliver to each other synchronously from inside
   their failure interrupt (forced remote interrupts and streams, IP's relay of the failure to its
-  clients among them), since the reference interrupts before it disables (K190). A transceiver is exempt, since the reference's has no process and ours refuses an
-  outage's arrivals itself (K152). Begin- and end-simulation interrupts and scheduled procedure
+  clients among them), since the reference interrupts before it disables (K190). A node disabled
+  from the start, with no failure in the run, keeps its interrupts: not measured, ours, and the
+  reference's IS-IS reads as the kernel interrupting one. A transceiver, by its kind or by its
+  process model (the processes that stand for kernel transceivers, `mark_kernel_transceiver`), is
+  exempt, since the reference's has no process and ours refuses an outage's arrivals itself
+  (K152). Begin- and end-simulation interrupts and scheduled procedure
   calls are still delivered: not measured, ours (`sim/docs/process.md` 8.1c). On our kernel the
   probe's runs `k`, `e` and `c` now print the reference's lines for s1 inside each of its outages,
   `QUEUED ... [0]=waiting` included (the streams' order apart, K191). MEASURED 2026-12-31 on GCC
