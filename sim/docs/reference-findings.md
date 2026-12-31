@@ -16215,3 +16215,86 @@ should not spend it again.
   run; on `5ef5c67d` it reported nothing. The validation statistics did not move (the PR says
   which comparison).
 - **Tests:** `netlab_refport_tests` `[k240]`.
+
+### K241 — `op_ici_create` knew only the ICI formats a module of ours declares, not the installation's
+
+- **Module:** refport (`sim/modules/refport/src/opnet_c_shim.cpp`, `op_ici_create`); found
+  2026-12-31 ranking the bulk census's blocking causes by the devices they hold back
+- **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K241 test
+  fails on main `b22e78b5` (`op_ici_create ("tdma_mac_ind")` is nil) and passes with the fallback
+- **Reference:** the reference's kernel creates an ICI of any format whose `.ic.m` is in the
+  installation: 138 files, 610 attributes (`sim/tools/opnet/ici_reference_defaults.tsv`).
+  `tdma/tdma_mac.pr.c:427-430` creates `tdma_mac_ind` and ends the simulation when that is nil.
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` `op_ici_create`, and
+  `sim/modules/refport/src/ref_ici_formats.cpp`. Until 2026-12-31 a format was found only in the
+  network's registry, which holds what modules of this product declare by hand (47 of the 138), so
+  a reference model creating any of the other 91 got nil. Now a format the network does not hold is
+  built from the installation's own declaration (`src/ref_ici_formats.inc`, generated from that
+  table by `sim/tools/opnet/ici_default_check.py --write-inc`): an `integer` is a signed integer
+  read through the varargs KPs as a C int, a `double` a double, a `structure` a 64-bit integer that
+  holds the pointer, and a declared default the field's initial value. A format a module declares
+  is still found first and wins; its differences from the file are pinned by name in
+  `netlab_format_agreement_tests`. The formats are built once, immutable, and never written into
+  the network's registry, so a run's partitions can ask concurrently. One file is refused by name:
+  `ip/vpn_init_req.ic.m` declares `type`'s default as `IpC_Rte_IcI_Vpn`, a name defined nowhere in
+  the installation, so what the reference reads for it is not known.
+- **What differs:** nothing known. The reading of each kind is ours, not measured on the
+  reference: in particular that an `integer` attribute's varargs argument is a C int.
+- **Observable:** `tests/test_ref_ici_formats.cpp`: `tdma_mac_ind` reads `dest_addr` -1 and
+  `protocol_type` 0, `umts_control_pkt_ici` reads `arrival_time` -1.0, `app_demand_self`'s
+  `phase_ptr` holds a pointer; with ethernet's formats declared, `mac_request` is ethernet's (it has
+  `vlan_id`), and without them it is the file's (it has `hsrp_info`).
+- **Tests:** `netlab_refport_tests` `[k241]`, `netlab_refport_refuses_ici_vpn_init_req`,
+  `netlab_refport_ici_formats_current`, `netlab_format_agreement_tests` `[k241]`.
+
+### K242 — `op_topo_parent` answered `OPC_OBJID_INVALID` for the top of the hierarchy, where the reference answers `OPC_OBJID_NULL`
+
+- **Module:** refport (`sim/modules/refport/src/opnet_c_shim.cpp`, `op_topo_parent` and
+  `op_id_parent`); found 2026-12-31 looking for the loop behind `smart_mac`'s hang in the bulk
+  census
+- **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K242 test
+  fails on main `b22e78b5` (the climb ends on `OPC_OBJID_INVALID`) and passes now
+- **Reference:** two answers. `OPC_OBJID_NULL` (-3) for an object with no parent and
+  `OPC_OBJID_INVALID` for an id that names no object, read from the reference's own callers:
+  `utilities/oms/oms_tan.ex.c:220-224` ("Top subnet is defined as a subnet without parent") stops
+  at `OPC_OBJID_NULL` and guards against `OPC_OBJID_INVALID` separately, and
+  `wireless/smac/smart_mac.pr.c:468-503` climbs
+  `while ((parent_objid = op_topo_parent (child_objid)) != OPC_OBJID_NULL)`. `op_id_parent` is the
+  same primitive (`kernel_include/op_kp_cover.h:511`, `#define op_id_parent prim_topo_parent`).
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp`, `parent_c`. The KP already told the two
+  apart (`KpError::NotFound` and `KpError::InvalidObject`); the C shim answered
+  `OPC_OBJID_INVALID` for both, and `OPC_OBJID_INVALID`'s parent is `OPC_OBJID_INVALID`, so
+  `smart_mac`'s climb never ended. It answers `OPC_OBJID_NULL` for the first now.
+- **What differs:** nothing known. Before, `oms_tan_hname_get` also prepended the name of the
+  object at the top, which the reference's loop leaves out.
+- **Observable:** `tests/test_k242_topo_parent.cpp`: smart_mac's climb from a module ends on
+  `OPC_OBJID_NULL` under both names, and an invalid id still reads `OPC_OBJID_INVALID`.
+- **Tests:** `netlab_refport_tests` `[k242]`.
+
+### K243 — a reference file that read `vos.h` before `opnet.h` was compiled in the kernel's call-stack tracing mode
+
+- **Module:** refport (`sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`, and `sim/modules/refport/include/prg_types.h`); found 2026-12-31 looking for
+  why `fc_trans` and `fc_rtebrowse` needed `VosI_Globals` and
+  `Vos_Error_Fstack_Discrepancy_Detected`
+- **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K243 probe
+  does not compile on main `b22e78b5` (its `#error`: `VOSD_NO_FIN` not set before the first
+  header) and its FIN/FRET link and run now
+- **Reference:** `vos.h` has two modes. Its optimised-kernel mode, `VOSD_NO_FIN`, makes FIN, FOUT
+  and FRET a preamble and a braced return; without it they are the kernel's call-stack tracing,
+  which reads `VosI_Globals` (`vos.h:1552-1557`) and calls `Vos_Error_Fstack_Discrepancy_Detected`
+  (`vos.h:755-763`). `vos.h`'s include guard makes a file's first reading of it final.
+- **Ours:** `sim/modules/refport/CMakeLists.txt`. `include/opnet.h:176` sets `VOSD_NO_FIN`
+  before its own `#include <vos.h>`, but `include/prg_types.h` (reached through any prg header)
+  and the verbatim `atc.h`, `osys_random.h` and `oma_export.h` include `vos.h` themselves, so a file
+  that includes one of them first read it in the tracing mode: `fc/fc_rtebrowse_supp.ex.c:12`
+  includes `prg_mapping.h` first, and fc_trans and fc_rtebrowse stopped at link on the two kernel
+  internals. The target defines `VOSD_NO_FIN` (empty, as `opnet.h` does) for every file now, and
+  the flow gate, `ref_state_audit.py`, `port_gap.py`, `census/port_needs.py` and `bulk_import.py
+  land` pass it too. The two internals are NOT supplied: the tracing they serve reads kernel state
+  this kernel does not keep.
+- **What differs:** nothing, now. No file compiled into the product before this was in the tracing
+  mode: one that was would not have linked.
+- **Observable:** `tests/test_k243_vos_mode.cpp` over `tests/k243_vos_mode_probe.c`, which
+  includes `prg_mapping.h` first, as `fc_rtebrowse_supp.ex.c` does.
+- **Tests:** `netlab_refport_tests` `[k243]`, `netlab_refport_flow_gate`.

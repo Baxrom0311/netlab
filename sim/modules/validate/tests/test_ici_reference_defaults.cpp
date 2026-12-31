@@ -271,3 +271,88 @@ TEST_CASE("an ICI format that carries a reference file's name declares that file
     INFO("matched " << matched.size());
     CHECK(matched.size() == 47);
 }
+
+namespace {
+
+// What is wrong with `fd`'s KIND as a declaration of `a`, or nothing. Added 2026-12-31 with finding
+// K241: since then a reference model gets the reference's own declaration of every format no module
+// declares, and a module's declaration wins wherever it has one, so a kind that differs from the
+// file is a format a reference model reads differently from the reference. The file's `integer`
+// carries no width, so any integer width agrees; a `structure` is a pointer, which an integer of 32
+// bits or fewer cannot hold, and which this product also carries as text (finding K144), as a
+// materialised structure, as a nested packet (ip_rte_slot) or as bytes.
+std::optional<std::string> kind_disagreement(const RefAttr& a, const packet::FieldDef& fd) {
+    using packet::FieldKind;
+    const bool integer = fd.kind == FieldKind::Int || fd.kind == FieldKind::UInt;
+    const auto ours = [&fd]() -> std::string {
+        switch (fd.kind) {
+            case FieldKind::UInt: return "an unsigned integer of " + std::to_string(fd.bits) + " bits";
+            case FieldKind::Int: return "a signed integer of " + std::to_string(fd.bits) + " bits";
+            case FieldKind::Double: return "a double";
+            case FieldKind::String: return "a string";
+            case FieldKind::Bytes: return "bytes";
+            case FieldKind::Packet: return "a packet";
+            case FieldKind::Struct: return "a structure";
+        }
+        return "?";
+    };
+    if (a.kind == "integer") {
+        if (integer) return std::nullopt;
+        return "the reference declares an integer, ours is " + ours();
+    }
+    if (a.kind == "double") {
+        if (fd.kind == FieldKind::Double) return std::nullopt;
+        return "the reference declares a double, ours is " + ours();
+    }
+    if (a.kind == "structure") {
+        if (integer && fd.bits > 0 && fd.bits <= 32 && !fd.int64_type)
+            return "the reference declares a structure (a pointer), ours is " + ours() + ", too narrow to hold one";
+        if (fd.kind == FieldKind::Double) return "the reference declares a structure (a pointer), ours is a double";
+        return std::nullopt;
+    }
+    return "the reference declares kind '" + a.kind + "', which this test does not know";
+}
+
+// A reference attribute declared under its own name whose kind deliberately differs from the file.
+const Pins& kind_is_ours() {
+    static const Pins p = {};
+    return p;
+}
+
+}  // namespace
+
+TEST_CASE("an ICI format that carries a reference file's name declares each attribute's kind as that file does",
+          "[formats][ici][k241]") {
+    const auto reference = load_reference();
+    REQUIRE(reference.size() == 138);
+    std::map<std::string, std::set<std::string>> problems;
+    std::set<std::string> used;
+    const auto look = [&](const char* who, const packet::Format& f) {
+        const auto it = reference.find(f.name());
+        if (it == reference.end()) return;
+        for (const RefAttr& a : it->second) {
+            for (const auto& d : f.fields()) {
+                if (d.name != a.name) continue;
+                const auto wrong = kind_disagreement(a, d);
+                const std::string key = f.name() + "/" + a.name;
+                if (kind_is_ours().contains(key)) {
+                    if (wrong) used.insert(key);
+                } else if (wrong) {
+                    problems[key + ": " + *wrong].insert(who);
+                }
+            }
+        }
+    };
+    format_census::for_each_module_format(look);
+    format_census::for_each_ported_format(look);
+    for (const auto& [what, who] : problems) {
+        std::string by;
+        for (const auto& w : who) by += (by.empty() ? "" : ", ") + w;
+        INFO(what << "  [" << by << "]");
+        FAIL_CHECK("an ICI declaration's kind differs from the reference's format file");
+    }
+    for (const auto& [key, why] : kind_is_ours()) {
+        INFO(key << " is pinned as a kind of ours, but it now agrees with the reference's file");
+        CHECK(used.contains(key));
+    }
+}
