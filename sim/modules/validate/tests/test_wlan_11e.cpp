@@ -235,7 +235,7 @@ TEST_CASE("WLAN-11e_study: 300 s, past the stations' first move, run clean", "[w
 }
 
 // The scenario's whole duration, 720 s (WLAN-11e_study.seq), and its determinism. Registered with
-// the label `long` (CMakeLists.txt).
+// the label `xlong` (CMakeLists.txt), not `long`, which would triple that gate.
 TEST_CASE("WLAN-11e_study: the whole 720 s run clean", "[.w11e-full]") {
     Run r = run(1415, 720.0);
     std::printf("720 s, seed 1415: %llu events, %.1f s wall\n",
