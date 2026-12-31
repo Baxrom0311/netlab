@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 111
+    open findings: 110
 
 ## Settled by a reading, and NOT a finding
 
@@ -5184,37 +5184,51 @@ should not spend it again.
   turned off alone, the refport `[w62]` test and the moving test fail: in 300 s no station's AP
   connectivity changes (nine failed checks).
 
-### W63 — every station loses its first AP 0.02 to 0.12 s later than in the reference
+### W63 — every station lost its first AP 0.02 to 0.12 s later than in the reference: the reference measures distances on the earth
 
-- **Module:** wireless, refport (case WLAN-11e_study)
-- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides; its cause is
-  not established. The declaration made roaming times reported, not banded
-  (`sim/validation/cases/wlan-11e-study.md`, section 6); this records them.
+- **Module:** netmodel, wireless, refport, registry (case WLAN-11e_study)
+- **Status:** closed 2026-12-31, VERIFIED by measurement on both sides and by prediction: geometry
+  alone gives all sixteen loss times of seed 1415 on each side to the beacon. Open from earlier the
+  same day as a difference whose cause was not established.
 - **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:1099-1172`
   (`wlan_ap_reliability_eval`: a beacon not received multiplies the reliability by 0.8, and under
-  the threshold the station scans); `/home/user/opnet_std/pipeline_stages/wlan_power.ps.c:223-259`
-  (a beacon under the reception threshold is evaluated as not received).
-- **Ours:** the same code, on the propagation of `sim/modules/wireless/src/pipeline.cpp` and the
-  receiver of `sim/modules/wireless/src/medium.cpp`.
-- **What differs:** the time of each station's first `-1` in `Wireless Lan.AP Connectivity`,
-  twenty-run means, ours then the reference's: Background-1 229.624 and 229.524 s, Best Effort-1
-  230.903 and 230.823, Video-1 239.082 and 238.962, Best Effort-2 244.303 and 244.282, Background-2
-  251.723 and 251.634, Voice-2 254.022 and 253.982, Voice-1 266.103 and 266.022, Video-2 274.222
-  and 274.183. For Voice-1 and Video-2 the reference's figure leaves out seed 6939, where both lose
-  BSS 1 at 253.98 s and rejoin it at 254.5 s; ours do not in that seed. For every station each of
-  our twenty times is later than each of the reference's; over its seeds each side spreads by at
-  most 0.03 s. The later changes of BSS lag by the same order, to the 0.1 s the roam listing
-  resolves. Producer: `reduce11e.py` and `band_rule.py` on the twenty
-  `netlab_wlan_11e_tests "[.w11e-seed]"` runs of the tip with main `d9620672` merged (`46eaeb48`),
-  Release GCC 15.2, 2026-12-31, against the capture of the same day. The runs of `eb3bc344`, before
-  that merge, give the same times to 0.001 s.
+  0.5 the station scans); `/home/user/opnet_std/pipeline_stages/wlan_power.ps.c:72-83` (the path
+  loss from `OPC_TDA_RA_START_DIST`) and `:223-259` (a beacon under the reception threshold is
+  evaluated as not received); the placement of the network, finding K84.
+- **Ours:** `sim/modules/netmodel/src/geometry.cpp` (`metre_grid_lat_long`, `geocentric`,
+  `earth_distance`), measured through by `sim/modules/netmodel/src/pipeline.cpp` (closure and
+  propagation delay) and `sim/modules/wireless/src/pipeline.cpp` (the receiver group); the
+  placement read by `wireless::earth_anchor_of` in `sim/modules/wireless/src/medium.cpp`, and
+  declared by `sim/modules/validate/src/case_wlan_11e.cpp`.
+- **What differed, and why:** the reference has no network that is not on its map.
+  `WLAN-11e_study.nt.m` puts its metre subnet `WLAN Network` in the degree world at longitude
+  -53.212, latitude 24.871, spans 0.679 by 0.496 degrees, and the reference measures the distance
+  between two nodes as the chord between their geocentric points, each point's longitude divided
+  by the cosine of its own latitude (K84). That mapping is not a rigid motion: 30 km east of the
+  subnet's corner, a station 654 m north of the access point is about 1 m further from it on the
+  earth than on the grid (890.035 against 889.056 m at one point of Video-1's path). Ours measured
+  flat metres, so each station's received beacon power crossed -95 dBm (954.150 m in free space at
+  2.437 GHz with c = 3e8) later. The counting was the same on both sides -- four beacons in a row
+  under the threshold, the -1 written when the fourth ends, on the 0.02 s beacon grid plus the
+  beacon's airtime -- and so was every other piece of the roam. The lag grew with the station's
+  north-south offset: one beacon for Best Effort-2 (85 m), six for Video-1 (654 m).
+  `sim/tools/opnet/probes/wlan-11e-study/w63_earth.py` predicts, for every station and both BSS
+  losses, the reference's time from the earth distance and ours (before this) from the flat one,
+  each to the beacon (the -1 is written at the end of the predicted beacon, or at the MAC's next
+  event within 0.015 s). A network may now declare where it is (`corner latitude`, `corner
+  longitude` or `grid unit` "degrees" on its top object, from the document's `extensions`), and
+  the medium then measures every distance as the reference does; WLAN-11e_study declares the
+  subnet's corner. A network that declares nothing keeps flat metres and every distance it had.
 - **Observable:** the AP connectivity of every station, and the throughput and delay around each
-  roam. Whether the received beacon power or the evaluation differs is not measured. For scale,
-  by arithmetic and not measured: at 0.003 W, 2.437 GHz and the -95 dBm threshold, free space
-  puts the threshold about 954 m from the access point, and a station moves at 13.3 m/s (1600 m in
-  120 s, `sim/validation/cases/wlan-11e-study.md`, section 1); a distance that differs by 0.1 %,
-  about 1 m, moves the crossing by about 0.07 s. Positions here are flat metres on the scenario's
-  plane (section 2 there).
+  roam.
+- **Tests:** `netlab_netmodel_tests` ("metre_grid_lat_long and geocentric give the reference's
+  figures (K84's probe)", "earth_distance is the geocentric chord, and longer than the grid's where
+  latitudes differ (W63)", "radio_closure and radio_propdel measure through the network's placement
+  when it has one (W63)"); `netlab_wireless_tests` (the receiver group, closure and propdel, and
+  the medium reading the placement); `netlab_refport_tests` ("op_ima_obj_pos_get places a metre
+  grid at the corner the network declares"); `netlab_registry_tests` ("the document's placement on
+  the earth goes onto the top object"); `netlab_wlan_11e_moving` (each station loses BSS 1 within
+  one beacon interval of the reference's time in seed 1415).
 
 ### W64 — after the first roam the two QAPs forward more, and the global media access delay is three times the reference's
 
@@ -13717,23 +13731,34 @@ should not spend it again.
   its own position with spans in its parent's units, and a child's metres run east and SOUTH of
   its upper-left corner, the longitude divided by the cosine of the point's own latitude.
 - **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ima_obj_pos_get`, `lat_long`) follows
-  all of that, and `sim/modules/registry/src/instantiate.cpp` (`place_node`) copies the document's
-  position onto each node. The document's x and y are metres with no grid unit and no anchor
-  (`sim/docs/netmodel.md` 2.3), so the shim reads our top level as a metre grid whose corner is
-  latitude 0, longitude 0. The KP of the same name, `kp::op_ima_obj_pos_get` in
+  all of that, through the one implementation of the mapping and the geocentric point that the
+  radio medium measures its distances with (`metre_grid_lat_long`, `geocentric` in
+  `sim/modules/netmodel/src/geometry.cpp`, since 2026-12-31, finding W63), and
+  `sim/modules/registry/src/instantiate.cpp` (`place_node`) copies the document's position onto
+  each node. Since 2026-12-31 a network may declare where its top-level metre grid is: `corner
+  latitude` and `corner longitude` (or `grid unit` "degrees") on its top object, which
+  `registry::instantiate` copies from the document's `extensions`; the shim then answers from that
+  corner. A network that declares nothing is read as a metre grid whose corner is latitude 0,
+  longitude 0 -- the choice that is ours. The KP of the same name, `kp::op_ima_obj_pos_get` in
   `sim/modules/process/src/kp.cpp`, still answers x, y and the altitude repeated as z.
-- **What differs:** the latitude and longitude of a node of one of our networks are ours, not
-  anything the reference would say of the same document, because the reference has no network
-  that is not on its map. Distances agree to the curvature: two nodes 100 m apart in our document
-  are 100 m apart in the geocentric answer. A point at a pole is not reproduced (the reference's
-  longitude there is its libm's reading of a division by cos 90 degrees). The native KP disagrees
-  in its last three results for every caller.
+- **What differs:** narrowed 2026-12-31. For a network that declares its placement, nothing the
+  probe measured. For one that does not, the latitude and longitude of its nodes are ours, not
+  anything the reference would say, because the reference has no network that is not on its map.
+  Near the corner at latitude 0 the distances agree with the grid's to the curvature (two nodes
+  100 m apart are 100 m apart in the geocentric answer); away from the equator they do not,
+  because each point's longitude is divided by the cosine of its own latitude, which stretches the
+  distance between points that differ in latitude by about x tan(latitude) dy / R -- about 1 m in
+  954 for WLAN-11e_study, which is finding W63. A point at a pole is not reproduced (the
+  reference's longitude there is its libm's reading of a division by cos 90 degrees). The native
+  KP disagrees in its last three results for every caller.
 - **Observable:** a reference model that uses a node's latitude or longitude for anything other
-  than a distance -- none of the ported models does; `Plane` discards all six (`Plane.pr.c:153`).
+  than a distance, in a network that declares no placement -- none of the ported models does;
+  `Plane` discards all six (`Plane.pr.c:153`).
 - **Tests:** `netlab_refport_tests`, "op_ima_obj_pos_get answers a degree-grid node as the reference
   did" (probe node g1, all six figures), "op_ima_obj_pos_get refuses a module as the reference
   does", "op_ima_obj_pos_get places our metre grid with its corner at 0, 0" (the choice that is
-  ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory".
+  ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory",
+  "op_ima_obj_pos_get places a metre grid at the corner the network declares".
 
 ### K160 — a once-a-run log flag of the reference makes a two-partition run differ by thread count
 

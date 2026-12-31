@@ -48,8 +48,12 @@ symbol stands for are read from `wlan_dispatch.pr.m`'s symbol map, through
 `sim/tools/opnet/prm_attrs.py`. The Reversed QAP carries no symbol: its 49 values are written out
 in the `.nt.m` and are copied into the builder as they are.
 
-Two things are ours. Positions are taken as flat metres on the scenario's plane. A station's
-trajectory is the `.trj` file's four waypoints, relative to where it starts.
+One thing is ours: a station's trajectory is the `.trj` file's four waypoints, relative to where it
+starts. Until 2026-12-31 positions were also taken as flat metres on the scenario's plane; since
+then the network declares where the reference puts it on the earth, the upper-left corner of the
+metre subnet `WLAN Network` (centre -53.21227373068434, 24.87070640176599 and spans
+0.679249448123602 by 0.4961147902869619 degrees, read from the `.nt.m`'s subnet record), and every
+distance is the reference's geocentric chord. That was finding W63 (section 13).
 
 ## 3. The first run (2026-12-30)
 
@@ -267,9 +271,44 @@ every station's load and throughput over [180, 720).
 
 ## 12. What is left
 
-- **W63 to W66**, open: the late roams, the QAPs' excess and the media access delay, the stamp of
-  an unstamped packet, Background-2's delay. W65 needs a reference probe, and until it is settled
+- **W64 to W66**, open: the QAPs' excess and the media access delay, the stamp of an unstamped
+  packet, Background-2's delay. W63, the late roams, is closed (section 13). W65 needs a reference probe, and until it is settled
   seven delay statistics cannot be compared.
 - **The HCF statistics.** The `WLAN (Per HCF Access Category)` series are still read by no test.
 - **A `ValidationCase`.** The comparison is a script run by hand (`reduce11e.py`, `band_rule.py`);
   it becomes a gate once W64 and W65 are settled.
+
+## 13. W63: the reference measures distances on the earth (2026-12-31)
+
+Each station's first loss of BSS 1 was traced on both sides in seed 1415: ours from our run, the
+reference's from the capture's own series at full precision. The roam is the same code on both
+sides. A beacon under -95 dBm is evaluated as not received (`wlan_power.ps.c:223-259`), each miss
+multiplies the reliability by 0.8, and the fourth in a row takes it under 0.5
+(`wlan_support.ex.c:1099-1172`); the -1 is then written when that fourth beacon ends, which puts
+it on the 0.02 s beacon grid plus the beacon's airtime, 0.65 ms (0.81 ms for BSS 2), on both sides.
+What differed is which beacon was the first under the threshold.
+
+In free space with c = 3e8 at 2.437 GHz the threshold is 954.150 m from the access point. Measured
+on flat metres that predicts all sixteen of our losses (BSS 1 and BSS 2) to the beacon. The
+reference places the metre subnet on the earth (section 2) and measures the chord between
+geocentric points, each point's longitude divided by the cosine of its own latitude (finding K84).
+Thirty kilometres east of the subnet's corner that stretches the distance between two points that
+differ in latitude by about x tan(latitude) dy / R. That is up to 1.2 m at the threshold, so the
+reference's stations cross it earlier; the effect grows with a station's north-south offset from
+the access point. Measured that way, the same formula predicts all sixteen of the reference's
+losses to the beacon. The flat prediction less the earth one, which is what our times less the
+reference's were to the beacon, in seconds, as printed by
+`sim/tools/opnet/probes/wlan-11e-study/w63_earth.py` (2026-12-31):
+
+| station | BSS 1 | BSS 2 |
+|---|---|---|
+| Voice-1 | 0.080 | 0.080 |
+| Voice-2 | 0.040 | 0.060 |
+| Video-1 | 0.120 | 0.120 |
+| Video-2 | 0.040 | 0.040 |
+| Background-1 | 0.100 | 0.120 |
+| Best Effort-1 | 0.080 | 0.080 |
+| Best Effort-2 | 0.020 | 0.000 |
+| Background-2 | 0.080 | 0.100 |
+
+The network now declares its placement, and the medium measures through it (finding W63).
