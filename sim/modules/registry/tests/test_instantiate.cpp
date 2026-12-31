@@ -17,6 +17,14 @@
 using namespace netlab;
 using namespace netlab::registry;
 
+// dist_source (the [confinement] cases) allocates its per-row parameter array once, in
+// dist_source_sv_init (refport/ref/src/dist_source.pr.c:137), and its termination block is empty;
+// validate/src/main.cpp suppresses the same procedure for the same reason. Named by procedure, so
+// an allocation of ours is still checked. MEASURED 2026-12-31 without it on d5af03fb (GCC 15.2
+// Debug, ASan): 192 bytes in 8 allocations over this file's [confinement] cases.
+extern "C" const char* __lsan_default_suppressions();
+extern "C" const char* __lsan_default_suppressions() { return "leak:dist_source_sv_init\n"; }
+
 namespace {
 
 model::Value dbl(double v) {

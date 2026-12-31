@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 // GCC 15 raises -Wmaybe-uninitialized false positives from inside its own <regex> headers as
 // soon as this translation unit is optimised: std::function's move constructor is inlined into
 // std::__detail::_NFA<...>::_M_insert_subexpr_begin/_end, and the diagnostic points at
@@ -53,10 +54,12 @@ std::string shell_quote(const std::string& s) {
 }
 
 // Runs the netlab binary with `args`, capturing stdout and stderr separately.
-Exec exec_netlab(const std::vector<std::string>& args, const TempDir& tmp) {
+// `env`, when given, is one NAME=value put before the command.
+Exec exec_netlab(const std::vector<std::string>& args, const TempDir& tmp, const std::string& env = {}) {
     const auto out_file = (tmp / "stdout.txt").string();
     const auto err_file = (tmp / "stderr.txt").string();
-    std::string cmd = shell_quote(NETLAB_CLI_EXE);
+    std::string cmd = env.empty() ? std::string() : env + " ";
+    cmd += shell_quote(NETLAB_CLI_EXE);
     for (const auto& a : args) cmd += " " + shell_quote(a);
     cmd += " >" + shell_quote(out_file) + " 2>" + shell_quote(err_file);
     Exec e;
@@ -243,17 +246,23 @@ model::Model confined_model() {
 
 }  // namespace
 
-TEST_CASE("a confined model runs partitioned, and a run that got fewer partitions than asked says why") {
+TEST_CASE("a confined model runs partitioned and a run given fewer partitions than asked says why") {
     // Until 2026-12-31 both runs below aborted at dist_source's first invocation: round-robin put
     // dA and dB in two partitions. The partitioner now keeps them in one; when that costs a
     // partition, one line on stderr says so before the run, naming the model and the nodes.
     TempDir tmp("e2e_confined");
     const auto model_path = write_model(confined_model(), tmp / "confined.nlm");
-    const auto two = exec_netlab({"run", model_path, "--partitions", "2", "--out", (tmp / "r2").string()}, tmp);
+    // dist_source allocates its row table in dist_source_sv_init and its termination block is
+    // empty (refport/ref/src/dist_source.pr.c:137), so a sanitized netlab would end with
+    // LeakSanitizer's exit code. Suppressed for that procedure only, as validate/src/main.cpp does.
+    const auto supp = tmp / "lsan.supp";
+    { std::ofstream(supp) << "leak:dist_source_sv_init\n"; }
+    const std::string env = "LSAN_OPTIONS=" + shell_quote("suppressions=" + supp.string() + ":print_suppressions=0");
+    const auto two = exec_netlab({"run", model_path, "--partitions", "2", "--out", (tmp / "r2").string()}, tmp, env);
     CAPTURE(two.out, two.err);
     CHECK(two.code == 0);
     CHECK(two.err.find("netlab: note:") == std::string::npos);  // dA, dB in 0 and s in 1: two, as asked
-    const auto four = exec_netlab({"run", model_path, "--partitions", "4", "--out", (tmp / "r4").string()}, tmp);
+    const auto four = exec_netlab({"run", model_path, "--partitions", "4", "--out", (tmp / "r4").string()}, tmp, env);
     CAPTURE(four.out, four.err);
     CHECK(four.code == 0);
     CHECK(four.err.find("netlab: note: --partitions 4 gives 3 partitions (4 without confinement): dist_source keeps "
