@@ -39,102 +39,144 @@ Two consequences, both deliberate here:
 See `reference-findings.md` N6 for the measurement and
 `~/netlab-oracles/opnet/ema/refroot/rng-n2-n3-n6/` for the vectors.
 
-### Proposal, not adopted: key a process's stream by its name and not by its object id (2026-12-31)
+### A stream is keyed by a name, not by an object id (adopted 2026-12-31)
 
-A design note for the owner to decide. Nothing in the code is changed by it.
+Adopted by the coordinator on 2026-12-31 and in the code since. It was written first as a
+proposal; the measurements it rested on are kept below.
 
-**What a process's stream is keyed by today.** `sim/modules/process/src/module.cpp`, where a
-module creates a process: `Rng(seed, (node object id << 32) | module object id, n)`, with `n`
-the count of processes that module has created so far. An object id is the object's position
-in ONE list of everything the network holds (`Network::new_object` in
-`sim/modules/process/src/network.cpp`: nodes, modules, packet streams, statistic wires, links,
-buses and taps all take the next index).
+**What it replaced.** Where a module creates a process, the stream was
+`Rng(seed, (node object id << 32) | module object id, n)`, `n` being the count of processes
+that module has created. An object id is the object's position in ONE list of everything the
+network holds (`Network::new_object` in `sim/modules/process/src/network.cpp`: nodes, modules,
+packet streams, statistic wires, links, buses and taps all take the next index).
 
-**The finding: any object created earlier shifts every later key.** Not only reordering the
-modules of a node. One more node, stream, statistic wire or link created before a module gives
-that module, and every module after it, another object id and so another stream. Measured
-2026-12-31 on main `4f55ce41` (GCC 15.2, unoptimised with ASan and UBSan, a throwaway case in
-`netlab_process_tests`, not committed): three modules, seed 1, each printing its first draw.
+**The finding that decided it: any object created earlier shifted every later stream.** Not
+only reordering the modules of a node. One more node, stream, statistic wire or link created
+before a module gave that module, and every module after it, another object id and so another
+stream. Measured 2026-12-31 on main `4f55ce41` (GCC 15.2, unoptimised with ASan and UBSan, a
+throwaway case in `netlab_process_tests`, not committed): three modules, seed 1, each taking
+one draw. The streams are named here by the letter of the first row.
 
 | network built as | `n.a` | `n.b` | `m.a` |
 |---|---|---|---|
-| `n.a`, `n.b`, `m.a` | id 2, `71d4321aa576d7cd` | id 3, `18e5038d6fa0ff3e` | id 5, `842ad1018f346d27` |
-| `n.b`, `n.a`, `m.a` (two modules of one node swapped) | id 3, `18e5038d6fa0ff3e` | id 2, `71d4321aa576d7cd` | id 5, unchanged |
-| `m.a`, `n.a`, `n.b` (the nodes in the other order) | id 4, `61beac6406942914` | id 5, `24eb4593376ee68b` | id 2, `71d4321aa576d7cd` |
-| one unrelated node `zz` created first, then as the first row | id 3, `357b97158a66b80d` | id 4, `27dd8e595e92f565` | id 6, `f092ea37f8305b8b` |
+| `n.a`, `n.b`, `m.a` | id 2, stream A | id 3, stream B | id 5, stream C |
+| `n.b`, `n.a`, `m.a` (two modules of one node swapped) | id 3, stream B | id 2, stream A | id 5, stream C |
+| `m.a`, `n.a`, `n.b` (the nodes in the other order) | id 4, a fourth stream | id 5, a fifth | id 2, stream A |
+| one unrelated node `zz` created first, then as the first row | id 3, a sixth | id 4, a seventh | id 6, an eighth |
 
-In the second row the two modules exchanged streams. In the third and fourth, every process
-draws from a stream it did not have before; in the fourth nothing about the three modules
-changed at all. The same build of the same network twice gives the first row twice.
+In the second row the two modules exchanged streams. In the third, two processes draw from
+streams nobody had and the third from the one `n.a` had. In the fourth all three draw from
+streams nobody had, and nothing about the three modules changed at all. The same build of the same network twice gives the first row twice.
+`sim/modules/process/tests/test_stream_keys.cpp` holds the fourth row as a test: it failed
+before the switch (7 of its 28 assertions, at `5a6e227b`) and passes since.
 
-Why it matters now: finding K192 (`reference-findings.md`) is that a library device creates its
-modules in name order where the reference's node model has another order. Putting that right
-re-keys every process of every library device, and so re-draws every stochastic result in the
-tree, for a change that is about the order of begsim interrupts and nothing else. The same
-holds for any later change to what a device document creates and when.
+This is order-independence and nothing else. The determinism contract (`CONTRACT.md`: the same
+seed gives bit-identical results whatever the thread count, the partitioning and the platform)
+was met by the object id too, and is met by the name. What is added is that two descriptions
+of the same network, differing in the order they create things or in what else they create,
+draw the same.
 
-**What the determinism contract requires, and what it does not.** `CONTRACT.md`: the same seed
-gives bit-identical results, whatever the thread count, the partitioning and the platform. The
-key in use meets that: an object id depends on none of the three. So does every key below. The
-contract does not ask that two descriptions of the same network, differing in the order they
-create things, give the same results. That is the property this proposal would add; it is a
-choice, not a repair of a contract violation.
+**Neither key is the reference's.** The reference has one generator for the whole simulation
+(the section above, finding N6), so there draw order is event order and no per-process key
+exists to copy. Keying by name moves nothing toward it or away from it.
 
-**The reference offers no key to copy.** It has one generator for the whole simulation (the
-section above, finding N6), so there draw order is event order and no per-process key exists.
+**The key.** `rng::name_key` (`sim/modules/rng/include/netlab/rng/name_key.hpp`): the name's
+bytes in 8-byte little-endian words through the splitmix64 finalizer, then its length. Our own
+code, fixed and platform-independent; never `std::hash`. `rng::sub_key(key, salt)` derives a
+second key from a first, for a second stream of the same owner. Six streams were keyed by a
+creation index and all six are keyed by a name now:
 
-**The keys that exist, and what each costs.**
+| stream | where | name |
+|---|---|---|
+| a process's | `sim/modules/process/src/module.cpp` | `node.module`; the substream is still the count of processes the module has created |
+| a node's own generator | `sim/modules/netmodel/src/network.cpp` | the node's name, sub-key "NODE_GEN" |
+| a receiver channel's | the same file | `node.module`, sub-key "RX_CHAN_", substream the channel |
+| propagation: shadowing, fading, Jakes, the line-of-sight condition | `sim/modules/wireless/src/propagation.cpp` through `RunContext::node_key` and `channel_key` | the two nodes' names, or the two channels' `node.module` with a sub-key per channel |
+| a wireless receiver's error draws | `WirelessShared::rx_rng` in `sim/modules/wireless/src/medium.cpp` | `node.module`, sub-key "RX_ERR__", substream the channel |
+| PIM's register-suppression interval | `sim/modules/multicast/src/pim.cpp` | the PIM module's `node.module`, sub-key "PIM_REGS" |
 
-| key | unchanged when | changes when | cost |
-|---|---|---|---|
-| object id (today) | threads, partitions, platform | anything at all is created earlier | none: it is what is there |
-| creation index of the module within its node, with the node's name | another node changes | modules of one node are reordered, which is exactly K192's case | does not solve the case that raised the question |
-| the reference's own object id, from the node model file | the file is unchanged | the model is built by hand or from a device document, which carries no such id today | exists only for imported models |
-| hash of the hierarchical name, `node.module` | creation order of anything; objects added or removed elsewhere | the node or the module is renamed | below |
+Mobility already keyed its streams by a hash of the node's name (`key_of` in
+`sim/modules/netmodel/src/mobility.cpp`, FNV-1a) and is unchanged. The receiver's sub-key also
+ends the collision `wireless.md` listed between `rx_rng` and a root process's coordinate in a
+network of 257 nodes or more.
 
-The name is already unique where it has to be: `add_node` refuses a second node of a name, and
-`add_module` refuses a second module of a name in a node whatever its kind. The third
-coordinate, the count of processes the module has created, stays: child processes are created
-by one module's own execution, which is serial, so that count does not depend on threads.
+Two things about propagation that are not obvious. A pair of nodes is ordered "lower key
+first" where it was "lower node id first"; only the magnitude of the displacement is used
+there (base station and terminal are told apart by altitude, the breakpoint distance is a
+product, Jakes is on the unordered pair, Nakagami is keyed transmitter to receiver by design),
+so the sign of the vector decides nothing. And the 3GPP custom-condition callback is a user's
+hook that has to know which nodes it is judging: it is still called with the caller's node
+ids, lower id first, never with keys (`RunContext::node_of_key`;
+`sim/modules/wireless/tests/test_propagation.cpp` checks it).
 
-There is a precedent in the tree. Mobility keys its streams by a hash of the node's NAME
-(`key_of` in `sim/modules/netmodel/src/mobility.cpp`, FNV-1a), so a node's trajectory already
-survives reordering. Three other keys are creation indices like the process's and have the
-same property: a node's own generator and a receiver channel's
-(`sim/modules/netmodel/src/network.cpp`, by node index and module index), and propagation
-(`sim/modules/wireless/src/propagation.cpp`, by two keys its caller supplies). A decision here
-should say whether it covers those too.
+**A collision is refused, by name.** Two distinct names hashing to one 64-bit key would share a
+stream silently. `rng::NameKeys` holds every key a network has handed out, and `add_node` and
+`add_module` fail with both names when a second name arrives at a key already held
+(`sim/modules/process/tests/test_stream_keys.cpp` forces one through the test seam
+`NetworkConfig::stream_key_hash`). `netmodel` holds its own registry and refuses the same way;
+that refusal is covered at the registry (`sim/modules/rng/tests/test_name_key.cpp`), not by a
+forced collision through `netmodel` itself. The names are already unique where they have to
+be: `add_node` refuses a second node of a name, and `add_module` a second module of a name in
+a node whatever its kind.
 
-Costs of the name key:
+**What it costs.**
 
 * **Time: nothing that shows.** A stream is built once per process. Measured 2026-12-31, GCC
   15.2 at `-O2`, one thread, machine load 12, two runs: building a stream and taking one draw
-  costs 8.6-9.7 ns from an object id, 37.0-37.9 ns from a splitmix chain over a 47-byte name
+  costs 8.6-9.7 ns from an object id, 37.0-37.9 ns from the splitmix chain over a 47-byte name
   and 39.0-52.1 ns from FNV-1a over it. Thirty nanoseconds a process, once.
-* **Collisions: none found, and the bound is small.** Two names hashing to one 64-bit key
-  would share a stream silently. 4 000 000 distinct three-part names gave 0 collisions with
-  the splitmix chain; the expected number for n names is about n squared over 2 to the 65th,
-  4e-7 for those four million. A network could also check its keys for a duplicate when it
-  starts and refuse to run, which makes the failure loud; that check is not written.
-* **A rename becomes a re-seed.** Today a rename changes nothing and a reorder changes
-  everything; with the name key it is the other way round. Results would be tied to names in
-  documents and tests, which are stable, and not to construction order, which K192 shows is not.
-* **Every stochastic result is drawn again, once.** The switch itself re-keys every process.
-  How many tests pin a value that depends on a draw, and would need their figure measured
-  again: **unmeasured** (it takes one full run with the key changed). A static estimate only,
-  by grep at `4f55ce41`: of 499 test sources outside the reference's copies, 188 mention a seed
-  and 71 of those also mention a distribution or another random source. A file can match
-  without pinning a drawn value and pin one without matching. The validation cases compare
-  aggregates within tolerances over fixed seed lists, so they would be re-measured, not
-  expected to fail; that too is unmeasured.
+* **Collisions: none found.** 4 000 000 distinct three-part names gave 0 collisions; the
+  expected number for n names is about n squared over 2 to the 65th, 4e-7 for those.
+* **A rename is a re-seed.** Before, a rename changed nothing and a reorder changed
+  everything; now it is the other way round.
+* **Every stochastic result was drawn again, once.** Below.
 
-**Recommendation.** Adopt the name key, and do it BEFORE finding K192 is fixed, so that the
-tree's stochastic figures are drawn again once and not twice: once for the key, after which
-reordering a device's modules moves no stream. If it is not adopted, K192's fix and every later
-change to creation order has to carry the 141-statistic comparison and a re-pinning of whatever
-it moves. What the owner has to decide: whether order-independence is wanted at the price of
-one re-draw of everything, and whether the three index-keyed streams of `netmodel` and
-`wireless` go with it.
+**The streams are independent.** Measured 2026-12-31, GCC 15.2 Release at `962e0e2b`, on the
+65 names of the `wlan-pcf-vs-dcf` case (every node and every `node.module`), the first 1000
+draws of each, seeds 1415 and 9265. Pairwise correlation over the 2080 pairs: root mean square
+0.0310 to 0.0325 where independent streams give 1/sqrt(1000) = 0.0316; largest 0.105 to
+0.129; the same for substream 1 and for the receiver sub-key; all 195 streams together, 18 915
+pairs, 0.0319 and 0.0317 with a largest of 0.134. The object-id key measured the same way:
+0.0317 and 0.0319, largest 0.123. Shifted by one to four draws: largest 0.127. The keys of
+two names differ in 31.89 bits of 64 on average (20 to 45); the 242 pairs of names one
+character apart (`PCF_wkstn 7.source` and `PCF_wkstn 8.source`, and so on) differ in 26 to 44
+bits and their first draws are unrelated.
+
+**What the re-draw moved, and how it was told from a change of behaviour.** The method is the
+part worth keeping: a salt mixed into the key (an environment variable in a measurement
+patch, never committed) gives as many re-draws of the whole tree as wanted, under the new key
+and, mixed into every keyed stream of `cae27278`, under the old one. A figure that moved with
+the switch is a re-draw if the old key under salts moves the same way.
+
+* **The 141 statistics of the validation suite** (GCC 15.2 Release, `cae27278` against
+  `962e0e2b`, the Release reports byte-identical to the Debug ones): 26 moved, 13 toward the
+  reference and 13 away; aloha 12 of 12, mm1 6 of 6, rip 5 of 72, ospf 3 of 8, the other six
+  cases none. Every case passes on both sides. `stb-initial` went from 17 of 21 passing to 21,
+  `stb-new-root` from 19 to 21, `dist-outcome-visualizer` from 7 of 8 to 8.
+* **`wlan-pcf-vs-dcf`** went from 21 passing to 20 with one inconclusive, and that is where
+  the control was needed: under 16 salts of each key no statistic of the 21 differs between
+  the two keys by two standard errors (largest 1.77), and the old key itself reads 19 or 20 in
+  4 of its 16. Main's 21 was one favourable draw. The gate now states the measured spread
+  (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 6), and what the 32 runs showed besides
+  -- ours reading low under both keys -- is finding K212.
+* **Tests.** Seventeen cases in ten test binaries failed on the first run with the new key.
+  Each was run under 20 salts before anything was touched. None was a change of behaviour and
+  none was simply given a new number where a statement could be made instead:
+
+  | test | what it said | what it says now |
+  |---|---|---|
+  | `process/tests/test_processes.cpp`, per-process streams | expected streams computed from the object id | computed from `rng::name_key("node.module")` through the same public function |
+  | `apps/tests/test_dist.cpp`, two N4 cases | the first positive draw of one seed is the second | the rule for whichever draw is first positive, over seeds 1 to 16 |
+  | `apps/tests/test_std_apps.cpp` (rlogin), `test_media.cpp` (video) | pinned draws | the draw order itself, against runs with constant distributions; no pin |
+  | `ethernet/tests/test_csmacd.cpp`, collision | one pinned backoff outcome | the four outcomes of the first backoff, each with its exact start times, 32 seeds; at least two collisions when both draw the same slot |
+  | `model/tests/test_eth_coax_mac.cpp`, K72 | the outcome of one draw | both outcomes, read from the run, seeds 1 to 16 |
+  | `multicast/tests/test_pim.cpp`, register-stop | a flag read after a drawn timer could have cleared it | the flag read before the earliest the timer can fire |
+  | `tcp/tests/test_bbr.cpp`, dumbbell | bound above the rate as a real number | bound at the rate as Linux's fixed point holds it |
+  | `wireless/tests/test_medium.cpp`, 1 Mbit/s | no rejection in one run | 8 seeds: every MSDU delivered, rejections under 5 % of receptions begun |
+  | `ethernet/tests/test_hub.cpp`, efficiency | within the formula's bound, one run | the same as `CHECK_NOFAIL`, and the measured band over 8 seeds: finding K213 |
+  | `wireless/tests/test_hidden_terminal.cpp`, light load | success above 0.9, one run | the same as `CHECK_NOFAIL`, and the measured band over 8 seeds: finding K214; the heavy-load ratio as a mean over the 8 seeds |
+  | `wireless/tests/test_wireless_findings.cpp` W7, `test_wlan_dcf_findings.cpp` W40 and W32 | pinned counts | re-pinned, each with its range over 20 salts in the comment |
+  | `model/tests/test_atm_devices.cpp`, the UNI call | pinned packets of a run cut at a drawn boundary | run to 1 s and re-pinned |
 
 ## Distributions
 Own implementations, no `std::*_distribution`: uniform, exponential (inversion), normal (Box-Muller,
