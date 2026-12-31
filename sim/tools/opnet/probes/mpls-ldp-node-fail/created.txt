@@ -1,0 +1,87 @@
+K154 case 2 (MPLS: B down from 45 to 70 s on a single LSP): what the VM visits did, 2027-01-01.
+PROVENANCE: ours. Listings archived outside the repo, under the tags named below, at
+~/netlab-oracles/opnet/ema/refroot/mpls-ldp-node-fail/{v2-listings,v3-listings}/.
+
+The question (finding K154, sim/docs/mpls.md M30 (a)): when B fails mid-run and recovers, does its
+LDP discovery's self-interrupt chain die (the hello at 61 s falls inside the outage and is
+withheld), does A drop its hello adjacency to B, and does the LSP through B come back after 70 s?
+The reference writes no statistic or trace for the first two (mpls_discovery_mgr writes none; the
+only LSP statistics are the reroute and recovery times, setup time and traffic), so the plan
+accepted by the coordinator was to observe them through printf lines in instrumented copies of
+two installed process models shadowing the installation's in op_models for one visit.
+
+
+V2 (read-only export, no run): nlmp_v2.sh. Clean.
+  nlmp_v2.sh check            NL_POLLER_OK; 0 op_runsim* images
+  nlmp_v2.sh base v2b         op_models 868 names (modlong 875 lines); installation 13101 lines
+  nlmp_v2.sh gen              v2-gen.txt (sha256 of the VM's original, CRLF:
+                              8d125a825b0b4439565b39f297c21d956111f4713dbd728c8aa6cc078098474d).
+                              nlgen net MPLS-LDP_with_CSPF wrote NLMPexnet.em.c, 562 075 lines,
+                              staged at ~/netlab-oracles/opnet/ema/refroot/mpls-ldp-node-fail/v2/
+                              (sha256 db5f66a0dde6cbdbe9d8c180a706c7025b0bf97b781640b0b4b82013f49abac4).
+                              nlgen node ethernet2_slip8_gtwy failed ("unable to read model file"):
+                              it is a derived model (.nd.d) of ethernet2_slip8_gtwy_adv, whose
+                              export we already hold (~/netlab-oracles/opnet/ema/nodes/).
+  nlmp_v2.sh clean v2b v2c    1 name deleted (NLMPexnet.em.c); op_models names, sizes and times,
+                              its directories, op_admin and the installation all 0 differing.
+
+  What the export settled: the routers carry explicit addresses, OSPF on every interface, MPLS
+  enabled per interface, LDP Status Disabled with Discovery Configuration "Default" (link hellos
+  Enabled, Link Hello Message Interval 20 s, Link Hello Hold Time 1000000 s, the same defaults
+  as our ldp.hpp), Traffic Assignment Mode "IGP Shortcuts" and Traffic Mapping "None"; the LSPs
+  are OBJ_NT_PATH "MPLS_E-lsp_dyn_adv" with a two-element "circuit" array (ingress, egress),
+  Setup Parameters Start Time 150 s and Recovery Parameters "Default"; the FEC names are the
+  egress routers' loopbacks.
+
+
+V3 (build and one run): v3-do-not-run/. FAILED, AND IT WROTE INTO THE INSTALLATION.
+  nlmp_v3.sh check            NL_POLLER_OK; 0 op_runsim* images
+  nlmp_v3.sh base v3b         op_models 868 names (modlong 875 lines), no mpls_* name; equal to
+                              v2b; installation 13101 lines
+  nlmp_v3.sh run              v3-do-not-run/run.txt (sha256 of the VM's original, CRLF:
+                              225f2d4297426e790991ccdf1e1f3823f89d7788bcf7e078a79d37677cbc411d)
+    - op_mkema built NLMPmk.
+    - `shadow` read mpls_discovery_mgr and mpls_ldp_mgr with Ema_Model_Read, every marker matched
+      exactly one line (105- and 2994-line function blocks), and wrote each under its own name.
+      Two faults, both found only by this visit:
+        1. Ema_Model_Write put the files where the models had been read from,
+           C:\Program Files\OPNET\14.5.A\models\std\mpls, over the installed .pr.m, and NOT into
+           the primary model directory the documentation names (op_models). nlfix.em.c had only
+           ever written under new names, which do go to op_models.
+        2. Ema_Model_Attr_Set of "function block" with the list pointer Ema_Model_Attr_Get had
+           returned emptied it ("function block now 0 lines"): the written models had empty
+           function blocks.
+    - `net` read MPLS-LDP_with_CSPF and kept Birmingham (A), Atlanta Access (B), Atlanta (C), their
+      two PPP_SONET_OC3 links and the MPLS Configuration node, the LSP "Birmingham - Seattle" with
+      its egress moved to Atlanta and Start Time 10 s; added the Failure Recovery node (Atlanta
+      Access Fail 45 s, Recover 70 s); every read-back as intended; NLMP3.nt.m written to op_models.
+    - op_runsim regenerated both (now empty) process models in std\mpls, failed to compile them,
+      also compiled mpls_config there (no dev32 object had existed), and aborted at T=0
+      ("Error encountered rebuilding repository -- unable to proceed"). No simulated event, no
+      NLMP line: none of the three questions was answered.
+    - The in-batch clean deleted 10 names (the NLMP build products, NLMP3.nt.m, NLMP3.run.out and
+      three op_admin\tmp copies, among them mpls_discovery_mgr.pr.tmp.c and mpls_ldp_mgr.pr.tmp.c,
+      which had been in the v3b listing before the visit: the guard checked op_models only).
+  nlmp_v3.sh clean v3b v3c    2 names deleted (NLMPrun.bat, op_admin\tmp\cc_err_1388); afterwards
+                              op_models names, sizes and times 0 differing, its directories 0;
+                              op_admin 2 differing (the two .pr.tmp.c above); the installation 28
+                              differing lines, all in std\mpls:
+      overwritten  mpls_discovery_mgr.pr.m   9 982 (12/15/2007 01:50 PM)  -> 6 390
+                   mpls_ldp_mgr.pr.m       195 573 (01/16/2008 09:55 PM)  -> 75 746
+      regenerated  mpls_discovery_mgr.pr.c  18 723 (12/10/2026 07:16 AM)  -> 15 308
+                   mpls_ldp_mgr.pr.c       150 347 (12/10/2026 07:16 AM)  -> 36 475
+      deleted      mpls_discovery_mgr.dev32.i0.pr.obj  90 602 (12/10/2026 05:21 AM)
+                   mpls_ldp_mgr.dev32.i0.pr.obj       318 895 (12/10/2026 05:21 AM)
+      new          mpls_config.dev32.i0.pr.obj 75 991 and mpls_config.pr.c 20 057 (12/31/2026 08:29 PM)
+      (VM clock; the opt32 objects untouched.) Also probably rewritten, not visible in a
+      names-only listing: op_admin\tmp\mpls_config.pr.tmp.c.
+  Stopped there and reported. The repair is v3-do-not-run/nlmp_restore.sh, from a kit the
+  coordinator extracted read-only from the stopped VM image of 2026-12-21
+  (~/netlab-oracles/opnet/restore-mpls-v3/, SHA256SUMS); it was not run when this was written.
+
+  v3-do-not-run/ holds what ran, unchanged except that nlmp_v3.sh now refuses `run` (its header
+  says why): NLMPmk.em.c.in and the NLMPmk.em.c generated from it by nlmp_shadow_spec.py (the
+  probe lines and markers), and expected/*.diff, the probe lines as a diff against the installed
+  .pr.c (1 line in mpls_discovery_mgr, 14 in mpls_ldp_mgr). Any later shadow would have to write
+  under a private name and rename the file inside op_models, set a freshly built list rather than
+  the pointer Attr_Get returns, and guard op_admin\tmp as well; none is proposed.

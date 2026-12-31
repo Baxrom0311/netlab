@@ -1,0 +1,158 @@
+=== op_mkema: 
+
+
+---------------------------------------------------------
+Ema executable program (NLMPmk.dev32.i0.em.x) produced.
+---------------------------------------------------------
+
+=== shadow: 
+NLMP_SHADOW mpls_discovery_mgr: function block has 105 lines
+NLMP_SHADOW mpls_discovery_mgr: marker 0 matched 1 line(s), line index 72
+NLMP_SHADOW mpls_discovery_mgr: function block now 0 lines (+1)
+NLMP_SHADOW mpls_discovery_mgr: wrote mpls_discovery_mgr.pr.m
+NLMP_SHADOW mpls_ldp_mgr: function block has 2994 lines
+NLMP_SHADOW mpls_ldp_mgr: marker 1 matched 1 line(s), line index 708
+NLMP_SHADOW mpls_ldp_mgr: marker 2 matched 1 line(s), line index 783
+NLMP_SHADOW mpls_ldp_mgr: marker 3 matched 1 line(s), line index 1289
+NLMP_SHADOW mpls_ldp_mgr: marker 4 matched 1 line(s), line index 1346
+NLMP_SHADOW mpls_ldp_mgr: marker 5 matched 1 line(s), line index 1786
+NLMP_SHADOW mpls_ldp_mgr: marker 6 matched 1 line(s), line index 900
+NLMP_SHADOW mpls_ldp_mgr: marker 7 matched 1 line(s), line index 1011
+NLMP_SHADOW mpls_ldp_mgr: marker 8 matched 1 line(s), line index 1164
+NLMP_SHADOW mpls_ldp_mgr: marker 9 matched 1 line(s), line index 1961
+NLMP_SHADOW mpls_ldp_mgr: marker 10 matched 1 line(s), line index 2278
+NLMP_SHADOW mpls_ldp_mgr: marker 11 matched 1 line(s), line index 2376
+NLMP_SHADOW mpls_ldp_mgr: marker 12 matched 1 line(s), line index 2520
+NLMP_SHADOW mpls_ldp_mgr: marker 13 matched 1 line(s), line index 2713
+NLMP_SHADOW mpls_ldp_mgr: marker 14 matched 1 line(s), line index 2756
+NLMP_SHADOW mpls_ldp_mgr: function block now 0 lines (+14)
+NLMP_SHADOW mpls_ldp_mgr: wrote mpls_ldp_mgr.pr.m
+NLMP_SHADOW_END rc=0
+
+<<< Recoverable Error >>>
+  * Time:      20:29:40 Thu Dec 31 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+=== net: 
+NLMP_NET: demand: 10 found, 0 kept, 10 destroyed
+NLMP_NET: keep path 'Birmingham - Seattle'
+NLMP_NET: path: 5 found, 1 kept, 4 destroyed
+NLMP_NET: path egress reads back as 'Atlanta'
+NLMP_NET: LSP Start Time reads back as 10.000
+NLMP_NET: keep link 'Birmingham <-> Atlanta Access'
+NLMP_NET: keep link 'Atlanta <-> Atlanta Access'
+NLMP_NET: link: 36 found, 2 kept, 34 destroyed
+NLMP_NET: keep node 'MPLS Configuration'
+NLMP_NET: keep node 'Birmingham'
+NLMP_NET: keep node 'Atlanta Access'
+NLMP_NET: keep node 'Atlanta'
+NLMP_NET: node: 30 found, 4 kept, 26 destroyed
+NLMP_NET: after the prune the path egress reads 'Atlanta'
+NLMP_NET: failure table reads back with 2 row(s)
+NLMP_NET: 5 fixed node(s) in the written network
+NLMP_NET: wrote network model 'NLMP3'
+NLMP_NET_END rc=0
+
+<<< Recoverable Error >>>
+  * Time:      20:29:40 Thu Dec 31 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      20:29:43 Thu Dec 31 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'Atlanta': missing model ethernet2_slip8_gtwy; site 'Atlanta Access': missing model ethernet2_slip8_gtwy; site 'Birmingham': missing model ethernet2_slip8_gtwy; site 'MPLS Configuration': missing model mpls_config_object; site 'failrec': missing model Failure Recovery; link 'Atlanta <-> Atlanta Access': missing model PPP_SONET_OC3; link 'Birmingham <-> Atlanta Access': missing model PPP_SONET_OC3
+
+=== R: start 20:29:43.81 deadline 600 s
+=== R: ENDED by itself, no op_runsim* image left, polled 0 s, at 20:29:48.23
+=== NLMP3 output: 
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLMP3                                                |
+|-----------------------------------------------------------------------------|
+------------ Error(s) Reported by Compiler --------------
+Location                                                                      Line Message
+Unknown                                                                          1  static function 'void mpls_discovery_mgr_hello_send()' declared but not defined
+        C:/Program Files/OPNET/14.5.A/models/std/mpls/mpls_discovery_mgr.pr.c   35 
+
+---------------------------------------------------------
+
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Process model (mpls_discovery_mgr) compilation failed                       |
+| due to error on source line (486)                                           |
+| Errors given in file (C:\Users\Docker\op_admin\tmp\cc_err_1400)             |
+|-----------------------------------------------------------------------------|
+------------ Error(s) Reported by Compiler --------------
+Location                                                                Line Message
+wait [Exit]                                                               61  'mpls_ldp_mgr_end_of_sim_process' undefined; assuming extern returning int
+init2 [Exit]                                                              43  'mpls_ldp_topo_start' undefined; assuming extern returning int
+Unknown                                                                    1  static function 'void mpls_ldp_mgr_discovery_init()' declared but not defined
+        C:/Program Files/OPNET/14.5.A/models/std/mpls/mpls_ldp_mgr.pr.c  114 
+
+---------------------------------------------------------
+
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Process model (mpls_ldp_mgr) compilation failed                             |
+| due to error on source line (518)                                           |
+| Errors given in file (C:\Users\Docker\op_admin\tmp\cc_err_1400)             |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Recoverable Error >>>                                                   |
+| Object repository construction failed                                       |
+| Process model (C:\Program Files\OPNET\14.5.A\models\std\mpls\mpls_ldp_mgr.pr.c) compilation failed, see error messages in (C:\Users\Docker\op_admin\tmp\cc_err_1400) |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_rebuild)                    |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| <<< Program Abort >>>                                                       |
+| Error encountered rebuilding repository -- unable to proceed                |
+| T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)                       |
+|-----------------------------------------------------------------------------|
+
+<<< Program Abort >>>
+  * Time:      20:29:44 Thu Dec 31 2026
+  * Product:   modeler (32-bit)
+  * Package:   Simulation Kernel
+  * Function:  sim_load_repos_load
+  * Error:     Error encountered rebuilding repository -- unable to proceed
+               T (0), EV (-), MOD (NONE), PROC (sim_load_repos_load)
+
+=== listings after the run, before the clean:
+=== clean, exact names:
+deleted NLMPmk.em.c
+deleted NLMPmk.dev32.i0.em.obj
+deleted NLMPmk.dev32.i0.em.pdb
+deleted NLMPmk.dev32.i0.em.x
+deleted NLMPmk.dev32.i0.em.x.manifest
+deleted NLMP3.nt.m
+deleted NLMP3.run.out
+deleted tmp\mpls_discovery_mgr.pr.tmp.c
+deleted tmp\mpls_ldp_mgr.pr.tmp.c
+deleted tmp\NLMPmk.em.tmp.c
+=== shadow names left in op_models:
+NLMP_END

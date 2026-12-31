@@ -1,0 +1,8 @@
+--- installed/mpls_discovery_mgr.pr.c
++++ shadow/mpls_discovery_mgr.pr.c
+@@ -179,4 +179,5 @@
+ 	/* Send the packet out */
+ 	op_pk_send (hello_pkt, strm_to_tpal);
++	printf ("NLMP t=%.9f HELLO_TX node=%s dest=%s next=%.9f end=%.9f\n", op_sim_time (), local_tpal_addr, remote_dest, op_sim_time () + interval_time, hello_end_time); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	/* Schedule a self interrupt for the next hello update */
