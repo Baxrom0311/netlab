@@ -158,10 +158,9 @@ TEST_CASE("a node failure takes its interfaces down and a recovery brings them b
     CHECK(!r2->ospf_active);
     for (const auto& i : r2->interfaces) {
         CHECK(i->oper_state == InterfaceState::Down);
-        // No adjacency survives. A Hello that still arrives can put a neighbour back into
-        // `Init` -- the header check does not look at the interface state, and in our engine a
-        // failure interrupt does not stop the node's other modules -- but nothing reaches 2-Way,
-        // because a Down interface sends no Hello of its own.
+        // No adjacency survives: a disabled node's modules take no interrupt (finding K154), so a
+        // Hello that arrives while R2 is down waits in IP's stream until the recovery flushes it,
+        // and a Down interface sends no Hello of its own.
         CHECK(i->count_at_least(NeighborState::TwoWay) == 0);
     }
     // R1's neighbour died on its inactivity timer and the far subnets are gone.

@@ -581,6 +581,12 @@ private:
     // (finding K190). Begin- and end-simulation interrupts and scheduled procedure calls are not
     // withheld: what the reference does with them at a disabled node is not measured.
     bool node_withholds(IntrptType t, ObjId source, SimTime now) const;
+    // The node this module is failing, while it runs inside its node's own failure interrupt or
+    // inside a synchronous delivery made from one (forced remote interrupts, forced streams, and
+    // what those deliver in turn); kInvalidObjId otherwise. The reference interrupts before it
+    // disables the node (finding K190), so what the node's modules deliver to each other there
+    // is delivered -- IP relaying the node's failure to its clients is one (finding K154).
+    ObjId failing_node_ = kInvalidObjId;
 };
 
 // What a radio medium answers for the op_radio_* KPs. Process does not depend on any medium, so

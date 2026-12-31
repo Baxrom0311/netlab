@@ -15567,7 +15567,9 @@ should not spend it again.
   consumed and not delivered, and nothing is deferred; a stream arrival is put in its stream with
   no interrupt, a statistic wire's level is kept as a masked one's, and the regular sequence goes
   on. The node's own failure interrupt (at the failure instant) and its recovery interrupt are
-  delivered. A transceiver is exempt, since the reference's has no process and ours refuses an
+  delivered, and so is what the node's modules deliver to each other synchronously from inside
+  their failure interrupt (forced remote interrupts and streams, IP's relay of the failure to its
+  clients among them), since the reference interrupts before it disables (K190). A transceiver is exempt, since the reference's has no process and ours refuses an
   outage's arrivals itself (K152). Begin- and end-simulation interrupts and scheduled procedure
   calls are still delivered: not measured, ours (`sim/docs/process.md` 8.1c). On our kernel the
   probe's runs `k`, `e` and `c` now print the reference's lines for s1 inside each of its outages,
@@ -15579,7 +15581,8 @@ should not spend it again.
 - **What would settle it:** settled by the run above, and ours changed to agree.
 - **Tests:** `netlab_process_tests "[k154]"` (`sim/modules/process/tests/test_link_failure.cpp`:
   self, remote, forced remote, stream, statistic wire and a link's failure withheld during an
-  outage and none deferred, the waiting packet taken by the next arrival, a transceiver running
+  outage and none deferred, a chain of forced remote interrupts from inside the node's own failure
+  interrupt delivered, the waiting packet taken by the next arrival, a transceiver running
   through it; the same at 1 and 2 partitions and 1, 2 and 4 threads);
   `netlab_process_tests "begsim, regular, endsim, fail and recover interrupts"` and "failure
   interrupts: disabled, local only and network wide" (`test_streams.cpp`); the probe's twin,

@@ -576,6 +576,21 @@ void ProcessorModule::take_level(int index, double value, std::uint64_t seq) {
     if (seq != 0) w.seq = seq;
 }
 
+namespace {
+// Restores a module's failing_node_ when the delivery or event that set it is over.
+class FailingScope {
+public:
+    explicit FailingScope(ObjId& slot) : slot_(slot), saved_(slot) {}
+    FailingScope(const FailingScope&) = delete;
+    FailingScope& operator=(const FailingScope&) = delete;
+    ~FailingScope() { slot_ = saved_; }
+
+private:
+    ObjId& slot_;
+    ObjId saved_;
+};
+}  // namespace
+
 bool ProcessorModule::node_withholds(IntrptType t, ObjId source, SimTime now) const {
     if (!node_may_fail_) return false;
     if (t == IntrptType::BeginSim || t == IntrptType::EndSim || t == IntrptType::Procedure) return false;
@@ -595,9 +610,11 @@ KpStatus ProcessorModule::deliver_now(ProcessorModule& dest, Interrupt in, packe
     if (dest.part_ != part_) return kp_fail(KpError::CrossPartition);
     if (net_->after_end(kctx_->now())) return kp_fail(KpError::SimEnded);
     if (dest.disabled_) return kp_fail(KpError::Disabled);
-    if (dest.node_withholds(in.type, in.source, kctx_->now())) {
+    if (failing_node_ != dest.node_ && dest.node_withholds(in.type, in.source, kctx_->now())) {
         // Its node is disabled (finding K154): no interrupt. A packet still goes into its input
-        // stream, where it waits, as the reference leaves one; the caller is not told.
+        // stream, where it waits, as the reference leaves one; the caller is not told. Not from
+        // inside the node's own failure interrupt, which the reference runs before it disables
+        // the node (finding K190; failing_node_).
         if (pk) {
             if (in.strm < 0 || static_cast<std::size_t>(in.strm) >= dest.in_.size()) return kp_fail(KpError::InvalidStream);
             dest.in_[static_cast<std::size_t>(in.strm)].queue.push_back(std::move(*pk));
@@ -647,7 +664,12 @@ KpStatus ProcessorModule::deliver_now(ProcessorModule& dest, Interrupt in, packe
         dest.instat_[static_cast<std::size_t>(in.stat)].value = in.stat_value;
         dest.instat_[static_cast<std::size_t>(in.stat)].written = true;
     }
-    r = dest.dispatch(in, target);
+    {
+        // The receiver runs inside this delivery, so inside the same failure interrupt, if any.
+        FailingScope fs(dest.failing_node_);
+        dest.failing_node_ = failing_node_;
+        r = dest.dispatch(in, target);
+    }
     if (--dest.nesting_ == 0) dest.reap();
     return r;
 }
@@ -713,6 +735,10 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     if (env->type == IntrptType::Stat) in.stat = env->index;
 
     ScopedContext sc(this, &ctx, &in);
+    // Inside its node's own failure interrupt the node still takes what its modules deliver to
+    // each other (finding K190: the reference interrupts before it disables).
+    FailingScope fs(failing_node_);
+    failing_node_ = env->type == IntrptType::Fail && env->source == node_ ? node_ : kInvalidObjId;
     ++nesting_;
     switch (env->type) {
         case IntrptType::Stream: {

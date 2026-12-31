@@ -742,9 +742,13 @@ the next arrival's `op_pk_get` takes it first, and `ip/ip_dispatch.pr.c:8961-896
 streams at a recovery. A statistic wire's level is kept as a masked one's is; the regular sequence
 goes on. Two interrupts are delivered: the node's own failure interrupt at the failure instant,
 which the reference delivers before it disables the node (finding K190), and its recovery
-interrupt, when it is enabled again. The check is `ProcessorModule::node_withholds`, made in the
-module's event handler and in every synchronous delivery (`deliver_now`: forced remote
-interrupts, forced streams), and only for a module whose node has a timeline. **A transceiver is
+interrupt, when it is enabled again. For the same reason what the node's modules deliver to each
+other synchronously from inside their own failure interrupt -- a forced remote interrupt or a
+forced stream, and what that delivery delivers in turn -- is delivered: IP relays the node's
+failure to its clients that way (`IpDispatch::handle_fail_rec`). The check is
+`ProcessorModule::node_withholds`, made in the module's event handler and in every synchronous
+delivery (`deliver_now`), and only for a module whose node has a timeline; `failing_node_` carries
+"inside this node's failure interrupt" down a chain of synchronous deliveries. **A transceiver is
 exempt**: the reference's has no process -- its pipeline is the kernel's -- and ours refuses what
 arrives during an outage itself (K152), so withholding its interrupts would leave in its stream a
 frame the reference never holds. **Not measured, and ours:** begin- and end-simulation interrupts

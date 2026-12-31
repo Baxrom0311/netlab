@@ -407,13 +407,28 @@ K154Run run_k154(std::uint32_t parts, std::uint32_t threads) {
     auto rx = add_scripted(net, "rx");
     auto f = add_scripted(net, "f");
     auto tx = add_scripted(net, "tx");
+    auto rr = add_scripted(net, "r");
+    rr->failure = FailMode::LocalOnly;
+    auto q = add_scripted(net, "q");
     const ObjId bm = add_proc(net, "nb", "m", "m", pb);
     const ObjId bgen = add_proc(net, "nb", "gen", "gen", pb);
     const ObjId brx = add_proc(net, "nb", "rx", "rx", pb, ModuleKind::PtRx);
     (void)add_proc(net, "na", "a", "a", 0);
     const ObjId atx = add_proc(net, "na", "tx", "tx", 0, ModuleKind::PtTx);
     (void)add_proc(net, "nc", "f", "f", pb);  // in b's partition: a remote interrupt cannot cross one
+    const ObjId br = add_proc(net, "nb", "r", "r", pb);
+    const ObjId bq = add_proc(net, "nb", "q", "q", pb);
+    (void)br;
     const ObjId nb = net.object(bm).parent;
+    // Inside the node's own failure interrupt the node still takes what its modules deliver to
+    // each other, and so does a delivery made from that delivery (the reference interrupts
+    // before it disables, finding K190): r forces 11 to q, which forces 12 to m, all at 1.0.
+    rr->on_intrpt = [nb, bq](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::Fail && in.source == nb) (void)op_intrpt_force_remote(11, bq);
+    };
+    q->on_intrpt = [bm](Process&, const Interrupt& in) {
+        if (in.type == IntrptType::Remote && in.code == 11) (void)op_intrpt_force_remote(12, bm);
+    };
     REQUIRE(net.add_stream(bgen, bm, StreamAttrs{.src_index = 0, .dest_index = 0}));
     REQUIRE(net.add_statwire(brx, bm, StatwireAttrs{.src_stat = "Test.Busy", .dest_index = 0}));
     LinkAttrs la;
@@ -474,12 +489,14 @@ TEST_CASE("K154 a disabled node's modules take no interrupt but their own failur
     INFO(r.messages);
     REQUIRE(r.errors == 0);
     using T = IntrptType;
-    // Withheld, none deferred: self 1.25, remote 1.3125, the stream arrival 1.375, the statistic
+    // Delivered at 1.0: the remote interrupt 12, forced from inside the node's own failure
+    // interrupt by way of q. Withheld, none deferred: self 1.25, remote 1.3125, the stream arrival 1.375, the statistic
     // wire 1.46875, the link's failure 1.5 and recovery 1.75, the forced remote 1.625. The stream
     // arrival of 2.375 is the first stream interrupt, and its op_pk_get takes the packet that
     // waited since 1.375 (100 bits), not its own (200).
     const std::vector<std::tuple<IntrptType, double, int, std::uint64_t>> want = {
-        {T::Self, 0.5, 1, 0},    {T::Fail, 1.0, 0, 0},   {T::Recover, 2.0, 0, 0}, {T::Remote, 2.25, 8, 0},
+        {T::Self, 0.5, 1, 0},    {T::Remote, 1.0, 12, 0}, {T::Fail, 1.0, 0, 0},  {T::Recover, 2.0, 0, 0},
+        {T::Remote, 2.25, 8, 0},
         {T::Stream, 2.375, 0, 100}, {T::Self, 2.5, 3, 0}, {T::Remote, 2.625, 10, 0}, {T::Stat, 2.75, 0, 0},
     };
     CHECK(k154_seen(r, "nb.m") == want);
