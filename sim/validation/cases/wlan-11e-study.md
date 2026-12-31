@@ -265,18 +265,22 @@ inside bands that those runs had widened past any value.
 Every statistic of [10, 180), the stations standing still, is equal or inside its band, and so is
 every station's load and throughput over [180, 720).
 
-### 11.1 Under the name key (2026-12-31)
+### 11.1 Under the name key (2027-01-01)
 
 Since 2026-12-31 a module's random stream is keyed by its name and not by its object id
-(`sim/docs/rng.md`), so the twenty seeds are another draw on our side and the figures of the
-table above, which are the old key's, moved. The same comparison at `afe64421`, the merge of
-that change with main `1dd46a8c` (GCC 15.2 Release, `netlab_wlan_11e_tests "[.w11e-seed]"`,
-`reduce11e.py ours`, `band_rule.py`, one run): of 79 statistics 9 equal, 53 inside, 10 outside,
-7 invalid -- the same four counts, and the same ten and the same seven.
+(`sim/docs/rng.md`), so the twenty seeds are another draw on our side and every figure of ours
+in sections 11 and 14, which are the old key's, moved. The same comparison at `24784f33`, the
+merge of that change with main `e2ace695` (W65's fix included; GCC 15.2 Release,
+`netlab_wlan_11e_tests "[.w11e-seed]"`, `reduce11e.py ours`, `band_rule.py`, one run,
+2027-01-01): of 79 statistics 9 equal, 57 inside, 13 outside, none invalid -- the counts of
+section 14, and the same thirteen statistics.
 
 | statistic, window [180, 720) | ours | reference | difference | band | finding |
 |---|---|---|---|---|---|
 | global media access delay | 0.0324 s | 0.0110 s | +194 % | 20 % | W64 |
+| global delay | 0.1262 s | 0.04489 s | +181 % | 20 % | W64 |
+| Reversed QAP delay | 2.887 s | 1.237 s | +133 % | 20 % | W64 |
+| Default QAP delay | 1.869 s | 0.6826 s | +174 % | 30 % | W64 |
 | Reversed QAP throughput | 14 869 bit/s | 10 505 bit/s | +41.5 % | 6 % | W64 |
 | Default QAP throughput | 24 339 bit/s | 19 739 bit/s | +23.3 % | 5 % | W64 |
 | global throughput | 755 383 bit/s | 746 440 bit/s | +1.20 % | 0.7 % | W64 |
@@ -284,36 +288,44 @@ that change with main `1dd46a8c` (GCC 15.2 Release, `netlab_wlan_11e_tests "[.w1
 | Background-2 delay (inside, at 4.1 standard errors) | 0.008232 s | 0.008093 s | +1.71 % | 2 % | W66 |
 
 **Does the verdict spread move with the key?** Measured the way `wlan-pcf-vs-dcf` was: the
-twenty seeds under 8 re-draws of each key besides its own draw, the name key at `afe64421`
-with a salt mixed into the name hash and the old object-id key at main `1dd46a8c` with a salt
-mixed into the stream id, GCC 15.2 Release, neither salt committed. Counts of equal / inside /
-outside / invalid over the nine runs of a key:
+twenty seeds under 8 re-draws of each key besides its own draw, the name key at `24784f33`
+with a salt mixed into the name hash and the old object-id key at main `e2ace695` with a salt
+mixed into the stream id, GCC 15.2 Release, neither salt committed. Inside / outside over the
+nine runs of a key, 9 equal and none invalid in every one:
 
-- object id (main `1dd46a8c`), inside / outside / invalid: 5 of 9 read 52 / 11 / 7; 3 of 9 read 53 / 10 / 7; 1 of 9 read 54 / 9 / 7.
-- name (`afe64421`): 4 of 9 read 53 / 10 / 7; 4 of 9 read 52 / 11 / 7; 1 of 9 read 56 / 6 / 8.
+- object id (main `e2ace695`): 5 of 9 read 56 / 14; 3 read 57 / 13; 1 read 58 / 12.
+- name (`24784f33`): 4 of 9 read 57 / 13; 4 read 56 / 14; 1 read 61 / 9.
 
-The spread does not move. What the four findings rest on holds under both keys in every run:
+The spread does not move. What the three open findings rest on holds under both keys in every
+run (mean difference and its range over the nine runs):
 
 | | object id, 9 runs | name, 9 runs |
 |---|---|---|
 | W64, global media access delay | +191.8 % (186.7 to 195.7), outside in 9 | +191.4 % (186.1 to 197.4), outside in 9 |
+| W64, global delay | +178.7 % (174.0 to 182.2), outside in 9 | +178.2 % (173.2 to 184.1), outside in 9 |
+| W64, Reversed QAP delay | +130.5 % (123.5 to 134.6), outside in 9 | +133.0 % (128.1 to 136.4), outside in 9 |
+| W64, Default QAP delay | +171.7 % (167.7 to 175.8), outside in 9 | +168.4 % (156.6 to 175.8), outside in 9 |
 | W64, Reversed QAP throughput | +42.4 % (41.0 to 43.9), outside in 9 | +42.2 % (41.5 to 43.9), outside in 9 |
 | W64, Default QAP throughput | +23.1 % (21.4 to 24.6), outside in 9 | +22.8 % (21.7 to 24.4), outside in 9 |
 | W64, global throughput | +1.37 % (1.19 to 1.59), outside in 9 | +1.32 % (1.09 to 1.56), outside in 9 |
 | W63, the six banded first roams | outside in 9, 9, 9, 9, 9 and 8 | outside in 9, 9, 8, 8, 8 and 8 |
-| W65, invalid delays | the same 7 in 9 | the same 7 in 9, and Best Effort-2's as well in one |
 | W66, Background-2 delay | +2.77 % (1.79 to 3.47), mean z 4.86, outside in 5 | +2.55 % (1.71 to 3.09), mean z 4.72, outside in 4 |
+
+W65 stays closed under both: no run of the 18 has an invalid statistic. (Before #407 the same
+18 runs, at `afe64421` and main `1dd46a8c`, had the same seven invalid in every run and an
+eighth, Best Effort-2's delay, in one run of the name key.)
 
 Two things the re-draws add. W66's difference is there in all 18 runs at more than four
 standard errors on average, and whether the band calls it outside is the draw's (9 of 18);
 the old key's own draw read +3.46 %, the top of its range. And a first roam that falls inside
 its band does so because one of our seeds has an early extra roam, as the reference's seed
 6939 has: it happens under both keys (one station in one run of the old key, four in one run
-of the name key), and in the other runs the six read late by the same 0.02 to 0.12 s.
+of the name key, which is that key's 61 / 9), and in the other runs the six read late by the
+same 0.02 to 0.12 s.
 
-**The tests.** No test of this case was pinned to an old-key draw: at `afe64421` (GCC 15.2
-Release, one run) `netlab_wlan_11e_moving` passed in 3.7 s inside `ctest -j4 -LE
-"long|extended"` (129 of 129), and `ctest -j4 -L extended` passed 2 of 2 in 62 s.
+**The tests.** No test of this case was pinned to an old-key draw: at `24784f33` (GCC 15.2
+Release, one run) `netlab_wlan_11e_moving` passed in 9.3 s inside `ctest -j4 -LE
+"long|extended"` (129 of 129), and `ctest -j4 -L extended` passed 2 of 2 in 19 s.
 
 ## 12. What is left
 

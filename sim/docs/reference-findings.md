@@ -5327,9 +5327,9 @@ should not spend it again.
   [10, 180) as well. Producer as for W63, Release GCC 15.2, 2026-12-31.
 - **Observable:** Background-2's delay.
 - **Under other draws, 2026-12-31.** With streams keyed by name (`sim/docs/rng.md`) the declared
-  seeds read +1.71 %, 4.1 standard errors, inside a 2 % band (`afe64421`, GCC 15.2 Release). The
+  seeds read +1.71 %, 4.1 standard errors, inside a 2 % band (`24784f33`, GCC 15.2 Release). The
   title's 3.2 to 3.5 % was the old key's draw, the top of its range: over nine draws of each key
-  (its own and 8 re-draws; `sim/validation/cases/wlan-11e-study.md`, section 11.1) the
+  (its own and 8 re-draws, the name key at `24784f33` and the old one at main `e2ace695`; `sim/validation/cases/wlan-11e-study.md`, section 11.1) the
   difference is +2.77 % on average under the old key (1.79 to 3.47; mean z 4.86; outside its band
   in 5 of 9) and +2.55 % under the name key (1.71 to 3.09; mean z 4.72; outside in 4 of 9). The
   difference is in all 18 runs; which side of the band it falls is the draw's.
