@@ -162,6 +162,23 @@ target_include_directories(netlab_wlan_11e_tests PRIVATE src)
 target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
 add_test(NAME netlab_wlan_11e_smoke COMMAND netlab_wlan_11e_tests "[w11e][smoke]")
 add_test(NAME netlab_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[w11e][determinism]")
+add_test(NAME netlab_wlan_11e_moving COMMAND netlab_wlan_11e_tests "[w11e][moving]")
+# The moving test (300 s, the roaming regression guard: every station leaves BSS 1 and joins BSS 2)
+# has no label, so every ordinary `ctest` runs it. It is not `long` although it is short enough
+# (156 s under Clang 21.1.8 Debug with ASan and UBSan, 2026-12-31): the long gate is run as
+# `ninja netlab-validate && ctest -L "long|agreement"`, and that target does not build
+# netlab_wlan_11e_tests, so a `long` label would make the gate report it as not run.
+# The scenario's whole 720 s, once and at 1, 2 and 4 threads. Label `extended`, NOT `long`: `long`
+# is the gate every wlan/refport change runs, and these would triple it. The label must not CONTAIN
+# `long` either, because ctest's -L is a regular expression: `xlong`, the first name, was picked up
+# by `ctest -L "long|agreement"` (measured 2026-12-31, the Release tree of 86ef6c5e). Their names
+# carry `validate_suite`, so that the usual `-E "collisions|validate_suite"` leaves them out as
+# well; `-LE extended` leaves out exactly these, `-L extended` runs exactly these.
+add_test(NAME netlab_validate_suite_extended_wlan_11e_full COMMAND netlab_wlan_11e_tests "[.w11e-full]")
+add_test(NAME netlab_validate_suite_extended_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[.w11e-full-determinism]")
+set_tests_properties(netlab_wlan_11e_moving PROPERTIES TIMEOUT 2400)
+set_tests_properties(netlab_validate_suite_extended_wlan_11e_full PROPERTIES LABELS extended TIMEOUT 3600)
+set_tests_properties(netlab_validate_suite_extended_wlan_11e_determinism PROPERTIES LABELS extended TIMEOUT 10800)
 
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links

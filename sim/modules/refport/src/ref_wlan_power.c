@@ -6,8 +6,9 @@
  * threshold at :183 (strict `>`), the promotion at :194-201, the WLAN reception end at :210-216,
  * the noise demotions at :223 and :259, and the reception-end update for every frame above the
  * threshold at :292-306. The reference's packet and TDA calls are replaced by arguments and a
- * return value, except in nl_wlan_power_beacon_eval, which makes the reference's own calls on the
- * packet. */
+ * return value, except in nl_wlan_power_beacon_eval, nl_wlan_power_neighbor_reject and
+ * nl_wlan_ecc_neighbor_reject, which make the reference's own calls on the packet. The last is
+ * wlan_ecc.ps.c's, not wlan_power.ps.c's: it reads back what the second writes. */
 #include <opnet.h>
 
 /* wlan_support.h brings in oms_basetraf_ext.h, oms_bgutil.h and oms_tan.h, which declare procedures
@@ -110,6 +111,25 @@ int nl_wlan_power_beacon_eval(void* state, void* pk) {
     wlan_ap_reliability_eval (pkptr, OPC_FALSE, rx_state_ptr->roaming_info_ptr);
     op_prg_mt_mutex_unlock (rx_state_ptr->roaming_info_ptr->roam_info_mutex);
     return 1;
+}
+
+/* :199-201, verbatim (the packet comes in as a void*): a powerful frame the channel match made
+ * noise, promoted to valid, is marked as a neighbouring BSS's. */
+void nl_wlan_power_neighbor_reject(void* pk) {
+    Packet* pkptr = (Packet*) pk;
+
+    op_pk_nfd_set_int32 (pkptr, "Accept", WLANC_NEIGHBOR_BSS_PKT_REJECT);
+}
+
+/* pipeline_stages/wlan_ecc.ps.c:59 and the first half of :63, verbatim but for the initial value
+ * (the reference leaves current_status uninitialised; every WLAN frame the MAC sends carries the
+ * field, wlan_mac_hcf.pr.c:4262 and the like). */
+int nl_wlan_ecc_neighbor_reject(const void* pk) {
+    const Packet* pkptr = (const Packet*) pk;
+    int current_status = OPC_TRUE;
+
+    op_pk_nfd_get_int32 (pkptr, "Accept", &current_status);
+    return current_status == WLANC_NEIGHBOR_BSS_PKT_REJECT;
 }
 
 void nl_wlan_power_rx_times(const void* state, NlWlanRxTimes* out) {

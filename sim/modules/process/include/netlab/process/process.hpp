@@ -184,9 +184,18 @@ public:
     void confine_to_one_partition(std::string model) { one_partition_.insert(std::move(model)); }
     bool confined_to_one_partition(std::string_view model) const { return one_partition_.contains(model); }
 
+    // A model that stands for one of the reference's kernel transceivers (a point-to-point or bus
+    // transmitter or receiver, a radio one), which have no process there. A module running one
+    // is exempt from finding K154 as a transceiver-kind module is: it keeps its interrupts while
+    // its node is disabled, and refuses what arrives in an outage itself (K152). Marking twice is
+    // not an error.
+    void mark_kernel_transceiver(std::string model) { transceivers_.insert(std::move(model)); }
+    bool kernel_transceiver(std::string_view model) const { return transceivers_.contains(model); }
+
 private:
     std::map<std::string, ProcessFactory, std::less<>> m_;
     std::set<std::string, std::less<>> one_partition_;
+    std::set<std::string, std::less<>> transceivers_;
     std::map<std::string, AttrDeclarer, std::less<>> declarers_;
     std::vector<std::pair<std::string, NetworkInit>> inits_;
 };

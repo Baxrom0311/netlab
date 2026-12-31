@@ -146,8 +146,10 @@ struct RxGroupCriteria {
     // the flag is the seam, and `wireless.md` fact 3 records those criteria.
     bool rx_group_config_present = false;
     // A non-overlapping receiver is kept anyway when its node or ours has roaming enabled, since
-    // either may change channel mid-run (`:736-781`). This module implements no roaming at all, so
-    // the predicates are empty and nothing is exempt; they are the seam for when it does.
+    // either may change channel mid-run (`:736-781`). This module's own MAC implements no roaming,
+    // so the predicates are empty and nothing is exempt; they are the seam for when it does. The
+    // reference's MAC (refport) roams, and calls `wlan_rxgroup_reduce` itself with the exemptions
+    // in place, so `refport::install_wlan_stages` turns this pruning off (finding W60).
     std::function<bool(const ChannelRef&)> roaming_rx;
     bool roaming_tx = false;
     bool operator==(const RxGroupCriteria&) const = delete;
@@ -219,6 +221,10 @@ public:
     // RadioPipeline has none and `complete()` is false.
     const Stage& stage(StageId s) const;
     const RxGroupStage& rxgroup() const { return rxgroup_; }
+    // The criteria `standard` built the receiver-group stage from, so that a scenario can change
+    // one of them and rebuild it (`set_rxgroup(stages::rxgroup(c))`). A pipeline whose stage was
+    // set by `set_rxgroup` still answers with the criteria `standard` was given.
+    const RxGroupCriteria& rxgroup_criteria() const { return group_; }
     bool complete() const;
 
     // ---- the phases the medium drives --------------------------------------------------------
@@ -245,6 +251,7 @@ public:
 private:
     std::vector<Stage> stages_{kStageCount};  // index 0 (RxGroup) unused
     RxGroupStage rxgroup_;
+    RxGroupCriteria group_{};
 };
 
 // ---- the default stage implementations -------------------------------------------------------
