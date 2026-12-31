@@ -187,3 +187,46 @@ run's rate differs from another's by 10 to 17 per cent, and its queue size and d
 per-run spread about as large as their mean. That is what section 2 said could make those numbers
 inconclusive with twenty runs; whether it does is known when our side has run. The second reading
 of section 2 has not been computed yet.
+
+## 6. Our side's builder (2026-12-31)
+
+`sim/modules/validate/src/case_rpg_self_similar.cpp` builds the seven nodes and six links of the
+scenario's attribute dump (`NLVCd2.attrs.txt`, outside this repository) in the dump's order, from
+the device library's `ethernet.json` and `traf_gen.json`. The two self-similar stations run the
+reference's own `rpg_dispatcher` and its children (refport) over our MAC; the destination row is
+kept as captured, `MAC Address = 2` and `1`, and is resolved by the address pool of finding W53.
+
+### 6.1 Three choices the dump does not make for us
+
+* **Which port each link takes.** The dump names a link's two nodes and not their ports. Ours:
+  `self_similar_1` - `hub1` port 0; `hub1` port 1 - `central_switch` port 0; `central_switch`
+  port 1 - `hub2` port 0; `hub2` port 1 - `regular_3`; `central_switch` port 2 -
+  `self_similar_2`; `regular_4` - `central_switch` port 3. The switch's port numbers enter its
+  port identifiers and so the spanning tree's tie-breaks; with one switch there is no tie to break.
+* **The link delay, 0.1 microsecond.** The reference's links say `delay = "Distance Based"` and the
+  dump carries no distance we read. The builder's `link_delay_s` parameter defaults to 1e-7 s.
+* **The `_adv` node models in place of the three derived ones.** The scenario names
+  `ethernet_rpg_station`, `ethernet16_hub` and `ethernet16_switch_int`; the library holds their
+  parents `ethernet_rpg_station_adv`, `ethernet16_hub_adv` and `ethernet16_switch_adv`. Checked
+  2026-12-31 against the installation's files: each of the three is a derived model (`.nd.d`)
+  whose strings name that parent and no module, process model or attribute value
+  (`traf_gen/ethernet_rpg_station.nd.d` 68 strings, `ethernet/ethernet16_hub.nd.d` 71,
+  `ethernet/ethernet16_switch_int.nd.d` 112, 56 of them attribute names of the parent's
+  interface); none of them matches `bridge_dispatch`, `ethernet_mac`, `rpg_dispatcher` or
+  `eth_hub`. A derived model cannot add or replace a module, so no substitution changes one. What
+  stays unread is what section 4 already names: one word of `ethernet_rpg_station.nd.d` and one of
+  `ethernet16_hub.nd.d`. `regular_3`, `regular_4` and `hub2` name `_adv` models themselves.
+
+### 6.2 The switch forwards from the first frame, by the reference's own attributes
+
+In the capture a frame crosses `central_switch` in the first milliseconds (seed 1415:
+`self_similar_2` receives at 0.0025 s, `self_similar_1` at 0.0056 s). That is not the spanning
+tree being off. The dump has `Bridge Parameters = "Default"` on the switch and, on every row of
+`Switch Port Configuration`, `Fast Start Mode = "Default"` and `Link Type = "Auto Detect"`. The
+default of `Spanning Tree Protocol` in `bridges/bridge_dispatch_v2.pr.m` is `RSTP (802.1w)`, and
+under RSTP `bridge_dispatch_v2.pr.c:1166` sets a port's `operEdge` true unless Fast Start is
+`Disabled`; `bridge_protocol_entity.pr.c:473` then puts an `operEdge` designated port straight
+into forwarding. Our bridge has the same two defaults and the same rule
+(`sim/modules/ethernet/src/stp.cpp`, `p.oper_edge = rstp() && pi->fast_start != FastStart::Disabled`),
+so the builder sets no spanning-tree or port attribute on the switch and nothing was changed in
+the bridge. The four-second wait of `eth-switched-lan` belongs to ports whose Fast Start Mode is `Disabled`.
