@@ -759,3 +759,10 @@ x25_funcs.ex.c                 conditional-uninitialized=1
 umts_gtp.pr.c                  sometimes-uninitialized=16 conditional-uninitialized=3
 umts_sgsn.pr.c                 sometimes-uninitialized=1 conditional-uninitialized=11
 umts_logical_ch_support.ex.c   conditional-uninitialized=1
+# The bulk import's second landing (#399, 2026-12-31): ip_attribute_definer, qos_attribute_definer and
+# the support file ip_pim_sm_support. MEASURED 2026-12-31, clang 21.1.8, this gate's own command on
+# main d9620672: no site in any of the three. #399 landed them without these lines, so the gate failed
+# on every tree from d9620672 until this commit.
+ip_attribute_definer.pr.c
+ip_pim_sm_support.ex.c
+qos_attribute_definer.pr.c
