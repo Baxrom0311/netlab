@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 107
+    open findings: 108
 
 ## Settled by a reading, and NOT a finding
 
@@ -16090,3 +16090,48 @@ should not spend it again.
   The log holds no report of this class for any other function.
 - **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
   `netlab_device_coverage_tests` shows it.
+
+### K212 — on the reference's PCF_vs_DCF ours reads low, offered load included, whatever random streams the modules are given
+
+- **Module:** validate (the case `wlan-pcf-vs-dcf`), refport (the reference's WLAN MAC), apps
+  (`bursty_source`, the case's traffic source)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown and not looked
+  for. No statistic of the case fails; this is a bias inside the bands, seen only because the
+  case was run under 32 assignments of random streams to modules where its gate runs one
+- **Reference:** `wireless_lan/wlan_mac.pr.c` under `bursty_source.pr.c`, as the reference ran
+  them in its own PCF_vs_DCF: the twenty-run capture of 2026-12-24
+  (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 3). Those twenty runs are one draw
+  themselves: the standard error of the reference's mean global load is 0.20 % of it (660 of
+  331 357 bit/s), so our -0.56 % is 2.8 of the REFERENCE's own standard errors and a second
+  capture could move the centre this finding is measured from.
+- **Ours:** `sim/modules/validate/src/case_wlan_pcf.cpp`, the same twenty seeds.
+- **What differs:** the twenty-seed means, over many re-draws. Measured 2026-12-31, GCC 15.2
+  Release (a Release build writes the same reports as the Debug one, byte for byte): the
+  twenty seeds under 16 salts of the object-id stream key at `cae27278` and under 16 salts of
+  the name key at `962e0e2b` (`sim/docs/rng.md`; the salts are a measurement patch, not
+  committed). Mean and standard deviation over the 16 salts, as a difference from the
+  reference's mean, and in how many of the 16 ours was below it:
+
+  | statistic | object-id key | name key |
+  |---|---|---|
+  | global load | -0.56 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
+  | global throughput | -0.55 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
+  | global delay | -3.45 ± 1.67 %, 16 of 16 | -3.20 ± 1.07 %, 16 of 16 |
+  | global media access delay | -3.66 ± 1.78 %, 16 of 16 | -3.39 ± 1.14 %, 16 of 16 |
+  | `AP` media access delay | -4.56 ± 2.02 %, 16 of 16 | -4.28 ± 1.30 %, 16 of 16 |
+  | `DCF_wkstn 3` delay | -6.32 ± 2.92 %, 16 of 16 | -5.73 ± 2.18 %, 16 of 16 |
+  | `DCF_wkstn 4` delay | -5.03 ± 3.15 %, 15 of 16 | -4.42 ± 2.44 %, 16 of 16 |
+  | `PCF_wkstn 6` media access delay | -1.96 ± 0.80 %, 16 of 16 | -1.80 ± 0.67 %, 16 of 16 |
+  | `PCF_wkstn 2` media access delay | -1.02 ± 0.74 %, 15 of 16 | -1.12 ± 0.47 %, 16 of 16 |
+  | `PCF_wkstn 8` delay | -3.76 ± 2.52 %, 15 of 16 | -3.85 ± 2.24 %, 14 of 16 |
+
+  The two keys give one distribution (no statistic of the 21 differs between them by two
+  standard errors; the largest is 1.77), so this is not something a stream key does.
+- **Observable:** the case's comparison. At twenty seeds it reads 19 to 21 of 21 equivalent
+  inside the bands depending on the draw (27, 4 and 2 of 33 runs), never a fail; the
+  statistics that go inconclusive are media access delays reading low.
+- **Where to look first:** the offered load. It is what the sources generate, it is the least
+  noisy of the 21, and less traffic alone lowers every delay beside it. Whether
+  `bursty_source` draws its on and off periods and interarrivals as the reference's does at
+  this scenario's attributes has not been compared draw for draw. The case document called the
+  same lean "a pattern worth watching across a second capture, not a finding" at one draw.

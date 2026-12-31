@@ -491,9 +491,19 @@ add_test(NAME netlab_validate_suite_long_wlan_pcf_vs_dcf
           --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
           --measured-from "${CMAKE_CURRENT_BINARY_DIR}/wlan-pcf-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/wlan-pcf-report.json")
+# What the comparison must read: no fail, no error, and AT MOST TWO of the 21 inconclusive. That is
+# the measured spread of this case at twenty seeds, not one draw's count (2026-12-31, GCC 15.2
+# Release, sim/validation/cases/wlan-pcf-vs-dcf.md section 6): the twenty seeds were run under 33
+# different assignments of random streams to modules -- 17 of the object-id stream key main had
+# until that day (cae27278, unsalted and 16 salts) and 16 of the name key (962e0e2b, unsalted and
+# 15 salts). Every one of the 33 read 0 fail and 0 error; 27 read 21 pass, 4 read 20 and 2 read 19
+# (old key: 13 / 2 / 2, name key: 14 / 2 / 0). The eight inconclusives were all media access
+# delays: PCF_wkstn 6 four times, PCF_wkstn 2 twice, PCF_wkstn 8 and DCF_wkstn 3 once each. The
+# "21 pass" this line required until then was the unsalted object-id draw. A fail, an error or a
+# third inconclusive is outside everything measured and fails the gate.
 set_tests_properties(netlab_validate_suite_long_wlan_pcf_vs_dcf PROPERTIES
   LABELS long FIXTURES_REQUIRED wlan_pcf_seeds
-  PASS_REGULAR_EXPRESSION "summary: 21 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: (21 pass, 0 fail, 0|20 pass, 0 fail, 1|19 pass, 0 fail, 2) inconclusive, 0 without reference, 0 error"
   TIMEOUT 300)
 
 # `atm-uni-svc-call`: one ATM switched virtual circuit through one switch, the reference's own ATM
