@@ -2,6 +2,7 @@
 # Builds and runs the node and link failure probe (NLNF; findings K150, K152, K153, K154) in the
 # OPNET VM: five two-node networks, one question set each, six seconds of simulated time. Run in
 # the VM on 2026-12-30, twice (created.txt: the first visit's link did not bind; run.txt is the second).
+# A third visit (2026-12-31, K154's follow-up) ran the letters d and r alone: run-dr.txt.
 # PROVENANCE: ours (2026-12-28). ../unset-attrs/nlua_capture.sh (ours; run in the VM on 2026-12-28)
 # with the prefix NLNF, five networks for its seven, a duration of 6 s, a deadline of 300 s, and the
 # letters k e l m c.
@@ -36,7 +37,7 @@ HOSTDIR="$HOME/windows_share/export/$SUB"
 HERE=$(cd "$(dirname "$0")" && pwd)
 DEADLINE=${NLNF_DEADLINE:-300}     # s per run; NLUA's one-node runs ended inside the first 5 s poll,
                                    # these have two stations and a link and print a few hundred lines
-MODES="k e l m c"
+MODES=${NLNF_MODES:-k e l m c}   # the third visit (2026-12-31): NLNF_SUB=nlnfd NLNF_MODES="d r"
 submit() { local cmd; cmd=$(printf '%s\r\n' "$@"); /home/user/bin/winrun "$cmd" "${TMO:-1800}"; }
 
 # Rule 12: start detached, poll every 5 s, kill at the deadline. op_runsim.exe is only a
