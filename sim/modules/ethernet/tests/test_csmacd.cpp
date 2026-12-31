@@ -14,7 +14,7 @@ namespace {
 struct HdxPair {
     Scenario s;
     StationNode a, b;
-    HdxPair(double rate, SimTime delay) : s(1) {
+    HdxPair(double rate, SimTime delay, std::uint64_t seed = 1) : s(seed) {
         a = add_test_station(s, "A", /*full_duplex=*/false);
         b = add_test_station(s, "B", /*full_duplex=*/false);
         LinkSpec spec;
@@ -79,44 +79,93 @@ TEST_CASE("half duplex deference: a frame queued inside the interframe gap start
 }
 
 TEST_CASE("half duplex collision: jam, abort, backoff and retransmission", "[hdx][collision]") {
+    // After the first collision each station draws 0 or 1 slot, so there are four outcomes, and
+    // which one a run shows is a matter of its random streams. Until 2026-12-31 this case ran one
+    // seed and stated what that seed's draw gave (the stations draw differently, and A is not
+    // behind B) as if it were the rule; under another draw it failed with nothing wrong
+    // (sim/docs/rng.md). It now runs a fixed set of seeds, requires every run to be EXACTLY one
+    // of the four outcomes, to the picosecond, and requires the set to show all four.
+    //
+    // A starts at t0, B half a propagation delay later. A detects the collision when B's first
+    // bit arrives (t0 + d/2 + d), B when A's does (t0 + d); each jams for 32 bit times and
+    // aborts, and its backoff runs from its own abort. The other's abort reaches it one
+    // propagation delay later, and its channel is free then.
     const double rate = kRate10M;
     const SimTime d = us(1);  // well below the 51.2 us slot time
-    HdxPair p(rate, d);
-    set_injector(p.s.n(), p.a.mac_if, 1000, 1, kProtoIp);
-    set_injector(p.s.n(), p.b.mac_if, 1000, 0, kProtoIp);
     const SimTime t0 = SimTime::from_seconds(1.0);
-    inject(p.s.n(), p.a.mac_if, t0, 1);
-    inject(p.s.n(), p.b.mac_if, t0 + SimTime::from_ps(d.ps() / 2), 1);
-    REQUIRE(p.s.n().run_until(SimTime::from_seconds(2.0)));
-
-    // Each MAC detects the collision when its own receiver goes busy while transmitting.
-    CHECK(stat_sum(p.s.n(), p.a.mac, "Ethernet.Collision Count") == 1.0);
-    CHECK(stat_sum(p.s.n(), p.b.mac, "Ethernet.Collision Count") == 1.0);
-    // The backoff window of the first collision is two slots.
-    CHECK(mac_of(p.s.n(), p.a.mac)->max_backoff() == 2);
-    CHECK(mac_of(p.s.n(), p.b.mac)->max_backoff() == 2);
-    // Both frames get through after the backoff.
-    CHECK(llc_of(p.s.n(), p.a.mac_if)->received().size() == 1);
-    CHECK(llc_of(p.s.n(), p.b.mac_if)->received().size() == 1);
-
-    // A detects the collision when B's first bit arrives (t0 + d/2 + d), jams for 32 bit times
-    // and aborts; B's own abort reaches A one propagation delay later, so A's channel is free at
-    // t0 + d/2 + 32/R + d. The retransmission starts a whole number of slot times after the abort
-    // or, when that falls inside the interframe gap, at the end of that gap.
-    const auto starts_a = tx_starts(p.s.n(), p.a.port.tx);
-    REQUIRE(starts_a.size() >= 2);
     const SimTime slot = bit_time(512, rate);
     const SimTime jam = bit_time(kJamSize, rate);
     const SimTime ifg = bit_time(kIfsSize, rate);
     const SimTime half = SimTime::from_ps(d.ps() / 2);
+    const SimTime frame = bit_time(1000 + kMacHeaderSize, rate);
     const SimTime abort_a = t0 + half + d + jam;
-    // B sees A's first bit at t0 + d, jams and aborts at t0 + d + 32/R; that abort reaches A's
-    // receiver one propagation delay later.
-    const SimTime channel_free_a = t0 + d + jam + d;
-    const bool deferred = starts_a[1] == channel_free_a + ifg;
-    const std::int64_t delta = (starts_a[1] - abort_a).ps();
-    CHECK((deferred || (delta >= 0 && delta % slot.ps() == 0)));
-    CHECK(starts_a[1] >= channel_free_a + ifg);
+    const SimTime abort_b = t0 + d + jam;
+    const SimTime free_a = abort_b + d;  // B's abort, seen at A
+    const SimTime free_b = abort_a + d;  // A's abort, seen at B
+    REQUIRE(frame > slot);               // a retransmission outlasts the other's one-slot backoff
+    REQUIRE(ifg > d);
+
+    struct Outcome {
+        const char* what;
+        SimTime start_a, start_b;  // each station's second transmission
+        bool again;                // the second transmissions collide too
+    };
+    const Outcome outcomes[4] = {
+        // Both draw 0: both wait out the interframe gap, start half a delay apart and collide again.
+        {"A 0, B 0: a second collision", free_a + ifg, free_b + ifg, true},
+        // A draws 0 and sends; B's slot ends inside A's frame, so B defers to its end and the gap.
+        {"A 0, B 1: B defers to A's frame", free_a + ifg, free_a + ifg + d + frame + ifg, false},
+        // The mirror image: the case the old single rule ("a whole number of slots after the
+        // abort, or the end of the gap") left out. A's second start is neither.
+        {"A 1, B 0: A defers to B's frame", free_b + ifg + d + frame + ifg, free_b + ifg, false},
+        // Both draw 1: each starts one slot after its own abort, half a delay apart, and they collide.
+        {"A 1, B 1: a second collision", abort_a + slot, abort_b + slot, true},
+    };
+    int seen[4] = {0, 0, 0, 0};
+    for (std::uint64_t seed = 1; seed <= 32; ++seed) {
+        INFO("seed " << seed);
+        HdxPair p(rate, d, seed);
+        set_injector(p.s.n(), p.a.mac_if, 1000, 1, kProtoIp);
+        set_injector(p.s.n(), p.b.mac_if, 1000, 0, kProtoIp);
+        inject(p.s.n(), p.a.mac_if, t0, 1);
+        inject(p.s.n(), p.b.mac_if, t0 + half, 1);
+        REQUIRE(p.s.n().run_until(SimTime::from_seconds(2.0)));
+
+        const auto starts_a = tx_starts(p.s.n(), p.a.port.tx);
+        const auto starts_b = tx_starts(p.s.n(), p.b.port.tx);
+        REQUIRE(starts_a.size() >= 2);
+        REQUIRE(starts_b.size() >= 2);
+        CHECK(starts_a[0] == t0);
+        CHECK(starts_b[0] == t0 + half);
+        int which = -1;
+        for (int i = 0; i < 4; ++i)
+            if (starts_a[1] == outcomes[i].start_a && starts_b[1] == outcomes[i].start_b) which = i;
+        INFO("second starts, ps after t0: A " << (starts_a[1] - t0).ps() << ", B " << (starts_b[1] - t0).ps());
+        REQUIRE(which >= 0);  // no fifth outcome
+        ++seen[which];
+        INFO(outcomes[which].what);
+        // One collision where one station deferred to the other; two or more where the second
+        // transmissions collided (a third, when the stations draw alike again from the four
+        // slots, and so on). Both count the same collisions, and the backoff window doubles with
+        // each: two slots after the first, four after the second.
+        const double col_a = stat_sum(p.s.n(), p.a.mac, "Ethernet.Collision Count");
+        const double col_b = stat_sum(p.s.n(), p.b.mac, "Ethernet.Collision Count");
+        CHECK(col_a == col_b);
+        if (outcomes[which].again)
+            CHECK(col_a >= 2.0);
+        else
+            CHECK(col_a == 1.0);
+        CHECK(mac_of(p.s.n(), p.a.mac)->max_backoff() == (1 << static_cast<int>(col_a)));
+        CHECK(mac_of(p.s.n(), p.b.mac)->max_backoff() == (1 << static_cast<int>(col_b)));
+        // Both frames get through in the end, once each.
+        CHECK(llc_of(p.s.n(), p.a.mac_if)->received().size() == 1);
+        CHECK(llc_of(p.s.n(), p.b.mac_if)->received().size() == 1);
+    }
+    // Each outcome has probability 1/4; that 32 seeds miss one of them has probability 4e-4.
+    for (int i = 0; i < 4; ++i) {
+        INFO(outcomes[i].what);
+        CHECK(seen[i] > 0);
+    }
 }
 
 TEST_CASE("late collision: the frame is discarded without a retransmission", "[hdx][collision]") {
