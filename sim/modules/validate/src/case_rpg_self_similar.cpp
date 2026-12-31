@@ -236,7 +236,7 @@ ValidationCase rpg_self_similar_vs_exponential() {
 
     // DRAFT bands: the rule of the declaration needs both sides' twenty runs. Until then every
     // band is zero wide, so nothing can read as a pass.
-    const EquivalenceBand draft{0.0, 0.0};
+    const EquivalenceBand draft{1e-30, 0.0};  // declared() needs a non-zero member
     const std::string net = "Office Network.";
     const auto add = [&](const char* node, const char* module, const char* name, Reduction red, const char* unit,
                          const std::string& pattern) {
