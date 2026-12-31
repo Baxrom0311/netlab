@@ -775,6 +775,89 @@ TEST_CASE("op_sar_*: a source buffer as a byte stream, with and without PK_BNDRY
     CHECK(failed.empty());
 }
 
+// Finding W65. The reference's kernel stamps every packet when it creates it, with the time and the
+// creating module, so a packet nothing stamped reads its creation time; a segment is a packet the
+// buffer creates when it is taken out, and carries that time; reassembling a whole segment returns
+// the inserted packet with its own stamp. Each check names the case of the reference probe
+// (sim/tools/opnet/probes/w65-pk-stamp/run.txt, 2026-12-31) whose answer it holds.
+TEST_CASE("op_pk_stamp_time_get: a packet is stamped when it is created, as the reference's kernel does (W65)") {
+    Network net({.seed = 1});
+    auto a = add_scripted(net, "a");
+    add_proc(net, "n", "a", "a");
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    const SimTime t1 = SimTime::from_seconds(1.25), t2 = SimTime::from_seconds(2.5);
+    ObjId me = kInvalidObjId;
+    packet::Packet fresh, seg1;
+    Sbhandle late{};
+    a->on_init = [&](Process&) {
+        me = *op_id_self();
+        REQUIRE(op_intrpt_schedule_self(t1, 1));
+        REQUIRE(op_intrpt_schedule_self(t2, 2));
+    };
+    a->on_intrpt = [&](Process&, const Interrupt& in) {
+        if (in.type != IntrptType::Self) return;
+        if (in.code == 1) {
+            auto p = *op_pk_create(8000);
+            // A1: never stamped, it reads its creation time and module.
+            check(op_pk_stamp_time_get(p).value_or(SimTime{}) == t1);
+            check(op_pk_stamp_mod_get(p).value_or(kInvalidObjId) == me);
+            fresh = *op_pk_create(8000);
+            check(op_pk_stamp(p).has_value());
+            check(op_pk_stamp_time_get(p).value_or(SimTime{}) == t1);  // A3
+            // A4: a copy keeps the stamp. UNVERIFIED in the reference: its probe copied at the
+            // instant of the stamp, which cannot tell a kept stamp from a new one.
+            auto cp = *op_pk_copy(p);
+            check(op_pk_stamp_time_get(cp).value_or(SimTime{}) == t1);
+            auto sb = *op_sar_buf_create(SarBufType::Segment, OPC_SAR_BUF_OPT_PK_BNDRY);
+            check(op_sar_segbuf_pk_insert(sb, p, 0).has_value());
+            auto q = *op_pk_create(8000);
+            check(op_pk_stamp(q).has_value());
+            check(op_sar_segbuf_pk_insert(sb, q, 0).has_value());
+            seg1 = *op_sar_srcbuf_seg_remove(sb, 8000);
+            check(op_pk_stamp_time_get(seg1).value_or(SimTime{}) == t1);  // B1
+            check(op_pk_stamp_mod_get(seg1).value_or(kInvalidObjId) == me);
+            auto part = *op_sar_srcbuf_seg_remove(sb, 3000);
+            check(op_pk_stamp_time_get(part).value_or(SimTime{}) == t1);  // B2
+            auto rsm = *op_sar_buf_create(SarBufType::Reassembly, OPC_SAR_BUF_OPT_DEFAULT);
+            check(op_sar_rsmbuf_seg_insert(rsm, *op_pk_copy(seg1)).has_value());
+            auto back = op_sar_rsmbuf_pk_remove(rsm);
+            check(back.has_value() && op_pk_stamp_time_get(*back).value_or(SimTime{}) == t1);  // B3
+            late = *op_sar_buf_create(SarBufType::Segment, OPC_SAR_BUF_OPT_PK_BNDRY);
+            auto r = *op_pk_create(8000);
+            check(op_pk_stamp(r).has_value());
+            check(op_sar_segbuf_pk_insert(late, r, 0).has_value());
+        } else if (in.code == 2) {
+            // C1: created at 1.25 s and never stamped, it still reads 1.25 s, not the time now.
+            check(op_pk_stamp_time_get(fresh).value_or(SimTime{}) == t1);
+            // C2: a segment taken now carries its own time, not its packet's 1.25 s stamp.
+            auto c2 = *op_sar_srcbuf_seg_remove(late, 8000);
+            check(op_pk_stamp_time_get(c2).value_or(SimTime{}) == t2);
+            // D1: the 1.25 s segment segmented again is a new segment, of now.
+            auto sb2 = *op_sar_buf_create(SarBufType::Segment, OPC_SAR_BUF_OPT_PK_BNDRY);
+            const auto bits = seg1.size_bits();
+            const auto seg1_id = seg1.id();
+            check(op_sar_segbuf_pk_insert(sb2, seg1, 0).has_value());
+            auto d1 = *op_sar_srcbuf_seg_remove(sb2, bits);
+            check(op_pk_stamp_time_get(d1).value_or(SimTime{}) == t2);
+            // D2: reassembling it gives back the 1.25 s segment itself, with its own stamp.
+            auto rsm2 = *op_sar_buf_create(SarBufType::Reassembly, OPC_SAR_BUF_OPT_DEFAULT);
+            check(op_sar_rsmbuf_seg_insert(rsm2, d1).has_value());
+            auto d3 = op_sar_rsmbuf_pk_remove(rsm2);
+            check(d3.has_value() && d3->id() == seg1_id);
+            check(d3.has_value() && op_pk_stamp_time_get(*d3).value_or(SimTime{}) == t1);
+            check(!op_sar_rsmbuf_pk_remove(rsm2).has_value());  // D4
+        }
+    };
+#undef check
+    REQUIRE(net.run_until(sec(3)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+}
+
 TEST_CASE("op_sar_rsmbuf_pk_flush drops the SDUs a lost segment left incomplete") {
     Network net({.seed = 1});
     auto a = add_scripted(net, "a");
