@@ -701,6 +701,21 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
                 if (!s) rc = OPC_COMPCODE_FAILURE;
                 continue;
             }
+            // "process handle", the one OMSC_PR_PROHANDLE attribute the reference's models use:
+            // oms_pr_process_register sets it to the registering process (utilities/oms/
+            // oms_pr.ex.c:132), and umts_gtp.pr.c:674 sets it again to the same value. This
+            // registry's record IS that process -- the handle is its key -- so the value is
+            // already held and nothing is stored. Any other name, or another process's handle,
+            // would be a record pointing at a process it is not, which nothing here carries:
+            // refused by name.
+            case OMSC_PR_PROHANDLE: {
+                const ::Prohandle ph = va_arg(ap, ::Prohandle);
+                if (sv(name) != "process handle" || np::ProHandle{ph.module, ph.slot, ph.gen} != h) {
+                    va_end(ap);
+                    unimplemented("oms_pr_attr_set (OMSC_PR_PROHANDLE other than the record's own \"process handle\")");
+                }
+                continue;
+            }
             default:
                 va_end(ap);
                 unimplemented("oms_pr_attr_set (attribute type with no analogue)");
@@ -724,6 +739,15 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 #pragma clang diagnostic ignored "-Wvarargs"
 #endif
 ::Compcode oms_pr_attr_get(::OmsT_Pr_Handle pr_handle, const char* attr_name, ::OmsC_Attr_Type attr_type, ...) {
+    // Finding K179. The reference takes the handle as the process record's address and locks the
+    // record's spinlock through it before anything else (utilities/oms/oms_pr.ex.c:728-731), so a
+    // nil handle faults there; the "attribute does not exist" failure comes only after (:737-743).
+    // Until 2026-12-30 ours returned that failure for a nil handle, and a caller that tests for it
+    // went on where the reference's would have stopped. Ended by name, by the rule of K143.
+    if (pr_handle == nullptr) {
+        unimplemented("oms_pr_attr_get (a nil process handle, which the reference dereferences at "
+                      "utilities/oms/oms_pr.ex.c:731, finding K179)");
+    }
     const np::ProHandle h = unbox(pr_handle);
     if (!h.valid()) return OPC_COMPCODE_FAILURE;
     auto r = oms::oms_pr_attr_get(h, sv(attr_name), static_cast<np::PrAttrType>(attr_type));
@@ -817,6 +841,22 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
                         rc = OPC_COMPCODE_SUCCESS;
                     }
                 }
+            }
+            break;
+        }
+        // "process handle": the record's own process, which oms_pr_process_register sets on every
+        // record (utilities/oms/oms_pr.ex.c:132) and this registry keys the record by. No other
+        // OMSC_PR_PROHANDLE attribute can be set here (oms_pr_attr_set above), so for any other
+        // name the attribute does not exist: failure, as the reference answers (:737-743).
+        // umts_sgsn.pr.c:1318, mobile_ip_reg_mgr.pr.c:414, wimax_support.ex.c:123 and
+        // server_support.ex.c:153-163 read it. Until 2026-12-30 the type was refused by name and
+        // those callers ended the run there (found by tests/test_mobile_ip_reg.cpp, finding K162;
+        // the same case was added on two branches the same day and is kept once).
+        case OMSC_PR_PROHANDLE: {
+            auto* out = va_arg(ap, ::Prohandle*);
+            if (sv(attr_name) == "process handle" && out != nullptr) {
+                *out = ::Prohandle{h.module, h.slot, h.gen};
+                rc = OPC_COMPCODE_SUCCESS;
             }
             break;
         }

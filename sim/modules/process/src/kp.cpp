@@ -84,13 +84,6 @@ KpStatus rec_set_number(R& obj, std::string_view f, std::int64_t v) {
     return {};
 }
 
-template <class R>
-KpResult<packet::Value> rec_get(const R& obj, std::string_view f) {
-    auto i = field_index(obj, f);
-    if (!i) return kp_fail(i.error());
-    return obj.rec().at(*i);
-}
-
 // `op_ici_attr_get` on an ICI: an attribute nobody has written reads as the default its format
 // declares, and where the format declares none, as the zero of its kind -- 0, 0.0, the empty
 // string, the null packet, which is nil for whatever a 64-bit handle stands for. The get SUCCEEDS
@@ -615,9 +608,39 @@ KpStatus op_pk_nfd_set_ptr(packet::Packet& pk, std::string_view field, void* p) 
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     return typed_set(pk, [&] { return pk.set_uint(field, static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(p))); });
 }
+namespace {
+// A declared integer or floating point field that is not set: the fields whose get the
+// reference's kernel fails (findings K145 and K149). `index` is inside the format.
+bool unset_numeric(const packet::Packet& pk, std::size_t index) {
+    const packet::FieldKind kind = pk.format()->fields()[index].kind;
+    const bool numeric =
+        kind == packet::FieldKind::Int || kind == packet::FieldKind::UInt || kind == packet::FieldKind::Double;
+    return numeric && !pk.rec().is_set(index);
+}
+}  // namespace
 KpResult<packet::Value> op_pk_nfd_get(const packet::Packet& pk, std::string_view field) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    return rec_get(pk, field);
+    auto i = field_index(pk, field);
+    if (!i) return kp_fail(i.error());
+    // An integer or floating point field nobody has set has no value to give: the reference's
+    // kernel FAILS the get, leaves the caller's destination as it was and prints nothing
+    // (finding K145, measured 2026-12-28: `tcp_seg_v2`'s `MSS Option` and `bpdu_format`'s
+    // `root_path_cost`, probe NLUA lines P4 and Q5). A field the format marks set at creation is
+    // not such a field (finding K146), and neither is one that has been written, a zero included
+    // (finding K3). This is the opposite of an ICI attribute, which reads 0 with SUCCESS when
+    // nobody wrote it (finding K2, ici_get above): the two were measured separately and neither
+    // may be argued from the other. Until 2026-12-30 this answered 0 with SUCCESS.
+    //
+    //
+    // The measured kinds only. A string or byte field is a kind of ours with no counterpart in
+    // the reference's format files; a structure or packet field already fails this get by its
+    // own path (struct_get, op_pk_nfd_get_pkt).
+    //
+    // Every typed named get comes through here, and each was measured by itself on 2026-12-30
+    // (finding K149, probe NLUA second visit): op_pk_nfd_get_int32 (F1), _dbl (G1), _int64 (H2),
+    // _pkid (L2) and _objid (M2) all fail and leave the destination alone.
+    if (unset_numeric(pk, *i)) return kp_fail(KpError::NotFound);
+    return pk.rec().at(*i);
 }
 KpResult<std::int32_t> op_pk_nfd_get_int32(const packet::Packet& pk, std::string_view field) {
     auto v = op_pk_nfd_get(pk, field);
@@ -674,7 +697,12 @@ KpResult<packet::Packet> op_pk_nfd_access_pkt(const packet::Packet& pk, std::str
     if (!inner->valid()) return kp_fail(KpError::NotFound);
     return *inner;
 }
-KpResult<packet::Value> op_pk_nfd_access(const packet::Packet& pk, std::string_view field) { return op_pk_nfd_get(pk, field); }
+// The access form fails for a numeric field nobody set exactly as the get does: measured
+// 2026-12-30, FAILURE and the destination untouched (finding K149, probe NLUA line I1). Until
+// then it answered the field's value whether or not the field was set.
+KpResult<packet::Value> op_pk_nfd_access(const packet::Packet& pk, std::string_view field) {
+    return op_pk_nfd_get(pk, field);
+}
 KpResult<bool> op_pk_nfd_is_set(const packet::Packet& pk, std::string_view field) {
     // The per-field flag, not a guess from the value. Finding K3: this used to recompute "is set"
     // as "differs from zero", so a legal 0, 0.0, "" or empty byte string read back as unset.
@@ -766,9 +794,18 @@ KpResult<packet::FieldKind> op_pk_fd_type(const packet::Packet& pk, std::size_t 
     if (const auto* s = pk.rec().find_sparse(index)) return s->def.kind;
     return kp_fail(KpError::NotFound);
 }
+// By index it is the same field and the same answer: an integer or floating point field nobody
+// set FAILS, and the caller's destination stays as it was (finding K149, measured 2026-12-30:
+// op_pk_fd_get, op_pk_fd_get_int32 and op_pk_fd_get_dbl, probe NLUA lines C3, D3 and E2; with
+// the field written the same calls succeed, C1 and D1). Until then this answered 0 with SUCCESS.
+// Every typed by-index get below comes through here. A numbered field exists only once it is
+// set, so it has no unset state to fail on.
 KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    if (fd_in_format(pk, index)) return pk.rec().at(index);
+    if (fd_in_format(pk, index)) {
+        if (unset_numeric(pk, index)) return kp_fail(KpError::NotFound);
+        return pk.rec().at(index);
+    }
     if (const auto* s = pk.rec().find_sparse(index)) return s->value;
     return kp_fail(KpError::NotFound);
 }
@@ -1907,7 +1944,12 @@ KpResult<AttrValue> op_ima_obj_attr_get(ObjId obj, std::string_view name) {
     // reference's models read it during the run (atm/ams_atm_call_src_v3.pr.c:512,
     // ams_atm_ima_support.ex.c:787). The timeline is fixed before the run (Network::fail), so
     // this is the same in every partition and thread.
-    if (name == "condition" && m->network().condition_has_timeline(obj))
+    // A fixed node without a timeline answers its own `condition`, enabled when it was given none:
+    // every node of the reference has the attribute (oms_failrec_support.ex.c:549 writes it on any
+    // node), and until 2026-12-29 the read failed here for one that had never been given it, which
+    // the node and link failure probe's twin found (model/tests/test_nlnf_probe.cpp).
+    if (name == "condition" && (m->network().condition_has_timeline(obj) ||
+                                m->network().object(obj).type == ObjType::Node))
         return AttrValue{static_cast<std::int64_t>(m->network().condition_at(obj, m->now()) ? 1 : 0)};
     auto v = m->network().attr(obj, name);
     if (!v) return kp_fail(KpError::NotFound);
@@ -2592,6 +2634,17 @@ KpResult<rng::Distribution> op_dist_load(std::string_view name, double a, double
     } else if (n == "uniform_int") {
         spec.name = "uniform_int";
         spec.params = {a, b};
+    } else if (n == "exponential" && a == 0.0) {
+        // Finding W34: the reference accepts a zero mean. Its example network WLAN/PCF_vs_DCF
+        // loads "exponential (0)" at initialisation (traf_gen/bursty_source.pr.c:193) through
+        // oms_dist_load_from_string, which ends the run on a nil handle (oms_dist_support.ex.c
+        // :239-246), and every run of the reference's capture of it ran its minute. netlab::rng
+        // refuses a non-positive mean as its own contract (rng/src/pdf_spec.cpp), so the
+        // distribution a zero mean degenerates to is loaded here instead: a constant 0, with the
+        // exponential's mean and variance, 0 and 0. What the reference draws from it is not
+        // readable from the extraction; -0 * log(u) is 0, and the capture's access point sends.
+        spec.name = "constant";
+        spec.params = {0.0};
     } else if (n == "exponential") {
         spec.name = "exponential";
         spec.params = {a};

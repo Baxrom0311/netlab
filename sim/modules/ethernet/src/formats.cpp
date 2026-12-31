@@ -27,7 +27,8 @@ FormatDef ethernet_v2_def() {
         FieldDef::uint_(std::string(eth_fd::kTagVid), 12),
         FieldDef::packet(std::string(eth_fd::kData)),
     };
-    return d;
+    // Set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(std::move(d), {"preamble"});
 }
 
 FormatDef bpdu_def() {
@@ -48,7 +49,8 @@ FormatDef bpdu_def() {
         FieldDef::real("forward_delay"),
         FieldDef::uint_("version1_length_set", 1),
     };
-    return d;
+    // Set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(std::move(d), {"protocol_id", "protocol_version_id"});
 }
 
 FormatDef tcn_def() {
@@ -59,7 +61,8 @@ FormatDef tcn_def() {
         FieldDef::uint_("protocol_version_id", 8),
         FieldDef::uint_("type", 8),
     };
-    return d;
+    // Set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(std::move(d), {"protocol_id", "protocol_version_id"});
 }
 
 // mac_request (higher layer -> MAC). The defaults are the ones base/mac_request.ic.m declares

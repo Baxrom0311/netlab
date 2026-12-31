@@ -1,4 +1,4 @@
-// The cross-model half of finding K50 (sim/docs/process.md 8.3a; src/ref_shared_state.cpp): two
+// The cross-model half of finding K50 (sim/docs/process.md 8.3b; src/ref_shared_state.cpp): two
 // DIFFERENT reference models that reach one network-wide C object are refused, by name and
 // before the run, when they run in two partitions. PROVENANCE: ours.
 #include <catch2/catch_test_macros.hpp>

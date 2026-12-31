@@ -36,9 +36,24 @@ HEADER = '''/* NLUAmk.em.c - builds the unset-attribute probe for NetLab (findin
  *     q   the same for a FLOATING POINT field (bpdu_format `root_path_cost'), after a field
  *         the format sets at creation (gna `command')
  *     r   the same for a STRUCTURE field (tcp_seg_v2 `fields')
+ * Added 2026-12-30, for finding K149 (what K145's rule was not measured for):
+ *     c   op_pk_fd_get, by INDEX, of the unset integer field, with a set-and-got control
+ *     d   the same with op_pk_fd_get_int32
+ *     e   op_pk_fd_get_dbl, by index, of the unset floating point field
+ *     f   op_pk_nfd_get_int32 of the unset integer field (the TYPED named get)
+ *     g   op_pk_nfd_get_dbl of the unset floating point field
+ *     h   op_pk_nfd_get_int64 of an unset 64-bit integer field (bpdu_format `root_id')
+ *     i   op_pk_nfd_access of the unset integer field
+ *     j   op_pk_nfd_get of an unset INFORMATION field (bpdu_format `version1_length')
+ *     k   the same for an information field the format sets (ethernet_v2 `preamble')
+ *     l   op_pk_nfd_get_pkid of an unset PACKET ID field (gna `http pkt id')
+ *     m   op_pk_nfd_get_objid of an unset OBJECT ID field (h225_ras_pkt `Call Source')
+ *     s   op_pk_nfd_get_pkt of an unset PACKET field (udp_dgram_v2 `data')
+ * The reference's format files have no string and no byte field; `structure' (r) and
+ * `information' (j, k) are what a string or byte field of ours stands for.
  * Each is its own network, because a get the kernel treats as fatal ends the run and would hide
  * whatever came after it; inside a network the line that may be fatal is the last of its block.
- *     NLUAmk.dev32.i0.em.x <base> o|n|a|b|p|q|r
+ *     NLUAmk.dev32.i0.em.x <base> <one letter of onabpqrcdefghijklms>
  *     op_runsim -net_name <base> -duration 1 -seed 11 -noprompt        (b: also -NLUA_given 7)
  *
  * sim/modules/refport/tests/nlua_probe.c is the same text compiled against our kernel (rule 10
@@ -68,7 +83,13 @@ def generate() -> str:
     s = SRC.read_text()
     s = HEADER + s[s.index("#include <opnet.h>"):]
     s = s.replace("NLAK", "NLUA").replace("nlak", "nlua")
-    s = s.replace('\t\t"Ici*\\t\\t\\tici;",\n', '\t\t"Packet*\\t\\t\\tpk;",\n')
+    s = s.replace('\t\t"Ici*\\t\\t\\tici;",\n',
+                  '\t\t"Packet*\\t\\t\\tpk;",\n'
+                  '\t\t"Packet*\\t\\t\\tpk2;",\n'
+                  '\t\t"int\\t\\t\\tidx;",\n'
+                  '\t\t"OpT_Int64\\t\\tlv;",\n'
+                  '\t\t"OpT_Packet_Id\\tpkid;",\n'
+                  '\t\t"Objid\\t\\t\\toid;",\n')
     s = between(s, "\t\twhich_line,\n", "\t\tPRGC_NIL);", "\t\twhich_line,\n")
     s = between(s, "\tprg_list_strings_append (fb,\n", "\t\tPRGC_NIL);",
                 "\tprg_list_strings_append (fb,\n" + string_list(HERE / "nlua_fb.c"))
@@ -77,18 +98,28 @@ def generate() -> str:
                   "\tpf  = (Prg_List *) prg_list_create ();\n"
                   "\t/* The formats the packet runs create, declared as a process model declares the ones it\n"
                   "\t   uses.  Data files of the installation, read where they are; nothing is compiled. */\n"
-                  "\tif (nlua_which == 'p' || nlua_which == 'r')\n"
+                  "\tif (strchr (\"prcdfi\", nlua_which) != NULL)\n"
                   "\t\tprg_list_strings_append (pf, \"tcp_seg_v2\", PRGC_NIL);\n"
                   "\tif (nlua_which == 'q')\n"
-                  "\t\tprg_list_strings_append (pf, \"gna\", \"bpdu_format\", PRGC_NIL);\n")
+                  "\t\tprg_list_strings_append (pf, \"gna\", \"bpdu_format\", PRGC_NIL);\n"
+                  "\tif (strchr (\"eghj\", nlua_which) != NULL)\n"
+                  "\t\tprg_list_strings_append (pf, \"bpdu_format\", PRGC_NIL);\n"
+                  "\tif (nlua_which == 'k')\n"
+                  "\t\tprg_list_strings_append (pf, \"ethernet_v2\", PRGC_NIL);\n"
+                  "\tif (nlua_which == 'l')\n"
+                  "\t\tprg_list_strings_append (pf, \"gna\", PRGC_NIL);\n"
+                  "\tif (nlua_which == 'm')\n"
+                  "\t\tprg_list_strings_append (pf, \"h225_ras_pkt\", PRGC_NIL);\n"
+                  "\tif (nlua_which == 's')\n"
+                  "\t\tprg_list_strings_append (pf, \"udp_dgram_v2\", PRGC_NIL);\n")
     s = between(s, "\tprg_list_strings_append (code,\n", "\t\tPRGC_NIL);",
                 "\tprg_list_strings_append (code,\n" + string_list(HERE / "nlua_code.c"))
     s = s.replace("netlab ICI attribute probe (K121, K2).", "netlab unset-attribute probe (K2, K3).")
     old_test = ('strcmp (argv [2], "s") != 0 && strcmp (argv [2], "i") != 0 && strcmp (argv [2], "k") != 0 '
                 '&& strcmp (argv [2], "d") != 0')
     assert old_test in s
-    s = s.replace(old_test, 'strlen (argv [2]) != 1 || strchr ("onabpqr", argv [2][0]) == NULL')
-    s = s.replace("<base> s|i|k|d", "<base> o|n|a|b|p|q|r")
+    s = s.replace(old_test, 'strlen (argv [2]) != 1 || strchr ("onabpqrcdefghijklms", argv [2][0]) == NULL')
+    s = s.replace("<base> s|i|k|d", "<base> o|n|a|b|p|q|r|c|d|e|f|g|h|i|j|k|l|m|s")
     s = s.replace("static char\t\t\t\tnlua_which = 's';", "static char\t\t\t\tnlua_which = 'o';")
     for gone in ("ams_atm", "DRP", "Ici*"):
         assert gone not in s, gone

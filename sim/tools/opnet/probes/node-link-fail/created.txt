@@ -1,0 +1,66 @@
+What the two VM visits of nlnf_capture.sh created, and what was removed (2026-12-30).
+PROVENANCE: ours. The listings are ~/netlab-oracles/opnet/ema/refroot/node-link-fail/*.txt, written
+by the runs themselves into \\172.30.0.1\Data\export\nlnf\ (mod_*, moddirs_*, admin_*, inst_* and
+tree_* for the tags b0 / b1 = before each visit, post-pre / post2-pre = after each run, post-post /
+post2-post = after each clean).
+
+The outputs, kept beside this file:
+  run1.txt  sha256 a554c2778db0331d211f7af00d9d23dc970ca767424ed6e9b5c05df697d5c4d9  first visit
+  run.txt   sha256 bbb7bc8cb95425991114fb5b4cda729628d6edf5111bbdd11b491975543efdc9  second visit
+The NLNFmk.em.c that ran the second visit is archived with the listings; the one here differs from
+it only in its first comment, which no longer says "NOT YET RUN".
+
+First visit (NLNFmk.em.c of commit 0eb136a3, the link of model 100BaseT):
+  nlnf_capture.sh check           NL_POLLER_OK; 0 op_runsim* images
+  nlnf_capture.sh base b0
+  nlnf_capture.sh show            printed the 172-line batch; touched nothing
+  nlnf_capture.sh run             op_mkema, five networks written, five bounded runs, each ended by
+                                  itself inside the first 5 s poll (deadline 300 s); run1.txt
+  nlnf_capture.sh clean b0 post
+No run took an event: every network's library failed to link, 82 unresolved externals
+(`_oms_rr_info_update`, `_oms_string_*`, `_oms_ptree_*`, `_Oms_Sim_Attr_*`, `_mpls_*`, `_apptrack_*`,
+...) from the package list 100BaseT inherits from 100BaseT_adv (ip_*, mpls_*, oms_* -- some forty
+packages), which in a library network an IP node completes and in this one nothing does. It is the
+README's "Trap 1" (~/netlab-oracles/opnet/ema/README.md, the point-to-point link scenario), which the
+closure of this probe had missed. The five process models compiled (NLNF<n>P.dev32.i0.pr.obj).
+
+Second visit (NLNFmk.em.c of commit dc66c578: the link model NLNF<n>L made from scratch, its stages
+dpt_txdel, dpt_propdel, error_zero_err and ecc_zero_err fixed in it, and link_delay in the network's
+ext fileset -- README Traps 1 and 2):
+  nlnf_capture.sh check           NL_POLLER_OK; 0 op_runsim* images
+  nlnf_capture.sh base b1         op_models and its directories equal to b0; the installation
+                                  listing identical to b0
+  nlnf_capture.sh run             five runs, each ended by itself inside the first 5 s poll;
+                                  run.txt, 1300 probe lines
+  nlnf_capture.sh clean b1 post2
+The configuration came out as planned in every run: `NLNF CONFIG ... ch_rate=100000000
+link_rate=100000000 delay=0.03125 x=0.00390625`, and the control frame measured `first bit=0.53125
+last bit=0.53515625`, the twin's figures. Each network write printed three EMA "Access of attributes
+in null model and null object not permitted" lines besides the cosmetic "Invalid port assignment"
+and "missing model files" ones the README explains; the CONFIG and MEASURED lines show that nothing
+the probe depends on was lost to them.
+
+Created in C:\Users\Docker\op_models: 56 files in the first visit and 66 in the second, every name
+starting NLNF (NLNFmk and its build products, NLNFrun.bat, and for each of NLNF0..NLNF4 the network,
+node, process and -- second visit -- link models, their objects, the network library's build
+products and the run's output), no directory. Created in C:\Users\Docker\op_admin\tmp: 22 and 20
+files, 6 named NLNF*.tmp.c each time and the rest named by a process id (bind_err_, cc_err_,
+so_objs., so_syms.). All of them were deleted by exact name (clean_post.bat, 78 names;
+clean_post2.bat, 86 names).
+
+After each clean: op_models and its directories equal their baseline listings, line for line. The
+installation listing (13101 lines, name, size and write time) is identical before each run, after
+it and after each clean; `same_inst` reported "INSTALLATION UNCHANGED" both times.
+
+One name differs under op_admin after each visit, and the clean did not touch either: the b0 listing
+has op_admin\tmp\so_syms.2564 and the b1 listing op_admin\tmp\so_syms.216, and each was gone when
+its run ended, before the clean listed anything; the clean deletes only names NEW since the
+baseline. They were leftovers of earlier runs, named by a process id, removed by the binder of this
+run (the same as NLUA's bind_err_2864, ../unset-attrs/created.txt). Not restored: their content was
+not ours to know.
+
+What the comparison with the twin (netlab_nlnf_probe_tests, sim/modules/model/tests/
+nlnf_probe_ours.hpp) found is in sim/docs/reference-findings.md: K150 and K154 measured against us,
+K152's edges and K153 measured in agreement (K153 closed), and three new findings, K190 (a
+`condition` write interrupts inside the write, and not its writer), K191 (op_topo_assoc's order of
+a module's input streams) and K192 (a library node's modules in name order).

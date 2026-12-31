@@ -1,6 +1,6 @@
 // ref_shared_state.hpp -- the cross-model half of finding K50: reference models that share a C
 // object for the whole network are refused, by name and before the run, in two partitions.
-// sim/docs/process.md 8.3a. PROVENANCE: ours.
+// sim/docs/process.md 8.3b. PROVENANCE: ours.
 #pragma once
 
 #include <string>

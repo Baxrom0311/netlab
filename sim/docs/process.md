@@ -637,7 +637,7 @@ ranking and not a census).
 | `name` | 19 / 9 | 0 | link, receiver, node | answered for every object (`Network::attr`) |
 | `channel` | 16 / 8 | 0 | transmitter, receiver | the compound's objid |
 | `data rate` | 13 / 10 | 3 | channel, link | the channel's and its module's are one value (`set_attr` keeps them in step, because this product's transceiver models read channel 0's rate off the module); the link's is `LinkAttrs::data_rate`, unwritten when 0 |
-| `condition` | 12 / 10 | 2 | link, node | 1 unless `LinkAttrs::condition` is false. A link created with 0 carries nothing until recovered, and a link or node with a failure timeline answers a read during the run from the timeline at the reader's time (8.1c); a write during the run that agrees with the object's state at that time is accepted and stores nothing, and any other is refused by name (the C shim's `condition_write_agrees`) |
+| `condition` | 12 / 10 | 2 | link, node | 1 unless `LinkAttrs::condition` is false. A link created with 0 carries nothing until recovered, and a link or node with a failure timeline answers a read during the run from the timeline at the reader's time (8.1c), and a node with none answers its own `condition`, 1 when it was given none (until 2026-12-29 that read failed, NotFound: found by the `node-link-fail` probe's twin); a write during the run that agrees with the object's state at that time is accepted and stores nothing, and any other is refused by name (the C shim's `condition_write_agrees`) |
 | `channel count` | 3 / 2 | 0 | transmitter, receiver, link | written |
 | `delay` | 3 / 2 | 3 | link | seconds. **A write after creation does not move the carrier's delay** |
 | `Propagation Speed` | 3 / 2 | 0 | link model | not written |
@@ -690,20 +690,24 @@ tap are refused, `InvalidObject`). Three things follow.
   reads it, "is this link up at t" is a function of t alone: no partition or thread can see it
   change under it, and a link whose two ends are in different partitions needs nothing more.
 * **A failed link carries nothing.** A packet sent on one of the link's carriers
-  (`ProcessorModule::pk_send`, the stream `add_link` made) is delivered only if the link is up for
-  the whole of [send, send + delay], a failure covering [t_fail, t_recover). Sent at the failure
-  instant, in flight at it, or arriving exactly at it: lost. Sent at the recovery instant:
-  delivered. The send still succeeds; the sender is not told. Finding K150: the rule is ours, the
-  reference's kernel being silent on it. `Network::link_drops(link)` counts what was lost, both
-  directions, each counted by its sending module.
+  (`ProcessorModule::pk_send`, the stream `add_link` made) is delivered when the link is up at its
+  send, a failure covering [t_fail, t_recover), whatever happens to the link while the packet is on
+  it. Sent at the failure instant, or while down: lost. In flight at the failure, or arriving
+  exactly at it: delivered. Sent at the recovery instant: delivered. The send still succeeds; the
+  sender is not told. Finding K150, closed 2026-12-30: this is the reference's rule, measured by
+  runs `l` and `m` of `sim/tools/opnet/probes/node-link-fail/` (until then ours wanted the link up
+  for the whole of [send, send + delay] and lost a frame in flight). `eth_pt_tx` does not transmit
+  a frame whose transmission would start on a down link (no busy statistic, no transmission time),
+  as the reference's does not (`sim/docs/ethernet.md` 6c). `Network::link_drops(link)` counts what
+  was lost, both directions, each counted by its sending module.
 
 A link's `condition` read during the run answers the timeline at the reader's time
 (`kp::op_ima_obj_attr_get`); the reference's ATM models read it then
-(`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` and `link_carries` answer the same from outside.
+(`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` answers the same from outside.
 
 **A node** failed or recovered with `Network::fail(node, t)` keeps a `condition` timeline under
 the same rules as a link's (alternating from its `condition`, strictly increasing, before the run),
-and a read of its `condition` answers from it. Its interrupts are what they were: every module of
+and a read of its `condition` answers from it. **At the instant of a change the read answers the new state, even for the process that writes the change and reads first**: the timeline is fixed before the run, so a writer that reads `condition` before its write at that instant reads the value it is about to write, where the reference's kernel would answer the old one until the write. The `node-link-fail` probe's `WRITE ... before=` line shows it (ours prints `before=0` for a failure at the failure's instant); it is a consequence of the pre-run timeline, not of the probe. Its interrupts are what they were: every module of
 the node with `local only` or `network wide`, and every `network wide` module elsewhere, with the
 node as the source. It fails none of its links, as the reference's kernel does not: a node's
 `condition` alone is the node's.
@@ -728,16 +732,18 @@ which has no timeline is given a constant one then, so that no receiver reads th
 during the run; a node's timeline, like a link's, cannot change during a run, so every answer is
 the same in every partition and thread.
 
-**A failed node's processes still run** (finding K154, PLAUSIBLE): they are invoked for every
-interrupt as before -- stream arrivals that did not come through a receiver, self and remote
-interrupts, statistic wires -- and only what a model does with its failure interrupt changes
-anything. What the reference's kernel withholds from a disabled node is in its binary, and its
-models point both ways (K154 cites them); the probe that settles it is written
-(`sim/tools/opnet/probes/k154-node-fail-intrpts/`) and not yet run.
+**A failed node's processes still run** (finding K154, open, VERIFIED against us on
+2026-12-30): they are invoked for every interrupt as before -- stream arrivals that did not come
+through a receiver, self and remote interrupts, statistic wires -- and only what a model does with
+its failure interrupt changes anything. **The reference's kernel does the opposite**: run `k` of
+`sim/tools/opnet/probes/node-link-fail/` shows a disabled node's modules taking no interrupt at
+all, none deferred to the recovery, and a stream arrival left queued in its stream. Its failure
+and recovery interrupts are delivered inside the writer's `condition` write and not to the writer
+(finding K190). Neither is changed here yet.
 For a node or a link, a call that changes nothing (recovering what is up, failing what is down) is
-refused, `InvalidArgument`, **pending finding K153's probe** -- the reference's tables may hold
-such a row, and whether its kernel interrupts on it is K153's open question. From a table the same
-write is taken as changing nothing and posts nothing, the same open choice; it is not refused.
+refused, `InvalidArgument` -- a choice of this API's. From a table the same write is taken as
+changing nothing and posts nothing, which is what the reference's kernel does (finding K153, closed
+2026-12-30 by run `c` of the `node-link-fail` probe); it is not refused.
 
 **The Failure Recovery node drives both** (finding K151, closed for such runs). The reference's
 `oms_failrec` fails a node's attached links with it by its `Node Failure Mode`
@@ -1152,7 +1158,25 @@ applies as well: `traffic_growth_factor` is read from the `Traffic Scaling Facto
 attribute by the FIRST network in the process to build a CPU, and every later network in that
 process gets the same value whatever its own attribute says (finding K53).
 
-### 8.3a Objects two models share: the refusal across models (finding K50; 2026-12-30)
+### 8.3a Compound attribute defaults: a model's attribute declarer (2026-12-22)
+
+`FsmDef::attributes` carries a model's scalar attribute defaults and `Network::add_module` applies
+them. A compound default is not a value - it is a compound object with rows - and the reference's
+models read theirs unchecked. `ProcessModelRegistry::add_declarer(model, fn)` registers one
+procedure per model; `Network::run_until` calls it for every module of that model at the start of
+the run, in module creation order, before the first begsim interrupt. It runs that late on
+purpose: whoever built the network has by then set what they meant to set, and the procedure
+creates only what is still missing. A second declarer for the same model is refused.
+
+The one user so far is `oms_resource_manager` (`refport::declare_model_attributes`), whose
+`.pr.m` declares `Resource Parameters` with the default symbol "Single Processor" - one row: one
+resource, "Simulate Contention", speed multiplier 1.0, an empty multi-tasking table - and
+`background utilization` with the default "None". A device document carries no attributes at all,
+so without this the reference's CPU would be created with zero elements and the first job
+submitted to it would index an empty array (measured; finding K53). The defaults were decoded from
+the `.pr.m` and are stated at the procedure.
+
+### 8.3b Objects two models share: the refusal across models (finding K50; 2026-12-30)
 
 **What the mark per model left open.** The refusal above is per model: a `network` object's
 model in two partitions is refused at its first invocation. Two DIFFERENT models that reach one
@@ -1172,15 +1196,16 @@ model reaches, function statics and file-scope objects alike, in the generated
 `sim/modules/refport/src/ref_shared_state.inc`. Each object is given with its models and its
 group: the connected set of models that shared objects join. `--check` (the ctest entry
 `netlab_refport_state_audit`) fails when the file is not what the script prints. Counted by the
-script on 2026-12-30 (GCC 15.2.0, no optimiser, no sanitizer), on this branch merged with main
-`5eefef34`, after the bulk import: **58 shared objects, 17 of them function statics, joining 52 of
-the 87 audited models into one group.** Before bulk it was 57 objects and 44 of 67 models, also
-in one group; the twenty models bulk added made no new group. The single group is the support
+script on 2026-12-31 (GCC 15.2.0, no optimiser, no sanitizer), on this branch merged with main
+`a5ef4d19`: **63 shared objects, 17 of them function statics, joining 53 of the 88 audited models
+into one group.** It was 57 objects and 44 of 67 models before the bulk import, and 58 and 52 of
+87 after it. Each time it was one group: the models added since made no new one, and the five
+UMTS objects `umts_gtp` brought joined the same group. The single group is the support
 packages': `oms_dist_support.ex.c`'s cache of distribution handles alone is reached by 26 models,
 `oms_data_def.ex.c`'s category table by 17 and `oms_auto_addr_support.ex.c`'s address table by
 12.
 
-**The refusal is per object, not per group.** One group of 52 would confine every network that
+**The refusal is per object, not per group.** One group of 53 would confine every network that
 holds any two of them, for example a WLAN station and an `ip_traf_gen` that share nothing but a
 third model the network does not hold. So the check, a network-wide initialisation that refport
 registers (section 8.4, `sim/modules/refport/src/ref_shared_state.cpp`), reads the network before
@@ -1188,7 +1213,7 @@ any begsim. For each shared object, it takes the models of that object the netwo
 refuses when two of them are in two partitions. The refusal aborts in the same form as the others,
 naming both models, the object, a module of each with its partition, and the group:
 `dist_source and simple_jammer_source share oms_dist_support.ex.c:known_dist_handle_mapping in two
-partitions: source.proc in partition 0, jammer.proc in partition 1 (shared-state group 1 of 52
+partitions: source.proc in partition 0, jammer.proc in partition 1 (shared-state group 1 of 53
 models; ...)`. One model in two partitions is left to its own refusal, at its first invocation and
 in its own words, so the gates that expect those words are unchanged. A model is placed by the
 module that runs it. A child process is charged to the model that creates it, as the audit
@@ -1203,23 +1228,12 @@ four at 1, 2 and 4 threads against the single-partition, single-thread result
 (`netlab_refport_tests "[K50]"`, `tests/test_shared_state.cpp`); and the generated list read back
 against the per-model list.
 
-### 8.3 Compound attribute defaults: a model's attribute declarer (2026-12-22)
-
-`FsmDef::attributes` carries a model's scalar attribute defaults and `Network::add_module` applies
-them. A compound default is not a value - it is a compound object with rows - and the reference's
-models read theirs unchecked. `ProcessModelRegistry::add_declarer(model, fn)` registers one
-procedure per model; `Network::run_until` calls it for every module of that model at the start of
-the run, in module creation order, before the first begsim interrupt. It runs that late on
-purpose: whoever built the network has by then set what they meant to set, and the procedure
-creates only what is still missing. A second declarer for the same model is refused.
-
-The one user so far is `oms_resource_manager` (`refport::declare_model_attributes`), whose
-`.pr.m` declares `Resource Parameters` with the default symbol "Single Processor" - one row: one
-resource, "Simulate Contention", speed multiplier 1.0, an empty multi-tasking table - and
-`background utilization` with the default "None". A device document carries no attributes at all,
-so without this the reference's CPU would be created with zero elements and the first job
-submitted to it would index an empty array (measured; finding K53). The defaults were decoded from
-the `.pr.m` and are stated at the procedure.
+**Open: confinement is a refusal, not a layout (finding K126).** Neither partitioner reads either
+mark: not `registry::instantiate` for a model file, and not `netmodel::partition_network`. Both
+deal nodes out over the partitions asked for. So a model file whose nodes run a confined model, or
+two models that share an object, is refused under `--partitions N`, when it could run with those
+nodes in one partition and the rest dealt out. The refusals here are right for a network built by
+hand. The layout that avoids them is separate work.
 
 ### 8.4 Network-wide initialisation before the run, and reading as a module (2026-12-24)
 
@@ -1227,7 +1241,7 @@ The reference's models do their network-wide initialisation in their first invoc
 instant every module of the network shares and only one partition sees.
 `ProcessModelRegistry::add_network_init(name, fn)` is that work as this kernel does it:
 `Network::run_until` calls every one once per network, in the order they were added. It runs
-after every attribute declarer (8.3) and before the first begsim interrupt, on one thread, while
+after every attribute declarer (8.3a) and before the first begsim interrupt, on one thread, while
 nothing has run. A second init of the same name is refused. A failure ends the start of the run
 with it.
 
@@ -1290,9 +1304,11 @@ POSITIONAL list of literal placeholder names -- arg0 against `mean`, `order`, `m
 `shape`, arg1 against `variance`, `shape`, `max`, `scale` (+ `success_prob` in the scaled form). Any
 OTHER non-numeric argument goes through `oms_string_to_double_unlocalize`, which is `atof` in the
 POSIX locale, so `exponential (abc)` is `exponential (0)` there and a parse failure here. Not
-matched, because `rng` refuses a non-positive exponential mean anyway
-(`sim/modules/rng/src/pdf_spec.cpp:177-178`), so for that name the two agree on the outcome and
-differ only on where the error comes from. Recorded in the N7 entry rather than guessed at.
+matched: no case writes a non-numeric argument. It used not to matter for that name either, while
+both sides refused a zero mean; since finding W34 (2026-12-28) neither does -- `op_dist_load` loads
+`exponential` with a mean of 0 as `constant (0)`, because the reference's `WLAN/PCF_vs_DCF` loads
+`exponential (0)` and runs -- so `exponential (abc)` now differs in outcome as well. Recorded in the
+N7 entry.
 
 ### 9.1 A segment's bit ranges (`op_sar_seg_bitrange_list_get`, 2026-12-24)
 

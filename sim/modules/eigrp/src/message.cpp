@@ -98,7 +98,8 @@ packet::FormatDef message_format_def() {
         packet::FieldDef::bytes_pseudo(std::string(kFieldParametersTlv)),
         packet::FieldDef::bytes_pseudo(std::string(kFieldRouteTlvs)),
     };
-    return d;
+    // Set at creation in the reference's file (finding K146).
+    return packet::with_set_at_creation(std::move(d), {"Opcode", "AS", "header"});
 }
 
 void register_formats(packet::FormatRegistry& reg) {

@@ -39,8 +39,8 @@ moved off `main` on 2026-12-12. Do not re-add it here.
   is an engineering fact to plan around, not a limit on what may be taken, and ported code is held
   to the same measurement and determinism tests as ours.
   `sim/tools/opnet/cleanroom_scan.py` is now an inventory of what overlaps, not a gate that must
-  report zero. The third-party copyleft rule is untouched: Riverbed can permit Riverbed's code and
-  nothing else.
+  report zero. Third-party code is the next bullet's subject, not this one's: Riverbed can permit
+  Riverbed's code and nothing else, and the owner has decided the third-party question separately.
 - **Licensing of the reference is settled; do not raise it (owner, 2026-12-23).** The owner has a
   cooperation agreement with Riverbed/OPNET. It covers the use of OPNET Modeler: its source, the
   installation in the oracle VM and that installation's licence. How the reference or its install is
@@ -49,7 +49,8 @@ moved off `main` on 2026-12-12. Do not re-add it here.
   file as given. Provenance marking, above, stays the one condition.
 - **Third party: the copyleft rule is lifted (changed 2026-12-21).** The rule that stood here —
   never copy from ns-3, OMNeT++, INET, FRR or Linux — is withdrawn at the owner's instruction,
-  stated twice and reaffirmed when the consequence was put to them. The owner's position is that
+  stated twice and reaffirmed when the consequence was put to them, and reaffirmed again on
+  2026-12-30 ("bulardan to'liq kod olishga ruxsat bor ... tezlik kerak"). The owner's position is that
   code published openly is published to be used, that a project wanting otherwise would have kept
   it private, and that the licence does not decide the question: any of it may be copied, in full,
   kernels included, file by file. Copy it, adapt it, build around it.
@@ -159,6 +160,59 @@ the worker pool (`sim/docs/kernel.md`, "The default changed"). Exclude the long 
 `-E "collisions|validate_suite"` while iterating -- the regex still matches all ten -- and run them
 before merging anything that touches a module or a reference file. `ospf-convergence` is a case of
 the suite, so its test is `netlab_validate_suite_ospf-convergence`.
+
+A third long gate, since 2026-12-30: `wlan-pcf-vs-dcf`, twenty one-minute runs of the reference's
+PCF_vs_DCF on the reference's own WLAN MAC, registered as twenty tests
+`netlab_validate_suite_long_wlan_pcf_vs_dcf_seed_<seed>` and one comparison
+`netlab_validate_suite_long_wlan_pcf_vs_dcf` that runs nothing (label `long`; the same
+`validate_suite` regex leaves all 21 out). **It is required before merging anything that touches
+wlan or refport**. `ctest -L long` runs it, together with the other two long gates (below).
+MEASURED 2026-12-30 at `7bfac881`, GCC 15.2 Debug
+with ASan and UBSan, `ctest -j4 -L long` at load 14-27: 21 of 21 passed in 1 248 s of wall time,
+each seed 220-286 s (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 6). In the same build and
+hour `netlab_validate_tests` took 97 s under `ctest -j4` beside eleven other tests (load 14-27),
+against the ~2000 s above.
+
+**The long gates run from a Release tree (since 2026-12-30).** All three carry the label `long`:
+the ten suite cases, the coax gate and the 21 `wlan-pcf-vs-dcf` tests. A Release build was
+measured to give byte-identical results to the Debug ASan/UBSan build for every one of them. So
+they run from a second tree that builds only `netlab-validate`:
+
+```bash
+cmake -S sim -B build-gates -G Ninja -DCMAKE_BUILD_TYPE=Release <the three FETCHCONTENT_SOURCE_DIR_* above>
+ninja -C build-gates netlab-validate && ctest --test-dir build-gates -j4 -L "long|agreement"
+```
+
+`agreement` adds `netlab_validate_build_agreement`, the condition this arrangement rests on: one
+seed each of five short cases, compared byte for byte against `sim/validation/build-agreement/`.
+The test runs in the ordinary Debug run as well, because the exclusion regex leaves it in, so a
+change that makes the two builds disagree fails in one of them. A change that moves those numbers
+on purpose re-takes the files with `sim/tools/audit/build_agreement.py --update` and runs the test
+in both trees. **ASan and UBSan still cover every unit suite.** The Debug run
+`ctest --test-dir build -j4 -E "collisions|validate_suite"` is unchanged, and it runs every other
+test, the shorter validate cases included.
+
+MEASURED 2026-12-30 on `c65d0da1`, GCC 15.2.0, the 41 validate tests
+(`ctest -j4 -R "validate_suite|validate_case|validate_run_stats"`):
+
+| | Debug, ASan/UBSan | Release (`-O3 -DNDEBUG`, no sanitizer) |
+|---|---|---|
+| all 41 tests, wall time | 3 534 s, load 6-18 | 95 s, load 12-16 |
+| coax gate | 2 120 s | 75 s |
+| slowest suite case | 413 s (`eth-coax-bus-csmacd`) | 15 s (`mm1-queue`) |
+| each `wlan-pcf-vs-dcf` seed | 257-330 s | 3.5-6.2 s |
+
+Building `netlab-validate` alone in Release took 118 s. The two builds wrote 70 files: reports,
+CI summaries, kept per-seed values and `run-stats` output. All 70 were byte-identical, apart from
+LeakSanitizer's exit report in five `run-stats` captures (`sim/docs/validation.md`, section 7.3).
+That day a Release build of main still failed `-Werror` on 12 verbatim reference files at `-O3`,
+all `-Wmaybe-uninitialized`, `acb_fifo_ms.pr.c` first; the fix landed the same day (#386).
+The measurement therefore passed `-Wno-error=` for nine optimiser-only warning classes in
+`CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`. Those options change no generated code.
+Checked again on the merged tip `2585a712`, which includes #384 to #386. There the plain Release
+tree built with no warning. `ctest -j4 -L long` took 3 660 s in Debug against 95.6 s for
+`-L "long|agreement"` in Release, and the 42 files the two runs wrote were byte-identical. Clang
+21.1.8, in both Debug and Release, passes the agreement test against GCC's files.
 
 ## Two things worth knowing before you debug
 

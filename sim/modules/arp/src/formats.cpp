@@ -24,7 +24,8 @@ packet::Ici make(const packet::FormatRegistry& reg, std::string_view name) {
 void register_arp_formats(packet::FormatRegistry& reg) {
     // arp_v2: RFC 826 over Ethernet/IPv4. The two address fields are signed because the model
     // writes the broadcast sentinel -1 into them.
-    add_if_missing(reg, FormatDef{kFmtArpV2,
+    // The four the reference's file marks set at creation (arp/arp_v2.pk.m; finding K146).
+    add_if_missing(reg, packet::with_set_at_creation(FormatDef{kFmtArpV2,
                                   {
                                       FieldDef::int_(fld::hardware_type, 16),
                                       FieldDef::int_(fld::protocol_type, 16),
@@ -35,7 +36,8 @@ void register_arp_formats(packet::FormatRegistry& reg) {
                                       FieldDef::uint_(fld::src_protocol_addr, 32),
                                       FieldDef::int_(fld::dest_hw_addr, 48),
                                       FieldDef::uint_(fld::dest_protocol_addr, 32),
-                                  }});
+                                  }},
+        {"hardware type", "protocol type", "hardware length", "protocol length"}));
     // ip_mac_req: ARP -> MAC. Five attributes, as in ip/ip_mac_req.ic.m; `hsrp_info` is the file's
     // one structure attribute, carried here as an opaque handle rather than a pointer value
     // (sim/CONTRACT.md). `ethernet` declares the same name and must declare it identically;

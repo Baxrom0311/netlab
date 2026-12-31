@@ -18,6 +18,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "json_codec.hpp"
@@ -106,7 +107,27 @@ struct Loaded {
     Model model;
 };
 
-std::vector<Loaded> load_library() {
+std::vector<std::vector<std::string>> tsv_rows(const fs::path& p);
+
+// The rows of a tab-separated library file, its '#' header line left out.
+std::vector<std::vector<std::string>> tsv_rows(const fs::path& p) {
+    std::vector<std::vector<std::string>> out;
+    std::istringstream in(read_file(p));
+    for (std::string line; std::getline(in, line);) {
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> col;
+        for (std::size_t b = 0;;) {
+            const auto t = line.find('\t', b);
+            col.push_back(line.substr(b, t == std::string::npos ? std::string::npos : t - b));
+            if (t == std::string::npos) break;
+            b = t + 1;
+        }
+        out.push_back(std::move(col));
+    }
+    return out;
+}
+
+std::vector<Loaded> parse_library() {
     std::vector<Loaded> out;
     for (const auto& f : family_files()) {
         const auto text = read_file(f);
@@ -119,10 +140,17 @@ std::vector<Loaded> load_library() {
     return out;
 }
 
+// Parsed once per test binary: the documents carry the node models' attribute values from
+// 2026-12-28 (32 MB), and parsing them in every test case made this binary ten times slower.
+const std::vector<Loaded>& load_library() {
+    static const std::vector<Loaded> lib = parse_library();
+    return lib;
+}
+
 }  // namespace
 
 TEST_CASE("every device library document loads and round-trips through the binary format", "[model][devices]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     REQUIRE_FALSE(lib.empty());
     std::size_t devices = 0;
     for (const auto& l : lib) {
@@ -152,7 +180,7 @@ TEST_CASE("every device library document loads and round-trips through the binar
 // caller reads (ams_atm_layer_v3.pr.c:254, bridge_dispatch_v2.pr.c:1721, ospf_lsa_v3.ex.c:294).
 TEST_CASE("the node models' self descriptions are carried as the reference stores them",
           "[model][devices][selfdesc]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     std::map<std::string, std::vector<SelfdescCharacteristic>> sd;
     std::size_t with = 0, without = 0;
     for (const auto& l : lib)
@@ -239,7 +267,7 @@ TEST_CASE("index.tsv counts what the device documents hold", "[model][devices]")
 
     std::map<std::string, const NodeModel*> devices;
     std::map<std::string, std::string> family_of;
-    const auto lib = load_library();
+    const auto& lib = load_library();
     for (const auto& l : lib)
         for (const auto& nm : l.model.node_models) {
             devices.emplace(nm.name, &nm);
@@ -314,6 +342,15 @@ TEST_CASE("index.tsv counts what the device documents hold", "[model][devices]")
             b = c + 1;
         }
         CHECK(said == needed);
+        // The module attribute values the device carries: a process module had none before them.
+        std::int64_t carried = 0;
+        for (const auto& m : nm.modules)
+            if (m.kind == ModuleKind::Processor || m.kind == ModuleKind::Queue)
+                carried += static_cast<std::int64_t>(m.attrs.size());
+        CHECK(column("attrs_carried") == carried);
+        column("attrs_restated");
+        column("attrs_refused");
+        column("attrs_out_of_scope");
     }
     CHECK(listed.size() == devices.size());
 
@@ -399,4 +436,156 @@ TEST_CASE("every library statistic wire carries the reference's triggers", "[mod
     REQUIRE(wlan_rx.has_value());
     CHECK(wlan_rx->triggers == WireTriggers{.rising = false, .falling = false, .low = 0.0, .high = 3.16e-13});
     CHECK(wlan_rx->triggers.low.has_value());
+}
+
+// The values a node model sets on its process modules (sim/tools/opnet/nodelib_attrs.py,
+// sim/docs/node-models.md section 2b). module_attrs.tsv records every assignment of every imported
+// node model and what became of it; a `carried` one is in the documents and nothing else is, so
+// the file and the documents cannot drift apart. The counts are asserted, so a re-import that
+// types more or fewer is red here and has to say why: the import of 2026-12-28, and since
+// 2026-12-30 (branch sim/device-stale-fields) a row field the .pr.m's row no longer declares is
+// dropped and named in the record's detail, `dropped <path>: <reason>`, instead of refusing the
+// whole value. kFieldsDropped counts those fields, and the rest split them by what the row now
+// declares under that name deeper down (nodelib_attrs.moved): kFieldsDroppedLost, a field whose
+// default the value differs from; kFieldsDroppedEqual, one whose default it equals;
+// kFieldsDroppedUntyped, one where it does not type -- all 285 are `Redistribution` "Off", a symbol
+// the moved field's map no longer holds, left for the branch that applies the routing families (C3).
+namespace {
+constexpr std::size_t kAttrsCarried = 3183, kAttrsRestated = 15879, kAttrsRefused = 4071, kAttrsOutOfScope = 5230;
+constexpr std::size_t kFieldsDropped = 5279, kFieldsDroppedLost = 0, kFieldsDroppedEqual = 694,
+                      kFieldsDroppedUntyped = 285, kFieldsDroppedRedistributionOff = 285;
+}  // namespace
+
+TEST_CASE("module_attrs.tsv accounts for every module attribute value the documents carry",
+          "[model][devices][module-attrs]") {
+    std::set<std::tuple<std::string, std::string, std::string>> in_docs;
+    for (const auto& l : load_library())
+        for (const auto& nm : l.model.node_models)
+            for (const auto& m : nm.modules)
+                if (m.kind == ModuleKind::Processor || m.kind == ModuleKind::Queue)
+                    for (const auto& a : m.attrs) {
+                        INFO(nm.name << " " << m.name << " " << a.name);
+                        CHECK_FALSE(a.name.ends_with(" preset"));  // the preset table's spelling
+                        in_docs.emplace(nm.name, m.name, a.name);
+                    }
+    std::set<std::tuple<std::string, std::string, std::string>> carried;
+    std::map<std::string, std::size_t> status;
+    std::size_t dropped = 0, lost = 0, equal = 0, untyped = 0, redistribution_off = 0;
+    // The detail of a carried or restated value: its restatement, then each field dropped, as
+    // `dropped <attribute>/[row]/.../<field>: the row declares no such attribute[; ...]`.
+    const auto drops = [&](std::string_view detail, const std::string& attr) {
+        static constexpr std::string_view kSep = "; dropped ";
+        if (detail.empty()) return true;
+        if (detail.starts_with("dropped ")) detail.remove_prefix(8);
+        else if (detail.starts_with(kSep)) detail.remove_prefix(kSep.size());
+        else return false;
+        for (;;) {
+            const auto next = detail.find(kSep);
+            const std::string_view one = detail.substr(0, next);
+            if (!one.starts_with(attr + "/[") || one.find(": the row declares no such attribute") == std::string_view::npos)
+                return false;
+            ++dropped;
+            if (one.ends_with("and this value differs from its default there")) ++lost;
+            if (one.ends_with("whose default this value equals")) ++equal;
+            if (one.find(", where this value does not type (") != std::string_view::npos) {
+                ++untyped;
+                if (one.ends_with("/Redistribution, where this value does not type (attribute 'Redistribution' names "
+                                  "symbol 'Off', which its map does not hold)"))
+                    ++redistribution_off;
+            }
+            if (next == std::string_view::npos) return true;
+            detail.remove_prefix(next + kSep.size());
+        }
+    };
+    for (const auto& r : tsv_rows(library_dir() / "module_attrs.tsv")) {
+        REQUIRE(r.size() == 7);
+        INFO("module_attrs.tsv: " << r[0] << " " << r[1] << " " << r[2] << " " << r[5] << " " << r[6]);
+        ++status[r[5]];
+        if (r[5] == "carried") {
+            CHECK(carried.emplace(r[0], r[1], r[2]).second);
+            CHECK(drops(r[6], r[2]));
+        } else if (r[5] == "refused" || r[5] == "out of scope") {
+            CHECK_FALSE(r[6].empty());
+            CHECK(r[6].find("dropped ") == std::string::npos);
+        } else {
+            CHECK(r[5] == "restates");
+            CHECK(r[6].starts_with("equal to the declared default"));
+            CHECK(drops(r[6].substr(std::string_view("equal to the declared default").size()), r[2]));
+        }
+    }
+    CHECK(dropped == kFieldsDropped);
+    CHECK(lost == kFieldsDroppedLost);
+    CHECK(equal == kFieldsDroppedEqual);
+    CHECK(untyped == kFieldsDroppedUntyped);
+    CHECK(redistribution_off == kFieldsDroppedRedistributionOff);
+    CHECK(carried == in_docs);
+    CHECK(status.size() == 4);
+    CHECK(status["carried"] == kAttrsCarried);
+    CHECK(status["restates"] == kAttrsRestated);
+    CHECK(status["refused"] == kAttrsRefused);
+    CHECK(status["out of scope"] == kAttrsOutOfScope);
+}
+
+// Finding K117's preset table, module_attr_presets.tsv, read `MAC Parameters` of the four MAC
+// models out of the .nd.m strings; the documents now carry the same choice as a typed value. Every
+// row of the table is reproduced: "Default (Host)" is the model's own default and restates it,
+// "Default (Switch)" is carried. The documents carry one more than the table's 1229: the token-ring
+// MAC of tr_pkt_analyzer_adv, whose node model spells "Default (Switch)" out field by field and
+// which the table's script refuses (it reads spelled-out values for ethernet_mac_v2 only). That is
+// the 1,230 the classifier counted. Every carried value of one MAC model is the same value.
+TEST_CASE("the documents' typed MAC Parameters reproduce module_attr_presets.tsv",
+          "[model][devices][module-attrs][k117]") {
+    const std::set<std::string> macs{"eth_mac_v2", "ethernet_mac_v2", "fddi_mac_v4", "tr_mac_op_v2"};
+    std::map<std::pair<std::string, std::string>, const Module*> mods;
+    const auto& lib = load_library();
+    for (const auto& l : lib)
+        for (const auto& nm : l.model.node_models)
+            for (const auto& m : nm.modules) mods.emplace(std::pair{nm.name, m.name}, &m);
+    std::map<std::pair<std::string, std::string>, std::string> st;
+    for (const auto& r : tsv_rows(library_dir() / "module_attrs.tsv"))
+        if (r[2] == "MAC Parameters") st.emplace(std::pair{r[0], r[1]}, r[5]);
+    const auto mac_params = [](const Module& m) -> const Value* {
+        for (const auto& a : m.attrs)
+            if (a.name == "MAC Parameters") return &a.value;
+        return nullptr;
+    };
+
+    std::size_t host = 0, sw = 0;
+    std::set<std::pair<std::string, std::string>> table;
+    for (const auto& r : tsv_rows(library_dir() / "module_attr_presets.tsv")) {
+        REQUIRE(r.size() == 4);
+        const std::pair key{r[0], r[1]};
+        INFO("preset " << r[0] << " " << r[1] << " " << r[3]);
+        table.insert(key);
+        REQUIRE(mods.contains(key));
+        REQUIRE(st.contains(key));
+        if (r[3] == "Default (Switch)") {
+            ++sw;
+            CHECK(st[key] == "carried");
+            CHECK(mac_params(*mods[key]) != nullptr);
+        } else {
+            REQUIRE(r[3] == "Default (Host)");
+            ++host;
+            CHECK(st[key] == "restates");
+            CHECK(mac_params(*mods[key]) == nullptr);
+        }
+    }
+    CHECK(sw == 1229);
+    CHECK(host == 513);
+
+    std::map<std::string, const Value*> first;
+    std::size_t carried = 0;
+    std::vector<std::pair<std::string, std::string>> beyond;
+    for (const auto& [key, m] : mods) {
+        if (!macs.contains(m->process_model)) continue;
+        const Value* v = mac_params(*m);
+        if (v == nullptr) continue;
+        ++carried;
+        INFO(key.first << " " << key.second << " " << m->process_model);
+        if (!table.contains(key)) beyond.push_back(key);
+        auto [it, fresh] = first.emplace(m->process_model, v);
+        if (!fresh) CHECK(*it->second == *v);
+    }
+    CHECK(carried == 1230);
+    CHECK(beyond == std::vector<std::pair<std::string, std::string>>{{"tr_pkt_analyzer_adv", "mac"}});
 }

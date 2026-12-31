@@ -1,0 +1,23 @@
+# sha256sum of the twenty staging files opnet.ref was derived from, in the case's seed order.
+# Directory: ~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap5-2026-12-24/staging/ (outside this repository).
+# Check: cd <that directory> && sha256sum -c --quiet <this file>  (--quiet: these comment lines are not checksums)   (sim/validation/cases/wlan-pcf-vs-dcf.md, section 3)
+bbf113b4f9592fac1b058960084888b3e3c751598347de3ca8033949004f10ae  seed-1415.txt
+bad09c1d48dfb0aa59cf7b28379025a1ea1406ac569f676cbd984767d0dafbfe  seed-9265.txt
+6d617579faff524e9a028dff435010eaeaa03148ecd1200f6648cd8e94cacbfa  seed-3589.txt
+6463d39b0f9503a12f3b8bc743ad642a2dc3651c6ee19f8f397b41946d6e3972  seed-7932.txt
+0b57d41067a1f5c2727f146f3428f122ce8c1aec4ac4487ba372b2e65bc3f740  seed-3846.txt
+5eb2597c93e817bd4c2300de499c0d0859ee6f9b7cd705898d573230945a2eff  seed-2643.txt
+048a59b94b183c945caabc4b63b5cf2866ad795fda33a418e2eff0189bc55d71  seed-3832.txt
+8f45d5dff4c9b5ef9d91fea740925d9f2a08f2824656b57051d1396dbed76a84  seed-7950.txt
+1092b479db15c2ee667dc794af6a0d78df2e6849b022c0cceb1f86e9172ff96c  seed-2884.txt
+9a1028303e88565582c5262a97bdb05477164cc04e68ef4366fb79c047a4fb53  seed-1971.txt
+8040e0a58ddcf260c3740efde8c61bad969443ff5bdce167b6e18166ba023184  seed-6939.txt
+ef8ae41d53355ae15772cfce16f2a0d1f4e078e0cc9e3be6e65aee395e997e4d  seed-9375.txt
+220f117a2cde45b5b845294add14ae50f17040756a24733f7927e73dfd689c64  seed-1058.txt
+b623acf4e4349903d85a4f7d97dfc17a117100df34a57a89b2d9e56233ad03d0  seed-2097.txt
+c4b26512e03a7ce20293f343406a4a0d53e9403c372fb8c77ba7f1552282e3d7  seed-4944.txt
+32e22bb36a899da80d900fe5cc17f2fd559564f334dd5dd7765b2e9d4cd7f332  seed-5923.txt
+c386f38f840f84bd457593f64cb0a0fb373745a52a06896f0ee1bf11b4885215  seed-781.txt
+1cf1b5ce9af229d03255da37ec0042b44f5e1d21429c025b8211831186b5210b  seed-6406.txt
+3d21a637d8dde22f23c38e58daaa35570036fb06cc0d0e28bcaadc7b9656e6ca  seed-2862.txt
+b18baa3dcfbe4749b6b4bceb39f57f90de36bae09539617bad05f7794ff54555  seed-899.txt

@@ -1,4 +1,4 @@
-// ref_shared_state.cpp -- the cross-model half of finding K50 (sim/docs/process.md 8.3a).
+// ref_shared_state.cpp -- the cross-model half of finding K50 (sim/docs/process.md 8.3b).
 //
 // PROVENANCE: ours. Each reference model that keeps network-wide state in C objects is confined
 // to one partition on its own (RefProcess, ref_network_wide_models.inc). That leaves two

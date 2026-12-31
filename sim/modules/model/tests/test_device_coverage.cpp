@@ -202,6 +202,17 @@ extern "C" const char* __lsan_default_suppressions() {
            // nine run the 10 ms instead of ending at t = 0, LSan counts 101280 bytes in 1755
            // allocations under this line.
            "leak:llm_mac.pr.c\n"
+           // umts_gtp and umts_sgsn, the UMTS core network's (tests/test_umts_devices.cpp): what
+           // their begsim allocates for the run -- the state block's records and lists
+           // (refport/ref/src/umts_gtp.pr.c:558, :604, and the IP discovery's list at :385), the
+           // `udp_command_v3` ICI and the receive ports' records (:777-780, :805), and the SGSN's
+           // discovery list (umts_sgsn.pr.c:2158). Neither has a
+           // termination block (umts_gtp.pr.c:4279, umts_sgsn.pr.c:4723). Measured in this binary
+           // 2026-12-30 (GCC 15 Debug, tip a4803112, the three [umts] cases, no suppression for
+           // them): 2520 bytes in 52 direct allocations, every one with a frame in one of the two
+           // files, and 54672 bytes in 426 reachable only from those.
+           "leak:umts_gtp.pr.c\n"
+           "leak:umts_sgsn.pr.c\n"
            // A configured ip_traf_gen flow's table, allocated when the flows are read
            // (ref/src/ip_traf_gen.pr.c:203-226) and kept for the run. The Raw Packet Generator frees
            // nothing it allocates for the life of the run either: the dispatch record
@@ -232,7 +243,7 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:ref/src/wlan_mac_interface.pr.c\n";
 }
 
-std::vector<model::Model> load_library() {
+std::vector<model::Model> parse_library() {
     std::vector<fs::path> files;
     for (const auto& e : fs::directory_iterator(library_dir()))
         if (e.is_regular_file() && e.path().extension() == ".json") files.push_back(e.path());
@@ -246,6 +257,13 @@ std::vector<model::Model> load_library() {
         out.push_back(std::move(*m));
     }
     return out;
+}
+
+// Parsed once per test binary: the documents carry the node models' attribute values from
+// 2026-12-28 (32 MB), and parsing them in every test case made this binary ten times slower.
+const std::vector<model::Model>& load_library() {
+    static const std::vector<model::Model> lib = parse_library();
+    return lib;
 }
 
 std::vector<const NodeModel*> devices_of(const std::vector<model::Model>& lib) {
@@ -295,7 +313,7 @@ std::size_t expected(std::string_view key) {
 }  // namespace
 
 TEST_CASE("the device library's own census is what the documents say", "[devices][coverage]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     const auto c = model::census(devices, {});
 
@@ -337,7 +355,7 @@ TEST_CASE("the device library's own census is what the documents say", "[devices
 }
 
 TEST_CASE("the ranking of missing process models by devices unblocked", "[devices][coverage]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto c = model::census(devices_of(lib), {});
     const auto ranked = c.ranked_missing();
     REQUIRE(ranked.size() == 165);
@@ -355,7 +373,7 @@ TEST_CASE("the ranking of missing process models by devices unblocked", "[device
 
 TEST_CASE("the census against the product's own registry", "[devices][coverage]") {
     const auto have = product_models();
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     const auto c = model::census(devices, have);
 
@@ -457,7 +475,7 @@ TEST_CASE("the census against the product's own registry", "[devices][coverage]"
 }
 
 TEST_CASE("a device whose modules name a model the registry lacks is refused by name", "[devices][coverage]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     process::Network net(process::NetworkConfig{});
     process::models::register_std_models(net.models());  // deliberately almost empty
@@ -488,7 +506,7 @@ TEST_CASE("a device whose modules name a model the registry lacks is refused by 
 }
 
 TEST_CASE("the transceiver mapping is read off the document", "[devices][coverage][transceiver]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
 
     // EVERY transceiver module in the library records its medium. This is the measurement the
@@ -570,7 +588,7 @@ TEST_CASE("the transceiver mapping is read off the document", "[devices][coverag
 }
 
 TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][transceiver]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     const auto have = product_models();
     const auto c = model::census(devices, have);
@@ -655,7 +673,7 @@ TEST_CASE("what the mapping refuses, it refuses by name", "[devices][coverage][t
 
 TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
     const auto have = product_models();
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     const auto c = model::census(devices, have);
 
@@ -690,7 +708,7 @@ TEST_CASE("every buildable device instantiates", "[devices][coverage]") {
 }
 
 TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][coverage]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const NodeModel* dev = nullptr;
     for (const auto* nm : devices_of(lib))
         if (nm->name == "gna_profile_config_adv") dev = nm;
@@ -727,7 +745,7 @@ TEST_CASE("a buildable device is exercised, not merely constructed", "[devices][
 
 TEST_CASE("every device the transceiver mapping unlocked runs through the kernel",
           "[devices][coverage][transceiver]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     const auto have = product_models();
     const auto c = model::census(devices, have);
@@ -791,8 +809,8 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
             // transmitter with the receiver that feeds the same MAC, so that they register the
             // statistics their wires name. What the device does with another one in range is
             // tests/test_wlan_devices.cpp.
-            REQUIRE(air.pipeline().replace(wireless::StageId::TxDel, refport::wlan_txdel_stage()).has_value());
-            REQUIRE(air.pipeline().replace(wireless::StageId::Ber, refport::wlan_ber_stage()).has_value());
+            // The reference's wlan_txdel, wlan_ber and wlan_power (findings K113 and W35).
+            REQUIRE(refport::install_wlan_stages(air).has_value());
             net.set_sim_attr("WLAN Beacon Transmission Count", process::AttrValue{std::int64_t{-1}});
             auto medium = wireless::add_radio_medium(net, air);
             REQUIRE(medium.has_value());
@@ -916,7 +934,12 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         return std::any_of(std::begin(kK173), std::end(kK173),
                            [&why](std::string_view m) { return why.find(m) != std::string::npos; });
     };
+    // The UMTS core network's six (tests/test_umts_devices.cpp) end at t = 0 before any
+    // neighbour-scoped search: their GTP asks UDP for its ports before UDP's begsim has run
+    // (finding K192), so the two of them whose node holds several matches are counted apart.
+    const auto umts = [](const std::string& name) { return name.rfind("umts_", 0) == 0; };
     for (const auto& name : k173) {
+        if (umts(name)) continue;
         INFO("its node holds several matches of a neighbour-scoped search: " << name);
         CHECK(got_ended.count(name) == 0);  // K173
     }
@@ -939,13 +962,25 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                 }))
                 k173_bulk.push_back(name);
     for (const auto& name : k173_bulk) std::cout << "several matches of a neighbour-scoped search, bulk-completed: " << name << '\n';
-    CHECK(k173.size() - k173_bulk.size() == 24);
+    const auto k173_umts = static_cast<std::size_t>(std::count_if(k173.begin(), k173.end(), umts));
+    CHECK(k173_umts == 2);  // umts_ggsn_atm8_ethernet8_slip8_adv, umts_sgsn_ethernet_atm9_slip_adv
+    CHECK(k173.size() - k173_bulk.size() - k173_umts == 24);
     CHECK(k173_bulk == std::vector<std::string>{"mip_wlan_ethernet_slip4_adv", "wlan2_router_adv",
                                                  "wlan_ethernet_router_adv", "wlan_ethernet_slip4_adv",
                                                  "wlan_fddi2_tr2_router_adv"});
+    // And the six UMTS devices, at t = 0 on the UDP port end of finding K192 (umts_gtp.pr.c:786
+    // after rip_udp_v3 consumed the CREATE_PORT as its init's exit); test_umts_devices.cpp is
+    // their D3, and K181 why the three GGSNs run as SGSNs here.
+    constexpr std::string_view kUdpEnd = "received error while creating UDP ports";
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
+        {"umts_ggsn_atm8_ethernet8_slip8_adv", std::string(kUdpEnd)},
+        {"umts_ggsn_ethernet2_slip8_adv", std::string(kUdpEnd)},
+        {"umts_ggsn_slip8_adv", std::string(kUdpEnd)},
+        {"umts_sgsn_ethernet9_atm_slip_adv", std::string(kUdpEnd)},
+        {"umts_sgsn_ethernet_atm9_slip_adv", std::string(kUdpEnd)},
+        {"umts_sgsn_ethernet_atm_slip9_adv", std::string(kUdpEnd)},
     };
     CHECK(got_ended.size() == want_ended.size());
     for (const auto& [name, why] : want_ended) {
@@ -980,7 +1015,7 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
 // second, whose one action is refused here by name (refport/tests/test_plane.cpp runs that); this
 // runs the device to just before it.
 TEST_CASE("the tutorial's Plane device keeps its node and waits", "[devices][coverage]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const NodeModel* nm = nullptr;
     for (const auto* x : devices_of(lib))
         if (x->name == "Plane") nm = x;
@@ -1010,7 +1045,7 @@ TEST_CASE("the tutorial's Plane device keeps its node and waits", "[devices][cov
 // and it blocks in `wait` (refport/ref/src/ip_traf_gen.pr.c:418-447); nothing is sent, so no
 // statistic of it is written. Since 2026-12-23 a flow runs (refport/tests/test_ip_traf_gen.cpp).
 TEST_CASE("the two IP stations ip_traf_gen completed run it to its wait state", "[devices][coverage]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     for (const char* name : {"ethernet_ip_station_adv", "ppp_ip_station_adv"}) {
         INFO(name);
         const NodeModel* nm = nullptr;
@@ -1049,7 +1084,7 @@ TEST_CASE("the two IP stations ip_traf_gen completed run it to its wait state", 
 // Until 2026-12-25 the Ethernet workstation's run ended at t = 0 on our ip_arp_v4, which did not
 // know the "module data" record our ip_dispatch publishes (finding I23, closed); both run on now.
 TEST_CASE("the two RPG workstations run rpg_dispatcher over IP to its sink state", "[devices][coverage]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     for (const char* name : {"ethernet_rpg_wkstn_adv", "ppp_rpg_wkstn_adv"}) {
         INFO(name);
         const NodeModel* nm = nullptr;
@@ -1086,7 +1121,7 @@ TEST_CASE("the two RPG workstations run rpg_dispatcher over IP to its sink state
 // transition (refport/ref/src/ip_vpn_config.pr.c:902-992); refport/tests/test_ip_vpn_config.cpp
 // asserts what it publishes there.
 TEST_CASE("the two VPN configuration objects run to their parse state", "[devices][coverage]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     for (const char* name : {"ip_vpn_config", "IP VPN Config"}) {
         INFO(name);
         const NodeModel* nm = nullptr;
@@ -1165,7 +1200,7 @@ TEST_CASE("every device a bulk-imported model completed runs 10 ms with no error
 
 TEST_CASE("the devices oms_resource_manager completed run the reference's CPU",
           "[devices][coverage][resource]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     for (const char* name : {"ethernet_lan_probe_adv", "tr_pkt_analyzer_adv"}) {
         INFO("device " << name);
@@ -1228,7 +1263,7 @@ TailRun run_tail_device(const char* device, const char* module_name, const char*
                         const std::function<void(process::Network&, process::ObjId)>& before,
                         const std::function<void(process::Network&, const TailRun&)>& after,
                         bool final = false) {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const NodeModel* nm = nullptr;
     for (const auto* x : devices_of(lib))
         if (x->name == device) nm = x;
@@ -1465,7 +1500,7 @@ const std::vector<std::string> kCoaxHostDevices = {"ethcoax_server_adv", "ethcoa
 
 void check_host_device(const std::string& device) {
     INFO("device " << device);
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const NodeModel* nm = nullptr;
     for (const auto* x : devices_of(lib))
         if (x->name == device) nm = x;
@@ -1524,7 +1559,7 @@ TEST_CASE("the two coax hosts dhcp_mgr and server_mgr completed run them as thei
 // ---- two library devices joined by a link (finding K43) ----------------------------------------
 
 TEST_CASE("a link between two library devices is what each port's MAC finds", "[devices][coverage][transceiver][links]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     const NodeModel* nm = nullptr;
     for (const auto* x : devices)
@@ -1564,7 +1599,7 @@ TEST_CASE("a link between two library devices is what each port's MAC finds", "[
 }
 
 TEST_CASE("a frame reaches a library hub through its own receiver", "[devices][coverage][transceiver]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const NodeModel* hub = nullptr;
     for (const auto* nm : devices_of(lib))
         if (nm->name == "ethernet4_hub_adv") hub = nm;
@@ -1683,7 +1718,7 @@ private:
 
 TEST_CASE("each library token-ring and FDDI hub passes a frame from one client to the next connected port",
           "[devices][coverage][transceiver][tr_hub][fddi_hub]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     // The library's own names: the two smaller hubs call the process `tr_hub` and number their
     // ports with one digit, the two larger call it `hub` and use two.
@@ -1804,7 +1839,7 @@ TEST_CASE("each library token-ring and FDDI hub passes a frame from one client t
 
 TEST_CASE("each library telecom device takes a frame in through its own receiver and does nothing with it",
           "[devices][coverage][transceiver][telecom_switch]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     const std::pair<const char*, const char*> telecom[] = {
         {"telecom_cell_site", "trunk"}, {"telecom_mux", "trunk"}, {"telecom_optical_amp", "p"},
@@ -2549,7 +2584,7 @@ constexpr std::pair<const char*, int> kSerialSwitches[] = {
 
 TEST_CASE("each library serial switch forwards by next hop to the router that owns it, and copies a broadcast",
           "[devices][coverage][transceiver][serial_hub]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const auto devices = devices_of(lib);
     for (const auto& [name, ports] : kSerialSwitches) {
         INFO("device " << name);
@@ -2589,7 +2624,7 @@ TEST_CASE("each library serial switch forwards by next hop to the router that ow
 // network's switches and the routers it reads are in one partition; what is checked is that
 // declaring a second partition and running on 1, 2 and 4 threads changes nothing a test can see.
 TEST_CASE("a library serial switch forwards the same at every thread count", "[devices][coverage][serial_hub][determinism]") {
-    const auto lib = load_library();
+    const auto& lib = load_library();
     const NodeModel* nm = serial_device(devices_of(lib), "serial_switch");
     REQUIRE(nm != nullptr);
     const auto key = [](const SerialRun& r) {

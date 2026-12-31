@@ -46,4 +46,13 @@ extern PrgT_List*       prg_string_hash_table_values_get (const PrgT_String_Hash
 }
 #endif
 
+/* The insert's out-parameter is `void **` in the kernel
+ * (kernel_include/prg_string_hash_funcs.h:65-66), and a reference site may pass the address of a
+ * typed pointer; converted in C only, as prg_bin_hash.h's insert is and for the reason opnet.h
+ * gives at "Typed pointers handed to the kernel's untyped out-parameters". */
+#if !defined(__cplusplus)
+#define prg_string_hash_table_item_insert(htable_ptr, key, item, old_item_ptr) \
+    (prg_string_hash_table_item_insert) ((htable_ptr), (key), (item), (void**) (old_item_ptr))
+#endif
+
 #endif /* NETLAB_PRG_STRING_HASH_FUNCS_H_INCL_ */

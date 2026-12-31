@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -239,6 +240,20 @@ struct FormatDef {
     // before int64_type existed depend on (refport/src/opnet_c_shim.cpp, wide_value).
     bool integer_types_stated = false;
 };
+
+// `def` with the named fields starting SET: the reference's `set` token on a field whose file
+// declares no default, or whose default the declaration here does not carry. A field given a
+// default by its factory starts set already. The names are the reference file's; which fields of
+// which file carry the token is sim/tools/opnet/pk_reference_fields.tsv, and
+// netlab_format_agreement_tests holds every registered format that has a reference file's name
+// to it (finding K146). A name the format does not declare is a mistake in the caller and is
+// left for that test to report: it lists the field as still unset.
+inline FormatDef with_set_at_creation(FormatDef def, std::initializer_list<std::string_view> names) {
+    for (FieldDef& f : def.fields)
+        for (const std::string_view n : names)
+            if (f.name == n) f.initially_set = true;
+    return def;
+}
 
 // Validated, immutable format. Shared via shared_ptr<const Format>.
 class Format {

@@ -320,6 +320,69 @@ case's, one that ends before the window closes, and a set of runs of differing l
 Parsing is then a separate, offline step (`netlab-validate parse-export`), which means a staging
 file can be re-parsed after a parser fix without touching the VM again.
 
+**One capture, one file (2026-12-30).** `parse-export --case` now puts the staging files into the
+order the case lists its seeds before it reduces them, whatever order the command line gives
+(`build_reference_for_case`, `sim/modules/validate/include/netlab/validate/vm.hpp`); seeds the case
+does not list follow, ascending. Until then it took the command line's order, and the order is not
+cosmetic: the mean over the runs is a floating-point sum, which moves by an ulp with the order of
+its terms; the `exported` and `command` lines are copied from the first file; and the seed-order
+check below reads each run's position in the case's list, which a shell glob silently replaces
+with lexical order. Found on `wlan-pcf-vs-dcf`'s capture, where a glob (`seed-*.txt`: 1058, 1415,
+1971, ...) and the case's own list wrote two files from the same twenty staging files: every
+`sample` line equal, 11 of the 21 means one ulp apart, and the two provenance lines naming
+different runs. The capture route always passed the case's order. Seven shipped files were not
+derived in it: their `meta command` names a first run that is not their case's first seed
+(`aloha-bus-collisions` 2407, `dist-outcome-visualizer` 1058, `eth-coax-collisions` 12001,
+`eth-switched-lan` 17001, `mm1-queue` 1359, `udp-app-throughput` 17001, `wlan-dcf-two-station`
+1058; read off the files on 2026-12-30 by `grep '^meta command'`). Their samples are what they
+are; their means may be an ulp from what the command writes now, and their seed-order check ran
+over the order they were given in, so the absence of a `seed-order-warning` in them says nothing
+yet. The test is
+`tests/test_opnet_export.cpp`, "a case's reference is the same file whatever order its staging
+documents are given in".
+
+**Re-derived 2026-12-30.** Six of those seven, and the three `stb-*` files, which were written the
+same way on 2026-12-26 (first run 0781), were derived again from their kept staging files with the
+command as it now stands (producer: `netlab-validate parse-export --case <id> <staging>/*.txt` at
+`987b801d`, GCC 15.2 Debug with ASan and UBSan; staging under
+`~/netlab-oracles/opnet/ema/refroot/`). In all nine every `sample` line came out byte for byte as
+shipped, which is also what identified the staging directory where a case has two
+(`eth-coax-collisions`: `staging-2026-12-12`, not the capture of 2026-12-10 beside it;
+`udp-app-throughput`: `staging`, not `staging-ripdefault`). What moved:
+
+| file | means moved, in their last digits | provenance |
+|---|---|---|
+| `dist-outcome-visualizer` | 2 of 8 | `exported` and `command` now the first seed's, 1415 |
+| `eth-coax-collisions` | 3 of 10 | `command` now seed 1 |
+| `eth-switched-lan` | 0 of 6 | `exported` and `command` now seed 1; `derived-by` added |
+| `mm1-queue` | 2 of 5 | `exported` and `command` now seed 7182 |
+| `udp-app-throughput` | 0 of 9 | `command` now seed 1; `derived-by` and `statistic-selection` added |
+| `wlan-dcf-two-station` | 2 of 29 | `exported` and `command` now seed 1415 |
+| `stb-initial` | 10 of 21 | `exported` and `command` now seed 1415 |
+| `stb-new-root` | 7 of 21 | the same |
+| `stb-new-port-path-cost` | 9 of 21 | the same |
+
+No `seed-order-warning` and no `lattice-warning` fires in any of the nine, now that the check reads
+the runs in the case's order. Two of the files are the command's output plus lines written by
+hand when they were first captured, carried over verbatim because they are provenance:
+`eth-switched-lan` keeps its `captured-by` and `seed-sensitivity` lines and `mm1-queue` its
+`captured-by` line.
+
+`aloha-bus-collisions` was not among them, because there the values change. It is one of the two
+summary-export files, it was derived on 2026-12-10, and the correction of 2026-12-11 for the
+converter's terminator in a summary row's element count (`83f76ab2`) was never applied to it: the
+shipped file counted one element too many in every run from 2026-12-10 to 2026-12-30. The command
+as it stood before that correction (`83f76ab2^`) reproduces the shipped file byte for byte from
+the 24 kept staging files, which is how the cause was confirmed. Re-derived 2026-12-30 with the
+command as it now stands: each of the three offered-packet counts is lower by exactly one in every
+run, and the accepted-packet sums, which were that count times the sample mean, are now whole
+packets in every run (their 24-run means 5962, 7232.625 and 5336.875, where the shipped file had
+5962.30, 7232.81 and 5336.94) with the accepted bits 1024 times them; the three loss ratios keep
+every sample. 216 of the file's 288 `sample` lines changed. Ours against it is still 12 pass of
+12 (section 19's table carries the new reference column). The other summary-export file,
+`eth-coax-collisions`, was captured again on 2026-12-12 with the correction in, and the remaining
+captured files are series exports, which have no summary row.
+
 `NETLAB_DRY_RUN=1` makes both scripts print their batch commands instead of running them; that is
 how the command construction is tested without a VM.
 
@@ -381,6 +444,7 @@ ones and the parsers now check their own column labels against the declared form
 | `ospf-convergence` | four routers in one OSPF area 0 over five point-to-point links whose rates make every auto cost an exact integer and leave no equal-cost tie; each router starts at a `uniform (5, 10)` s draw, forms an adjacency on every interface, exchanges databases and runs SPF, and at 120 s the r2-r3 link fails and the network re-converges. Compares the OSPF control traffic r1 sends (as bits AND as sample writes, so a wrong packet size and a wrong packet count are different failures) and receives, and the re-convergence duration the reference's own routing-convergence package measures, at an endpoint of the failed link and two hops away. Runs on 2 partitions / 2 threads; the determinism gate reports 7 effective configurations. Built on the real `ip` module, so the OSPF packets travel through IP | **the reference simulator, 10 seeds** (`opnet.ref`), plus a closed form for the five timing and structural numbers, plus the reference's own exported routing tables for the per-prefix costs (eighteen of them, over the converged and the intact network) | **pass** - 8 pass, 0 fail, but those eight comparisons carry two independent random quantities and one constant, and the reference's seeds sweep its first random draw rather than sampling it, so the traffic p-values are nominal; §14 |
 | `atm-uni-svc-call` | one UBR switched virtual circuit from an `atm_uni_src_adv` through an `atm4_crossconn_adv` to an `atm_uni_dest_adv` on two 155.52 Mbit/s links, every module running the reference's own process model compiled in `sim/modules/refport`: the call's setup time and blocking ratio, the instant the destination took the first packet, the packet, bit and cell counts, the VC's own load and throughput (observable since finding K122), and the AAL5 and cell delays as min, mean and max of the sawtooth a 10 ms period makes of 3667.92 cell times. Nothing is random; one partition (K50) | opnet for all sixteen, captured 2026-12-25 over private `NLAC` copies (`sim/validation/cases/atm-uni-svc-call.md`, section 4), and analytic for eight: the seven counts and the VC's bits, 297 x 424 | **agree** - 16 pass of 16, every time within 0.83 ps (2026-12-25, after finding K124 made a cell 424 bits; before it every time and delay was later by whole cell slots); in a gate of its own that demands that line |
 | `atm-cbr-ubr-priority` | a UBR and a CBR switched call from two `atm_uni_src_adv` into ports 0 and 2 of an `atm4_crossconn_adv` and out of port 1, at half the sources' rate, to an `atm_uni_dest_adv`, every module the reference's own: a 192-cell UBR packet and a one-cell CBR packet every 10 ms, the CBR one half a millisecond into the UBR train. Under the default queue configuration CBR is the low-latency queue, served by priority ahead of the round-robin pool UBR is in (`sim/validation/cases/atm-cbr-ubr-priority.md`, section 2). Both calls' setup times and blocking ratios, both loads and packet delays, the destination's packets and bits, and both classes' cell counts and delays. The switch carries its node model's four port rows (finding K125). Nothing is random; one partition (K50) | opnet for all twenty-two, captured 2026-12-25 over atm-uni-svc-call's private `NLAC` copies (`sim/validation/cases/atm-cbr-ubr-priority.md`, section 4), and analytic for eight: the loads, the counts and the blocking ratios | **agree** - 22 pass of 22 (2026-12-25, declared before the capture); the setup times within 0.45 ps, the delays 9 to 21 ps later on ours, our picosecond grid on each 77.76 Mbit/s cell time accumulating along the UBR train; in a gate of its own that demands that line |
+| `stb-initial`, `stb-new-root`, `stb-new-port-path-cost` | the reference's own `STB/initial`, `new_root` and `new_port_path_cost`: a ring of four sixteen-port switches and two hubs, ten stations each sending two frames a second, the spanning tree moved by a bridge priority and then by a port cost. Each switch's received and forwarded frame rates, what each hub repeats, what each station receives and the network's frame delay, 21 numbers a scenario over [40, 120) s of twenty runs. The side of the ring the tree blocks reads zero and is a closed form; the rest is compared against the capture of 2026-12-25 (`sim/validation/cases/stb-root-and-path-cost.md`) | 17, 19 and 21 pass of 21, none failing; six switch rates inconclusive (open finding W50) |
 
 **Which names were actually checked.** `Traffic Sink.Traffic Received (bits)`, `(bits/sec)`,
 `(packets)`, `(packets/sec)` and `Traffic Sink.End-to-End Delay (seconds)` are registered exactly
@@ -1384,6 +1448,93 @@ Reading the figures under `-s` afterwards changed no published number, and confi
 not previously be read at all: `sim/docs/cli.md`'s claim that the end-to-end delay is *exactly*
 `1024/10^6 + 10^-3 = 2.024 ms` for every packet now shows mean, min and max all at `0.002024`.
 
+### 7.3 Debug and Release give the same numbers, so the long gates run optimised (2026-12-30)
+
+Until 2026-12-30 every long gate ran in the Debug build with ASan and UBSan, the same binary as
+every unit suite. That build is about 37 times slower, and a pull request waited an hour for the
+gates. The owner approved running them from a Release build, on one condition: first prove that
+the two builds give bit-identical validation results. This section is that proof, and the test
+that keeps it true.
+
+**The measurement.** GCC 15.2.0, both trees built from `c65d0da1` (origin/main) at the same path,
+one after the other. Debug: `-g`, ASan and UBSan, no optimisation. Release: CMake's
+`-O3 -DNDEBUG`, no sanitizer. Both had `-ffp-contract=off` on every command line. The reference's C
+keeps its own `assert`s in both, because `sim/modules/refport/CMakeLists.txt` adds `-UNDEBUG` to
+every `ref/src/` file. Each tree built only `netlab-validate`, ran
+`ctest -j4 -R "validate_suite|validate_case|validate_run_stats"` (41 tests: the ten suite cases,
+the coax gate, the 21 `wlan-pcf-vs-dcf` tests, the other nine validate cases and the run-stats
+test), and then ran `netlab-validate run-stats <case>` on the first seed of each of the 20 ready
+cases. The script that did this, its logs and both trees' files are kept outside the tree, under
+`/home/user/.cache/relgate/` (`measure.sh`, with `compare.py` beside it), so they count as archived,
+not committed.
+
+**The result: identical.** The two trees wrote 70 files, every one compared byte for byte:
+
+| what | files | numbers in them | result |
+|---|---|---|---|
+| `--json` reports (shortest round-trip form) | 20 | 30 308, of which 8 830 are our per-seed values | identical |
+| `--ci` summaries | 10 | - | identical |
+| `wlan-pcf-vs-dcf` kept per-seed `measured.tsv` (17 digits) | 20 | 420 | identical |
+| `run-stats` output, every recorded statistic of one seed per case (17 digits) | 20 | 28 443 | identical once LeakSanitizer's report is removed |
+
+The one difference anywhere was not a number. In the Debug build, LeakSanitizer prints a
+"Suppressions used" block to stderr at exit. The capture took stdout and stderr together, so that
+block landed inside five of the Debug `run-stats` files. With the block removed, all 20 match the
+Release files byte for byte.
+
+Both runs passed 41 of 41. Wall times, per test, are in `CLAUDE.md` (Building). In short: the 41
+tests took 3 534 s in Debug at load 6-18 and 95 s in Release at load 12-16; the coax gate took
+2 120 s against 75 s.
+
+**One condition of that measurement.** That day a Release build of main still failed `-Werror` on
+12 of the reference's verbatim files at `-O3`. All twelve were `-Wmaybe-uninitialized`, with
+`acb_fifo_ms.pr.c` first; the fix landed the same day as #386 (`64d8a8b8`). The Release tree
+was therefore configured with `-Wno-error=` for nine optimiser-only classes in `CMAKE_C_FLAGS` and
+`CMAKE_CXX_FLAGS`: maybe-uninitialized, uninitialized, stringop-overflow, stringop-overread,
+stringop-truncation, format-overflow, format-truncation, array-bounds and restrict. A warning
+option changes no generated code; only the 22 `-Wmaybe-uninitialized` warnings fired.
+
+**Checked again on the merged tip.** Main then gained #384 to #386, which changed the reference
+WLAN stages, the KP layer and the refport build. So the long gates were run once more, in both
+builds, on this branch's tip `2585a712`, GCC 15.2.0, 2026-12-30/31:
+- The Debug ASan/UBSan tree ran `ctest -j4 -L long`: 32 of 32 passed in 3 660 s, load 7-12. The
+  coax gate took 2 354 s, the slowest suite case 373 s (`eth-coax-bus-csmacd`), and each seed
+  248-297 s.
+- The Release tree, plain `-O3 -DNDEBUG` with no added flag, ran `ctest -j4 -L "long|agreement"`:
+  33 of 33 passed in 95.6 s, load 9-12. The coax gate took 78 s, the slowest suite case 16 s
+  (`mm1-queue`), and each seed 3.2-6.9 s.
+- The 42 files the two runs wrote were byte-identical: ten suite reports and their CI summaries,
+  the coax and `wlan-pcf-vs-dcf` reports, and the twenty kept `measured.tsv`.
+- The whole Release tree built with no warning and no `FAILED:` line, without the nine flags above.
+
+**What it does not show.** The comparison of whole runs covers one compiler, GCC, on one machine.
+Clang was checked only through the agreement test below. Clang 21.1.8 built `netlab-validate`
+under `-Werror` in Debug (ASan/UBSan) and in Release, at `2585a712`. Both builds gave the 80
+agreement values byte for byte as GCC's Release did: one compiler and build type's committed files
+held for the other three. The comparison covers the 20 ready cases on their full seed lists, and
+nothing outside the validate harness.
+
+**What changed.**
+- The ten `netlab_validate_suite_<case>` and `netlab_validate_case_eth_coax_collisions` now carry
+  the label `long`, which the 21 `wlan-pcf-vs-dcf` tests already had. `ctest -L long` selects
+  every long gate.
+- The gates run from a second tree that builds only `netlab-validate`:
+  `ctest --test-dir build-gates -j4 -L "long|agreement"` (`CLAUDE.md`, Building). The Debug
+  ASan/UBSan run of every other test is unchanged.
+- `netlab_validate_build_agreement`, label `agreement`, keeps the result true at the cost of
+  seconds: 34 s in the Debug run on `2585a712`, under a second in Release. It runs
+  `netlab-validate run-seed` on one seed of each of five short cases:
+  `dist-outcome-visualizer` (the distribution library), `mm1-queue` (the parallel engine at two
+  partitions and two threads), `atm-uni-svc-call` (the reference's ATM C), `stb-new-root` (the
+  spanning tree) and `wlan-dcf-two-station-refmac` (the reference's WLAN MAC and pipeline stages).
+  That is 80 values. The test compares each `measured.tsv` byte for byte against
+  `sim/validation/build-agreement/<case>.seed<N>.tsv` (`sim/tools/audit/build_agreement.py`). The
+  files were taken from the Release tree above and match the Debug run's reports. The test runs in
+  the Debug suite and in the gate run, so a change that makes the two builds disagree fails in one
+  of them, whichever build the files came from. A change that moves those numbers on purpose
+  re-takes the files with `--update` and runs the test in both trees.
+- The gates' pass criteria, seed lists and timeouts are untouched.
+
 ## 8. Adding a case
 
 1. **Write a builder** in `src/runner.cpp`: a `CaseRunner` that, given a case, a seed and a
@@ -1489,10 +1640,16 @@ iteration order, every number through one formatter - which is what makes the go
 compared passed (or there was nothing to compare), 1 a failure or an error, 2 only inconclusive,
 3 the VM is unavailable, 64 a usage error.
 
-`ctest` runs two targets: `netlab_validate_tests` (the unit, parser, golden and end-to-end tests,
-with reduced variants of the cases) and `netlab_validate_suite`, which runs the real catalogue over
-its full seed lists against the checked-in reference numbers. The second one is the test that would
-notice a protocol regression, so it is in `ctest` and not only in a human's terminal.
+`ctest` runs two kinds of test. `netlab_validate_tests` holds the unit, parser, golden and
+end-to-end tests, with reduced variants of the cases. The validation suite runs the real catalogue
+over its full seed lists against the checked-in reference numbers. It is the test that would notice
+a protocol regression, so it is in `ctest` and not only in a human's terminal. Since 2026-12-23 the
+suite is ten tests, one per case, named `netlab_validate_suite_<case>`; until then it was one test,
+`netlab_validate_suite`, which no longer exists. The suite's ten tests, the coax gate
+`netlab_validate_case_eth_coax_collisions` and the 21 `netlab_validate_suite_long_wlan_pcf_vs_dcf*`
+tests carry the label `long`. Since 2026-12-30 they run from a Release tree with
+`ctest -L "long|agreement"` (section 7.3). The quick-run exclusion `-E "collisions|validate_suite"`
+matches all 32 by name.
 
 **`netlab_validate_tests` is four ctest entries and a fifth that checks them (2026-12-23).** As one
 entry it was among the three longest tests of every full run, 970 to 2160 s, and where that time
@@ -1618,14 +1775,16 @@ The suite's cost. (Since 2026-12-23 the suite is ten ctest tests, `netlab_valida
 one per case, which `ctest -j` runs side by side: measured that day, GCC 15.2 Debug + ASan/UBSan,
 `ctest -j 6`, load 57-73, the ten took 739 s of wall time, the slowest case being
 `eth-coax-bus-csmacd` 739 s, then `eth-switched-lan` 717 s and `mm1-queue` 648 s. The history
-below is of the one-process suite.) Ten cases now run in `netlab_validate_suite` and an eleventh,
+below is of the one-process suite, `netlab_validate_suite`, which no longer exists; read that name
+in this section and the next as the ten `netlab_validate_suite_<case>` tests together.) Ten cases
+ran in it and an eleventh,
 `eth-coax-collisions`, in a gate of its own, so the figure moved a long way during the 2026-12-10
 integration. MEASURED on this machine, GCC 15 + ASan/UBSan, each one alone with the rest of the
 suite idle:
 
 | run | 2026-12-10 | re-measured alone, 2026-12-11 |
 |---|---|---|
-| `netlab_validate_suite` (the ten agreeing cases, full seed lists) | **572 s** | **1219 s** |
+| `netlab_validate_suite`, one process then (the ten agreeing cases, full seed lists) | **572 s** | **1219 s** |
 | `netlab_validate_case_eth_coax_collisions` (20 seeds x 30 s, two loaded segments) | **768 s** | **1256 s** |
 
 Both roughly doubled between the two days, and neither is a regression in the simulator: the suite
@@ -1651,7 +1810,7 @@ concurrent `netlab-validate` processes when this was measured:
 
 | test | alone (GCC) | concurrent under `ctest -j4` |
 |---|---|---|
-| `netlab_validate_suite` | 1219 s | **1925 s** Clang / **1526 s** GCC |
+| `netlab_validate_suite`, one process then | 1219 s | **1925 s** Clang / **1526 s** GCC |
 | `netlab_validate_case_eth_coax_collisions` | 1256 s | **2276 s** Clang / **1709 s** GCC |
 
 2276 s is 95 % of a 2400 s budget. The Clang pair passed at those times; on the same tree under
@@ -2452,6 +2611,7 @@ the stated provenance is true and anyone can regenerate the lists.
 | `ptp-link-throughput-delay` | 10 | pi, blocks 1-10 - sampled |
 | `wlan-dcf-two-station` | 20 | pi, blocks 1-20 - sampled (added 2026-12-23) |
 | `dist-outcome-visualizer` | 20 | pi, blocks 1-20 - sampled (added 2026-12-24) |
+| `stb-initial`, `stb-new-root`, `stb-new-port-path-cost` | 20 each | pi, blocks 1-20 - sampled (added 2026-12-30) |
 | `eth-coax-collisions` | 20 | 1 + 4000k - arithmetic, justified |
 | `eth-coax-bus-csmacd`, `eth-switched-lan`, `ospf-convergence`, `tcp-transfer`, `udp-app-throughput` | 10 each | 1 + 8000k - arithmetic, justified |
 | `ip-forward-chain` | 10 | 2 + 8000k - arithmetic, justified |
@@ -3631,18 +3791,18 @@ of three loads, all of them read off the monitor's receiver channel `mon<k>.bus_
 
 | load | statistic | closed form | reference | ours | ours vs ref | band | verdict |
 |---|---|---|---|---|---|---|---|
-| `G = 0.25` | offered packets (the control) | 9765.625 | 9778.42 | 9759.62 | -0.192 % | 1.50 % | pass |
+| `G = 0.25` | offered packets (the control) | 9765.625 | 9777.42 | 9759.62 | -0.182 % | 1.50 % | pass |
 | | loss ratio | 0.390937 | 0.390095 | 0.390041 | -0.014 % | 2.72 % | pass |
-| | accepted packets | 5947.88 | 5962.30 | 5952.79 | -0.160 % | 1.72 % | pass |
-| | accepted bits | 6090631.4 | 6105400.2 | 6095658.7 | -0.160 % | 1.72 % | pass |
-| `G = 0.5` | offered packets | 19531.25 | 19517.75 | 19544.79 | +0.139 % | 0.93 % | pass |
+| | accepted packets | 5947.88 | 5962.00 | 5952.79 | -0.154 % | 1.72 % | pass |
+| | accepted bits | 6090631.4 | 6105088.0 | 6095658.7 | -0.154 % | 1.72 % | pass |
+| `G = 0.5` | offered packets | 19531.25 | 19516.75 | 19544.79 | +0.144 % | 0.93 % | pass |
 | | loss ratio | 0.629042 | 0.629375 | 0.629089 | -0.045 % | 1.03 % | pass |
-| | accepted packets | 7245.27 | 7232.81 | 7249.00 | +0.224 % | 1.42 % | pass |
-| | accepted bits | 7419158.2 | 7406397.8 | 7422976.0 | +0.224 % | 1.42 % | pass |
-| `G = 1` | offered packets | 39062.5 | 39091.00 | 39050.13 | -0.105 % | 0.72 % | pass |
+| | accepted packets | 7245.27 | 7232.625 | 7249.00 | +0.226 % | 1.42 % | pass |
+| | accepted bits | 7419158.2 | 7406208.0 | 7422976.0 | +0.226 % | 1.42 % | pass |
+| `G = 1` | offered packets | 39062.5 | 39090.00 | 39050.13 | -0.102 % | 0.72 % | pass |
 | | loss ratio | 0.862390 | 0.863457 | 0.862909 | -0.064 % | 0.34 % | pass |
-| | accepted packets | 5375.38 | 5336.94 | 5353.50 | +0.310 % | 1.79 % | pass |
-| | accepted bits | 5504390.9 | 5465029.9 | 5481984.0 | +0.310 % | 1.79 % | pass |
+| | accepted packets | 5375.38 | 5336.875 | 5353.50 | +0.312 % | 1.79 % | pass |
+| | accepted bits | 5504390.9 | 5464960.0 | 5481984.0 | +0.312 % | 1.79 % | pass |
 
 `summary: 12 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error`. The largest |difference|
 of the twelve is 0.956 standard errors of the difference, the smallest 0.025; every TOST clears its
@@ -3752,8 +3912,9 @@ series to be identical in count and in sum, for packets and for bits.
 24 runs x 45 s on each side. The reference side is 0.06 s of VM time and about 400 000 events per
 run, one batch, one summary export per seed clipped to the window. Our side is **193 s** for the
 whole case, measured 2026-12-10 with a dozen other agents' builds and validation runs on the
-machine - three buses of 120 transmit-only stations each, 24 times. That is the figure the
-`netlab_validate_suite` timeout is sized against.
+machine - three buses of 120 transmit-only stations each, 24 times. That is the figure the suite's
+timeout was sized against, when the suite was one test. The timeout is now per case, on
+`netlab_validate_suite_aloha-bus-collisions`.
 
 ## 20. The textbook queue, three ways: `mm1-queue` (2026-12-10)
 

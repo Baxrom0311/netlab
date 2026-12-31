@@ -270,6 +270,24 @@ TEST_CASE("N8: erlang's argument order against the reference's own generator") {
     }
 }
 
+TEST_CASE("W34: an exponential with a mean of zero loads, as the reference's does") {
+    // Finding W34. The reference's own example network WLAN/PCF_vs_DCF gives its access point an
+    // `OFF State Time` of "exponential (0)"; bursty_source loads it at initialisation
+    // (traf_gen/bursty_source.pr.c:193) through oms_dist_load_from_string, which ends the run on a
+    // nil handle (oms_dist_support.ex.c:239-246, finding N7) -- and all twenty runs of the
+    // reference's capture of that network ran their minute (wlan-pcf-vs-dcf, 2026-12-24). So the
+    // reference's op_dist_load accepts a zero mean. Ours refused it and ended the run at t = 0.
+    auto x = op_dist_load("exponential", 0.0, 0.0);
+    REQUIRE(x.has_value());
+    CHECK(x->mean() == 0.0);
+    CHECK(x->variance() == 0.0);
+    auto y = op_dist_load_from_string("exponential (0)");
+    REQUIRE(y.has_value());
+    CHECK(y->mean() == 0.0);
+    // A negative mean is still refused: nothing of the reference's shows it accepted.
+    CHECK_FALSE(op_dist_load("exponential", -1.0, 0.0).has_value());
+}
+
 TEST_CASE("op_dist_scaled_load_from_string scales the first argument, not the outcome") {
     // Finding N5. `oms_dist_scaled_load_from_string` (oms_dist_support.ex.c:336-358) multiplies
     // arg0 by the factor and reloads; arg1 is multiplied only for `uniform` and `uniform_int`.
@@ -515,6 +533,125 @@ TEST_CASE("attributes, topology and ids seen from inside a process") {
     CHECK(net.statwire(w1)->attrs.src_stat == "Q.Len");
     CHECK(net.model_json("a").has_value());
     CHECK(net.model_json("zz").error() == KpError::NotFound);
+}
+
+TEST_CASE("K145 the get of an integer or floating point field nobody set fails", "[kp][k145]") {
+    // The reference's kernel, measured (probe NLUA, lines P4, Q5, P2, Q2): FAILURE for a numeric
+    // field nobody set, SUCCESS once it is written or where the format marks it set at creation.
+    Network net({.seed = 1});
+    REQUIRE(net.formats().add(packet::with_set_at_creation(
+        packet::FormatDef{"k145",
+                          {packet::FieldDef::uint_("u", 16), packet::FieldDef::int_("i", 8),
+                           packet::FieldDef::real("d"), packet::FieldDef::int_("born set", 8),
+                           packet::FieldDef::int_("with default", 8, 5), packet::FieldDef::string("name")}},
+        {"born set"})));
+    auto a = add_scripted(net, "a");
+    const ObjId am = add_proc(net, "n", "a", "a");
+    (void)am;
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    // A failure with NotFound; written so that a get that wrongly succeeds is a failed check
+    // and not an abort in std::expected.
+    const auto not_found = [](const auto& r) { return !r.has_value() && r.error() == KpError::NotFound; };
+    a->on_init = [&](Process&) {
+        auto pk = *op_pk_create_fmt("k145");
+        // Unset: every typed get of the three numeric kinds fails, and the field stays unset.
+        check(not_found(op_pk_nfd_get_int32(pk, "u")));
+        check(not_found(op_pk_nfd_get_int64(pk, "i")));
+        check(not_found(op_pk_nfd_get_dbl(pk, "d")));
+        check(not_found(op_pk_nfd_get(pk, "i")));
+        check(!*op_pk_nfd_is_set(pk, "i") && !*op_pk_nfd_is_set(pk, "d"));
+        // Set at creation, by the token alone or by a declared default: the get succeeds.
+        check(*op_pk_nfd_get_int32(pk, "born set") == 0);
+        check(*op_pk_nfd_get_int32(pk, "with default") == 5);
+        // Written, a zero included: the get succeeds (finding K3).
+        check(op_pk_nfd_set_int32(pk, "i", 0).has_value());
+        check(*op_pk_nfd_get_int32(pk, "i") == 0);
+        check(op_pk_nfd_set_dbl(pk, "d", 0.0).has_value());
+        check(*op_pk_nfd_get_dbl(pk, "d") == 0.0);
+        // Stripped: unset again, and the get fails again.
+        check(op_pk_nfd_strip(pk, "i").has_value());
+        check(not_found(op_pk_nfd_get_int32(pk, "i")));
+        // A field the format does not have is a different failure, as before.
+        check(not_found(op_pk_nfd_get_int32(pk, "nope")));
+        // What the change leaves alone: a string field, a kind of ours. (op_pk_nfd_access was
+        // left alone too until it was measured: finding K149, the next case.)
+        check(op_pk_nfd_get(pk, "name").has_value());
+        (void)op_pk_destroy(pk);
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+    CHECK(net.errors().empty());
+}
+
+TEST_CASE("K149 an unset numeric field read by index, or by op_pk_nfd_access, fails as the named get does",
+          "[kp][k149]") {
+    // The reference's kernel, measured 2026-12-30 (probe NLUA, second visit, run2.txt): FAILURE,
+    // destination untouched, for op_pk_fd_get (C3), op_pk_fd_get_int32 (D3), op_pk_fd_get_dbl (E2)
+    // and op_pk_nfd_access (I1) of a field nobody set; SUCCESS by index once it is written (C1, D1).
+    Network net({.seed = 1});
+    REQUIRE(net.formats().add(packet::with_set_at_creation(
+        packet::FormatDef{"k149",
+                          {packet::FieldDef::uint_("u", 16), packet::FieldDef::int_("i", 8),
+                           packet::FieldDef::real("d"), packet::FieldDef::int_("born set", 8),
+                           packet::FieldDef::int_("with default", 8, 5), packet::FieldDef::string("name")}},
+        {"born set"})));
+    auto a = add_scripted(net, "a");
+    const ObjId am = add_proc(net, "n", "a", "a");
+    (void)am;
+    std::vector<int> failed;
+    auto check = [&](bool c, int line) {
+        if (!c) failed.push_back(line);
+    };
+#define check(c) check((c), __LINE__)
+    const auto not_found = [](const auto& r) { return !r.has_value() && r.error() == KpError::NotFound; };
+    const auto is = [](const auto& r, auto v) { return r.has_value() && *r == v; };
+    a->on_init = [&](Process&) {
+        auto pk = *op_pk_create_fmt("k149");
+        // Fields 0, 1, 2 are u, i, d: unset, so every by-index get fails and leaves them unset.
+        check(not_found(op_pk_fd_get(pk, 0)));
+        check(not_found(op_pk_fd_get_int32(pk, 0)));
+        check(not_found(op_pk_fd_get_int64(pk, 1)));
+        check(not_found(op_pk_fd_get_dbl(pk, 2)));
+        check(not_found(op_pk_fd_get_objid(pk, 0)));
+        check(not_found(op_pk_fd_get_pkid(pk, 0)));
+        check(is(op_pk_fd_is_set(pk, 0), false) && is(op_pk_fd_is_set(pk, 2), false));
+        // The access form, by name.
+        check(not_found(op_pk_nfd_access(pk, "u")));
+        check(not_found(op_pk_nfd_access(pk, "d")));
+        // Set at creation, by the token alone or by a declared default: by index it succeeds.
+        check(is(op_pk_fd_get_int32(pk, 3), 0));
+        check(is(op_pk_fd_get_int32(pk, 4), 5));
+        check(op_pk_nfd_access(pk, "born set").has_value());
+        // Written, a zero included: it succeeds.
+        check(op_pk_fd_set_int32(pk, 1, 0).has_value());
+        check(is(op_pk_fd_get_int32(pk, 1), 0));
+        check(op_pk_nfd_access(pk, "i").has_value());
+        check(op_pk_nfd_set_dbl(pk, "d", 0.0).has_value());
+        check(is(op_pk_fd_get_dbl(pk, 2), 0.0));
+        // Stripped: unset again, and both forms fail again.
+        check(op_pk_nfd_strip(pk, "i").has_value());
+        check(not_found(op_pk_fd_get_int32(pk, 1)));
+        check(not_found(op_pk_nfd_access(pk, "i")));
+        // A numbered field exists only once it is set, so its get by index is unchanged.
+        check(op_pk_fd_set_int32(pk, 40, 9, 8).has_value());
+        check(is(op_pk_fd_get_int32(pk, 40), 9));
+        // An index nothing is at fails as before, and a string field, a kind of ours, is left alone.
+        check(not_found(op_pk_fd_get_int32(pk, 41)));
+        check(op_pk_fd_get(pk, 5).has_value());
+        check(op_pk_nfd_access(pk, "name").has_value());
+        (void)op_pk_destroy(pk);
+    };
+#undef check
+    REQUIRE(net.run_until(sec(1)));
+    INFO("failed check lines: " << [&] { std::string t; for (int l : failed) t += std::to_string(l) + " "; return t; }());
+    CHECK(failed.empty());
+    CHECK(net.errors().empty());
 }
 
 TEST_CASE("packet field KPs, encapsulation, priority and stamps") {

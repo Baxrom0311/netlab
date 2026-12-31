@@ -1,9 +1,11 @@
 # Case notes: `wlan-pcf-vs-dcf`
 
-**State: declared and captured on the reference side; not yet built on ours.** There is no
-`ValidationCase` of this name yet. This file exists first so that the seed list, the statistics,
-the window and the band rule are in the history before the capture (`sim/docs/validation.md`
-section 8, step 5).
+**State: built, gated and compared (2026-12-30): 21 of 21 statistics pass against the reference's
+twenty runs.** The `ValidationCase` is `wlan-pcf-vs-dcf` (`sim/modules/validate/src/case_wlan_pcf.cpp`),
+its bands are set by the rule of section 2 from both sides' measured spread (section 5), its
+reference file `opnet.ref` was derived from the staged capture (section 3), and its gate is
+registered (section 6). Sections 1 to 3 were written before our side existed and are kept as they
+were, except where they said what was not built yet.
 
 ## 1. What the case is
 
@@ -18,8 +20,8 @@ the sixth and on the access point. One minute; the scenario's own seed is 128. R
 attribute dump of the installed network model, taken through the reference's model library on
 2026-12-24 (producer: `nlgen net`, the dump kept outside this repository).
 
-On our side it is to be built from the reference's own `wlan_dispatch`, `wlan_mac` and
-`wlan_mac_interface` in this kernel (refport), as `wlan-dcf-two-station-refmac` is.
+On our side it is built from the reference's own `wlan_dispatch`, `wlan_mac` and
+`wlan_mac_interface` in this kernel (refport), as `wlan-dcf-two-station-refmac` is (section 4).
 
 ## 2. Declared before the capture (2026-12-24)
 
@@ -68,9 +70,35 @@ the installed scenario's only in those names). Each run was bounded from inside 
 by itself, 5 256 067 to 5 362 663 events; the installation's listing did not change. The probe list
 is the scenario's own 28 probes with capture mode `normal`. The 21 vectors of every run were
 exported with `op_cvov -vector_data` at 17 digits. Everything is outside this repository
-(`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap5-2026-12-24/`), and `opnet.ref` is
-not written yet: `netlab-validate parse-export --case` needs the case, which needs the owners our
-side gives these statistics.
+(`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap5-2026-12-24/`).
+
+**The reference file (2026-12-30).** `sim/validation/reference/wlan-pcf-vs-dcf/opnet.ref` was
+derived from the twenty staging files of that capture, `staging/seed-<seed>.txt`, 159 MB together,
+by this command, run in the `staging/` directory with the files in the case's seed order:
+
+```sh
+netlab-validate parse-export --case wlan-pcf-vs-dcf \
+    --out <repository>/sim/validation/reference/wlan-pcf-vs-dcf/opnet.ref \
+    seed-1415.txt seed-9265.txt seed-3589.txt seed-7932.txt seed-3846.txt \
+    seed-2643.txt seed-3832.txt seed-7950.txt seed-2884.txt seed-1971.txt \
+    seed-6939.txt seed-9375.txt seed-1058.txt seed-2097.txt seed-4944.txt \
+    seed-5923.txt seed-781.txt seed-6406.txt seed-2862.txt seed-899.txt
+```
+
+It was first written by the build of `20623882` (GCC 15.2 Debug with ASan and UBSan). The
+input files' sha256 are kept beside it, in `sim/validation/reference/wlan-pcf-vs-dcf/staging.sha256`,
+in the same order (a document of this tree holds no digest; `sha256sum -c --quiet` on that file in
+the `staging/` directory checks all twenty). The build of `a24c47ae`, which carries the order fix
+below, wrote the same file byte for byte twice: from that command, and from the glob `seed-*.txt`.
+
+**One difference before landing, and its fix.** A scratch copy derived on 2026-12-29 from the glob
+`seed-*.txt` (lexical order: 1058, 1415, 1971, ...) did not match the first file derived from the
+command above: every `sample` line was equal, but 11 of the 21 twenty-run means differed by one
+ulp, because the mean is a floating-point sum and the documents were summed in the order given, and
+the `exported` and `command` lines named different runs, because they are copied from the first
+document. `parse-export --case` now reduces in the case's seed order whatever order its command line
+gives (`sim/docs/validation.md` section 5, "One capture, one file", which also lists seven
+shipped references derived out of order).
 
 Reduced over [10 s, 60 s) by a script of ours over the exported series (not by the harness, so
 these are a preview and not the reference file): the mean over the twenty runs, and the per-run
@@ -95,8 +123,109 @@ standard deviation the band rule will use.
 The scenario's point is in the table: a contending station waits about 0.049 s end to end where a
 polled one waits 0.010 to 0.034 s, and three times as long for the medium.
 
-## 4. What is left
+## 4. Our side
 
-The builder and the `ValidationCase` on our side (the reference's `wlan_dispatch` as access point
-with `PCF Parameters`, frequency hopping at 2 Mbit/s, and the on/off source the node model names),
-then `opnet.ref` from the staging files, the bands by the rule of section 2, and the gate.
+Nine `wlan_station_adv` devices of the device library, placed and configured as the attribute dump
+of section 1 says, by `build_wlan_pcf_vs_dcf` (`sim/modules/validate/src/case_wlan_pcf.cpp`). Each
+node's MAC is the reference's own `wlan_dispatch`, which creates `wlan_mac`, with
+`wlan_mac_interface` and the on/off source the node model names, over this product's radio medium
+with the reference's `wlan_txdel`, `wlan_ber` and `wlan_power` pipeline stages. All nine share one
+partition, because the medium does (`WirelessShared`) and the reference's WLAN MAC refuses a second
+(finding K50).
+
+Two findings were needed before one second of it ran:
+
+- **W34**: the access point's `OFF State Time` is `exponential (0)`, which the reference loads as a
+  distribution that always draws 0 and ours refused. Fixed in `op_dist_load`.
+- **W35**: nothing on our side wrote the MAC's `rx_end_time`, which only the reference's
+  `wlan_power` stage writes; during a collision the receiver read idle at the first frame's end, a
+  station ran two backoffs at once and the run crashed at 0.294 s (seed 1415). The stage is ported
+  (`sim/modules/refport/src/ref_wlan_power.c`) and installed by this case's builder; since
+  2026-12-30 every pipeline carrying the reference's MAC installs it, and W35 is closed
+  (`sim/docs/reference-findings.md`).
+
+The statistics' owners are `(global)` and `<node>.wireless_lan_mac`, where `<node>` is the
+scenario's own node name, so a statistic's key and its reference-side pattern
+(`Independent BSS.<node>.Wireless Lan.<statistic>`) name the same node. All 21 are declared without
+a closed form, and `analytic.ref` holds no number: every one is a random variable of a run, even the
+offered load, and an expectation is not shipped as a reference number.
+
+## 5. The bands, measured (2026-12-30)
+
+Our twenty runs by the gate's twenty per-seed tests, built at `7bfac881` (GCC 15.2 Debug with ASan
+and UBSan); the reference's twenty from the staged capture through `parse-export --case`; both
+reduced over [10 s, 60 s) by the harness. "ours" and "ref" are the twenty-run means; the sds are
+per-run sample standard deviations relative to each side's own mean; "4 SE" is four standard errors
+of the difference relative to the reference's mean, and the band is that rounded up to one
+significant figure; z is the difference over one standard error. The reduction is
+`sim/tools/opnet/band_rule.py` over the two sets of per-run values (2026-12-30), and
+the numbers can be reproduced from the gate's `measured.tsv` files and the staging.
+
+| statistic | ours | ref | diff | sd ours | sd ref | 4 SE | band | z |
+|---|---|---|---|---|---|---|---|---|
+| global load (bit/s) | 330 134 | 331 357 | -0.37 % | 1.00 % | 0.89 % | 1.19 % | 0.02 | -1.24 |
+| global throughput (bit/s) | 330 080 | 331 336 | -0.38 % | 0.99 % | 0.90 % | 1.19 % | 0.02 | -1.27 |
+| global delay (s) | 0.025188 | 0.026188 | -3.82 % | 9.66 % | 9.79 % | 12.07 % | 0.2 | -1.27 |
+| global media access delay (s) | 0.012246 | 0.012765 | -4.07 % | 10.27 % | 10.52 % | 12.89 % | 0.2 | -1.26 |
+| `PCF_wkstn 1` delay | 0.013450 | 0.013393 | 0.43 % | 3.60 % | 2.97 % | 4.19 % | 0.05 | 0.41 |
+| `PCF_wkstn 1` media access delay | 0.0038106 | 0.0038198 | -0.24 % | 3.24 % | 1.84 % | 3.33 % | 0.04 | -0.29 |
+| `PCF_wkstn 2` delay | 0.010439 | 0.010315 | 1.20 % | 4.11 % | 2.72 % | 4.45 % | 0.05 | 1.08 |
+| `PCF_wkstn 2` media access delay | 0.0036789 | 0.0036796 | -0.02 % | 3.04 % | 3.27 % | 3.99 % | 0.04 | -0.02 |
+| `DCF_wkstn 3` delay | 0.044988 | 0.049989 | -10.00 % | 17.39 % | 18.38 % | 21.59 % | 0.3 | -1.85 |
+| `DCF_wkstn 3` media access delay | 0.012753 | 0.012589 | 1.30 % | 10.68 % | 9.12 % | 12.66 % | 0.2 | 0.41 |
+| `DCF_wkstn 4` delay | 0.045098 | 0.048569 | -7.15 % | 17.06 % | 18.62 % | 21.86 % | 0.3 | -1.31 |
+| `DCF_wkstn 4` media access delay | 0.012578 | 0.013293 | -5.38 % | 12.70 % | 9.33 % | 13.61 % | 0.2 | -1.58 |
+| `PCF_wkstn 5` delay | 0.016325 | 0.016280 | 0.28 % | 2.94 % | 2.87 % | 3.68 % | 0.04 | 0.30 |
+| `PCF_wkstn 5` media access delay | 0.0037085 | 0.0036934 | 0.41 % | 3.09 % | 2.54 % | 3.59 % | 0.04 | 0.46 |
+| `PCF_wkstn 6` delay | 0.012705 | 0.012608 | 0.76 % | 3.26 % | 3.10 % | 4.03 % | 0.05 | 0.76 |
+| `PCF_wkstn 6` media access delay | 0.0039479 | 0.0039718 | -0.60 % | 3.57 % | 3.91 % | 4.72 % | 0.05 | -0.51 |
+| `PCF_wkstn 7` delay | 0.024263 | 0.024150 | 0.47 % | 4.14 % | 3.82 % | 5.05 % | 0.06 | 0.37 |
+| `PCF_wkstn 7` media access delay | 0.0048344 | 0.0048581 | -0.49 % | 5.03 % | 5.63 % | 6.74 % | 0.07 | -0.29 |
+| `PCF_wkstn 8` delay | 0.034379 | 0.034382 | -0.01 % | 11.61 % | 10.82 % | 14.19 % | 0.2 | -0.00 |
+| `PCF_wkstn 8` media access delay | 0.0062950 | 0.0062908 | 0.07 % | 6.27 % | 6.53 % | 8.10 % | 0.09 | 0.03 |
+| `AP` media access delay | 0.017404 | 0.018322 | -5.01 % | 12.03 % | 12.86 % | 15.39 % | 0.2 | -1.30 |
+
+No difference reaches two standard errors. The two contending stations and the access point read
+low on ours in five of their six numbers (z -1.30 to -1.85), and so do the four globals (z about
+-1.25 each, but those four are one effect: the global delays are dominated by the same contending
+traffic, and load and throughput move together). That is a pattern worth watching across a second
+capture, not a finding: at twenty runs a side it is inside the rule, and the rule is not changed to
+make it one. The scenario's own point is reproduced: a contending station waits 0.045 s end to end
+on ours where a polled one waits 0.010 to 0.034 s.
+
+## 6. The gate
+
+A long gate, of one test per seed and one comparison:
+
+- `netlab_validate_suite_long_wlan_pcf_vs_dcf_seed_<seed>`, twenty of them, each running
+  `netlab-validate run-seed wlan-pcf-vs-dcf --seed <seed>` and keeping what that seed measured, at 17
+  significant digits, in the build tree;
+- `netlab_validate_suite_long_wlan_pcf_vs_dcf`, which runs `netlab-validate run wlan-pcf-vs-dcf
+  --measured-from` over those files, runs no simulation, and requires the twenty through a ctest
+  fixture.
+
+All 21 carry the label `long`, and their names contain `validate_suite`, so the quick-run exclusion
+`-E "collisions|validate_suite"` leaves them out. They are run before merging anything that touches
+wlan or refport (`CLAUDE.md`, Building). Until 2026-12-30 they ran the same ASan and UBSan binary as
+every other test. Since then they run from a Release tree with the other long gates
+(`ctest -L "long|agreement"`), because a Release build was measured to keep every number of every
+validate case bit for bit (`sim/docs/validation.md`, section 7.3). That day, on `c65d0da1`, each seed
+took 3.5-6.2 s in Release against 257-330 s in Debug. The figures that follow are Debug.
+MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan built at `7bfac881`,
+`ctest -j4 -L long` with the machine shared (load 14 to 27): 21 of 21 passed in 1 248 s of wall
+time, each seed between 220 and 286 s and the comparison 0.17 s. That run had no `opnet.ref` yet
+and read "21 without reference". MEASURED again 2026-12-30 on the merge with main, `a24c47ae` (GCC
+15.2 Debug with ASan and UBSan), against the `opnet.ref` of section 3, `ctest -j4 -L long` at load 7 to
+12: 21 of 21 passed in 1 528 s of wall time, each seed between 261 and 329 s, and the comparison
+read "21 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error". Our twenty runs gave the
+numbers of section 5 to the digits shown there.
+
+Two shorter tests stay in the normal suite: `netlab_wlan_pcf_smoke` (two seconds of seed 1415, every
+MAC delivering) and `netlab_wlan_pcf_determinism` (the same two seconds at 1, 2 and 4 threads, the
+same event count and the same samples bit for bit in every series the case compares).
+
+## 7. What is left
+
+Nothing for the case itself. W35's stage is in every refmac pipeline and W35 is closed
+(2026-12-30). The DCF-low pattern of section 5 is a note to recheck against a second capture, not
+a finding.
