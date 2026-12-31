@@ -7,10 +7,11 @@
  * the four fields of WlanT_Rx_State_Info it reads and writes, and nl_wlan_power_rx_state reads them
  * out of, and back into, the structure the reference's MAC hangs on its receiver channel
  * (wlan_mac.pr.c:1576-1597, op_ima_obj_state_set). What changed, stated: the stage's two packet
- * steps are reported to the caller through *refused rather than done in the decision. The
- * beacon-reliability evaluation is then done by nl_wlan_power_beacon_eval, the reference's own
- * calls (src/ref_wlan_stages.cpp); the "Accept" field of a promoted frame still stops the run
- * rather than be skipped. The power computation itself (:63-86) is the wireless module's power
+ * steps are reported to the caller through *refused rather than done in the decision, and the
+ * caller does them with the reference's own calls (src/ref_wlan_stages.cpp): the beacon-reliability
+ * evaluation by nl_wlan_power_beacon_eval, the "Accept" field of a promoted frame by
+ * nl_wlan_power_neighbor_reject. nl_wlan_ecc_neighbor_reject is wlan_ecc.ps.c's reading of that
+ * field. The power computation itself (:63-86) is the wireless module's power
  * stage, which the caller runs first. */
 #ifndef NETLAB_REFPORT_REF_WLAN_POWER_H_
 #define NETLAB_REFPORT_REF_WLAN_POWER_H_
@@ -36,7 +37,8 @@ enum {
 
 /* Bits of *refused: what the reference's stage would do next that this port does not. */
 enum {
-    NL_WLAN_POWER_REFUSED_ACCEPT_FIELD = 1, /* :199-201, "Accept" = WLANC_NEIGHBOR_BSS_PKT_REJECT */
+    NL_WLAN_POWER_REFUSED_ACCEPT_FIELD = 1, /* :199-201, "Accept" = WLANC_NEIGHBOR_BSS_PKT_REJECT:
+                                               nl_wlan_power_neighbor_reject does it */
     NL_WLAN_POWER_REFUSED_BEACON_EVAL = 2   /* :246-260 and :272-285, wlan_ap_reliability_eval, if a
                                                beacon: nl_wlan_power_beacon_eval does it */
 };
@@ -59,6 +61,15 @@ int nl_wlan_power_rx_state(void* state, double current_time, double rcvd_power, 
  * nl_wlan_power_rx_state, pk a Packet*. In scan mode the evaluation reads the packet's
  * OPC_TDA_RA_TX_CH_OBJID, which the caller must have set. A port, not ours. */
 int nl_wlan_power_beacon_eval(void* state, void* pk);
+
+/* :199-201: sets the packet's "Accept" field to WLANC_NEIGHBOR_BSS_PKT_REJECT (-1). pk is a
+ * Packet*. A port, not ours. */
+void nl_wlan_power_neighbor_reject(void* pk);
+
+/* pipeline_stages/wlan_ecc.ps.c:59 and :63: non-zero when the packet's "Accept" field is
+ * WLANC_NEIGHBOR_BSS_PKT_REJECT, which makes the ecc stage reject the frame. pk is a Packet*. A
+ * port, not ours. */
+int nl_wlan_ecc_neighbor_reject(const void* pk);
 
 /* The four fields as they stand in a WlanT_Rx_State_Info*, for a test to read what the stage left
  * there; nothing is written. Ours, not a port. */
