@@ -9,7 +9,7 @@ support file is byte-identical to the installation's (fc). Script: cap11e.sh (ge
 
 Runs: seed 128 (the try, not compared) and the twenty seeds of section 6 of
 sim/validation/cases/wlan-11e-study.md, 720 s each, with the .seq's four WLAN and closure attributes.
-Each ended by itself in 5.4-5.8 s of run time, 12 268 654 to 12 383 228 events (run.txt), with the
+Each ended by itself, op_runsim reporting 3.4 to 9.3 s elapsed, 12 268 654 to 12 383 228 events (run.txt), with the
 installation's listing identical before and after; three DES log entries each, all notices (one
 "Distance Limit Exceeded" for nQAP at 232.198 s, two "Data packet Drop"); 48 series exported a seed.
 
