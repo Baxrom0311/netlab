@@ -40,6 +40,7 @@ add_library(netlab_refport
   src/fddi_formats.cpp
   src/wlan_formats.cpp
   src/oma_ot_shim.c
+  src/ovis_shim.c
   src/ip_rte_bridge.c
   src/ip_rte_bridge.cpp
   src/refport_rrp_models.cpp
@@ -286,7 +287,20 @@ set_target_properties(netlab_refport PROPERTIES
 # prg_mt_spinlock_acquire/release as PROCEDURES. src/prg_c_shim.cpp implements them over
 # std::atomic_ref, so they are real mutual exclusion with or without this define and there is no
 # configuration in which they silently do nothing.
-target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL)
+#
+# OPD_DES (2026-12-31) is the macro that says "this is a simulation compile". The reference's op_mko
+# sets it for every process model, and its kernel headers are written for it:
+# kernel_include/opnet.h:141-143 declares the TMM procedures only under it, p_ets.h (the ETS names
+# the simulation implements) is empty without it, ovis_base.h:311-315 reaches opnet.h through it
+# rather than the editor's ets_api.h, and ovis_entity.h:40-53 declares Ovis_Entity_From_Objid_Get
+# only under it -- ospf/ospf_v2.pr.c:2749, a shipped model, calls that procedure, so the reference
+# compiled it with OPD_DES set. In the reference's own model sources it is read in five files: the
+# four include/dci_*.h, where it includes opnet.h, and ip/ip_addr_v4.ex.c:4782-4813, where
+# ip_addr_error_abort and ip_addr_error_recover call op_sim_error under it and otherwise print to
+# stderr and carry on (prg_mem_alloc (0) "to create a recoverable error"). That file is in this
+# target, so without the define an abort the reference raises was a message and a continue here
+# (finding K240).
+target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL OPD_DES)
 # The one model directory: the reference's own data files, with their provenance (ref/data). Only
 # the shim's op_prg_gdf_read reads it (src/opnet_c_shim.cpp).
 set_source_files_properties(src/opnet_c_shim.cpp TARGET_DIRECTORY netlab_refport
@@ -1545,6 +1559,10 @@ add_executable(netlab_refport_tests
   tests/typed_ptr_probe.c
   tests/test_typed_ptr_probe.cpp
   tests/test_kernel_constants_behaviour.cpp
+  tests/ovis_ets_probe.c
+  tests/test_ovis_ets.cpp
+  tests/k240_ip_addr_abort_probe.c
+  tests/test_k240_ip_addr_abort.cpp
   tests/test_mobile_ip_reg.cpp
   tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
@@ -1607,6 +1625,12 @@ set_source_files_properties(tests/encap_req_ptr_probe.c
 # cast, which compile only through the C covers in include/opnet.h.
 set_source_files_properties(tests/typed_ptr_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/ovis_ets_probe.c is OURS: the reference's OVIS and ETS headers, copied verbatim into
+# ref/include, used the way the reference's models use them.
+set_source_files_properties(tests/ovis_ets_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+set_source_files_properties(tests/k240_ip_addr_abort_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/nlua_probe.c is OURS: the unset-attribute VM probe's process code, INCLUDED from the probe's
 # own directory so that the text the reference runs and the text run here are one file.
 set_source_files_properties(tests/nlua_probe.c
@@ -1643,6 +1667,10 @@ add_test(NAME netlab_refport_bulk_smoke COMMAND netlab_refport_bulk_smoke)
 # Needs neither a build nor the reference library.
 add_test(NAME netlab_bulk_import_doc_current
   COMMAND ${CMAKE_COMMAND} -E env python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/bulk_import.py --check)
+# bulk_import.py land writes a flow-gate baseline line for every landed file without one, including
+# a file a re-land finds already in ref/src (#399 reached main without three; #401). Needs no build.
+add_test(NAME netlab_bulk_import_land_tests
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/test_bulk_import_land.py)
 
 # The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*
 # procedures oms_ot_support.ex.c reaches a body that aborts naming itself, because the `.ot` output
@@ -1934,6 +1962,20 @@ add_test(NAME netlab_refport_refuses_pk_bcast_unique
           "-DNETLAB_MESSAGE=op_pk_bcast_unique -- the bus and radio transmission here deliver to every receiver and cannot be restricted to one node"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_pk_bcast_unique PROPERTIES TIMEOUT 120)
+# OVIS, the kernel's 3D network visualization: this product has none, and a model that draws
+# without asking first (src/ovis_shim.c) stops in the procedure's own name (tests/test_ovis_ets.cpp).
+add_test(NAME netlab_refport_refuses_ovis_root_layer_get
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ovis_root_layer_get_abort]
+          "-DNETLAB_MESSAGE=Ovis_Root_Layer_Get -- this product has no 3D network visualization: no OVIS entity, layer or decoration exists (Ovis_Network_Visualization_Is_Enabled answers OvisC_False)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ovis_root_layer_get PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_ovis_animation_enable
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ovis_animation_enable_abort]
+          "-DNETLAB_MESSAGE=Ovis_Wireless_Transmitter_Animation_Enable -- this product's bus, radio and point-to-point pipelines have no transmission-animation hooks to call the callbacks from"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ovis_animation_enable PROPERTIES TIMEOUT 120)
 # serial_hub reads each linked router's IP interface table at its initialisation, which in another
 # partition that partition's thread is building concurrently: ip_support_module_data_get refuses it
 # by name (src/ref_ip_support.cpp), decided from the node's partition and modules before any
@@ -2001,7 +2043,7 @@ add_test(NAME netlab_refport_flow_gate
           ${CMAKE_CURRENT_SOURCE_DIR}/ref/src
           ${CMAKE_CURRENT_SOURCE_DIR}/tests/flow_gate_baseline.txt
           "${CMAKE_CURRENT_SOURCE_DIR}/include;${CMAKE_CURRENT_SOURCE_DIR}/ref/include"
-          "HOST_PC_INTEL_LINUX;OPD_PARALLEL")
+          "HOST_PC_INTEL_LINUX;OPD_PARALLEL;OPD_DES")
 set_tests_properties(netlab_refport_flow_gate PROPERTIES SKIP_RETURN_CODE 77)
 
 # The same four classes over OUR OWN C++, at zero rather than as a ratchet, because the whole

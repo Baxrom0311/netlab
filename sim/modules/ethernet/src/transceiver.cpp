@@ -320,6 +320,8 @@ void PtpReceiver::idle_exit() {
 void register_transceiver_models(process::ProcessModelRegistry& reg) {
     (void)reg.add<PtpTransmitter>("eth_pt_tx");
     (void)reg.add<PtpReceiver>("eth_pt_rx");
+    reg.mark_kernel_transceiver("eth_pt_tx");  // finding K154: the reference's has no process
+    reg.mark_kernel_transceiver("eth_pt_rx");
 }
 
 }  // namespace netlab::ethernet

@@ -112,7 +112,7 @@ def build(tmp):
             continue
         o = os.path.join(tmp, f[:-2] + ".o")
         subprocess.check_call([CC, "-pipe", "-std=gnu17", "-g", "-O0", "-w", "-ffunction-sections", "-fdata-sections",
-                               "-fno-common", "-DHOST_PC_INTEL_LINUX", "-DOPD_PARALLEL",
+                               "-fno-common", "-DHOST_PC_INTEL_LINUX", "-DOPD_PARALLEL", "-DOPD_DES",
                                "-I" + os.path.join(refport, "include"), "-I" + os.path.join(refport, "ref", "include"),
                                "-c", os.path.join(src, f), "-o", o])
         objs[f] = o

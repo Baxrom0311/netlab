@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 109
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -4409,6 +4409,10 @@ should not spend it again.
   as `:250-259` and `:275-284` do (`nl_wlan_power_beacon_eval` in
   `sim/modules/refport/src/ref_wlan_power.c`; `sim/validation/cases/wlan-11e-study.md`, section 4).
   The `Accept` write still stops the run.
+- **The `Accept` write no longer stops the run (2026-12-31, `sim/wlan-hcf-roaming`):** the stage
+  makes it, `wlan_power.ps.c:199-201` verbatim (`nl_wlan_power_neighbor_reject`), and a wlan_ecc
+  stage installed with it rejects the marked frame as `wlan_ecc.ps.c:59-63` does
+  (`sim/validation/cases/wlan-11e-study.md`, section 7). Test: `netlab_refport_tests "[w35][accept]"`.
 - **Fixed, everywhere (2026-12-30):** `refport::install_wlan_stages`
   (`sim/modules/refport/src/ref_wlan_stages.cpp`) installs `wlan_txdel`, `wlan_ber` and this stage
   together, and every pipeline that carries the reference's MAC calls it: the two-station refmac
@@ -5068,6 +5072,223 @@ should not spend it again.
   before the adapter (1 failed assertion at `6089f5b2`); the two through a switch were written
   after it. 190 assertions in 4 cases at `90b5855b` (2026-12-31, GCC 15.2 Debug with ASan and
   UBSan).
+
+### W60 — under the reference's MAC the medium pruned receiver groups by band with no roaming exemption, so a station scanning another channel never heard that channel's access point
+
+- **Module:** wireless, refport
+- **Status:** closed 2026-12-31 by fix (branch `sim/wlan-hcf-roaming`), VERIFIED by running it:
+  with the fix (and W62) every station of WLAN-11e_study leaves BSS 1, joins BSS 2 and then BSS 3,
+  0.02 to 0.12 s after the reference's stations do (W63); with this fix reverted alone they do not
+  (figures below)
+- **Reference:** `/home/user/opnet_std/pipeline_stages/wlan_rxgroup.ps.c:116-131`: the reference's
+  receiver-group stage leaves out the transmitter's own node, and other subnets in subnet
+  efficiency mode, and nothing else. The band test is `wlan_rxgroup_reduce`,
+  `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:635-807`, which the MAC calls once its
+  channel is settled (`wlan_mac.pr.c:8405`, `wlan_mac_hcf.pr.c:12433`) and which keeps a receiver
+  whose band does not overlap when its node or the transmitter's can roam (`:736-783`). A scanning
+  station retunes both its channels (`wlan_set_transceiver_channel`, `:967-985`), called from
+  `wlan_mac_hcf.pr.c:10532` each scan timeout and from `:11501`.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp`, `stages::rxgroup`, which applies the band
+  test of `wlan_rxgroup_reduce` itself (finding W16) for this product's own MAC, which does not
+  call it, with the roaming predicates empty; `sim/modules/refport/src/ref_wlan_stages.cpp`,
+  `install_wlan_stages`, which left that stage in place under the ported MAC.
+- **What differs:** the ported MAC's reduce reads the group our stage made
+  (`op_radio_txch_rxgroup_get`), so it began from a group the receivers on other channels had
+  already left, and a reduce only removes. The three BSSs are on channels 6, 11 and 5
+  (`sim/validation/cases/wlan-11e-study.md`, section 1). A station that has lost BSS 1 scans
+  channel 11 first, two and a half beacon intervals at a time (`wlan_mac_hcf.pr.c:10519-10542`),
+  but the QAP of BSS 2 transmits to the group computed while the station was on channel 6, so its
+  beacons never reach the station.
+- **Observable:** traced with gdb on the Clang 21.1.8 Debug build of `b14c2c2c` (seed 1415, 300 s):
+  the eight stations ran 8193 scan timeouts between 229.68 s and 300 s, and all 4351 beacon
+  evaluations made in scan mode were of beacons not received
+  (`wlan_ap_reliability_eval (..., OPC_FALSE, ...)`, from `wlan_power.ps.c:246-259`). No station
+  joined another BSS. In each of the reference's twenty runs every station joins BSS 2 between
+  230.9 and 274.2 s (`sim/tools/opnet/probes/wlan-11e-study/ref-roam.txt`).
+- **Fixed:** `install_wlan_stages` rebuilds the receiver-group stage from the pipeline's own
+  criteria (`RadioPipeline::rxgroup_criteria`) with `prune_non_overlapping` off, so the reduce the
+  ported MAC runs is the only band test, as in the reference. Where nothing roams the reduce ends
+  with the same group, and no existing case moved (the comparison in
+  `sim/validation/cases/wlan-11e-study.md`, section 9). Test: `netlab_wlan_11e_moving` requires
+  every station to join BSS 2 by 300 s. With the medium's pruning turned back on alone, on the
+  merged tip (Clang 21.1.8 Debug with ASan and UBSan, `46eaeb48`, 2026-12-31), the test fails: every
+  station loses BSS 1 (Background-1 at 229.625 s, Voice-1 at 266.101 s) and none joins BSS 2 (8
+  failed checks, one a station).
+
+### W61 — WLAN-11e_study's three access points generated traffic here; the reference's send nothing
+
+- **Module:** validate (case WLAN-11e_study)
+- **Status:** closed 2026-12-31 by fix (branch `sim/wlan-hcf-roaming`), VERIFIED by measurement on
+  both sides (figures below)
+- **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_station_adv.nd.m` promotes
+  `source.Traffic Generation Parameters` as the node's own; the scenario leaves the access points
+  at "None", a compound with no rows, so their sources never start. `wlan_mac_hcf.pr.c:2443-2446`
+  writes `Wireless Lan.Load` for each packet a source hands the MAC.
+- **Ours:** `sim/modules/validate/src/case_wlan_11e.cpp` set the source of the eight stations and
+  left the access points' at this product's `bursty_source` defaults
+  (`sim/modules/apps/src/traf_gen.cpp`: start constant (5.0) s, ON exponential (10) s, OFF
+  exponential (90) s, exponential (1024)-byte packets every exponential (1) s).
+- **What differs:** in the reference each access point's `Wireless Lan.Load (bits/sec)` is 0 in
+  both windows of all twenty seeds (`sim/tools/opnet/probes/wlan-11e-study/ref.samples`). Ours,
+  twenty-run means over [10, 180) and [180, 720): `nQAP` 1016 and 886 bit/s, the Default QAP 736
+  and 816, the Reversed QAP 800 and 942 (producer: `reduce11e.py ours` on the twenty
+  `netlab_wlan_11e_tests "[.w11e-seed]"` runs of `b14c2c2c`, Release GCC 15.2, 2026-12-31).
+- **Observable:** the access points' load, the packets they sent to the stations, and the past
+  interrupts below.
+- **Fixed:** the access points' `Start Time` is `Never`. Test: `netlab_wlan_11e_moving` requires
+  the three access points' load to be 0. With the fix reverted alone, before W62 (Clang 21.1.8
+  Debug at `86ef6c5e`), the moving test's run reported 4486 interrupts scheduled in the past and
+  stopped at the first check; with the fix the same run reported none (it still failed then, on
+  W62, with no station roaming).
+
+### W62 — a receiver's received power summed the frames the channel match had made noise, so an overlapping channel's beacons carried a sub-threshold frame over the carrier threshold and the reference's MAC stopped transmitting
+
+- **Module:** wireless, refport
+- **Status:** closed 2026-12-31 by fix (branch `sim/wlan-hcf-roaming`), PLAUSIBLE: which receptions
+  the reference kernel's `received power` statistic sums is not in any source on this machine. The
+  fix is the one rule found that both of the reference's WLAN scenarios measured here agree with
+  (figures below); a probe in the reference would settle it.
+- **Reference:** `/home/user/opnet_std/pipeline_stages/wlan_chanmatch.ps.c:36-50` (a frame in an
+  overlapping but different band is NOISE); `/home/user/opnet_std/pipeline_stages/wlan_power.ps.c:178-303`
+  (the lock; `:264-268`, a frame arriving while the receiver is locked becomes noise; `:292-303`,
+  every frame above the threshold extends `rx_end_time`, locked on or not);
+  `wlan_mac.pr.c:306-307`, the MAC's carrier sense on the statistic, through `rxstat`'s thresholds
+  (finding K115); `wlan_mac.pr.c:8066-8073`: in BACKOFF a rise of the statistic over the threshold
+  pauses the backoff until a frame is handed up or the beacon time comes.
+- **Ours:** `sim/modules/wireless/src/medium.cpp`, `RadioReceiver::publish_power`, which wrote the
+  sum over every reception in progress.
+- **What differs:** at nQAP (channel 6), once the first station's frames fall under the -95 dBm
+  threshold, about 229.6 s, the beacons of the Reversed QAP (channel 5, every 15 ms, 2.18e-14 W at
+  nQAP) overlap them: 3.159e-13 W and 2.18e-14 W sum over the threshold, 3.1623e-13 W, and neither
+  frame locks the receiver or is handed up. In seed 1415 nQAP never transmitted again: its beacon
+  flag stayed set from 229.62 s, Background-1 evaluated no beacon after 229.60 s, and no station
+  lost its AP or roamed (gdb, Clang 21.1.8 Debug build of `86ef6c5e`). In 8 of the 20 declared
+  seeds over 720 s the run instead reported 585 to 25 528 interrupts scheduled in the past (Release
+  GCC 15.2 at `86ef6c5e`). The reference's twenty runs show neither: each ran its 720 s with three
+  log entries, all notices, and every station roamed twice
+  (`sim/tools/opnet/probes/wlan-11e-study/PROVENANCE.txt`, `ref-roam.txt`).
+- **Observable:** a station's or access point's carrier sense whenever a frame on an overlapping
+  but different channel arrives during a sub-threshold one: the MAC's `received power` statistic,
+  and in WLAN-11e_study whether nQAP keeps sending beacons after 229.6 s and the stations roam.
+- **Ruled out:** summing only the receptions that end Valid, which also ends this. A frame made
+  noise because the receiver was locked (`wlan_power.ps.c:264-268`) then ends with no fall of the
+  statistic, and the MAC stays busy. The long PCF gate failed with it, from a Release tree at
+  `b14c2c2c`: seed 1971's global throughput 0 and nine more seeds 0.2 to 78 % of the reference's
+  331 336 bit/s; it was reverted. Leaving out only the channel match's noise is the old sum
+  wherever every transmitter shares the receiver's channel, which is every other WLAN case.
+- **Fixed:** with the reference's stages installed, the statistic sums the receptions whose
+  channel match was Valid (`WirelessShared::set_rx_power_counts_channel_matched`, set by
+  `refport::install_wlan_stages`); interference still sums all of them. Tests:
+  `netlab_wireless_tests "[w62]"`, `netlab_refport_tests "[w62]"`, and `netlab_wlan_11e_moving`,
+  which passes in 156 s (Clang 21.1.8 Debug with ASan and UBSan at `eb3bc344`). With the flag
+  turned off alone, the refport `[w62]` test and the moving test fail: in 300 s no station's AP
+  connectivity changes (nine failed checks).
+
+### W63 — every station loses its first AP 0.02 to 0.12 s later than in the reference
+
+- **Module:** wireless, refport (case WLAN-11e_study)
+- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides; its cause is
+  not established. The declaration made roaming times reported, not banded
+  (`sim/validation/cases/wlan-11e-study.md`, section 6); this records them.
+- **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:1099-1172`
+  (`wlan_ap_reliability_eval`: a beacon not received multiplies the reliability by 0.8, and under
+  the threshold the station scans); `/home/user/opnet_std/pipeline_stages/wlan_power.ps.c:223-259`
+  (a beacon under the reception threshold is evaluated as not received).
+- **Ours:** the same code, on the propagation of `sim/modules/wireless/src/pipeline.cpp` and the
+  receiver of `sim/modules/wireless/src/medium.cpp`.
+- **What differs:** the time of each station's first `-1` in `Wireless Lan.AP Connectivity`,
+  twenty-run means, ours then the reference's: Background-1 229.624 and 229.524 s, Best Effort-1
+  230.903 and 230.823, Video-1 239.082 and 238.962, Best Effort-2 244.303 and 244.282, Background-2
+  251.723 and 251.634, Voice-2 254.022 and 253.982, Voice-1 266.103 and 266.022, Video-2 274.222
+  and 274.183. For Voice-1 and Video-2 the reference's figure leaves out seed 6939, where both lose
+  BSS 1 at 253.98 s and rejoin it at 254.5 s; ours do not in that seed. For every station each of
+  our twenty times is later than each of the reference's; over its seeds each side spreads by at
+  most 0.03 s. The later changes of BSS lag by the same order, to the 0.1 s the roam listing
+  resolves. Producer: `reduce11e.py` and `band_rule.py` on the twenty
+  `netlab_wlan_11e_tests "[.w11e-seed]"` runs of the tip with main `d9620672` merged (`46eaeb48`),
+  Release GCC 15.2, 2026-12-31, against the capture of the same day. The runs of `eb3bc344`, before
+  that merge, give the same times to 0.001 s.
+- **Observable:** the AP connectivity of every station, and the throughput and delay around each
+  roam. Whether the received beacon power or the evaluation differs is not measured. For scale,
+  by arithmetic and not measured: at 0.003 W, 2.437 GHz and the -95 dBm threshold, free space
+  puts the threshold about 954 m from the access point, and a station moves at 13.3 m/s (1600 m in
+  120 s, `sim/validation/cases/wlan-11e-study.md`, section 1); a distance that differs by 0.1 %,
+  about 1 m, moves the crossing by about 0.07 s. Positions here are flat metres on the scenario's
+  plane (section 2 there).
+
+### W64 — after the first roam the two QAPs forward more, and the global media access delay is three times the reference's
+
+- **Module:** refport (case WLAN-11e_study)
+- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides; its cause is
+  not established
+- **Reference:** `wlan_mac_hcf.pr.c:11202-11330` (`wlan_hcf_sv_reset`: the frames a station could
+  not send in its old BSS are recovered for the new one, or discarded) and `:8944-8955` (an access
+  point hands a frame whose destination is outside its BSS to its higher layer, and counts it in
+  its throughput and delay).
+- **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
+  product's kernel and medium (`sim/modules/wireless/src/medium.cpp`).
+- **What differs:** over [180, 720), twenty-run means, ours then the reference's: the Default
+  QAP's throughput 24 274 and 19 739 bit/s (+23.0 %, band 6 %), the Reversed QAP's 14 920 and
+  10 505 (+42.0 %, band 7 %), the global throughput 756 771 and 746 440 (+1.38 %, band 0.7 %), the
+  global media access delay 0.0318 and 0.0110 s (+189 %, band 20 %). The Reversed and Default
+  QAPs' delay, over our samples W65 leaves finite: 2.80 and 1.85 s against the reference's 1.24 and
+  0.68 s. In seed 1415, 465 of our media access delay samples in the window are over 1 s; the
+  longest, 17.1 s at 256.19 s, come when Video-1 joins BSS 2 after scanning from 239.1 s. Every other throughput and
+  load of the window is inside its band, and every statistic of [10, 180) is. Producer as for W63.
+- **Observable:** the throughput and delay of the two QAPs, and the global media access delay and
+  throughput after the first roam.
+
+### W65 — a frame that was never stamped gives a delay of -3e100 here; in the reference its delay is finite
+
+- **Module:** process (kernel procedures), refport
+- **Status:** open 2026-12-31, VERIFIED as a difference by measurement; what the reference returns
+  for such a packet is not known, so no fix is made
+- **Reference:** `/home/user/opnet_std/kernel_include/op_kp_cover.h:1000`: `op_pk_stamp_time_get`
+  reads the packet body's `_op_stamp_time` (`p_pk_type.h:46`), whatever the kernel put there when
+  it made the packet. `wlan_mac_hcf.pr.c:2478` stamps each packet a source hands the MAC; `:9906`
+  computes the delay as `current_time - op_pk_stamp_time_get`. A frame sent through the
+  fragmentation buffer carries a segment the buffer made (`:4694`), and `:11262-11268` recovers an
+  unsent frame after a roam by taking that segment as the packet.
+- **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_stamp_time_get`, which fails for a packet
+  never stamped, and `sim/modules/refport/src/opnet_c_shim.cpp`, which turns the failure into
+  `OPC_DBL_INVALID`, 3e100.
+- **What differs:** 66 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720) of our twenty
+  runs: at the Reversed QAP 19, the Default QAP 18, Voice-2 9, Background-1 8, Best Effort-1 7,
+  Video-1 5 (the runs of `46eaeb48`, as for W63). Their window means, and the global delay's, are meaningless; `band_rule.py` now marks
+  such a statistic INVALID (before, four of the seven came out inside a band the bad runs had made
+  astronomical). The first, traced with
+  gdb (Clang 21.1.8 Debug at `eb3bc344`, seed 1415), is at the Default QAP at 243.424 s
+  (`wlan_hcf_completed_frame_forward`, `:8952`): a frame from Background-1, which had joined BSS 2
+  at 243.42 s, whose packet was made at 229.588 s, while Background-1 was still in BSS 1. That is
+  consistent with the recovery path above; it was not traced further. The reference's window means
+  are finite in every seed. Leaving the bad samples out, our four stations' means are 0.013, 0.009,
+  0.010 and 0.008 s (Voice-2, Video-1, Background-1, Best Effort-1) against the reference's 0.0139,
+  0.0089, 0.0103 and 0.0079; the QAPs' are W64's. If the reference's body held 0.0, our Reversed
+  and Default QAPs' means would be 3.48 and 2.04 s against its 1.24 and 0.68.
+- **Observable:** the delay statistics of WLAN-11e_study after a roam, and of any model that reads
+  the stamp of a packet nothing stamped.
+- **What would settle it:** a reference probe that reads the stamp of a packet before stamping it,
+  and of a segment taken from a segmentation buffer.
+
+### W66 — Background-2's delay after the first roam is 3.2 to 3.5 % above the reference's, 4.4 to 4.6 standard errors
+
+- **Module:** refport (case WLAN-11e_study)
+- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides, in two
+  builds; its cause is not established, and it may share W64's. The band rule's rounding puts it
+  outside its band in one build and inside in the other (below).
+- **Reference:** `wlan_mac_hcf.pr.c:9874-9908` (`wlan_hcf_accepted_frame_stats_update`, the
+  delay of each frame handed up).
+- **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
+  product's kernel and medium (`sim/modules/wireless/src/medium.cpp`).
+- **What differs:** `Background-2.Wireless Lan.Delay`, mean over [180, 720), twenty-run means.
+  At `eb3bc344`: 0.008355 s here, 0.008093 s in the reference, +3.24 % against a band of 3 %
+  (four standard errors 2.92 %), 4.4 standard errors: outside. At `46eaeb48`, with main
+  `d9620672` merged, which moves every run of this case a little (seed 1058: 11 186 091 events
+  before, 11 187 947 after; which of main's changes does it was not traced): 0.008373 s, +3.46 %
+  against a band of 4 % (four standard errors 3.04 %, rounded up), 4.6 standard errors: inside.
+  Its throughput in that window is inside its band in both (+0.10 %), and its delay over
+  [10, 180) as well. Producer as for W63, Release GCC 15.2, 2026-12-31.
+- **Observable:** Background-2's delay.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -11608,7 +11829,7 @@ should not spend it again.
   `atm_spvx_conf` writes six flags of `ams_atm_global_support.ex.c` at its begsim
   (`atm_spvx_conf.pr.c:785-788`, `:5928`, `:5929`) that every call control reads; the six were
   `config` and are now `network`. The audit now derives every such object, 63 on 2026-12-31, with
-  the group of models they join: one group of 55 of the 90 models. A network-wide initialisation
+  the group of models they join: one group of 57 of the 97 models. A network-wide initialisation
   refuses, before the run and by name, two models of one object in two partitions
   (`process.md` section 8.3b). The check is per object; the group is reported, not enforced.
   (e) Confinement refuses a partitioned network; no partitioner lays the confined models out in one
@@ -13334,7 +13555,7 @@ should not spend it again.
 - **Module:** registry, netmodel (the partitioners), found from refport
 - **Status:** open 2026-12-30, VERIFIED BY READING -- both partitioners read; no fix on this branch
 - **Reference:** `utilities/oms/oms_dist_support.ex.c:71` (`known_dist_handle_mapping`, one of the
-  objects 26 models share, created on first use at `:514-518`) stands for every object of
+  objects 27 models share, created on first use at `:514-518`) stands for every object of
   `ref_shared_state.inc`. The reference runs one simulation on one thread of events, so such an
   object is simply the simulation's, and it has no partition to confine anything to.
 - **Ours:** `sim/modules/registry/src/instantiate.cpp` (`instantiate`, the `Groups` that join
@@ -15758,12 +15979,13 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[failrec_tables]"` ("the link counters", "a recovery of a node
   that never failed") pins OUR rule.
 
-### K154 — a failed node's processes: which interrupts the kernel still delivers
+### K154 — a failed node's processes: the kernel delivers them no interrupt
 
 - **Module:** process
-- **Status:** open 2026-12-28; VERIFIED BY RUNNING IT 2026-12-30 (run `k` of the
-  `node-link-fail` probe, below): the reference's kernel withholds every interrupt from a disabled
-  node's modules, and ours withholds none.
+- **Status:** closed 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe,
+  below) and fixed: ours now withholds every interrupt from a disabled node's modules but the
+  node's own failure and recovery, as the reference's kernel does. Opened 2026-12-28 with ours
+  withholding none.
 - **Reference:** `ip/ip_dispatch.pr.c:8961-8969`: on the node's recovery IP flushes every input
   stream ("Destroy all packets that might be waiting on a stream from ip_encap process. These
   packets were created just before the node failed and should not be sent out, but destroyed"),
@@ -15776,10 +15998,11 @@ should not spend it again.
   self, remote, stream or statistic interrupt addressed to a module of a disabled node is in its
   binary. **Measured** (`sim/tools/opnet/probes/node-link-fail/run.txt`, run `k` from line 265: s1 disabled from 1 s to 2 s by
   writing its `condition`, its links up).
-- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's failure is its
-  `condition` timeline, its failure interrupts, and its receivers' refusal of what arrives (finding
-  K152); interrupt dispatch does not read the timeline)
-- **What differs:** everything addressed to a module of the disabled node. In the reference,
+- **Ours:** `sim/modules/process/src/module.cpp` (`ProcessorModule::node_withholds`, read in
+  `ProcessorModule::handle` and `deliver_now`), `sim/modules/process/src/network.cpp`
+  (`Network::post_failure`, `Network::mark_node_may_fail`: a node's failure is its `condition`
+  timeline, its failure interrupts, and its receivers' refusal of what arrives, finding K152)
+- **What differs:** (until 2026-12-30) everything addressed to a module of the disabled node. In the reference,
   between s1's failure and its recovery s1's modules print NOTHING: not the self interrupts s1.mac
   had scheduled for 1.25 and 1.5, not the remote interrupt s0 scheduled to it for 1.3125, not the
   forced remote interrupt s0 raised at 1.625 (`run.txt:305` `NLNF FORCE s1.mac t=1.625` with no
@@ -15802,13 +16025,35 @@ should not spend it again.
   fire, packets they answer or originate (a node failed in `Node Only` mode keeps its links up, so
   what it sends still crosses them), and, after the recovery, packets an IP module finds queued in
   its streams.
-- **What would settle it:** settled by the run above. What would make ours agree (not done): in the
-  kernel's interrupt dispatch, discard an interrupt for a module of a node disabled at that
-  instant, and queue a stream arrival in its stream with no interrupt; the failure interrupts
-  themselves follow finding K190.
-- **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
-  fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
-  interrupts to a failed node's module.
+- **Now:** an interrupt for a module of a node that a failure of the run has disabled at that
+  instant is consumed and not delivered, and nothing is deferred; a stream arrival is put in its stream with
+  no interrupt, a statistic wire's level is kept as a masked one's, and the regular sequence goes
+  on. The node's own failure interrupt (at the failure instant) and its recovery interrupt are
+  delivered, and so is what the node's modules deliver to each other synchronously from inside
+  their failure interrupt (forced remote interrupts and streams, IP's relay of the failure to its
+  clients among them), since the reference interrupts before it disables (K190). A node disabled
+  from the start, with no failure in the run, keeps its interrupts: not measured, ours, and the
+  reference's IS-IS reads as the kernel interrupting one. A transceiver, by its kind or by its
+  process model (the processes that stand for kernel transceivers, `mark_kernel_transceiver`), is
+  exempt, since the reference's has no process and ours refuses an outage's arrivals itself
+  (K152). Begin- and end-simulation interrupts and scheduled procedure
+  calls are still delivered: not measured, ours (`sim/docs/process.md` 8.1c). On our kernel the
+  probe's runs `k`, `e` and `c` now print the reference's lines for s1 inside each of its outages,
+  `QUEUED ... [0]=waiting` included (the streams' order apart, K191). MEASURED 2026-12-31 on GCC
+  15.2 Debug, the twin's dump against `run.txt`: of s1's lines inside its outages and the `QUEUED`
+  lines, 6 of 6 match in run `k`, 20 of 20 in `e` and 0 of 0 in `c` (15 and 24 differed before);
+  over the whole runs `k`, `e` and `c` 20, 24 and 4 differing lines went and none came, and runs
+  `l` and `m` print what they printed.
+- **What would settle it:** settled by the run above, and ours changed to agree.
+- **Tests:** `netlab_process_tests "[k154]"` (`sim/modules/process/tests/test_link_failure.cpp`:
+  self, remote, forced remote, stream, statistic wire and a link's failure withheld during an
+  outage and none deferred, a chain of forced remote interrupts from inside the node's own failure
+  interrupt delivered while one to another disabled node is still withheld, in two partitions
+  failing nodes at the same instant, the waiting packet taken by the next arrival, a transceiver running
+  through it; the same at 1 and 2 partitions and 1, 2 and 4 threads);
+  `netlab_process_tests "begsim, regular, endsim, fail and recover interrupts"` and "failure
+  interrupts: disabled, local only and network wide" (`test_streams.cpp`); the probe's twin,
+  `netlab_nlnf_probe_tests`.
 
 ### K162 — nothing in this product creates mobile_ip_mgr, so mobile_ip_reg_mgr never leaves its wait and Mobile IPv4 cannot be enabled
 
@@ -16021,8 +16266,11 @@ should not spend it again.
 
 - **Module:** ip (`sim/modules/ip/src/dispatch.cpp:43`); found by the native-defaults scan
   (`sim/tools/opnet/census/native_defaults.py`, branch `sim/native-defaults-scan`)
-- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (ours) and by reading the `.pr.m` (the
-  reference's default); the reference's run of the same network was not made
+- **Status:** closed 2026-12-30 on branch `sim/ip-gateway-default`, VERIFIED BY RUNNING IT:
+  `ip_dispatch` declares `gateway` 1 and `read_config` falls back to 1, and the library router
+  below forwards 3 of 3 at the declared default (0 of 3 before) and 0 of 3 with "Disabled"
+  written; 0 of the 141 validation statistics moved, nor any leaf of the three cases that build library devices. Opened 2026-12-30, VERIFIED BY RUNNING IT (ours) and by reading the
+  `.pr.m` (the reference's default); the reference's run of the same network was not made
 - **Reference:** `ip/ip_dispatch.pr.m` declares the model attribute `gateway` with the default
   symbol "Enabled", value 1 (`sim/tools/opnet/census/native_defaults/table.tsv`, the row
   `ip_dispatch gateway`); `ip/ip_dispatch.pr.c:714` reads it, and a node whose `gateway` is
@@ -16043,10 +16291,17 @@ should not spend it again.
   Debug ASan/UBSan): with the router's `gateway` at our declared 0, b receives 0 of 3 (the router
   takes a's one frame and sends nothing on); with `gateway` forced to 1 after instantiation, b
   receives 3 of 3.
-- **Fix:** declare 1, the `.pr.m`'s value, in its own measured PR, as the scan's plan says: each
-  statistic that moves is either a case whose own setup has to state Disabled, as the reference
-  scenario does, or a correction.
-- **Tests:** the case above; it fails when the default is aligned, and moves with the fix.
+- **Fix:** `sim/modules/ip/src/dispatch.cpp:43` declares 1, the `.pr.m`'s value, and
+  `sim/modules/ip/src/config.cpp:417` falls back to it. No case builder had worked around the old
+  default: `NodeIpConfig::gateway` was already true, so every node configured through
+  `ip::apply_config` was a gateway unless it said otherwise, and the hosts that say so
+  (`case_ip_forward_chain`, `case_udp_app_throughput`, `test_udpoveratm`) keep saying so. One
+  test document relied on it: the two IP hosts of `sim/modules/ns3dev/tests/bss_document.hpp`
+  stated no `gateway`, and now state "Disabled", as the reference's host node models do.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, "a library router routes at
+  ip_dispatch's declared gateway, the .pr.m's Enabled, and not with it Disabled": the declared
+  value is 1 and b receives 3 of 3; forced 1, 3 of 3; forced 0, none. Red before the fix (declared
+  0, none received), measured at `11f0d7ce`.
 
 ### K221 — our `wlan_mac_interface` declares `Destination Address` -1, broadcast; the reference's `.pr.m` declares "Random", -2
 
@@ -16230,3 +16485,32 @@ should not spend it again.
   The log holds no report of this class for any other function.
 - **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
   `netlab_device_coverage_tests` shows it.
+
+### K240 — `ip_addr_v4.ex.c` was compiled without `OPD_DES`, so its fatal errors printed and carried on
+
+- **Module:** refport (`sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`); found 2026-12-31 while bringing in the kernel's `ets_api.h` and `ovis*.h`,
+  which are written for the same macro
+- **Status:** closed 2026-12-31 by `sim/shim-ovis-ets`, VERIFIED BY RUNNING IT -- the K240 test
+  fails on main `5ef5c67d` (no error reported, the run carries on) and passes with `OPD_DES` set
+- **Reference:** `ip/ip_addr_v4.ex.c:4777-4813`. `ip_addr_error_abort` and `ip_addr_error_recover`
+  call `op_sim_error (OPC_SIM_ERROR_ABORT, ...)` and `(OPC_SIM_ERROR_RECOVER, ...)` under
+  `#ifdef OPD_DES`, and otherwise "Allocate zero memory (invalid) to create a recoverable error"
+  (`prg_mem_alloc (0)`) and `fprintf` the two lines to stderr. `OPD_DES` is the macro the
+  reference's simulation compiles are made with: its kernel headers declare simulation-only names
+  under it (`kernel_include/opnet.h:141-143`, the TMM procedures; `ovis_entity.h:40-53`,
+  `Ovis_Entity_From_Objid_Get`; all of `p_ets.h`), and `ospf/ospf_v2.pr.c:2749`, a shipped model,
+  calls `Ovis_Entity_From_Objid_Get`, so the reference compiled its models with it set.
+- **Ours:** `sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`. Until 2026-12-31 it defined `HOST_PC_INTEL_LINUX` and `OPD_PARALLEL` and
+  not `OPD_DES`, so `ref/src/ip_addr_v4.ex.c` took the non-simulation arm: 23 abort sites and 3
+  recover sites (`inet_address_create`, `inet_address_mask`, `inet_address_range_*` and the rest,
+  and `inet_addr_hash_table_item_insert`) printed to stderr and returned. It defines all three now.
+- **What differs:** nothing, now. Before, an address operation the reference stops the simulation
+  for (an invalid address family, a range that does not hold the address asked for) went on here
+  with whatever the function returned after the message.
+- **Observable:** `tests/test_k240_ip_addr_abort.cpp`: `inet_address_create` with
+  `InetC_Addr_Family_Invalid` reports one simulation error, the reference's two lines, and ends the
+  run; on `5ef5c67d` it reported nothing. The validation statistics did not move (the PR says
+  which comparison).
+- **Tests:** `netlab_refport_tests` `[k240]`.

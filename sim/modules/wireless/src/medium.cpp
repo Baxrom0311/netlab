@@ -709,6 +709,7 @@ void RadioMedium::start_transmission() {
         Reception rec;
         rec.id = shared_->next_reception_id();
         rec.td = td;
+        rec.channel_matched = td.match == MatchStatus::Valid;  // chanmatch is a transmitter-side stage
         rec.pk = p.pk;
         auto& st = shared_->rx_state(*rx_index);
         st.inbox.emplace(WirelessShared::RxKey{td.start_rx.ps(), rec.id}, std::move(rec));
@@ -829,8 +830,13 @@ void RadioReceiver::close_segments(SimTime now) {
 void RadioReceiver::refresh_noise() {
     auto& st = shared_->rx_state(radio_);
     double total = 0.0;
-    for (const Reception& r : st.active) total += r.td.rcvd_power_w;
+    double matched = 0.0;
+    for (const Reception& r : st.active) {
+        total += r.td.rcvd_power_w;
+        if (r.channel_matched) matched += r.td.rcvd_power_w;
+    }
     st.total_power_w = total;
+    st.matched_power_w = matched;
     for (Reception& r : st.active) {
         const double other = total - r.td.rcvd_power_w;
         r.td.noise_accum_w = other > 0.0 ? other : 0.0;
@@ -839,7 +845,7 @@ void RadioReceiver::refresh_noise() {
 
 void RadioReceiver::publish_power() {
     auto& st = shared_->rx_state(radio_);
-    op_stat_write(power_stat_, st.total_power_w);
+    op_stat_write(power_stat_, shared_->rx_power_counts_channel_matched() ? st.matched_power_w : st.total_power_w);
     const bool busy = !st.active.empty();
     if (busy != busy_) {
         busy_ = busy;
@@ -1017,6 +1023,8 @@ void RadioReceiver::end_reception() {
 void register_radio_models(process::ProcessModelRegistry& reg) {
     (void)reg.add<RadioTransmitter>("wlan_radio_tx");
     (void)reg.add<RadioReceiver>("wlan_radio_rx");
+    reg.mark_kernel_transceiver("wlan_radio_tx");  // finding K154: the reference's has no process
+    reg.mark_kernel_transceiver("wlan_radio_rx");
     (void)reg.add<RadioMedium>("wlan_radio_medium");
 }
 
