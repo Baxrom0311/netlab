@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 112
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -16198,8 +16198,11 @@ should not spend it again.
 
 - **Module:** ip (`sim/modules/ip/src/dispatch.cpp:43`); found by the native-defaults scan
   (`sim/tools/opnet/census/native_defaults.py`, branch `sim/native-defaults-scan`)
-- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (ours) and by reading the `.pr.m` (the
-  reference's default); the reference's run of the same network was not made
+- **Status:** closed 2026-12-30 on branch `sim/ip-gateway-default`, VERIFIED BY RUNNING IT:
+  `ip_dispatch` declares `gateway` 1 and `read_config` falls back to 1, and the library router
+  below forwards 3 of 3 at the declared default (0 of 3 before) and 0 of 3 with "Disabled"
+  written; 0 of the 141 validation statistics moved, nor any leaf of the three cases that build library devices. Opened 2026-12-30, VERIFIED BY RUNNING IT (ours) and by reading the
+  `.pr.m` (the reference's default); the reference's run of the same network was not made
 - **Reference:** `ip/ip_dispatch.pr.m` declares the model attribute `gateway` with the default
   symbol "Enabled", value 1 (`sim/tools/opnet/census/native_defaults/table.tsv`, the row
   `ip_dispatch gateway`); `ip/ip_dispatch.pr.c:714` reads it, and a node whose `gateway` is
@@ -16220,10 +16223,17 @@ should not spend it again.
   Debug ASan/UBSan): with the router's `gateway` at our declared 0, b receives 0 of 3 (the router
   takes a's one frame and sends nothing on); with `gateway` forced to 1 after instantiation, b
   receives 3 of 3.
-- **Fix:** declare 1, the `.pr.m`'s value, in its own measured PR, as the scan's plan says: each
-  statistic that moves is either a case whose own setup has to state Disabled, as the reference
-  scenario does, or a correction.
-- **Tests:** the case above; it fails when the default is aligned, and moves with the fix.
+- **Fix:** `sim/modules/ip/src/dispatch.cpp:43` declares 1, the `.pr.m`'s value, and
+  `sim/modules/ip/src/config.cpp:417` falls back to it. No case builder had worked around the old
+  default: `NodeIpConfig::gateway` was already true, so every node configured through
+  `ip::apply_config` was a gateway unless it said otherwise, and the hosts that say so
+  (`case_ip_forward_chain`, `case_udp_app_throughput`, `test_udpoveratm`) keep saying so. One
+  test document relied on it: the two IP hosts of `sim/modules/ns3dev/tests/bss_document.hpp`
+  stated no `gateway`, and now state "Disabled", as the reference's host node models do.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, "a library router routes at
+  ip_dispatch's declared gateway, the .pr.m's Enabled, and not with it Disabled": the declared
+  value is 1 and b receives 3 of 3; forced 1, 3 of 3; forced 0, none. Red before the fix (declared
+  0, none received), measured at `11f0d7ce`.
 
 ### K221 — our `wlan_mac_interface` declares `Destination Address` -1, broadcast; the reference's `.pr.m` declares "Random", -2
 
