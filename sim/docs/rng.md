@@ -148,10 +148,11 @@ patch, never committed) gives as many re-draws of the whole tree as wanted, unde
 and, mixed into every keyed stream of `cae27278`, under the old one. A figure that moved with
 the switch is a re-draw if the old key under salts moves the same way.
 
-* **The 141 statistics of the validation suite** (GCC 15.2 Release, `cae27278` against
-  `962e0e2b`, the Release reports byte-identical to the Debug ones): 26 moved, 13 toward the
-  reference and 13 away; aloha 12 of 12, mm1 6 of 6, rip 5 of 72, ospf 3 of 8, the other six
-  cases none. Every case passes on both sides. `stb-initial` went from 17 of 21 passing to 21,
+* **The 141 statistics of the validation suite** (GCC 15.2 Release, main `1dd46a8c` against
+  `afe64421`, the merge of this change with it, so that nothing but the key differs): 26 moved,
+  13 toward the reference and 13 away; aloha 12 of 12, mm1 6 of 6, rip 5 of 72, ospf 3 of 8, the
+  other six cases none. (Cumulative, `cae27278` against `962e0e2b`, before main's #392 to #406
+  were merged: the same counts.) Every case passes on both sides. `stb-initial` went from 17 of 21 passing to 21,
   `stb-new-root` from 19 to 21, `dist-outcome-visualizer` from 7 of 8 to 8.
 * **`wlan-pcf-vs-dcf`** went from 21 passing to 20 with one inconclusive, and that is where
   the control was needed: under 16 salts of each key no statistic of the 21 differs between
