@@ -171,7 +171,7 @@ void EthernetHub::init_exit() {
             (void)op_sim_end("Ethernet hub: all ports must run at the same data rate");
             return;
         }
-        c.link_delay = SimTime::from_seconds(attr_dbl(c.rx, "delay", 0.0));
+        c.link_delay = link_delay_of(c.rx);  // the link's, on a link object too (finding W54)
         // The client MAC sits behind the transmitter that feeds our receiver.
         if (client_tx == process::kInvalidObjId) continue;
         c.node = node_of(client_tx);

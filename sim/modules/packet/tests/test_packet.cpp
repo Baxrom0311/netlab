@@ -196,6 +196,9 @@ TEST_CASE("simulator attributes live in the packet body") {
     CHECK(p.attrs().priority == 0.0);
     CHECK(p.attrs().creator == kNoOwner);
     CHECK(p.attrs().stamp_owner == kNoOwner);
+    // W65: a packet is born stamped with its creation time, as in the reference's kernel; the
+    // stamping module, which this layer does not know, is set by the KP that creates it.
+    CHECK(p.attrs().stamp_time == SimTime::from_us(1));
     p.attrs_mut().priority = 3.5;
     p.attrs_mut().creator = 7;
 

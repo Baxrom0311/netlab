@@ -1,0 +1,29 @@
+# W65 probe, 2026-12-31: what the two submissions created and what the clean removed.
+# Both submissions created the same 15 names in C:\Users\Docker\op_models and deleted each by exact
+# name (run.txt and run1-flag-bug.txt, "=== created (NLPS*)" and "=== after delete"); the directory
+# listing after the clean equals the one before (mod_before.txt = mod_cleaned.txt, both runs).
+NLPS0.dev32.i0.nt.dll
+NLPS0.dev32.i0.nt.dll.manifest
+NLPS0.dev32.i0.nt.exp
+NLPS0.dev32.i0.nt.lib
+NLPS0.dev32.i0.nt.pdb
+NLPS0.nt.m
+NLPS0N.nd.m
+NLPS0P.dev32.i0.pr.obj
+NLPS0P.pr.c
+NLPS0P.pr.m
+NLPSmk.dev32.i0.em.obj
+NLPSmk.dev32.i0.em.pdb
+NLPSmk.dev32.i0.em.x
+NLPSmk.dev32.i0.em.x.manifest
+NLPSmk.em.c
+# In C:\Users\Docker\op_admin\tmp, under this probe's names, deleted by exact name in the second run
+# (the first run's copies were overwritten by the second's):
+#   NLPS0P.pr.tmp.c
+#   NLPSmk.em.tmp.c
+# The tools' own temporaries there, left where the tools leave them, as for the earlier probes
+# (listing at the start of the visit against the one after the second clean):
+#   added bind_err_1964, bind_err_2228, cc_err_1400, so_objs.1964, so_syms.1964
+#   gone  so_syms.2728 (removed by the tools themselves)
+# Installation: 12291 files under C:\Program Files\OPNET\14.5.A\models before and after each run,
+# and no file named NLPS* under it.
