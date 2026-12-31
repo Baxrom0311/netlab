@@ -1028,3 +1028,68 @@ TEST_CASE("a library station failed alone by the Failure Recovery node takes no 
         CHECK(node_only(w, parts) == base);
     }
 }
+
+// ---- W54: a jammed transmission ends at the far receiver too ------------------------------------
+//
+// Two library stations on a library hub, joined by link objects (Network::add_link), both given a
+// frame at the same instant. They collide; each MAC jams for 32 bit times and aborts its
+// transmitter (ethernet_mac_v2.pr.c:2599, the TX_ABORT state). The reference's hub then sees both
+// receivers fall and releases the stations after the interframe gap (ethernet_hub_v2.pr.c, state
+// `hold`: RX_BUSY_LOW with num_rx_busy == 0 -> `dfr_off`). The structural rule: an aborted
+// transmission occupies the far receiver for the jam and not for the frame.
+//
+// On this link (100 Mbit/s, 1 us): both receivers of the hub rise 1 us after the stations start,
+// the collision reaches each MAC 1 us later, the jam lasts 0.32 us and the abort takes 1 us to
+// arrive, so each receiver is busy for 2 us + 0.32 us = 2.32 us. The frame itself, 1000 bytes of
+// payload, would hold it for more than 80 us.
+TEST_CASE("a transmission a MAC jams and aborts frees the hub's receiver after the jam, on a link object",
+          "[devices][ptp_multichannel][hub][w54]") {
+    World w;
+    w.add("ethernet_station_adv", "a");
+    w.add("ethernet_station_adv", "b");
+    w.add("ethernet16_hub_adv", "hub");
+    w.link("a_hub", "a", "hub_tx0", "hub_rx0", "hub", "hub_tx0", "hub_rx0");
+    w.link("b_hub", "b", "hub_tx0", "hub_rx0", "hub", "hub_tx1", "hub_rx1");
+    configure_station(w, "a", 1, 2, 0.01, 0.001, 1000);
+    configure_station(w, "b", 2, 1, 0.01, 0.001, 1000);
+    for (const char* n : {"a", "b"})
+        w.net->set_attr(w.mod(n, "mac"), "MAC Parameters.Operational Mode", process::AttrValue{std::int64_t{0}});
+    const bool ran = w.net->run_until(SimTime::from_seconds(0.2)).has_value();
+    INFO(w.net->end_message());
+    for (const auto& e : w.net->errors()) UNSCOPED_INFO(e.message);
+    REQUIRE(ran);
+    REQUIRE_FALSE(w.net->sim_ended());
+
+    // The stations did collide: each MAC counted it.
+    for (const char* n : {"a", "b"}) {
+        const auto* coll = w.net->local_stat(w.mod(n, "mac"), "Ethernet.Collision Count");
+        REQUIRE(coll != nullptr);
+        std::size_t count = 0;
+        for (const auto& s : *coll) count += s.value == 1.0 ? 1 : 0;
+        INFO("station " << n);
+        CHECK(count >= 1);
+    }
+    // The first reception of each hub receiver is that collision's, and it lasts the jam.
+    for (const char* rx : {"hub_rx0", "hub_rx1"}) {
+        const auto busy = w.busy("hub", rx, false, 0);
+        SimTime rise{}, fall{};
+        bool have_rise = false, have_fall = false;
+        for (const auto& s : busy) {
+            if (!have_rise && s.value == 1.0) {
+                rise = s.time;
+                have_rise = true;
+            } else if (have_rise && !have_fall && s.value == 0.0) {
+                fall = s.time;
+                have_fall = true;
+            }
+        }
+        INFO("hub receiver " << rx);
+        REQUIRE(have_rise);
+        REQUIRE(have_fall);
+        CHECK(rise == SimTime::from_seconds(0.01) + SimTime::from_us(1));
+        CHECK((fall - rise).ps() == 2'320'000);
+    }
+    // And the stations get through afterwards: both sinks took frames.
+    CHECK(w.sunk("a") > 50);
+    CHECK(w.sunk("b") > 50);
+}
