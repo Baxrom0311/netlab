@@ -7,7 +7,7 @@
 // three minutes (WLAN-11e_study.trj), so two seconds exercise the HCF MAC and not roaming.
 // [w11e][moving]: 300 s, past the stations' first move, which must run clean and roam.
 // [.w11e-full] and [.w11e-full-determinism]: the scenario's whole 720 s, once and at 1, 2 and 4
-// threads (label `xlong`, not `long`: CMakeLists.txt).
+// threads (label `extended`, not `long`: CMakeLists.txt).
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -256,7 +256,7 @@ TEST_CASE("WLAN-11e_study: 300 s, past the stations' first move, run clean", "[w
 }
 
 // The scenario's whole duration, 720 s (WLAN-11e_study.seq), and its determinism. Registered with
-// the label `xlong` (CMakeLists.txt), not `long`, which would triple that gate.
+// the label `extended` (CMakeLists.txt), not `long`, which would triple that gate.
 TEST_CASE("WLAN-11e_study: the whole 720 s run clean", "[.w11e-full]") {
     Run r = run(1415, 720.0);
     std::printf("720 s, seed 1415: %llu events, %.1f s wall\n",

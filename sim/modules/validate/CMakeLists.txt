@@ -163,15 +163,17 @@ target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catc
 add_test(NAME netlab_wlan_11e_smoke COMMAND netlab_wlan_11e_tests "[w11e][smoke]")
 add_test(NAME netlab_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[w11e][determinism]")
 add_test(NAME netlab_wlan_11e_moving COMMAND netlab_wlan_11e_tests "[w11e][moving]")
-# The scenario's whole 720 s, once and at 1, 2 and 4 threads. Label `xlong`, NOT `long`: `long`
-# is the gate every wlan/refport change runs, and these would triple it. Their names carry
-# `validate_suite` so that the usual `-E "collisions|validate_suite"` leaves them out as well;
-# `-LE xlong` leaves out exactly these, `-L xlong` runs exactly these.
-add_test(NAME netlab_validate_suite_xlong_wlan_11e_full COMMAND netlab_wlan_11e_tests "[.w11e-full]")
-add_test(NAME netlab_validate_suite_xlong_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[.w11e-full-determinism]")
+# The scenario's whole 720 s, once and at 1, 2 and 4 threads. Label `extended`, NOT `long`: `long`
+# is the gate every wlan/refport change runs, and these would triple it. The label must not CONTAIN
+# `long` either, because ctest's -L is a regular expression: `xlong`, the first name, was picked up
+# by `ctest -L "long|agreement"` (measured 2026-12-31, the Release tree of 86ef6c5e). Their names
+# carry `validate_suite`, so that the usual `-E "collisions|validate_suite"` leaves them out as
+# well; `-LE extended` leaves out exactly these, `-L extended` runs exactly these.
+add_test(NAME netlab_validate_suite_extended_wlan_11e_full COMMAND netlab_wlan_11e_tests "[.w11e-full]")
+add_test(NAME netlab_validate_suite_extended_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[.w11e-full-determinism]")
 set_tests_properties(netlab_wlan_11e_moving PROPERTIES TIMEOUT 2400)
-set_tests_properties(netlab_validate_suite_xlong_wlan_11e_full PROPERTIES LABELS xlong TIMEOUT 3600)
-set_tests_properties(netlab_validate_suite_xlong_wlan_11e_determinism PROPERTIES LABELS xlong TIMEOUT 10800)
+set_tests_properties(netlab_validate_suite_extended_wlan_11e_full PROPERTIES LABELS extended TIMEOUT 3600)
+set_tests_properties(netlab_validate_suite_extended_wlan_11e_determinism PROPERTIES LABELS extended TIMEOUT 10800)
 
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links
