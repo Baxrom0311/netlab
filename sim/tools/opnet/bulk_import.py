@@ -1672,12 +1672,15 @@ def render(meta, rows, devices):
         w('')
     no_tx = sorted(m for m, r in rows.items() if no_transmitter_alone(m, r))
     if no_tx:
-        w('**%d %s "pass (no transmitter alone)"**: %s. Each registers a 3D transmission animation on every'
-          % (len(no_tx), 'is' if len(no_tx) == 1 else 'are', ', '.join('`%s`' % m for m in no_tx)))
-        w('transmitter channel without asking first (%s); run alone, in a module with no transmitter, it' % ', '.join(
-            '`%s`' % NO_TRANSMITTER_ALONE[m] for m in no_tx))
+        one = len(no_tx) == 1
+        w('**%d %s "pass (no transmitter alone)"**: %s. %s a 3D transmission animation on every'
+          % (len(no_tx), 'is' if one else 'are', ', '.join('`%s`' % m for m in no_tx),
+             'It registers' if one else 'Each registers'))
+        w('transmitter channel without asking first (%s); run alone, in a module with no transmitter, %s'
+          % (', '.join('`%s`' % NO_TRANSMITTER_ALONE[m] for m in no_tx), 'it' if one else 'each'))
         w('registers nothing, and in a network with one it stops at `Ovis_*_Transmitter_Animation_Enable`,')
-        w('refused by name. It passes the census; it is not a model doing work either.')
+        w('refused by name. %s the census; %s not a model doing work either.'
+          % ('It passes' if one else 'They pass', 'it is' if one else 'they are'))
         w('')
     native_pass = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and r['native'])
     passed_landed = sorted(m for m in landed if rows.get(m, {}).get('stage') == 'pass')

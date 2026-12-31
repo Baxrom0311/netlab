@@ -34,7 +34,10 @@
  * is animating, and none exists, so each aborts in its own name rather than return a plausible
  * zero (sim/AGENTS.md section 7). A model reaches one only by drawing without asking first:
  * ovis_anim_dump.pr.c:306, ovis_anim_pkstat.pr.c:511 and ovis_anim_sim_time_display.pr.c:276
- * register their transmission callbacks unconditionally, and stop there.
+ * register their transmission callbacks on every transmitter channel unconditionally. Measured
+ * alone by the bulk census (sim/docs/bulk-import.md), pkstat and sim_time_display stop first at
+ * op_ima_obj_attr_get_color, refused, and dump passes because a module alone has no transmitter
+ * to register; in a network with one it stops here.
  *
  * Bodies exist for exactly the procedures those models name, and the bodies of the refusals follow
  * one pattern. Any other OVIS procedure a later model names is undefined, so that model stops at
