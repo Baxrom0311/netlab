@@ -1,0 +1,93 @@
+=== existing NLPS files: 
+=== op_mkema: 
+
+
+---------------------------------------------------------
+Ema executable program (NLPSmk.dev32.i0.em.x) produced.
+---------------------------------------------------------
+
+=== write: 
+nlps: wrote NLPS0P.pr.m
+nlps: wrote NLPS0N.nd.m
+nlps: wrote network 'NLPS0'
+nlps: ALL WRITTEN
+
+<<< Recoverable Error >>>
+  * Time:      14:12:07 Thu Dec 31 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      14:12:07 Thu Dec 31 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   nt
+  * Function:  nt_model_refmodel_write_error_report
+  * Error:     There are missing model files.
+               Be advised that the current network model will be missing attribute data as a result. Please verify that this file is in your model directories and recreate changes from a backup network model.
+               site 'probe': missing model NLPS0N
+
+=== op_runsim: 
+NLPS START objid_invalid=-2147483647
+NLPS A1 fresh, never stamped: now=1.25 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=8000
+NLPS A2 fresh, kept for 2.5 s: now=1.25 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=8000
+NLPS A3 the same packet stamped: now=1.25 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=8000
+NLPS A4 copy of the stamped packet: now=1.25 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=8000
+NLPS B0: whole segment is the inserted packet=0
+NLPS B1 whole segment of a stamped packet: now=1.25 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=8000
+NLPS B2 partial segment of a stamped packet: now=1.25 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=3000
+NLPS B3 that segment reassembled: now=1.25 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=8000
+NLPS A_DONE
+NLPS C1 created at 1.25 s, never stamped: now=2.5 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=8000
+NLPS C2 segment taken now of a packet stamped at 1.25 s: now=2.5 stamp_time=2.5 creation_time=2.5 stamp_mod=3 self=3 size=8000
+NLPS D0 the 1.25 s segment, held: now=2.5 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=8000
+NLPS D1 re-segmented whole: now=2.5 stamp_time=2.5 creation_time=2.5 stamp_mod=3 self=3 size=8000
+NLPS D2: reassembled is the 1.25 s segment=1
+NLPS D3 reassembled: now=2.5 stamp_time=1.25 creation_time=1.25 stamp_mod=3 self=3 size=8000
+NLPS D4: a second remove gives nil=1
+NLPS DONE
+
+|-----------------------------------------------------------------------------|
+|   ____   _____   _   _  ______  _______                                     |
+|  / __ \ |  __ \ | \ | ||  ____||__   __| Simulation and Model Library       |
+| | |  | || |__) ||  \| || |__      | |    Copyright 1986-2008 by             |
+| | |  | ||  ___/ | . ` ||  __|     | |    OPNET Technologies, Inc.           |
+| | |__| || |     | |\  || |____    | |    as a part of OPNET Release 14.5    |
+|  \____/ |_|     |_| \_||______|   |_|                                       |
+|-----------------------------------------------------------------------------|
+|                Making  Networks  and  Applications  Perform                 |
+|-----------------------------------------------------------------------------|
+|   OPNET Technologies, Inc. / 7255 Woodmont Av. / Bethesda, MD 20814, USA    |
+|   WEB: http://www.opnet.com / TEL: +1.240.497.3000 / FAX: +1.240.497.3001   |
+|-----------------------------------------------------------------------------|
+| Protected by U.S. Patent 6,820,042.                                         |
+|-----------------------------------------------------------------------------|
+| Network Simulation of: NLPS0                                                |
+|-----------------------------------------------------------------------------|
+|-----------------------------------------------------------------------------|
+| Simulation Completed - Collating Results.                                   |
+| Events: Total (6); Average Speed (25 events/sec.)                           |
+| Time  : Elapsed (0.23 sec.); Simulated (5.0 sec.)                           |
+|                                                                             |
+|-----------------------------------------------------------------------------|
+=== created (NLPS*): 
+NLPS0.dev32.i0.nt.dll
+NLPS0.dev32.i0.nt.dll.manifest
+NLPS0.dev32.i0.nt.exp
+NLPS0.dev32.i0.nt.lib
+NLPS0.dev32.i0.nt.pdb
+NLPS0.nt.m
+NLPS0N.nd.m
+NLPS0P.dev32.i0.pr.obj
+NLPS0P.pr.c
+NLPS0P.pr.m
+NLPSmk.dev32.i0.em.obj
+NLPSmk.dev32.i0.em.pdb
+NLPSmk.dev32.i0.em.x
+NLPSmk.dev32.i0.em.x.manifest
+NLPSmk.em.c
+=== after delete: 
+NLPS_CAPTURE_END
+rc=0

@@ -140,8 +140,14 @@ write_probe_process (const char* out_base)
 		"fflush (stdout);",
 		PRGC_NIL);
 
+	/* The processor's name is read again here, into a temporary: a file static is shared by `pa'
+	 * and `pb' (one process model, one DLL), and pb's begsim, which runs after pa's, set the first
+	 * version's flag back to 0, so its first run (2026-12-31) printed only the START line. */
 	xcode = (Prg_List *) prg_list_create ();
 	prg_list_strings_append (xcode,
+		"myname[0] = '\\0';",
+		"op_ima_obj_attr_get (op_id_self (), \"name\", myname);",
+		"nlps_me_a = (strcmp (myname, \"pa\") == 0);",
 		"if (nlps_me_a && op_intrpt_type () == OPC_INTRPT_SELF && op_intrpt_code () == 1)",
 		"\t{",
 		"\tSbhandle sb; Sbhandle rsm;",

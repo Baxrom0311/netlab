@@ -106,6 +106,19 @@ ObjId peer_receiver_of(ObjId transmitter) {
     return peer;
 }
 
+SimTime link_delay_of(ObjId transceiver) {
+    double own = 0.0;
+    (void)op_ima_obj_attr_get(transceiver, "delay", own);
+    auto m = op_kp_module();
+    if (m == nullptr) return SimTime::from_seconds(own);
+    const process::Network& net = m->network();
+    const auto link = net.link_of(transceiver);
+    if (!link) return SimTime::from_seconds(own);
+    if (auto v = net.attr(*link, "delay"))
+        if (const auto* d = std::get_if<double>(&*v)) return SimTime::from_seconds(*d);
+    return SimTime::from_seconds(own);
+}
+
 ObjId module_behind_receiver(ObjId receiver) {
     if (receiver == process::kInvalidObjId) return process::kInvalidObjId;
     auto s = out_stream_to_peer(receiver);

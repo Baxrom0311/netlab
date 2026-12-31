@@ -44,7 +44,7 @@ inline constexpr std::uint64_t kNoOwner = ~std::uint64_t{0};  // Attrs::stamp_ow
 // A copy shares them (same logical packet); clone() keeps them with the new identity.
 struct Attrs {
     double priority = 0;
-    SimTime stamp_time{};
+    SimTime stamp_time{};  // set to the creation time by Packet::create (finding W65)
     SimTime queue_time = SimTime::max();  // when a queue last took it in (max = never queued)
     std::uint64_t stamp_owner = kNoOwner;
     std::uint64_t creator = kNoOwner;

@@ -157,6 +157,14 @@ extern "C" const char* __lsan_default_suppressions() {
            // under attr_def_wfq_profiles_info_parse (:421) or attr_def_custom_queuing_profiles_info_parse
            // (:891). The leak is the reference's and is not fixed.
            "leak:qos_attribute_definer.pr.c\n"
+           // The bulk import's third landing: random_mobility_mgr ("random_mobility_config") builds
+           // its list of mobility profiles in its state-variable initialiser
+           // (ref/src/random_mobility_mgr.pr.c:101), fills it as it parses each profile (:146 to
+           // :336), and frees none of it; the model has no termination block. Measured in this binary
+           // on 2026-12-31 by the bulk-completed devices case with no suppression: 619 bytes in 18
+           // allocations, every one with this file on its stack. The leak is the reference's and is
+           // not fixed.
+           "leak:random_mobility_mgr.pr.c\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
