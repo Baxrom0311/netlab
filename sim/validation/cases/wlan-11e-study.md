@@ -107,3 +107,42 @@ same smoke run passes (section 3).
   about -105 dBm in free space, below the stations' -95 dBm threshold.
 - **The HCF statistics.** The run reads the `Wireless Lan` statistics that `wlan_mac` registers
   too. The `WLAN (Per HCF Access Category)` series are registered and not yet read by any test.
+
+## 6. Declared before the capture (2026-12-31)
+
+Written before any run of the reference with this network, and before our side had run past two
+seconds. Nothing of the reference's behaviour on it had been seen.
+
+**Seeds.** The twenty of `wlan-pcf-vs-dcf`, the first twenty four-digit blocks of the decimals of
+pi, in order: 1415 9265 3589 7932 3846 2643 3832 7950 2884 1971 6939 9375 1058 2097 4944 5923 0781
+6406 2862 0899.
+
+**Run.** 720 s, the scenario's own length. Simulation attributes, as in `WLAN-11e_study.seq`:
+`Closure Method (non-TMM)` No Occlusion, `WLAN Transmission Candidacy` Objects Across Entire
+Network, `WLAN Beacon Transmission Count` Periodic, `WLAN AP Connectivity Check Interval` 0.5. The
+other 55 attributes of the `.seq` belong to protocols the network does not carry; no WLAN model
+reads `WLAN Beacon Efficiency Mode`.
+
+**The reference side.** A private copy of the scenario, `NLVC11`, whose eleven nodes run `NLWDsta`
+(a copy of `wlan_station_adv` running private copies of the WLAN process models, as for
+`wlan-pcf-vs-dcf`) and whose probe list is the scenario's own with every capture mode set to
+`normal`. Nothing else is touched. Script: `sim/tools/opnet/probes/wlan-11e-study/cap11e.sh`.
+
+**Windows.** [10 s, 180 s), the stations standing still, and [180 s, 720 s), the stations moving
+and roaming.
+
+**Statistics.** In each window: the global `Wireless LAN` load and throughput (sum over the window
+over its length) and delay and media access delay (means); for each of the eleven nodes its
+`Wireless Lan` load and throughput (the same), and for each station its delay (mean). For each
+station, from `Wireless Lan.AP Connectivity`: the time of its first roam, and the BSS it ends in
+(reported, not banded). One reducer reads both sides
+(`sim/tools/opnet/probes/wlan-11e-study/reduce11e.py`); our side writes its series in the layout of
+the reference's export (`netlab_wlan_11e_tests "[.w11e-seed]"`).
+
+**Bands.** The rule of `sim/validation/cases/mm1-queue.md`, applied by
+`sim/tools/opnet/band_rule.py`: four standard errors of the difference of the two twenty-run means,
+each side's standard error its per-run standard deviation over the square root of its run count,
+the two added in quadrature, rounded up to one significant figure, relative to the reference's
+mean. A statistic whose reference mean is zero is compared for equality to zero instead. The rule
+is fixed now; a band is never loosened afterwards. A number outside its band is a disagreement and
+gets a finding, W60 to W69.
