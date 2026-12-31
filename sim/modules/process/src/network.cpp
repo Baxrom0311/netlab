@@ -944,6 +944,9 @@ KpStatus Network::run_until(SimTime end, bool final) {
         // declarer, so that they read the configuration the modules will read.
         for (const auto& [name, init] : models_.network_inits())
             if (auto r = init(*this); !r) return r;
+        // The kernel's own statistics of every queue module (finding W51), in module creation
+        // order and before any model runs, so a queue nothing ever enters still has its series.
+        for (auto& m : mods_) m->queue_stats_register();
         // The node's and the module's `priority`, as they stand now. Out of what the kernel's one
         // number can pack is refused rather than clamped: a clamped priority is a wrong order.
         for (auto& m : mods_) {

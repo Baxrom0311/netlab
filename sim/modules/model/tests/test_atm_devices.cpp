@@ -10,7 +10,9 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <memory>
+#include <ostream>
 #include <sstream>
 #include <string>
 #include <variant>
@@ -63,6 +65,11 @@ struct ModuleState {
     std::size_t processes = 0;
     bool operator==(const ModuleState&) const = default;
 };
+// So that a failed comparison names each module's state rather than printing `{?}`.
+std::ostream& operator<<(std::ostream& o, const ModuleState& m) {
+    return o << m.device << '.' << m.module << ' ' << m.model << " '" << m.state << "' x" << m.invocations << " p"
+             << m.processes;
+}
 
 struct AtmRun {
     bool ok = false;
@@ -183,7 +190,12 @@ AtmRun run_atm_uni(const AtmCfg& c) {
 
 // What the three do in their first 40 ms, before the source's call control asks its AAL for the
 // signalling channel at 50 ms. Measured 2026-12-23 under NETLAB_EVENT_ORDER=lineage (now the default), GCC 15.2.0
-// Debug ASan/UBSan.
+// Debug ASan/UBSan. The switch's translator is invoked three times, not four, since finding K192
+// (2026-12-30): atm4_crossconn_adv's object order puts ATM_switch and ATM_trans before the rest
+// where name order put them last, so the switch has set `vp_state_configured` by the time the
+// translator's neighbour notification completes, and the translator schedules no check interrupt
+// to wait for it (ref/src/ams_atm_trans_v3.pr.c:1251-1259). The end nodes' order of the two is the
+// same either way (ATM_switch before ATM_trans), and theirs still take four.
 const std::vector<ModuleState>& expected_at_40ms() {
     static const std::vector<ModuleState> v = [] {
         std::vector<ModuleState> out;
@@ -192,23 +204,23 @@ const std::vector<ModuleState>& expected_at_40ms() {
             out.push_back({dev, "ATM_call_control", "ams_atm_call_control", "idle", 4, 1});
             out.push_back({dev, "ATM_layer", "ams_atm_layer_v3", "wait", 6, 1});
         };
-        const auto tail = [&out](const char* dev) {
+        const auto tail = [&out](const char* dev, std::uint64_t trans_invocations) {
             out.push_back({dev, "ATM_sig", "ams_atm_signaling", "INIT 2", 2, 1});
             out.push_back({dev, "ATM_switch", "ams_atm_sw_v3", "Wait", 3, 1});
-            out.push_back({dev, "ATM_trans", "ams_atm_trans_v3", "wait", 4, 1});
+            out.push_back({dev, "ATM_trans", "ams_atm_trans_v3", "wait", trans_invocations, 1});
         };
         stack("src");
-        tail("src");
+        tail("src", 4);
         out.push_back({"src", "pr_0", "eth_pt_rx", "idle", 1, 1});
         out.push_back({"src", "pt_0", "eth_pt_tx", "idle", 1, 1});
         out.push_back({"src", "traf_src", "ams_traf_gen_v3", "wait", 2, 1});
         stack("sw");
         out.push_back({"sw", "ATM_rte", "ams_atm_rte", "DV_based", 1, 2});
-        tail("sw");
+        tail("sw", 3);
         for (const char* p : {"pr_0", "pr_1", "pr_2", "pr_3"}) out.push_back({"sw", p, "eth_pt_rx", "idle", 1, 1});
         for (const char* p : {"pt_0", "pt_1", "pt_2", "pt_3"}) out.push_back({"sw", p, "eth_pt_tx", "idle", 1, 1});
         stack("dst");
-        tail("dst");
+        tail("dst", 4);
         out.push_back({"dst", "pr_0", "eth_pt_rx", "idle", 1, 1});
         out.push_back({"dst", "pt_0", "eth_pt_tx", "idle", 1, 1});
         out.push_back({"dst", "traf_sink", "ams_traf_sink_v3", "sink", 2, 1});
@@ -266,6 +278,14 @@ TEST_CASE("the ATM UNI device run is the same at every thread count", "[devices]
 // crosses in 4C less, less the one slot the 808-bit run's source did not wait for it -- its
 // creation falls 38.37 bits into a slot, inside the 40-bit band where the old phase wrapped (the
 // band that holds that case's 94 such packets): 6C - e + 3C = 3776 bits = 24.2798 us earlier.
+//
+// The packets moved again on 2026-12-30 with finding K192, and the call did not. The devices now
+// create their modules in the node model's object order, which puts `traf_src` first in
+// atm_uni_src_adv where name order put it last; a process's random stream is keyed by its node and
+// module ids (sim/modules/process/src/module.cpp:131), so the generator draws a different, equally
+// valid, sequence of sizes and gaps: six packets to 300 ms, the first 37 bits arriving at
+// 175.937018 ms. Measured with GCC 15.2.0 Debug ASan/UBSan. Nothing in the reference fixes which
+// sequence a run of ours draws; the call's timing, which draws nothing, is unchanged to the ns.
 const AtmCfg kCallAt100ms{.until = 0.3, .partitions = 1, .threads = 1, .call_start = "constant (0.1)"};
 
 TEST_CASE("an ATM UNI source's call through the switch completes and its packets reach the destination",
@@ -281,10 +301,13 @@ TEST_CASE("an ATM UNI source's call through the switch completes and its packets
     CHECK(std::abs(r.call_setups[0].time.seconds() - 0.100027605) < 1e-9);
     CHECK(std::abs(r.call_setups[0].value - 27.605e-6) < 1e-9);
 
-    REQUIRE(r.sink_pkts.size() == 3);
-    REQUIRE(r.sink_bits.size() == 3);
-    CHECK(r.sink_bits[0].value == 727.0);  // 3 cells: what the comment's 3C is made of
-    CHECK(std::abs(r.sink_pkts[0].time.seconds() - 0.164944426) < 1e-9);
+    for (std::size_t i = 0; i < r.sink_pkts.size(); ++i)
+        UNSCOPED_INFO("sink packet " << i << " at " << std::setprecision(12) << r.sink_pkts[i].time.seconds() << " s, "
+                                     << (i < r.sink_bits.size() ? r.sink_bits[i].value : -1.0) << " bits");
+    REQUIRE(r.sink_pkts.size() == 6);
+    REQUIRE(r.sink_bits.size() == 6);
+    CHECK(r.sink_bits[0].value == 37.0);
+    CHECK(std::abs(r.sink_pkts[0].time.seconds() - 0.175937018) < 1e-9);
     for (const auto& x : r.sink_pkts) {
         CHECK(x.time > r.call_setups[0].time);
         CHECK(x.value == 1.0);

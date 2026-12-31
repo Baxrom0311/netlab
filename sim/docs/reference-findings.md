@@ -4920,6 +4920,97 @@ should not spend it again.
 - **What would settle it:** more seeds on the reference side. At 200 runs the standard error of
   its station rate would be near 0.004, and 2.03 against 2.00 would be eight of them.
 
+### W51 — the kernel wrote no statistic of its own for a queue module; the reference's writes the queue's size at every insertion and removal and the queuing delay at every removal
+
+- **Module:** process
+- **Status:** closed 2026-12-30 on branch `sim/process-subq-stats`, VERIFIED by measurement on
+  the reference's side (40 pairs of captured series, below) and by a test that was red before
+  the change. Fixed toward the reference: see **Fixed**. What the reference writes besides
+  these two is finding W52.
+- **Reference:** the kernel's, not `ethernet_mac_v2.pr.c`'s: no source of it is on disk, and
+  no process model registers these statistics (the model of the queue measured has neither
+  `queue size` nor `queuing delay` anywhere in
+  `~/opnet_std/std-full-2026-12-24/ethernet/ethernet_mac_v2.pr.c`). Measured on the capture of
+  2026-12-25, `cap124-2026-12-25`, scenario copy `NLVC2`, twenty seeds, the `mac` queue of
+  `self_similar_1` and of `regular_3`; one seed's export header is
+  `~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/visit2/NLVC2s1415.hdr.txt`
+  and the check over all of them is `~/netlab-oracles/opnet/ema/src/nlvc/subq_stats_check.py`
+  (run 2026-12-30):
+  `mac.queue.queue size (packets)` opens with the row `0  0` and then has one row at every
+  insertion and every removal, carrying the size after it - in 40 of 40 series every one of
+  3,139,939 rows differs from the row before it by exactly one packet, and 649,443 times a
+  packet inserted and removed in one instant wrote two rows at that instant;
+  `mac.queue.queuing delay (sec)` opens with `0  Undefined` and then has one row at each
+  removal - in 40 of 40 pairs its instants are exactly the instants the size went down, and
+  each value is that instant less the instant the oldest queued packet went in. The export
+  headers give the counts for every seed and they tie together in 40 of 40: rows of the size =
+  2 + insertions + removals and rows of the delay = 2 + removals, the 2 being the opening row
+  and the export's end-of-vector marker (seed 1415, `self_similar_1`: 81601 = 2 + 40809 +
+  40790 and 40792 = 2 + 40790).
+- **Ours:** `sim/modules/process/src/kp.cpp` before the change: `op_subq_pk_insert` and
+  `op_subq_pk_remove` kept the subqueue's counters for `op_subq_stat` and wrote no statistic.
+  The two names existed only on a link's transmitter queue
+  (`sim/modules/netmodel/src/network.cpp`).
+- **What differs:** a queue module had no `queue.queue size (packets)` and no
+  `queue.queuing delay (sec)` series at all, whatever its model did.
+- **Observable:** any comparison that reads a queue module's occupancy or waiting time - the
+  sender's MAC queue is where a self-similar source and a Poisson one of the same rate differ,
+  which is what the case `rpg-self-similar-vs-exponential` declares four of its seventeen
+  numbers on (`sim/validation/cases/rpg-self-similar-vs-exponential.md`). A statistic wire
+  from either name would never have fired; no library device has one.
+- **Fixed:** `ProcessorModule::queue_stats_register` (`sim/modules/process/src/module.cpp`)
+  registers the two for every queue module when the run starts, in module creation order and
+  before any model runs, through `stat_reg` - so a scenario's statistic selection applies to
+  them as to any other - and gives the size its opening `0`. `op_subq_pk_insert` writes the
+  size after an insertion the subqueue took; `op_subq_pk_remove` writes the size and then the
+  removed packet's time in the queue; a refused insertion and a removal from an empty
+  subqueue write nothing. Three things here are INFERRED and not measured, because the capture
+  has one subqueue per queue and no flush: the size is the packets held over ALL the module's
+  subqueues; `op_subq_flush` and `op_q_flush` of a non-empty queue write the size once and no
+  delay; a processor module, which has no subqueue, carries neither series.
+- **Tests:** `netlab_process_tests "[queue_stats]"` (`sim/modules/process/tests/test_queue_stats.cpp`):
+  the opening eight rows of seed 1415's captured series replayed to the microsecond and
+  compared row for row, with the count identity; a queue nothing enters carries the two
+  opening rows and a processor nothing; a refused insertion and an empty removal write
+  nothing; a suppressed statistic is not written; and the series are the same at one and two
+  partitions and threads. Red before the change (5 of 5 cases, 5 failed assertions, at
+  `a2710daa` with the test's own fix of `8a74703e`; 2026-12-30, GCC 15.2 Debug with ASan and
+  UBSan) and 102 assertions in 5 cases after it.
+
+### W52 — six more kernel statistics of a queue module, and the per-subqueue set, are not written
+
+- **Module:** process
+- **Status:** open 2026-12-30, VERIFIED as a difference for the six by their export headers
+  (the names and the element counts below); their series were not captured, so the instants
+  and values of their rows are unverified. The per-subqueue set is PLAUSIBLE: its names are
+  read off a device-creator file and no export of it exists here.
+- **Reference:** the kernel's statistics of the queue `ethernet_mac_v2.pr.c` runs in, in the capture finding W51 names, export header
+  `~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/visit2/NLVC2s1415.hdr.txt`:
+  beside the two of W51, each `mac` queue carries `queue.queue size (bits)`,
+  `queue.free size (packets)` and `queue.free size (bits)` with as many elements as the size
+  in packets (81601 for `self_similar_1` at seed 1415; the free sizes read `Infinity`
+  throughout, the queue being unlimited), `queue.queue size (incoming packets)` and
+  `queue.queue size (incoming bits)` with 2 + insertions elements (40811; the largest
+  incoming size is one under the largest size, 153 against 154, so it is the size an arriving
+  packet finds), and `queue.overflows` with 2 (the opening row and the marker: nothing
+  overflowed). The counts hold in 40 of 40 seed-and-queue pairs
+  (`~/netlab-oracles/opnet/ema/src/nlvc/subq_stats_check.py`, part 1). The per-subqueue names
+  are in `~/opnet_std/std-full-2026-12-24/utilities/device_creator/generic/m3dc_fddi_ip_info.gdf`
+  lines 40-45: `subqueue [0].queue size (bits)`, `subqueue [0].queue size (packets)`,
+  `subqueue [0].queuing delay`, and the same for `subqueue [1]`.
+- **Ours:** `sim/modules/process/src/module.cpp`, `ProcessorModule::queue_stats_register`:
+  two statistics, both the whole module's.
+- **What differs:** a queue module here has two kernel series where the reference's has eight,
+  and no `subqueue [i]` series. The six were left out for what they cost and not for doubt
+  about the names: each is one more stored sample for every packet through every queue of
+  every run, and nothing compares them yet.
+- **Observable:** a results file here lacks those vectors; a statistic wire from one of them
+  never fires; a case that declares one has nothing to read. With one subqueue per queue,
+  which is every queue measured, the module's two series and subqueue 0's would be the same
+  rows.
+- **Tests:** none.
+
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
@@ -14504,11 +14595,15 @@ should not spend it again.
   `Interface Information/[1]/Multicast Mode` field, which is now dropped. None is applied.
 - **What differs:** in the reference a library GGSN starts as a GGSN with a loopback; here it starts
   as an SGSN with none.
-- **Observable:** today masked at t = 0 by finding K192: under the documents each GGSN's GTP, run as
-  an SGSN, ends the run on UDP's port at `init_before_ip1` before an SGSN's search for its higher
-  layer would reach finding K179; given its node type (the test's stand-in), it ends the run in its
-  begsim, "GGSN-GTP: Incorrect number of IP modules in this GGSN node.", before its loopback is read
-  (measured 2026-12-30, GCC 15.2 Debug, on the branch merged with main `839cd425`).
+- **Observable:** measured 2026-12-30 (GCC 15.2 Debug, branch `sim/module-object-order`, which
+  closed finding K192). Under the documents each GGSN's GTP, run as an SGSN, looks for its node's
+  SGSN process (`:446-456`, "umts_protocol" = "cn"), finds none, and reads the nil handle the empty
+  list gives it: finding K179, refused by name. Given its node type (the test's stand-in) it ends
+  the run at `init2`, "The IP address of the loopback interface cannot be read." (`:3421`); given a
+  loopback as well, the two GGSNs without ATM reach `init3` and end on the reference's own "Wrong
+  Core Netwrok Configuration." (`:1133`), the network holding no SGSN, and the atm8 GGSN faults in
+  ams_ipif_v4 on the network-wide address table this product's IP does not build
+  (`nato.ex.c:607`). Until K192 closed, every one of these runs ended a step earlier, on UDP's port.
 - **Same root as K125, K133 and K174:** the device library drops what a node model sets on its
   modules. Main #375 (branch B) carried the values into the documents, and #380 the two rows it had
   refused; the branch that applies them (C) closes this. Once the three rows are applied, what
@@ -14516,8 +14611,9 @@ should not spend it again.
   each loopback's `Address` is left to auto-addressing ("Auto Assigned" on the atm8's `LB0`, the
   default on the other two), which this product's IP does not do.
 - **Tests:** `netlab_device_coverage_tests "[umts]"`
-  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs under the documents, and with the
-  node type supplied by the test's `Helper`, which stands in for C.
+  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs with the node type, and the loopback,
+  supplied by the test's `Helper`, which stands in for C; `netlab_device_umts_ggsn_as_sgsn_nil_handle`,
+  a GGSN under its document.
 
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
@@ -15732,7 +15828,9 @@ should not spend it again.
 ### K192 — a library node's modules take their begsim and failure interrupts in name order, not the node model's
 
 - **Module:** model; process
-- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (every run of the `node-link-fail` probe)
+- **Status:** closed 2026-12-31, VERIFIED BY RUNNING IT -- the device documents carry the node
+  model's object order and `device_instance` creates the modules in it. Opened 2026-12-30 from
+  every run of the `node-link-fail` probe.
 - **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:266-272` (begsim: `eth_mac_intf`,
   `bursty_gen`, `sink` of each node, then each node's `mac`) and `:292-298` (failure interrupts:
   `eth_mac_intf`, `bursty_gen`, `sink`, `mac`), on the library's `ethernet_station_adv`. Finding
@@ -15756,9 +15854,33 @@ should not spend it again.
   name. So the GTP sends UDP its CREATE_PORT command (`umts/umts_gtp.pr.c:775-786`) while UDP still
   waits in `init` for its own zero-time step, and a GGSN given its node type looks for IP's process
   record (`:387-404`) before IP has registered it.
-- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours, and
-  `netlab_device_coverage_tests "[umts]"` (`sim/modules/model/tests/test_umts_devices.cpp`) pins
-  the UMTS devices' ends.
+- **Fixed (2026-12-31, branch `sim/module-object-order`):** `sim/tools/opnet/nodelib_import.py`
+  lists each node model's modules by the extract's `object` field, the module's `obj [N]` index,
+  which `~/netlab-oracles/opnet/ema/tools/ndstruct.py` now reports. It refuses an extract
+  without that field. Regenerated: 333 of 401 node models in 35 documents change order and nothing
+  else. MEASURED, GCC 15.2 Debug ASan/UBSan at `2e377796`, the full ctest with the long gates:
+  - 0 of the 141 suite statistics moved; the suite's cases build no library device.
+  - None of `eth-coax-collisions`' 10 moved.
+  - Every case built from library documents kept its count: `atm-uni-svc-call` 16 of 16,
+    `atm-cbr-ubr-priority` 22 of 22, `wlan-pcf-vs-dcf` 21 of 21.
+  - `atm-cbr-ubr-priority` executes one event fewer, 279 281 against 279 282. That is the order and
+    not a random stream. On one build and one seed, with that case's document in name order (main's
+    `atm.json` before this change, regenerated byte-identical) and in object order, every module's
+    root process is invoked as often except the switch's `ATM_trans`: 17 388 times, then 17 387. Every
+    statistic is identical, and nothing in the case draws a number that reaches one (the case
+    document, section 1). `atm-uni-svc-call`, on the same switch device, executes 52 904 events
+    against 52 905, every statistic identical.
+  - The UMTS devices now get past UDP's port (finding K181,
+    `sim/modules/model/tests/test_umts_devices.cpp`).
+- **Open consideration, not changed here:** our per-process stream key is the module's object id
+  (`sim/modules/process/src/module.cpp:131`), so a future reorder of a node's modules re-keys their
+  streams, which this one did for the stochastic modules of library devices. A key made of the node
+  and module names would make an order change neutral to the random streams (branch
+  `sim/rng-stream-key-note`).
+- **Tests:** `netlab_nlnf_probe_tests "[nlnf][order]"` (begsim and failure in object order, against
+  run `k`), `sim/tools/opnet/test_nodelib_import.py` (object order and the refusal),
+  `netlab_device_coverage_tests "[umts]"` and `"[atm]"`, and
+  `netlab_validate_tests` (the ATM case's event count).
 
 ### K210 — the get of an information field the format sets: the reference writes nothing, ours writes 0
 
