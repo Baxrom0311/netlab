@@ -5167,6 +5167,9 @@ should not spend it again.
   GCC 15.2 at `86ef6c5e`). The reference's twenty runs show neither: each ran its 720 s with three
   log entries, all notices, and every station roamed twice
   (`sim/tools/opnet/probes/wlan-11e-study/PROVENANCE.txt`, `ref-roam.txt`).
+- **Observable:** a station's or access point's carrier sense whenever a frame on an overlapping
+  but different channel arrives during a sub-threshold one: the MAC's `received power` statistic,
+  and in WLAN-11e_study whether nQAP keeps sending beacons after 229.6 s and the stations roam.
 - **Ruled out:** summing only the receptions that end Valid, which also ends this. A frame made
   noise because the receiver was locked (`wlan_power.ps.c:264-268`) then ends with no fall of the
   statistic, and the MAC stays busy. The long PCF gate failed with it, from a Release tree at
@@ -5222,7 +5225,8 @@ should not spend it again.
   not send in its old BSS are recovered for the new one, or discarded) and `:8944-8955` (an access
   point hands a frame whose destination is outside its BSS to its higher layer, and counts it in
   its throughput and delay).
-- **Ours:** the same code on this product's kernel and medium.
+- **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
+  product's kernel and medium (`sim/modules/wireless/src/medium.cpp`).
 - **What differs:** over [180, 720), twenty-run means, ours then the reference's: the Default
   QAP's throughput 24 274 and 19 739 bit/s (+23.0 %, band 6 %), the Reversed QAP's 14 920 and
   10 505 (+42.0 %, band 7 %), the global throughput 756 771 and 746 440 (+1.38 %, band 0.7 %), the
@@ -5274,7 +5278,8 @@ should not spend it again.
   outside its band in one build and inside in the other (below).
 - **Reference:** `wlan_mac_hcf.pr.c:9874-9908` (`wlan_hcf_accepted_frame_stats_update`, the
   delay of each frame handed up).
-- **Ours:** the same code on this product's kernel and medium.
+- **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
+  product's kernel and medium (`sim/modules/wireless/src/medium.cpp`).
 - **What differs:** `Background-2.Wireless Lan.Delay`, mean over [180, 720), twenty-run means.
   At `eb3bc344`: 0.008355 s here, 0.008093 s in the reference, +3.24 % against a band of 3 %
   (four standard errors 2.92 %), 4.4 standard errors: outside. At `46eaeb48`, with main
