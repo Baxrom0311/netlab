@@ -452,6 +452,10 @@ GENERATED = [
     # The bulk import's second landing (2026-12-30).
     'ip/ip_attribute_definer.pr.m',
     'ip/qos_attribute_definer.pr.m',
+    # The bulk import's third landing (2026-12-31).
+    'jammers/comm_station.pr.m',
+    'docsis/docsis_cmts.pr.m',
+    'wireless/random_mobility_mgr.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's
