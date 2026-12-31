@@ -54,6 +54,10 @@ inline std::vector<m::NamedValue> ip_host_attrs(const std::string& address) {
              vl({vc({{"Name", vs("IF0")}, {"Address", vs(address)}, {"Subnet Mask", vs("255.255.255.0")}})})}})},
         // Efficiency mode: no forwarding delay in the host (sim/docs/ip.md).
         {"ip processing information", vl({vc({{"Datagram Forwarding Rate", vd(-1.0)}})})},
+        // A host: "Disabled", as the reference's host node models state it. ip_dispatch's own
+        // default is the .pr.m's "Enabled" since finding K220 closed, and the document said
+        // nothing because it did not need to while the default was 0.
+        {"gateway", vi(0)},
     };
 }
 
