@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 108
+    open findings: 107
 
 ## Settled by a reading, and NOT a finding
 
@@ -14595,11 +14595,15 @@ should not spend it again.
   `Interface Information/[1]/Multicast Mode` field, which is now dropped. None is applied.
 - **What differs:** in the reference a library GGSN starts as a GGSN with a loopback; here it starts
   as an SGSN with none.
-- **Observable:** today masked at t = 0 by finding K192: under the documents each GGSN's GTP, run as
-  an SGSN, ends the run on UDP's port at `init_before_ip1` before an SGSN's search for its higher
-  layer would reach finding K179; given its node type (the test's stand-in), it ends the run in its
-  begsim, "GGSN-GTP: Incorrect number of IP modules in this GGSN node.", before its loopback is read
-  (measured 2026-12-30, GCC 15.2 Debug, on the branch merged with main `839cd425`).
+- **Observable:** measured 2026-12-30 (GCC 15.2 Debug, branch `sim/module-object-order`, which
+  closed finding K192). Under the documents each GGSN's GTP, run as an SGSN, looks for its node's
+  SGSN process (`:446-456`, "umts_protocol" = "cn"), finds none, and reads the nil handle the empty
+  list gives it: finding K179, refused by name. Given its node type (the test's stand-in) it ends
+  the run at `init2`, "The IP address of the loopback interface cannot be read." (`:3421`); given a
+  loopback as well, the two GGSNs without ATM reach `init3` and end on the reference's own "Wrong
+  Core Netwrok Configuration." (`:1133`), the network holding no SGSN, and the atm8 GGSN faults in
+  ams_ipif_v4 on the network-wide address table this product's IP does not build
+  (`nato.ex.c:607`). Until K192 closed, every one of these runs ended a step earlier, on UDP's port.
 - **Same root as K125, K133 and K174:** the device library drops what a node model sets on its
   modules. Main #375 (branch B) carried the values into the documents, and #380 the two rows it had
   refused; the branch that applies them (C) closes this. Once the three rows are applied, what
@@ -14607,8 +14611,9 @@ should not spend it again.
   each loopback's `Address` is left to auto-addressing ("Auto Assigned" on the atm8's `LB0`, the
   default on the other two), which this product's IP does not do.
 - **Tests:** `netlab_device_coverage_tests "[umts]"`
-  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs under the documents, and with the
-  node type supplied by the test's `Helper`, which stands in for C.
+  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs with the node type, and the loopback,
+  supplied by the test's `Helper`, which stands in for C; `netlab_device_umts_ggsn_as_sgsn_nil_handle`,
+  a GGSN under its document.
 
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
@@ -15823,7 +15828,9 @@ should not spend it again.
 ### K192 — a library node's modules take their begsim and failure interrupts in name order, not the node model's
 
 - **Module:** model; process
-- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (every run of the `node-link-fail` probe)
+- **Status:** closed 2026-12-31, VERIFIED BY RUNNING IT -- the device documents carry the node
+  model's object order and `device_instance` creates the modules in it. Opened 2026-12-30 from
+  every run of the `node-link-fail` probe.
 - **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:266-272` (begsim: `eth_mac_intf`,
   `bursty_gen`, `sink` of each node, then each node's `mac`) and `:292-298` (failure interrupts:
   `eth_mac_intf`, `bursty_gen`, `sink`, `mac`), on the library's `ethernet_station_adv`. Finding
@@ -15847,9 +15854,33 @@ should not spend it again.
   name. So the GTP sends UDP its CREATE_PORT command (`umts/umts_gtp.pr.c:775-786`) while UDP still
   waits in `init` for its own zero-time step, and a GGSN given its node type looks for IP's process
   record (`:387-404`) before IP has registered it.
-- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours, and
-  `netlab_device_coverage_tests "[umts]"` (`sim/modules/model/tests/test_umts_devices.cpp`) pins
-  the UMTS devices' ends.
+- **Fixed (2026-12-31, branch `sim/module-object-order`):** `sim/tools/opnet/nodelib_import.py`
+  lists each node model's modules by the extract's `object` field, the module's `obj [N]` index,
+  which `~/netlab-oracles/opnet/ema/tools/ndstruct.py` now reports. It refuses an extract
+  without that field. Regenerated: 333 of 401 node models in 35 documents change order and nothing
+  else. MEASURED, GCC 15.2 Debug ASan/UBSan at `2e377796`, the full ctest with the long gates:
+  - 0 of the 141 suite statistics moved; the suite's cases build no library device.
+  - None of `eth-coax-collisions`' 10 moved.
+  - Every case built from library documents kept its count: `atm-uni-svc-call` 16 of 16,
+    `atm-cbr-ubr-priority` 22 of 22, `wlan-pcf-vs-dcf` 21 of 21.
+  - `atm-cbr-ubr-priority` executes one event fewer, 279 281 against 279 282. That is the order and
+    not a random stream. On one build and one seed, with that case's document in name order (main's
+    `atm.json` before this change, regenerated byte-identical) and in object order, every module's
+    root process is invoked as often except the switch's `ATM_trans`: 17 388 times, then 17 387. Every
+    statistic is identical, and nothing in the case draws a number that reaches one (the case
+    document, section 1). `atm-uni-svc-call`, on the same switch device, executes 52 904 events
+    against 52 905, every statistic identical.
+  - The UMTS devices now get past UDP's port (finding K181,
+    `sim/modules/model/tests/test_umts_devices.cpp`).
+- **Open consideration, not changed here:** our per-process stream key is the module's object id
+  (`sim/modules/process/src/module.cpp:131`), so a future reorder of a node's modules re-keys their
+  streams, which this one did for the stochastic modules of library devices. A key made of the node
+  and module names would make an order change neutral to the random streams (branch
+  `sim/rng-stream-key-note`).
+- **Tests:** `netlab_nlnf_probe_tests "[nlnf][order]"` (begsim and failure in object order, against
+  run `k`), `sim/tools/opnet/test_nodelib_import.py` (object order and the refusal),
+  `netlab_device_coverage_tests "[umts]"` and `"[atm]"`, and
+  `netlab_validate_tests` (the ATM case's event count).
 
 ### K210 — the get of an information field the format sets: the reference writes nothing, ours writes 0
 

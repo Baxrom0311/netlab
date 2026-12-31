@@ -97,6 +97,17 @@ configuration, so the choice was read off that default and off the code that bui
 
 These are measurements, seed 1415, 279 282 events in the 1.005 s run, the same for all four seeds.
 
+**Since finding K192 (2026-12-31) the run executes 279 281 events**, and every number below is
+unchanged. The device documents now list a node's modules in the node model's object order, so the
+switch's `ATM_trans` misses one invocation: `atm4_crossconn_adv` lists `ATM_switch` and
+`ATM_trans` first, and the switch has set `vp_state_configured` before the translator's neighbour
+notification would run it again (`ams_atm_trans_v3.pr.c:1251-1259`). MEASURED 2026-12-31, GCC 15.2
+Debug ASan/UBSan, seed 1415: the same build run with this case's document in name order and in
+object order. The switch's `ATM_trans` root is invoked 17 388 and 17 387 times, every other
+module's as often in both, and every statistic `netlab-validate run-stats` prints is identical.
+atm-uni-svc-call, on the same switch device, likewise executes 52 904 events where it executed
+52 905, with every statistic identical.
+
 - **The calls.**
   - The UBR call completes 41.236337 us after its start. That is atm-uni-svc-call's call on the
     same ports, which takes 27.60465 us there; here the trunk is 77.76 Mbit/s.
@@ -237,7 +248,7 @@ This is the kernel's documented time resolution, and not a finding. It is within
 port with this cell time (100 / 0.103). A case with a longer train or a slower link would have to
 widen the band or say why.
 
-**The event counts.** The reference executed 314 101 events per run; ours executes 279 282, a ratio
+**The event counts.** The reference executed 314 101 events per run; ours executed 279 282 (279 281 since K192, section 3), a ratio
 of 1.125. atm-uni-svc-call's were 58 920 and 52 905, a ratio of 1.114. The open question below now
 has a second pair of counts, and still no split.
 
