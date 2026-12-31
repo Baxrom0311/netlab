@@ -304,7 +304,11 @@ def node_model_json(r, problems, omitted, decls, records):
     name = r['name']
     attrs = module_attrs(r, decls, records, problems)
     mods = []
-    for m in r['modules']:
+    # The node model's object order, not the extract's name order (finding K192): the reference
+    # creates a node's modules in that order, and so delivers their begsim interrupts (processors
+    # before queues, each in object order) and their failure interrupts in it; device_instance
+    # creates the modules in the order the document lists them.
+    for m in sorted(r['modules'], key=lambda x: x['object']):
         mj = module_json(m)
         if attrs.get(m['name']):
             mj['attrs'] = sorted(mj.get('attrs', []) + attrs[m['name']], key=lambda x: x['name'])
@@ -401,6 +405,13 @@ def main():
             skipped.append((r['name'], r['family'],
                             '; '.join(REFUSED_KIND[k] for k in refused)))
             continue
+        # Every module carries its object index (finding K192), which orders the document's list;
+        # an extract written before ndstruct.py reported it is refused here, by name, rather than
+        # imported in an order the reference does not use.
+        unordered = sorted(m['name'] for m in r['modules'] if not isinstance(m.get('object'), int))
+        if unordered:
+            sys.exit(f'nodelib_import: {r["name"]}: module(s) {",".join(unordered)} carry no object index; '
+                     'the extract predates ndstruct.py\'s `object` field (2026-12-30): regenerate it with nd-json.py')
         omitted = []
         nm = node_model_json(r, problems, omitted, decls, records)
         by_family.setdefault(r['family'], []).append(nm)

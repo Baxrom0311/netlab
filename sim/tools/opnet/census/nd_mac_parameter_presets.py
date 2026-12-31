@@ -102,7 +102,9 @@ def main():
     model_of = {}  # (device, module) -> process model
     for doc in sorted(glob.glob(os.path.join(LIB, "*.json"))):
         for nm in json.load(open(doc)).get("node_models", []):
-            mods = [m["name"] for m in nm["modules"] if m.get("process_model") in MODELS]
+            # by name: the documents list modules in object order since finding K192, and the table
+            # is a lookup, not an order
+            mods = sorted(m["name"] for m in nm["modules"] if m.get("process_model") in MODELS)
             for m in nm["modules"]:
                 if m.get("process_model") in MODELS:
                     model_of[(nm["name"], m["name"])] = m["process_model"]

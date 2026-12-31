@@ -689,7 +689,35 @@ void op_sim_error(int severity, const char* l1, const char* l2) {
 // says why the first is the fixed 0.0. The second is refused by name with more than one partition,
 // not answered FAILURE: the one caller (starburst_end_sim_info.pr.c) does not test the return and
 // would print an uninitialised double.
+//
+// The other five kinds of sim_prim_prototypes.h:27-37 are refused by name, not answered FAILURE:
+// the one caller in the installation, utilities/oms/oms_sim_stat_collect.pr.c:105, asks for
+// OPC_SIM_INFO_NETWORK_DIR into a buffer it never initialised, tests nothing, and prefixes the
+// answer to the name of a file it then opens. This product reads no network model from a
+// directory, so it has no directory to give; the release, patch level and build number are an
+// OPNET installation's, and this product is not one. NETWORK_NAME has no caller at all; the
+// `net_name` simulation attribute the reference's models read for it (oms_ext_file_support.ex.c:100)
+// is reachable through op_ima_sim_attr_get.
 ::Compcode op_sim_info_get(int info_value_type, int info_type, void* value_ptr) {
+    switch (info_type) {
+        case OPC_SIM_INFO_OPNET_RELEASE:
+            unimplemented("op_sim_info_get (OPC_SIM_INFO_OPNET_RELEASE) -- this product is not an "
+                          "OPNET release");
+        case OPC_SIM_INFO_OPNET_PATCH_LEVEL:
+            unimplemented("op_sim_info_get (OPC_SIM_INFO_OPNET_PATCH_LEVEL) -- this product is not an "
+                          "OPNET release");
+        case OPC_SIM_INFO_OPNET_BUILD_NUMBER:
+            unimplemented("op_sim_info_get (OPC_SIM_INFO_OPNET_BUILD_NUMBER) -- this product is not an "
+                          "OPNET release");
+        case OPC_SIM_INFO_NETWORK_NAME:
+            unimplemented("op_sim_info_get (OPC_SIM_INFO_NETWORK_NAME) -- no reference caller, and "
+                          "net_name holds it");
+        case OPC_SIM_INFO_NETWORK_DIR:
+            unimplemented("op_sim_info_get (OPC_SIM_INFO_NETWORK_DIR) -- no network model is read "
+                          "from a directory");
+        default:
+            break;
+    }
     if (value_ptr == nullptr) return OPC_COMPCODE_FAILURE;
     if (info_type == OPC_SIM_INFO_ELAPSED_TIME || info_type == OPC_SIM_INFO_EXECUTED_EVENTS) {
         auto v = kp::op_sim_info_get_dbl(info_type == OPC_SIM_INFO_ELAPSED_TIME ? kp::SimInfo::ElapsedTime
@@ -3142,7 +3170,12 @@ NETLAB_REFUSED(void*, op_prg_random_gen_create, (int),
 NETLAB_REFUSED(int, op_prg_random_integer_gen, (void*),
                "see op_prg_random_gen_create: the reference returns a raw integer from the generator alone (prg_prim_prototypes.h:178-179); the KP of this name returns one below a limit it must be given")
 
-NETLAB_NO_ANALOGUE(::Compcode, op_pk_bcast_unique, (::Packet*))
+// pk_prim_prototypes.h:26-27: (packet, node), returning nothing. It names the one node that is to
+// receive a packet the whole bus or cell would otherwise receive (jammers/comm_station.pr.c:265,
+// docsis/docsis_cm_mac.pr.c:1845), and the kernel honours it in the transmission itself, which is
+// the link and pipeline layer's and has no such restriction here.
+NETLAB_REFUSED(void, op_pk_bcast_unique, (::Packet*, ::Objid),
+               "the bus and radio transmission here deliver to every receiver and cannot be restricted to one node")
 NETLAB_NO_ANALOGUE(int, op_strm_pksize, (int))
 NETLAB_NO_ANALOGUE(OpT_uInt64, op_ici_id, (const ::Ici*))
 NETLAB_NO_ANALOGUE(void, op_prg_log_handle_destroy, (::Log_Handle))
@@ -3230,6 +3263,14 @@ void op_anim_ime_gen_pos(::Anvid, double, double, int*, int*) {}
 void op_anim_ime_nmod_draw(::Anvid, ::OpT_Anim_Modtype, const char*, const char*, int, int) {}
 void op_anim_mgp_text_draw(::Anmid, int, int, int, const char*) {}
 void op_anim_mgp_reg_set(int, ...) {}
+void op_anim_mme_nobj_pos(::Anmid, int, const char*, int, int, int) {}  // :224, the same arm
+void op_anim_mgp_line_draw(::Anmid, int, int, int, int, int) {}         // :208
+void op_anim_mgp_setup_end(::Anmid) {}                                 // :217
+// The kernel's string-register alias array, which opnet.h's OPC_ANIM_REG_*_STR take addresses in.
+// Its contents are the kernel's and are not in the headers; nothing here reads them, as nothing in
+// a kernel without animation would: every op_anim_* above ignores the register it is handed.
+// ADPC_REGID_COUNT, adp_pub.h:479.
+char AdpS_String_Reg_Alias[27] = {};
 
 // Apptrack, segmentation-and-reassembly, antenna pattern: declared in opnet.h from the
 // reference's own *_prim_prototypes.h so that reference sources compile. None has an analogue.

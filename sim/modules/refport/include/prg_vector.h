@@ -19,6 +19,11 @@ typedef struct PrgT_Vector      PrgT_Vector;
 typedef PrgT_Compcode   (*PrgT_Vector_Destroy_Proc) (void* elem_ptr);
 typedef void*           (*PrgT_Vector_Copy_Proc) (void* elem_ptr);
 
+/* The kernel's HEAD is 0, the first index (kernel_include/prg_vector.h:30), and an insert at it
+ * moves every element up one: tdma/tdma_config.pr.c:551 and tdma/tdma_vnc_child.pr.c:218 put a
+ * slot first with it. Its TAIL is ULONG_MAX (:31), which the `int` position here receives as -1;
+ * prg_vector_insert appends for it and for any position past the end. */
+#define PRGC_VECTOR_INSERT_POS_HEAD     (0)
 #define PRGC_VECTOR_INSERT_POS_TAIL     (-1)
 
 extern PrgT_Vector*     prg_vector_create (int initial_capacity, PrgT_Vector_Destroy_Proc destroy_proc,
@@ -33,6 +38,8 @@ extern PrgT_Compcode    prg_vector_append (PrgT_Vector* vector_ptr, void* elem);
 extern PrgT_Compcode    prg_vector_insert (PrgT_Vector* vector_ptr, void* elem, int index);
 extern PrgT_Compcode    prg_vector_set (PrgT_Vector* vector_ptr, void* elem, int index);
 extern void*            prg_vector_remove (PrgT_Vector* vector_ptr, int index);
+/* kernel_include/prg_vector.h:94-95: removes the element that is this pointer, keeping the order. */
+extern PrgT_Compcode    prg_vector_find_and_remove (PrgT_Vector* vector_ptr, void* elem);
 extern PrgT_Compcode    prg_vector_sort (PrgT_Vector* vector_ptr, PrgT_List_Compare_Proc compare_proc);
 
 #if defined(__cplusplus)

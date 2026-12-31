@@ -1448,6 +1448,93 @@ Reading the figures under `-s` afterwards changed no published number, and confi
 not previously be read at all: `sim/docs/cli.md`'s claim that the end-to-end delay is *exactly*
 `1024/10^6 + 10^-3 = 2.024 ms` for every packet now shows mean, min and max all at `0.002024`.
 
+### 7.3 Debug and Release give the same numbers, so the long gates run optimised (2026-12-30)
+
+Until 2026-12-30 every long gate ran in the Debug build with ASan and UBSan, the same binary as
+every unit suite. That build is about 37 times slower, and a pull request waited an hour for the
+gates. The owner approved running them from a Release build, on one condition: first prove that
+the two builds give bit-identical validation results. This section is that proof, and the test
+that keeps it true.
+
+**The measurement.** GCC 15.2.0, both trees built from `c65d0da1` (origin/main) at the same path,
+one after the other. Debug: `-g`, ASan and UBSan, no optimisation. Release: CMake's
+`-O3 -DNDEBUG`, no sanitizer. Both had `-ffp-contract=off` on every command line. The reference's C
+keeps its own `assert`s in both, because `sim/modules/refport/CMakeLists.txt` adds `-UNDEBUG` to
+every `ref/src/` file. Each tree built only `netlab-validate`, ran
+`ctest -j4 -R "validate_suite|validate_case|validate_run_stats"` (41 tests: the ten suite cases,
+the coax gate, the 21 `wlan-pcf-vs-dcf` tests, the other nine validate cases and the run-stats
+test), and then ran `netlab-validate run-stats <case>` on the first seed of each of the 20 ready
+cases. The script that did this, its logs and both trees' files are kept outside the tree, under
+`/home/user/.cache/relgate/` (`measure.sh`, with `compare.py` beside it), so they count as archived,
+not committed.
+
+**The result: identical.** The two trees wrote 70 files, every one compared byte for byte:
+
+| what | files | numbers in them | result |
+|---|---|---|---|
+| `--json` reports (shortest round-trip form) | 20 | 30 308, of which 8 830 are our per-seed values | identical |
+| `--ci` summaries | 10 | - | identical |
+| `wlan-pcf-vs-dcf` kept per-seed `measured.tsv` (17 digits) | 20 | 420 | identical |
+| `run-stats` output, every recorded statistic of one seed per case (17 digits) | 20 | 28 443 | identical once LeakSanitizer's report is removed |
+
+The one difference anywhere was not a number. In the Debug build, LeakSanitizer prints a
+"Suppressions used" block to stderr at exit. The capture took stdout and stderr together, so that
+block landed inside five of the Debug `run-stats` files. With the block removed, all 20 match the
+Release files byte for byte.
+
+Both runs passed 41 of 41. Wall times, per test, are in `CLAUDE.md` (Building). In short: the 41
+tests took 3 534 s in Debug at load 6-18 and 95 s in Release at load 12-16; the coax gate took
+2 120 s against 75 s.
+
+**One condition of that measurement.** That day a Release build of main still failed `-Werror` on
+12 of the reference's verbatim files at `-O3`. All twelve were `-Wmaybe-uninitialized`, with
+`acb_fifo_ms.pr.c` first; the fix landed the same day as #386 (`64d8a8b8`). The Release tree
+was therefore configured with `-Wno-error=` for nine optimiser-only classes in `CMAKE_C_FLAGS` and
+`CMAKE_CXX_FLAGS`: maybe-uninitialized, uninitialized, stringop-overflow, stringop-overread,
+stringop-truncation, format-overflow, format-truncation, array-bounds and restrict. A warning
+option changes no generated code; only the 22 `-Wmaybe-uninitialized` warnings fired.
+
+**Checked again on the merged tip.** Main then gained #384 to #386, which changed the reference
+WLAN stages, the KP layer and the refport build. So the long gates were run once more, in both
+builds, on this branch's tip `2585a712`, GCC 15.2.0, 2026-12-30/31:
+- The Debug ASan/UBSan tree ran `ctest -j4 -L long`: 32 of 32 passed in 3 660 s, load 7-12. The
+  coax gate took 2 354 s, the slowest suite case 373 s (`eth-coax-bus-csmacd`), and each seed
+  248-297 s.
+- The Release tree, plain `-O3 -DNDEBUG` with no added flag, ran `ctest -j4 -L "long|agreement"`:
+  33 of 33 passed in 95.6 s, load 9-12. The coax gate took 78 s, the slowest suite case 16 s
+  (`mm1-queue`), and each seed 3.2-6.9 s.
+- The 42 files the two runs wrote were byte-identical: ten suite reports and their CI summaries,
+  the coax and `wlan-pcf-vs-dcf` reports, and the twenty kept `measured.tsv`.
+- The whole Release tree built with no warning and no `FAILED:` line, without the nine flags above.
+
+**What it does not show.** The comparison of whole runs covers one compiler, GCC, on one machine.
+Clang was checked only through the agreement test below. Clang 21.1.8 built `netlab-validate`
+under `-Werror` in Debug (ASan/UBSan) and in Release, at `2585a712`. Both builds gave the 80
+agreement values byte for byte as GCC's Release did: one compiler and build type's committed files
+held for the other three. The comparison covers the 20 ready cases on their full seed lists, and
+nothing outside the validate harness.
+
+**What changed.**
+- The ten `netlab_validate_suite_<case>` and `netlab_validate_case_eth_coax_collisions` now carry
+  the label `long`, which the 21 `wlan-pcf-vs-dcf` tests already had. `ctest -L long` selects
+  every long gate.
+- The gates run from a second tree that builds only `netlab-validate`:
+  `ctest --test-dir build-gates -j4 -L "long|agreement"` (`CLAUDE.md`, Building). The Debug
+  ASan/UBSan run of every other test is unchanged.
+- `netlab_validate_build_agreement`, label `agreement`, keeps the result true at the cost of
+  seconds: 34 s in the Debug run on `2585a712`, under a second in Release. It runs
+  `netlab-validate run-seed` on one seed of each of five short cases:
+  `dist-outcome-visualizer` (the distribution library), `mm1-queue` (the parallel engine at two
+  partitions and two threads), `atm-uni-svc-call` (the reference's ATM C), `stb-new-root` (the
+  spanning tree) and `wlan-dcf-two-station-refmac` (the reference's WLAN MAC and pipeline stages).
+  That is 80 values. The test compares each `measured.tsv` byte for byte against
+  `sim/validation/build-agreement/<case>.seed<N>.tsv` (`sim/tools/audit/build_agreement.py`). The
+  files were taken from the Release tree above and match the Debug run's reports. The test runs in
+  the Debug suite and in the gate run, so a change that makes the two builds disagree fails in one
+  of them, whichever build the files came from. A change that moves those numbers on purpose
+  re-takes the files with `--update` and runs the test in both trees.
+- The gates' pass criteria, seed lists and timeouts are untouched.
+
 ## 8. Adding a case
 
 1. **Write a builder** in `src/runner.cpp`: a `CaseRunner` that, given a case, a seed and a
@@ -1553,10 +1640,16 @@ iteration order, every number through one formatter - which is what makes the go
 compared passed (or there was nothing to compare), 1 a failure or an error, 2 only inconclusive,
 3 the VM is unavailable, 64 a usage error.
 
-`ctest` runs two targets: `netlab_validate_tests` (the unit, parser, golden and end-to-end tests,
-with reduced variants of the cases) and `netlab_validate_suite`, which runs the real catalogue over
-its full seed lists against the checked-in reference numbers. The second one is the test that would
-notice a protocol regression, so it is in `ctest` and not only in a human's terminal.
+`ctest` runs two kinds of test. `netlab_validate_tests` holds the unit, parser, golden and
+end-to-end tests, with reduced variants of the cases. The validation suite runs the real catalogue
+over its full seed lists against the checked-in reference numbers. It is the test that would notice
+a protocol regression, so it is in `ctest` and not only in a human's terminal. Since 2026-12-23 the
+suite is ten tests, one per case, named `netlab_validate_suite_<case>`; until then it was one test,
+`netlab_validate_suite`, which no longer exists. The suite's ten tests, the coax gate
+`netlab_validate_case_eth_coax_collisions` and the 21 `netlab_validate_suite_long_wlan_pcf_vs_dcf*`
+tests carry the label `long`. Since 2026-12-30 they run from a Release tree with
+`ctest -L "long|agreement"` (section 7.3). The quick-run exclusion `-E "collisions|validate_suite"`
+matches all 32 by name.
 
 **`netlab_validate_tests` is four ctest entries and a fifth that checks them (2026-12-23).** As one
 entry it was among the three longest tests of every full run, 970 to 2160 s, and where that time
@@ -1682,14 +1775,16 @@ The suite's cost. (Since 2026-12-23 the suite is ten ctest tests, `netlab_valida
 one per case, which `ctest -j` runs side by side: measured that day, GCC 15.2 Debug + ASan/UBSan,
 `ctest -j 6`, load 57-73, the ten took 739 s of wall time, the slowest case being
 `eth-coax-bus-csmacd` 739 s, then `eth-switched-lan` 717 s and `mm1-queue` 648 s. The history
-below is of the one-process suite.) Ten cases now run in `netlab_validate_suite` and an eleventh,
+below is of the one-process suite, `netlab_validate_suite`, which no longer exists; read that name
+in this section and the next as the ten `netlab_validate_suite_<case>` tests together.) Ten cases
+ran in it and an eleventh,
 `eth-coax-collisions`, in a gate of its own, so the figure moved a long way during the 2026-12-10
 integration. MEASURED on this machine, GCC 15 + ASan/UBSan, each one alone with the rest of the
 suite idle:
 
 | run | 2026-12-10 | re-measured alone, 2026-12-11 |
 |---|---|---|
-| `netlab_validate_suite` (the ten agreeing cases, full seed lists) | **572 s** | **1219 s** |
+| `netlab_validate_suite`, one process then (the ten agreeing cases, full seed lists) | **572 s** | **1219 s** |
 | `netlab_validate_case_eth_coax_collisions` (20 seeds x 30 s, two loaded segments) | **768 s** | **1256 s** |
 
 Both roughly doubled between the two days, and neither is a regression in the simulator: the suite
@@ -1715,7 +1810,7 @@ concurrent `netlab-validate` processes when this was measured:
 
 | test | alone (GCC) | concurrent under `ctest -j4` |
 |---|---|---|
-| `netlab_validate_suite` | 1219 s | **1925 s** Clang / **1526 s** GCC |
+| `netlab_validate_suite`, one process then | 1219 s | **1925 s** Clang / **1526 s** GCC |
 | `netlab_validate_case_eth_coax_collisions` | 1256 s | **2276 s** Clang / **1709 s** GCC |
 
 2276 s is 95 % of a 2400 s budget. The Clang pair passed at those times; on the same tree under
@@ -3817,8 +3912,9 @@ series to be identical in count and in sum, for packets and for bits.
 24 runs x 45 s on each side. The reference side is 0.06 s of VM time and about 400 000 events per
 run, one batch, one summary export per seed clipped to the window. Our side is **193 s** for the
 whole case, measured 2026-12-10 with a dozen other agents' builds and validation runs on the
-machine - three buses of 120 transmit-only stations each, 24 times. That is the figure the
-`netlab_validate_suite` timeout is sized against.
+machine - three buses of 120 transmit-only stations each, 24 times. That is the figure the suite's
+timeout was sized against, when the suite was one test. The timeout is now per case, on
+`netlab_validate_suite_aloha-bus-collisions`.
 
 ## 20. The textbook queue, three ways: `mm1-queue` (2026-12-10)
 
