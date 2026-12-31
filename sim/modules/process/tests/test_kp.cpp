@@ -721,7 +721,9 @@ TEST_CASE("packet field KPs, encapsulation, priority and stamps") {
         check(*op_pk_creation_mod_get(outer) == am);
         auto cp = *op_pk_copy(outer);
         check(cp.id() != outer.id() && *op_pk_priority_get(cp) == 7.5 && *op_pk_tree_id(cp) == outer.id());
-        check(!op_pk_stamp_time_get(back).has_value());
+        // W65: every packet is stamped at its creation (time and module), as the reference's
+        // kernel does (sim/tools/opnet/probes/w65-pk-stamp/run.txt, A1); this one was made at t = 0.
+        check(*op_pk_stamp_time_get(back) == SimTime{} && *op_pk_stamp_mod_get(back) == am);
         // ICI on a packet
         auto ici = packet::Ici{};
         check(op_pk_ici_set(outer, ici).has_value() && *op_pk_ici_get(outer) != nullptr && *op_pk_ici_get(back) == nullptr);
@@ -730,7 +732,7 @@ TEST_CASE("packet field KPs, encapsulation, priority and stamps") {
         // attributes belong to the packet body, so destroying a packet takes them with it and a
         // new packet starts from the defaults (no network-wide table that could keep them alive)
         auto fresh = *op_pk_create(8);
-        check(*op_pk_priority_get(fresh) == 0.0 && !op_pk_stamp_mod_get(fresh).has_value() &&
+        check(*op_pk_priority_get(fresh) == 0.0 && *op_pk_stamp_mod_get(fresh) == am &&
               *op_pk_creation_mod_get(fresh) == am);
         (void)op_pk_destroy(fresh);
         check(op_pk_create_fmt("missing").error() == KpError::InvalidFormat);

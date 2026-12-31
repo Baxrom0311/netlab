@@ -238,6 +238,17 @@ TEST_CASE("WLAN-11e_study: 300 s, past the stations' first move, run clean", "[w
     const int changed = report(r, 300.0);
     CHECK(changed > 0);
     for (const auto& n : r.nodes) {
+        // W65: every delay is a time, never OPC_DBL_INVALID's -3e100. A frame a station recovers
+        // after a roam is a segment made before it (wlan_mac_hcf.pr.c:11262-11268); the reference
+        // stamps a packet when it is created, so its delay is measured from then. In this seed the
+        // Default QAP forwards the first such frame at 243.42 s.
+        if (const auto* s = r.net->local_stat(n.dev.module("wireless_lan_mac"), "Wireless Lan.Delay (sec)")) {
+            int bad = 0;
+            for (const auto& sm : *s)
+                if (!std::isnan(sm.value) && !(sm.value >= 0.0 && sm.value < 1e6)) ++bad;  // NaN: Undefined
+            INFO(n.name << ": delay samples that are not a time");
+            CHECK(bad == 0);
+        }
         if (n.name.find("QAP") != std::string::npos) {
             // The access points send nothing (`Traffic Generation Parameters` "None"): their
             // `Wireless Lan.Load` is 0 over both windows in every one of the reference's 20 seeds

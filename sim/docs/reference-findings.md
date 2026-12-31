@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 110
+    open findings: 109
 
 ## Settled by a reading, and NOT a finding
 
@@ -5317,37 +5317,56 @@ should not spend it again.
 - **Observable:** the throughput and delay of the two QAPs, and the global media access delay and
   throughput after the first roam.
 
-### W65 — a frame that was never stamped gives a delay of -3e100 here; in the reference its delay is finite
+### W65 — a frame that was never stamped gave a delay of -3e100 here; the reference's kernel stamps every packet when it creates it
 
-- **Module:** process (kernel procedures), refport
-- **Status:** open 2026-12-31, VERIFIED as a difference by measurement; what the reference returns
-  for such a packet is not known, so no fix is made
+- **Module:** packet, process (kernel procedures), refport
+- **Status:** closed 2026-12-31, VERIFIED on the reference by a probe
+  (`sim/tools/opnet/probes/w65-pk-stamp/NLPSmk.em.c`, output `run.txt`, the same day). Open from
+  earlier that day as a difference whose reference answer was not known. One part stays
+  unverified: whether `op_pk_copy` keeps the stamp or gives the copy a new one (below).
 - **Reference:** `/home/user/opnet_std/kernel_include/op_kp_cover.h:1000`: `op_pk_stamp_time_get`
-  reads the packet body's `_op_stamp_time` (`p_pk_type.h:46`), whatever the kernel put there when
-  it made the packet. `wlan_mac_hcf.pr.c:2478` stamps each packet a source hands the MAC; `:9906`
-  computes the delay as `current_time - op_pk_stamp_time_get`. A frame sent through the
-  fragmentation buffer carries a segment the buffer made (`:4694`), and `:11262-11268` recovers an
-  unsent frame after a roam by taking that segment as the packet.
-- **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_stamp_time_get`, which fails for a packet
-  never stamped, and `sim/modules/refport/src/opnet_c_shim.cpp`, which turns the failure into
-  `OPC_DBL_INVALID`, 3e100.
-- **What differs:** 66 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720) of our twenty
-  runs: at the Reversed QAP 19, the Default QAP 18, Voice-2 9, Background-1 8, Best Effort-1 7,
-  Video-1 5 (the runs of `46eaeb48`, as for W63). Their window means, and the global delay's, are meaningless; `band_rule.py` now marks
-  such a statistic INVALID (before, four of the seven came out inside a band the bad runs had made
-  astronomical). The first, traced with
-  gdb (Clang 21.1.8 Debug at `eb3bc344`, seed 1415), is at the Default QAP at 243.424 s
-  (`wlan_hcf_completed_frame_forward`, `:8952`): a frame from Background-1, which had joined BSS 2
-  at 243.42 s, whose packet was made at 229.588 s, while Background-1 was still in BSS 1. That is
-  consistent with the recovery path above; it was not traced further. The reference's window means
-  are finite in every seed. Leaving the bad samples out, our four stations' means are 0.013, 0.009,
-  0.010 and 0.008 s (Voice-2, Video-1, Background-1, Best Effort-1) against the reference's 0.0139,
-  0.0089, 0.0103 and 0.0079; the QAPs' are W64's. If the reference's body held 0.0, our Reversed
-  and Default QAPs' means would be 3.48 and 2.04 s against its 1.24 and 0.68.
+  reads the packet body's `_op_stamp_time` (`p_pk_type.h:46`). What the kernel puts there, measured
+  by the probe: a packet `op_pk_create` made at 1.25 s and nothing stamped reads 1.25 s and the
+  creating module, at 1.25 s and still at 2.5 s (cases A1, C1); a segment a segmentation buffer
+  gives out is a new packet, stamped when it is taken out -- 2.5 s for a segment taken at 2.5 s of
+  a packet stamped at 1.25 s (B0, C2, D1); reassembling a whole segment gives back the packet that
+  was inserted, with its own stamp, the same pointer (B3, D2). `wlan_mac_hcf.pr.c:2478` stamps each
+  packet a source hands the MAC; `:9906` computes the delay as `current_time -
+  op_pk_stamp_time_get`; `:11262-11268` recovers an unsent frame after a roam by taking the segment
+  of the MPDU kept for retransmission as the packet, which the buffer made at `:4694`.
+- **Ours:** `sim/modules/packet/src/packet.cpp` (`Packet::create` stamps the creation time) and
+  `sim/modules/process/src/kp.cpp` (`op_pk_create`, `op_pk_create_fmt` and the segment a
+  segmentation buffer gives out stamp the creating module, a segment its own time;
+  `op_pk_stamp_time_get` no longer fails for a valid packet). Until 2026-12-31 it failed for a
+  packet never stamped, and `sim/modules/refport/src/opnet_c_shim.cpp` turned the failure into
+  `OPC_DBL_INVALID`, 3e100. `op_pk_copy` keeps the stamp (`Packet::clone` keeps the attributes);
+  the probe copied at the instant of the stamp (A4), which cannot tell a kept stamp from a new
+  one, so that part is unverified, in the code's comment as here.
+- **What differs:** (until the fix) 66 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720)
+  of our twenty runs of `46eaeb48`, which made seven delay statistics INVALID. At the fix
+  (`bdcb0a90`, Release GCC 15.2, `netlab_wlan_11e_tests "[.w11e-seed]"`, `reduce11e.py` and
+  `band_rule.py` against the capture, 2026-12-31) none is left and all seven compare: Voice-2,
+  Video-1, Background-1 and Best Effort-1 inside their bands (0.0127, 0.0091, 0.0103, 0.0080 s
+  against 0.0139, 0.0089, 0.0103, 0.0079); the Reversed and Default QAPs and the global delay
+  outside (2.80, 1.85 and 0.124 s against 1.24, 0.68 and 0.045), which is W64. Only delay series
+  moved: 70 of the 960 series files differ from those of `46eaeb48`, every one a delay, and each
+  seed's event count is the same.
+- **Who else reads a stamp:** for a packet nothing stamped, a native reader now gets its creation
+  time where it had a fallback: `sim/modules/wireless/src/mac.cpp` used the arrival time,
+  `sim/modules/ip/src/central_cpu.cpp` wrote no CPU delay when the queue wait was missing too, the
+  apps (`sim/modules/apps/src/http.cpp`, `sim/modules/apps/src/std_apps.cpp`,
+  `sim/modules/apps/src/custom.cpp`, `sim/modules/apps/src/media.cpp`) used the
+  current time, and `sim/modules/tcp/src/conn.cpp` read 0. Each of them stamps the packets whose
+  delay it normally writes. No validated case moved: the twelve reports of the suite, the long
+  gates and the agreement test were byte-identical to those of `c863cc5e` (Release GCC 15.2 on
+  both sides, 2026-12-31), and the Debug suites passed, 130 of 130.
 - **Observable:** the delay statistics of WLAN-11e_study after a roam, and of any model that reads
   the stamp of a packet nothing stamped.
-- **What would settle it:** a reference probe that reads the stamp of a packet before stamping it,
-  and of a segment taken from a segmentation buffer.
+- **Tests:** `netlab_process_tests` ("op_pk_stamp_time_get: a packet is stamped when it is
+  created, as the reference's kernel does (W65)", the probe's cases A1 to D4; "packet field KPs,
+  encapsulation, priority and stamps"); `netlab_packet_tests` ("simulator attributes live in the
+  packet body"); `netlab_wlan_11e_moving` (no delay of the 300 s run that is not a time; red
+  before the fix at the Default QAP).
 
 ### W66 — Background-2's delay after the first roam is 3.2 to 3.5 % above the reference's, 4.4 to 4.6 standard errors
 

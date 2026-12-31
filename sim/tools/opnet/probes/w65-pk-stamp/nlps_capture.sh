@@ -42,6 +42,12 @@ run)
 
     # The K6 probe's (NLSX) exact names with this prefix; mod_after.txt shows whether the run made others.
     "for %%f in (NLPS0.dev32.i0.nt.dll NLPS0.dev32.i0.nt.dll.manifest NLPS0.dev32.i0.nt.exp NLPS0.dev32.i0.nt.lib NLPS0.dev32.i0.nt.pdb NLPS0.nt.m NLPS0N.nd.m NLPS0P.dev32.i0.pr.obj NLPS0P.pr.c NLPS0P.pr.m NLPSmk.dev32.i0.em.obj NLPSmk.dev32.i0.em.pdb NLPSmk.dev32.i0.em.x NLPSmk.dev32.i0.em.x.manifest NLPSmk.em.c) do del /q \"%%f\""
+    # The two temporaries op_mkema and op_runsim leave in op_admin\tmp under this probe's names, by
+    # exact name (the tools' other temporaries there, bind_err_*, so_objs.*, so_syms.*, are left
+    # where the tools leave them, as for the earlier probes).
+    "del /q \"$ADM\\tmp\\NLPS0P.pr.tmp.c\" 2>nul"
+    "del /q \"$ADM\\tmp\\NLPSmk.em.tmp.c\" 2>nul"
+    "dir /s /b /a-d \"$ADM\" >\"$OUT\\admin_cleaned.txt\" 2>nul"
     "echo === after delete: & dir /b NLPS* 2>nul"
     "dir /b /a-d \"$MOD\" >\"$OUT\\mod_cleaned.txt\""
     "echo NLPS_CAPTURE_END"
