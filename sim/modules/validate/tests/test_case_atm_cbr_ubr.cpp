@@ -51,8 +51,16 @@ TEST_CASE("the ATM priority case measures the calls and the delays it did on 202
     auto out = (*run)(rq);
     INFO((out.has_value() ? std::string() : out.error().message));
     REQUIRE(out.has_value());
-    // 279 282 events in the 1.005 s run, every seed alike.
-    CHECK(out->events == 279282u);
+    // 279 281 events in the 1.005 s run, every seed alike. 279 282 until finding K192 (2026-12-31):
+    // under the node model's object order the switch's ATM_trans misses one invocation, because
+    // atm4_crossconn_adv lists ATM_switch and ATM_trans first and the switch has set
+    // `vp_state_configured` by the time the translator's neighbour notification would re-run it
+    // (ams_atm_trans_v3.pr.c:1251-1259; test_atm_devices.cpp sees it at 40 ms, 3 invocations not 4).
+    // MEASURED 2026-12-31, GCC 15.2 Debug, seed 1415, one build, the case's document in name order
+    // and in object order: the switch's ATM_trans root is invoked 17 388 and 17 387 times, every
+    // other module's as often in both, and every statistic run-stats prints is identical. Nothing in
+    // the case draws a number that reaches a statistic: the move is the order's, not a stream's.
+    CHECK(out->events == 279281u);
     auto m = measure_run(c, *out);
     REQUIRE(m.has_value());
     REQUIRE(m->size() == c.stats.size());

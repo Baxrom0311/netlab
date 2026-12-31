@@ -80,8 +80,9 @@ def check_triggers():
 
     wire = {'name': 'stat_0', 'src': 'mac', 'dst': 'defer', 'stat': 'Ethcoax.Frame Waiting',
             'dest stat': '0', 'intrpt method': '1', 'trigger': 2, 'low thresh': 0, 'high thresh': 0}
-    mods = [{'name': 'mac', 'kind': 'processor', 'process model': 'sink', 'position': [1, 1]},
-            {'name': 'defer', 'kind': 'processor', 'process model': 'sink', 'position': [2, 2]}]
+    # The extract lists modules by name; the document lists them by object index (finding K192).
+    mods = [{'name': 'defer', 'kind': 'processor', 'process model': 'sink', 'position': [2, 2], 'object': 5},
+            {'name': 'mac', 'kind': 'processor', 'process model': 'sink', 'position': [1, 1], 'object': 3}]
     with tempfile.TemporaryDirectory() as d:
         src, dst = os.path.join(d, 'in'), os.path.join(d, 'out')
         os.mkdir(src)
@@ -100,6 +101,9 @@ def check_triggers():
             if con.get('triggers') != {'rising': False, 'falling': True, 'repeated': False,
                                        'zero_crossing': False, 'low': None, 'high': None}:
                 fail.append(f'the imported wire carries {con.get("triggers")}')
+            order = [m['name'] for m in doc['node_models'][0]['modules']]
+            if order != ['mac', 'defer']:
+                fail.append(f'the document lists its modules as {order}, not in object order [mac, defer]')
             if doc['format_minor'] != 5:
                 fail.append(f'the document declares minor {doc["format_minor"]}, not 5')
         bad = nd('probe_station', mods)
@@ -110,10 +114,18 @@ def check_triggers():
                             '--in', src, '--out', dst, '--std', src], capture_output=True, text=True)
         if r.returncode == 0 or 'no OPC_TRIG_* constant names' not in r.stderr:
             fail.append(f'a bit set with an unnamed bit was not refused: {r.returncode} {r.stderr!r}')
+        stale = nd('probe_station', [{k: v for k, v in m.items() if k != 'object'} for m in mods])
+        with open(os.path.join(src, 'probe_station.json'), 'w') as f:
+            json.dump(stale, f)
+        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'nodelib_import.py'),
+                            '--in', src, '--out', dst, '--std', src], capture_output=True, text=True)
+        if r.returncode == 0 or 'carry no object index' not in r.stderr or 'KeyError' in r.stderr:
+            fail.append(f'an extract with no object index was not refused by name: {r.returncode} {r.stderr!r}')
     for f in fail:
         print('FAIL ' + f, file=sys.stderr)
     if not fail:
-        print('nodelib_import: trigger bit sets decode as the K88 probe ran them, and an unnamed bit is refused')
+        print('nodelib_import: trigger bit sets decode as the K88 probe ran them, and an unnamed bit is refused; '
+              'modules are listed in object order, and an extract without it is refused')
     return 1 if fail else 0
 
 
@@ -286,8 +298,8 @@ def check_module_attrs():
 
 
 def check_esys():
-    plain = {'name': 'p', 'kind': 'processor', 'process model': 'sink', 'position': [1, 1]}
-    esys = {'name': 'cosim', 'kind': 'esys', 'position': [2, 2]}
+    plain = {'name': 'p', 'kind': 'processor', 'process model': 'sink', 'position': [1, 1], 'object': 1}
+    esys = {'name': 'cosim', 'kind': 'esys', 'position': [2, 2], 'object': 2}
     with tempfile.TemporaryDirectory() as d:
         src, dst = os.path.join(d, 'in'), os.path.join(d, 'out')
         os.mkdir(src)

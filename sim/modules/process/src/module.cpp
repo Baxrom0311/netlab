@@ -946,6 +946,46 @@ KpResult<Stathandle> ProcessorModule::stat_reg(std::string_view name, int index,
     return Stathandle{self_, idx, 1};
 }
 
+// ---- the kernel's own queue statistics (finding W51) --------------------------------------------
+
+void ProcessorModule::queue_stats_register() {
+    if (queue_stats_registered_) return;
+    queue_stats_registered_ = true;
+    if (kind_ != ModuleKind::Queue || subq_.empty()) return;
+    if (auto h = stat_reg("queue.queue size (packets)", kStatIndexNone, StatScope::Local); h && stat_valid(*h)) {
+        queue_size_stat_ = *h;
+        // A queue has a size before anything has happened to it: the reference opens this series
+        // with the number 0 where a statistic a model writes opens with `Undefined`.
+        if (!stats_[h->index].written) stats_[h->index].bounds = results::SeriesBounds::attached_value(0.0);
+    }
+    if (auto h = stat_reg("queue.queuing delay (sec)", kStatIndexNone, StatScope::Local); h && stat_valid(*h))
+        queue_delay_stat_ = *h;
+}
+
+double ProcessorModule::queue_packets() const {
+    std::size_t n = 0;
+    for (const Subqueue& q : subq_) n += q.size();
+    return static_cast<double>(n);
+}
+
+void ProcessorModule::queue_stat_inserted(SimTime now) {
+    queue_stats_register();
+    if (queue_size_stat_.valid()) (void)stat_write(queue_size_stat_, queue_packets(), now);
+}
+
+void ProcessorModule::queue_stat_removed(SimTime now, double queued_seconds) {
+    queue_stats_register();
+    // The size first, then the delay: both rows carry the removal's instant and they are two
+    // series, so the order is visible only to a statistic wire.
+    if (queue_size_stat_.valid()) (void)stat_write(queue_size_stat_, queue_packets(), now);
+    if (queue_delay_stat_.valid()) (void)stat_write(queue_delay_stat_, queued_seconds, now);
+}
+
+void ProcessorModule::queue_stat_flushed(SimTime now) {
+    queue_stats_register();
+    if (queue_size_stat_.valid()) (void)stat_write(queue_size_stat_, queue_packets(), now);
+}
+
 bool ProcessorModule::stat_valid(const Stathandle& h) const {
     return h.valid() && h.module == self_ && h.index < stats_.size();
 }
