@@ -4919,6 +4919,21 @@ should not spend it again.
   agree on.
 - **What would settle it:** more seeds on the reference side. At 200 runs the standard error of
   its station rate would be near 0.004, and 2.03 against 2.00 would be eight of them.
+- **Under other draws, 2026-12-31.** The "six switch rates are inconclusive" of the title was
+  the verdict of one draw, the one the object-id stream key gave the declared seeds; "ours
+  happens to sit low, 13.143" above is that draw. With streams keyed by name
+  (`sim/docs/rng.md`) the declared seeds read 21 pass in all three cases. The finding itself
+  does not depend on the draw: over 16 re-draws of every stream (the name key with a salt,
+  twenty seeds each; producer `netlab-validate run <case>`, GCC 15.2 Release, branch
+  `sim/rng-stream-key-note` with the library code of `ef1bb626`) `SWITCH A` of `stb-initial`
+  receives 13.312 frames a second on average, which is the configured 13.333 to 0.2 %, and
+  reads under the reference's 13.593 in 16 of 16, by 1.36 to 3.57 %, 2.06 % on average;
+  `SWITCH B` by 2.22 % (1.13 to 3.62), `ROOT` by 1.69 % (0.99 to 2.91), each in 16 of 16. In
+  `stb-new-root` and `stb-new-port-path-cost` the same switches read 1.1 to 2.1 % under on
+  average, again in 16 of 16. How many of the 21 numbers of a case the band calls inconclusive
+  is the draw's: `stb-initial` 0 in 14 re-draws, 2 in one and 7 in one; `stb-new-root` 0 in 15
+  and 2 in one; `stb-new-port-path-cost` 0 in 14, 2 in one and 4 in one; no fail in any. The
+  three gates in `sim/modules/validate/CMakeLists.txt` state that spread since the same day.
 
 ### W51 — the kernel wrote no statistic of its own for a queue module; the reference's writes the queue's size at every insertion and removal and the queuing delay at every removal
 
@@ -6851,6 +6866,15 @@ should not spend it again.
   against 5) did not show a deficit of this size.
 - **Closing it** is a decision: reproduce the reference's bounded sampler, which first needs the
   bound's dependence on the arguments measured, or keep the exact one and say so.
+- **Under other draws, 2026-12-31.** The verdict of the gate, one INCONCLUSIVE, was one draw's.
+  Over 16 re-draws of every stream on our side (the name key with a salt, `sim/docs/rng.md`;
+  twenty seeds each; producer `netlab-validate run dist-outcome-visualizer`, GCC 15.2 Release,
+  branch `sim/rng-stream-key-note` with the library code of `ef1bb626`) our mean of
+  `gamma (1, 1)` is above the reference's 0.985342 in 16 of 16, by 0.91 to 1.93 %, 1.49 % on
+  average: the difference is the sampler's and not the draw's. The 2 % band calls it
+  inconclusive in 8 of the 16 and a pass in 8, so the gate
+  (`netlab_validate_case_dist_outcome_visualizer`) accepts either since the same day, and
+  with streams keyed by name the declared seeds read 8 pass.
 
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 

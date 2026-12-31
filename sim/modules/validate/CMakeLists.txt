@@ -390,9 +390,16 @@ set_tests_properties(netlab_validate_case_eth_coax_collisions PROPERTIES
 # numbers agree. The eighth is the mean of `gamma (1, 1)`: the reference's sampler has a finite
 # support and a mean 1.5 % below the distribution's, ours has neither, and the 2 % band declared
 # before the capture cannot call a 1.58 % difference either way at twenty seeds. That is finding
-# N10 of sim/docs/reference-findings.md, open. So this test demands THAT EXACT OUTCOME: a change
-# to our gamma sampler moves the line and fails the test until the register and
-# sim/validation/cases/dist-outcome-visualizer.md move with it.
+# N10 of sim/docs/reference-findings.md, open.
+#
+# Until 2026-12-31 this test demanded exactly "7 pass, 1 inconclusive". That was one draw's
+# verdict. MEASURED 2026-12-31, GCC 15.2 Release, the case's twenty seeds under 16 re-draws of
+# every stream (the name key with a salt, sim/docs/rng.md): our mean of `gamma (1, 1)` is 0.91
+# to 1.93 % above the reference's, 1.49 % on average, in 16 of 16; the 2 % band called it
+# INCONCLUSIVE in 8 and a pass in 8, and nothing else in the case moved its verdict. The test
+# now demands what holds in all 16: no fail, no error, and at most that one inconclusive. A
+# change to our gamma sampler that closes N10 leaves it green; one that moves the mean out of
+# the band fails it.
 #
 # MEASURED 2026-12-24, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run
 # dist-outcome-visualizer` alone: 13.0 s wall, 12.5 s of user CPU, twenty runs of 220 000 draws.
@@ -402,7 +409,7 @@ add_test(NAME netlab_validate_case_dist_outcome_visualizer
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/dist-outcome-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/dist-outcome-report.json")
 set_tests_properties(netlab_validate_case_dist_outcome_visualizer PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 7 pass, 0 fail, 1 inconclusive, 0 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: (8 pass, 0 fail, 0|7 pass, 0 fail, 1) inconclusive, 0 without reference, 0 error"
   TIMEOUT 600)
 
 # `wlan-dcf-two-station` has a gate of its own, made for the same reason: its expected line held
@@ -550,7 +557,19 @@ set_tests_properties(netlab_validate_case_atm_cbr_ubr_priority PROPERTIES
 # capture, twenty seeds, bands by the declared rule from both sides' spread. The tree, the hubs,
 # the ten stations and the delay pass in all three; the switches' frame rates on the carrying side
 # sit 2 to 3 % under the reference's and six of them are INCONCLUSIVE inside their band, which is
-# open finding W50. Each test demands exactly its line, so a number that moves either way fails it.
+# open finding W50.
+#
+# Until 2026-12-31 each test demanded exactly its line: 17 pass and 4 inconclusive, 19 and 2, 21
+# and 0. Those were one draw's verdicts. MEASURED 2026-12-31, GCC 15.2 Release, each case's twenty
+# seeds under 16 re-draws of every stream (the name key with a salt, sim/docs/rng.md), no fail
+# and no error in any of the 48 runs:
+#   stb-initial             14 read 21 pass, 1 read 19 with 2 inconclusive, 1 read 14 with 7
+#   stb-new-root            15 read 21 pass, 1 read 19 with 2
+#   stb-new-port-path-cost  14 read 21 pass, 1 read 19 with 2, 1 read 17 with 4
+# The inconclusives are the switches' frame rates of W50 (and once the bit rate of one hub),
+# which sit under the reference's in 16 of 16 re-draws and inside or outside the equivalence
+# band by the draw. Each test now demands no fail, no error, and no more inconclusives than the
+# most measured for it: 7, 2 and 4. The old object-id key's draw (4, 2, 0) is inside that.
 #
 # MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run <case>` one after
 # the other with other agents on the machine: 109 s, 146 s and 85 s wall, twenty runs of 120 s
@@ -561,7 +580,7 @@ add_test(NAME netlab_validate_case_stb_initial
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/stb-initial-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/stb-initial-report.json")
 set_tests_properties(netlab_validate_case_stb_initial PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 17 pass, 0 fail, 4 inconclusive, 0 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: (21 pass, 0 fail, 0|20 pass, 0 fail, 1|19 pass, 0 fail, 2|18 pass, 0 fail, 3|17 pass, 0 fail, 4|16 pass, 0 fail, 5|15 pass, 0 fail, 6|14 pass, 0 fail, 7) inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 add_test(NAME netlab_validate_case_stb_new_root
   COMMAND netlab-validate run stb-new-root
@@ -569,7 +588,7 @@ add_test(NAME netlab_validate_case_stb_new_root
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/stb-new-root-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/stb-new-root-report.json")
 set_tests_properties(netlab_validate_case_stb_new_root PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 19 pass, 0 fail, 2 inconclusive, 0 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: (21 pass, 0 fail, 0|20 pass, 0 fail, 1|19 pass, 0 fail, 2) inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 add_test(NAME netlab_validate_case_stb_new_port_path_cost
   COMMAND netlab-validate run stb-new-port-path-cost
@@ -577,7 +596,7 @@ add_test(NAME netlab_validate_case_stb_new_port_path_cost
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}/stb-new-port-path-cost-work"
           --json "${CMAKE_CURRENT_BINARY_DIR}/stb-new-port-path-cost-report.json")
 set_tests_properties(netlab_validate_case_stb_new_port_path_cost PROPERTIES
-  PASS_REGULAR_EXPRESSION "summary: 21 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
+  PASS_REGULAR_EXPRESSION "summary: (21 pass, 0 fail, 0|20 pass, 0 fail, 1|19 pass, 0 fail, 2|18 pass, 0 fail, 3|17 pass, 0 fail, 4) inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
