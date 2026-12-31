@@ -2037,7 +2037,7 @@ def record_flow_sites(files, models):
             continue
         found, err = flow_gate.counts_for(clang, os.path.join(REF_SRC, f),
                                           [os.path.join(REFPORT, 'include'), REF_INCLUDE],
-                                          ['HOST_PC_INTEL_LINUX', 'OPD_PARALLEL'])
+                                          ['HOST_PC_INTEL_LINUX', 'OPD_PARALLEL', 'OPD_DES'])
         if found is None:
             raise SystemExit('bulk_import: clang does not compile %s, so the flow gate measures nothing' % f)
         lines.append(('%-30s %s' % (f, ' '.join('%s=%d' % (k, found[k]) for k in flow_gate.CLASSES if k in found))).rstrip())

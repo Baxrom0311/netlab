@@ -2028,7 +2028,7 @@ add_test(NAME netlab_refport_flow_gate
           ${CMAKE_CURRENT_SOURCE_DIR}/ref/src
           ${CMAKE_CURRENT_SOURCE_DIR}/tests/flow_gate_baseline.txt
           "${CMAKE_CURRENT_SOURCE_DIR}/include;${CMAKE_CURRENT_SOURCE_DIR}/ref/include"
-          "HOST_PC_INTEL_LINUX;OPD_PARALLEL")
+          "HOST_PC_INTEL_LINUX;OPD_PARALLEL;OPD_DES")
 set_tests_properties(netlab_refport_flow_gate PROPERTIES SKIP_RETURN_CODE 77)
 
 # The same four classes over OUR OWN C++, at zero rather than as a ratchet, because the whole

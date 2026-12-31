@@ -759,3 +759,11 @@ x25_funcs.ex.c                 conditional-uninitialized=1
 umts_gtp.pr.c                  sometimes-uninitialized=16 conditional-uninitialized=3
 umts_sgsn.pr.c                 sometimes-uninitialized=1 conditional-uninitialized=11
 umts_logical_ch_support.ex.c   conditional-uninitialized=1
+#
+# 2026-12-31, sim/shim-ovis-ets: the defines above gained OPD_DES, as netlab_refport's own did
+# (finding K240), and the three files main's second bulk landing (#399) ported without a line here,
+# so the gate failed on main d9620672 with "ported but not listed". Clang 21.1.8 finds no site in
+# any of the three, so each lists none.
+ip_attribute_definer.pr.c
+ip_pim_sm_support.ex.c
+qos_attribute_definer.pr.c
