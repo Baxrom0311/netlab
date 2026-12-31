@@ -448,6 +448,7 @@ KpResult<packet::Packet> op_pk_create(std::uint64_t size_bits) {
     NETLAB_KP_CTX(m);
     auto pk = packet::Packet::abstract(m->network().packet_ids(m->partition()), m->now(), size_bits);
     pk.attrs_mut().creator = m->objid();
+    pk.attrs_mut().stamp_owner = m->objid();  // stamped at creation, time and module (W65)
     return pk;
 }
 KpResult<packet::Packet> op_pk_create_fmt(std::string_view format) {
@@ -456,6 +457,7 @@ KpResult<packet::Packet> op_pk_create_fmt(std::string_view format) {
     if (!fmt) return kp_fail(KpError::InvalidFormat);
     auto pk = packet::Packet::create(m->network().packet_ids(m->partition()), m->now(), fmt);
     pk.attrs_mut().creator = m->objid();
+    pk.attrs_mut().stamp_owner = m->objid();  // stamped at creation, time and module (W65)
     return pk;
 }
 KpStatus op_pk_destroy(packet::Packet& pk) {
@@ -1229,9 +1231,15 @@ KpStatus op_pk_stamp(packet::Packet& pk) {
     a.stamp_owner = m->objid();
     return {};
 }
+// Finding W65: every packet carries a stamp from its creation (Packet::create), so the time never
+// fails for a valid packet; until 2026-12-31 a packet nothing stamped failed here and the C shim
+// turned that into OPC_DBL_INVALID, 3e100. The module can still be unknown, for a packet a native
+// model built without a KP; then op_pk_stamp_mod_get fails as before.
+// op_pk_copy keeps the stamp (Packet::clone keeps the attributes). UNVERIFIED in the reference:
+// its probe copied at the instant of the stamp (run.txt, A4), which cannot tell a kept stamp from
+// a new one.
 KpResult<SimTime> op_pk_stamp_time_get(const packet::Packet& pk) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    if (pk.attrs().stamp_owner == packet::kNoOwner) return kp_fail(KpError::NotFound);
     return pk.attrs().stamp_time;
 }
 KpResult<ObjId> op_pk_stamp_mod_get(const packet::Packet& pk) {
@@ -3286,7 +3294,11 @@ KpResult<packet::Packet> sar_seg_take(const Sbhandle& h, std::uint64_t bits, boo
     if (!fmt) return kp_fail(fmt.error());
     auto seg = (*b)->seg_take(bits, peek, *fmt, m->network().packet_ids(m->partition()), m->now());
     if (!seg) return kp_fail(seg.error());
+    // A segment is a packet the buffer creates when it is taken out: it carries that time and
+    // this module, not the stamp of the packet it holds (the reference probe's C2 and D1, W65).
     seg->attrs_mut().creator = m->objid();
+    seg->attrs_mut().stamp_owner = m->objid();
+    seg->attrs_mut().stamp_time = m->now();
     return seg;
 }
 }  // namespace
