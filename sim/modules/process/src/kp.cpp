@@ -84,13 +84,6 @@ KpStatus rec_set_number(R& obj, std::string_view f, std::int64_t v) {
     return {};
 }
 
-template <class R>
-KpResult<packet::Value> rec_get(const R& obj, std::string_view f) {
-    auto i = field_index(obj, f);
-    if (!i) return kp_fail(i.error());
-    return obj.rec().at(*i);
-}
-
 // `op_ici_attr_get` on an ICI: an attribute nobody has written reads as the default its format
 // declares, and where the format declares none, as the zero of its kind -- 0, 0.0, the empty
 // string, the null packet, which is nil for whatever a 64-bit handle stands for. The get SUCCEEDS
@@ -615,6 +608,16 @@ KpStatus op_pk_nfd_set_ptr(packet::Packet& pk, std::string_view field, void* p) 
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     return typed_set(pk, [&] { return pk.set_uint(field, static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(p))); });
 }
+namespace {
+// A declared integer or floating point field that is not set: the fields whose get the
+// reference's kernel fails (findings K145 and K149). `index` is inside the format.
+bool unset_numeric(const packet::Packet& pk, std::size_t index) {
+    const packet::FieldKind kind = pk.format()->fields()[index].kind;
+    const bool numeric =
+        kind == packet::FieldKind::Int || kind == packet::FieldKind::UInt || kind == packet::FieldKind::Double;
+    return numeric && !pk.rec().is_set(index);
+}
+}  // namespace
 KpResult<packet::Value> op_pk_nfd_get(const packet::Packet& pk, std::string_view field) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     auto i = field_index(pk, field);
@@ -628,13 +631,15 @@ KpResult<packet::Value> op_pk_nfd_get(const packet::Packet& pk, std::string_view
     // nobody wrote it (finding K2, ici_get above): the two were measured separately and neither
     // may be argued from the other. Until 2026-12-30 this answered 0 with SUCCESS.
     //
+    //
     // The measured kinds only. A string or byte field is a kind of ours with no counterpart in
     // the reference's format files; a structure or packet field already fails this get by its
     // own path (struct_get, op_pk_nfd_get_pkt).
-    const packet::FieldKind kind = pk.format()->fields()[*i].kind;
-    const bool numeric =
-        kind == packet::FieldKind::Int || kind == packet::FieldKind::UInt || kind == packet::FieldKind::Double;
-    if (numeric && !pk.rec().is_set(*i)) return kp_fail(KpError::NotFound);
+    //
+    // Every typed named get comes through here, and each was measured by itself on 2026-12-30
+    // (finding K149, probe NLUA second visit): op_pk_nfd_get_int32 (F1), _dbl (G1), _int64 (H2),
+    // _pkid (L2) and _objid (M2) all fail and leave the destination alone.
+    if (unset_numeric(pk, *i)) return kp_fail(KpError::NotFound);
     return pk.rec().at(*i);
 }
 KpResult<std::int32_t> op_pk_nfd_get_int32(const packet::Packet& pk, std::string_view field) {
@@ -692,11 +697,11 @@ KpResult<packet::Packet> op_pk_nfd_access_pkt(const packet::Packet& pk, std::str
     if (!inner->valid()) return kp_fail(KpError::NotFound);
     return *inner;
 }
-// Not the get: op_pk_nfd_access of an unset field has not been measured on the reference's
-// kernel, so it keeps answering the field's value whether or not the field is set (finding K145).
+// The access form fails for a numeric field nobody set exactly as the get does: measured
+// 2026-12-30, FAILURE and the destination untouched (finding K149, probe NLUA line I1). Until
+// then it answered the field's value whether or not the field was set.
 KpResult<packet::Value> op_pk_nfd_access(const packet::Packet& pk, std::string_view field) {
-    if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    return rec_get(pk, field);
+    return op_pk_nfd_get(pk, field);
 }
 KpResult<bool> op_pk_nfd_is_set(const packet::Packet& pk, std::string_view field) {
     // The per-field flag, not a guess from the value. Finding K3: this used to recompute "is set"
@@ -789,9 +794,18 @@ KpResult<packet::FieldKind> op_pk_fd_type(const packet::Packet& pk, std::size_t 
     if (const auto* s = pk.rec().find_sparse(index)) return s->def.kind;
     return kp_fail(KpError::NotFound);
 }
+// By index it is the same field and the same answer: an integer or floating point field nobody
+// set FAILS, and the caller's destination stays as it was (finding K149, measured 2026-12-30:
+// op_pk_fd_get, op_pk_fd_get_int32 and op_pk_fd_get_dbl, probe NLUA lines C3, D3 and E2; with
+// the field written the same calls succeed, C1 and D1). Until then this answered 0 with SUCCESS.
+// Every typed by-index get below comes through here. A numbered field exists only once it is
+// set, so it has no unset state to fail on.
 KpResult<packet::Value> op_pk_fd_get(const packet::Packet& pk, std::size_t index) {
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
-    if (fd_in_format(pk, index)) return pk.rec().at(index);
+    if (fd_in_format(pk, index)) {
+        if (unset_numeric(pk, index)) return kp_fail(KpError::NotFound);
+        return pk.rec().at(index);
+    }
     if (const auto* s = pk.rec().find_sparse(index)) return s->value;
     return kp_fail(KpError::NotFound);
 }

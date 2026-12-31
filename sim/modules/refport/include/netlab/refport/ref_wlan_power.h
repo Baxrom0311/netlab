@@ -6,10 +6,11 @@
  * bookkeeping), split in two so that it can be tested without a MAC: nl_wlan_power_lock works on
  * the four fields of WlanT_Rx_State_Info it reads and writes, and nl_wlan_power_rx_state reads them
  * out of, and back into, the structure the reference's MAC hangs on its receiver channel
- * (wlan_mac.pr.c:1576-1597, op_ima_obj_state_set). What changed, stated: the stage's packet writes
- * (the "Accept" field of a promoted frame, the beacon-reliability evaluation) are not done here --
- * they are reported to the caller through *refused, which stops the run rather than skip them
- * (src/ref_wlan_stages.cpp). The power computation itself (:63-86) is the wireless module's power
+ * (wlan_mac.pr.c:1576-1597, op_ima_obj_state_set). What changed, stated: the stage's two packet
+ * steps are reported to the caller through *refused rather than done in the decision. The
+ * beacon-reliability evaluation is then done by nl_wlan_power_beacon_eval, the reference's own
+ * calls (src/ref_wlan_stages.cpp); the "Accept" field of a promoted frame still stops the run
+ * rather than be skipped. The power computation itself (:63-86) is the wireless module's power
  * stage, which the caller runs first. */
 #ifndef NETLAB_REFPORT_REF_WLAN_POWER_H_
 #define NETLAB_REFPORT_REF_WLAN_POWER_H_
@@ -36,7 +37,8 @@ enum {
 /* Bits of *refused: what the reference's stage would do next that this port does not. */
 enum {
     NL_WLAN_POWER_REFUSED_ACCEPT_FIELD = 1, /* :199-201, "Accept" = WLANC_NEIGHBOR_BSS_PKT_REJECT */
-    NL_WLAN_POWER_REFUSED_BEACON_EVAL = 2   /* :238-252 and :264-277, wlan_ap_reliability_eval */
+    NL_WLAN_POWER_REFUSED_BEACON_EVAL = 2   /* :246-260 and :272-285, wlan_ap_reliability_eval, if a
+                                               beacon: nl_wlan_power_beacon_eval does it */
 };
 
 /* :155-306 for an enabled receiving node. chanmatch_noise is the status the channel-match stage
@@ -50,6 +52,13 @@ int nl_wlan_power_lock(NlWlanRxTimes* t, double rx_power_thresh, double current_
  * beacon. */
 int nl_wlan_power_rx_state(void* state, double current_time, double rcvd_power, double pk_reception_end,
                            int chanmatch_noise, int is_jammer, int* refused);
+
+/* :250-259 and :275-284: when the packet is a beacon ("Type" WlanC_Beac), the AP reliability
+ * evaluation the reference's stage runs for it (wlan_ap_reliability_eval with accepted OPC_FALSE,
+ * under roam_info_mutex), and 1; 0 and nothing done for any other frame. state is as for
+ * nl_wlan_power_rx_state, pk a Packet*. In scan mode the evaluation reads the packet's
+ * OPC_TDA_RA_TX_CH_OBJID, which the caller must have set. A port, not ours. */
+int nl_wlan_power_beacon_eval(void* state, void* pk);
 
 /* The four fields as they stand in a WlanT_Rx_State_Info*, for a test to read what the stage left
  * there; nothing is written. Ours, not a port. */

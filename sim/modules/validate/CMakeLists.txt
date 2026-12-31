@@ -15,6 +15,7 @@ add_library(netlab_validate
   src/case_stb_root_and_path_cost.cpp
   src/case_wlan_dcf.cpp
   src/case_wlan_pcf.cpp
+  src/case_wlan_11e.cpp
   src/case_atm_svc_call.cpp
   src/case_atm_cbr_ubr.cpp
   src/case_ip_forward_chain.cpp
@@ -153,6 +154,14 @@ target_include_directories(netlab_wlan_pcf_tests PRIVATE src)
 target_link_libraries(netlab_wlan_pcf_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
 add_test(NAME netlab_wlan_pcf_smoke COMMAND netlab_wlan_pcf_tests "[pcf][smoke]")
 add_test(NAME netlab_wlan_pcf_determinism COMMAND netlab_wlan_pcf_tests "[pcf][determinism]")
+
+# The reference's WLAN-11e_study on its own 802.11e MAC (src/case_wlan_11e.cpp, tests/test_wlan_11e.cpp):
+# a builder with no validation case yet, run for two seconds and at 1, 2 and 4 threads.
+add_executable(netlab_wlan_11e_tests tests/test_wlan_11e.cpp)
+target_include_directories(netlab_wlan_11e_tests PRIVATE src)
+target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+add_test(NAME netlab_wlan_11e_smoke COMMAND netlab_wlan_11e_tests "[w11e][smoke]")
+add_test(NAME netlab_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[w11e][determinism]")
 
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links

@@ -129,6 +129,14 @@ add_library(netlab_refport
   ref/src/ip_rte_slot.ex.c
   ref/src/ip_sim_attr_cache.ex.c
   ref/src/umts_gtp_support.ex.c
+  # umts/umts_gtp.pr.c and umts/umts_sgsn.pr.c, the core network's GTP and SGSN processes
+  # (sim/umts-gtp, 2026-12-30), registered in src/refport_tail_models.cpp, with the one file of
+  # their closure the build did not already hold: umts_logical_ch_support.ex.c. The other three --
+  # umts_support.ex.c, umts_pathloss_file_support.ex.c, oms_wireless_support.ex.c -- came in with
+  # the bulk import's umts_layer1_mgr (cmake/bulk_models.cmake).
+  ref/src/umts_gtp.pr.c
+  ref/src/umts_sgsn.pr.c
+  ref/src/umts_logical_ch_support.ex.c
   ref/src/oms_buffer.ex.c
   ref/src/oms_dim_stat_support.ex.c
   ref/src/oms_dl.ex.c
@@ -547,6 +555,33 @@ set_source_files_properties(
 set_source_files_properties(ref/src/oms_buffer.ex.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};-Wno-switch")
+# umts/umts_gtp.pr.c, umts/umts_sgsn.pr.c and their one new support file umts_logical_ch_support.ex.c,
+# 2026-12-30 (sim/umts-gtp), measured with GCC 15.2 Debug when they joined the build: everything
+# they raise beyond the block above's classes (the generated `op_sv_ptr`, the conversion family,
+# unused parameters) is one more, in umts_gtp.pr.c alone:
+#   * -Wformat-overflow, 3 sites (:1170, :1383, :1575), GCC: sprintf into a 128-byte `msg1`, each
+#     inside `if (ltrace_active)`, the ODB trace. At :1170 and :1383 the `%s` is an address
+#     ip_address_print wrote, at most 15 characters, which GCC cannot see. At :1575 it is an SGSN's
+#     node name and its address, which a long enough name would overflow: the reference's defect,
+#     reached only with the trace on. Compiled as written.
+# And, measured with Clang 21.1.8 Debug, one class in the two process models:
+#   * -Wsometimes-uninitialized, Clang alone: 16 sites in umts_gtp.pr.c and 1 in umts_sgsn.pr.c
+#     (:2470), each a local the FSM switch leaves unassigned on a path. RECORDED, not waved through:
+#     tests/flow_gate_baseline.txt lists every one by line, and the gate fails if a count rises.
+# And with GCC 15.2 Release, the same locals seen by the optimiser in all three files:
+#   * -Wmaybe-uninitialized, GCC at -O3 alone: 11 diagnostics in umts_gtp.pr.c (first at :2424,
+#     `packet_size`), 8 in umts_sgsn.pr.c (first at :3943, `type`), 1 in
+#     umts_logical_ch_support.ex.c (:538, `max_prio_queue_index`), every variable one the flow gate's
+#     baseline records; the same switch-off cmake/bulk_models.cmake gives the bulk import's files.
+set_source_files_properties(ref/src/umts_logical_ch_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
+set_source_files_properties(ref/src/umts_sgsn.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
+set_source_files_properties(ref/src/umts_gtp.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
 # The first six files of igrp's 33-file link closure, 2026-12-22: the ones sim/tools/opnet/
 # port_rank.py says link as the product stands. Three need nothing beyond the block above. Counts
 # are from this machine's GCC 15.2 build of the target; each class below is the reference's code,
@@ -1488,6 +1523,7 @@ add_executable(netlab_refport_tests
   tests/test_serial_hub.cpp
   tests/ip_view_loopback_c_probe.c
   tests/test_ip_view_loopback.cpp
+  tests/test_pr_prohandle.cpp
   tests/test_oms_failrec.cpp
   tests/k81_field_width_probe.c
   tests/ip_bridge_c_probe.c
@@ -1569,6 +1605,9 @@ set_source_files_properties(tests/nlua_probe.c
 # What the reference printed for the unset-attribute probe (2026-12-28).
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_NLUA_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/unset-attrs/run.txt")
+# And for the twelve modes of its second visit (2026-12-30, finding K149).
+target_compile_definitions(netlab_refport_tests PRIVATE
+  NETLAB_NLUA_CAPTURE2="${CMAKE_SOURCE_DIR}/tools/opnet/probes/unset-attrs/run2.txt")
 # What the reference printed for that probe, which the test compares against line for line.
 target_compile_definitions(netlab_refport_tests PRIVATE
   NETLAB_K81_CAPTURE="${CMAKE_SOURCE_DIR}/tools/opnet/probes/k81-field-width/run.txt")
@@ -1680,6 +1719,24 @@ add_test(NAME netlab_refport_refuses_pr_attr_get_nil_handle
           "-DNETLAB_MESSAGE=oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:731, finding K179)"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_pr_attr_get_nil_handle PROPERTIES TIMEOUT 120)
+# OMSC_PR_PROHANDLE (tests/test_pr_prohandle.cpp): the registry carries only a record's own
+# "process handle" (utilities/oms/oms_pr.ex.c:132), and a set of anything else is refused by name.
+add_test(NAME netlab_refport_refuses_pr_prohandle_set_foreign
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.prohandle_set_foreign_abort]
+          "-DNETLAB_MESSAGE=oms_pr_attr_set (OMSC_PR_PROHANDLE other than the record's own"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_pr_prohandle_set_foreign PROPERTIES TIMEOUT 120)
+# oms_pr_attr_get's two rules together: a valid handle answers OMSC_PR_PROHANDLE "process handle",
+# and a nil handle after it is refused by name (finding K179). The message is K179's, reached only
+# if the read before it answered.
+add_test(NAME netlab_refport_pr_prohandle_then_nil_handle
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.prohandle_then_nil_abort]
+          "-DNETLAB_MESSAGE=oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:731, finding K179)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_pr_prohandle_then_nil_handle PROPERTIES TIMEOUT 120)
 # Finding K50, the read: a cross-partition read and a run-time write of one object exclude each
 # other for the whole run, whichever comes first.
 add_test(NAME netlab_refport_refuses_attr_read_of_written

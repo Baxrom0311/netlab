@@ -714,16 +714,20 @@ tap are refused, `InvalidObject`). Three things follow.
   reads it, "is this link up at t" is a function of t alone: no partition or thread can see it
   change under it, and a link whose two ends are in different partitions needs nothing more.
 * **A failed link carries nothing.** A packet sent on one of the link's carriers
-  (`ProcessorModule::pk_send`, the stream `add_link` made) is delivered only if the link is up for
-  the whole of [send, send + delay], a failure covering [t_fail, t_recover). Sent at the failure
-  instant, in flight at it, or arriving exactly at it: lost. Sent at the recovery instant:
-  delivered. The send still succeeds; the sender is not told. Finding K150: the rule is ours, the
-  reference's kernel being silent on it. `Network::link_drops(link)` counts what was lost, both
-  directions, each counted by its sending module.
+  (`ProcessorModule::pk_send`, the stream `add_link` made) is delivered when the link is up at its
+  send, a failure covering [t_fail, t_recover), whatever happens to the link while the packet is on
+  it. Sent at the failure instant, or while down: lost. In flight at the failure, or arriving
+  exactly at it: delivered. Sent at the recovery instant: delivered. The send still succeeds; the
+  sender is not told. Finding K150, closed 2026-12-30: this is the reference's rule, measured by
+  runs `l` and `m` of `sim/tools/opnet/probes/node-link-fail/` (until then ours wanted the link up
+  for the whole of [send, send + delay] and lost a frame in flight). `eth_pt_tx` does not transmit
+  a frame whose transmission would start on a down link (no busy statistic, no transmission time),
+  as the reference's does not (`sim/docs/ethernet.md` 6c). `Network::link_drops(link)` counts what
+  was lost, both directions, each counted by its sending module.
 
 A link's `condition` read during the run answers the timeline at the reader's time
 (`kp::op_ima_obj_attr_get`); the reference's ATM models read it then
-(`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` and `link_carries` answer the same from outside.
+(`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` answers the same from outside.
 
 **A node** failed or recovered with `Network::fail(node, t)` keeps a `condition` timeline under
 the same rules as a link's (alternating from its `condition`, strictly increasing, before the run),

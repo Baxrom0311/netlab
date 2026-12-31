@@ -35,3 +35,12 @@ add_executable(netlab_registry_tests
   tests/test_instantiate.cpp)
 target_link_libraries(netlab_registry_tests PRIVATE netlab_registry Catch2::Catch2WithMain)
 add_test(NAME netlab_registry_tests COMMAND netlab_registry_tests)
+
+# The declared defaults of this product's own process models, for the comparison with the
+# reference's .pr.m defaults (sim/tools/opnet/census/native_defaults.py, which runs it).
+add_executable(netlab_native_defaults tests/native_defaults_tool.cpp)
+target_link_libraries(netlab_native_defaults PRIVATE netlab_registry)
+add_test(NAME netlab_native_defaults_current
+  COMMAND python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/opnet/census/native_defaults.py
+          --tool $<TARGET_FILE:netlab_native_defaults> --check)
+set_tests_properties(netlab_native_defaults_current PROPERTIES SKIP_RETURN_CODE 77)
