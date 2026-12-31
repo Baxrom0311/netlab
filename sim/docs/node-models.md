@@ -33,6 +33,19 @@ and writes `sim/modules/model/library/devices/`, one `.nlm` JSON document per mo
 model** in the VM depending on the model's size, 393 models in about 35 minutes of VM time across
 14 jobs of 30, and the nine that needed a second attempt in one 6 s job.
 
+**Module order (2026-12-30, finding K192).** A document lists a node's modules in the node model's
+object order, the `obj [N]` index the generated program creates each one under: `ndstruct.py`
+reports it as each module's `object` (its list stays in name order, so the field is the only change
+to an extract), and `nodelib_import.py` sorts by it. `device_instance.cpp` creates the modules in
+the order the document lists them, and the kernel keeps creation order: one instant's begsim
+interrupts go processors before queues, each kind in creation order (`Network::begsim_order`, a
+stable sort), and failure interrupts go to the modules in creation order. So a library device now
+takes both in the reference's order: `ethernet_station_adv` is `eth_mac_intf`,
+`bursty_gen`, `sink`, `mac`, `hub_rx0`, `hub_tx0`, where it was in name order until this change.
+Measured: the reordering changed the module order of 333 of the library's 401 node models, in 35
+family documents, and nothing else in them: the regenerated library equals the name-ordered one
+module for module once each list is sorted by name.
+
 ## 1a. Statistic-wire triggers (2026-12-24, finding K115)
 
 A statistic wire in the reference's node model stores which changes of its source statistic
@@ -828,13 +841,16 @@ merged with main `839cd425`, GCC 15.2.0 Debug ASan/UBSan: registry 177 -> 179, D
 234 -> 240. `umts_sgsn_adv` (it needs `umts_atm_iface`) and the RNCs stay short.
 
 **D3** (`netlab_device_coverage_tests "[umts]"`, `sim/modules/model/tests/test_umts_devices.cpp`):
-every one of the six ends at t = 0, and on causes of ours. The GTP asks UDP for its ports before
-UDP has finished starting, because the documents' modules start in name order and the node
-model's start in object order (finding K192); a GGSN runs as an SGSN because its node type is
-carried but not applied (K181), and given its node type it looks for IP before IP has registered
-(K192 again). With a loopback added, the atm8 GGSN and the gateways fault in `ams_ipif_v4` on the
-network-wide address table this product's IP does not build (`nato.ex.c:607`); branch
-`sim/ip-address-table` builds it.
+every one of the six ends at t = 0, and on causes of ours. Since finding K192 closed (the documents'
+modules start in the node model's object order, `udp` and `ip` before `gtp`), UDP and IP have
+started when the GTP needs them, and what stops the runs is that the documents' module values are
+carried and not applied (K181): a GGSN runs as an SGSN and its GTP reads a nil process handle
+looking for the node's SGSN process (K179, refused by name); the gateways, and the GGSNs given
+their node type, end when the GTP reads no loopback address. Given a loopback too, the two GGSNs
+without ATM reach their tunnel setup and end on the reference's own check that the network holds an
+SGSN; the atm8 GGSN and the gateways fault in `ams_ipif_v4` on the network-wide address table this
+product's IP does not build (`nato.ex.c:607`); branch `sim/ip-address-table` builds it. Until K192
+closed, all six ended one step earlier, the GTP asking UDP for its ports before UDP had started.
 
 ### The census
 
@@ -925,6 +941,18 @@ and nothing asserts what any of them does. No run opened a reference data file t
 registry 158, D1 222, D2 219, partial 135, no model 44, one short 70 (53), transceiver-free 22, 197
 devices run with 3505 point-to-point and 3 radio objects; with the landing 178, 237, 234, 136, 28,
 68 (41), 21, 211 with 3534 and 11. The same fifteen devices move, and nothing else.
+
+**Twelve of those fifteen are D2 by the census, and their Mobile IP cannot be reached yet** (finding
+K162, 2026-12-30). `mip_ppp_wkstn_adv`, `mip_wlan_ethernet_slip4_adv`, the four `mipv6_*` hosts and
+servers, and the six `wlan*_adv` routers and hosts are model-complete because `mobile_ip_reg_mgr`
+is registered, and D2 means exactly that: every module's process model is registered. It does not
+mean the module does anything. `mobile_ip_reg_mgr` waits until the node's `mobile_ip_mgr` wakes it,
+and nothing in this product creates `mobile_ip_mgr`. The reference's IP creates it only when Mobile
+IPv4 is configured on the node (`ip/ip_dispatch.pr.c:4491-4498`). So with Mobile IPv4 configured,
+these devices send no registration. At their defaults the module stays idle in the reference as
+well: on the four `mipv6_*` devices the attribute is absent, and on the other eight it is
+`Disabled`. The census definition is unchanged. What the module does once woken is checked on its
+own by `netlab_refport_tests "[mobile_ip]"`, between two stubs.
 
 **Branch `sim/llm-mac-register` (`llm_mac`), on main `45aefdb7` (#346) and its merge with
 `9b891423` (#347), 2026-12-25:** the block above is `netlab_census --write` on that tree, GCC 15.2.0
@@ -1611,7 +1639,7 @@ above were measured in one worktree, the right-hand one before the first file wa
   manager's process is blocked in `Wait` after one invocation, and one process is registered on
   the node under protocol `resource`, type `CPU`, with its resource handle. The device document
   gives the `cpu` module no attributes; what it runs with is the `.pr.m`'s own defaults, built at
-  the start of the run by the model's attribute declarer (`process.md` section 8.3).
+  the start of the run by the model's attribute declarer (`process.md` section 8.3a).
 - **One short 87 -> 91** is a net figure: three devices left the list by becoming complete and
   seven joined it, devices that were two short and named one of the five. `igrp` is on it for the
   first time (one device), and it is the first entry there that ships as `.pr.c`.

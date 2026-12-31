@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 105
+    open findings: 107
 
 ## Settled by a reading, and NOT a finding
 
@@ -4403,6 +4403,12 @@ should not spend it again.
   beacon-reliability evaluation (`:238-277`) stop the run rather than be skipped; neither is
   reachable in that case (one band, roaming off). With it the smoke run passes: 2 s, 170684
   events, every station's MAC delivering.
+- **The beacon evaluation is no longer refused (2026-12-30, `sim/wlan-hcf-first-run`):**
+  WLAN-11e_study's stations roam, and its first run stopped on the refusal at once. So the stage now
+  hands a beacon that did not lock the receiver to the reference's own `wlan_ap_reliability_eval`,
+  as `:250-259` and `:275-284` do (`nl_wlan_power_beacon_eval` in
+  `sim/modules/refport/src/ref_wlan_power.c`; `sim/validation/cases/wlan-11e-study.md`, section 4).
+  The `Accept` write still stops the run.
 - **Fixed, everywhere (2026-12-30):** `refport::install_wlan_stages`
   (`sim/modules/refport/src/ref_wlan_stages.cpp`) installs `wlan_txdel`, `wlan_ber` and this stage
   together, and every pipeline that carries the reference's MAC calls it: the two-station refmac
@@ -4913,6 +4919,97 @@ should not spend it again.
   agree on.
 - **What would settle it:** more seeds on the reference side. At 200 runs the standard error of
   its station rate would be near 0.004, and 2.03 against 2.00 would be eight of them.
+
+### W51 — the kernel wrote no statistic of its own for a queue module; the reference's writes the queue's size at every insertion and removal and the queuing delay at every removal
+
+- **Module:** process
+- **Status:** closed 2026-12-30 on branch `sim/process-subq-stats`, VERIFIED by measurement on
+  the reference's side (40 pairs of captured series, below) and by a test that was red before
+  the change. Fixed toward the reference: see **Fixed**. What the reference writes besides
+  these two is finding W52.
+- **Reference:** the kernel's, not `ethernet_mac_v2.pr.c`'s: no source of it is on disk, and
+  no process model registers these statistics (the model of the queue measured has neither
+  `queue size` nor `queuing delay` anywhere in
+  `~/opnet_std/std-full-2026-12-24/ethernet/ethernet_mac_v2.pr.c`). Measured on the capture of
+  2026-12-25, `cap124-2026-12-25`, scenario copy `NLVC2`, twenty seeds, the `mac` queue of
+  `self_similar_1` and of `regular_3`; one seed's export header is
+  `~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/visit2/NLVC2s1415.hdr.txt`
+  and the check over all of them is `~/netlab-oracles/opnet/ema/src/nlvc/subq_stats_check.py`
+  (run 2026-12-30):
+  `mac.queue.queue size (packets)` opens with the row `0  0` and then has one row at every
+  insertion and every removal, carrying the size after it - in 40 of 40 series every one of
+  3,139,939 rows differs from the row before it by exactly one packet, and 649,443 times a
+  packet inserted and removed in one instant wrote two rows at that instant;
+  `mac.queue.queuing delay (sec)` opens with `0  Undefined` and then has one row at each
+  removal - in 40 of 40 pairs its instants are exactly the instants the size went down, and
+  each value is that instant less the instant the oldest queued packet went in. The export
+  headers give the counts for every seed and they tie together in 40 of 40: rows of the size =
+  2 + insertions + removals and rows of the delay = 2 + removals, the 2 being the opening row
+  and the export's end-of-vector marker (seed 1415, `self_similar_1`: 81601 = 2 + 40809 +
+  40790 and 40792 = 2 + 40790).
+- **Ours:** `sim/modules/process/src/kp.cpp` before the change: `op_subq_pk_insert` and
+  `op_subq_pk_remove` kept the subqueue's counters for `op_subq_stat` and wrote no statistic.
+  The two names existed only on a link's transmitter queue
+  (`sim/modules/netmodel/src/network.cpp`).
+- **What differs:** a queue module had no `queue.queue size (packets)` and no
+  `queue.queuing delay (sec)` series at all, whatever its model did.
+- **Observable:** any comparison that reads a queue module's occupancy or waiting time - the
+  sender's MAC queue is where a self-similar source and a Poisson one of the same rate differ,
+  which is what the case `rpg-self-similar-vs-exponential` declares four of its seventeen
+  numbers on (`sim/validation/cases/rpg-self-similar-vs-exponential.md`). A statistic wire
+  from either name would never have fired; no library device has one.
+- **Fixed:** `ProcessorModule::queue_stats_register` (`sim/modules/process/src/module.cpp`)
+  registers the two for every queue module when the run starts, in module creation order and
+  before any model runs, through `stat_reg` - so a scenario's statistic selection applies to
+  them as to any other - and gives the size its opening `0`. `op_subq_pk_insert` writes the
+  size after an insertion the subqueue took; `op_subq_pk_remove` writes the size and then the
+  removed packet's time in the queue; a refused insertion and a removal from an empty
+  subqueue write nothing. Three things here are INFERRED and not measured, because the capture
+  has one subqueue per queue and no flush: the size is the packets held over ALL the module's
+  subqueues; `op_subq_flush` and `op_q_flush` of a non-empty queue write the size once and no
+  delay; a processor module, which has no subqueue, carries neither series.
+- **Tests:** `netlab_process_tests "[queue_stats]"` (`sim/modules/process/tests/test_queue_stats.cpp`):
+  the opening eight rows of seed 1415's captured series replayed to the microsecond and
+  compared row for row, with the count identity; a queue nothing enters carries the two
+  opening rows and a processor nothing; a refused insertion and an empty removal write
+  nothing; a suppressed statistic is not written; and the series are the same at one and two
+  partitions and threads. Red before the change (5 of 5 cases, 5 failed assertions, at
+  `a2710daa` with the test's own fix of `8a74703e`; 2026-12-30, GCC 15.2 Debug with ASan and
+  UBSan) and 102 assertions in 5 cases after it.
+
+### W52 — six more kernel statistics of a queue module, and the per-subqueue set, are not written
+
+- **Module:** process
+- **Status:** open 2026-12-30, VERIFIED as a difference for the six by their export headers
+  (the names and the element counts below); their series were not captured, so the instants
+  and values of their rows are unverified. The per-subqueue set is PLAUSIBLE: its names are
+  read off a device-creator file and no export of it exists here.
+- **Reference:** the kernel's statistics of the queue `ethernet_mac_v2.pr.c` runs in, in the capture finding W51 names, export header
+  `~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/visit2/NLVC2s1415.hdr.txt`:
+  beside the two of W51, each `mac` queue carries `queue.queue size (bits)`,
+  `queue.free size (packets)` and `queue.free size (bits)` with as many elements as the size
+  in packets (81601 for `self_similar_1` at seed 1415; the free sizes read `Infinity`
+  throughout, the queue being unlimited), `queue.queue size (incoming packets)` and
+  `queue.queue size (incoming bits)` with 2 + insertions elements (40811; the largest
+  incoming size is one under the largest size, 153 against 154, so it is the size an arriving
+  packet finds), and `queue.overflows` with 2 (the opening row and the marker: nothing
+  overflowed). The counts hold in 40 of 40 seed-and-queue pairs
+  (`~/netlab-oracles/opnet/ema/src/nlvc/subq_stats_check.py`, part 1). The per-subqueue names
+  are in `~/opnet_std/std-full-2026-12-24/utilities/device_creator/generic/m3dc_fddi_ip_info.gdf`
+  lines 40-45: `subqueue [0].queue size (bits)`, `subqueue [0].queue size (packets)`,
+  `subqueue [0].queuing delay`, and the same for `subqueue [1]`.
+- **Ours:** `sim/modules/process/src/module.cpp`, `ProcessorModule::queue_stats_register`:
+  two statistics, both the whole module's.
+- **What differs:** a queue module here has two kernel series where the reference's has eight,
+  and no `subqueue [i]` series. The six were left out for what they cost and not for doubt
+  about the names: each is one more stored sample for every packet through every queue of
+  every run, and nothing compares them yet.
+- **Observable:** a results file here lacks those vectors; a statistic wire from one of them
+  never fires; a case that declares one has nothing to read. With one subqueue per queue,
+  which is every queue measured, the module's two series and subqueue 0's would be the same
+  rows.
+- **Tests:** none.
+
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -14498,11 +14595,15 @@ should not spend it again.
   `Interface Information/[1]/Multicast Mode` field, which is now dropped. None is applied.
 - **What differs:** in the reference a library GGSN starts as a GGSN with a loopback; here it starts
   as an SGSN with none.
-- **Observable:** today masked at t = 0 by finding K192: under the documents each GGSN's GTP, run as
-  an SGSN, ends the run on UDP's port at `init_before_ip1` before an SGSN's search for its higher
-  layer would reach finding K179; given its node type (the test's stand-in), it ends the run in its
-  begsim, "GGSN-GTP: Incorrect number of IP modules in this GGSN node.", before its loopback is read
-  (measured 2026-12-30, GCC 15.2 Debug, on the branch merged with main `839cd425`).
+- **Observable:** measured 2026-12-30 (GCC 15.2 Debug, branch `sim/module-object-order`, which
+  closed finding K192). Under the documents each GGSN's GTP, run as an SGSN, looks for its node's
+  SGSN process (`:446-456`, "umts_protocol" = "cn"), finds none, and reads the nil handle the empty
+  list gives it: finding K179, refused by name. Given its node type (the test's stand-in) it ends
+  the run at `init2`, "The IP address of the loopback interface cannot be read." (`:3421`); given a
+  loopback as well, the two GGSNs without ATM reach `init3` and end on the reference's own "Wrong
+  Core Netwrok Configuration." (`:1133`), the network holding no SGSN, and the atm8 GGSN faults in
+  ams_ipif_v4 on the network-wide address table this product's IP does not build
+  (`nato.ex.c:607`). Until K192 closed, every one of these runs ended a step earlier, on UDP's port.
 - **Same root as K125, K133 and K174:** the device library drops what a node model sets on its
   modules. Main #375 (branch B) carried the values into the documents, and #380 the two rows it had
   refused; the branch that applies them (C) closes this. Once the three rows are applied, what
@@ -14510,8 +14611,9 @@ should not spend it again.
   each loopback's `Address` is left to auto-addressing ("Auto Assigned" on the atm8's `LB0`, the
   default on the other two), which this product's IP does not do.
 - **Tests:** `netlab_device_coverage_tests "[umts]"`
-  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs under the documents, and with the
-  node type supplied by the test's `Helper`, which stands in for C.
+  (`sim/modules/model/tests/test_umts_devices.cpp`): the GGSNs with the node type, and the loopback,
+  supplied by the test's `Helper`, which stands in for C; `netlab_device_umts_ggsn_as_sgsn_nil_handle`,
+  a GGSN under its document.
 
 ### K110 — no radio transceiver or radio channel object existed in this product, and nothing answered a receiver group or a transmission data attribute
 
@@ -15606,6 +15708,63 @@ should not spend it again.
   fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
   interrupts to a failed node's module.
 
+### K162 — nothing in this product creates mobile_ip_mgr, so mobile_ip_reg_mgr never leaves its wait and Mobile IPv4 cannot be enabled
+
+- **Module:** ip (the child processes IP creates); refport (`mobile_ip_reg_mgr`, landed by the bulk
+  import, smoke-tested only)
+- **Status:** open 2026-12-30, VERIFIED: both sides read by hand. The reference's side is its
+  source; its behaviour with Mobile IPv4 configured was not measured on the reference's kernel.
+- **Reference:** `ip/ip_dispatch.pr.c:4491-4498`, in `ip_dispatch_cleanup_and_create_child_processes`
+  (`:4371`): "See if the local node has Mobile IP support", and if
+  `mip_sup_is_mobility_enabled (module_data)` is true, `op_pro_create ("mobile_ip_mgr", OPC_NIL)`
+  and `op_pro_invoke`, its handle kept in `module_data.mip_info_ptr->mgr_phndl`.
+  `mobile_ip/mobile_ip_support.ex.c:121-167` is the condition: the node has the attribute
+  `Mobile IPv4 Parameters`, and its row 0 is configured -- on a gateway
+  (`ip_rte_node_is_gateway`), row 0's `Interface Information` has at least one row; on a host,
+  row 0's `Home Agent IP Address` is not the text "Unassigned". `mobile_ip/mobile_ip_mgr.pr.c:150-165`:
+  the manager discovers the node's `mobile_ip_reg_mgr` by "process name" and sends it the
+  interrupt that wakes it. `mobile_ip/mobile_ip_reg_mgr.pr.c` (`ref/src`, `:369-397` and
+  `:399-466`): "This process will not enable itself unless it is invoked by Mobile IP manager
+  process in the node"; until then it registers itself and waits.
+  The node models: `Mobile IPv4 Parameters` is `Disabled` in `mobile_ip/mip_ppp_wkstn_adv.nd.m`,
+  `mobile_ip/mip_wlan_ethernet_slip4_adv.nd.m` and the six `wireless_lan/wlan*_adv.nd.m` the
+  bulk import completed, and the four `mobile_ip/mipv6_*_adv.nd.m` do not have the attribute at
+  all (read with `strings`).
+- **Ours:** `sim/modules/ip/src/dispatch.cpp` (`IpDispatch::create_children`: the output
+  interface children and the central CPU child, and no other); no process model named
+  `mobile_ip_mgr` is registered (`sim/tools/opnet/bulk_import.tsv`: it stops at "never invoked in
+  10 ms alone", being a child); none of `mobile_ip_reg_req`, `mobile_ip_reg_reply` or
+  `mobile_ip_reg_ici` is a registered format.
+- **What differs:** with Mobile IPv4 configured on a node, the reference creates `mobile_ip_mgr`,
+  which wakes `mobile_ip_reg_mgr`, which opens UDP port 434 and relays registrations. Here nothing
+  is created, so `mobile_ip_reg_mgr` stays in its wait for the whole run, and even if it were woken
+  its packets and ICI could not be created. On the four `mipv6_*` devices the two agree: the
+  attribute is absent, so the reference never creates the manager and the module never wakes
+  there either. On the other eight the default is the symbol `Disabled`; that it leaves row 0
+  unconfigured, so that the reference does not create the manager at the default either, is an
+  inference from the symbol's name -- the public attribute's definition, which maps it, is not
+  in the export (the only other files naming it are
+  `ip/ip_network_attr_conv.m.conv` and a device-creator `.gdf`).
+- **Observable:** a node with `Mobile IPv4 Parameters` configured: no registration traffic, none
+  of the "Mobile IP.Registration Traffic" statistics, no binding at the home agent. The twelve
+  devices are D2 by the census (each module's process model is registered) and their Mobile IPv4
+  is unreachable.
+- **What would settle it:** IP creating `mobile_ip_mgr` under the condition above, from the same
+  place in its child creation; `mobile_ip_mgr` (and the agent and mobile-node processes it
+  creates) registered; the three formats registered. `mobile_ip_reg_mgr` itself needs nothing:
+  the test below runs it as the reference's code is. One thing in its way was the C shim's, and is
+  fixed with this entry: `oms_pr_attr_get` refused `OMSC_PR_PROHANDLE` by name, and
+  `mobile_ip_reg_mgr.pr.c:414` reads the manager's "process handle" with it (as do
+  `wimax_support.ex.c:123` and `server_support.ex.c:153-163`). `sim/modules/refport/src/ref_ip_support.cpp`
+  answers it with the record's own handle, which is what `utilities/oms/oms_pr.ex.c:131-136`
+  stores there.
+- **Tests:** `netlab_refport_tests "[mobile_ip]"` (`tests/test_mobile_ip_reg.cpp`): woken by a
+  stub registered as `mobile_ip_mgr`, beside a stub UDP, `mobile_ip_reg_mgr` opens port 434,
+  turns a request's and a reply's ICI into packets to UDP field for field, turns each back into
+  the ICI it began as, and writes its four statistics -- the sent bits before the two addresses
+  are set, as `mobile_ip_reg_mgr.pr.c:329-330` and `:338-339` order it. The three formats are
+  declared in the test, from the reference's `.pk.m` and `.ic.m`.
+
 ### K190 — a `condition` write interrupts inside the write, and not the module that wrote it
 
 - **Module:** process; refport
@@ -15669,7 +15828,9 @@ should not spend it again.
 ### K192 — a library node's modules take their begsim and failure interrupts in name order, not the node model's
 
 - **Module:** model; process
-- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (every run of the `node-link-fail` probe)
+- **Status:** closed 2026-12-31, VERIFIED BY RUNNING IT -- the device documents carry the node
+  model's object order and `device_instance` creates the modules in it. Opened 2026-12-30 from
+  every run of the `node-link-fail` probe.
 - **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:266-272` (begsim: `eth_mac_intf`,
   `bursty_gen`, `sink` of each node, then each node's `mac`) and `:292-298` (failure interrupts:
   `eth_mac_intf`, `bursty_gen`, `sink`, `mac`), on the library's `ethernet_station_adv`. Finding
@@ -15693,9 +15854,33 @@ should not spend it again.
   name. So the GTP sends UDP its CREATE_PORT command (`umts/umts_gtp.pr.c:775-786`) while UDP still
   waits in `init` for its own zero-time step, and a GGSN given its node type looks for IP's process
   record (`:387-404`) before IP has registered it.
-- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours, and
-  `netlab_device_coverage_tests "[umts]"` (`sim/modules/model/tests/test_umts_devices.cpp`) pins
-  the UMTS devices' ends.
+- **Fixed (2026-12-31, branch `sim/module-object-order`):** `sim/tools/opnet/nodelib_import.py`
+  lists each node model's modules by the extract's `object` field, the module's `obj [N]` index,
+  which `~/netlab-oracles/opnet/ema/tools/ndstruct.py` now reports. It refuses an extract
+  without that field. Regenerated: 333 of 401 node models in 35 documents change order and nothing
+  else. MEASURED, GCC 15.2 Debug ASan/UBSan at `2e377796`, the full ctest with the long gates:
+  - 0 of the 141 suite statistics moved; the suite's cases build no library device.
+  - None of `eth-coax-collisions`' 10 moved.
+  - Every case built from library documents kept its count: `atm-uni-svc-call` 16 of 16,
+    `atm-cbr-ubr-priority` 22 of 22, `wlan-pcf-vs-dcf` 21 of 21.
+  - `atm-cbr-ubr-priority` executes one event fewer, 279 281 against 279 282. That is the order and
+    not a random stream. On one build and one seed, with that case's document in name order (main's
+    `atm.json` before this change, regenerated byte-identical) and in object order, every module's
+    root process is invoked as often except the switch's `ATM_trans`: 17 388 times, then 17 387. Every
+    statistic is identical, and nothing in the case draws a number that reaches one (the case
+    document, section 1). `atm-uni-svc-call`, on the same switch device, executes 52 904 events
+    against 52 905, every statistic identical.
+  - The UMTS devices now get past UDP's port (finding K181,
+    `sim/modules/model/tests/test_umts_devices.cpp`).
+- **Open consideration, not changed here:** our per-process stream key is the module's object id
+  (`sim/modules/process/src/module.cpp:131`), so a future reorder of a node's modules re-keys their
+  streams, which this one did for the stochastic modules of library devices. A key made of the node
+  and module names would make an order change neutral to the random streams (branch
+  `sim/rng-stream-key-note`).
+- **Tests:** `netlab_nlnf_probe_tests "[nlnf][order]"` (begsim and failure in object order, against
+  run `k`), `sim/tools/opnet/test_nodelib_import.py` (object order and the refusal),
+  `netlab_device_coverage_tests "[umts]"` and `"[atm]"`, and
+  `netlab_validate_tests` (the ATM case's event count).
 
 ### K210 — the get of an information field the format sets: the reference writes nothing, ours writes 0
 
@@ -15857,3 +16042,51 @@ should not spend it again.
   placeholders on both sides. Not run.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
 - **Tests:** none.
+
+### K211 — six more calls through a function pointer of another type than the function's, all in sources that are not ours
+
+- **Module:** refport (`ref/src/`, the reference's verbatim C), packet (the structure field's
+  copy and deallocation calls), third_party (picotls's bundled cifra)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT and by reading both sides of each call --
+  the same class as finding K200, which named these six and did not analyse them. In none is a
+  typedef or prototype of ours the wrong one; nothing is changed and the sanitizer is not
+  silenced
+- **Reference:** `wireless_lan/wlan_support.ex.c:192` and the four other definitions in the
+  table below, against the kernel's own types in `kernel_include/p_pk_type.h:79-80`
+  (`typedef void * (*SimT_Pk_Fd_Struct_Copy_Proc)(void * org_ptr, size_t size);` and
+  `typedef void (*SimT_Pk_Fd_Struct_Dealloc_Proc)(void * ptr);`) and, for the queue manager,
+  the model library's `utilities/oms/oms_qm.h:872`.
+- **Ours:** `sim/modules/refport/include/opnet.h` (`SimT_Pk_Fd_Struct_Copy_Proc` as C++ sees it
+  and `SimT_Pk_Fd_Struct_Dealloc_Proc`) and `sim/modules/packet/include/netlab/packet/value.hpp`
+  (`StructRef::deep_copy` and its deleter) call through exactly the kernel's two types; the
+  five reference files are byte-identical to the installation's apart from their provenance
+  headers (checked with `diff`).
+- **What differs:** nothing between the two products. Each row is a function whose own
+  declaration is not the type it is called through, in the source that declares it:
+
+  | function, as its own source declares it | called through | where the call is | whose mismatch |
+  |---|---|---|---|
+  | `wlan_pk_dhstruct_copy (void*, unsigned int)`, `wireless_lan/wlan_support.ex.c:192` | the kernel's copy type, `(void*, size_t)` | `value.hpp` `deep_copy` | the reference's: on its 32-bit host `size_t` is `unsigned int` and the two agree; on this 64-bit host they do not |
+  | `ams_traffic_contract_copy (AmsT_Traf_Contract*)`, one parameter, `atm/ams_support_v2.ex.c:1482`; handed to `op_pk_nfd_set` at `atm/ams_atm_support_v3.ex.c:3841` and `:4120` | the kernel's copy type | `value.hpp` `deep_copy` | the reference's: no size parameter, and a typed pointer |
+  | `ams_atm_cell_fdstruct_destroy (AtmT_Cell_Header_Fields*)`, `atm/ams_pk_support.ex.c:249`; handed over at `atm/ams_atm_layer_v3.pr.c:1427` and `atm/ams_tm_support.ex.c:1765` | the kernel's deallocation type, `(void*)` | `value.hpp`, the deleter | the reference's: a typed pointer where the type says `void*` |
+  | `ethernet_mac_pk_fdstruct_destroy (EthT_Frame_Fields*)`, `ethernet/ethernet_support.ex.c:101`; handed over by `llm_mac.pr.c` of our copy | the kernel's deallocation type | `sim/modules/refport/src/opnet_c_shim.cpp`, `op_pk_nfd_set` on a materialised structure field | the reference's: the same |
+  | `ams_qm_attr_get (OmsT_Qm_Queue_Pool*, int, int, double*)`, `atm/ams_qm_support.ex.c:479`, stored as a `void (*)(void)` at `:448` | `OmsT_Qm_Attribute_Get_Func`, `(OmsT_Qm_Queue_Pool*, OmsT_Qm_Attribute_Type, int, void*)`, by the macro `OMS_ATTRIBUTE_GET_FUNC` | `utilities/oms/oms_qm.ex.c:1372` and `:5048`, both the reference's | the reference's, both sides: an enumeration against `int`, `void*` against `double*`; both callers pass the address of a `double` |
+  | `cf_aes_encrypt (const cf_aes_context*, ...)`, `sim/third_party/picotls/deps/cifra/src/aes.c:241`, cast to `cf_prp_block` at `:416` | `cf_prp_block`, `(void*, ...)` | cifra's `modes.c:83`, `gcm.c:112` and `:190` | cifra's (CC0, bundled in picotls, verbatim); not the reference and not ours |
+
+  Every one is undefined behaviour in C for the reason K200 gives (C11 6.5.2.2 paragraph 9),
+  and every one works on this ABI: a pointer is a pointer whatever it points to, an argument
+  the callee does not declare is ignored, and the 32-bit size the WLAN copy reads is the low
+  half of the 64-bit one it is passed. Making them agree would mean editing a reference file
+  or a third-party one, or calling a model's function through a type the kernel does not
+  declare; neither is done. For the first row our header already leaves the C parameter list
+  of the copy type open for this reason (`opnet.h`, above the typedef), so the reference's
+  sources compile; the call itself is made from C++, through the kernel's exact type.
+- **Observable:** Clang 21.1.8 with `-fsanitize=undefined` prints `call to function ... through
+  pointer to incorrect function type` once per call site in each process: 57 reports for these
+  six in the full Clang ctest log of `a1f3c825` (2026-12-30, 147 tests; 31 for the WLAN copy,
+  10 for the queue manager at two sites, 5 for the ATM cell, 4 for the traffic contract, 6 for
+  cifra at three sites, 1 for Ethernet), and 64 for K200's, 121 in all, in 37 of the 147
+  tests. The reports are not fatal and no result depends on them. GCC 15.2 has no such check.
+  The log holds no report of this class for any other function.
+- **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
+  `netlab_device_coverage_tests` shows it.

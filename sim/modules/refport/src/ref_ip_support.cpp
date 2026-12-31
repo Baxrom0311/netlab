@@ -959,7 +959,9 @@ void* native_mac_address_pool(np::ProHandle asked) {
         // OMSC_PR_PROHANDLE attribute can be set here (oms_pr_attr_set above), so for any other
         // name the attribute does not exist: failure, as the reference answers (:737-743).
         // umts_sgsn.pr.c:1318, mobile_ip_reg_mgr.pr.c:414, wimax_support.ex.c:123 and
-        // server_support.ex.c:153-163 read it.
+        // server_support.ex.c:153-163 read it. Until 2026-12-30 the type was refused by name and
+        // those callers ended the run there (found by tests/test_mobile_ip_reg.cpp, finding K162;
+        // the same case was added on two branches the same day and is kept once).
         case OMSC_PR_PROHANDLE: {
             auto* out = va_arg(ap, ::Prohandle*);
             if (sv(attr_name) == "process handle" && out != nullptr) {
