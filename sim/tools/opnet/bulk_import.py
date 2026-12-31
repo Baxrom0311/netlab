@@ -338,6 +338,25 @@ OWNED_ELSEWHERE = {
 }
 
 
+# The 3D network visualization (3DNV) examples whose whole behaviour sits under "is the
+# visualization on?" (Ovis_Network_Visualization_Is_Enabled). This product has none and answers no
+# (sim/modules/refport/src/ovis_shim.c), so each reaches its wait having done nothing -- as the
+# reference does with the visualization off. They count as passing, and the census says why, so
+# that nobody counts them as models doing work. The file and line is the question each asks.
+VISUALIZATION_OFF = {
+    'ovis_anim_comm_graph': '3dnv_examples/ovis_anim_comm_graph.pr.c:283',
+    'ovis_anim_comm_lines': '3dnv_examples/ovis_anim_comm_lines.pr.c:387',
+    'ovis_anim_ospfv3_manet': '3dnv_examples/ovis_anim_ospfv3_manet.pr.c:849',
+    'ovis_anim_radio_signal': '3dnv_examples/ovis_anim_radio_signal.pr.c:359',
+    'ovis_anim_rxgroup': '3dnv_examples/ovis_anim_rxgroup.pr.c:281',
+}
+
+
+def visualization_off(m, row):
+    """True for a model that passes only because the 3D visualization is off (VISUALIZATION_OFF)."""
+    return row.get('stage') == 'pass' and m in VISUALIZATION_OFF
+
+
 def exclusion(m):
     """Why a model is not landed whatever it measures, or None."""
     if m in OWNED_ELSEWHERE:
@@ -1628,6 +1647,15 @@ def render(meta, rows, devices):
         w('| %s | %d |' % (label, stage_count.get(st, 0)))
     w('| **candidates** (not in refport) | **%d** |' % len(rows))
     w('')
+    vis_off = sorted(m for m, r in rows.items() if visualization_off(m, r))
+    if vis_off:
+        w('**%d of the passes are "pass (visualization off)"**: %s. Each asks whether the 3D network'
+          % (len(vis_off), ', '.join('`%s`' % m for m in vis_off)))
+        w('visualization is on before doing anything (%s), this product has none and says no' % ', '.join(
+            '`%s`' % VISUALIZATION_OFF[m] for m in vis_off))
+        w('(`sim/modules/refport/src/ovis_shim.c`), and each reaches its wait having done nothing, as the')
+        w('reference does with the visualization off. They pass; they are not models doing work.')
+        w('')
     native_pass = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and r['native'])
     passed_landed = sorted(m for m in landed if rows.get(m, {}).get('stage') == 'pass')
     kids_landed = sorted(m for m in landed if m not in passed_landed)
@@ -1753,7 +1781,8 @@ def render(meta, rows, devices):
             notes.append('leaks at exit')
         if r['facts'].get('created-by'):
             notes.append('created by ' + ' '.join('`%s`' % c for c in r['facts']['created-by'].split()))
-        w('| `%s` | %s | %s | %s | %d | %d | %s |' % (m, r['kind'], r['stage'], cause, names[m],
+        stage = 'pass (visualization off)' if visualization_off(m, r) else r['stage']
+        w('| `%s` | %s | %s | %s | %d | %d | %s |' % (m, r['kind'], stage, cause, names[m],
                                                     0 if r['native'] else alone[m], ', '.join(notes)))
     w('')
     return '\n'.join(out) + '\n'
