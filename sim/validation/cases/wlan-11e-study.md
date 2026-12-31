@@ -1,10 +1,13 @@
 # Case notes: `WLAN-11e_study`
 
-**State: built and run, not compared (2026-12-30).** The reference's example network
-`WLAN-11e_study` is built in this kernel from the reference's own `wlan_dispatch`, `wlan_mac_hcf`,
-`wlan_mac` and `wlan_mac_interface` (`sim/modules/validate/src/case_wlan_11e.cpp`). Two seconds of
-it run clean and give one result at 1, 2 and 4 threads. No `ValidationCase` exists and nothing of
-the reference has been captured for it: this is the HCF MAC's first run, not a comparison.
+**State: run for the scenario's 720 s and compared with a capture of the reference
+(2026-12-31).** The reference's example network `WLAN-11e_study` is built in this kernel from the
+reference's own `wlan_dispatch`, `wlan_mac_hcf`, `wlan_mac` and `wlan_mac_interface`
+(`sim/modules/validate/src/case_wlan_11e.cpp`). It runs its 720 s clean, the stations roam from BSS
+1 to BSS 2 to BSS 3, and it gives one result at 1, 2 and 4 threads (sections 7 to 9). Over the
+twenty declared seeds, of the 79 statistics compared 9 are equal to the reference's, 52 inside
+their bands, 11 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). No
+`ValidationCase` exists yet. Sections 3 to 5 are the first run of 2026-12-30, kept as they were.
 
 ## 1. What the network is
 
@@ -97,6 +100,9 @@ same smoke run passes (section 3).
 
 ## 5. What is left
 
+*As of 2026-12-30. The capture and the movement have since been done (sections 7 to 11); what is
+left now is section 12.*
+
 - **A reference capture.** Comparing the two sides needs runs of the reference, from the VM, and
   none has been asked for. Until then no number here has a reference figure.
 - **Movement, roaming and the other two BSSs.** Two seconds end long before the stations move at
@@ -146,3 +152,116 @@ the two added in quadrature, rounded up to one significant figure, relative to t
 mean. A statistic whose reference mean is zero is compared for equality to zero instead. The rule
 is fixed now; a band is never loosened afterwards. A number outside its band is a disagreement and
 gets a finding, W60 to W69.
+
+## 7. Past 180 s: the `Accept` field (2026-12-31)
+
+The test came first: `netlab_wlan_11e_moving` runs 300 s of seed 1415 and requires a clean run.
+On `877e2494` (the first-run branch's tip with only this test added; Clang 21.1.8 Debug with ASan
+and UBSan, 2026-12-31) it stopped on the refusal section 5 predicted, "reference code called
+wlan_power.ps.c:199-201 (a promoted neighbour-BSS frame's Accept field)", exit status 134.
+
+The wlan_power stage now makes the reference's write itself (`nl_wlan_power_neighbor_reject` in
+`sim/modules/refport/src/ref_wlan_power.c`, `wlan_power.ps.c:199-201` verbatim), and
+`install_wlan_stages` installs a wlan_ecc stage after it that reads the field back and rejects the
+frame, as `wlan_ecc.ps.c:59-63` does (`nl_wlan_ecc_neighbor_reject`;
+`sim/modules/refport/src/ref_wlan_stages.cpp`). Test: `netlab_refport_tests "[w35][accept]"`.
+Finding W35 records the stage this completes.
+
+With the write in place the refusal went, and the 300 s run reached the stations' first move. It
+did not yet run clean: nQAP reported 4486 interrupts scheduled in the past (`44d8c484`, the same
+build and date). That took three fixes, section 8.
+
+## 8. What the moving run needed: W60, W61, W62
+
+Each was found by tracing the 300 s run of seed 1415 under gdb on the Clang Debug build, and each
+has its own entry in `sim/docs/reference-findings.md`, with its test and its falsification.
+
+- **W60, receiver groups.** Our medium pruned a transmitter's receiver group by band (W16) with
+  no exemption for roaming nodes, under the reference's MAC as well, whose own
+  `wlan_rxgroup_reduce` keeps a roaming node's receivers. A station that lost BSS 1 then scanned
+  channel 11 and never heard BSS 2's QAP. `install_wlan_stages` now turns the medium's pruning
+  off, leaving the band test to the ported MAC's reduce, as in the reference.
+- **W61, silent access points.** The reference's three access points send nothing ("None" in
+  `Traffic Generation Parameters`); ours ran this product's `bursty_source` defaults. Their
+  `Start Time` is now `Never`.
+- **W62, received power.** Our receiver's `received power` statistic summed every reception in
+  progress, including the frames the channel match had made noise. At nQAP the Reversed QAP's
+  beacons from channel 5 then carried a frame just under the threshold over it, with nothing
+  locked, and the reference's MAC, which senses the carrier on that statistic, stopped
+  transmitting. With the reference's stages installed the statistic now sums the channel-matched
+  receptions only.
+
+**A detour that was reverted.** The first attempt at W62 summed only the receptions that end
+Valid. It ended the stall here and broke `wlan-pcf-vs-dcf`'s long gate from a Release tree
+(`b14c2c2c`, 2026-12-31): seed 1971's global throughput fell to 0 and nine more seeds to 0.2 to
+78 % of the reference's 331 336 bit/s. A frame made noise because the receiver was already locked
+then leaves the statistic high after the locked frame ends. W62 records it as ruled out.
+
+## 9. The runs at the tip
+
+All on 2026-12-31, with the builds named.
+
+- **300 s, `netlab_wlan_11e_moving`** (Clang 21.1.8 Debug with ASan and UBSan, `eb3bc344`):
+  passes in 156 s of wall time, 4 658 186 events, no error. Every station leaves BSS 1 and joins
+  BSS 2; the access points send nothing. It carries no ctest label, so every ordinary `ctest` runs
+  it (why not `long`: the comment at its `add_test` in `sim/modules/validate/CMakeLists.txt`).
+- **720 s, the twenty declared seeds** (`netlab_wlan_11e_tests "[.w11e-seed]"`, GCC 15.2 Release,
+  `eb3bc344`, four at a time): all twenty run clean, no interrupt in the past, 11 119 313 to
+  11 271 205 events and 6.4 to 8.8 s of wall time each. The reference's runs: 12 268 654 to
+  12 383 228 events (`sim/tools/opnet/probes/wlan-11e-study/run.txt`).
+- **The label `extended`.** The whole 720 s once, and at 1, 2 and 4 threads compared bit for bit,
+  are `netlab_validate_suite_extended_wlan_11e_full` and
+  `netlab_validate_suite_extended_wlan_11e_determinism`, label `extended`: `ctest -L extended`
+  runs exactly these and `-LE extended` leaves them out; their names carry `validate_suite`, so
+  the usual `-E "collisions|validate_suite"` leaves them out too. Both passed in 25 s from the
+  Release tree of `eb3bc344`. The first label was `xlong`, which `ctest -L "long|agreement"`
+  matched, because `-L` is a regular expression: the long gate of `86ef6c5e`'s Release tree ran
+  the 720 s test with the others. A label containing `long` is not usable.
+- **The other cases.** W60 and W62 change the run path of every refport WLAN case, so the long
+  gate (`wlan-pcf-vs-dcf`, 21 tests) and the agreement tests were run from Release trees of the
+  tip and of main, and their reports compared. CMP141
+
+## 10. The capture (2026-12-31)
+
+One visit to the reference's VM, by `sim/tools/opnet/probes/wlan-11e-study/cap11e.sh`, as section 6
+declared: the twenty seeds, 720 s each. What was run, how, and what came back is in
+`sim/tools/opnet/probes/wlan-11e-study/PROVENANCE.txt`; the run log is `run.txt` beside it, the
+reduced values `ref.samples`, each station's AP connectivity `ref-roam.txt`. The raw exports are
+kept outside the repository, their checksums in `raw.SHA256SUMS`. Each run ended by itself with
+three log entries, all notices; every station roamed twice, to BSS 2 and then BSS 3.
+
+## 11. The comparison (2026-12-31)
+
+`reduce11e.py ours` on the twenty runs of section 9 (`eb3bc344`, GCC 15.2 Release), then
+`sim/tools/opnet/band_rule.py` against `ref.samples`, with the band rule of section 6 unchanged.
+Of 79 statistics: 9 equal (zero on both sides: the access points' loads, and their throughput
+while the stations stand still), 52 inside their bands, 11 outside, 7 invalid.
+
+| statistic, window [180, 720) | ours | reference | difference | band | finding |
+|---|---|---|---|---|---|
+| global media access delay | 0.0318 s | 0.0110 s | +189 % | 20 % | W64 |
+| Reversed QAP throughput | 14 921 bit/s | 10 505 bit/s | +42.0 % | 7 % | W64 |
+| Default QAP throughput | 24 278 bit/s | 19 739 bit/s | +23.0 % | 6 % | W64 |
+| global throughput | 756 785 bit/s | 746 440 bit/s | +1.39 % | 0.7 % | W64 |
+| Background-2 delay | 0.008355 s | 0.008093 s | +3.24 % | 3 % | W66 |
+| first roam, six stations | 0.02 to 0.12 s later | | | | W63 |
+
+The first roams were declared reported, not banded; the tool bands them anyway, and Voice-1's and
+Video-2's fall inside only because the reference's seed 6939 has an extra early roam for both (W63).
+The 7 invalid statistics are the delays over [180, 720) of the two QAPs, Background-1, Voice-2,
+Best Effort-1, Video-1 and the global delay: our runs recorded 71 samples of about -3e100 s in
+them, frames that reached `op_pk_stamp_time_get` never stamped (W65). `band_rule.py` marks a
+statistic with such a run INVALID since this comparison; before, four of the seven came out
+inside bands that those runs had widened past any value.
+
+Every statistic of [10, 180), the stations standing still, is equal or inside its band, and so is
+every station's load and throughput over [180, 720).
+
+## 12. What is left
+
+- **W63 to W66**, open: the late roams, the QAPs' excess and the media access delay, the stamp of
+  an unstamped packet, Background-2's delay. W65 needs a reference probe, and until it is settled
+  seven delay statistics cannot be compared.
+- **The HCF statistics.** The `WLAN (Per HCF Access Category)` series are still read by no test.
+- **A `ValidationCase`.** The comparison is a script run by hand (`reduce11e.py`, `band_rule.py`);
+  it becomes a gate once W64 and W65 are settled.
