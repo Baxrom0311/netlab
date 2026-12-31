@@ -232,7 +232,7 @@ time), T-15 (three CSNPs, not four) and T-33 (the last PDU at 80.000 on a point-
    node disabled from the start therefore never runs IS-IS at all, not even Init: no begsim, and
    nothing B sends reaches it. A node failed during the run before the start time loses its
    start-time self interrupt, and its recovery interrupt is still disabled by Init then, so IS-IS
-   stays in Wait for the rest of the run. Either way the "node failed at the IS-IS start time"
+   stays in Wait for the rest of the run (read from the code under that rule, not run here). Either way the "node failed at the IS-IS start time"
    branch of §4.1, with its log line and its discards on Down interfaces, is not reached on the
    reference's kernel or on ours: the interrupt that would run it is the one the kernel
    withholds. Until 2026-12-31 ours interrupted a node disabled from the start, and a test pinned
