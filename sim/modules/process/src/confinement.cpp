@@ -68,7 +68,7 @@ std::string confinement_note(std::uint32_t requested, std::uint32_t used_without
         out += j.constraint->what + ", so ";
         const std::size_t shown = std::min<std::size_t>(j.nodes.size(), 4);
         for (std::size_t k = 0; k < shown; ++k) {
-            if (k) out += k + 1 == shown && shown == j.nodes.size() ? " and " : ", ";
+            if (k) out += (k + 1 == shown && shown == j.nodes.size()) ? " and " : ", ";
             const std::size_t i = j.nodes[k];
             out += i < node_names.size() ? node_names[i] : "node " + std::to_string(i);
         }

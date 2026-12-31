@@ -15056,7 +15056,7 @@ should not spend it again.
   `llm_mac_table`). The audit
   (`sim/tools/opnet/ref_state_kinds.tsv`) classifies both statics `network`, and so
   `sim/modules/refport/src/ref_network_wide_models.inc` marks llm_mac network-wide. The FSM
-  therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-235`).
+  therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-240`).
 - **What differs:** nothing, by design: our job is to run the reference's code as written. In one
   partition, the event order across LANs is deterministic here as it is in the reference. Across
   partitions the order would not be, and that is what the refusal prevents.
