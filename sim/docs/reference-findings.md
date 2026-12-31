@@ -14922,7 +14922,8 @@ should not spend it again.
   server -- or with two -- reads an unassigned local. `netlab_refport_flow_gate` has recorded the
   site since the bulk import (`sim/modules/refport/tests/flow_gate_baseline.txt`, :294 and :302,
   -Wsometimes-uninitialized).
-- **Ours:** the file is compiled with `-ftrivial-auto-var-init=pattern` and nothing else changed;
+- **Ours:** the file is compiled with `-ftrivial-auto-var-init=pattern`
+  (`sim/modules/refport/CMakeLists.txt`, the last block) and nothing else changed;
   the reference's C stays verbatim. Before the measure: GCC Debug read whatever the stack held and
   the smoke test passed; Clang at -O3 treats the branch on the unassigned value as undefined,
   assumes the path cannot be taken, and folds `else if (record_handle_list_size == 1)` (:302) to
