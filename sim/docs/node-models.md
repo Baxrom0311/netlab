@@ -869,25 +869,27 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **181** |
+| process models in the registry | **188** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **245** |
-| **D2** buildable today | **242** |
+| **D1** model-complete | **251** |
+| **D2** buildable today | **243** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 17, through 21 models |
-| model-complete and refused by name | 3 |
-| partially covered | 126 |
-| no model at all | 30 |
-| exactly one model short | 64 |
-| ...of which D2 the moment that model lands | 37 |
-| ...of which transceiver-free | **19** |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 18, through 28 models |
+| model-complete and refused by name | 8 |
+| partially covered | 122 |
+| no model at all | 28 |
+| exactly one model short | 58 |
+| ...of which D2 the moment that model lands | 36 |
+| ...of which transceiver-free | **18** |
 
-Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
-model short, by the model, where it would complete more than one device (devices/of which D2 at
-once): `tdma_mac` 7/0, `wimax_mac` 7/0, `docsis_cmts` 4/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0,
-`srp_mac_v2` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The registry's names,
-every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
+Refused by name although model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`,
+`CS_uBR7246_docsis4_slip2_gtwy_adv`, `comm_station_adv`, `docsis2_slip8_gtwy_adv`,
+`docsis_cmts_server_adv`, `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short,
+by the model, where it would complete more than one device (devices/of which D2 at once): `tdma_mac`
+7/0, `wimax_mac` 7/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0, `srp_mac_v2` 3/3, `docsis_cm` 2/0,
+`h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The registry's names, every D1 device and each refusal's
+reason are in `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
@@ -916,6 +918,24 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The bulk import's third landing (`sim/bulk-import-3`, on main `5c394002`), 2026-12-31:** the
+block above is `netlab_census --write` on that tree (GCC 15.2.0 Debug ASan/UBSan). Three models
+that first passed on #394's shim fixes land as they stand, with the children they create:
+`comm_station`, `docsis_cmts` (`docsis_cmts_rtp`, `docsis_cmts_txctl`, `docsis_cmts_usg`) and
+`random_mobility_mgr` (`random_waypoint`). From main's block: registry 181 -> 188, D1 245 -> 251,
+D2 242 -> 243, refused by name 3 -> 8, partially covered 126 -> 122, no model 30 -> 28, one short
+64 -> 58 (D2 at once 37 -> 36, transceiver-free 19 -> 18), bulk models 21 -> 28, bulk devices run
+17 -> 18. **Six devices become model-complete, and one of them is D2.** `random_mobility_config` is
+D2 and is run 10 ms by the bulk case of `netlab_device_coverage_tests`. It does nothing a test can
+see: `random_mobility_mgr` creates one `random_waypoint` per profile, and each moves only the nodes
+whose `Mobility Profile Name` names its profile, which no node in that run does. The other five
+are D1 and are refused by name, as `jam_pulsed_adv` and `jam_sb_adv` already were.
+`comm_station_adv`'s radio serves a jammer-family process and not a WLAN MAC. The four DOCSIS
+gateways (`CS_uBR7223_docsis2_slip_gtwy_adv`, `CS_uBR7246_docsis4_slip2_gtwy_adv`,
+`docsis2_slip8_gtwy_adv`, `docsis_cmts_server_adv`) each have an 8-channel bus transceiver, and
+our bus transceiver models carry one channel. So no device this landing completes does any work
+yet. The models are smoke-tested only (`sim/docs/bulk-import.md`).
 
 **The bulk import (`sim/bulk-import`, on its merge with main at `86158b6b`, #363), 2026-12-28:** the
 block above is `netlab_census --write` on the merged tree (GCC 15.2.0 Debug ASan/UBSan).
@@ -3059,14 +3079,15 @@ writes, `sim/tools/opnet/census/native_defaults/table.tsv`, is generated, and
 
 | verdict | attributes |
 |---|---:|
-| agrees (the same value, the same distribution spelled otherwise, or the name of the symbol whose value it is) | 107 |
-| DIFFERS or KIND (ours a string and the `.pr.m`'s a number, or the reverse) | 33 |
+| agrees (the same value, the same distribution spelled otherwise, or the name of the symbol whose value it is) | 107, and 108 since K220 closed |
+| DIFFERS or KIND (ours a string and the `.pr.m`'s a number, or the reverse) | 33, and 32 since K220 closed |
 | not mirrored: no `.pr.m` of that name (our `atm_uni`, `fr_switch`, `of_datapath_v13`, the `ns3_*` and transceiver models), one that does not decode (`mpls_mgr`), or no attribute this rule matches | 408 |
 
 Of the 33, seven are fields of a row template, a compound whose default has no rows, which a node
 that leaves the compound alone never reads (IS-IS's `Administrative Weight (Prefix)` and
 `Address Summarization`, OSPF's `External Route Information` and `Virtual Links`). The other 26
-are filed by model: `ip_dispatch`'s `gateway` (K220, verified by running a library router),
+are filed by model: `ip_dispatch`'s `gateway` (K220, verified by running a library router; closed 2026-12-30,
+branch `sim/ip-gateway-default`, which declares the `.pr.m`'s 1),
 `wlan_mac_interface` (K221), `mpls_config` (K222), `mpls_ldp_mgr` (K223), `ospf_v2` (K224), `bgp`
 (K225, sixteen rows, none read by either side) and `isis` with `eigrp` (K226). Each is aligned in
 a PR of its own, measured; `ip_dispatch` first.

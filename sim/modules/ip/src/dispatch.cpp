@@ -40,7 +40,10 @@ const FsmDef& IpDispatch::table() {
             {"inactive", "inactive", "", "", "tr_dead"},
         };
         d.attributes = {
-            {"gateway", AttrValue{std::int64_t{0}}, "", "IP Gateway Function: enables routing", {}},
+            // ip/ip_dispatch.pr.m: "Enabled" (1), as the reference declares it; 0 here until
+            // 2026-12-30 left every module nothing configured -- a library router among them --
+            // not forwarding (finding K220).
+            {"gateway", AttrValue{std::int64_t{1}}, "", "IP Gateway Function: enables routing", {}},
             {"lan node", AttrValue{std::int64_t{0}}, "", "the node is a LAN object (forces forwarding)", {}},
             {"strict ping pattern key", AttrValue{std::int64_t{0}}, "",
              "reproduce OPNET's unreachable ping fallback pattern (spec 20.20)", {}},

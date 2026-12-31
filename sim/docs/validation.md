@@ -1651,6 +1651,20 @@ tests carry the label `long`. Since 2026-12-30 they run from a Release tree with
 `ctest -L "long|agreement"` (section 7.3). The quick-run exclusion `-E "collisions|validate_suite"`
 matches all 32 by name.
 
+**The label `extended` (2026-12-31).** Tests too long for the `long` gate, which every wlan or
+refport change runs, carry `extended` instead and run only when asked: `ctest -L extended`. They
+are WLAN-11e_study's whole 720 s, once and at 1, 2 and 4 threads
+(`netlab_validate_suite_extended_wlan_11e_full` and
+`netlab_validate_suite_extended_wlan_11e_determinism`; `sim/validation/cases/wlan-11e-study.md`,
+section 9). Their names carry `validate_suite`, so the quick-run exclusion leaves them out as well,
+and `-LE extended` leaves out exactly these. Run them from a Release tree, as the long gates are;
+neither `netlab-validate` nor the long gate builds their binary, `netlab_wlan_11e_tests`, so build
+it (or everything) first. No label may contain `long`: `-L` takes a regular expression, and the
+first name, `xlong`, was selected by `ctest -L "long|agreement"` in the Release tree of
+`86ef6c5e`, so the 720 s run went into the long gate. A Debug leg leaves them out with
+`ctest -LE "long|extended"` (the rule for every agent since 2026-12-31): `-LE long` alone keeps
+them, and their 720 s pair then runs under ASan.
+
 **`netlab_validate_tests` is four ctest entries and a fifth that checks them (2026-12-23).** As one
 entry it was among the three longest tests of every full run, 970 to 2160 s, and where that time
 went was not where it looked. All figures: GCC 15.2.0, Debug with ASan and UBSan, this machine,

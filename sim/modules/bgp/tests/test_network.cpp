@@ -870,11 +870,12 @@ TEST_CASE("12.4 a quiet FIB means the scan does nothing at all") {
     CHECK(net.net().errors().empty());
 }
 
-TEST_CASE("3.8 a message that arrives while the node is down is destroyed and logged") {
+TEST_CASE("3.8 while the node is down nothing reaches BGP, so nothing is destroyed") {
     // The reference's Node failure exit executives pull a stream interrupt's packet off the
-    // stream, destroy it and write the "packet being ignored" log entry. Leaving it queued would
-    // hand it to the FSM as if it were fresh once the node is back, with the ICI of a connection
-    // that no longer exists.
+    // stream, destroy it and write the "packet being ignored" log entry. A node disabled through
+    // its `condition` takes no interrupt at all (finding K154, measured): the injector, on r1
+    // too, is not woken at 40 s, and BGP takes no interrupt, so that path is not reached and no
+    // entry is written. (Until 2026-12-31 the kernel delivered both, and the entry was 1.)
     BgpNet net;
     BgpSetup s = speaker_setup(65001, {"192.168.0.0/16"});
     s.config.router.start_time = 1.0;
@@ -892,7 +893,7 @@ TEST_CASE("3.8 a message that arrives while the node is down is destroyed and lo
     CHECK(rt->state == SpeakerState::NodeFailure);
     const auto ignored = std::count_if(rt->local.logs.begin(), rt->local.logs.end(),
                                        [](const LogEntry& e) { return e.kind == LogKind::PktBeingIgnored; });
-    CHECK(ignored == 1);
+    CHECK(ignored == 0);
     CHECK(net.net().errors().empty());
 }
 

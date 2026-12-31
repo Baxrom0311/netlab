@@ -414,7 +414,7 @@ IfaceConfig read_iface_row(ObjId row) {
 
 NodeIpConfig read_config(ObjId ip_module) {
     NodeIpConfig cfg;
-    cfg.gateway = get_int(ip_module, "gateway", 0) != 0;
+    cfg.gateway = get_int(ip_module, "gateway", 1) != 0;  // the .pr.m's "Enabled" (K220)
     cfg.lan_node = get_int(ip_module, "lan node", 0) != 0;
     cfg.compat.strict_ping_pattern_key = get_int(ip_module, "strict ping pattern key", 0) != 0;
     cfg.import_routing_table = get_str(ip_module, "IP Routing Table Export/Import", "Not Used") == "Import";
