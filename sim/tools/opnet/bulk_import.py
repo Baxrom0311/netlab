@@ -315,11 +315,16 @@ DEFERRED = {
     'docsis_standalone_cm': 'first passes on the merge with #330, after this landing was verified: the next landing',
     'pnni_rte': 'first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing',
 }
-# First pass on the merge with #346 (sim/ip-support, whose IP support cycle was their only cause),
-# after this landing had been verified: the next landing, with the two above.
-for _m in ('app_demand', 'ip_attribute_definer', 'oms_basetraf_src', 'qos_attribute_definer', 'tpal_aal5_if_v2',
-           'umts_sgsn'):
-    DEFERRED[_m] = 'first passes on the merge with #346 (the IP support cycle was its cause): the next landing'
+# Six first passed on the merge with #346 (sim/ip-support, whose IP support cycle was their only
+# cause). The second landing (2026-12-30) takes ip_attribute_definer and qos_attribute_definer;
+# of the other four, oms_basetraf_src and umts_sgsn are another branch's (below), app_demand waits
+# for the one model that creates it, and tpal_aal5_if_v2 for the model whose .pr.c defines a
+# symbol it needs (its first landing did not link).
+DEFERRED['app_demand'] = ('its only creator, gna_clsvr_mgr, does not link (its child h323_mgr): it lands with '
+                          'gna_clsvr_mgr, not as a model nothing creates')
+DEFERRED['tpal_aal5_if_v2'] = ('its link takes tpal_intf_aal5_v2.pr.c in for one symbol, TpalC_Aal5_UL_Handle_Name '
+                               '(defined at :42), and tpal_intf_aal5_v2 does not pass alone (never invoked in 10 ms): '
+                               'it lands with that model')
 # Passed until 59ef121e (sim/probe-node-fail-k150-k153-k154, 2026-12-30) made a node's `condition` read 1
 # when it was given none, as the reference's does: frms_mgmt_v2.pr.c:473 reads it at init and, enabled,
 # builds the network topology graph (frms_topo_network_topology_create), whose first call,
@@ -335,6 +340,9 @@ DEFERRED['frms_mgmt_v2'] = ('blocked by prg_graph_state_handler_register (no ana
 OWNED_ELSEWHERE = {
     'atm_spvx_conf': 'sim/atm-spvc',
     'oms_atm_spvx_conf': 'sim/atm-spvc',
+    'oms_basetraf_src': 'sim/atm-spvc',
+    # The three SGSN gateways need umts_gtp as well, and the two share their support closure.
+    'umts_sgsn': 'the llm agent, with umts_gtp',
 }
 
 
@@ -1215,6 +1223,13 @@ def measure(args):
         foreign = closure.foreign
         row['support'] = [rel_std(f) for f in files if not f.endswith('.pr.c')]
         row['children'] = kids[1:]
+        # A process model's .pr.c the link took in for a symbol, not as a child the model creates:
+        # tpal_aal5_if_v2 needs TpalC_Aal5_UL_Handle_Name, which only tpal_intf_aal5_v2.pr.c:42
+        # defines. `support` leaves every .pr.c out, so `land` must know of these to refuse.
+        kid_src = set(src_of[k] for k in kids)
+        providers = sorted(rel_std(f) for f in files if f.endswith('.pr.c') and f not in kid_src)
+        if providers:
+            row['facts']['pr-providers'] = ' '.join(providers)
         row['dynamic'] = sum(dynamic.get(f, 0) for f in [e['src']] + files)
         for f in files:
             for cls, (n, site) in compiled[f]['warnings'].items():
@@ -1931,6 +1946,17 @@ def land(args):
     uni = universe()
     have_src = set(os.listdir(REF_SRC))
     have_inc = set(os.listdir(REF_INCLUDE))
+    # A model whose link took another process model's .pr.c in for a symbol does not link in the
+    # product unless that file is already compiled there: land copies support files only, and
+    # tpal_aal5_if_v2 so landed on 2026-12-30 and broke the build (TpalC_Aal5_UL_Handle_Name).
+    landed_src = set(os.path.basename(uni[m]['src']) for m in models)
+    short = {m: [p for p in rows[m]['facts'].get('pr-providers', '').split()
+                 if os.path.basename(p) not in have_src and os.path.basename(p) not in landed_src] for m in models}
+    short = {m: v for m, v in short.items() if v}
+    if short:
+        raise SystemExit('bulk_import: land would not link: %s (their link takes in another model\'s .pr.c for a '
+                         'symbol; defer the model or land the provider first)' % '; '.join(
+                             '%s needs %s' % (m, ', '.join(v)) for m, v in sorted(short.items())))
     files, headers = [], set()
     for m in models:
         files.append(uni[m]['src'])

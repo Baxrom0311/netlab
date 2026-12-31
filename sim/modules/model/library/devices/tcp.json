@@ -8,6 +8,20 @@
    "name": "tcp_traffic_analyzer",
    "modules": [
     {
+     "name": "tcp_traf_analyzer",
+     "kind": "processor",
+     "process_model": "tcp_traffic_analyzer",
+     "x": 154.0,
+     "y": 62.0,
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "Control Segments Collection",
+       "value": {"t":"bool","v":false}
+      }
+     ]
+    },
+    {
      "name": "pr_0",
      "kind": "receiver",
      "attrs": [
@@ -76,20 +90,6 @@
      "x": 246.0,
      "y": 108.0,
      "has_position": true
-    },
-    {
-     "name": "tcp_traf_analyzer",
-     "kind": "processor",
-     "process_model": "tcp_traffic_analyzer",
-     "x": 154.0,
-     "y": 62.0,
-     "has_position": true,
-     "attrs": [
-      {
-       "name": "Control Segments Collection",
-       "value": {"t":"bool","v":false}
-      }
-     ]
     }
    ],
    "connections": [

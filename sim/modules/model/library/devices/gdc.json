@@ -8,6 +8,86 @@
    "name": "ethernet_gdc_server_adv",
    "modules": [
     {
+     "name": "udp",
+     "kind": "processor",
+     "process_model": "rip_udp_v3",
+     "x": 200.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 292.0,
+     "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "arp",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 292.0,
+     "y": 292.0,
+     "has_position": true
+    },
+    {
+     "name": "tcp",
+     "kind": "processor",
+     "process_model": "tcp_manager_v3",
+     "x": 292.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
+     "name": "tpal",
+     "kind": "processor",
+     "process_model": "tpal_v3",
+     "x": 292.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "application",
+     "kind": "processor",
+     "process_model": "gna_clsvr_mgr",
+     "x": 292.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "rsvp",
+     "kind": "processor",
+     "process_model": "rsvp",
+     "x": 384.0,
+     "y": 154.0,
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "RSVP Protocol Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Waiting Time","value":{"t":"double","v":1.0}},{"name":"Refresh Interval","value":{"t":"double","v":30.0}},{"name":"Lifetime Multiplier","value":{"t":"double","v":3.0}},{"name":"Blockade Multiplier","value":{"t":"double","v":1.0}},{"name":"Preemption","value":{"t":"string","v":"Normal"}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Neighbor Configuration","value":{"t":"list","v":[]}},{"name":"Graceful Restart","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Restart Time","value":{"t":"int","v":120}},{"name":"Interface Based","value":{"t":"int","v":0}},{"name":"Refresh Interval","value":{"t":"int","v":5000}},{"name":"Refresh Misses","value":{"t":"int","v":3}}]}]}},{"name":"Prefix Filtering","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Access List Name","value":{"t":"string","v":"Specify..."}},{"name":"Default Deny Action","value":{"t":"int","v":0}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}}]}]}
+      }
+     ]
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 292.0,
+     "y": 246.0,
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "gateway",
+       "value": {"t":"bool","v":false}
+      },
+      {
+       "name": "ip processing information",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":1e+100}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
+      }
+     ]
+    },
+    {
      "name": "CPU",
      "kind": "processor",
      "process_model": "server_mgr",
@@ -26,33 +106,11 @@
      ]
     },
     {
-     "name": "GDC",
+     "name": "rip",
      "kind": "processor",
-     "process_model": "gdc_dispatch",
-     "x": 62.0,
+     "process_model": "rip_v3",
+     "x": 154.0,
      "y": 108.0,
-     "has_position": true,
-     "attrs": [
-      {
-       "name": "GDC Server Parameters",
-       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":true}},{"name":"GDC Server Port","value":{"t":"int","v":984}},{"name":"Solicitation Reception Address Table (SRAT)","value":{"t":"list","v":[]}},{"name":"Timers","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Prefix Lifetime Multiple","value":{"t":"double","v":3.0}}]}]}}]}]}
-      }
-     ]
-    },
-    {
-     "name": "application",
-     "kind": "processor",
-     "process_model": "gna_clsvr_mgr",
-     "x": 292.0,
-     "y": 62.0,
-     "has_position": true
-    },
-    {
-     "name": "arp",
-     "kind": "processor",
-     "process_model": "ip_arp_v4",
-     "x": 292.0,
-     "y": 292.0,
      "has_position": true
     },
     {
@@ -61,6 +119,14 @@
      "process_model": "dhcp_mgr",
      "x": 108.0,
      "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "mac",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 292.0,
+     "y": 338.0,
      "has_position": true
     },
     {
@@ -134,84 +200,18 @@
      "has_position": true
     },
     {
-     "name": "ip",
+     "name": "GDC",
      "kind": "processor",
-     "process_model": "ip_dispatch",
-     "x": 292.0,
-     "y": 246.0,
+     "process_model": "gdc_dispatch",
+     "x": 62.0,
+     "y": 108.0,
      "has_position": true,
      "attrs": [
       {
-       "name": "gateway",
-       "value": {"t":"bool","v":false}
-      },
-      {
-       "name": "ip processing information",
-       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":1e+100}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
+       "name": "GDC Server Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":true}},{"name":"GDC Server Port","value":{"t":"int","v":984}},{"name":"Solicitation Reception Address Table (SRAT)","value":{"t":"list","v":[]}},{"name":"Timers","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Prefix Lifetime Multiple","value":{"t":"double","v":3.0}}]}]}}]}]}
       }
      ]
-    },
-    {
-     "name": "ip_encap",
-     "kind": "processor",
-     "process_model": "ip_encap_v4",
-     "x": 292.0,
-     "y": 200.0,
-     "has_position": true
-    },
-    {
-     "name": "mac",
-     "kind": "queue",
-     "process_model": "ethernet_mac_v2",
-     "x": 292.0,
-     "y": 338.0,
-     "has_position": true
-    },
-    {
-     "name": "rip",
-     "kind": "processor",
-     "process_model": "rip_v3",
-     "x": 154.0,
-     "y": 108.0,
-     "has_position": true
-    },
-    {
-     "name": "rsvp",
-     "kind": "processor",
-     "process_model": "rsvp",
-     "x": 384.0,
-     "y": 154.0,
-     "has_position": true,
-     "attrs": [
-      {
-       "name": "RSVP Protocol Parameters",
-       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Waiting Time","value":{"t":"double","v":1.0}},{"name":"Refresh Interval","value":{"t":"double","v":30.0}},{"name":"Lifetime Multiplier","value":{"t":"double","v":3.0}},{"name":"Blockade Multiplier","value":{"t":"double","v":1.0}},{"name":"Preemption","value":{"t":"string","v":"Normal"}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Neighbor Configuration","value":{"t":"list","v":[]}},{"name":"Graceful Restart","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Restart Time","value":{"t":"int","v":120}},{"name":"Interface Based","value":{"t":"int","v":0}},{"name":"Refresh Interval","value":{"t":"int","v":5000}},{"name":"Refresh Misses","value":{"t":"int","v":3}}]}]}},{"name":"Prefix Filtering","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Access List Name","value":{"t":"string","v":"Specify..."}},{"name":"Default Deny Action","value":{"t":"int","v":0}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}}]}]}
-      }
-     ]
-    },
-    {
-     "name": "tcp",
-     "kind": "processor",
-     "process_model": "tcp_manager_v3",
-     "x": 292.0,
-     "y": 154.0,
-     "has_position": true
-    },
-    {
-     "name": "tpal",
-     "kind": "processor",
-     "process_model": "tpal_v3",
-     "x": 292.0,
-     "y": 108.0,
-     "has_position": true
-    },
-    {
-     "name": "udp",
-     "kind": "processor",
-     "process_model": "rip_udp_v3",
-     "x": 200.0,
-     "y": 154.0,
-     "has_position": true
     }
    ],
    "connections": [
