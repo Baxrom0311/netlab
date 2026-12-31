@@ -1352,3 +1352,35 @@ ip_pim_sm_support.ex.c	rp_info_pmh.5	handle	a pool handle from the kernel shim
 ip_pim_sm_support.ex.c	rp_info_pmo_defined.6	handle	once-flag: the pool beside it was defined
 ip_pim_sm_support.ex.c	rte_entry_pmh.25	handle	a pool handle from the kernel shim
 ip_pim_sm_support.ex.c	rte_entry_pmo_defined.26	handle	once-flag: the pool beside it was defined
+comm_station.pr.c	set_up_node	network	once-a-run flag (a file-scope int): the first comm_station to reach its init branch reads the trace flag and opens the animation viewer, and no other does; a second network in one process opens none
+comm_station.pr.c	vid	handle	the animation viewer handle, opened by the first station (op_anim_lprobe_anvid)
+comm_station.pr.c	mid	handle	the animation macro handle, created by the first station (op_anim_macro_create)
+comm_station.pr.c	trace_active	config	a trace flag read once, by the first station ("jammer")
+comm_station.pr.c	global_packet_load	network	packets sent by every comm_station of the network, summed for a global statistic
+comm_station.pr.c	global_bit_load	network	bits sent by every comm_station of the network, summed for a global statistic
+comm_station.pr.c	global_packet_sec_load	network	the network's packet load per second, from global_packet_load
+comm_station.pr.c	global_bit_sec_load	network	the network's bit load per second, from global_bit_load
+comm_station.pr.c	global_packet_thru	network	packets received by every comm_station of the network, summed for a global statistic
+comm_station.pr.c	global_bit_thru	network	bits received by every comm_station of the network, summed for a global statistic
+comm_station.pr.c	global_packet_sec_thru	network	the network's packet throughput per second, from global_packet_thru
+comm_station.pr.c	global_bit_sec_thru	network	the network's bit throughput per second, from global_bit_thru
+comm_station.pr.c	global_ete_delay	network	the last end-to-end delay any comm_station of the network measured, written to a global statistic
+comm_station.pr.c	global_spec_packet_load	network	the offered packet load of every comm_station of the network, summed at their init
+comm_station.pr.c	global_spec_bit_load	network	the offered bit load of every comm_station of the network, summed at their init
+jammer_auto_addr.ex.c	address_list.1	network	the list of every jammer-family node's address of the run (jam_address_resolve)
+jammer_auto_addr.ex.c	max_address.0	network	the next address jam_address_resolve hands out
+docsis_cmts.pr.c	lev_data_defined.1	handle	once-flag: the pool beside it was defined
+docsis_cmts.pr.c	lev_data_pmh.0	handle	a pool handle from the kernel shim
+docsis_cmts.pr.c	lev_info_elemnt_defined.3	handle	once-flag: the pool beside it was defined
+docsis_cmts.pr.c	lev_info_elemnt_pmh.2	handle	a pool handle from the kernel shim
+docsis_cmts.pr.c	svc_env_data_defined.5	handle	once-flag: the pool beside it was defined
+docsis_cmts.pr.c	svc_env_data_pmh.4	handle	a pool handle from the kernel shim
+docsis_cmts_rtp.pr.c	dbg_machine	constant	declared with -1 and never read or written again
+docsis_gw.ex.c	DocsisI_Addr_Map_Table	network	the network's ethernet-to-DOCSIS address map, filled by docsis_ethernet_mac_addr_map_build
+docsis_gw.ex.c	docsis_ethernet_addr_map_inited.0	handle	once-flag: DocsisI_Addr_Map_Table was created (docsis_ethernet_addr_map_initialize)
+docsis_msg_support.ex.c	mac_hdr_defined.3	handle	once-flag: the pool beside it was defined
+docsis_msg_support.ex.c	mac_hdr_pmh.2	handle	a pool handle from the kernel shim
+docsis_msg_support.ex.c	msg_hdr_pmh.0	handle	a pool handle from the kernel shim
+docsis_msg_support.ex.c	msg_hdr_pmo_defined.1	handle	once-flag: the pool beside it was defined
+docsis_support.ex.c	profile_name_hash_ptr.0	network	PHS profile name to suppression size, cached from the network's "PHS Profiles" data base entries (docsis_phs_suppress)
+docsis_support.ex.c	hash_table_created.1	handle	once-flag: profile_name_hash_ptr was created (docsis_phs_suppress)
