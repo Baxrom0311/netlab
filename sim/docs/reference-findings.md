@@ -5200,11 +5200,11 @@ should not spend it again.
   propagation delay) and `sim/modules/wireless/src/pipeline.cpp` (the receiver group); the
   placement read by `wireless::earth_anchor_of` in `sim/modules/wireless/src/medium.cpp`, and
   declared by `sim/modules/validate/src/case_wlan_11e.cpp`.
-- **What differed, and why:** the reference has no network that is not on its map.
+- **What differs:** (until the fix; the cause) the reference has no network that is not on its map.
   `WLAN-11e_study.nt.m` puts its metre subnet `WLAN Network` in the degree world at longitude
   -53.212, latitude 24.871, spans 0.679 by 0.496 degrees, and the reference measures the distance
-  between two nodes as the chord between their geocentric points, each point's longitude divided
-  by the cosine of its own latitude (K84). That mapping is not a rigid motion: 30 km east of the
+  between two nodes as the chord between their geocentric points, each point's longitude divided by
+  the cosine of its own latitude (K84). That mapping is not a rigid motion: 30 km east of the
   subnet's corner, a station 654 m north of the access point is about 1 m further from it on the
   earth than on the grid (890.035 against 889.056 m at one point of Video-1's path). Ours measured
   flat metres, so each station's received beacon power crossed -95 dBm (954.150 m in free space at
@@ -5216,9 +5216,9 @@ should not spend it again.
   losses, the reference's time from the earth distance and ours (before this) from the flat one,
   each to the beacon (the -1 is written at the end of the predicted beacon, or at the MAC's next
   event within 0.015 s). A network may now declare where it is (`corner latitude`, `corner
-  longitude` or `grid unit` "degrees" on its top object, from the document's `extensions`), and
-  the medium then measures every distance as the reference does; WLAN-11e_study declares the
-  subnet's corner. A network that declares nothing keeps flat metres and every distance it had.
+  longitude` or `grid unit` "degrees" on its top object, from the document's `extensions`), and the
+  medium then measures every distance as the reference does; WLAN-11e_study declares the subnet's
+  corner. A network that declares nothing keeps flat metres and every distance it had.
 - **Observable:** the AP connectivity of every station, and the throughput and delay around each
   roam.
 - **Tests:** `netlab_netmodel_tests` ("metre_grid_lat_long and geocentric give the reference's
