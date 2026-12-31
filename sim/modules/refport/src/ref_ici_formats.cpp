@@ -106,6 +106,9 @@ Table build() {
     return t;
 }
 
+// A function-local static: built on first use, once, however many partitions ask at the same
+// moment -- the language makes the initialisation thread-safe and the others wait for it -- and
+// immutable after. ctest netlab_refport_ici_table_first_use asks from eight threads in a fresh process.
 const Table& table() {
     static const Table t = build();
     return t;

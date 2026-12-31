@@ -8,7 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "netlab/ethernet/formats.hpp"
@@ -86,6 +88,30 @@ TEST_CASE("every reference ICI format builds, but one, which is refused by name"
 
 // Inside a process: outside one op_ici_create fails on the missing context before any format is
 // looked for.
+// The table is a function-local static (ref_ici_formats.cpp, table()), so the first call builds it
+// once however many partitions ask at once: the language guarantees one initialisation, and the
+// others wait for it. Asked here from eight threads together, each for every format; ASan and TSan
+// see the build race if there were one, and every thread must get the same immutable objects.
+TEST_CASE("the reference ICI table is built once, whichever thread asks first", "[refport][ici][k241]") {
+    constexpr int kThreads = 8;
+    std::vector<std::shared_ptr<const netlab::packet::Format>> got(kThreads);
+    std::vector<int> counted(kThreads, 0);
+    {
+        std::vector<std::jthread> pool;
+        for (int i = 0; i < kThreads; ++i) {
+            pool.emplace_back([i, &got, &counted] {
+                got[i] = netlab::refport::reference_ici_format("tdma_mac_ind");
+                counted[i] = netlab::refport::reference_ici_format_count().built;
+            });
+        }
+    }
+    for (int i = 0; i < kThreads; ++i) {
+        REQUIRE(got[i] != nullptr);
+        CHECK(got[i] == got[0]);
+        CHECK(counted[i] == 137);
+    }
+}
+
 TEST_CASE("vpn_init_req is refused by name", "[.ici_vpn_init_req_abort]") {
     Script script;
     script.begin = [] { nlri_vpn_init_req(); };

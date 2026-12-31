@@ -1890,6 +1890,10 @@ set_tests_properties(netlab_refport_state_audit PROPERTIES TIMEOUT 300)
 # src/ref_ici_formats.inc is what sim/tools/opnet/ici_default_check.py --write-inc writes from
 # sim/tools/opnet/ici_reference_defaults.tsv: the reference's ICI formats, which op_ici_create falls
 # back to for a format no module declares (finding K241). It needs no installation.
+# The table's first use from eight threads at once, alone in a fresh process so that nothing has
+# built it before (finding K241).
+add_test(NAME netlab_refport_ici_table_first_use
+  COMMAND netlab_refport_tests "the reference ICI table is built once, whichever thread asks first")
 add_test(NAME netlab_refport_ici_formats_current
   COMMAND ${CMAKE_COMMAND} -E env python3 -I
           ${CMAKE_SOURCE_DIR}/tools/opnet/ici_default_check.py --check-inc)
