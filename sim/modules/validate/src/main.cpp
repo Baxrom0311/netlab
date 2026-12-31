@@ -1091,8 +1091,11 @@ extern "C" const char* __lsan_default_suppressions() {
            // state for the run and have "No Termination Block" (refport/ref/src/
            // rpg_dispatcher.pr.c:671, rpg_mgr.pr.c:1623, rpg_onoff_source.pr.c:449). MEASURED
            // 2026-12-31 with these lines off, `run-stats rpg-self-similar-vs-exponential --seed
-           // 1415` (100 s, GCC 15.2 Debug ASan/UBSan): 6744 bytes in 56 allocations, every stack
-           // through one of the five names.
+           // 1415` (100 s, GCC 15.2 Debug ASan/UBSan): 6744 bytes in 56 allocations in 19 reports.
+           // The five direct ones: 336 bytes in 2 at rpg_mgr.pr.c:1340, 192 in 4 at
+           // rpg_onoff_source.pr.c:306, 160 in 4 ICIs at rpg_onoff_source.pr.c:300, and two of 80
+           // in 2 lists, at rpg_dispatcher.pr.c:529 and rpg_dispatcher.pr.c:168. Whether these five names cover all 19
+           // is NOT yet shown: the run with them on has not finished.
            "leak:rpg_dispatcher\n"
            "leak:rpg_dispatcher_sv_init\n"
            "leak:rpg_mgr\n"
