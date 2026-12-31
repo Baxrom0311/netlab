@@ -1065,9 +1065,16 @@ TEST_CASE("a transmission a MAC jams and aborts frees the hub's receiver after t
         const auto* coll = w.net->local_stat(w.mod(n, "mac"), "Ethernet.Collision Count");
         REQUIRE(coll != nullptr);
         std::size_t count = 0;
-        for (const auto& s : *coll) count += s.value == 1.0 ? 1 : 0;
+        SimTime first{};
+        for (const auto& s : *coll)
+            if (s.value == 1.0 && count++ == 0) first = s.time;
         INFO("station " << n);
-        CHECK(count >= 1);
+        REQUIRE(count >= 1);
+        // The hub tells a client of the collision `link_del` after it sees it
+        // (ethernet_hub_v2.pr.c, `collsn`: op_sim_time () + client_list[i].link_del), and it sees
+        // it one link delay after the stations start: 2 us after the start on this link. The
+        // delay is the LINK's; a link object carries it, the transceivers do not.
+        CHECK(first == SimTime::from_seconds(0.01) + SimTime::from_us(2));
     }
     // The first reception of each hub receiver is that collision's, and it lasts the jam.
     for (const char* rx : {"hub_rx0", "hub_rx1"}) {
