@@ -93,6 +93,12 @@ using namespace netlab::process;
 extern "C" const char* __lsan_default_suppressions();
 extern "C" const char* __lsan_default_suppressions() {
     return "leak:ip_encap_v4\n"
+           // mobile_ip_reg_mgr (tests/test_mobile_ip_reg.cpp), three of the reference's own: the UDP
+           // command ICI it creates at ref/src/mobile_ip_reg_mgr.pr.c:444 is a state variable kept for
+           // the process's life (no termination block); and its second discovery at :419 into the
+           // list of its first at :407 drops the first's result cell, since oms_pr_process_discover
+           // re-initialises the list it is given (utilities/oms/oms_pr.ex.c:184), as ours does
+           "leak:mobile_ip_reg_mgr.pr.c\n"
            // ams_atm_gw.ex.c:296 frees each visited record, and :301 -> :699 then frees the LIST with
            // op_prg_mem_free, which leaves its cells: 24 bytes per module walked, per call. The
            // reference's own defect (finding K90 (e)).

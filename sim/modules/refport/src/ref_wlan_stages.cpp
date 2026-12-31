@@ -25,6 +25,8 @@ namespace {
 
 // OMSC_JAMMER_ENCAP_FLAG_INDEX (ref/include/jammers.h:29), which wlan_power.ps.c:156 tests.
 constexpr int kJammerEncapFlag = 24;
+// OPC_TDA_RA_TX_CH_OBJID (kernel_include/p_td_const.h), as WirelessShared::write_tda numbers it.
+constexpr int kTdaTxChObjid = 68;
 
 // `op_pk_nfd_get_dbl (pkptr, "Tx Data Rate", &tx_drate)` (wlan_txdel.ps.c:44).
 double frame_rate(const netmodel::TransmissionData& td, const netmodel::StageContext& c) {
@@ -80,8 +82,18 @@ netmodel::Stage wlan_power_stage(const wireless::WirelessShared& shared, netmode
                                                   &refused);
         if ((refused & NL_WLAN_POWER_REFUSED_ACCEPT_FIELD) != 0)
             unimplemented("wlan_power.ps.c:199-201 (a promoted neighbour-BSS frame's Accept field)");
-        if ((refused & NL_WLAN_POWER_REFUSED_BEACON_EVAL) != 0)
-            unimplemented("wlan_power.ps.c:238-277 (wlan_ap_reliability_eval for a beacon-scanning receiver)");
+        if ((refused & NL_WLAN_POWER_REFUSED_BEACON_EVAL) != 0 && c.packet != nullptr && c.packet->valid()) {
+            // :246-260 and :272-285, the reference's own calls (src/ref_wlan_power.c). In scan mode
+            // wlan_ap_reliability_eval reads OPC_TDA_RA_TX_CH_OBJID (wlan_support.ex.c:1157, :1165),
+            // which the reference's kernel sets before any stage runs and this medium writes only
+            // at delivery (WirelessShared::write_tda): it is set here, to the value write_tda gives
+            // it. The packet is the receiver's own copy (RadioReceiver's Reception), not const
+            // there, and a frame that reaches this branch is noise and is destroyed, not delivered.
+            auto& pk = const_cast<packet::Packet&>(*c.packet);
+            if (const auto t = shared.radio_of(td.tx); t && shared.radio(*t).channel_obj != process::kInvalidObjId)
+                (void)process::kp::op_td_set_dbl(pk, kTdaTxChObjid, static_cast<double>(shared.radio(*t).channel_obj));
+            (void)nl_wlan_power_beacon_eval(*state, &pk);
+        }
         if (status == NL_WLAN_POWER_NOISE) td.match = netmodel::MatchStatus::Noise;
         if (status == NL_WLAN_POWER_VALID) td.match = netmodel::MatchStatus::Valid;
     };

@@ -1540,6 +1540,10 @@ add_executable(netlab_refport_tests
   tests/test_nlua_probe.cpp
   tests/encap_req_ptr_probe.c
   tests/test_encap_req_pointer.cpp
+  tests/typed_ptr_probe.c
+  tests/test_typed_ptr_probe.cpp
+  tests/test_kernel_constants_behaviour.cpp
+  tests/test_mobile_ip_reg.cpp
   tests/test_k124_atm_cell_size.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
@@ -1596,6 +1600,10 @@ set_source_files_properties(tests/k121_ici_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/encap_req_ptr_probe.c is OURS and C for the reason tests/tail_c_probe.h gives.
 set_source_files_properties(tests/encap_req_ptr_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/typed_ptr_probe.c is OURS: reference-shaped calls with typed pointers and procedures and no
+# cast, which compile only through the C covers in include/opnet.h.
+set_source_files_properties(tests/typed_ptr_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/nlua_probe.c is OURS: the unset-attribute VM probe's process code, INCLUDED from the probe's
 # own directory so that the text the reference runs and the text run here are one file.
@@ -1895,6 +1903,26 @@ add_test(NAME netlab_refport_refuses_starburst_two_partitions
           "-DNETLAB_MESSAGE=op_sim_info_get (OPC_SIM_INFO_EXECUTED_EVENTS) with more than one partition"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_starburst_two_partitions PROPERTIES TIMEOUT 120)
+# Three kernel procedures the bulk census found declared wrong or missing, which select behaviour
+# this product does not have: each refuses by name (tests/test_kernel_constants_behaviour.cpp).
+add_test(NAME netlab_refport_refuses_sim_info_network_dir
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.sim_info_network_dir_abort]
+          "-DNETLAB_MESSAGE=op_sim_info_get (OPC_SIM_INFO_NETWORK_DIR) -- no network model is read from a directory"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_sim_info_network_dir PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_prg_mem_stats_print
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.prg_mem_stats_short_abort]
+          "-DNETLAB_MESSAGE=prg_mem_stats_print (PRGC_MEMSTATS_SHORT) -- this product keeps no per-category memory accounting to tabulate"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_prg_mem_stats_print PROPERTIES TIMEOUT 120)
+add_test(NAME netlab_refport_refuses_pk_bcast_unique
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.pk_bcast_unique_abort]
+          "-DNETLAB_MESSAGE=op_pk_bcast_unique -- the bus and radio transmission here deliver to every receiver and cannot be restricted to one node"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_pk_bcast_unique PROPERTIES TIMEOUT 120)
 # serial_hub reads each linked router's IP interface table at its initialisation, which in another
 # partition that partition's thread is building concurrently: ip_support_module_data_get refuses it
 # by name (src/ref_ip_support.cpp), decided from the node's partition and modules before any
