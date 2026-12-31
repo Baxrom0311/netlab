@@ -402,6 +402,52 @@ TEST_CASE("an RPG row addressed to a MAC address no station has ends the run in 
           std::string::npos);
 }
 
+// A switch port's MAC has an address and is not a station: the reference's MAC marks it an invalid
+// destination in the pool (its START exit, `oms_aa_dest_status_set (...,
+// OmsC_Aa_Invalid_Destination)`), and rpg_mgr.pr.c:877-887 refuses a row addressed to it in the
+// same words as an address nobody has ("or the MAC at that address is registered as invalid
+// destination (e.g. a switch MAC)").
+namespace {
+// s1 and s2 on ports 0 and 1 of a library four-port switch whose port 0 MAC is given address 9.
+void rpg_pair_through_switch(World& w, std::int64_t s1_sends_to) {
+    w.add("ethernet_rpg_station_adv", "s1");
+    w.add("ethernet4_switch_adv", "sw");
+    w.add("ethernet_rpg_station_adv", "s2");
+    w.link("s1_sw", "s1", "hub_tx0", "hub_rx0", "sw", "hub_tx_0", "hub_rx_0");
+    w.link("s2_sw", "s2", "hub_tx0", "hub_rx0", "sw", "hub_tx_1", "hub_rx_1");
+    w.net->set_attr(w.mod("s1", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{1}});
+    w.net->set_attr(w.mod("s2", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{2}});
+    w.net->set_attr(w.mod("sw", "mac_0"), "MAC Parameters.Address", process::AttrValue{std::int64_t{9}});
+    rpg_row(w, "s1", s1_sends_to);
+    rpg_row(w, "s2", 1);
+    w.preregister();
+}
+}  // namespace
+
+TEST_CASE("two RPG stations addressed by MAC address reach each other through a library switch",
+          "[devices][ptp_multichannel][rpg][w53]") {
+    World w;
+    rpg_pair_through_switch(w, 2);
+    // The switch's ports forward after two forward delays of 2 s (ethernet/src/bridge.cpp).
+    const bool ran = w.net->run_until(SimTime::from_seconds(6)).has_value();
+    INFO(w.net->end_message());
+    REQUIRE(ran);
+    REQUIRE_FALSE(w.net->sim_ended());
+    CHECK(w.net->errors().empty());
+    CHECK(rpg_writes(w, "s1", "RPG.Traffic Sent (packets/sec)") > 50);
+    CHECK(rpg_writes(w, "s2", "RPG.Traffic Received (packets/sec)") > 50);
+    CHECK(rpg_writes(w, "s1", "RPG.Traffic Received (packets/sec)") > 50);
+}
+
+TEST_CASE("an RPG row addressed to a switch port's MAC address ends the run in the model's words",
+          "[devices][ptp_multichannel][rpg][w53]") {
+    World w;
+    rpg_pair_through_switch(w, 9);
+    (void)w.net->run_until(SimTime::from_seconds(1));
+    REQUIRE(w.net->sim_ended());
+    CHECK(w.net->end_message().find("registered as invalid destination (e.g. a switch MAC)") != std::string::npos);
+}
+
 TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
           "[devices][ptp_multichannel][links]") {
     // ethernet_pkt_analyzer_adv holds ip_dispatch and our ip_arp_v4. Until 2026-12-25 its run ended
