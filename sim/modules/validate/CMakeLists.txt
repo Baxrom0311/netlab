@@ -163,6 +163,11 @@ target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catc
 add_test(NAME netlab_wlan_11e_smoke COMMAND netlab_wlan_11e_tests "[w11e][smoke]")
 add_test(NAME netlab_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[w11e][determinism]")
 add_test(NAME netlab_wlan_11e_moving COMMAND netlab_wlan_11e_tests "[w11e][moving]")
+# The moving test (300 s, the roaming regression guard: every station leaves BSS 1 and joins BSS 2)
+# has no label, so every ordinary `ctest` runs it. It is not `long` although it is short enough
+# (156 s under Clang 21.1.8 Debug with ASan and UBSan, 2026-12-31): the long gate is run as
+# `ninja netlab-validate && ctest -L "long|agreement"`, and that target does not build
+# netlab_wlan_11e_tests, so a `long` label would make the gate report it as not run.
 # The scenario's whole 720 s, once and at 1, 2 and 4 threads. Label `extended`, NOT `long`: `long`
 # is the gate every wlan/refport change runs, and these would triple it. The label must not CONTAIN
 # `long` either, because ctest's -L is a regular expression: `xlong`, the first name, was picked up
