@@ -5,6 +5,9 @@
 // two seconds at 1, 2 and 4 threads, bit for bit. No reference figure is compared: nothing of the
 // reference has been captured for this scenario. The stations stand still for the scenario's first
 // three minutes (WLAN-11e_study.trj), so two seconds exercise the HCF MAC and not roaming.
+// [w11e][moving]: 300 s, past the stations' first move, which must run clean and roam.
+// [.w11e-full] and [.w11e-full-determinism]: the scenario's whole 720 s, once and at 1, 2 and 4
+// threads (label `long`).
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -78,6 +81,110 @@ Window local(const Run& r, process::ObjId m, std::string_view name) {
     return w;
 }
 
+// The samples of a local statistic dated in [t0, t1).
+double count_in(const Run& r, process::ObjId m, std::string_view name, double t0, double t1) {
+    double n = 0;
+    if (const auto* s = r.net->local_stat(m, name))
+        for (const auto& sm : *s)
+            if (!std::isnan(sm.value) && sm.time.seconds() >= t0 && sm.time.seconds() < t1) n += 1;
+    return n;
+}
+
+// `Wireless Lan.AP Connectivity` as the BSS ids a MAC recorded, in order, each with the time it was
+// first recorded: wlan_mac_hcf.pr.c:12644 and :12978 write the BSS joined, :10520 and :12685
+// WLANC_AP_UNCONNECTED (-1).
+std::string connectivity(const Run& r, process::ObjId mac) {
+    std::string out;
+    double last = std::nan("");
+    if (const auto* s = r.net->local_stat(mac, "Wireless Lan.AP Connectivity"))
+        for (const auto& sm : *s)
+            if (!std::isnan(sm.value) && sm.value != last) {
+                char b[64];
+                std::snprintf(b, sizeof b, "%s%g@%.3f", out.empty() ? "" : " ", sm.value, sm.time.seconds());
+                out += b;
+                last = sm.value;
+            }
+    return out;
+}
+
+// The stations stand still until 180 s (WLAN-11e_study.trj): each node's packets received, media
+// access delay samples and AP connectivity, before and after that instant. Returns the number of
+// stations whose MAC recorded more than one BSS id.
+int report(const Run& r, double until_s) {
+    int changed = 0;
+    std::printf("%-28s %21s %21s  %s\n", "", "sink rcvd <180|>=180", "MAD n <180|>=180", "AP connectivity");
+    for (const auto& n : r.nodes) {
+        const process::ObjId mac = n.dev.module("wireless_lan_mac");
+        const process::ObjId sink = n.dev.module("sink");
+        const char* rc = "Traffic Sink.Traffic Received (packets)";
+        const char* md = "Wireless Lan.Media Access Delay (sec)";
+        const std::string conn = connectivity(r, mac);
+        std::printf("%-28s %10.0f|%-10.0f %10.0f|%-10.0f  %s\n", n.name.c_str(), count_in(r, sink, rc, 0, 180),
+                    count_in(r, sink, rc, 180, until_s + 1), count_in(r, mac, md, 0, 180),
+                    count_in(r, mac, md, 180, until_s + 1), conn.c_str());
+        if (n.name.find("QAP") == std::string::npos && conn.find(' ') != std::string::npos) ++changed;
+    }
+    std::fflush(stdout);
+    return changed;
+}
+
+using Series = std::vector<std::vector<process::Sample>>;
+
+Series series(const Run& r) {
+    Series out;
+    for (const char* g : {"Wireless LAN.Load (bits/sec)", "Wireless LAN.Throughput (bits/sec)",
+                          "Wireless LAN.Delay (sec)", "Wireless LAN.Media Access Delay (sec)"})
+        out.push_back(r.net->global_stat(g));
+    for (const auto& n : r.nodes) {
+        for (const char* l : {"Wireless Lan.Delay (sec)", "Wireless Lan.Media Access Delay (sec)",
+                              "Wireless Lan.AP Connectivity"}) {
+            const auto* s = r.net->local_stat(n.dev.module("wireless_lan_mac"), l);
+            out.push_back(s != nullptr ? *s : std::vector<process::Sample>{});
+        }
+        const auto* s = r.net->local_stat(n.dev.module("sink"), "Traffic Sink.Traffic Received (packets)");
+        out.push_back(s != nullptr ? *s : std::vector<process::Sample>{});
+    }
+    return out;
+}
+
+bool same(const Series& a, const Series& b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (a[i].size() != b[i].size()) return false;
+        for (std::size_t j = 0; j < a[i].size(); ++j)
+            if (a[i][j].time != b[i][j].time ||
+                std::bit_cast<std::uint64_t>(a[i][j].value) != std::bit_cast<std::uint64_t>(b[i][j].value))
+                return false;
+    }
+    return true;
+}
+
+// Determinism (CONTRACT.md), for a run of until_s: the same seed at 1, 2 and 4 threads gives the
+// same events and the same samples, bit for bit. One partition: the medium and every radio share
+// one (WirelessShared), and the reference's WLAN MAC refuses a second (finding K50). One Network at
+// a time: the reference library's state is one per process, and a second Network alive beside the
+// first is refused (abort). So each run is reduced and dropped.
+void check_determinism(double until_s) {
+    const auto run_once = [&](std::uint32_t threads) {
+        const Run r = run(1415, until_s, threads);
+        std::printf("%u thread(s): %.1f s wall\n", threads, r.wall_s);
+        return std::pair{r.net->sim().events_executed(), series(r)};
+    };
+    const auto [events, ref] = run_once(1);
+    std::size_t samples = 0;
+    for (const auto& s : ref) samples += s.size();
+    std::printf("%g s, 1 thread: %llu events, %zu samples\n", until_s, static_cast<unsigned long long>(events),
+                samples);
+    std::fflush(stdout);
+    REQUIRE(samples > 100);
+    for (std::uint32_t threads : {2u, 4u}) {
+        INFO("threads " << threads);
+        const auto [e, got] = run_once(threads);
+        CHECK(e == events);
+        CHECK(same(got, ref));
+    }
+}
+
 }  // namespace
 
 TEST_CASE("WLAN-11e_study: two seconds of the eleven nodes run clean on the HCF MAC", "[w11e][smoke]") {
@@ -109,53 +216,32 @@ TEST_CASE("WLAN-11e_study: two seconds of the eleven nodes run clean on the HCF 
     std::fflush(stdout);
 }
 
-// Determinism (CONTRACT.md): the same seed at 1, 2 and 4 threads gives the same events and the same
-// samples, bit for bit. One partition: the medium and every radio share one (WirelessShared), and
-// the reference's WLAN MAC refuses a second (finding K50).
 TEST_CASE("WLAN-11e_study: two seconds give one result at every thread count", "[w11e][determinism]") {
-    const auto series = [](const Run& r) {
-        std::vector<std::vector<process::Sample>> out;
-        for (const char* g : {"Wireless LAN.Load (bits/sec)", "Wireless LAN.Throughput (bits/sec)",
-                              "Wireless LAN.Delay (sec)", "Wireless LAN.Media Access Delay (sec)"})
-            out.push_back(r.net->global_stat(g));
-        for (const auto& n : r.nodes) {
-            for (const char* l : {"Wireless Lan.Delay (sec)", "Wireless Lan.Media Access Delay (sec)",
-                                  "Wireless Lan.AP Connectivity"}) {
-                const auto* s = r.net->local_stat(n.dev.module("wireless_lan_mac"), l);
-                out.push_back(s != nullptr ? *s : std::vector<process::Sample>{});
-            }
-            const auto* s = r.net->local_stat(n.dev.module("sink"), "Traffic Sink.Traffic Received (packets)");
-            out.push_back(s != nullptr ? *s : std::vector<process::Sample>{});
-        }
-        return out;
-    };
-    const auto same = [](const std::vector<std::vector<process::Sample>>& a,
-                         const std::vector<std::vector<process::Sample>>& b) {
-        if (a.size() != b.size()) return false;
-        for (std::size_t i = 0; i < a.size(); ++i) {
-            if (a[i].size() != b[i].size()) return false;
-            for (std::size_t j = 0; j < a[i].size(); ++j)
-                if (a[i][j].time != b[i][j].time ||
-                    std::bit_cast<std::uint64_t>(a[i][j].value) != std::bit_cast<std::uint64_t>(b[i][j].value))
-                    return false;
-        }
-        return true;
-    };
-    // One Network at a time: the reference library's state is one per process, and a second
-    // Network alive beside the first is refused (abort). So each run is reduced and dropped.
-    const auto run_once = [&](std::uint32_t threads) {
-        const Run r = run(1415, 2.0, threads);
-        return std::pair{r.net->sim().events_executed(), series(r)};
-    };
-    const auto [events, ref] = run_once(1);
-    std::size_t samples = 0;
-    for (const auto& s : ref) samples += s.size();
-    std::printf("1 thread: %llu events, %zu samples\n", static_cast<unsigned long long>(events), samples);
-    REQUIRE(samples > 100);
-    for (std::uint32_t threads : {2u, 4u}) {
-        INFO("threads " << threads);
-        const auto [e, got] = run_once(threads);
-        CHECK(e == events);
-        CHECK(same(got, ref));
-    }
+    check_determinism(2.0);
+}
+
+// Past the stations' first move (180 s, WLAN-11e_study.trj): 120 s later they are 1600 m east, beside
+// the QAP of BSS 2 and 1600 m from the nQAP they started with. Roaming is exercised: a station that
+// scans hears the other stations' frames on overlapping channels, which the wlan_power stage
+// promotes to valid and marks as a neighbour BSS's (wlan_power.ps.c:194-201).
+TEST_CASE("WLAN-11e_study: 300 s, past the stations' first move, run clean", "[w11e][moving]") {
+    Run r = run(1415, 300.0);
+    std::printf("300 s, seed 1415: %llu events, %.1f s wall\n",
+                static_cast<unsigned long long>(r.net->sim().events_executed()), r.wall_s);
+    const int changed = report(r, 300.0);
+    CHECK(changed > 0);
+}
+
+// The scenario's whole duration, 720 s (WLAN-11e_study.seq), and its determinism. Registered with
+// the label `long` (CMakeLists.txt).
+TEST_CASE("WLAN-11e_study: the whole 720 s run clean", "[.w11e-full]") {
+    Run r = run(1415, 720.0);
+    std::printf("720 s, seed 1415: %llu events, %.1f s wall\n",
+                static_cast<unsigned long long>(r.net->sim().events_executed()), r.wall_s);
+    const int changed = report(r, 720.0);
+    CHECK(changed > 0);
+}
+
+TEST_CASE("WLAN-11e_study: the whole 720 s give one result at every thread count", "[.w11e-full-determinism]") {
+    check_determinism(720.0);
 }

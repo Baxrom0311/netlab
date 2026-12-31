@@ -162,6 +162,13 @@ target_include_directories(netlab_wlan_11e_tests PRIVATE src)
 target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
 add_test(NAME netlab_wlan_11e_smoke COMMAND netlab_wlan_11e_tests "[w11e][smoke]")
 add_test(NAME netlab_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[w11e][determinism]")
+add_test(NAME netlab_wlan_11e_moving COMMAND netlab_wlan_11e_tests "[w11e][moving]")
+# The scenario's whole 720 s, once and at 1, 2 and 4 threads: long, with the PCF gate's label.
+add_test(NAME netlab_wlan_11e_long_full COMMAND netlab_wlan_11e_tests "[.w11e-full]")
+add_test(NAME netlab_wlan_11e_long_determinism COMMAND netlab_wlan_11e_tests "[.w11e-full-determinism]")
+set_tests_properties(netlab_wlan_11e_moving PROPERTIES TIMEOUT 2400)
+set_tests_properties(netlab_wlan_11e_long_full PROPERTIES LABELS long TIMEOUT 3600)
+set_tests_properties(netlab_wlan_11e_long_determinism PROPERTIES LABELS long TIMEOUT 10800)
 
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links
