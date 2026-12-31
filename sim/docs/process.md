@@ -1230,8 +1230,11 @@ nodes out, joins the confinement groups with the groups its zero-delay and force
 made, and deals the groups round-robin in file order as before. `model::instantiate_network` (a
 network of library devices) does the same with its bus-segment groups, reading each node's models
 the way `instantiate_device` will (`document_process_model` for processors and queues,
-`transceiver_model` for transceivers). Nodes no constraint names are distributed exactly as
-before, so a network with nothing confined gets the layout it always had. Measured by
+`transceiver_model` for transceivers). A network with nothing confined gets the layout it always
+had. In one that holds a confined model the other nodes are still dealt round-robin in file order,
+so a node after the confined group can land in a different partition than before - one group
+takes one turn of the deal where its nodes took several - which changes no result, because results
+do not depend on the layout (the determinism contract). Measured by
 `netlab_registry_tests "[confinement]"` (two `dist_source` nodes among two source-to-sink pairs:
 the layout at 2, 4 and 6 partitions, and every sample of every statistic identical to the
 unpartitioned run at 1, 2 and 4 partitions times 1, 2 and 4 threads), by
