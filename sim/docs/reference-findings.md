@@ -15363,7 +15363,7 @@ should not spend it again.
   the MAC reads it (`ethernet_mac_v2.pr.c:541`, `op_ima_obj_attr_get (..., "Promiscuous Mode", ...)`).
 - **Ours:** as found (the preset table, its script and its check were removed on 2026-12-31, branch
   `sim/device-attrs-apply-mac`, when `sim/modules/model/src/device_instance.cpp` began writing the
-  documents' carried `MAC Parameters` rows instead): `nd_mac_parameter_presets.py:41` (`MODELS` is `eth_mac_v2`,
+  documents' carried `MAC Parameters` rows instead): line 41 of the removed script nd_mac_parameter_presets.py (`MODELS` is `eth_mac_v2`,
   `fddi_mac_v4`, `tr_mac_op_v2`: `ethernet_mac_v2` is not read), so
   `module_attr_presets.tsv` holds no row for any
   `ethernet_mac_v2`, and a document-built port MAC keeps the model's default, Promiscuous Mode off;
