@@ -5,8 +5,8 @@
 reference's own `wlan_dispatch`, `wlan_mac_hcf`, `wlan_mac` and `wlan_mac_interface`
 (`sim/modules/validate/src/case_wlan_11e.cpp`). It runs its 720 s clean, the stations roam from BSS
 1 to BSS 2 to BSS 3, and it gives one result at 1, 2 and 4 threads (sections 7 to 9). Over the
-twenty declared seeds, of the 79 statistics compared 9 are equal to the reference's, 52 inside
-their bands, 11 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). No
+twenty declared seeds, of the 79 statistics compared 9 are equal to the reference's, 53 inside
+their bands, 10 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). No
 `ValidationCase` exists yet. Sections 3 to 5 are the first run of 2026-12-30, kept as they were.
 
 ## 1. What the network is
@@ -202,24 +202,31 @@ then leaves the statistic high after the locked frame ends. W62 records it as ru
 All on 2026-12-31, with the builds named.
 
 - **300 s, `netlab_wlan_11e_moving`** (Clang 21.1.8 Debug with ASan and UBSan, `eb3bc344`):
-  passes in 156 s of wall time, 4 658 186 events, no error. Every station leaves BSS 1 and joins
+  passes in 156 s of wall time, 4 658 186 events, no error. On the tip with main `d9620672`
+  merged (`46eaeb48`, same build): passes in 166 s. Every station leaves BSS 1 and joins
   BSS 2; the access points send nothing. It carries no ctest label, so every ordinary `ctest` runs
   it (why not `long`: the comment at its `add_test` in `sim/modules/validate/CMakeLists.txt`).
 - **720 s, the twenty declared seeds** (`netlab_wlan_11e_tests "[.w11e-seed]"`, GCC 15.2 Release,
-  `eb3bc344`, four at a time): all twenty run clean, no interrupt in the past, 11 119 313 to
-  11 271 205 events and 6.4 to 8.8 s of wall time each. The reference's runs: 12 268 654 to
+  four at a time): at `46eaeb48` all twenty run clean, no interrupt in the past, 11 120 229 to
+  11 268 808 events and 9.9 to 16.0 s of wall time each, the machine shared. At `eb3bc344`, before
+  main `d9620672` was merged, the same, with 11 119 313 to 11 271 205 events: that merge moves every
+  run a little (which of main's changes does was not traced). The reference's runs: 12 268 654 to
   12 383 228 events (`sim/tools/opnet/probes/wlan-11e-study/run.txt`).
 - **The label `extended`.** The whole 720 s once, and at 1, 2 and 4 threads compared bit for bit,
   are `netlab_validate_suite_extended_wlan_11e_full` and
   `netlab_validate_suite_extended_wlan_11e_determinism`, label `extended`: `ctest -L extended`
   runs exactly these and `-LE extended` leaves them out; their names carry `validate_suite`, so
   the usual `-E "collisions|validate_suite"` leaves them out too. Both passed in 25 s from the
-  Release tree of `eb3bc344`. The first label was `xlong`, which `ctest -L "long|agreement"`
+  Release tree of `eb3bc344`, and in 31 s from that of `46eaeb48`. The first label was `xlong`, which `ctest -L "long|agreement"`
   matched, because `-L` is a regular expression: the long gate of `86ef6c5e`'s Release tree ran
   the 720 s test with the others. A label containing `long` is not usable.
 - **The other cases.** W60 and W62 change the run path of every refport WLAN case, so the long
   gate (`wlan-pcf-vs-dcf`, 21 tests) and the agreement tests were run from Release trees of the
-  tip and of main, and their reports compared. CMP141
+  tip and of main, and their reports compared. From GCC 15.2 Release trees of the tip (`46eaeb48`,
+  all targets built) and of main `d9620672` (`netlab-validate` built), `ctest -j4 -L
+  "long|agreement"` passed 33 of 33 on each, and the 12 report files the two runs wrote (the ten
+  suite cases, the coax gate, `wlan-pcf-vs-dcf`; 19 732 JSON leaves) are byte-identical
+  (2026-12-31). Nothing outside this case moved.
 
 ## 10. The capture (2026-12-31)
 
@@ -232,24 +239,25 @@ three log entries, all notices; every station roamed twice, to BSS 2 and then BS
 
 ## 11. The comparison (2026-12-31)
 
-`reduce11e.py ours` on the twenty runs of section 9 (`eb3bc344`, GCC 15.2 Release), then
+`reduce11e.py ours` on the twenty runs of section 9 (`46eaeb48`, GCC 15.2 Release), then
 `sim/tools/opnet/band_rule.py` against `ref.samples`, with the band rule of section 6 unchanged.
 Of 79 statistics: 9 equal (zero on both sides: the access points' loads, and their throughput
-while the stations stand still), 52 inside their bands, 11 outside, 7 invalid.
+while the stations stand still), 53 inside their bands, 10 outside, 7 invalid. The runs of
+`eb3bc344` gave 52, 11 and 7: Background-2's delay, there just outside its band (W66).
 
 | statistic, window [180, 720) | ours | reference | difference | band | finding |
 |---|---|---|---|---|---|
 | global media access delay | 0.0318 s | 0.0110 s | +189 % | 20 % | W64 |
-| Reversed QAP throughput | 14 921 bit/s | 10 505 bit/s | +42.0 % | 7 % | W64 |
-| Default QAP throughput | 24 278 bit/s | 19 739 bit/s | +23.0 % | 6 % | W64 |
-| global throughput | 756 785 bit/s | 746 440 bit/s | +1.39 % | 0.7 % | W64 |
-| Background-2 delay | 0.008355 s | 0.008093 s | +3.24 % | 3 % | W66 |
+| Reversed QAP throughput | 14 920 bit/s | 10 505 bit/s | +42.0 % | 7 % | W64 |
+| Default QAP throughput | 24 274 bit/s | 19 739 bit/s | +23.0 % | 6 % | W64 |
+| global throughput | 756 771 bit/s | 746 440 bit/s | +1.38 % | 0.7 % | W64 |
 | first roam, six stations | 0.02 to 0.12 s later | | | | W63 |
+| Background-2 delay (inside, at 4.6 standard errors) | 0.008373 s | 0.008093 s | +3.46 % | 4 % | W66 |
 
 The first roams were declared reported, not banded; the tool bands them anyway, and Voice-1's and
 Video-2's fall inside only because the reference's seed 6939 has an extra early roam for both (W63).
 The 7 invalid statistics are the delays over [180, 720) of the two QAPs, Background-1, Voice-2,
-Best Effort-1, Video-1 and the global delay: our runs recorded 71 samples of about -3e100 s in
+Best Effort-1, Video-1 and the global delay: our runs recorded 66 samples of about -3e100 s in
 them, frames that reached `op_pk_stamp_time_get` never stamped (W65). `band_rule.py` marks a
 statistic with such a run INVALID since this comparison; before, four of the seven came out
 inside bands that those runs had widened past any value.

@@ -5110,8 +5110,10 @@ should not spend it again.
   ported MAC runs is the only band test, as in the reference. Where nothing roams the reduce ends
   with the same group, and no existing case moved (the comparison in
   `sim/validation/cases/wlan-11e-study.md`, section 9). Test: `netlab_wlan_11e_moving` requires
-  every station to join BSS 2 by 300 s.
-FALSIFY_W60
+  every station to join BSS 2 by 300 s. With the medium's pruning turned back on alone, on the
+  merged tip (Clang 21.1.8 Debug with ASan and UBSan, `46eaeb48`, 2026-12-31), the test fails: every
+  station loses BSS 1 (Background-1 at 229.625 s, Voice-1 at 266.101 s) and none joins BSS 2 (8
+  failed checks, one a station).
 
 ### W61 — WLAN-11e_study's three access points generated traffic here; the reference's send nothing
 
@@ -5192,17 +5194,24 @@ FALSIFY_W60
 - **Ours:** the same code, on the propagation of `sim/modules/wireless/src/pipeline.cpp` and the
   receiver of `sim/modules/wireless/src/medium.cpp`.
 - **What differs:** the time of each station's first `-1` in `Wireless Lan.AP Connectivity`,
-  twenty-run means, ours then the reference's: Background-1 229.623 and 229.524 s, Best Effort-1
-  230.903 and 230.823, Video-1 239.083 and 238.962, Best Effort-2 244.303 and 244.282, Background-2
-  251.723 and 251.634, Voice-2 254.023 and 253.982, Voice-1 266.102 and 266.022, Video-2 274.222
+  twenty-run means, ours then the reference's: Background-1 229.624 and 229.524 s, Best Effort-1
+  230.903 and 230.823, Video-1 239.082 and 238.962, Best Effort-2 244.303 and 244.282, Background-2
+  251.723 and 251.634, Voice-2 254.022 and 253.982, Voice-1 266.103 and 266.022, Video-2 274.222
   and 274.183. For Voice-1 and Video-2 the reference's figure leaves out seed 6939, where both lose
   BSS 1 at 253.98 s and rejoin it at 254.5 s; ours do not in that seed. For every station each of
   our twenty times is later than each of the reference's; over its seeds each side spreads by at
-  most 0.031 s. The later changes of BSS lag by the same order, to the 0.1 s the roam listing
-  resolves. Producer: `reduce11e.py` on the twenty `netlab_wlan_11e_tests "[.w11e-seed]"` runs of
-  `eb3bc344`, Release GCC 15.2, 2026-12-31, against the capture of the same day.
+  most 0.03 s. The later changes of BSS lag by the same order, to the 0.1 s the roam listing
+  resolves. Producer: `reduce11e.py` and `band_rule.py` on the twenty
+  `netlab_wlan_11e_tests "[.w11e-seed]"` runs of the tip with main `d9620672` merged (`46eaeb48`),
+  Release GCC 15.2, 2026-12-31, against the capture of the same day. The runs of `eb3bc344`, before
+  that merge, give the same times to 0.001 s.
 - **Observable:** the AP connectivity of every station, and the throughput and delay around each
-  roam. Whether the received beacon power or the evaluation differs is not measured.
+  roam. Whether the received beacon power or the evaluation differs is not measured. For scale,
+  by arithmetic and not measured: at 0.003 W, 2.437 GHz and the -95 dBm threshold, free space
+  puts the threshold about 954 m from the access point, and a station moves at 13.3 m/s (1600 m in
+  120 s, `sim/validation/cases/wlan-11e-study.md`, section 1); a distance that differs by 0.1 %,
+  about 1 m, moves the crossing by about 0.07 s. Positions here are flat metres on the scenario's
+  plane (section 2 there).
 
 ### W64 — after the first roam the two QAPs forward more, and the global media access delay is three times the reference's
 
@@ -5215,12 +5224,12 @@ FALSIFY_W60
   its throughput and delay).
 - **Ours:** the same code on this product's kernel and medium.
 - **What differs:** over [180, 720), twenty-run means, ours then the reference's: the Default
-  QAP's throughput 24 278 and 19 739 bit/s (+23.0 %, band 6 %), the Reversed QAP's 14 921 and
-  10 505 (+42.0 %, band 7 %), the global throughput 756 785 and 746 440 (+1.39 %, band 0.7 %), the
-  global media access delay 0.0318 and 0.0110 s (+189 %, band 20 %). The QAPs' delay, over our
-  samples W65 leaves finite: 2.80 and 1.84 s against the reference's 1.24 and 0.68 s. In seed 1415,
-  465 of our media access delay samples in the window are over 1 s; the longest, 17.1 s at
-  256.18 s, come when Video-1 joins BSS 2 after scanning from 239.1 s. Every other throughput and
+  QAP's throughput 24 274 and 19 739 bit/s (+23.0 %, band 6 %), the Reversed QAP's 14 920 and
+  10 505 (+42.0 %, band 7 %), the global throughput 756 771 and 746 440 (+1.38 %, band 0.7 %), the
+  global media access delay 0.0318 and 0.0110 s (+189 %, band 20 %). The Reversed and Default
+  QAPs' delay, over our samples W65 leaves finite: 2.80 and 1.85 s against the reference's 1.24 and
+  0.68 s. In seed 1415, 465 of our media access delay samples in the window are over 1 s; the
+  longest, 17.1 s at 256.19 s, come when Video-1 joins BSS 2 after scanning from 239.1 s. Every other throughput and
   load of the window is inside its band, and every statistic of [10, 180) is. Producer as for W63.
 - **Observable:** the throughput and delay of the two QAPs, and the global media access delay and
   throughput after the first roam.
@@ -5239,34 +5248,41 @@ FALSIFY_W60
 - **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_stamp_time_get`, which fails for a packet
   never stamped, and `sim/modules/refport/src/opnet_c_shim.cpp`, which turns the failure into
   `OPC_DBL_INVALID`, 3e100.
-- **What differs:** 71 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720) of our twenty
-  runs: at the Reversed QAP 23, the Default QAP 16, Background-1 12, Voice-2 10, Best Effort-1 6,
-  Video-1 4. Their window means, and the global delay's, are meaningless; `band_rule.py` now marks
+- **What differs:** 66 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720) of our twenty
+  runs: at the Reversed QAP 19, the Default QAP 18, Voice-2 9, Background-1 8, Best Effort-1 7,
+  Video-1 5 (the runs of `46eaeb48`, as for W63). Their window means, and the global delay's, are meaningless; `band_rule.py` now marks
   such a statistic INVALID (before, four of the seven came out inside a band the bad runs had made
   astronomical). The first, traced with
   gdb (Clang 21.1.8 Debug at `eb3bc344`, seed 1415), is at the Default QAP at 243.424 s
   (`wlan_hcf_completed_frame_forward`, `:8952`): a frame from Background-1, which had joined BSS 2
   at 243.42 s, whose packet was made at 229.588 s, while Background-1 was still in BSS 1. That is
   consistent with the recovery path above; it was not traced further. The reference's window means
-  are finite in every seed. If its body held 0.0, our QAPs' means would be 3.62 and 2.02 s against
-  its 1.24 and 0.68.
+  are finite in every seed. Leaving the bad samples out, our four stations' means are 0.013, 0.009,
+  0.010 and 0.008 s (Voice-2, Video-1, Background-1, Best Effort-1) against the reference's 0.0139,
+  0.0089, 0.0103 and 0.0079; the QAPs' are W64's. If the reference's body held 0.0, our Reversed
+  and Default QAPs' means would be 3.48 and 2.04 s against its 1.24 and 0.68.
 - **Observable:** the delay statistics of WLAN-11e_study after a roam, and of any model that reads
   the stamp of a packet nothing stamped.
 - **What would settle it:** a reference probe that reads the stamp of a packet before stamping it,
   and of a segment taken from a segmentation buffer.
 
-### W66 — Background-2's delay after the first roam is 3.2 % above the reference's, band 3 %
+### W66 — Background-2's delay after the first roam is 3.2 to 3.5 % above the reference's, 4.4 to 4.6 standard errors
 
 - **Module:** refport (case WLAN-11e_study)
-- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides; its cause is
-  not established, and it may share W64's
+- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides, in two
+  builds; its cause is not established, and it may share W64's. The band rule's rounding puts it
+  outside its band in one build and inside in the other (below).
 - **Reference:** `wlan_mac_hcf.pr.c:9874-9908` (`wlan_hcf_accepted_frame_stats_update`, the
   delay of each frame handed up).
 - **Ours:** the same code on this product's kernel and medium.
-- **What differs:** `Background-2.Wireless Lan.Delay`, mean over [180, 720), twenty-run means:
-  0.008355 s here, 0.008093 s in the reference (+3.24 %, band 3 %, 4.4 standard errors). Its
-  throughput in the window is inside its band (+0.10 %), and its delay over [10, 180) as well.
-  Producer as for W63.
+- **What differs:** `Background-2.Wireless Lan.Delay`, mean over [180, 720), twenty-run means.
+  At `eb3bc344`: 0.008355 s here, 0.008093 s in the reference, +3.24 % against a band of 3 %
+  (four standard errors 2.92 %), 4.4 standard errors: outside. At `46eaeb48`, with main
+  `d9620672` merged, which moves every run of this case a little (seed 1058: 11 186 091 events
+  before, 11 187 947 after; which of main's changes does it was not traced): 0.008373 s, +3.46 %
+  against a band of 4 % (four standard errors 3.04 %, rounded up), 4.6 standard errors: inside.
+  Its throughput in that window is inside its band in both (+0.10 %), and its delay over
+  [10, 180) as well. Producer as for W63, Release GCC 15.2, 2026-12-31.
 - **Observable:** Background-2's delay.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
