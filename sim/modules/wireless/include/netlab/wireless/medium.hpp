@@ -150,18 +150,6 @@ public:
     void set_medium(ObjId m) { medium_ = m; }
     ObjId medium() const { return medium_; }
 
-    // Finding W60: which receptions a receiver's `radio receiver.received power (W)` statistic
-    // sums. Off (the default): every reception in progress, valid or noise. On: only those whose
-    // channel match is Valid, the reference kernel's statistic as its WLAN models are written
-    // against it - `wlan_power.ps.c:183-201` promotes a powerful foreign frame to VALID so that
-    // the receiver senses it, and `:292-306` extends `rx_end_time` for a powerful frame it makes
-    // noise because the statistic will not show that frame. `refport::install_wlan_stages` turns
-    // it on with the reference's power stage, which is what gives Noise that meaning; this
-    // module's own pipeline keeps the sum (its threshold is still applied at ecc, finding W19).
-    // Interference (`noise_accum_w`) sums every reception either way.
-    void set_rx_power_counts_valid_only(bool on) { rx_power_valid_only_ = on; }
-    bool rx_power_counts_valid_only() const { return rx_power_valid_only_; }
-
     // Registers a transmitter or receiver channel. Returns its dense index.
     std::size_t add_radio(RadioRegistration r);
     std::size_t radio_count() const { return radios_.size(); }
@@ -237,7 +225,6 @@ public:
         std::vector<Reception> active;     // in arrival order
         std::map<RxKey, Reception> inbox;  // posted by the medium, not yet begun
         double total_power_w = 0.0;
-        double valid_power_w = 0.0;  // the receptions whose match is Valid (finding W60)
     };
     RxState& rx_state(std::size_t radio) { return rx_states_[radio]; }
 
@@ -279,7 +266,6 @@ private:
     const process::Network* installed_in_ = nullptr;
     std::uint64_t seed_ = 1;
     std::uint64_t reception_counter_ = 0;
-    bool rx_power_valid_only_ = false;  // finding W60
     std::uint64_t transmissions_ = 0, receptions_begun_ = 0;
     std::uint64_t receptions_accepted_ = 0, receptions_rejected_ = 0;
     PendingTransmission pending_{};

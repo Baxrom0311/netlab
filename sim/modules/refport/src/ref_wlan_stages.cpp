@@ -125,9 +125,6 @@ std::expected<void, std::string> install_wlan_stages(wireless::WirelessShared& s
         return std::unexpected("installing the reference's wlan_power failed: " + r.error());
     if (auto r = p.replace(wireless::StageId::Ecc, wlan_ecc_stage(p.stage(wireless::StageId::Ecc))); !r)
         return std::unexpected("installing the reference's wlan_ecc failed: " + r.error());
-    // Finding W60: the received-power statistic the MAC senses carrier on sums only the
-    // receptions this power stage let the receiver lock on to.
-    shared.set_rx_power_counts_valid_only(true);
     return {};
 }
 
