@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 108
+    open findings: 107
 
 ## Settled by a reading, and NOT a finding
 
@@ -5073,9 +5073,9 @@ should not spend it again.
 ### W54 — on a link object, a transmission the MAC jammed and aborted kept the far receiver busy for the whole frame; the reference's hub sees it fall after the jam and releases its stations then
 
 - **Module:** ethernet (transceiver; seen through the hub)
-- **Status:** open 2026-12-31 on branch `sim/eth-hub-contention`, VERIFIED by reading the
-  reference's hub and MAC against ours and by this product's own recorded series of one run. The
-  fix and its test are on the branch; this entry is closed when their runs are in.
+- **Status:** closed 2026-12-31 on branch `sim/eth-hub-contention`, VERIFIED by reading the
+  reference's hub and MAC against ours, by this product's own recorded series of one run, and by
+  a test that was red before the change. See **Fixed**.
 - **Reference:** `~/netlab-oracles/opnet/generated-pr/ethernet/ethernet_hub_v2.pr.c`, the reference's hub as op_mko generated it:
   a second receiver going busy takes the hub from `dfr_on` to `collsn`, which sends
   `EthC_Collision_On` to the two colliding clients after their link delay, and to `hold`; `hold`
@@ -5095,7 +5095,10 @@ should not spend it again.
   (`sim/modules/ethernet/src/builder.cpp`, `connect`). A network joined by link objects
   (`Network::add_link`), which is every network built from the device library, has none, so the
   abort went nowhere and the far receiver stayed busy until the end of the frame it had been
-  told to expect.
+  told to expect. The same builder writes the link's `delay` onto each transceiver, and a link
+  object keeps it on the link: the transmitter (the abort's travel time), the hub (`link_del` of
+  each client, which times the collision signal and the end of deference) and the MAC (its
+  warning that the delay exceeds the slot time) read the transceiver and so read zero.
 - **What differs:** after a collision on a hub of library devices the hub stayed in `hold` for
   the longer frame's whole transmission time and released both stations together after it. A
   backoff shorter than the frame had run out by then, so both started at the release and
@@ -5128,7 +5131,23 @@ should not spend it again.
   The reference's count falls steadily; ours is nearly empty from 3 to 5 and has a second hump
   from 6. In the same run of ours the first frame of `regular_3` took 6 attempts in 5.0885 ms,
   six frame times, and the hub's receiver from `regular_3` stayed busy from 0.8498 ms to
-  1.6898 ms after a collision whose two transmitters had stopped at 0.8530 ms.
+  1.6898 ms after a collision whose two transmitters had stopped at 0.8530 ms. The station's
+  collision sample sits at 0.8498 ms, the instant the hub's receiver rose: no link delay.
+- **Fixed:** `sim/modules/ethernet/src/topology.cpp` gains `link_delay_of`, the link object's
+  `delay` where there is a link and the transceiver's own attribute otherwise; the transmitter,
+  the hub and the MAC read the delay through it, and the transmitter takes its far receiver from
+  `peer_receiver_of`, which already read the link. Swept on 2026-12-31: `peer rx` has those two
+  readers and no third, and outside the reference's ported models no other
+  `op_intrpt_schedule_remote` or `op_intrpt_force_remote` in the tree goes to a link's far end.
+  The MAC's reader changes a log line only and has no test of its own. A network made by this
+  module's own builder is unchanged: it writes both attributes and has no link object.
+- **Tests:** `netlab_device_coverage_tests "[w54]"`
+  (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`): two library stations on a
+  library hub over link objects of 100 Mbit/s and 1 us, given a frame at the same instant. Each
+  MAC's first collision sample comes 2 us after the start and each receiver of the hub is busy
+  for 2.32 us, the jam and two link delays. Red at `c061bdb6`, GCC 15.2 Debug with ASan and
+  UBSan: 4 of 148 assertions failed, the receivers busy for 82.08 us; with the change, 148 of
+  148, and `netlab_ethernet_tests` 1441 assertions in 118 test cases.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
