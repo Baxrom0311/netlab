@@ -352,9 +352,23 @@ VISUALIZATION_OFF = {
 }
 
 
+# A 3DNV example that registers its transmission animation on every transmitter channel with no
+# question first, and so passes alone only because the harness's one module has no transmitter: in
+# a network with one it stops at Ovis_*_Transmitter_Animation_Enable, refused by name. The file and
+# line is the loop.
+NO_TRANSMITTER_ALONE = {
+    'ovis_anim_dump': '3dnv_examples/ovis_anim_dump.pr.c:301-323',
+}
+
+
 def visualization_off(m, row):
     """True for a model that passes only because the 3D visualization is off (VISUALIZATION_OFF)."""
     return row.get('stage') == 'pass' and m in VISUALIZATION_OFF
+
+
+def no_transmitter_alone(m, row):
+    """True for a model that passes alone only because the harness has no transmitter."""
+    return row.get('stage') == 'pass' and m in NO_TRANSMITTER_ALONE
 
 
 def exclusion(m):
@@ -1656,6 +1670,15 @@ def render(meta, rows, devices):
         w('(`sim/modules/refport/src/ovis_shim.c`), and each reaches its wait having done nothing, as the')
         w('reference does with the visualization off. They pass; they are not models doing work.')
         w('')
+    no_tx = sorted(m for m, r in rows.items() if no_transmitter_alone(m, r))
+    if no_tx:
+        w('**%d %s "pass (no transmitter alone)"**: %s. Each registers a 3D transmission animation on every'
+          % (len(no_tx), 'is' if len(no_tx) == 1 else 'are', ', '.join('`%s`' % m for m in no_tx)))
+        w('transmitter channel without asking first (%s); run alone, in a module with no transmitter, it' % ', '.join(
+            '`%s`' % NO_TRANSMITTER_ALONE[m] for m in no_tx))
+        w('registers nothing, and in a network with one it stops at `Ovis_*_Transmitter_Animation_Enable`,')
+        w('refused by name. It passes the census; it is not a model doing work either.')
+        w('')
     native_pass = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and r['native'])
     passed_landed = sorted(m for m in landed if rows.get(m, {}).get('stage') == 'pass')
     kids_landed = sorted(m for m in landed if m not in passed_landed)
@@ -1781,7 +1804,8 @@ def render(meta, rows, devices):
             notes.append('leaks at exit')
         if r['facts'].get('created-by'):
             notes.append('created by ' + ' '.join('`%s`' % c for c in r['facts']['created-by'].split()))
-        stage = 'pass (visualization off)' if visualization_off(m, r) else r['stage']
+        stage = 'pass (visualization off)' if visualization_off(m, r) else \
+            'pass (no transmitter alone)' if no_transmitter_alone(m, r) else r['stage']
         w('| `%s` | %s | %s | %s | %d | %d | %s |' % (m, r['kind'], stage, cause, names[m],
                                                     0 if r['native'] else alone[m], ', '.join(notes)))
     w('')
