@@ -72,6 +72,27 @@ bool check_medium_partition(process::ProcessorModule& me, const WirelessShared& 
 
 // ---- WirelessShared --------------------------------------------------------------------------
 
+std::optional<netmodel::EarthAnchor> earth_anchor_of(const process::Network& net) {
+    constexpr process::ObjId kTop = 0;  // the top object, a fixed subnet (process/src/network.cpp)
+    const auto number = [&](const char* name) -> std::optional<double> {
+        const auto v = net.attr(kTop, name);
+        if (!v) return std::nullopt;
+        if (const auto* d = std::get_if<double>(&*v)) return *d;
+        if (const auto* i = std::get_if<std::int64_t>(&*v)) return static_cast<double>(*i);
+        return std::nullopt;
+    };
+    if (const auto g = net.attr(kTop, netmodel::kGridUnitAttr)) {
+        const auto* s = std::get_if<std::string>(&*g);
+        const auto* i = std::get_if<std::int64_t>(&*g);
+        if ((s != nullptr && (*s == "degrees" || *s == "5")) || (i != nullptr && *i == 5))  // OPC_GRID_UNIT_DEG
+            return netmodel::EarthAnchor{true, 0.0, 0.0};
+    }
+    const auto lat = number(netmodel::kCornerLatitudeAttr);
+    const auto lon = number(netmodel::kCornerLongitudeAttr);
+    if (!lat || !lon) return std::nullopt;
+    return netmodel::EarthAnchor{false, *lat, *lon};
+}
+
 WirelessShared::WirelessShared() : modulations_(stages::standard_modulations()) {
     prop_run_.position = [this](std::uint64_t node, SimTime t) {
         return position_of_node(static_cast<ObjId>(node), t);
@@ -120,6 +141,7 @@ void WirelessShared::reset() {
     prop_run_.o2i_memo.clear();
     medium_ = process::kInvalidObjId;
     installed_in_ = nullptr;
+    earth_.reset();
     reception_counter_ = 0;
     transmissions_ = receptions_begun_ = receptions_accepted_ = receptions_rejected_ = 0;
     pending_ = PendingTransmission{};
@@ -269,6 +291,7 @@ const std::vector<ChannelRef>& WirelessShared::receiver_group(std::size_t tx_rad
     q.tx = ref_of(tx_radio);
     q.tx_attrs = radios_[tx_radio].tx ? &*radios_[tx_radio].tx : nullptr;
     q.tx_pos = position_at(tx_radio, now);
+    q.earth = earth_anchor();
     q.now = now;
     q.all_rx = all_rx_;
     q.position_of = [this, now](const ChannelRef& c) {
@@ -637,7 +660,10 @@ void RadioMedium::bind(Binder& b) {
 void RadioMedium::init_enter() {
     shared_ = WirelessShared::of(module().network());
     self_ = op_id_self().value_or(process::kInvalidObjId);
-    if (shared_ != nullptr) shared_->set_medium(self_);
+    if (shared_ != nullptr) {
+        shared_->set_medium(self_);
+        shared_->set_earth_anchor(earth_anchor_of(module().network()));
+    }
 }
 
 void RadioMedium::idle_exit() {
@@ -696,6 +722,7 @@ void RadioMedium::start_transmission() {
         td.tx_pos_end = tx_pos_end;
         td.rx_pos = shared_->position_at(*rx_index, p.start_tx);
         td.rx_pos_end = shared_->position_at(*rx_index, p.end_tx);
+        td.earth = shared_->earth_anchor();
 
         shared_->pipeline().run_tx_side(td, c);
         // Closure failed, or the bands do not overlap at all: the two radios do not interact,

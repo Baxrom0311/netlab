@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 
+#include "netlab/netmodel/geometry.hpp"
 #include "netlab/netmodel/instantiate.hpp"
 #include "netlab/registry/all_models.hpp"
 
@@ -255,6 +256,17 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
     // rather than dropped, because a refusal means a model is missing (#212).
     const RegisterResult reg = register_all_process_models(net, std::move(env));
     out.registry_refusals = reg.refusals;
+
+    // The network's placement on the earth (finding W63): the document's `extensions` of these
+    // three names go onto the top object, where the radio medium (wireless::earth_anchor_of) and
+    // op_ima_obj_pos_get read them. Optional; a document with none keeps flat metres.
+    for (const char* name : {netmodel::kGridUnitAttr, netmodel::kCornerLatitudeAttr, netmodel::kCornerLongitudeAttr})
+        for (const model::NamedValue& nv : m.extensions)
+            if (nv.name == name) {
+                auto a = to_attr(nv.value);
+                if (!a) return std::unexpected(std::string("extension '") + name + "' is not a number or a string");
+                net.set_attr(0, name, *a);
+            }
 
     // Nodes and their modules.
     std::map<std::string, std::map<std::string, process::ObjId, std::less<>>, std::less<>> mods;
