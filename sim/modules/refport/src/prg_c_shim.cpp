@@ -378,6 +378,32 @@ void* prg_cmo_alloc(::Cmohandle handle, size_t size) {
 
 void prg_cmo_dealloc(void* ptr) { std::free(ptr); }
 
+// The kernel's memory-usage table (prg_mem_funcs.h:76-77). It tabulates the kernel's own pooled
+// and categorised allocations; the pools above keep a name and an element size and count nothing,
+// so there is no table to print. Refused, naming the listing it was asked for, rather than printing
+// nothing and returning as if it had.
+void prg_mem_stats_print(size_t thresh, int options) {
+    (void) thresh;
+    if (options == PRGC_MEMSTATS_SHORT)
+        unimplemented("prg_mem_stats_print (PRGC_MEMSTATS_SHORT) -- this product keeps no per-category "
+                      "memory accounting to tabulate");
+    if (options == PRGC_MEMSTATS_LONG)
+        unimplemented("prg_mem_stats_print (PRGC_MEMSTATS_LONG) -- this product keeps no per-category "
+                      "memory accounting to tabulate");
+    unimplemented("prg_mem_stats_print (an option other than PRGC_MEMSTATS_SHORT or PRGC_MEMSTATS_LONG)");
+}
+
+// kernel_include/prg_mem_funcs.h:79-81: the same accounting, summed. Refused for the same reason;
+// its one caller, utilities/oms/oms_sim_stat_collect.pr.c:165, writes the sum into its report.
+int prg_mem_stats_total_usage_get(size_t threshold, PrgT_Memstats_Usage_Category mem_cat,
+                                  const char* sub_cat_name) {
+    (void) threshold;
+    (void) mem_cat;
+    (void) sub_cat_name;
+    unimplemented("prg_mem_stats_total_usage_get -- this product keeps no per-category memory accounting "
+                  "to sum");
+}
+
 // The kernel spellings of the same two families. They are defined here rather than in
 // opnet_c_shim.cpp because they are the same pools; opnet.h's own declarations of them were
 // abort stubs until this file existed.
@@ -925,6 +951,20 @@ void* prg_vector_remove(PrgT_Vector* vector_ptr, int index) {
     return out;
 }
 
+// kernel_include/prg_vector.h:94-95. Removes the first element that IS the pointer -- identity, not
+// equivalence: the kernel has prg_vector_find_equivalent for that -- and closes the gap, keeping
+// the order, as prg_vector_remove does ("Moves elements after pos_index up by 1", :87). Its one
+// caller in the census, tdma/tdma_mac.pr.c:2594, takes a node's vertex out of a network's graph
+// and ignores the result; an absent element fails and changes nothing.
+::PrgT_Compcode prg_vector_find_and_remove(PrgT_Vector* vector_ptr, void* elem) {
+    auto* v = reinterpret_cast<VectorRep*>(vector_ptr);
+    if (v == nullptr) return PrgC_Compcode_Failure;
+    const auto it = std::find(v->items.begin(), v->items.end(), elem);
+    if (it == v->items.end()) return PrgC_Compcode_Failure;
+    v->items.erase(it);
+    return PrgC_Compcode_Success;
+}
+
 // The same comparator convention as prg_list_sort above; see finding K37 there.
 ::PrgT_Compcode prg_vector_sort(PrgT_Vector* vector_ptr, PrgT_List_Compare_Proc compare_proc) {
     auto* v = reinterpret_cast<VectorRep*>(vector_ptr);
@@ -1347,6 +1387,8 @@ NETLAB_NO_ANALOGUE(double, prg_geo_bearing_compute, (double, double, double, dou
 NETLAB_NO_ANALOGUE(int, prg_geo_geocentric_reference_get, (void))
 NETLAB_NO_ANALOGUE(double, Prg_Geo_Great_Circle_Distance_Get, (double, double, double, double))
 NETLAB_NO_ANALOGUE(void, Prg_Geo_Degrees_To_Distances_Convert,
+                   (double, double, double, double, PrgT_Distance_Units_Type, double*, double*))
+NETLAB_NO_ANALOGUE(void, prg_geo_distances_to_degrees_convert,
                    (double, double, double, double, PrgT_Distance_Units_Type, double*, double*))
 
 NETLAB_NO_ANALOGUE(PrgT_Profile_Handle, prg_profile_load, (const PrgT_Profile_Spec))

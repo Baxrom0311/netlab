@@ -38,6 +38,27 @@ extern Cmohandle    prg_cmo_define (const char* name);
 extern void*        prg_cmo_alloc (Cmohandle handle, size_t size);
 extern void         prg_cmo_dealloc (void* ptr);
 
+/* The memory-usage table. COPIED from the kernel: the two options are kernel_include/prg.h:84-85,
+ * the prototype kernel_include/prg_mem_funcs.h:76-77. The table is the kernel's accounting of its
+ * own pooled and categorised allocations, by category, above a threshold in bytes; this product
+ * keeps no such accounting, so there is nothing to print and prg_mem_stats_print refuses, naming
+ * the option it was asked for (src/prg_c_shim.cpp). Its one caller,
+ * utilities/oms/oms_memory_usage_print.pr.c, calls it only when its `Memory Usage Table Print`
+ * attribute is enabled. */
+#define PRGC_MEMSTATS_LONG      (1 << 0)
+#define PRGC_MEMSTATS_SHORT     (1 << 1)
+extern void     prg_mem_stats_print (size_t thresh, int options);
+/* kernel_include/prg.h:86-92 and prg_mem_funcs.h:79-81, COPIED; refused for the same reason. */
+typedef enum
+    {
+    PrgC_Memstats_Usage_Category_General,
+    PrgC_Memstats_Usage_Category_Pooled,
+    PrgC_Memstats_Usage_Category_Categorized,
+    PrgC_Memstats_Usage_Category_All
+    } PrgT_Memstats_Usage_Category;
+extern int      prg_mem_stats_total_usage_get (size_t threshold, PrgT_Memstats_Usage_Category mem_cat,
+                                               const char* sub_cat_name);
+
 #if defined(__cplusplus)
 }
 #endif
