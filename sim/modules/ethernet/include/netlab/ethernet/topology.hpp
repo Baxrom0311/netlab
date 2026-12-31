@@ -47,6 +47,11 @@ ObjId node_of(ObjId module);
 bool node_has_protocol(ObjId node, std::string_view protocol);
 // The far-end receiver of a transmitter ("peer rx"), or kInvalidObjId.
 ObjId peer_receiver_of(ObjId transmitter);
+// The propagation delay of the link a point-to-point transceiver is on: the link object's `delay`
+// when the network joined it with one (Network::add_link - every network built from the device
+// library), and otherwise the transceiver's own `delay`, which is what this module's builder
+// writes. The reference's hub and MAC read it off the link (finding W54).
+SimTime link_delay_of(ObjId transceiver);
 // The module a receiver delivers to (its output stream 0 peer).
 ObjId module_behind_receiver(ObjId receiver);
 

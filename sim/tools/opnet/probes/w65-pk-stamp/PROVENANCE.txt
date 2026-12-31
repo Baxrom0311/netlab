@@ -1,0 +1,36 @@
+W65 packet-stamp probe: provenance
+
+Question (finding W65, sim/docs/reference-findings.md): what op_pk_stamp_time_get returns for a
+packet nothing stamped, for a copy, and for segments a segmentation buffer makes and a reassembly
+buffer gives back.
+
+Visit: one VM visit, 2026-12-31, approved by the coordinator for this probe, no other agent on the
+VM. Two submissions of nlps_capture.sh, each one op_mkema, one network write and one op_runsim of
+5 s (seed 11):
+  19:09:31-19:11:44  run1-flag-bug.txt  printed only its START line. The probe's own bug: the flag
+                     saying "this is processor pa" was a file static, which pa and pb share, and
+                     pb's begsim reset it. Fixed in NLPSmk.em.c (the flag is recomputed at each
+                     interrupt), nothing else changed.
+  19:12:42-19:13:39  run.txt            the answers below.
+Times are the host's. Nothing was written under the installation; op_models was left as found; see
+created.txt. The two runs' listings are kept outside the repository at
+~/netlab-oracles/opnet/ema/refroot/pk-stamp-w65/ (run1/, run2/).
+
+Answers (run.txt, lines "NLPS ..."; stamp_mod 3 is the probe's own module, op_id_self () = 3):
+  A1  op_pk_create at 1.25 s, never stamped       stamp_time 1.25  stamp_mod 3   (= creation)
+  C1  the packet created at 1.25 s, read at 2.5 s  stamp_time 1.25                (= creation, not now)
+  A3  stamped at 1.25 s                            stamp_time 1.25
+  A4  op_pk_copy of it                             stamp_time 1.25  (made at the same instant, so it does not tell a kept stamp from a new one)
+  B0  a whole segment is a new packet, not the inserted one
+  B1  whole segment taken at 1.25 s                stamp_time 1.25  creation 1.25
+  B2  partial segment taken at 1.25 s              stamp_time 1.25
+  C2  segment taken at 2.5 s of a packet stamped at 1.25 s
+                                                   stamp_time 2.5   creation 2.5  (the segment's own)
+  B3  a whole segment reassembled                  the inserted packet, stamp_time 1.25
+  D1  the 1.25 s segment segmented again at 2.5 s  stamp_time 2.5   (a new segment)
+  D2  reassembling that gives back the 1.25 s segment itself (same pointer), stamp_time 1.25
+So: the kernel stamps a packet when it creates it (time and module), a segment is a packet the
+buffer creates when it is taken out, and reassembly returns the packet that was put in.
+
+Files: NLPSmk.em.c (the probe), nlps_capture.sh (the submission), run.txt, run1-flag-bug.txt,
+created.txt. PROVENANCE: ours.
