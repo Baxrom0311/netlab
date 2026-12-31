@@ -13184,8 +13184,10 @@ should not spend it again.
 
 - **Module:** registry, netmodel (the partitioners), found from refport
 - **Status:** open 2026-12-30, VERIFIED BY READING -- both partitioners read; no fix on this branch
-- **Reference:** none. The reference runs one simulation on one thread of events, and no
-  partition exists to confine anything to.
+- **Reference:** `utilities/oms/oms_dist_support.ex.c:71` (`known_dist_handle_mapping`, one of the
+  objects 26 models share, created on first use at `:514-518`) stands for every object of
+  `ref_shared_state.inc`. The reference runs one simulation on one thread of events, so such an
+  object is simply the simulation's, and it has no partition to confine anything to.
 - **Ours:** `sim/modules/registry/src/instantiate.cpp` (`instantiate`, the `Groups` that join
   nodes) and `sim/modules/netmodel/include/netlab/netmodel/partition.hpp` (`partition_network`).
   Both deal nodes out over the requested partitions. The instantiate path first joins the nodes
