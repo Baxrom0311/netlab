@@ -3181,7 +3181,7 @@ NETLAB_NO_ANALOGUE(OpT_uInt64, op_ici_id, (const ::Ici*))
 NETLAB_NO_ANALOGUE(void, op_prg_log_handle_destroy, (::Log_Handle))
 NETLAB_NO_ANALOGUE(double, op_prg_random_double_gen, (void*))
 NETLAB_NO_ANALOGUE(::List*, op_prg_tfile_name_list_get, (int))
-NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_attr_get_color, (::Objid, int*))
+NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_attr_get_color, (::Objid, const char*, int*))
 NETLAB_NO_ANALOGUE(::Compcode, op_ima_obj_pos_notification_register, (::Objid, ::OpT_Int32, int))
 // op_ima_obj_command: a command the transmitter's process model declares (FsmDef::commands) is
 // delivered; any other has nothing to act on it here and aborts naming itself, because the
