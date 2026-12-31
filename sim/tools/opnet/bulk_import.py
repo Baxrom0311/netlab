@@ -2023,9 +2023,10 @@ FLOW_BASELINE = os.path.join(REFPORT, 'tests', 'flow_gate_baseline.txt')
 
 
 def record_flow_sites(files, models):
-    """Measure the flow gate's four classes over each newly copied ref/src file with the gate's own
-    function and flags, and add one baseline line per file under a block that names every site, as
-    the hand-landed entries do. The sites are the reference's; nothing is patched."""
+    """Measure the flow gate's four classes over each landed ref/src file the baseline does not list
+    yet, with the gate's own function and flags, and add one baseline line per file under a block
+    that names every site, as the hand-landed entries do. A file the baseline lists is skipped, so
+    land may pass every landed file. The sites are the reference's; nothing is patched."""
     if not files:
         return
     clang = shutil.which('clang') or shutil.which('clang-21')
