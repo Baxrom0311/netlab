@@ -1641,6 +1641,10 @@ add_test(NAME netlab_refport_bulk_smoke COMMAND netlab_refport_bulk_smoke)
 # Needs neither a build nor the reference library.
 add_test(NAME netlab_bulk_import_doc_current
   COMMAND ${CMAKE_COMMAND} -E env python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/bulk_import.py --check)
+# bulk_import.py land writes a flow-gate baseline line for every landed file without one, including
+# a file a re-land finds already in ref/src (#399 reached main without three; #401). Needs no build.
+add_test(NAME netlab_bulk_import_land_tests
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/test_bulk_import_land.py)
 
 # The one test in this module that is MEANT to abort. src/oma_ot_shim.c gives the five Oma_Ot_*
 # procedures oms_ot_support.ex.c reaches a body that aborts naming itself, because the `.ot` output

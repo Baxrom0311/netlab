@@ -1947,7 +1947,11 @@ def land(args):
         copy_in(src, os.path.join(REF_INCLUDE, base), hdr, False)
         copied.append(base)
     sources = sorted(set(os.path.basename(f) for f in ordered))
-    record_flow_sites([c for c in copied if c.endswith('.c')], models)
+    # Every landed .c file the baseline lacks, not only the ones this run copied: a re-run of land
+    # over files already in ref/src copies nothing, and the second landing (#399) so reached main
+    # with its three files in ref/src and none in the baseline, which netlab_refport_flow_gate
+    # fails on. record_flow_sites skips a file the baseline already lists.
+    record_flow_sites([s for s in sources if s.endswith('.c')], models)
     write_landed_cpp(models, rows, uni)
     write_cmake(sources, rows, models, meta, clang_classes(args.build, sources), gcc_release_classes(args.build, sources))
     write_smoke(models, rows)
