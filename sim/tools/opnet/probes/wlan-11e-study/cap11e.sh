@@ -17,6 +17,7 @@
 #
 # DRY=1 prints each batch instead of submitting it.
 set -u
+export LC_ALL=C   # sort and comm must collate alike (2026-12-31: comm warned on the default locale)
 BIN='C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin'
 INST='C:\Program Files\OPNET\14.5.A\models'
 MOD='C:\Users\Docker\op_models'
