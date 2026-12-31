@@ -212,7 +212,7 @@ ip_arp_v4	Response Wait Time	double	5	ARP Parameters/[0]/Response Wait Time	doub
 ip_arp_v4	Age Timeout	double	600	ARP Parameters/[0]/Age Timeout	double	600.0		agrees (by field name)
 ip_arp_v4	Timer Granularity	double	5	ARP Parameters/[0]/Timer Granularity	double	5.0		agrees (by field name)
 ip_arp_v4	Maximum Queue Size	int	10	ARP Parameters/[0]/Maximum Queue Size	integer	10		agrees (by field name)
-ip_dispatch	gateway	int	0	gateway	toggle	1	Enabled	DIFFERS
+ip_dispatch	gateway	int	1	gateway	toggle	1	Enabled	agrees
 ip_dispatch	lan node	int	0					not mirrored: the .pr.m declares no such attribute
 ip_dispatch	strict ping pattern key	int	0					not mirrored: the .pr.m declares no such attribute
 ip_dispatch	rfc icmp errors	int	0					not mirrored: the .pr.m declares no such attribute
