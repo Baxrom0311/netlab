@@ -70,10 +70,16 @@ double channel_rate(ObjId self, process::ObjType type, std::size_t k, double mod
 void PtpTransmitter::init_enter() {
     self_ = op_id_self().value_or(process::kInvalidObjId);
     const double rate = attr_dbl(self_, "data rate", kRate100M);
-    prop_delay_ = SimTime::from_seconds(attr_dbl(self_, "delay", 0.0));
-    std::int64_t peer = -1;
-    (void)op_ima_obj_attr_get(self_, "peer rx", peer);
-    peer_rx_ = peer < 0 ? process::kInvalidObjId : static_cast<ObjId>(peer);
+    // The far receiver, which an abort has to reach (idle_exit, kTrxAbort), and the time the
+    // abort takes to reach it. `peer rx` and the transceiver's `delay` are what this module's own
+    // builder writes; a network joined by link objects - every network built from the device
+    // library - has neither and says both through the link, and peer_receiver_of and
+    // link_delay_of read either. Reading only the attributes left the far receiver of a jammed
+    // transmission busy for the whole frame: a hub then released its stations a frame time after
+    // every collision, and they collided again until the backoff range outgrew the frame
+    // (finding W54).
+    prop_delay_ = link_delay_of(self_);
+    peer_rx_ = peer_receiver_of(self_);
     ch_.resize(channel_count_of(self_));
     for (std::size_t k = 0; k < ch_.size(); ++k) {
         Channel& c = ch_[k];
