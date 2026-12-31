@@ -13,7 +13,7 @@ in its wait, and **det**, two instances on two partitions at 1 and at 2 threads 
 digests. What stopped a model is its **first blocking cause**, and a cause is data: no reference file
 was edited to get past one. `sim/tools/opnet/bulk_import.py` says how each stage is measured.
 
-Measured 2026-12-31 on 983c2b0f, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan.
+Measured 2026-12-31 on 56d041cd, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan.
 
 **Read every ranking below as an upper bound.** A cause is the first thing that stopped a model, not
 the only thing: a model freed of it is tried again only by the next measurement, and the next stage
@@ -44,16 +44,16 @@ transmitter channel without asking first (`3dnv_examples/ovis_anim_dump.pr.c:301
 registers nothing, and in a network with one it stops at `Ovis_*_Transmitter_Animation_Enable`,
 refused by name. It passes the census; it is not a model doing work either.
 
-Of the 46 that pass, **20 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`),
-with the 1 child models they create, **21 models in all**: `csma_ca` (created by `802_15_4_mac`) -- each landed for its parent, and measured with it, not alone (its own row says what stops it alone)
-and 26 are not: `acb_fifo` (the product already registers a model of that name), `app_demand` (deferred: its only creator, gna_clsvr_mgr, does not link (its child h323_mgr): it lands with gna_clsvr_mgr, not as a model nothing creates), `bursty_source` (the product already registers a model of that name), `comm_station` (see its row), `docsis_cmts` (see its row), `docsis_standalone_cm` (deferred: first passes on the merge with #330, after this landing was verified: the next landing), `eigrp` (the product already registers a model of that name), `ethernet_hub_v2` (the product already registers a model of that name), `isis` (the product already registers a model of that name), `mpls_config` (the product already registers a model of that name), `mpls_ldp_mgr` (the product already registers a model of that name), `oms_atm_spvx_conf` (excluded: owned by sim/atm-spvc), `oms_basetraf_src` (excluded: owned by sim/atm-spvc), `ovis_anim_comm_graph` (see its row), `ovis_anim_comm_lines` (see its row), `ovis_anim_dump` (see its row), `ovis_anim_ospfv3_manet` (see its row), `ovis_anim_radio_signal` (see its row), `ovis_anim_rxgroup` (see its row), `pnni_rte` (deferred: first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing), `profile_config` (the product already registers a model of that name), `random_mobility_mgr` (see its row), `rip_v3` (the product already registers a model of that name), `tcp_manager_v3` (the product already registers a model of that name), `tpal_aal5_if_v2` (deferred: its link takes tpal_intf_aal5_v2.pr.c in for one symbol, TpalC_Aal5_UL_Handle_Name (defined at :42), and tpal_intf_aal5_v2 does not pass alone (never invoked in 10 ms): it lands with that model), `tpal_v3` (the product already registers a model of that name).
+Of the 46 that pass, **23 are landed** by this change (`sim/modules/refport/src/refport_bulk_models.cpp`),
+with the 5 child models they create, **28 models in all**: `csma_ca` (created by `802_15_4_mac`), `docsis_cmts_rtp` (created by `docsis_cmts`), `docsis_cmts_txctl` (created by `docsis_cmts`), `docsis_cmts_usg` (created by `docsis_cmts`), `random_waypoint` (created by `random_mobility_mgr`) -- each landed for its parent, and measured with it, not alone (its own row says what stops it alone)
+and 23 are not: `acb_fifo` (the product already registers a model of that name), `app_demand` (deferred: its only creator, gna_clsvr_mgr, does not link (its child h323_mgr): it lands with gna_clsvr_mgr, not as a model nothing creates), `bursty_source` (the product already registers a model of that name), `docsis_standalone_cm` (deferred: first passes on the merge with #330, after this landing was verified: the next landing), `eigrp` (the product already registers a model of that name), `ethernet_hub_v2` (the product already registers a model of that name), `isis` (the product already registers a model of that name), `mpls_config` (the product already registers a model of that name), `mpls_ldp_mgr` (the product already registers a model of that name), `oms_atm_spvx_conf` (excluded: owned by sim/atm-spvc), `oms_basetraf_src` (excluded: owned by sim/atm-spvc), `ovis_anim_comm_graph` (see its row), `ovis_anim_comm_lines` (see its row), `ovis_anim_dump` (see its row), `ovis_anim_ospfv3_manet` (see its row), `ovis_anim_radio_signal` (see its row), `ovis_anim_rxgroup` (see its row), `pnni_rte` (deferred: first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing), `profile_config` (the product already registers a model of that name), `rip_v3` (the product already registers a model of that name), `tcp_manager_v3` (the product already registers a model of that name), `tpal_aal5_if_v2` (deferred: its link takes tpal_intf_aal5_v2.pr.c in for one symbol, TpalC_Aal5_UL_Handle_Name (defined at :42), and tpal_intf_aal5_v2 does not pass alone (never invoked in 10 ms): it lands with that model), `tpal_v3` (the product already registers a model of that name).
 **Every landed model has a smoke test only** (`sim/modules/refport/tests/test_bulk_smoke.cpp`): it
 reaches its wait state with no error, and two instances give identical results at 1 and 2 threads.
 Nothing asserts what any of them does; the deep tests are the next waves' work.
 
 Against the registry as measured (160 names) the library has **228** model-complete devices; with the
-landed models, **245** (+17).
-The devices that become model-complete: `IP Attribute Config`, `QoS Attribute Config`, `eth4_slip4_discovery_server_adv`, `mip_ppp_wkstn_adv`, `mip_wlan_ethernet_slip4_adv`, `mipv6_ethernet_server_adv`, `mipv6_ethernet_wkstn_adv`, `mipv6_ppp_server_adv`, `mipv6_ppp_wkstn_adv`, `sna_mainframe`, `wimax_attr_definer_adv`, `wlan2_router_adv`, `wlan_ethernet_router_adv`, `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `wlan_server_adv`, `wlan_wkstn_adv`.
+landed models, **251** (+23).
+The devices that become model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`, `CS_uBR7246_docsis4_slip2_gtwy_adv`, `IP Attribute Config`, `QoS Attribute Config`, `comm_station_adv`, `docsis2_slip8_gtwy_adv`, `docsis_cmts_server_adv`, `eth4_slip4_discovery_server_adv`, `mip_ppp_wkstn_adv`, `mip_wlan_ethernet_slip4_adv`, `mipv6_ethernet_server_adv`, `mipv6_ethernet_wkstn_adv`, `mipv6_ppp_server_adv`, `mipv6_ppp_wkstn_adv`, `random_mobility_config`, `sna_mainframe`, `wimax_attr_definer_adv`, `wlan2_router_adv`, `wlan_ethernet_router_adv`, `wlan_ethernet_slip4_adv`, `wlan_fddi2_tr2_router_adv`, `wlan_server_adv`, `wlan_wkstn_adv`.
 
 ## Causes, ranked by devices unblocked
 
@@ -102,21 +102,21 @@ The devices that become model-complete: `IP Attribute Config`, `QoS Attribute Co
 | 41 | the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface | 0 | 1 | 1 | 1 |
 | 42 | the model ended the simulation: Reason: The FR_switch process model should be contained within a queue module. | 0 | 1 | 1 | 1 |
 | 43 | ASan SEGV in frms_frad_conn_v2 | 0 | 1 | 1 | 0 |
-| 44 | ASan SEGV in ripng_sv_init | 0 | 1 | 1 | 0 |
-| 45 | ASan SEGV in server_cpu_specs_parse | 0 | 1 | 1 | 0 |
-| 46 | ASan SEGV in server_disk_specs_parse | 0 | 1 | 1 | 0 |
-| 47 | ASan SEGV in umts_client_child_sv_init | 0 | 1 | 1 | 0 |
-| 48 | compile: 'OPC_ANIM_COLOR_WHITE' undeclared | 0 | 1 | 1 | 0 |
-| 49 | compile: 'SimT_Packet' undeclared | 0 | 1 | 1 | 0 |
-| 50 | compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 1 | 1 | 0 |
-| 51 | compile: implicit declaration of 'prg_djk_single_source_compute_with_options' | 0 | 1 | 1 | 0 |
-| 52 | compile: incompatible pointer argument to 'Oms_Ot_Template_Create_Core' | 0 | 1 | 1 | 0 |
-| 53 | compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion] | 0 | 1 | 1 | 0 |
-| 54 | compile: unknown type name 'Gshandle' | 0 | 1 | 1 | 0 |
-| 55 | no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed) | 0 | 1 | 1 | 0 |
-| 56 | the model ended the simulation: ERROR (oms_atm_pvc_conf.pr.m) Invalid SPVX configuration file encountered Ensure that the filename specified is a valid file | 0 | 1 | 1 | 0 |
-| 57 | the model ended the simulation: Error in server_dispatch: No information was passed from the parent | 0 | 1 | 1 | 0 |
-| 58 | the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters | 0 | 1 | 1 | 0 |
+| 44 | ASan SEGV in server_cpu_specs_parse | 0 | 1 | 1 | 0 |
+| 45 | ASan SEGV in server_disk_specs_parse | 0 | 1 | 1 | 0 |
+| 46 | ASan SEGV in umts_client_child_sv_init | 0 | 1 | 1 | 0 |
+| 47 | compile: 'OPC_ANIM_COLOR_WHITE' undeclared | 0 | 1 | 1 | 0 |
+| 48 | compile: 'SimT_Packet' undeclared | 0 | 1 | 1 | 0 |
+| 49 | compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination' | 0 | 1 | 1 | 0 |
+| 50 | compile: implicit declaration of 'prg_djk_single_source_compute_with_options' | 0 | 1 | 1 | 0 |
+| 51 | compile: incompatible pointer argument to 'Oms_Ot_Template_Create_Core' | 0 | 1 | 1 | 0 |
+| 52 | compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion] | 0 | 1 | 1 | 0 |
+| 53 | compile: unknown type name 'Gshandle' | 0 | 1 | 1 | 0 |
+| 54 | no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed) | 0 | 1 | 1 | 0 |
+| 55 | the model ended the simulation: ERROR (oms_atm_pvc_conf.pr.m) Invalid SPVX configuration file encountered Ensure that the filename specified is a valid file | 0 | 1 | 1 | 0 |
+| 56 | the model ended the simulation: Error in server_dispatch: No information was passed from the parent | 0 | 1 | 1 | 0 |
+| 57 | the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters | 0 | 1 | 1 | 0 |
+| 58 | the model ended the simulation: Error loading distribution "(" Please check the input string ..... | 0 | 1 | 1 | 0 |
 | 59 | child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 8 | 81 |
 | 60 | child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 8 | 81 |
 | 61 | child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get' | 0 | 0 | 8 | 81 |
@@ -190,21 +190,21 @@ The devices that become model-complete: `IP Attribute Config`, `QoS Attribute Co
 41. **the model ended the simulation: Error: either zero or several TDMA MAC processes found in the interface** -- stops `wireless_mac_interface`.
 42. **the model ended the simulation: Reason: The FR_switch process model should be contained within a queue module.** -- stops `frms_switch_v2`.
 43. **ASan SEGV in frms_frad_conn_v2** -- stops `frms_frad_conn_v2`.
-44. **ASan SEGV in ripng_sv_init** -- stops `rip_ng`.
-45. **ASan SEGV in server_cpu_specs_parse** -- stops `server_cpu`.
-46. **ASan SEGV in server_disk_specs_parse** -- stops `server_disk`.
-47. **ASan SEGV in umts_client_child_sv_init** -- stops `umts_client_child`.
-48. **compile: 'OPC_ANIM_COLOR_WHITE' undeclared** -- stops `frms_bar_graph`.
-49. **compile: 'SimT_Packet' undeclared** -- stops `pnni_nbr_fsm`.
-50. **compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_gateway_ras`.
-51. **compile: implicit declaration of 'prg_djk_single_source_compute_with_options'** -- stops `olsr_rte`.
-52. **compile: incompatible pointer argument to 'Oms_Ot_Template_Create_Core'** -- stops `tdma_vnc_child`.
-53. **compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion]** -- stops `starburst_hub`.
-54. **compile: unknown type name 'Gshandle'** -- stops `tr_sink`.
-55. **no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed)** -- stops `bursty_multi_source_child`.
-56. **the model ended the simulation: ERROR (oms_atm_pvc_conf.pr.m) Invalid SPVX configuration file encountered Ensure that the filename specified is a valid file** -- stops `atm_spvx_conf`.
-57. **the model ended the simulation: Error in server_dispatch: No information was passed from the parent** -- stops `server_dispatch`.
-58. **the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters** -- stops `docsis_cmts_usg`.
+44. **ASan SEGV in server_cpu_specs_parse** -- stops `server_cpu`.
+45. **ASan SEGV in server_disk_specs_parse** -- stops `server_disk`.
+46. **ASan SEGV in umts_client_child_sv_init** -- stops `umts_client_child`.
+47. **compile: 'OPC_ANIM_COLOR_WHITE' undeclared** -- stops `frms_bar_graph`.
+48. **compile: 'SimT_Packet' undeclared** -- stops `pnni_nbr_fsm`.
+49. **compile: implicit declaration of 'h323_gkr_ras_notify_mgr_signaling_destination'** -- stops `h323_gateway_ras`.
+50. **compile: implicit declaration of 'prg_djk_single_source_compute_with_options'** -- stops `olsr_rte`.
+51. **compile: incompatible pointer argument to 'Oms_Ot_Template_Create_Core'** -- stops `tdma_vnc_child`.
+52. **compile: passing argument 2 of 'op_prg_list_insert' makes pointer from integer without a cast [-Wint-conversion]** -- stops `starburst_hub`.
+53. **compile: unknown type name 'Gshandle'** -- stops `tr_sink`.
+54. **no C: op_mko wrote nothing (Process model (bursty_multi_source_child) compilation failed)** -- stops `bursty_multi_source_child`.
+55. **the model ended the simulation: ERROR (oms_atm_pvc_conf.pr.m) Invalid SPVX configuration file encountered Ensure that the filename specified is a valid file** -- stops `atm_spvx_conf`.
+56. **the model ended the simulation: Error in server_dispatch: No information was passed from the parent** -- stops `server_dispatch`.
+57. **the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters** -- stops `docsis_cmts_usg`.
+58. **the model ended the simulation: Error loading distribution "(" Please check the input string .....** -- stops `rip_ng`.
 59. **child model h323_border_element_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `gna_clsvr_mgr`*, `gna_voice_calling_mgr`*, `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_mgr`*, `h323_terminal_mgr`*.
 60. **child model h323_caller_signaling does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `gna_clsvr_mgr`*, `gna_voice_calling_mgr`*, `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_mgr`*, `h323_terminal_mgr`*.
 61. **child model h323_gatekeeper_ras does not compile: implicit declaration of 'gna_sup_tpal_addr_from_node_id_get'** -- stops `gna_clsvr_mgr`*, `gna_voice_calling_mgr`*, `h323_border_element_mgr`*, `h323_callee_signaling`*, `h323_gatekeeper_mgr`*, `h323_gateway_mgr`*, `h323_mgr`*, `h323_terminal_mgr`*.
@@ -270,7 +270,7 @@ server_calibrate_results.txt
 
 The same measurement, made again with `NETLAB_OPNET_STD` at the full export of `models/std`
 (`sim/tools/opnet/bulk_import_full_export.tsv`), which carries the reference's data files and the
-`.c` the first export lacked. Above: 2026-12-31 on 983c2b0f, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std`. Here: 2026-12-31 on 983c2b0f (with uncommitted changes), cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std-full-2026-12-24`.
+`.c` the first export lacked. Above: 2026-12-31 on 56d041cd, cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std`. Here: 2026-12-31 on 56d041cd (with uncommitted changes), cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan, against `~/opnet_std/std-full-2026-12-24`.
 
 | first failing stage | first export | full export |
 |---|---|---|
@@ -423,7 +423,7 @@ beside it and completes nothing.
 | `tdma_mac` | generated | run | the model ended the simulation: Error reported by TDMA MAC process: Unable to create ICI for communication with LLC. | 8 | 7 | needs 1 support file, needs 1 header copied, bar: -Wformat -Wformat-overflow -Wstringop-overread |
 | `frms_frad_mgr_v2` | shipped | run | KP refused at run time: prg_graph_state_handler_register | 35 | 3 | excluded: another agent is porting it: not landed here, needs 4 support files, bar: -Wformat -Wformat-overflow -Wformat-security -Wshadow, creates `fr_pvc_conf` `frms_frad_conn_v2` `oms_basetraf_src` |
 | `smart_mac` | generated | run | hang: no result within 300 s of wall time | 4 | 3 | bar: -Wformat-overflow |
-| `docsis_cm` | generated | run | died (exit 3): no output | 3 | 2 | needs 2 support files, needs 2 headers copied, bar: -Wmisleading-indentation -Wstringop-overread, creates `docsis_cm_mac` |
+| `docsis_cm` | generated | run | died (exit 3): no output | 3 | 2 | needs 2 support files, bar: -Wmisleading-indentation -Wstringop-overread, creates `docsis_cm_mac` |
 | `manet_dispatcher` | generated | run | the model ended the simulation: Error: Zero or Multiple IP modules are found in the surrounding node. | 2 | 1 | needs 1 support file, needs 1 header copied |
 | `sna_tn3270_server` | generated | run | the model ended the simulation: SNA-CIP Error in TN3270 server: Unable to locate TPAL transport layer interface module. | 2 | 1 | needs 3 support files, bar: -Wpointer-to-int-cast |
 | `jam_sweep_proc` | generated | run | the model ended the simulation: Error in frequency-swept jammer process (jam_sweep_proc): Unable to get object ID of transmitter: is one attached? | 1 | 1 |  |
@@ -474,9 +474,9 @@ beside it and completes nothing.
 | `csma_ca` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | created by `802_15_4_mac` |
 | `dhcp_client` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 header copied, bar: -Wformat-overflow |
 | `dhcp_server` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 header copied, bar: -Wformat-overflow |
-| `docsis_cm_mac` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 2 headers copied, bar: -Wmisleading-indentation, created by `docsis_cm` |
+| `docsis_cm_mac` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, bar: -Wmisleading-indentation, created by `docsis_cm` |
 | `docsis_cmts_rtp` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | created by `docsis_cmts` |
-| `docsis_cmts_txctl` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 support file, needs 1 header copied, created by `docsis_cmts` |
+| `docsis_cmts_txctl` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 support file, created by `docsis_cmts` |
 | `docsis_cmts_usg` | generated | run | the model ended the simulation: Error in the DOCSIS CMTS USG process Process created without parameters | 0 | 0 | created by `docsis_cmts` |
 | `dsr_rte` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 8 support files, needs 3 headers copied, bar: -Wformat-overflow, created by `manet_mgr` |
 | `eigrp_as` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | native, needs 8 support files, needs 7 headers copied, bar: -Wformat -Wformat-overflow -Wformat-security -Wimplicit-fallthrough, created by `eigrp` |
@@ -545,8 +545,8 @@ beside it and completes nothing.
 | `pnni_pgle_fsm` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | created by `pnni_level_mgr` |
 | `prq_fifo` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 |  |
 | `pvst_bpe` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 3 support files, needs 2 headers copied, bar: -Wformat-overflow, created by `bridge_dispatch_v2` |
-| `random_waypoint` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 header copied, created by `random_mobility_mgr` |
-| `rip_ng` | shipped | run | ASan SEGV in ripng_sv_init | 0 | 0 | needs 1 support file, needs 1 header copied, created by `rip_v3` |
+| `random_waypoint` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | created by `random_mobility_mgr` |
+| `rip_ng` | shipped | run | the model ended the simulation: Error loading distribution "(" Please check the input string ..... | 0 | 0 | needs 1 support file, needs 1 header copied, created by `rip_v3` |
 | `rtp_session_cli` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 7 support files, needs 2 headers copied, bar: -Wformat, creates `rtp_session_mgr` `gna_conn_mcast_cli`, created by `rtp_session_mgr` |
 | `rtp_session_mgr` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 7 support files, needs 2 headers copied, bar: -Wformat, creates `rtp_session_cli` `gna_conn_mcast_cli` |
 | `server_calibrate` | shipped | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 1 support file, needs 1 header copied, bar: -Wheader-guard |
@@ -576,9 +576,7 @@ beside it and completes nothing.
 | `wimax_ss_control` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 10 support files, needs 1 header copied, bar: -Wempty-body -Wformat -Wformat-overflow -Wformat-truncation -Wmisleading-indentation -Wpedantic -Wpointer-sign -Wshadow, created by `wimax_mac` |
 | `x25_dce_chan` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 2 headers copied, created by `x25_dce_root` |
 | `x25_dte_chan` | generated | run | never invoked in 10 ms alone (no begsim interrupt, nothing else interrupts it) | 0 | 0 | needs 2 support files, needs 3 headers copied, created by `x25_dte_root` |
-| `docsis_cmts` | generated | pass | passes | 4 | 4 | needs 3 support files, needs 3 headers copied, bar: -Wformat-overflow -Wstringop-overread, creates `docsis_cmts_rtp` `docsis_cmts_txctl` `docsis_cmts_usg` |
 | `tpal_aal5_if_v2` | generated | pass | passes | 2 | 2 | deferred: its link takes tpal_intf_aal5_v2.pr.c in for one symbol, TpalC_Aal5_UL_Handle_Name (defined at :42), and tpal_intf_aal5_v2 does not pass alone (never invoked in 10 ms): it lands with that model: not landed here, needs 3 support files, needs 1 header copied, bar: -Wformat, leaks at exit |
-| `comm_station` | generated | pass | passes | 1 | 1 | needs 1 support file |
 | `oms_atm_spvx_conf` | generated | pass | passes | 1 | 1 | excluded: owned by sim/atm-spvc: not landed here, bar: -Wformat-overflow, creates `atm_spvx_conf` |
 | `ovis_anim_comm_graph` | generated | pass (visualization off) | passes | 1 | 1 |  |
 | `ovis_anim_comm_lines` | generated | pass (visualization off) | passes | 1 | 1 |  |
@@ -586,7 +584,6 @@ beside it and completes nothing.
 | `ovis_anim_ospfv3_manet` | generated | pass (visualization off) | passes | 1 | 1 | needs 1 support file, needs 1 header copied, bar: -Wpointer-to-int-cast |
 | `ovis_anim_radio_signal` | generated | pass (visualization off) | passes | 1 | 1 |  |
 | `ovis_anim_rxgroup` | generated | pass (visualization off) | passes | 1 | 1 | bar: -Wint-to-pointer-cast -Wpointer-to-int-cast -Wshadow |
-| `random_mobility_mgr` | generated | pass | passes | 1 | 1 | needs 1 support file, needs 1 header copied, creates `random_waypoint`, leaks at exit |
 | `tpal_v3` | shipped | pass | passes | 214 | 0 | native, needs 4 support files, needs 2 headers copied, creates `tpal_intf_rsvp`, leaks at exit |
 | `tcp_manager_v3` | shipped | pass | passes | 203 | 0 | native, needs 4 support files, needs 1 header copied, bar: -Warray-parameter -Wformat-overflow -Wpointer-to-int-cast -Wshadow, creates `tcp_conn_tao_v3`, leaks at exit |
 | `rip_v3` | shipped | pass | passes | 171 | 0 | native, needs 3 support files, needs 3 headers copied, creates `rip_ng`, leaks at exit |
@@ -597,17 +594,20 @@ beside it and completes nothing.
 | `fc_mac` | generated | pass | landed | 19 | 0 | needs 2 support files |
 | `bursty_source` | generated | pass | passes | 7 | 0 | native |
 | `ethernet_hub_v2` | generated | pass | passes | 7 | 0 | native, needs 1 support file, bar: -Wformat-overflow, leaks at exit |
+| `docsis_cmts` | generated | pass | landed | 4 | 0 | needs 3 support files, bar: -Wformat-overflow -Wstringop-overread, creates `docsis_cmts_rtp` `docsis_cmts_txctl` `docsis_cmts_usg` |
 | `umts_layer1_mgr` | generated | pass | landed | 3 | 0 | needs 3 support files, bar: -Wformat-overflow |
 | `gna_discv_mgr` | generated | pass | landed | 2 | 0 |  |
 | `802_15_4_mac` | generated | pass | landed | 1 | 0 | creates `csma_ca`, leaks at exit |
 | `cloud_encap` | generated | pass | landed | 1 | 0 | needs 1 support file |
-| `docsis_standalone_cm` | generated | pass | passes | 1 | 0 | deferred: first passes on the merge with #330, after this landing was verified: the next landing: not landed here, needs 1 support file, needs 1 header copied, leaks at exit |
+| `comm_station` | generated | pass | landed | 1 | 0 | needs 1 support file |
+| `docsis_standalone_cm` | generated | pass | passes | 1 | 0 | deferred: first passes on the merge with #330, after this landing was verified: the next landing: not landed here, needs 1 support file, leaks at exit |
 | `frms_traf_gen` | generated | pass | landed | 1 | 0 | bar: -Wformat-overflow, leaks at exit |
 | `ip_attribute_definer` | generated | pass | landed | 1 | 0 | needs 1 support file, bar: -Wformat-overflow -Wrestrict -Wstringop-overread, leaks at exit |
 | `mpls_config` | generated | pass | passes | 1 | 0 | native, leaks at exit |
 | `oms_mux_demux_mac_interface` | generated | pass | landed | 1 | 0 | leaks at exit |
 | `profile_config` | shipped | pass | passes | 1 | 0 | native, needs 3 support files, bar: -Wformat-overflow |
 | `qos_attribute_definer` | generated | pass | landed | 1 | 0 | leaks at exit |
+| `random_mobility_mgr` | generated | pass | landed | 1 | 0 | needs 1 support file, creates `random_waypoint`, leaks at exit |
 | `sna_host` | generated | pass | landed | 1 | 0 | bar: -Wformat, leaks at exit |
 | `sna_sess_cntl` | generated | pass | landed | 1 | 0 | needs 1 support file, bar: -Wformat -Wpointer-to-int-cast -Wstringop-overread, leaks at exit |
 | `starburst_sink` | generated | pass | landed | 1 | 0 |  |

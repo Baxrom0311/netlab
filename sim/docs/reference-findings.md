@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 110
+    open findings: 108
 
 ## Settled by a reading, and NOT a finding
 
@@ -5252,37 +5252,56 @@ should not spend it again.
 - **Observable:** the throughput and delay of the two QAPs, and the global media access delay and
   throughput after the first roam.
 
-### W65 — a frame that was never stamped gives a delay of -3e100 here; in the reference its delay is finite
+### W65 — a frame that was never stamped gave a delay of -3e100 here; the reference's kernel stamps every packet when it creates it
 
-- **Module:** process (kernel procedures), refport
-- **Status:** open 2026-12-31, VERIFIED as a difference by measurement; what the reference returns
-  for such a packet is not known, so no fix is made
+- **Module:** packet, process (kernel procedures), refport
+- **Status:** closed 2026-12-31, VERIFIED on the reference by a probe
+  (`sim/tools/opnet/probes/w65-pk-stamp/NLPSmk.em.c`, output `run.txt`, the same day). Open from
+  earlier that day as a difference whose reference answer was not known. One part stays
+  unverified: whether `op_pk_copy` keeps the stamp or gives the copy a new one (below).
 - **Reference:** `/home/user/opnet_std/kernel_include/op_kp_cover.h:1000`: `op_pk_stamp_time_get`
-  reads the packet body's `_op_stamp_time` (`p_pk_type.h:46`), whatever the kernel put there when
-  it made the packet. `wlan_mac_hcf.pr.c:2478` stamps each packet a source hands the MAC; `:9906`
-  computes the delay as `current_time - op_pk_stamp_time_get`. A frame sent through the
-  fragmentation buffer carries a segment the buffer made (`:4694`), and `:11262-11268` recovers an
-  unsent frame after a roam by taking that segment as the packet.
-- **Ours:** `sim/modules/process/src/kp.cpp`, `op_pk_stamp_time_get`, which fails for a packet
-  never stamped, and `sim/modules/refport/src/opnet_c_shim.cpp`, which turns the failure into
-  `OPC_DBL_INVALID`, 3e100.
-- **What differs:** 66 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720) of our twenty
-  runs: at the Reversed QAP 19, the Default QAP 18, Voice-2 9, Background-1 8, Best Effort-1 7,
-  Video-1 5 (the runs of `46eaeb48`, as for W63). Their window means, and the global delay's, are meaningless; `band_rule.py` now marks
-  such a statistic INVALID (before, four of the seven came out inside a band the bad runs had made
-  astronomical). The first, traced with
-  gdb (Clang 21.1.8 Debug at `eb3bc344`, seed 1415), is at the Default QAP at 243.424 s
-  (`wlan_hcf_completed_frame_forward`, `:8952`): a frame from Background-1, which had joined BSS 2
-  at 243.42 s, whose packet was made at 229.588 s, while Background-1 was still in BSS 1. That is
-  consistent with the recovery path above; it was not traced further. The reference's window means
-  are finite in every seed. Leaving the bad samples out, our four stations' means are 0.013, 0.009,
-  0.010 and 0.008 s (Voice-2, Video-1, Background-1, Best Effort-1) against the reference's 0.0139,
-  0.0089, 0.0103 and 0.0079; the QAPs' are W64's. If the reference's body held 0.0, our Reversed
-  and Default QAPs' means would be 3.48 and 2.04 s against its 1.24 and 0.68.
+  reads the packet body's `_op_stamp_time` (`p_pk_type.h:46`). What the kernel puts there, measured
+  by the probe: a packet `op_pk_create` made at 1.25 s and nothing stamped reads 1.25 s and the
+  creating module, at 1.25 s and still at 2.5 s (cases A1, C1); a segment a segmentation buffer
+  gives out is a new packet, stamped when it is taken out -- 2.5 s for a segment taken at 2.5 s of
+  a packet stamped at 1.25 s (B0, C2, D1); reassembling a whole segment gives back the packet that
+  was inserted, with its own stamp, the same pointer (B3, D2). `wlan_mac_hcf.pr.c:2478` stamps each
+  packet a source hands the MAC; `:9906` computes the delay as `current_time -
+  op_pk_stamp_time_get`; `:11262-11268` recovers an unsent frame after a roam by taking the segment
+  of the MPDU kept for retransmission as the packet, which the buffer made at `:4694`.
+- **Ours:** `sim/modules/packet/src/packet.cpp` (`Packet::create` stamps the creation time) and
+  `sim/modules/process/src/kp.cpp` (`op_pk_create`, `op_pk_create_fmt` and the segment a
+  segmentation buffer gives out stamp the creating module, a segment its own time;
+  `op_pk_stamp_time_get` no longer fails for a valid packet). Until 2026-12-31 it failed for a
+  packet never stamped, and `sim/modules/refport/src/opnet_c_shim.cpp` turned the failure into
+  `OPC_DBL_INVALID`, 3e100. `op_pk_copy` keeps the stamp (`Packet::clone` keeps the attributes);
+  the probe copied at the instant of the stamp (A4), which cannot tell a kept stamp from a new
+  one, so that part is unverified, in the code's comment as here.
+- **What differs:** (until the fix) 66 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720)
+  of our twenty runs of `46eaeb48`, which made seven delay statistics INVALID. At the fix
+  (`bdcb0a90`, Release GCC 15.2, `netlab_wlan_11e_tests "[.w11e-seed]"`, `reduce11e.py` and
+  `band_rule.py` against the capture, 2026-12-31) none is left and all seven compare: Voice-2,
+  Video-1, Background-1 and Best Effort-1 inside their bands (0.0127, 0.0091, 0.0103, 0.0080 s
+  against 0.0139, 0.0089, 0.0103, 0.0079); the Reversed and Default QAPs and the global delay
+  outside (2.80, 1.85 and 0.124 s against 1.24, 0.68 and 0.045), which is W64. Only delay series
+  moved: 70 of the 960 series files differ from those of `46eaeb48`, every one a delay, and each
+  seed's event count is the same.
+- **Who else reads a stamp:** for a packet nothing stamped, a native reader now gets its creation
+  time where it had a fallback: `sim/modules/wireless/src/mac.cpp` used the arrival time,
+  `sim/modules/ip/src/central_cpu.cpp` wrote no CPU delay when the queue wait was missing too, the
+  apps (`sim/modules/apps/src/http.cpp`, `sim/modules/apps/src/std_apps.cpp`,
+  `sim/modules/apps/src/custom.cpp`, `sim/modules/apps/src/media.cpp`) used the
+  current time, and `sim/modules/tcp/src/conn.cpp` read 0. Each of them stamps the packets whose
+  delay it normally writes. No validated case moved: the twelve reports of the suite, the long
+  gates and the agreement test were byte-identical to those of `c863cc5e` (Release GCC 15.2 on
+  both sides, 2026-12-31), and the Debug suites passed, 130 of 130.
 - **Observable:** the delay statistics of WLAN-11e_study after a roam, and of any model that reads
   the stamp of a packet nothing stamped.
-- **What would settle it:** a reference probe that reads the stamp of a packet before stamping it,
-  and of a segment taken from a segmentation buffer.
+- **Tests:** `netlab_process_tests` ("op_pk_stamp_time_get: a packet is stamped when it is
+  created, as the reference's kernel does (W65)", the probe's cases A1 to D4; "packet field KPs,
+  encapsulation, priority and stamps"); `netlab_packet_tests` ("simulator attributes live in the
+  packet body"); `netlab_wlan_11e_moving` (no delay of the 300 s run that is not a time; red
+  before the fix at the Default QAP).
 
 ### W66 — Background-2's delay after the first roam is 3.2 to 3.5 % above the reference's, 4.4 to 4.6 standard errors
 
@@ -15960,12 +15979,13 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[failrec_tables]"` ("the link counters", "a recovery of a node
   that never failed") pins OUR rule.
 
-### K154 — a failed node's processes: which interrupts the kernel still delivers
+### K154 — a failed node's processes: the kernel delivers them no interrupt
 
 - **Module:** process
-- **Status:** open 2026-12-28; VERIFIED BY RUNNING IT 2026-12-30 (run `k` of the
-  `node-link-fail` probe, below): the reference's kernel withholds every interrupt from a disabled
-  node's modules, and ours withholds none.
+- **Status:** closed 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe,
+  below) and fixed: ours now withholds every interrupt from a disabled node's modules but the
+  node's own failure and recovery, as the reference's kernel does. Opened 2026-12-28 with ours
+  withholding none.
 - **Reference:** `ip/ip_dispatch.pr.c:8961-8969`: on the node's recovery IP flushes every input
   stream ("Destroy all packets that might be waiting on a stream from ip_encap process. These
   packets were created just before the node failed and should not be sent out, but destroyed"),
@@ -15978,10 +15998,11 @@ should not spend it again.
   self, remote, stream or statistic interrupt addressed to a module of a disabled node is in its
   binary. **Measured** (`sim/tools/opnet/probes/node-link-fail/run.txt`, run `k` from line 265: s1 disabled from 1 s to 2 s by
   writing its `condition`, its links up).
-- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's failure is its
-  `condition` timeline, its failure interrupts, and its receivers' refusal of what arrives (finding
-  K152); interrupt dispatch does not read the timeline)
-- **What differs:** everything addressed to a module of the disabled node. In the reference,
+- **Ours:** `sim/modules/process/src/module.cpp` (`ProcessorModule::node_withholds`, read in
+  `ProcessorModule::handle` and `deliver_now`), `sim/modules/process/src/network.cpp`
+  (`Network::post_failure`, `Network::mark_node_may_fail`: a node's failure is its `condition`
+  timeline, its failure interrupts, and its receivers' refusal of what arrives, finding K152)
+- **What differs:** (until 2026-12-30) everything addressed to a module of the disabled node. In the reference,
   between s1's failure and its recovery s1's modules print NOTHING: not the self interrupts s1.mac
   had scheduled for 1.25 and 1.5, not the remote interrupt s0 scheduled to it for 1.3125, not the
   forced remote interrupt s0 raised at 1.625 (`run.txt:305` `NLNF FORCE s1.mac t=1.625` with no
@@ -16004,13 +16025,35 @@ should not spend it again.
   fire, packets they answer or originate (a node failed in `Node Only` mode keeps its links up, so
   what it sends still crosses them), and, after the recovery, packets an IP module finds queued in
   its streams.
-- **What would settle it:** settled by the run above. What would make ours agree (not done): in the
-  kernel's interrupt dispatch, discard an interrupt for a module of a node disabled at that
-  instant, and queue a stream arrival in its stream with no interrupt; the failure interrupts
-  themselves follow finding K190.
-- **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
-  fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
-  interrupts to a failed node's module.
+- **Now:** an interrupt for a module of a node that a failure of the run has disabled at that
+  instant is consumed and not delivered, and nothing is deferred; a stream arrival is put in its stream with
+  no interrupt, a statistic wire's level is kept as a masked one's, and the regular sequence goes
+  on. The node's own failure interrupt (at the failure instant) and its recovery interrupt are
+  delivered, and so is what the node's modules deliver to each other synchronously from inside
+  their failure interrupt (forced remote interrupts and streams, IP's relay of the failure to its
+  clients among them), since the reference interrupts before it disables (K190). A node disabled
+  from the start, with no failure in the run, keeps its interrupts: not measured, ours, and the
+  reference's IS-IS reads as the kernel interrupting one. A transceiver, by its kind or by its
+  process model (the processes that stand for kernel transceivers, `mark_kernel_transceiver`), is
+  exempt, since the reference's has no process and ours refuses an outage's arrivals itself
+  (K152). Begin- and end-simulation interrupts and scheduled procedure
+  calls are still delivered: not measured, ours (`sim/docs/process.md` 8.1c). On our kernel the
+  probe's runs `k`, `e` and `c` now print the reference's lines for s1 inside each of its outages,
+  `QUEUED ... [0]=waiting` included (the streams' order apart, K191). MEASURED 2026-12-31 on GCC
+  15.2 Debug, the twin's dump against `run.txt`: of s1's lines inside its outages and the `QUEUED`
+  lines, 6 of 6 match in run `k`, 20 of 20 in `e` and 0 of 0 in `c` (15 and 24 differed before);
+  over the whole runs `k`, `e` and `c` 20, 24 and 4 differing lines went and none came, and runs
+  `l` and `m` print what they printed.
+- **What would settle it:** settled by the run above, and ours changed to agree.
+- **Tests:** `netlab_process_tests "[k154]"` (`sim/modules/process/tests/test_link_failure.cpp`:
+  self, remote, forced remote, stream, statistic wire and a link's failure withheld during an
+  outage and none deferred, a chain of forced remote interrupts from inside the node's own failure
+  interrupt delivered while one to another disabled node is still withheld, in two partitions
+  failing nodes at the same instant, the waiting packet taken by the next arrival, a transceiver running
+  through it; the same at 1 and 2 partitions and 1, 2 and 4 threads);
+  `netlab_process_tests "begsim, regular, endsim, fail and recover interrupts"` and "failure
+  interrupts: disabled, local only and network wide" (`test_streams.cpp`); the probe's twin,
+  `netlab_nlnf_probe_tests`.
 
 ### K162 — nothing in this product creates mobile_ip_mgr, so mobile_ip_reg_mgr never leaves its wait and Mobile IPv4 cannot be enabled
 

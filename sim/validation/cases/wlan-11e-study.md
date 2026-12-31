@@ -6,8 +6,9 @@ reference's own `wlan_dispatch`, `wlan_mac_hcf`, `wlan_mac` and `wlan_mac_interf
 (`sim/modules/validate/src/case_wlan_11e.cpp`). It runs its 720 s clean, the stations roam from BSS
 1 to BSS 2 to BSS 3, and it gives one result at 1, 2 and 4 threads (sections 7 to 9). Over the
 twenty declared seeds, of the 79 statistics compared 9 are equal to the reference's, 53 inside
-their bands, 10 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). No
-`ValidationCase` exists yet. Sections 3 to 5 are the first run of 2026-12-30, kept as they were.
+their bands, 10 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). With
+W65 closed the 7 compare: 57 inside, 13 outside (section 14). No `ValidationCase` exists yet.
+Sections 3 to 5 are the first run of 2026-12-30, kept as they were.
 
 ## 1. What the network is
 
@@ -271,12 +272,12 @@ every station's load and throughput over [180, 720).
 
 ## 12. What is left
 
-- **W64 to W66**, open: the QAPs' excess and the media access delay, the stamp of an unstamped
-  packet, Background-2's delay. W63, the late roams, is closed (section 13). W65 needs a reference probe, and until it is settled
-  seven delay statistics cannot be compared.
+- **W64 and W66**, open: the QAPs' excess and the media access delay, Background-2's delay. W63,
+  the late roams, is closed (section 13), and so is W65, the stamp of an unstamped packet (section
+  14).
 - **The HCF statistics.** The `WLAN (Per HCF Access Category)` series are still read by no test.
 - **A `ValidationCase`.** The comparison is a script run by hand (`reduce11e.py`, `band_rule.py`);
-  it becomes a gate once W64 and W65 are settled.
+  it becomes a gate once W64 is settled.
 
 ## 13. W63: the reference measures distances on the earth (2026-12-31)
 
@@ -312,3 +313,32 @@ reference's were to the beacon, in seconds, as printed by
 | Background-2 | 0.080 | 0.100 |
 
 The network now declares its placement, and the medium measures through it (finding W63).
+
+## 14. W65: the reference's kernel stamps a packet when it creates it (2026-12-31)
+
+A probe in the reference (`sim/tools/opnet/probes/w65-pk-stamp/`, one VM visit) read the stamp
+of packets nothing stamped, of copies, and of segments through segmentation and reassembly
+buffers. A packet reads its creation time and module; a segment is created, and stamped, when it is
+taken out of the buffer; reassembling a whole segment gives back the packet that was inserted. Our
+packet layer now does the same (finding W65), and the frame a station recovers after a roam, a
+segment made before the roam, has a delay measured from when that segment was taken out.
+
+The twenty seeds at the fix (`bdcb0a90`, Release GCC 15.2, `netlab_wlan_11e_tests
+"[.w11e-seed]"` at load 16-27, about 10 s each; `reduce11e.py` and `band_rule.py` against the
+capture, 2026-12-31): no sample of about -3e100 s is left, and the seven statistics W65 made
+invalid compare.
+
+| statistic, window [180, 720) | ours | reference | difference | band | verdict |
+|---|---|---|---|---|---|
+| Voice-2 delay | 0.01266 s | 0.01386 s | -8.66 % | 30 % | in |
+| Video-1 delay | 0.009125 s | 0.008861 s | +2.98 % | 10 % | in |
+| Background-1 delay | 0.01033 s | 0.01027 s | +0.65 % | 9 % | in |
+| Best Effort-1 delay | 0.008029 s | 0.007932 s | +1.23 % | 2 % | in |
+| Reversed QAP delay | 2.804 s | 1.237 s | +127 % | 20 % | OUT (W64) |
+| Default QAP delay | 1.851 s | 0.6826 s | +171 % | 20 % | OUT (W64) |
+| global delay | 0.1240 s | 0.04489 s | +176 % | 20 % | OUT (W64) |
+
+Of 79 statistics: 9 equal, 57 inside their bands, 13 outside. Nothing else moved: 70 of the 960
+series files differ from those of `46eaeb48`, every one a delay series, and every seed's event
+count is the same.
+
