@@ -6,7 +6,8 @@
  * threshold at :183 (strict `>`), the promotion at :194-201, the WLAN reception end at :210-216,
  * the noise demotions at :223 and :259, and the reception-end update for every frame above the
  * threshold at :292-306. The reference's packet and TDA calls are replaced by arguments and a
- * return value. */
+ * return value, except in nl_wlan_power_beacon_eval, which makes the reference's own calls on the
+ * packet. */
 #include <opnet.h>
 
 /* wlan_support.h brings in oms_basetraf_ext.h, oms_bgutil.h and oms_tan.h, which declare procedures
@@ -92,4 +93,29 @@ int nl_wlan_power_rx_state(void* state, double current_time, double rcvd_power, 
         rx_state_ptr->roaming_info_ptr->scan_type == WlanC_Scan_Type_Beacon)
         *refused |= NL_WLAN_POWER_REFUSED_BEACON_EVAL;
     return status;
+}
+
+/* :250-259 and :275-284, verbatim (the packet comes in as a void*): the reference's stage hands a beacon
+ * that did not lock the receiver to wlan_ap_reliability_eval (wlan_support.ex.c:1103), under the
+ * roaming state's mutex, and leaves any other frame alone. */
+int nl_wlan_power_beacon_eval(void* state, void* pk) {
+    WlanT_Rx_State_Info* rx_state_ptr = (WlanT_Rx_State_Info*) state;
+    Packet* pkptr = (Packet*) pk;
+    int rcvd_frame_type;
+
+    op_pk_nfd_get_int32 (pkptr, "Type", (int *) &rcvd_frame_type) ;
+    if (rcvd_frame_type != WlanC_Beac)
+        return 0;
+    op_prg_mt_mutex_lock (rx_state_ptr->roaming_info_ptr->roam_info_mutex, 0);
+    wlan_ap_reliability_eval (pkptr, OPC_FALSE, rx_state_ptr->roaming_info_ptr);
+    op_prg_mt_mutex_unlock (rx_state_ptr->roaming_info_ptr->roam_info_mutex);
+    return 1;
+}
+
+void nl_wlan_power_rx_times(const void* state, NlWlanRxTimes* out) {
+    const WlanT_Rx_State_Info* rx_state_ptr = (const WlanT_Rx_State_Info*) state;
+    out->rx_end_time = rx_state_ptr->rx_end_time;
+    out->jammer_rx_end_time = rx_state_ptr->jammer_rx_end_time;
+    out->wlan_pk_rx_end_time = rx_state_ptr->wlan_pk_rx_end_time;
+    out->busy_due_to_jammer = rx_state_ptr->busy_due_to_jammer ? 1 : 0;
 }

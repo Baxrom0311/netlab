@@ -140,8 +140,8 @@ Two findings were needed before one second of it ran:
 - **W35**: nothing on our side wrote the MAC's `rx_end_time`, which only the reference's
   `wlan_power` stage writes; during a collision the receiver read idle at the first frame's end, a
   station ran two backoffs at once and the run crashed at 0.294 s (seed 1415). The stage is ported
-  (`sim/modules/refport/src/ref_wlan_power.c`) and installed by this case's builder. W35 stays open
-  for the other refmac builders and tests, which do not install it yet
+  (`sim/modules/refport/src/ref_wlan_power.c`) and installed by this case's builder; since
+  2026-12-30 every pipeline carrying the reference's MAC installs it, and W35 is closed
   (`sim/docs/reference-findings.md`).
 
 The statistics' owners are `(global)` and `<node>.wireless_lan_mac`, where `<node>` is the
@@ -206,8 +206,12 @@ A long gate, of one test per seed and one comparison:
 
 All 21 carry the label `long`, and their names contain `validate_suite`, so the quick-run exclusion
 `-E "collisions|validate_suite"` leaves them out. They are run before merging anything that touches
-wlan or refport (`CLAUDE.md`, Building). They run the same ASan and UBSan binary as every other
-test. MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan built at `7bfac881`,
+wlan or refport (`CLAUDE.md`, Building). Until 2026-12-30 they ran the same ASan and UBSan binary as
+every other test. Since then they run from a Release tree with the other long gates
+(`ctest -L "long|agreement"`), because a Release build was measured to keep every number of every
+validate case bit for bit (`sim/docs/validation.md`, section 7.3). That day, on `c65d0da1`, each seed
+took 3.5-6.2 s in Release against 257-330 s in Debug. The figures that follow are Debug.
+MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan built at `7bfac881`,
 `ctest -j4 -L long` with the machine shared (load 14 to 27): 21 of 21 passed in 1 248 s of wall
 time, each seed between 220 and 286 s and the comparison 0.17 s. That run had no `opnet.ref` yet
 and read "21 without reference". MEASURED again 2026-12-30 on the merge with main, `a24c47ae` (GCC
@@ -222,6 +226,6 @@ same event count and the same samples bit for bit in every series the case compa
 
 ## 7. What is left
 
-W35's stage in the other refmac builders and in the three tests it names, and then W35 closed
-(`sim/docs/reference-findings.md`). The DCF-low pattern of section 5 is a note to recheck against a
-second capture, not a finding.
+Nothing for the case itself. W35's stage is in every refmac pipeline and W35 is closed
+(2026-12-30). The DCF-low pattern of section 5 is a note to recheck against a second capture, not
+a finding.

@@ -414,6 +414,30 @@ flush is a removal but not a delay sample). A capacity attribute of `+1e100` mea
 `op_q_insert_time(pk)` / `op_q_wait_time(pk)` report when a subqueue last took the packet in; the
 time travels in the packet, as the priority, stamp and creating module do.
 
+### 6.1 The statistics the kernel writes for a queue module (finding W51, 2026-12-30)
+
+A queue module carries two statistics no process model registers, because the reference's kernel
+writes them and so does this one:
+
+| statistic | opens with | a row is written | value |
+|---|---|---|---|
+| `queue.queue size (packets)` | `0` at the run's start | at every insertion a subqueue took and at every removal | the packets the module holds after it |
+| `queue.queuing delay (sec)` | no value (`Undefined`) | at each removal, after the size's row | the removal's instant less the instant that packet was inserted |
+
+Measured on 40 pairs of reference series (the `mac` queue of two stations over twenty seeds;
+the finding has the figures): every size row differs from the one before by exactly one packet, a
+packet inserted and removed in one instant writes two rows at that instant, and the delay rows sit
+exactly at the instants the size went down. `ProcessorModule::queue_stats_register` registers both
+for every queue module when the run starts - in module creation order, before any model runs, so a
+queue nothing ever enters still has its two opening rows - and through `stat_reg`, so
+`suppress_statistic` and an exhaustive selection apply to them as to any other statistic. A
+refused insertion and a removal from an empty subqueue write nothing.
+
+INFERRED, not measured (every queue captured has one subqueue and is never flushed): the size is
+the count over all the module's subqueues; a flush of a non-empty queue writes the size once and
+no delay; a processor module carries neither. NOT written: the reference's six other `queue.*`
+statistics and its `subqueue [i].*` set (finding W52, open).
+
 ## 7. Statistics
 
 `op_stat_reg("Group.Name", index, OPC_STAT_LOCAL|OPC_STAT_GLOBAL)` creates a statistic owned by
@@ -690,16 +714,20 @@ tap are refused, `InvalidObject`). Three things follow.
   reads it, "is this link up at t" is a function of t alone: no partition or thread can see it
   change under it, and a link whose two ends are in different partitions needs nothing more.
 * **A failed link carries nothing.** A packet sent on one of the link's carriers
-  (`ProcessorModule::pk_send`, the stream `add_link` made) is delivered only if the link is up for
-  the whole of [send, send + delay], a failure covering [t_fail, t_recover). Sent at the failure
-  instant, in flight at it, or arriving exactly at it: lost. Sent at the recovery instant:
-  delivered. The send still succeeds; the sender is not told. Finding K150: the rule is ours, the
-  reference's kernel being silent on it. `Network::link_drops(link)` counts what was lost, both
-  directions, each counted by its sending module.
+  (`ProcessorModule::pk_send`, the stream `add_link` made) is delivered when the link is up at its
+  send, a failure covering [t_fail, t_recover), whatever happens to the link while the packet is on
+  it. Sent at the failure instant, or while down: lost. In flight at the failure, or arriving
+  exactly at it: delivered. Sent at the recovery instant: delivered. The send still succeeds; the
+  sender is not told. Finding K150, closed 2026-12-30: this is the reference's rule, measured by
+  runs `l` and `m` of `sim/tools/opnet/probes/node-link-fail/` (until then ours wanted the link up
+  for the whole of [send, send + delay] and lost a frame in flight). `eth_pt_tx` does not transmit
+  a frame whose transmission would start on a down link (no busy statistic, no transmission time),
+  as the reference's does not (`sim/docs/ethernet.md` 6c). `Network::link_drops(link)` counts what
+  was lost, both directions, each counted by its sending module.
 
 A link's `condition` read during the run answers the timeline at the reader's time
 (`kp::op_ima_obj_attr_get`); the reference's ATM models read it then
-(`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` and `link_carries` answer the same from outside.
+(`atm/ams_atm_call_src_v3.pr.c:512`). `link_up` answers the same from outside.
 
 **A node** failed or recovered with `Network::fail(node, t)` keeps a `condition` timeline under
 the same rules as a link's (alternating from its `condition`, strictly increasing, before the run),
@@ -1154,7 +1182,7 @@ applies as well: `traffic_growth_factor` is read from the `Traffic Scaling Facto
 attribute by the FIRST network in the process to build a CPU, and every later network in that
 process gets the same value whatever its own attribute says (finding K53).
 
-### 8.3 Compound attribute defaults: a model's attribute declarer (2026-12-22)
+### 8.3a Compound attribute defaults: a model's attribute declarer (2026-12-22)
 
 `FsmDef::attributes` carries a model's scalar attribute defaults and `Network::add_module` applies
 them. A compound default is not a value - it is a compound object with rows - and the reference's
@@ -1178,7 +1206,7 @@ The reference's models do their network-wide initialisation in their first invoc
 instant every module of the network shares and only one partition sees.
 `ProcessModelRegistry::add_network_init(name, fn)` is that work as this kernel does it:
 `Network::run_until` calls every one once per network, in the order they were added. It runs
-after every attribute declarer (8.3) and before the first begsim interrupt, on one thread, while
+after every attribute declarer (8.3a) and before the first begsim interrupt, on one thread, while
 nothing has run. A second init of the same name is refused. A failure ends the start of the run
 with it.
 

@@ -807,17 +807,6 @@ bool Network::link_up(ObjId link, SimTime t) const {
     return k % 2 == 0 ? r.up_at_start : !r.up_at_start;
 }
 
-bool Network::link_carries(ObjId link, SimTime from, SimTime to) const {
-    auto it = links_.find(link);
-    if (it == links_.end()) return true;
-    const LinkRec& r = it->second;
-    if (!link_up(link, from)) return false;
-    // Up at `from`; carried unless the link goes down at some instant in (from, to]. A flip at or
-    // before `from` is already in link_up's answer.
-    const auto first = std::upper_bound(r.changes.begin(), r.changes.end(), from);
-    return first == r.changes.end() || *first > to;
-}
-
 std::uint64_t Network::link_drops(ObjId link) const {
     auto it = links_.find(link);
     if (it == links_.end()) return 0;
@@ -955,6 +944,9 @@ KpStatus Network::run_until(SimTime end, bool final) {
         // declarer, so that they read the configuration the modules will read.
         for (const auto& [name, init] : models_.network_inits())
             if (auto r = init(*this); !r) return r;
+        // The kernel's own statistics of every queue module (finding W51), in module creation
+        // order and before any model runs, so a queue nothing ever enters still has its series.
+        for (auto& m : mods_) m->queue_stats_register();
         // The node's and the module's `priority`, as they stand now. Out of what the kernel's one
         // number can pack is refused rather than clamped: a clamped priority is a wrong order.
         for (auto& m : mods_) {

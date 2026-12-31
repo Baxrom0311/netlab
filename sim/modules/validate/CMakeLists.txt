@@ -15,6 +15,7 @@ add_library(netlab_validate
   src/case_stb_root_and_path_cost.cpp
   src/case_wlan_dcf.cpp
   src/case_wlan_pcf.cpp
+  src/case_wlan_11e.cpp
   src/case_atm_svc_call.cpp
   src/case_atm_cbr_ubr.cpp
   src/case_ip_forward_chain.cpp
@@ -153,6 +154,14 @@ target_include_directories(netlab_wlan_pcf_tests PRIVATE src)
 target_link_libraries(netlab_wlan_pcf_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
 add_test(NAME netlab_wlan_pcf_smoke COMMAND netlab_wlan_pcf_tests "[pcf][smoke]")
 add_test(NAME netlab_wlan_pcf_determinism COMMAND netlab_wlan_pcf_tests "[pcf][determinism]")
+
+# The reference's WLAN-11e_study on its own 802.11e MAC (src/case_wlan_11e.cpp, tests/test_wlan_11e.cpp):
+# a builder with no validation case yet, run for two seconds and at 1, 2 and 4 threads.
+add_executable(netlab_wlan_11e_tests tests/test_wlan_11e.cpp)
+target_include_directories(netlab_wlan_11e_tests PRIVATE src)
+target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+add_test(NAME netlab_wlan_11e_smoke COMMAND netlab_wlan_11e_tests "[w11e][smoke]")
+add_test(NAME netlab_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[w11e][determinism]")
 
 # Every format name that more than one module declares must be declared identically. This is the
 # only check in the tree that looks at all of them at once, so it is the only target that links
@@ -370,7 +379,10 @@ set_tests_properties(netlab_validate_case_eth_coax_collisions PROPERTIES
   # measured ALONE before the fix. It timed out at 2400 s under both compilers on the day of the
   # fix. 7200 s is about 3x the measured loaded figure; if it is ever raised again, measure it
   # rather than doubling it.
-  TIMEOUT 7200)
+  TIMEOUT 7200
+  # A long gate: `ctest -L long` selects it with the ten suite cases and wlan-pcf-vs-dcf, to be run
+  # from a Release tree (CLAUDE.md, Building; sim/docs/validation.md, section 7.3).
+  LABELS long)
 
 # `dist-outcome-visualizer` has a gate of its own, and its expected line holds one INCONCLUSIVE:
 # the reference's own example scenario, run on our side by the reference's own dist_source.pr.c,
@@ -460,8 +472,11 @@ set_tests_properties(netlab_validate_case_wlan_dcf_two_station_refmac PROPERTIES
 #
 # Named `netlab_validate_suite_long_*` so that the quick-run exclusion `-E "collisions|validate_suite"`
 # leaves the whole gate out without anyone's command changing, and labelled `long`. It is run
-# before merging anything that touches wlan or refport (CLAUDE.md, Building). The same ASan binary
-# as every other test: a gate on an optimised build would not test what ships to the suite.
+# before merging anything that touches a module or a reference file (CLAUDE.md, Building), from a
+# Release tree like the other long gates: until 2026-12-30 this said it ran "the same ASan binary as
+# every other test", and it may still - but the Release build was measured that day to give
+# byte-identical reports for every validate case and gate, and netlab_validate_build_agreement
+# (below) keeps that true (sim/docs/validation.md, section 7.3).
 set(NETLAB_WLAN_PCF_SEEDS 1415 9265 3589 7932 3846 2643 3832 7950 2884 1971
                           6939 9375 1058 2097 4944 5923 781 6406 2862 899)
 foreach(_seed ${NETLAB_WLAN_PCF_SEEDS})
@@ -604,7 +619,7 @@ set_tests_properties(netlab_validate_case_stb_new_port_path_cost PROPERTIES
 # all; the spread between 572 s, 731 s and 2285 s is this machine's load and nothing else.
 # The 5400 s budget below was set for all ten cases in one process; it is kept per case, which is
 # generous for every case but measured, after the split, in sim/docs/validation.md.
-set_tests_properties(${NETLAB_VALIDATE_SUITE_TESTS} PROPERTIES TIMEOUT 5400)
+set_tests_properties(${NETLAB_VALIDATE_SUITE_TESTS} PROPERTIES TIMEOUT 5400 LABELS long)
 
 # A runner may publish a DERIVED value that its case deliberately does not compare -
 # rip-convergence publishes the install time of the poisoned snapshot, which is the evidence for
@@ -619,3 +634,20 @@ set_tests_properties(netlab_validate_run_stats_derived PROPERTIES
   # that says the case does not compare it all sit on the same line.
   PASS_REGULAR_EXPRESSION "RIP convergence time \\(poisoned\\).*not compared by this case"
   TIMEOUT 300)
+
+# Debug and Release agree, kept true cheaply (added 2026-12-30). The long gates above run from a
+# Release tree on the condition, measured that day over every validate case and gate, that a
+# Release build and the Debug ASan/UBSan build write byte-identical reports (sim/docs/validation.md,
+# section 7.3). This test runs one seed of each case named by a file in sim/validation/build-agreement/
+# and compares every compared statistic at 17 digits, byte for byte, against that file. It is in the
+# ordinary Debug run (the quick-run exclusion leaves it in) and, through its label, in the Release
+# gate run `ctest -L "long|agreement"`, so a change that makes the two builds disagree fails in one
+# of them whichever build the files were taken from. A change that moves these numbers on purpose
+# re-takes the files with the script's --update.
+add_test(NAME netlab_validate_build_agreement
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/audit/build_agreement.py
+          --validate $<TARGET_FILE:netlab-validate>
+          --golden ${CMAKE_CURRENT_SOURCE_DIR}/../../validation/build-agreement
+          --work ${CMAKE_CURRENT_BINARY_DIR}/build-agreement-work)
+set_tests_properties(netlab_validate_build_agreement PROPERTIES LABELS agreement TIMEOUT 600)

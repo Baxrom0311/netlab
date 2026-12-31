@@ -65,7 +65,9 @@ inline constexpr std::uint32_t kTrxMaxChannels = 1000;
 // (process::Network::add_link). Channel 0's rate is the module's `data rate`; channel k's is its
 // channel object's, else the module's. A frame on an input stream with no channel of that index
 // goes to channel 0, as every frame did before there was more than one. The abort command is
-// channel 0's: it is the channel the MAC commands (ethernet/ethernet_mac_v2.pr.c:593).
+// channel 0's: it is the channel the MAC commands (ethernet/ethernet_mac_v2.pr.c:593). On a link
+// that is down when a frame's transmission would start, the frame is not transmitted: no busy
+// statistic and no transmission time; the link's carrier loses it (finding K150).
 class PtpTransmitter final : public Process {
 public:
     static const FsmDef& table();
@@ -84,6 +86,9 @@ private:
     void idle_exit();
     void start_next(std::size_t ch);
     bool in_hub();
+    // Whether this transmitter's link object is down now (process::Network::link_up); false
+    // when it has none.
+    bool link_down_now();
 
     std::vector<Channel> ch_;
     ObjId self_ = process::kInvalidObjId;
