@@ -176,17 +176,33 @@ public:
     const std::vector<std::pair<std::string, NetworkInit>>& network_inits() const { return inits_; }
 
     // A model whose instances may run in ONE partition of a network and no more: it keeps
-    // network-wide state with nothing of ours ordering the accesses, and a network holding its
-    // modules in two partitions is refused by name (finding K50; the refport shim marks every
-    // reference model of ref_network_wide_models.inc). Asked BEFORE the run, from the network as
-    // built: every node holding a module of such a model is in one partition in any run that is
-    // not refused, whatever the partition count. Marking twice is not an error.
-    void confine_to_one_partition(std::string model) { one_partition_.insert(std::move(model)); }
-    bool confined_to_one_partition(std::string_view model) const { return one_partition_.contains(model); }
+    // network-wide state with nothing of ours ordering the accesses (finding K50; the refport shim
+    // marks every reference model of ref_network_wide_models.inc). It is the constraint {model}
+    // below. Marking twice is not an error.
+    void confine_to_one_partition(std::string model);
+    // Whether `model` is named by any constraint.
+    bool confined_to_one_partition(std::string_view model) const { return confined_models_.contains(model); }
+
+    // A CONSTRAINT: every module of any of `models` shares one partition with every other, because
+    // they reach one object nothing of ours orders the accesses to (`what` names it; the shared
+    // network-wide objects of the reference's C are one constraint each). The partitioners of a
+    // network built from a document honour every constraint - they put the nodes it joins in one
+    // partition (sim/docs/process.md 8.3c, process/confinement.hpp) - and a layout given by hand
+    // that breaks one is refused by name. Kept in a set ordered by (models, what), so neither the
+    // order of registration nor of static initialisation reaches a layout. The same constraint
+    // twice is one; an empty one is ignored.
+    struct Confinement {
+        std::vector<std::string> models;  // sorted, no repeats
+        std::string what;
+        auto operator<=>(const Confinement&) const = default;
+    };
+    void confine_together(std::vector<std::string> models, std::string what);
+    const std::set<Confinement>& confinements() const { return confinements_; }
 
 private:
     std::map<std::string, ProcessFactory, std::less<>> m_;
-    std::set<std::string, std::less<>> one_partition_;
+    std::set<Confinement> confinements_;
+    std::set<std::string, std::less<>> confined_models_;
     std::map<std::string, AttrDeclarer, std::less<>> declarers_;
     std::vector<std::pair<std::string, NetworkInit>> inits_;
 };

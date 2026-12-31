@@ -1783,6 +1783,7 @@ add_test(NAME netlab_refport_refuses_igrp_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.igrp_split_abort]
           "-DNETLAB_MESSAGE=igrp in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_igrp_split PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_igrp_no_delay_table
@@ -1795,12 +1796,14 @@ add_test(NAME netlab_refport_refuses_tr_ring_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.tr_ring_split_abort]
           "-DNETLAB_MESSAGE=tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_split PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_tr_ring_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.tr_ring_two_abort]
           "-DNETLAB_MESSAGE=tr_mac_op_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_tr_ring_two_partitions PROPERTIES TIMEOUT 120)
 # fddi_mac_v4 keeps network-wide state too (finding K80 (a)): two FDDI rings in two partitions.
@@ -1811,6 +1814,7 @@ add_test(NAME netlab_refport_refuses_fddi_ring_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.fddi_two_abort]
           "-DNETLAB_MESSAGE=fddi_mac_v4 in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_fddi_ring_two_partitions PROPERTIES TIMEOUT 120)
 # The reference's WLAN MAC keeps network-wide state too (wlan_support.ex.c's BSS mapping, the field
@@ -1819,6 +1823,7 @@ add_test(NAME netlab_refport_refuses_wlan_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.wlan_two_abort]
           "-DNETLAB_MESSAGE=wlan_dispatch in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_wlan_two_partitions PROPERTIES TIMEOUT 120)
 # The reference's WLAN MAC -- the two-station exchange and its determinism -- is the "[wlan]"
@@ -1850,6 +1855,7 @@ add_test(NAME netlab_refport_refuses_cpu_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.cpu_two_abort]
           "-DNETLAB_MESSAGE=oms_resource_manager in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_cpu_two_partitions PROPERTIES TIMEOUT 120)
 # server_mgr creates an oms_simple_cpu (ref/src/server_mgr.pr.c:2837) and so reaches the CPU's
@@ -1858,6 +1864,7 @@ add_test(NAME netlab_refport_refuses_server_mgr_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.server_mgr_two_abort]
           "-DNETLAB_MESSAGE=server_mgr in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_server_mgr_two_partitions PROPERTIES TIMEOUT 120)
 # dhcp_mgr creates the DHCPv6 client or server its Status names (ref/src/dhcp_mgr.pr.c:84-97) and
@@ -1887,6 +1894,7 @@ add_test(NAME netlab_refport_refuses_llm_mac_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.llm_two_abort]
           "-DNETLAB_MESSAGE=llm_mac in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_llm_mac_two_partitions PROPERTIES TIMEOUT 120)
 # The Raw Packet Generator keeps network-wide state too (ref_state_kinds.tsv): two dispatchers in
@@ -1895,6 +1903,7 @@ add_test(NAME netlab_refport_refuses_rpg_two_partitions
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.rpg_two_abort]
           "-DNETLAB_MESSAGE=rpg_dispatcher in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_rpg_two_partitions PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_starburst_two_partitions

@@ -171,6 +171,7 @@ add_test(NAME netlab_device_refuses_eth_mac_v2_split
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_device_coverage_tests>
           -DNETLAB_CASE=[.eth_mac_v2_split_abort]
           "-DNETLAB_MESSAGE=eth_mac_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
+          -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_SOURCE_DIR}/modules/refport/tests/expect_abort.cmake)
 set_tests_properties(netlab_device_refuses_eth_mac_v2_split PROPERTIES TIMEOUT 120)
 # library/devices/module_attr_presets.tsv is what sim/tools/opnet/census/nd_mac_parameter_presets.py
