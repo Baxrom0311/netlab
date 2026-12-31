@@ -7,7 +7,8 @@ reference's own `wlan_dispatch`, `wlan_mac_hcf`, `wlan_mac` and `wlan_mac_interf
 1 to BSS 2 to BSS 3, and it gives one result at 1, 2 and 4 threads (sections 7 to 9). Over the
 twenty declared seeds, of the 79 statistics compared 9 are equal to the reference's, 53 inside
 their bands, 10 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). With
-W65 closed the 7 compare: 57 inside, 13 outside (section 14). No `ValidationCase` exists yet.
+W65 closed the 7 compare: 57 inside, 13 outside (section 14); with W63 closed as well, 63 inside
+and 7 outside, all seven W64's (section 13). No `ValidationCase` exists yet.
 Sections 3 to 5 are the first run of 2026-12-30, kept as they were.
 
 ## 1. What the network is
@@ -313,6 +314,28 @@ reference's were to the beacon, in seconds, as printed by
 | Background-2 | 0.080 | 0.100 |
 
 The network now declares its placement, and the medium measures through it (finding W63).
+
+The twenty seeds with it, on the merge with main `e2ace695` (`024c8971`, which has W65 as well;
+Release GCC 15.2, `netlab_wlan_11e_tests "[.w11e-seed]"`, 47 s for the twenty at load 14-22;
+`reduce11e.py`, `band_rule.py` and `roamcmp.py` against the capture, 2027-01-01):
+
+| | before W63 (`bdcb0a90`) | with W63 |
+|---|---|---|
+| station-runs through the reference's sequence of BSSs | 158 of 160 | 155 of 160 |
+| changes of BSS at the reference's time to 1e-9 s | 10 | 160 |
+| within one beacon interval, 20 ms, not exact | 54 | 442 |
+| further | 568 | 18 |
+| first loss of BSS 1 within one beacon | 12 of 158 | 152 of 155 |
+| first-roam statistics inside their bands | 2 of 8 | 8 of 8 |
+| all statistics: equal, inside, outside | 9, 57, 13 | 9, 63, 7 |
+
+The changes that are not exact are beacons sent when the medium let the access point send, which
+each run's traffic decides. Seed 1415 is the reference's to 0.1 s for every station. What is left
+of the roams is a burst of beacons missed together: in seed 4944 five of our stations lose BSS 2 at
+477.96 s, in seed 6939 two of the reference's lose BSS 1 at 253.98 s and rejoin it 0.55 s later,
+each on one side only. The seven statistics outside are W64's (its entry has the re-reading):
+the Default and Reversed QAPs' throughput, their delay, the global throughput, delay and media
+access delay. Background-2's delay (W66) is inside, at +2.65 %.
 
 ## 14. W65: the reference's kernel stamps a packet when it creates it (2026-12-31)
 
