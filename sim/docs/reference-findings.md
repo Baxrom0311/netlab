@@ -15582,7 +15582,8 @@ should not spend it again.
 - **Tests:** `netlab_process_tests "[k154]"` (`sim/modules/process/tests/test_link_failure.cpp`:
   self, remote, forced remote, stream, statistic wire and a link's failure withheld during an
   outage and none deferred, a chain of forced remote interrupts from inside the node's own failure
-  interrupt delivered, the waiting packet taken by the next arrival, a transceiver running
+  interrupt delivered while one to another disabled node is still withheld, in two partitions
+  failing nodes at the same instant, the waiting packet taken by the next arrival, a transceiver running
   through it; the same at 1 and 2 partitions and 1, 2 and 4 threads);
   `netlab_process_tests "begsim, regular, endsim, fail and recover interrupts"` and "failure
   interrupts: disabled, local only and network wide" (`test_streams.cpp`); the probe's twin,

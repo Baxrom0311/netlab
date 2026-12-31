@@ -7,6 +7,7 @@
 // in different partitions.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -474,6 +475,54 @@ K154Run run_k154(std::uint32_t parts, std::uint32_t threads) {
     return r;
 }
 
+// K154's mark, failing_node_, in two partitions at once: in each, node a<p> fails at 1.0 and its
+// r forces, from inside that failure interrupt, 11 to q (which forces 12 to m, both on a<p>), 21 to
+// x on c<p> (a node of the same partition disabled since 0.5) and 31 to y on d<p> (up). The mark
+// exempts only the failing node's own modules: 12 and 31 arrive, 21 does not.
+std::vector<Event> run_k154_mark(std::uint32_t parts, std::uint32_t threads, std::size_t* errors) {
+    std::vector<Event> log;
+    Network net({.seed = 5, .partitions = parts, .threads = threads});
+    for (int p = 0; p < 2; ++p) {
+        const kernel::PartitionId pid = parts > 1 ? static_cast<kernel::PartitionId>(p) : 0;
+        const std::string sfx = std::to_string(p);
+        auto r = add_scripted(net, "r" + sfx, &log);
+        r->failure = FailMode::LocalOnly;
+        auto q = add_scripted(net, "q" + sfx, &log);
+        (void)add_scripted(net, "m" + sfx, &log);
+        (void)add_scripted(net, "x" + sfx, &log);
+        (void)add_scripted(net, "y" + sfx, &log);
+        (void)add_proc(net, "a" + sfx, "r", "r" + sfx, pid);
+        const ObjId aq = add_proc(net, "a" + sfx, "q", "q" + sfx, pid);
+        const ObjId am = add_proc(net, "a" + sfx, "m", "m" + sfx, pid);
+        const ObjId cx = add_proc(net, "c" + sfx, "x", "x" + sfx, pid);
+        const ObjId dy = add_proc(net, "d" + sfx, "y", "y" + sfx, pid);
+        const ObjId na = net.object(am).parent;
+        const ObjId nc = net.object(cx).parent;
+        r->on_intrpt = [na, aq, cx, dy](Process&, const Interrupt& in) {
+            if (in.type != IntrptType::Fail || in.source != na) return;
+            (void)op_intrpt_force_remote(11, aq);
+            (void)op_intrpt_force_remote(21, cx);
+            (void)op_intrpt_force_remote(31, dy);
+        };
+        q->on_intrpt = [am](Process&, const Interrupt& in) {
+            if (in.type == IntrptType::Remote && in.code == 11) (void)op_intrpt_force_remote(12, am);
+        };
+        REQUIRE(net.fail(nc, sec(0.5)));
+        REQUIRE(net.fail(na, sec(1.0)));
+    }
+    (void)net.run_until(sec(2));
+    *errors = net.errors().size();
+    canonicalise(log);
+    return log;
+}
+
+std::vector<std::tuple<std::string, IntrptType, double, int>> k154_mark_seen(const std::vector<Event>& log) {
+    std::vector<std::tuple<std::string, IntrptType, double, int>> got;
+    for (const Event& e : log)
+        if (e.type != IntrptType::BeginSim) got.emplace_back(e.module, e.type, e.time.seconds(), e.code);
+    return got;
+}
+
 std::vector<std::tuple<IntrptType, double, int, std::uint64_t>> k154_seen(const K154Run& r, const std::string& module) {
     std::vector<std::tuple<IntrptType, double, int, std::uint64_t>> got;
     for (const Event& e : r.log)
@@ -519,5 +568,32 @@ TEST_CASE("K154 what a disabled node's modules take is the same at every partiti
         CHECK(r.errors == 0);
         CHECK(k154_seen(r, "nb.m") == k154_seen(base, "nb.m"));
         CHECK(k154_seen(r, "na.a") == k154_seen(base, "na.a"));
+    }
+}
+
+TEST_CASE("K154 the failure interrupt's mark exempts only the failing node's modules, per partition",
+          "[links][failure][k154][determinism]") {
+    std::size_t errors = 0;
+    const auto base = k154_mark_seen(run_k154_mark(1, 1, &errors));
+    REQUIRE(errors == 0);
+    using T = IntrptType;
+    std::vector<std::tuple<std::string, IntrptType, double, int>> want;
+    for (const std::string p : {"0", "1"}) {
+        want.emplace_back("a" + p + ".m", T::Remote, 1.0, 12);  // the failing node's own: delivered
+        want.emplace_back("a" + p + ".q", T::Remote, 1.0, 11);
+        want.emplace_back("a" + p + ".r", T::Fail, 1.0, 0);
+        want.emplace_back("d" + p + ".y", T::Remote, 1.0, 31);  // a node that is up: delivered
+        // c<p>.x, on a disabled node of the same partition, takes nothing: 21 is withheld.
+    }
+    std::sort(want.begin(), want.end());
+    auto sorted = base;
+    std::sort(sorted.begin(), sorted.end());
+    CHECK(sorted == want);
+    for (auto [parts, threads] : {std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{2u, 4u}}) {
+        std::size_t e = 0;
+        const auto got = k154_mark_seen(run_k154_mark(parts, threads, &e));
+        INFO("partitions " << parts << " threads " << threads);
+        CHECK(e == 0);
+        CHECK(got == base);
     }
 }

@@ -585,7 +585,11 @@ private:
     // inside a synchronous delivery made from one (forced remote interrupts, forced streams, and
     // what those deliver in turn); kInvalidObjId otherwise. The reference interrupts before it
     // disables the node (finding K190), so what the node's modules deliver to each other there
-    // is delivered -- IP relaying the node's failure to its clients is one (finding K154).
+    // is delivered -- IP relaying the node's failure to its clients is one (finding K154). Only
+    // the failing node's own modules are exempt; a module on another disabled node still takes
+    // nothing. Per-partition state: only this module's partition writes it (handle() on this
+    // module, deliver_now from a module of the same partition, which refuses any other), saved and
+    // restored around each event and each nested delivery.
     ObjId failing_node_ = kInvalidObjId;
 };
 
