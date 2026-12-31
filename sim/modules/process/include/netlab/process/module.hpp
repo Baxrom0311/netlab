@@ -592,6 +592,25 @@ private:
     std::uint32_t nesting_ = 0;
     std::uint64_t handled_ = 0;
     bool disabled_ = false;
+    // Finding K154: this module's node has a `condition` timeline, and the module is not a
+    // transceiver. Set by Network before the run reads the timeline (node_withholds).
+    bool node_may_fail_ = false;
+    // Whether an interrupt of type `t` from `source` at `now` is withheld because this module's
+    // node is disabled then (finding K154, measured in the reference): every interrupt but the
+    // node's own failure interrupt, which the reference delivers before it disables the node
+    // (finding K190). Begin- and end-simulation interrupts and scheduled procedure calls are not
+    // withheld: what the reference does with them at a disabled node is not measured.
+    bool node_withholds(IntrptType t, ObjId source, SimTime now) const;
+    // The node this module is failing, while it runs inside its node's own failure interrupt or
+    // inside a synchronous delivery made from one (forced remote interrupts, forced streams, and
+    // what those deliver in turn); kInvalidObjId otherwise. The reference interrupts before it
+    // disables the node (finding K190), so what the node's modules deliver to each other there
+    // is delivered -- IP relaying the node's failure to its clients is one (finding K154). Only
+    // the failing node's own modules are exempt; a module on another disabled node still takes
+    // nothing. Per-partition state: only this module's partition writes it (handle() on this
+    // module, deliver_now from a module of the same partition, which refuses any other), saved and
+    // restored around each event and each nested delivery.
+    ObjId failing_node_ = kInvalidObjId;
 };
 
 // What a radio medium answers for the op_radio_* KPs. Process does not depend on any medium, so
@@ -736,10 +755,13 @@ public:
     // reads from that timeline. Nothing else changes: failing a node does not fail its links,
     // as writing a node's `condition` does not in the reference's kernel -- the reference's
     // Failure Recovery node fails them itself, by its `Node Failure Mode`, and so does ours
-    // (refport, the Failure Recovery schedules; finding K151). A failed node's modules still run
-    // (finding K154), but a packet it receives while it is disabled is not accepted: each receiver
-    // model (eth_pt_rx, the coax bus medium, the radio receiver) asks node_outage_within over the
-    // reception, as the reference's ecc stages read the kernel's `ND_FAIL` (finding K152).
+    // (refport, the Failure Recovery schedules; finding K151). A failed node's modules take no
+    // interrupt while it is disabled but its own failure interrupt, and none is deferred; a stream
+    // arrival waits in its stream (finding K154, measured; ProcessorModule::node_withholds). Its
+    // transceivers, which have no process in the reference, still run, and a packet one receives
+    // while the node is disabled is not accepted: each receiver model (eth_pt_rx, the coax bus
+    // medium, the radio receiver) asks node_outage_within over the reception, as the reference's
+    // ecc stages read the kernel's `ND_FAIL` (finding K152).
     //
     // For a node or a link, a call that changes nothing -- failing what is down, recovering what is
     // up -- is refused (InvalidArgument) PENDING finding K153's probe, not because the reference
@@ -771,6 +793,10 @@ public:
     // A node's or a link's `condition` at `t` from its timeline (true = enabled), and whether it
     // has one. Anything without a timeline is enabled.
     bool condition_at(ObjId obj, SimTime t) const;
+    // Whether a node is disabled at `t` by a failure of this run: disabled then, and that stretch
+    // began with a change on its timeline, not with the node disabled from the start (finding
+    // K154 is measured on the first; the second is not measured, and keeps its interrupts).
+    bool node_failed_in_run(ObjId node, SimTime t) const;
     bool condition_has_timeline(ObjId obj) const;
     // A node's outage within a reception, from its `condition` timeline: the first instant of
     // [from, to] at which the node is disabled, and the first instant after it, still within
@@ -1053,6 +1079,7 @@ private:
     KpStatus post_failure(ObjId obj, SimTime at, bool recover);
     KpStatus post_link_failure(ObjId link, SimTime at, bool recover);
     void mark_link_may_fail(ObjId link);
+    void mark_node_may_fail(ObjId node);
     bool failures_posted_ = false;
     bool in_run_ = false;  // inside run_until's kernel call: fail/recover of a link or node is refused
     void apply_statwire_attr(ObjId wire, std::string_view name, const AttrValue& v);

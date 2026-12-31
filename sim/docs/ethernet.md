@@ -373,8 +373,9 @@ where each of our receivers decides:
 
 A frame refused this way arrived -- the receiver's busy statistic still rises and falls for it --
 and is not handed up. A node failed in `Node Only` mode (the Failure Recovery node's default) keeps
-its links up, so this, not the link, is what stops its traffic. Its own processes still run and
-still send (finding K154).
+its links up, so this, not the link, is what stops its traffic. Its own processes take no
+interrupt while it is disabled (finding K154, closed 2026-12-30), so they originate nothing then;
+its transceivers, which have no process in the reference, still run.
 
 Tests: `netlab_ethernet_tests "[k152]"` (`tests/test_node_failure.cpp`: every edge, placed on the
 baseline run's own reception intervals -- a frame ending at the failure instant is lost, one
