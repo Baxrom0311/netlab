@@ -241,7 +241,9 @@ ValidationCase rpg_self_similar_vs_exponential() {
     const auto add = [&](const char* node, const char* module, const char* name, Reduction red, const char* unit,
                          const std::string& pattern) {
         StatTarget t = stat(std::string(node) + "." + module, name, red, std::string(node) + ": " + name, unit, draft,
-                            net + pattern, "");
+                            net + pattern,
+                            "no closed form: a queue fed by a self-similar source, or by an exponential one through "
+                            "a CSMA/CD hub, is compared with the reference's own run");
         t.no_closed_form = true;
         c.stats.push_back(std::move(t));
     };
