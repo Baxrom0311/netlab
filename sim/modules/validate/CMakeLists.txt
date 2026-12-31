@@ -570,6 +570,9 @@ set_tests_properties(netlab_validate_case_atm_cbr_ubr_priority PROPERTIES
 # which sit under the reference's in 16 of 16 re-draws and inside or outside the equivalence
 # band by the draw. Each test now demands no fail, no error, and no more inconclusives than the
 # most measured for it: 7, 2 and 4. The old object-id key's draw (4, 2, 0) is inside that.
+# stb-initial's 7 is ONE re-draw's tail: its 16 counts are 14 times 0, once 2 and once 7 (the same
+# re-draw gives stb-new-port-path-cost its 4 and stb-new-root its 2). The cap is as wide as that
+# one run, not as the typical one.
 #
 # MEASURED 2026-12-30, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run <case>` one after
 # the other with other agents on the machine: 109 s, 146 s and 85 s wall, twenty runs of 120 s

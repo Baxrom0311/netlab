@@ -4933,7 +4933,10 @@ should not spend it again.
   average, again in 16 of 16. How many of the 21 numbers of a case the band calls inconclusive
   is the draw's: `stb-initial` 0 in 14 re-draws, 2 in one and 7 in one; `stb-new-root` 0 in 15
   and 2 in one; `stb-new-port-path-cost` 0 in 14, 2 in one and 4 in one; no fail in any. The
-  three gates in `sim/modules/validate/CMakeLists.txt` state that spread since the same day.
+  three gates in `sim/modules/validate/CMakeLists.txt` state that spread since the same day:
+  no fail, and at most 7, 2 and 4 inconclusive. The caps are wide because of one re-draw of the
+  16, the one that gave 7, 2 and 4 together; `stb-initial`'s 16 counts are 14 times 0, once 2
+  and once 7.
 
 ### W51 — the kernel wrote no statistic of its own for a queue module; the reference's writes the queue's size at every insertion and removal and the queuing delay at every removal
 
