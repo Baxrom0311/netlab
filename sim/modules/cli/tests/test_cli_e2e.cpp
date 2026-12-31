@@ -186,3 +186,79 @@ TEST_CASE("progress lines of a parallel sweep are whole lines") {
     CHECK(lines > 300);  // ~100 lines per seed
     CHECK(bad == 0);
 }
+
+namespace {
+
+model::Value e2e_str(std::string v) {
+    model::Value x;
+    x.kind = model::ValueKind::String;
+    x.s = std::move(v);
+    return x;
+}
+model::Value e2e_int(std::int64_t v) {
+    model::Value x;
+    x.kind = model::ValueKind::Int;
+    x.i = v;
+    return x;
+}
+
+// dA, s, d, dB on the process graph: a simple_source-to-sink pair a microsecond apart and two
+// nodes running the reference's dist_source, which keeps network-wide state in a file-scope
+// variable and so must run in one partition (finding K50; sim/docs/process.md 8.3c).
+model::Model confined_model() {
+    model::Model m;
+    m.name = "confined";
+    m.format_minor = model::kFormatMinor;
+    model::NodeModel src;
+    src.name = "src_node";
+    src.modules.push_back(model::Module{"gen", model::ModuleKind::Processor, "simple_source",
+                                        {model::NamedValue{"Packet Interarrival Time", e2e_str("constant (0.01)")},
+                                         model::NamedValue{"Packet Size", e2e_str("constant (1024)")}}});
+    model::NodeModel snk;
+    snk.name = "sink_node";
+    snk.modules.push_back(model::Module{"snk", model::ModuleKind::Processor, "sink", {}});
+    model::Value row;
+    row.kind = model::ValueKind::Compound;
+    row.fields = {model::NamedValue{"Distribution Parameters", e2e_str("exponential (1)")},
+                  model::NamedValue{"Restriction on Outcome Values", e2e_int(2)}};
+    model::Value rows;
+    rows.kind = model::ValueKind::List;
+    rows.items = {row};
+    model::NodeModel dist;
+    dist.name = "dist_node";
+    dist.modules.push_back(model::Module{"dist_source", model::ModuleKind::Processor, "dist_source",
+                                         {model::NamedValue{"Number of Samples/Distribution", e2e_int(100)},
+                                          model::NamedValue{"Distribution Specification", rows}}});
+    m.node_models = {src, snk, dist};
+    m.nodes = {model::Node{"dA", "", "dist_node", 0, 0, {}}, model::Node{"s", "", "src_node", 0, 0, {}},
+               model::Node{"d", "", "sink_node", 0, 0, {}}, model::Node{"dB", "", "dist_node", 0, 0, {}}};
+    m.streams.push_back(model::Stream{"s-d", "s", "gen", 0, "d", "snk", 0, SimTime::from_seconds(1e-6), false});
+    model::Scenario sc;
+    sc.name = "one";
+    sc.seed = 3;
+    sc.duration = SimTime::from_seconds(1.0);
+    m.scenarios = {sc};
+    return m;
+}
+
+}  // namespace
+
+TEST_CASE("a confined model runs partitioned, and a run that got fewer partitions than asked says why") {
+    // Until 2026-12-31 both runs below aborted at dist_source's first invocation: round-robin put
+    // dA and dB in two partitions. The partitioner now keeps them in one; when that costs a
+    // partition, one line on stderr says so before the run, naming the model and the nodes.
+    TempDir tmp("e2e_confined");
+    const auto model_path = write_model(confined_model(), tmp / "confined.nlm");
+    const auto two = exec_netlab({"run", model_path, "--partitions", "2", "--out", (tmp / "r2").string()}, tmp);
+    CAPTURE(two.out, two.err);
+    CHECK(two.code == 0);
+    CHECK(two.err.find("netlab: note:") == std::string::npos);  // dA, dB in 0 and s in 1: two, as asked
+    const auto four = exec_netlab({"run", model_path, "--partitions", "4", "--out", (tmp / "r4").string()}, tmp);
+    CAPTURE(four.out, four.err);
+    CHECK(four.code == 0);
+    CHECK(four.err.find("netlab: note: --partitions 4 gives 3 partitions (4 without confinement): dist_source keeps "
+                        "network-wide state in file-scope variables, so dA and dB share one partition\n") !=
+          std::string::npos);
+    // Said once.
+    CHECK(four.err.find("netlab: note:") == four.err.rfind("netlab: note:"));
+}
