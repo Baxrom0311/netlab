@@ -7,7 +7,7 @@
 // three minutes (WLAN-11e_study.trj), so two seconds exercise the HCF MAC and not roaming.
 // [w11e][moving]: 300 s, past the stations' first move, which must run clean and roam.
 // [.w11e-full] and [.w11e-full-determinism]: the scenario's whole 720 s, once and at 1, 2 and 4
-// threads (label `long`).
+// threads (label `xlong`, not `long`: CMakeLists.txt).
 #include <bit>
 #include <chrono>
 #include <cmath>
