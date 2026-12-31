@@ -224,7 +224,10 @@ WARNING_BAR = ('-Wall', '-Wextra', '-Wpedantic', '-Wshadow', '-Wconversion', '-W
 # rather than in two constants appended separately, because #216 and this branch each found the
 # same gap independently and each added it its own way; the merge of the two kept this branch's
 # rename and the other's two appends, leaving HOST_DEFINE undefined. One tuple cannot split again.
-HOST_DEFINES = ('-DHOST_PC_INTEL_LINUX', '-DOPD_PARALLEL')
+# OPD_DES joined it on 2026-12-31 (sim/shim-ovis-ets, finding K240), in the same commit as the
+# target's: the macro op_mko sets for every simulation compile, which the kernel's opnet.h, p_ets.h,
+# ets_api.h and ovis*.h branch on, and ip_addr_v4.ex.c's two error procedures with them.
+HOST_DEFINES = ('-DHOST_PC_INTEL_LINUX', '-DOPD_PARALLEL', '-DOPD_DES')
 
 
 def compiler_command(mode, path, include_dirs, reference_include, compiler, extra):
