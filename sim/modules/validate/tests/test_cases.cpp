@@ -593,7 +593,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
                                           "eth-coax-bus-csmacd", "eth-coax-collisions", "eth-switched-lan",
                                           "ip-forward-chain", "mm1-queue",
                                           "ospf-convergence", "ptp-link-throughput-delay",
-                                          "rip-convergence", "stb-initial", "stb-new-port-path-cost", "stb-new-root",
+                                          "rip-convergence", "rpg-self-similar-vs-exponential",
+                                          "stb-initial", "stb-new-port-path-cost", "stb-new-root",
                                           "tcp-transfer", "udp-app-throughput",
                                           "wlan-dcf-two-station", "wlan-dcf-two-station-refmac", "wlan-pcf-vs-dcf"});
     std::size_t ready = 0, pending = 0;
@@ -638,7 +639,8 @@ TEST_CASE("the catalogue holds the expected cases and every one of them is well 
     // 16 with atm-cbr-ubr-priority, declared 2026-12-25 with its eight closed forms; 17 with
     // wlan-pcf-vs-dcf (2026-12-29), against the capture of 2026-12-24.
     // 20 with the three stb-* cases (2026-12-30), one per scenario of the reference's `STB` project.
-    CHECK(ready == 20);
+    // 21 with rpg-self-similar-vs-exponential (2027-01-01), the reference's RPG_Traf_Gen scenario.
+    CHECK(ready == 21);
     // Every shipped case is ready as of this integration: the last pending one
     // (`ip-forward-chain`) acquired its runner and its reference numbers. The pending branch above
     // is kept, because the next case to be written starts there.
@@ -666,7 +668,7 @@ TEST_CASE("every ready case has a runner, every pending case names the module it
                                    "eth-coax-collisions",
                                    "eth-switched-lan",
                                    "ip-forward-chain", "mm1-queue", "nlm", "ospf-convergence", "ptp-link",
-                                   "rip-convergence", "stb-ring", "tcp-transfer", "udp-app-throughput",
+                                   "rip-convergence", "rpg-self-similar", "stb-ring", "tcp-transfer", "udp-app-throughput",
                                    "wlan-dcf-two-station", "wlan-dcf-two-station-refmac", "wlan-pcf-vs-dcf"});
 }
 
@@ -686,7 +688,8 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         {"rip-convergence", 72},      {"tcp-transfer", 8},         {"udp-app-throughput", 9},
         {"wlan-dcf-two-station", 29}, {"wlan-dcf-two-station-refmac", 29},
         {"atm-uni-svc-call", 16},     {"atm-cbr-ubr-priority", 22}, {"wlan-pcf-vs-dcf", 21},
-        {"stb-initial", 21},          {"stb-new-root", 21},        {"stb-new-port-path-cost", 21}};
+        {"stb-initial", 21},          {"stb-new-root", 21},        {"stb-new-port-path-cost", 21},
+        {"rpg-self-similar-vs-exponential", 17}};
     std::size_t in_the_suite = 0;
     for (const auto& c : cat.all()) {
         INFO(c.id);
@@ -704,7 +707,9 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // wlan-pcf-vs-dcf has its long gate (twenty per-seed tests and a comparison).
         // The three stb-* cases have one each (17, 19 and 21 pass of 21, the rest inconclusive:
         // finding W50).
+        // rpg-self-similar-vs-exponential has its long gate (17 pass of its 17).
         if (c.id != "eth-coax-collisions" && c.id != "dist-outcome-visualizer" &&
+            c.id != "rpg-self-similar-vs-exponential" &&
             c.id != "atm-uni-svc-call" && c.id != "atm-cbr-ubr-priority" && c.id != "wlan-pcf-vs-dcf" &&
             !c.id.starts_with("stb-") &&
             !c.id.starts_with("wlan-dcf-two-station"))

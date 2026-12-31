@@ -156,8 +156,8 @@ probe in `normal` mode and gated again before the first run. Every run ended by 
 bound and was accepted by the attribute check (the four attributes recorded and equal); the
 installation's listing was identical around each. Events per run: 5 750 187 to 6 906 347. The 17 declared
 vectors of every run were exported with `op_cvov -vector_data` at 17 digits; everything is outside
-this repository (`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/`),
-and `opnet.ref` is not written yet.
+this repository (`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap124-2026-12-25/`).
+`opnet.ref` was written from them on 2027-01-01 (section 7).
 
 Reduced over [10 s, 100 s) by a script of ours over the exported series (`red124.py`; not the
 harness, so a preview and not the reference file):
@@ -185,8 +185,8 @@ harness, so a preview and not the reference file):
 The exponential pair is steady to half a per cent in its rates. The self-similar pair is not: one
 run's rate differs from another's by 10 to 17 per cent, and its queue size and delays have a
 per-run spread about as large as their mean. That is what section 2 said could make those numbers
-inconclusive with twenty runs; whether it does is known when our side has run. The second reading
-of section 2 has not been computed yet.
+inconclusive with twenty runs; section 7 has what our side's runs made of it, and the second
+reading of section 2.
 
 ## 6. Our side's builder (2026-12-31)
 
@@ -230,3 +230,91 @@ into forwarding. Our bridge has the same two defaults and the same rule
 (`sim/modules/ethernet/src/stp.cpp`, `p.oper_edge = rstp() && pi->fast_start != FastStart::Disabled`),
 so the builder sets no spanning-tree or port attribute on the switch and nothing was changed in
 the bridge. The four-second wait of `eth-switched-lan` belongs to ports whose Fast Start Mode is `Disabled`.
+
+### 6.3 What the first listings found
+
+Three things stood between the builder and a comparable run, each found from a one-seed listing
+(seed 1415, GCC 15.2 Debug with ASan and UBSan, 2026-12-31):
+
+* the switch's port MACs took no unicast frame: the library's `MAC Parameters` presets
+  (`module_attr_presets.tsv`, "Default (Switch)" on the sixteen port MACs) were not applied. The
+  builder applies the eighteen rows of its four node models in one helper,
+  `case_device_documents`;
+* the Raw Packet Generator's three models keep their state for the run and have no termination
+  block; the four names are suppressed for LeakSanitizer in `netlab-validate` with the measured
+  table beside them (`sim/modules/validate/src/main.cpp`);
+* `regular_3`'s queue was fifty times the reference's: finding W54, an aborted transmission that
+  never reached the far receiver on a link object. Fixed in the ethernet module (#408); the
+  finding has both attempt histograms.
+
+## 7. Compared (2027-01-01)
+
+`opnet.ref` is `netlab-validate parse-export --case rpg-self-similar-vs-exponential` over the
+twenty staged exports (17 statistics, 20 runs); `analytic.ref` holds no number and declares all
+17 without a closed form. Our side: `netlab-validate run rpg-self-similar-vs-exponential`, the
+twenty seeds, at `63822c86` (main `cf8de170` merged, so with W54's fix), GCC 15.2 Debug with ASan
+and UBSan, 3299 s of wall time for the twenty runs.
+
+The band column is the declared rule applied to these two columns of spread: four standard
+errors of the difference of the two means, relative to the reference's mean, rounded up to one
+significant figure. "in SE" is the difference of the means in those standard errors.
+
+| owner | statistic | reference mean | per-run sd | our mean | per-run sd | difference | in SE | rule, unrounded | band |
+|---|---|---|---|---|---|---|---|---|---|
+| `self_similar_1.rpg` | `RPG.Traffic Sent (packets/sec)` | 406.987 | 17.35% | 370.209 | 16.33% | -9.04% | -1.77 | 0.2043 | 0.3 |
+| `self_similar_1.rpg` | `RPG.Traffic Received (packets/sec)` | 384.463 | 10.09% | 367.586 | 13.91% | -4.39% | -1.18 | 0.1494 | 0.2 |
+| `self_similar_1.rpg` | `RPG.Delay (secs)` | 0.0358637 | 93.03% | 0.0264019 | 74.13% | -26.38% | -1.09 | 0.9647 | 1 |
+| `self_similar_1.mac` | `Ethernet.Transmission Attempts` | 1.39052 | 4.47% | 1.40451 | 3.51% | +1.01% | +0.79 | 0.0510 | 0.06 |
+| `self_similar_1.mac` | `queue.queue size (packets)` | 13.9841 | 105.95% | 9.26674 | 90.81% | -33.73% | -1.24 | 1.0898 | 2 |
+| `self_similar_1.mac` | `queue.queuing delay (sec)` | 0.0309471 | 82.79% | 0.0235164 | 80.06% | -24.01% | -1.05 | 0.9190 | 1 |
+| `self_similar_2.rpg` | `RPG.Traffic Sent (packets/sec)` | 384.969 | 10.24% | 367.981 | 14.12% | -4.41% | -1.16 | 0.1515 | 0.2 |
+| `self_similar_2.rpg` | `RPG.Traffic Received (packets/sec)` | 406.457 | 17.25% | 369.971 | 16.26% | -8.98% | -1.77 | 0.2033 | 0.3 |
+| `self_similar_2.rpg` | `RPG.Delay (secs)` | 0.0331368 | 77.26% | 0.0256987 | 73.37% | -22.45% | -1.05 | 0.8582 | 0.9 |
+| `regular_3.mac` | `Ethernet.Load (packets/sec)` | 378.901 | 0.53% | 378.065 | 0.60% | -0.22% | -1.24 | 0.0071 | 0.008 |
+| `regular_3.mac` | `Ethernet.Traffic Received (packets/sec)` | 378.073 | 0.48% | 378.196 | 0.45% | +0.03% | +0.22 | 0.0059 | 0.006 |
+| `regular_3.mac` | `Ethernet.Delay (sec)` | 0.00270867 | 2.21% | 0.00273941 | 2.68% | +1.13% | +1.45 | 0.0313 | 0.04 |
+| `regular_3.mac` | `Ethernet.Transmission Attempts` | 1.49689 | 0.51% | 1.49941 | 0.42% | +0.17% | +1.15 | 0.0059 | 0.006 |
+| `regular_3.mac` | `queue.queue size (packets)` | 0.271642 | 7.53% | 0.280417 | 7.57% | +3.23% | +1.33 | 0.0971 | 0.1 |
+| `regular_3.mac` | `queue.queuing delay (sec)` | 0.000716798 | 7.41% | 0.000741754 | 7.61% | +3.48% | +1.44 | 0.0968 | 0.1 |
+| `regular_4.mac` | `Ethernet.Load (packets/sec)` | 378.075 | 0.48% | 378.198 | 0.45% | +0.03% | +0.22 | 0.0059 | 0.006 |
+| `regular_4.mac` | `Ethernet.Traffic Received (packets/sec)` | 378.897 | 0.52% | 378.062 | 0.60% | -0.22% | -1.24 | 0.0071 | 0.008 |
+
+No difference of means is beyond 1.8 of its standard errors, on either pair. What that is worth
+differs by pair:
+
+* **The exponential pair** is compared tightly. Its rates agree to a quarter of a per cent inside
+  bands of 0.6 to 0.8 per cent, the attempts per frame to 0.17 per cent, the delay to 1.1 per
+  cent, and the queue in front of `regular_3` - which is where a hub's contention shows, and
+  which was fifty times too long before W54 - to 3.2 and 3.5 per cent inside a band of 10.
+* **The self-similar pair** is compared loosely, as section 2 said it might be. One run's rate
+  differs from another's by 10 to 17 per cent on both sides and the queue's size by about its own
+  mean, so the rule gives bands of 20 to 30 per cent on the rates and of 90 to 200 per cent on the
+  delays and the queue. A pass inside such a band says the two sides are not far apart; it does
+  not say the two queues are the same. More seeds would narrow it, declared as an extension of the
+  same list before they are run.
+
+### 7.1 The second reading (reported, not gated)
+
+The variance of the number of packets in consecutive intervals, divided by its mean, over
+[10 s, 100 s), per run; the mean over the twenty runs and the smallest and largest run. Computed
+by `scale124.py` (outside the repository) over the reference's exported series and over our kept
+runs' series dumped with `results_dump`.
+
+| series | interval | reference: mean (min - max) | ours: mean (min - max) |
+|---|---|---|---|
+| `self_similar_1` `RPG.Traffic Sent (packets/sec)` | 0.1 s | 9.72176 (4.2336 - 13.1863) | 10.6812 (8.41911 - 15.5976) |
+| | 1 s | 40.8192 (15.6678 - 65.0359) | 44.8904 (26.6376 - 87.8212) |
+| | 10 s | 134.322 (26.0851 - 344.405) | 151.741 (28.844 - 564.58) |
+| `regular_3` `Ethernet.Load (packets/sec)` | 0.1 s | 0.983528 (0.925449 - 1.07403) | 1.00343 (0.929351 - 1.07746) |
+| | 1 s | 0.952743 (0.80766 - 1.15705) | 0.965564 (0.785535 - 1.33798) |
+| | 10 s | 0.968572 (0.279806 - 1.7756) | 0.989294 (0.521431 - 1.65085) |
+
+The exponential source reads about 1 at every scale on both sides, and the self-similar one grows
+about fourteenfold from 0.1 s to 10 s on both. At 10 s there are nine intervals a run, so those
+figures are coarse. No exponent is fitted.
+
+### 7.2 The gate
+
+`netlab_validate_suite_long_rpg_self_similar_vs_exponential`, label `long`, demands
+"17 pass, 0 fail, 0 inconclusive" (`sim/modules/validate/CMakeLists.txt`). It is left out of the
+unit suite by name: the twenty runs take 3299 s in a Debug build.

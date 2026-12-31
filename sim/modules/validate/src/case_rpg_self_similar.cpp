@@ -260,7 +260,7 @@ ValidationCase rpg_self_similar_vs_exponential() {
     c.id = "rpg-self-similar-vs-exponential";
     c.title = "A self-similar and an exponential source of one mean rate across one switch";
     c.description =
-        "DRAFT. The reference's example network RPG_Traf_Gen/self_similar_vs_exponential on the device library's "
+        "The reference's example network RPG_Traf_Gen/self_similar_vs_exponential on the device library's "
         "documents: two ethernet_rpg_station_adv running the reference's own Raw Packet Generator (PowON-PowOFF, "
         "375 packets a second, Hurst 0.8) and two ethernet_station_adv with an exponential source of 1/0.00264 "
         "packets a second, on an ethernet16_switch_adv through two ethernet16_hub_adv. "
@@ -277,49 +277,52 @@ ValidationCase rpg_self_similar_vs_exponential() {
     c.partitions = 1;
     c.threads = 1;
 
-    // DRAFT bands: the rule of the declaration needs both sides' twenty runs. Until then every
-    // band is zero wide, so nothing can read as a pass.
-    const EquivalenceBand draft{1e-30, 0.0};  // declared() needs a non-zero member
+    // Bands: the rule declared before the capture (case notes, section 2) - four times the
+    // standard error of the difference of the two twenty-run means, relative to the reference's
+    // mean, rounded UP to one significant figure. Each number below is that rule applied to both
+    // sides' measured spread (case notes, section 7, which prints the unrounded value beside it);
+    // none was chosen. The self-similar pair's bands are wide because its runs differ that much.
     const std::string net = "Office Network.";
     const auto add = [&](const char* node, const char* module, const char* name, Reduction red, const char* unit,
-                         const std::string& pattern) {
-        StatTarget t = stat(std::string(node) + "." + module, name, red, std::string(node) + ": " + name, unit, draft,
+                         double relative_band, const std::string& pattern) {
+        const EquivalenceBand band{0.0, relative_band};
+        StatTarget t = stat(std::string(node) + "." + module, name, red, std::string(node) + ": " + name, unit, band,
                             net + pattern,
                             "no closed form: a queue fed by a self-similar source, or by an exponential one through "
                             "a CSMA/CD hub, is compared with the reference's own run");
         t.no_closed_form = true;
         c.stats.push_back(std::move(t));
     };
-    add("self_similar_1", "rpg", "RPG.Traffic Sent (packets/sec)", Reduction::SumPerTime, "packets/sec",
+    add("self_similar_1", "rpg", "RPG.Traffic Sent (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.3,
         "self_similar_1.RPG.Traffic Sent (packets/sec)");
-    add("self_similar_1", "rpg", "RPG.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec",
+    add("self_similar_1", "rpg", "RPG.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.2,
         "self_similar_1.RPG.Traffic Received (packets/sec)");
-    add("self_similar_1", "rpg", "RPG.Delay (secs)", Reduction::Mean, "sec", "self_similar_1.RPG.Delay (secs)");
-    add("self_similar_1", "mac", "Ethernet.Transmission Attempts", Reduction::Mean, "attempts",
+    add("self_similar_1", "rpg", "RPG.Delay (secs)", Reduction::Mean, "sec", 1.0, "self_similar_1.RPG.Delay (secs)");
+    add("self_similar_1", "mac", "Ethernet.Transmission Attempts", Reduction::Mean, "attempts", 0.06,
         "self_similar_1.Ethernet.Transmission Attempts");
-    add("self_similar_1", "mac", "queue.queue size (packets)", Reduction::TimeAverage, "packets",
+    add("self_similar_1", "mac", "queue.queue size (packets)", Reduction::TimeAverage, "packets", 2.0,
         "self_similar_1.mac.queue.queue size (packets)");
-    add("self_similar_1", "mac", "queue.queuing delay (sec)", Reduction::Mean, "sec",
+    add("self_similar_1", "mac", "queue.queuing delay (sec)", Reduction::Mean, "sec", 1.0,
         "self_similar_1.mac.queue.queuing delay (sec)");
-    add("self_similar_2", "rpg", "RPG.Traffic Sent (packets/sec)", Reduction::SumPerTime, "packets/sec",
+    add("self_similar_2", "rpg", "RPG.Traffic Sent (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.2,
         "self_similar_2.RPG.Traffic Sent (packets/sec)");
-    add("self_similar_2", "rpg", "RPG.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec",
+    add("self_similar_2", "rpg", "RPG.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.3,
         "self_similar_2.RPG.Traffic Received (packets/sec)");
-    add("self_similar_2", "rpg", "RPG.Delay (secs)", Reduction::Mean, "sec", "self_similar_2.RPG.Delay (secs)");
-    add("regular_3", "mac", "Ethernet.Load (packets/sec)", Reduction::SumPerTime, "packets/sec",
+    add("self_similar_2", "rpg", "RPG.Delay (secs)", Reduction::Mean, "sec", 0.9, "self_similar_2.RPG.Delay (secs)");
+    add("regular_3", "mac", "Ethernet.Load (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.008,
         "regular_3.mac.Ethernet.Load (packets/sec)");
-    add("regular_3", "mac", "Ethernet.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec",
+    add("regular_3", "mac", "Ethernet.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.006,
         "regular_3.mac.Ethernet.Traffic Received (packets/sec)");
-    add("regular_3", "mac", "Ethernet.Delay (sec)", Reduction::Mean, "sec", "regular_3.mac.Ethernet.Delay (sec)");
-    add("regular_3", "mac", "Ethernet.Transmission Attempts", Reduction::Mean, "attempts",
+    add("regular_3", "mac", "Ethernet.Delay (sec)", Reduction::Mean, "sec", 0.04, "regular_3.mac.Ethernet.Delay (sec)");
+    add("regular_3", "mac", "Ethernet.Transmission Attempts", Reduction::Mean, "attempts", 0.006,
         "regular_3.mac.Ethernet.Transmission Attempts");
-    add("regular_3", "mac", "queue.queue size (packets)", Reduction::TimeAverage, "packets",
+    add("regular_3", "mac", "queue.queue size (packets)", Reduction::TimeAverage, "packets", 0.1,
         "regular_3.mac.queue.queue size (packets)");
-    add("regular_3", "mac", "queue.queuing delay (sec)", Reduction::Mean, "sec",
+    add("regular_3", "mac", "queue.queuing delay (sec)", Reduction::Mean, "sec", 0.1,
         "regular_3.mac.queue.queuing delay (sec)");
-    add("regular_4", "mac", "Ethernet.Load (packets/sec)", Reduction::SumPerTime, "packets/sec",
+    add("regular_4", "mac", "Ethernet.Load (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.006,
         "regular_4.Ethernet.Load (packets/sec)");
-    add("regular_4", "mac", "Ethernet.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec",
+    add("regular_4", "mac", "Ethernet.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.008,
         "regular_4.Ethernet.Traffic Received (packets/sec)");
 
     c.opnet_scenario = "NLVC2";
@@ -329,7 +332,7 @@ ValidationCase rpg_self_similar_vs_exponential() {
                          {"RPG Flow Info File", "Not Used"},
                          {"RPG Start Time", "0.0"},
                          {"Switch Sim Efficiency", "Enabled"}};
-    c.opnet_note = "DRAFT. The reference scenario is the installed `RPG_Traf_Gen/self_similar_vs_exponential`, run as "
+    c.opnet_note = "The reference scenario is the installed `RPG_Traf_Gen/self_similar_vs_exponential`, run as "
                    "the private copy `NLVC2`; captured 2026-12-25, twenty runs, one per seed.";
     return c;
 }

@@ -588,6 +588,27 @@ set_tests_properties(netlab_validate_case_stb_new_port_path_cost PROPERTIES
   PASS_REGULAR_EXPRESSION "summary: 21 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
   TIMEOUT 1800)
 
+# rpg-self-similar-vs-exponential: the reference's own RPG_Traf_Gen/self_similar_vs_exponential,
+# two stations with the reference's Raw Packet Generator (self-similar, Hurst 0.8) and two with an
+# exponential source, across one switch and two hubs, on the device library's node models
+# (sim/validation/cases/rpg-self-similar-vs-exponential.md). Declared 2026-12-25 before the
+# capture, twenty seeds of 100 s, bands by the declared rule from both sides' spread. The test
+# demands exactly its line, so a number that moves either way fails it.
+#
+# A LONG gate, label `long`, and named so that `-E "collisions|validate_suite"` leaves it out:
+# MEASURED 2027-01-01, GCC 15.2 Debug with ASan and UBSan, `netlab-validate run` alone in an
+# nl-heavy slot with other agents on the machine: 3299 s for the twenty runs (about 160 s each).
+# It is required before merging anything that touches ethernet, refport's rpg_* models or the
+# device library's Ethernet documents: run it with `ctest -L long` from a Release tree.
+add_test(NAME netlab_validate_suite_long_rpg_self_similar_vs_exponential
+  COMMAND netlab-validate run rpg-self-similar-vs-exponential
+          --reference-root "${NETLAB_VALIDATE_REFERENCE_DIR}"
+          --work-dir "${CMAKE_CURRENT_BINARY_DIR}/rpg-self-similar-work"
+          --json "${CMAKE_CURRENT_BINARY_DIR}/rpg-self-similar-report.json")
+set_tests_properties(netlab_validate_suite_long_rpg_self_similar_vs_exponential PROPERTIES
+  PASS_REGULAR_EXPRESSION "summary: 17 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error"
+  LABELS long TIMEOUT 7200)
+
 # The server is shared by many agents, so the wall-clock budget is generous - but the figure has to
 # be the measured one, because the next person adding a case needs to know how much of it is left.
 # MEASURED 2026-12-10 after the ten cases were integrated, GCC 15 + ASan/UBSan, each run alone:
