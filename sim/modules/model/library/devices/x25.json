@@ -86,76 +86,6 @@
      "has_position": true
     },
     {
-     "name": "rcv_10",
-     "kind": "receiver",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "cloud_pk"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 154.0,
-     "y": 522.0,
-     "has_position": true
-    },
-    {
-     "name": "rcv_11",
-     "kind": "receiver",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "cloud_pk"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 154.0,
-     "y": 568.0,
-     "has_position": true
-    },
-    {
      "name": "rcv_2",
      "kind": "receiver",
      "attrs": [
@@ -436,6 +366,76 @@
      "has_position": true
     },
     {
+     "name": "rcv_10",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "cloud_pk"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 522.0,
+     "has_position": true
+    },
+    {
+     "name": "rcv_11",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "cloud_pk"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 568.0,
+     "has_position": true
+    },
+    {
      "name": "xmt_0",
      "kind": "transmitter",
      "attrs": [
@@ -503,76 +503,6 @@
      ],
      "x": 522.0,
      "y": 108.0,
-     "has_position": true
-    },
-    {
-     "name": "xmt_10",
-     "kind": "transmitter",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "cloud_pk"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 522.0,
-     "y": 522.0,
-     "has_position": true
-    },
-    {
-     "name": "xmt_11",
-     "kind": "transmitter",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "cloud_pk"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 522.0,
-     "y": 568.0,
      "has_position": true
     },
     {
@@ -854,6 +784,76 @@
      "x": 522.0,
      "y": 476.0,
      "has_position": true
+    },
+    {
+     "name": "xmt_10",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "cloud_pk"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 522.0,
+     "y": 522.0,
+     "has_position": true
+    },
+    {
+     "name": "xmt_11",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "cloud_pk"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 522.0,
+     "y": 568.0,
+     "has_position": true
     }
    ],
    "connections": [
@@ -1076,6 +1076,22 @@
      "has_position": true
     },
     {
+     "name": "x25_dce",
+     "kind": "processor",
+     "process_model": "x25_dce_root",
+     "x": 292.0,
+     "y": 292.0,
+     "has_position": true
+    },
+    {
+     "name": "x25_rte",
+     "kind": "processor",
+     "process_model": "x25_rte",
+     "x": 292.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
      "name": "lapb1",
      "kind": "queue",
      "process_model": "lapb",
@@ -1161,241 +1177,6 @@
       }
      ],
      "x": 62.0,
-     "y": 476.0,
-     "has_position": true
-    },
-    {
-     "name": "phys_rx2",
-     "kind": "receiver",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "lapb_frmr_info"
-         },
-         {
-          "t": "string",
-          "v": "lapb_pk"
-         },
-         {
-          "t": "string",
-          "v": "x25"
-         },
-         {
-          "t": "string",
-          "v": "x25_network"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 246.0,
-     "y": 476.0,
-     "has_position": true
-    },
-    {
-     "name": "phys_rx3",
-     "kind": "receiver",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "lapb_frmr_info"
-         },
-         {
-          "t": "string",
-          "v": "lapb_pk"
-         },
-         {
-          "t": "string",
-          "v": "x25"
-         },
-         {
-          "t": "string",
-          "v": "x25_network"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 430.0,
-     "y": 476.0,
-     "has_position": true
-    },
-    {
-     "name": "phys_tx1",
-     "kind": "transmitter",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "lapb_frmr_info"
-         },
-         {
-          "t": "string",
-          "v": "lapb_pk"
-         },
-         {
-          "t": "string",
-          "v": "x25"
-         },
-         {
-          "t": "string",
-          "v": "x25_network"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 154.0,
-     "y": 476.0,
-     "has_position": true
-    },
-    {
-     "name": "phys_tx2",
-     "kind": "transmitter",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "lapb_frmr_info"
-         },
-         {
-          "t": "string",
-          "v": "lapb_pk"
-         },
-         {
-          "t": "string",
-          "v": "x25"
-         },
-         {
-          "t": "string",
-          "v": "x25_network"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 338.0,
-     "y": 476.0,
-     "has_position": true
-    },
-    {
-     "name": "phys_tx3",
-     "kind": "transmitter",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "lapb_frmr_info"
-         },
-         {
-          "t": "string",
-          "v": "lapb_pk"
-         },
-         {
-          "t": "string",
-          "v": "x25"
-         },
-         {
-          "t": "string",
-          "v": "x25_network"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 522.0,
      "y": 476.0,
      "has_position": true
     },
@@ -1610,6 +1391,147 @@
      "has_position": true
     },
     {
+     "name": "phys_rx2",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 246.0,
+     "y": 476.0,
+     "has_position": true
+    },
+    {
+     "name": "phys_rx3",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 430.0,
+     "y": 476.0,
+     "has_position": true
+    },
+    {
+     "name": "phys_tx1",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 476.0,
+     "has_position": true
+    },
+    {
      "name": "pt_1",
      "kind": "transmitter",
      "attrs": [
@@ -1820,19 +1742,97 @@
      "has_position": true
     },
     {
-     "name": "x25_dce",
-     "kind": "processor",
-     "process_model": "x25_dce_root",
-     "x": 292.0,
-     "y": 292.0,
+     "name": "phys_tx2",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 338.0,
+     "y": 476.0,
      "has_position": true
     },
     {
-     "name": "x25_rte",
-     "kind": "processor",
-     "process_model": "x25_rte",
-     "x": 292.0,
-     "y": 108.0,
+     "name": "phys_tx3",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "lapb_frmr_info"
+         },
+         {
+          "t": "string",
+          "v": "lapb_pk"
+         },
+         {
+          "t": "string",
+          "v": "x25"
+         },
+         {
+          "t": "string",
+          "v": "x25_network"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 522.0,
+     "y": 476.0,
      "has_position": true
     }
    ],
@@ -2128,6 +2128,22 @@
    "name": "x25_dte_adv",
    "modules": [
     {
+     "name": "tpal",
+     "kind": "processor",
+     "process_model": "tpal_v3",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "x25_dte",
+     "kind": "processor",
+     "process_model": "x25_dte_root",
+     "x": 108.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
      "name": "CPU",
      "kind": "processor",
      "process_model": "server_mgr",
@@ -2259,22 +2275,6 @@
      ],
      "x": 154.0,
      "y": 246.0,
-     "has_position": true
-    },
-    {
-     "name": "tpal",
-     "kind": "processor",
-     "process_model": "tpal_v3",
-     "x": 108.0,
-     "y": 108.0,
-     "has_position": true
-    },
-    {
-     "name": "x25_dte",
-     "kind": "processor",
-     "process_model": "x25_dte_root",
-     "x": 108.0,
-     "y": 154.0,
      "has_position": true
     }
    ],

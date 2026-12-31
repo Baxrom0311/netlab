@@ -8,120 +8,18 @@
    "name": "manet_gtwy_wlan_ethernet_slip4_adv",
    "modules": [
     {
-     "name": "ARP0",
+     "name": "rip",
      "kind": "processor",
-     "process_model": "ip_arp_v4",
-     "x": 108.0,
+     "process_model": "rip_v3",
+     "x": 476.0,
      "y": 62.0,
-     "has_position": true
-    },
-    {
-     "name": "ARP5",
-     "kind": "processor",
-     "process_model": "ip_arp_v4",
-     "x": 108.0,
-     "y": 384.0,
-     "has_position": true
-    },
-    {
-     "name": "CPU",
-     "kind": "processor",
-     "process_model": "oms_resource_manager",
-     "x": 338.0,
-     "y": 62.0,
-     "has_position": true
-    },
-    {
-     "name": "bgp",
-     "kind": "processor",
-     "process_model": "bgp",
-     "x": 568.0,
-     "y": 62.0,
-     "has_position": true
-    },
-    {
-     "name": "eigrp",
-     "kind": "processor",
-     "process_model": "eigrp",
-     "x": 522.0,
-     "y": 108.0,
      "has_position": true,
      "attrs": [
       {
-       "name": "EIGRP Parameters",
-       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Process Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process ID","value":{"t":"int","v":1}},{"name":"Process Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Address Family","value":{"t":"int","v":0}},{"name":"VRF Name","value":{"t":"string","v":"None"}},{"name":"Address Family Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Router ID","value":{"t":"string","v":"Auto Assigned"}},{"name":"Start Time","value":{"t":"string","v":"constant (5)"}},{"name":"Autonomous System","value":{"t":"int","v":-1}},{"name":"Network Information","value":{"t":"list","v":[]}},{"name":"Auto Summary","value":{"t":"bool","v":true}},{"name":"Active Time","value":{"t":"int","v":3}},{"name":"Variance","value":{"t":"int","v":1}},{"name":"Traffic Share","value":{"t":"int","v":1}},{"name":"Passive Interfaces","value":{"t":"list","v":[]}},{"name":"Multipath Routes Threshold","value":{"t":"int","v":-1}},{"name":"Metric Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Holddown","value":{"t":"bool","v":false}},{"name":"Maximum Hops","value":{"t":"int","v":100}},{"name":"TOS","value":{"t":"int","v":0}},{"name":"K1","value":{"t":"int","v":1}},{"name":"K2","value":{"t":"int","v":0}},{"name":"K3","value":{"t":"int","v":1}},{"name":"K4","value":{"t":"int","v":0}},{"name":"K5","value":{"t":"int","v":0}}]}]}},{"name":"Neighbors","value":{"t":"list","v":[]}},{"name":"Stub","value":{"t":"string","v":"disabled"}},{"name":"Default Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"Not Configured"}},{"name":"Receive Filter","value":{"t":"string","v":"Not Configured"}}]}]}},{"name":"Redistribution","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Default Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Routing Protocols","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Directly Connected","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Static","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"BGP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Redistribution Type","value":{"t":"int","v":0}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"EIGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":true}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-2.0}},{"name":"Delay","value":{"t":"double","v":-2.0}},{"name":"Reliability","value":{"t":"double","v":-2.0}},{"name":"Load","value":{"t":"double","v":-2.0}},{"name":"MTU","value":{"t":"double","v":-2.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":true}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-2.0}},{"name":"Delay","value":{"t":"double","v":-2.0}},{"name":"Reliability","value":{"t":"double","v":-2.0}},{"name":"Load","value":{"t":"double","v":-2.0}},{"name":"MTU","value":{"t":"double","v":-2.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IS-IS","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"<All>"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Source Level","value":{"t":"int","v":3}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"OSPF","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"1"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}},{"name":"Route Match","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Internal","value":{"t":"int","v":0}},{"name":"External","value":{"t":"int","v":-1}},{"name":"NSSA External","value":{"t":"int","v":-1}}]}]}}]}]}},{"name":"RIP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"Redistribution Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Maximum Prefixes Allowed","value":{"t":"int","v":1000}},{"name":"Threshold","value":{"t":"int","v":75}},{"name":"Warning Only","value":{"t":"int","v":0}},{"name":"Dampened","value":{"t":"int","v":0}},{"name":"Restart Timer","value":{"t":"int","v":5}},{"name":"Restart Counter","value":{"t":"int","v":3}},{"name":"Reset Timer","value":{"t":"int","v":15}}]}]}}]}]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Administrative Weight (Internal)","value":{"t":"int","v":90}},{"name":"Administrative Weight (External)","value":{"t":"int","v":170}},{"name":"Administrative Weight (Prefix)","value":{"t":"list","v":[]}}]}]}}]}]}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF1"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF2"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF3"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF4"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF5"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Loopback Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}}]}]}
+       "name": "RIP Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Process Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Address Family","value":{"t":"int","v":0}},{"name":"Routing Instance / VRF Name","value":{"t":"string","v":"Global"}},{"name":"Process Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Start Time","value":{"t":"string","v":"uniform (5, 10)"}},{"name":"Timers","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Update Interval","value":{"t":"double","v":30.0}},{"name":"Route Invalid","value":{"t":"double","v":180.0}},{"name":"Flush","value":{"t":"double","v":240.0}},{"name":"Holddown","value":{"t":"double","v":180.0}}]}]}},{"name":"Failure Impact","value":{"t":"bool","v":false}},{"name":"Network Information","value":{"t":"list","v":[]}},{"name":"Version","value":{"t":"int","v":1}},{"name":"Auto Summary","value":{"t":"bool","v":true}},{"name":"Default Information Originate","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Originate","value":{"t":"bool","v":false}},{"name":"Route Map","value":{"t":"string","v":"Not Configured"}}]}]}},{"name":"Send Style","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Default Metric","value":{"t":"int","v":-1}},{"name":"Routing Protocols","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Directly Connected","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Static","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"BGP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Redistribution Type","value":{"t":"int","v":0}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"EIGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IS-IS","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"<All>"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Source Level","value":{"t":"int","v":3}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"OSPF","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"1"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}},{"name":"Metric Type","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Internal","value":{"t":"int","v":0}},{"name":"External","value":{"t":"int","v":-1}},{"name":"NSSA External","value":{"t":"int","v":-1}}]}]}},{"name":"Route Match","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Internal","value":{"t":"int","v":0}},{"name":"External","value":{"t":"int","v":-1}},{"name":"NSSA External","value":{"t":"int","v":-1}}]}]}}]}]}}]}]}}]}]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Routing Policies","value":{"t":"list","v":[]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Administrative Weight","value":{"t":"int","v":120}},{"name":"Administrative Weight (Prefix)","value":{"t":"list","v":[]}}]}]}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF1"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF2"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF3"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF4"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF5"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}},{"name":"Service Interfaces","value":{"t":"list","v":[]}}]}]}
       }
      ]
-    },
-    {
-     "name": "eth_rx_0_0",
-     "kind": "receiver",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "ethernet_v2"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 62.0,
-     "y": 154.0,
-     "has_position": true
-    },
-    {
-     "name": "eth_tx_0_0",
-     "kind": "transmitter",
-     "attrs": [
-      {
-       "name": "channel count",
-       "value": {
-        "t": "int",
-        "v": 1
-       }
-      },
-      {
-       "name": "packet formats",
-       "value": {
-        "t": "list",
-        "v": [
-         {
-          "t": "string",
-          "v": "ethernet_v2"
-         }
-        ]
-       }
-      },
-      {
-       "name": "transceiver",
-       "value": {
-        "t": "string",
-        "v": "ptp"
-       }
-      }
-     ],
-     "x": 154.0,
-     "y": 154.0,
-     "has_position": true
     },
     {
      "name": "igrp",
@@ -136,6 +34,22 @@
        "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processes","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Process Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Start Time","value":{"t":"string","v":"constant (5.0)"}},{"name":"Stop Time","value":{"t":"double","v":90.0}},{"name":"Network Information","value":{"t":"list","v":[]}},{"name":"Timers","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Update Interval","value":{"t":"double","v":90.0}},{"name":"Holddown Value","value":{"t":"double","v":280.0}},{"name":"Flush Value","value":{"t":"double","v":630.0}},{"name":"Timeout Value","value":{"t":"double","v":270.0}}]}]}},{"name":"Variance","value":{"t":"double","v":1.0}},{"name":"Failure Impact","value":{"t":"bool","v":true}},{"name":"Metric Computation Coefficients","value":{"t":"list","v":[{"t":"compound","v":[{"name":"K1","value":{"t":"double","v":1.0}},{"name":"K2","value":{"t":"double","v":0.0}},{"name":"K3","value":{"t":"double","v":1.0}},{"name":"K4","value":{"t":"double","v":0.0}},{"name":"K5","value":{"t":"double","v":0.0}}]}]}},{"name":"Redistribution","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Default Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Routing Protocols","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Directly Connected","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Static","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"BGP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Redistribution Type","value":{"t":"int","v":0}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"EIGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IS-IS","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"<All>"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Source Level","value":{"t":"int","v":3}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"OSPF","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"1"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}},{"name":"Route Match","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Internal","value":{"t":"int","v":0}},{"name":"External","value":{"t":"int","v":-1}},{"name":"NSSA External","value":{"t":"int","v":-1}}]}]}}]}]}},{"name":"RIP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}}]}]}}]}]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Administrative Weight","value":{"t":"int","v":100}},{"name":"Administrative Weight (Prefix)","value":{"t":"list","v":[]}}]}]}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":true}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF1"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":true}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF2"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":true}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF3"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":true}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF4"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":true}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF5"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":true}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Loopback Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}}]}]}
       }
      ]
+    },
+    {
+     "name": "ospf",
+     "kind": "processor",
+     "process_model": "ospf_v2",
+     "x": 384.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "bgp",
+     "kind": "processor",
+     "process_model": "bgp",
+     "x": 568.0,
+     "y": 62.0,
+     "has_position": true
     },
     {
      "name": "ip",
@@ -172,6 +86,74 @@
      "has_position": true
     },
     {
+     "name": "udp",
+     "kind": "processor",
+     "process_model": "rip_udp_v3",
+     "x": 476.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "tcp",
+     "kind": "processor",
+     "process_model": "tcp_manager_v3",
+     "x": 568.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "eigrp",
+     "kind": "processor",
+     "process_model": "eigrp",
+     "x": 522.0,
+     "y": 108.0,
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "EIGRP Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Process Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process ID","value":{"t":"int","v":1}},{"name":"Process Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Address Family","value":{"t":"int","v":0}},{"name":"VRF Name","value":{"t":"string","v":"None"}},{"name":"Address Family Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Router ID","value":{"t":"string","v":"Auto Assigned"}},{"name":"Start Time","value":{"t":"string","v":"constant (5)"}},{"name":"Autonomous System","value":{"t":"int","v":-1}},{"name":"Network Information","value":{"t":"list","v":[]}},{"name":"Auto Summary","value":{"t":"bool","v":true}},{"name":"Active Time","value":{"t":"int","v":3}},{"name":"Variance","value":{"t":"int","v":1}},{"name":"Traffic Share","value":{"t":"int","v":1}},{"name":"Passive Interfaces","value":{"t":"list","v":[]}},{"name":"Multipath Routes Threshold","value":{"t":"int","v":-1}},{"name":"Metric Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Holddown","value":{"t":"bool","v":false}},{"name":"Maximum Hops","value":{"t":"int","v":100}},{"name":"TOS","value":{"t":"int","v":0}},{"name":"K1","value":{"t":"int","v":1}},{"name":"K2","value":{"t":"int","v":0}},{"name":"K3","value":{"t":"int","v":1}},{"name":"K4","value":{"t":"int","v":0}},{"name":"K5","value":{"t":"int","v":0}}]}]}},{"name":"Neighbors","value":{"t":"list","v":[]}},{"name":"Stub","value":{"t":"string","v":"disabled"}},{"name":"Default Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"Not Configured"}},{"name":"Receive Filter","value":{"t":"string","v":"Not Configured"}}]}]}},{"name":"Redistribution","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Default Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Routing Protocols","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Directly Connected","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Static","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"BGP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Redistribution Type","value":{"t":"int","v":0}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"EIGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":true}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-2.0}},{"name":"Delay","value":{"t":"double","v":-2.0}},{"name":"Reliability","value":{"t":"double","v":-2.0}},{"name":"Load","value":{"t":"double","v":-2.0}},{"name":"MTU","value":{"t":"double","v":-2.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":true}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-2.0}},{"name":"Delay","value":{"t":"double","v":-2.0}},{"name":"Reliability","value":{"t":"double","v":-2.0}},{"name":"Load","value":{"t":"double","v":-2.0}},{"name":"MTU","value":{"t":"double","v":-2.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IS-IS","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"<All>"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Source Level","value":{"t":"int","v":3}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"OSPF","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"1"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}},{"name":"Route Match","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Internal","value":{"t":"int","v":0}},{"name":"External","value":{"t":"int","v":-1}},{"name":"NSSA External","value":{"t":"int","v":-1}}]}]}}]}]}},{"name":"RIP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Bandwidth","value":{"t":"double","v":-1.0}},{"name":"Delay","value":{"t":"double","v":-1.0}},{"name":"Reliability","value":{"t":"double","v":-1.0}},{"name":"Load","value":{"t":"double","v":-1.0}},{"name":"MTU","value":{"t":"double","v":-1.0}}]}]}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}}]}]}},{"name":"Redistribution Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Maximum Prefixes Allowed","value":{"t":"int","v":1000}},{"name":"Threshold","value":{"t":"int","v":75}},{"name":"Warning Only","value":{"t":"int","v":0}},{"name":"Dampened","value":{"t":"int","v":0}},{"name":"Restart Timer","value":{"t":"int","v":5}},{"name":"Restart Counter","value":{"t":"int","v":3}},{"name":"Reset Timer","value":{"t":"int","v":15}}]}]}}]}]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Administrative Weight (Internal)","value":{"t":"int","v":90}},{"name":"Administrative Weight (External)","value":{"t":"int","v":170}},{"name":"Administrative Weight (Prefix)","value":{"t":"list","v":[]}}]}]}}]}]}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF1"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF2"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF3"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF4"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF5"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Hello Interval","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hello Interval","value":{"t":"double","v":5.0}}]}]}},{"name":"Hold Time","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Hold Time","value":{"t":"double","v":-1.0}}]}]}},{"name":"Bandwidth Percent","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Percent","value":{"t":"int","v":50}}]}]}},{"name":"Split Horizon","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS","value":{"t":"int","v":1}},{"name":"Split Horizon","value":{"t":"bool","v":true}}]}]}},{"name":"Summary Addresses","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[]}},{"name":"AS(es)","value":{"t":"string","v":"1"}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Next Hop Self","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Loopback Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}}]}]}
+      }
+     ]
+    },
+    {
+     "name": "rsvp",
+     "kind": "processor",
+     "process_model": "rsvp",
+     "x": 338.0,
+     "y": 108.0,
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "RSVP Protocol Parameters",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Waiting Time","value":{"t":"double","v":1.0}},{"name":"Refresh Interval","value":{"t":"double","v":30.0}},{"name":"Lifetime Multiplier","value":{"t":"double","v":3.0}},{"name":"Blockade Multiplier","value":{"t":"double","v":1.0}},{"name":"Preemption","value":{"t":"string","v":"Normal"}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Neighbor Configuration","value":{"t":"list","v":[]}},{"name":"Graceful Restart","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Restart Time","value":{"t":"int","v":120}},{"name":"Interface Based","value":{"t":"int","v":0}},{"name":"Refresh Interval","value":{"t":"int","v":5000}},{"name":"Refresh Misses","value":{"t":"int","v":3}}]}]}},{"name":"Prefix Filtering","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Access List Name","value":{"t":"string","v":"Specify..."}},{"name":"Default Deny Action","value":{"t":"int","v":0}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF1"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF2"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF3"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF4"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF5"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}}]}]}
+      }
+     ]
+    },
+    {
+     "name": "CPU",
+     "kind": "processor",
+     "process_model": "oms_resource_manager",
+     "x": 338.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "tpal",
+     "kind": "processor",
+     "process_model": "tpal_v3",
+     "x": 522.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "ldp",
+     "kind": "processor",
+     "process_model": "mpls_ldp_mgr",
+     "x": 522.0,
+     "y": 16.0,
+     "has_position": true
+    },
+    {
      "name": "isis",
      "kind": "processor",
      "process_model": "isis",
@@ -186,11 +168,11 @@
      ]
     },
     {
-     "name": "ldp",
+     "name": "sysmgt",
      "kind": "processor",
-     "process_model": "mpls_ldp_mgr",
-     "x": 522.0,
-     "y": 16.0,
+     "process_model": "ip_system_management",
+     "x": 338.0,
+     "y": 430.0,
      "has_position": true
     },
     {
@@ -198,6 +180,54 @@
      "kind": "processor",
      "process_model": "legacy_protocols",
      "x": 338.0,
+     "y": 384.0,
+     "has_position": true
+    },
+    {
+     "name": "security",
+     "kind": "processor",
+     "process_model": "router_security",
+     "x": 338.0,
+     "y": 338.0,
+     "has_position": true
+    },
+    {
+     "name": "rrp",
+     "kind": "processor",
+     "process_model": "rrp_mgr",
+     "x": 424.0,
+     "y": 64.0,
+     "has_position": true
+    },
+    {
+     "name": "manet_rte_mgr",
+     "kind": "processor",
+     "process_model": "manet_rte_mgr",
+     "x": 272.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "ARP0",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 108.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "wlan_mac_5_0",
+     "kind": "processor",
+     "process_model": "wlan_dispatch",
+     "x": 108.0,
+     "y": 430.0,
+     "has_position": true
+    },
+    {
+     "name": "ARP5",
+     "kind": "processor",
+     "process_model": "ip_arp_v4",
+     "x": 108.0,
      "y": 384.0,
      "has_position": true
     },
@@ -210,19 +240,38 @@
      "has_position": true
     },
     {
-     "name": "manet_rte_mgr",
-     "kind": "processor",
-     "process_model": "manet_rte_mgr",
-     "x": 272.0,
-     "y": 62.0,
-     "has_position": true
-    },
-    {
-     "name": "ospf",
-     "kind": "processor",
-     "process_model": "ospf_v2",
-     "x": 384.0,
-     "y": 108.0,
+     "name": "eth_rx_0_0",
+     "kind": "receiver",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 62.0,
+     "y": 154.0,
      "has_position": true
     },
     {
@@ -366,6 +415,41 @@
      "has_position": true
     },
     {
+     "name": "eth_tx_0_0",
+     "kind": "transmitter",
+     "attrs": [
+      {
+       "name": "channel count",
+       "value": {
+        "t": "int",
+        "v": 1
+       }
+      },
+      {
+       "name": "packet formats",
+       "value": {
+        "t": "list",
+        "v": [
+         {
+          "t": "string",
+          "v": "ethernet_v2"
+         }
+        ]
+       }
+      },
+      {
+       "name": "transceiver",
+       "value": {
+        "t": "string",
+        "v": "ptp"
+       }
+      }
+     ],
+     "x": 154.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
      "name": "ppp_tx_1_0",
      "kind": "transmitter",
      "attrs": [
@@ -503,90 +587,6 @@
      ],
      "x": 614.0,
      "y": 338.0,
-     "has_position": true
-    },
-    {
-     "name": "rip",
-     "kind": "processor",
-     "process_model": "rip_v3",
-     "x": 476.0,
-     "y": 62.0,
-     "has_position": true,
-     "attrs": [
-      {
-       "name": "RIP Parameters",
-       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Process Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Address Family","value":{"t":"int","v":0}},{"name":"Routing Instance / VRF Name","value":{"t":"string","v":"Global"}},{"name":"Process Parameters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Start Time","value":{"t":"string","v":"uniform (5, 10)"}},{"name":"Timers","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Update Interval","value":{"t":"double","v":30.0}},{"name":"Route Invalid","value":{"t":"double","v":180.0}},{"name":"Flush","value":{"t":"double","v":240.0}},{"name":"Holddown","value":{"t":"double","v":180.0}}]}]}},{"name":"Failure Impact","value":{"t":"bool","v":false}},{"name":"Network Information","value":{"t":"list","v":[]}},{"name":"Version","value":{"t":"int","v":1}},{"name":"Auto Summary","value":{"t":"bool","v":true}},{"name":"Default Information Originate","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Originate","value":{"t":"bool","v":false}},{"name":"Route Map","value":{"t":"string","v":"Not Configured"}}]}]}},{"name":"Send Style","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Default Metric","value":{"t":"int","v":-1}},{"name":"Routing Protocols","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Directly Connected","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Static","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"BGP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Redistribution Type","value":{"t":"int","v":0}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"EIGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IGRP","value":{"t":"list","v":[{"t":"compound","v":[{"name":"AS Number","value":{"t":"int","v":1}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"IS-IS","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"<All>"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Source Level","value":{"t":"int","v":3}},{"name":"Route Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"OSPF","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Process Tag","value":{"t":"string","v":"1"}},{"name":"Redistribution","value":{"t":"bool","v":false}},{"name":"Metric","value":{"t":"int","v":-1}},{"name":"Route Map / Route Policy","value":{"t":"string","v":"None"}},{"name":"Route Filter","value":{"t":"string","v":"None"}},{"name":"Metric Type","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Internal","value":{"t":"int","v":0}},{"name":"External","value":{"t":"int","v":-1}},{"name":"NSSA External","value":{"t":"int","v":-1}}]}]}},{"name":"Route Match","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Internal","value":{"t":"int","v":0}},{"name":"External","value":{"t":"int","v":-1}},{"name":"NSSA External","value":{"t":"int","v":-1}}]}]}}]}]}}]}]}}]}]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Routing Policies","value":{"t":"list","v":[]}},{"name":"Offset Lists","value":{"t":"list","v":[]}},{"name":"Administrative Weight","value":{"t":"int","v":120}},{"name":"Administrative Weight (Prefix)","value":{"t":"list","v":[]}}]}]}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF1"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF2"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF3"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF4"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF5"}},{"name":"Status","value":{"t":"bool","v":false}},{"name":"Silent Mode","value":{"t":"bool","v":false}},{"name":"Advertisement Mode","value":{"t":"int","v":2}},{"name":"Cost","value":{"t":"int","v":1}},{"name":"Send Version","value":{"t":"int","v":4}},{"name":"Receive Version","value":{"t":"int","v":4}},{"name":"Triggered Extension","value":{"t":"bool","v":false}},{"name":"Subinterface Information","value":{"t":"list","v":[]}},{"name":"Route Filters","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Send Filter","value":{"t":"string","v":"None"}},{"name":"Receive Filter","value":{"t":"string","v":"None"}}]}]}},{"name":"Offset Lists","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}},{"name":"Service Interfaces","value":{"t":"list","v":[]}}]}]}
-      }
-     ]
-    },
-    {
-     "name": "rrp",
-     "kind": "processor",
-     "process_model": "rrp_mgr",
-     "x": 424.0,
-     "y": 64.0,
-     "has_position": true
-    },
-    {
-     "name": "rsvp",
-     "kind": "processor",
-     "process_model": "rsvp",
-     "x": 338.0,
-     "y": 108.0,
-     "has_position": true,
-     "attrs": [
-      {
-       "name": "RSVP Protocol Parameters",
-       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Waiting Time","value":{"t":"double","v":1.0}},{"name":"Refresh Interval","value":{"t":"double","v":30.0}},{"name":"Lifetime Multiplier","value":{"t":"double","v":3.0}},{"name":"Blockade Multiplier","value":{"t":"double","v":1.0}},{"name":"Preemption","value":{"t":"string","v":"Normal"}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Neighbor Configuration","value":{"t":"list","v":[]}},{"name":"Graceful Restart","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Restart Time","value":{"t":"int","v":120}},{"name":"Interface Based","value":{"t":"int","v":0}},{"name":"Refresh Interval","value":{"t":"int","v":5000}},{"name":"Refresh Misses","value":{"t":"int","v":3}}]}]}},{"name":"Prefix Filtering","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Access List Name","value":{"t":"string","v":"Specify..."}},{"name":"Default Deny Action","value":{"t":"int","v":0}}]}]}},{"name":"Interface Information","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF0"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF1"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF2"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF3"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF4"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]},{"t":"compound","v":[{"name":"Name","value":{"t":"string","v":"IF5"}},{"name":"RSVP Status","value":{"t":"bool","v":false}},{"name":"Maximum Reservable BW","value":{"t":"string","v":"100%"}},{"name":"Maximum Bandwidth Per Flow","value":{"t":"string","v":"-1"}},{"name":"Sub-pool Bandwidth","value":{"t":"string","v":"Not Configured"}},{"name":"Link Protection","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"bool","v":false}},{"name":"Bandwidth","value":{"t":"int","v":-1}},{"name":"Class of Service","value":{"t":"int","v":-1}},{"name":"Path","value":{"t":"list","v":[]}}]}]}},{"name":"Bandwidth","value":{"t":"list","v":[]}},{"name":"Authentication","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":0}},{"name":"Key-Source Key-Chain","value":{"t":"string","v":"None"}},{"name":"Life Time","value":{"t":"int","v":1800}},{"name":"Window Size","value":{"t":"int","v":1}}]}]}},{"name":"Signalling DSCP","value":{"t":"int","v":-1}},{"name":"Rate Limit","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Rate","value":{"t":"int","v":100}},{"name":"Interval","value":{"t":"int","v":1000}}]}]}},{"name":"Refresh Message Configurations","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Interval","value":{"t":"int","v":45}},{"name":"Max Successive Missed Allowed","value":{"t":"int","v":4}},{"name":"Refresh Reduction","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Status","value":{"t":"int","v":1}},{"name":"Max RSVP Bundle Size","value":{"t":"int","v":4096}},{"name":"Reliable Messaging","value":{"t":"list","v":[{"t":"compound","v":[{"name":"Max Ack Size","value":{"t":"int","v":4096}},{"name":"Ack Hold Time","value":{"t":"int","v":400}},{"name":"Retransmit Time","value":{"t":"int","v":900}},{"name":"Summary Refresh","value":{"t":"int","v":0}}]}]}},{"name":"Summary Msg Size","value":{"t":"int","v":4096}}]}]}}]}]}},{"name":"Subinterface Information","value":{"t":"list","v":[]}}]}]}},{"name":"Aggregate Interfaces","value":{"t":"list","v":[]}},{"name":"Tunnel Interfaces","value":{"t":"list","v":[]}},{"name":"VLAN Interfaces","value":{"t":"list","v":[]}},{"name":"BVI Interfaces","value":{"t":"list","v":[]}}]}]}
-      }
-     ]
-    },
-    {
-     "name": "security",
-     "kind": "processor",
-     "process_model": "router_security",
-     "x": 338.0,
-     "y": 338.0,
-     "has_position": true
-    },
-    {
-     "name": "sysmgt",
-     "kind": "processor",
-     "process_model": "ip_system_management",
-     "x": 338.0,
-     "y": 430.0,
-     "has_position": true
-    },
-    {
-     "name": "tcp",
-     "kind": "processor",
-     "process_model": "tcp_manager_v3",
-     "x": 568.0,
-     "y": 108.0,
-     "has_position": true
-    },
-    {
-     "name": "tpal",
-     "kind": "processor",
-     "process_model": "tpal_v3",
-     "x": 522.0,
-     "y": 62.0,
-     "has_position": true
-    },
-    {
-     "name": "udp",
-     "kind": "processor",
-     "process_model": "rip_udp_v3",
-     "x": 476.0,
-     "y": 108.0,
-     "has_position": true
-    },
-    {
-     "name": "wlan_mac_5_0",
-     "kind": "processor",
-     "process_model": "wlan_dispatch",
-     "x": 108.0,
-     "y": 430.0,
      "has_position": true
     },
     {
@@ -1303,18 +1303,12 @@
    "name": "manet_station_adv",
    "modules": [
     {
-     "name": "CPU",
+     "name": "ip_encap",
      "kind": "processor",
-     "process_model": "server_mgr",
-     "x": 292.0,
-     "y": 62.0,
-     "has_position": true,
-     "attrs": [
-      {
-       "name": "mframe_base.Mainframe Workload Activity Table",
-       "value": {"t":"bool","v":false}
-      }
-     ]
+     "process_model": "ip_encap_v4",
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
     },
     {
      "name": "arp",
@@ -1322,14 +1316,6 @@
      "process_model": "ip_arp_v4",
      "x": 154.0,
      "y": 200.0,
-     "has_position": true
-    },
-    {
-     "name": "dhcp",
-     "kind": "processor",
-     "process_model": "dhcp_mgr",
-     "x": 246.0,
-     "y": 62.0,
      "has_position": true
     },
     {
@@ -1355,10 +1341,40 @@
      ]
     },
     {
-     "name": "ip_encap",
+     "name": "traf_src",
      "kind": "processor",
-     "process_model": "ip_encap_v4",
+     "process_model": "manet_dispatcher",
      "x": 154.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
+     "name": "CPU",
+     "kind": "processor",
+     "process_model": "server_mgr",
+     "x": 292.0,
+     "y": 62.0,
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "mframe_base.Mainframe Workload Activity Table",
+       "value": {"t":"bool","v":false}
+      }
+     ]
+    },
+    {
+     "name": "wireless_lan_mac",
+     "kind": "processor",
+     "process_model": "wlan_dispatch",
+     "x": 154.0,
+     "y": 246.0,
+     "has_position": true
+    },
+    {
+     "name": "udp",
+     "kind": "processor",
+     "process_model": "rip_udp_v3",
+     "x": 246.0,
      "y": 108.0,
      "has_position": true
     },
@@ -1371,27 +1387,11 @@
      "has_position": true
     },
     {
-     "name": "traf_src",
+     "name": "dhcp",
      "kind": "processor",
-     "process_model": "manet_dispatcher",
-     "x": 154.0,
-     "y": 62.0,
-     "has_position": true
-    },
-    {
-     "name": "udp",
-     "kind": "processor",
-     "process_model": "rip_udp_v3",
+     "process_model": "dhcp_mgr",
      "x": 246.0,
-     "y": 108.0,
-     "has_position": true
-    },
-    {
-     "name": "wireless_lan_mac",
-     "kind": "processor",
-     "process_model": "wlan_dispatch",
-     "x": 154.0,
-     "y": 246.0,
+     "y": 62.0,
      "has_position": true
     },
     {

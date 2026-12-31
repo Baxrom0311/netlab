@@ -3127,13 +3127,21 @@ KpResult<QIns> op_subq_pk_insert(int subq, packet::Packet pk, std::int32_t pos) 
     if (!q) return kp_fail(q.error());
     if (!pk.valid()) return kp_fail(KpError::InvalidArgument);
     const double prio = pos == OPC_QPOS_PRIO ? pk.attrs().priority : 0.0;
-    return (*q)->insert(std::move(pk), pos, prio, m->now());
+    const QIns r = (*q)->insert(std::move(pk), pos, prio, m->now());
+    // The kernel's own `queue.queue size (packets)`: a refused insertion changes nothing and
+    // writes nothing (finding W51).
+    if (r == QIns::Ok) m->queue_stat_inserted(m->now());
+    return r;
 }
 KpResult<packet::Packet> op_subq_pk_remove(int subq, std::int32_t pos) {
     NETLAB_KP_CTX(m);
     auto q = subq_of(m, subq);
     if (!q) return kp_fail(q.error());
-    return (*q)->remove(pos, m->now());
+    // Read before the entry is gone: what `queue.queuing delay (sec)` carries (finding W51).
+    const auto since = (*q)->insert_time(pos);
+    auto pk = (*q)->remove(pos, m->now());
+    if (pk && since) m->queue_stat_removed(m->now(), (m->now() - *since).seconds());
+    return pk;
 }
 KpResult<const packet::Packet*> op_subq_pk_access(int subq, std::int32_t pos) {
     NETLAB_KP_CTX(m);
@@ -3151,7 +3159,9 @@ KpStatus op_subq_flush(int subq) {
     NETLAB_KP_CTX(m);
     auto q = subq_of(m, subq);
     if (!q) return kp_fail(q.error());
+    const bool held = !(*q)->empty();
     (*q)->flush(m->now());
+    if (held) m->queue_stat_flushed(m->now());
     return {};
 }
 KpResult<double> op_subq_stat(int subq, QStat s) {
@@ -3182,7 +3192,12 @@ KpResult<bool> op_q_empty() {
 KpStatus op_q_flush() {
     NETLAB_KP_CTX(m);
     if (m->subqueues().empty()) return kp_fail(KpError::InvalidSubqueue);
-    for (auto& q : m->subqueues()) q.flush(m->now());
+    bool held = false;
+    for (auto& q : m->subqueues()) {
+        held = held || !q.empty();
+        q.flush(m->now());
+    }
+    if (held) m->queue_stat_flushed(m->now());
     return {};
 }
 KpResult<double> op_q_stat(QStat s) {

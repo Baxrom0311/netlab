@@ -8,6 +8,22 @@
    "name": "ethernet_rpg_station_adv",
    "modules": [
     {
+     "name": "rpg",
+     "kind": "processor",
+     "process_model": "rpg_dispatcher",
+     "x": 108.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "mac",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 108.0,
+     "y": 154.0,
+     "has_position": true
+    },
+    {
      "name": "hub_rx0",
      "kind": "receiver",
      "attrs": [
@@ -75,22 +91,6 @@
      ],
      "x": 154.0,
      "y": 200.0,
-     "has_position": true
-    },
-    {
-     "name": "mac",
-     "kind": "queue",
-     "process_model": "ethernet_mac_v2",
-     "x": 108.0,
-     "y": 154.0,
-     "has_position": true
-    },
-    {
-     "name": "rpg",
-     "kind": "processor",
-     "process_model": "rpg_dispatcher",
-     "x": 108.0,
-     "y": 108.0,
      "has_position": true
     }
    ],
@@ -178,11 +178,27 @@
    "name": "ethernet_rpg_wkstn_adv",
    "modules": [
     {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
      "name": "arp",
      "kind": "processor",
      "process_model": "ip_arp_v4",
      "x": 154.0,
      "y": 200.0,
+     "has_position": true
+    },
+    {
+     "name": "rpg",
+     "kind": "processor",
+     "process_model": "rpg_dispatcher",
+     "x": 154.0,
+     "y": 62.0,
      "has_position": true
     },
     {
@@ -198,6 +214,32 @@
        "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Number of Resources","value":{"t":"int","v":1}},{"name":"Task Contention Mode","value":{"t":"int","v":0}},{"name":"Processing Speed Multiplier","value":{"t":"double","v":1.0}},{"name":"Multi-tasking Performance Table","value":{"t":"list","v":[]}}]}]}
       }
      ]
+    },
+    {
+     "name": "ip",
+     "kind": "processor",
+     "process_model": "ip_dispatch",
+     "x": 154.0,
+     "y": 154.0,
+     "has_position": true,
+     "attrs": [
+      {
+       "name": "gateway",
+       "value": {"t":"bool","v":false}
+      },
+      {
+       "name": "ip processing information",
+       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":1e+100}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
+      }
+     ]
+    },
+    {
+     "name": "mac",
+     "kind": "queue",
+     "process_model": "ethernet_mac_v2",
+     "x": 154.0,
+     "y": 246.0,
+     "has_position": true
     },
     {
      "name": "hub_rx_0_0",
@@ -267,48 +309,6 @@
      ],
      "x": 200.0,
      "y": 292.0,
-     "has_position": true
-    },
-    {
-     "name": "ip",
-     "kind": "processor",
-     "process_model": "ip_dispatch",
-     "x": 154.0,
-     "y": 154.0,
-     "has_position": true,
-     "attrs": [
-      {
-       "name": "gateway",
-       "value": {"t":"bool","v":false}
-      },
-      {
-       "name": "ip processing information",
-       "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":1e+100}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
-      }
-     ]
-    },
-    {
-     "name": "ip_encap",
-     "kind": "processor",
-     "process_model": "ip_encap_v4",
-     "x": 154.0,
-     "y": 108.0,
-     "has_position": true
-    },
-    {
-     "name": "mac",
-     "kind": "queue",
-     "process_model": "ethernet_mac_v2",
-     "x": 154.0,
-     "y": 246.0,
-     "has_position": true
-    },
-    {
-     "name": "rpg",
-     "kind": "processor",
-     "process_model": "rpg_dispatcher",
-     "x": 154.0,
-     "y": 62.0,
      "has_position": true
     }
    ],
@@ -462,6 +462,22 @@
    "name": "ppp_rpg_wkstn_adv",
    "modules": [
     {
+     "name": "ip_encap",
+     "kind": "processor",
+     "process_model": "ip_encap_v4",
+     "x": 154.0,
+     "y": 108.0,
+     "has_position": true
+    },
+    {
+     "name": "rpg",
+     "kind": "processor",
+     "process_model": "rpg_dispatcher",
+     "x": 154.0,
+     "y": 62.0,
+     "has_position": true
+    },
+    {
      "name": "cpu",
      "kind": "processor",
      "process_model": "oms_resource_manager",
@@ -492,14 +508,6 @@
        "value": {"t":"list","v":[{"t":"compound","v":[{"name":"Processing Scheme","value":{"t":"int","v":0}},{"name":"Backplane Transfer Rate","value":{"t":"double","v":-1.0}},{"name":"Datagram Switching Rate","value":{"t":"double","v":500000.0}},{"name":"Datagram Forwarding Rate","value":{"t":"double","v":1e+100}},{"name":"Forwarding Rate Units","value":{"t":"bool","v":true}},{"name":"Memory Size","value":{"t":"double","v":16777216.0}}]}]}
       }
      ]
-    },
-    {
-     "name": "ip_encap",
-     "kind": "processor",
-     "process_model": "ip_encap_v4",
-     "x": 154.0,
-     "y": 108.0,
-     "has_position": true
     },
     {
      "name": "ip_rx_0_0",
@@ -569,14 +577,6 @@
      ],
      "x": 200.0,
      "y": 200.0,
-     "has_position": true
-    },
-    {
-     "name": "rpg",
-     "kind": "processor",
-     "process_model": "rpg_dispatcher",
-     "x": 154.0,
-     "y": 62.0,
      "has_position": true
     }
    ],
