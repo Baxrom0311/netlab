@@ -1,0 +1,30 @@
+WLAN-11e_study, the reference side: captured 2026-12-31 08:02-08:20 host time (VM clock 03:00-03:20),
+in one VM visit approved by the coordinator, OPNET Modeler 14.5.A (op_runsim, development kernel).
+
+What ran: NLVC11, a private copy of example_networks/WLAN-11e_study whose eleven nodes run NLWDsta
+(NLVCmk.em.c `net`, 11 renames) with the scenario's probe list at capture mode normal (NLVCmk.em.c
+`probe`, 18 probes). NLWDsta and its process models and pipeline stages are private copies made by
+../wlan-dcf-two-station/NLWDmk.em.c from wlan_station_adv (`NLWDmk NLWD2 10 0.01 1000 0.1`); the
+support file is byte-identical to the installation's (fc). Script: cap11e.sh (gen, run, clean).
+
+Runs: seed 128 (the try, not compared) and the twenty seeds of section 6 of
+sim/validation/cases/wlan-11e-study.md, 720 s each, with the .seq's four WLAN and closure attributes.
+Each ended by itself, op_runsim reporting 3.4 to 9.3 s elapsed, 12 268 654 to 12 383 228 events (run.txt), with the
+installation's listing identical before and after; three DES log entries each, all notices (one
+"Distance Limit Exceeded" for nQAP at 232.198 s, two "Data packet Drop"); 48 series exported a seed.
+
+Files here:
+  run.txt          one line a seed: run time, events, installation check, series count
+  ref.samples      reduce11e.py `ref` over the twenty seeds' series (band_rule.py's input)
+  ref-roam.txt     reduce11e.py `roam`: each station's AP connectivity changes, run by run
+  created.txt      every name the clean deleted or removed, by exact name (op_models, op_admin\tmp,
+                   the 21 NLVC11s<seed>.olf.dir and their contents)
+  raw.SHA256SUMS   the raw exports, headers, DES logs and VM listings, kept outside the repository
+                   at ~/netlab-oracles/opnet/ema/refroot/wlan-11e-study/cap-2026-12-31/
+
+Clean: after it, op_models (868 names), its 31 directories and the installation's listing (12 291
+files) equal the baseline taken at the start of the visit. op_admin is one name short:
+tmp\so_syms.2536, a pid-named file of the baseline that was already gone before the clean ran and is
+not in its delete list (the pid reuse the EMA notes record three times before).
+
+PROVENANCE: the capture and these files are ours (2026-12-31); what was run is the reference.

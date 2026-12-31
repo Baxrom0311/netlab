@@ -291,13 +291,18 @@ Result<std::vector<Wlan11eNode>> build_wlan_11e_study(process::Network& net, wir
         net.set_attr(intf, "Type of Service", process::AttrValue{n.tos});
         if (!n.access_point) {
             // `Traffic Generation Parameters`: on from 0.02 s for an hour, 1000 to 2000-byte packets
-            // every exponential(0.125) s. The access points keep the node model's "None".
+            // every exponential(0.125) s. The access points keep the node model's "None" (below).
             const process::ObjId src = dev->module("source");
             net.set_attr(src, "Start Time", process::AttrValue{std::string("constant (0.02)")});
             net.set_attr(src, "ON State Time", process::AttrValue{std::string("constant (3600.0)")});
             net.set_attr(src, "OFF State Time", process::AttrValue{std::string("constant (0.0)")});
             net.set_attr(src, "Interarrival Time", process::AttrValue{std::string("exponential (0.125)")});
             net.set_attr(src, "Packet Size", process::AttrValue{std::string("uniform (1000, 2000)")});
+        } else {
+            // "None" in the reference is a compound with no rows: the source never starts. This
+            // product's bursty_source has flat attributes whose defaults generate (Start Time
+            // constant (5.0), apps/src/traf_gen.cpp), so the node model's "None" has to be said.
+            net.set_attr(dev->module("source"), "Start Time", process::AttrValue{std::string("Never")});
         }
         out.push_back(Wlan11eNode{n.name, std::move(*dev)});
     }
