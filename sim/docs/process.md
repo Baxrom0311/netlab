@@ -756,14 +756,42 @@ which has no timeline is given a constant one then, so that no receiver reads th
 during the run; a node's timeline, like a link's, cannot change during a run, so every answer is
 the same in every partition and thread.
 
-**A failed node's processes still run** (finding K154, open, VERIFIED against us on
-2026-12-30): they are invoked for every interrupt as before -- stream arrivals that did not come
-through a receiver, self and remote interrupts, statistic wires -- and only what a model does with
-its failure interrupt changes anything. **The reference's kernel does the opposite**: run `k` of
-`sim/tools/opnet/probes/node-link-fail/` shows a disabled node's modules taking no interrupt at
-all, none deferred to the recovery, and a stream arrival left queued in its stream. Its failure
-and recovery interrupts are delivered inside the writer's `condition` write and not to the writer
-(finding K190). Neither is changed here yet.
+**A disabled node's modules take no interrupt** (finding K154, closed 2026-12-30, measured by run
+`k` of `sim/tools/opnet/probes/node-link-fail/`). While a failure of the run has a node disabled
+-- its `condition` timeline turned it off at an instant of the run -- an interrupt for one of its
+modules is consumed and not delivered, and none is deferred
+to the recovery: self, remote and forced remote interrupts, statistic wires, regular interrupts,
+another object's failure or recovery (a link's included), and stream arrivals. A stream arrival
+waits in its input stream with no interrupt, so after the recovery the module finds it there --
+the next arrival's `op_pk_get` takes it first, and `ip/ip_dispatch.pr.c:8961-8969` flushes such
+streams at a recovery. A statistic wire's level is kept as a masked one's is; the regular sequence
+goes on. Two interrupts are delivered: the node's own failure interrupt at the failure instant,
+which the reference delivers before it disables the node (finding K190), and its recovery
+interrupt, when it is enabled again. For the same reason what the node's modules deliver to each
+other synchronously from inside their own failure interrupt -- a forced remote interrupt or a
+forced stream, and what that delivery delivers in turn -- is delivered: IP relays the node's
+failure to its clients that way (`IpDispatch::handle_fail_rec`). The check is
+`ProcessorModule::node_withholds`, made in the module's event handler and in every synchronous
+delivery (`deliver_now`), and only for a module whose node has a timeline; `failing_node_` carries
+"inside this node's failure interrupt" down a chain of synchronous deliveries. **A node disabled
+from the start** -- its `condition` 0 before the run, no failure posted -- keeps its interrupts
+until a failure of the run disables it (`Network::node_failed_in_run`): not measured, and the
+reference's own models read as the kernel still interrupting one (IS-IS's "node failed at the
+IS-IS start time" logs and discards the PDUs that reach it), so it stays as it was. **A transceiver is
+exempt**, by its kind or by its process model (`ProcessModelRegistry::mark_kernel_transceiver`:
+`eth_pt_tx`, `eth_pt_rx`, `eth_bus_tx`, `eth_bus_rx`, `wlan_radio_tx`, `wlan_radio_rx`, which
+stand for kernel transceivers and may run in a processor module; which modules are exempt is
+settled at the start of the run, after the start hooks that make radio and bus transceivers):
+the reference's has no process -- its pipeline is the kernel's -- and ours refuses what arrives
+during an outage itself (K152), so withholding its interrupts would leave in its stream a
+frame the reference never holds. **Not measured, and ours:** begin- and end-simulation interrupts
+and scheduled procedure calls (`op_intrpt_schedule_call`) are delivered to a disabled node's
+modules; the probe has no node disabled at the start or at the end, and no procedure call during
+an outage. At the failure instant itself everything but the node's own failure interrupt is
+withheld, also an interrupt scheduled for that instant before the write in the reference's order;
+the reference, which disables the node inside the write (K190), would still deliver one that runs
+before the write.
+
 For a node or a link, a call that changes nothing (recovering what is up, failing what is down) is
 refused, `InvalidArgument` -- a choice of this API's. From a table the same write is taken as
 changing nothing and posts nothing, which is what the reference's kernel does (finding K153, closed
@@ -1055,6 +1083,16 @@ reaches another node's memory:
   generated table does not compile, and a model is charged with what the children it creates by
   name reach. Four models are marked today: `tr_mac_op_v2`, its child `tr_llc_interface_v2`,
   `oms_resource_manager` and `oms_simple_cpu`.
+
+**A pointer this product's own MAC does not publish (finding W53, 2026-12-31).** The reference's
+Ethernet MAC publishes `"auto address handle"`, the pool every MAC resolves its address in, and a
+reference model above a MAC reads it (`rpg_dispatcher.pr.c:593`). Our MAC keeps its addresses in
+its own table, so the shim's `oms_pr_attr_get` answers that one name on a `mac` record that lacks
+it with a pool built from the registry at the instant it is asked: every `mac` record's published
+`"address"`, in order, switch ports marked invalid destinations
+(`sim/modules/refport/src/ref_ip_support.cpp`, `native_mac_address_pool`). It is not refreshed,
+and it is read across the whole network - allowed only because its one reader, the RPG, is
+refused in a second partition; the rule above is what a second reader would need.
 
 ### 8.3 The reference's static state: the audit, and what happens to it between networks (finding K50; 2026-12-22)
 

@@ -605,6 +605,8 @@ void DeferProcess::free_wait_exit() {
 void register_bus_models(process::ProcessModelRegistry& reg) {
     (void)reg.add<BusTransmitter>("eth_bus_tx");
     (void)reg.add<BusReceiver>("eth_bus_rx");
+    reg.mark_kernel_transceiver("eth_bus_tx");  // finding K154: the reference's has no process
+    reg.mark_kernel_transceiver("eth_bus_rx");
     (void)reg.add<BusMedium>("eth_bus_medium");
     (void)reg.add<DeferProcess>("eth_defer_v2");
 }

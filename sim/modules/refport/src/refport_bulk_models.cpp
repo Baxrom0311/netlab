@@ -54,6 +54,13 @@ void* _op_cloud_encap_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
 void _op_cloud_encap_terminate(void);
 void _op_cloud_encap_diag(void);
 void _op_cloud_encap_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/comm_station.pr.c defines.
+void comm_station(void);
+::VosT_Poolmem_Class_Desc* _op_comm_station_init(int* init_block_ptr);
+void* _op_comm_station_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_comm_station_terminate(void);
+void _op_comm_station_diag(void);
+void _op_comm_station_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 // The entry points ref/src/csma_ca.pr.c defines.
 void csma_ca(void);
 ::VosT_Poolmem_Class_Desc* _op_csma_ca_init(int* init_block_ptr);
@@ -61,6 +68,34 @@ void* _op_csma_ca_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
 void _op_csma_ca_terminate(void);
 void _op_csma_ca_diag(void);
 void _op_csma_ca_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/docsis_cmts.pr.c defines.
+void docsis_cmts(void);
+::VosT_Poolmem_Class_Desc* _op_docsis_cmts_init(int* init_block_ptr);
+void* _op_docsis_cmts_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_docsis_cmts_terminate(void);
+void _op_docsis_cmts_diag(void);
+void _op_docsis_cmts_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/docsis_cmts_rtp.pr.c defines.
+void docsis_cmts_rtp(void);
+::VosT_Poolmem_Class_Desc* _op_docsis_cmts_rtp_init(int* init_block_ptr);
+void* _op_docsis_cmts_rtp_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_docsis_cmts_rtp_terminate(void);
+void _op_docsis_cmts_rtp_diag(void);
+void _op_docsis_cmts_rtp_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/docsis_cmts_txctl.pr.c defines.
+void docsis_cmts_txctl(void);
+::VosT_Poolmem_Class_Desc* _op_docsis_cmts_txctl_init(int* init_block_ptr);
+void* _op_docsis_cmts_txctl_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_docsis_cmts_txctl_terminate(void);
+void _op_docsis_cmts_txctl_diag(void);
+void _op_docsis_cmts_txctl_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/docsis_cmts_usg.pr.c defines.
+void docsis_cmts_usg(void);
+::VosT_Poolmem_Class_Desc* _op_docsis_cmts_usg_init(int* init_block_ptr);
+void* _op_docsis_cmts_usg_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_docsis_cmts_usg_terminate(void);
+void _op_docsis_cmts_usg_diag(void);
+void _op_docsis_cmts_usg_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 // The entry points ref/src/fc_mac.pr.c defines.
 void fc_mac(void);
 ::VosT_Poolmem_Class_Desc* _op_fc_mac_init(int* init_block_ptr);
@@ -89,6 +124,13 @@ void* _op_gna_discv_mgr_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block)
 void _op_gna_discv_mgr_terminate(void);
 void _op_gna_discv_mgr_diag(void);
 void _op_gna_discv_mgr_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/ip_attribute_definer.pr.c defines.
+void ip_attribute_definer(void);
+::VosT_Poolmem_Class_Desc* _op_ip_attribute_definer_init(int* init_block_ptr);
+void* _op_ip_attribute_definer_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_ip_attribute_definer_terminate(void);
+void _op_ip_attribute_definer_diag(void);
+void _op_ip_attribute_definer_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 // The entry points ref/src/mobile_ip_reg_mgr.pr.c defines.
 void mobile_ip_reg_mgr(void);
 ::VosT_Poolmem_Class_Desc* _op_mobile_ip_reg_mgr_init(int* init_block_ptr);
@@ -103,6 +145,27 @@ void* _op_oms_mux_demux_mac_interface_alloc(::VosT_Poolmem_Class_Desc* obtype, i
 void _op_oms_mux_demux_mac_interface_terminate(void);
 void _op_oms_mux_demux_mac_interface_diag(void);
 void _op_oms_mux_demux_mac_interface_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/qos_attribute_definer.pr.c defines.
+void qos_attribute_definer(void);
+::VosT_Poolmem_Class_Desc* _op_qos_attribute_definer_init(int* init_block_ptr);
+void* _op_qos_attribute_definer_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_qos_attribute_definer_terminate(void);
+void _op_qos_attribute_definer_diag(void);
+void _op_qos_attribute_definer_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/random_mobility_mgr.pr.c defines.
+void random_mobility_mgr(void);
+::VosT_Poolmem_Class_Desc* _op_random_mobility_mgr_init(int* init_block_ptr);
+void* _op_random_mobility_mgr_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_random_mobility_mgr_terminate(void);
+void _op_random_mobility_mgr_diag(void);
+void _op_random_mobility_mgr_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
+// The entry points ref/src/random_waypoint.pr.c defines.
+void random_waypoint(void);
+::VosT_Poolmem_Class_Desc* _op_random_waypoint_init(int* init_block_ptr);
+void* _op_random_waypoint_alloc(::VosT_Poolmem_Class_Desc* obtype, int init_block);
+void _op_random_waypoint_terminate(void);
+void _op_random_waypoint_diag(void);
+void _op_random_waypoint_svar(void* gen_ptr, const char* var_name, void** var_p_ptr);
 // The entry points ref/src/sna_host.pr.c defines.
 void sna_host(void);
 ::VosT_Poolmem_Class_Desc* _op_sna_host_init(int* init_block_ptr);
@@ -353,6 +416,38 @@ const FsmDef& kcloud_encap_table() {
     return def;
 }
 
+// jammers/comm_station.pr.m: generated by op_mko; alone, it waits in `tx/rx` after 2 invocation(s).
+const FsmDef& kcomm_station_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/comm_station.pr.c by sim/tools/opnet/bulk_import.py.
+        FsmDef d;
+        d.model = "comm_station";
+        d.initial = "auto_addr_setup";
+        d.states = {
+          {"init", true, "e0", "", ""},
+          {"tx/rx", false, "e1", "x1", ""},
+          {"auto_addr_setup", false, "e2", "x2", ""},
+        };
+        d.transitions = {
+          {"init", "tx/rx", "default", "", "tr_0"},
+          {"tx/rx", "tx/rx", "RCV_PKT", "", "tr_2"},
+          {"tx/rx", "tx/rx", "SEND_PKT", "", "tr_4"},
+          {"tx/rx", "tx/rx", "NOT_BUSY", "", "tr_8"},
+          {"auto_addr_setup", "init", "ADDR_SET", "", "tr_6"},
+        };
+        d.state_vars = {"Distribution* ia_dist", "Distribution* ran_dist", "Objid dest_id", "Objid my_id", "int pk_size", "int dest_add", "int my_add", "char my_name[256]", "int pkts_sent", "int spec_bit_load", "int spec_packet_load", "int bit_load", "int packet_load", "int bit_thru", "int packet_thru", "Stathandle packet_load_handle", "Stathandle global_packet_load_handle", "Stathandle bit_load_handle", "Stathandle global_bit_load_handle", "Stathandle packet_sec_load_handle", "Stathandle global_packet_sec_load_handle", "Stathandle bit_sec_load_handle", "Stathandle global_bit_sec_load_handle", "Stathandle packet_thru_handle", "Stathandle global_packet_thru_handle", "Stathandle bit_thru_handle", "Stathandle global_bit_thru_handle", "Stathandle packet_sec_thru_handle", "Stathandle global_packet_sec_thru_handle", "Stathandle bit_sec_thru_handle", "Stathandle global_bit_sec_thru_handle", "Stathandle ete_handle", "Stathandle global_ete_handle", "Stathandle stat_handle1", "Stathandle stat_handle2", "Stathandle stat_handle3", "Stathandle stat_handle4"};
+        d.temp_vars = {"char network_name[256]", "List* temp_list", "int num_nodes", "char msg [256]", "char ia_pdf [256]", "double arrv_rate"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        const std::size_t k = prm::index_of("comm_station");
+        d.intrpts.begsim = prm::begsim_at(k);
+        d.intrpts.endsim = prm::endsim_at(k);
+        d.attributes = prm::attr_defs_at(k);
+        d.doc = "The reference's own comm_station (jammers/comm_station.pr.m), taken in by the bulk import; smoke-tested only.";
+        return d;
+    }();
+    return def;
+}
+
 // base/csma_ca.pr.m: generated by op_mko; alone, it waits in `init` after 0 invocation(s).
 const FsmDef& kcsma_ca_table() {
     static const FsmDef def = [] {
@@ -391,6 +486,159 @@ const FsmDef& kcsma_ca_table() {
         d.attributes = prm::attr_defs_at(k);
         d.intrpts.recovery = netlab::process::FailMode::LocalOnly;
         d.doc = "The reference's own csma_ca (base/csma_ca.pr.m), taken in by the bulk import; smoke-tested only.";
+        return d;
+    }();
+    return def;
+}
+
+// docsis/docsis_cmts.pr.m: generated by op_mko; alone, it waits in `INIT` after 1 invocation(s).
+const FsmDef& kdocsis_cmts_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/docsis_cmts.pr.c by sim/tools/opnet/bulk_import.py.
+        FsmDef d;
+        d.model = "docsis_cmts";
+        d.initial = "INIT";
+        d.states = {
+          {"INIT", false, "e0", "x0", ""},
+          {"RANGING", false, "e1", "x1", ""},
+          {"IDLE", false, "e2", "x2", ""},
+          {"RNG RCVD", true, "e3", "", ""},
+          {"UCD SEND", true, "e4", "", ""},
+          {"DATA UP", true, "e5", "", ""},
+          {"DATA DOWN", true, "e6", "", ""},
+          {"MAP SEND", true, "e7", "", ""},
+          {"SYNC SEND", true, "e8", "", ""},
+          {"AUTO ADDR", false, "e9", "x9", ""},
+        };
+        d.transitions = {
+          {"INIT", "AUTO ADDR", "default", "", "tr_102"},
+          {"RANGING", "RNG RCVD", "RCV_FRAME", "", "tr_4_0"},
+          {"RANGING", "IDLE", "RNG_DONE", "", "tr_99"},
+          {"RANGING", "RANGING", "SEND_DATA", "", "tr_116"},
+          {"IDLE", "DATA UP", "RCV_FRAME", "", "tr_6"},
+          {"IDLE", "MAP SEND", "SEND_NXT_MAP", "", "tr_10"},
+          {"IDLE", "UCD SEND", "SEND_UCD", "", "tr_12"},
+          {"IDLE", "DATA DOWN", "SEND_DATA", "", "tr_15"},
+          {"IDLE", "SYNC SEND", "SEND_SYNC", "", "tr_17"},
+          {"RNG RCVD", "RANGING", "default", "", "tr_5"},
+          {"UCD SEND", "IDLE", "default", "", "tr_13"},
+          {"DATA UP", "IDLE", "default", "", "tr_7"},
+          {"DATA DOWN", "IDLE", "default", "", "tr_16_0"},
+          {"MAP SEND", "IDLE", "default", "", "tr_11"},
+          {"SYNC SEND", "IDLE", "default", "", "tr_18"},
+          {"AUTO ADDR", "RANGING", "default", "", "tr_97"},
+        };
+        d.state_vars = {"double SYNC_interval", "double max_prop_delay", "double ranging_time", "int cmts_address", "int num_dnstream_channels", "DocsisT_Dnstrm_Ch_Sv* dnstrm_ch_sv_arr", "int num_upstream_channels", "DocsisT_Upstrm_Ch_Sv* upstrm_ch_sv_arr", "List* ch_sid_mpg_lptr", "Boolean list_dirty", "Boolean sim_efficiency", "Objid mod_objid", "Objid params_attr_objid", "OmsT_Aa_Address_Handle oms_aa_handle", "OmsT_Pr_Handle own_process_record_handle", "Prohandle tx_controller_phandle", "DocsisT_Upstrm_Stat_Handles* upstrm_ch_stat_arr", "Stathandle global_ete_handle", "Stathandle packet_load_handle", "Stathandle bit_load_handle", "Stathandle packet_sec_load_handle", "Stathandle bit_sec_load_handle", "DocsisT_Ch_Assgn_Mode ch_assgn_mode"};
+        d.temp_vars = {"double pk_prop_delay", "DocsisT_QoS_Params* rng_payload_ptr", "int intrpt_type", "int intrpt_code", "int intrpt_stream", "int dest_docsis_addr = -9", "char msg0 [128]", "char msg1 [128]", "char msg2 [128]", "char msg3 [128]", "char msg4 [128]", "double pk_size", "int station_SID", "int station_upstrm_ch_id", "Boolean trace_active", "Ici* iciptr", "int dest_addr", "Packet* pk_ptr", "Packet* frm_ptr", "Packet* copy_frm_ptr", "DocsisT_MAC_Header* mac_hdr_ptr", "int req_size", "Boolean ack_req_flag", "int req_sid", "int i", "int pad_slots", "int map_slots", "DocsisT_Lev_Data* ld_ptr", "double time_now", "Boolean map_full", "char* tmp_phs_profile_name_ptr", "char pk_format_name [32]"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        const std::size_t k = prm::index_of("docsis_cmts");
+        d.intrpts.begsim = prm::begsim_at(k);
+        d.intrpts.endsim = prm::endsim_at(k);
+        d.attributes = prm::attr_defs_at(k);
+        d.doc = "The reference's own docsis_cmts (docsis/docsis_cmts.pr.m), taken in by the bulk import; smoke-tested only.";
+        return d;
+    }();
+    return def;
+}
+
+// docsis/docsis_cmts_rtp.pr.m: generated by op_mko; alone, it waits in `init` after 0 invocation(s).
+const FsmDef& kdocsis_cmts_rtp_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/docsis_cmts_rtp.pr.c by sim/tools/opnet/bulk_import.py.
+        FsmDef d;
+        d.model = "docsis_cmts_rtp";
+        d.initial = "init";
+        d.states = {
+          {"init", true, "e0", "", ""},
+          {"idle", false, "e1", "x1", ""},
+          {"lock", false, "e2", "x2", ""},
+          {"track", false, "e3", "x3", ""},
+        };
+        d.transitions = {
+          {"init", "idle", "default", "", "tr_0"},
+          {"idle", "track", "IS_REQUEST", "", "tr_1"},
+          {"idle", "idle", "IS_CLICK", "", "tr_7"},
+          {"idle", "idle", "IS_GRANT", "", "tr_16"},
+          {"lock", "idle", "IS_EXPIRED", "", "tr_4"},
+          {"lock", "lock", "IS_GRANT", "", "tr_14"},
+          {"lock", "lock", "IS_REQUEST", "", "tr_18"},
+          {"lock", "lock", "IS_CLICK", "", "tr_22"},
+          {"track", "idle", "IS_EXPIRED", "", "tr_2"},
+          {"track", "lock", "IS_REQUEST", "", "tr_3"},
+          {"track", "track", "IS_CLICK", "", "tr_9"},
+          {"track", "track", "IS_GRANT", "", "tr_12"},
+        };
+        d.state_vars = {"DocsisT_Rtp_Proc_Param pbloc", "int* return_ptr", "double time_sync_interval", "double time_poll_interval", "double current_time_delta", "double active_poll_interval", "double time_last_click", "int grant_pending", "int request_expected", "int num_clicks", "int num_polls", "int num_slips", "Boolean in_locked_state", "int is_init", "Boolean first_map", "char * state_name"};
+        d.temp_vars = {"int* aptr", "DocsisT_Rtp_Proc_Param* rp_ptr", "char print_array [80]"};
+        // The .pr.m's interrupt settings; prm_attrs.py does not decode its attributes, so none
+        // is declared and a read of one gets the reference's failure path.
+        d.intrpts.begsim = false;
+        d.intrpts.endsim = false;
+        d.doc = "The reference's own docsis_cmts_rtp (docsis/docsis_cmts_rtp.pr.m), taken in by the bulk import; smoke-tested only.";
+        return d;
+    }();
+    return def;
+}
+
+// docsis/docsis_cmts_txctl.pr.m: generated by op_mko; alone, it waits in `Init` after 0 invocation(s).
+const FsmDef& kdocsis_cmts_txctl_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/docsis_cmts_txctl.pr.c by sim/tools/opnet/bulk_import.py.
+        FsmDef d;
+        d.model = "docsis_cmts_txctl";
+        d.initial = "Init";
+        d.states = {
+          {"Init", true, "e0", "", ""},
+          {"Wait", false, "e1", "x1", ""},
+          {"Arrival", true, "e2", "", ""},
+          {"Start Tx", true, "e3", "", ""},
+          {"End Tx", true, "e4", "", ""},
+        };
+        d.transitions = {
+          {"Init", "Wait", "default", "", "tr_0"},
+          {"Wait", "Arrival", "ARRIVAL", "", "tr_2"},
+          {"Wait", "End Tx", "END_TX", "", "tr_11"},
+          {"Arrival", "Wait", "WAIT", "", "tr_4"},
+          {"Arrival", "Start Tx", "START_TX", "", "tr_6"},
+          {"Start Tx", "Wait", "default", "", "tr_10"},
+          {"End Tx", "Start Tx", "START_TX", "", "tr_8"},
+          {"End Tx", "Wait", "WAIT", "", "tr_13"},
+        };
+        d.state_vars = {"Prohandle proc_prohandle", "Objid mod_objid", "int num_dnstrm_channels", "DocsisT_Dnstrm_Ch_Sv* dnstrm_ch_sv_arr", "DocsisT_Dnstrm_Tx_State* dnstrm_ch_tx_state_arr", "Objid bus_objid", "Stathandle bus_thruput_bps_stathandle", "Stathandle bus_thruput_pps_stathandle", "DocsisT_Bus_Channel_Stathandle* channel_stathandle"};
+        d.temp_vars = {"int invoker_mode", "int intrpt_type", "Boolean start_transmission", "Packet* frame_pkptr", "DocsisT_MAC_Header* mac_hdr_ptr", "int* num_dnstrm_ptr", "DocsisT_Channel_Info* channel_info_ptr", "double tx_time", "int dnstrm_id", "int i", "double interleave_delay", "Ici* iciptr", "OpT_Packet_Size pkt_size"};
+        // The .pr.m's interrupt settings; prm_attrs.py does not decode its attributes, so none
+        // is declared and a read of one gets the reference's failure path.
+        d.intrpts.begsim = false;
+        d.intrpts.endsim = false;
+        d.doc = "The reference's own docsis_cmts_txctl (docsis/docsis_cmts_txctl.pr.m), taken in by the bulk import; smoke-tested only.";
+        return d;
+    }();
+    return def;
+}
+
+// docsis/docsis_cmts_usg.pr.m: generated by op_mko; alone, it waits in `init` after 1 invocation(s).
+const FsmDef& kdocsis_cmts_usg_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/docsis_cmts_usg.pr.c by sim/tools/opnet/bulk_import.py.
+        FsmDef d;
+        d.model = "docsis_cmts_usg";
+        d.initial = "init";
+        d.states = {
+          {"init", true, "e0", "", ""},
+          {"sleep", false, "e1", "x1", ""},
+        };
+        d.transitions = {
+          {"init", "sleep", "default", "", "tr_0"},
+          {"sleep", "sleep", "IS_CLICK", "", "tr_3"},
+          {"sleep", "sleep", "IS_GRANT", "", "tr_5"},
+        };
+        d.state_vars = {"DocsisT_Usg_Proc_Param pbloc", "int* return_code_ptr", "double time_poll_interval", "double current_time_delta", "double time_last_click", "int grant_expected", "Boolean first_map"};
+        d.temp_vars = {"int* aptr", "DocsisT_Usg_Proc_Param* us_ptr"};
+        // The .pr.m's interrupt settings; prm_attrs.py does not decode its attributes, so none
+        // is declared and a read of one gets the reference's failure path.
+        d.intrpts.begsim = true;
+        d.intrpts.endsim = false;
+        d.doc = "The reference's own docsis_cmts_usg (docsis/docsis_cmts_usg.pr.m), taken in by the bulk import; smoke-tested only.";
         return d;
     }();
     return def;
@@ -523,6 +771,31 @@ const FsmDef& kgna_discv_mgr_table() {
     return def;
 }
 
+// ip/ip_attribute_definer.pr.m: generated by op_mko; alone, it waits in `parse` after 1 invocation(s).
+const FsmDef& kip_attribute_definer_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/ip_attribute_definer.pr.c by sim/tools/opnet/bulk_import.py.
+        FsmDef d;
+        d.model = "ip_attribute_definer";
+        d.initial = "parse";
+        d.states = {
+          {"parse", false, "e0", "x0", ""},
+        };
+        d.transitions = {
+        };
+        d.state_vars = {"Objid my_objid", "Log_Handle ip_attr_conf_log_handle"};
+        d.temp_vars = {"Prohandle own_prohandle", "Objid own_node_objid", "char proc_model_name [64]", "OmsT_Pr_Handle own_process_record_handle"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        const std::size_t k = prm::index_of("ip_attribute_definer");
+        d.intrpts.begsim = prm::begsim_at(k);
+        d.intrpts.endsim = prm::endsim_at(k);
+        d.attributes = prm::attr_defs_at(k);
+        d.doc = "The reference's own ip_attribute_definer (ip/ip_attribute_definer.pr.m), taken in by the bulk import; smoke-tested only.";
+        return d;
+    }();
+    return def;
+}
+
 // mobile_ip/mobile_ip_reg_mgr.pr.m: generated by op_mko; alone, it waits in `Wait` after 1 invocation(s).
 const FsmDef& kmobile_ip_reg_mgr_table() {
     static const FsmDef def = [] {
@@ -587,6 +860,81 @@ const FsmDef& koms_mux_demux_mac_interface_table() {
         d.intrpts.endsim = prm::endsim_at(k);
         d.attributes = prm::attr_defs_at(k);
         d.doc = "The reference's own oms_mux_demux_mac_interface (utilities/oms/oms_mux_demux_mac_interface.pr.m), taken in by the bulk import; smoke-tested only.";
+        return d;
+    }();
+    return def;
+}
+
+// ip/qos_attribute_definer.pr.m: generated by op_mko; alone, it waits in `parse` after 1 invocation(s).
+const FsmDef& kqos_attribute_definer_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/qos_attribute_definer.pr.c by sim/tools/opnet/bulk_import.py.
+        FsmDef d;
+        d.model = "qos_attribute_definer";
+        d.initial = "parse";
+        d.states = {
+          {"parse", false, "e0", "x0", ""},
+        };
+        d.transitions = {
+        };
+        d.state_vars = {"Objid my_objid", "Log_Handle ip_attr_conf_log_handle", "Log_Handle attr_def_rsvp_error_loghndl"};
+        d.temp_vars = {"Prohandle own_prohandle", "Objid own_node_objid", "char proc_model_name [64]", "OmsT_Pr_Handle own_process_record_handle"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        const std::size_t k = prm::index_of("qos_attribute_definer");
+        d.intrpts.begsim = prm::begsim_at(k);
+        d.intrpts.endsim = prm::endsim_at(k);
+        d.attributes = prm::attr_defs_at(k);
+        d.doc = "The reference's own qos_attribute_definer (ip/qos_attribute_definer.pr.m), taken in by the bulk import; smoke-tested only.";
+        return d;
+    }();
+    return def;
+}
+
+// wireless/random_mobility_mgr.pr.m: generated by op_mko; alone, it waits in `init` after 1 invocation(s).
+const FsmDef& krandom_mobility_mgr_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/random_mobility_mgr.pr.c by sim/tools/opnet/bulk_import.py.
+        FsmDef d;
+        d.model = "random_mobility_mgr";
+        d.initial = "init";
+        d.states = {
+          {"init", false, "e0", "x0", ""},
+        };
+        d.transitions = {
+        };
+        d.state_vars = {"Mobility_Model mobility_model", "Objid my_objid", "List* all_profile_definitions_lptr", "Log_Handle config_log_handle"};
+        d.temp_vars = {"int mobility_modeling_status"};
+        // The .pr.m's interrupt settings and declared defaults (ref_prm_defaults.inc).
+        const std::size_t k = prm::index_of("random_mobility_mgr");
+        d.intrpts.begsim = prm::begsim_at(k);
+        d.intrpts.endsim = prm::endsim_at(k);
+        d.attributes = prm::attr_defs_at(k);
+        d.doc = "The reference's own random_mobility_mgr (wireless/random_mobility_mgr.pr.m), taken in by the bulk import; smoke-tested only.";
+        return d;
+    }();
+    return def;
+}
+
+// wireless/random_waypoint.pr.m: generated by op_mko; alone, it waits in `init` after 0 invocation(s).
+const FsmDef& krandom_waypoint_table() {
+    static const FsmDef def = [] {
+        // Read from ref/src/random_waypoint.pr.c by sim/tools/opnet/bulk_import.py.
+        FsmDef d;
+        d.model = "random_waypoint";
+        d.initial = "init";
+        d.states = {
+          {"init", true, "e0", "", ""},
+          {"idle", false, "e1", "x1", ""},
+        };
+        d.transitions = {
+          {"init", "idle", "default", "", "tr_0"},
+        };
+        d.state_vars = {"Mobility_Profile_Desc* profile_ptr", "Objid my_objid", "Prohandle my_prohandle", "OmsT_Dist_Handle start_time_dist", "double stop_time", "double xmin", "double xmax", "double ymin", "double ymax", "OmsT_Dist_Handle speed_dist", "OmsT_Dist_Handle pause_time_dist", "Boolean trace_active", "double update_freq", "Boolean use_mobility_domain", "Boolean record_trajectory"};
+        // The .pr.m's interrupt settings; prm_attrs.py does not decode its attributes, so none
+        // is declared and a read of one gets the reference's failure path.
+        d.intrpts.begsim = false;
+        d.intrpts.endsim = false;
+        d.doc = "The reference's own random_waypoint (wireless/random_waypoint.pr.m), taken in by the bulk import; smoke-tested only.";
         return d;
     }();
     return def;
@@ -845,13 +1193,22 @@ NETLAB_BULK_MODEL(kacb_fifo_ms, "acb_fifo_ms", acb_fifo_ms);
 NETLAB_BULK_MODEL(kacp_fifo, "acp_fifo", acp_fifo);
 NETLAB_BULK_MODEL(kcisco_aironet, "cisco_aironet", cisco_aironet);
 NETLAB_BULK_MODEL(kcloud_encap, "cloud_encap", cloud_encap);
+NETLAB_BULK_MODEL(kcomm_station, "comm_station", comm_station);
 NETLAB_BULK_MODEL(kcsma_ca, "csma_ca", csma_ca);
+NETLAB_BULK_MODEL(kdocsis_cmts, "docsis_cmts", docsis_cmts);
+NETLAB_BULK_MODEL(kdocsis_cmts_rtp, "docsis_cmts_rtp", docsis_cmts_rtp);
+NETLAB_BULK_MODEL(kdocsis_cmts_txctl, "docsis_cmts_txctl", docsis_cmts_txctl);
+NETLAB_BULK_MODEL(kdocsis_cmts_usg, "docsis_cmts_usg", docsis_cmts_usg);
 NETLAB_BULK_MODEL(kfc_mac, "fc_mac", fc_mac);
 NETLAB_BULK_MODEL(kfddi_ring_out_proc, "fddi_ring_out_proc", fddi_ring_out_proc);
 NETLAB_BULK_MODEL(kfrms_traf_gen, "frms_traf_gen", frms_traf_gen);
 NETLAB_BULK_MODEL(kgna_discv_mgr, "gna_discv_mgr", gna_discv_mgr);
+NETLAB_BULK_MODEL(kip_attribute_definer, "ip_attribute_definer", ip_attribute_definer);
 NETLAB_BULK_MODEL(kmobile_ip_reg_mgr, "mobile_ip_reg_mgr", mobile_ip_reg_mgr);
 NETLAB_BULK_MODEL(koms_mux_demux_mac_interface, "oms_mux_demux_mac_interface", oms_mux_demux_mac_interface);
+NETLAB_BULK_MODEL(kqos_attribute_definer, "qos_attribute_definer", qos_attribute_definer);
+NETLAB_BULK_MODEL(krandom_mobility_mgr, "random_mobility_mgr", random_mobility_mgr);
+NETLAB_BULK_MODEL(krandom_waypoint, "random_waypoint", random_waypoint);
 NETLAB_BULK_MODEL(ksna_host, "sna_host", sna_host);
 NETLAB_BULK_MODEL(ksna_sess_cntl, "sna_sess_cntl", sna_sess_cntl);
 NETLAB_BULK_MODEL(kstarburst_sink, "starburst_sink", starburst_sink);
@@ -866,12 +1223,12 @@ process::KpStatus declare_from_prm(process::Network& net, process::ObjId module)
     return prm::declare_compounds_at(net, module, K);
 }
 
-const std::array<const RefModel*, 19> kAll{&k802_15_4_mac, &kacb_fifo_ms, &kacp_fifo, &kcisco_aironet, &kcloud_encap, &kcsma_ca, &kfc_mac, &kfddi_ring_out_proc, &kfrms_traf_gen, &kgna_discv_mgr, &kmobile_ip_reg_mgr, &koms_mux_demux_mac_interface, &ksna_host, &ksna_sess_cntl, &kstarburst_sink, &ktr_ring_out_proc, &ktraffic_engine, &kumts_layer1_mgr, &kwimax_attribute_definer};
+const std::array<const RefModel*, 28> kAll{&k802_15_4_mac, &kacb_fifo_ms, &kacp_fifo, &kcisco_aironet, &kcloud_encap, &kcomm_station, &kcsma_ca, &kdocsis_cmts, &kdocsis_cmts_rtp, &kdocsis_cmts_txctl, &kdocsis_cmts_usg, &kfc_mac, &kfddi_ring_out_proc, &kfrms_traf_gen, &kgna_discv_mgr, &kip_attribute_definer, &kmobile_ip_reg_mgr, &koms_mux_demux_mac_interface, &kqos_attribute_definer, &krandom_mobility_mgr, &krandom_waypoint, &ksna_host, &ksna_sess_cntl, &kstarburst_sink, &ktr_ring_out_proc, &ktraffic_engine, &kumts_layer1_mgr, &kwimax_attribute_definer};
 
 }  // namespace
 
 const std::vector<std::string>& bulk_model_names() {
-    static const std::vector<std::string> names{"802_15_4_mac", "acb_fifo_ms", "acp_fifo", "cisco_aironet", "cloud_encap", "csma_ca", "fc_mac", "fddi_ring_out_proc", "frms_traf_gen", "gna_discv_mgr", "mobile_ip_reg_mgr", "oms_mux_demux_mac_interface", "sna_host", "sna_sess_cntl", "starburst_sink", "tr_ring_out_proc", "traffic_engine", "umts_layer1_mgr", "wimax_attribute_definer"};
+    static const std::vector<std::string> names{"802_15_4_mac", "acb_fifo_ms", "acp_fifo", "cisco_aironet", "cloud_encap", "comm_station", "csma_ca", "docsis_cmts", "docsis_cmts_rtp", "docsis_cmts_txctl", "docsis_cmts_usg", "fc_mac", "fddi_ring_out_proc", "frms_traf_gen", "gna_discv_mgr", "ip_attribute_definer", "mobile_ip_reg_mgr", "oms_mux_demux_mac_interface", "qos_attribute_definer", "random_mobility_mgr", "random_waypoint", "sna_host", "sna_sess_cntl", "starburst_sink", "tr_ring_out_proc", "traffic_engine", "umts_layer1_mgr", "wimax_attribute_definer"};
     return names;
 }
 
@@ -895,9 +1252,13 @@ process::KpStatus register_bulk_models(process::ProcessModelRegistry& reg) {
     static constexpr Declarer kDeclarers[] = {
         {"802_15_4_mac", &declare_from_prm<prm::index_of("802_15_4_mac")>},
         {"csma_ca", &declare_from_prm<prm::index_of("csma_ca")>},
+        {"docsis_cmts", &declare_from_prm<prm::index_of("docsis_cmts")>},
         {"frms_traf_gen", &declare_from_prm<prm::index_of("frms_traf_gen")>},
         {"gna_discv_mgr", &declare_from_prm<prm::index_of("gna_discv_mgr")>},
+        {"ip_attribute_definer", &declare_from_prm<prm::index_of("ip_attribute_definer")>},
         {"mobile_ip_reg_mgr", &declare_from_prm<prm::index_of("mobile_ip_reg_mgr")>},
+        {"qos_attribute_definer", &declare_from_prm<prm::index_of("qos_attribute_definer")>},
+        {"random_mobility_mgr", &declare_from_prm<prm::index_of("random_mobility_mgr")>},
         {"sna_host", &declare_from_prm<prm::index_of("sna_host")>},
         {"wimax_attribute_definer", &declare_from_prm<prm::index_of("wimax_attribute_definer")>},
     };

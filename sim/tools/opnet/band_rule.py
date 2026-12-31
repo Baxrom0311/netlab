@@ -27,12 +27,30 @@ for f in glob.glob(wd + '/seed-*/measured.tsv'):
 def up1(x):
     e = math.floor(math.log10(x)); m = x / 10**e
     return math.ceil(m - 1e-12) * 10**e
-print(f"{'statistic':<64} {'n':>2} {'ours':>11} {'ref':>11} {'diff%':>7} {'sd_o%':>6} {'sd_r%':>6} {'4SE%':>6} {'band':>6} {'z':>6}")
+# The last column (added 2026-12-31, for WLAN-11e_study): `in` when |ours - ref| / |ref| is inside
+# the band, `OUT` when it is not; a statistic whose reference values are all zero is compared for
+# equality instead (`equal` / `DIFFERS`), and one with no values on our side is `MISSING`.
+# `INVALID` (2026-12-31): a per-run value on either side of magnitude 1e90 or more, which only an
+# OPC_DBL_INVALID sample (3e100) in the window gives. Without it such a run's spread made the band
+# itself astronomical and the verdict `in` (finding W65: four delays of about -1e96 were `in`).
+print(f"{'statistic':<64} {'n':>2} {'ours':>11} {'ref':>11} {'diff%':>7} {'sd_o%':>6} {'sd_r%':>6} {'4SE%':>6} {'band':>6} {'z':>6} verdict")
 for k in R:
     r = list(R[k].values()); o = list(O.get(k, {}).values())
     mr, mo = st.mean(r), (st.mean(o) if o else float('nan'))
+    if not o:
+        print(f"{k:<64} {0:>2} {'':>11} {mr:>11.6g} {'':>7} {'':>6} {'':>6} {'':>6} {'':>6} {'':>6} MISSING")
+        continue
+    if any(abs(v) >= 1e90 for v in r + o):
+        print(f"{k:<64} {len(o):>2} {mo:>11.6g} {mr:>11.6g} {'':>7} {'':>6} {'':>6} {'':>6} {'':>6} {'':>6} INVALID")
+        continue
+    if all(v == 0 for v in r):
+        print(f"{k:<64} {len(o):>2} {mo:>11.6g} {mr:>11.6g} {'':>7} {'':>6} {'':>6} {'':>6} {'':>6} {'':>6} "
+              + ("equal" if all(v == 0 for v in o) else "DIFFERS"))
+        continue
     sr = st.stdev(r); so = st.stdev(o) if len(o) > 1 else float('nan')
     se = math.sqrt(sr**2/len(r) + so**2/max(len(o),1))
-    four = 4*se/abs(mr); band = up1(four)
-    z = (mo-mr)/se
-    print(f"{k:<64} {len(o):>2} {mo:>11.6g} {mr:>11.6g} {100*(mo-mr)/mr:>7.2f} {100*so/mo:>6.2f} {100*sr/mr:>6.2f} {100*four:>6.2f} {band:>6.3g} {z:>6.2f}")
+    four = 4*se/abs(mr); band = up1(four) if four > 0 else 0.0
+    z = (mo-mr)/se if se > 0 else (0.0 if mo == mr else float('inf'))
+    verdict = "in" if abs(mo-mr)/abs(mr) <= band else "OUT"
+    sdo = 100*so/mo if mo else float('nan')
+    print(f"{k:<64} {len(o):>2} {mo:>11.6g} {mr:>11.6g} {100*(mo-mr)/mr:>7.2f} {sdo:>6.2f} {100*sr/mr:>6.2f} {100*four:>6.2f} {band:>6.3g} {z:>6.2f} {verdict}")

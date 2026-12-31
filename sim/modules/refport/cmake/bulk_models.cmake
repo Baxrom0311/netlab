@@ -8,17 +8,32 @@ target_sources(netlab_refport PRIVATE
   ref/src/acp_fifo.pr.c
   ref/src/cisco_aironet.pr.c
   ref/src/cloud_encap.pr.c
+  ref/src/comm_station.pr.c
   ref/src/csma_ca.pr.c
+  ref/src/docsis_cmts.pr.c
+  ref/src/docsis_cmts_rtp.pr.c
+  ref/src/docsis_cmts_txctl.pr.c
+  ref/src/docsis_cmts_usg.pr.c
+  ref/src/docsis_gw.ex.c
+  ref/src/docsis_msg_support.ex.c
+  ref/src/docsis_support.ex.c
   ref/src/fc_mac.pr.c
   ref/src/fc_supp.ex.c
   ref/src/fddi_ring_out_proc.pr.c
   ref/src/frms_traf_gen.pr.c
   ref/src/gna_discv_mgr.pr.c
   ref/src/harq_support.ex.c
+  ref/src/ip_attribute_definer.pr.c
+  ref/src/ip_pim_sm_support.ex.c
+  ref/src/jammer_auto_addr.ex.c
   ref/src/mobile_ip_reg_mgr.pr.c
+  ref/src/mobility_support.ex.c
   ref/src/oms_buffer_bgutil.ex.c
   ref/src/oms_mux_demux_mac_interface.pr.c
   ref/src/oms_wireless_support.ex.c
+  ref/src/qos_attribute_definer.pr.c
+  ref/src/random_mobility_mgr.pr.c
+  ref/src/random_waypoint.pr.c
   ref/src/sna_host.pr.c
   ref/src/sna_sess_cntl.pr.c
   ref/src/sna_support.ex.c
@@ -55,6 +70,40 @@ set_source_files_properties(ref/src/acb_fifo_ms.pr.c
 set_source_files_properties(ref/src/cloud_encap.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
+# ref/src/docsis_cmts.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wformat-overflow, 5 sites, first at docsis_cmts.pr.c:3227
+#   -Wstringop-overread, 2 sites, first at docsis_cmts.pr.c:411
+#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
+#   -Wparentheses-equality, 1 site, first at docsis_cmts.pr.c:4743
+#   -Wsometimes-uninitialized, 3 sites, first at docsis_cmts.pr.c:4645
+#   and GCC at the Release level alone (measured by bulk_import.py land, gcc -O3 -DNDEBUG, same flags):
+#   -Wmaybe-uninitialized, 5 sites, first at docsis_cmts.pr.c:86
+#   -Wstringop-truncation, 4 sites, first at docsis_cmts.pr.c:3522
+set_source_files_properties(ref/src/docsis_cmts.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>;$<$<C_COMPILER_ID:Clang>:-Wno-parentheses-equality>;$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-truncation>")
+# ref/src/docsis_cmts_rtp.pr.c -- beyond the relaxation:
+#   and GCC at the Release level alone (measured by bulk_import.py land, gcc -O3 -DNDEBUG, same flags):
+#   -Wmaybe-uninitialized, 1 site, first at docsis_cmts_rtp.pr.c:42
+set_source_files_properties(ref/src/docsis_cmts_rtp.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
+# ref/src/docsis_cmts_txctl.pr.c -- beyond the relaxation:
+#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
+#   -Wsometimes-uninitialized, 2 sites, first at docsis_cmts_txctl.pr.c:375
+#   and GCC at the Release level alone (measured by bulk_import.py land, gcc -O3 -DNDEBUG, same flags):
+#   -Wmaybe-uninitialized, 2 sites, first at opnet_fsm.h:228
+set_source_files_properties(ref/src/docsis_cmts_txctl.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
+# ref/src/docsis_gw.ex.c -- beyond the relaxation:
+#   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
+#   -Wsometimes-uninitialized, 1 site, first at docsis_gw.ex.c:401
+#   and GCC at the Release level alone (measured by bulk_import.py land, gcc -O3 -DNDEBUG, same flags):
+#   -Wmaybe-uninitialized, 1 site, first at docsis_gw.ex.c:448
+set_source_files_properties(ref/src/docsis_gw.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
 # ref/src/fc_supp.ex.c -- beyond the relaxation:
 #   and GCC at the Release level alone (measured by bulk_import.py land, gcc -O3 -DNDEBUG, same flags):
 #   -Wmaybe-uninitialized, 6 sites, first at fc_supp.ex.c:1792
@@ -66,6 +115,18 @@ set_source_files_properties(ref/src/fc_supp.ex.c
 set_source_files_properties(ref/src/frms_traf_gen.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>")
+# ref/src/ip_attribute_definer.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wformat-overflow, 2 sites, first at ip_attribute_definer.pr.c:185
+#   -Wstringop-overread, 2 sites, first at ip_attribute_definer.pr.c:214
+set_source_files_properties(ref/src/ip_attribute_definer.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-stringop-overread>")
+# ref/src/ip_pim_sm_support.ex.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
+#   -Wformat-overflow, 1 site, first at ip_pim_sm_support.ex.c:2059
+#   -Wrestrict, 1 site, first at ip_pim_sm_support.ex.c:2059
+set_source_files_properties(ref/src/ip_pim_sm_support.ex.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-format-overflow>;$<$<C_COMPILER_ID:GNU>:-Wno-restrict>")
 # ref/src/oms_mux_demux_mac_interface.pr.c -- beyond the relaxation:
 #   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
 #   -Wsometimes-uninitialized, 1 site, first at oms_mux_demux_mac_interface.pr.c:530
@@ -74,6 +135,12 @@ set_source_files_properties(ref/src/frms_traf_gen.pr.c
 set_source_files_properties(ref/src/oms_mux_demux_mac_interface.pr.c
   TARGET_DIRECTORY netlab_refport
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:Clang>:-Wno-sometimes-uninitialized>;$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
+# ref/src/random_waypoint.pr.c -- beyond the relaxation:
+#   and GCC at the Release level alone (measured by bulk_import.py land, gcc -O3 -DNDEBUG, same flags):
+#   -Wmaybe-uninitialized, 3 sites, first at random_waypoint.pr.c:274
+set_source_files_properties(ref/src/random_waypoint.pr.c
+  TARGET_DIRECTORY netlab_refport
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION};$<$<C_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>")
 # ref/src/sna_host.pr.c -- beyond the relaxation, GCC 15 (measured by bulk_import.py measure):
 #   -Wformat, 1 site, first at sna_host.pr.c:288
 #   and Clang alone (measured by bulk_import.py land, clang -fsyntax-only, same flags):
@@ -165,14 +232,22 @@ set_source_files_properties(
   ref/src/802_15_4_mac.pr.c
   ref/src/acp_fifo.pr.c
   ref/src/cisco_aironet.pr.c
+  ref/src/comm_station.pr.c
   ref/src/csma_ca.pr.c
+  ref/src/docsis_cmts_usg.pr.c
+  ref/src/docsis_msg_support.ex.c
+  ref/src/docsis_support.ex.c
   ref/src/fc_mac.pr.c
   ref/src/fddi_ring_out_proc.pr.c
   ref/src/gna_discv_mgr.pr.c
   ref/src/harq_support.ex.c
+  ref/src/jammer_auto_addr.ex.c
   ref/src/mobile_ip_reg_mgr.pr.c
+  ref/src/mobility_support.ex.c
   ref/src/oms_buffer_bgutil.ex.c
   ref/src/oms_wireless_support.ex.c
+  ref/src/qos_attribute_definer.pr.c
+  ref/src/random_mobility_mgr.pr.c
   ref/src/starburst_sink.pr.c
   ref/src/tpal_notif_log_support.ex.c
   ref/src/tr_ring_out_proc.pr.c

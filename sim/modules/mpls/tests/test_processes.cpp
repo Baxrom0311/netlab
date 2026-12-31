@@ -1279,34 +1279,126 @@ TEST_CASE("the LDP path writes the reroute time and the recovery time", "[stats]
         CHECK(sc.net().object_stat(sc.router("B").ldp, lsp_id, stat::lsp_reroute_time) == nullptr);
     }
 
-    SECTION("the recovery time is written when the re-signalled LSP comes up, not at the reset") {
+    SECTION("a transit node's recovery clears the failure before the LSP is back, so no recovery time") {
         Scenario sc;
         const process::ObjId lsp_id = build(sc, 1);
         REQUIRE(sc.run(sec(40), false).has_value());
-        // B fails at 45. A holds the adjacency named "B", so A stamps the fail time, resets the
-        // LSP's mappings to failure and schedules one more attempt a 10 s retry timer later. This
-        // simulation's failure interrupt does not stop B's own processes, so the attempt at 55
-        // succeeds and the LSP is up again at 55.004 over the four 1 ms hops.
-        REQUIRE(sc.net().fail(sc.router("B").node, sec(45)).has_value());
-        REQUIRE(sc.run(sec(60), false).has_value());
-
-        const auto* recovery = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_recovery_time);
-        CHECK(recovery != nullptr);
-        if (recovery != nullptr) {
-            CHECK(recovery->size() == 1);
-            CHECK(recovery->front().time == sec(55.004));
-            CHECK(recovery->front().value == Catch::Approx(10.004));
-        }
-
-        // And recovering the node adds nothing. `mpls_mgr`'s own write on the recovery
-        // notification is gone, which is the half of this finding that was a move rather than an
-        // addition: it registered against its own module, so with the move reverted the second
-        // check below finds a sample at 70 -- the instant the mappings were reset, which is 15 s
-        // after the LSP was actually back up.
-        REQUIRE(sc.net().recover(sc.router("B").node, sec(70)).has_value());
+        // B fails at 46.5 and recovers at 50.5, between two of its hellos (every 5 s from a random
+        // start; none falls in this outage, so B's chain of them survives it -- see the next
+        // section). A stamps the fail time, tears its adjacency to B down and schedules its one
+        // more attempt for 56.5; B's hello at about 51 forms the adjacency again. A disabled
+        // node's processes take no interrupt (finding K154, measured), so on this one path the
+        // LSP can come back only through B after B's recovery -- and A's `mpls_mgr` clears the
+        // LSP's `failed` on that recovery notification (`proc_mpls_mgr.cpp`, the reference's
+        // bookkeeping), so when the re-signalled LSP reaches the established state there is no
+        // failure left to measure from and nothing is written. (Until 2026-12-31 B's processes
+        // went on while it was down, the LSP came back through it at 55.004 before its recovery
+        // at 70, and the sample was 10.004; the next section but one shows the write.)
+        REQUIRE(sc.net().fail(sc.router("B").node, sec(46.5)).has_value());
+        REQUIRE(sc.net().recover(sc.router("B").node, sec(50.5)).has_value());
         REQUIRE(sc.run(sec(90)).has_value());
-        const auto* after = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_recovery_time);
-        CHECK((after != nullptr && after->size() == 1));
+        CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Request) == 2);
+        CHECK(sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Label_Mapping) == 2);  // it is back up
+        const LspRuntime* rt = sc.router("A").data->lsp_rt_find(lsp_id);
+        REQUIRE(rt != nullptr);
+        CHECK_FALSE(rt->failed);
+        CHECK(sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_recovery_time) == nullptr);
+        CHECK(sc.net().object_stat(sc.router("A").mpls, lsp_id, stat::lsp_recovery_time) == nullptr);
+    }
+
+    SECTION("an attempt that falls in the far node's outage is lost, and with it the last attempt") {
+        Scenario sc;
+        const process::ObjId lsp_id = build(sc, 1);
+        REQUIRE(sc.run(sec(40), false).has_value());
+        const auto requests_before = sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Request);
+        // B down from 45 to 70. A disabled node's processes take no interrupt (finding K154,
+        // measured; until 2026-12-31 B's went on, and this attempt brought the LSP up at 55.004):
+        // A's one more attempt at 55 sends its Label Request into B's outage, where B's receiver
+        // refuses it (K152). No answer and no notification come back, so nothing starts another
+        // attempt -- and with Maximum Attempts 1 none is left -- and the LSP is not up by 90.
+        // Nor could one bring it up: B's hello due at 46 falls in the outage and is consumed, and
+        // `mpls_discovery_mgr` schedules each hello from the one before
+        // (`mpls_discovery_mgr.pr.c:184-188`) and re-arms nothing on a recovery, so B sends no
+        // hello again and A, which tore its adjacency to B down at the failure, never forms it.
+        REQUIRE(sc.net().fail(sc.router("B").node, sec(45)).has_value());
+        REQUIRE(sc.net().recover(sc.router("B").node, sec(70)).has_value());
+        REQUIRE(sc.run(sec(45), false).has_value());
+        const auto b_hellos_before = sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Hello);
+        REQUIRE(sc.run(sec(90)).has_value());
+        CHECK(sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Request) == requests_before + 1);
+        const LspRuntime* rt = sc.router("A").data->lsp_rt_find(lsp_id);
+        REQUIRE(rt != nullptr);
+        CHECK(rt->attempts_left == 0);
+        CHECK(rt->next_attempt_time == sec(55));
+        CHECK(sc.ldp_of("B")->sent_count(LdpMessageType::MplsC_Ldp_Hello) == b_hellos_before);
+        CHECK(sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_recovery_time) == nullptr);
+    }
+
+    SECTION("an LSP re-signalled around a transit node that is still down writes the recovery time") {
+        // A-B-C and A-D-C, the LSP configured with both as explicit routes. Its first attempt took
+        // route 0, A-B-C, and moved the index to 1 (finding M27). B fails at 45 for good: A stamps
+        // the fail time and tears its adjacency to B down, and with the index not 0 the retry is
+        // immediate, over A-D-C. The LSP is established while B is still down, so `failed` is
+        // still set, and the recovery time is written: the four 1 ms hops after 45.
+        Scenario sc;
+        sc.add_router("A");
+        sc.add_router("B");
+        sc.add_router("C");
+        sc.add_router("D");
+        sc.connect("A", 0, "B", 0);
+        sc.connect("B", 1, "C", 0);
+        sc.connect("A", 1, "D", 0);
+        sc.connect("D", 1, "C", 1);
+        PathObject lsp;
+        lsp.lsp_name = "L1";
+        lsp.attrs.lsp_name = "L1";
+        lsp.attrs.lsp_type = MplsC_Lsp_Type_Dyn_Elsp;
+        lsp.attrs.start_time = 10.0;
+        lsp.attrs.end_time = -1.0;
+        lsp.attrs.weight = 1.0;
+        lsp.attrs.max_attempts = 1;
+        lsp.attrs.retry_timer = 10.0;
+        lsp.attrs.dest_address = Scenario::addr_of("C", 0);
+        auto hop = [](const char* n, int iface) {
+            StaticHopInfo h;
+            h.node_name = n;
+            h.hop_ip_address = Scenario::addr_of(n, iface);
+            return h;
+        };
+        lsp.hops = {hop("A", 0), hop("B", 0), hop("C", 0)};
+        RouteInfo r0;
+        r0.route_name = "r0";
+        r0.priority = 0;
+        r0.path_details = lsp.hops;
+        RouteInfo r1;
+        r1.route_name = "r1";
+        r1.priority = 1;
+        r1.path_details = {hop("A", 1), hop("D", 0), hop("C", 1)};
+        lsp.routes = {r0, r1};
+        lsp.binding.bound_ifaces = {0, 1};
+        lsp.binding.bound_fecs = {fec_info_create(-1, -1, std::nullopt, std::nullopt, -1, -1, -1)};
+        const process::ObjId lsp_id = sc.add_lsp(lsp);
+        sc.configure([](Router& r) {
+            r.setup.ldp_discovery_start_time = 1.0;
+            r.setup.ldp_discovery_end_time = 200.0;
+            r.setup.discovery.link_hello_interval = 5.0;
+            r.setup.discovery.link_hello_hold_time = 1000.0;
+            r.setup.lsp_signaling_protocol = MPLSC_LSP_SIGNALING_PROTOCOL_CR_LDP;
+        });
+        sc.publish();
+        REQUIRE(sc.run(sec(40), false).has_value());
+        REQUIRE(sc.net().fail(sc.router("B").node, sec(45)).has_value());
+        REQUIRE(sc.run(sec(90)).has_value());
+        INFO("A: Label Requests sent " << sc.ldp_of("A")->sent_count(LdpMessageType::MplsC_Ldp_Label_Request)
+                                       << ", Label Mappings received "
+                                       << sc.ldp_of("A")->received_count(LdpMessageType::MplsC_Ldp_Label_Mapping)
+                                       << ", D Label Requests received "
+                                       << sc.ldp_of("D")->received_count(LdpMessageType::MplsC_Ldp_Label_Request));
+        const auto* recovery = sc.net().object_stat(sc.router("A").ldp, lsp_id, stat::lsp_recovery_time);
+        REQUIRE(recovery != nullptr);
+        CHECK(recovery->size() == 1);
+        CHECK(recovery->front().time == sec(45.004));
+        CHECK(recovery->front().value == Catch::Approx(0.004));
         CHECK(sc.net().object_stat(sc.router("A").mpls, lsp_id, stat::lsp_recovery_time) == nullptr);
     }
 }

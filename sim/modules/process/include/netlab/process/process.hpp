@@ -199,10 +199,19 @@ public:
     void confine_together(std::vector<std::string> models, std::string what);
     const std::set<Confinement>& confinements() const { return confinements_; }
 
+    // A model that stands for one of the reference's kernel transceivers (a point-to-point or bus
+    // transmitter or receiver, a radio one), which have no process there. A module running one
+    // is exempt from finding K154 as a transceiver-kind module is: it keeps its interrupts while
+    // its node is disabled, and refuses what arrives in an outage itself (K152). Marking twice is
+    // not an error.
+    void mark_kernel_transceiver(std::string model) { transceivers_.insert(std::move(model)); }
+    bool kernel_transceiver(std::string_view model) const { return transceivers_.contains(model); }
+
 private:
     std::map<std::string, ProcessFactory, std::less<>> m_;
     std::set<Confinement> confinements_;
     std::set<std::string, std::less<>> confined_models_;
+    std::set<std::string, std::less<>> transceivers_;
     std::map<std::string, AttrDeclarer, std::less<>> declarers_;
     std::vector<std::pair<std::string, NetworkInit>> inits_;
 };

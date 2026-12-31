@@ -3,18 +3,18 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 179
+registry 188
 devices 401
 library_models 165
 d0 4
-d1 243
-d2 240
-partial 126
-uncovered 32
-one_short 66
-one_short_d2 39
-one_short_txfree 21
-refused 3
+d1 251
+d2 243
+partial 122
+uncovered 28
+one_short 58
+one_short_d2 36
+one_short_txfree 18
+refused 8
 run_with_transceivers 217
 pt_tx 3609
 pt_rx 3609
@@ -22,8 +22,8 @@ bus_tx 47
 bus_rx 47
 radio_tx 11
 radio_rx 11
-bulk_models 19
-bulk_devices_run 15
+bulk_models 28
+bulk_devices_run 18
 # the registry, by name
 model 802_15_4_mac
 model Plane
@@ -58,10 +58,15 @@ model bridge_protocol_entity
 model bursty_source
 model cisco_aironet
 model cloud_encap
+model comm_station
 model csma_ca
 model dhcp_mgr
 model dist_source
 model docsis_attribute_definer
+model docsis_cmts
+model docsis_cmts_rtp
+model docsis_cmts_txctl
+model docsis_cmts_usg
 model eigrp
 model eigrp_as
 model eth_bus_medium
@@ -107,6 +112,7 @@ model hsrp
 model hsrp_group
 model igrp
 model ip_arp_v4
+model ip_attribute_definer
 model ip_custom_mrp
 model ip_dispatch
 model ip_encap_v4
@@ -158,6 +164,9 @@ model ospf_virtual_interface_v2
 model pc_fifo
 model pnni_overload_proc
 model profile_config
+model qos_attribute_definer
+model random_mobility_mgr
+model random_waypoint
 model ref:wlan_mac
 model ref:wlan_mac_interface
 model rip_udp_v3
@@ -205,16 +214,20 @@ model wlan_radio_medium
 model wlan_radio_rx
 model wlan_radio_tx
 # model-complete (D1) devices, by name; D2 = also buildable
+device CS_uBR7223_docsis2_slip_gtwy_adv D1
+device CS_uBR7246_docsis4_slip2_gtwy_adv D1
 device DOCSIS_Attribute_Config D2
 device DSLAM_atm1_ip32_adv D2
 device DSLAM_atm8_ip8_adv D2
 device Dist Outcome Visualizer D2
 device Failure Recovery D2
 device Host_adv D2
+device IP Attribute Config D2
 device IP VPN Config D2
 device PNNI Overload D2
 device Packet Discarder D2
 device Plane D2
+device QoS Attribute Config D2
 device Reachability_Info_Config D2
 device WLAN-NY_hot_spots_ISP_router_adv D2
 device atm16_crossconn_adv D2
@@ -246,6 +259,9 @@ device atm_station_adv D2
 device atm_uni_dest_adv D2
 device atm_uni_src_adv D2
 device atm_wkstn_adv D2
+device comm_station_adv D1
+device docsis2_slip8_gtwy_adv D1
+device docsis_cmts_server_adv D1
 device eth10T64_lan_adv D2
 device eth10T64_shared_lan_adv D2
 device eth16_ethch16_fddi16_tr16_switch_adv D2
@@ -377,6 +393,7 @@ device ppp_server_adv D2
 device ppp_wkstn_adv D2
 device pricing_preference D2
 device pstn_flan_config D2
+device random_mobility_config D2
 device serial16_switch D2
 device serial32_switch D2
 device serial4_hub_adv D2
@@ -449,13 +466,17 @@ device wlan_wkstn_adv D2
 device xDSL_ATM_uplink_adv D2
 device xDSL_modem_adv D2
 # model-complete and refused by name: the first reason
+refusal CS_uBR7223_docsis2_slip_gtwy_adv -- transceiver 'br_1_0' declares 8 channels and our bus transceiver models carry one
+refusal CS_uBR7246_docsis4_slip2_gtwy_adv -- transceiver 'br_2_0' declares 8 channels and our bus transceiver models carry one
+refusal comm_station_adv -- transceiver 'rr_0' is a radio served by 'comm_station', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
+refusal docsis2_slip8_gtwy_adv -- transceiver 'br_8_0' declares 8 channels and our bus transceiver models carry one
+refusal docsis_cmts_server_adv -- transceiver 'br_1' declares 8 channels and our bus transceiver models carry one
 refusal ethernet2_bridge_adv -- statistic wire from 'hub_tx_0' names 'point-to-point transmitter.queue size (packets)', which our transceiver models do not register
 refusal jam_pulsed_adv -- transceiver 'tx' is a radio served by 'jam_pulse_proc', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
 refusal jam_sb_adv -- transceiver 'rt_0' is a radio served by 'simple_jammer_source', and our radio medium is the WLAN pipeline, which the reference gives only to the radios of wlan_dispatch and wlan_mac
 # exactly one model short, by the model: devices, of which D2 the moment it lands
 short tdma_mac 7 0
 short wimax_mac 7 0
-short docsis_cmts 4 0
 short frms_frad_mgr_v2 3 3
 short smart_mac 3 0
 short srp_mac_v2 3 3
@@ -464,11 +485,9 @@ short h323_mgr 2 2
 short tpal_aal5_if_v2 2 2
 short Starburst_edge 1 1
 short Starburst_hub 1 0
-short comm_station 1 0
 short gdc_dispatch 1 1
 short haipe_multicast_config 1 1
 short haipe_transform_config 1 1
-short ip_attribute_definer 1 1
 short jam_sweep_proc 1 0
 short manet_dispatcher 1 1
 short mframe_definition 1 1
@@ -484,8 +503,6 @@ short ovis_anim_pkstat 1 1
 short ovis_anim_radio_signal 1 1
 short ovis_anim_rxgroup 1 1
 short ovis_anim_sim_time_display 1 1
-short qos_attribute_definer 1 1
-short random_mobility_mgr 1 1
 short receiver_group_config 1 1
 short server_definer 1 1
 short services 1 1

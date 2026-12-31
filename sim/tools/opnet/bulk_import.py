@@ -315,11 +315,16 @@ DEFERRED = {
     'docsis_standalone_cm': 'first passes on the merge with #330, after this landing was verified: the next landing',
     'pnni_rte': 'first passes on the merge with #330 (its closure is the ATM models #330 brought): the next landing',
 }
-# First pass on the merge with #346 (sim/ip-support, whose IP support cycle was their only cause),
-# after this landing had been verified: the next landing, with the two above.
-for _m in ('app_demand', 'ip_attribute_definer', 'oms_basetraf_src', 'qos_attribute_definer', 'tpal_aal5_if_v2',
-           'umts_sgsn'):
-    DEFERRED[_m] = 'first passes on the merge with #346 (the IP support cycle was its cause): the next landing'
+# Six first passed on the merge with #346 (sim/ip-support, whose IP support cycle was their only
+# cause). The second landing (2026-12-30) takes ip_attribute_definer and qos_attribute_definer;
+# of the other four, oms_basetraf_src and umts_sgsn are another branch's (below), app_demand waits
+# for the one model that creates it, and tpal_aal5_if_v2 for the model whose .pr.c defines a
+# symbol it needs (its first landing did not link).
+DEFERRED['app_demand'] = ('its only creator, gna_clsvr_mgr, does not link (its child h323_mgr): it lands with '
+                          'gna_clsvr_mgr, not as a model nothing creates')
+DEFERRED['tpal_aal5_if_v2'] = ('its link takes tpal_intf_aal5_v2.pr.c in for one symbol, TpalC_Aal5_UL_Handle_Name '
+                               '(defined at :42), and tpal_intf_aal5_v2 does not pass alone (never invoked in 10 ms): '
+                               'it lands with that model')
 # Passed until 59ef121e (sim/probe-node-fail-k150-k153-k154, 2026-12-30) made a node's `condition` read 1
 # when it was given none, as the reference's does: frms_mgmt_v2.pr.c:473 reads it at init and, enabled,
 # builds the network topology graph (frms_topo_network_topology_create), whose first call,
@@ -335,7 +340,43 @@ DEFERRED['frms_mgmt_v2'] = ('blocked by prg_graph_state_handler_register (no ana
 OWNED_ELSEWHERE = {
     'atm_spvx_conf': 'sim/atm-spvc',
     'oms_atm_spvx_conf': 'sim/atm-spvc',
+    'oms_basetraf_src': 'sim/atm-spvc',
+    # The three SGSN gateways need umts_gtp as well, and the two share their support closure.
+    'umts_sgsn': 'the llm agent, with umts_gtp',
 }
+
+
+# The 3D network visualization (3DNV) examples whose whole behaviour sits under "is the
+# visualization on?" (Ovis_Network_Visualization_Is_Enabled). This product has none and answers no
+# (sim/modules/refport/src/ovis_shim.c), so each reaches its wait having done nothing -- as the
+# reference does with the visualization off. They count as passing, and the census says why, so
+# that nobody counts them as models doing work. The file and line is the question each asks.
+VISUALIZATION_OFF = {
+    'ovis_anim_comm_graph': '3dnv_examples/ovis_anim_comm_graph.pr.c:283',
+    'ovis_anim_comm_lines': '3dnv_examples/ovis_anim_comm_lines.pr.c:387',
+    'ovis_anim_ospfv3_manet': '3dnv_examples/ovis_anim_ospfv3_manet.pr.c:849',
+    'ovis_anim_radio_signal': '3dnv_examples/ovis_anim_radio_signal.pr.c:359',
+    'ovis_anim_rxgroup': '3dnv_examples/ovis_anim_rxgroup.pr.c:281',
+}
+
+
+# A 3DNV example that registers its transmission animation on every transmitter channel with no
+# question first, and so passes alone only because the harness's one module has no transmitter: in
+# a network with one it stops at Ovis_*_Transmitter_Animation_Enable, refused by name. The file and
+# line is the loop.
+NO_TRANSMITTER_ALONE = {
+    'ovis_anim_dump': '3dnv_examples/ovis_anim_dump.pr.c:301-323',
+}
+
+
+def visualization_off(m, row):
+    """True for a model that passes only because the 3D visualization is off (VISUALIZATION_OFF)."""
+    return row.get('stage') == 'pass' and m in VISUALIZATION_OFF
+
+
+def no_transmitter_alone(m, row):
+    """True for a model that passes alone only because the harness has no transmitter."""
+    return row.get('stage') == 'pass' and m in NO_TRANSMITTER_ALONE
 
 
 def exclusion(m):
@@ -1182,6 +1223,13 @@ def measure(args):
         foreign = closure.foreign
         row['support'] = [rel_std(f) for f in files if not f.endswith('.pr.c')]
         row['children'] = kids[1:]
+        # A process model's .pr.c the link took in for a symbol, not as a child the model creates:
+        # tpal_aal5_if_v2 needs TpalC_Aal5_UL_Handle_Name, which only tpal_intf_aal5_v2.pr.c:42
+        # defines. `support` leaves every .pr.c out, so `land` must know of these to refuse.
+        kid_src = set(src_of[k] for k in kids)
+        providers = sorted(rel_std(f) for f in files if f.endswith('.pr.c') and f not in kid_src)
+        if providers:
+            row['facts']['pr-providers'] = ' '.join(providers)
         row['dynamic'] = sum(dynamic.get(f, 0) for f in [e['src']] + files)
         for f in files:
             for cls, (n, site) in compiled[f]['warnings'].items():
@@ -1628,6 +1676,27 @@ def render(meta, rows, devices):
         w('| %s | %d |' % (label, stage_count.get(st, 0)))
     w('| **candidates** (not in refport) | **%d** |' % len(rows))
     w('')
+    vis_off = sorted(m for m, r in rows.items() if visualization_off(m, r))
+    if vis_off:
+        w('**%d of the passes are "pass (visualization off)"**: %s. Each asks whether the 3D network'
+          % (len(vis_off), ', '.join('`%s`' % m for m in vis_off)))
+        w('visualization is on before doing anything (%s), this product has none and says no' % ', '.join(
+            '`%s`' % VISUALIZATION_OFF[m] for m in vis_off))
+        w('(`sim/modules/refport/src/ovis_shim.c`), and each reaches its wait having done nothing, as the')
+        w('reference does with the visualization off. They pass; they are not models doing work.')
+        w('')
+    no_tx = sorted(m for m, r in rows.items() if no_transmitter_alone(m, r))
+    if no_tx:
+        one = len(no_tx) == 1
+        w('**%d %s "pass (no transmitter alone)"**: %s. %s a 3D transmission animation on every'
+          % (len(no_tx), 'is' if one else 'are', ', '.join('`%s`' % m for m in no_tx),
+             'It registers' if one else 'Each registers'))
+        w('transmitter channel without asking first (%s); run alone, in a module with no transmitter, %s'
+          % (', '.join('`%s`' % NO_TRANSMITTER_ALONE[m] for m in no_tx), 'it' if one else 'each'))
+        w('registers nothing, and in a network with one it stops at `Ovis_*_Transmitter_Animation_Enable`,')
+        w('refused by name. %s the census; %s not a model doing work either.'
+          % ('It passes' if one else 'They pass', 'it is' if one else 'they are'))
+        w('')
     native_pass = sorted(m for m, r in rows.items() if r['stage'] == 'pass' and r['native'])
     passed_landed = sorted(m for m in landed if rows.get(m, {}).get('stage') == 'pass')
     kids_landed = sorted(m for m in landed if m not in passed_landed)
@@ -1753,7 +1822,9 @@ def render(meta, rows, devices):
             notes.append('leaks at exit')
         if r['facts'].get('created-by'):
             notes.append('created by ' + ' '.join('`%s`' % c for c in r['facts']['created-by'].split()))
-        w('| `%s` | %s | %s | %s | %d | %d | %s |' % (m, r['kind'], r['stage'], cause, names[m],
+        stage = 'pass (visualization off)' if visualization_off(m, r) else \
+            'pass (no transmitter alone)' if no_transmitter_alone(m, r) else r['stage']
+        w('| `%s` | %s | %s | %s | %d | %d | %s |' % (m, r['kind'], stage, cause, names[m],
                                                     0 if r['native'] else alone[m], ', '.join(notes)))
     w('')
     return '\n'.join(out) + '\n'
@@ -1875,6 +1946,17 @@ def land(args):
     uni = universe()
     have_src = set(os.listdir(REF_SRC))
     have_inc = set(os.listdir(REF_INCLUDE))
+    # A model whose link took another process model's .pr.c in for a symbol does not link in the
+    # product unless that file is already compiled there: land copies support files only, and
+    # tpal_aal5_if_v2 so landed on 2026-12-30 and broke the build (TpalC_Aal5_UL_Handle_Name).
+    landed_src = set(os.path.basename(uni[m]['src']) for m in models)
+    short = {m: [p for p in rows[m]['facts'].get('pr-providers', '').split()
+                 if os.path.basename(p) not in have_src and os.path.basename(p) not in landed_src] for m in models}
+    short = {m: v for m, v in short.items() if v}
+    if short:
+        raise SystemExit('bulk_import: land would not link: %s (their link takes in another model\'s .pr.c for a '
+                         'symbol; defer the model or land the provider first)' % '; '.join(
+                             '%s needs %s' % (m, ', '.join(v)) for m, v in sorted(short.items())))
     files, headers = [], set()
     for m in models:
         files.append(uni[m]['src'])
@@ -1921,7 +2003,11 @@ def land(args):
         copy_in(src, os.path.join(REF_INCLUDE, base), hdr, False)
         copied.append(base)
     sources = sorted(set(os.path.basename(f) for f in ordered))
-    record_flow_sites([c for c in copied if c.endswith('.c')], models)
+    # Every landed .c file the baseline lacks, not only the ones this run copied: a re-run of land
+    # over files already in ref/src copies nothing, and the second landing (#399) so reached main
+    # with its three files in ref/src and none in the baseline, which netlab_refport_flow_gate
+    # fails on. record_flow_sites skips a file the baseline already lists.
+    record_flow_sites([s for s in sources if s.endswith('.c')], models)
     write_landed_cpp(models, rows, uni)
     write_cmake(sources, rows, models, meta, clang_classes(args.build, sources), gcc_release_classes(args.build, sources))
     write_smoke(models, rows)
@@ -1937,9 +2023,10 @@ FLOW_BASELINE = os.path.join(REFPORT, 'tests', 'flow_gate_baseline.txt')
 
 
 def record_flow_sites(files, models):
-    """Measure the flow gate's four classes over each newly copied ref/src file with the gate's own
-    function and flags, and add one baseline line per file under a block that names every site, as
-    the hand-landed entries do. The sites are the reference's; nothing is patched."""
+    """Measure the flow gate's four classes over each landed ref/src file the baseline does not list
+    yet, with the gate's own function and flags, and add one baseline line per file under a block
+    that names every site, as the hand-landed entries do. A file the baseline lists is skipped, so
+    land may pass every landed file. The sites are the reference's; nothing is patched."""
     if not files:
         return
     clang = shutil.which('clang') or shutil.which('clang-21')
@@ -1955,7 +2042,7 @@ def record_flow_sites(files, models):
             continue
         found, err = flow_gate.counts_for(clang, os.path.join(REF_SRC, f),
                                           [os.path.join(REFPORT, 'include'), REF_INCLUDE],
-                                          ['HOST_PC_INTEL_LINUX', 'OPD_PARALLEL'])
+                                          ['HOST_PC_INTEL_LINUX', 'OPD_PARALLEL', 'OPD_DES'])
         if found is None:
             raise SystemExit('bulk_import: clang does not compile %s, so the flow gate measures nothing' % f)
         lines.append(('%-30s %s' % (f, ' '.join('%s=%d' % (k, found[k]) for k in flow_gate.CLASSES if k in found))).rstrip())

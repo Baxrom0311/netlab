@@ -310,7 +310,10 @@ recovery interrupt posted at exactly the start time always loses the event-order
   pulls it off, destroys it and writes the "packet being ignored" log entry; ours ignored the
   stream interrupt, so the packet was handed to the FSM as if it were fresh once the node was
   back, with the ICI of a connection that no longer existed. An IGP route indication in that state
-  was ignored too, and its payload leaked.
+  was ignored too, and its payload leaked. Since 2026-12-31 a node disabled through its
+  `condition` takes no interrupt (finding K154, measured in the reference), so on such a node the
+  path is not reached: nothing wakes BGP, and what feeds its streams sits on the same idle node.
+  The exit executive stays as the reference has it.
 * **`bgp_node_recovery_handle` was missing most of its body** (see below): it restarted every
   connection whatever state it was in, left the stale transport id and learned BGP identifier in
   place, never set `locally_initiated`, and poked the children with a scheduled process interrupt
