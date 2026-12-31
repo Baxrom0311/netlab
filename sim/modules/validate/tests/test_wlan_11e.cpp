@@ -2,9 +2,10 @@
 //
 // [w11e][smoke]: two seconds of one seed, which must run clean, with every station's MAC the
 // reference's wlan_mac_hcf and every station delivering to its pair. [w11e][determinism]: the same
-// two seconds at 1, 2 and 4 threads, bit for bit. No reference figure is compared: nothing of the
-// reference has been captured for this scenario. The stations stand still for the scenario's first
-// three minutes (WLAN-11e_study.trj), so two seconds exercise the HCF MAC and not roaming.
+// two seconds at 1, 2 and 4 threads, bit for bit. No test compares a reference figure; the capture
+// of 2026-12-31 is compared offline (sim/validation/cases/wlan-11e-study.md, sections 10 and 11).
+// The stations stand still for the scenario's first three minutes (WLAN-11e_study.trj), so two
+// seconds exercise the HCF MAC and not roaming.
 // [w11e][moving]: 300 s, past the stations' first move, which must run clean and roam.
 // [.w11e-full] and [.w11e-full-determinism]: the scenario's whole 720 s, once and at 1, 2 and 4
 // threads (label `extended`, not `long`: CMakeLists.txt).
