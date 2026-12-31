@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds and runs the unset-attribute probe (NLUA) in the OPNET VM: seven one-node networks, one
-# question each, one second of simulated time. NOT RUN YET: written 2026-12-28, to be sequenced by
-# the coordinator (the VM is one queue for everybody).
+# question each, one second of simulated time. Run in the VM on 2026-12-28 (seven modes, run.txt)
+# and on 2026-12-30 (twelve more, run2.txt); the VM is one queue for everybody, sequenced by the
+# coordinator.
 # PROVENANCE: ours (2026-12-28). `bounded`, `same_inst`, `base` and `clean` are
 # ../atm-uni-svc-call/nlac_capture.sh's (ours; the README's rule 12 recipe and rule 13 discipline,
 # used in the VM on 2026-12-24 and 2026-12-25), with the one prefix NLUA; `run` is that script's
@@ -11,8 +12,8 @@
 #   nlua_capture.sh base <tag>               read-only listings: op_models, its directories, op_admin,
 #                                            the installation (name, size, write time)
 #   nlua_capture.sh show                     print the batch `run` would submit; touches nothing
-#   nlua_capture.sh run                      op_mkema of NLUAmk, seven networks written, seven bounded
-#                                            runs; the installation listed before and after and compared
+#   nlua_capture.sh run                      op_mkema of NLUAmk, one network written and one bounded
+#                                            run per mode; the installation listed before and after and compared
 #   nlua_capture.sh clean <baseline tag> <tag>   delete by exact name what is new since the baseline
 #
 # Everything is created in C:\Users\Docker\op_models and every name starts NLUA. The closure
@@ -31,7 +32,10 @@ SRC="\\\\172.30.0.1\\Data\\export\\$SUB"
 HOSTDIR="$HOME/windows_share/export/$SUB"
 HERE=$(cd "$(dirname "$0")" && pwd)
 DEADLINE=${NLUA_DEADLINE:-120}     # s per run; the K121 probe's runs ended inside the first 5 s poll
-MODES="o n a b p q r"
+# The second visit (2026-12-30, finding K149) runs twelve more modes as networks NLUA7 to NLUA18:
+#   NLUA_SUB=nlua2 NLUA_MODES="c d e f g h i j k l m s" NLUA_K0=7 nlua_capture.sh run
+MODES=${NLUA_MODES:-"o n a b p q r"}
+K0=${NLUA_K0:-0}
 submit() { local cmd; cmd=$(printf '%s\r\n' "$@"); /home/user/bin/winrun "$cmd" "${TMO:-1800}"; }
 
 # Rule 12: start detached, poll every 5 s, kill at the deadline. op_runsim.exe is only a
@@ -92,8 +96,8 @@ run_bat() {   # the one batch of `run`: build, write seven networks, seven bound
     "dir /s /a-d /t:w \"$INST\" >\"$SRC\\inst_before_run.txt\"" \
     "copy /y \"$SRC\\NLUAmk.em.c\" . >nul" \
     "echo === op_mkema: & \"$BIN\\op_mkema.exe\" -m NLUAmk -num_err 30"
-  k=0; for m in $MODES; do printf '%s\n' "echo === write $m: & NLUAmk.dev32.i0.em.x NLUA$k $m"; k=$((k+1)); done
-  k=0; for m in $MODES; do
+  k=$K0; for m in $MODES; do printf '%s\n' "echo === write $m: & NLUAmk.dev32.i0.em.x NLUA$k $m"; k=$((k+1)); done
+  k=$K0; for m in $MODES; do
     extra=""; [ "$m" = b ] && extra=" -NLUA_given 7"
     bounded "U$k" op_runsim.exe "$DEADLINE" "\"$BIN\\op_runsim.exe\" -net_name NLUA$k -duration 1 -seed 11$extra -noprompt >\"$MOD\\NLUA$k.run.out\" 2>&1"
     printf '%s\n' "echo === NLUA$k $m output: & type \"$MOD\\NLUA$k.run.out\""

@@ -434,6 +434,23 @@ public:
     // op_stat_rename: gives the statistic a display name without changing its series key.
     KpStatus stat_rename(const Stathandle& h, std::string_view display_name);
     const std::vector<StatRec>& stats() const { return stats_; }
+
+    // The statistics the KERNEL writes for a queue module, which no process model registers
+    // (finding W51; measured on 40 pairs of reference series, tests/test_queue_stats.cpp):
+    // `queue.queue size (packets)`, one row at every insertion and removal with the size after
+    // it, opening with the number 0; and `queue.queuing delay (sec)`, one row at each removal
+    // with the time the removed packet spent queued, opening with no value. Both are the whole
+    // module's: the size is the packets held over all its subqueues.
+    //
+    // Registered once, when the run starts (and on first use for a module made later), through
+    // stat_reg - so a scenario that suppresses or does not select them gets none, as with any
+    // other statistic. A module that is not a queue registers nothing.
+    void queue_stats_register();
+    void queue_stat_inserted(SimTime now);
+    void queue_stat_removed(SimTime now, double queued_seconds);
+    // A flush empties a subqueue without a packet having been served: the size is written once,
+    // no delay. INFERRED - the capture has no flush in it.
+    void queue_stat_flushed(SimTime now);
     const StatRec* find_stat(std::string_view name, int index = kStatIndexNone,
                              StatScope scope = StatScope::Local) const;
     const StatRec* find_obj_stat(ObjId obj, std::string_view name, int index = kStatIndexNone,
@@ -529,6 +546,9 @@ private:
     std::vector<OutStatwire> wires_out_;
     std::vector<InStatwire> instat_;
     std::vector<Subqueue> subq_;
+    bool queue_stats_registered_ = false;
+    Stathandle queue_size_stat_{}, queue_delay_stat_{};
+    double queue_packets() const;
     std::vector<ScalarRecord> scalars_;
     std::vector<StatDef> stat_decls_;
     oms::DimStatTable dim_stats_;
@@ -732,20 +752,20 @@ public:
     // whose mode is `network wide`, with the LINK as op_intrpt_source() -- the reference's bridge
     // compares the source with each port's link (bridges/bridge_dispatch_v2.pr.c:1049-1056) -- and
     // the link holds the state. A failed link carries nothing: a packet on one of its carriers is
-    // delivered only if the link is up for the whole of [send, send + delay], so one sent at the
-    // failure instant, one in flight at it and one arriving exactly at it are lost, and one sent at
-    // the recovery instant is delivered (finding K150, ours where the reference is silent). The
+    // delivered when the link is up at its SEND, whatever happens to the link while it is on it,
+    // and lost when the link is down then -- one sent at the failure instant is lost, one in flight
+    // at it or arriving exactly at it is delivered, and one sent at the recovery instant is
+    // delivered (finding K150, closed: measured in the reference, the node-link-fail probe). The
     // calls for one link must alternate, starting from its `condition`, at strictly increasing
     // times not before now, and are refused during a run: the whole timeline is known before the
     // run reads it, so whether a link carries a packet is a function of time alone and no
     // partition or thread can see it change under it.
     KpStatus fail(ObjId obj, SimTime at);
     KpStatus recover(ObjId obj, SimTime at);
-    // A point-to-point link's state from its timeline: up at `t`, and up over all of [from, to].
-    // A link with no timeline (never failed, created enabled) is always up; anything that is not
-    // a point-to-point link answers true.
+    // A point-to-point link's state from its timeline at `t`, a failure covering [t_fail,
+    // t_recover): whether a packet sent at `t` is carried. A link with no timeline (never failed,
+    // created enabled) is always up; anything that is not a point-to-point link answers true.
     bool link_up(ObjId link, SimTime t) const;
-    bool link_carries(ObjId link, SimTime from, SimTime to) const;
     // Whether the link has a failure timeline at all (a fail/recover posted, or created disabled).
     bool link_has_timeline(ObjId link) const;
     // A node's or a link's `condition` at `t` from its timeline (true = enabled), and whether it
@@ -755,7 +775,7 @@ public:
     // A node's outage within a reception, from its `condition` timeline: the first instant of
     // [from, to] at which the node is disabled, and the first instant after it, still within
     // (from, to], at which it is enabled again; nullopt when it is enabled for the whole of
-    // [from, to]. A failure covers [t_fail, t_recover), as a link's does (finding K150), so a
+    // [from, to]. A failure covers [t_fail, t_recover), as a link's does, so a
     // reception that ends at the failure instant overlaps it and one that starts at the recovery
     // instant does not. Each receiver model asks this of its own node (finding K152): the
     // reference's ecc stages refuse a packet "received when the node was disabled"

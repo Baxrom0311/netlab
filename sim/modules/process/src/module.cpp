@@ -765,14 +765,14 @@ KpStatus ProcessorModule::pk_send(packet::Packet pk, int outstrm, SimTime extra_
     ProcessorModule* dest = net_->module(o.dest_module);
     if (!dest) return kp_fail(KpError::InvalidStream);
     if (o.link_may_fail) {
-        // A link's carrier, and the link has a failure timeline: the packet is delivered only if
-        // the link is up from now until it arrives (Network::fail, finding K150). Otherwise it is
-        // lost here, and the send still succeeds -- the sender of a packet onto a failed link is
-        // not told. The timeline is fixed before the run, so this is a function of time alone.
+        // A link's carrier, and the link has a failure timeline: the link's state at the SEND
+        // decides (Network::fail, finding K150, measured in the reference): up now, the packet is
+        // delivered, even if the link fails while it is on it; down now, it is lost here, and the
+        // send still succeeds -- the sender of a packet onto a failed link is not told. The
+        // timeline is fixed before the run, so this is a function of time alone.
         const bool now_forced = forced || o.method == IntrptMethod::Forced;
         if (extra_delay < SimTime{} && !now_forced) return kp_fail(KpError::InvalidArgument);
-        const SimTime now = kctx_->now();
-        if (!net_->link_carries(o.link, now, now_forced ? now : now + o.delay + extra_delay)) {
+        if (!net_->link_up(o.link, kctx_->now())) {
             ++o.link_drops;
             return {};
         }
@@ -944,6 +944,46 @@ KpResult<Stathandle> ProcessorModule::stat_reg(std::string_view name, int index,
             (w.src_index == kStatIndexNone || w.src_index == index))
             w.stat_index = static_cast<int>(idx);
     return Stathandle{self_, idx, 1};
+}
+
+// ---- the kernel's own queue statistics (finding W51) --------------------------------------------
+
+void ProcessorModule::queue_stats_register() {
+    if (queue_stats_registered_) return;
+    queue_stats_registered_ = true;
+    if (kind_ != ModuleKind::Queue || subq_.empty()) return;
+    if (auto h = stat_reg("queue.queue size (packets)", kStatIndexNone, StatScope::Local); h && stat_valid(*h)) {
+        queue_size_stat_ = *h;
+        // A queue has a size before anything has happened to it: the reference opens this series
+        // with the number 0 where a statistic a model writes opens with `Undefined`.
+        if (!stats_[h->index].written) stats_[h->index].bounds = results::SeriesBounds::attached_value(0.0);
+    }
+    if (auto h = stat_reg("queue.queuing delay (sec)", kStatIndexNone, StatScope::Local); h && stat_valid(*h))
+        queue_delay_stat_ = *h;
+}
+
+double ProcessorModule::queue_packets() const {
+    std::size_t n = 0;
+    for (const Subqueue& q : subq_) n += q.size();
+    return static_cast<double>(n);
+}
+
+void ProcessorModule::queue_stat_inserted(SimTime now) {
+    queue_stats_register();
+    if (queue_size_stat_.valid()) (void)stat_write(queue_size_stat_, queue_packets(), now);
+}
+
+void ProcessorModule::queue_stat_removed(SimTime now, double queued_seconds) {
+    queue_stats_register();
+    // The size first, then the delay: both rows carry the removal's instant and they are two
+    // series, so the order is visible only to a statistic wire.
+    if (queue_size_stat_.valid()) (void)stat_write(queue_size_stat_, queue_packets(), now);
+    if (queue_delay_stat_.valid()) (void)stat_write(queue_delay_stat_, queued_seconds, now);
+}
+
+void ProcessorModule::queue_stat_flushed(SimTime now) {
+    queue_stats_register();
+    if (queue_size_stat_.valid()) (void)stat_write(queue_size_stat_, queue_packets(), now);
 }
 
 bool ProcessorModule::stat_valid(const Stathandle& h) const {

@@ -1,0 +1,42 @@
+What the second VM run of nlua_capture.sh created, and what was removed (2026-12-30, finding K149).
+PROVENANCE: ours. The listings are ~/netlab-oracles/opnet/ema/refroot/unset-attrs/visit2/*.txt,
+written by the run itself into \\172.30.0.1\Data\export\nlua2\ (mod_*, moddirs_*, admin_*, inst_*
+and tree_* for the tags b0 = before anything, c1-pre = after the run, c1-post = after the clean).
+
+Environment of every command: NLUA_SUB=nlua2 NLUA_MODES="c d e f g h i j k l m s" NLUA_K0=7
+Commands, in order, one submission each:
+  nlua_capture.sh check           NL_POLLER_OK; 0 op_runsim* images
+  nlua_capture.sh base b0         no NLUA name in op_models; the installation listing equal to the
+                                  one the first visit ended with (inst_c1-post.txt of 2026-12-28)
+  nlua_capture.sh run             op_mkema, twelve networks written (NLUA7 to NLUA18), twelve
+                                  bounded runs; each ended by itself inside the first 5 s poll
+                                  (deadline 120 s); run2.txt is its output
+  nlua_capture.sh clean b0 c1
+  nlua_capture.sh check           0 op_runsim* images
+
+Before the run the same text ran in our kernel for all twelve modes (README rule 10;
+sim/modules/refport/tests/nlua_probe.c). That dry run found one fault in the probe itself: the
+get of ethernet_v2's `preamble`, 64 bits wide, was first given an int, and our kernel wrote eight
+bytes into it. Lines J2 and K2 give the get eight bytes for that reason.
+
+Created in C:\Users\Docker\op_models: 138 files, every name starting NLUA (NLUAmk and its build
+products, NLUArun.bat, and for each of NLUA7..NLUA18 the network, node and process models, their
+objects and the run's output), no directory. Created in C:\Users\Docker\op_admin\tmp: 46 files,
+NLUA*.tmp.c and names carrying a process id (bind_err_, cc_err_, so_objs., so_syms.). All 184
+were deleted by exact name (clean_c1.bat).
+
+After the clean: op_models and its directories equal their b0 listings, line for line. The
+installation listing (13101 lines, name, size and write time) is identical before the run, after
+the run and after the clean.
+
+Three names differ under op_admin, and the clean did not touch them: op_admin\tmp\bind_err_2948,
+so_syms.2264 and so_syms.2968 are in the b0 listing and in neither later one. They were leftovers
+of earlier runs of somebody's, named by a process id, and were gone when the run ended, before
+the clean listed anything; the clean deletes only names that are NEW since the baseline. The same
+happened to one name on the first visit (created.txt). Not restored: their content was not ours
+to know.
+
+The run's output carries 24 "Recoverable Error" blocks, two per network written ("Invalid port
+assignment" from Ema, "There are missing model files" from nt), printed by the EMA program while
+it writes a network; the first visit's run.txt has the same pair per network. No simulation
+printed one: every block of probe lines runs from NLUA START to NLUA DONE.
