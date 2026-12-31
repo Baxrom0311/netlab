@@ -125,6 +125,18 @@ std::expected<void, std::string> install_wlan_stages(wireless::WirelessShared& s
         return std::unexpected("installing the reference's wlan_power failed: " + r.error());
     if (auto r = p.replace(wireless::StageId::Ecc, wlan_ecc_stage(p.stage(wireless::StageId::Ecc))); !r)
         return std::unexpected("installing the reference's wlan_ecc failed: " + r.error());
+    // Finding W60. The reference's receiver-group stage, wlan_rxgroup.ps.c:116-131, leaves out
+    // only the transmitter's own node (and, in subnet efficiency mode, other subnets); it has no
+    // test of the frequency band. The band test is wlan_rxgroup_reduce (wlan_support.ex.c:639-805),
+    // which the reference's MAC calls once its channel is final (wlan_mac.pr.c:8405,
+    // wlan_mac_hcf.pr.c:12433) and which KEEPS a non-overlapping receiver when either node can
+    // roam. The medium's own stage applies that band test for this module's MAC, which does not
+    // call it, and with no roaming exemption, so the ported MAC's reduce began from a group the
+    // roaming receivers had already left: a station that scanned to another channel never heard
+    // that channel's AP. With the ported MAC installed, its own reduce does the pruning.
+    auto crit = p.rxgroup_criteria();
+    crit.prune_non_overlapping = false;
+    p.set_rxgroup(wireless::stages::rxgroup(std::move(crit)));
     return {};
 }
 
