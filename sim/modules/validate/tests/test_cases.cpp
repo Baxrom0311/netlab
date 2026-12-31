@@ -1785,3 +1785,40 @@ TEST_CASE("a case that borrows another's reference reads that case's files and c
     self.reference_case = self.id;
     CHECK_FALSE(self.validate().has_value());
 }
+
+TEST_CASE("a case the catalogue refuses is recorded with its name and the rule it broke",
+          "[validate][cases][refused]") {
+    // The shipped catalogue refuses nothing: a refused case is silently absent from every run.
+    CHECK(builtin_cases().refused().empty());
+
+    const ValidationCase* good = builtin_cases().find("mm1-queue");
+    REQUIRE(good != nullptr);
+    CaseCatalogue cat;
+
+    // A draft whose statistic has no closed form and does not say why.
+    ValidationCase no_reason = *good;
+    no_reason.id = "draft-no-reason";
+    no_reason.stats.front().no_closed_form = true;
+    no_reason.stats.front().comment.clear();
+    CHECK_FALSE(cat.add(no_reason).has_value());
+
+    // A draft with a zero-wide band.
+    ValidationCase zero_band = *good;
+    zero_band.id = "draft-zero-band";
+    zero_band.stats.front().band = EquivalenceBand{0.0, 0.0};
+    CHECK_FALSE(cat.add(zero_band).has_value());
+
+    // An accepted case, then the same id again.
+    REQUIRE(cat.add(*good).has_value());
+    CHECK_FALSE(cat.add(*good).has_value());
+
+    REQUIRE(cat.refused().size() == 3);
+    CHECK(cat.all().size() == 1);
+    CHECK(cat.refused()[0].id == "draft-no-reason");
+    CHECK(cat.refused()[0].reason.find("draft-no-reason") != std::string::npos);
+    CHECK(cat.refused()[0].reason.find("no closed form without saying why") != std::string::npos);
+    CHECK(cat.refused()[1].id == "draft-zero-band");
+    CHECK(cat.refused()[1].reason.find("has no equivalence band") != std::string::npos);
+    CHECK(cat.refused()[2].id == "mm1-queue");
+    CHECK(cat.refused()[2].reason.find("duplicate case id") != std::string::npos);
+}

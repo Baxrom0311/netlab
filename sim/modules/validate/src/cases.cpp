@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -564,6 +565,12 @@ CaseCatalogue builtin_cases() {
     (void)cat.add(ip_forward_chain());
     (void)cat.add(tcp_transfer());
     (void)cat.add(rip_convergence_case());
+    // A case the catalogue refused is in no listing and no run. Say so here, once per process,
+    // with the rule it broke: a draft that vanished silently cost two build-queue waits on
+    // 2026-12-31. `netlab-validate list` prints the same lines.
+    for (const auto& r : cat.refused())
+        std::fprintf(stderr, "netlab-validate: case '%s' REFUSED by the catalogue: %s\n", r.id.c_str(),
+                     r.reason.c_str());
     return cat;
 }
 

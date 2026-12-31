@@ -197,6 +197,9 @@ int cmd_list(const CaseCatalogue& cat) {
         std::printf("%-28s %-8s %-6zu %-9s %s\n", c.id.c_str(), std::string(to_string(c.state)).c_str(),
                     c.stats.size(), refs.c_str(), c.title.c_str());
     }
+    // Refused cases are listed too, with the rule each broke; they can be neither shown nor run.
+    for (const auto& r : cat.refused())
+        std::printf("%-28s %-8s %-6s %-9s %s\n", r.id.c_str(), "REFUSED", "-", "-", r.reason.c_str());
     return 0;
 }
 
