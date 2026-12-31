@@ -1094,10 +1094,13 @@ extern "C" const char* __lsan_default_suppressions() {
            // 1415` (100 s, GCC 15.2 Debug ASan/UBSan): 6744 bytes in 56 allocations in 19 reports.
            // The five direct ones: 336 bytes in 2 at rpg_mgr.pr.c:1340, 192 in 4 at
            // rpg_onoff_source.pr.c:306, 160 in 4 ICIs at rpg_onoff_source.pr.c:300, and two of 80
-           // in 2 lists, at rpg_dispatcher.pr.c:529 and rpg_dispatcher.pr.c:168. Whether these five names cover all 19
-           // is NOT yet shown: the run with them on has not finished.
+           // in 2 lists, at rpg_dispatcher.pr.c:529 and rpg_dispatcher.pr.c:168. With the lines on, the same
+           // command at 86f55311 exited 0 and the suppression table reported 38 allocations, 4260
+           // bytes, under four names - rpg_dispatcher 6 (208), rpg_mgr 2 (336),
+           // rpg_destination_records_array_build 6 (80), rpg_onoff_source 24 (3636) - and left
+           // nothing, so every stack of that run goes through one of them. (`rpg_dispatcher`
+           // also matches `rpg_dispatcher_sv_init`, so that name needs no line.)
            "leak:rpg_dispatcher\n"
-           "leak:rpg_dispatcher_sv_init\n"
            "leak:rpg_mgr\n"
            "leak:rpg_destination_records_array_build\n"
            "leak:rpg_onoff_source\n"
