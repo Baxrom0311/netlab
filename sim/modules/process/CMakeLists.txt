@@ -72,6 +72,7 @@ add_executable(netlab_process_tests
   tests/test_mm1.cpp
   tests/test_determinism.cpp
   tests/test_series_bounds.cpp
+  tests/test_queue_stats.cpp
   tests/test_coverage.cpp
   tests/test_struct_fields.cpp)
 target_include_directories(netlab_process_tests PRIVATE tests)
