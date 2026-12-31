@@ -1789,9 +1789,10 @@ TEST_CASE("a case that borrows another's reference reads that case's files and c
 TEST_CASE("a case the catalogue refuses is recorded with its name and the rule it broke",
           "[validate][cases][refused]") {
     // The shipped catalogue refuses nothing: a refused case is silently absent from every run.
-    CHECK(builtin_cases().refused().empty());
+    const CaseCatalogue shipped = builtin_cases();
+    CHECK(shipped.refused().empty());
 
-    const ValidationCase* good = builtin_cases().find("mm1-queue");
+    const ValidationCase* good = shipped.find("mm1-queue");
     REQUIRE(good != nullptr);
     CaseCatalogue cat;
 
