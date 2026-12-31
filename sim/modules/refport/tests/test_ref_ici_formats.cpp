@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <thread>
@@ -93,19 +94,19 @@ TEST_CASE("every reference ICI format builds, but one, which is refused by name"
 // others wait for it. Asked here from eight threads together, each for every format; ASan and TSan
 // see the build race if there were one, and every thread must get the same immutable objects.
 TEST_CASE("the reference ICI table is built once, whichever thread asks first", "[refport][ici][k241]") {
-    constexpr int kThreads = 8;
+    constexpr std::size_t kThreads = 8;
     std::vector<std::shared_ptr<const netlab::packet::Format>> got(kThreads);
     std::vector<int> counted(kThreads, 0);
     {
         std::vector<std::jthread> pool;
-        for (int i = 0; i < kThreads; ++i) {
+        for (std::size_t i = 0; i < kThreads; ++i) {
             pool.emplace_back([i, &got, &counted] {
                 got[i] = netlab::refport::reference_ici_format("tdma_mac_ind");
                 counted[i] = netlab::refport::reference_ici_format_count().built;
             });
         }
     }
-    for (int i = 0; i < kThreads; ++i) {
+    for (std::size_t i = 0; i < kThreads; ++i) {
         REQUIRE(got[i] != nullptr);
         CHECK(got[i] == got[0]);
         CHECK(counted[i] == 137);
