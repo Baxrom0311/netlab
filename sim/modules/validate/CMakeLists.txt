@@ -13,6 +13,7 @@ add_library(netlab_validate
   src/case_eth_coax_collisions.cpp
   src/case_eth_switched_lan.cpp
   src/case_stb_root_and_path_cost.cpp
+  src/case_rpg_self_similar.cpp
   src/case_wlan_dcf.cpp
   src/case_wlan_pcf.cpp
   src/case_wlan_11e.cpp
