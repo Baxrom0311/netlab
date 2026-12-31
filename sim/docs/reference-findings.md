@@ -15984,7 +15984,8 @@ should not spend it again.
   under it (`kernel_include/opnet.h:141-143`, the TMM procedures; `ovis_entity.h:40-53`,
   `Ovis_Entity_From_Objid_Get`; all of `p_ets.h`), and `ospf/ospf_v2.pr.c:2749`, a shipped model,
   calls `Ovis_Entity_From_Objid_Get`, so the reference compiled its models with it set.
-- **Ours:** until 2026-12-31 `netlab_refport` defined `HOST_PC_INTEL_LINUX` and `OPD_PARALLEL` and
+- **Ours:** `sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`. Until 2026-12-31 it defined `HOST_PC_INTEL_LINUX` and `OPD_PARALLEL` and
   not `OPD_DES`, so `ref/src/ip_addr_v4.ex.c` took the non-simulation arm: 23 abort sites and 3
   recover sites (`inet_address_create`, `inet_address_mask`, `inet_address_range_*` and the rest,
   and `inet_addr_hash_table_item_insert`) printed to stderr and returned. It defines all three now.
