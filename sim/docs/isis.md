@@ -226,17 +226,22 @@ time), T-15 (three CSNPs, not four) and T-33 (the last PDU at 80.000 on a point-
    administrative-weight table beyond a wildcard match, and IPv6** are all out of scope above.
 6. **Multiple IS-IS processes per node** are not supported, as in the model (§19.18); the
    attribute tree allows them and row 0 is the only one read.
-7. **A node failed by the kernel before the IS-IS start time is not detected.** §4.1 reads the
-   node's `condition` attribute, which OPNET's kernel maintains; ours does not, so the check
-   reads the attribute if a configuration set one (the test harness does) and otherwise assumes
-   the node is up. A node that the kernel failed before the start time therefore starts IS-IS,
-   whose first PDU then goes nowhere. The `ip` module would have to keep a node-failed flag for
-   this to be exact (§21.4 assumes it does), and the contract keeps each module to its own
-   sources. The one *observable* consequence this gap used to have is gone: the IP event relay
-   could deliver a link recovery to a node that is down and then an INTERFACE_UP again when the
-   node recovered, which disabled the interface process for the rest of the run;
-   `link_fail_recover` now drops an INTERFACE_UP aimed at a circuit that is not in `Down`
-   (§24.19, T-38).
+7. **A node failed before the IS-IS start time never reaches §4.1's check** (since 2026-12-31,
+   finding K154). The kernel withholds every interrupt from a disabled node's modules, measured on
+   the reference's kernel (`sim/tools/opnet/probes/node-link-fail/`, runs `k`, `d` and `r`). A
+   node disabled from the start therefore never runs IS-IS at all, not even Init: no begsim, and
+   nothing B sends reaches it. A node failed during the run before the start time loses its
+   start-time self interrupt, and its recovery interrupt is still disabled by Init then, so IS-IS
+   stays in Wait for the rest of the run. Either way the "node failed at the IS-IS start time"
+   branch of §4.1, with its log line and its discards on Down interfaces, is not reached on the
+   reference's kernel or on ours: the interrupt that would run it is the one the kernel
+   withholds. Until 2026-12-31 ours interrupted a node disabled from the start, and a test pinned
+   that branch; the test now pins the silence. (Before that, this entry recorded that our kernel
+   kept no `condition`; it has kept the node's timeline since finding K152.) One consequence this
+   gap used to have is gone for its own reason: the IP event relay could deliver a link recovery
+   to a node that is down and then an INTERFACE_UP again when the node recovered, which disabled
+   the interface process for the rest of the run; `link_fail_recover` now drops an INTERFACE_UP
+   aimed at a circuit that is not in `Down` (§24.19, T-38).
 8. **The level-2 external-reachability TLV's modelled length** is ours (§9.4, §23.3): OPNET
    computes it with the IP-internal setter over a structure that is not layout-compatible, so the
    number it produces is not predictable from the sources.
