@@ -365,7 +365,37 @@ TEST_CASE("W35: the reference's receiver lock keeps the latest reception end and
     CHECK(nl_wlan_power_lock(&t, thresh, 0.2, thresh, 0.3, 0, 0, &refused) == NL_WLAN_POWER_NOISE);
     CHECK(t.rx_end_time == 0.1525000);
     // :194-201 a powerful frame the channel match made noise is promoted, and its Accept field is
-    // the one write this port refuses.
+    // left to the caller (nl_wlan_power_neighbor_reject, the test below).
     CHECK(nl_wlan_power_lock(&t, thresh, 0.4, 1e-9, 0.5, 1, 0, &refused) == NL_WLAN_POWER_VALID);
     CHECK(refused == NL_WLAN_POWER_REFUSED_ACCEPT_FIELD);
+}
+
+// wlan_power.ps.c:199-201 and wlan_ecc.ps.c:59-63: the promoted frame's "Accept" field, written by
+// the power stage and read back by the ecc stage, which then rejects the frame, in both WLAN formats.
+TEST_CASE("The reference's wlan_power marks a promoted frame as a neighbour BSS's and wlan_ecc rejects it",
+          "[refport][wlan][w35][accept]") {
+    packet::FormatRegistry reg;
+    REQUIRE(refport::register_wlan_formats(reg).has_value());
+    packet::PacketIdGenerator ids;
+    for (const char* format : {"wlan_mac", "wlan_control"}) {
+        INFO(format);
+        const auto fmt = reg.find(format);
+        REQUIRE(fmt != nullptr);
+        packet::Packet pk = packet::Packet::create(ids, SimTime{}, fmt);
+        REQUIRE(pk.set_int("Accept", 1).has_value());
+        // The wireless module's ecc, standing in: it accepts every frame.
+        const netmodel::Stage ecc = refport::wlan_ecc_stage(
+            [](netmodel::TransmissionData& td, const netmodel::StageContext&) { td.accept = true; });
+        netmodel::TransmissionData td;
+        netmodel::StageContext c;
+        c.packet = &pk;
+        CHECK(nl_wlan_ecc_neighbor_reject(&pk) == 0);
+        ecc(td, c);
+        CHECK(td.accept);
+        nl_wlan_power_neighbor_reject(&pk);
+        CHECK(pk.get_int("Accept").value_or(0) == -1);  // WLANC_NEIGHBOR_BSS_PKT_REJECT
+        CHECK(nl_wlan_ecc_neighbor_reject(&pk) != 0);
+        ecc(td, c);
+        CHECK_FALSE(td.accept);
+    }
 }

@@ -16,7 +16,6 @@
 #include "netlab/process/kp.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "netlab/refport/ref_wlan_power.h"
-#include "netlab/refport/unimplemented.hpp"
 #include "netlab/wireless/medium.hpp"
 #include "netlab/wireless/pipeline.hpp"
 
@@ -80,8 +79,10 @@ netmodel::Stage wlan_power_stage(const wireless::WirelessShared& shared, netmode
         const int status = nl_wlan_power_rx_state(*state, c.now.seconds(), td.rcvd_power_w, td.end_rx.seconds(),
                                                   td.match == netmodel::MatchStatus::Noise ? 1 : 0, jammer ? 1 : 0,
                                                   &refused);
-        if ((refused & NL_WLAN_POWER_REFUSED_ACCEPT_FIELD) != 0)
-            unimplemented("wlan_power.ps.c:199-201 (a promoted neighbour-BSS frame's Accept field)");
+        // :199-201, the reference's own call (src/ref_wlan_power.c), on the receiver's own copy of
+        // the frame (see below). wlan_ecc_stage reads it back; refused only for a non-jammer.
+        if ((refused & NL_WLAN_POWER_REFUSED_ACCEPT_FIELD) != 0 && c.packet != nullptr && c.packet->valid())
+            nl_wlan_power_neighbor_reject(&const_cast<packet::Packet&>(*c.packet));
         if ((refused & NL_WLAN_POWER_REFUSED_BEACON_EVAL) != 0 && c.packet != nullptr && c.packet->valid()) {
             // :246-260 and :272-285, the reference's own calls (src/ref_wlan_power.c). In scan mode
             // wlan_ap_reliability_eval reads OPC_TDA_RA_TX_CH_OBJID (wlan_support.ex.c:1157, :1165),
@@ -99,6 +100,21 @@ netmodel::Stage wlan_power_stage(const wireless::WirelessShared& shared, netmode
     };
 }
 
+// The reference's wlan_ecc stage, as far as it differs from the wireless module's: a frame the
+// wlan_power stage marked as a neighbouring BSS's is not accepted (wlan_ecc.ps.c:59-63). The medium
+// then hands it up all the same, with "Accept" 0, because the receiver locked on to it -- which is
+// what the reference's stage does at :87-93 (the field set to the verdict, OPC_TDA_RA_PK_ACCEPT
+// true). PROVENANCE: ADAPTED FROM THE REFERENCE. What is ours, stated: every other test of the
+// verdict is the wireless module's ecc, run first; the jammer branch (:37-45) and the 11g signal
+// extension (:95-112) are not ported, and no case on this medium has either.
+netmodel::Stage wlan_ecc_stage(netmodel::Stage ecc) {
+    return [ecc = std::move(ecc)](netmodel::TransmissionData& td, const netmodel::StageContext& c) {
+        if (ecc) ecc(td, c);
+        if (td.accept && c.packet != nullptr && c.packet->valid() && nl_wlan_ecc_neighbor_reject(c.packet) != 0)
+            td.accept = false;
+    };
+}
+
 std::expected<void, std::string> install_wlan_stages(wireless::WirelessShared& shared) {
     auto& p = shared.pipeline();
     if (auto r = p.replace(wireless::StageId::TxDel, wlan_txdel_stage()); !r)
@@ -107,6 +123,8 @@ std::expected<void, std::string> install_wlan_stages(wireless::WirelessShared& s
         return std::unexpected("installing the reference's wlan_ber failed: " + r.error());
     if (auto r = p.replace(wireless::StageId::Power, wlan_power_stage(shared, p.stage(wireless::StageId::Power))); !r)
         return std::unexpected("installing the reference's wlan_power failed: " + r.error());
+    if (auto r = p.replace(wireless::StageId::Ecc, wlan_ecc_stage(p.stage(wireless::StageId::Ecc))); !r)
+        return std::unexpected("installing the reference's wlan_ecc failed: " + r.error());
     return {};
 }
 
