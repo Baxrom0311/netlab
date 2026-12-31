@@ -177,6 +177,8 @@ the switch is a re-draw if the old key under salts moves the same way.
   | `wireless/tests/test_hidden_terminal.cpp`, light load | success above 0.9, one run | the same as `CHECK_NOFAIL`, and the measured band over 8 seeds: finding K214; the heavy-load ratio as a mean over the 8 seeds |
   | `wireless/tests/test_wireless_findings.cpp` W7, `test_wlan_dcf_findings.cpp` W40 and W32 | pinned counts | re-pinned, each with its range over 20 salts in the comment |
   | `model/tests/test_atm_devices.cpp`, the UNI call | pinned packets of a run cut at a drawn boundary | run to 1 s and re-pinned |
+  | `ospf/tests/test_lsadb.cpp`, acceptance 38 | one TransmitDelay per hop, unconditionally, every router starting at once | two cases, flooding and database exchange, in absolute ages; a Hello interval of 1 s takes the draw out (the comment says which two guards decide R1's own copy) |
+  | `tcp/tests/test_bbr_oracle.cpp`, fairness | index of six starts at one seed: mean 0.90, each 0.75 | the same two thresholds over 8 seeds times six starts: mean at least 0.90, fewer than 10 % of starts under 0.75. It is its own test, `netlab_tcp_bbr_fairness_sweep`, label `long`; `netlab_tcp_cc_oracle` keeps six starts at one seed |
 
 ## Distributions
 Own implementations, no `std::*_distribution`: uniform, exponential (inversion), normal (Box-Muller,
