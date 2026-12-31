@@ -250,9 +250,13 @@ yet (see `sim/HANDOFF.md`); they are listed as open items below.
 
 **A failed node's LDP since finding K154 (2026-12-31).** A node a failure of the run disables
 takes no interrupt until its recovery, and nothing is deferred (`sim/docs/process.md` 8.1c,
-measured in the reference). Two consequences for this module, both the reference models' own
-under that kernel and both pinned in `test_processes.cpp` ("the LDP path writes the reroute time
-and the recovery time"):
+measured in the reference for a node failed in the middle of a run by run `k` of the
+`node-link-fail` probe, where a failed node's scheduled self interrupts never arrive, then or
+after). Two consequences for this module follow, pinned in `test_processes.cpp` ("the LDP path
+writes the reroute time and the recovery time"). They are DERIVED from the reference's source and
+that rule, not observed on the reference: no run of the reference's MPLS models across a node
+failure has been made, and a VM probe of the first (a node down from 45 s to 70 s on a single
+path: its hello count at 90 s, its neighbour's adjacency, whether the LSP comes back) is planned.
 
 - **A hello that falls in an outage ends the node's hellos.** `mpls_discovery_mgr` schedules each
   hello from the one before (`mpls_discovery_mgr.pr.c:184-188`) and handles no failure or

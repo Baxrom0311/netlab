@@ -499,8 +499,12 @@ canvas, run dialog, node editor and process editor.
 `sim/modules/refport/ref/`. 44 ctest suites. The whole suite is about 3150 s; two cases dominate
 it (`netlab_validate_suite` ~756 s, `netlab_validate_case_eth_coax_collisions` ~1158 s) and are
 excluded with `-E "collisions|validate_suite"` while iterating. **There is no `ospf_convergence`
-test** -- `ospf-convergence` is a case *inside* `netlab_validate_suite`, and the only way to skip
-it is to skip that whole suite.
+test.** Those figures are of that date. Since 2026-12-23 there is no single `netlab_validate_suite`
+either: the suite is ten tests, one per case, `netlab_validate_suite_<case>`, so `ospf-convergence`
+is `netlab_validate_suite_ospf-convergence` and can be run or skipped by itself. The ten, the coax
+gate and the 21 `netlab_validate_suite_long_wlan_pcf_vs_dcf*` tests carry the label `long`. Since
+2026-12-30 they run from a Release tree with `ctest -L "long|agreement"` (`CLAUDE.md`, Building;
+`sim/docs/validation.md`, section 7.3).
 
 **The port of the reference's own code** (`sim/modules/refport/`, opened after the clean-room rule
 was lifted on 2026-12-18):

@@ -414,6 +414,30 @@ flush is a removal but not a delay sample). A capacity attribute of `+1e100` mea
 `op_q_insert_time(pk)` / `op_q_wait_time(pk)` report when a subqueue last took the packet in; the
 time travels in the packet, as the priority, stamp and creating module do.
 
+### 6.1 The statistics the kernel writes for a queue module (finding W51, 2026-12-30)
+
+A queue module carries two statistics no process model registers, because the reference's kernel
+writes them and so does this one:
+
+| statistic | opens with | a row is written | value |
+|---|---|---|---|
+| `queue.queue size (packets)` | `0` at the run's start | at every insertion a subqueue took and at every removal | the packets the module holds after it |
+| `queue.queuing delay (sec)` | no value (`Undefined`) | at each removal, after the size's row | the removal's instant less the instant that packet was inserted |
+
+Measured on 40 pairs of reference series (the `mac` queue of two stations over twenty seeds;
+the finding has the figures): every size row differs from the one before by exactly one packet, a
+packet inserted and removed in one instant writes two rows at that instant, and the delay rows sit
+exactly at the instants the size went down. `ProcessorModule::queue_stats_register` registers both
+for every queue module when the run starts - in module creation order, before any model runs, so a
+queue nothing ever enters still has its two opening rows - and through `stat_reg`, so
+`suppress_statistic` and an exhaustive selection apply to them as to any other statistic. A
+refused insertion and a removal from an empty subqueue write nothing.
+
+INFERRED, not measured (every queue captured has one subqueue and is never flushed): the size is
+the count over all the module's subqueues; a flush of a non-empty queue writes the size once and
+no delay; a processor module carries neither. NOT written: the reference's six other `queue.*`
+statistics and its `subqueue [i].*` set (finding W52, open).
+
 ## 7. Statistics
 
 `op_stat_reg("Group.Name", index, OPC_STAT_LOCAL|OPC_STAT_GLOBAL)` creates a statistic owned by
@@ -1060,6 +1084,16 @@ reaches another node's memory:
   name reach. Four models are marked today: `tr_mac_op_v2`, its child `tr_llc_interface_v2`,
   `oms_resource_manager` and `oms_simple_cpu`.
 
+**A pointer this product's own MAC does not publish (finding W53, 2026-12-31).** The reference's
+Ethernet MAC publishes `"auto address handle"`, the pool every MAC resolves its address in, and a
+reference model above a MAC reads it (`rpg_dispatcher.pr.c:593`). Our MAC keeps its addresses in
+its own table, so the shim's `oms_pr_attr_get` answers that one name on a `mac` record that lacks
+it with a pool built from the registry at the instant it is asked: every `mac` record's published
+`"address"`, in order, switch ports marked invalid destinations
+(`sim/modules/refport/src/ref_ip_support.cpp`, `native_mac_address_pool`). It is not refreshed,
+and it is read across the whole network - allowed only because its one reader, the RPG, is
+refused in a second partition; the rule above is what a second reader would need.
+
 ### 8.3 The reference's static state: the audit, and what happens to it between networks (finding K50; 2026-12-22)
 
 **The audit.** `python3 sim/tools/opnet/ref_state_audit.py` compiles every file under
@@ -1186,7 +1220,7 @@ applies as well: `traffic_growth_factor` is read from the `Traffic Scaling Facto
 attribute by the FIRST network in the process to build a CPU, and every later network in that
 process gets the same value whatever its own attribute says (finding K53).
 
-### 8.3 Compound attribute defaults: a model's attribute declarer (2026-12-22)
+### 8.3a Compound attribute defaults: a model's attribute declarer (2026-12-22)
 
 `FsmDef::attributes` carries a model's scalar attribute defaults and `Network::add_module` applies
 them. A compound default is not a value - it is a compound object with rows - and the reference's
@@ -1210,7 +1244,7 @@ The reference's models do their network-wide initialisation in their first invoc
 instant every module of the network shares and only one partition sees.
 `ProcessModelRegistry::add_network_init(name, fn)` is that work as this kernel does it:
 `Network::run_until` calls every one once per network, in the order they were added. It runs
-after every attribute declarer (8.3) and before the first begsim interrupt, on one thread, while
+after every attribute declarer (8.3a) and before the first begsim interrupt, on one thread, while
 nothing has run. A second init of the same name is refused. A failure ends the start of the run
 with it.
 

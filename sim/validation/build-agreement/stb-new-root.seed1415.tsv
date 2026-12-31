@@ -1,0 +1,22 @@
+# netlab-validate measured stb-new-root seed 1415
+(global)|Ethernet.Delay (sec)|mean	0.00019873874875809774
+ROOT.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time	0
+ROOT.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time	0
+SWITCH A.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time	13.137499999999999
+SWITCH A.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time	13.137499999999999
+SWITCH B.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time	10.4
+SWITCH B.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time	10.4
+SWITCH D.eth_switch|Bridge.Traffic Forwarded (packets/sec)|sum-per-time	17.212499999999999
+SWITCH D.eth_switch|Bridge.Traffic Received (packets/sec)|sum-per-time	17.212499999999999
+node_14.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	11542.6
+node_15.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	11712.5
+node_16.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	12796
+node_17.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	13072.200000000001
+node_20.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	12354.1
+node_21.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	11965.6
+node_22.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	11511.5
+node_23.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	11943.9
+node_24.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	12487.1
+node_25.mac|Ethernet.Traffic Received (bits/sec)|sum-per-time	13078.6
+node_4.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time	67338.899999999994
+node_5.hub|Ethernet.Traffic Received (bits/sec)|sum-per-time	0

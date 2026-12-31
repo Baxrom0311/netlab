@@ -1,0 +1,30 @@
+# netlab-validate measured wlan-dcf-two-station-refmac seed 1415
+(global)|Wireless LAN.Delay (sec)|mean	0.00030330605999997454
+(global)|Wireless LAN.Load (bits/sec)|sum-per-time	100000
+(global)|Wireless LAN.Media Access Delay (sec)|max	0
+(global)|Wireless LAN.Network Load (bits/sec)|sum-per-time	100000
+(global)|Wireless LAN.Retransmission Attempts (packets)|mean	0
+(global)|Wireless LAN.Throughput (bits/sec)|sum-per-time	100000
+a.ra_rx|radio receiver.busy|time-average	0.030399999999998928
+a.ra_tx|radio transmitter.busy|time-average	0.030327272699996931
+a.wireless_lan_mac|Wireless Lan.AP Connectivity|time-average	-1
+a.wireless_lan_mac|Wireless Lan.Backoff Slots (slots)|count-per-time	100
+a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (bits/sec)|sum-per-time	30400
+a.wireless_lan_mac|Wireless Lan.Control Traffic Rcvd (packets/sec)|sum-per-time	100
+a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (bits/sec)|sum-per-time	333600
+a.wireless_lan_mac|Wireless Lan.Data Traffic Sent (packets/sec)|sum-per-time	100
+a.wireless_lan_mac|Wireless Lan.Load (bits/sec)|sum-per-time	100000
+a.wireless_lan_mac|Wireless Lan.Load (packets/sec)|sum-per-time	100
+a.wireless_lan_mac|Wireless Lan.Media Access Delay (sec)|max	0
+a.wireless_lan_mac|Wireless Lan.Queue Size (packets)|time-average	0.061733939300001497
+a.wireless_lan_mac|Wireless Lan.Retransmission Attempts (packets)|mean	0
+b.ra_rx|radio receiver.busy|time-average	0.030327272699996931
+b.ra_rx|radio receiver.received power (W)|max	4.89821877679862e-09
+b.ra_rx|radio receiver.signal/noise ratio (dB)|mean	47.456521479181198
+b.ra_tx|radio transmitter.busy|time-average	0.030399999999998928
+b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (bits/sec)|sum-per-time	30400
+b.wireless_lan_mac|Wireless Lan.Control Traffic Sent (packets/sec)|sum-per-time	100
+b.wireless_lan_mac|Wireless Lan.Data Traffic Rcvd (bits/sec)|sum-per-time	333600
+b.wireless_lan_mac|Wireless Lan.Delay (sec)|mean	0.00030330605999997454
+b.wireless_lan_mac|Wireless Lan.Delay (sec)|min	0.00030330605999040472
+b.wireless_lan_mac|Wireless Lan.Throughput (bits/sec)|sum-per-time	100000

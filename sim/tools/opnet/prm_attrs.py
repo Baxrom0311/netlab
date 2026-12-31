@@ -427,6 +427,8 @@ GENERATED = [
     'wireless_lan/wlan_dispatch.pr.m',
     'wireless_lan/wlan_mac_interface.pr.m',
     'llm/llm_mac.pr.m',
+    'umts/umts_gtp.pr.m',
+    'umts/umts_sgsn.pr.m',
     # The models the bulk import landed (sim/tools/opnet/bulk_import.py land, sim/docs/bulk-import.md).
     'zigbee/802_15_4_mac.pr.m',
     'base/acb_fifo_ms.pr.m',
@@ -447,6 +449,9 @@ GENERATED = [
     'applications/traffic_engine.pr.m',
     'umts/umts_layer1_mgr.pr.m',
     'wimax/wimax_attribute_definer.pr.m',
+    # The bulk import's second landing (2026-12-30).
+    'ip/ip_attribute_definer.pr.m',
+    'ip/qos_attribute_definer.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's

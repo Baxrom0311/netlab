@@ -121,6 +121,7 @@ add_executable(netlab_device_coverage_tests tests/test_device_coverage.cpp tests
   tests/test_atm_devices.cpp
   tests/test_coax_devices.cpp tests/test_wlan_devices.cpp tests/test_ptp_multichannel_devices.cpp
   tests/test_llm_devices.cpp
+  tests/test_umts_devices.cpp
   tests/test_ip_arp_devices.cpp
   tests/census_figures.cpp)
 target_compile_definitions(netlab_device_coverage_tests PRIVATE
@@ -172,6 +173,15 @@ add_test(NAME netlab_device_refuses_eth_mac_v2_split
           "-DNETLAB_MESSAGE=eth_mac_v2 in more than one partition (it keeps network-wide state in file-scope variables)"
           -P ${CMAKE_SOURCE_DIR}/modules/refport/tests/expect_abort.cmake)
 set_tests_properties(netlab_device_refuses_eth_mac_v2_split PROPERTIES TIMEOUT 120)
+# A library GGSN under its document runs as an SGSN (finding K181) and its GTP reads the nil process
+# handle its search for the node's SGSN process left (finding K179), refused by name
+# (tests/test_umts_devices.cpp).
+add_test(NAME netlab_device_umts_ggsn_as_sgsn_nil_handle
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_device_coverage_tests>
+          -DNETLAB_CASE=[.umts_ggsn_as_sgsn_abort]
+          "-DNETLAB_MESSAGE=oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:731, finding K179)"
+          -P ${CMAKE_SOURCE_DIR}/modules/refport/tests/expect_abort.cmake)
+set_tests_properties(netlab_device_umts_ggsn_as_sgsn_nil_handle PROPERTIES TIMEOUT 300)
 # library/devices/module_attr_presets.tsv is what sim/tools/opnet/census/nd_mac_parameter_presets.py
 # reads out of the reference's .nd.m files today: which of its two `MAC Parameters` presets each
 # token-ring, FDDI, coax or point-to-point Ethernet MAC of each node model is given. Skipped (77) on a

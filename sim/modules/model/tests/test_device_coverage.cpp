@@ -148,6 +148,15 @@ extern "C" const char* __lsan_default_suppressions() {
            // tested only; the leak is the reference's and is not fixed.
            "leak:sna_host.pr.c\n"
            "leak:sna_sess_cntl.pr.c\n"
+           // The bulk import's second landing: qos_attribute_definer ("QoS Attribute Config") parses
+           // each queuing profile into a configuration it hands to the network-wide data base
+           // (oms_data_def_entry_insert, ref/src/qos_attribute_definer.pr.c:436 and :905 among
+           // others), allocated from a pool at ref/src/ip_qos_support.ex.c:1430, and frees none of it;
+           // the model has no termination block. Measured in this binary on 2026-12-31 by the
+           // bulk-completed devices case with no suppression: 4288 bytes in 67 allocations, every one
+           // under attr_def_wfq_profiles_info_parse (:421) or attr_def_custom_queuing_profiles_info_parse
+           // (:891). The leak is the reference's and is not fixed.
+           "leak:qos_attribute_definer.pr.c\n"
            // ip_traf_gen creates its ip_encap_req_v4 ICI once, in its state-variable initialiser
            // (ref/src/ip_traf_gen.pr.c:139), reuses it for every packet and never destroys it;
            // the model has no termination block. Measured 2026-12-23 with this line off: 160 bytes
@@ -202,6 +211,17 @@ extern "C" const char* __lsan_default_suppressions() {
            // nine run the 10 ms instead of ending at t = 0, LSan counts 101280 bytes in 1755
            // allocations under this line.
            "leak:llm_mac.pr.c\n"
+           // umts_gtp and umts_sgsn, the UMTS core network's (tests/test_umts_devices.cpp): what
+           // their begsim allocates for the run -- the state block's records and lists
+           // (refport/ref/src/umts_gtp.pr.c:558, :604, and the IP discovery's list at :385), the
+           // `udp_command_v3` ICI and the receive ports' records (:777-780, :805), and the SGSN's
+           // discovery list (umts_sgsn.pr.c:2158). Neither has a
+           // termination block (umts_gtp.pr.c:4279, umts_sgsn.pr.c:4723). Measured in this binary
+           // 2026-12-30 (GCC 15 Debug, tip a4803112, the three [umts] cases, no suppression for
+           // them): 2520 bytes in 52 direct allocations, every one with a frame in one of the two
+           // files, and 54672 bytes in 426 reachable only from those.
+           "leak:umts_gtp.pr.c\n"
+           "leak:umts_sgsn.pr.c\n"
            // A configured ip_traf_gen flow's table, allocated when the flows are read
            // (ref/src/ip_traf_gen.pr.c:203-226) and kept for the run. The Raw Packet Generator frees
            // nothing it allocates for the life of the run either: the dispatch record
@@ -793,6 +813,13 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         auto inst = model::instantiate_device(net, *nm);
         REQUIRE(inst.has_value());
         REQUIRE(inst->modules.size() == d.shape.processors + d.shape.transceivers);
+        // A GGSN's node type, which its document carries and the library does not apply yet
+        // (finding K181). Without it the GTP runs as an SGSN, finds no SGSN process in its node and
+        // reads a nil process handle (finding K179), which is refused by aborting
+        // (tests/test_umts_devices.cpp). STANDS IN until the branch that applies the documents'
+        // module values (C), as test_umts_devices.cpp's Helper does.
+        if (d.name.rfind("umts_ggsn_", 0) == 0)
+            net.set_attr(inst->module("gtp"), "UMTS node type", process::AttrValue{std::int64_t{1}});
         if (radio) {
             // Its radios on a medium of their own (wireless::attach_to_radio_medium), each
             // transmitter with the receiver that feeds the same MAC, so that they register the
@@ -923,7 +950,11 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
         return std::any_of(std::begin(kK173), std::end(kK173),
                            [&why](std::string_view m) { return why.find(m) != std::string::npos; });
     };
+    // The UMTS core network's six (tests/test_umts_devices.cpp) end at t = 0 when their GTP reads
+    // no loopback address, so the two of them whose node holds several matches are counted apart.
+    const auto umts = [](const std::string& name) { return name.rfind("umts_", 0) == 0; };
     for (const auto& name : k173) {
+        if (umts(name)) continue;
         INFO("its node holds several matches of a neighbour-scoped search: " << name);
         CHECK(got_ended.count(name) == 0);  // K173
     }
@@ -946,13 +977,26 @@ TEST_CASE("every device the transceiver mapping unlocked runs through the kernel
                 }))
                 k173_bulk.push_back(name);
     for (const auto& name : k173_bulk) std::cout << "several matches of a neighbour-scoped search, bulk-completed: " << name << '\n';
-    CHECK(k173.size() - k173_bulk.size() == 24);
+    const auto k173_umts = static_cast<std::size_t>(std::count_if(k173.begin(), k173.end(), umts));
+    CHECK(k173_umts == 2);  // umts_ggsn_atm8_ethernet8_slip8_adv, umts_sgsn_ethernet_atm9_slip_adv
+    CHECK(k173.size() - k173_bulk.size() - k173_umts == 24);
     CHECK(k173_bulk == std::vector<std::string>{"mip_wlan_ethernet_slip4_adv", "wlan2_router_adv",
                                                  "wlan_ethernet_router_adv", "wlan_ethernet_slip4_adv",
                                                  "wlan_fddi2_tr2_router_adv"});
+    // And the six UMTS devices, at t = 0 when the GTP finds no loopback address
+    // (ref/src/umts_gtp.pr.c:3421): the documents' loopback rows are carried and not applied
+    // (finding K181). test_umts_devices.cpp is their D3. Until finding K192 closed they ended one
+    // step earlier, on UDP's port, which the GTP asked for before UDP's begsim had run.
+    constexpr std::string_view kLoopbackEnd = "The IP address of the loopback interface cannot be read";
     const std::map<std::string, std::string, std::less<>> want_ended{
         {"fddi_station_adv", "either zero or several FDDI MAC processes found in the interface"},
         {"tr_station_adv", "Either zero or several Token Ring MAC processes found in the interface"},
+        {"umts_ggsn_atm8_ethernet8_slip8_adv", std::string(kLoopbackEnd)},
+        {"umts_ggsn_ethernet2_slip8_adv", std::string(kLoopbackEnd)},
+        {"umts_ggsn_slip8_adv", std::string(kLoopbackEnd)},
+        {"umts_sgsn_ethernet9_atm_slip_adv", std::string(kLoopbackEnd)},
+        {"umts_sgsn_ethernet_atm9_slip_adv", std::string(kLoopbackEnd)},
+        {"umts_sgsn_ethernet_atm_slip9_adv", std::string(kLoopbackEnd)},
     };
     CHECK(got_ended.size() == want_ended.size());
     for (const auto& [name, why] : want_ended) {

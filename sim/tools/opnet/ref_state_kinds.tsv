@@ -341,6 +341,15 @@ oms_rr.ex.c	init_done	handle	once-flag: the table and the pool were created (:14
 oms_rr.ex.c	pmh.0	handle	a pool handle from the kernel shim (:203-205)
 oms_rr.ex.c	rr_callback_info_pmh	handle	a pool handle from the kernel shim (:160)
 umts_gtp_support.ex.c	hlr_dbase_hash_table	network	the HLR database of this network's subscribers, by address (read at :266; filled by a model not ported)
+umts_gtp.pr.c	fast_ip_addr_table_hdl.0	handle	the IP NATO table's handle, looked up by name and cached in umts_gtp_ptmsi_from_ip_addr_get (:2654-2663)
+umts_logical_ch_support.ex.c	global_logical_ch_count	network	unread state, never written after its initialiser (:31); classified network, the conservative kind
+umts_logical_ch_support.ex.c	global_logical_ch_tos_by_ue	network	the logical channels of every UE of the network by type of service, allocated on first use (:84-95)
+umts_logical_ch_support.ex.c	global_logical_chs_by_ue	network	the logical channels of every UE of the network, allocated on first use (:68-79)
+umts_logical_ch_support.ex.c	global_logical_sig_ch_count	network	unread state, never written after its initialiser (:36); classified network, the conservative kind
+umts_logical_ch_support.ex.c	global_logical_sig_ch_mappings	network	the signalling-channel hash tables of every UE of the network, allocated on first use (:244-266)
+umts_logical_ch_support.ex.c	global_logical_sig_chs_by_ue	network	the signalling channels of every UE of the network, allocated on first use (:237-260)
+umts_logical_ch_support.ex.c	umts_functions_registered.0	handle	once-flag: the UMTS queue-management call-backs were put in OmsI_Arch_Specific_Func_Table (:385-394)
+umts_sgsn.pr.c	cn_ids_verified	handle	once-flag: the uniqueness of the network's CN IDs was checked (:108, :2161-2165); a second network in the process skips the check
 igrp_notif_log_support.ex.c	igrp_attr_setting_log_handle	handle	a log handle from the kernel shim, created once in igrp_notif_log_init (:60-100) and only passed to op_prg_log_entry_write after
 igrp_notif_log_support.ex.c	igrp_conf_log_handle	handle	a log handle from the kernel shim, created once in igrp_notif_log_init (:60-100) and only passed to op_prg_log_entry_write after
 igrp_notif_log_support.ex.c	igrp_results_log_handle	handle	a log handle from the kernel shim, created once in igrp_notif_log_init (:60-100) and only passed to op_prg_log_entry_write after
@@ -1309,3 +1318,37 @@ x25_funcs.ex.c	dp_pmh.6	handle	a Pmohandle from the kernel shim (bulk import, by
 x25_funcs.ex.c	list_init.1	handle	a once-flag (bulk import, by name: list_init)
 x25_funcs.ex.c	max_address.2	network	unread state; classified network, the conservative kind, by the bulk import (assigned at :855)
 x25_funcs.ex.c	x25_address_mapping_list_ptr.0	network	unread state; classified network, the conservative kind, by the bulk import (assigned at :1236)
+ip_attribute_definer.pr.c	IpaT_Pdf_Names.1	constant	the distribution names, a static const table (:135)
+ip_attribute_definer.pr.c	ip_attr_notif_log_initialized.0	handle	once-flag: the notification log handle was created (:541-553)
+qos_attribute_definer.pr.c	ip_attr_notif_log_initialized.0	handle	once-flag: the notification log handle was created (:1317-1329)
+ip_pim_sm_support.ex.c	Ip_Pim_Next_Routing_Convg_Stat_Index	network	hands out a convergence statistic index per multicast group (:2155-2158)
+ip_pim_sm_support.ex.c	Ip_Pim_Routing_Convg_Stat_Index_Hash_Table	network	the multicast groups of the network seen so far, keyed by address (:2139-2146)
+ip_pim_sm_support.ex.c	convergence_stat_names	constant	two statistic names, initialised in the declaration (:32-36)
+ip_pim_sm_support.ex.c	parent_convergence_stat_names	constant	two statistic names, initialised in the declaration (:38-)
+ip_pim_sm_support.ex.c	times_called.0	network	this run already wrote up to five RP-address log messages (:2029-2074)
+ip_pim_sm_support.ex.c	dr_entry_pmh.23	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	dr_entry_pmo_defined.24	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	hello_msg_pmh.19	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	hello_msg_pmo_defined.20	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	join_prune_list_elem_pmh.9	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	join_prune_list_elem_pmo_defined.10	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	join_prune_msg_pmh.13	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	join_prune_msg_pmo_defined.14	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	join_prune_src_pmh.7	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	join_prune_src_pmo_defined.8	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	msg_pmh.11	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	msg_pmo_defined.12	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	nbr_entry_pmh.21	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	nbr_entry_pmo_defined.22	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	out_intf_table_entry_pmh.3	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	out_intf_table_entry_pmo_defined.4	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	pkt_count_entry_pmh.1	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	pkt_count_entry_pmo_defined.2	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	reg_msg_pmh.17	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	reg_msg_pmo_defined.18	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	reg_stop_msg_pmh.15	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	reg_stop_msg_pmo_defined.16	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	rp_info_pmh.5	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	rp_info_pmo_defined.6	handle	once-flag: the pool beside it was defined
+ip_pim_sm_support.ex.c	rte_entry_pmh.25	handle	a pool handle from the kernel shim
+ip_pim_sm_support.ex.c	rte_entry_pmo_defined.26	handle	once-flag: the pool beside it was defined
