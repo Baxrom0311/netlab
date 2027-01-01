@@ -367,9 +367,11 @@ kernel's external source, so at the end time every model event runs before endsi
   KP exists) and are marked as such in the coverage table. Discovery results are ordered by
   handle, never by registration order (registration from several partitions is concurrent).
 * **Per-process random stream**: `rng::Rng(seed, stream_id, substream)` with
-  `stream_id = (node objid << 32) | module objid`, `substream = per-module process counter`
-  (root 0, then 1, 2, ... never reused). It does not depend on the creation order across modules,
-  on partitions or on threads.
+  `stream_id = rng::name_key("node.module")`, the hash of the module's full name (since
+  2026-12-31; until then `(node objid << 32) | module objid`, which any object created earlier
+  shifted -- `rng.md`, "A stream is keyed by a name"), `substream = per-module process counter`
+  (root 0, then 1, 2, ... never reused). It does not depend on what else the network holds, on the
+  order anything was created in, on partitions or on threads.
 * **A reference name this product also uses (2026-12-24).** The reference's `wlan_dispatch` creates
   its MAC by name (`refport/ref/src/wlan_dispatch.pr.c:157-158`). `wlan_mac` and
   `wlan_mac_interface` are names of the wireless module's own models, so the reference's two are

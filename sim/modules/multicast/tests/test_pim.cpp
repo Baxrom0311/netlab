@@ -437,6 +437,22 @@ TEST_CASE("acceptance 37, 38: the switchover joins towards the source and draws 
     TopologyB t;
     t.receiver(20.0);
     t.source(50.0, 120.0);
+    // The first data packet leaves at 50 s and draws the register-stop at once; registers are
+    // then suppressed for uniform(0.5, 1.5) x 60 s, so until 80 s at the earliest whatever is
+    // drawn. Read the flag THERE. Until 2026-12-31 it was read at the end of the run, 130 s, where
+    // it is false only by the draw: the source stops at 120 s, and a suppression that runs out
+    // between then and 130 s turns the flag back on with no data left to draw a second
+    // register-stop. That is 10 s of the 60 s range, and 5 of 20 re-draws of the random streams
+    // landed in it (sim/docs/rng.md) with nothing wrong.
+    t.net.run_to(79.0);
+    {
+        const PimSm* early = t.net.pim("R1");
+        REQUIRE(early != nullptr);
+        REQUIRE(early->routes().size() == 1);
+        CHECK(t.net.pim("R2")->register_stops_sent() == 1);
+        CHECK_FALSE(early->routes().at(0).send_register_msgs);
+        CHECK(early->routes().at(0).send_reg.valid());
+    }
     t.net.run(130.0);
     const PimSm* p1 = t.net.pim("R1");
     const PimSm* p2 = t.net.pim("R2");
@@ -465,8 +481,9 @@ TEST_CASE("acceptance 37, 38: the switchover joins towards the source and draws 
     REQUIRE(sg.oifs.size() == 1);
     CHECK(sg.oifs[0].out_intf == 1);
     CHECK(sg.oifs[0].downstream_entry);
+    // One register-stop, or two when the suppression ran out while the source was still sending.
     CHECK(p2->register_stops_sent() >= 1);
-    CHECK_FALSE(sg.send_register_msgs);
+    CHECK(p2->register_stops_sent() <= 2);
     // The suppression interval is uniform(0.5, 1.5) x 60 s, so it lies in [30, 90] s.
     CHECK(sg.send_reg.valid());
 

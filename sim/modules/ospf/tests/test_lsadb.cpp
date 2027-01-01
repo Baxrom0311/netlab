@@ -3,6 +3,7 @@
 #include <memory>
 
 #include <catch2/catch_test_macros.hpp>
+#include <string>
 
 #include "netlab/ospf/processes.hpp"
 #include "ospffix.hpp"
@@ -290,44 +291,111 @@ TEST_CASE("acceptance 37: an LSA is never aged by time and never refreshed") {
     CHECK(topo.router("R2")->lsas_originated < 10);
 }
 
-TEST_CASE("acceptance 38: flooding ages an LSA by one TransmitDelay per hop") {
+// The age of R1's router-LSA along a chain R1 - R2 - R3 - R4 - R5, TransmitDelay 1 s everywhere.
+//
+// The reference adds TransmitDelay to an LSA's age in exactly two places: when it floods it out
+// of an interface (ospf_area_v2.ex.c:1220) and when it retransmits it to a neighbour
+// (ospf_neighbor_v2.ex.c:1485). Both write the SENDER's stored copy and send that, so a router's
+// own copy counts the interfaces it flooded the LSA out of. An LSA sent in answer to a Link State
+// Request is copied out with the age it is stored with: no increment. Ours has the same two
+// places (src/flood.cpp, src/neighbor_proc.cpp) and the same plain copy (src/receive.cpp).
+//
+// So "one TransmitDelay per hop" is the rule for an LSA that travels by FLOODING, and only that.
+// Until 2026-12-31 this was one case, with every router starting at 5 s, that stated the per-hop
+// rule unconditionally; which adjacency came up first was left to the Hello offsets, which are
+// drawn, and under another draw R5 got the LSA by database exchange and read 3 where the rule
+// said at least 4 (2 of 20 re-draws, sim/docs/rng.md). Nothing was wrong but the statement. The
+// two ways are now two cases, each made certain by a start time and each exact.
+//
+// R1's OWN copy is settled by two guards, which the reference has and ours has line for line:
+//   MinLSInterval, 5 s  ospf_area_v2.ex.c:1463   src/lsadb.cpp, min_ls_interval_blocks
+//   MinLSArrival, 1 s   ospf_lsa_v2.ex.c:1420    src/arrival.cpp, "too soon to add"
+// R1 originates a first router-LSA, with no neighbour, the moment it starts. R2 gets that one in
+// the database exchange. When the adjacency is full R1 originates the one with the link in it:
+//   - less than 4 s after it started: MinLSInterval holds the new LSA back to start + 5 s, R2
+//     has by then held the first for more than MinLSArrival, takes the new one and acknowledges
+//     it. R1 sent it once: age 1.
+//   - 5 s or more after it started: nothing holds it back, it is flooded in the same instant
+//     as the update that answers R2's request, and R2, which installed the first LSA that
+//     instant, discards it unacknowledged (RFC 2328 section 13 step 5a does the same). R1
+//     retransmits it once, RxmtInterval + U(0,1) later, and R2's delayed acknowledgement
+//     (RxmtInterval / 2 + U(0,1)) is back before a second retransmission: age 2. Between 4 s and
+//     5 s the held-back LSA still arrives inside MinLSArrival: age 2 again.
+// Which of the two happens is when R2's next Hello falls after R1 starts, and with the default
+// HelloInterval of 10 s that is a draw: MEASURED 2026-12-31, GCC 15.2 Release, 20 re-draws of
+// every stream, 6 read 1 and 14 read 2, every other router one TransmitDelay per flooding hop
+// above it in all 20. The cases below take the draw out: HelloInterval is 1 s, the Hello jitter
+// is a tenth of the interval, so the adjacency is full within 1.2 s of R1 starting and the
+// first branch is the only one. The second is not made certain by anything a start time or an
+// interval can set, and is recorded here rather than asserted.
+namespace {
+struct Chain {
     Topology topo;
-    const char* addrs[5][2] = {{"10.0.1.1", ""},
-                               {"10.0.1.2", "10.0.2.1"},
-                               {"10.0.2.2", "10.0.3.1"},
-                               {"10.0.3.2", "10.0.4.1"},
-                               {"10.0.4.2", ""}};
-    for (int k = 0; k < 5; ++k) {
-        std::vector<std::pair<std::string, std::string>> ifs;
-        ifs.emplace_back(addrs[k][0], "255.255.255.0");
-        if (addrs[k][1][0] != '\0') ifs.emplace_back(addrs[k][1], "255.255.255.0");
-        const std::string id = std::to_string(k + 1) + "." + std::to_string(k + 1) + "." +
-                               std::to_string(k + 1) + "." + std::to_string(k + 1);
-        topo.add(p2p_router("R" + std::to_string(k + 1), ifs, id));
-    }
-    for (int k = 0; k < 4; ++k) {
-        const std::int32_t a_if = k == 0 ? 0 : 1;
-        topo.connect(Link{"R" + std::to_string(k + 1), a_if, "R" + std::to_string(k + 2), 0, 1.0});
-    }
-    REQUIRE(topo.run(200.0).has_value());
-
-    // R1's own router-LSA, as each router sees it: age = (hops) * (int)TransmitDelay = hops.
-    for (int k = 1; k <= 5; ++k) {
-        OspfRouter* r = topo.router("R" + std::to_string(k));
-        REQUIRE(r != nullptr);
-        const std::vector<LsaRef>* list = lsas(*r, a4("0.0.0.0"), LsaType::RouterLinks);
-        REQUIRE(list != nullptr);
-        CHECK(list->size() == 5);
-        const LsaRef* r1_lsa = nullptr;
-        for (const LsaRef& l : *list) {
-            if (l->header.router_id == a4("1.1.1.1")) r1_lsa = &l;
+    // R2, R3 and R4 start at 5 s; R1 and R5 start when told, long after those are adjacent.
+    Chain(double r1_start, double r5_start) {
+        const char* addrs[5][2] = {{"10.0.1.1", ""},
+                                   {"10.0.1.2", "10.0.2.1"},
+                                   {"10.0.2.2", "10.0.3.1"},
+                                   {"10.0.3.2", "10.0.4.1"},
+                                   {"10.0.4.2", ""}};
+        for (int k = 0; k < 5; ++k) {
+            std::vector<std::pair<std::string, std::string>> ifs;
+            ifs.emplace_back(addrs[k][0], "255.255.255.0");
+            if (addrs[k][1][0] != '\0') ifs.emplace_back(addrs[k][1], "255.255.255.0");
+            const std::string id = std::to_string(k + 1) + "." + std::to_string(k + 1) + "." +
+                                   std::to_string(k + 1) + "." + std::to_string(k + 1);
+            NodeSpec r = p2p_router("R" + std::to_string(k + 1), ifs, id);
+            r.hello_interval = 1.0;  // see above: full within 1.2 s of a start, whatever is drawn
+            r.dead_interval = 4.0;
+            if (k == 0) r.start_time = r1_start;
+            if (k == 4) r.start_time = r5_start;
+            topo.add(r);
         }
-        REQUIRE(r1_lsa != nullptr);
-        // R1's own copy was incremented once per interface it flooded out of (one here); every
-        // further hop adds one more.
-        CHECK((*r1_lsa)->header.age >= k - 1);
-        CHECK((*r1_lsa)->header.age <= k);
+        for (int k = 0; k < 4; ++k) {
+            const std::int32_t a_if = k == 0 ? 0 : 1;
+            topo.connect(Link{"R" + std::to_string(k + 1), a_if, "R" + std::to_string(k + 2), 0, 1.0});
+        }
     }
+    // The age of R1's router-LSA as router k (1-based) stores it, or -1.
+    int age_at(int k) {
+        OspfRouter* r = topo.router("R" + std::to_string(k));
+        if (r == nullptr) return -1;
+        const std::vector<LsaRef>* list = lsas(*r, a4("0.0.0.0"), LsaType::RouterLinks);
+        if (list == nullptr || list->size() != 5) return -1;
+        for (const LsaRef& l : *list)
+            if (l->header.router_id == a4("1.1.1.1")) return l->header.age;
+        return -1;
+    }
+};
+}  // namespace
+
+TEST_CASE("acceptance 38: flooding ages an LSA by one TransmitDelay per hop") {
+    // R1 starts last, at 100 s, so the LSA it floods at 105 s meets four routers already
+    // adjacent and reaches every one of them by flooding.
+    Chain c(100.0, 5.0);
+    REQUIRE(c.topo.run(400.0).has_value());
+    // R1 sent it once. Each router RECEIVES the sender's stored age and STORES that plus one
+    // for the interface it flooded the LSA onward out of: one more per hop from R1 to R4, and
+    // R5, with nowhere further to send it, keeps what R4 sent.
+    CHECK(c.age_at(1) == 1);
+    CHECK(c.age_at(2) == 2);
+    CHECK(c.age_at(3) == 3);
+    CHECK(c.age_at(4) == 4);
+    CHECK(c.age_at(5) == 4);
+}
+
+TEST_CASE("acceptance 38: an LSA learnt by database exchange keeps the sender's stored age") {
+    // R1 starts at 100 s and R5 last, at 200 s. R1's LSA has reached R4 by flooding, three hops,
+    // and R4 had no neighbour to flood it on to: it stores what it received. R5 then learns it
+    // from R4 in the database exchange, in an update that answers its Link State Request, and
+    // that adds nothing: one less than the same LSA flooded to it carries in the case above.
+    Chain c(100.0, 200.0);
+    REQUIRE(c.topo.run(400.0).has_value());
+    CHECK(c.age_at(1) == 1);
+    CHECK(c.age_at(2) == 2);
+    CHECK(c.age_at(3) == 3);
+    CHECK(c.age_at(4) == 3);  // received, and never flooded onward
+    CHECK(c.age_at(5) == 3);  // R4's stored age, unchanged by the exchange: not 4
 }
 
 TEST_CASE("acceptance 38: a fractional TransmitDelay is truncated to whole seconds") {
