@@ -1828,6 +1828,21 @@ def render_full_export(meta, rows, fmeta, frows, devices, after):
     return out
 
 
+# A decision on a cause, rendered beside it: why it stays as it is. Keyed by the cause's text.
+CAUSE_DECISIONS = {
+    'defined nowhere, declared in haipe_support.h': (
+        'Left refused (2026-12-31): `haipe/haipe_support.ex.c` is in neither export of the reference -- only '
+        '`include/haipe_support.h` is -- so this is a missing reference source, not a shim gap, and writing '
+        'the support file from its header and seven callers is not a shim\'s work.'),
+    'digest differs between 1 and 2 threads': (
+        'Inherited from main, not a shim cause (2027-01-01): measured three times on main `71a68ab4` and '
+        'three times on `sim/shim-run-causes` `7eb59c6e`, GCC 15.2 Debug, the split on every run of both, and '
+        'the digests differ from run to run at one thread count as well. `tcp_traffic_analyzer.pr.c:175` reads '
+        'the stack buffer `pkt_proc_delay_dist_args[512]`, which no attribute of the census writes, so what it '
+        'reads is what the stack held (finding K165\'s measurement); the fix is K166 (a per-file zero-init).'),
+}
+
+
 def node_passes_only(r):
     """Passes in its node and not alone: a model this label is given is NOT an alone pass."""
     return r['stage'] != 'pass' and not r['native'] and r['facts'].get('node-stage') == 'pass'
@@ -2059,9 +2074,10 @@ def render(meta, rows, devices):
     w('### Each cause: the models it stops and the devices it would unblock')
     w('')
     for i, (ng, nf, nm, nt, key, models, gained) in enumerate(cause_rows, 1):
-        w('%d. **%s** -- stops %s.%s' % (
+        w('%d. **%s** -- stops %s.%s%s' % (
             i, md(key), ', '.join('`%s`%s' % (m, '' if len(rows[m]['causes']) == 1 else '*') for m in models),
-            (' Unblocks %s.' % ', '.join('`%s`' % d for d in gained)) if gained else ''))
+            (' Unblocks %s.' % ', '.join('`%s`' % d for d in gained)) if gained else '',
+            (' ' + CAUSE_DECISIONS[key]) if key in CAUSE_DECISIONS else ''))
     w('')
     w('A `*` marks a model this cause does not stop alone: other causes at the same stage stop it too.')
     w('')
@@ -2373,7 +2389,7 @@ def record_flow_sites(files, models):
             continue
         found, err = flow_gate.counts_for(clang, os.path.join(REF_SRC, f),
                                           [os.path.join(REFPORT, 'include'), REF_INCLUDE],
-                                          ['HOST_PC_INTEL_LINUX', 'OPD_PARALLEL', 'OPD_DES'])
+                                          ['HOST_PC_INTEL_LINUX', 'OPD_PARALLEL', 'OPD_DES', 'VOSD_NO_FIN='])
         if found is None:
             raise SystemExit('bulk_import: clang does not compile %s, so the flow gate measures nothing' % f)
         lines.append(('%-30s %s' % (f, ' '.join('%s=%d' % (k, found[k]) for k in flow_gate.CLASSES if k in found))).rstrip())

@@ -278,7 +278,13 @@ Result<std::vector<Wlan11eNode>> build_wlan_11e_study(process::Network& net, wir
                                 {"BSS Identifier", n.bss},
                                 {"Transmit Power", 0.003},
                                 {"AP Beacon Interval", n.beacon_interval},
-                                {"Buffer Size", std::int64_t{2024000}},
+                                // Finding W64: the .nt.m sets 2 024 000 bits on the three access
+                                // points only (a big-endian 32-bit value in each of their records);
+                                // a station keeps wlan_dispatch.pr.m's default, 256 000. Until
+                                // 2027-01-01 every node had 2 024 000, so a station scanning for a
+                                // new AP held all the traffic of its scan where the reference's held
+                                // about 21 frames.
+                                {"Buffer Size", std::int64_t{n.access_point ? 2024000 : 256000}},
                                 {"Roaming Capability", std::int64_t{n.access_point ? 0 : 1}}})
             if (auto r = set_field(net, *p, field, v); !r) return std::unexpected(r.error());
         auto hcf = row_of(net, *p, "HCF Parameters");
