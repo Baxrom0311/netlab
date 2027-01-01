@@ -995,7 +995,11 @@ network-wide state and is confined to one partition (finding K50). A builder sta
 medium's partition anyway, so nothing breaks, but a test that counts through a cast to
 `process::models::Sink` reads 0 there. For that reason the `[k221]` draw case in
 `netlab_device_coverage_tests` counts the MSDUs each MAC hands up (`WlanMac::msdus_delivered`),
-not the MAC's "Data Traffic Rcvd", which counts frames the MAC overhears as well.
+not the MAC's "Data Traffic Rcvd", which counts frames the MAC overhears as well. That is the
+reference's statistic as it stands: `wireless_lan/wlan_mac.pr.c:4871-4874`, in
+`wlan_physical_layer_data_arrival`, writes "Data Traffic Rcvd" for every error-free data frame of
+a supported PHY before it reads the frame's destination (`:4900`), and `WlanMac::note_rcvd`
+(`src/mac.cpp`) is called at the same point, before `process_data_frame` looks at the address.
 
 ### 7.1 Air time charged for the whole frame
 
