@@ -554,11 +554,12 @@ TEST_CASE("an RPG row addressed to a switch port of another partition is refused
 // no recovery interrupt ("failure intrpts" and "recovery intrpts" are "disabled" in the settings of
 // ethernet/ethernet_mac_v2.pr.m, read with sim/tools/opnet/prm_attrs.py; ethernet_station_adv.nd.m
 // does not set them), and neither does ours (ethernet/src/mac.cpp declares begsim and endsim only).
-// It is what reaches the MAC next, here a's frame after 2 s. The reference's MAC asks for the
-// package in that INIT (ethernet/ethernet_mac_v2.pr.c:569, in ethernet_mac_sv_init, called from the
-// INIT state's enter executives at :2210), and the package ends the run when asked for after an
-// address of the category was resolved (utilities/oms/oms_auto_addr_support.ex.c:139-146); ours ends
-// it in the same words. The MAC is not added to the table, and no one drew from a table that lacked
+// It is what reaches the MAC next: here the first bit of the frame a sends at 2.001 s (it sends
+// every 10 ms from 1 ms), one link delay (1 us) later, at 2.001001 s. The reference's MAC asks for
+// the package in that INIT (ethernet/ethernet_mac_v2.pr.c:569, in ethernet_mac_sv_init, called from
+// the INIT state's enter executives at :2210), and the package ends the run when asked for after an
+// address of the category was resolved (utilities/oms/oms_auto_addr_support.ex.c:139-146); ours
+// ends it in the same words. The MAC is not added to the table, and no one drew from a table that lacked
 // it by mistake.
 TEST_CASE("a station enabled after the start ends the run when its MAC registers, as the reference's package does",
           "[devices][ptp_multichannel][w53]") {
@@ -576,7 +577,7 @@ TEST_CASE("a station enabled after the start ends the run when its MAC registers
     INFO(w.net->end_message());
     CHECK(w.net->end_message().find("Incorrect function call sequence") != std::string::npos);
     CHECK(w.net->end_message().find("for the address category \"MAC Addresses\"") != std::string::npos);
-    CHECK(w.net->end_time().ps() == SimTime::from_seconds(2.0).ps());
+    CHECK(w.net->end_time().ps() == std::int64_t{2'001'001'000'000});  // 2.001 s + 1 us
     // Before the recovery a ran: it sent, and b's MAC, in the frozen table or not, took nothing.
     CHECK(w.frames("a", "hub_tx0", true, 0) > 100);
     CHECK_FALSE(w.net->mac_addresses().find(2).has_value());

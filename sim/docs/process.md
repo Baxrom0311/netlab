@@ -785,7 +785,14 @@ enabled (run `r`, at 2 s), its recovery interrupt is its modules' FIRST invocati
 their initial state then; what follows from that follows from the clock, not from a special case:
 a self interrupt INIT schedules for an earlier time is refused as a time in the past (the reference
 raises "Cannot schedule event for past time" for each, ours reports "interrupt scheduled in the
-past"), and `op_pk_send_delayed` counts from the enable. A withheld begsim still starts the regular
+past"), and `op_pk_send_delayed` counts from the enable. That is a module that takes recovery
+interrupts, as every module of the probe's process did (failure and recovery interrupts network
+wide); a module that takes none is first invoked by its next interrupt after the enable and runs its
+initial state then: `ethernet_mac_v2` (`recovery intrpts` "disabled" in the settings of
+`ethernet/ethernet_mac_v2.pr.m`, and in ours, `sim/modules/ethernet/src/mac.cpp`) runs INIT at the
+next frame or statistic wire that reaches it (the reference's setting read, not run; ours pinned by
+`netlab_device_coverage_tests "[w53]"`, a station enabled at 2 s whose MAC first runs when a frame's
+first bit reaches it at 2.001001 s). A withheld begsim still starts the regular
 sequence it would have started (not measured, ours). Until 2026-12-31 such a node kept its
 interrupts, a choice made unmeasured because IS-IS's "node failed at the IS-IS start time" reads as
 the kernel interrupting one: it does not, and that IS-IS path is not reached on the reference's
