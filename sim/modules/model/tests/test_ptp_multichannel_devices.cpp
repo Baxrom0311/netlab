@@ -447,6 +447,99 @@ TEST_CASE("an RPG row addressed to a switch port's MAC address ends the run in t
     CHECK(w.net->end_message().find("registered as invalid destination (e.g. a switch MAC)") != std::string::npos);
 }
 
+// ---- the "MAC Addresses" pool across partitions (finding W53; the pool's move, B1) ----------------
+// The RPG reads the pool in its third begin-of-run wave, and until the pool was frozen before the
+// run it was built from the registry at that instant: every `mac` record that had published its
+// "address" by then. A MAC in another partition publishes in ITS second wave, with nothing ordering
+// the two partitions within the instant, so what the RPG found depended on how far the other
+// partition had got. The RPG models keep network-wide C state and stay confined to one partition
+// (ref_network_wide_models.inc); what is placed in the other partition here is the destination's
+// MAC, which is what the pool is asked about. The result must be the one-partition result, with
+// either partition holding the RPG, at every thread count.
+namespace {
+struct PoolRun {
+    bool ended = false;
+    std::string message;
+    std::size_t sent = 0;
+    std::size_t at_dest = 0;
+    bool operator==(const PoolRun&) const = default;
+};
+
+// RPG station s1 (address 1) sends to `dest`; the library station st (address 2), with a silent
+// source, is in the other partition when there are two.
+PoolRun rpg_to_station(std::uint32_t parts, std::uint32_t threads, kernel::PartitionId rpg_part,
+                       std::int64_t dest) {
+    World w(process::NetworkConfig{.partitions = parts, .threads = threads});
+    const kernel::PartitionId other = parts > 1 ? 1 - rpg_part : 0;
+    w.add("ethernet_rpg_station_adv", "s1", parts > 1 ? rpg_part : 0);
+    w.add("ethernet_station_adv", "st", other);
+    w.link("s1_st", "s1", "hub_tx0", "hub_rx0", "st", "hub_tx0", "hub_rx0");
+    w.net->set_attr(w.mod("s1", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{1}});
+    configure_station(w, "st", 2, 1, -1);
+    rpg_row(w, "s1", dest);
+    w.preregister();
+    (void)w.net->run_until(SimTime::from_seconds(1));
+    PoolRun r;
+    r.ended = w.net->sim_ended();
+    r.message = w.net->end_message();
+    r.sent = rpg_writes(w, "s1", "RPG.Traffic Sent (packets/sec)");
+    r.at_dest = w.frames("st", "hub_rx0", false, 0);
+    return r;
+}
+
+// s1 and s2, both RPG stations, through a library switch whose port-0 MAC has address 9; the switch
+// is in the other partition when there are two.
+PoolRun rpg_through_switch(std::uint32_t parts, std::uint32_t threads, kernel::PartitionId rpg_part,
+                           std::int64_t s1_sends_to) {
+    World w(process::NetworkConfig{.partitions = parts, .threads = threads});
+    const kernel::PartitionId mine = parts > 1 ? rpg_part : 0;
+    w.add("ethernet_rpg_station_adv", "s1", mine);
+    w.add("ethernet4_switch_adv", "sw", parts > 1 ? 1 - rpg_part : 0);
+    w.add("ethernet_rpg_station_adv", "s2", mine);
+    w.link("s1_sw", "s1", "hub_tx0", "hub_rx0", "sw", "hub_tx_0", "hub_rx_0");
+    w.link("s2_sw", "s2", "hub_tx0", "hub_rx0", "sw", "hub_tx_1", "hub_rx_1");
+    w.net->set_attr(w.mod("s1", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{1}});
+    w.net->set_attr(w.mod("s2", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{2}});
+    w.net->set_attr(w.mod("sw", "mac_0"), "MAC Parameters.Address", process::AttrValue{std::int64_t{9}});
+    rpg_row(w, "s1", s1_sends_to);
+    rpg_row(w, "s2", 1);
+    w.preregister();
+    (void)w.net->run_until(SimTime::from_seconds(1));
+    PoolRun r;
+    r.ended = w.net->sim_ended();
+    r.message = w.net->end_message();
+    r.sent = rpg_writes(w, "s1", "RPG.Traffic Sent (packets/sec)");
+    r.at_dest = w.frames("sw", "hub_rx_0", false, 0);
+    return r;
+}
+}  // namespace
+
+TEST_CASE("an RPG finds a station of another partition in the MAC address pool, at every partitioning",
+          "[devices][ptp_multichannel][rpg][w53][determinism]") {
+    const PoolRun base = rpg_to_station(1, 1, 0, 2);
+    INFO(base.message);
+    REQUIRE_FALSE(base.ended);
+    REQUIRE(base.sent > 50);
+    REQUIRE(base.at_dest > 50);
+    for (kernel::PartitionId rpg_part : {0u, 1u})
+        for (std::uint32_t threads : {1u, 2u, 4u}) {
+            INFO("RPG in partition " << rpg_part << ", " << threads << " threads");
+            CHECK(rpg_to_station(2, threads, rpg_part, 2) == base);
+        }
+}
+
+TEST_CASE("an RPG row addressed to a switch port of another partition is refused as one, at every partitioning",
+          "[devices][ptp_multichannel][rpg][w53][determinism]") {
+    const PoolRun base = rpg_through_switch(1, 1, 0, 9);
+    REQUIRE(base.ended);
+    REQUIRE(base.message.find("registered as invalid destination (e.g. a switch MAC)") != std::string::npos);
+    for (kernel::PartitionId rpg_part : {0u, 1u})
+        for (std::uint32_t threads : {1u, 2u, 4u}) {
+            INFO("RPG in partition " << rpg_part << ", " << threads << " threads");
+            CHECK(rpg_through_switch(2, threads, rpg_part, 9) == base);
+        }
+}
+
 TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
           "[devices][ptp_multichannel][links]") {
     // ethernet_pkt_analyzer_adv holds ip_dispatch and our ip_arp_v4. Until 2026-12-25 its run ended
