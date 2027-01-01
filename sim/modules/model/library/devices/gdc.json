@@ -216,61 +216,28 @@
    ],
    "connections": [
     {
-     "name": "rip_to_udp_1",
+     "name": "strm_15_2",
      "kind": "stream",
-     "src_module": "GDC",
-     "src_index": 0,
+     "src_module": "ip_encap",
+     "src_index": 2,
      "dst_module": "udp",
-     "dst_index": 4
+     "dst_index": 0
     },
     {
-     "name": "strm_220",
+     "name": "strm_16_2",
      "kind": "stream",
-     "src_module": "application",
+     "src_module": "udp",
      "src_index": 0,
-     "dst_module": "tpal",
+     "dst_module": "ip_encap",
      "dst_index": 2
     },
     {
-     "name": "strm_4106",
+     "name": "strm_8",
      "kind": "stream",
-     "src_module": "arp",
+     "src_module": "ip_encap",
      "src_index": 0,
-     "dst_module": "mac",
-     "dst_index": 1
-    },
-    {
-     "name": "in_port_0",
-     "kind": "stream",
-     "src_module": "arp",
-     "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1,
-     "attrs": [
-      {
-       "name": "ip addr index",
-       "value": {
-        "t": "int",
-        "v": 0
-       }
-      }
-     ]
-    },
-    {
-     "name": "dhcp_to_udp",
-     "kind": "stream",
-     "src_module": "dhcp",
-     "src_index": 0,
-     "dst_module": "udp",
-     "dst_index": 3
-    },
-    {
-     "name": "hub_rx_0_to_mac0",
-     "kind": "stream",
-     "src_module": "hub_rx_0_0",
-     "src_index": 0,
-     "dst_module": "mac",
-     "dst_index": 2
+     "dst_index": 0
     },
     {
      "name": "strm_9",
@@ -298,75 +265,27 @@
      ]
     },
     {
-     "name": "strm_8",
+     "name": "strm_210",
      "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 0,
-     "dst_module": "ip",
+     "src_module": "tpal",
+     "src_index": 2,
+     "dst_module": "application",
      "dst_index": 0
     },
     {
-     "name": "strm_4105",
+     "name": "strm_220",
      "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 1,
+     "src_module": "application",
+     "src_index": 0,
+     "dst_module": "tpal",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_221",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 0,
      "dst_module": "tcp",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_15_2",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 2,
-     "dst_module": "udp",
-     "dst_index": 0
-    },
-    {
-     "name": "ip_encap_to_rsvp",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 6,
-     "dst_module": "rsvp",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_4112",
-     "kind": "stream",
-     "src_module": "mac",
-     "src_index": 1,
-     "dst_module": "arp",
-     "dst_index": 1
-    },
-    {
-     "name": "mac_to_hub_tx_00",
-     "kind": "stream",
-     "src_module": "mac",
-     "src_index": 2,
-     "dst_module": "hub_tx_0_0",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_4114",
-     "kind": "stream",
-     "src_module": "rip",
-     "src_index": 0,
-     "dst_module": "udp",
-     "dst_index": 1
-    },
-    {
-     "name": "rsvp_to_ip_encap",
-     "kind": "stream",
-     "src_module": "rsvp",
-     "src_index": 0,
-     "dst_module": "ip_encap",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_4104",
-     "kind": "stream",
-     "src_module": "tcp",
-     "src_index": 0,
-     "dst_module": "ip_encap",
      "dst_index": 1
     },
     {
@@ -378,20 +297,28 @@
      "dst_index": 0
     },
     {
-     "name": "strm_221",
+     "name": "strm_4104",
      "kind": "stream",
-     "src_module": "tpal",
+     "src_module": "tcp",
      "src_index": 0,
-     "dst_module": "tcp",
+     "dst_module": "ip_encap",
      "dst_index": 1
     },
     {
-     "name": "strm_210",
+     "name": "strm_4105",
      "kind": "stream",
-     "src_module": "tpal",
-     "src_index": 2,
-     "dst_module": "application",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "tcp",
      "dst_index": 0
+    },
+    {
+     "name": "strm_4106",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 1
     },
     {
      "name": "strm_4107",
@@ -402,12 +329,77 @@
      "dst_index": 2
     },
     {
-     "name": "strm_16_2",
+     "name": "strm_4108",
      "kind": "stream",
      "src_module": "udp",
+     "src_index": 2,
+     "dst_module": "tpal",
+     "dst_index": 3
+    },
+    {
+     "name": "in_port_0",
+     "kind": "stream",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
+    },
+    {
+     "name": "strm_4112",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "hub_rx_0_to_mac0",
+     "kind": "stream",
+     "src_module": "hub_rx_0_0",
+     "src_index": 0,
+     "dst_module": "mac",
+     "dst_index": 2
+    },
+    {
+     "name": "mac_to_hub_tx_00",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 2,
+     "dst_module": "hub_tx_0_0",
+     "dst_index": 0
+    },
+    {
+     "name": "ip_encap_to_rsvp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 6,
+     "dst_module": "rsvp",
+     "dst_index": 0
+    },
+    {
+     "name": "rsvp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "rsvp",
      "src_index": 0,
      "dst_module": "ip_encap",
-     "dst_index": 2
+     "dst_index": 6
+    },
+    {
+     "name": "strm_4114",
+     "kind": "stream",
+     "src_module": "rip",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 1
     },
     {
      "name": "strm_4113",
@@ -418,11 +410,11 @@
      "dst_index": 0
     },
     {
-     "name": "strm_4108",
+     "name": "dhcp_to_udp",
      "kind": "stream",
-     "src_module": "udp",
-     "src_index": 2,
-     "dst_module": "tpal",
+     "src_module": "dhcp",
+     "src_index": 0,
+     "dst_module": "udp",
      "dst_index": 3
     },
     {
@@ -432,6 +424,14 @@
      "src_index": 3,
      "dst_module": "dhcp",
      "dst_index": 0
+    },
+    {
+     "name": "rip_to_udp_1",
+     "kind": "stream",
+     "src_module": "GDC",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 4
     },
     {
      "name": "udp_to_rip_1",
