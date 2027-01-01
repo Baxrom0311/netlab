@@ -9,25 +9,26 @@ model's harness (sim/tools/opnet/bulk/harness_main.cpp):
   det        the census's own stage: two instances, 1 thread then 2, in one process
   det-at N   two instances at N threads, one process per N, for every N of --threads
 
-and compares every digest with the first. A model whose harness did not link is a failure, with
-its census row's cause.
+each --repeat times, and requires ONE digest across all of them: every run, every thread count,
+both modes (they run the same network). A model whose harness did not link, or whose run did not
+finish, is a failure, with its census row's cause.
 
 Finding K166: atm_spvx_conf, tcp_traffic_analyzer and rip_ng (K164) read a string attribute into a
 char array on the stack and use it without testing the read; alone in the harness the read fails,
-and the string is what the stack held, which differs between the main thread and a worker. The
-census compiles the three with -ftrivial-auto-var-init=zero (bulk_import.py, ZERO_INIT).
+and the string is what the stack held: it changes with whatever ran on that stack before, so between
+the two runs of `det` in one process and from one process to the next. The census compiles the three with -ftrivial-auto-var-init=zero (bulk_import.py, ZERO_INIT).
 --no-zero-init measures them without it; with --expect-split the script passes only if some digest
 DIFFERS, which is how the check is shown able to fail.
 
-    det_sweep.py --build BUILD --scratch DIR [--models a,b] [--threads 1,2,4] [--no-zero-init
-                 [--expect-split]] [--keep]
+    det_sweep.py --build BUILD --scratch DIR [--models a,b] [--threads 1,2,4] [--repeat 3]
+                 [--no-zero-init [--expect-split]] [--keep]
 
-Exit 0 when the digests agree (with --expect-split: when at least one differs), 1 otherwise, and 77
+Exit 0 when every model has one digest (with --expect-split: when some model has two or more; a
+run that did not finish is reported and does not count as a difference), 1 otherwise, and 77
 -- ctest's skip -- when the reference installation or the generated sources are not on this machine.
 """
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 
@@ -68,6 +69,7 @@ def main(argv=None):
     p.add_argument('--scratch', required=True)
     p.add_argument('--models', default=','.join(zero_init_models()))
     p.add_argument('--threads', default='1,2,4')
+    p.add_argument('--repeat', type=int, default=3, help='runs of det and of each det-at (default 3)')
     p.add_argument('--no-zero-init', action='store_true')
     p.add_argument('--expect-split', action='store_true')
     p.add_argument('--keep', action='store_true', help='keep the harness executables (0.7 GB apiece)')
@@ -94,7 +96,7 @@ def main(argv=None):
         return 1
     _meta, rows = b.read_data(data)
     side = 'without ZERO_INIT (--no-zero-init)' if args.no_zero_init else 'with ZERO_INIT'
-    failures, splits = [], []
+    failures, crashes, splits = [], [], []
     for m in models:
         mdir = os.path.join(scratch, 'h', m)
         exe = os.path.join(mdir, 'harness')
@@ -104,50 +106,67 @@ def main(argv=None):
         if not os.path.exists(exe):
             failures.append('%s: no harness (stage %s)' % (m, row.get('stage', '?')))
             continue
+        # Every digest of the model, labelled: they must all be one value.
+        digests, texts = [], {}
         try:
-            rc, out, err = run(exe, ['det'], mdir, 2 * b.RUN_TIMEOUT)
-            ident = bulk_lines(out, 'det-identical')
-            d1, d2 = bulk_lines(out, 'det-digest-1'), bulk_lines(out, 'det-digest-2')
-            print('  det (1 then 2 threads, one process): %s / %s, identical %s' % (
-                d1[0] if d1 else '-', d2[0] if d2 else '-', ident[0] if ident else '- (rc %d)' % rc))
-            if ident != ['1']:
-                splits.append('%s: det %s' % (m, ident[0] if ident else 'did not finish: rc %d' % rc))
-                diffs = bulk_lines(out, 'det-first-diff-1'), bulk_lines(out, 'det-first-diff-2')
-                if diffs[0]:
-                    print('    first difference: %r / %r' % (diffs[0][0][:160], diffs[1][0][:160]))
-            ref = None
-            for n in threads:
-                rc, out, err = run(exe, ['det-at', str(n)], mdir, 2 * b.RUN_TIMEOUT)
-                h = bulk_lines(out, 'det-at-%d' % n)
-                lines = bulk_lines(out, 'digest-line')
-                if not h or bulk_lines(out, 'done') != ['1']:
+            for rep in range(1, args.repeat + 1):
+                rc, out, err = run(exe, ['det'], mdir, 2 * b.RUN_TIMEOUT)
+                d1, d2 = bulk_lines(out, 'det-digest-1'), bulk_lines(out, 'det-digest-2')
+                if not d1 or not d2:
                     tail = (err.strip().splitlines() or ['no output'])[-1]
-                    print('  det-at %d: did not finish (rc %d): %s' % (n, rc, tail[:200]))
-                    splits.append('%s: det-at %d did not finish (rc %d)' % (m, n, rc))
-                    continue
-                print('  det-at %d: %s' % (n, h[0]))
-                if ref is None:
-                    ref = (n, lines)
-                elif lines != ref[1]:
-                    print('    differs from %d threads at %s' % (ref[0], first_diff(ref[1], lines)))
-                    splits.append('%s: %d threads differ from %d' % (m, n, ref[0]))
+                    print('  run %d, det: did not finish (rc %d): %s' % (rep, rc, tail[:200]))
+                    crashes.append('%s: run %d, det did not finish (rc %d)' % (m, rep, rc))
+                else:
+                    print('  run %d, det (1 then 2 threads, one process): %s / %s' % (rep, d1[0], d2[0]))
+                    digests += [('run %d det 1 thread' % rep, d1[0]), ('run %d det 2 threads' % rep, d2[0])]
+                    if d1 != d2:
+                        diffs = bulk_lines(out, 'det-first-diff-1'), bulk_lines(out, 'det-first-diff-2')
+                        if diffs[0] and diffs[1]:
+                            print('    first difference: %r / %r' % (diffs[0][0][:160], diffs[1][0][:160]))
+                for n in threads:
+                    rc, out, err = run(exe, ['det-at', str(n)], mdir, 2 * b.RUN_TIMEOUT)
+                    h = bulk_lines(out, 'det-at-%d' % n)
+                    if not h or bulk_lines(out, 'done') != ['1']:
+                        tail = (err.strip().splitlines() or ['no output'])[-1]
+                        print('  run %d, det-at %d: did not finish (rc %d): %s' % (rep, n, rc, tail[:200]))
+                        crashes.append('%s: run %d, det-at %d did not finish (rc %d)' % (m, rep, n, rc))
+                        continue
+                    print('  run %d, det-at %d: %s' % (rep, n, h[0]))
+                    label = 'run %d det-at %d' % (rep, n)
+                    digests.append((label, h[0]))
+                    texts[label] = bulk_lines(out, 'digest-line')
         finally:
             if not args.keep and os.path.exists(exe):
                 os.remove(exe)
-    print('det_sweep: %s, %s at threads %s' % (side, ', '.join(models), args.threads))
+        values = sorted(set(v for _l, v in digests))
+        if len(values) > 1:
+            print('  %d different digests in %d: %s' % (len(values), len(digests), '; '.join(
+                '%s = %s' % (lab, v) for lab, v in digests)))
+            full = [lab for lab, _v in digests if lab in texts]
+            for lab in full[1:]:
+                if texts[lab] != texts[full[0]]:
+                    print('    %s differs from %s at %s' % (lab, full[0], first_diff(texts[full[0]], texts[lab])))
+                    break
+            splits.append('%s: %d different digests in %d' % (m, len(values), len(digests)))
+        elif values:
+            print('  one digest in %d: %s' % (len(digests), values[0]))
+    print('det_sweep: %s, %s at threads %s, %d run%s each' % (side, ', '.join(models), args.threads, args.repeat,
+                                                             '' if args.repeat == 1 else 's'))
     for f in failures:
         print('FAIL: ' + f)
     if failures:
         return 1
     if args.expect_split:
+        for c in crashes:
+            print('crashed (not counted as a split): ' + c)
         if splits:
-            print('det_sweep: split, as expected without ZERO_INIT: ' + '; '.join(splits))
+            print('det_sweep: digests differ, as expected without ZERO_INIT: ' + '; '.join(splits))
             return 0
         print('FAIL: no digest differed without ZERO_INIT: the check was not shown able to fail here')
         return 1
-    if splits:
-        for s in splits:
-            print('FAIL: ' + s)
+    for s_ in crashes + splits:
+        print('FAIL: ' + s_)
+    if crashes or splits:
         return 1
     print('det_sweep: every digest identical')
     return 0
