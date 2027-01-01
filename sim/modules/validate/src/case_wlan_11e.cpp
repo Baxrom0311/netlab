@@ -181,6 +181,9 @@ Result<void> set_path(process::Network& net, process::ObjId row, const HcfField&
 // transmitter and receiver (:2067-2071); the radio is given the same channel here.
 int auto_channel(std::int64_t bss) { return static_cast<int>((5 * bss) % 11 + 1); }
 
+constexpr double kCornerLat = 24.87070640176599 + 0.4961147902869619 / 2.0;
+constexpr double kCornerLon = -53.21227373068434 - 0.679249448123602 / 2.0;
+
 // The stations' trajectory, WLAN-11e_study.trj, relative to each station's own position: three
 // minutes where it stands, two to move 1600 m east, two more waiting there, two to move 1600 m more.
 Result<netmodel::Trajectory> trajectory_from(const netmodel::Position& p0) {
@@ -215,6 +218,14 @@ Result<std::vector<Wlan11eNode>> build_wlan_11e_study(process::Network& net, wir
     net.set_sim_attr("Closure Method (non-TMM)", process::AttrValue{std::string("No Occlusion")});
     net.set_sim_attr("WLAN Transmission Candidacy", process::AttrValue{std::string("Objects Across Entire Network")});
     net.set_sim_attr("WLAN AP Connectivity Check Interval", process::AttrValue{0.5});
+    // Where the reference puts the network on the earth (finding W63): WLAN-11e_study.nt.m places its
+    // metre subnet `WLAN Network` in the degree world at x position -53.21227373068434, y position
+    // 24.87070640176599 (its centre), x span 0.679249448123602 and y span 0.4961147902869619 degrees
+    // (read from the file's subnet record, 2026-12-31). Its upper-left corner, by the rule
+    // op_ima_obj_pos_get measured (finding K84), is the centre less half the x span and plus half
+    // the y span. Every distance of the run is then the reference's geocentric chord.
+    net.set_attr(0, netmodel::kCornerLatitudeAttr, process::AttrValue{kCornerLat});
+    net.set_attr(0, netmodel::kCornerLongitudeAttr, process::AttrValue{kCornerLon});
 
     auto fam = load_wlan_family();
     if (!fam) return std::unexpected(fam.error());

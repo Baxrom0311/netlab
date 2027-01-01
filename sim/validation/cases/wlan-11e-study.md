@@ -6,8 +6,10 @@ reference's own `wlan_dispatch`, `wlan_mac_hcf`, `wlan_mac` and `wlan_mac_interf
 (`sim/modules/validate/src/case_wlan_11e.cpp`). It runs its 720 s clean, the stations roam from BSS
 1 to BSS 2 to BSS 3, and it gives one result at 1, 2 and 4 threads (sections 7 to 9). Over the
 twenty declared seeds, of the 79 statistics compared 9 are equal to the reference's, 53 inside
-their bands, 10 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). No
-`ValidationCase` exists yet. Sections 3 to 5 are the first run of 2026-12-30, kept as they were.
+their bands, 10 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). With
+W65 closed the 7 compare: 57 inside, 13 outside (section 14); with W63 closed as well, 63 inside
+and 7 outside, all seven W64's, under both stream keys (section 13). No `ValidationCase` exists yet.
+Sections 3 to 5 are the first run of 2026-12-30, kept as they were.
 
 ## 1. What the network is
 
@@ -48,8 +50,12 @@ symbol stands for are read from `wlan_dispatch.pr.m`'s symbol map, through
 `sim/tools/opnet/prm_attrs.py`. The Reversed QAP carries no symbol: its 49 values are written out
 in the `.nt.m` and are copied into the builder as they are.
 
-Two things are ours. Positions are taken as flat metres on the scenario's plane. A station's
-trajectory is the `.trj` file's four waypoints, relative to where it starts.
+One thing is ours: a station's trajectory is the `.trj` file's four waypoints, relative to where it
+starts. Until 2026-12-31 positions were also taken as flat metres on the scenario's plane; since
+then the network declares where the reference puts it on the earth, the upper-left corner of the
+metre subnet `WLAN Network` (centre -53.21227373068434, 24.87070640176599 and spans
+0.679249448123602 by 0.4961147902869619 degrees, read from the `.nt.m`'s subnet record), and every
+distance is the reference's geocentric chord. That was finding W63 (section 13).
 
 ## 3. The first run (2026-12-30)
 
@@ -265,11 +271,166 @@ inside bands that those runs had widened past any value.
 Every statistic of [10, 180), the stations standing still, is equal or inside its band, and so is
 every station's load and throughput over [180, 720).
 
+### 11.1 Under the name key (2027-01-01)
+
+Since 2026-12-31 a module's random stream is keyed by its name and not by its object id
+(`sim/docs/rng.md`), so the twenty seeds are another draw on our side and every figure of ours
+in sections 11 and 14, which are the old key's, moved. The same comparison at `24784f33`, the
+merge of that change with main `e2ace695` (W65's fix included; GCC 15.2 Release,
+`netlab_wlan_11e_tests "[.w11e-seed]"`, `reduce11e.py ours`, `band_rule.py`, one run,
+2027-01-01): of 79 statistics 9 equal, 57 inside, 13 outside, none invalid -- the counts of
+section 14, and the same thirteen statistics. With W63 the first roams go inside under this key as
+under the old one (section 13).
+
+| statistic, window [180, 720) | ours | reference | difference | band | finding |
+|---|---|---|---|---|---|
+| global media access delay | 0.0324 s | 0.0110 s | +194 % | 20 % | W64 |
+| global delay | 0.1262 s | 0.04489 s | +181 % | 20 % | W64 |
+| Reversed QAP delay | 2.887 s | 1.237 s | +133 % | 20 % | W64 |
+| Default QAP delay | 1.869 s | 0.6826 s | +174 % | 30 % | W64 |
+| Reversed QAP throughput | 14 869 bit/s | 10 505 bit/s | +41.5 % | 6 % | W64 |
+| Default QAP throughput | 24 339 bit/s | 19 739 bit/s | +23.3 % | 5 % | W64 |
+| global throughput | 755 383 bit/s | 746 440 bit/s | +1.20 % | 0.7 % | W64 |
+| first roam, six stations | 0.02 to 0.12 s later | | | | W63 |
+| Background-2 delay (inside, at 4.1 standard errors) | 0.008232 s | 0.008093 s | +1.71 % | 2 % | W66 |
+
+**Does the verdict spread move with the key?** Measured the way `wlan-pcf-vs-dcf` was: the
+twenty seeds under 8 re-draws of each key besides its own draw, the name key at `24784f33`
+with a salt mixed into the name hash and the old object-id key at main `e2ace695` with a salt
+mixed into the stream id, GCC 15.2 Release, neither salt committed. Inside / outside over the
+nine runs of a key, 9 equal and none invalid in every one:
+
+- object id (main `e2ace695`): 5 of 9 read 56 / 14; 3 read 57 / 13; 1 read 58 / 12.
+- name (`24784f33`): 4 of 9 read 57 / 13; 4 read 56 / 14; 1 read 61 / 9.
+
+The spread does not move. What the three open findings rest on holds under both keys in every
+run (mean difference and its range over the nine runs):
+
+| | object id, 9 runs | name, 9 runs |
+|---|---|---|
+| W64, global media access delay | +191.8 % (186.7 to 195.7), outside in 9 | +191.4 % (186.1 to 197.4), outside in 9 |
+| W64, global delay | +178.7 % (174.0 to 182.2), outside in 9 | +178.2 % (173.2 to 184.1), outside in 9 |
+| W64, Reversed QAP delay | +130.5 % (123.5 to 134.6), outside in 9 | +133.0 % (128.1 to 136.4), outside in 9 |
+| W64, Default QAP delay | +171.7 % (167.7 to 175.8), outside in 9 | +168.4 % (156.6 to 175.8), outside in 9 |
+| W64, Reversed QAP throughput | +42.4 % (41.0 to 43.9), outside in 9 | +42.2 % (41.5 to 43.9), outside in 9 |
+| W64, Default QAP throughput | +23.1 % (21.4 to 24.6), outside in 9 | +22.8 % (21.7 to 24.4), outside in 9 |
+| W64, global throughput | +1.37 % (1.19 to 1.59), outside in 9 | +1.32 % (1.09 to 1.56), outside in 9 |
+| W63, the six banded first roams | outside in 9, 9, 9, 9, 9 and 8 | outside in 9, 9, 8, 8, 8 and 8 |
+| W66, Background-2 delay | +2.77 % (1.79 to 3.47), mean z 4.86, outside in 5 | +2.55 % (1.71 to 3.09), mean z 4.72, outside in 4 |
+
+W65 stays closed under both: no run of the 18 has an invalid statistic. (Before #407 the same
+18 runs, at `afe64421` and main `1dd46a8c`, had the same seven invalid in every run and an
+eighth, Best Effort-2's delay, in one run of the name key.)
+
+Two things the re-draws add. W66's difference is there in all 18 runs at more than four
+standard errors on average, and whether the band calls it outside is the draw's (9 of 18);
+the old key's own draw read +3.46 %, the top of its range. And a first roam that falls inside
+its band does so because one of our seeds has an early extra roam, as the reference's seed
+6939 has: it happens under both keys (one station in one run of the old key, four in one run
+of the name key, which is that key's 61 / 9), and in the other runs the six read late by the
+same 0.02 to 0.12 s.
+
+**The tests.** No test of this case was pinned to an old-key draw: at `24784f33` (GCC 15.2
+Release, one run) `netlab_wlan_11e_moving` passed in 9.3 s inside `ctest -j4 -LE
+"long|extended"` (129 of 129), and `ctest -j4 -L extended` passed 2 of 2 in 19 s.
+
 ## 12. What is left
 
-- **W63 to W66**, open: the late roams, the QAPs' excess and the media access delay, the stamp of
-  an unstamped packet, Background-2's delay. W65 needs a reference probe, and until it is settled
-  seven delay statistics cannot be compared.
+- **W64 and W66**, open: the QAPs' excess and the media access delay, Background-2's delay. W63,
+  the late roams, is closed (section 13), and so is W65, the stamp of an unstamped packet (section
+  14).
 - **The HCF statistics.** The `WLAN (Per HCF Access Category)` series are still read by no test.
 - **A `ValidationCase`.** The comparison is a script run by hand (`reduce11e.py`, `band_rule.py`);
-  it becomes a gate once W64 and W65 are settled.
+  it becomes a gate once W64 is settled.
+
+## 13. W63: the reference measures distances on the earth (2026-12-31)
+
+Each station's first loss of BSS 1 was traced on both sides in seed 1415: ours from our run, the
+reference's from the capture's own series at full precision. The roam is the same code on both
+sides. A beacon under -95 dBm is evaluated as not received (`wlan_power.ps.c:223-259`), each miss
+multiplies the reliability by 0.8, and the fourth in a row takes it under 0.5
+(`wlan_support.ex.c:1099-1172`); the -1 is then written when that fourth beacon ends, which puts
+it on the 0.02 s beacon grid plus the beacon's airtime, 0.65 ms (0.81 ms for BSS 2), on both sides.
+What differed is which beacon was the first under the threshold.
+
+In free space with c = 3e8 at 2.437 GHz the threshold is 954.150 m from the access point. Measured
+on flat metres that predicts all sixteen of our losses (BSS 1 and BSS 2) to the beacon. The
+reference places the metre subnet on the earth (section 2) and measures the chord between
+geocentric points, each point's longitude divided by the cosine of its own latitude (finding K84).
+Thirty kilometres east of the subnet's corner that stretches the distance between two points that
+differ in latitude by about x tan(latitude) dy / R. That is up to 1.2 m at the threshold, so the
+reference's stations cross it earlier; the effect grows with a station's north-south offset from
+the access point. Measured that way, the same formula predicts all sixteen of the reference's
+losses to the beacon. The flat prediction less the earth one, which is what our times less the
+reference's were to the beacon, in seconds, as printed by
+`sim/tools/opnet/probes/wlan-11e-study/w63_earth.py` (2026-12-31):
+
+| station | BSS 1 | BSS 2 |
+|---|---|---|
+| Voice-1 | 0.080 | 0.080 |
+| Voice-2 | 0.040 | 0.060 |
+| Video-1 | 0.120 | 0.120 |
+| Video-2 | 0.040 | 0.040 |
+| Background-1 | 0.100 | 0.120 |
+| Best Effort-1 | 0.080 | 0.080 |
+| Best Effort-2 | 0.020 | 0.000 |
+| Background-2 | 0.080 | 0.100 |
+
+The network now declares its placement, and the medium measures through it (finding W63).
+
+The twenty seeds with it, twice (Release GCC 15.2, `netlab_wlan_11e_tests "[.w11e-seed]"`;
+`reduce11e.py`, `band_rule.py` and `roamcmp.py` against the capture, 2027-01-01): on the merge with
+main `e2ace695` (`024c8971`, W65 included, the object-id stream key; 47 s for the twenty at load
+14-22), and on the merge with main `dbcce7d4` (`5fde1109`, the name key of section 11.1; 55 s at
+load 12-22). The key re-draws every run, so the two columns on the right are two draws of the
+same code; the left one is the old key's without W63.
+
+| | before W63, object-id key (`bdcb0a90`) | with W63, object-id key (`024c8971`) | with W63, name key (`5fde1109`) |
+|---|---|---|---|
+| station-runs through the reference's sequence of BSSs | 158 of 160 | 155 of 160 | 158 of 160 |
+| changes of BSS at the reference's time to 1e-9 s | 10 | 160 | 160 |
+| within one beacon interval, 20 ms, not exact | 54 | 442 | 450 |
+| further | 568 | 18 | 22 |
+| first loss of BSS 1 within one beacon | 12 of 158 | 152 of 155 | 155 of 158 |
+| first-roam statistics inside their bands | 2 of 8 | 8 of 8 | 8 of 8 |
+| all statistics: equal, inside, outside | 9, 57, 13 | 9, 63, 7 | 9, 63, 7 |
+
+The changes that are not exact are beacons sent when the medium let the access point send, which
+each run's traffic decides. Seed 1415 is the reference's to within one beacon for every station
+under both keys (to 0.1 s for every change under the old one). What is left of the roams is a burst
+of beacons missed together, on one side only: in the reference's seed 6939 two stations lose BSS 1
+at 253.98 s and rejoin it 0.55 s later; under the old key five of our stations lost BSS 2 together
+at 477.96 s in seed 4944, under the name key none of ours does. The seven statistics outside are
+W64's under both keys, section 11.1's thirteen less W63's six first roams (its entry has the
+re-reading): the Default and Reversed QAPs' throughput, their delay, the global throughput, delay
+and media access delay. Background-2's delay (W66) is inside, at +2.65 % under the old key and
++2.48 % under the name key.
+
+## 14. W65: the reference's kernel stamps a packet when it creates it (2026-12-31)
+
+A probe in the reference (`sim/tools/opnet/probes/w65-pk-stamp/`, one VM visit) read the stamp
+of packets nothing stamped, of copies, and of segments through segmentation and reassembly
+buffers. A packet reads its creation time and module; a segment is created, and stamped, when it is
+taken out of the buffer; reassembling a whole segment gives back the packet that was inserted. Our
+packet layer now does the same (finding W65), and the frame a station recovers after a roam, a
+segment made before the roam, has a delay measured from when that segment was taken out.
+
+The twenty seeds at the fix (`bdcb0a90`, Release GCC 15.2, `netlab_wlan_11e_tests
+"[.w11e-seed]"` at load 16-27, about 10 s each; `reduce11e.py` and `band_rule.py` against the
+capture, 2026-12-31): no sample of about -3e100 s is left, and the seven statistics W65 made
+invalid compare.
+
+| statistic, window [180, 720) | ours | reference | difference | band | verdict |
+|---|---|---|---|---|---|
+| Voice-2 delay | 0.01266 s | 0.01386 s | -8.66 % | 30 % | in |
+| Video-1 delay | 0.009125 s | 0.008861 s | +2.98 % | 10 % | in |
+| Background-1 delay | 0.01033 s | 0.01027 s | +0.65 % | 9 % | in |
+| Best Effort-1 delay | 0.008029 s | 0.007932 s | +1.23 % | 2 % | in |
+| Reversed QAP delay | 2.804 s | 1.237 s | +127 % | 20 % | OUT (W64) |
+| Default QAP delay | 1.851 s | 0.6826 s | +171 % | 20 % | OUT (W64) |
+| global delay | 0.1240 s | 0.04489 s | +176 % | 20 % | OUT (W64) |
+
+Of 79 statistics: 9 equal, 57 inside their bands, 13 outside. Nothing else moved: 70 of the 960
+series files differ from those of `46eaeb48`, every one a delay series, and every seed's event
+count is the same.
+

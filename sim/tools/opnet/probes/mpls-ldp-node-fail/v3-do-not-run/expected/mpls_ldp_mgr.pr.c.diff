@@ -1,0 +1,86 @@
+--- installed/mpls_ldp_mgr.pr.c
++++ shadow/mpls_ldp_mgr.pr.c
+@@ -1018,4 +1018,5 @@
+ 	/* Get the Hello message common parameters */
+ 	op_pk_nfd_access (pkt_ptr, "Mandatory Parameters", &hello_common_message_params);
++	printf ("NLMP t=%.9f HELLO_RX node=%s from=%s\n", op_sim_time (), my_node_name, session_identifier); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 		
+ 	/* Determine whether local or remote hold times should be used  */
+@@ -1093,4 +1094,5 @@
+ 		/* Save the session identifier */
+ 		strcpy (hello_adjacency_ptr->session_identifier, session_identifier);
++	printf ("NLMP t=%.9f ADJ_NEW node=%s from=%s hold=%.9f\n", op_sim_time (), my_node_name, session_identifier, resolved_hello_hold_time); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 		
+ 		/* Initialize ici pointer which will be stored in this structure */
+@@ -1210,4 +1212,5 @@
+ 	/* a new LSP manager.						*/
+ 	FIN (mpls_ldp_mgr_label_request_packet_process (Packet*	pkt_ptr));
++	printf ("NLMP t=%.9f LABEL_REQUEST_RX node=%s\n", op_sim_time (), my_node_name); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 
+ 	/* Decide if the packet is for CR-LDP or for simple LDP */
+@@ -1321,4 +1324,5 @@
+ 	/* Get lsp identifier from the packet 		*/	
+ 	FIN (mpls_ldp_mgr_label_mapping_packet_process (Packet*	pkt_ptr));
++	printf ("NLMP t=%.9f LABEL_MAPPING_RX node=%s\n", op_sim_time (), my_node_name); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	/* Get the LDP identifier from the packet */
+@@ -1474,4 +1478,5 @@
+ 	/** Process incoming notification packet **/
+ 	FIN (mpls_ldp_mgr_notification_packet_process (Packet*	pkt_ptr));
++	printf ("NLMP t=%.9f NOTIFICATION_RX node=%s\n", op_sim_time (), my_node_name); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	/* Get the type of notification message */
+@@ -1599,4 +1604,5 @@
+ 	exp_hello_adj_ptr 	= (MplsT_LDP_Hello_Adjacency*) exp_hello_adjacency_ptr;
+ 	strcpy (sess_identifier, exp_hello_adj_ptr->session_identifier);
++	printf ("NLMP t=%.9f HOLD_EXPIRE node=%s sess=%s\n", op_sim_time (), my_node_name, sess_identifier); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	/* Make sure this node is not already failed */
+@@ -1656,4 +1662,5 @@
+ 									 MplsT_LDP_Identifier* local_ldp_identifier_ptr, 
+ 									 MplsT_LDP_Session_Type session_role));
++	printf ("NLMP t=%.9f SESSION_START node=%s remote=%s role=%d\n", op_sim_time (), my_node_name, remote_ldp_identifier_ptr->router_name, (int) session_role); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	/* Create and set the fields in the session info structure passed 	*/
+@@ -2096,4 +2103,5 @@
+ 	
+ 	state_ptr = (MplsT_LSP_Start_Params*) mpls_state_ptr;
++	printf ("NLMP t=%.9f LSP_START node=%s lsp=%s code=%d\n", op_sim_time (), my_node_name, (state_ptr != OPC_NIL && state_ptr->lsp_name != OPC_NIL) ? state_ptr->lsp_name : "-", code); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	/* Make a snapshot of the LSP state before it is 	*/
+@@ -2271,4 +2279,5 @@
+ 	/** proper attributes.											  **/
+ 	FIN (mpls_ldp_mgr_lsp_mgr_start (hello_adjacency_ptr ,copied_state_ptr, code));
++	printf ("NLMP t=%.9f LSP_MGR_START node=%s code=%d\n", op_sim_time (), my_node_name, code); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	/* Allocate memory for the structure which will be used to store process handle */
+@@ -2588,4 +2597,5 @@
+ 	/* Destroyes hello adjacency */
+ 	FIN (mpls_ldp_mgr_hello_adjacency_destroy (MplsT_LDP_Hello_Adjacency* hello_adjacency_ptr));
++	printf ("NLMP t=%.9f ADJ_DESTROY node=%s sess=%s\n", op_sim_time (), my_node_name, hello_adjacency_ptr->session_identifier); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	/* Check if this node is an upstream LSR for any of the lsps */
+@@ -2686,4 +2696,5 @@
+ 	/* Get the object if of the failed/recovered link/node */
+ 	source_objid =  op_intrpt_source ();
++	printf ("NLMP t=%.9f FAILREC node=%s type=%d source=%d self=%d\n", op_sim_time (), my_node_name, intrpt_type, (int) source_objid, (int) (source_objid == my_node_objid)); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	switch (intrpt_type)
+@@ -2830,4 +2841,5 @@
+ 	/* Destroyes hello adjacency */
+ 	FIN (mpls_ldp_mgr_hello_adjacency_recover (MplsT_LDP_Hello_Adjacency* hello_adjacency_ptr));
++	printf ("NLMP t=%.9f ADJ_RECOVER node=%s sess=%s\n", op_sim_time (), my_node_name, hello_adjacency_ptr->session_identifier); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 		
+ 	/* Check if this node is an upstream LSR for any of the lsps */
+@@ -3023,4 +3035,5 @@
+ 	/* Destroyes hello adjacency */
+ 	FIN (mpls_ldp_mgr_lsp_fail_time_write (MplsT_LDP_Hello_Adjacency* hello_adjacency_ptr));
++	printf ("NLMP t=%.9f LSP_FAILTIME node=%s sess=%s\n", op_sim_time (), my_node_name, hello_adjacency_ptr->session_identifier); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 	
+ 	/* Check if this node is an upstream LSR for any of the lsps */
+@@ -3066,4 +3079,5 @@
+ 	/* the lsp.													   	*/	
+ 	FIN (mpls_ldp_mgr_start_retry ());
++	printf ("NLMP t=%.9f LSP_RETRY node=%s\n", op_sim_time (), my_node_name); fflush (stdout); /* NLMP probe line: ours, K154 case 2 V3, 2027-01-01 */
+ 
+ 	/* Get the attributes of this LSPs		*/

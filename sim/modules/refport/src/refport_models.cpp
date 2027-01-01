@@ -1920,10 +1920,10 @@ namespace {
 //     and a second symbol, "Default (Switch)", is the same row with Promiscuous Mode "Enabled".
 //     Which of the two a MAC gets is the DEVICE's choice, not the model's: every port of the
 //     fourteen bridge and switch node models promotes `mac_N.MAC Parameters` with the value
-//     "Default (Switch)", and tr_station_adv leaves "Default (Host)". The device library does not
-//     carry module attributes, so the choice is read here from a module attribute of ours,
-//     `MAC Parameters preset`, which model::instantiate_device sets from
-//     sim/modules/model/library/devices/module_attr_presets.tsv. Absent, the model's own default.
+//     "Default (Switch)", and tr_station_adv leaves "Default (Host)". The device document carries
+//     the node model's value as the module's `MAC Parameters`, and model::instantiate_device
+//     writes it as this compound before the run (sim/docs/node-models.md 2b), so the row below is
+//     the model's own default, for a module nothing gave one.
 //   `pkt_capture_mode`: no rows, which is no capture (ref/src/oms_pkt_analyzer.ex.c:54-57).
 // Each is created only if the module does not already carry it.
 process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjId module) {
@@ -1939,13 +1939,6 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
         if (auto c = net.add_compound(module, "pkt_capture_mode"); !c) return process::kp_fail(c.error());
     }
     if (net.attr_exists(module, "MAC Parameters")) return {};
-    bool promiscuous = false;
-    if (const auto preset = net.attr(module, "MAC Parameters preset");
-        preset && std::holds_alternative<std::string>(*preset)) {
-        const std::string& s = std::get<std::string>(*preset);
-        if (s == "Default (Switch)") promiscuous = true;
-        else if (s != "Default (Host)") return process::kp_fail(process::KpError::InvalidArgument);
-    }
     auto params = net.add_compound(module, "MAC Parameters");
     if (!params) return process::kp_fail(params.error());
     auto row = net.add_row(*params);
@@ -1954,7 +1947,7 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
     net.set_attr(*row, "Address", AttrValue{std::int64_t{-2}});
     net.set_attr(*row, "Hop Propagation Delay", AttrValue{3.3e-6});
     net.set_attr(*row, "Operational Mode", AttrValue{std::int64_t{1}});
-    net.set_attr(*row, "Promiscuous Mode", AttrValue{std::int64_t{promiscuous ? 1 : 0}});
+    net.set_attr(*row, "Promiscuous Mode", AttrValue{std::int64_t{0}});
     net.set_attr(*row, "Ring ID", AttrValue{std::int64_t{-2}});
     net.set_attr(*row, "Spawn Station Offset", AttrValue{std::int64_t{0}});
     net.set_attr(*row, "Stack Modification Time", AttrValue{5.0e-6});
@@ -1970,18 +1963,12 @@ process::KpStatus declare_tr_mac_attributes(process::Network& net, process::ObjI
 //   symbol "Default (Switch)":          Address -2, Promiscuous Mode 1 ("Enabled")
 // A module that already carries the compound keeps it. One built by ethernet::EthBuilder states
 // the two values as this product's flat attributes `MAC Parameters.Address` and
-// `MAC Parameters.Promiscuous Mode`, and they are what the row is made from; a device document's
-// `MAC Parameters preset` chooses between the two symbols.
+// `MAC Parameters.Promiscuous Mode`, and they are what the row is made from. A library device's
+// module carries the node model's value, which model::instantiate_device writes as the compound.
 process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::ObjId module) {
     if (net.attr_exists(module, "MAC Parameters")) return {};
     std::int64_t address = -2;
     std::int64_t promiscuous = 0;
-    if (const auto preset = net.attr(module, "MAC Parameters preset");
-        preset && std::holds_alternative<std::string>(*preset)) {
-        const std::string& s = std::get<std::string>(*preset);
-        if (s == "Default (Switch)") promiscuous = 1;
-        else if (s != "Default (Host)") return process::kp_fail(process::KpError::InvalidArgument);
-    }
     if (const auto a = net.attr(module, "MAC Parameters.Address"); a && std::holds_alternative<std::int64_t>(*a))
         address = std::get<std::int64_t>(*a);
     if (const auto p = net.attr(module, "MAC Parameters.Promiscuous Mode");
@@ -2010,8 +1997,8 @@ process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::
 //        Separate Synchronous Queuing   0       symbol "Disabled"; Enabled = 1
 //        Synchronous Bandwidth          -1.0    symbol "Auto Calculated" (BFF0000000000000)
 // and "Default (Switch)" is the same row with Promiscuous Mode "Enabled" -- the same single
-// difference as the token-ring MAC's two presets, and chosen the same way, by the device
-// (`MAC Parameters preset`, library/devices/module_attr_presets.tsv).
+// difference as the token-ring MAC's two presets, and chosen the same way, by the device: its
+// document carries the value, which model::instantiate_device writes as the compound.
 // The three simulation attributes the .pr.m also declares are NOT declared here, and need not
 // be: the model asks op_ima_sim_attr_exists first and its own fallbacks are the declared
 // defaults -- FDDI Station Latency 1E-07 (:4095), FDDI Hop Propagation Delay 3.3E-06 (:4111),
@@ -2022,13 +2009,6 @@ process::KpStatus declare_eth_mac_v2_attributes(process::Network& net, process::
 // 2026-12-23: the kernel runs one instant in the order the reference does).
 process::KpStatus declare_fddi_mac_attributes(process::Network& net, process::ObjId module) {
     if (net.attr_exists(module, "MAC Parameters")) return {};
-    bool promiscuous = false;
-    if (const auto preset = net.attr(module, "MAC Parameters preset");
-        preset && std::holds_alternative<std::string>(*preset)) {
-        const std::string& s = std::get<std::string>(*preset);
-        if (s == "Default (Switch)") promiscuous = true;
-        else if (s != "Default (Host)") return process::kp_fail(process::KpError::InvalidArgument);
-    }
     auto params = net.add_compound(module, "MAC Parameters");
     if (!params) return process::kp_fail(params.error());
     auto row = net.add_row(*params);
@@ -2036,7 +2016,7 @@ process::KpStatus declare_fddi_mac_attributes(process::Network& net, process::Ob
     using process::AttrValue;
     net.set_attr(*row, "Address", AttrValue{std::int64_t{-2}});
     net.set_attr(*row, "Operational Mode", AttrValue{std::int64_t{1}});
-    net.set_attr(*row, "Promiscuous Mode", AttrValue{std::int64_t{promiscuous ? 1 : 0}});
+    net.set_attr(*row, "Promiscuous Mode", AttrValue{std::int64_t{0}});
     net.set_attr(*row, "Requested TTRT", AttrValue{0.004});
     net.set_attr(*row, "Ring ID", AttrValue{std::int64_t{-2}});
     net.set_attr(*row, "Separate Synchronous Queuing", AttrValue{std::int64_t{0}});

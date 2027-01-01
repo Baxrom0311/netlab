@@ -3777,6 +3777,21 @@ tests.
     `TransmitDelay` = 1 s on every interface: R2 sees **1**, R3 sees **2**, R4 sees **3** and R5
     sees **4**. With `TransmitDelay` = 1.9 s the per-hop increment is `(int)1.9 = 1`, so every one
     of those numbers is unchanged. Four assertions. **[derived, §8.4, §8.15]**
+    *Corrected 2026-12-31.* Three things that statement leaves out, each read from the reference
+    and each held by `sim/modules/ospf/tests/test_lsadb.cpp`. (a) Those are the ages a router
+    **receives**. What it **stores** is the same field after its own sends: the two increments
+    (`ospf_area_v2.ex.c:1220` for a flood, `ospf_neighbor_v2.ex.c:1485` for a retransmission)
+    write the sender's stored copy, so a router that floods the LSA onward out of one interface
+    stores one more than it received, and R5, with nowhere to send it, stores what it received:
+    stored ages 2, 3, 4, 4 at R2 to R5. (b) The rule is for an LSA that travels by **flooding**.
+    One learnt in the database exchange, in an update that answers a Link State Request, is
+    copied out with the sender's stored age and no increment. (c) The numbers assume R1 sent the
+    LSA once. It sends it twice, and every age above is one higher, when its adjacency becomes
+    full 4 s or more after it started: the LSA then reaches R2 less than MinLSArrival after R2
+    installed R1's first, linkless LSA from the exchange, R2 discards it unacknowledged
+    (`ospf_lsa_v2.ex.c:1420`) and R1 retransmits it. With the default Hello interval which of the
+    two happens depends on the Hello offsets, which are drawn; the test fixes it with a Hello
+    interval of 1 s.
 39. **MaxAge flush and purge.** `ospf_lsa_flush` sets the age to **3600** and re-floods; the LSA
     leaves the database only when its `rxmt_count` is 0 **and** no neighbour of the router is in
     `Exchange` or `Loading`. Construct a case with one neighbour in `Loading`: the MaxAge LSA must

@@ -741,12 +741,19 @@ TEST_CASE("W7: a backoff expiring in the same picosecond as a reception transmit
     // in the middle of it (`:7740`, never unset for a response). The run takes another path; b's
     // count happens to land where it was. With mac.cpp's two changes taken back out the counts
     // return to 27, 573 and 637 (sim/wlan-refmac-grid, 2026-12-25, Debug ASan/UBSan GCC 15.2.0).
-    CHECK(simultaneous == 35);
+    //
+    // RE-PINNED 2026-12-31, a re-draw and not a change of behaviour: the counts were 35, 604 and
+    // 637 while a process's random stream was keyed by its object id, and are 37, 616 and 623 now
+    // that it is keyed by its name (sim/docs/rng.md, "A stream is keyed by a name"). Under 20
+    // re-draws of the streams (GCC 15.2 Release at 962e0e2b) the first is 30 to 52 and the other
+    // two 581 to 649; what the case is for -- both stations transmit in every shared slot, and
+    // no freeze sees less than a slot -- does not depend on which.
+    CHECK(simultaneous == 37);
 
     // And the freeze itself never sees a remainder below one whole slot, which is the structural
     // reason the flag cannot matter here: a backoff with nothing left has already fired.
-    CHECK(s.mac_of(a)->backoff_freezes() == 604);
-    CHECK(s.mac_of(b)->backoff_freezes() == 637);
+    CHECK(s.mac_of(a)->backoff_freezes() == 616);
+    CHECK(s.mac_of(b)->backoff_freezes() == 623);
 }
 
 // ---- W13: the control-frame rate and the OFDM PLCP --------------------------------------------

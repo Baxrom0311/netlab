@@ -164,6 +164,8 @@ struct RxGroupQuery {
     Position tx_pos;
     SimTime now;
     std::span<const ChannelRef> all_rx;
+    // The network's placement on the earth, or null (WirelessShared::earth_anchor, finding W63).
+    const netmodel::EarthAnchor* earth = nullptr;
     // Position of a receiver channel's node at `now`.
     std::function<Position(const ChannelRef&)> position_of;
     // Attributes of a receiver channel.

@@ -53,8 +53,8 @@ std::string slurp(const fs::path& p) {
     return ss.str();
 }
 
-// The library, with the `.nd.m` presets applied: the bridges' port MACs are "Default (Switch)",
-// promiscuous, and the station's MAC "Default (Host)" (library/devices/module_attr_presets.tsv).
+// The library. The bridges' port MACs carry their node model's "Default (Switch)" row, promiscuous,
+// and the station's MAC its model's own "Default (Host)" (sim/docs/node-models.md 2b).
 const std::vector<model::Model>& library() {
     static const std::vector<model::Model> lib = [] {
         const fs::path dir(NLM_DEVICE_LIB_DIR);
@@ -68,7 +68,6 @@ const std::vector<model::Model>& library() {
             REQUIRE(m.has_value());
             out.push_back(std::move(*m));
         }
-        REQUIRE(model::apply_module_attr_presets(out, slurp(dir / "module_attr_presets.tsv")).has_value());
         return out;
     }();
     return lib;
@@ -457,6 +456,66 @@ TEST_CASE("the bridged coax network is the same at every thread and partition co
     for (const auto& [p, t] : {std::pair{1u, 2u}, std::pair{2u, 2u}, std::pair{4u, 4u}, std::pair{1u, 8u}}) {
         INFO("partitions " << p << " threads " << t);
         CHECK(run(p, t) == base);
+    }
+}
+
+// Two coax segments with no bridge between them. Nothing of the document joins them, so until
+// 2026-12-31 the round-robin put each in its own partition at --partitions 2 and the run aborted at
+// the first invocation of the reference's coax MAC, which keeps the network's address pool in a
+// file-scope variable (finding K50). The partitioner now joins every node holding a module of a
+// confined model (sim/docs/process.md 8.3c), so both segments share partition 0, the run is the
+// unpartitioned one, and the instance says why the partitions asked for were not used.
+TEST_CASE("two unbridged segments of the reference's coax MAC share one partition and run",
+          "[devices][coax][determinism][confinement]") {
+    const auto run = [](std::uint32_t parts, std::uint32_t threads) {
+        process::NetworkConfig cfg;
+        cfg.seed = 5;
+        cfg.partitions = parts;
+        cfg.threads = threads;
+        World w(cfg);
+        model::Model doc;
+        doc.name = "two-segments";
+        doc.link_models.push_back(coax_link());
+        doc.nodes.push_back(station("a", 10, 11, 0.5, 0.05));
+        doc.nodes.push_back(station("b", 11, 10, 0.5, 0.07));
+        doc.nodes.push_back(station("c", 12, 13, 0.5, 0.11));
+        doc.nodes.push_back(station("d", 13, 12, 0.5, 0.13));
+        doc.links.push_back(tap("a_b", "s1", "a", "b"));
+        doc.links.push_back(tap("c_d", "s2", "c", "d"));
+        w.build(doc);
+        for (const auto& [n, d] : w.inst.devices) {
+            INFO(n);
+            REQUIRE(w.net->partition_of_node(d.node) == 0);
+        }
+        const std::string note = w.inst.confinement_note;
+        const auto ran = w.net->run_until(SimTime::from_seconds(3.0));
+        REQUIRE(ran.has_value());
+        REQUIRE(w.net->errors().empty());
+        std::ostringstream os;
+        const auto dump = [&](ObjId id, std::string_view label) {
+            const process::ProcessorModule* m = w.net->module(id);
+            if (m == nullptr) return;
+            for (const auto& rec : m->stats()) {
+                os << label << ' ' << rec.name << ':';
+                for (const auto& s : rec.samples) os << ' ' << s.time.ps() << '=' << s.value;
+                os << '\n';
+            }
+        };
+        for (const auto& [n, d] : w.inst.devices)
+            for (const auto& [mn, id] : d.modules) dump(id, n + "." + mn);
+        for (const auto& b : w.inst.buses) dump(b.medium, b.name);
+        return std::pair{os.str(), note};
+    };
+    const auto base = run(1, 1);
+    CHECK(base.first.find("Ethcoax.Traffic Received (packets)") != std::string::npos);
+    CHECK(base.second.empty());
+    for (const auto& [p, t] : {std::pair{2u, 1u}, std::pair{2u, 2u}, std::pair{4u, 4u}}) {
+        INFO("partitions " << p << " threads " << t);
+        const auto r = run(p, t);
+        CHECK(r.first == base.first);
+        CHECK(r.second == "--partitions " + std::to_string(p) +
+                              " gives 1 partition (2 without confinement): eth_mac_v2 keeps network-wide state in "
+                              "file-scope variables, so a, b, c and d share one partition");
     }
 }
 

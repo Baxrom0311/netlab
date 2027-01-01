@@ -80,6 +80,9 @@ struct Instance {
     std::vector<InertModule> inert;
     // Every refusal `register_all_process_models` reported while filling the registry.
     std::vector<std::string> registry_refusals;
+    // One line when confinement made fewer partitions than the grouping by streams alone would
+    // have, naming each constraint that did (process::confinement_note); empty otherwise.
+    std::string confinement_note;
 };
 
 // Builds the network for `scenario` (empty = the first). The returned network is NOT run.
@@ -90,7 +93,10 @@ struct Instance {
 // one with a zero delay pins its two nodes together rather than being refused, and the effective
 // partition count is reported in `distinct_partitions()`. That keeps a model's results identical
 // for every requested partition count, which is the contract, instead of making a legal model
-// unrunnable at --partitions 2.
+// unrunnable at --partitions 2. Likewise for confinement (sim/docs/process.md 8.3c): every node
+// holding a module of a model one of the registry's constraints names shares one partition with
+// the others it names, so a model that keeps network-wide state runs partitioned instead of being
+// refused at its first invocation; `confinement_note` says when that cost partitions.
 std::expected<Instance, std::string> instantiate(const model::Model& m, const std::string& scenario,
                                                 const InstantiateOptions& opt, apps::EnvPtr env = nullptr);
 

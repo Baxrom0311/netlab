@@ -8,6 +8,7 @@ add_library(netlab_process
   src/subqueue.cpp
   src/sar.cpp
   src/process.cpp
+  src/confinement.cpp
   src/module.cpp
   src/network.cpp
   src/kp.cpp
@@ -59,6 +60,7 @@ add_executable(netlab_process_tests
   tests/test_json.cpp
   tests/test_subqueue.cpp
   tests/test_streams.cpp
+  tests/test_stream_keys.cpp
   tests/test_kernel_constants.cpp
   tests/test_processes.cpp
   tests/test_kp.cpp
@@ -74,7 +76,8 @@ add_executable(netlab_process_tests
   tests/test_series_bounds.cpp
   tests/test_queue_stats.cpp
   tests/test_coverage.cpp
-  tests/test_struct_fields.cpp)
+  tests/test_struct_fields.cpp
+  tests/test_confinement.cpp)
 target_include_directories(netlab_process_tests PRIVATE tests)
 # The include path the emitted unit is compiled against, as this source tree has it. It is given
 # to the TEST and not to the library: a shipped product gets it from NETLAB_MODEL_INCLUDE_PATH or

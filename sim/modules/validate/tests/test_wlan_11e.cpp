@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -238,6 +239,17 @@ TEST_CASE("WLAN-11e_study: 300 s, past the stations' first move, run clean", "[w
     const int changed = report(r, 300.0);
     CHECK(changed > 0);
     for (const auto& n : r.nodes) {
+        // W65: every delay is a time, never OPC_DBL_INVALID's -3e100. A frame a station recovers
+        // after a roam is a segment made before it (wlan_mac_hcf.pr.c:11262-11268); the reference
+        // stamps a packet when it is created, so its delay is measured from then. In this seed the
+        // Default QAP forwards the first such frame at 243.42 s.
+        if (const auto* s = r.net->local_stat(n.dev.module("wireless_lan_mac"), "Wireless Lan.Delay (sec)")) {
+            int bad = 0;
+            for (const auto& sm : *s)
+                if (!std::isnan(sm.value) && !(sm.value >= 0.0 && sm.value < 1e6)) ++bad;  // NaN: Undefined
+            INFO(n.name << ": delay samples that are not a time");
+            CHECK(bad == 0);
+        }
         if (n.name.find("QAP") != std::string::npos) {
             // The access points send nothing (`Traffic Generation Parameters` "None"): their
             // `Wireless Lan.Load` is 0 over both windows in every one of the reference's 20 seeds
@@ -253,6 +265,28 @@ TEST_CASE("WLAN-11e_study: 300 s, past the stations' first move, run clean", "[w
         const std::string conn = connectivity(r, n.dev.module("wireless_lan_mac"));
         INFO(n.name << ": " << conn);
         CHECK(conn.rfind(" 2@") != std::string::npos);
+        // Finding W63: each station loses BSS 1 on the beacon the reference loses it on. The
+        // reference's own times in this seed (the capture's NLVC11s1415 series, 2026-12-31), which
+        // geometry alone predicts to the beacon once distances are measured on the earth
+        // (sim/tools/opnet/probes/wlan-11e-study/w63_earth.py): four beacons in a row under -95 dBm,
+        // the -1 written when the fourth ends. Within one beacon interval (0.02 s), because the -1
+        // may be written at the next event of the MAC rather than at that beacon's end.
+        static const std::map<std::string, double> kRefLoss = {
+            {"Voice-1", 266.02065118304222},      {"Voice-2", 253.98185128144178},
+            {"Video-1", 238.96065118262246},      {"Video-2", 274.18065118379172},
+            {"Background-1", 229.53015846438038}, {"Best Effort-1", 230.82065118347631},
+            {"Best Effort-2", 244.28065118357179}, {"Background-2", 251.64203157500992}};
+        double lost = std::nan("");
+        if (const auto* s = r.net->local_stat(n.dev.module("wireless_lan_mac"), "Wireless Lan.AP Connectivity"))
+            for (const auto& sm : *s)
+                if (sm.value == -1.0) {
+                    lost = sm.time.seconds();
+                    break;
+                }
+        const auto want = kRefLoss.find(n.name);
+        REQUIRE(want != kRefLoss.end());
+        INFO(n.name << " lost BSS 1 at " << lost << ", the reference at " << want->second);
+        CHECK(std::abs(lost - want->second) < 0.02);
     }
 }
 

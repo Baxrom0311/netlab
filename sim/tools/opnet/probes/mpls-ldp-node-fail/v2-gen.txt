@@ -1,0 +1,30 @@
+=== nlgen net MPLS-LDP_with_CSPF: 
+nlgen: read 'MPLS-LDP_with_CSPF' as model id 0
+nlgen: wrote NLMPexnet.em.c
+
+<<< Recoverable Error >>>
+  * Time:      20:10:00 Thu Dec 31 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+=== nlgen node ethernet2_slip8_gtwy: 
+nlgen: read failed: unable to read model file ethernet2_slip8_gtwy
+
+<<< Recoverable Error >>>
+  * Time:      20:10:04 Thu Dec 31 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema
+  * Function:  Vos_Tfile_Sec_Fl_Init
+  * Error:     Invalid port assignment: 
+
+
+<<< Recoverable Error >>>
+  * Time:      20:10:04 Thu Dec 31 2026
+  * Product:   Generic Product (32-bit)
+  * Package:   Ema (External Model Access)
+  * Function:  ema_error
+  * Error:     unable to read model file ethernet2_slip8_gtwy
+
+NLMP_GEN_END

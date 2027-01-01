@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "../src/ref_shared_state.hpp"
+#include "netlab/process/confinement.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
 
@@ -84,6 +85,31 @@ TEST_CASE("the shared objects are the audit's, and every model of one is confine
     const auto routes = find("ams_atm_global_support.ex.c:atm_vc_record_routes");
     REQUIRE(routes != shared.end());
     CHECK(routes->models == std::vector<std::string_view>{"ams_atm_call_src_v3", "ams_atm_signaling"});
+}
+
+TEST_CASE("every shared object is a confinement the partitioners honour", "[refport][K50]") {
+    // sim/docs/process.md 8.3b and 8.3c: one constraint per object, with the object's models, so a
+    // network built from a document keeps the nodes of those models in one partition.
+    ProcessModelRegistry reg;
+    REQUIRE(refport::register_ref_models(reg).has_value());
+    for (const auto& s : refport::shared_objects()) {
+        INFO(s.object);
+        std::vector<std::string> models(s.models.begin(), s.models.end());
+        std::sort(models.begin(), models.end());
+        const bool found = std::any_of(reg.confinements().begin(), reg.confinements().end(), [&](const auto& c) {
+            return c.models == models && c.what.starts_with(std::string(s.object) + " is one C object shared by ");
+        });
+        CHECK(found);
+    }
+    // Two nodes of two models that share the distribution-handle cache are one group; a node of a
+    // model no constraint names is its own.
+    const std::vector<std::vector<std::string>> nodes = {
+        {"dist_source"}, {"test_unconfined_model"}, {"simple_jammer_source"}};
+    const auto g = confinement_groups(reg, nodes);
+    REQUIRE(g.group.size() == 3);
+    CHECK(g.group[0] == 0);
+    CHECK(g.group[1] == 1);
+    CHECK(g.group[2] == 0);
 }
 
 TEST_CASE("two models that share an object in two partitions are named before the run", "[refport][K50]") {
