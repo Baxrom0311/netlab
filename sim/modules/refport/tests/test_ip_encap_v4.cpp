@@ -166,6 +166,31 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:ams_atm_layer_v3\n"
            "leak:ams_atm_sw_v3\n"
            "leak:ams_atm_trans_v3\n"
+           // The SPVC network of tests/test_atm_spvc.cpp (2027-01-02): three atm4_crossconn_adv, whose
+           // device models keep what model/tests/test_device_coverage.cpp's suppressions of the same
+           // names describe, and which are freed by no termination block (ams_aal_disp_v3.pr.c:1237,
+           // ams_atm_signaling.pr.c:1852, ams_atm_rte.pr.c:350, ams_atm_dr_v3.pr.c:2248; call
+           // control's is empty, ams_atm_call_control.pr.c:3379-3385). One the switch's signalling AAL
+           // adds: ams_aal5_conn_v3's interface ICI (ref/src/ams_aal5_conn_v3.pr.c:660) and PDU list
+           // (:746), which its termination block does not free (:1518-1526). And three of this
+           // network's own. ams_basetraf's parent-to-child memory for oms_basetraf_src
+           // (ref/src/ams_basetraf.pr.c:672) and call control's for ams_basetraf
+           // (ams_atm_call_control.pr.c:400), both kept for the life of the child. atm_spvx_conf's
+           // parsed SPVCs and the ICI of each wake-up (atm_spvx_conf.pr.c:2858): the tests stop at
+           // 0.5 s, before the parser's list_cleanup (max start + spread + 1 s) frees the lists and
+           // before the wake-ups are delivered at 1.0 s. Also the list oms_atm_pvx_conf_obtain_source_module
+           // creates at :2944 and returns without freeing on its one-call-control path (:2970),
+           // the reference's own defect (finding K127). Measured 2027-01-02 in this binary by
+           // [spvc] with these lines off, GCC 15.2 Debug: 108099 bytes in 2094 allocations, every
+           // direct stack under one of these names or the three above.
+           "leak:ams_aal_disp_v3\n"
+           "leak:ams_atm_call_control\n"
+           "leak:ams_atm_signaling\n"
+           "leak:ams_atm_rte\n"
+           "leak:ams_atm_dr_v3\n"
+           "leak:ams_aal5_conn_v3\n"
+           "leak:ams_basetraf\n"
+           "leak:atm_spvx_conf\n"
            // oms_bgutil_attr_definer decomposes the packet-size string (ref/src/
            // oms_bgutil_attr_definer.pr.c:176) and never frees the list
            "leak:attr_def_bgutil_traf_config_parse\n"

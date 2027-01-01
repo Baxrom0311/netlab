@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 111
+    open findings: 112
 
 ## Settled by a reading, and NOT a finding
 
@@ -13793,6 +13793,27 @@ should not spend it again.
   every sample identical to the unpartitioned run); `netlab_refport_tests "[K50]"` ("every shared
   object is a confinement the partitioners honour": one constraint per object, and a node of
   `dist_source` with one of `simple_jammer_source` in one group).
+
+### K127 — atm_spvx_conf's source-module lookup leaves its discovery list behind on its common path
+
+- **Module:** refport (atm)
+- **Status:** open 2027-01-02, VERIFIED by LeakSanitizer on the reference's code compiled verbatim
+  (GCC 15.2 Debug ASan, `netlab_refport_tests "[spvc]"` with the suppression below off), and by a
+  reading. This is the reference's defect, and it is not patched.
+- **Reference:** `atm/atm_spvx_conf.pr.c:2939` (`oms_atm_pvx_conf_obtain_source_module` creates
+  `process_handle_list_ptr` with `op_prg_list_create`), `:2945-2948` (discovers the node's call
+  control processes into it), `:2952-2965` (with exactly one, returns its module with `FRET` and
+  frees neither the list nor its cell). Only the path that finds none empties the list
+  (`:3050-3056`), and even that path leaves the list header.
+  Callers: `:2845` (once per SPVC woken up), `:3519` and `:4927` (once per hop of a preferred
+  route). Shipped line numbers; our copies are five ahead.
+- **Ours:** `sim/modules/refport/ref/src/atm_spvx_conf.pr.c:2944`, `:2970` (verbatim);
+  `sim/modules/refport/tests/test_ip_encap_v4.cpp` (`leak:atm_spvx_conf`, citing this finding)
+- **What differs:** nothing. Every SPVC whose source node has one call control, which is every
+  node of the ATM library, leaves a list header and one cell unfreed in the reference as here.
+- **Observable:** in memory only, a few dozen bytes per SPVC and per preferred-route hop. The
+  reference never frees the list, and a process that ends reclaims it, so no result moves.
+- **Tests:** none assert it. The suppression's comment records the measurement.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
