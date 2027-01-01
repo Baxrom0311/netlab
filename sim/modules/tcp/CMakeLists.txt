@@ -46,6 +46,12 @@ target_compile_definitions(netlab_tcp_tests PRIVATE
 add_test(NAME netlab_tcp_tests COMMAND netlab_tcp_tests)
 # The congestion-control oracle comparison and determinism runs (hidden from the default run).
 add_test(NAME netlab_tcp_cc_oracle COMMAND netlab_tcp_tests "[oracle]")
+# The DCTCP determinism matrix, 1/2/4 partitions x 1/2/4/8 threads (tests/test_dctcp_oracle.cpp).
+# Label `extended`: under ASan it cost about 800 s of netlab_tcp_cc_oracle (2027-01-02), so it runs
+# in the Release leg, `ctest -L "long|agreement|extended"` in a tree of `netlab-gates`;
+# netlab_tcp_cc_oracle keeps a two-run smoke case of it.
+add_test(NAME netlab_tcp_dctcp_determinism_extended COMMAND netlab_tcp_tests "[.dctcp-determinism-full]")
+set_tests_properties(netlab_tcp_dctcp_determinism_extended PROPERTIES LABELS extended TIMEOUT 3600)
 
 # The fairness of two BBR flows over eight seeds and six starts, 48 runs of 60 s
 # (tests/test_bbr_oracle.cpp). A LONG GATE: 57 s optimised (measured 2026-12-31, GCC 15.2 Release)

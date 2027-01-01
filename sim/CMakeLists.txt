@@ -111,7 +111,8 @@ add_subdirectory(ui)
 # (modules/tcp/CMakeLists.txt). A new test given the label `long`, `agreement` or `extended` adds its
 # binary here. `extended` (2027-01-01): the two 720 s WLAN-11e tests (modules/validate/CMakeLists.txt)
 # run from netlab_wlan_11e_tests, which netlab-validate does not build, so `-L extended` in a tree
-# built with only netlab-validate reported them Not Run.
+# built with only netlab-validate reported them Not Run. `extended` (2027-01-02): the DCTCP
+# determinism matrix, netlab_tcp_dctcp_determinism_extended, from netlab_tcp_tests.
 add_custom_target(netlab-gates)
 add_dependencies(netlab-gates netlab-validate netlab_tcp_tests netlab_wlan_11e_tests)
 

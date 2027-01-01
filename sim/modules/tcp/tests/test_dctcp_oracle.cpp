@@ -273,7 +273,11 @@ std::string fingerprint(std::uint32_t partitions, std::uint32_t threads) {
 
 }  // namespace
 
-TEST_CASE("DCTCP: bit-identical at 1, 2 and 4 partitions and 1, 2, 4 and 8 threads", "[.oracle][dctcp-oracle]") {
+// The whole matrix, eleven runs against the one-partition one-thread run: ctest
+// netlab_tcp_dctcp_determinism_extended, label `extended`, so it runs in the Release leg of the
+// gates (sim/tools/dev/gates.sh), where it is cheap; under ASan it cost about 800 s of
+// netlab_tcp_cc_oracle. The smoke case below keeps the partitioned path in that entry.
+TEST_CASE("DCTCP: bit-identical at 1, 2 and 4 partitions and 1, 2, 4 and 8 threads", "[.dctcp-determinism-full]") {
     const std::string base = fingerprint(1, 1);
     REQUIRE(base.size() > 100000);
     for (std::uint32_t p : {1U, 2U, 4U})
@@ -282,4 +286,12 @@ TEST_CASE("DCTCP: bit-identical at 1, 2 and 4 partitions and 1, 2, 4 and 8 threa
             INFO("partitions " << p << " threads " << t);
             CHECK(fingerprint(p, t) == base);
         }
+}
+
+// The smoke version of the matrix above, in netlab_tcp_cc_oracle, so the Debug ASan leg still runs
+// a partitioned, multi-threaded DCTCP run: two partitions on four threads against one on one.
+TEST_CASE("DCTCP: bit-identical at 2 partitions on 4 threads and 1 partition on 1 thread", "[.oracle][dctcp-oracle]") {
+    const std::string base = fingerprint(1, 1);
+    REQUIRE(base.size() > 100000);
+    CHECK(fingerprint(2, 4) == base);
 }
