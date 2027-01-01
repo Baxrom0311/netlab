@@ -226,9 +226,14 @@ void RefProcess::run_invocation(std::size_t state_index, bool entering) {
         const process::ProcessorModule& self = module();
         for (const auto& other : self.network().modules()) {
             if (other->attrs().process_model == model_.name && other->partition() != self.partition()) {
+                // Only a layout given by hand gets here: the partitioners of a network built from a
+                // document keep a confined model's modules in one partition (process.md 8.3c).
+                // Named with both modules, so the user can see which placement broke it.
                 static thread_local std::string what;
                 what = std::string(model_.name) +
-                       " in more than one partition (it keeps network-wide state in file-scope variables)";
+                       " in more than one partition (it keeps network-wide state in file-scope variables): " +
+                       self.hname() + " in partition " + std::to_string(self.partition()) + ", " + other->hname() +
+                       " in partition " + std::to_string(other->partition());
                 unimplemented(what.c_str());
             }
         }

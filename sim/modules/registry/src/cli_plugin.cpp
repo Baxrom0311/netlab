@@ -108,6 +108,7 @@ void netlab_register_registry(netlab::cli::Registry& r) {
             out.statwires = inst->statwires;
             for (const auto& i : inst->inert)
                 out.inert.push_back(i.node + "." + i.module + " (" + i.process_model + ")");
+            out.confinement_note = std::move(inst->confinement_note);
             return out;
         });
 }

@@ -1250,6 +1250,81 @@ so without this the reference's CPU would be created with zero elements and the 
 submitted to it would index an empty array (measured; finding K53). The defaults were decoded from
 the `.pr.m` and are stated at the procedure.
 
+### 8.3c Confinement is a layout, not a refusal (2026-12-31)
+
+Our own design; the reference has no partitions and so nothing to compare with, and there is no
+finding. Until this date a model marked by 8.3 (`confine_to_one_partition`) was confined only in
+the sense that a network holding its modules in two partitions aborted at the model's first
+invocation, and the partitioners did not know the mark existed: two unbridged coax segments of
+the reference's `eth_mac_v2`, or two `dist_source` nodes a round-robin happened to deal apart,
+were unrunnable at `--partitions 2`.
+
+**The constraint.** `ProcessModelRegistry::confine_together(models, what)` records that every
+module of any of `models` must share one partition with every other, because they reach one
+object nothing of ours orders the accesses to; `what` names the object and is what a user is
+shown. `confine_to_one_partition(m)` is the constraint `{m}` with the reason "m keeps network-wide
+state in file-scope variables". The constraints are kept in a `std::set` ordered by (sorted models,
+reason), so neither registration order nor static-initialisation order can reach a layout.
+
+**The grouping.** `process::confinement_groups(registry, models_of_node)` takes, per node, the
+process models its modules run, and joins - per constraint - every node holding any model the
+constraint names. It does not join through a model no node holds: if `a` and `b` share one object
+and `b` and `c` another, a network with `a` and `c` and no `b` keeps them apart, because they share
+nothing. The union keeps the lower node index as the root, so the result is the same whichever
+order the joins arrive in. A pure function of the network: no hashing, no addresses, no thread
+count.
+
+**The two partitioners of a network built from a document honour it.** `registry::instantiate`
+(the process graph) now builds the `process::Network` and fills its registry *before* it lays the
+nodes out, joins the confinement groups with the groups its zero-delay and forced streams already
+made, and deals the groups round-robin in file order as before. `model::instantiate_network` (a
+network of library devices) does the same with its bus-segment groups, reading each node's models
+the way `instantiate_device` will (`document_process_model` for processors and queues,
+`transceiver_model` for transceivers). A network with nothing confined gets the layout it always
+had. In one that holds a confined model the other nodes are still dealt round-robin in file order,
+so a node after the confined group can land in a different partition than before - one group
+takes one turn of the deal where its nodes took several - which changes no result, because results
+do not depend on the layout (the determinism contract). Measured by
+`netlab_registry_tests "[confinement]"` (two `dist_source` nodes among two source-to-sink pairs:
+the layout at 2, 4 and 6 partitions, and every sample of every statistic identical to the
+unpartitioned run at 1, 2 and 4 partitions times 1, 2 and 4 threads), by
+`netlab_device_coverage_tests "two unbridged segments*"` and by the CLI case below.
+
+**When it costs partitions, the run says so.** Asking for four partitions and silently getting one
+is a surprise, so each partitioner computes the layout once without the constraints and once with
+them, and when the second uses fewer partitions `process::confinement_note` writes one line naming
+each constraint that joined groups the other rules had left apart, with up to four of its nodes.
+`netlab run` prints it on stderr before the run:
+
+```
+netlab: note: --partitions 4 gives 3 partitions (4 without confinement): dist_source keeps network-wide state in file-scope variables, so dA and dB share one partition
+```
+
+(`netlab_cli_tests "a confined model runs partitioned*"` runs the binary and checks the line.)
+`registry::Instance::confinement_note` and `model::NetworkInstance::confinement_note` carry the
+same line for other callers; empty when nothing collapsed.
+
+**A layout given by hand is still refused.** The document format has no partition field, so a
+layout that breaks a constraint can come only from code that calls `add_node(name, partition)` or
+`instantiate_device(..., partition)` itself. It is refused where it was, at the confined model's
+first invocation, and the message now names both modules and their partitions. Measured
+2026-12-31 on b7611cfd (GCC 15.2 Debug) from the hidden case `[.eth_mac_v2_split_abort]`: "eth_mac_v2
+in more than one partition (it keeps network-wide state in file-scope variables): S0_0.mac in
+partition 0, S1_0.mac in partition 1". `netlab_device_refuses_eth_mac_v2_split` requires that whole
+text; the refport `expect_abort` tests of the same message match its prefix.
+
+**ARP's time-0 check (finding K177) asks the same question.** `bind_address_table_at_start` allowed
+a time-0 lookup without a race only when every node holding an ARP also held one *same* confined
+model; it now asks whether `confinement_groups` puts all those nodes in one group, which is the same
+answer for that case and also covers nodes joined through a shared object.
+
+**What is left as it was.** `netmodel::partition_network` (Kruskal by link delay, the netmodel
+graph) is unchanged: that graph runs only `netmodel::ProcessBehaviour` factories, never a process
+model of the registry, so it cannot hold a confined model. The table of objects the reference's
+models share across models (`ref_shared_state.inc`, on its own branch) meets this by registering
+one constraint per object, `reg.confine_together(row.models, row.object)`; whichever of the two
+lands second adds that line.
+
 ### 8.4 Network-wide initialisation before the run, and reading as a module (2026-12-24)
 
 The reference's models do their network-wide initialisation in their first invocation, at an
