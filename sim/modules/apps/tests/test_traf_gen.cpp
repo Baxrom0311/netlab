@@ -4,10 +4,12 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
 
+#include "netlab/apps/dist.hpp"
 #include "netlab/apps/register.hpp"
 #include "netlab/apps/traf_gen.hpp"
 #include "netlab/process/models.hpp"
 #include "netlab/process/module.hpp"
+#include "netlab/rng/generator.hpp"
 
 using namespace netlab;
 using namespace netlab::apps;
@@ -160,6 +162,40 @@ TEST_CASE("bursty_source ON/OFF pattern", "[trafgen]") {
     CHECK(g.net.local_stat(g.gen, "Traffic Source.Packet Generation Status")->size() == times.size());
     // and the global twins carry the same samples
     CHECK(g.net.global_stat("Traffic Source.Traffic Sent (packets)").size() == times.size());
+}
+
+// Finding K212. The reference's ON state draws the next interarrival BEFORE the packet's size
+// (bursty_source.pr.c:392-400: `next_packet_arrival_time = op_sim_time () + oms_dist_positive_...
+// (intarrvl_time_dist_handle)` and then `pksize = floor (oms_dist_positive_... (packet_size_...))`),
+// both from the process's one stream; the ON period, on entry from OFF, before either (:380).
+// Which draw becomes which quantity is what this pins: the stream is rebuilt here and read in the
+// reference's order. Start, ON and OFF are constants, which draw nothing.
+TEST_CASE("bursty_source draws the interarrival before the packet size, as the reference does (K212)", "[trafgen]") {
+    GenNet g("bursty_source", 4242);
+    g.set("Start Time", std::string("constant (1.0)"));
+    g.set("ON State Time", std::string("constant (50.0)"));
+    g.set("OFF State Time", std::string("constant (1.0)"));
+    g.set("Interarrival Time", std::string("uniform (0.5, 1.5)"));
+    g.set("Packet Size", std::string("uniform (100, 1100)"));
+    g.run(40);
+    REQUIRE(g.net.errors().empty());
+    const auto* sent = g.net.local_stat(g.gen, "Traffic Source.Traffic Sent (bits)");
+    REQUIRE(sent);
+    REQUIRE(sent->size() >= 20);
+
+    // The process's stream: the run seed, the module's name key, the first process (module.cpp).
+    rng::Rng r(4242, g.net.stream_key(g.gen), 0);
+    const DistAttr ia = DistAttr::load("uniform (0.5, 1.5)");
+    const DistAttr size = DistAttr::load("uniform (100, 1100)");
+    double t = 2.0;  // start 1 s, then the OFF period of 1 s
+    for (std::size_t k = 0; k < 20; ++k) {
+        INFO("packet " << k);
+        const double next = t + ia.distribution()->sample(r);
+        const double bits = std::floor(size.distribution()->sample(r)) * 8;
+        CHECK_THAT((*sent)[k].time.seconds(), WithinAbs(t, 1e-9));
+        CHECK((*sent)[k].value == bits);
+        t = next;
+    }
 }
 
 TEST_CASE("bursty_source Never never starts", "[trafgen]") {

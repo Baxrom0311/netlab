@@ -243,6 +243,10 @@ void BurstySource::on_enter() {
         off_state_start_ = now + SimTime::from_seconds(on);
         (void)kp::op_intrpt_schedule_self(off_state_start_, kCodeOnToOff);
     }
+    // The next interarrival is drawn before the packet's size, as the reference's does
+    // (bursty_source.pr.c:392-400): both come from this process's one stream, so the order decides
+    // which draw becomes which (finding K212). Until 2027-01-01 the size was drawn first.
+    const double ia = interarrival_.present() ? interarrival_.positive().value_or(0) : 0;
     // one packet now, so there is at least one packet per ON period
     const double bytes = size_.present() ? size_.positive().value_or(1) : 1;
     const std::uint64_t bits = static_cast<std::uint64_t>(std::floor(bytes)) * 8;
@@ -263,7 +267,6 @@ void BurstySource::on_enter() {
         (void)kp::op_stat_write(gpkts_sec_, 0.0);
         (void)kp::op_pk_send(std::move(*pk), 0);
     }
-    const double ia = interarrival_.present() ? interarrival_.positive().value_or(0) : 0;
     const SimTime next = now + SimTime::from_seconds(ia);
     if (next + SimTime::from_ps(1) < off_state_start_ && (stop_ == kNever || next.seconds() < stop_))
         (void)kp::op_intrpt_schedule_self(next, kCodeOnToOn);
