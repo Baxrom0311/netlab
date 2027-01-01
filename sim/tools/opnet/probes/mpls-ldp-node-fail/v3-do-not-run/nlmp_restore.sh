@@ -15,7 +15,9 @@
 #   nlmp_restore.sh verify    fresh listings (tag r1), compared with the pre-V3 base v3b: the
 #                             installation (name, size, write time), op_models (names, and names,
 #                             sizes and times), its directories and op_admin; the 8 hashes compared
-#                             with SHA256SUMS; every count must be 0
+#                             with SHA256SUMS; every count must be 0. Also reads (never writes)
+#                             op_admin\tmp\mpls_config.pr.tmp.c: size, UTC write time, SHA-256 - it is
+#                             not in the 2026-12-21 image, so its bytes cannot be restored
 set -u
 KIT=/home/user/netlab-oracles/opnet/restore-mpls-v3
 INSTM='C:\Program Files\OPNET\14.5.A\models\std\mpls'
@@ -35,6 +37,10 @@ utc() { date -u -d "@$(stat -c %.7Y "$1")" +%Y-%m-%dT%H:%M:%S.%7NZ; }   # the ki
 # One PowerShell line per file: set LastWriteTimeUtc from the kit, then print it back with the hash.
 ps_set() {   # <windows path> <utc iso>
   printf '%s\n' "powershell -NoProfile -Command \"\$f='$1'; (Get-Item -LiteralPath \$f).LastWriteTimeUtc=[DateTime]::Parse('$2',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind); \$i=Get-Item -LiteralPath \$f; 'NLMPR '+\$i.Name+' '+\$i.Length+' '+\$i.LastWriteTimeUtc.ToString('o')+' '+(Get-FileHash -Algorithm SHA256 -LiteralPath \$f).Hash.ToLower()\""
+}
+
+ps_read() {   # <windows path>: name, size, UTC write time; reads only
+  printf '%s' "powershell -NoProfile -Command \"\$i=Get-Item -LiteralPath '$1'; 'NLMPRB '+\$i.Name+' '+\$i.Length+' '+\$i.LastWriteTimeUtc.ToString('o')\""
 }
 
 run_bat() {
@@ -69,23 +75,33 @@ run)
   TMO=900 submit "call \"$SRC\\NLMPrestore.bat\"" | tr -d '\r' | tee "$HOSTDIR/restore.txt" ;;
 verify)
   t=r1
+  # Read-only readbacks. The VM's PowerShell is 2.0 (restore.txt: NLMPR_PS 2.0), which has no
+  # Get-FileHash: times and sizes come from PowerShell, hashes from certutil.
+  RB=( )
+  for f in "${STD[@]}"; do RB+=( "$(ps_read "$INSTM\\$f")" "echo NLMPR_CERTUTIL $f & certutil -hashfile \"$INSTM\\$f\" SHA256 | find /v \":\"" ); done
+  for f in "${TMPF[@]}"; do RB+=( "$(ps_read "$ADMT\\$f")" "echo NLMPR_CERTUTIL $f & certutil -hashfile \"$ADMT\\$f\" SHA256 | find /v \":\"" ); done
+  RB+=( "$(ps_read "$ADMT\\mpls_config.pr.tmp.c")" "echo NLMPR_CERTUTIL mpls_config.pr.tmp.c & certutil -hashfile \"$ADMT\\mpls_config.pr.tmp.c\" SHA256 | find /v \":\"" )
   submit "dir /a-d /t:w \"C:\\Users\\Docker\\op_models\" >\"$SRC\\modlong_$t.txt\"" \
     "dir /b /a-d \"C:\\Users\\Docker\\op_models\" >\"$SRC\\mod_$t.txt\"" \
     "dir /b /ad \"C:\\Users\\Docker\\op_models\" >\"$SRC\\moddirs_$t.txt\"" \
     "dir /s /b /a-d \"C:\\Users\\Docker\\op_admin\" >\"$SRC\\admin_$t.txt\" 2>nul" \
     "dir /s /a-d /t:w \"C:\\Program Files\\OPNET\\14.5.A\\models\" >\"$SRC\\inst_$t.txt\"" \
-    "echo NLMPR_VERIFY_END" | tr -d '\r'
+    "${RB[@]}" \
+    "echo NLMPR_VERIFY_END" | tr -d '\r' | tee "$HOSTDIR/verify.txt"
   for k in mod admin moddirs; do echo "$k: $(diff <(tr -d '\r' <"$V3DIR/${k}_v3b.txt" | LC_ALL=C sort) <(tr -d '\r' <"$HOSTDIR/${k}_$t.txt" | LC_ALL=C sort) | grep -c '^[<>]') differing from the pre-V3 base"; done
   echo "modlong: $(diff <(tr -d '\r' <"$V3DIR/modlong_v3b.txt" | grep -v 'bytes free\|File(s)') <(tr -d '\r' <"$HOSTDIR/modlong_$t.txt" | grep -v 'bytes free\|File(s)') | grep -c '^[<>]') differing lines (names, sizes, times)"
   echo "inst: $(diff <(tr -d '\r' <"$V3DIR/inst_v3b.txt" | grep -v 'bytes free') <(tr -d '\r' <"$HOSTDIR/inst_$t.txt" | grep -v 'bytes free') | grep -c '^[<>]') differing lines (names, sizes, write times)"
-  # the 8 hashes and UTC times the restore batch read back, against the kit
+  # the 8 files read back by verify: size and UTC time (PowerShell), SHA-256 (certutil), against the kit
   bad=0
   while read -r h rel; do
-    f=${rel#*/}; line=$(grep -a "^NLMPR $f " "$HOSTDIR/restore.txt" | tail -1)
-    got_h=$(awk '{print $5}' <<<"$line"); got_t=$(awk '{print $4}' <<<"$line"); got_n=$(awk '{print $3}' <<<"$line")
+    f=${rel#*/}
+    line=$(grep -a "^NLMPRB $f " "$HOSTDIR/verify.txt" | tail -1)
+    got_n=$(awk '{print $3}' <<<"$line"); got_t=$(awk '{print $4}' <<<"$line")
+    got_h=$(tr -d '\r' < "$HOSTDIR/verify.txt" | awk -v f="$f" '$0=="NLMPR_CERTUTIL "f" "{getline; gsub(/ /,""); print; exit}')
     want_t=$(utc "$KIT/$rel"); want_n=$(stat -c %s "$KIT/$rel")
-    if [ "$got_h" = "$h" ] && [ "${got_t%Z}" = "${want_t%Z}" ] && [ "$got_n" = "$want_n" ]; then echo "ok  $rel"; else echo "BAD $rel: got '$line' want $want_n $want_t $h"; bad=1; fi
+    if [ "$got_h" = "$h" ] && [ "${got_t%Z}" = "${want_t%Z}" ] && [ "$got_n" = "$want_n" ]; then echo "ok  $rel $got_n $got_t"; else echo "BAD $rel: got n=$got_n t=$got_t h=$got_h; want $want_n $want_t $h"; bad=1; fi
   done < "$KIT/SHA256SUMS"
+  echo "mpls_config.pr.tmp.c (read only): $(grep -a '^NLMPRB mpls_config.pr.tmp.c ' "$HOSTDIR/verify.txt" | tail -1) sha256 $(tr -d '\r' < "$HOSTDIR/verify.txt" | awk '$0=="NLMPR_CERTUTIL mpls_config.pr.tmp.c "{getline; gsub(/ /,""); print; exit}')"
   echo "restored files: $([ $bad = 0 ] && echo 'all 8 match the kit (size, UTC write time, SHA-256)' || echo 'MISMATCH')" ;;
 *) echo "usage: see the header of $0"; exit 64 ;;
 esac

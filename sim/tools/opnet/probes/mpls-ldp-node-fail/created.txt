@@ -1,4 +1,5 @@
-K154 case 2 (MPLS: B down from 45 to 70 s on a single LSP): what the VM visits did, 2027-01-01.
+K154 case 2 (MPLS: B down from 45 to 70 s on a single LSP): what the VM visits did, 2027-01-01,
+and the restore that followed.
 PROVENANCE: ours. Listings archived outside the repo, under the tags named below, at
 ~/netlab-oracles/opnet/ema/refroot/mpls-ldp-node-fail/{v2-listings,v3-listings}/.
 
@@ -73,11 +74,42 @@ V3 (build and one run): v3-do-not-run/. FAILED, AND IT WROTE INTO THE INSTALLATI
       deleted      mpls_discovery_mgr.dev32.i0.pr.obj  90 602 (12/10/2026 05:21 AM)
                    mpls_ldp_mgr.dev32.i0.pr.obj       318 895 (12/10/2026 05:21 AM)
       new          mpls_config.dev32.i0.pr.obj 75 991 and mpls_config.pr.c 20 057 (12/31/2026 08:29 PM)
-      (VM clock; the opt32 objects untouched.) Also probably rewritten, not visible in a
-      names-only listing: op_admin\tmp\mpls_config.pr.tmp.c.
+      (VM clock; the opt32 objects untouched.) Also rewritten, not visible in a names-only
+      listing: op_admin\tmp\mpls_config.pr.tmp.c (see RESTORE below).
   Stopped there and reported. The repair is v3-do-not-run/nlmp_restore.sh, from a kit the
   coordinator extracted read-only from the stopped VM image of 2026-12-21
-  (~/netlab-oracles/opnet/restore-mpls-v3/, SHA256SUMS); it was not run when this was written.
+  (~/netlab-oracles/opnet/restore-mpls-v3/, SHA256SUMS, 8 files).
+
+
+RESTORE (2027-01-01, the owner's go relayed by the coordinator): nlmp_restore.sh, one visit.
+Outputs archived at ~/netlab-oracles/opnet/ema/refroot/mpls-ldp-node-fail/restore-listings/.
+  nlmp_v3.sh check            NL_POLLER_OK; 0 op_runsim* images; the kit matches its SHA256SUMS
+  nlmp_restore.sh run         restore.txt (sha256, CRLF,
+                              f00c2489f6c2a7dcc0bead4416c09093a7fc3de4adb10a023c704b010248a814):
+                              the 8 files staged on the share with their mtimes and checked against
+                              the kit; 6 copied back into std\mpls and 2 into op_admin\tmp by exact
+                              name; each one's LastWriteTimeUtc set from the kit; std\mpls\
+                              mpls_config.dev32.i0.pr.obj and mpls_config.pr.c deleted by exact
+                              name; nothing else written. The VM's PowerShell is 2.0, which has no
+                              Get-FileHash, so that readback failed there; certutil's readback of
+                              the 8 hashes in the same batch matched the kit, and `verify` was then
+                              changed to read times with PowerShell and hashes with certutil only.
+  nlmp_restore.sh verify      verify.txt (sha256, CRLF,
+                              ea017de94f3b62481abcdabe9a855bfcbdfb19753f4f82e471114d30d347ecdb),
+                              against the pre-V3 base v3b:
+                                installation  0 differing lines (names, sizes, write times)
+                                op_models     0 differing (names); 0 (names, sizes, times)
+                                directories   0 differing;  op_admin 0 differing (names)
+                              and the 8 restored files read back from the VM equal the kit in
+                              size, UTC write time (100 ns) and SHA-256.
+
+  THE ONE UNRECOVERABLE RESIDUE: op_admin\tmp\mpls_config.pr.tmp.c, 20 321 bytes, written
+  2027-01-01T04:29:44.40625Z (12/31/2026 08:29:44 PM VM time, inside the V3 run, which started
+  at 08:29:43.81 and ended by 08:29:48), sha256
+  1840c4506a1639d94f4e9212da9457ba099ab416a0b94d9047434a3b5c3481be. V3's compile of mpls_config
+  rewrote it. It is not in the 2026-12-21 image (it was created between then and the v3b base),
+  so its earlier bytes cannot be restored, and it was not written by the restore. It is a
+  compiler's temporary copy that no model reads; the names-only op_admin listing equals the base.
 
   v3-do-not-run/ holds what ran, unchanged except that nlmp_v3.sh now refuses `run` (its header
   says why): NLMPmk.em.c.in and the NLMPmk.em.c generated from it by nlmp_shadow_spec.py (the
