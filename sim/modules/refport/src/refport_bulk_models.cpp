@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ref_shared_state.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/bulk_models.hpp"
 #include "netlab/refport/ref_process.hpp"
@@ -1239,6 +1240,8 @@ bool bulk_model_network_wide(std::string_view model) {
 }
 
 process::KpStatus register_bulk_models(process::ProcessModelRegistry& reg) {
+    // The cross-model half of finding K50 (src/ref_shared_state.cpp); idempotent.
+    if (auto r = shared_state_register(reg); !r) return r;
     process::KpStatus first_failure{};
     for (const RefModel* m : kAll) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });

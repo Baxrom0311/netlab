@@ -11964,7 +11964,9 @@ should not spend it again.
   generated `sim/modules/refport/src/ref_network_wide_models.inc`);
   `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_foreign_write`, `refuse_read_of_written`);
   `sim/modules/process/src/network.cpp` (`Network::note_foreign_read`, `note_runtime_write`,
-  `note_shared_state_use`); `sim/modules/refport/src/ref_ip_support.cpp` (the protocol table's guard)
+  `note_shared_state_use`); `sim/modules/refport/src/ref_ip_support.cpp` (the protocol table's guard);
+  `sim/modules/refport/src/ref_shared_state.cpp` (the refusal across models, from the generated
+  `sim/modules/refport/src/ref_shared_state.inc`)
 - **What differs:** the reference is one simulation per process on one thread of events, so a
   table of rings or a pool of addresses kept in a `static` is simply the network's. Here the same
   C objects are shared by every partition's thread and by every `Network` the process ever builds,
@@ -12043,6 +12045,16 @@ should not spend it again.
   seen, so a model can be unmarked wrongly. (b) Memory: what a finished network's reference code
   allocated is never given back (`process.md` section 8.3). (c) Two networks alive at once cannot
   both run reference models. (d) A link's attributes are outside both attribute refusals.
+  **Two models, one object (2026-12-30).** The refusal per model left a gap: two DIFFERENT models
+  that reach one `network` object, each in one partition but not the same one. ATM showed it:
+  `atm_spvx_conf` writes six flags of `ams_atm_global_support.ex.c` at its begsim
+  (`atm_spvx_conf.pr.c:785-788`, `:5928`, `:5929`) that every call control reads; the six were
+  `config` and are now `network`. The audit now derives every such object, 63 on 2026-12-31, with
+  the group of models they join: one group of 57 of the 97 models. A network-wide initialisation
+  refuses, before the run and by name, two models of one object in two partitions
+  (`process.md` section 8.3b). The check is per object; the group is reported, not enforced.
+  (e) Closed by #416 (finding K126): the partitioners lay confined models out in one partition,
+  each shared object included, and only a layout given by hand is refused.
 - **Tests:** `netlab_refport_state_audit` (the audit is current and complete);
   `netlab_refport_tests "[k50]"` (six networks in one process each equal to a process of its own,
   now with a frame crossing each ring; ring identifiers start again; a CPU network after another
@@ -12055,7 +12067,10 @@ should not spend it again.
   `netlab_refport_refuses_attr_write_after_read`,
   `netlab_refport_refuses_proto_table_read_of_written` and
   `netlab_refport_refuses_proto_table_write_after_read` (the last two fail, both, with the guard
-  taken out); and the determinism case of
+  taken out); `netlab_refport_refuses_shared_state_two_partitions` and
+  `netlab_refport_tests "[K50]"` (`tests/test_shared_state.cpp`: the refusal across models, the
+  same network in one partition at 1, 2 and 4 threads, the generated list against the audit's);
+  and the determinism case of
   `tests/test_tr_ring.cpp`, which builds its networks in one process.
 
 ### K51 — a packet format could not declare an integer field wider than 64 bits
@@ -13755,6 +13770,36 @@ should not spend it again.
   `netlab_validate_case_atm_uni_svc_call` requires 16 pass with the rows.
   `netlab_device_coverage_tests "[atm]"` keeps its pins (setup 100.027605 ms, first packet
   164.944426 ms, 727 bits) with the rows.
+
+### K126 — a partitioned network that holds a confined reference model was refused, not laid out so it can run
+
+- **Module:** registry, model (the partitioners), found from refport
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- opened on `sim/refport-shared-static-groups`
+  from a reading of both partitioners, and fixed on main by #416 (`sim/docs/process.md` 8.3c)
+  before that branch landed; that branch registers every shared object as a constraint the fix
+  honours
+- **Reference:** `utilities/oms/oms_dist_support.ex.c:71` (`known_dist_handle_mapping`, one of the
+  objects 27 models share, created on first use at `:514-518`) stands for every object of
+  `ref_shared_state.inc`. The reference runs one simulation on one thread of events, so such an
+  object is simply the simulation's, and it has no partition to confine anything to.
+- **Ours:** `sim/modules/process/src/confinement.cpp` (`confinement_groups`),
+  `sim/modules/registry/src/instantiate.cpp` and `model::instantiate_network`, which lay the
+  confinement groups out (#416); `sim/modules/refport/src/ref_shared_state.cpp`
+  (`shared_state_register`, one `confine_together` per object of
+  `sim/modules/refport/src/ref_shared_state.inc`).
+- **What differs:** nothing any more. Until #416 both partitioners dealt nodes out without reading
+  `ProcessModelRegistry::confined_to_one_partition` (finding K50), so a model file whose nodes ran a
+  confined model was refused under `--partitions N`, by name, at the model's first invocation. It
+  could have run with those nodes in one partition. Now every node of a confined model, and every
+  node of two models that share an object, is kept in one partition, and the other nodes are dealt
+  out. A layout given by hand that breaks a constraint is still refused by name.
+- **Observable:** before #416, any model file with two nodes whose modules run one K50 model, under
+  `--partitions 2`, whenever the dealing put them apart. It was a refusal, not a wrong result, so
+  no statistic differed.
+- **Tests:** `netlab_registry_tests "[confinement]"` (#416: the layout at 2, 4 and 6 partitions, and
+  every sample identical to the unpartitioned run); `netlab_refport_tests "[K50]"` ("every shared
+  object is a confinement the partitioners honour": one constraint per object, and a node of
+  `dist_source` with one of `simple_jammer_source` in one group).
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
