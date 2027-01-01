@@ -187,8 +187,9 @@ ninja -C build-gates netlab-gates && ctest --test-dir build-gates -j4 -L "long|a
 2027-01-01).** The legs are `debug`, `release` and `clang`, or `all`. Each leg builds a fresh tree
 under `TMPDIR` with the filters above, and deletes it before the next leg starts. `release` also
 builds `<base-ref>` and compares the reports with `sim/tools/opnet/validation_moves.py`. The script
-writes one `summary.txt`. It refuses to start below `NL_MIN_FREE_GB` of free disk or with `TMPDIR`
-on a tmpfs. Submit it through `nl-heavy` as its header shows; its exit status says pass (0), fail
+writes one `summary.txt`. Before the first leg it runs `sim/tools/dev/precheck.sh`, when the
+worktree has one, and stops on that script's exit status 3. It refuses to start below
+`NL_MIN_FREE_GB` of free disk or with `TMPDIR` on a tmpfs. Submit it through `nl-heavy` as its header shows; its exit status says pass (0), fail
 (3) or passed-but-something-moved (4).
 
 **Build `netlab-gates`, not `netlab-validate` (changed 2026-12-31 and 2027-01-01).** The target

@@ -40,5 +40,15 @@ check "dry run: clang Release"         0 "clang:   CC=sh CXX=sh Release; ninja (
 check "dry run: legs in fixed order"   0 "legs:     debug clang"                 plan clang,debug
 check "dry run: all is three legs"     0 "legs:     debug release clang"         plan all
 check "dry run: whole tree on request" 0 "ninja (all); ctest -j4 -L long|agreement|extended" env GATES_RELEASE_TARGETS=all TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CXX=sh GATES_CC=sh "$G" "$WT" HEAD release
+# precheck.sh: a checkout of nothing but the files gates.sh reads before its first leg, whose
+# precheck.sh exits 3. The run must stop there, exit 3, and have made no tree.
+F=$scratch/fake; mkdir -p "$F/sim/tools/dev"; : > "$F/sim/CMakeLists.txt"
+printf '#!/bin/bash\necho "FAIL x.cpp (g++)"\nexit 3\n' > "$F/sim/tools/dev/precheck.sh"
+git -C "$F" init -q && git -C "$F" -c user.name=t -c user.email=t@t add -A && git -C "$F" -c user.name=t -c user.email=t@t commit -qm fake
+check "dry run names the precheck"     0 "precheck: $F/sim/tools/dev/precheck.sh" env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
+check "precheck exit 3 stops the run"  3 "a changed file does not compile: no leg run" env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_OUT="$scratch/out" GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
+if ls -d "$T"/gates-*-debug-* >/dev/null 2>&1; then echo "FAIL precheck exit 3 made a tree"; bad=$((bad+1)); else echo "ok   precheck exit 3 made no tree"; pass=$((pass+1)); fi
+rm "$F/sim/tools/dev/precheck.sh"
+check "dry run without a precheck"     0 "precheck: none in this worktree"       env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
 echo "$pass passed, $bad failed"
 [ $bad = 0 ]

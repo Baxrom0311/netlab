@@ -22,6 +22,11 @@
 #   clang    Clang, CMAKE_BUILD_TYPE=Release, the whole tree (so the optimised build under -Werror,
 #            which the tree sets), then ctest -LE "long|extended"
 #
+# Before the first leg it runs sim/tools/dev/precheck.sh <worktree> <base-ref>, when <worktree> has
+# one: a syntax-only compile of every C/C++ file changed since <base-ref>, under both compilers, in
+# seconds and with no build tree. Its exit status 3 (a file fails) stops the run before any build;
+# its 2 (usage or environment) is recorded and the legs run.
+#
 # Submit it as a heavy job, never directly:
 #   systemd-run --user --quiet --collect --unit=nl-<tag> --setenv=TMPDIR=$TMPDIR \
 #     --property=WorkingDirectory=<worktree> \
@@ -33,7 +38,7 @@
 #   2  refused to start: usage, or the environment (no TMPDIR, TMPDIR on a RAM disk, less free disk
 #      than NL_MIN_FREE_GB, <base-ref> unknown, no compiler for a leg asked for)
 #   3  a leg failed: a configure or build error, a test failed, or a leg was not run because the
-#      disk fell below NL_MIN_FREE_GB before it
+#      disk fell below NL_MIN_FREE_GB before it; or precheck.sh failed and no leg was run
 #   4  every leg passed, and the release comparison found a statistic that moved, a report whose
 #      bytes differ, or a report one side did not write. That is not a failure by itself - a change
 #      meant to move results moves them - but it has to be read: the summary lists each.
@@ -127,6 +132,9 @@ if [ "${GATES_CCACHE:-1}" != 0 ] && command -v ccache >/dev/null; then
   COMMON+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 fi
 
+# The pre-submit syntax check. Conditional on the file because gates.sh was written before it
+# landed: it comes with branch sim/shim-run-causes (no pull request opened as of 2027-01-01).
+PRECHECK=$WT/sim/tools/dev/precheck.sh
 F_DEBUG='-LE long|extended'
 F_RELEASE='-L long|agreement|extended'
 F_CLANG='-LE long|extended'
@@ -137,6 +145,8 @@ if [ "${GATES_DRY_RUN:-0}" = 1 ]; then
   echo "base:     $BASE = $BASE_SHA"
   echo "legs:     $LEGS"
   echo "trees under $TMPDIR, one at a time; $(free_gb) GB free, NL_MIN_FREE_GB=$MIN_GB"
+  if [ -f "$PRECHECK" ]; then echo "precheck: $PRECHECK $WT $BASE_SHA (stops the run on exit 3)"
+  else echo "precheck: none in this worktree (sim/tools/dev/precheck.sh)"; fi
   echo "configure: cmake ${COMMON[*]}"
   [ $want_debug = 1 ] && echo "debug:   CC=$CC_GCC CXX=$CXX_GCC Debug; ninja (all); ctest -j$JOBS $F_DEBUG"
   [ $want_release = 1 ] && echo "release: CC=$CC_GCC CXX=$CXX_GCC Release; ninja ${REL_TARGETS:-(all)}; ctest -j$JOBS $F_RELEASE; the same for $BASE_SHA; reports compared (bytes, validation_moves.py)"
@@ -323,6 +333,20 @@ release_leg() {
   fi
 }
 
+if [ -f "$PRECHECK" ]; then
+  t0=$(now)
+  nice bash "$PRECHECK" "$WT" "$BASE_SHA" > "$OUT/precheck.log" 2>&1
+  prc=$?
+  say "== precheck  $PRECHECK $WT $BASE_SHA: exit $prc, $(( $(now) - t0 )) s (precheck.log)"
+  if [ $prc = 3 ]; then
+    say "   a changed file does not compile: no leg run"
+    grep -E 'FAIL' "$OUT/precheck.log" | head -20 | sed 's/^/   /' >> "$S"
+    say "result: FAIL (exit 3)"; say "finished: $(date -Is), load $(load)"; cat "$S"; exit 3
+  fi
+  [ $prc = 2 ] && say "   precheck refused (usage or environment, see precheck.log); the legs run"
+else
+  say "== precheck  none in this worktree (sim/tools/dev/precheck.sh, branch sim/shim-run-causes)"
+fi
 [ $want_debug = 1 ] && simple_leg debug "$CC_GCC" "$CXX_GCC" Debug $F_DEBUG
 [ $want_release = 1 ] && release_leg
 [ $want_clang = 1 ] && simple_leg clang "$CC_CLANG" "$CXX_CLANG" Release $F_CLANG
