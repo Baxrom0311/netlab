@@ -160,6 +160,12 @@ add_test(NAME netlab_wlan_pcf_determinism COMMAND netlab_wlan_pcf_tests "[pcf][d
 add_executable(netlab_wlan_11e_tests tests/test_wlan_11e.cpp)
 target_include_directories(netlab_wlan_11e_tests PRIVATE src)
 target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+# The builder guard's dump (tests/test_attr_sweep.cpp): every attribute each case's builder sets,
+# printed for sim/tools/opnet/probes/ntm_attr_check.py `sweep`. Hidden tag; the ctest that runs it
+# is netlab_validate_builder_guard below.
+add_executable(netlab_attr_sweep_tests tests/test_attr_sweep.cpp)
+target_include_directories(netlab_attr_sweep_tests PRIVATE tests src)
+target_link_libraries(netlab_attr_sweep_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
 add_test(NAME netlab_wlan_11e_smoke COMMAND netlab_wlan_11e_tests "[w11e][smoke]")
 add_test(NAME netlab_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[w11e][determinism]")
 add_test(NAME netlab_wlan_11e_moving COMMAND netlab_wlan_11e_tests "[w11e][moving]")

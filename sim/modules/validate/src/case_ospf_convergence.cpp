@@ -193,6 +193,7 @@ Result<RunOutcome> run_ospf_convergence(const RunRequest& rq) {
 
     ospf::clear_ospf_setups();
     pr::Network net({.seed = rq.seed, .partitions = rq.partitions, .threads = rq.threads});
+    observe_network(net);
     ip::register_models(net);
     ospf::register_models(net.models());
     ospf::register_formats(net.formats());

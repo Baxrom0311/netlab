@@ -312,6 +312,7 @@ Result<RunOutcome> run_rip_convergence(const RunRequest& rq) {
                     "window sees the post-break steady state only");
 
     process::Network net({.seed = rq.seed, .partitions = 1, .threads = rq.threads});
+    observe_network(net);
     ip::register_models(net);
     rip::register_models(net);
     (void)net.models().add<udp::UdpProcess>(std::string(udp::kUdpModel));

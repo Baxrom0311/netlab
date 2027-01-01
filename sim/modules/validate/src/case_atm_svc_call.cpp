@@ -51,6 +51,7 @@ Result<RunOutcome> run_atm_uni_svc_call(const RunRequest& rq) {
     if (!src_nm || !sw_nm || !dst_nm) return fail(Errc::NotFound, "the ATM device documents lack one of the three");
 
     process::Network net({.seed = rq.seed, .partitions = 1, .threads = rq.threads});
+    observe_network(net);
     if (auto r = refport::register_ref_models(net.models()); !r)
         return fail(Errc::Run, "registering the reference's process models failed");
     if (auto r = refport::register_atm_formats(net.formats()); !r)

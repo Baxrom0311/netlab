@@ -1,0 +1,37 @@
+# The builder guard's hand classifications (ntm_attr_check.py sweep): every value the two-way search
+# leaves unmatched, with what it is. One row a value or a glob of values:
+#   case  direction(ours|ref)  node  attribute path  value  class  reason
+# Classes: HAND  checked by hand against the builder's source, which sets it without an attribute
+#                (a netmodel case: no attribute store to record);
+#          DEFAULT  the reference's value is its model's declared default, which ours runs by;
+#          SYMBOL  the same value, spelt as a symbol on one side and a number on the other;
+#          DERIVED  ours is computed from reference values this search does not combine;
+#          NOEFFECT  no counterpart on the other side, and nothing the case measures reads it;
+#          STRUCT  a structural attribute of one product (a format list, a module's wiring).
+# PROVENANCE: ours (2027-01-02).
+#
+# ---- aloha-bus-collisions: netmodel, no attribute store (case_aloha_bus_collisions.cpp) ----------
+aloha-bus-collisions	ref	a*	NLALsta:src/Packet Interarrival Time	exponential (0.49151999999999996)	HAND	PoissonSource mean gap = 120 stations x 1.024 ms / G 0.25
+aloha-bus-collisions	ref	b*	NLALstb:src/Packet Interarrival Time	exponential (0.24575999999999998)	HAND	PoissonSource mean gap = 120 x 1.024 ms / G 0.5
+aloha-bus-collisions	ref	c*	NLALstc:src/Packet Interarrival Time	exponential (0.12287999999999999)	HAND	PoissonSource mean gap = 120 x 1.024 ms / G 1
+aloha-bus-collisions	ref	*	NLALst?:src/Packet Size	constant (1024)	HAND	packet_bits 1024
+aloha-bus-collisions	ref	*	NLALst?:src/Start Time	0.0	HAND	PoissonSource start 0.0
+aloha-bus-collisions	ref	*	NLALst?:src/Packet Format	NONE	HAND	an abstract (unformatted) packet
+aloha-bus-collisions	ref	*	NLAL*:*/data rate	1000000.0	HAND	the transmitter's and the monitor receiver's data_rate_bps, data_rate_bps 1e6
+aloha-bus-collisions	ref	*	NLAL*:*/packet formats	all formatted,unformatted	STRUCT	a netmodel transceiver takes every packet
+aloha-bus-collisions	ref	bus?	data rate	1000000.0	HAND	data_rate_bps 1e6
+aloha-bus-collisions	ref	*	delay	0.0	HAND	LinkAttrs.bus_delay_s_per_m 0.0 (decoded under the last node before the bus)
+aloha-bus-collisions	ref	bus?	ber	0.0	HAND	the netmodel bus has no bit errors
+# ---- ptp-link-throughput-delay: model::Model, not an attribute store (runner.cpp build_ptp_model) --
+ptp-link-throughput-delay	ref	*	NLPTP-link1*:gen/Packet Interarrival Time	constant (0.01)	HAND	src.interval 0.01 (both hosts; r1's is pushed out by Start Time below)
+ptp-link-throughput-delay	ref	*	NLPTP-link1*:gen/Packet Size	constant (1000)	HAND	size 1000 bits
+ptp-link-throughput-delay	ref	*	NLPTP-link1*:gen/Packet Format	NONE	HAND	an abstract packet
+ptp-link-throughput-delay	ref	s1	NLPTP-link1sta:gen/Start Time	0.01	HAND	PeriodicSource(start = interval)
+ptp-link-throughput-delay	ref	r1	NLPTP-link1dst:gen/St* Time	Infinity	HAND	r1's source pushed out: src.interval = duration x 1000, src.count 1
+ptp-link-throughput-delay	ref	*	NLPTP-link1*:sink/data rate	-4e+100	DEFAULT	unspecified channel rate: the link's (Network::add_link; the case's notes, section 2)
+ptp-link-throughput-delay	ref	*	NLPTP-link1*:sink/packet formats	all formatted,unformatted	STRUCT	a netmodel transceiver takes every packet
+ptp-link-throughput-delay	ref	*	data rate	1000000.0	HAND	ppp.rate_bps 1e6
+ptp-link-throughput-delay	ref	*	packet formats	all formatted,unformatted	STRUCT	the link's format list
+ptp-link-throughput-delay	ref	*	delay	0.002	HAND	ppp.delay 2 ms (decoded under r1)
+aloha-bus-collisions	ref	*	NLALst?:src/Stop Time	Infinity	HAND	PoissonSource never stops
+ptp-link-throughput-delay	ref	s1	NLPTP-link1sta:gen/Stop Time	Infinity	HAND	PeriodicSource never stops (count 0)
