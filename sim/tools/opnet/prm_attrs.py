@@ -456,6 +456,12 @@ GENERATED = [
     'jammers/comm_station.pr.m',
     'docsis/docsis_cmts.pr.m',
     'wireless/random_mobility_mgr.pr.m',
+    # The ATM SPVC configuration (sim/atm-spvc, 2027-01-02): the config node's root, its parser,
+    # and the background-traffic pair call control spawns for a node with a demand.
+    'utilities/oms/oms_atm_spvx_conf.pr.m',
+    'atm/atm_spvx_conf.pr.m',
+    'atm/ams_basetraf.pr.m',
+    'utilities/oms/oms_basetraf_src.pr.m',
 ]
 
 # The files the decoder does not read through, by name: every one is a large protocol model's
