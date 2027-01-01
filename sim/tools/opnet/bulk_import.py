@@ -501,7 +501,7 @@ class Product:
         libs = re.search(r'  LINK_LIBRARIES = ([^\n]*)', body)
         out = shlex.split(flags.group(1)) if flags else []
         out += shlex.split(lflags.group(1)) if lflags else []
-        out = [a for a in out if not a.startswith('-Wl,--dependency-file')]
+        out = drop_linker_depfile(out)
         libs = shlex.split(libs.group(1)) if libs else []
         keep = []
         for a in libs:
@@ -514,6 +514,22 @@ class Product:
             keep.append(a)
         return out + ['-Wl,--start-group'] + [a for a in keep if a.endswith('.a')] + ['-Wl,--end-group'] + \
             [a for a in keep if not a.endswith('.a')]
+
+
+def drop_linker_depfile(args):
+    """The link line less CMake's linker depfile option (LINKER:--dependency-file=<DEP_FILE>, a path
+    relative to the build tree that the harness's link, run from its scratch dir, cannot write).
+    GCC spells it `-Wl,--dependency-file=F`, Clang `-Xlinker --dependency-file=F`; until 2027-01-02
+    only the first was dropped, and under Clang every harness link failed on it."""
+    out = []
+    for a in args:
+        if a.startswith('-Wl,--dependency-file'):
+            continue
+        if a.startswith('--dependency-file') and out and out[-1] == '-Xlinker':
+            out.pop()
+            continue
+        out.append(a)
+    return out
 
 
 def nm_symbols(path):
