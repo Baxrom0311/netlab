@@ -105,6 +105,14 @@ std::string shared_state_conflict(const np::Network& net) {
 }
 
 np::KpStatus shared_state_register(np::ProcessModelRegistry& reg) {
+    // One constraint per shared object, so the partitioners of a network built from a document put
+    // the nodes of its models in one partition (sim/docs/process.md 8.3c). `what` is the clause a
+    // user is shown ("..., so <nodes> share one partition"). A constraint registered twice is one.
+    for (const SharedObject& s : shared_objects()) {
+        std::vector<std::string> models(s.models.begin(), s.models.end());
+        reg.confine_together(std::move(models), std::string(s.object) + " is one C object shared by " +
+                                                    std::to_string(s.models.size()) + " models");
+    }
     if (auto r = reg.add_network_init("refport: reference models that share network-wide C objects", &shared_state_init);
         !r && r.error() != np::KpError::Duplicate)
         return r;

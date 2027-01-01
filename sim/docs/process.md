@@ -1312,7 +1312,14 @@ partitioner read either mark, so a model file holding a confined model was refus
 section meets it by registering one constraint per shared object
 (`reg.confine_together(row.models, row.object)`, in `shared_state_register`). A network built from
 a document therefore puts the nodes of the models of each object in one partition, and the refusal
-above is what a layout given by hand meets.
+above is what a layout given by hand meets. Nodes of one confined model are joined by two
+constraints: the model's own, and each object it shares. So the note `netlab run` prints names
+single-model constraints first, and skips any constraint that joined nothing not already joined.
+A network of one such model reads as it did. An object is named only where it joined two
+different models:
+`netlab: note: --partitions 4 gives 3 partitions (4 without confinement):
+oms_dist_support.ex.c:known_dist_handle_mapping is one C object shared by 27 models, so dA and jB
+share one partition` (`netlab_cli_tests "two models that share an object*"`).
 
 ### 8.3c Confinement is a layout, not a refusal (2026-12-31)
 
