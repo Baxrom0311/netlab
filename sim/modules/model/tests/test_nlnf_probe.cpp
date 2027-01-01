@@ -313,6 +313,56 @@ TEST_CASE("the node and link failure probe's writer takes no interrupt for its o
     }
 }
 
+// Finding K190 (3): what a `condition` reads around its change. The reference interrupts before it
+// disables and after it enables, so in every failure and recovery interrupt the failing object
+// still (or already) reads enabled, and a read just before the write answers the old value: every
+// FAILURE and RECOVERY line of run.txt and run-dr.txt prints the node's `cond=1` and the link's
+// value as it stands (1 in its own interrupts), every WRITE that changes the object prints the
+// old value as `before=`, and every WROTE the new one. The four kinds of line are compared with
+// the reference's capture as multisets, per run: their order within the instant is K190 (1).
+namespace {
+std::vector<std::string> reference_lines(char which) {
+    const fs::path dir = fs::path(NLM_DEVICE_LIB_DIR) / ".." / ".." / ".." / ".." / "tools" / "opnet" / "probes" / "node-link-fail";
+    const bool dr = which == 'd' || which == 'r';
+    std::ifstream in(dir / (dr ? "run-dr.txt" : "run.txt"));
+    std::vector<std::string> out;
+    bool on = false;
+    for (std::string l; std::getline(in, l);) {
+        // The capture interleaves the probe's lines with the console's error boxes, which are
+        // written unbuffered: in runs e, l and m the last line of one box, "| T (3.5), EV (n), ...",
+        // is cut after "EV " by the probe's own RECOVERY line (run.txt:569, :849, :1080). The line
+        // is the reference's; the box's prefix is not.
+        if (const auto at = l.find(", EV NLNF "); l.rfind("| T (", 0) == 0 && at != std::string::npos)
+            l = l.substr(at + 5);
+        if (l.rfind("=== NLNF", 0) == 0) {
+            on = l.find(std::string(" ") + which + " output") != std::string::npos;
+            continue;
+        }
+        if (l.rfind("=== ", 0) == 0) on = false;
+        if (on && l.rfind("NLNF ", 0) == 0) out.push_back(l);
+    }
+    return out;
+}
+std::vector<std::string> condition_lines(const std::vector<std::string>& lines) {
+    std::vector<std::string> out;
+    for (const auto& l : lines)
+        for (const char* k : {"NLNF WRITE ", "NLNF WROTE ", "NLNF FAILURE ", "NLNF RECOVERY "})
+            if (l.rfind(k, 0) == 0) out.push_back(l);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+}  // namespace
+
+TEST_CASE("the node and link failure probe reads a condition around its change as the reference does",
+          "[nlnf][k190]") {
+    for (const char which : {'k', 'e', 'l', 'm', 'c', 'd', 'r'}) {
+        INFO("run " << which);
+        const auto ref = reference_lines(which);
+        REQUIRE(!ref.empty());
+        CHECK(condition_lines(run_probe(which).lines) == condition_lines(ref));
+    }
+}
+
 TEST_CASE("the node and link failure probe prints the same twice", "[nlnf]") {
     const ProbeRun a = run_probe('e');
     const ProbeRun b = run_probe('e');
