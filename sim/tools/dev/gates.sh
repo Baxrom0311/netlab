@@ -22,10 +22,11 @@
 #   clang    Clang, CMAKE_BUILD_TYPE=Release, the whole tree (so the optimised build under -Werror,
 #            which the tree sets), then ctest -LE "long|extended"
 #
-# Before the first leg it runs sim/tools/dev/precheck.sh <worktree> <base-ref>, when <worktree> has
-# one: a syntax-only compile of every C/C++ file changed since <base-ref>, under both compilers, in
-# seconds and with no build tree. Its exit status 3 (a file fails) stops the run before any build;
-# its 2 (usage or environment) is recorded and the legs run.
+# Before the first leg it runs <worktree>'s own sim/tools/dev/precheck.sh <worktree> <base-ref>: a
+# syntax-only compile of every C/C++ file changed since <base-ref>, under both compilers, in seconds
+# and with no build tree. Its exit status 3 (a file fails) stops the run before any build; its 2
+# (usage or environment) is recorded and the legs run. A checkout older than precheck.sh (#420, main
+# 32db37f3, 2027-01-01) has none to run; the summary says so and the legs run.
 #
 # LEFTOVERS OF AN INTERRUPTED RUN. Every tree it makes (and the base's checkout) gets a marker file,
 # .gates-sh-tree, written before anything else goes in: its first line is "gates.sh build tree",
@@ -177,8 +178,8 @@ remove_stale() {  # remove_stale: each leftover, with its git worktree registrat
   done < <(stale_trees)
 }
 
-# The pre-submit syntax check. Conditional on the file because gates.sh was written before it
-# landed: it comes with branch sim/shim-run-causes (no pull request opened as of 2027-01-01).
+# The pre-submit syntax check, the worktree's own copy so it matches the tree it checks. Every
+# checkout from #420 (main 32db37f3) on has it; only an older one does not.
 PRECHECK=$WT/sim/tools/dev/precheck.sh
 F_DEBUG='-LE long|extended'
 F_RELEASE='-L long|agreement|extended'
@@ -191,7 +192,7 @@ if [ "${GATES_DRY_RUN:-0}" = 1 ]; then
   echo "legs:     $LEGS"
   echo "trees under $TMPDIR, one at a time; $(free_gb) GB free, NL_MIN_FREE_GB=$MIN_GB"
   if [ -f "$PRECHECK" ]; then echo "precheck: $PRECHECK $WT $BASE_SHA (stops the run on exit 3)"
-  else echo "precheck: none in this worktree (sim/tools/dev/precheck.sh)"; fi
+  else echo "precheck: none, this checkout predates sim/tools/dev/precheck.sh (#420)"; fi
   while IFS= read -r d; do echo "leftover: would remove $d (its run is gone)"; done < <(stale_trees)
   echo "configure: cmake ${COMMON[*]}"
   [ $want_debug = 1 ] && echo "debug:   CC=$CC_GCC CXX=$CXX_GCC Debug; ninja (all); ctest -j$JOBS $F_DEBUG"
@@ -394,7 +395,7 @@ if [ -f "$PRECHECK" ]; then
   fi
   [ $prc = 2 ] && say "   precheck refused (usage or environment, see precheck.log); the legs run"
 else
-  say "== precheck  none in this worktree (sim/tools/dev/precheck.sh, branch sim/shim-run-causes)"
+  say "== precheck  none: this checkout predates sim/tools/dev/precheck.sh (#420, main 32db37f3)"
 fi
 [ $want_debug = 1 ] && simple_leg debug "$CC_GCC" "$CXX_GCC" Debug $F_DEBUG
 [ $want_release = 1 ] && release_leg
