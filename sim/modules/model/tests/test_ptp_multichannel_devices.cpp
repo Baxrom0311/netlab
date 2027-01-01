@@ -602,17 +602,18 @@ TEST_CASE("a station enabled after the start ends the run when its MAC registers
 struct DrawRun {
     bool ended = false;
     std::string message;
-    // Per WLAN station, data frames its MAC took (the samples of "Data Traffic Rcvd (packets/sec)",
-    // 1 per frame). Not the builder's sink: in a network registered by register_all_process_models
-    // "sink" is the reference's (refport registers first), which counts nothing a test can read.
-    std::vector<double> rcvd;
+    // Per WLAN station, the MSDUs its MAC handed up (WlanMac::msdus_delivered): frames addressed
+    // to it and taken, not frames it overheard ("Data Traffic Rcvd" counts those too). Not the
+    // builder's sink: in a network registered by register_all_process_models "sink" is the
+    // reference's (refport registers first), which a cast to the native Sink never finds.
+    std::vector<std::uint64_t> delivered;
     std::vector<double> retry_drops;      // per WLAN station, "Data Dropped (Retry Threshold Exceeded)"
     bool operator==(const DrawRun&) const = default;
 };
 
 std::ostream& operator<<(std::ostream& os, const DrawRun& r) {
-    os << "{ended " << r.ended << ", rcvd";
-    for (auto v : r.rcvd) os << ' ' << v;
+    os << "{ended " << r.ended << ", delivered";
+    for (auto v : r.delivered) os << ' ' << v;
     os << ", retry drops";
     for (auto v : r.retry_drops) os << ' ' << v;
     return os << ", \"" << r.message.substr(0, 160) << "\"}";
@@ -647,10 +648,9 @@ DrawRun wlan_draws(std::uint32_t parts, std::uint32_t threads) {
         r.ended = w.net->sim_ended();
         r.message = w.net->end_message();
         for (const auto& x : st) {
-            double got = 0.0;
-            if (const auto* s = w.net->local_stat(x.mac, wireless::stat::kDataTrafficRcvdPackets))
-                for (const auto& sm : *s) got += sm.value;
-            r.rcvd.push_back(got);
+            const auto* m = w.net->module(x.mac);
+            const auto* mac = m ? dynamic_cast<const wireless::WlanMac*>(m->process(m->root())) : nullptr;
+            r.delivered.push_back(mac ? mac->msdus_delivered() : 0);
             double d = 0.0;
             if (const auto* s = w.net->local_stat(x.mac, wireless::stat::kDroppedRetryPackets))
                 for (const auto& sm : *s) d += sm.value;
@@ -666,8 +666,9 @@ TEST_CASE("K221: WLAN stations at Random draw from a MAC Addresses table that ho
     INFO(base);
     REQUIRE_FALSE(base.ended);
     double drops = 0.0;
-    for (std::size_t i = 0; i < base.rcvd.size(); ++i) {
-        CHECK(base.rcvd[i] > 0.0);  // each WLAN station is drawn by the others
+    REQUIRE(base.delivered.size() == 3);
+    for (std::size_t i = 0; i < base.delivered.size(); ++i) {
+        CHECK(base.delivered[i] > 0);  // each WLAN station is drawn by the others
         drops += base.retry_drops[i];
     }
     CHECK(drops > 0.0);  // and the Ethernet addresses are drawn too

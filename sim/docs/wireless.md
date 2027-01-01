@@ -993,8 +993,9 @@ refport registers the reference's `sink` first, so `ProcessModelRegistry::add` r
 `Sink` that `process::models::register_std_models` registers after it. The reference's sink keeps
 network-wide state and is confined to one partition (finding K50). A builder station is in the
 medium's partition anyway, so nothing breaks, but a test that counts through a cast to
-`process::models::Sink` reads 0 there. The `[k221]` draw case in `netlab_device_coverage_tests`
-counts the MAC's "Data Traffic Rcvd (packets/sec)" samples for that reason.
+`process::models::Sink` reads 0 there. For that reason the `[k221]` draw case in
+`netlab_device_coverage_tests` counts the MSDUs each MAC hands up (`WlanMac::msdus_delivered`),
+not the MAC's "Data Traffic Rcvd", which counts frames the MAC overhears as well.
 
 ### 7.1 Air time charged for the whole frame
 
