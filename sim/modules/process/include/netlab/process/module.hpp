@@ -607,8 +607,10 @@ private:
     // Whether an interrupt of type `t` from `source` at `now` is withheld because this module's
     // node is disabled then (finding K154, measured in the reference): every interrupt but the
     // node's own failure interrupt, which the reference delivers before it disables the node
-    // (finding K190). Begin- and end-simulation interrupts and scheduled procedure calls are not
-    // withheld: what the reference does with them at a disabled node is not measured.
+    // (finding K190), the begin-simulation interrupt included -- a node disabled from the start
+    // takes none, and its modules' first invocation is the recovery interrupt, which runs their
+    // initial state (measured, run `d`/`r` of the node-link-fail probe). End-simulation
+    // interrupts and scheduled procedure calls are not withheld: not measured.
     bool node_withholds(IntrptType t, ObjId source, SimTime now) const;
     // The node this module is failing, while it runs inside its node's own failure interrupt or
     // inside a synchronous delivery made from one (forced remote interrupts, forced streams, and
@@ -802,10 +804,10 @@ public:
     // A node's or a link's `condition` at `t` from its timeline (true = enabled), and whether it
     // has one. Anything without a timeline is enabled.
     bool condition_at(ObjId obj, SimTime t) const;
-    // Whether a node is disabled at `t` by a failure of this run: disabled then, and that stretch
-    // began with a change on its timeline, not with the node disabled from the start (finding
-    // K154 is measured on the first; the second is not measured, and keeps its interrupts).
-    bool node_failed_in_run(ObjId node, SimTime t) const;
+    // Whether a node with a `condition` timeline is disabled at `t`, by a failure of the run or
+    // from the start: the reference withholds interrupts from both (finding K154, runs `k` and `d`
+    // of the node-link-fail probe). A node without a timeline is enabled.
+    bool node_down_at(ObjId node, SimTime t) const;
     bool condition_has_timeline(ObjId obj) const;
     // A node's outage within a reception, from its `condition` timeline: the first instant of
     // [from, to] at which the node is disabled, and the first instant after it, still within

@@ -486,3 +486,44 @@ TEST_CASE("the receiver group honours distance and pathloss thresholds", "[wirel
     const auto sorted = stages::rxgroup(plain)(q);
     CHECK(std::is_sorted(sorted.begin(), sorted.end()));
 }
+
+// Finding W63: with the network placed on the earth, the receiver group, the closure and the
+// propagation delay all measure the geocentric chord (netmodel::earth_distance), not the grid's.
+TEST_CASE("the receiver group, closure and propdel measure through the network's placement (W63)", "[wireless][pipeline]") {
+    StageContext c;
+    auto mods = stages::standard_modulations();
+    c.modulations = &mods;
+    auto t = tx_attrs();
+    auto r = rx_attrs();
+    // WLAN-11e_study's corner; on the grid 889.056 m apart, on the earth 890.035 m.
+    const netmodel::EarthAnchor a{false, 24.87070640176599 + 0.4961147902869619 / 2.0,
+                                  -53.21227373068434 - 0.679249448123602 / 2.0};
+    const Position ap{30000.0, 21000.0, 0.0}, sta{30602.25, 20346.0, 0.0};
+    const std::vector<ChannelRef> all = {ChannelRef{1, 3, 0}};
+    RxGroupQuery q;
+    q.tx = ChannelRef{0, 1, 0};
+    q.tx_attrs = &t;
+    q.tx_pos = ap;
+    q.all_rx = all;
+    q.position_of = [&](const ChannelRef&) { return sta; };
+    q.attrs_of = [&](const ChannelRef&) { return &r; };
+    RxGroupCriteria crit;
+    crit.max_distance_m = 889.5;
+    CHECK(stages::rxgroup(crit)(q).size() == 1);
+    q.earth = &a;
+    CHECK(stages::rxgroup(crit)(q).empty());
+
+    PipelineDefaults d;
+    RadioPipeline p = RadioPipeline::standard(d);
+    TransmissionData td;
+    td.kind = netmodel::LinkKind::Radio;
+    td.tx_attrs = &t;
+    td.rx_attrs = &r;
+    td.tx_pos = td.tx_pos_end = ap;
+    td.rx_pos = td.rx_pos_end = sta;
+    td.earth = &a;
+    p.run_tx_side(td, c);
+    CHECK(td.distance_m == netmodel::earth_distance(a, ap, sta));
+    CHECK(std::abs(td.distance_m - 890.035355789) < 1e-6);
+    CHECK(td.prop_delay == SimTime::from_seconds(td.distance_m / netmodel::kReferencePropagationVelocity));
+}

@@ -626,29 +626,114 @@ TEST_CASE("K154 a module a start hook makes a transceiver after its node was fai
     CHECK(m_self == 0);    // a processor of the same node: withheld
 }
 
-TEST_CASE("K154 a node disabled from the start keeps its interrupts; a failure during the run withholds them",
+TEST_CASE("K154 a node disabled from the start takes no interrupt, begsim included; its recovery runs the initial state",
           "[links][failure][k154]") {
-    // Measured (run `k` of node-link-fail): a node a failure disabled during the run. A node
-    // disabled from the start is not measured, and the reference's own models read as the kernel
-    // still interrupting one (IS-IS's "node failed at start time"), so it keeps its interrupts --
-    // until it is recovered and failed again, which is an outage of the run.
-    std::vector<Event> log;
-    Network net({.seed = 9});
-    auto m = add_scripted(net, "m", &log);
-    m->on_init = [](Process&) {
-        for (double t : {0.5, 1.5, 2.5}) (void)op_intrpt_schedule_self(sec(t), static_cast<int>(t * 10));
+    // MEASURED, runs `d` and `r` of node-link-fail (sim/tools/opnet/probes/node-link-fail/run-dr.txt):
+    // s1 disabled from the start by its node's `condition`, with no failure. In `d` no module of s1
+    // is invoked once: no begsim, no remote or forced remote interrupt. In `r` it is enabled at 2 s;
+    // its modules' first invocation is the recovery interrupt, which runs the INIT state, and
+    // INIT's self interrupts for earlier times are refused as times in the past.
+    struct Out {
+        std::vector<double> inits, self, remote;
+        std::vector<std::string> errors;
     };
-    const ObjId mm = add_proc(net, "n", "m", "m");
-    const ObjId n = net.object(mm).parent;
-    net.set_attr(n, "condition", AttrValue{std::int64_t{0}});  // disabled from the start
-    REQUIRE(net.recover(n, sec(1.0)));
-    REQUIRE(net.fail(n, sec(2.0)));
-    REQUIRE(net.run_until(sec(3)));
-    CHECK(net.errors().empty());
-    std::vector<double> self;
-    for (const Event& e : log)
-        if (e.module == "n.m" && e.type == IntrptType::Self) self.push_back(e.time.seconds());
-    CHECK(self == std::vector<double>{0.5, 1.5});  // 2.5 falls in the run's outage
+    const auto run = [](bool recover) {
+        Out out;
+        std::vector<Event> log;
+        Network net({.seed = 9});
+        auto m = add_scripted(net, "m", &log);
+        auto o = add_scripted(net, "o", &log);
+        m->recovery = FailMode::LocalOnly;
+        m->failure = FailMode::LocalOnly;
+        m->on_init = [&out](Process&) {
+            out.inits.push_back(op_sim_time()->seconds());
+            for (double t : {0.5, 1.5, 2.5}) (void)op_intrpt_schedule_self(sec(t), static_cast<int>(t * 10));
+        };
+        const ObjId mm = add_proc(net, "n", "m", "m");
+        (void)add_proc(net, "up", "o", "o");
+        // From a node that is up: a remote interrupt during the outage and one after, and a forced
+        // one during it.
+        o->on_init = [mm](Process&) {
+            (void)op_intrpt_schedule_remote(sec(0.75), 7, mm);
+            (void)op_intrpt_schedule_remote(sec(1.75), 8, mm);
+            (void)op_intrpt_schedule_self(sec(0.875), 9);
+        };
+        o->on_intrpt = [mm](Process&, const Interrupt& in) {
+            if (in.type == IntrptType::Self && in.code == 9) (void)op_intrpt_force_remote(10, mm);
+        };
+        const ObjId n = net.object(mm).parent;
+        net.set_attr(n, "condition", AttrValue{std::int64_t{0}});  // disabled from the start
+        if (recover) {
+            REQUIRE(net.recover(n, sec(1.0)));
+            REQUIRE(net.fail(n, sec(2.0)));
+        }
+        REQUIRE(net.run_until(sec(3)));
+        for (const auto& e : net.errors()) out.errors.push_back(e.message);
+        for (const Event& e : log) {
+            if (e.module != "n.m") continue;
+            if (e.type == IntrptType::Self) out.self.push_back(e.time.seconds());
+            if (e.type == IntrptType::Remote) out.remote.push_back(e.time.seconds());
+        }
+        return out;
+    };
+    SECTION("never enabled: no module of the node is invoked once (run d)") {
+        const Out out = run(false);
+        CHECK(out.inits.empty());
+        CHECK(out.self.empty());
+        CHECK(out.remote.empty());
+        CHECK(out.errors.empty());
+    }
+    SECTION("enabled at 1 s and failed at 2 s: the recovery runs INIT, whose earlier times are refused (run r)") {
+        const Out out = run(true);
+        CHECK(out.inits == std::vector<double>{1.0});  // the recovery interrupt is the first invocation
+        CHECK(out.self == std::vector<double>{1.5});   // 0.5 is in the past at 1.0; 2.5 is in the outage
+        CHECK(out.remote == std::vector<double>{1.75});  // 0.75 and the forced one at 0.875 were withheld
+        CHECK(out.errors == std::vector<std::string>{"n.m: interrupt scheduled in the past"});
+    }
+}
+
+TEST_CASE("K154 a node enabled late draws the same random numbers as one up from the start",
+          "[links][failure][k154][rng]") {
+    // A process's stream is keyed by the seed, its module's full name and the module's process
+    // count (rng.md), never by when it first runs. A node disabled from the start and enabled at
+    // 1 s takes its first invocation (the recovery, which runs INIT) at 1 s; its first draw must
+    // be the one it makes at 0 s when it is up throughout, and the node that is up in both runs
+    // must draw the same either way.
+    struct Out {
+        std::vector<std::uint64_t> late, up;
+        std::vector<double> late_init_at;
+    };
+    const auto run = [](bool enabled_late) {
+        Out out;
+        std::vector<Event> log;
+        Network net({.seed = 23});
+        auto m = add_scripted(net, "k154_late", &log);
+        auto o = add_scripted(net, "k154_up", &log);
+        m->recovery = FailMode::LocalOnly;
+        m->on_init = [&out](Process& p) {
+            out.late_init_at.push_back(op_sim_time()->seconds());
+            out.late = {p.rng().next_u64(), p.rng().next_u64(), p.rng().next_u64()};
+        };
+        o->on_init = [&out](Process& p) { out.up = {p.rng().next_u64(), p.rng().next_u64(), p.rng().next_u64()}; };
+        const ObjId mm = add_proc(net, "late", "m", "k154_late");
+        (void)add_proc(net, "up", "o", "k154_up");
+        if (enabled_late) {
+            const ObjId n = net.object(mm).parent;
+            net.set_attr(n, "condition", AttrValue{std::int64_t{0}});  // disabled from the start
+            REQUIRE(net.recover(n, sec(1.0)));
+        }
+        REQUIRE(net.run_until(sec(2)));
+        CHECK(net.errors().empty());
+        return out;
+    };
+    const Out from_start = run(false);
+    const Out late = run(true);
+    CHECK(from_start.late_init_at == std::vector<double>{0.0});
+    CHECK(late.late_init_at == std::vector<double>{1.0});
+    REQUIRE(from_start.late.size() == 3);
+    CHECK(late.late == from_start.late);  // the late node's first draws: the same stream, unshifted
+    CHECK(late.up == from_start.up);
+    CHECK(late.late != late.up);
 }
 
 TEST_CASE("K154 a processor running a model marked as a kernel transceiver is exempt", "[links][failure][k154]") {

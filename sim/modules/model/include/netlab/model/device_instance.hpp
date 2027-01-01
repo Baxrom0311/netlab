@@ -158,10 +158,16 @@ std::expected<int, DeviceError> attach_to_bus(process::Network& net, BusSegment&
 //
 // PARTITIONING. Nodes joined by a segment are one group, groups are dealt round-robin over the
 // network's partitions in the order their first node appears in the document, and a segment's
-// medium goes with its group. So a bridge between two segments puts both in one partition.
+// medium goes with its group. So a bridge between two segments puts both in one partition. The
+// nodes a confinement constraint of the network's registry joins are one group too
+// (sim/docs/process.md 8.3c): two segments of the reference's eth_mac_v2, which keeps network-wide
+// state, share one partition instead of being refused at the first invocation.
 struct NetworkInstance {
     std::vector<std::pair<std::string, DeviceInstance>> devices;  // `doc.nodes` order
     std::vector<BusSegment> buses;                                 // order of first appearance
+    // One line when confinement gave fewer partitions than the segments alone would have
+    // (process::confinement_note), for the caller to show before the run; empty otherwise.
+    std::string confinement_note;
     const DeviceInstance* device(std::string_view name) const;
     const BusSegment* bus(std::string_view name) const;
 };

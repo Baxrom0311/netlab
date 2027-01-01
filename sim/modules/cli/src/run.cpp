@@ -285,6 +285,9 @@ Result<RunOutcome> run_on_process_graph(const model::Model& m, const RunOptions&
     // Never silent: a module left out is a node that is not running, and a caller reading the node
     // count without reading this cannot claim the model ran.
     for (const std::string& i : inst->inert) io.err << "netlab: warning: no process model for " << i << "\n";
+    // Never silent either: asking for N partitions and getting fewer because some models must run
+    // in one (sim/docs/process.md 8.3c) is said once, before the run, with what caused it.
+    if (!inst->confinement_note.empty()) io.err << "netlab: note: " << inst->confinement_note << "\n";
     if (opt.trace)
         io.err << "netlab: warning: --trace records the netmodel event trace, and this model runs on "
                   "the process graph; its own log goes to the results\n";

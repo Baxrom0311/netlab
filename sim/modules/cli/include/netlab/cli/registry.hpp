@@ -114,6 +114,9 @@ struct ProcessInstance {
     std::size_t statwires = 0;
     // "node.module (process model)" for each module left out; never silent.
     std::vector<std::string> inert;
+    // One line when confinement gave fewer partitions than the rest of the grouping would have
+    // (registry::Instance::confinement_note); the run prints it before it starts. Empty otherwise.
+    std::string confinement_note;
 };
 
 using ProcessInstantiator =

@@ -64,3 +64,21 @@ nlnf_probe_ours.hpp) found is in sim/docs/reference-findings.md: K150 and K154 m
 K152's edges and K153 measured in agreement (K153 closed), and three new findings, K190 (a
 `condition` write interrupts inside the write, and not its writer), K191 (op_topo_assoc's order of
 a module's input streams) and K192 (a library node's modules in name order).
+
+Third visit, 2026-12-31: K154's follow-up, the letters d and r alone (NLNFmk.em.c of commit
+27b8c206; NLNF_SUB=nlnfd NLNF_MODES="d r"). The listings are archived in
+~/netlab-oracles/opnet/ema/refroot/node-link-fail/visit3-dr/ under the same tags (b2 before, post3-pre
+after the run, post3-post after the clean).
+  run-dr.txt  sha256 925a9e72c9e281095fb41157160c158d6109215dba3e8d3e854f82f4c743d9af
+  nlnf_capture.sh check           NL_POLLER_OK; 0 op_runsim* images
+  nlnf_capture.sh base b2         no NLNF name in op_models; op_models equal to b1; the
+                                  installation listing 13101 lines
+  nlnf_capture.sh run             op_mkema, two networks written (NLNF0 d, NLNF1 r), each read back
+                                  s1's condition 0 at write time; two runs, each ended by itself
+                                  inside the first 5 s poll; "INSTALLATION UNCHANGED"
+  nlnf_capture.sh clean b2 post3  39 names deleted by exact name: 30 NLNF* in op_models, 9 in
+                                  op_admin\tmp (NLNF0P/NLNF1P/NLNFmk .tmp.c and the binder's
+                                  bind_err_, so_objs., so_syms. of pids 2508 and 2772); afterwards
+                                  op_models, its directories and op_admin equal b2 (0 differing)
+                                  and the installation listing equals b2 (0 differing lines). No
+                                  name vanished this time.

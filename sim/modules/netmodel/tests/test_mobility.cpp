@@ -15,7 +15,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "netlab/netmodel/geometry.hpp"
 #include "netlab/netmodel/mobility.hpp"
+#include "netlab/netmodel/pipeline.hpp"
 #include "test_helpers.hpp"
 
 using namespace nmtest;
@@ -530,4 +532,71 @@ TEST_CASE("moving nodes in different partitions: bit-identical over 1/2/4 partit
             INFO("partitions " << p << " threads " << t);
             CHECK(run_moving_chain(p, t) == reference);
         }
+}
+
+// ---- a network placed on the earth (geometry.hpp; findings K84 and W63) ------------------------
+
+TEST_CASE("metre_grid_lat_long and geocentric give the reference's figures (K84's probe)") {
+    using netlab::netmodel::geocentric;
+    using netlab::netmodel::metre_grid_lat_long;
+    // sim/tools/opnet/probes/geo-pdf/run.txt, printed with %.12g: m2 and m3 of the metre subnet
+    // `lab`, whose upper-left corner the probe put at latitude 90, longitude -20, and g1 of the
+    // degree grid.
+    const auto m2 = metre_grid_lat_long(90.0, -20.0, 0.0, 100.0);
+    CHECK(std::abs(m2.lat_deg - 89.9991016847) < 1e-10);
+    CHECK(m2.lon_deg == -20.0);
+    const auto m3 = metre_grid_lat_long(90.0, -20.0, 100.0, 100.0);
+    CHECK(std::abs(m3.lat_deg - 89.9991016847) < 1e-10);
+    CHECK(std::abs(m3.lon_deg - 37.2957795157) < 1e-9);  // the cosine of the point's own latitude
+    const auto g3 = geocentric(m3.lat_deg, m3.lon_deg, 500.0);
+    CHECK(std::abs(g3.x - 79.5580479473) < 1e-6);
+    CHECK(std::abs(g3.y - 60.5977303478) < 1e-6);
+    CHECK(std::abs(g3.z - 6378636.99922) < 1e-5);
+    const auto g1 = geocentric(20.0, 10.0, 100.0);
+    CHECK(std::abs(g1.x - 5902526.26075) < 1e-5);
+    CHECK(std::abs(g1.y - 1040774.63411) < 1e-5);
+    CHECK(std::abs(g1.z - 2181485.53291) < 1e-5);
+}
+
+TEST_CASE("earth_distance is the geocentric chord, and longer than the grid's where latitudes differ (W63)") {
+    using netlab::netmodel::EarthAnchor;
+    using netlab::netmodel::Position;
+    // WLAN-11e_study's metre subnet: its corner (case_wlan_11e.cpp). The two points are nQAP and a
+    // station 654 m north of it: on the grid 889.056 m apart, on the earth 0.98 m more, because
+    // each point's longitude is divided by the cosine of its own latitude 30 km from the corner.
+    // The figure is the same formula in sim/tools/opnet/probes/wlan-11e-study/w63_earth.py.
+    const EarthAnchor a{false, 24.87070640176599 + 0.4961147902869619 / 2.0, -53.21227373068434 - 0.679249448123602 / 2.0};
+    const Position ap{30000.0, 21000.0, 0.0}, sta{30602.25, 20346.0, 0.0};
+    CHECK(std::abs(netlab::netmodel::distance(ap, sta) - 889.056276340) < 1e-6);
+    CHECK(std::abs(netlab::netmodel::earth_distance(a, ap, sta) - 890.035355789) < 1e-6);
+    CHECK(netlab::netmodel::distance(ap, sta, &a) == netlab::netmodel::earth_distance(a, ap, sta));
+    CHECK(netlab::netmodel::distance(ap, sta, nullptr) == netlab::netmodel::distance(ap, sta));
+    // Along one latitude, the chord of a short east-west step is the step, to the curvature.
+    CHECK(std::abs(netlab::netmodel::earth_distance(a, ap, Position{31600.0, 21000.0, 0.0}) - 1600.0) < 1e-4);
+    // A degree grid: x is the longitude, y the latitude.
+    const EarthAnchor deg{true, 0.0, 0.0};
+    const auto ll = netlab::netmodel::lat_long(deg, Position{10.0, 20.0, 0.0});
+    CHECK(ll.lat_deg == 20.0);
+    CHECK(ll.lon_deg == 10.0);
+}
+
+TEST_CASE("radio_closure and radio_propdel measure through the network's placement when it has one (W63)") {
+    using namespace netlab::netmodel;
+    const EarthAnchor a{false, 24.87070640176599 + 0.4961147902869619 / 2.0, -53.21227373068434 - 0.679249448123602 / 2.0};
+    TransmissionData td;
+    td.kind = LinkKind::Radio;
+    td.tx_pos = td.tx_pos_end = Position{30000.0, 21000.0, 0.0};
+    td.rx_pos = td.rx_pos_end = Position{30602.25, 20346.0, 0.0};
+    StageContext c;
+    stages::radio_propdel()(td, c);
+    CHECK(td.distance_m == distance(td.tx_pos, td.rx_pos));
+    td.earth = &a;
+    stages::radio_propdel()(td, c);
+    CHECK(td.distance_m == earth_distance(a, td.tx_pos, td.rx_pos));
+    CHECK(td.end_distance_m == earth_distance(a, td.tx_pos_end, td.rx_pos_end));
+    CHECK(td.prop_delay == netlab::SimTime::from_seconds(td.distance_m / kReferencePropagationVelocity));
+    td.distance_m = 0.0;
+    stages::radio_closure(890.0, false)(td, c);  // 889.06 m on the grid, 890.04 m on the earth
+    CHECK(td.distance_m == earth_distance(a, td.tx_pos, td.rx_pos));
+    CHECK_FALSE(td.closure);
 }

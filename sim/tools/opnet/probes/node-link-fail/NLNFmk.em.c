@@ -30,7 +30,11 @@
  *     c   K153: writes that change nothing -- a link failed by its node and by its own row, a
  *         recovery of a node that never failed, a failure of one already down -- and the failure
  *         and recovery interrupts every module takes, by source
- *     NLNFmk.dev32.i0.em.x <base> k|e|l|m|c
+ *     d   K154's follow-up (2026-12-31): s1 disabled from the start by the `condition' attribute
+ *         of its node object in this network, with no failure event; k's schedule otherwise.
+ *         Does any module of s1 take its begsim interrupt, its self interrupts, a remote one?
+ *     r   d, and s1 enabled at 2 s by s0.mac's write (k's recovery): what s1 takes after it
+ *     NLNFmk.dev32.i0.em.x <base> k|e|l|m|c|d|r
  *     op_runsim -net_name <base> -duration 6 -seed 11 -noprompt
  *
  * sim/modules/model/tests/nlnf_probe.c is the same process text compiled against our kernel
@@ -354,7 +358,9 @@ write_process (const char* out_base, const char* which_line)
 	prg_list_strings_append (code,
 		"/* The begsim code of the node and link failure probe: the INIT state of NLNF<n>P, run by every",
 		" * module of both nodes.  PROVENANCE: ours (2026-12-28); the 'k' schedule is the K154 probe's that",
-		" * stood in ../k154-node-fail-intrpts/ (ours, never run).  Only s0.mac schedules failures. */",
+		" * stood in ../k154-node-fail-intrpts/ (ours, never run).  Only s0.mac schedules failures.  The 'd'",
+		" * and 'r' letters (2026-12-31, the K154 follow-up) reuse k's schedule on a node disabled from the",
+		" * start. */",
 		"me = op_id_self ();",
 		"nd = op_topo_parent (me);",
 		"nlnf_name (me, myname);",
@@ -364,11 +370,18 @@ write_process (const char* out_base, const char* which_line)
 		"\t{",
 		"\tprintf (\"NLNF START which=%c\\n\", NLNF_WHICH);",
 		"\tnlnf_measure (nd);",
-		"\tif (NLNF_WHICH == 'k')",
+		"\tif (NLNF_WHICH == 'k' || NLNF_WHICH == 'd' || NLNF_WHICH == 'r')",
 		"\t\t{",
-		"\t\t/* s1 disabled at 1 s and enabled at 2 s, Node Only (oms_failrec_support.ex.c:549) */",
-		"\t\top_intrpt_schedule_self (1.0, 101);",
-		"\t\top_intrpt_schedule_self (2.0, 201);",
+		"\t\t/* k: s1 disabled at 1 s and enabled at 2 s, Node Only (oms_failrec_support.ex.c:549).",
+		"\t\t * d and r: s1 disabled from the start by its `condition' attribute in the network, with",
+		"\t\t * no failure event; r enables it at 2 s, d never does.  Everything else is k's. */",
+		"\t\tif (NLNF_WHICH != 'k')",
+		"\t\t\tprintf (\"NLNF S1COND t=%.17g cond=%d link=%d\\n\", op_sim_time (), nlnf_cond (nlnf_node (\"s1\")),",
+		"\t\t\t\tnlnf_cond (nlnf_link ()));",
+		"\t\tif (NLNF_WHICH == 'k')",
+		"\t\t\top_intrpt_schedule_self (1.0, 101);",
+		"\t\tif (NLNF_WHICH != 'd')",
+		"\t\t\top_intrpt_schedule_self (2.0, 201);",
 		"\t\t/* frames to s1 over the link: before, during, after */",
 		"\t\tnlnf_at (0, 0.5);",
 		"\t\tnlnf_at (12, 1.4375);",
@@ -395,7 +408,7 @@ write_process (const char* out_base, const char* which_line)
 		"\t\top_intrpt_schedule_self (2.125, 506);\t/* the link enabled again */",
 		"\t\t}",
 		"\t}",
-		"if (NLNF_WHICH == 'k' && strcmp (ndname, \"s1\") == 0)",
+		"if ((NLNF_WHICH == 'k' || NLNF_WHICH == 'd' || NLNF_WHICH == 'r') && strcmp (ndname, \"s1\") == 0)",
 		"\t{",
 		"\tif (strcmp (myname, \"mac\") == 0)",
 		"\t\t{",
@@ -808,6 +821,60 @@ write_station_node (const char* base, const char* proc)
 
 /* ------------------------------------------------------------------ the network */
 
+/* toggle-valued attribute properties (EMA "data type" 2) with no symbol map.  PROVENANCE: ours,
+ * copied from ~/netlab-oracles/opnet/ema/src/nlospf.em.c (props_toggle_plain, ours), with the
+ * model id M passed in; that file MEASURED that a toggle declared with a symbol map is
+ * discarded silently. */
+static EmaT_Object_Id
+props_toggle_plain (void)
+	{
+	EmaT_Object_Id	p;
+	Prg_List*		c;
+
+	p = Ema_Object_Create (M, OBJ_ATTR_PROPS);
+	c = (Prg_List *) prg_list_create ();
+	Ema_Object_Attr_Set (M, p,
+		"units",						COMP_CONTENTS,		"",
+		"default value",				COMP_CONTENTS_TYPE,	EMAC_TOGGLE,
+		"default value",				COMP_TOGGLE,		EMAC_ENABLED,
+		"comments",						COMP_CONTENTS,		c,
+		"symbol map list",				COMP_INTENDED,		EMAC_DISABLED,
+		"flags",						COMP_CONTENTS,		0,
+		"data type",					COMP_CONTENTS,		2,
+		"count properties",				COMP_INTENDED,		EMAC_DISABLED,
+		"list attribute definitions",	COMP_INTENDED,		EMAC_DISABLED,
+		EMAC_EOL);
+	return p;
+	}
+
+/* The 'd' and 'r' runs: s1's `condition' disabled in the network model, before any event.  The
+ * node model promotes `condition' as a toggle (ethernet_station_adv, operation 2), so it is set
+ * on the node object as it is set; if the kernel refuses that form, the promoted form nlospf.em.c
+ * uses for the failure node's toggles is tried.  Either way the value is read back here, and at
+ * begsim s0.mac prints s1's condition as the run sees it (NLNF S1COND), so a value that did not
+ * take is read as such. */
+static void
+disable_from_start (EmaT_Object_Id nd)
+	{
+	int		v = -9;
+
+	Ema_Object_Attr_Set (M, nd, "condition", COMP_TOGGLE, EMAC_DISABLED, EMAC_EOL);
+	if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+		{
+		printf ("nlnf: condition, plain form, failed: %s; trying the promoted form\n", EmaS_Error_Condition);
+		Ema_Object_Prom_Attr_Set (M, nd, "condition", props_toggle_plain ());
+		Ema_Object_Attr_Set (M, nd,
+			"condition",	COMP_PROMOTE,	EMAC_DISABLED,
+			"condition",	COMP_TOGGLE,	EMAC_DISABLED,
+			EMAC_EOL);
+		if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
+			printf ("nlnf: condition, promoted form, failed: %s\n", EmaS_Error_Condition);
+		}
+	Ema_Object_Attr_Get (M, nd, "condition", COMP_TOGGLE, &v, EMAC_EOL);
+	printf ("nlnf: s1 condition read back %d (enabled is %d, disabled %d)%s\n", v, (int) EMAC_ENABLED,
+		(int) EMAC_DISABLED, EmaS_Oper_Status == EMAC_COMPCODE_FAILURE ? " - the read failed" : "");
+	}
+
 int
 main (int argc, char* argv [])
 	{
@@ -816,9 +883,9 @@ main (int argc, char* argv [])
 	int				i;
 	Prg_List		*e1, *e2, *e3;
 
-	if (argc < 3 || strlen (argv [2]) != 1 || strchr ("kelmc", argv [2][0]) == NULL)
+	if (argc < 3 || strlen (argv [2]) != 1 || strchr ("kelmcdr", argv [2][0]) == NULL)
 		{
-		printf ("usage: NLNFmk.dev32.i0.em.x <base> k|e|l|m|c\n");
+		printf ("usage: NLNFmk.dev32.i0.em.x <base> k|e|l|m|c|d|r\n");
 		return 1;
 		}
 	Ema_Init (EMAC_MODE_ERR_PRINT, 0, (char **) 0);
@@ -870,6 +937,8 @@ main (int argc, char* argv [])
 			EMAC_EOL);
 		if (EmaS_Oper_Status == EMAC_COMPCODE_FAILURE)
 			printf ("nlnf: node %s failed: %s\n", name, EmaS_Error_Condition);
+		if (i == 1 && (argv [2][0] == 'd' || argv [2][0] == 'r'))
+			disable_from_start (node [i]);
 		}
 
 	/* One duplex link of our model NLNF<n>L, channel 0 of each end.  Its stages are fixed inside
