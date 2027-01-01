@@ -956,3 +956,34 @@ TEST_CASE("begsim_order is the order the begin-simulation interrupts are deliver
     CHECK(before == std::vector<ObjId>{m2, m0, m1, q1});
     CHECK(delivered == before);
 }
+
+TEST_CASE("the MAC Addresses table takes entries before the run and only answers once frozen") {
+    MacAddressTable t;
+    REQUIRE(t.add({5, 10, true}));
+    REQUIRE(t.add({2, 11, false}));
+    CHECK(t.add({5, 12, true}).error() == KpError::InvalidArgument);  // an address twice
+    CHECK(t.add({-1, 13, true}).error() == KpError::InvalidArgument);
+    CHECK(t.entries().empty());  // nothing answers while it is being filled
+    CHECK_FALSE(t.find(2).has_value());
+    t.freeze();
+    CHECK(t.add({7, 14, true}).error() == KpError::Running);
+    REQUIRE(t.entries().size() == 2);
+    CHECK(t.entries()[0] == MacAddressTable::Entry{2, 11, false});  // in address order
+    CHECK(t.find(5)->module == 10);
+    CHECK_FALSE(t.find(7).has_value());
+
+    // A network's table is filled by its network initialisations and frozen by run_until after
+    // the last of them, before the run.
+    Network net(NetworkConfig{});
+    bool open_during_init = false;
+    const auto init = [&open_during_init](Network& n) -> KpStatus {
+        open_during_init = !n.mac_addresses().frozen();
+        return n.mac_addresses().add({3, kInvalidObjId, true});
+    };
+    REQUIRE(net.models().add_network_init("test: one address", init));
+    CHECK_FALSE(net.mac_addresses().frozen());
+    REQUIRE(net.run_until(SimTime::from_seconds(1)));
+    CHECK(open_during_init);
+    CHECK(net.mac_addresses().frozen());
+    CHECK(net.mac_addresses().find(3).has_value());
+}
