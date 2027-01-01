@@ -263,6 +263,12 @@ add_test(NAME netlab_precheck_accepts_with_compile_commands
           bash -c "out=$(\"$0\" \"$1\" HEAD \"$2\"); rc=$?; echo \"$out\"; test $rc -eq 0 && grep -q \"(compile_commands \" <<< \"$out\""
           ${NETLAB_PRECHECK} ${CMAKE_SOURCE_DIR}/.. ${NETLAB_PRECHECK_MODEL_TEST})
 
+# The gate runner (sim/tools/dev/gates.sh): every refusal it makes before building anything, and the
+# plan its dry run prints - the canonical ctest filters and targets of each leg. No build tree is
+# made; the legs themselves are exercised by running the script (its header says how to submit it).
+add_test(NAME netlab_gates_script_tests
+  COMMAND bash ${CMAKE_SOURCE_DIR}/tools/dev/test_gates.sh ${CMAKE_SOURCE_DIR}/tools/dev/gates.sh ${CMAKE_SOURCE_DIR}/..)
+
 # The register's declared count: the recount tool and its merge driver, in throwaway repositories,
 # and the committed register against the tool's count (the same rule as netlab_reference_findings_tests).
 add_test(NAME netlab_findings_count_tool_tests
