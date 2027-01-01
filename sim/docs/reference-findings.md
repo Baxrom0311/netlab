@@ -16184,7 +16184,8 @@ should not spend it again.
 - **Status:** closed 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe,
   below) and fixed: ours now withholds every interrupt from a disabled node's modules but the
   node's own failure and recovery, as the reference's kernel does. Opened 2026-12-28 with ours
-  withholding none.
+  withholding none. A node disabled from the start MEASURED 2026-12-31 (runs `d` and `r`, below)
+  and ours changed to agree: it takes nothing either, begsim included.
 - **Reference:** `ip/ip_dispatch.pr.c:8961-8969`: on the node's recovery IP flushes every input
   stream ("Destroy all packets that might be waiting on a stream from ip_encap process. These
   packets were created just before the node failed and should not be sent out, but destroyed"),
@@ -16196,7 +16197,9 @@ should not spend it again.
   (`rip_node_fail`), which points the same way for self interrupts. What the kernel does with a
   self, remote, stream or statistic interrupt addressed to a module of a disabled node is in its
   binary. **Measured** (`sim/tools/opnet/probes/node-link-fail/run.txt`, run `k` from line 265: s1 disabled from 1 s to 2 s by
-  writing its `condition`, its links up).
+  writing its `condition`, its links up; `run-dr.txt`, the probe's third visit, runs `d` and `r`:
+  s1 disabled from the start by its node's `condition` in the network, never enabled in `d`,
+  enabled by s0.mac's write at 2 s in `r`).
 - **Ours:** `sim/modules/process/src/module.cpp` (`ProcessorModule::node_withholds`, read in
   `ProcessorModule::handle` and `deliver_now`), `sim/modules/process/src/network.cpp`
   (`Network::post_failure`, `Network::mark_node_may_fail`: a node's failure is its `condition`
@@ -16231,12 +16234,28 @@ should not spend it again.
   delivered, and so is what the node's modules deliver to each other synchronously from inside
   their failure interrupt (forced remote interrupts and streams, IP's relay of the failure to its
   clients among them), since the reference interrupts before it disables (K190). A node disabled
-  from the start, with no failure in the run, keeps its interrupts: not measured, ours, and the
-  reference's IS-IS reads as the kernel interrupting one. A transceiver, by its kind or by its
+  from the start takes nothing either, its begin-simulation interrupt included. MEASURED, run `d`
+  (`run-dr.txt:114-164`): s0.mac reads s1's `condition` 0 at t=0 (`NLNF S1COND t=0 cond=0`), and in
+  6 s no module of s1 prints a line -- no `INIT`, nothing for the remote interrupt due at 1.3125 or
+  the forced one at 1.625, nothing of the three frames s0 sends it -- and the reference reports no
+  error. Run `r` (`:165-268`; s1's INIT lines `:191-194`, the errors `:244-262`): the write at 2 s delivers the recovery interrupt inside the write
+  (K190's order: s0's three modules, then s1's four), and for s1's modules it is their first
+  invocation, so it runs their INIT state (`NLNF INIT node=s1 ... t=2 type=0 ... src=s1`): no
+  begsim is delivered late. What INIT does then follows from the clock: its self interrupts for
+  1.25 and 1.5 raise "Cannot schedule event for past time", those for 2.125 and 2.75 arrive,
+  bursty_gen's `op_pk_send_delayed` of 1.375 and 2.375 lands at 3.375 and 4.375, and the remote
+  interrupt due at 2.625 and the frame sent at 2.5 arrive while those due during the outage never
+  do. Until 2026-12-31 ours kept such a node's interrupts, unmeasured, because the reference's
+  IS-IS reads as the kernel interrupting one ("node failed at the IS-IS start time"); the
+  reference's kernel never reaches that IS-IS path. The writer's own recovery interrupt, refused in
+  run `r` with "Process is already within an invocation", is K190 (2), not this finding: ours
+  gives the writer its interrupt, as in every run. A transceiver, by its kind or by its
   process model (the processes that stand for kernel transceivers, `mark_kernel_transceiver`), is
   exempt, since the reference's has no process and ours refuses an outage's arrivals itself
-  (K152). Begin- and end-simulation interrupts and scheduled procedure
-  calls are still delivered: not measured, ours (`sim/docs/process.md` 8.1c). On our kernel the
+  (K152). End-simulation interrupts and scheduled procedure calls are still delivered, and a
+  withheld begsim still starts the regular sequence: not measured, ours (`sim/docs/process.md`
+  8.1c). Nothing here creates an object during the run, so "created disabled mid-run" does not
+  arise. On our kernel the
   probe's runs `k`, `e` and `c` now print the reference's lines for s1 inside each of its outages,
   `QUEUED ... [0]=waiting` included (the streams' order apart, K191). MEASURED 2026-12-31 on GCC
   15.2 Debug, the twin's dump against `run.txt`: of s1's lines inside its outages and the `QUEUED`

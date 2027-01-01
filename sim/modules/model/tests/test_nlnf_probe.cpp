@@ -107,6 +107,13 @@ void give_timeline(process::Network& net, char which, ObjId s0, ObjId s1, ObjId 
             REQUIRE(net.recover(obj, at(k + 0.5)).has_value());
         }
         break;
+    case 'd':
+    case 'r':
+        // s1 disabled from the start by its node's `condition', as NLNFmk.em.c sets it in the
+        // network; no failure. The 'r' run's process enables it at 2 s (code 201).
+        net.set_attr(s1, "condition", process::AttrValue{std::int64_t{0}});
+        if (which == 'r') REQUIRE(net.recover(s1, at(2.0)).has_value());
+        break;
     case 'c':
         // 501 and 505; 502, 503, 504 and 506 change nothing, and the C shim accepts them as such.
         REQUIRE(net.fail(s1, at(1.0)).has_value());
@@ -178,13 +185,23 @@ void dump(char which, const std::vector<std::string>& lines) {
 
 }  // namespace
 
+// The errors each run reports. Run `r`: s1's modules first run at its enable, 2 s, so the INIT
+// state's self interrupts for 1.25 and 1.5 are in the past -- the reference raises "Cannot schedule
+// event for past time" for exactly these two (run-dr.txt). Its third error there, s0.mac's
+// "Process is already within an invocation" at its own write, is finding K190 (2), which ours
+// does not reproduce: ours gives the writer its recovery interrupt.
+std::vector<std::string> expected_errors(char which) {
+    if (which != 'r') return {};
+    return {"s1.mac: interrupt scheduled in the past", "s1.mac: interrupt scheduled in the past"};
+}
+
 TEST_CASE("the node and link failure probe prints, on our kernel, the lines it is pinned to", "[nlnf]") {
-    for (const char which : {'k', 'e', 'l', 'm', 'c'}) {
+    for (const char which : {'k', 'e', 'l', 'm', 'c', 'd', 'r'}) {
         INFO("run " << which);
         const ProbeRun r = run_probe(which);
         dump(which, r.lines);
         CHECK(r.ok);
-        CHECK(r.errors.empty());
+        CHECK(r.errors == expected_errors(which));
         const auto it = kOurs.find(which);
         CHECK(it != kOurs.end());  // not REQUIRE: every run is dumped before any is pinned
         if (it != kOurs.end()) CHECK(r.lines == it->second);
