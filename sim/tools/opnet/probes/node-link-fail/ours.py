@@ -12,7 +12,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE.parents[3] / "modules" / "model" / "tests" / "nlnf_probe_ours.hpp"
-LETTERS = "kelmc"
+LETTERS = "kelmcdr"
 
 
 def main() -> int:

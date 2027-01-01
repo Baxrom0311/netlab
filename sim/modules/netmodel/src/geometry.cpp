@@ -11,6 +11,39 @@ double distance(const Position& a, const Position& b) {
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+LatLong metre_grid_lat_long(double corner_lat_deg, double corner_lon_deg, double x_m, double y_m) {
+    constexpr double kPi = 3.14159265358979323846;
+    const double metres_per_degree = kReferenceEarthRadius * kPi / 180.0;
+    LatLong r;
+    r.lat_deg = corner_lat_deg - y_m / metres_per_degree;
+    r.lon_deg = corner_lon_deg + x_m / (metres_per_degree * std::cos(r.lat_deg * kPi / 180.0));
+    return r;
+}
+
+LatLong lat_long(const EarthAnchor& a, const Position& p) {
+    if (a.degrees) return LatLong{p.y, p.x};
+    return metre_grid_lat_long(a.corner_lat_deg, a.corner_lon_deg, p.x, p.y);
+}
+
+Geocentric geocentric(double lat_deg, double lon_deg, double altitude_m) {
+    constexpr double kPi = 3.14159265358979323846;
+    const double r = kReferenceEarthRadius + altitude_m;
+    const double la = lat_deg * kPi / 180.0, lo = lon_deg * kPi / 180.0;
+    return Geocentric{r * std::cos(la) * std::cos(lo), r * std::cos(la) * std::sin(lo), r * std::sin(la)};
+}
+
+double earth_distance(const EarthAnchor& a, const Position& p, const Position& q) {
+    const LatLong lp = lat_long(a, p), lq = lat_long(a, q);
+    const Geocentric gp = geocentric(lp.lat_deg, lp.lon_deg, p.altitude);
+    const Geocentric gq = geocentric(lq.lat_deg, lq.lon_deg, q.altitude);
+    const double dx = gp.x - gq.x, dy = gp.y - gq.y, dz = gp.z - gq.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+double distance(const Position& p, const Position& q, const EarthAnchor* a) {
+    return a != nullptr ? earth_distance(*a, p, q) : distance(p, q);
+}
+
 std::expected<Trajectory, std::string> Trajectory::make(std::vector<Waypoint> wps) {
     SimTime prev;
     for (std::size_t i = 0; i < wps.size(); ++i) {

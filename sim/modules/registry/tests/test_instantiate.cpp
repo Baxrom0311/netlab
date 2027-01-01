@@ -141,6 +141,26 @@ TEST_CASE("a model with both links and inter-node streams is refused, not half-r
     CHECK(r.error().find("both links and inter-node streams") != std::string::npos);
 }
 
+// Finding W63: the document's placement on the earth reaches the top object, where the radio medium
+// and op_ima_obj_pos_get read it; a document without one leaves the top object without one.
+TEST_CASE("the document's placement on the earth goes onto the top object", "[registry][graph]") {
+    auto m = two_nodes();
+    auto plain = instantiate(m, "", InstantiateOptions{.seed = 3});
+    REQUIRE(plain.has_value());
+    CHECK_FALSE(plain->network->attr(0, "corner latitude").has_value());
+    m.extensions.push_back(model::NamedValue{"corner latitude", model::Value::real(25.11876379690947)});
+    m.extensions.push_back(model::NamedValue{"corner longitude", model::Value::real(-53.55189845474614)});
+    auto placed = instantiate(m, "", InstantiateOptions{.seed = 3});
+    REQUIRE(placed.has_value());
+    const auto lat = placed->network->attr(0, "corner latitude");
+    const auto lon = placed->network->attr(0, "corner longitude");
+    REQUIRE(lat.has_value());
+    REQUIRE(lon.has_value());
+    CHECK(std::get<double>(*lat) == 25.11876379690947);
+    CHECK(std::get<double>(*lon) == -53.55189845474614);
+    CHECK_FALSE(placed->network->attr(0, "grid unit").has_value());
+}
+
 TEST_CASE("a network of FSM process models instantiates and runs", "[registry][graph]") {
     // The whole point of the round: these models have no netmodel::ProcessFactory and never will,
     // and on this graph they do not need one.

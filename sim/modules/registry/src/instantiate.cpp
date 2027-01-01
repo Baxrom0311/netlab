@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "netlab/model/attr_write.hpp"
+#include "netlab/netmodel/geometry.hpp"
 #include "netlab/netmodel/instantiate.hpp"
 #include "netlab/process/confinement.hpp"
 #include "netlab/registry/all_models.hpp"
@@ -203,6 +204,17 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
     out.confinement_note =
         process::confinement_note(want, distinct(deal([&](std::size_t i) { return base_group[i]; })), out.partitions,
                                   confined, base_group, node_names);
+
+    // The network's placement on the earth (finding W63): the document's `extensions` of these
+    // three names go onto the top object, where the radio medium (wireless::earth_anchor_of) and
+    // op_ima_obj_pos_get read them. Optional; a document with none keeps flat metres.
+    for (const char* name : {netmodel::kGridUnitAttr, netmodel::kCornerLatitudeAttr, netmodel::kCornerLongitudeAttr})
+        for (const model::NamedValue& nv : m.extensions)
+            if (nv.name == name) {
+                auto a = to_attr(nv.value);
+                if (!a) return std::unexpected(std::string("extension '") + name + "' is not a number or a string");
+                net.set_attr(0, name, *a);
+            }
 
     // Nodes and their modules.
     std::map<std::string, std::map<std::string, process::ObjId, std::less<>>, std::less<>> mods;

@@ -263,6 +263,19 @@ positions, m/s for speeds. `.nlm` attributes are read in SI units as well (docum
 position, between waypoints it moves linearly, after the last it stays there. Positions are
 sampled at `start_tx` (and at `end_tx` for the radio `end_dist`).
 
+**Placement on the earth (2026-12-31, finding W63).** A network may declare where it is: on its
+top object, `corner latitude` and `corner longitude` (degrees) for the upper-left corner of its
+metre grid, or `grid unit` "degrees" for x and y as longitude and latitude. `registry::instantiate`
+copies the three from the document's `extensions`. With one, the radio medium measures every
+distance -- the receiver group's, the closure's and the propagation delay's, and through it the
+power's -- as the reference does: the chord between the two points' geocentric positions on a
+sphere of 6378137 m, a metre point's latitude being the corner's less y / (R pi / 180) and its
+longitude the corner's plus x / (R pi / 180 cos(its own latitude)) (finding K84). That is not a
+rigid motion, so distances differ from the grid's between points that differ in latitude.
+`netmodel::earth_distance` in `geometry.hpp` is the one implementation, shared by
+`op_ima_obj_pos_get`. A network that declares nothing keeps flat metres. Point-to-point and bus
+links, and netmodel's own medium, measure flat metres either way.
+
 `Trajectory::at` finds the leg by binary search (it was a linear scan until 2026-12-23). The leg
 and the arithmetic on it are unchanged, and `netlab_netmodel_tests` ("Trajectory::at by binary
 search is the linear scan it replaced, bit for bit") compares the two on more than 10 000 times,
