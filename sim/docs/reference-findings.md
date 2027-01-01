@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 109
+    open findings: 110
 
 ## Settled by a reading, and NOT a finding
 
@@ -16453,6 +16453,36 @@ should not spend it again.
   placeholders on both sides. Not run.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
 - **Tests:** none.
+
+### K164 — rip_ng's census row depends on an uninitialised stack buffer: its start time is read from a local no attribute wrote
+
+- **Module:** refport (bulk import census)
+- **Status:** open 2027-01-01, VERIFIED by measurement: the same model, the same harness source
+  and a different link line gave two different alone outcomes; that the buffer is the cause is a
+  reading of the source, PLAUSIBLE
+- **Reference:** `rip/rip_ng.pr.c` as op_mko generated it (not in this tree; line numbers of
+  `~/opnet_std/std/rip/rip_ng.pr.c`): `ripng_sv_init` (:461) declares
+  `char ripng_start_time [80];` without an initialiser (:464), reads the "Start Time" attribute
+  into it from the first child of "RIPng Parameters" (:494-498) and hands it to
+  `oms_dist_load_from_string` (:499) without testing the read. Alone in a module, as the census
+  runs it, the module has no "RIPng Parameters" child, the read fails and writes nothing, and the
+  distribution is parsed from whatever the stack held.
+- **Ours:** nothing of the model is compiled into the product; the census measures it
+  (`sim/tools/opnet/bulk_import.py`, the harness `sim/tools/opnet/bulk/harness_main.cpp`). The
+  row in `sim/tools/opnet/bulk_import.tsv` is what the measurement gave.
+- **What differs:** the census row moved with no change to the model or to the harness code it
+  runs. As main's census has it (measured 2026-12-31 for #405): the stack gave a string starting "(", the load failed,
+  the model ended the run at its first invocation ("Error loading distribution"), stage run.
+  Measured 2027-01-01, on sim/bulk-node-context, whose harness links the device-coverage test's
+  libraries as well: the load succeeded, the model went on to :563 and dereferenced the
+  IpT_Rte_Module_Data that `ip_support_module_data_get` (:560) returned nil for a node with no IP,
+  an ASan SEGV in `ripng_sv_init`; stage run in both, the cause different. Two runs of the second
+  build gave identical rows, so within one build the row is stable and only a new link line
+  moves it.
+- **Observable:** the census row's cause for rip_ng, and nothing that the product runs. A model
+  in a node whose RIPng Parameters exist writes the buffer before it is read.
+- **Tests:** `netlab_bulk_import_doc_current`, which holds `sim/docs/bulk-import.md` to the row
+  as measured.
 
 ### K161 — qos_attribute_definer's five queuing-profile tables are read without their `RED Parameters`
 

@@ -69,13 +69,24 @@ public:
     explicit RefusedStandIn(std::string model) {
         def_.model = std::move(model);
         def_.initial = "refused";
-        def_.states = {{"refused", false, "", "wake", "a module the registry has no model for"}};
+        def_.states = {{"refused", false, "first", "wake", "a module the registry has no model for"}};
         def_.transitions = {{"refused", "refused", "", "", "tr_0"}};
     }
     const process::FsmDef& fsm() const override { return def_; }
-    void bind(process::Binder& b) override { b.exec("wake", &RefusedStandIn::wake); }
+    void bind(process::Binder& b) override {
+        b.exec("first", &RefusedStandIn::first);
+        b.exec("wake", &RefusedStandIn::wake);
+    }
 
 private:
+    // A process with no begin-simulation interrupt is first invoked by whatever interrupt reaches
+    // it, and that invocation runs the initial state's enter executives and blocks: the interrupt
+    // is spent on starting the process, and an exit executive alone would never see it.
+    void first() {
+        if (started_) return;
+        started_ = true;
+        if (intrpt().type != process::IntrptType::BeginSim) wake();
+    }
     void wake() {
         const process::Interrupt& in = intrpt();
         module().network().report(process::RunError{
@@ -86,6 +97,7 @@ private:
             in.time});
     }
     process::FsmDef def_;
+    bool started_ = false;
 };
 
 inline bool has_radio(const model::NodeModel& nm) {
