@@ -343,7 +343,9 @@ void EthernetMac::init_exit() {
         // A MAC that registers after the pool was resolved: since the Ethernet module's network
         // initialisation registers every MAC before the run (register_mac_addresses), that is a
         // MAC whose first invocation comes later, a node disabled from the start and enabled
-        // during the run (finding K154: its INIT runs at the recovery). The reference's MAC asks
+        // during the run (finding K154: it takes nothing while disabled, so its INIT runs at its
+        // first interrupt after the enable; this MAC, like the reference's, takes no recovery
+        // interrupt, so that is the next frame or statistic wire). The reference's MAC asks
         // for the package in the same INIT (ethernet/ethernet_mac_v2.pr.c:569, in
         // ethernet_mac_sv_init, called at :2210 once the MAC has a link), and the package ends
         // the run when it is asked for after an address of the category was resolved. ADAPTED

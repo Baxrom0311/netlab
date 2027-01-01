@@ -547,13 +547,19 @@ TEST_CASE("an RPG row addressed to a switch port of another partition is refused
         }
 }
 
-// A station disabled from the start and enabled during the run: its MAC's first invocation is the
-// recovery (finding K154), and that is where it registers, after every other MAC's address was
-// resolved and the "MAC Addresses" table frozen. The reference's MAC asks for the package in that
-// INIT (ethernet/ethernet_mac_v2.pr.c:569, :2210), and the package ends the run when asked for
-// after an address of the category was resolved (utilities/oms/oms_auto_addr_support.ex.c:139-146);
-// ours ends it in the same words. The MAC is not added to the table, and no one drew from a table
-// that lacked it by mistake: the run ends at the recovery.
+// A station disabled from the start and enabled during the run. Its modules take nothing while it
+// is disabled, begsim included (finding K154), so its MAC runs INIT at its first interrupt after the
+// enable, and that is where it registers, after every other MAC's address was resolved and the
+// "MAC Addresses" table frozen. That first interrupt is not the recovery: the reference's MAC takes
+// no recovery interrupt ("failure intrpts" and "recovery intrpts" are "disabled" in the settings of
+// ethernet/ethernet_mac_v2.pr.m, read with sim/tools/opnet/prm_attrs.py; ethernet_station_adv.nd.m
+// does not set them), and neither does ours (ethernet/src/mac.cpp declares begsim and endsim only).
+// It is what reaches the MAC next, here a's frame after 2 s. The reference's MAC asks for the
+// package in that INIT (ethernet/ethernet_mac_v2.pr.c:569, in ethernet_mac_sv_init, called from the
+// INIT state's enter executives at :2210), and the package ends the run when asked for after an
+// address of the category was resolved (utilities/oms/oms_auto_addr_support.ex.c:139-146); ours ends
+// it in the same words. The MAC is not added to the table, and no one drew from a table that lacked
+// it by mistake.
 TEST_CASE("a station enabled after the start ends the run when its MAC registers, as the reference's package does",
           "[devices][ptp_multichannel][w53]") {
     World w;
