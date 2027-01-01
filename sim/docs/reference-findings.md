@@ -16222,9 +16222,9 @@ should not spend it again.
   2026-12-31 ranking the bulk census's blocking causes by the devices they hold back
 - **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K241 test
   fails on main `b22e78b5` (`op_ici_create ("tdma_mac_ind")` is nil) and passes with the fallback
-- **Reference:** the reference's kernel creates an ICI of any format whose `.ic.m` is in the
+- **Reference:** `tdma/tdma_mac.pr.c:427-430` creates `tdma_mac_ind` and ends the simulation when
+  that is nil. The reference's kernel creates an ICI of any format whose `.ic.m` is in the
   installation: 138 files, 610 attributes (`sim/tools/opnet/ici_reference_defaults.tsv`).
-  `tdma/tdma_mac.pr.c:427-430` creates `tdma_mac_ind` and ends the simulation when that is nil.
 - **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` `op_ici_create`, and
   `sim/modules/refport/src/ref_ici_formats.cpp`. Until 2026-12-31 a format was found only in the
   network's registry, which holds what modules of this product declare by hand (47 of the 138), so
@@ -16254,9 +16254,9 @@ should not spend it again.
   census
 - **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K242 test
   fails on main `b22e78b5` (the climb ends on `OPC_OBJID_INVALID`) and passes now
-- **Reference:** two answers. `OPC_OBJID_NULL` (-3) for an object with no parent and
-  `OPC_OBJID_INVALID` for an id that names no object, read from the reference's own callers:
-  `utilities/oms/oms_tan.ex.c:220-224` ("Top subnet is defined as a subnet without parent") stops
+- **Reference:** two answers, read from `utilities/oms/oms_tan.ex.c:220-224` and its other callers.
+  `OPC_OBJID_NULL` (-3) for an object with no parent and `OPC_OBJID_INVALID` for an id that names
+  no object: `utilities/oms/oms_tan.ex.c:220-224` ("Top subnet is defined as a subnet without parent") stops
   at `OPC_OBJID_NULL` and guards against `OPC_OBJID_INVALID` separately, and
   `wireless/smac/smart_mac.pr.c:468-503` climbs
   `while ((parent_objid = op_topo_parent (child_objid)) != OPC_OBJID_NULL)`. `op_id_parent` is the
@@ -16284,8 +16284,8 @@ should not spend it again.
   and FRET a preamble and a braced return; without it they are the kernel's call-stack tracing,
   which reads `VosI_Globals` (`vos.h:1552-1557`) and calls `Vos_Error_Fstack_Discrepancy_Detected`
   (`vos.h:755-763`). `vos.h`'s include guard makes a file's first reading of it final.
-- **Ours:** `sim/modules/refport/CMakeLists.txt`. `include/opnet.h:176` sets `VOSD_NO_FIN`
-  before its own `#include <vos.h>`, but `include/prg_types.h` (reached through any prg header)
+- **Ours:** `sim/modules/refport/CMakeLists.txt`. `sim/modules/refport/include/opnet.h:176` sets
+  `VOSD_NO_FIN` before its own `#include <vos.h>`, but `sim/modules/refport/include/prg_types.h` (reached through any prg header)
   and the verbatim `atc.h`, `osys_random.h` and `oma_export.h` include `vos.h` themselves, so a file
   that includes one of them first read it in the tracing mode: `fc/fc_rtebrowse_supp.ex.c:12`
   includes `prg_mapping.h` first, and fc_trans and fc_rtebrowse stopped at link on the two kernel

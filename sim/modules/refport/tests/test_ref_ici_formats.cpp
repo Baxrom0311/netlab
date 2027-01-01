@@ -93,7 +93,7 @@ TEST_CASE("every reference ICI format builds, but one, which is refused by name"
 // once however many partitions ask at once: the language guarantees one initialisation, and the
 // others wait for it. Asked here from eight threads together, each for every format; ASan and TSan
 // see the build race if there were one, and every thread must get the same immutable objects.
-TEST_CASE("the reference ICI table is built once, whichever thread asks first", "[refport][ici][k241]") {
+TEST_CASE("the reference ICI table is built once by whichever thread asks first", "[refport][ici][k241]") {
     constexpr std::size_t kThreads = 8;
     std::vector<std::shared_ptr<const netlab::packet::Format>> got(kThreads);
     std::vector<int> counted(kThreads, 0);
