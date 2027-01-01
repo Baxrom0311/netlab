@@ -9,6 +9,7 @@
 // the MAC. The medium module this implementation needs has no counterpart in the reference (its
 // kernel does that work), and it is the one addition the builder makes.
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -16,6 +17,7 @@
 
 #include "netlab/core/time.hpp"
 #include "netlab/process/module.hpp"
+#include "netlab/process/process.hpp"
 #include "netlab/wireless/antenna.hpp"
 #include "netlab/wireless/constants.hpp"
 #include "netlab/wireless/mac.hpp"
@@ -27,7 +29,9 @@ using process::ObjId;
 
 // `wlan_mac_interface`: attaches the `wlan_mac_request` ICI (dest_addr, protocol_type,
 // type_of_service) to everything coming down from the higher layer and passes everything coming
-// up straight through. Attribute `Destination Address` (-1 = broadcast).
+// up straight through. Attribute `Destination Address`: -2, "Random", the reference's default
+// (finding K221), draws each packet's destination from the network's MAC Addresses table
+// (draw_random_destination); -1 is broadcast; any other value is sent to as it is.
 class WlanMacInterface final : public Process {
 public:
     static const FsmDef& table();
@@ -37,12 +41,50 @@ public:
 private:
     void init_enter();
     void idle_exit();
+    // The destination of one packet from above: dest_, or a draw when dest_ is Random.
+    std::int64_t packet_destination();
 
     ObjId self_ = process::kInvalidObjId;
-    std::int64_t dest_ = kBroadcastAddr;
+    std::int64_t dest_ = kUnsetAddr;
     std::int32_t protocol_ = -1;
     std::int32_t tos_ = 0;
+    // The address of the MAC below, which a draw refuses as a destination: the MAC Addresses
+    // table's entry whose module is in this node, looked up at the first draw.
+    std::optional<std::int64_t> mac_address_;
 };
+
+// OMSC_AA_UNINIT_ADDR (`include/oms_auto_addr_support.h:30`): what a draw gives when there is no
+// table to draw from.
+inline constexpr std::int64_t kAaUninitAddr = -3;
+// The draw's limit (`utilities/oms/oms_auto_addr_support.ex.c:775-778`).
+inline constexpr int kAaMaxDrawTries = 1024;
+
+// One draw of a random destination, the semantics of oms_aa_dest_addr_get_core
+// (`utilities/oms/oms_auto_addr_support.ex.c:733-785`): index = (int) (count * uniform ()),
+// repeated while the pick is an invalid destination or the source itself and fewer than 1024
+// tries were made. `exhausted` is the package's test, `num_tries == 1024`, made after the loop: it
+// is true when the 1024th try was the one that succeeded as well (finding K228), and the caller
+// ends the run on it. An empty table gives kAaUninitAddr and no try. `uniform` is
+// op_dist_uniform (1.0) of the caller's stream.
+struct RandomDestination {
+    std::int64_t address = kAaUninitAddr;
+    int tries = 0;
+    bool exhausted = false;
+};
+RandomDestination draw_random_destination(const std::vector<process::MacAddressTable::Entry>& entries,
+                                          std::int64_t source, const std::function<double()>& uniform);
+
+// The address a native wlan_mac takes: its `Address` attribute, or its module id when that is
+// -2 (WlanMac::read_attributes). The network initialisation and the MAC read it the same way.
+std::int64_t native_wlan_mac_address(std::int64_t configured, ObjId mac);
+
+// The network initialisation "wireless: the MAC Addresses table": every native `wlan_mac` of a
+// node that is up when the run starts, entered in the network's MAC Addresses table at the
+// address it will take, an invalid destination when its node runs a bridge (`bridge_dispatch_v2`),
+// as the reference's MAC marks itself (`wireless_lan/wlan_mac.pr.c:7386-7400`, `:8419-8420`). An
+// address already in the table is left to its first holder; the MAC that wanted it ends the run
+// at its INIT in the reference package's words (WlanMac::check_address_table).
+process::KpStatus register_wlan_mac_addresses(process::Network& net);
 
 struct StationOptions {
     std::int64_t address = kUnsetAddr;         // -2 = derive from the module id

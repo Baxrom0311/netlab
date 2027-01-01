@@ -946,6 +946,47 @@ compatibility choice rather than a copy of the reference's wiring, and it is the
 `test_bss.cpp` asserts the ICI contract rather than running IP end to end: the end-to-end run
 belongs in a binary that links the `ip` module (open item 7).
 
+### 7.0 The MAC Addresses table, and a destination drawn at random (finding K221, 2027-01-02)
+
+**The native MACs are in the network's MAC Addresses table.** The network initialisation
+"wireless: the MAC Addresses table" (`register_wlan_mac_addresses`, `src/builder.cpp`) enters every
+native `wlan_mac` of a node that is up when the run starts at the address it will take (`Address`,
+or its module id when that is -2, as `WlanMac::read_attributes` has it), before the table is frozen
+(`sim/docs/process.md` 8.2). A MAC whose node runs a bridge (`bridge_dispatch_v2`) is entered as an
+invalid destination, as the reference's MAC marks itself (`wireless_lan/wlan_mac.pr.c:7386-7400`,
+`:8419-8420`). So the WLAN addresses and the Ethernet ones are in one table, as the reference's
+every MAC is in one "MAC Addresses" package (`wlan_mac.pr.c:911`, `ethernet/ethernet_mac_v2.pr.c:569`);
+the reference's own MACs, which the library's WLAN devices run, are not (finding K227). At its INIT
+the MAC publishes the process record the reference's publishes, with only the three fields a
+discovery finds a MAC by: `protocol` "mac", `module objid` and `address`
+(`wlan_mac.pr.c:7316`, `:7366-7380`). Not `mac_type` "wireless_lan": with it the reference's WLAN
+models would count this MAC as one of theirs (`wlan_mac.pr.c:8429-8437`). At the same INIT the MAC
+finds its entry: another MAC's entry at its address ends the run in the package's words ("Error:
+Multiply assigned explicit MAC address :", `utilities/oms/oms_auto_addr_support.ex.c:326-335`), and
+no entry, a MAC whose node was disabled at the start and enabled during the run (finding K154),
+ends it as the package ends a request after resolution (`:139-146`), as `ethernet_mac_v2` does.
+
+**`wlan_mac_interface`'s `Destination Address` defaults to -2, "Random"**, as the reference's
+`.pr.m` declares it. At -2 each packet from above goes to a destination drawn from the table
+(`wireless_lan/wlan_mac_interface.pr.c:329-346`): `draw_random_destination`, the loop of
+`oms_aa_dest_addr_get_core` (`oms_auto_addr_support.ex.c:733-785`) with the interface's own
+random stream, refusing an invalid destination and the interface's own MAC, at most 1024 tries,
+and the run ended when the 1024th try is reached, even when that try found a destination (finding
+K228). The draws are over the whole table, the Ethernet MACs of another partition included: the
+table is frozen before the run, so what a station draws cannot depend on the partitioning
+(`netlab_device_coverage_tests "[k221]"`). A draw to an address no radio has is sent, unanswered
+and dropped after its retries, as the reference's is.
+
+**`StationOptions::traffic_destination` still defaults to -1, broadcast**, and `WlanBuilder` sets
+it on every interface it makes, so a network built by the builder sends where it did before unless
+a case asks for -2. That default is the builder's, not the model's: every scenario and validation
+case built with it, and the figures pinned from them (sections 6 and 11, `wlan-dcf-two-station`),
+were built on broadcast or on an explicit destination, and the reference's own scenarios set the
+destination they mean. Making the builder's default Random would change the load, the ACKs and
+the retransmissions of every builder case that leaves it unset, with nothing in the reference to
+compare the new figures to; a case that wants the reference's default sets `traffic_destination =
+-2`. A `wlan_mac_interface` made without the builder takes the model's default, -2.
+
 ### 7.1 Air time charged for the whole frame
 
 The reference charges the preamble as bits, through a 57-bit `PLCP_Preamble_and_Header` field
