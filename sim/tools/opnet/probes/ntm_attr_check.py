@@ -87,7 +87,33 @@ def encodings(kind, value):
         if v.is_integer() and -2**31 <= v < 2**31:
             encs.append(struct.pack(">i", int(v)))
         return encs
-    return [value.encode("latin1")] if value else []
+    if not value:
+        return []
+    encs = [value.encode("latin1")]
+    d = dist_form(value)
+    if d:  # a distribution string: its other spellings, e.g. "exponential (10)" for "exponential (10.0)"
+        name, args = d
+        for fmt in ("{:g}", "{!r}"):
+            s = f"{name} ({', '.join(fmt.format(a) for a in args)})".encode("latin1")
+            if s not in encs:
+                encs.append(s)
+    return encs
+
+
+DIST = re.compile(r"^\s*([A-Za-z_][A-Za-z_ ]*?)\s*\(\s*([-0-9.eE+]+(?:\s*,\s*[-0-9.eE+]+)*)?\s*\)\s*$")
+
+
+def dist_form(s):
+    """A distribution string as (name, numeric args), or None: "exponential (10.0)" and
+    "exponential (10)" are one distribution."""
+    m = DIST.match(str(s))
+    if not m:
+        return None
+    try:
+        args = tuple(float(a) for a in m.group(2).split(",")) if m.group(2) else ()
+    except ValueError:
+        return None
+    return m.group(1).lower(), args
 
 
 def same(kind, value, default):
@@ -96,6 +122,9 @@ def same(kind, value, default):
     try:
         return float(value) == float(default)
     except (TypeError, ValueError):
+        a, b = dist_form(value), dist_form(default)
+        if a and b:
+            return a == b
         return str(value) == str(default)
 
 
@@ -112,8 +141,11 @@ def main(argv):
     nodes = list(dict.fromkeys(r[0] for r in rows))
     starts = {}
     for n in nodes:
-        m = re.search(re.escape(n.encode("latin1")) + rb"(?![0-9A-Za-z])", data)
-        starts[n] = m.start() if m else None
+        # A node's name stands in the file as a string with its big-endian length in front of it;
+        # a bare search would also find it inside longer strings ("AP" in "AP Beacon ...").
+        b = n.encode("latin1")
+        i = data.find(struct.pack(">i", len(b)) + b)
+        starts[n] = i + 4 if i >= 0 else None
     order = sorted((s, n) for n, s in starts.items() if s is not None)
     tail = data.find(b"wlan_network_attr_conv", order[-1][0]) if order else -1
     span = {}
