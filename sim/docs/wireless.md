@@ -1379,6 +1379,10 @@ whose results looked wrong and going back to check.
     a re-measurement of that test.
     The determinism review found this independently (its own item on the same key space), so
     two reviewers reading different parts of the module arrived at the same collision.
+    ENDED 2026-12-31: both coordinates are hashes of names now, the receiver's through its own
+    sub-key (`rng.md`, "A stream is keyed by a name"), and two names arriving at one key are
+    refused when the network is built. The re-measurement the fix was waiting for is that
+    change's own.
 
 The items below were added by the determinism, concurrency and cost review of this branch.
 Its item on the RNG key space is recorded as item 17 above, which the fidelity review

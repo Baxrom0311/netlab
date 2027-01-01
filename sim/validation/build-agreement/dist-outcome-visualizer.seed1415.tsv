@@ -1,9 +1,9 @@
 # netlab-validate measured dist-outcome-visualizer seed 1415
 gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|count	10000
-gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean	1.0061469307592326
+gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [0]|mean	1.0111686609672579
 gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|count	10000
-gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean	0.99387736020292905
+gamma_vs_exponential.dist_source|Distribution.Distribution Outcomes [1]|mean	0.99872661390753581
 normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|count	100000
-normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean	0.067313147167500725
+normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [0]|mean	0.067596638197390507
 normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|count	100000
-normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean	0.013245675876008644
+normal_positive_outcomes_vs_all.dist_source|Distribution.Distribution Outcomes [1]|mean	0.013076081339174634

@@ -104,6 +104,14 @@ endforeach()
 # only part of the tree allowed to depend on anything outside the standard library.
 add_subdirectory(ui)
 
+# Everything `ctest -L "long|agreement"` runs. Build this target before the Release gate: the
+# long gates and the build-agreement test are run from a Release tree (sim/docs/validation.md,
+# section 7.3), and a tree in which only what they need is built is enough for them. Added
+# 2026-12-31 with the first long gate that is not netlab-validate's, the BBR fairness sweep
+# (modules/tcp/CMakeLists.txt). A new test given the label `long` or `agreement` adds its binary here.
+add_custom_target(netlab-gates)
+add_dependencies(netlab-gates netlab-validate netlab_tcp_tests)
+
 # START THE LONGEST TESTS FIRST (2026-12-23). A fresh build tree has no
 # Testing/Temporary/CTestCostData.txt, so `ctest -j` starts tests in the order they were added, and
 # several of the longest come last. MEASURED in one full run that day (GCC 15.2 Debug + ASan/UBSan,

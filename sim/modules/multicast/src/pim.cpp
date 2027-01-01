@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "netlab/multicast/igmp.hpp"
+#include "netlab/rng/name_key.hpp"
 
 namespace netlab::multicast {
 
@@ -1746,8 +1747,11 @@ double PimSm::register_suppression_draw(netaddr::Ipv4Address grp, netaddr::Ipv4A
     // draw count (deviation 26.7).
     const std::uint64_t seed = op_kp_network() != nullptr ? op_kp_network()->config().seed : 0;
     auto& count = reg_draws_[{grp.value(), src.value()}];
-    const std::uint64_t stream =
-        rng::mix64((static_cast<std::uint64_t>(node_->module) << 32) ^ static_cast<std::uint64_t>(node_->node));
+    // The stream's key is the PIM module's NAME's (rng.md, "A stream is keyed by a name"), set
+    // apart from the module's own process stream by a salt. Until 2026-12-31 it was made of the
+    // module's and the node's object ids, which any object created earlier shifted.
+    const std::uint64_t stream = rng::sub_key(
+        op_kp_network() != nullptr ? op_kp_network()->stream_key(node_->module) : 0, 0x50494D5F52454753ULL /* "PIM_REGS" */);
     const std::uint64_t substream =
         rng::mix64((static_cast<std::uint64_t>(grp.value()) << 32) ^ static_cast<std::uint64_t>(src.value())) + count;
     ++count;

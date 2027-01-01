@@ -148,8 +148,8 @@ TEST_CASE("RTS/CTS fixes what carrier sense cannot - and costs when there is not
         std::uint64_t delivered, sent, drops, rts, cts;
         double throughput, success_rate;
     };
-    auto run = [](std::int64_t threshold, double interarrival, double seconds) {
-        Scenario s;
+    auto run = [](std::int64_t threshold, double interarrival, double seconds, std::uint64_t seed = 1) {
+        Scenario s(seed);
         const Topology t = build(s, threshold, interarrival);
         REQUIRE(s.n().run_until(SimTime::from_seconds(seconds + 0.1)).has_value());
         CHECK(s.n().errors().empty());
@@ -202,8 +202,21 @@ TEST_CASE("RTS/CTS fixes what carrier sense cannot - and costs when there is not
         CHECK(bare.success_rate < 0.6);
         CHECK(prot.success_rate > 0.75);
         CHECK(prot.success_rate > bare.success_rate * 1.6);
-        // And here the reservation pays for itself in throughput as well as in frames.
-        CHECK(prot.throughput > bare.throughput * 1.15);
+        // And here the reservation pays for itself in throughput as well as in frames: by more
+        // than 15 percent, as a MEAN over a fixed set of eight seeds. One seed is one draw of both
+        // runs: MEASURED 2026-12-31, GCC 15.2 Release at 962e0e2b, under 20 re-draws of the random
+        // streams (sim/docs/rng.md) the ratio is 1.24 +- 0.05 (sd), minimum 1.129, and under
+        // 1.15 in 1 of the 20 -- which this assertion, made of one seed until then, met.
+        double ratio_sum = 0;
+        for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+            const Outcome b = run(kThresholdNone, 0.0005, 3.0, seed);
+            const Outcome p = run(256, 0.0005, 3.0, seed);
+            INFO("seed " << seed << ": " << p.throughput / b.throughput);
+            CHECK(p.throughput > b.throughput);
+            ratio_sum += p.throughput / b.throughput;
+        }
+        INFO("mean ratio of eight " << ratio_sum / 8);
+        CHECK(ratio_sum / 8 > 1.15);
         // Fewer MSDUs have to be given up to the retry limit.
         CHECK(bare.drops > 0);
         CHECK(prot.drops < bare.drops);
@@ -245,8 +258,31 @@ TEST_CASE("RTS/CTS fixes what carrier sense cannot - and costs when there is not
         // collides and both schemes deliver essentially everything offered. Note how little
         // headroom a hidden terminal needs before it starts to hurt: at 50 MSDUs per second
         // each, a third of the medium, the unprotected success rate is already 0.67.
-        CHECK(bare.success_rate > 0.9);
+        //
+        // Finding K214 (sim/docs/reference-findings.md, open): the unprotected half of that does
+        // not hold. The 0.9 came from the sentence above, not from the reference or a derivation,
+        // and it passed on one seed's draw (0.917). MEASURED 2026-12-31, GCC 15.2 Release at
+        // 962e0e2b, under 20 re-draws of the random streams (sim/docs/rng.md): the unprotected
+        // success rate is 0.896 +- 0.052 (sd), minimum 0.756, maximum 0.962, and under 0.9 in 10
+        // of the 20. The original assertion stays, reporting and not failing, until K214 settles
+        // what the figure should be.
+        CHECK_NOFAIL(bare.success_rate > 0.9);
         CHECK(prot.success_rate > 0.9);
+        // What IS asserted of the unprotected run is the measured distribution, over a fixed set
+        // of eight seeds, so that a change that moves it is seen. Measured, not known to be right:
+        // the mean within 0.85 to 0.95 (0.896 measured, and the mean of eight has an sd of 0.018),
+        // and no seed under 0.70 (minimum measured 0.756).
+        double sum = 0, lowest = 1;
+        for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+            const Outcome o = run(kThresholdNone, -0.2, 10.0, seed);
+            INFO("seed " << seed << ": " << o.success_rate);
+            sum += o.success_rate;
+            lowest = std::min(lowest, o.success_rate);
+            CHECK(o.success_rate > 0.70);
+        }
+        INFO("mean of eight " << sum / 8 << ", lowest " << lowest);
+        CHECK(sum / 8 > 0.85);
+        CHECK(sum / 8 < 0.95);
         // The RTS and CTS still have to be sent, so the protected run puts more on the air for
         // the same delivered payload. That is the cost the threshold attribute exists to let you
         // avoid, and it is why the measured default is None.

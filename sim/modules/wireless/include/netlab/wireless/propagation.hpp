@@ -197,6 +197,20 @@ struct RunContext {
     // Position of a node (ChannelRef::node) at a time. Empty: every node is taken to stand where
     // the caller's TransmissionData says, i.e. static.
     std::function<Position(std::uint64_t node, SimTime t)> position;
+    // The identity a node's and a channel's draws are keyed by. Empty: the ChannelRef's own
+    // numbers (`node`, and `channel_key` below), which is what a caller that numbers its nodes
+    // itself wants -- the ns-3 comparisons do. A network sets both to keys made of NAMES
+    // (rng/name_key.hpp), so that a link's shadowing and fading do not depend on the order its
+    // nodes were created in (rng.md, "A stream is keyed by a name"). With `node_key` set, the
+    // model knows a node by its key only: `position` above is then asked by KEY, and the "lower
+    // node first" of a link's key and of its displacement vector is the lower key.
+    std::function<std::uint64_t(std::uint64_t node)> node_key;
+    // The node a key was made for: the inverse of `node_key`, for the one place where the model
+    // hands a node's identity to its user -- ThreeGpp::custom_condition, whose two arguments are
+    // the caller's own node ids, lower id first, with or without name keys. A key cannot be
+    // turned back into a node by anything but the caller. Empty with `node_key` empty.
+    std::function<std::uint64_t(std::uint64_t key)> node_of_key;
+    std::function<std::uint64_t(const netmodel::ChannelRef&)> channel_key;
     std::map<std::pair<std::uint64_t, std::uint64_t>, ShadowState> shadow_memo;
     std::map<std::pair<std::uint64_t, std::uint64_t>, O2iLossState> o2i_memo;
 };

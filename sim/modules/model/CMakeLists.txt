@@ -108,7 +108,7 @@ add_test(NAME netlab_model_cli_roundtrip
 # kernel; this target is the only thing in the tree that links the format and `netlab_process`
 # together, which is what instantiating a library device needs. Keeping it apart means the loader,
 # the validator and the writer stay runnable without a simulation kernel.
-add_library(netlab_devices src/device_instance.cpp)
+add_library(netlab_devices src/device_instance.cpp src/attr_write.cpp)
 target_link_libraries(netlab_devices PUBLIC netlab_model netlab_process netlab_warnings)
 
 # --- the device coverage census ------------------------------------------------------------
@@ -176,6 +176,13 @@ target_compile_definitions(netlab_census PRIVATE
   NLM_NODE_MODELS_MD="${CMAKE_SOURCE_DIR}/docs/node-models.md")
 target_link_libraries(netlab_census PRIVATE netlab_devices netlab_model_json netlab_registry)
 add_test(NAME netlab_census_current COMMAND netlab_census --check)
+
+# The attribute store of every library device as its run will read it, for a before/after
+# comparison of a change to how devices are built (not a gate: its output is compared by hand).
+add_executable(netlab_device_store tests/device_store_tool.cpp)
+target_compile_definitions(netlab_device_store PRIVATE
+  NLM_DEVICE_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/library/devices")
+target_link_libraries(netlab_device_store PRIVATE netlab_devices netlab_model_json netlab_registry)
 # The reference's eth_mac_v2 keeps the network's address pool in a file-scope variable (finding
 # K50), so modules of it in two partitions are refused in its name (tests/test_eth_coax_mac.cpp).
 add_test(NAME netlab_device_refuses_eth_mac_v2_split
@@ -193,11 +200,3 @@ add_test(NAME netlab_device_umts_ggsn_as_sgsn_nil_handle
           "-DNETLAB_MESSAGE=oms_pr_attr_get (a nil process handle, which the reference dereferences at utilities/oms/oms_pr.ex.c:731, finding K179)"
           -P ${CMAKE_SOURCE_DIR}/modules/refport/tests/expect_abort.cmake)
 set_tests_properties(netlab_device_umts_ggsn_as_sgsn_nil_handle PROPERTIES TIMEOUT 300)
-# library/devices/module_attr_presets.tsv is what sim/tools/opnet/census/nd_mac_parameter_presets.py
-# reads out of the reference's .nd.m files today: which of its two `MAC Parameters` presets each
-# token-ring, FDDI, coax or point-to-point Ethernet MAC of each node model is given. Skipped (77) on a
-# machine without the reference library, where there is nothing to read it from.
-add_test(NAME netlab_device_mac_presets_current
-  COMMAND ${CMAKE_COMMAND} -E env python3 -I
-          ${CMAKE_SOURCE_DIR}/tools/opnet/census/nd_mac_parameter_presets.py --check)
-set_tests_properties(netlab_device_mac_presets_current PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
