@@ -13602,12 +13602,16 @@ should not spend it again.
   and a call may be processed (`:1977-1985`, `:2535-2543`), so they always take a call from it.
 - **Observable:** in the reference, by this reading, a run whose SPVC configuration says sequential
   set-up and which has a second SPVC to set up from one node while the first is pending ends in
-  a fault at `:812`. Not here: nothing in this tree sets the mode to 1 -- `atm_spvx_conf` is not
-  ported, the mode's default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and
-  `ams_atm_spvx_setup_mode_set`'s one caller is `sim/modules/refport/tests/atm_tier2_c_probe.c`,
-  with 3. **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode
-  and two SPVCs from one source.
-- **Tests:** none; nothing in this tree reaches it.
+  a fault at `:812`. Until sim/atm-spvc nothing in this tree set the mode to 1: the mode's
+  default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and `atm_spvx_conf` was not
+  ported. It is now (`sim/docs/atm.md`, section 20), and an `ATM_SPVx_Config` node whose `SPVX
+  Demand Sequencing` `Mode` is 1 sets the mode at begsim (`ref/src/atm_spvx_conf.pr.c:5933`), so
+  the path is reachable here. No test runs it: `tests/test_atm_spvc.cpp` reads the mode every call
+  control holds at 0.5 s, before the first of its two SPVCs from one source starts at 1.0 s.
+  **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode and two
+  SPVCs from one source, the network of `tests/test_atm_spvc.cpp` run past 1.0 s.
+- **Tests:** none reach the fault. `netlab_refport_tests "[spvc_order]"` pins that the mode is 1
+  at every call control in that network.
 
 ### K124 — the ATM cell was declared with an inherited `payload`: ours charged 808 bits a cell, the reference 424
 

@@ -197,7 +197,7 @@ add_library(netlab_refport
   ref/src/ams_atm_call_net_v3.pr.c
   ref/src/ams_atm_call_dst_v3.pr.c
   # the ATM SPVC configuration: the ATM_SPVx_Config node's root process and its parser, and the
-  # background-traffic pair call control spawns for a node with a demand -- sim/docs/atm.md, "SPVCs"
+  # background-traffic pair call control spawns for a node with a demand -- sim/docs/atm.md, section 20
   ref/src/oms_atm_spvx_conf.pr.c
   ref/src/atm_spvx_conf.pr.c
   ref/src/ams_basetraf.pr.c
@@ -2378,8 +2378,9 @@ set_property(SOURCE ref/src/oms_ext_file_support.ex.c ref/src/ams_atm_support_v3
 # source_port_name, "Unassigned")` in ams_call_control_setup. Finding K123: in sequential setup
 # mode (spvx_setup_mode 1) with a call in progress, :802 sets pvx_element_ptr to OPC_NIL, and :816
 # and :821 use it before the nil test at :824; GCC sees the write through nil on that path. The
-# reference's defect, not patched. Not reached here: nothing in this tree sets the mode to 1
-# (ams_atm_spvx_setup_mode_set's one caller is tests/atm_tier2_c_probe.c, with 3; the default is 0).
+# reference's defect, not patched. Reachable since sim/atm-spvc: an ATM_SPVx_Config node whose
+# SPVX Demand Sequencing Mode is 1 sets the mode (atm_spvx_conf.pr.c:5933); no test of this tree
+# runs a second SPVC from one source past the first's start (tests/test_atm_spvc.cpp stops at 0.5 s).
 set_property(SOURCE ref/src/ams_atm_call_control.pr.c TARGET_DIRECTORY netlab_refport
   APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-array-bounds>
   $<$<C_COMPILER_ID:GNU>:-Wno-stringop-overflow>)

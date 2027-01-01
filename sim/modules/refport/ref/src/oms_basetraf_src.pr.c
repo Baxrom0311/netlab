@@ -1,7 +1,7 @@
 /* PROVENANCE: copied verbatim from the reference installation, OPNET Modeler 14.5 standard
  * model library, ~/opnet_std/std/utilities/oms/oms_basetraf_src.pr.c (123090 bytes, 3132 lines). Not our work. Used under
  * the permission recorded in sim/CONTRACT.md. The only change is this header.
- * Taken in on sim/atm-spvc, for the ATM SPVC configuration (sim/docs/refport.md, "ATM SPVCs").
+ * Taken in on sim/atm-spvc, for the ATM SPVC configuration (sim/docs/atm.md, section 20).
  */
 /* Process model C form file: oms_basetraf_src.pr.c */
 /* Portions of this file copyright 1986-2008 by OPNET Technologies, Inc. */

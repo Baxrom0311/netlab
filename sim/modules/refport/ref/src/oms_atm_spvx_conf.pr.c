@@ -5,7 +5,7 @@
  * The installation ships this model as a .pr.m only. Manifest row: model `oms_atm_spvx_conf` in
  * ~/netlab-oracles/opnet/generated-pr/manifest.tsv, which also holds the .pr.m's checksum.
  * Not our work. Used under the permission recorded in sim/CONTRACT.md. Taken in on
- * sim/atm-spvc, for the ATM SPVC configuration (sim/docs/refport.md, "ATM SPVCs"). Changes: this header; CR
+ * sim/atm-spvc, for the ATM SPVC configuration (sim/docs/atm.md, section 20). Changes: this header; CR
  * removed.
  */
 /* Process model C form file: oms_atm_spvx_conf.pr.c */
