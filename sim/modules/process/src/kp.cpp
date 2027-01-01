@@ -1958,7 +1958,7 @@ KpResult<AttrValue> op_ima_obj_attr_get(ObjId obj, std::string_view name) {
     // the node and link failure probe's twin found (model/tests/test_nlnf_probe.cpp).
     if (name == "condition" && (m->network().condition_has_timeline(obj) ||
                                 m->network().object(obj).type == ObjType::Node))
-        return AttrValue{static_cast<std::int64_t>(m->network().condition_at(obj, m->now()) ? 1 : 0)};
+        return AttrValue{static_cast<std::int64_t>(m->condition_seen(obj, m->now()) ? 1 : 0)};
     auto v = m->network().attr(obj, name);
     if (!v) return kp_fail(KpError::NotFound);
     return *v;

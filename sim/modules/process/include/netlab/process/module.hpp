@@ -325,6 +325,18 @@ public:
     // own when it comes, reporting the same. Per-module state, written and read only by this
     // module's partition.
     void note_condition_write(ObjId obj, SimTime at);
+    // The `condition` of a node or a link as this module reads it at `t` (finding K190 (3),
+    // measured on every run of the node-link-fail probe). Away from a change of its timeline it is
+    // the timeline's. At the instant of a change the reference runs the change's failure or
+    // recovery interrupts inside the write, interrupting before it disables and after it enables,
+    // so a module that takes one of them reads, in order: the old value before its interrupt, the
+    // object enabled inside it, the new value after it; and the writer reads the old value before
+    // its write and the new one after it. Ours answers a module that takes the change's interrupt
+    // the same way from its own progress through the instant, so the answer depends on nothing
+    // another partition does. A module that takes no interrupt for the change reads the timeline:
+    // in the reference it would read the old value before the write and the new after, an order
+    // ours does not have (K190 (1)).
+    bool condition_seen(ObjId obj, SimTime t) const;
     const std::string& hname() const { return hname_; }
     // The key of this module's random streams: a hash of its full name and of nothing else, so
     // it is the same wherever the module came in the order the network was built (rng.md).
@@ -631,15 +643,20 @@ private:
     // module, deliver_now from a module of the same partition, which refuses any other), saved and
     // restored around each event and each nested delivery.
     ObjId failing_node_ = kInvalidObjId;
-    // The `condition` writes of this module whose own interrupt has not come yet
-    // (note_condition_write): the object and the time. An entry leaves when its interrupt is
-    // dropped, or once the run is past its time.
+    // Where this module stands in the instant of a change of a `condition`: it wrote it
+    // (note_condition_write; `dropped` once its own interrupt for it came and was dropped), it is
+    // inside the change's interrupt, or it has taken it. Entries of earlier instants are dropped
+    // as the run passes them.
+    enum class CondStep : std::uint8_t { Written, Inside, Taken };
     struct CondWrite {
         ObjId obj;
         SimTime at;
+        CondStep step = CondStep::Written;
+        bool dropped = false;
     };
     std::vector<CondWrite> cond_written_;
     bool take_condition_write(ObjId obj, SimTime at);
+    CondWrite* cond_step(ObjId obj, SimTime at);
 };
 
 // What a radio medium answers for the op_radio_* KPs. Process does not depend on any medium, so
@@ -829,6 +846,9 @@ public:
     bool condition_has_timeline(ObjId obj) const;
     // Whether the timeline of a node's or a link's `condition` changes at exactly `t`.
     bool condition_changes_at(ObjId obj, SimTime t) const;
+    // Whether module `m` is sent the interrupt of a change of `obj`'s `condition` (a failure when
+    // `recover` is false): post_failure's and post_link_failure's rule.
+    bool takes_condition_change(const ProcessorModule& m, ObjId obj, bool recover) const;
     // A node's outage within a reception, from its `condition` timeline: the first instant of
     // [from, to] at which the node is disabled, and the first instant after it, still within
     // (from, to], at which it is enabled again; nullopt when it is enabled for the whole of

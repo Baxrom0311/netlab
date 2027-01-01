@@ -603,21 +603,44 @@ bool ProcessorModule::node_withholds(IntrptType t, ObjId source, SimTime now) co
     return net_->node_down_at(node_, now);
 }
 
-void ProcessorModule::note_condition_write(ObjId obj, SimTime at) {
+ProcessorModule::CondWrite* ProcessorModule::cond_step(ObjId obj, SimTime at) {
     std::erase_if(cond_written_, [at](const CondWrite& w) { return w.at < at; });
-    for (const CondWrite& w : cond_written_)
-        if (w.obj == obj && w.at == at) return;
-    cond_written_.push_back(CondWrite{obj, at});
+    for (CondWrite& w : cond_written_)
+        if (w.obj == obj && w.at == at) return &w;
+    return nullptr;
+}
+
+void ProcessorModule::note_condition_write(ObjId obj, SimTime at) {
+    if (CondWrite* w = cond_step(obj, at)) {
+        // Inside the change's own interrupt, or after it: the interrupt has come already, so
+        // there is nothing left to drop (K190 (1): the reference would have run it in the write).
+        if (w->step != CondStep::Written) w->dropped = true;
+        w->step = CondStep::Written;
+        return;
+    }
+    cond_written_.push_back(CondWrite{obj, at, CondStep::Written, false});
 }
 
 bool ProcessorModule::take_condition_write(ObjId obj, SimTime at) {
     if (cond_written_.empty()) return false;
-    std::erase_if(cond_written_, [at](const CondWrite& w) { return w.at < at; });
-    const auto it = std::find_if(cond_written_.begin(), cond_written_.end(),
-                                 [&](const CondWrite& w) { return w.obj == obj && w.at == at; });
-    if (it == cond_written_.end()) return false;
-    cond_written_.erase(it);
+    CondWrite* w = cond_step(obj, at);
+    if (w == nullptr || w->step != CondStep::Written || w->dropped) return false;
+    w->dropped = true;
     return true;
+}
+
+bool ProcessorModule::condition_seen(ObjId obj, SimTime t) const {
+    const bool timeline = net_->condition_at(obj, t);
+    if (!net_->condition_changes_at(obj, t)) return timeline;
+    for (const CondWrite& w : cond_written_) {
+        if (w.obj != obj || w.at != t) continue;
+        if (w.step == CondStep::Inside) return true;  // before the disable, after the enable
+        return timeline;                              // it wrote the change, or it took its interrupt
+    }
+    // A module the change's interrupt is still to come to reads the value before the change.
+    // `timeline` is the value after it, so the change is a recovery when it reads enabled.
+    if (net_->takes_condition_change(*this, obj, timeline)) return !timeline;
+    return timeline;
 }
 
 void ProcessorModule::schedule_regular() {
@@ -715,6 +738,16 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     }
     if (disabled_) return;
     if (env->type != IntrptType::EndSim && !env->at_end && net_->after_end(ctx.now())) return;
+    if (env->type == IntrptType::Fail || env->type == IntrptType::Recover) {
+        // However it ends below -- withheld, disabled or dropped -- this module is past the
+        // change's interrupt once this event is over (condition_seen); marked here and moved to
+        // Inside if it is delivered.
+        if (CondWrite* w = cond_step(env->source, ctx.now())) {
+            if (w->step != CondStep::Written) w->step = CondStep::Taken;
+        } else {
+            cond_written_.push_back(CondWrite{env->source, ctx.now(), CondStep::Taken, false});
+        }
+    }
     if (node_withholds(env->type, env->source, ctx.now())) {
         // Its node is disabled (finding K154, measured in the reference): the interrupt is
         // consumed and not deferred. A packet waits in its input stream with no interrupt; a
@@ -772,6 +805,12 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     if (env->type == IntrptType::Stat) in.stat = env->index;
 
     ScopedContext sc(this, &ctx, &in);
+    // Inside a failure or recovery interrupt the object reads enabled, and after it its new value
+    // (condition_seen, finding K190 (3)).
+    const bool change = env->type == IntrptType::Fail || env->type == IntrptType::Recover;
+    if (change) {
+        if (CondWrite* w = cond_step(env->source, ctx.now())) w->step = CondStep::Inside;
+    }
     // Inside its node's own failure interrupt the node still takes what its modules deliver to
     // each other (finding K190: the reference interrupts before it disables).
     FailingScope fs(failing_node_);
@@ -820,6 +859,10 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
         default:
             (void)dispatch(in, ProHandle{});
             break;
+    }
+    if (change) {
+        // Looked up again: what the process did inside may have added entries.
+        if (CondWrite* w = cond_step(env->source, ctx.now()); w && w->step == CondStep::Inside) w->step = CondStep::Taken;
     }
     if (--nesting_ == 0) reap();
     now_ovr_.reset();

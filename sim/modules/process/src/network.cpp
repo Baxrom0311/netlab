@@ -814,6 +814,15 @@ bool Network::condition_changes_at(ObjId obj, SimTime t) const {
     return changes != nullptr && std::binary_search(changes->begin(), changes->end(), t);
 }
 
+bool Network::takes_condition_change(const ProcessorModule& m, ObjId obj, bool recover) const {
+    if (!valid(obj)) return false;
+    const FailMode mode = recover ? m.intrpts_.recovery : m.intrpts_.failure;
+    const ObjType t = objects_[obj].type;
+    if (t == ObjType::LinkSimplex || t == ObjType::LinkDuplex) return mode == FailMode::NetworkWide;
+    if (mode == FailMode::Disabled) return false;
+    return mode == FailMode::NetworkWide || m.node_ == obj || m.self_ == obj;
+}
+
 bool Network::node_down_at(ObjId node, SimTime t) const {
     auto it = node_conds_.find(node);
     if (it == node_conds_.end()) return false;
