@@ -97,6 +97,15 @@ struct Reception {
 // same rule netmodel applies, and for the same reason: a radio's propagation delay varies with
 // mobility and its receiver group is global), so this is plain single-threaded state. Holding it
 // outside the modules is the pattern the Ethernet model uses for `EthShared`.
+// The placement on the earth a network's top object declares (the attributes named in
+// netmodel/geometry.hpp, which registry::instantiate copies from the document's `extensions`):
+// a `grid unit` of "degrees" (or 5, OPC_GRID_UNIT_DEG) places x and y as longitude and latitude;
+// otherwise `corner latitude` and `corner longitude`, both present, place a metre grid's
+// upper-left corner. Neither: nullopt, flat metres. The C shim's op_ima_obj_pos_get reads the same
+// (sim/modules/refport/src/opnet_c_shim.cpp), so a reference model sees the latitude and longitude
+// the medium measures with.
+std::optional<netmodel::EarthAnchor> earth_anchor_of(const process::Network& net);
+
 class WirelessShared {
 public:
     WirelessShared();
@@ -145,6 +154,13 @@ public:
     // match made Noise (an overlapping but different band) still interferes; it only no longer
     // moves the statistic the MAC senses carrier on. On a single channel the two are the same
     // sum. `refport::install_wlan_stages` turns it on, for the reference's WLAN MAC.
+    // Finding W63. The network's placement on the earth (netmodel/geometry.hpp), or none for flat
+    // metres. With one, every distance the medium measures -- the receiver group's, the closure's,
+    // the propagation delay's and through it the power's -- is the chord between the two points'
+    // geocentric positions, as the reference's is. RadioMedium reads it from the network's top
+    // object at the start of the run (`earth_anchor_of`); `reset()` drops it.
+    void set_earth_anchor(std::optional<netmodel::EarthAnchor> a) { earth_ = a; }
+    const netmodel::EarthAnchor* earth_anchor() const { return earth_ ? &*earth_ : nullptr; }
     void set_rx_power_counts_channel_matched(bool on) { rx_power_channel_matched_ = on; }
     bool rx_power_counts_channel_matched() const { return rx_power_channel_matched_; }
     const RadioPipeline& pipeline() const { return pipeline_; }
@@ -276,6 +292,7 @@ private:
     std::map<std::size_t, std::vector<ChannelRef>> groups_;
     std::map<ObjId, std::size_t> by_channel_obj_;
     bool rx_power_channel_matched_ = false;
+    std::optional<netmodel::EarthAnchor> earth_;
     bool writing_channel_attrs_ = false;  // make_radio_objects is writing what it already holds
     std::map<std::size_t, RxState> rx_states_;
     std::map<std::size_t, std::unique_ptr<rng::Rng>> rx_rngs_;

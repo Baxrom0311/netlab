@@ -209,6 +209,23 @@ TEST_CASE("op_ima_obj_pos_get places our metre grid with its corner at 0, 0", "[
     }
 }
 
+// Finding W63: a network that declares where its metre grid's corner is on the earth is answered
+// from there, and from the same attributes the radio medium measures its distances with. The
+// corner is WLAN-11e_study's (case_wlan_11e.cpp); the figures are netmodel::metre_grid_lat_long's
+// rule computed independently (Python, 2026-12-31).
+TEST_CASE("op_ima_obj_pos_get places a metre grid at the corner the network declares", "[refport][plane][pos]") {
+    PosNet n = pos_net();
+    n.net->set_attr(0, "corner latitude", AttrValue{25.11876379690947});
+    n.net->set_attr(0, "corner longitude", AttrValue{-53.55189845474614});
+    const ObjId a = *n.net->add_node("a", 0);
+    n.net->set_attr(a, "x position", AttrValue{100.0});
+    n.net->set_attr(a, "y position", AttrValue{100.0});
+    const auto got = ask(n, {{a, 1.0}});
+    CHECK(got[0].rc == OPC_COMPCODE_SUCCESS);
+    CHECK(near(got[0].v[0], 25.11786548162535, 1e-12));
+    CHECK(near(got[0].v[1], -53.55090631968282, 1e-12));
+}
+
 TEST_CASE("op_ima_obj_pos_get follows a node's trajectory", "[refport][plane][pos]") {
     PosNet n = pos_net();
     const ObjId m = *n.net->add_node("m", 0);

@@ -96,6 +96,9 @@ struct TransmissionData {
     const RxChannelAttrs* rx_attrs = nullptr;
     Position tx_pos, rx_pos;          // at start_tx
     Position tx_pos_end, rx_pos_end;  // at end_tx (radio)
+    // Radio: the network's placement on the earth, or null for flat metres. The closure and
+    // propagation-delay stages measure their distances through it (geometry.hpp, finding W63).
+    const EarthAnchor* earth = nullptr;
 
     double distance_m = 0.0;  // bus: tap-to-tap distance; radio: distance at start_tx
     bool closure = true;
