@@ -261,6 +261,32 @@ TEST_CASE("the node and link failure probe's modules answer their input streams 
     CHECK(queued == reference);
 }
 
+// Finding K190 (2): the module that writes a `condition` takes no failure or recovery interrupt of
+// its own for it, and the reference reports each one it could not execute. Measured on every run:
+// s0.mac, network wide like every module of the probe and the writer of every outage, is in no
+// FAILURE or RECOVERY line of run.txt or run-dr.txt, and each run ends with one "Unable to execute
+// intrpt at process ... Process is already within an invocation" per write that changed the
+// object, at the write's time, MOD top.seg.s0.mac, KP op_ima_obj_attr_set: run k 2 (:362-372),
+// e 10, l 10, m 10, c 4, d none, r 1 (run-dr.txt :243-246).
+TEST_CASE("the node and link failure probe's writer takes no interrupt for its own condition write",
+          "[nlnf][k190]") {
+    const std::map<char, std::size_t> writes = {{'k', 2}, {'e', 10}, {'l', 10}, {'m', 10}, {'c', 4}, {'d', 0}, {'r', 1}};
+    for (const auto& [which, n] : writes) {
+        INFO("run " << which);
+        const ProbeRun r = run_probe(which);
+        std::size_t writer_lines = 0;
+        for (const auto& l : r.lines)
+            if ((l.rfind("NLNF FAILURE ", 0) == 0 || l.rfind("NLNF RECOVERY ", 0) == 0) &&
+                l.find(" node=s0 module=mac ") != std::string::npos)
+                ++writer_lines;
+        CHECK(writer_lines == 0);
+        const auto within = static_cast<std::size_t>(std::count_if(r.errors.begin(), r.errors.end(), [](const std::string& e) {
+            return e.rfind("s0.mac: ", 0) == 0 && e.find("already within an invocation") != std::string::npos;
+        }));
+        CHECK(within == n);
+    }
+}
+
 TEST_CASE("the node and link failure probe prints the same twice", "[nlnf]") {
     const ProbeRun a = run_probe('e');
     const ProbeRun b = run_probe('e');
