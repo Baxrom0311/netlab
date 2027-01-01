@@ -104,6 +104,9 @@ def main(argv=None):
         print('%s: census stage %s; %s' % (m, row.get('stage', '?'),
                                            '; '.join(c for c, _d in row.get('causes', [])) or 'no cause'))
         if not os.path.exists(exe):
+            for _c, detail in row.get('causes', []):
+                for line in (detail or '').strip().splitlines()[-12:]:
+                    print('    | ' + line[:300])
             failures.append('%s: no harness (stage %s)' % (m, row.get('stage', '?')))
             continue
         # Every digest of the model, labelled: they must all be one value.

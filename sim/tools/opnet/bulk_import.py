@@ -1834,12 +1834,6 @@ CAUSE_DECISIONS = {
         'Left refused (2026-12-31): `haipe/haipe_support.ex.c` is in neither export of the reference -- only '
         '`include/haipe_support.h` is -- so this is a missing reference source, not a shim gap, and writing '
         'the support file from its header and seven callers is not a shim\'s work.'),
-    'digest differs between 1 and 2 threads': (
-        'Inherited from main, not a shim cause (2027-01-01): measured three times on main `71a68ab4` and '
-        'three times on `sim/shim-run-causes` `7eb59c6e`, GCC 15.2 Debug, the split on every run of both, and '
-        'the digests differ from run to run at one thread count as well. `tcp_traffic_analyzer.pr.c:175` reads '
-        'the stack buffer `pkt_proc_delay_dist_args[512]`, which no attribute of the census writes, so what it '
-        'reads is what the stack held (finding K165\'s measurement); the fix is K166 (a per-file zero-init).'),
 }
 
 

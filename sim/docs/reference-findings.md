@@ -15080,9 +15080,9 @@ should not spend it again.
   the evidence is in `/home/user/.cache/buildtmp/k165/` on the build machine (`run-2.log`,
   `time-*.log`, `bulk_import-tip.diff`, `census-rowdiff.txt`, and the three ASan reports
   `census-*-run.log`)
-- **Reference:** the 139 distinct uninitialised uses the flow gate records in the reference's C
-  (`sim/modules/refport/tests/flow_gate_baseline.txt`), among them `sna/sna_sess_cntl.pr.c:302`
-  (finding K163), and the census models' own `.pr.c` it compiles with the same flags
+- **Reference:** `sna/sna_sess_cntl.pr.c:302` (finding K163) and the other uninitialised uses
+  the flow gate records in the reference's C, 139 distinct
+  (`sim/modules/refport/tests/flow_gate_baseline.txt`), and the census models' own `.pr.c` it compiles with the same flags
   (`atm/atm_spvx_conf.pr.c:920`, `tcp/tcp_traffic_analyzer.pr.c:175`, `rip/rip_ng.pr.c:464`).
 - **Ours:** unchanged: K163's rule stays, `-ftrivial-auto-var-init=pattern` for
   `sna_sess_cntl.pr.c` alone (`sim/modules/refport/CMakeLists.txt`, the last block). The
@@ -16741,7 +16741,7 @@ should not spend it again.
   in a node whose RIPng Parameters exist writes the buffer before it is read.
 - **Since K166:** the row is rip_ng ending the run itself at its first invocation with "Error
   loading distribution \"\"", stage run: the outcome main's census recorded on 2026-12-31, which
-  was the stack reading as "". Measured 2027-01-01 with the full census; no other row moved.
+  was the stack reading as "". Measured 2027-01-02 with the full census at 7a3df46e.
 - **Tests:** `netlab_bulk_import_doc_current`, which holds `sim/docs/bulk-import.md` to the row
   as measured.
 
@@ -16753,8 +16753,9 @@ should not spend it again.
   effect and the measure: without the measure tcp_traffic_analyzer's two instances gave different
   digests at 1 and at 2 threads and from run to run, with it one digest in every run at 1, 2 and 4
   threads; what the reference's own build reads from those buffers is not measured
-- **Reference:** three process models, each reading a string attribute into a `char` array on its
-  stack with no initialiser and using the array without testing the read:
+- **Reference:** `atm/atm_spvx_conf.pr.c:920`, `tcp/tcp_traffic_analyzer.pr.c:175` and
+  `rip/rip_ng.pr.c:464`, three process models each reading a string attribute into a `char`
+  array on its stack with no initialiser and using the array without testing the read:
   - `atm/atm_spvx_conf.pr.c` (`~/opnet_std/std`): `oms_atm_pvx_conf_data_file_read` declares
     `char pvx_filename[128];` (:920), reads "SPVX Configuration File" of its own module into it
     (:939), compares it with "NOT_USED" (:942) and hands it to `op_prg_gdf_read` (:945).
@@ -16783,8 +16784,8 @@ should not spend it again.
   `sim/tools/opnet/bulk/det_sweep.py` (two instances: the census's `det`, 1 then 2 threads in
   one process, and the harness's `det-at N`, one process per thread count):
   - without the measure (`--no-zero-init`), on this branch: tcp_traffic_analyzer passed its run
-    alone and stopped at det, its digests at 1 and 2 threads different (b3961491b19d69f6, 1166
-    bytes / 301d27b9cf3e8322, 981 bytes), first line `state idle invocations 1` / `state init
+    alone and stopped at det, its digests at 1 and 2 threads different (b3961491, 1166
+    bytes / 301d27b9, 981 bytes), first line `state idle invocations 1` / `state init
     invocations 1`: in the first run the stack's string parsed and the model reached its wait,
     in the second the load failed. rip_ng took an ASan SEGV in `ripng_sv_init` in every run (K164).
     atm_spvx_conf gave one digest: its stack happened to read as "".
@@ -16793,15 +16794,21 @@ should not spend it again.
     same first line, and the digests also differ from run to run at the same thread count (the
     1-thread digest 1162-1166 bytes).
   - with the measure: every one of the three gave one digest in every run, in `det` and at 1, 2
-    and 4 threads (atm_spvx_conf 3e2732d309068774, 878 bytes; rip_ng 814a6aa8c2d1b9e9, 663 bytes;
-    tcp_traffic_analyzer c3ce6e690def2975, 719 bytes), each model ending the run itself with the
+    and 4 threads (atm_spvx_conf 3e2732d3, 878 bytes; rip_ng 814a6aa8, 663 bytes;
+    tcp_traffic_analyzer c3ce6e69, 719 bytes), each model ending the run itself with the
     error the reference raises for an empty name ("Invalid SPVX configuration file", and "Error
     loading distribution \"\"" twice).
-  - the full census (`bulk_import.py measure`, this branch at de4791fe) moved one row and no
-    warning: rip_ng, from an ASan SEGV in `ripng_sv_init` to ending the run itself at its first
-    invocation with "Error loading distribution \"\"" (stage run in both) -- the row main's
-    census had before a new link line moved it (K164). The rows of atm_spvx_conf and
-    tcp_traffic_analyzer are as main's census has them.
+  - on this branch at 7a3df46e (main 5d7a289d merged), three runs of each mode: without the
+    measure tcp_traffic_analyzer gave 7 different digests in 15 -- its `det` pair differed in each
+    run and from run to run (1166 and 981 bytes), while its three `det-at` runs agreed (719 bytes:
+    one process per thread count, the stack read as "") -- and rip_ng crashed in all 12; with the
+    measure each of the three gave one digest in 15.
+  - the full census (`bulk_import.py measure` at 7a3df46e) against main's (measured on 0d46665a)
+    moved two rows and no warning: tcp_traffic_analyzer from det ("digest differs between 1 and 2
+    threads", the split above) to run, ending itself at its first invocation with "Error loading
+    distribution \"\""; and rip_ng from an ASan SEGV in `ripng_sv_init` to the same end (stage
+    run in both), the row main's census had before a new link line moved it (K164). At de4791fe,
+    against the census before main's re-measurement, only rip_ng had moved.
 - **Observable:** the census rows of the three models and their determinism stage; nothing the
   product runs, which compiles none of the three.
 - **Tests:** `netlab_bulk_census_det_sweep` (label `extended`; skipped, code 77, where the
