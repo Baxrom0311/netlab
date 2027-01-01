@@ -359,6 +359,30 @@ OWNED_ELSEWHERE = {
 }
 
 
+# Reference files the census compiles with -ftrivial-auto-var-init=zero (finding K166; rip_ng's
+# buffer is K164). Each reads a string attribute into a char array on its stack and uses it
+# without testing the read. Alone in the harness the attribute does not exist, the read fails and
+# writes nothing, and the string is whatever the stack held: an empty string while the stack
+# happened to be zero there, a different one after an unrelated change to the link line (K164),
+# or no terminator at all (under K165's `pattern` all three overran their arrays under ASan). A
+# row, and a digest at 1 or 2 threads, that the stack decides is no measurement. `zero` makes
+# the string "", the value the stack held when the first two rows were measured. The keys are
+# rel_std paths; the value says where the read is. land refuses a file listed here: the flag
+# would not travel with it into sim/modules/refport/cmake/bulk_models.cmake.
+ZERO_INIT_FLAG = '-ftrivial-auto-var-init=zero'
+ZERO_INIT = {
+    'atm/atm_spvx_conf.pr.c':
+        ':920 `char pvx_filename[128]`, written only by the read of "SPVX Configuration File" at :939, '
+        'then strcmp (:942) and op_prg_gdf_read (:945)',
+    'generated:tcp/tcp_traffic_analyzer.pr.c':
+        ':175 `char pkt_proc_delay_dist_args[512]`, written only by the read of the node\'s "Segment Processing '
+        'Delay" at :255, then strcmp (:258) and oms_dist_load_from_string (:264)',
+    'rip/rip_ng.pr.c':
+        ':464 `char ripng_start_time[80]`, written only by the read of "Start Time" in "RIPng Parameters" at '
+        ':498, then oms_dist_load_from_string (:499); finding K164',
+}
+
+
 # The 3D network visualization (3DNV) examples whose whole behaviour sits under "is the
 # visualization on?" (Ovis_Network_Visualization_Is_Enabled). This product has none and answers no
 # (sim/modules/refport/src/ovis_shim.c), so each reaches its wait having done nothing -- as the
@@ -1166,7 +1190,10 @@ def measure(args):
         rel = rel_std(p).replace('generated:', '_generated/')
         beside = os.path.join(STD, os.path.dirname(rel_std(p).replace('generated:', '')))
         extra = [os.path.dirname(p), beside, os.path.join(STD, 'include')]
-        work.append((p, os.path.join(scratch, 'obj', rel + '.o'), product.c_cmd, extra))
+        cmd = product.c_cmd
+        if rel_std(p) in ZERO_INIT and not args.no_zero_init:
+            cmd = cmd + [ZERO_INIT_FLAG]
+        work.append((p, os.path.join(scratch, 'obj', rel + '.o'), cmd, extra))
     compiled = {}
     # ccache does not keep a FAILED compile, and a strict failure is followed by a lenient one, so
     # a re-run would compile a third of the corpus again; the verdicts are kept here instead, keyed
@@ -1442,8 +1469,9 @@ def measure(args):
             run_harness(model, row, mdir, exe)
             return run_node(model, row, mdir, exe)
         finally:
-            # 0.7 GB apiece with its debug information: 93 of them would fill the disk.
-            if os.path.exists(exe):
+            # 0.7 GB apiece with its debug information: 93 of them would fill the disk. --keep-harness
+            # keeps it, for a run of a few models (sim/tools/opnet/bulk/det_sweep.py).
+            if os.path.exists(exe) and not args.keep_harness:
                 os.remove(exe)
 
     def run_harness(model, row, mdir, exe):
@@ -2252,6 +2280,11 @@ def land(args):
     files, headers = [], set()
     for m in models:
         files.append(uni[m]['src'])
+        if rel_std(uni[m]['src']) in ZERO_INIT:
+            raise SystemExit('bulk_import: land would take %s, which ZERO_INIT lists (finding K166: %s); the census '
+                             'compiles it with %s and the landing would not, so give the file that flag in '
+                             'sim/modules/refport/CMakeLists.txt first, or exclude %s' % (
+                                 rel_std(uni[m]['src']), ZERO_INIT[rel_std(uni[m]['src'])], ZERO_INIT_FLAG, m))
         for f in rows[m]['support']:
             files.append(os.path.join(GEN, f[10:]) if f.startswith('generated:') else os.path.join(STD, f))
         headers |= set(rows[m]['headers'])
@@ -2699,6 +2732,10 @@ def main(argv=None):
     p.add_argument('--only', default='')
     p.add_argument('--data', default='', help='write the measurement here, not bulk_import.tsv '
                    '(bulk_import_full_export.tsv for the full export)')
+    p.add_argument('--keep-harness', action='store_true', help='keep each model\'s harness executable in '
+                   'SCRATCH/h/MODEL (0.7 GB apiece: with --only)')
+    p.add_argument('--no-zero-init', action='store_true', help='compile the ZERO_INIT files as the rest '
+                   '(finding K166): the measurement of what that table changes, never the census')
     p = sub.add_parser('land')
     p.add_argument('--build', required=True, help='a configured build tree: its C flags, for the Clang pass')
     p.add_argument('--exclude', default='')
@@ -2707,6 +2744,10 @@ def main(argv=None):
     p.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
     if args.cmd == 'measure':
+        if args.no_zero_init and not args.data:
+            parser.error('--no-zero-init measures something other than the census: give --data')
+        if args.keep_harness and not args.only:
+            parser.error('--keep-harness keeps 0.7 GB per model: give --only')
         if args.data:
             global DATA
             DATA = os.path.abspath(args.data)
