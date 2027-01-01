@@ -27,6 +27,9 @@ void register_models(process::Network& net) {
     (void)reg.add<BridgeDispatch>("bridge_dispatch_v2");
     (void)reg.add<BridgeRelay>("bridge_mac_relay_entity_v2");
     (void)reg.add<BridgeProtocolEntity>("bridge_protocol_entity");
+    // The "MAC Addresses" table, before the run (finding W53). Called once per network by
+    // whichever registration comes first; a second is refused by name and that is fine.
+    (void)reg.add_network_init("ethernet: the MAC Addresses table", &register_mac_addresses);
     process::models::register_std_models(reg);
 }
 

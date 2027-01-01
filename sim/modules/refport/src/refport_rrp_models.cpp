@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 
+#include "ref_shared_state.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ip_bridge.hpp"
@@ -210,6 +211,8 @@ process::KpStatus declare_rrp_mgr(process::Network& net, process::ObjId module) 
 }  // namespace
 
 process::KpStatus register_rrp_models(process::ProcessModelRegistry& reg) {
+    // The cross-model half of finding K50 (src/ref_shared_state.cpp); idempotent.
+    if (auto r = shared_state_register(reg); !r) return r;
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kRrpMgr, &kHsrp, &kHsrpGroup}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });

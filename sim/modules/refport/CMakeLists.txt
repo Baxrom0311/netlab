@@ -25,6 +25,7 @@ add_library(netlab_refport
   src/refport_fsm.cpp
   src/refport_models.cpp
   src/refport_tail_models.cpp
+  src/ref_shared_state.cpp
   src/refport_bulk_models.cpp
   src/refport_host_models.cpp
   src/refport_atm_devices.cpp
@@ -1524,6 +1525,7 @@ add_executable(netlab_refport_tests
   tests/test_pr_pointer.cpp
   tests/test_pr_discover_neighbour.cpp
   tests/test_confined_models.cpp
+  tests/test_shared_state.cpp
   tests/test_esys_refusal.cpp
   tests/test_placeholder_models.cpp
   tests/test_oms_resource.cpp
@@ -1876,6 +1878,15 @@ add_test(NAME netlab_refport_refuses_fddi_ring_two_partitions
           -DNETLAB_MESSAGE_IS_PREFIX=1
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
 set_tests_properties(netlab_refport_refuses_fddi_ring_two_partitions PROPERTIES TIMEOUT 120)
+# Two DIFFERENT reference models that reach one network-wide C object (ref_shared_state.inc, from
+# sim/tools/opnet/ref_state_audit.py) in two partitions: refused before the run, naming the object,
+# both models and a module of each (src/ref_shared_state.cpp; sim/docs/process.md 8.3b).
+add_test(NAME netlab_refport_refuses_shared_state_two_partitions
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.shared_state_split_abort] -DNETLAB_MESSAGE_IS_PREFIX=1
+          "-DNETLAB_MESSAGE=dist_source and simple_jammer_source share oms_dist_support.ex.c:known_dist_handle_mapping in two partitions: source.proc in partition 0, jammer.proc in partition 1"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_shared_state_two_partitions PROPERTIES TIMEOUT 120)
 # The reference's WLAN MAC keeps network-wide state too (wlan_support.ex.c's BSS mapping, the field
 # indices wlan_dispatch.pr.c defines): a WLAN MAC in a second partition.
 add_test(NAME netlab_refport_refuses_wlan_two_partitions
