@@ -6,7 +6,8 @@
 Runs the dump ("[.attr-sweep]", tests/test_attr_sweep.cpp), then `ntm_attr_check.py sweep` over
 cases.tsv with classified.tsv, both beside this file. Exit status 0 when no value is SUSPECT, 1
 when one is, and 77 (ctest's skip) when the reference's files are not on this machine: the guard
-visit's copy of op_models (fetch_nets.sh) and the installation's example networks.
+visit's copy of op_models (fetch_nets.sh), the installation's example networks, and its process
+models (the defaults and symbols a value is judged by; $NETLAB_OPNET_STD, default ~/opnet_std/std).
 
 PROVENANCE: ours (2027-01-02), after finding W64.
 """
@@ -33,7 +34,9 @@ def main(argv):
     if not args:
         print(__doc__)
         return 64
-    for need in (os.path.join(root, "NLMM1-queue.nt.m"), os.path.join(EXAMPLES, "WLAN-11e_study.nt.m")):
+    std = os.path.expanduser(os.environ.get("NETLAB_OPNET_STD", "~/opnet_std/std"))
+    for need in (os.path.join(root, "NLMM1-queue.nt.m"), os.path.join(EXAMPLES, "WLAN-11e_study.nt.m"),
+                 os.path.join(std, "ip", "ip_dispatch.pr.m")):
         if not os.path.exists(need):
             print(f"skipped: {need} is not on this machine")
             return 77
