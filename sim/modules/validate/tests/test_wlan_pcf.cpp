@@ -15,6 +15,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "attr_dump.hpp"
+
 #include "case_wlan_pcf.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/wireless/medium.hpp"
@@ -178,4 +180,17 @@ TEST_CASE("wlan-pcf-vs-dcf: the reference MAC's trace", "[.pcftrace]") {
     const double until = u != nullptr ? std::atof(u) : 0.1;
     Run r = run(1415, until, true);
     for (const auto& line : r.net->logs()) std::printf("%s\n", line.c_str());
+}
+
+// What the builder set on every node, for sim/tools/opnet/probes/ntm_attr_check.py (hidden; the
+// paths come from NL_ATTR_PATHS, see tests/attr_dump.hpp).
+TEST_CASE("the builder's node attributes, printed for the .nt.m check", "[.attr-dump]") {
+    process::Network net(process::NetworkConfig{.seed = 1415, .partitions = 1, .threads = 1});
+    wireless::WirelessShared shared;
+    auto built = validate::build_wlan_pcf_vs_dcf(net, shared);
+    REQUIRE(built);
+    const auto paths = validate::testing::attr_dump_paths();
+    REQUIRE_FALSE(paths.empty());
+    for (const auto& n : *built) validate::testing::dump_node_attrs(net, n.name, n.dev, paths);
+    std::fflush(stdout);
 }
