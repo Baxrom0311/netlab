@@ -21,7 +21,20 @@
 #include "netlab/validate/reference.hpp"
 #include "netlab/validate/stats.hpp"
 
+namespace netlab::process {
+class Network;
+}
+
 namespace netlab::validate {
+
+// A test seam for the builder guard, sim/tools/opnet/probes/ntm_attr_check.py. When an observer is
+// set, every case runner that builds a process::Network hands it the network right after
+// constructing it, before anything is built into it, so that a test can record every attribute
+// the builder sets. Null by default, and then observe_network does nothing. Not thread-safe: a test
+// sets it, runs cases one at a time and clears it. PROVENANCE: ours (2027-01-02).
+using NetworkObserver = std::function<void(process::Network&)>;
+void set_network_observer(NetworkObserver o);
+void observe_network(process::Network& net);
 
 struct RunRequest {
     const ValidationCase* kase = nullptr;

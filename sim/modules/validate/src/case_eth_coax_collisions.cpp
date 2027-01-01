@@ -232,6 +232,7 @@ Result<RunOutcome> run_eth_coax_collisions(const RunRequest& rq) {
     const std::uint32_t requested = rq.partitions == 0 ? 1u : rq.partitions;
     const std::uint32_t eff_partitions = requested >= 2 ? 2u : 1u;
     process::Network net({.seed = rq.seed, .partitions = eff_partitions, .threads = rq.threads});
+    observe_network(net);
     ethernet::EthShared shared;
     ethernet::EthBuilder b(net, shared);
 
