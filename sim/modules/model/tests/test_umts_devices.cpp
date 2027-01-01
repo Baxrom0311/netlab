@@ -73,7 +73,6 @@ const std::vector<model::Model>& library() {
             REQUIRE(m.has_value());
             out.push_back(std::move(*m));
         }
-        REQUIRE(model::apply_module_attr_presets(out, slurp(dir / "module_attr_presets.tsv")).has_value());
         return out;
     }();
     return lib;

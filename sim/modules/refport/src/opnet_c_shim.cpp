@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "netlab/netmodel/geometry.hpp"
+#include "netlab/wireless/medium.hpp"
 #include "netlab/process/kp.hpp"
 #include "netlab/refport/ref_process.hpp"
 #include "netlab/refport/unimplemented.hpp"
@@ -2991,11 +2992,17 @@ void op_sar_rsmbuf_pk_flush(::Sbhandle buf, double flush_time) {
 // y are metres (sim/docs/netmodel.md 2.3), its y grows downward as the reference's metre grid
 // does, and a node's position is the document's (registry::instantiate copies `x position`,
 // `y position` and `altitude` onto the node, and its trajectory as the compound `trajectory`).
-// So the top of our network is read as a metre grid, and THE ONE CHOICE HERE THAT IS OURS AND NOT
-// THE REFERENCE'S: its upper-left corner is latitude 0, longitude 0. Two nodes 100 m apart are then
-// 100 m apart in geocentric x, y, z as well, to the curvature of the earth, which is what every
-// caller that measures a distance needs. An object whose parent carries a `grid unit` of 5
-// (OPC_GRID_UNIT_DEG, opnet_constants.h:35) or "degrees" is read the reference's other way.
+// So the top of our network is read as a metre grid. Its upper-left corner is the one the network
+// declares on its top object (`corner latitude`, `corner longitude`, netmodel/geometry.hpp; the
+// document's `extensions`, which registry::instantiate copies there) -- the same attributes the
+// radio medium measures its distances with (finding W63). A network that declares none is THE ONE
+// CHOICE HERE THAT IS OURS AND NOT THE REFERENCE'S: its corner is latitude 0, longitude 0, where
+// two nodes 100 m apart on the grid are 100 m apart in geocentric x, y, z to the curvature of the
+// earth. Away from the equator the mapping is not a rigid motion (the cosine of each point's own
+// latitude): points that differ in latitude are further apart on the earth than on the grid.
+// An object whose parent carries a `grid unit` of 5 (OPC_GRID_UNIT_DEG, opnet_constants.h:35) or
+// "degrees" is read the reference's other way. The mapping and the geocentric point are
+// netmodel::metre_grid_lat_long and netmodel::geocentric, the one implementation of both.
 // A node that moves is where its trajectory puts it at the current time, by the rule
 // netmodel::Trajectory states (linear between waypoints, at its own position before the first).
 // Not reproduced: a point AT a pole, where the reference's longitude is whatever its libm makes
@@ -3003,8 +3010,6 @@ void op_sar_rsmbuf_pk_flush(::Sbhandle buf, double flush_time) {
 // C++ linkage: these return C++ types, and this file's definitions are inside extern "C".
 extern "C++" {
 namespace {
-constexpr double kRefEarthRadius = 6378137.0;  // VOSC_EARTH_RADIUS_METERS, vos.h:339
-constexpr double kPi = 3.14159265358979323846;
 double pos_attr(np::ObjId o, const char* name) { return kp::op_ima_obj_attr_get_dbl(o, name).value_or(0.0); }
 bool grid_is_degrees(np::ObjId subnet) {
     if (auto s = kp::op_ima_obj_attr_get_str(subnet, "grid unit")) return *s == "degrees" || *s == "5";
@@ -3043,7 +3048,9 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
         return;
     }
     // A metre grid. Its upper-left corner: the reference's rule for a subnet that has a degree
-    // parent and spans, else ours (0, 0).
+    // parent and spans; for the top object, the corner the network declares (finding W63, the
+    // same attributes the radio medium measures its distances with, wireless::earth_anchor_of);
+    // else ours (0, 0).
     double corner_lat = 0.0, corner_lon = 0.0;
     if (parent != np::kInvalidObjId) {
         const np::ObjId grand = kp::op_topo_parent(parent).value_or(np::kInvalidObjId);
@@ -3053,11 +3060,19 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
             lat_long(parent, c_lat, c_lon);
             corner_lat = c_lat + pos_attr(parent, "y span") / 2.0;
             corner_lon = c_lon - pos_attr(parent, "x span") / 2.0;
+        } else if (grand == np::kInvalidObjId) {
+            if (const np::Network* net = kp::op_kp_network()) {
+                if (const auto a = netlab::wireless::earth_anchor_of(*net); a && !a->degrees) {
+                    corner_lat = a->corner_lat_deg;
+                    corner_lon = a->corner_lon_deg;
+                }
+            }
         }
     }
-    const double metres_per_degree = kRefEarthRadius * kPi / 180.0;
-    lat = corner_lat - p.y / metres_per_degree;
-    lon = corner_lon + p.x / (metres_per_degree * std::cos(lat * kPi / 180.0));
+    // The one implementation of the mapping, shared with the medium (netmodel/geometry.hpp).
+    const netlab::netmodel::LatLong ll = netlab::netmodel::metre_grid_lat_long(corner_lat, corner_lon, p.x, p.y);
+    lat = ll.lat_deg;
+    lon = ll.lon_deg;
 }
 }  // namespace
 }  // extern "C++"
@@ -3103,14 +3118,13 @@ void lat_long(np::ObjId o, double& lat, double& lon) {
     double lat = 0.0, lon = 0.0;
     lat_long(o, lat, lon);
     const double alt = local_position(o).altitude;
-    const double r = kRefEarthRadius + alt;
-    const double la = lat * kPi / 180.0, lo = lon * kPi / 180.0;
+    const netlab::netmodel::Geocentric g = netlab::netmodel::geocentric(lat, lon, alt);
     if (lat_ptr) *lat_ptr = lat;
     if (long_ptr) *long_ptr = lon;
     if (alt_ptr) *alt_ptr = alt;
-    if (geo_xptr) *geo_xptr = r * std::cos(la) * std::cos(lo);
-    if (geo_yptr) *geo_yptr = r * std::cos(la) * std::sin(lo);
-    if (geo_zptr) *geo_zptr = r * std::sin(la);
+    if (geo_xptr) *geo_xptr = g.x;
+    if (geo_yptr) *geo_yptr = g.y;
+    if (geo_zptr) *geo_zptr = g.z;
     return OPC_COMPCODE_SUCCESS;
 }
 

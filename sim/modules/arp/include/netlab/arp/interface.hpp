@@ -129,8 +129,9 @@ public:
     // this table at time 0, from their own partitions, and the kernel keeps every time-0 event of
     // every partition ahead of any later one only with a zero end lookahead (which the efficiency
     // mode requires); a lookup AT time 0 runs beside them. It is safe only when the network as
-    // built confines every ARP to one partition, which holds when every node holding an ARP also
-    // holds a module of one model that is confined to one partition (finding K50). Decided before
+    // built confines every ARP to one partition, which holds when the registry's confinement
+    // constraints join every node holding an ARP into one group (finding K50; sim/docs/process.md
+    // 8.3c, process::confinement_groups). Decided before
     // the run (bind_address_table_at_start), so it is the same at every partition count; true
     // until then.
     void set_time0_lookup_may_race(bool v) { time0_may_race_ = v; }

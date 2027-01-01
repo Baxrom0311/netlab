@@ -676,6 +676,8 @@ oms_bkg_util.ex.c
 #   sna_host.pr.c:898 -Wsometimes-uninitialized: variable 'job_ptr' is used uninitialized whenever '||' condition is tr
 #   sna_sess_cntl.pr.c:302 -Wsometimes-uninitialized: variable 'server_app_objid' is used uninitialized whenever 'if' condit
 #   sna_sess_cntl.pr.c:294 -Wsometimes-uninitialized: variable 'server_app_objid' is used uninitialized whenever 'if' condit
+#     (:302 and :294 are finding K163: Clang at -O3 turned the read into a nil process handle;
+#     the file is compiled with -ftrivial-auto-var-init=pattern since 2027-01-01, not patched)
 #   sna_sess_cntl.pr.c:613 -Wconditional-uninitialized: variable 'sess_record_ptr' may be uninitialized when used here
 #   sna_sess_cntl.pr.c:889 -Wsometimes-uninitialized: variable 'ru_pkptr' is used uninitialized whenever switch case is take
 #   tpal_api.ex.c:469 -Wsometimes-uninitialized: variable 'tpal_objid' is used uninitialized whenever 'if' condition is
@@ -772,3 +774,46 @@ umts_logical_ch_support.ex.c   conditional-uninitialized=1
 ip_attribute_definer.pr.c
 ip_pim_sm_support.ex.c
 qos_attribute_definer.pr.c
+
+# The bulk import (sim/tools/opnet/bulk_import.py land, 2026-12-31, Ubuntu clang version 21.1.8 (6ubuntu1)): the files it took in for
+# 802_15_4_mac, acb_fifo_ms, acp_fifo, cisco_aironet, cloud_encap, comm_station, csma_ca,
+# docsis_cmts, docsis_cmts_rtp, docsis_cmts_txctl, docsis_cmts_usg, fc_mac, fddi_ring_out_proc,
+# frms_traf_gen, gna_discv_mgr, ip_attribute_definer, mobile_ip_reg_mgr,
+# oms_mux_demux_mac_interface, qos_attribute_definer, random_mobility_mgr, random_waypoint,
+# sna_host, sna_sess_cntl, starburst_sink, tr_ring_out_proc, traffic_engine, umts_layer1_mgr,
+# wimax_attribute_definer.
+# Measured by flow_gate.counts_for itself. Every site below is the reference's own and is NOT
+# patched; each model behind them has a smoke test only (sim/docs/bulk-import.md), so none of
+# them is known to be reached by any test.
+#   docsis_cmts.pr.c:2900 -Wconditional-uninitialized: variable 'least_recent' may be uninitialized when used here
+#   docsis_cmts.pr.c:5201 -Wconditional-uninitialized: variable 'pk_size' may be uninitialized when used here
+#   docsis_cmts.pr.c:4645 -Wsometimes-uninitialized: variable 'station_upstrm_ch_id' is used uninitialized whenever switch 
+#   docsis_cmts.pr.c:4698 -Wsometimes-uninitialized: variable 'frm_ptr' is used uninitialized whenever switch case is taken
+#   docsis_cmts.pr.c:4698 -Wsometimes-uninitialized: variable 'intrpt_stream' is used uninitialized whenever switch case is
+#   docsis_cmts.pr.c:4562 -Wconditional-uninitialized: variable 'trace_active' may be uninitialized when used here
+#   docsis_cmts.pr.c:4497 -Wconditional-uninitialized: variable 'intrpt_code' may be uninitialized when used here
+#   docsis_cmts_rtp.pr.c:483 -Wconditional-uninitialized: variable 'aptr' may be uninitialized when used here
+#   docsis_cmts_txctl.pr.c:375 -Wsometimes-uninitialized: variable 'dnstrm_id' is used uninitialized whenever switch case is tak
+#   docsis_cmts_txctl.pr.c:375 -Wsometimes-uninitialized: variable 'frame_pkptr' is used uninitialized whenever switch case is t
+#   docsis_cmts_txctl.pr.c:361 -Wconditional-uninitialized: variable 'intrpt_type' may be uninitialized when used here
+#   docsis_gw.ex.c:401 -Wsometimes-uninitialized: variable 'eth_address' is used uninitialized whenever 'if' condition i
+#   random_mobility_mgr.pr.c:344 -Wconditional-uninitialized: variable 'X_min' may be uninitialized when used here
+#   random_mobility_mgr.pr.c:345 -Wconditional-uninitialized: variable 'X_max' may be uninitialized when used here
+#   random_mobility_mgr.pr.c:346 -Wconditional-uninitialized: variable 'Y_min' may be uninitialized when used here
+#   random_mobility_mgr.pr.c:347 -Wconditional-uninitialized: variable 'Y_max' may be uninitialized when used here
+#   random_waypoint.pr.c:322 -Wconditional-uninitialized: variable 'sub_longitude_min' may be uninitialized when used here
+#   random_waypoint.pr.c:322 -Wconditional-uninitialized: variable 'sub_latitude_max' may be uninitialized when used here
+#   random_waypoint.pr.c:313 -Wconditional-uninitialized: variable 'subnet_id' may be uninitialized when used here
+#   random_waypoint.pr.c:274 -Wconditional-uninitialized: variable 'sub_span_unit_prgc' may be uninitialized when used here
+comm_station.pr.c
+docsis_cmts.pr.c               sometimes-uninitialized=3 conditional-uninitialized=4
+docsis_cmts_rtp.pr.c           conditional-uninitialized=1
+docsis_cmts_txctl.pr.c         sometimes-uninitialized=2 conditional-uninitialized=1
+docsis_cmts_usg.pr.c
+docsis_gw.ex.c                 sometimes-uninitialized=1
+docsis_msg_support.ex.c
+docsis_support.ex.c
+jammer_auto_addr.ex.c
+mobility_support.ex.c
+random_mobility_mgr.pr.c       conditional-uninitialized=4
+random_waypoint.pr.c           conditional-uninitialized=4

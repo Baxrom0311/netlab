@@ -7,6 +7,7 @@
 
 #include "netlab/wireless/constants.hpp"
 #include "netlab/wireless/frames.hpp"
+#include "netlab/rng/name_key.hpp"
 
 namespace netlab::wireless {
 
@@ -72,9 +73,48 @@ bool check_medium_partition(process::ProcessorModule& me, const WirelessShared& 
 
 // ---- WirelessShared --------------------------------------------------------------------------
 
+std::optional<netmodel::EarthAnchor> earth_anchor_of(const process::Network& net) {
+    constexpr process::ObjId kTop = 0;  // the top object, a fixed subnet (process/src/network.cpp)
+    const auto number = [&](const char* name) -> std::optional<double> {
+        const auto v = net.attr(kTop, name);
+        if (!v) return std::nullopt;
+        if (const auto* d = std::get_if<double>(&*v)) return *d;
+        if (const auto* i = std::get_if<std::int64_t>(&*v)) return static_cast<double>(*i);
+        return std::nullopt;
+    };
+    if (const auto g = net.attr(kTop, netmodel::kGridUnitAttr)) {
+        const auto* s = std::get_if<std::string>(&*g);
+        const auto* i = std::get_if<std::int64_t>(&*g);
+        if ((s != nullptr && (*s == "degrees" || *s == "5")) || (i != nullptr && *i == 5))  // OPC_GRID_UNIT_DEG
+            return netmodel::EarthAnchor{true, 0.0, 0.0};
+    }
+    const auto lat = number(netmodel::kCornerLatitudeAttr);
+    const auto lon = number(netmodel::kCornerLongitudeAttr);
+    if (!lat || !lon) return std::nullopt;
+    return netmodel::EarthAnchor{false, *lat, *lon};
+}
+
 WirelessShared::WirelessShared() : modulations_(stages::standard_modulations()) {
-    prop_run_.position = [this](std::uint64_t node, SimTime t) {
-        return position_of_node(static_cast<ObjId>(node), t);
+    // The propagation model knows a node by its random stream key, the node's NAME's
+    // (process::Network::stream_key), so that a link's shadowing and fading do not depend on the
+    // order the nodes were created in (rng.md, "A stream is keyed by a name"). `node_key` hands
+    // the key out and remembers whose it is; `position` is asked by that key. Before a network
+    // is installed there is no name to ask for, and a node's object id stands for itself.
+    prop_run_.node_key = [this](std::uint64_t node) {
+        const std::uint64_t key = stream_key_of(static_cast<ObjId>(node));
+        prop_node_of_key_[key] = static_cast<ObjId>(node);
+        return key;
+    };
+    prop_run_.channel_key = [this](const ChannelRef& c) {
+        return rng::sub_key(stream_key_of(static_cast<ObjId>(c.module)), 0x434841004E000000ULL + c.channel);
+    };
+    prop_run_.node_of_key = [this](std::uint64_t key) {
+        const auto it = prop_node_of_key_.find(key);
+        return it != prop_node_of_key_.end() ? static_cast<std::uint64_t>(it->second) : key;
+    };
+    prop_run_.position = [this](std::uint64_t key, SimTime t) {
+        const auto it = prop_node_of_key_.find(key);
+        return position_of_node(it != prop_node_of_key_.end() ? it->second : static_cast<ObjId>(key), t);
     };
     (void)install_standard_pipeline(PipelineDefaults{});
 }
@@ -116,10 +156,12 @@ void WirelessShared::reset() {
     by_channel_obj_.clear();
     rx_states_.clear();
     rx_rngs_.clear();
+    prop_node_of_key_.clear();
     prop_run_.shadow_memo.clear();
     prop_run_.o2i_memo.clear();
     medium_ = process::kInvalidObjId;
     installed_in_ = nullptr;
+    earth_.reset();
     reception_counter_ = 0;
     transmissions_ = receptions_begun_ = receptions_accepted_ = receptions_rejected_ = 0;
     pending_ = PendingTransmission{};
@@ -269,6 +311,7 @@ const std::vector<ChannelRef>& WirelessShared::receiver_group(std::size_t tx_rad
     q.tx = ref_of(tx_radio);
     q.tx_attrs = radios_[tx_radio].tx ? &*radios_[tx_radio].tx : nullptr;
     q.tx_pos = position_at(tx_radio, now);
+    q.earth = earth_anchor();
     q.now = now;
     q.all_rx = all_rx_;
     q.position_of = [this, now](const ChannelRef& c) {
@@ -462,12 +505,22 @@ process::KpStatus WirelessShared::make_radio_objects(process::Network& net) {
     return {};
 }
 
+std::uint64_t WirelessShared::stream_key_of(ObjId object) const {
+    if (installed_in_ != nullptr)
+        if (const std::uint64_t key = installed_in_->stream_key(object); key != 0) return key;
+    return static_cast<std::uint64_t>(object);
+}
+
 rng::Rng& WirelessShared::rx_rng(std::size_t radio) {
     auto it = rx_rngs_.find(radio);
     if (it == rx_rngs_.end()) {
-        // Per receiver channel, derived from the run seed and the receiver's dense index: never a
-        // global generator, and independent of how the nodes are partitioned.
-        auto r = std::make_unique<rng::Rng>(seed_, static_cast<std::uint64_t>(radio) | (1ULL << 40));
+        // Per receiver channel, derived from the run seed, the receiver module's NAME and the
+        // channel's number: never a global generator, and independent of how the nodes are
+        // partitioned and of the order the radios were registered in (rng.md, "A stream is keyed
+        // by a name"). Until 2026-12-31 the receiver's dense index stood where the name's key does.
+        const RadioRegistration& reg = radios_[radio];
+        auto r = std::make_unique<rng::Rng>(seed_, rng::sub_key(stream_key_of(reg.module), 0x52585F4552525F5FULL /* "RX_ERR__" */),
+                                            reg.channel);
         it = rx_rngs_.emplace(radio, std::move(r)).first;
     }
     return *it->second;
@@ -637,7 +690,10 @@ void RadioMedium::bind(Binder& b) {
 void RadioMedium::init_enter() {
     shared_ = WirelessShared::of(module().network());
     self_ = op_id_self().value_or(process::kInvalidObjId);
-    if (shared_ != nullptr) shared_->set_medium(self_);
+    if (shared_ != nullptr) {
+        shared_->set_medium(self_);
+        shared_->set_earth_anchor(earth_anchor_of(module().network()));
+    }
 }
 
 void RadioMedium::idle_exit() {
@@ -696,6 +752,7 @@ void RadioMedium::start_transmission() {
         td.tx_pos_end = tx_pos_end;
         td.rx_pos = shared_->position_at(*rx_index, p.start_tx);
         td.rx_pos_end = shared_->position_at(*rx_index, p.end_tx);
+        td.earth = shared_->earth_anchor();
 
         shared_->pipeline().run_tx_side(td, c);
         // Closure failed, or the bands do not overlap at all: the two radios do not interact,
@@ -709,6 +766,7 @@ void RadioMedium::start_transmission() {
         Reception rec;
         rec.id = shared_->next_reception_id();
         rec.td = td;
+        rec.channel_matched = td.match == MatchStatus::Valid;  // chanmatch is a transmitter-side stage
         rec.pk = p.pk;
         auto& st = shared_->rx_state(*rx_index);
         st.inbox.emplace(WirelessShared::RxKey{td.start_rx.ps(), rec.id}, std::move(rec));
@@ -829,8 +887,13 @@ void RadioReceiver::close_segments(SimTime now) {
 void RadioReceiver::refresh_noise() {
     auto& st = shared_->rx_state(radio_);
     double total = 0.0;
-    for (const Reception& r : st.active) total += r.td.rcvd_power_w;
+    double matched = 0.0;
+    for (const Reception& r : st.active) {
+        total += r.td.rcvd_power_w;
+        if (r.channel_matched) matched += r.td.rcvd_power_w;
+    }
     st.total_power_w = total;
+    st.matched_power_w = matched;
     for (Reception& r : st.active) {
         const double other = total - r.td.rcvd_power_w;
         r.td.noise_accum_w = other > 0.0 ? other : 0.0;
@@ -839,7 +902,7 @@ void RadioReceiver::refresh_noise() {
 
 void RadioReceiver::publish_power() {
     auto& st = shared_->rx_state(radio_);
-    op_stat_write(power_stat_, st.total_power_w);
+    op_stat_write(power_stat_, shared_->rx_power_counts_channel_matched() ? st.matched_power_w : st.total_power_w);
     const bool busy = !st.active.empty();
     if (busy != busy_) {
         busy_ = busy;
@@ -1017,6 +1080,8 @@ void RadioReceiver::end_reception() {
 void register_radio_models(process::ProcessModelRegistry& reg) {
     (void)reg.add<RadioTransmitter>("wlan_radio_tx");
     (void)reg.add<RadioReceiver>("wlan_radio_rx");
+    reg.mark_kernel_transceiver("wlan_radio_tx");  // finding K154: the reference's has no process
+    reg.mark_kernel_transceiver("wlan_radio_rx");
     (void)reg.add<RadioMedium>("wlan_radio_medium");
 }
 

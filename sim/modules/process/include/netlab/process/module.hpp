@@ -26,6 +26,7 @@
 #include "netlab/process/process.hpp"
 #include "netlab/process/subqueue.hpp"
 #include "netlab/process/types.hpp"
+#include "netlab/rng/name_key.hpp"
 #include "netlab/results/series_bounds.hpp"
 #include "netlab/results/writer.hpp"
 
@@ -154,6 +155,10 @@ struct NetworkConfig {
     //   SimTime::max()   `op_sim_end` never drops an interrupt (it only records the end time and
     //                    message); the run-ahead stays unbounded.
     SimTime end_lookahead{};
+    // The hash that makes a random stream key of a node's or a module's full name. Empty: the
+    // product's own, `rng::name_key`. It is a member only so that a test can substitute one that
+    // collides and see the network refuse the second name (rng/name_key.hpp); a run never sets it.
+    std::function<std::uint64_t(std::string_view)> stream_key_hash{};
 };
 
 // One characteristic of a node's self description, as its node model stores it: the name, the
@@ -312,6 +317,9 @@ public:
     KpStatus set_intrpt_priority(IntrptType type, int code, std::int32_t priority);
     std::int32_t node_priority() const { return node_priority_; }
     const std::string& hname() const { return hname_; }
+    // The key of this module's random streams: a hash of its full name and of nothing else, so
+    // it is the same wherever the module came in the order the network was built (rng.md).
+    std::uint64_t stream_key() const { return stream_key_; }
     SimTime now() const;
 
     // processes
@@ -530,6 +538,7 @@ private:
     void* modmem_ = nullptr;
     std::vector<std::shared_ptr<void>> kept_;
     std::uint64_t pro_counter_ = 0;  // RNG substream of the next process (never reused)
+    std::uint64_t stream_key_ = 0;   // rng::name_key of hname_, claimed by Network::add_module
 
     std::vector<InStream> in_;
     std::vector<OutStream> out_;
@@ -592,6 +601,27 @@ private:
     std::uint32_t nesting_ = 0;
     std::uint64_t handled_ = 0;
     bool disabled_ = false;
+    // Finding K154: this module's node has a `condition` timeline, and the module is not a
+    // transceiver. Set by Network before the run reads the timeline (node_withholds).
+    bool node_may_fail_ = false;
+    // Whether an interrupt of type `t` from `source` at `now` is withheld because this module's
+    // node is disabled then (finding K154, measured in the reference): every interrupt but the
+    // node's own failure interrupt, which the reference delivers before it disables the node
+    // (finding K190), the begin-simulation interrupt included -- a node disabled from the start
+    // takes none, and its modules' first invocation is the recovery interrupt, which runs their
+    // initial state (measured, run `d`/`r` of the node-link-fail probe). End-simulation
+    // interrupts and scheduled procedure calls are not withheld: not measured.
+    bool node_withholds(IntrptType t, ObjId source, SimTime now) const;
+    // The node this module is failing, while it runs inside its node's own failure interrupt or
+    // inside a synchronous delivery made from one (forced remote interrupts, forced streams, and
+    // what those deliver in turn); kInvalidObjId otherwise. The reference interrupts before it
+    // disables the node (finding K190), so what the node's modules deliver to each other there
+    // is delivered -- IP relaying the node's failure to its clients is one (finding K154). Only
+    // the failing node's own modules are exempt; a module on another disabled node still takes
+    // nothing. Per-partition state: only this module's partition writes it (handle() on this
+    // module, deliver_now from a module of the same partition, which refuses any other), saved and
+    // restored around each event and each nested delivery.
+    ObjId failing_node_ = kInvalidObjId;
 };
 
 // What a radio medium answers for the op_radio_* KPs. Process does not depend on any medium, so
@@ -736,10 +766,13 @@ public:
     // reads from that timeline. Nothing else changes: failing a node does not fail its links,
     // as writing a node's `condition` does not in the reference's kernel -- the reference's
     // Failure Recovery node fails them itself, by its `Node Failure Mode`, and so does ours
-    // (refport, the Failure Recovery schedules; finding K151). A failed node's modules still run
-    // (finding K154), but a packet it receives while it is disabled is not accepted: each receiver
-    // model (eth_pt_rx, the coax bus medium, the radio receiver) asks node_outage_within over the
-    // reception, as the reference's ecc stages read the kernel's `ND_FAIL` (finding K152).
+    // (refport, the Failure Recovery schedules; finding K151). A failed node's modules take no
+    // interrupt while it is disabled but its own failure interrupt, and none is deferred; a stream
+    // arrival waits in its stream (finding K154, measured; ProcessorModule::node_withholds). Its
+    // transceivers, which have no process in the reference, still run, and a packet one receives
+    // while the node is disabled is not accepted: each receiver model (eth_pt_rx, the coax bus
+    // medium, the radio receiver) asks node_outage_within over the reception, as the reference's
+    // ecc stages read the kernel's `ND_FAIL` (finding K152).
     //
     // For a node or a link, a call that changes nothing -- failing what is down, recovering what is
     // up -- is refused (InvalidArgument) PENDING finding K153's probe, not because the reference
@@ -771,6 +804,10 @@ public:
     // A node's or a link's `condition` at `t` from its timeline (true = enabled), and whether it
     // has one. Anything without a timeline is enabled.
     bool condition_at(ObjId obj, SimTime t) const;
+    // Whether a node with a `condition` timeline is disabled at `t`, by a failure of the run or
+    // from the start: the reference withholds interrupts from both (finding K154, runs `k` and `d`
+    // of the node-link-fail probe). A node without a timeline is enabled.
+    bool node_down_at(ObjId node, SimTime t) const;
     bool condition_has_timeline(ObjId obj) const;
     // A node's outage within a reception, from its `condition` timeline: the first instant of
     // [from, to] at which the node is disabled, and the first instant after it, still within
@@ -952,6 +989,11 @@ public:
     bool valid(ObjId id) const { return id < objects_.size(); }
     std::size_t object_count() const { return objects_.size(); }
     std::string hname(ObjId id) const;
+    // The random stream key of a node or of a module: `rng::name_key` of its full name, claimed
+    // when the object was added, so no two objects of a network hold the same one. 0 for an
+    // object that is neither. A model that needs a stream of its own beside its process's
+    // derives it from this with `rng::sub_key`, never from an object id.
+    std::uint64_t stream_key(ObjId id) const;
     // The opaque per-object state pointer (op_ima_obj_state_get / _set). Non-owning.
     void* object_state(ObjId id) const;
     KpStatus set_object_state(ObjId id, void* state);
@@ -1053,6 +1095,7 @@ private:
     KpStatus post_failure(ObjId obj, SimTime at, bool recover);
     KpStatus post_link_failure(ObjId link, SimTime at, bool recover);
     void mark_link_may_fail(ObjId link);
+    void mark_node_may_fail(ObjId node);
     bool failures_posted_ = false;
     bool in_run_ = false;  // inside run_until's kernel call: fail/recover of a link or node is refused
     void apply_statwire_attr(ObjId wire, std::string_view name, const AttrValue& v);
@@ -1090,6 +1133,8 @@ private:
     std::vector<std::unique_ptr<ProcessorModule>> mods_;
     std::map<ObjId, std::size_t> mod_index_;
     std::map<ObjId, kernel::PartitionId> node_part_;
+    rng::NameKeys stream_keys_;                   // every node's and module's key, by full name
+    std::map<ObjId, std::uint64_t> node_key_;     // a node's own
     std::map<ObjId, StreamRec> streams_;
     std::map<ObjId, WireRec> wires_;
     std::map<ObjId, LinkRec> links_;

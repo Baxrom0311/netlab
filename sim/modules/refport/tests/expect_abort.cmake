@@ -15,7 +15,9 @@ execute_process(
 set(all "${out}${err}")
 
 # -DNETLAB_MESSAGE_IS_PREFIX=1: the message is the start of the refusal's text (for a reason that
-# holds a `;`, which a ctest argument cannot carry intact).
+# holds a `;`, which a ctest argument cannot carry intact, or one that goes on to name the modules
+# of a particular layout, as the refusal of a confined model in two partitions does since
+# 2026-12-31; sim/docs/process.md 8.3c).
 if(NETLAB_MESSAGE_IS_PREFIX)
   string(FIND "${all}" "reference code called ${NETLAB_MESSAGE}" at)
 else()

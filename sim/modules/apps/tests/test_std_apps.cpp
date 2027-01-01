@@ -525,29 +525,56 @@ TEST_CASE("Remote login draws the inter-command time before the two sizes", "[ap
     // and the gap last, so for a given seed each draw landed on the wrong quantity. Three
     // distinct distributions over one per-process stream make the swap visible: the gap's
     // outcome shows in the schedule, the sizes' in the packet lengths.
-    AppDefinition d;
-    d.name = "telnet";
-    d.kind = AppKind::RemoteLogin;
-    d.symbolic_server = default_symbolic_server(AppKind::RemoteLogin);
-    d.rlogin.inter_command = "uniform (1, 3)";
-    d.rlogin.terminal_traffic = "uniform (100, 200)";
-    d.rlogin.host_traffic = "uniform (1000, 2000)";
-    AppScenario sc(options({d}, {profile_for("telnet", 25)}, {"P"}));
-    sc.run(200);
-    CHECK(sc.net().errors().empty());
-    const auto t = sc.times(sc.client.app, "Client Remote Login.Traffic Sent (bytes/sec)", 0);
-    const auto v = sc.values(sc.client.app, "Client Remote Login.Traffic Sent (bytes/sec)", 0);
-    std::vector<double> cmd_times, cmd_sizes;
-    for (std::size_t i = 0; i < v.size(); ++i)
-        if (v[i] > 0) {
-            cmd_times.push_back(t[i]);
-            cmd_sizes.push_back(v[i]);
-        }
-    REQUIRE(cmd_times.size() >= 3);
+    //
+    // Stated without pinning an outcome (rewritten 2026-12-31: the outcomes pinned here until
+    // then were one stream's, and moved with the stream key, sim/docs/rng.md). A constant
+    // distribution takes no draw, so replacing a distribution by a constant removes its draw from
+    // the stream and leaves the others where they were. The gap is the FIRST draw if the first
+    // gap is the same whether or not the sizes are drawn; the terminal size is the SECOND if the
+    // first command's size is the same whether or not the host size is drawn.
+    struct Seen {
+        std::vector<double> times, sizes;
+    };
+    const auto run = [](const char* gap, const char* terminal, const char* host) {
+        AppDefinition d;
+        d.name = "telnet";
+        d.kind = AppKind::RemoteLogin;
+        d.symbolic_server = default_symbolic_server(AppKind::RemoteLogin);
+        d.rlogin.inter_command = gap;
+        d.rlogin.terminal_traffic = terminal;
+        d.rlogin.host_traffic = host;
+        AppScenario sc(options({d}, {profile_for("telnet", 25)}, {"P"}));
+        sc.run(200);
+        CHECK(sc.net().errors().empty());
+        const auto t = sc.times(sc.client.app, "Client Remote Login.Traffic Sent (bytes/sec)", 0);
+        const auto v = sc.values(sc.client.app, "Client Remote Login.Traffic Sent (bytes/sec)", 0);
+        Seen out;
+        for (std::size_t i = 0; i < v.size(); ++i)
+            if (v[i] > 0) {
+                out.times.push_back(t[i]);
+                out.sizes.push_back(v[i]);
+            }
+        return out;
+    };
+    const Seen all = run("uniform (1, 3)", "uniform (100, 200)", "uniform (1000, 2000)");
+    const Seen gap_only = run("uniform (1, 3)", "constant (150)", "constant (1500)");
+    const Seen no_host = run("uniform (1, 3)", "uniform (100, 200)", "constant (1500)");
+    REQUIRE(all.times.size() >= 3);
+    REQUIRE(gap_only.times.size() >= 3);
+    REQUIRE(no_host.times.size() >= 3);
     // The first command leaves at the application's start time either way; what the order
     // decides is which outcome became its size and which became the gap to the next command.
-    CHECK_THAT(cmd_times[0], WithinAbs(100.0, 1e-9));
-    CHECK_THAT(cmd_sizes[0], WithinAbs(171.0, 1e-9));
-    CHECK_THAT(cmd_times[1], WithinAbs(102.751950815965003, 1e-9));
-    CHECK_THAT(cmd_sizes[1], WithinAbs(122.0, 1e-9));
+    CHECK_THAT(all.times[0], WithinAbs(100.0, 1e-9));
+    const double gap = all.times[1] - all.times[0];
+    CHECK(gap > 1.0);
+    CHECK(gap < 3.0);
+    CHECK(all.times[1] == gap_only.times[1]);  // the gap is the first draw
+    CHECK(gap_only.sizes[0] == 150.0);
+    CHECK(all.sizes[0] == no_host.sizes[0]);   // the terminal size is the second
+    CHECK(all.times[1] == no_host.times[1]);
+    CHECK(all.sizes[0] >= 100.0);
+    CHECK(all.sizes[0] <= 200.0);
+    // And the comparison can tell: had the size been drawn first, it would be the first draw
+    // scaled to its own range, which the gap's draw gives away.
+    CHECK(all.sizes[0] != std::floor(100.0 + 100.0 * (gap - 1.0) / 2.0));
 }

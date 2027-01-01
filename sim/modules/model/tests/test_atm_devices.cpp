@@ -269,7 +269,7 @@ TEST_CASE("the ATM UNI device run is the same at every thread count", "[devices]
 // cells were reassembled into (ref/src/ams_traf_sink_v3.pr.c:252). Measured 2026-12-24 under
 // NETLAB_EVENT_ORDER=lineage, the order this kernel has had by default since main #326, GCC 15.2.0
 // Debug ASan/UBSan: the call completes at 100.027605 ms,
-// 27.605 us after it starts, and the first packet arrives at 164.944426 ms, then two more to 300 ms.
+// 27.605 us after it starts, and the first packet arrives at 164.944426 ms, then two more to 300 ms (the run was 300 ms then).
 // Both moved on 2026-12-25 with finding K124, the cell going from 808 bits to the reference's 424
 // (C = one 424-bit slot = 2.7263 us, e = 40 bits). The call is SETUP (2 cells) and CONNECT
 // (1 cell) over two hops each: 6 slots less, less the last hop's 40-bit transmission shortfall,
@@ -286,7 +286,16 @@ TEST_CASE("the ATM UNI device run is the same at every thread count", "[devices]
 // valid, sequence of sizes and gaps: six packets to 300 ms, the first 37 bits arriving at
 // 175.937018 ms. Measured with GCC 15.2.0 Debug ASan/UBSan. Nothing in the reference fixes which
 // sequence a run of ours draws; the call's timing, which draws nothing, is unchanged to the ns.
-const AtmCfg kCallAt100ms{.until = 0.3, .partitions = 1, .threads = 1, .call_start = "constant (0.1)"};
+//
+// And once more on 2026-12-31, for the last time by that cause: a process's stream is keyed by its
+// module's full name now and not by ids (sim/docs/rng.md, "A stream is keyed by a name"), so the
+// order modules are created in no longer decides what the generator draws. Under the name key the
+// first packet arrives at 300.593 ms, after the old 300 ms window, which under 20 re-draws of the
+// streams held 0 to 4 packets (GCC 15.2 Release at 962e0e2b) while the call's two figures were
+// the same in all 20. The run is 1 s now, so that the packets the case is named for are there
+// under any likely draw: nine of them, the first 334 bits. Measured with GCC 15.2 Release at
+// ef1bb626 with this change.
+const AtmCfg kCallAt100ms{.until = 1.0, .partitions = 1, .threads = 1, .call_start = "constant (0.1)"};
 
 TEST_CASE("an ATM UNI source's call through the switch completes and its packets reach the destination",
           "[devices][atm][d3]") {
@@ -304,10 +313,10 @@ TEST_CASE("an ATM UNI source's call through the switch completes and its packets
     for (std::size_t i = 0; i < r.sink_pkts.size(); ++i)
         UNSCOPED_INFO("sink packet " << i << " at " << std::setprecision(12) << r.sink_pkts[i].time.seconds() << " s, "
                                      << (i < r.sink_bits.size() ? r.sink_bits[i].value : -1.0) << " bits");
-    REQUIRE(r.sink_pkts.size() == 6);
-    REQUIRE(r.sink_bits.size() == 6);
-    CHECK(r.sink_bits[0].value == 37.0);
-    CHECK(std::abs(r.sink_pkts[0].time.seconds() - 0.175937018) < 1e-9);
+    REQUIRE(r.sink_pkts.size() == 9);
+    REQUIRE(r.sink_bits.size() == 9);
+    CHECK(r.sink_bits[0].value == 334.0);
+    CHECK(std::abs(r.sink_pkts[0].time.seconds() - 0.30059334549) < 1e-9);
     for (const auto& x : r.sink_pkts) {
         CHECK(x.time > r.call_setups[0].time);
         CHECK(x.value == 1.0);

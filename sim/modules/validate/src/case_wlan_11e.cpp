@@ -181,6 +181,9 @@ Result<void> set_path(process::Network& net, process::ObjId row, const HcfField&
 // transmitter and receiver (:2067-2071); the radio is given the same channel here.
 int auto_channel(std::int64_t bss) { return static_cast<int>((5 * bss) % 11 + 1); }
 
+constexpr double kCornerLat = 24.87070640176599 + 0.4961147902869619 / 2.0;
+constexpr double kCornerLon = -53.21227373068434 - 0.679249448123602 / 2.0;
+
 // The stations' trajectory, WLAN-11e_study.trj, relative to each station's own position: three
 // minutes where it stands, two to move 1600 m east, two more waiting there, two to move 1600 m more.
 Result<netmodel::Trajectory> trajectory_from(const netmodel::Position& p0) {
@@ -215,6 +218,14 @@ Result<std::vector<Wlan11eNode>> build_wlan_11e_study(process::Network& net, wir
     net.set_sim_attr("Closure Method (non-TMM)", process::AttrValue{std::string("No Occlusion")});
     net.set_sim_attr("WLAN Transmission Candidacy", process::AttrValue{std::string("Objects Across Entire Network")});
     net.set_sim_attr("WLAN AP Connectivity Check Interval", process::AttrValue{0.5});
+    // Where the reference puts the network on the earth (finding W63): WLAN-11e_study.nt.m places its
+    // metre subnet `WLAN Network` in the degree world at x position -53.21227373068434, y position
+    // 24.87070640176599 (its centre), x span 0.679249448123602 and y span 0.4961147902869619 degrees
+    // (read from the file's subnet record, 2026-12-31). Its upper-left corner, by the rule
+    // op_ima_obj_pos_get measured (finding K84), is the centre less half the x span and plus half
+    // the y span. Every distance of the run is then the reference's geocentric chord.
+    net.set_attr(0, netmodel::kCornerLatitudeAttr, process::AttrValue{kCornerLat});
+    net.set_attr(0, netmodel::kCornerLongitudeAttr, process::AttrValue{kCornerLon});
 
     auto fam = load_wlan_family();
     if (!fam) return std::unexpected(fam.error());
@@ -291,13 +302,18 @@ Result<std::vector<Wlan11eNode>> build_wlan_11e_study(process::Network& net, wir
         net.set_attr(intf, "Type of Service", process::AttrValue{n.tos});
         if (!n.access_point) {
             // `Traffic Generation Parameters`: on from 0.02 s for an hour, 1000 to 2000-byte packets
-            // every exponential(0.125) s. The access points keep the node model's "None".
+            // every exponential(0.125) s. The access points keep the node model's "None" (below).
             const process::ObjId src = dev->module("source");
             net.set_attr(src, "Start Time", process::AttrValue{std::string("constant (0.02)")});
             net.set_attr(src, "ON State Time", process::AttrValue{std::string("constant (3600.0)")});
             net.set_attr(src, "OFF State Time", process::AttrValue{std::string("constant (0.0)")});
             net.set_attr(src, "Interarrival Time", process::AttrValue{std::string("exponential (0.125)")});
             net.set_attr(src, "Packet Size", process::AttrValue{std::string("uniform (1000, 2000)")});
+        } else {
+            // "None" in the reference is a compound with no rows: the source never starts. This
+            // product's bursty_source has flat attributes whose defaults generate (Start Time
+            // constant (5.0), apps/src/traf_gen.cpp), so the node model's "None" has to be said.
+            net.set_attr(dev->module("source"), "Start Time", process::AttrValue{std::string("Never")});
         }
         out.push_back(Wlan11eNode{n.name, std::move(*dev)});
     }

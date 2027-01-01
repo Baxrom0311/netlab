@@ -53,6 +53,7 @@ const AntennaMount* AntennaRegistry::find(ModuleRef m) const {
 RadioPipeline RadioPipeline::standard(const PipelineDefaults& d) {
     RadioPipeline p;
     p.rxgroup_ = stages::rxgroup(d.group);
+    p.group_ = d.group;
     // The stages whose behaviour netmodel already implements and tests are taken from there
     // rather than written a second time; the four this module changes or adds are its own.
     p.stages_[stage_order(StageId::TxDel)] = stages::txdel();
@@ -251,7 +252,7 @@ RxGroupStage rxgroup(RxGroupCriteria crit) {
             }
             if (test_distance || test_pathloss) {
                 const Position rp = q.position_of ? q.position_of(rx) : Position{};
-                const double d = netmodel::distance(q.tx_pos, rp);
+                const double d = netmodel::distance(q.tx_pos, rp, q.earth);
                 const bool d_ok = !test_distance || d <= crit.max_distance_m;
                 const bool l_ok = !test_pathloss || free_space_pathloss_db(d, freq) <= crit.max_pathloss_db;
                 const bool ok = (crit.match == GroupMatch::DistanceAndPathloss) ? (d_ok && l_ok) : (d_ok || l_ok);

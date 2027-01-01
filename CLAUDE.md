@@ -176,12 +176,26 @@ against the ~2000 s above.
 **The long gates run from a Release tree (since 2026-12-30).** All three carry the label `long`:
 the ten suite cases, the coax gate and the 21 `wlan-pcf-vs-dcf` tests. A Release build was
 measured to give byte-identical results to the Debug ASan/UBSan build for every one of them. So
-they run from a second tree that builds only `netlab-validate`:
+they run from a second tree that builds only the target `netlab-gates`:
 
 ```bash
 cmake -S sim -B build-gates -G Ninja -DCMAKE_BUILD_TYPE=Release <the three FETCHCONTENT_SOURCE_DIR_* above>
-ninja -C build-gates netlab-validate && ctest --test-dir build-gates -j4 -L "long|agreement"
+ninja -C build-gates netlab-gates && ctest --test-dir build-gates -j4 -L "long|agreement|extended"
 ```
+
+**Build `netlab-gates`, not `netlab-validate` (changed 2026-12-31 and 2027-01-01).** The target
+builds every binary a `long`, `agreement` or `extended` test runs. `netlab-validate` alone does not
+build them all: since 2026-12-31 the BBR fairness sweep `netlab_tcp_bbr_fairness_sweep` (label
+`long`) runs from `netlab_tcp_tests`, and with only `netlab-validate` built ctest reports it
+**Not Run**, which a pass count can hide. A new test with one of those labels adds its binary to
+the target in `sim/CMakeLists.txt`.
+
+**`extended` (since 2026-12-31).** The two 720 s WLAN-11e tests
+(`netlab_validate_suite_extended_wlan_11e_full` and `..._determinism`) carry the label `extended`,
+not `long`. So `-L long` leaves them out, and they run in the Release leg above. The Debug leg must
+leave them out too. Their names match `validate_suite`, so `-E "collisions|validate_suite"` already
+does that. Written with labels, the Debug run is `ctest -j4 -LE "long|extended"`. `-LE long` alone
+would run both 720 s tests under ASan.
 
 `agreement` adds `netlab_validate_build_agreement`, the condition this arrangement rests on: one
 seed each of five short cases, compared byte for byte against `sim/validation/build-agreement/`.

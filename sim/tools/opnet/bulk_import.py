@@ -31,6 +31,18 @@ tries, in order, and stops at the first stage that fails:
             reaches a mutable static object) at 1 and at 2 threads: the two digests must be
             identical.
 
+and beside them, for every model that linked and whose name the product does not already register:
+
+  node      the model IN ITS NODE (sim/tools/opnet/bulk/harness_node.hpp): the devices of the
+            library that name it, fewest modules first and then by name, and the first the device
+            mapping can build; every other module runs the product's model, a landed one, or a
+            stand-in refusing by name where nothing registers the name. It passes as `run` does,
+            in that node, and then the device twice on two partitions (one where a model or a
+            radio needs it) at 1 and 2 threads must give identical digests. A stop is charged to
+            the module that raised it: own, neighbour, or neighbour-refusal (a stand-in). Its
+            facts are the row's `node-*`; it does not change `stage`, and a model red alone and
+            green here is labelled "passes in its node only", never an alone pass.
+
 A model's FIRST BLOCKING CAUSE is the set of causes at the first stage it fails, each classified
 (a missing support file, a symbol defined nowhere and the header that declares it, a KP the shim
 lacks or refuses, a compile error, a runtime abort and its message, a nondeterministic digest).
@@ -85,6 +97,7 @@ DATA = os.path.join(HERE, 'bulk_import.tsv')
 FULL_DATA = os.path.join(HERE, 'bulk_import_full_export.tsv')
 DOC = os.path.join(SIM, 'docs', 'bulk-import.md')
 INDEX = os.path.join(SIM, 'modules', 'model', 'library', 'devices', 'index.tsv')
+DEVICE_DIR = os.path.dirname(INDEX)
 HARNESS = os.path.join(HERE, 'bulk', 'harness_main.cpp')
 LAUNCHER = os.path.join(REFPORT, 'cmake', 'cc_ref_state_sections.sh')
 STD = os.path.expanduser(os.environ.get('NETLAB_OPNET_STD', '~/opnet_std/std'))
@@ -403,11 +416,14 @@ class Product:
         cc = json.load(open(os.path.join(self.build, 'compile_commands.json')))
         by_file = {os.path.normpath(e['file']): e for e in cc}
         c_entry = by_file.get(os.path.join(REF_SRC, 'sink.pr.c'))
-        # The registry's own test: its include path reaches every module, refport's included.
-        cxx_entry = by_file.get(os.path.join(SIM, 'modules', 'registry', 'tests', 'test_all_models.cpp'))
+        # The device census's own test: its include path reaches every module, refport's included,
+        # and the device documents' reader and the device bridge, which the in-node stage needs
+        # (sim/tools/opnet/bulk/harness_node.hpp). Until 2026-12-31 the registry's test, whose
+        # link line holds neither.
+        cxx_entry = by_file.get(os.path.join(SIM, 'modules', 'model', 'tests', 'test_device_coverage.cpp'))
         if not c_entry or not cxx_entry:
             raise SystemExit('bulk_import: %s has no compile command for ref/src/sink.pr.c or '
-                             'registry/tests/test_all_models.cpp' % self.build)
+                             'model/tests/test_device_coverage.cpp' % self.build)
         self.c_cmd = self._flags(c_entry)
         self.cxx_cmd = self._flags(cxx_entry)
         self.link_cmd = self._link_line()
@@ -445,12 +461,15 @@ class Product:
         return fixed
 
     def _link_line(self):
-        """The link line ninja uses for netlab_registry_tests, less its own objects and Catch2."""
+        """The link line ninja uses for netlab_device_coverage_tests, less its own objects and Catch2:
+        every module the registry links, and netlab_devices, netlab_model_json and
+        netlab_wireless_devices beside them, which the in-node stage builds a device with."""
         text = open(os.path.join(self.build, 'build.ninja')).read()
-        m = re.search(r'\nbuild modules/registry/netlab_registry_tests: CXX_EXECUTABLE_LINKER__netlab_registry_tests_\S*'
+        m = re.search(r'\nbuild modules/model/netlab_device_coverage_tests: '
+                      r'CXX_EXECUTABLE_LINKER__netlab_device_coverage_tests_\S*'
                       r'([^\n]*)\n((?:  [^\n]*\n)+)', text)
         if not m:
-            raise SystemExit('bulk_import: no link rule for netlab_registry_tests in build.ninja')
+            raise SystemExit('bulk_import: no link rule for netlab_device_coverage_tests in build.ninja')
         body = m.group(2)
         flags = re.search(r'  FLAGS = ([^\n]*)', body)
         lflags = re.search(r'  LINK_FLAGS = ([^\n]*)', body)
@@ -1004,6 +1023,115 @@ def normalise(s):
 
 
 # ---------------------------------------------------------------------------------------------
+# the in-node stage
+
+# What stops a model in its node, by whom (harness_node.hpp, charge()): its own module, a
+# neighbour's model, or a stand-in for a model nothing registers, refusing by name.
+NODE_BY = ('own', 'neighbour', 'neighbour-refusal')
+CRASH_CAUSE = re.compile(r'^(hang|KP refused|ASan|UBSan|C\+\+ exception|abort|died)')
+
+
+def node_devices(directory=DEVICE_DIR):
+    """{model: [node model dict, ...]}: every device document of the library that names the model,
+    fewest modules first, then by name -- the order the in-node stage tries them in."""
+    by_model = collections.defaultdict(list)
+    header = None
+    for f in sorted(os.listdir(directory)):
+        if not f.endswith('.json'):
+            continue
+        doc = json.load(open(os.path.join(directory, f), encoding='utf-8'))
+        if header is None:
+            header = {k: doc[k] for k in ('format_major', 'format_minor')}
+        for nm in doc.get('node_models', []):
+            for name in sorted(set(m.get('process_model', '') for m in nm.get('modules', []))):
+                if name:
+                    by_model[name].append(nm)
+    for name in by_model:
+        by_model[name].sort(key=lambda nm: (len(nm.get('modules', [])), nm['name']))
+    node_devices.header = header or {'format_major': 1, 'format_minor': 5}
+    return by_model
+
+
+def write_node_document(path, model, devices):
+    doc = dict(node_devices.header)
+    doc.update({'name': 'bulk_node_%s' % model,
+                'description': 'The devices of the library that name %s, fewest modules first '
+                               '(written by sim/tools/opnet/bulk_import.py measure for its in-node stage).' % model,
+                'node_models': devices})
+    with open(path, 'w', encoding='utf-8') as fh:
+        json.dump(doc, fh, sort_keys=True)
+
+
+def classify_node(text, rc, timed_out):
+    """The in-node run's facts, all under `node-`, from the harness's `node` report: the device,
+    the stand-ins, and either a pass or the first stop with who it is charged to."""
+    facts, errors, ends, standins, skipped = {}, [], [], [], []
+    for line in text.splitlines():
+        if not line.startswith('BULK '):
+            continue
+        key, _s, val = line[5:].partition(' ')
+        lists = {'node-error': errors, 'node-end': ends, 'node-standin': standins, 'node-skipped': skipped}
+        if key in lists:
+            lists[key].append(val)
+        else:
+            facts[key] = val
+    out = collections.OrderedDict()
+    if 'node-device' in facts:
+        name, _s, size = facts['node-device'].partition(' ')
+        out['node-device'] = name
+        out['node-device-modules'] = size
+    if standins:
+        out['node-standins'] = ' '.join(sorted(set(v.split(' ', 1)[1] for v in standins if ' ' in v)))
+    if skipped:
+        out['node-skipped'] = '%d; first: %s' % (len(skipped), normalise(skipped[0]))
+
+    def stop(stage, cause, by='-'):
+        out['node-stage'] = stage
+        out['node-cause'] = cause
+        out['node-by'] = by
+        return out
+
+    crash = [c for _s, c in classify_run(text, rc, timed_out)[1] if CRASH_CAUSE.match(c)]
+    if crash:
+        return stop('run', crash[0], 'unattributed')
+    if 'node-document-refused' in facts:
+        return stop('build', 'the device document was refused: %s' % normalise(facts['node-document-refused']))
+    if 'node-no-device' in facts:
+        why = facts['node-no-device'] + ('; first: %s' % normalise(skipped[0]) if skipped else '')
+        return stop('no-device', why)
+    if 'node-build-failed' in facts:
+        return stop('build', normalise(facts['node-build-failed']))
+    stops = []
+    for kind, lines in (('error reported', errors), ('ended the simulation', ends)):
+        for v in lines:
+            parts = v.split(' ', 4)
+            if len(parts) < 5:
+                continue
+            t, by, module, model, msg = parts
+            stops.append((int(t) if t.isdigit() else 0, 0 if kind == 'error reported' else 1, by, module, model,
+                          '%s: %s' % (kind, normalise(msg))))
+    if stops:
+        stops.sort()
+        _t, _k, by, module, model, cause = stops[0]
+        return stop('run', cause, '%s %s (%s)' % (by, module, model))
+    if facts.get('run-ok') == '0':
+        return stop('run', 'run_until failed: %s' % normalise(facts.get('run-error', '')), 'unattributed')
+    prefixes = [''] + sorted(set(k.split('-', 1)[0] + '-' for k in facts if re.match(r'm\d+-', k)))
+    for pre in prefixes:
+        if facts.get(pre + 'root-process') != '1':
+            return stop('run', 'no root process was created', 'own')
+        if facts.get(pre + 'invocations') == '0':
+            return stop('run', 'never invoked in 10 ms in its node', 'own')
+        if facts.get(pre + 'state-forced') == '1':
+            return stop('run', 'left in a forced state', 'own')
+        for k, v in facts.items():
+            if k == pre + 'driver-error':
+                return stop('run', 'FSM driver: %s' % normalise(v), 'own')
+    out['node-stage'] = 'pass'
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
 # measure
 
 def measure(args):
@@ -1311,7 +1439,8 @@ def measure(args):
             row['causes'] = causes
             return model
         try:
-            return run_harness(model, row, mdir, exe)
+            run_harness(model, row, mdir, exe)
+            return run_node(model, row, mdir, exe)
         finally:
             # 0.7 GB apiece with its debug information: 93 of them would fill the disk.
             if os.path.exists(exe):
@@ -1389,6 +1518,55 @@ def measure(args):
             return model
         row['stage'] = 'pass'
         row['causes'] = []
+        return model
+
+    devices_of = node_devices()
+
+    def run_node(model, row, mdir, exe):
+        """The in-node stage (sim/tools/opnet/bulk/harness_node.hpp): the model in the smallest
+        device of the library that names it and can be built, its facts under `node-`. Run for
+        every model that linked, whatever the alone stages found; a model the product already
+        registers under its name completes nothing and is not run."""
+        if row['native']:
+            return model
+        devs = devices_of.get(model, [])
+        if not devs:
+            row['facts'].update({'node-stage': 'no-device', 'node-cause': 'no device names it', 'node-by': '-'})
+            return model
+        doc = os.path.join(mdir, 'node-devices.json')
+        write_node_document(doc, model, devs)
+        env = {'ASAN_OPTIONS': 'detect_leaks=0:allocator_may_return_null=1', 'UBSAN_OPTIONS': 'print_stacktrace=1'}
+        try:
+            rc, out, err = sh([exe, 'node', doc], timeout=RUN_TIMEOUT, env=env, cwd=mdir)
+            timed = False
+        except subprocess.TimeoutExpired as exc:
+            out = (exc.stdout or b'').decode('latin-1') if isinstance(exc.stdout, bytes) else (exc.stdout or '')
+            err, rc, timed = '', -1, True
+        with open(os.path.join(mdir, 'node.log'), 'w') as fh:
+            fh.write(out + '\n--- stderr ---\n' + err)
+        facts = classify_node(out + '\n' + err, rc, timed)
+        row['facts'].update(facts)
+        if facts.get('node-stage') != 'pass':
+            return model
+        try:
+            rc, out, err = sh([exe, 'node-det', doc], timeout=2 * RUN_TIMEOUT, env=env, cwd=mdir)
+            timed = False
+        except subprocess.TimeoutExpired:
+            out, err, rc, timed = '', '', -1, True
+        with open(os.path.join(mdir, 'node-det.log'), 'w') as fh:
+            fh.write(out + '\n--- stderr ---\n' + err)
+        dfacts = {}
+        for line in out.splitlines():
+            if line.startswith('BULK '):
+                k, _s, v = line[5:].partition(' ')
+                dfacts[k] = v
+        if timed or dfacts.get('det-identical') != '1':
+            row['facts'].update({'node-stage': 'det', 'node-by': '-', 'node-cause': (
+                'digest differs between 1 and 2 threads: %s / %s' % (
+                    normalise(dfacts.get('det-first-diff-1', '')), normalise(dfacts.get('det-first-diff-2', '')))
+                if dfacts.get('det-identical') == '0' else 'the two-copy run did not finish')})
+            return model
+        row['facts']['node-det'] = '%s; %s' % (dfacts.get('det-partitions', ''), dfacts.get('det-digest-1', ''))
         return model
 
     pending = [m for m in candidates if '_link' in results[m]]
@@ -1630,6 +1808,116 @@ CAUSE_DECISIONS = {
 }
 
 
+def node_passes_only(r):
+    """Passes in its node and not alone: a model this label is given is NOT an alone pass."""
+    return r['stage'] != 'pass' and not r['native'] and r['facts'].get('node-stage') == 'pass'
+
+
+def node_cell(r):
+    f = r['facts']
+    st = f.get('node-stage')
+    if not st:
+        return '-'
+    if st == 'pass':
+        return 'pass in `%s`' % f.get('node-device', '?') + (' (passes in its node only)' if node_passes_only(r) else '')
+    if st == 'no-device':
+        return 'no device: %s' % md(f.get('node-cause', ''))
+    by = f.get('node-by', '-')
+    return '%s in `%s`: %s%s' % (st, f.get('node-device', '?'), md(f.get('node-cause', '')),
+                                ' [%s]' % md(by) if by not in ('-', '') else '')
+
+
+def render_node(rows, devices, after, landed):
+    """The in-node stage: what it found, the models that pass only there, and the devices they
+    would complete."""
+    out = []
+    w = out.append
+    tried = {m: r for m, r in rows.items() if r['facts'].get('node-stage')}
+    w('## In its node')
+    w('')
+    w('Run alone, a model that looks for a neighbour in its node at begsim finds none and ends the')
+    w('simulation, so "fails alone" can be a fact about the harness. The **in-node stage** runs every')
+    w('model that linked (and that the product does not already register under its name) inside a node')
+    w('built from a device document of the library that names it: the devices in order of fewest modules,')
+    w('then name, and the first the device mapping can build. Every other module runs what the product')
+    w('registers -- its own model or a landed one -- or, where nothing registers the name, a **stand-in**')
+    w('that refuses by name: it stays blocked, and an interrupt reaching it is an error naming it. A stop is')
+    w('charged to the module that raised it: **own** (a module running the model; its children run there),')
+    w('**neighbour** (another module\'s model) or **neighbour-refusal** (a stand-in). A pass is the alone')
+    w('stage\'s pass in that node -- no error, not ended, every module of the model invoked and in an')
+    w('unforced state -- and the device twice, on two partitions where it may be, gives identical digests')
+    w('at 1 and 2 threads. `sim/tools/opnet/bulk/harness_node.hpp` is the stage;')
+    w('`sim/modules/model/tests/test_bulk_node_stage.cpp` its test.')
+    w('')
+    if not tried:
+        w('No model has an in-node result in this measurement.')
+        w('')
+        return out
+    w('| in its node | models |')
+    w('|---|---|')
+    oc = collections.Counter()
+    for r in tried.values():
+        st = r['facts']['node-stage']
+        if st == 'run':
+            by = r['facts'].get('node-by', '-').split(' ', 1)[0]
+            oc['stopped, %s' % by] += 1
+        else:
+            oc[st] += 1
+    for k in sorted(oc, key=lambda k: (k != 'pass', k)):
+        w('| %s | %d |' % (k, oc[k]))
+    w('| **tried** | **%d** |' % len(tried))
+    w('')
+    only = sorted(m for m, r in rows.items() if node_passes_only(r))
+    w('**%d model%s pass%s in %s node only** -- label "passes in its node only", never counted as an alone'
+      % (len(only), '' if len(only) == 1 else 's', 'es' if len(only) == 1 else '', 'its' if len(only) == 1 else 'their'))
+    w('pass and never landed by this tool as it stands:')
+    w('')
+    if only:
+        w('| model | alone | device | stand-ins | devices it completes next |')
+        w('|---|---|---|---|---|')
+        for m in only:
+            r = rows[m]
+            lack = [d for d, (ms, _t) in devices.items() if ms - after == {m}]
+            w('| `%s` | %s: %s | `%s` (%s modules) | %s | %d |' % (
+                m, r['stage'], md(r['causes'][0][0]) if r['causes'] else '-', r['facts'].get('node-device', '?'),
+                r['facts'].get('node-device-modules', '?'),
+                ', '.join('`%s`' % x for x in r['facts'].get('node-standins', '').split()) or 'none', len(lack)))
+        w('')
+    alone_pass = set(m for m, r in rows.items() if r['stage'] == 'pass' and not r['native'] and not r['excluded'])
+    eligible = set(m for m in only if not rows[m]['excluded'])
+    d1_after = complete(devices, after)
+    d1_alone = complete(devices, after | alone_pass)
+    d1_node = complete(devices, after | alone_pass | eligible)
+    w('**Device D-levels use the in-node result where it is better.** A device is projected model-complete')
+    w('(D1, `sim/docs/node-models.md` section 2a) when every model it names is registered, passes alone or')
+    w('passes in its node. Against the registry after this landing: %d model-complete devices; with every'
+      % len(d1_after))
+    w('alone pass added, %d; with the in-node passes as well, **%d** (+%d over the alone passes).'
+      % (len(d1_alone), len(d1_node), len(d1_node) - len(d1_alone)))
+    gained = sorted(d1_node - d1_alone)
+    if gained:
+        w('The devices the in-node passes add: %s.' % ', '.join('`%s`' % d for d in gained))
+    w('This is D1 only: whether such a device is D2 (buildable) is the census\'s to say once its models land')
+    w('(`netlab_census`).')
+    w('')
+    refused = collections.defaultdict(list)
+    for m, r in sorted(tried.items()):
+        by = r['facts'].get('node-by', '')
+        if r['facts'].get('node-stage') == 'run' and by.startswith('neighbour-refusal'):
+            mm = re.search(r'\((\S+)\)$', by)
+            refused[mm.group(1) if mm else '?'].append(m)
+    if refused:
+        w('Stopped by a stand-in\'s refusal, by the model nothing registers (each such model is one the')
+        w('stopped ones need in their node, measured):')
+        w('')
+        w('| model stood in | models it stops |')
+        w('|---|---|')
+        for k in sorted(refused, key=lambda k: (-len(refused[k]), k)):
+            w('| `%s` | %s |' % (k, ', '.join('`%s`' % m for m in refused[k])))
+        w('')
+    return out
+
+
 def render(meta, rows, devices):
     registry = meta['registry']
     landed = landed_models(meta, rows)
@@ -1685,6 +1973,7 @@ def render(meta, rows, devices):
         w('| %s | %d |' % (label, stage_count.get(st, 0)))
     w('| **candidates** (not in refport) | **%d** |' % len(rows))
     w('')
+    out.extend(render_node(rows, devices, after, landed))
     vis_off = sorted(m for m, r in rows.items() if visualization_off(m, r))
     if vis_off:
         w('**%d of the passes are "pass (visualization off)"**: %s. Each asks whether the 3D network'
@@ -1807,8 +2096,11 @@ def render(meta, rows, devices):
     w('already registers a model of that name (its own C++), so the reference\'s cannot be registered')
     w('beside it and completes nothing.')
     w('')
-    w('| model | C | stage | first blocking cause | names | alone | notes |')
-    w('|---|---|---|---|---|---|---|')
+    w('`in its node`: the in-node stage (section "In its node", above): `pass`, or where it stopped, and')
+    w('who it is charged to.')
+    w('')
+    w('| model | C | stage | first blocking cause | in its node | names | alone | notes |')
+    w('|---|---|---|---|---|---|---|---|')
     for m in sorted(rows, key=lambda x: (STAGES.index(rows[x]['stage']), -alone[x], -names[x], x)):
         r = rows[m]
         ks = [md(k) for k, _d in r['causes']]
@@ -1834,8 +2126,8 @@ def render(meta, rows, devices):
             notes.append('created by ' + ' '.join('`%s`' % c for c in r['facts']['created-by'].split()))
         stage = 'pass (visualization off)' if visualization_off(m, r) else \
             'pass (no transmitter alone)' if no_transmitter_alone(m, r) else r['stage']
-        w('| `%s` | %s | %s | %s | %d | %d | %s |' % (m, r['kind'], stage, cause, names[m],
-                                                    0 if r['native'] else alone[m], ', '.join(notes)))
+        w('| `%s` | %s | %s | %s | %s | %d | %d | %s |' % (m, r['kind'], stage, cause, node_cell(r), names[m],
+                                                         0 if r['native'] else alone[m], ', '.join(notes)))
     w('')
     return '\n'.join(out) + '\n'
 
@@ -2013,7 +2305,11 @@ def land(args):
         copy_in(src, os.path.join(REF_INCLUDE, base), hdr, False)
         copied.append(base)
     sources = sorted(set(os.path.basename(f) for f in ordered))
-    record_flow_sites([c for c in copied if c.endswith('.c')], models)
+    # Every landed .c file the baseline lacks, not only the ones this run copied: a re-run of land
+    # over files already in ref/src copies nothing, and the second landing (#399) so reached main
+    # with its three files in ref/src and none in the baseline, which netlab_refport_flow_gate
+    # fails on. record_flow_sites skips a file the baseline already lists.
+    record_flow_sites([s for s in sources if s.endswith('.c')], models)
     write_landed_cpp(models, rows, uni)
     write_cmake(sources, rows, models, meta, clang_classes(args.build, sources), gcc_release_classes(args.build, sources))
     write_smoke(models, rows)
@@ -2029,9 +2325,10 @@ FLOW_BASELINE = os.path.join(REFPORT, 'tests', 'flow_gate_baseline.txt')
 
 
 def record_flow_sites(files, models):
-    """Measure the flow gate's four classes over each newly copied ref/src file with the gate's own
-    function and flags, and add one baseline line per file under a block that names every site, as
-    the hand-landed entries do. The sites are the reference's; nothing is patched."""
+    """Measure the flow gate's four classes over each landed ref/src file the baseline does not list
+    yet, with the gate's own function and flags, and add one baseline line per file under a block
+    that names every site, as the hand-landed entries do. A file the baseline lists is skipped, so
+    land may pass every landed file. The sites are the reference's; nothing is patched."""
     if not files:
         return
     clang = shutil.which('clang') or shutil.which('clang-21')

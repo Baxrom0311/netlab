@@ -205,8 +205,12 @@ netmodel::Stage wlan_ber_stage();
 // reference MAC on this medium reads an `rx_end_time` that nothing writes (finding W35). Install
 // with replace(StageId::Power, wlan_power_stage(shared, pipeline.stage(StageId::Power))).
 netmodel::Stage wlan_power_stage(const wireless::WirelessShared& shared, netmodel::Stage power);
-// The three together, on `shared`'s pipeline: wlan_txdel, wlan_ber, and wlan_power over the power
-// stage it replaces. What every medium a reference WLAN MAC runs on needs (findings K113 and W35);
+// The reference's wlan_ecc stage over `ecc`: a frame wlan_power marked as a neighbouring BSS's
+// ("Accept" WLANC_NEIGHBOR_BSS_PKT_REJECT, wlan_power.ps.c:199-201) is not accepted
+// (wlan_ecc.ps.c:59-63). Install with replace(StageId::Ecc, wlan_ecc_stage(pipeline.stage(StageId::Ecc))).
+netmodel::Stage wlan_ecc_stage(netmodel::Stage ecc);
+// The four together, on `shared`'s pipeline: wlan_txdel, wlan_ber, wlan_power over the power stage
+// it replaces and wlan_ecc over the ecc stage. What every medium a reference WLAN MAC runs on needs (findings K113 and W35);
 // the error names the stage that could not be installed. `shared` must outlive the pipeline's use.
 std::expected<void, std::string> install_wlan_stages(wireless::WirelessShared& shared);
 

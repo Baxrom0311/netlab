@@ -66,6 +66,18 @@ struct PendingBusWire {
 };
 
 // Where each of the device's modules landed, so a test can drive it.
+// What instantiate_device did with one value the document carries for a module
+// (sim/docs/node-models.md 2b). Applied: written as the document states it, a compound as the
+// compound object the model reads. Adapted: a compound's one row written as the flat attributes
+// `<attribute>.<field>` a model of ours declares instead. NotApplied: left at the model's default,
+// for the reason in `why`.
+struct AttrApplication {
+    enum class How : std::uint8_t { Applied, Adapted, NotApplied };
+    std::string module, attribute;
+    How how = How::NotApplied;
+    std::string why;
+};
+
 struct DeviceInstance {
     process::ObjId node = process::kInvalidObjId;
     // module name -> module ObjId, in name order.
@@ -78,21 +90,10 @@ struct DeviceInstance {
     std::vector<std::pair<std::string, std::string>> bus_ports;
     // The bus transceivers whose document states a `data rate`; the others take their bus's.
     std::vector<std::string> bus_rate_stated;
+    // Every value the document carries for a module, in document order, and what became of it.
+    std::vector<AttrApplication> attrs;
     process::ObjId module(std::string_view name) const;
 };
-
-// The device documents carry structure and no attribute values, and one value a node model gives
-// its modules decides whether a ring of library devices works at all: every token-ring port of a
-// bridge or switch promotes `MAC Parameters` as "Default (Switch)" (promiscuous), where the
-// process model's own default is "Default (Host)". `library/devices/module_attr_presets.tsv`
-// holds that choice per (device, module, attribute), read from the reference's .nd.m files by
-// sim/tools/opnet/census/nd_mac_parameter_presets.py. This applies the table's text to loaded
-// documents: each row becomes a string attribute `<attribute> preset` on the module, which
-// instantiate_device copies onto the running module for the model's attribute declarer to read.
-// Answers how many rows were applied, or the first row that names a device or module the
-// documents do not hold.
-std::expected<std::size_t, std::string> apply_module_attr_presets(std::vector<Model>& library,
-                                                                  std::string_view tsv_text);
 
 // The process model a document's module naming `name` runs: `ref:<name>` when `reg` holds it, the
 // reference's own model registered beside one of ours under the bare name, and `name` otherwise.
@@ -157,10 +158,16 @@ std::expected<int, DeviceError> attach_to_bus(process::Network& net, BusSegment&
 //
 // PARTITIONING. Nodes joined by a segment are one group, groups are dealt round-robin over the
 // network's partitions in the order their first node appears in the document, and a segment's
-// medium goes with its group. So a bridge between two segments puts both in one partition.
+// medium goes with its group. So a bridge between two segments puts both in one partition. The
+// nodes a confinement constraint of the network's registry joins are one group too
+// (sim/docs/process.md 8.3c): two segments of the reference's eth_mac_v2, which keeps network-wide
+// state, share one partition instead of being refused at the first invocation.
 struct NetworkInstance {
     std::vector<std::pair<std::string, DeviceInstance>> devices;  // `doc.nodes` order
     std::vector<BusSegment> buses;                                 // order of first appearance
+    // One line when confinement gave fewer partitions than the segments alone would have
+    // (process::confinement_note), for the caller to show before the run; empty otherwise.
+    std::string confinement_note;
     const DeviceInstance* device(std::string_view name) const;
     const BusSegment* bus(std::string_view name) const;
 };

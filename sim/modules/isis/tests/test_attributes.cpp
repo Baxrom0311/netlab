@@ -472,18 +472,23 @@ TEST_CASE("the packet-discard limit counts every suppressed discard, formatted o
     IsisNet t;
     t.net().set_sim_attr("ISISC_CONF_LOG_LIMIT", netlab::process::AttrValue{std::int64_t{3}});
     t.net().set_sim_attr("ISISC_RESULTS_LOG_LIMIT", netlab::process::AttrValue{std::int64_t{3}});
-    RouterSpec a = router("1111.1111.1111", {p2p("10.0.0.1", "255.255.255.252", Level::L1)}, Level::L1);
-    a.node_up = false;  // IS-IS never starts, so every PDU B sends arrives on a Down interface
-    t.add("A", a);
+    // The discards come from twenty PDUs injected into A whose ID length is not A's (the header
+    // check of spec 4.5). Until 2026-12-31 they came from a node disabled from the start, whose
+    // IS-IS took B's PDUs on Down interfaces; on the reference's kernel such a node takes no
+    // interrupt at all (finding K154), so it never discards anything.
+    t.add("A", router("1111.1111.1111", {p2p("10.0.0.1", "255.255.255.252", Level::L1)}, Level::L1));
     t.add("B", router("2222.2222.2222", {p2p("10.0.0.2", "255.255.255.252", Level::L1)}, Level::L1));
     t.connect("A", 0, "B", 0);
+    for (int k = 0; k < 20; ++k) {
+        // A three-byte system id: the header check reads an ID length of 0 as 6, and A's is 6.
+        t.inject("A", 0, 35.0 + k, make_ish(sysid("444444"), 3));
+    }
     REQUIRE(t.run(sec(200.0)));
+    CHECK(t.injected("A") == 20);
     CHECK(t.system("A")->sim.results_log_limit == 3);
-    // Three kept of each category, and far more than three discards happened: B sends an ISH
-    // every 10 s for the whole run.
+    // Three kept, and every one of the other seventeen counted as suppressed.
     CHECK(t.system("A")->log.count(LogKind::DiscardPacket) == 3);
-    CHECK(t.counters("B").ish_sent > 10);
-    CHECK(t.system("A")->log.suppressed() > 10);
+    CHECK(t.system("A")->log.suppressed() == 17);
     CHECK(t.errors().empty());
 }
 

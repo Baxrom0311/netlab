@@ -869,25 +869,27 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **181** |
+| process models in the registry | **188** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **245** |
-| **D2** buildable today | **242** |
+| **D1** model-complete | **251** |
+| **D2** buildable today | **243** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
-| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 17, through 21 models |
-| model-complete and refused by name | 3 |
-| partially covered | 126 |
-| no model at all | 30 |
-| exactly one model short | 64 |
-| ...of which D2 the moment that model lands | 37 |
-| ...of which transceiver-free | **19** |
+| ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 18, through 28 models |
+| model-complete and refused by name | 8 |
+| partially covered | 122 |
+| no model at all | 28 |
+| exactly one model short | 58 |
+| ...of which D2 the moment that model lands | 36 |
+| ...of which transceiver-free | **18** |
 
-Refused by name although model-complete: `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One
-model short, by the model, where it would complete more than one device (devices/of which D2 at
-once): `tdma_mac` 7/0, `wimax_mac` 7/0, `docsis_cmts` 4/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0,
-`srp_mac_v2` 3/3, `docsis_cm` 2/0, `h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The registry's names,
-every D1 device and each refusal's reason are in `sim/modules/model/tests/census.expected`.
+Refused by name although model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`,
+`CS_uBR7246_docsis4_slip2_gtwy_adv`, `comm_station_adv`, `docsis2_slip8_gtwy_adv`,
+`docsis_cmts_server_adv`, `ethernet2_bridge_adv`, `jam_pulsed_adv`, `jam_sb_adv`. One model short,
+by the model, where it would complete more than one device (devices/of which D2 at once): `tdma_mac`
+7/0, `wimax_mac` 7/0, `frms_frad_mgr_v2` 3/3, `smart_mac` 3/0, `srp_mac_v2` 3/3, `docsis_cm` 2/0,
+`h323_mgr` 2/2, `tpal_aal5_if_v2` 2/2. The registry's names, every D1 device and each refusal's
+reason are in `sim/modules/model/tests/census.expected`.
 
 <!-- census:end -->
 
@@ -916,6 +918,24 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The bulk import's third landing (`sim/bulk-import-3`, on main `5c394002`), 2026-12-31:** the
+block above is `netlab_census --write` on that tree (GCC 15.2.0 Debug ASan/UBSan). Three models
+that first passed on #394's shim fixes land as they stand, with the children they create:
+`comm_station`, `docsis_cmts` (`docsis_cmts_rtp`, `docsis_cmts_txctl`, `docsis_cmts_usg`) and
+`random_mobility_mgr` (`random_waypoint`). From main's block: registry 181 -> 188, D1 245 -> 251,
+D2 242 -> 243, refused by name 3 -> 8, partially covered 126 -> 122, no model 30 -> 28, one short
+64 -> 58 (D2 at once 37 -> 36, transceiver-free 19 -> 18), bulk models 21 -> 28, bulk devices run
+17 -> 18. **Six devices become model-complete, and one of them is D2.** `random_mobility_config` is
+D2 and is run 10 ms by the bulk case of `netlab_device_coverage_tests`. It does nothing a test can
+see: `random_mobility_mgr` creates one `random_waypoint` per profile, and each moves only the nodes
+whose `Mobility Profile Name` names its profile, which no node in that run does. The other five
+are D1 and are refused by name, as `jam_pulsed_adv` and `jam_sb_adv` already were.
+`comm_station_adv`'s radio serves a jammer-family process and not a WLAN MAC. The four DOCSIS
+gateways (`CS_uBR7223_docsis2_slip_gtwy_adv`, `CS_uBR7246_docsis4_slip2_gtwy_adv`,
+`docsis2_slip8_gtwy_adv`, `docsis_cmts_server_adv`) each have an 8-channel bus transceiver, and
+our bus transceiver models carry one channel. So no device this landing completes does any work
+yet. The models are smoke-tested only (`sim/docs/bulk-import.md`).
 
 **The bulk import (`sim/bulk-import`, on its merge with main at `86158b6b`, #363), 2026-12-28:** the
 block above is `netlab_census --write` on the merged tree (GCC 15.2.0 Debug ASan/UBSan).
@@ -2497,7 +2517,7 @@ documents with `sim/tools/opnet/port_rank.py`'s registry list:
 |---|---|---|
 | the fourteen bridges and switches: `tr{2,4,8,16}_bridge_adv`, `tr{2,4,8,16,64}_switch_adv`, `tr{4,8,16,64}_layer4_switch_adv`, `tr8_switched_pkt_analyzer_adv` | `bridge_dispatch_v2` and the spanning-tree entity it creates | **ours**, the Ethernet module's bridge, not the reference's C; it had to learn that a `tr_mac_op_v2` is a port |
 | `tr_station_adv` | `tr_mac_interface`, a source (`bursty_gen`) and a `sink` | **ported this round**; the other two were there |
-| `tr_pkt_analyzer_adv` | `oms_resource_manager`, an analyzer | model-complete; its MAC's preset is not one of the two the model declares, and the extractor refuses it by name |
+| `tr_pkt_analyzer_adv` | `oms_resource_manager`, an analyzer | model-complete; its node model spells its MAC's `Default (Switch)` row out field by field, which the preset script refused by name; since the values are applied (section 2b, branch `sim/device-attrs-apply-mac`) the MAC gets the row, promiscuous |
 | `tr{4,8,16,32}_hub_adv` | `tr_hub_proc` | **missing.** One model short. Its C can be generated (below) and was not ported |
 | `tr_wkstn_adv`, `tr_server_adv`, `tr_printer_adv` | `arp`, the IP stack, and `dhcp_mgr`, `server_mgr` | two models short, neither a token-ring model |
 | the gateways, routers and firewalls | the same and `igrp`, `rrp_mgr`, and for some the FDDI, ATM, Frame Relay and LANE models | not token ring's to supply |
@@ -2550,9 +2570,10 @@ a 16 Mbit/s port cost 19, the cost of the transceiver model's own 100 Mbit/s def
 (`Network::add_link`; that an unstated channel follows its link is measured). The device
 library carries structure and no attribute values, so every MAC was a host's; which of its two
 presets each of the 304 token-ring MACs in 53 node models is given is now read from the `.nd.m`
-files by `sim/tools/opnet/census/nd_mac_parameter_presets.py` and committed as
-`sim/modules/model/library/devices/module_attr_presets.tsv` (46 host, 258 switch, one refused;
-`netlab_device_mac_presets_current` checks it). It reads `fddi_mac_v4`'s as well since
+files by `nd_mac_parameter_presets.py` (in `sim/tools/opnet/census/`) and committed as
+`module_attr_presets.tsv` in the device library (46 host, 258 switch, one refused; a ctest
+checked it). The script, the table and its check were removed on 2026-12-31 when the documents'
+own values replaced them (section 2b, "The values are applied"). It reads `fddi_mac_v4`'s as well since
 2026-12-22 (597 MACs in 84 node models, 117 host, 480 switch, two refused) and the coax MAC
 `eth_mac_v2`'s since 2026-12-23: 652 MACs in 97 node models, 142 host and 510 switch, the two
 refusals (`fddi_cache_server_adv`, `tr_pkt_analyzer_adv`, whose parameters are assigned no symbol
@@ -2570,7 +2591,8 @@ is left refused. Our `ethernet_mac_v2` keeps `MAC Parameters` as flat scalars, s
 `model::instantiate_device` expands its preset into `MAC Parameters.Promiscuous Mode` when it
 builds the module, and a value written afterwards still wins. Without that, a library switch or
 bridge built from its document dropped unicast for every station behind another port (K117,
-measured 50 frames in, 0 out; now 50 of 50). And an installed ICI carried what it held when
+measured 50 frames in, 0 out; now 50 of 50). The expansion went with the table on 2026-12-31: the
+document's carried `Default (Switch)` row is written into the same flat attributes (section 2b). And an installed ICI carried what it held when
 it was installed (finding K75).
 
 **`.pr.m` is not the end of the road: the reference's own `op_mko` turns one into C.** This
@@ -3009,12 +3031,13 @@ passes with no pin moved, and `netlab_census --write` leaves the census as it wa
 the third case that builds a library device, was not rerun: its `wlan_station_adv` document is the
 same before and after, and no code changed.)
 
-**The preset cross-check, and the 1,229 against 1,230.** `module_attr_presets.tsv` has 1,742
+**The preset cross-check, and the 1,229 against 1,230** (before the table was removed, 2026-12-31). `module_attr_presets.tsv` had 1,742
 rows: 513 "Default (Host)" and 1,229 "Default (Switch)". The documents reproduce every one of
 them: each Host row is a `restates` (it is the model's own default), each Switch row is
 `carried`, and every carried value of one MAC model is the same value
 (`test_device_library.cpp`, "the documents' typed MAC Parameters reproduce
-module_attr_presets.tsv"). The documents carry 1,230 for those four models, and the one more is
+module_attr_presets.tsv", which became "every carried MAC Parameters of the four MAC models is that
+model's Default (Switch) row" when the table went). The documents carry 1,230 for those four models, and the one more is
 the 1,230 the classifier counted (ethernet_mac_v2 719, tr_mac_op_v2 259, fddi_mac_v4 222,
 eth_mac_v2 30): the token-ring MAC of `tr_pkt_analyzer_adv`, whose node model spells "Default
 (Switch)" out field by field. `nd_mac_parameter_presets.py` reads spelled-out values for
@@ -3024,7 +3047,44 @@ MAC, spells out the default and is a `restates` here. The other two the script r
 ethernet_mac_v2 values it already maps.
 
 So when C applies the values, `tr_pkt_analyzer_adv`'s MAC becomes promiscuous, which the preset
-table never made it: a run change C has to show.
+table never made it: a run change C has to show. It does, and it is the one value that changes
+("The values are applied", below).
+
+**The values are applied, model family by model family (2026-12-31, branch `sim/device-attrs-apply-mac`).**
+`model::instantiate_device` now writes what the document carries for a processor or queue module,
+after the model's declared defaults (`Network::add_module`) and the transceiver's data rate, and
+before anything its caller sets, which still wins, as a scenario's value does over its node
+model's. A plain value is written when its kind agrees with the model's declaration
+(`model::kinds_agree`); a compound becomes the compound object the model reads
+(`model::write_compound`, moved from the network instantiator into
+`sim/modules/model/include/netlab/model/attr_write.hpp` so the two share it), which the model's
+attribute declarer then leaves alone at the start of the run; a model of ours that keeps the
+compound's one row as flat `<name>.<field>` attributes -- `ethernet_mac_v2`'s `MAC
+Parameters.Promiscuous Mode` -- gets the row that way, every field declared and of its kind, or
+none. Each value is reported on the `DeviceInstance` (`attrs`): applied, adapted, or not applied
+with the reason. No device is refused for a value it cannot take, so the census does not move.
+
+This first step applies the four MAC models' values (`eth_mac_v2`, `ethernet_mac_v2`,
+`fddi_mac_v4`, `tr_mac_op_v2`), 1,230 of them, and with them the preset table of finding K117 goes:
+`module_attr_presets.tsv`, `apply_module_attr_presets`, `nd_mac_parameter_presets.py` and its
+ctest, the `ethernet_mac_v2` expansion and refport's three `MAC Parameters preset` reads. Every
+other model's values are reported as not applied yet and the module keeps its defaults, as before;
+the reference's models come next and ours after their defaults are aligned (the scan above).
+
+What it moves, measured on `cb39e254` (this branch merged with main `f4d49fa9`) against
+`9c743063` (main `f4d49fa9` with the store tool alone), GCC 15.2 Release, both sides built in one
+tree. `netlab_device_store` (`sim/modules/model/tests/device_store_tool.cpp`) builds every library
+device -- 242 built, 159 refused, on both sides -- calls the declarers as a run does, and writes
+every attribute in the store by path from the node: 239,996 lines before, 238,541 after. With the
+child indices taken out of the paths, 1,456 lines differ and only two things: the 1,455 `MAC
+Parameters preset` strings are gone, and `tr_pkt_analyzer_adv`'s token-ring MAC has `Promiscuous
+Mode` 1 where it had 0 -- the one value the table never gave it (above). The indices move because
+the `MAC Parameters` compound is now created when the device is built, before the declarer creates
+the module's other compounds (`pkt_capture_mode`), where it used to be created after them; the
+models look their compounds up by name. Every `ethernet16_switch_adv` port MAC has `Promiscuous
+Mode` 1 before and after, so a switch built from its document still forwards unicast. The
+validation runs: **0 of 141 statistics moved**; every leaf equal in eth-coax-collisions (856),
+atm-uni-svc-call (820) and atm-cbr-ubr-priority (1,120).
 
 **The extractor was wrong once on the way.** Its older field reader stopped a quoted value at the
 first comma, so a promotion named "Delay, Jitter and Loss" had no name: 136 promotions across the
@@ -3059,14 +3119,15 @@ writes, `sim/tools/opnet/census/native_defaults/table.tsv`, is generated, and
 
 | verdict | attributes |
 |---|---:|
-| agrees (the same value, the same distribution spelled otherwise, or the name of the symbol whose value it is) | 107 |
-| DIFFERS or KIND (ours a string and the `.pr.m`'s a number, or the reverse) | 33 |
+| agrees (the same value, the same distribution spelled otherwise, or the name of the symbol whose value it is) | 107, and 108 since K220 closed |
+| DIFFERS or KIND (ours a string and the `.pr.m`'s a number, or the reverse) | 33, and 32 since K220 closed |
 | not mirrored: no `.pr.m` of that name (our `atm_uni`, `fr_switch`, `of_datapath_v13`, the `ns3_*` and transceiver models), one that does not decode (`mpls_mgr`), or no attribute this rule matches | 408 |
 
 Of the 33, seven are fields of a row template, a compound whose default has no rows, which a node
 that leaves the compound alone never reads (IS-IS's `Administrative Weight (Prefix)` and
 `Address Summarization`, OSPF's `External Route Information` and `Virtual Links`). The other 26
-are filed by model: `ip_dispatch`'s `gateway` (K220, verified by running a library router),
+are filed by model: `ip_dispatch`'s `gateway` (K220, verified by running a library router; closed 2026-12-30,
+branch `sim/ip-gateway-default`, which declares the `.pr.m`'s 1),
 `wlan_mac_interface` (K221), `mpls_config` (K222), `mpls_ldp_mgr` (K223), `ospf_v2` (K224), `bgp`
 (K225, sixteen rows, none read by either side) and `isis` with `eigrp` (K226). Each is aligned in
 a PR of its own, measured; `ip_dispatch` first.

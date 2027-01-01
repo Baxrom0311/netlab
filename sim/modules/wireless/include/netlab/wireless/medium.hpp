@@ -88,12 +88,24 @@ struct Reception {
     // The SNR of the reception's first segment, the value the reference's statistic holds from
     // the instant the reception starts (finding W45). Not a number until that segment closes.
     double first_snr_db = std::numeric_limits<double>::quiet_NaN();
+    // The channel match stage's verdict, taken before any receiver-side stage can change it
+    // (finding W62; see WirelessShared::set_rx_power_counts_channel_matched).
+    bool channel_matched = false;
 };
 
 // Shared, single-partition state. Every radio node and the medium live in one partition (the
 // same rule netmodel applies, and for the same reason: a radio's propagation delay varies with
 // mobility and its receiver group is global), so this is plain single-threaded state. Holding it
 // outside the modules is the pattern the Ethernet model uses for `EthShared`.
+// The placement on the earth a network's top object declares (the attributes named in
+// netmodel/geometry.hpp, which registry::instantiate copies from the document's `extensions`):
+// a `grid unit` of "degrees" (or 5, OPC_GRID_UNIT_DEG) places x and y as longitude and latitude;
+// otherwise `corner latitude` and `corner longitude`, both present, place a metre grid's
+// upper-left corner. Neither: nullopt, flat metres. The C shim's op_ima_obj_pos_get reads the same
+// (sim/modules/refport/src/opnet_c_shim.cpp), so a reference model sees the latitude and longitude
+// the medium measures with.
+std::optional<netmodel::EarthAnchor> earth_anchor_of(const process::Network& net);
+
 class WirelessShared {
 public:
     WirelessShared();
@@ -136,6 +148,21 @@ public:
 
     // ---- configuration (before the run) -----------------------------------------------------
     RadioPipeline& pipeline() { return pipeline_; }
+    // Finding W62, PLAUSIBLE. What a receiver's `received power (W)` statistic sums: every
+    // reception in progress (the default), or, when this is on, only those the CHANNEL MATCH stage
+    // made Valid -- whatever a later receiver-side stage did to the status. A reception the channel
+    // match made Noise (an overlapping but different band) still interferes; it only no longer
+    // moves the statistic the MAC senses carrier on. On a single channel the two are the same
+    // sum. `refport::install_wlan_stages` turns it on, for the reference's WLAN MAC.
+    // Finding W63. The network's placement on the earth (netmodel/geometry.hpp), or none for flat
+    // metres. With one, every distance the medium measures -- the receiver group's, the closure's,
+    // the propagation delay's and through it the power's -- is the chord between the two points'
+    // geocentric positions, as the reference's is. RadioMedium reads it from the network's top
+    // object at the start of the run (`earth_anchor_of`); `reset()` drops it.
+    void set_earth_anchor(std::optional<netmodel::EarthAnchor> a) { earth_ = a; }
+    const netmodel::EarthAnchor* earth_anchor() const { return earth_ ? &*earth_ : nullptr; }
+    void set_rx_power_counts_channel_matched(bool on) { rx_power_channel_matched_ = on; }
+    bool rx_power_counts_channel_matched() const { return rx_power_channel_matched_; }
     const RadioPipeline& pipeline() const { return pipeline_; }
     AntennaRegistry& antennas() { return antennas_; }
     ModulationTable& modulations() { return modulations_; }
@@ -225,6 +252,7 @@ public:
         std::vector<Reception> active;     // in arrival order
         std::map<RxKey, Reception> inbox;  // posted by the medium, not yet begun
         double total_power_w = 0.0;
+        double matched_power_w = 0.0;  // the receptions with `channel_matched` only
     };
     RxState& rx_state(std::size_t radio) { return rx_states_[radio]; }
 
@@ -232,8 +260,11 @@ public:
 
     // RNG stream of a receiver channel: the error stage must draw from a stream that belongs to
     // the receiver, never from a global generator, so the bit errors of a reception do not
-    // depend on what any other node did. Keyed by the receiver's dense radio index.
+    // depend on what any other node did. Keyed by the receiver module's name and the channel.
     rng::Rng& rx_rng(std::size_t radio);
+    // The random stream key of a node or module of the network this is installed in (its name's,
+    // process::Network::stream_key); the object id itself where there is no network or no key.
+    std::uint64_t stream_key_of(ObjId object) const;
     void set_seed(std::uint64_t s) {
         seed_ = s;
         prop_run_.seed = s;
@@ -260,9 +291,12 @@ private:
     std::vector<ChannelRef> all_rx_;
     std::map<std::size_t, std::vector<ChannelRef>> groups_;
     std::map<ObjId, std::size_t> by_channel_obj_;
+    bool rx_power_channel_matched_ = false;
+    std::optional<netmodel::EarthAnchor> earth_;
     bool writing_channel_attrs_ = false;  // make_radio_objects is writing what it already holds
     std::map<std::size_t, RxState> rx_states_;
     std::map<std::size_t, std::unique_ptr<rng::Rng>> rx_rngs_;
+    std::map<std::uint64_t, ObjId> prop_node_of_key_;  // whose key the propagation model was handed
     const process::Network* installed_in_ = nullptr;
     std::uint64_t seed_ = 1;
     std::uint64_t reception_counter_ = 0;

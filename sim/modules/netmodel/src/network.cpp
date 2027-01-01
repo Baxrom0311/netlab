@@ -2,6 +2,8 @@
 // Every node is one kernel module; all state of a node is touched only by that node's handler.
 #include "netlab/netmodel/network.hpp"
 
+#include "netlab/rng/name_key.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cassert>
@@ -28,6 +30,10 @@ struct Transmission {
     std::uint64_t id = 0;  // reception id on the receiving channel
 };
 
+// What sets a node's own generator and a receiver channel's apart from any other stream made of
+// the same name's key (rng::sub_key). ASCII "NODE_GEN" and "RX_CHAN_".
+constexpr std::uint64_t kNodeStreamSalt = 0x4E4F44455F47454EULL;
+constexpr std::uint64_t kRxChannelStreamSalt = 0x52585F4348414E5FULL;
 constexpr std::uint64_t pack(std::uint32_t hi, std::uint32_t lo) { return (static_cast<std::uint64_t>(hi) << 32) | lo; }
 constexpr std::uint32_t hi32(std::uint64_t v) { return static_cast<std::uint32_t>(v >> 32); }
 constexpr std::uint32_t lo32(std::uint64_t v) { return static_cast<std::uint32_t>(v & 0xFFFFFFFFu); }
@@ -159,6 +165,7 @@ struct LinkState {
 
 struct Network::Impl {
     std::uint64_t seed = 0;
+    rng::NameKeys stream_keys;  // every node's and receiver's key, by name (rng/name_key.hpp)
     std::vector<NodeState> nodes;
     std::vector<LinkState> links;
     StatRegistry stats;
@@ -994,6 +1001,10 @@ Result<NodeIndex> Network::add_node(std::string name, Position pos, Trajectory t
     if (I.attached) return fail(Errc::InvalidArgument, "network already attached");
     if (name.empty()) return fail(Errc::InvalidArgument, "node name must not be empty");
     if (I.node_by_name.contains(name)) return fail(Errc::Duplicate, "node '" + name + "' already exists");
+    // The node's random stream key is its NAME's, claimed before the node exists: a second name
+    // on the same key is refused by both names (rng/name_key.hpp).
+    const auto key = I.stream_keys.claim(name);
+    if (!key) return fail(Errc::Duplicate, "node '" + name + "': " + key.error());
     const auto idx = static_cast<NodeIndex>(I.nodes.size());
     I.node_by_name.emplace(name, idx);
     NodeState ns;
@@ -1001,7 +1012,10 @@ Result<NodeIndex> Network::add_node(std::string name, Position pos, Trajectory t
     ns.pos = pos;
     ns.traj = std::move(trajectory);
     ns.ids = packet::PacketIdGenerator(static_cast<std::uint16_t>(idx & 0xFFFFu));
-    ns.rng = rng::Rng(I.seed, 0, idx);
+    // Keyed by the node's name and not by its index, so that the order nodes are added in does
+    // not decide what a node draws (rng.md, "A stream is keyed by a name"). Until 2026-12-31:
+    // Rng(seed, 0, index).
+    ns.rng = rng::Rng(I.seed, rng::sub_key(*key, kNodeStreamSalt), 0);
     I.nodes.push_back(std::move(ns));
     return idx;
 }
@@ -1050,12 +1064,22 @@ Result<ModuleIndex> Network::add_receiver(NodeIndex n, std::string name, LinkKin
         r.info.attrs = std::move(ca);
         ms.rx.push_back(std::move(r));
     }
+    // Receiver-channel random streams depend only on (seed, the receiver's full name, channel):
+    // identical for any partitioning, and for any order the nodes and modules were added in.
+    // Until 2026-12-31 the node's and the module's indices stood where the name's key does. The
+    // key is claimed before the module exists, so a colliding name is refused and nothing is left
+    // half added.
+    if (n >= impl_->nodes.size()) return fail(Errc::UnknownName, "no such node");
+    const std::string full = impl_->nodes[n].name + "." + ms.name;
+    for (const auto& m : impl_->nodes[n].modules)
+        if (m.name == ms.name) return fail(Errc::Duplicate, "module '" + ms.name + "' already exists in node " + impl_->nodes[n].name);
+    const auto key = impl_->stream_keys.claim(full);
+    if (!key) return fail(Errc::Duplicate, "receiver '" + full + "': " + key.error());
     auto res = add_module_common(impl_->nodes, n, std::move(ms), impl_->attached);
     if (!res) return res;
-    // Receiver-channel random streams depend only on (seed, node, module, channel): identical for any partitioning.
     auto& mod = impl_->nodes[n].modules[*res];
     for (std::uint32_t ch = 0; ch < mod.rx.size(); ++ch)
-        mod.rx[ch].rng = rng::Rng(impl_->seed, 1, (static_cast<std::uint64_t>(n) << 32) | (static_cast<std::uint64_t>(*res) << 16) | ch);
+        mod.rx[ch].rng = rng::Rng(impl_->seed, rng::sub_key(*key, kRxChannelStreamSalt), ch);
     return res;
 }
 

@@ -40,6 +40,11 @@ Packet Packet::create(PacketIdGenerator& ids, SimTime now, std::shared_ptr<const
     Packet p;
     auto* r = res_of(pool);
     p.body_ = std::allocate_shared<Body>(std::pmr::polymorphic_allocator<Body>(r), r, ids.next(), now, std::move(fmt));
+    // Finding W65: the reference's kernel stamps a packet when it creates it, so one nothing
+    // stamped reads its creation time (sim/tools/opnet/probes/w65-pk-stamp/run.txt, A1 and C1).
+    // The stamping module is the creating one; this layer does not know it, the KP that creates
+    // the packet sets it (process/src/kp.cpp).
+    p.body_->attrs.stamp_time = now;
     return p;
 }
 

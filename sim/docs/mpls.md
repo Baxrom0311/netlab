@@ -248,6 +248,27 @@ object id, so each reads the interface off its own module over its own copy -- w
 Tests 38 to 40 are reference comparisons against a captured `opnet.ref`, which does not exist
 yet (see `sim/HANDOFF.md`); they are listed as open items below.
 
+**A failed node's LDP since finding K154 (2026-12-31).** A node a failure of the run disables
+takes no interrupt until its recovery, and nothing is deferred (`sim/docs/process.md` 8.1c,
+measured in the reference for a node failed in the middle of a run by run `k` of the
+`node-link-fail` probe, where a failed node's scheduled self interrupts never arrive, then or
+after). Two consequences for this module follow, pinned in `test_processes.cpp` ("the LDP path
+writes the reroute time and the recovery time"). They are DERIVED from the reference's source and
+that rule, not observed on the reference: no run of the reference's MPLS models across a node
+failure has been made, and a VM probe of the first (a node down from 45 s to 70 s on a single
+path: its hello count at 90 s, its neighbour's adjacency, whether the LSP comes back) is planned.
+
+- **A hello that falls in an outage ends the node's hellos.** `mpls_discovery_mgr` schedules each
+  hello from the one before (`mpls_discovery_mgr.pr.c:184-188`) and handles no failure or
+  recovery, so the node sends no hello again after it recovers, and a neighbour that tore its
+  adjacency down at the failure never forms it again. An outage between two hellos leaves the
+  chain whole.
+- **`LSP.LSP Recovery Time` is written only for an LSP re-signalled while the failed node is still
+  down** -- around it, over another configured route. On a single path the LSP can come back only
+  through the node after its recovery, and `mpls_mgr` clears the LSP's `failed` on that recovery
+  notification first, so nothing is written. Until K154 the failed node's processes went on, the
+  LSP came back through it before its recovery, and the test recorded 10.004.
+
 ## Open items
 
 * **`Label Space Allocation` is declared and never applied.** `attributes.cpp` publishes the

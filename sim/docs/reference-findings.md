@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 108
+    open findings: 113
 
 ## Settled by a reading, and NOT a finding
 
@@ -4409,6 +4409,10 @@ should not spend it again.
   as `:250-259` and `:275-284` do (`nl_wlan_power_beacon_eval` in
   `sim/modules/refport/src/ref_wlan_power.c`; `sim/validation/cases/wlan-11e-study.md`, section 4).
   The `Accept` write still stops the run.
+- **The `Accept` write no longer stops the run (2026-12-31, `sim/wlan-hcf-roaming`):** the stage
+  makes it, `wlan_power.ps.c:199-201` verbatim (`nl_wlan_power_neighbor_reject`), and a wlan_ecc
+  stage installed with it rejects the marked frame as `wlan_ecc.ps.c:59-63` does
+  (`sim/validation/cases/wlan-11e-study.md`, section 7). Test: `netlab_refport_tests "[w35][accept]"`.
 - **Fixed, everywhere (2026-12-30):** `refport::install_wlan_stages`
   (`sim/modules/refport/src/ref_wlan_stages.cpp`) installs `wlan_txdel`, `wlan_ber` and this stage
   together, and every pipeline that carries the reference's MAC calls it: the two-station refmac
@@ -4919,6 +4923,24 @@ should not spend it again.
   agree on.
 - **What would settle it:** more seeds on the reference side. At 200 runs the standard error of
   its station rate would be near 0.004, and 2.03 against 2.00 would be eight of them.
+- **Under other draws, 2026-12-31.** The "six switch rates are inconclusive" of the title was
+  the verdict of one draw, the one the object-id stream key gave the declared seeds; "ours
+  happens to sit low, 13.143" above is that draw. With streams keyed by name
+  (`sim/docs/rng.md`) the declared seeds read 21 pass in all three cases. The finding itself
+  does not depend on the draw: over 16 re-draws of every stream (the name key with a salt,
+  twenty seeds each; producer `netlab-validate run <case>`, GCC 15.2 Release, branch
+  `sim/rng-stream-key-note` with the library code of `ef1bb626`) `SWITCH A` of `stb-initial`
+  receives 13.312 frames a second on average, which is the configured 13.333 to 0.2 %, and
+  reads under the reference's 13.593 in 16 of 16, by 1.36 to 3.57 %, 2.06 % on average;
+  `SWITCH B` by 2.22 % (1.13 to 3.62), `ROOT` by 1.69 % (0.99 to 2.91), each in 16 of 16. In
+  `stb-new-root` and `stb-new-port-path-cost` the same switches read 1.1 to 2.1 % under on
+  average, again in 16 of 16. How many of the 21 numbers of a case the band calls inconclusive
+  is the draw's: `stb-initial` 0 in 14 re-draws, 2 in one and 7 in one; `stb-new-root` 0 in 15
+  and 2 in one; `stb-new-port-path-cost` 0 in 14, 2 in one and 4 in one; no fail in any. The
+  three gates in `sim/modules/validate/CMakeLists.txt` state that spread since the same day:
+  no fail, and at most 7, 2 and 4 inconclusive. The caps are wide because of one re-draw of the
+  16, the one that gave 7, 2 and 4 together; `stb-initial`'s 16 counts are 14 times 0, once 2
+  and once 7.
 
 ### W51 — the kernel wrote no statistic of its own for a queue module; the reference's writes the queue's size at every insertion and removal and the queuing delay at every removal
 
@@ -5068,6 +5090,378 @@ should not spend it again.
   before the adapter (1 failed assertion at `6089f5b2`); the two through a switch were written
   after it. 190 assertions in 4 cases at `90b5855b` (2026-12-31, GCC 15.2 Debug with ASan and
   UBSan).
+
+### W54 — on a link object, a transmission the MAC jammed and aborted kept the far receiver busy for the whole frame; the reference's hub sees it fall after the jam and releases its stations then
+
+- **Module:** ethernet (transceiver; seen through the hub)
+- **Status:** closed 2026-12-31 on branch `sim/eth-hub-contention`, VERIFIED by reading the
+  reference's hub and MAC against ours, by this product's own recorded series of one run, and by
+  a test that was red before the change. See **Fixed**.
+- **Reference:** `~/netlab-oracles/opnet/generated-pr/ethernet/ethernet_hub_v2.pr.c`, the reference's hub as op_mko generated it:
+  a second receiver going busy takes the hub from `dfr_on` to `collsn`, which sends
+  `EthC_Collision_On` to the two colliding clients after their link delay, and to `hold`; `hold`
+  leaves for `dfr_off` on `RX_BUSY_LOW && num_rx_busy==0`, and `dfr_off` sets every client's
+  deference to end at `op_sim_time () + link_del + INTERFRAME_SPACING` and wakes it then. In
+  `~/netlab-oracles/opnet/generated-pr/_control/ethernet/ethernet_mac_v2.pr.c` a MAC told of a
+  collision jams for `JAM_SIZE / bit_rate` (line 2599, 32 bit times) and then aborts its
+  transmitter, which ends the transmission at the hub's receiver; backoff is drawn at line 2732
+  from a range doubled up to the tenth collision (lines 2723-2728). So a collision costs the hub
+  the jam and one interframe gap, and the two stations start again together only if they drew the
+  same number of slots.
+- **Ours:** `sim/modules/ethernet/src/hub.cpp` and `sim/modules/ethernet/src/mac.cpp` follow
+  those states and that arithmetic; read side by side on 2026-12-31 they differ in nothing this
+  finding needs. `sim/modules/ethernet/src/transceiver.cpp`: the transmitter the MAC aborts tells
+  the far receiver with a remote interrupt, and it took that receiver from its attribute
+  `peer rx` alone. Only this module's own builder writes that attribute
+  (`sim/modules/ethernet/src/builder.cpp`, `connect`). A network joined by link objects
+  (`Network::add_link`), which is every network built from the device library, has none, so the
+  abort went nowhere and the far receiver stayed busy until the end of the frame it had been
+  told to expect. The same builder writes the link's `delay` onto each transceiver, and a link
+  object keeps it on the link: the transmitter (the abort's travel time), the hub (`link_del` of
+  each client, which times the collision signal and the end of deference) and the MAC (its
+  warning that the delay exceeds the slot time) read the transceiver and so read zero.
+- **What differs:** after a collision on a hub of library devices the hub stayed in `hold` for
+  the longer frame's whole transmission time and released both stations together after it. A
+  backoff shorter than the frame had run out by then, so both started at the release and
+  collided again, and again, until the backoff range outgrew the frame: a 1024-byte frame at
+  10 Mbit/s lasts 16.4 slot times, so the first four collisions (ranges 2, 4, 8 and 16 slots)
+  could not separate the two stations. Each of those collisions also cost a frame time instead
+  of the jam.
+- **Observable:** the draft case `rpg-self-similar-vs-exponential`, seed 1415, GCC 15.2 Debug with
+  ASan and UBSan, at `86f55311` (2026-12-31), against the reference's capture of the same case
+  (twenty runs, 2026-12-25). `regular_3` shares a hub with one switch port, each side offering
+  about 378 frames a second:
+
+  | `regular_3` | reference, mean of 20 runs | ours, seed 1415 |
+  |---|---|---|
+  | `queue.queue size (packets)`, time average | 0.271642 | 13.5336 |
+  | `queue.queuing delay (sec)`, mean | 0.000716798 | 0.0359282 |
+  | `Ethernet.Delay (sec)`, mean | 0.00270867 | 0.0386435 |
+  | `Ethernet.Transmission Attempts`, mean | 1.49689 | 1.55306 |
+
+  Frames by the number of attempts they took, seed 1415 on both sides (the seeds do not pair;
+  the shapes do not depend on that):
+
+  | attempts | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | reference `regular_3` | 27891 | 5702 | 2705 | 1141 | 441 | 239 | 148 | 80 | 17 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
+  | ours `regular_3` | 31546 | 3159 | 374 | 32 | 3 | 892 | 440 | 236 | 208 | 209 | 256 | 133 | 36 | 12 | 3 | 2 |
+  | reference `self_similar_1` | 31803 | 5857 | 1608 | 575 | 238 | 186 | 127 | 86 | 92 | 73 | 53 | 36 | 26 | 12 | 9 | 4 |
+  | ours `self_similar_1` | 31952 | 1874 | 175 | 21 | 9 | 540 | 282 | 161 | 153 | 113 | 76 | 40 | 29 | 16 | 8 | 7 |
+
+  The reference's count falls steadily; ours is nearly empty from 3 to 5 and has a second hump
+  from 6. In the same run of ours the first frame of `regular_3` took 6 attempts in 5.0885 ms,
+  six frame times, and the hub's receiver from `regular_3` stayed busy from 0.8498 ms to
+  1.6898 ms after a collision whose two transmitters had stopped at 0.8530 ms. The station's
+  collision sample sits at 0.8498 ms, the instant the hub's receiver rose: no link delay.
+- **Fixed:** `sim/modules/ethernet/src/topology.cpp` gains `link_delay_of`, the link object's
+  `delay` where there is a link and the transceiver's own attribute otherwise; the transmitter,
+  the hub and the MAC read the delay through it, and the transmitter takes its far receiver from
+  `peer_receiver_of`, which already read the link. Swept on 2026-12-31: `peer rx` has those two
+  readers and no third, and outside the reference's ported models no other
+  `op_intrpt_schedule_remote` or `op_intrpt_force_remote` in the tree goes to a link's far end.
+  The MAC's reader changes a log line only and has no test of its own. A network made by this
+  module's own builder is unchanged: it writes both attributes and has no link object.
+- **Tests:** `netlab_device_coverage_tests "[w54]"`
+  (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`): two library stations on a
+  library hub over link objects of 100 Mbit/s and 1 us, given a frame at the same instant. Each
+  MAC's first collision sample comes 2 us after the start and each receiver of the hub is busy
+  for 2.32 us, the jam and two link delays. Red at `c061bdb6`, GCC 15.2 Debug with ASan and
+  UBSan: 4 of 148 assertions failed, the receivers busy for 82.08 us; with the change, 148 of
+  148, and `netlab_ethernet_tests` 1441 assertions in 118 test cases.
+
+### W60 — under the reference's MAC the medium pruned receiver groups by band with no roaming exemption, so a station scanning another channel never heard that channel's access point
+
+- **Module:** wireless, refport
+- **Status:** closed 2026-12-31 by fix (branch `sim/wlan-hcf-roaming`), VERIFIED by running it:
+  with the fix (and W62) every station of WLAN-11e_study leaves BSS 1, joins BSS 2 and then BSS 3,
+  0.02 to 0.12 s after the reference's stations do (W63); with this fix reverted alone they do not
+  (figures below)
+- **Reference:** `/home/user/opnet_std/pipeline_stages/wlan_rxgroup.ps.c:116-131`: the reference's
+  receiver-group stage leaves out the transmitter's own node, and other subnets in subnet
+  efficiency mode, and nothing else. The band test is `wlan_rxgroup_reduce`,
+  `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:635-807`, which the MAC calls once its
+  channel is settled (`wlan_mac.pr.c:8405`, `wlan_mac_hcf.pr.c:12433`) and which keeps a receiver
+  whose band does not overlap when its node or the transmitter's can roam (`:736-783`). A scanning
+  station retunes both its channels (`wlan_set_transceiver_channel`, `:967-985`), called from
+  `wlan_mac_hcf.pr.c:10532` each scan timeout and from `:11501`.
+- **Ours:** `sim/modules/wireless/src/pipeline.cpp`, `stages::rxgroup`, which applies the band
+  test of `wlan_rxgroup_reduce` itself (finding W16) for this product's own MAC, which does not
+  call it, with the roaming predicates empty; `sim/modules/refport/src/ref_wlan_stages.cpp`,
+  `install_wlan_stages`, which left that stage in place under the ported MAC.
+- **What differs:** the ported MAC's reduce reads the group our stage made
+  (`op_radio_txch_rxgroup_get`), so it began from a group the receivers on other channels had
+  already left, and a reduce only removes. The three BSSs are on channels 6, 11 and 5
+  (`sim/validation/cases/wlan-11e-study.md`, section 1). A station that has lost BSS 1 scans
+  channel 11 first, two and a half beacon intervals at a time (`wlan_mac_hcf.pr.c:10519-10542`),
+  but the QAP of BSS 2 transmits to the group computed while the station was on channel 6, so its
+  beacons never reach the station.
+- **Observable:** traced with gdb on the Clang 21.1.8 Debug build of `b14c2c2c` (seed 1415, 300 s):
+  the eight stations ran 8193 scan timeouts between 229.68 s and 300 s, and all 4351 beacon
+  evaluations made in scan mode were of beacons not received
+  (`wlan_ap_reliability_eval (..., OPC_FALSE, ...)`, from `wlan_power.ps.c:246-259`). No station
+  joined another BSS. In each of the reference's twenty runs every station joins BSS 2 between
+  230.9 and 274.2 s (`sim/tools/opnet/probes/wlan-11e-study/ref-roam.txt`).
+- **Fixed:** `install_wlan_stages` rebuilds the receiver-group stage from the pipeline's own
+  criteria (`RadioPipeline::rxgroup_criteria`) with `prune_non_overlapping` off, so the reduce the
+  ported MAC runs is the only band test, as in the reference. Where nothing roams the reduce ends
+  with the same group, and no existing case moved (the comparison in
+  `sim/validation/cases/wlan-11e-study.md`, section 9). Test: `netlab_wlan_11e_moving` requires
+  every station to join BSS 2 by 300 s. With the medium's pruning turned back on alone, on the
+  merged tip (Clang 21.1.8 Debug with ASan and UBSan, `46eaeb48`, 2026-12-31), the test fails: every
+  station loses BSS 1 (Background-1 at 229.625 s, Voice-1 at 266.101 s) and none joins BSS 2 (8
+  failed checks, one a station).
+
+### W61 — WLAN-11e_study's three access points generated traffic here; the reference's send nothing
+
+- **Module:** validate (case WLAN-11e_study)
+- **Status:** closed 2026-12-31 by fix (branch `sim/wlan-hcf-roaming`), VERIFIED by measurement on
+  both sides (figures below)
+- **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_station_adv.nd.m` promotes
+  `source.Traffic Generation Parameters` as the node's own; the scenario leaves the access points
+  at "None", a compound with no rows, so their sources never start. `wlan_mac_hcf.pr.c:2443-2446`
+  writes `Wireless Lan.Load` for each packet a source hands the MAC.
+- **Ours:** `sim/modules/validate/src/case_wlan_11e.cpp` set the source of the eight stations and
+  left the access points' at this product's `bursty_source` defaults
+  (`sim/modules/apps/src/traf_gen.cpp`: start constant (5.0) s, ON exponential (10) s, OFF
+  exponential (90) s, exponential (1024)-byte packets every exponential (1) s).
+- **What differs:** in the reference each access point's `Wireless Lan.Load (bits/sec)` is 0 in
+  both windows of all twenty seeds (`sim/tools/opnet/probes/wlan-11e-study/ref.samples`). Ours,
+  twenty-run means over [10, 180) and [180, 720): `nQAP` 1016 and 886 bit/s, the Default QAP 736
+  and 816, the Reversed QAP 800 and 942 (producer: `reduce11e.py ours` on the twenty
+  `netlab_wlan_11e_tests "[.w11e-seed]"` runs of `b14c2c2c`, Release GCC 15.2, 2026-12-31).
+- **Observable:** the access points' load, the packets they sent to the stations, and the past
+  interrupts below.
+- **Fixed:** the access points' `Start Time` is `Never`. Test: `netlab_wlan_11e_moving` requires
+  the three access points' load to be 0. With the fix reverted alone, before W62 (Clang 21.1.8
+  Debug at `86ef6c5e`), the moving test's run reported 4486 interrupts scheduled in the past and
+  stopped at the first check; with the fix the same run reported none (it still failed then, on
+  W62, with no station roaming).
+
+### W62 — a receiver's received power summed the frames the channel match had made noise, so an overlapping channel's beacons carried a sub-threshold frame over the carrier threshold and the reference's MAC stopped transmitting
+
+- **Module:** wireless, refport
+- **Status:** closed 2026-12-31 by fix (branch `sim/wlan-hcf-roaming`), PLAUSIBLE: which receptions
+  the reference kernel's `received power` statistic sums is not in any source on this machine. The
+  fix is the one rule found that both of the reference's WLAN scenarios measured here agree with
+  (figures below); a probe in the reference would settle it.
+- **Reference:** `/home/user/opnet_std/pipeline_stages/wlan_chanmatch.ps.c:36-50` (a frame in an
+  overlapping but different band is NOISE); `/home/user/opnet_std/pipeline_stages/wlan_power.ps.c:178-303`
+  (the lock; `:264-268`, a frame arriving while the receiver is locked becomes noise; `:292-303`,
+  every frame above the threshold extends `rx_end_time`, locked on or not);
+  `wlan_mac.pr.c:306-307`, the MAC's carrier sense on the statistic, through `rxstat`'s thresholds
+  (finding K115); `wlan_mac.pr.c:8066-8073`: in BACKOFF a rise of the statistic over the threshold
+  pauses the backoff until a frame is handed up or the beacon time comes.
+- **Ours:** `sim/modules/wireless/src/medium.cpp`, `RadioReceiver::publish_power`, which wrote the
+  sum over every reception in progress.
+- **What differs:** at nQAP (channel 6), once the first station's frames fall under the -95 dBm
+  threshold, about 229.6 s, the beacons of the Reversed QAP (channel 5, every 15 ms, 2.18e-14 W at
+  nQAP) overlap them: 3.159e-13 W and 2.18e-14 W sum over the threshold, 3.1623e-13 W, and neither
+  frame locks the receiver or is handed up. In seed 1415 nQAP never transmitted again: its beacon
+  flag stayed set from 229.62 s, Background-1 evaluated no beacon after 229.60 s, and no station
+  lost its AP or roamed (gdb, Clang 21.1.8 Debug build of `86ef6c5e`). In 8 of the 20 declared
+  seeds over 720 s the run instead reported 585 to 25 528 interrupts scheduled in the past (Release
+  GCC 15.2 at `86ef6c5e`). The reference's twenty runs show neither: each ran its 720 s with three
+  log entries, all notices, and every station roamed twice
+  (`sim/tools/opnet/probes/wlan-11e-study/PROVENANCE.txt`, `ref-roam.txt`).
+- **Observable:** a station's or access point's carrier sense whenever a frame on an overlapping
+  but different channel arrives during a sub-threshold one: the MAC's `received power` statistic,
+  and in WLAN-11e_study whether nQAP keeps sending beacons after 229.6 s and the stations roam.
+- **Ruled out:** summing only the receptions that end Valid, which also ends this. A frame made
+  noise because the receiver was locked (`wlan_power.ps.c:264-268`) then ends with no fall of the
+  statistic, and the MAC stays busy. The long PCF gate failed with it, from a Release tree at
+  `b14c2c2c`: seed 1971's global throughput 0 and nine more seeds 0.2 to 78 % of the reference's
+  331 336 bit/s; it was reverted. Leaving out only the channel match's noise is the old sum
+  wherever every transmitter shares the receiver's channel, which is every other WLAN case.
+- **Fixed:** with the reference's stages installed, the statistic sums the receptions whose
+  channel match was Valid (`WirelessShared::set_rx_power_counts_channel_matched`, set by
+  `refport::install_wlan_stages`); interference still sums all of them. Tests:
+  `netlab_wireless_tests "[w62]"`, `netlab_refport_tests "[w62]"`, and `netlab_wlan_11e_moving`,
+  which passes in 156 s (Clang 21.1.8 Debug with ASan and UBSan at `eb3bc344`). With the flag
+  turned off alone, the refport `[w62]` test and the moving test fail: in 300 s no station's AP
+  connectivity changes (nine failed checks).
+
+### W63 — every station lost its first AP 0.02 to 0.12 s later than in the reference: the reference measures distances on the earth
+
+- **Module:** netmodel, wireless, refport, registry (case WLAN-11e_study)
+- **Status:** closed 2026-12-31, VERIFIED by measurement on both sides and by prediction: geometry
+  alone gives all sixteen loss times of seed 1415 on each side to the beacon. Open from earlier the
+  same day as a difference whose cause was not established.
+- **Reference:** `/home/user/opnet_std/std/wireless_lan/wlan_support.ex.c:1099-1172`
+  (`wlan_ap_reliability_eval`: a beacon not received multiplies the reliability by 0.8, and under
+  0.5 the station scans); `/home/user/opnet_std/pipeline_stages/wlan_power.ps.c:72-83` (the path
+  loss from `OPC_TDA_RA_START_DIST`) and `:223-259` (a beacon under the reception threshold is
+  evaluated as not received); the placement of the network, finding K84.
+- **Ours:** `sim/modules/netmodel/src/geometry.cpp` (`metre_grid_lat_long`, `geocentric`,
+  `earth_distance`), measured through by `sim/modules/netmodel/src/pipeline.cpp` (closure and
+  propagation delay) and `sim/modules/wireless/src/pipeline.cpp` (the receiver group); the
+  placement read by `wireless::earth_anchor_of` in `sim/modules/wireless/src/medium.cpp`, and
+  declared by `sim/modules/validate/src/case_wlan_11e.cpp`.
+- **What differs:** (until the fix; the cause) the reference has no network that is not on its map.
+  `WLAN-11e_study.nt.m` puts its metre subnet `WLAN Network` in the degree world at longitude
+  -53.212, latitude 24.871, spans 0.679 by 0.496 degrees, and the reference measures the distance
+  between two nodes as the chord between their geocentric points, each point's longitude divided by
+  the cosine of its own latitude (K84). That mapping is not a rigid motion: 30 km east of the
+  subnet's corner, a station 654 m north of the access point is about 1 m further from it on the
+  earth than on the grid (890.035 against 889.056 m at one point of Video-1's path). Ours measured
+  flat metres, so each station's received beacon power crossed -95 dBm (954.150 m in free space at
+  2.437 GHz with c = 3e8) later. The counting was the same on both sides -- four beacons in a row
+  under the threshold, the -1 written when the fourth ends, on the 0.02 s beacon grid plus the
+  beacon's airtime -- and so was every other piece of the roam. The lag grew with the station's
+  north-south offset: one beacon for Best Effort-2 (85 m), six for Video-1 (654 m).
+  `sim/tools/opnet/probes/wlan-11e-study/w63_earth.py` predicts, for every station and both BSS
+  losses, the reference's time from the earth distance and ours (before this) from the flat one,
+  each to the beacon (the -1 is written at the end of the predicted beacon, or at the MAC's next
+  event within 0.015 s). A network may now declare where it is (`corner latitude`, `corner
+  longitude` or `grid unit` "degrees" on its top object, from the document's `extensions`), and the
+  medium then measures every distance as the reference does; WLAN-11e_study declares the subnet's
+  corner. A network that declares nothing keeps flat metres and every distance it had.
+- **Measured at the fix:** the twenty seeds (`2dbeb87b`, Release GCC 15.2, `netlab_wlan_11e_tests
+  "[.w11e-seed]"`, compared with the capture by `sim/tools/opnet/probes/wlan-11e-study/roamcmp.py`,
+  2027-01-01). Of the 160 station-runs, 155 pass through the same sequence of BSSs as the
+  reference's; of their 620 changes after the first association, 160 are at the reference's time to
+  1e-9 s, 442 within one 20 ms beacon interval and 18 further, against 10, 54 and 568 before the
+  fix. The first loss of BSS 1 is within one beacon in 152 of the 155 (exact in 36); before, in 12.
+  The changes that are not exact are the beacons themselves: an access point sends its beacon when
+  the medium lets it, which the traffic of each run decides. Seed 1415 is identical on both sides to
+  0.1 s for every station. Left over, and not geometry: in seed 4944 five of our stations lose BSS 2
+  together at 477.96 s, and in seed 6939 two of the reference's lose BSS 1 together at 253.98 s and
+  rejoin it 0.55 s later; a burst of beacons missed at the same instant by stations at different
+  distances, which only one side has, in one seed each. Every first-roam statistic is now inside its
+  band (six were outside). W64's excess is unchanged, and now stands with the same roam times on
+  both sides. The same seeds on the merge with main `e2ace695` (`024c8971`, which has W65) give the
+  same figures, change for change. Under the name stream key (on the merge with main `dbcce7d4`,
+  `5fde1109`, same build and tools, 2027-01-01), another draw: 158 station-runs through the
+  reference's sequence; 160 changes exact, 450 within a beacon, 22 further; the first loss within a
+  beacon in 155 of 158; every first roam inside; of 79 statistics 9 equal, 63 inside and 7 outside,
+  W64's seven. Seed 4944's burst is not in this draw; the reference's seed 6939 keeps its own.
+- **Observable:** the AP connectivity of every station, and the throughput and delay around each
+  roam.
+- **Tests:** `netlab_netmodel_tests` ("metre_grid_lat_long and geocentric give the reference's
+  figures (K84's probe)", "earth_distance is the geocentric chord, and longer than the grid's where
+  latitudes differ (W63)", "radio_closure and radio_propdel measure through the network's placement
+  when it has one (W63)"); `netlab_wireless_tests` (the receiver group, closure and propdel, and
+  the medium reading the placement); `netlab_refport_tests` ("op_ima_obj_pos_get places a metre
+  grid at the corner the network declares"); `netlab_registry_tests` ("the document's placement on
+  the earth goes onto the top object"); `netlab_wlan_11e_moving` (each station loses BSS 1 within
+  one beacon interval of the reference's time in seed 1415).
+
+### W64 — after the first roam the two QAPs forward more, and the global media access delay is three times the reference's
+
+- **Module:** refport (case WLAN-11e_study)
+- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides; its cause is
+  not established
+- **Reference:** `wlan_mac_hcf.pr.c:11202-11330` (`wlan_hcf_sv_reset`: the frames a station could
+  not send in its old BSS are recovered for the new one, or discarded) and `:8944-8955` (an access
+  point hands a frame whose destination is outside its BSS to its higher layer, and counts it in
+  its throughput and delay).
+- **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
+  product's kernel and medium (`sim/modules/wireless/src/medium.cpp`).
+- **What differs:** over [180, 720), twenty-run means, ours then the reference's: the Default
+  QAP's throughput 24 274 and 19 739 bit/s (+23.0 %, band 6 %), the Reversed QAP's 14 920 and
+  10 505 (+42.0 %, band 7 %), the global throughput 756 771 and 746 440 (+1.38 %, band 0.7 %), the
+  global media access delay 0.0318 and 0.0110 s (+189 %, band 20 %). The Reversed and Default
+  QAPs' delay, over our samples W65 leaves finite: 2.80 and 1.85 s against the reference's 1.24 and
+  0.68 s. In seed 1415, 465 of our media access delay samples in the window are over 1 s; the
+  longest, 17.1 s at 256.19 s, come when Video-1 joins BSS 2 after scanning from 239.1 s. Every other throughput and
+  load of the window is inside its band, and every statistic of [10, 180) is. Producer as for W63.
+- **Re-read after W63 and W65 (2027-01-01):** the twenty seeds on the merge of W63 with main
+  `e2ace695` (`024c8971`, Release GCC 15.2, `reduce11e.py` and `band_rule.py` against the capture)
+  leave W64 where it was, now with the reference's roam times: the Default and Reversed QAPs'
+  throughput 24 397 and 14 988 bit/s, the global throughput 756 803, the global media access delay
+  0.0318 s, the Reversed and Default QAPs' delay 2.78 and 1.84 s, the global delay 0.124 s, all
+  seven still outside, and they are the only statistics outside. The late roams were not its cause.
+  In seed 1415, where every station's roams are the reference's to 0.1 s, the excess is all in the
+  media access delays over 1 s (`sim/tools/opnet/probes/wlan-11e-study/long_mad.py`, same build and
+  day): 471 of ours against 84 of the reference's, summing to 3 987 and 1 147 s, every one of them
+  on both sides in [240, 260) or [480, 500), while stations scan and join, and the longest at the
+  same instant on both sides (17.06 s at 256.063 here, 16.92 s at 256.061 there, Video-1 joining
+  BSS 2). The samples under 1 s average 0.00151 s here and 0.00174 s there. Under the name key
+  (`5fde1109`, 2027-01-01) the same seven are outside (the global media access delay +194.6 %, the
+  Default and Reversed QAPs' throughput +23.6 and +42.0 %), and seed 1415 has 502 samples over 1 s
+  summing to 4 007 s, in the same two windows. That suggests, without showing it, that around a roam
+  we send frames which waited long and which the reference drops or never queues; the next place to
+  look is what `wlan_hcf_sv_reset` keeps and what a station queues while it scans.
+- **Observable:** the throughput and delay of the two QAPs, and the global media access delay and
+  throughput after the first roam.
+
+### W65 — a frame that was never stamped gave a delay of -3e100 here; the reference's kernel stamps every packet when it creates it
+
+- **Module:** packet, process (kernel procedures), refport
+- **Status:** closed 2026-12-31, VERIFIED on the reference by a probe
+  (`sim/tools/opnet/probes/w65-pk-stamp/NLPSmk.em.c`, output `run.txt`, the same day). Open from
+  earlier that day as a difference whose reference answer was not known. One part stays
+  unverified: whether `op_pk_copy` keeps the stamp or gives the copy a new one (below).
+- **Reference:** `/home/user/opnet_std/kernel_include/op_kp_cover.h:1000`: `op_pk_stamp_time_get`
+  reads the packet body's `_op_stamp_time` (`p_pk_type.h:46`). What the kernel puts there, measured
+  by the probe: a packet `op_pk_create` made at 1.25 s and nothing stamped reads 1.25 s and the
+  creating module, at 1.25 s and still at 2.5 s (cases A1, C1); a segment a segmentation buffer
+  gives out is a new packet, stamped when it is taken out -- 2.5 s for a segment taken at 2.5 s of
+  a packet stamped at 1.25 s (B0, C2, D1); reassembling a whole segment gives back the packet that
+  was inserted, with its own stamp, the same pointer (B3, D2). `wlan_mac_hcf.pr.c:2478` stamps each
+  packet a source hands the MAC; `:9906` computes the delay as `current_time -
+  op_pk_stamp_time_get`; `:11262-11268` recovers an unsent frame after a roam by taking the segment
+  of the MPDU kept for retransmission as the packet, which the buffer made at `:4694`.
+- **Ours:** `sim/modules/packet/src/packet.cpp` (`Packet::create` stamps the creation time) and
+  `sim/modules/process/src/kp.cpp` (`op_pk_create`, `op_pk_create_fmt` and the segment a
+  segmentation buffer gives out stamp the creating module, a segment its own time;
+  `op_pk_stamp_time_get` no longer fails for a valid packet). Until 2026-12-31 it failed for a
+  packet never stamped, and `sim/modules/refport/src/opnet_c_shim.cpp` turned the failure into
+  `OPC_DBL_INVALID`, 3e100. `op_pk_copy` keeps the stamp (`Packet::clone` keeps the attributes);
+  the probe copied at the instant of the stamp (A4), which cannot tell a kept stamp from a new
+  one, so that part is unverified, in the code's comment as here.
+- **What differs:** (until the fix) 66 `Wireless Lan.Delay` samples of about -3e100 s in [180, 720)
+  of our twenty runs of `46eaeb48`, which made seven delay statistics INVALID. At the fix
+  (`bdcb0a90`, Release GCC 15.2, `netlab_wlan_11e_tests "[.w11e-seed]"`, `reduce11e.py` and
+  `band_rule.py` against the capture, 2026-12-31) none is left and all seven compare: Voice-2,
+  Video-1, Background-1 and Best Effort-1 inside their bands (0.0127, 0.0091, 0.0103, 0.0080 s
+  against 0.0139, 0.0089, 0.0103, 0.0079); the Reversed and Default QAPs and the global delay
+  outside (2.80, 1.85 and 0.124 s against 1.24, 0.68 and 0.045), which is W64. Only delay series
+  moved: 70 of the 960 series files differ from those of `46eaeb48`, every one a delay, and each
+  seed's event count is the same.
+- **Who else reads a stamp:** for a packet nothing stamped, a native reader now gets its creation
+  time where it had a fallback: `sim/modules/wireless/src/mac.cpp` used the arrival time,
+  `sim/modules/ip/src/central_cpu.cpp` wrote no CPU delay when the queue wait was missing too, the
+  apps (`sim/modules/apps/src/http.cpp`, `sim/modules/apps/src/std_apps.cpp`,
+  `sim/modules/apps/src/custom.cpp`, `sim/modules/apps/src/media.cpp`) used the
+  current time, and `sim/modules/tcp/src/conn.cpp` read 0. Each of them stamps the packets whose
+  delay it normally writes. No validated case moved: the twelve reports of the suite, the long
+  gates and the agreement test were byte-identical to those of `c863cc5e` (Release GCC 15.2 on
+  both sides, 2026-12-31), and the Debug suites passed, 130 of 130.
+- **Observable:** the delay statistics of WLAN-11e_study after a roam, and of any model that reads
+  the stamp of a packet nothing stamped.
+- **Tests:** `netlab_process_tests` ("op_pk_stamp_time_get: a packet is stamped when it is
+  created, as the reference's kernel does (W65)", the probe's cases A1 to D4; "packet field KPs,
+  encapsulation, priority and stamps"); `netlab_packet_tests` ("simulator attributes live in the
+  packet body"); `netlab_wlan_11e_moving` (no delay of the 300 s run that is not a time; red
+  before the fix at the Default QAP).
+
+### W66 — Background-2's delay after the first roam is 3.2 to 3.5 % above the reference's, 4.4 to 4.6 standard errors
+
+- **Module:** refport (case WLAN-11e_study)
+- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides, in two
+  builds; its cause is not established, and it may share W64's. The band rule's rounding puts it
+  outside its band in one build and inside in the other (below).
+- **Reference:** `wlan_mac_hcf.pr.c:9874-9908` (`wlan_hcf_accepted_frame_stats_update`, the
+  delay of each frame handed up).
+- **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
+  product's kernel and medium (`sim/modules/wireless/src/medium.cpp`).
+- **What differs:** `Background-2.Wireless Lan.Delay`, mean over [180, 720), twenty-run means.
+  At `eb3bc344`: 0.008355 s here, 0.008093 s in the reference, +3.24 % against a band of 3 %
+  (four standard errors 2.92 %), 4.4 standard errors: outside. At `46eaeb48`, with main
+  `d9620672` merged, which moves every run of this case a little (seed 1058: 11 186 091 events
+  before, 11 187 947 after; which of main's changes does it was not traced): 0.008373 s, +3.46 %
+  against a band of 4 % (four standard errors 3.04 %, rounded up), 4.6 standard errors: inside.
+  Its throughput in that window is inside its band in both (+0.10 %), and its delay over
+  [10, 180) as well. Producer as for W63, Release GCC 15.2, 2026-12-31.
+- **Observable:** Background-2's delay.
+- **Under other draws, 2026-12-31.** With streams keyed by name (`sim/docs/rng.md`) the declared
+  seeds read +1.71 %, 4.1 standard errors, inside a 2 % band (`24784f33`, GCC 15.2 Release). The
+  title's 3.2 to 3.5 % was the old key's draw, the top of its range: over nine draws of each key
+  (its own and 8 re-draws, the name key at `24784f33` and the old one at main `e2ace695`; `sim/validation/cases/wlan-11e-study.md`, section 11.1) the
+  difference is +2.77 % on average under the old key (1.79 to 3.47; mean z 4.86; outside its band
+  in 5 of 9) and +2.55 % under the name key (1.71 to 3.09; mean z 4.72; outside in 4 of 9). The
+  difference is in all 18 runs; which side of the band it falls is the draw's.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -6909,6 +7303,15 @@ should not spend it again.
   against 5) did not show a deficit of this size.
 - **Closing it** is a decision: reproduce the reference's bounded sampler, which first needs the
   bound's dependence on the arguments measured, or keep the exact one and say so.
+- **Under other draws, 2026-12-31.** The verdict of the gate, one INCONCLUSIVE, was one draw's.
+  Over 16 re-draws of every stream on our side (the name key with a salt, `sim/docs/rng.md`;
+  twenty seeds each; producer `netlab-validate run dist-outcome-visualizer`, GCC 15.2 Release,
+  branch `sim/rng-stream-key-note` with the library code of `ef1bb626`) our mean of
+  `gamma (1, 1)` is above the reference's 0.985342 in 16 of 16, by 0.91 to 1.93 %, 1.49 % on
+  average: the difference is the sampler's and not the draw's. The 2 % band calls it
+  inconclusive in 8 of the 16 and a pass in 8, so the gate
+  (`netlab_validate_case_dist_outcome_visualizer`) accepts either since the same day, and
+  with streams keyed by name the declared seeds read 8 pass.
 
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 
@@ -13303,7 +13706,7 @@ should not spend it again.
   0 -> 1 and 2 -> 1, were both blocked without the rows. With them, both complete: UBR in
   41.236337 us, CBR in 52.141687 us. So the earlier double block was this finding, not a second one.
 - **Remaining work, fix (b):** the device library carrying the node models' module attribute
-  assignments, read from the `.nd.m` files the way `module_attr_presets.tsv` already does for the
+  assignments, read from the `.nd.m` files the way `module_attr_presets.tsv` then did for the
   token-ring, FDDI and coax MACs. It touches every device in the census and is a branch of its
   own. When it lands, a library `atm4_crossconn_adv` has its four rows, the helper's callers drop
   it, and this finding closes.
@@ -13496,23 +13899,34 @@ should not spend it again.
   its own position with spans in its parent's units, and a child's metres run east and SOUTH of
   its upper-left corner, the longitude divided by the cosine of the point's own latitude.
 - **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` (`op_ima_obj_pos_get`, `lat_long`) follows
-  all of that, and `sim/modules/registry/src/instantiate.cpp` (`place_node`) copies the document's
-  position onto each node. The document's x and y are metres with no grid unit and no anchor
-  (`sim/docs/netmodel.md` 2.3), so the shim reads our top level as a metre grid whose corner is
-  latitude 0, longitude 0. The KP of the same name, `kp::op_ima_obj_pos_get` in
+  all of that, through the one implementation of the mapping and the geocentric point that the
+  radio medium measures its distances with (`metre_grid_lat_long`, `geocentric` in
+  `sim/modules/netmodel/src/geometry.cpp`, since 2026-12-31, finding W63), and
+  `sim/modules/registry/src/instantiate.cpp` (`place_node`) copies the document's position onto
+  each node. Since 2026-12-31 a network may declare where its top-level metre grid is: `corner
+  latitude` and `corner longitude` (or `grid unit` "degrees") on its top object, which
+  `registry::instantiate` copies from the document's `extensions`; the shim then answers from that
+  corner. A network that declares nothing is read as a metre grid whose corner is latitude 0,
+  longitude 0 -- the choice that is ours. The KP of the same name, `kp::op_ima_obj_pos_get` in
   `sim/modules/process/src/kp.cpp`, still answers x, y and the altitude repeated as z.
-- **What differs:** the latitude and longitude of a node of one of our networks are ours, not
-  anything the reference would say of the same document, because the reference has no network
-  that is not on its map. Distances agree to the curvature: two nodes 100 m apart in our document
-  are 100 m apart in the geocentric answer. A point at a pole is not reproduced (the reference's
-  longitude there is its libm's reading of a division by cos 90 degrees). The native KP disagrees
-  in its last three results for every caller.
+- **What differs:** narrowed 2026-12-31. For a network that declares its placement, nothing the
+  probe measured. For one that does not, the latitude and longitude of its nodes are ours, not
+  anything the reference would say, because the reference has no network that is not on its map.
+  Near the corner at latitude 0 the distances agree with the grid's to the curvature (two nodes
+  100 m apart are 100 m apart in the geocentric answer); away from the equator they do not,
+  because each point's longitude is divided by the cosine of its own latitude, which stretches the
+  distance between points that differ in latitude by about x tan(latitude) dy / R -- about 1 m in
+  954 for WLAN-11e_study, which is finding W63. A point at a pole is not reproduced (the
+  reference's longitude there is its libm's reading of a division by cos 90 degrees). The native
+  KP disagrees in its last three results for every caller.
 - **Observable:** a reference model that uses a node's latitude or longitude for anything other
-  than a distance -- none of the ported models does; `Plane` discards all six (`Plane.pr.c:153`).
+  than a distance, in a network that declares no placement -- none of the ported models does;
+  `Plane` discards all six (`Plane.pr.c:153`).
 - **Tests:** `netlab_refport_tests`, "op_ima_obj_pos_get answers a degree-grid node as the reference
   did" (probe node g1, all six figures), "op_ima_obj_pos_get refuses a module as the reference
   does", "op_ima_obj_pos_get places our metre grid with its corner at 0, 0" (the choice that is
-  ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory".
+  ours, pinned as known different), "op_ima_obj_pos_get follows a node's trajectory",
+  "op_ima_obj_pos_get places a metre grid at the corner the network declares".
 
 ### K160 — a once-a-run log flag of the reference makes a two-partition run differ by thread count
 
@@ -14588,6 +15002,46 @@ should not spend it again.
 - **Tests:** `netlab_refport_refuses_pr_attr_get_nil_handle`
   (`sim/modules/refport/tests/test_ip_view_loopback.cpp`, the call as `umts_gtp.pr.c:449` makes it).
 
+### K163 — sna_sess_cntl reads an unassigned object id when its node has no SNA server, and Clang's optimiser turns that into a nil process handle
+
+- **Module:** refport (bulk import; `sim/modules/refport/CMakeLists.txt`, the last block)
+- **Status:** open 2027-01-01, VERIFIED by measurement: Clang 21 Release aborted the bulk smoke
+  test on it in 3 runs of 3, and passes with the measure below; what the reference's own build does
+  with the unassigned value is not measured
+- **Reference:** `sna/sna_sess_cntl.pr.m` as op_mko generated it
+  (`sim/modules/refport/ref/src/sna_sess_cntl.pr.c`, line numbers ours):
+  `sna_sess_cntl_strm_ids_get` (:224-328) declares `Objid server_app_objid;` without an initialiser
+  (:232), assigns it only when the discovery of "protocol" = "sna_server" in its node finds exactly
+  one record (:302-308), and then tests `server_app_objid != OPC_OBJID_INVALID` (:318) on every
+  path, calling `oms_tan_neighbor_streams_find` with it when the test holds. A node with no SNA
+  server -- or with two -- reads an unassigned local. `netlab_refport_flow_gate` has recorded the
+  site since the bulk import (`sim/modules/refport/tests/flow_gate_baseline.txt`, :294 and :302,
+  -Wsometimes-uninitialized).
+- **Ours:** the file is compiled with `-ftrivial-auto-var-init=pattern`
+  (`sim/modules/refport/CMakeLists.txt`, the last block) and nothing else changed;
+  the reference's C stays verbatim. Before the measure: GCC Debug read whatever the stack held and
+  the smoke test passed; Clang at -O3 treats the branch on the unassigned value as undefined,
+  assumes the path cannot be taken, and folds `else if (record_handle_list_size == 1)` (:302) to
+  true, so the head of the empty discovery list goes to `oms_pr_attr_get` (:308) as a nil handle
+  and K179's refusal ends the process. Measured 2027-01-01 on main at 1dd46a8c, Clang 21.1.8:
+  Release, 3 aborts in 3 runs of `netlab_refport_bulk_smoke`, and run case by case the two
+  sna_sess_cntl cases failed and no other; Clang Debug (ASan, UBSan) with
+  `-ftrivial-auto-var-init=pattern` on every file passed every case.
+- **What differs:** with the measure, a node with no SNA server gives the local a pattern value
+  (bytes 0xAA under Clang, 0xFE under GCC), which is negative and names no object, so
+  `oms_tan_neighbor_streams_find` finds no stream either way and sets `instrm_from_serv` and
+  `outstrm_to_serv` to OMSC_TAN_STRM_INVALID (-1). The reference does the same for any stack value
+  that is neither OPC_OBJID_INVALID nor a module joined to this one by a stream; for
+  OPC_OBJID_INVALID it skips the call and leaves both state variables as allocated. `pattern`
+  rather than `zero` because object id 0 can be a real module. A node with exactly one SNA server
+  assigns the value and is unaffected.
+- **Observable:** in a node without an SNA server only: which stream index the session layer
+  takes for its server (`HIGHER_LAYER_ARRIVAL`, :52); before the measure, under Clang Release, the
+  run ended at the first invocation.
+- **Tests:** `netlab_refport_bulk_smoke` ("sna_sess_cntl reaches its wait" and "sna_sess_cntl is
+  the same at 1 and 2 threads", red under Clang Release before the measure), and
+  `netlab_refport_flow_gate`, which holds the site's count.
+
 ### K180 — this product's IP assigns no address to an "Auto Assigned" interface, so an IP node's loopback has none unless one is configured
 
 - **Module:** ip (`sim/modules/ip/src/iface_plan.cpp`, `sim/modules/ip/src/config.cpp`), and
@@ -15042,9 +15496,11 @@ should not spend it again.
   `ethernet/ethernet4_switch_adv.nd.m` four and four. `ethernet/ethernet_mac_v2.pr.m` declares that
   symbol as the row with `Promiscuous Mode` = `Enabled` (its strings, after `Default (Switch)`), and
   the MAC reads it (`ethernet_mac_v2.pr.c:541`, `op_ima_obj_attr_get (..., "Promiscuous Mode", ...)`).
-- **Ours:** `sim/tools/opnet/census/nd_mac_parameter_presets.py:41` (`MODELS` is `eth_mac_v2`,
+- **Ours:** as found (the preset table, its script and its check were removed on 2026-12-31, branch
+  `sim/device-attrs-apply-mac`, when `sim/modules/model/src/device_instance.cpp` began writing the
+  documents' carried `MAC Parameters` rows instead): line 41 of the removed script nd_mac_parameter_presets.py (`MODELS` is `eth_mac_v2`,
   `fddi_mac_v4`, `tr_mac_op_v2`: `ethernet_mac_v2` is not read), so
-  `sim/modules/model/library/devices/module_attr_presets.tsv` holds no row for any
+  `module_attr_presets.tsv` holds no row for any
   `ethernet_mac_v2`, and a document-built port MAC keeps the model's default, Promiscuous Mode off;
   `sim/modules/ethernet/src/mac.cpp:795-806` then accepts only its own address, its group, and
   broadcast or multicast.
@@ -15064,7 +15520,14 @@ should not spend it again.
   itself (the switch's four port MACs at 1, a station's MAC at 0, and a value written after
   instantiation winning, which reproduces the 50 -> 0 run). Each is red with the expansion in
   `instantiate_device` removed and with the table's `ethernet_mac_v2` rows removed;
-  `netlab_device_mac_presets_current` pins the table to the .nd.m files.
+  a ctest pinned the table to the .nd.m files. Since 2026-12-31 the same port MACs are promiscuous
+  by the document's carried row: `test_ptp_multichannel_devices.cpp`, "...promiscuous by their node
+  model's row...", requires the switch's four port MACs' `MAC Parameters` reported Adapted, and
+  `test_device_library.cpp` that every carried row of the four MAC models is its model's
+  `Default (Switch)`. `test_wlan_devices.cpp` had a loader of its own that never applied the table, so its pins
+  carried this defect until then: its bridge's and switch's port MACs were not promiscuous, and the
+  three BPDUs each bridge sends while the spanning tree settles were dropped; they are now received
+  and counted apart from the WLAN traffic those cases pin.
 
 ### K140 — OLSR enabled on a device is neither started nor refused: our IP never notifies `manet_rte_mgr`
 
@@ -15119,7 +15582,7 @@ should not spend it again.
   `llm_mac_table`). The audit
   (`sim/tools/opnet/ref_state_kinds.tsv`) classifies both statics `network`, and so
   `sim/modules/refport/src/ref_network_wide_models.inc` marks llm_mac network-wide. The FSM
-  therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-235`).
+  therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-240`).
 - **What differs:** nothing, by design: our job is to run the reference's code as written. In one
   partition, the event order across LANs is deterministic here as it is in the reference. Across
   partitions the order would not be, and that is what the refusal prevents.
@@ -15181,7 +15644,8 @@ should not spend it again.
   and names its LAN in its own description ("FDDI Shared LAN", "Ethernet Switched LAN"). The
   model reads the three at `sim/modules/refport/ref/src/llm_mac.pr.c:393`, `:407` and `:411`.
 - **Ours:** `sim/modules/model/library/devices/llm.json` gives the `llm_mac` module no attributes,
-  and `module_attr_presets.tsv` carries `MAC Parameters` presets only. So the module gets the
+  and `module_attr_presets.tsv` carried `MAC Parameters` presets only (the documents now carry the
+  three values; C1 applies the four MAC models' values only, and `llm_mac`'s are C2's). So the module gets the
   `.pr.m`'s declared defaults (`sim/modules/refport/src/ref_prm_defaults.inc`): `LAN_type`
   Ethernet (10BaseT), `LAN_technology` Switched, ten workstations, `eth_lan_performance` "Load
   Based".
@@ -15714,12 +16178,14 @@ should not spend it again.
 - **Tests:** `netlab_refport_tests "[failrec_tables]"` ("the link counters", "a recovery of a node
   that never failed") pins OUR rule.
 
-### K154 — a failed node's processes: which interrupts the kernel still delivers
+### K154 — a failed node's processes: the kernel delivers them no interrupt
 
 - **Module:** process
-- **Status:** open 2026-12-28; VERIFIED BY RUNNING IT 2026-12-30 (run `k` of the
-  `node-link-fail` probe, below): the reference's kernel withholds every interrupt from a disabled
-  node's modules, and ours withholds none.
+- **Status:** closed 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe,
+  below) and fixed: ours now withholds every interrupt from a disabled node's modules but the
+  node's own failure and recovery, as the reference's kernel does. Opened 2026-12-28 with ours
+  withholding none. A node disabled from the start MEASURED 2026-12-31 (runs `d` and `r`, below)
+  and ours changed to agree: it takes nothing either, begsim included.
 - **Reference:** `ip/ip_dispatch.pr.c:8961-8969`: on the node's recovery IP flushes every input
   stream ("Destroy all packets that might be waiting on a stream from ip_encap process. These
   packets were created just before the node failed and should not be sent out, but destroyed"),
@@ -15731,11 +16197,14 @@ should not spend it again.
   (`rip_node_fail`), which points the same way for self interrupts. What the kernel does with a
   self, remote, stream or statistic interrupt addressed to a module of a disabled node is in its
   binary. **Measured** (`sim/tools/opnet/probes/node-link-fail/run.txt`, run `k` from line 265: s1 disabled from 1 s to 2 s by
-  writing its `condition`, its links up).
-- **Ours:** `sim/modules/process/src/network.cpp` (`Network::post_failure`: a node's failure is its
-  `condition` timeline, its failure interrupts, and its receivers' refusal of what arrives (finding
-  K152); interrupt dispatch does not read the timeline)
-- **What differs:** everything addressed to a module of the disabled node. In the reference,
+  writing its `condition`, its links up; `run-dr.txt`, the probe's third visit, runs `d` and `r`:
+  s1 disabled from the start by its node's `condition` in the network, never enabled in `d`,
+  enabled by s0.mac's write at 2 s in `r`).
+- **Ours:** `sim/modules/process/src/module.cpp` (`ProcessorModule::node_withholds`, read in
+  `ProcessorModule::handle` and `deliver_now`), `sim/modules/process/src/network.cpp`
+  (`Network::post_failure`, `Network::mark_node_may_fail`: a node's failure is its `condition`
+  timeline, its failure interrupts, and its receivers' refusal of what arrives, finding K152)
+- **What differs:** (until 2026-12-30) everything addressed to a module of the disabled node. In the reference,
   between s1's failure and its recovery s1's modules print NOTHING: not the self interrupts s1.mac
   had scheduled for 1.25 and 1.5, not the remote interrupt s0 scheduled to it for 1.3125, not the
   forced remote interrupt s0 raised at 1.625 (`run.txt:305` `NLNF FORCE s1.mac t=1.625` with no
@@ -15758,13 +16227,51 @@ should not spend it again.
   fire, packets they answer or originate (a node failed in `Node Only` mode keeps its links up, so
   what it sends still crosses them), and, after the recovery, packets an IP module finds queued in
   its streams.
-- **What would settle it:** settled by the run above. What would make ours agree (not done): in the
-  kernel's interrupt dispatch, discard an interrupt for a module of a node disabled at that
-  instant, and queue a stream arrival in its stream with no interrupt; the failure interrupts
-  themselves follow finding K190.
-- **Tests:** none of the reference's behaviour; `netlab_process_tests "begsim, regular, endsim,
-  fail and recover interrupts"` (`test_streams.cpp`) pins that ours keeps delivering regular
-  interrupts to a failed node's module.
+- **Now:** an interrupt for a module of a node that a failure of the run has disabled at that
+  instant is consumed and not delivered, and nothing is deferred; a stream arrival is put in its stream with
+  no interrupt, a statistic wire's level is kept as a masked one's, and the regular sequence goes
+  on. The node's own failure interrupt (at the failure instant) and its recovery interrupt are
+  delivered, and so is what the node's modules deliver to each other synchronously from inside
+  their failure interrupt (forced remote interrupts and streams, IP's relay of the failure to its
+  clients among them), since the reference interrupts before it disables (K190). A node disabled
+  from the start takes nothing either, its begin-simulation interrupt included. MEASURED, run `d`
+  (`run-dr.txt:114-164`): s0.mac reads s1's `condition` 0 at t=0 (`NLNF S1COND t=0 cond=0`), and in
+  6 s no module of s1 prints a line -- no `INIT`, nothing for the remote interrupt due at 1.3125 or
+  the forced one at 1.625, nothing of the three frames s0 sends it -- and the reference reports no
+  error. Run `r` (`:165-268`; s1's INIT lines `:191-194`, the errors `:244-262`): the write at 2 s delivers the recovery interrupt inside the write
+  (K190's order: s0's three modules, then s1's four), and for s1's modules it is their first
+  invocation, so it runs their INIT state (`NLNF INIT node=s1 ... t=2 type=0 ... src=s1`): no
+  begsim is delivered late. What INIT does then follows from the clock: its self interrupts for
+  1.25 and 1.5 raise "Cannot schedule event for past time", those for 2.125 and 2.75 arrive,
+  bursty_gen's `op_pk_send_delayed` of 1.375 and 2.375 lands at 3.375 and 4.375, and the remote
+  interrupt due at 2.625 and the frame sent at 2.5 arrive while those due during the outage never
+  do. Until 2026-12-31 ours kept such a node's interrupts, unmeasured, because the reference's
+  IS-IS reads as the kernel interrupting one ("node failed at the IS-IS start time"); the
+  reference's kernel never reaches that IS-IS path. The writer's own recovery interrupt, refused in
+  run `r` with "Process is already within an invocation", is K190 (2), not this finding: ours
+  gives the writer its interrupt, as in every run. A transceiver, by its kind or by its
+  process model (the processes that stand for kernel transceivers, `mark_kernel_transceiver`), is
+  exempt, since the reference's has no process and ours refuses an outage's arrivals itself
+  (K152). End-simulation interrupts and scheduled procedure calls are still delivered, and a
+  withheld begsim still starts the regular sequence: not measured, ours (`sim/docs/process.md`
+  8.1c). Nothing here creates an object during the run, so "created disabled mid-run" does not
+  arise. On our kernel the
+  probe's runs `k`, `e` and `c` now print the reference's lines for s1 inside each of its outages,
+  `QUEUED ... [0]=waiting` included (the streams' order apart, K191). MEASURED 2026-12-31 on GCC
+  15.2 Debug, the twin's dump against `run.txt`: of s1's lines inside its outages and the `QUEUED`
+  lines, 6 of 6 match in run `k`, 20 of 20 in `e` and 0 of 0 in `c` (15 and 24 differed before);
+  over the whole runs `k`, `e` and `c` 20, 24 and 4 differing lines went and none came, and runs
+  `l` and `m` print what they printed.
+- **What would settle it:** settled by the run above, and ours changed to agree.
+- **Tests:** `netlab_process_tests "[k154]"` (`sim/modules/process/tests/test_link_failure.cpp`:
+  self, remote, forced remote, stream, statistic wire and a link's failure withheld during an
+  outage and none deferred, a chain of forced remote interrupts from inside the node's own failure
+  interrupt delivered while one to another disabled node is still withheld, in two partitions
+  failing nodes at the same instant, the waiting packet taken by the next arrival, a transceiver running
+  through it; the same at 1 and 2 partitions and 1, 2 and 4 threads);
+  `netlab_process_tests "begsim, regular, endsim, fail and recover interrupts"` and "failure
+  interrupts: disabled, local only and network wide" (`test_streams.cpp`); the probe's twin,
+  `netlab_nlnf_probe_tests`.
 
 ### K162 — nothing in this product creates mobile_ip_mgr, so mobile_ip_reg_mgr never leaves its wait and Mobile IPv4 cannot be enabled
 
@@ -15977,8 +16484,11 @@ should not spend it again.
 
 - **Module:** ip (`sim/modules/ip/src/dispatch.cpp:43`); found by the native-defaults scan
   (`sim/tools/opnet/census/native_defaults.py`, branch `sim/native-defaults-scan`)
-- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (ours) and by reading the `.pr.m` (the
-  reference's default); the reference's run of the same network was not made
+- **Status:** closed 2026-12-30 on branch `sim/ip-gateway-default`, VERIFIED BY RUNNING IT:
+  `ip_dispatch` declares `gateway` 1 and `read_config` falls back to 1, and the library router
+  below forwards 3 of 3 at the declared default (0 of 3 before) and 0 of 3 with "Disabled"
+  written; 0 of the 141 validation statistics moved, nor any leaf of the three cases that build library devices. Opened 2026-12-30, VERIFIED BY RUNNING IT (ours) and by reading the
+  `.pr.m` (the reference's default); the reference's run of the same network was not made
 - **Reference:** `ip/ip_dispatch.pr.m` declares the model attribute `gateway` with the default
   symbol "Enabled", value 1 (`sim/tools/opnet/census/native_defaults/table.tsv`, the row
   `ip_dispatch gateway`); `ip/ip_dispatch.pr.c:714` reads it, and a node whose `gateway` is
@@ -15999,10 +16509,17 @@ should not spend it again.
   Debug ASan/UBSan): with the router's `gateway` at our declared 0, b receives 0 of 3 (the router
   takes a's one frame and sends nothing on); with `gateway` forced to 1 after instantiation, b
   receives 3 of 3.
-- **Fix:** declare 1, the `.pr.m`'s value, in its own measured PR, as the scan's plan says: each
-  statistic that moves is either a case whose own setup has to state Disabled, as the reference
-  scenario does, or a correction.
-- **Tests:** the case above; it fails when the default is aligned, and moves with the fix.
+- **Fix:** `sim/modules/ip/src/dispatch.cpp:43` declares 1, the `.pr.m`'s value, and
+  `sim/modules/ip/src/config.cpp:417` falls back to it. No case builder had worked around the old
+  default: `NodeIpConfig::gateway` was already true, so every node configured through
+  `ip::apply_config` was a gateway unless it said otherwise, and the hosts that say so
+  (`case_ip_forward_chain`, `case_udp_app_throughput`, `test_udpoveratm`) keep saying so. One
+  test document relied on it: the two IP hosts of `sim/modules/ns3dev/tests/bss_document.hpp`
+  stated no `gateway`, and now state "Disabled", as the reference's host node models do.
+- **Tests:** `sim/modules/model/tests/test_ip_arp_devices.cpp`, "a library router routes at
+  ip_dispatch's declared gateway, the .pr.m's Enabled, and not with it Disabled": the declared
+  value is 1 and b receives 3 of 3; forced 1, 3 of 3; forced 0, none. Red before the fix (declared
+  0, none received), measured at `11f0d7ce`.
 
 ### K221 — our `wlan_mac_interface` declares `Destination Address` -1, broadcast; the reference's `.pr.m` declares "Random", -2
 
@@ -16101,6 +16618,36 @@ should not spend it again.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
 - **Tests:** none.
 
+### K164 — rip_ng's census row depends on an uninitialised stack buffer: its start time is read from a local no attribute wrote
+
+- **Module:** refport (bulk import census)
+- **Status:** open 2027-01-01, VERIFIED by measurement: the same model, the same harness source
+  and a different link line gave two different alone outcomes; that the buffer is the cause is a
+  reading of the source, PLAUSIBLE
+- **Reference:** `rip/rip_ng.pr.c` as op_mko generated it (not in this tree; line numbers of
+  `~/opnet_std/std/rip/rip_ng.pr.c`): `ripng_sv_init` (:461) declares
+  `char ripng_start_time [80];` without an initialiser (:464), reads the "Start Time" attribute
+  into it from the first child of "RIPng Parameters" (:494-498) and hands it to
+  `oms_dist_load_from_string` (:499) without testing the read. Alone in a module, as the census
+  runs it, the module has no "RIPng Parameters" child, the read fails and writes nothing, and the
+  distribution is parsed from whatever the stack held.
+- **Ours:** nothing of the model is compiled into the product; the census measures it
+  (`sim/tools/opnet/bulk_import.py`, the harness `sim/tools/opnet/bulk/harness_main.cpp`). The
+  row in `sim/tools/opnet/bulk_import.tsv` is what the measurement gave.
+- **What differs:** the census row moved with no change to the model or to the harness code it
+  runs. As main's census has it (measured 2026-12-31 for #405): the stack gave a string starting "(", the load failed,
+  the model ended the run at its first invocation ("Error loading distribution"), stage run.
+  Measured 2027-01-01, on sim/bulk-node-context, whose harness links the device-coverage test's
+  libraries as well: the load succeeded, the model went on to :563 and dereferenced the
+  IpT_Rte_Module_Data that `ip_support_module_data_get` (:560) returned nil for a node with no IP,
+  an ASan SEGV in `ripng_sv_init`; stage run in both, the cause different. Two runs of the second
+  build gave identical rows, so within one build the row is stable and only a new link line
+  moves it.
+- **Observable:** the census row's cause for rip_ng, and nothing that the product runs. A model
+  in a node whose RIPng Parameters exist writes the buffer before it is read.
+- **Tests:** `netlab_bulk_import_doc_current`, which holds `sim/docs/bulk-import.md` to the row
+  as measured.
+
 ### K161 — qos_attribute_definer's five queuing-profile tables are read without their `RED Parameters`
 
 - **Module:** refport (bulk import, second landing); tools (`sim/tools/opnet/prm_attrs.py`)
@@ -16186,6 +16733,107 @@ should not spend it again.
   The log holds no report of this class for any other function.
 - **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
   `netlab_device_coverage_tests` shows it.
+
+### K212 — on the reference's PCF_vs_DCF ours reads low, offered load included, whatever random streams the modules are given
+
+- **Module:** validate (the case `wlan-pcf-vs-dcf`), refport (the reference's WLAN MAC), apps
+  (`bursty_source`, the case's traffic source)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown and not looked
+  for. No statistic of the case fails; this is a bias inside the bands, seen only because the
+  case was run under 32 assignments of random streams to modules where its gate runs one
+- **Reference:** `wireless_lan/wlan_mac.pr.c` under `bursty_source.pr.c`, as the reference ran
+  them in its own PCF_vs_DCF: the twenty-run capture of 2026-12-24
+  (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 3). Those twenty runs are one draw
+  themselves: the standard error of the reference's mean global load is 0.20 % of it (660 of
+  331 357 bit/s), so our -0.56 % is 2.8 of the REFERENCE's own standard errors and a second
+  capture could move the centre this finding is measured from.
+- **Ours:** `sim/modules/validate/src/case_wlan_pcf.cpp`, the same twenty seeds.
+- **What differs:** the twenty-seed means, over many re-draws. Measured 2026-12-31, GCC 15.2
+  Release (a Release build writes the same reports as the Debug one, byte for byte): the
+  twenty seeds under 16 salts of the object-id stream key at `cae27278` and under 16 salts of
+  the name key at `962e0e2b` (`sim/docs/rng.md`; the salts are a measurement patch, not
+  committed). Mean and standard deviation over the 16 salts, as a difference from the
+  reference's mean, and in how many of the 16 ours was below it:
+
+  | statistic | object-id key | name key |
+  |---|---|---|
+  | global load | -0.56 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
+  | global throughput | -0.55 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
+  | global delay | -3.45 ± 1.67 %, 16 of 16 | -3.20 ± 1.07 %, 16 of 16 |
+  | global media access delay | -3.66 ± 1.78 %, 16 of 16 | -3.39 ± 1.14 %, 16 of 16 |
+  | `AP` media access delay | -4.56 ± 2.02 %, 16 of 16 | -4.28 ± 1.30 %, 16 of 16 |
+  | `DCF_wkstn 3` delay | -6.32 ± 2.92 %, 16 of 16 | -5.73 ± 2.18 %, 16 of 16 |
+  | `DCF_wkstn 4` delay | -5.03 ± 3.15 %, 15 of 16 | -4.42 ± 2.44 %, 16 of 16 |
+  | `PCF_wkstn 6` media access delay | -1.96 ± 0.80 %, 16 of 16 | -1.80 ± 0.67 %, 16 of 16 |
+  | `PCF_wkstn 2` media access delay | -1.02 ± 0.74 %, 15 of 16 | -1.12 ± 0.47 %, 16 of 16 |
+  | `PCF_wkstn 8` delay | -3.76 ± 2.52 %, 15 of 16 | -3.85 ± 2.24 %, 14 of 16 |
+
+  The two keys give one distribution (no statistic of the 21 differs between them by two
+  standard errors; the largest is 1.77), so this is not something a stream key does.
+- **Observable:** the case's comparison. At twenty seeds it reads 19 to 21 of 21 equivalent
+  inside the bands depending on the draw (27, 4 and 2 of 33 runs), never a fail; the
+  statistics that go inconclusive are media access delays reading low.
+- **Where to look first:** the offered load. It is what the sources generate, it is the least
+  noisy of the 21, and less traffic alone lowers every delay beside it. Whether
+  `bursty_source` draws its on and off periods and interarrivals as the reference's does at
+  this scenario's attributes has not been compared draw for draw. The case document called the
+  same lean "a pattern worth watching across a second capture, not a finding" at one draw.
+
+### K213 — a saturated half-duplex hub of ours carries 1.31 times the textbook efficiency, and the test's 1.3 held by one draw
+
+- **Module:** ethernet (`EthernetMac`, the hub)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown. Not known to
+  be a defect: the bound the measurement exceeds is a textbook approximation, not the
+  reference and not a derivation
+- **Reference:** `ethernet/ethernet_mac_v2.pr.c`, the reference's CSMA/CD MAC, which has NOT
+  been run on this topology; that run is what would settle this
+- **Ours:** `sim/modules/ethernet/src/mac.cpp` (`EthernetMac::backoff_enter`), measured by
+  `sim/modules/ethernet/tests/test_hub.cpp`, "saturated shared medium: utilisation against the
+  textbook efficiency": eight stations on a hub at 10 Mbit/s, 5 us links, 368-bit payloads,
+  every station always with a frame ready, 50 ms.
+- **What differs:** the test compares the measured efficiency with `1 / (1 + 5a)` (Kurose and
+  Ross; `a` the propagation time over the transmission time; 0.5353 here) and allowed 30 %
+  either way. Measured 2026-12-31, GCC 15.2 Release at `962e0e2b`, under 20 re-draws of the
+  random streams (a salt in the stream key, a measurement patch, not committed): efficiency
+  0.7035 with a standard deviation of 0.0063, minimum 0.692, maximum 0.715 -- 1.31 times the
+  formula, and over 1.3 times it in 17 of the 20. On main the one seed the test ran gave
+  0.69581 against the bound 0.69591: it passed by 0.0001, by its draw.
+- **Observable:** `netlab_ethernet_tests`. The original assertion is kept as `CHECK_NOFAIL` and
+  reports; beside it the measured distribution is asserted over eight fixed seeds (mean within
+  0.69 to 0.72, each within 0.68 to 0.73), for regression only.
+- **What would settle it:** the reference's own MAC on the same hub and load, through the
+  oracle; or a closed form for binary exponential backoff with eight saturated stations at
+  this `a` in place of the one-line approximation, which is expected to be beaten and does not
+  say by how much.
+
+### K214 — two hidden senders at light load lose a tenth of their transmissions without RTS/CTS, where the test's comment says almost nothing collides
+
+- **Module:** wireless (`WlanMac`, the DCF this product wrote; not the reference's MAC)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown. Not known to
+  be a defect: the 0.9 the measurement falls under rests on a sentence of the test, not on the
+  reference or a derivation
+- **Reference:** `wireless_lan/wlan_mac.pr.c`, the reference's MAC, which has NOT been run on
+  this topology; that run is what would settle this
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, measured by
+  `sim/modules/wireless/tests/test_hidden_terminal.cpp`, section "lightly loaded, where RTS/CTS
+  is only overhead": two senders hidden from each other, one receiver in range of both,
+  exponential interarrivals of mean 0.2 s each, 10 s, RTS threshold None.
+- **What differs:** the test's reasoning is that at 5 MSDUs a second each the chance of an
+  overlap is a couple of percent, "so almost nothing collides and both schemes deliver
+  essentially everything", and it required delivered over transmitted above 0.9. Measured
+  2026-12-31, GCC 15.2 Release at `962e0e2b`, under 20 re-draws of the random streams (the
+  same measurement patch as K213): 0.896 with a standard deviation of 0.052, minimum 0.756,
+  maximum 0.962, and under 0.9 in 10 of the 20. On main the one seed gave 0.917. With RTS/CTS
+  the same runs give 0.94 to 0.98. A guess, not measured: the ratio counts transmissions, and
+  one hidden collision breeds more, because the first contention window (31 slots of 20 us)
+  is shorter than the 1.7 ms frame, so two retries drawn independently overlap again more
+  often than not.
+- **Observable:** `netlab_wireless_tests`. The original assertion is kept as `CHECK_NOFAIL` and
+  reports; beside it the measured distribution is asserted over eight fixed seeds (mean within
+  0.85 to 0.95, none under 0.70), for regression only.
+- **What would settle it:** the reference's MAC on the same three stations, through the
+  oracle; or the expected number of transmissions per MSDU for two hidden senders with this
+  contention window and frame length, worked out, in place of the sentence.
 
 ### K240 — `ip_addr_v4.ex.c` was compiled without `OPD_DES`, so its fatal errors printed and carried on
 

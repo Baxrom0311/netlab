@@ -181,7 +181,14 @@ TEST_CASE("T-32: a loopback interface is advertised with metric 10 and runs no F
     CHECK(t.errors().empty());
 }
 
-TEST_CASE("a node that is failed at the IS-IS start time never starts IS-IS") {
+TEST_CASE("a node disabled from the start never runs IS-IS: the kernel never invokes it") {
+    // Finding K154, measured (runs `d` and `r` of sim/tools/opnet/probes/node-link-fail/): a node
+    // whose `condition` is 0 from the start takes no interrupt at all, its begsim included. A's
+    // IS-IS is therefore never invoked, not even its Init state: no System is installed, nothing
+    // is logged, and the PDUs B sends never reach it -- A's IP is never interrupted either. Until
+    // 2026-12-31 this test pinned IS-IS's own "node failed at the IS-IS start time" path (spec
+    // 4.1: the log line, and discards on Down interfaces), which only a kernel that still
+    // interrupts a disabled node reaches; the reference's does not.
     IsisNet t;
     RouterSpec a = router("1111.1111.1111", {p2p("10.0.0.1", "255.255.255.252", Level::L1)}, Level::L1);
     a.node_up = false;  // the node's `condition` attribute says failed
@@ -189,16 +196,9 @@ TEST_CASE("a node that is failed at the IS-IS start time never starts IS-IS") {
     t.add("B", router("2222.2222.2222", {p2p("10.0.0.2", "255.255.255.252", Level::L1)}, Level::L1));
     t.connect("A", 0, "B", 0);
     REQUIRE(t.run(sec(60.0)));
-    // IS-IS never becomes active, because the failure and recovery interrupts it would need
-    // were switched off in Init and the enable calls come after the early return (spec 4.1).
-    CHECK(!t.system("A")->isis_active);
+    CHECK(t.system("A") == nullptr);
     CHECK(t.counters("A").pdus_sent == 0);
     CHECK(t.lsp_count("A", Level::L1) == 0);
-    // One configuration-warning log line records the silence, which is our addition; the rest
-    // of A's log entries are the packet discards of the PDUs that arrive on its Down interfaces
-    // (spec 5.2).
-    CHECK(t.system("A")->log.count(LogKind::NodeFailedAtStart) == 1);
-    CHECK(t.system("A")->log.count(LogKind::DiscardPacket) > 0);
     // B keeps trying: its ISHs go out and nothing answers.
     CHECK(t.counters("B").ish_sent > 0);
     CHECK(t.fsm("B", 0, Level::L1)->num_up_neighbors == 0);

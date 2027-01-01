@@ -254,8 +254,9 @@ TEST_CASE("two overlapping transmissions interfere and both are lost", "[wireles
     // second section below pins that. At 11 Mbit/s there is no gain, and the reference's cck_11
     // table at 0 dB (below its first sample, so its 5 dB value, 0.0081 per bit) is a bit error
     // ratio no zero-tolerance receiver accepts: the case runs there now, as it was meant to.
-    auto run = [](double rate, std::uint64_t& begun, std::uint64_t& rejected, std::uint64_t& delivered) {
-        Scenario s;
+    auto run = [](double rate, std::uint64_t& begun, std::uint64_t& rejected, std::uint64_t& delivered,
+                  std::uint64_t seed = 1) {
+        Scenario s(seed);
         PipelineDefaults d;
         d.max_range_m = 600.0;
         s.s().install_standard_pipeline(d);
@@ -297,14 +298,30 @@ TEST_CASE("two overlapping transmissions interfere and both are lost", "[wireles
         CHECK(delivered < begun);
     }
     SECTION("at 1 Mbit/s, 10.41 dB of processing gain: an equal-power interferer is survived") {
-        std::uint64_t begun = 0, rejected = 0, delivered = 0;
-        run(1e6, begun, rejected, delivered);
-        CHECK(begun > 0);
         // Both colliding frames decode here. The reference's receiver would lock onto the first
         // and take the second as noise (wlan_power.ps.c:178-179, finding W19, open), so there one
         // of the two survives and here both do: that is W19's difference, not this stage's.
-        CHECK(rejected == 0);
-        CHECK(delivered > 0);
+        //
+        // "Survived" is not "never an error": at 0 dB with the gain the bit error ratio is about
+        // 8e-6, so a frame of some thousand bits is now and then rejected, and retried. Until
+        // 2026-12-31 this section ran one seed and asserted exactly zero rejections, which was
+        // that seed's draw. MEASURED 2026-12-31, GCC 15.2 Release at 962e0e2b, under 20 re-draws
+        // of the random streams (sim/docs/rng.md): 0, 1 or 2 rejections of 35 receptions begun,
+        // 10 of 700 in all (1.4 %), in 8 of the 20; and all ten MSDUs delivered in every one. So,
+        // over a fixed set of eight seeds: every MSDU is delivered in each, and the rejections
+        // are under 5 % of the receptions begun -- against 10 to 18 of 40 to 48 at 11 Mbit/s.
+        std::uint64_t all_begun = 0, all_rejected = 0;
+        for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+            INFO("seed " << seed);
+            std::uint64_t begun = 0, rejected = 0, delivered = 0;
+            run(1e6, begun, rejected, delivered, seed);
+            CHECK(begun > 0);
+            CHECK(delivered == 10);  // five from each side
+            all_begun += begun;
+            all_rejected += rejected;
+        }
+        INFO(all_rejected << " rejected of " << all_begun << " begun");
+        CHECK(all_rejected * 20 < all_begun);
     }
 }
 
@@ -380,4 +397,76 @@ TEST_CASE("K152 a radio whose node is disabled locks on to nothing and accepts n
     CHECK(s.n().errors().empty());
     CHECK(mb->msdus_delivered() > 0);
     CHECK(s.rx_of(b)->accepted() > 0);
+}
+
+TEST_CASE("W62 the received power leaves out what the channel match made noise when asked, nothing otherwise",
+          "[wireless][medium][w62]") {
+    // a sends on channel 1. b listens on channel 3, which overlaps it (|3 - 1| <= 4), so every
+    // frame of a reaches b as noise (wlan_chanmatch: frequencies differ); c listens on channel 1
+    // and locks on. With the flag off b's statistic shows a's power, the sum it has always been;
+    // with it on (what refport::install_wlan_stages sets) b's stays at 0 and c's does not.
+    const auto positive = [](Scenario& s, ObjId rx) {
+        std::size_t n = 0;
+        if (const auto* samples = s.n().local_stat(rx, stat::kRadioRxPower))
+            for (const auto& sm : *samples)
+                if (sm.value > 0.0) ++n;
+        return n;
+    };
+    for (const bool matched_only : {false, true}) {
+        Scenario s;
+        s.s().set_rx_power_counts_channel_matched(matched_only);
+        (void)s.b().add_station("a", ad_hoc(0.0, 1, kBroadcastAddr));
+        StationOptions bo = ad_hoc(100.0, 2, 1);
+        bo.channel = 3;
+        bo.start_time = -1.0;
+        auto b = s.b().add_station("b", bo);
+        StationOptions co = ad_hoc(-100.0, 3, 1);
+        co.start_time = -1.0;
+        auto c = s.b().add_station("c", co);
+        REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)).has_value());
+        CHECK(s.n().errors().empty());
+        INFO("matched_only " << matched_only << ": b " << positive(s, b.rx) << ", c " << positive(s, c.rx));
+        CHECK(s.rx_of(b)->accepted() == 0);
+        CHECK(s.rx_of(c)->accepted() >= 10);
+        CHECK(positive(s, c.rx) >= 10);
+        if (matched_only)
+            CHECK(positive(s, b.rx) == 0);
+        else
+            CHECK(positive(s, b.rx) >= 10);
+    }
+}
+
+// Finding W63: the medium takes the network's placement on the earth from its top object at the
+// start of the run; a network that declares none keeps flat metres. The distances measured through
+// it are held by netmodel's and test_pipeline.cpp's cases.
+TEST_CASE("the medium reads the network's placement on the earth from its top object (W63)", "[wireless][medium]") {
+    for (int placed = 0; placed < 2; ++placed) {
+        Scenario s;
+        if (placed == 1) {
+            s.n().set_attr(0, netmodel::kCornerLatitudeAttr, process::AttrValue{25.11876379690947});
+            s.n().set_attr(0, netmodel::kCornerLongitudeAttr, process::AttrValue{-53.55189845474614});
+        }
+        auto a = s.b().add_station("a", ad_hoc(0.0, 1, 2));
+        StationOptions bo = ad_hoc(100.0, 2, 1);
+        bo.start_time = -1.0;
+        auto b = s.b().add_station("b", bo);
+        (void)a;
+        (void)b;
+        REQUIRE(s.n().run_until(SimTime::from_seconds(1.5)).has_value());
+        CHECK(s.n().errors().empty());
+        INFO("placed " << placed);
+        if (placed == 0) {
+            CHECK(earth_anchor_of(s.n()) == std::nullopt);
+            CHECK(s.s().earth_anchor() == nullptr);
+        } else {
+            const auto want = netmodel::EarthAnchor{false, 25.11876379690947, -53.55189845474614};
+            CHECK(earth_anchor_of(s.n()) == want);
+            REQUIRE(s.s().earth_anchor() != nullptr);
+            CHECK(*s.s().earth_anchor() == want);
+        }
+    }
+    // A degree grid on the top object places x and y as longitude and latitude.
+    Scenario d;
+    d.n().set_attr(0, netmodel::kGridUnitAttr, process::AttrValue{std::string("degrees")});
+    CHECK(earth_anchor_of(d.n()) == netmodel::EarthAnchor{true, 0.0, 0.0});
 }

@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -69,7 +70,6 @@ const std::vector<model::Model>& library() {
             REQUIRE(m.has_value());
             out.push_back(std::move(*m));
         }
-        REQUIRE(model::apply_module_attr_presets(out, slurp(dir / "module_attr_presets.tsv")).has_value());
         return out;
     }();
     return lib;
@@ -365,14 +365,14 @@ TEST_CASE("every library device holding ip_dispatch has its interfaces' streams 
     CHECK(with_ip == 213);
 }
 
-// Finding K220: our ip_dispatch declares `gateway` 0 (ip/src/dispatch.cpp), where
+// Finding K220: our ip_dispatch declared `gateway` 0 (ip/src/dispatch.cpp) until 2026-12-30, where
 // ip/ip_dispatch.pr.m declares "Enabled" (symbol value 1). 149 library node models leave the
 // attribute at the .pr.m's default -- module_attrs.tsv lists each as a `restates` -- so in the
-// reference they route, and a library router built here does not. Measured by running one: two
+// reference they route, and a library router built here did not. Measured by running one: two
 // ethernet_ip_station_adv on two subnets either side of a library ethernet2_gtwy_adv, A sending
 // to B through the router. The router's interfaces are configured (ip::apply_config) and its
 // `gateway` then written back to what the module held before, our declared default, so that the
-// only difference between the two runs is the value forced in the second.
+// only difference between the runs is the value written: the declared one, or one forced.
 namespace {
 
 struct Routed {
@@ -384,7 +384,7 @@ struct Routed {
     std::vector<process::Sample> b_rcvd, a_sent;
 };
 
-Routed run_routed(bool force_gateway) {
+Routed run_routed(std::optional<std::int64_t> gateway) {
     process::Network net(process::NetworkConfig{.seed = 1});
     auto env = std::make_shared<apps::AppsEnv>();
     const auto r = registry::register_all_process_models(net, env);
@@ -436,7 +436,7 @@ Routed run_routed(bool force_gateway) {
     ip::NodeIpConfig rc;
     rc.interfaces = {iface("10.0.1.1"), iface("10.0.2.1")};
     ip::apply_config(net, rip, rc);
-    net.set_attr(rip, "gateway", AttrValue{force_gateway ? std::int64_t{1} : o.declared});
+    net.set_attr(rip, "gateway", AttrValue{gateway.value_or(o.declared)});
     for (const auto& [mod, mac] : {std::pair{"mac_0", std::int64_t{3}}, std::pair{"mac_1", std::int64_t{4}}}) {
         net.set_attr(rt->module(mod), "MAC Parameters.Address", AttrValue{mac});
         shared.addresses().register_mac(rt->module(mod), mac, true);
@@ -469,23 +469,25 @@ Routed run_routed(bool force_gateway) {
 
 }  // namespace
 
-TEST_CASE("a library router routes only with gateway forced on: our default is 0, the .pr.m's Enabled",
+TEST_CASE("a library router routes at ip_dispatch's declared gateway, the .pr.m's Enabled, and not with it Disabled",
           "[devices][ip][gateway]") {
-    const Routed off = run_routed(false);
-    const Routed on = run_routed(true);
-    for (const auto* o : {&off, &on}) {
+    const Routed declared = run_routed(std::nullopt);
+    const Routed on = run_routed(std::int64_t{1});
+    const Routed off = run_routed(std::int64_t{0});
+    for (const auto* o : {&declared, &on, &off}) {
         INFO("end: " << o->end_message);
         for (const auto& e : o->errors) UNSCOPED_INFO("error: " << e);
-        std::cout << "MEASURE gateway " << (o == &on ? "forced 1" : "declared") << ": declared=" << o->declared
-                  << " a_tx=" << o->a_tx << " r0_rx=" << o->r0_rx << " r1_tx=" << o->r1_tx << " b_rx=" << o->b_rx
-                  << " sent=" << nonzero_at(o->a_sent).size() << " received=" << nonzero_at(o->b_rcvd).size()
-                  << " errors=" << o->errors.size() << "\n";
+        std::cout << "MEASURE gateway " << (o == &on ? "forced 1" : o == &off ? "forced 0" : "declared")
+                  << ": declared=" << o->declared << " a_tx=" << o->a_tx << " r0_rx=" << o->r0_rx
+                  << " r1_tx=" << o->r1_tx << " b_rx=" << o->b_rx << " sent=" << nonzero_at(o->a_sent).size()
+                  << " received=" << nonzero_at(o->b_rcvd).size() << " errors=" << o->errors.size() << "\n";
         REQUIRE_FALSE(o->ended);
         CHECK(o->errors.empty());
         CHECK(nonzero_at(o->a_sent).size() == 3);
-        CHECK(o->r0_rx > 0);  // A's frames reach the router either way
+        CHECK(o->r0_rx > 0);  // A's frames reach the router every time
     }
-    CHECK(off.declared == 0);                 // what our ip_dispatch declares today
-    CHECK(nonzero_at(off.b_rcvd).empty());    // and so the router forwards nothing
-    CHECK(nonzero_at(on.b_rcvd).size() == 3); // with the .pr.m's value it forwards every datagram
+    CHECK(declared.declared == 1);                   // the .pr.m's "Enabled"
+    CHECK(nonzero_at(declared.b_rcvd).size() == 3);  // and so the router forwards every datagram
+    CHECK(nonzero_at(on.b_rcvd).size() == 3);
+    CHECK(nonzero_at(off.b_rcvd).empty());           // "Disabled", as 64 node models set it: nothing
 }
