@@ -9,387 +9,1415 @@ meta mode vector_data
 meta net_name NLVC2
 meta window 10.000000..100.000000 s
 meta edge-tolerance 1000 ps (a sample printed within this of a window edge is reduced as if it sat on it)
-meta runs 20
+meta runs 80
 meta selection probe=NLVC2
 meta run-duration 100 s (-duration of every run)
 meta exported 2026-12-25T11:50:13Z
 meta command "C:\Program Files\OPNET\14.5.A\sys\pc_intel_win32\bin\op_runsim.exe" -net_name NLVC2 -duration 100 -seed 1415 -kernel_type development -probe NLVC2 -ov_file NLVC2s1415 -log_file NLVC2s1415 -noprompt -"Eth Hub Optimization" "Enabled" -"RPG Flow Info File" "Not Used" -"RPG Start Time" "0.0" -"Switch Sim Efficiency" "Enabled"
+meta lattice-warning regular_3.mac|queue.queue size (packets)|time-average: 6 of this sample's 80 sorted values are an arithmetic progression with step 0.00021819353076557579: it looks like a seed lattice, not 80 independent replications - check the case's seed list for an arithmetic progression (validation.md 12.1)
+meta lattice-warning self_similar_1.mac|queue.queue size (packets)|time-average: 9 of this sample's 80 sorted values are an arithmetic progression with step 0.040500025905776837: it looks like a seed lattice, not 80 independent replications - check the case's seed list for an arithmetic progression (validation.md 12.1)
+meta lattice-warning self_similar_1.mac|queue.queuing delay (sec)|mean: 6 of this sample's 80 sorted values are an arithmetic progression with step 0.00037050492023283851: it looks like a seed lattice, not 80 independent replications - check the case's seed list for an arithmetic progression (validation.md 12.1)
+meta lattice-warning self_similar_1.rpg|RPG.Delay (secs)|mean: 10 of this sample's 80 sorted values are an arithmetic progression with step 0.00014413529691629373: it looks like a seed lattice, not 80 independent replications - check the case's seed list for an arithmetic progression (validation.md 12.1)
+meta lattice-warning self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time: 7 of this sample's 80 sorted values are an arithmetic progression with step 0.85555555555555429: it looks like a seed lattice, not 80 independent replications - check the case's seed list for an arithmetic progression (validation.md 12.1)
+meta lattice-warning self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time: 6 of this sample's 80 sorted values are an arithmetic progression with step 0.28888888888889142: it looks like a seed lattice, not 80 independent replications - check the case's seed list for an arithmetic progression (validation.md 12.1)
+meta lattice-warning self_similar_2.rpg|RPG.Delay (secs)|mean: 8 of this sample's 80 sorted values are an arithmetic progression with step 0.00037681179154786491: it looks like a seed lattice, not 80 independent replications - check the case's seed list for an arithmetic progression (validation.md 12.1)
+meta lattice-warning self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time: 9 of this sample's 80 sorted values are an arithmetic progression with step 0.23333333333334849: it looks like a seed lattice, not 80 independent replications - check the case's seed list for an arithmetic progression (validation.md 12.1)
 meta captured-by netlab-validate parse-export
 meta derived-by netlab-validate parse-export --case rpg-self-similar-vs-exponential
 meta statistic-selection probe NLVC2
 meta case-duration 100.000000 s
 meta simulation-attributes Eth Hub Optimization = Enabled, RPG Flow Info File = Not Used, RPG Start Time = 0.0, Switch Sim Efficiency = Enabled
 
-value "regular_3.mac|Ethernet.Delay (sec)|mean" 0.0027086729354797107
+value "regular_3.mac|Ethernet.Delay (sec)|mean" 0.0027281089399168821
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 190 0.002676774810577208
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 348 0.0027404408260404602
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 679 0.0026610507554564802
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 781 0.0027702570786309628
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 899 0.0026885018129042888
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 938 0.0027219361139424244
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 1045 0.0027275258749848989
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 1058 0.0026907376878925991
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 1117 0.002876825964303564
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 1273 0.0027019225588980076
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 1339 0.002648863405971512
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 1415 0.0026694886099546816
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 1971 0.0026629941671193042
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2097 0.0026567214686080884
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2110 0.0026876571488851772
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2117 0.0028369719961460591
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2294 0.0027688543800558668
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2337 0.0027127581804762642
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2534 0.0027380193499982955
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2602 0.0028178525437449623
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2643 0.0027122176165651139
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2701 0.0026735678482896004
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2712 0.0027217909094770561
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2847 0.0028690148675215685
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2848 0.0027924833253619979
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2862 0.0027593787421955674
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 2884 0.0027317336542403699
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 3155 0.0027361797488654567
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 3165 0.0026261817418161124
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 3172 0.0026910656768324641
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 3460 0.0026936984400474547
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 3486 0.0026735061894839493
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 3589 0.0026704628580548353
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 3607 0.0028381971494094551
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 3832 0.0025918379085742307
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 3846 0.0026713054298409139
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 4081 0.0028222343359259622
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 4326 0.002756533859493373
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 4428 0.0028578210546683653
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 4460 0.0027506553430383788
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 4461 0.0027526901964234482
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 4502 0.0027825250278987849
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 4914 0.0026490255469221262
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 4944 0.0026584397752213136
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 5132 0.0027309097826642664
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 5359 0.0028494963255977428
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 5559 0.0026912748301532443
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 5648 0.0028295711980427275
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 5822 0.0026828286641961065
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 5923 0.0026605896582245795
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 5933 0.0028657146138508635
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 6406 0.0026947423356099109
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 6446 0.0026370752234887349
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 6482 0.0026323274221107004
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 6485 0.0027357541740872207
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 6606 0.0026609671221247359
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 6647 0.0026755425687068537
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 6692 0.0028180807843569276
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 6939 0.0028342619674936926
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 7245 0.0027897151717293073
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 7566 0.0026962848802426116
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 7932 0.002774759416826247
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 7950 0.0027346298859780519
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8086 0.0026509363739362882
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8109 0.0027628978349868282
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8196 0.0027804750487340052
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8214 0.0026239786661773666
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8230 0.0027043110137995744
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8410 0.00280292191941643
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8628 0.0026276833199284297
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8678 0.0027103605905648399
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8700 0.0027730890646216278
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8817 0.0026743358836318599
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 8954 0.0028202728386050534
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 9145 0.0027818354480888823
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 9265 0.0027247282196608477
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 9303 0.0026690048732459855
 sample "regular_3.mac|Ethernet.Delay (sec)|mean" 9375 0.0028156704159986198
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 9385 0.002746742511264424
+sample "regular_3.mac|Ethernet.Delay (sec)|mean" 9550 0.0026462431644460505
 
-value "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 378.90111111111111
+value "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 378.88458333333335
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 190 376.74444444444447
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 348 379.06666666666666
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 679 377.43333333333334
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 781 376.71111111111111
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 899 377.65555555555557
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 938 378.30000000000001
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 1045 381.42222222222222
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 1058 380.31111111111113
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 1117 377.38888888888891
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 1273 376.96666666666664
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 1339 378.01111111111112
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 1415 383.61111111111109
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 1971 380.24444444444447
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2097 379.23333333333335
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2110 378.73333333333335
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2117 380.11111111111109
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2294 378.18888888888887
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2337 378.30000000000001
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2534 380.53333333333336
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2602 383.07777777777778
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2643 376.64444444444445
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2701 379.73333333333335
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2712 382.26666666666665
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2847 379.75555555555553
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2848 380.44444444444446
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2862 378.84444444444443
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 2884 378.46666666666664
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 3155 379.48888888888888
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 3165 378.0888888888889
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 3172 375.12222222222221
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 3460 380.87777777777779
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 3486 378.21111111111111
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 3589 378.38888888888891
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 3607 379.22222222222223
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 3832 380.45555555555558
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 3846 374.85555555555555
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 4081 378.75555555555553
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 4326 377.39999999999998
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 4428 379.47777777777776
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 4460 378.21111111111111
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 4461 378.24444444444447
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 4502 379.48888888888888
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 4914 377.36666666666667
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 4944 379.12222222222221
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 5132 378.76666666666665
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 5359 377.52222222222224
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 5559 379.84444444444443
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 5648 377.63333333333333
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 5822 383.11111111111109
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 5923 378.16666666666669
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 5933 376.51111111111112
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 6406 377.23333333333335
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 6446 379.28888888888889
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 6482 373.98888888888888
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 6485 378.51111111111112
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 6606 382.05555555555554
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 6647 377.72222222222223
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 6692 379.30000000000001
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 6939 380.98888888888888
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 7245 377.83333333333331
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 7566 378.02222222222224
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 7932 380.48888888888888
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 7950 379.18888888888887
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8086 379.5888888888889
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8109 382.78888888888889
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8196 382.39999999999998
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8214 379.28888888888889
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8230 378.01111111111112
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8410 380.33333333333331
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8628 377.11111111111109
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8678 375.80000000000001
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8700 377.17777777777781
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8817 380.19999999999999
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 8954 376.44444444444446
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 9145 375.32222222222219
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 9265 376.69999999999999
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 9303 381.57777777777778
 sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 9375 380.71111111111111
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 9385 379.11111111111109
+sample "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" 9550 381.04444444444442
 
-value "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 378.07333333333332
+value "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 378.41388888888895
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 190 381.88888888888891
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 348 377.61111111111109
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 679 377.95555555555558
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 781 377.31111111111113
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 899 378.43333333333334
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 938 379.97777777777776
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1045 377.87777777777779
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1058 378.44444444444446
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1117 381.57777777777778
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1273 377.66666666666669
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1339 381.33333333333331
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1415 375.30000000000001
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1971 378.23333333333335
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2097 379.55555555555554
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2110 378.61111111111109
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2117 378.12222222222221
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2294 377.06666666666666
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2337 377.56666666666666
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2534 379.66666666666669
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2602 379.05555555555554
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2643 380.14444444444445
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2701 376.74444444444447
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2712 377.38888888888891
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2847 379.13333333333333
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2848 378.80000000000001
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2862 375.32222222222219
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2884 380.63333333333333
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3155 379.0888888888889
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3165 379.33333333333331
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3172 378.64444444444445
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3460 372.87777777777779
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3486 373.54444444444442
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3589 378.9111111111111
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3607 378.76666666666665
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3832 375.17777777777781
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3846 376.94444444444446
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4081 376.55555555555554
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4326 378.39999999999998
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4428 379.61111111111109
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4460 382.82222222222219
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4461 378.43333333333334
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4502 381.75555555555553
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4914 380.03333333333336
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4944 379.18888888888887
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5132 379.77777777777777
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5359 380.62222222222221
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5559 376.5888888888889
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5648 381.86666666666667
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5822 374.05555555555554
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5923 378.76666666666665
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5933 376.74444444444447
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6406 376.88888888888891
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6446 377.97777777777776
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6482 376.69999999999999
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6485 373.64444444444445
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6606 381.84444444444443
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6647 378.75555555555553
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6692 375.44444444444446
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6939 380.17777777777781
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 7245 375.93333333333334
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 7566 381.52222222222224
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 7932 377.05555555555554
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 7950 380.30000000000001
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8086 374.02222222222224
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8109 379.92222222222222
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8196 380.02222222222224
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8214 375.06666666666666
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8230 381.47777777777776
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8410 383.0888888888889
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8628 377.46666666666664
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8678 382.10000000000002
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8700 380.21111111111111
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8817 378.73333333333335
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8954 377.5
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9145 378.64444444444445
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9265 375.27777777777777
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9303 378.67777777777781
 sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9375 379.39999999999998
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9385 378.85555555555555
+sample "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9550 376.46666666666664
 
-value "regular_3.mac|Ethernet.Transmission Attempts|mean" 1.4968888507925391
+value "regular_3.mac|Ethernet.Transmission Attempts|mean" 1.4995684175160218
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 190 1.5003244263552173
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 348 1.5004103646382929
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 679 1.502885068299576
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 781 1.5011502388957707
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 899 1.4894086496028243
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 938 1.4920551003025231
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 1045 1.4965772379038131
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 1058 1.5005843169335047
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 1117 1.5033711173266597
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 1273 1.5018420819947538
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 1339 1.4980747185561858
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 1415 1.4943803951103645
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 1971 1.4898895447373035
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2097 1.5046583850931676
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2110 1.5042687399149186
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2117 1.5176264250219234
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2294 1.4993242846230683
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2337 1.4918788733221724
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2534 1.5192419995328195
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2602 1.5039157674904282
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2643 1.5026401958759845
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2701 1.4901828822238479
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2712 1.5071355907571573
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2847 1.5035108250438853
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2848 1.5092146382779872
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2862 1.4968324730173628
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 2884 1.506253302800775
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 3155 1.5019909820226034
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 3165 1.5029093687551429
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 3172 1.5062500000000001
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 3460 1.4861585134622677
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 3486 1.5015717265489585
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 3589 1.491631430584919
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 3607 1.5006006621934425
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 3832 1.4886098130841121
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 3846 1.4956129950201564
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 4081 1.4981958989703423
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 4326 1.4928607177554685
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 4428 1.5079788012766082
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 4460 1.5033344105290989
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 4461 1.4908642265436813
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 4502 1.510496881679501
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 4914 1.5055207137178694
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 4944 1.4897277336537615
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 5132 1.5145941506057672
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 5359 1.5076520101241979
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 5559 1.4979668256150718
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 5648 1.5012946507385394
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 5822 1.4917633410672855
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 5923 1.492536874889816
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 5933 1.4942159003718349
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 6406 1.483331370008246
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 6446 1.4978907897820484
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 6482 1.488680254322895
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 6485 1.4906502275062381
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 6606 1.5100479860404246
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 6647 1.4973378438005589
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 6692 1.4875062249172453
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 6939 1.5083727171947021
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 7245 1.4956772334293948
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 7566 1.5025277761448474
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 7932 1.4998539890199742
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 7950 1.5017434875611686
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8086 1.4926530851188387
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8109 1.5138743759433415
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8196 1.5150661048961209
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8214 1.4917389266463557
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8230 1.5018812463256908
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8410 1.5185650433817299
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8628 1.5062463170300531
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8678 1.5024540240080422
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8700 1.5053766608726393
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8817 1.4970045880943335
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 8954 1.4904663518299881
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 9145 1.4872409709887506
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 9265 1.4893221638841365
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 9303 1.4937829416732187
 sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 9375 1.5112369388827271
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 9385 1.4964975526832556
+sample "regular_3.mac|Ethernet.Transmission Attempts|mean" 9550 1.4864699364320288
 
-value "regular_3.mac|queue.queue size (packets)|time-average" 0.27164237608237102
+value "regular_3.mac|queue.queue size (packets)|time-average" 0.28074671377888971
+sample "regular_3.mac|queue.queue size (packets)|time-average" 190 0.29112080312399258
+sample "regular_3.mac|queue.queue size (packets)|time-average" 348 0.28115325506303246
+sample "regular_3.mac|queue.queue size (packets)|time-average" 679 0.24624532397651894
 sample "regular_3.mac|queue.queue size (packets)|time-average" 781 0.29005130598374762
 sample "regular_3.mac|queue.queue size (packets)|time-average" 899 0.30367658216060323
+sample "regular_3.mac|queue.queue size (packets)|time-average" 938 0.3218844246433808
+sample "regular_3.mac|queue.queue size (packets)|time-average" 1045 0.28262332536322493
 sample "regular_3.mac|queue.queue size (packets)|time-average" 1058 0.24915078779041089
+sample "regular_3.mac|queue.queue size (packets)|time-average" 1117 0.35102010551460566
+sample "regular_3.mac|queue.queue size (packets)|time-average" 1273 0.26614466018167804
+sample "regular_3.mac|queue.queue size (packets)|time-average" 1339 0.27168780287561006
 sample "regular_3.mac|queue.queue size (packets)|time-average" 1415 0.26607649213275408
 sample "regular_3.mac|queue.queue size (packets)|time-average" 1971 0.27527968527463564
 sample "regular_3.mac|queue.queue size (packets)|time-average" 2097 0.26309407680184499
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2110 0.27633656032549958
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2117 0.29994591576203783
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2294 0.28785498790063407
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2337 0.28709645824310071
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2534 0.30779853254707001
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2602 0.26880571333557651
 sample "regular_3.mac|queue.queue size (packets)|time-average" 2643 0.27316071691335614
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2701 0.24683618299731019
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2712 0.28952839961939908
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2847 0.36550318398362641
+sample "regular_3.mac|queue.queue size (packets)|time-average" 2848 0.29006421120940157
 sample "regular_3.mac|queue.queue size (packets)|time-average" 2862 0.27048634838785635
 sample "regular_3.mac|queue.queue size (packets)|time-average" 2884 0.28974054089744561
+sample "regular_3.mac|queue.queue size (packets)|time-average" 3155 0.31731013945513326
+sample "regular_3.mac|queue.queue size (packets)|time-average" 3165 0.25839031675566637
+sample "regular_3.mac|queue.queue size (packets)|time-average" 3172 0.28423109595108126
+sample "regular_3.mac|queue.queue size (packets)|time-average" 3460 0.28759879488830248
+sample "regular_3.mac|queue.queue size (packets)|time-average" 3486 0.27417399592550096
 sample "regular_3.mac|queue.queue size (packets)|time-average" 3589 0.26185038877742195
+sample "regular_3.mac|queue.queue size (packets)|time-average" 3607 0.34053126630036173
 sample "regular_3.mac|queue.queue size (packets)|time-average" 3832 0.24769488048686519
 sample "regular_3.mac|queue.queue size (packets)|time-average" 3846 0.23809431622450908
+sample "regular_3.mac|queue.queue size (packets)|time-average" 4081 0.31384795662419329
+sample "regular_3.mac|queue.queue size (packets)|time-average" 4326 0.26102727008656529
+sample "regular_3.mac|queue.queue size (packets)|time-average" 4428 0.34026607101199391
+sample "regular_3.mac|queue.queue size (packets)|time-average" 4460 0.29436703113850099
+sample "regular_3.mac|queue.queue size (packets)|time-average" 4461 0.3092176642428987
+sample "regular_3.mac|queue.queue size (packets)|time-average" 4502 0.29089317253668895
+sample "regular_3.mac|queue.queue size (packets)|time-average" 4914 0.27039990178861045
 sample "regular_3.mac|queue.queue size (packets)|time-average" 4944 0.25071064023605255
+sample "regular_3.mac|queue.queue size (packets)|time-average" 5132 0.26985350539523417
+sample "regular_3.mac|queue.queue size (packets)|time-average" 5359 0.31385780554275727
+sample "regular_3.mac|queue.queue size (packets)|time-average" 5559 0.25020164823067798
+sample "regular_3.mac|queue.queue size (packets)|time-average" 5648 0.31375842623236572
+sample "regular_3.mac|queue.queue size (packets)|time-average" 5822 0.25784021638385451
 sample "regular_3.mac|queue.queue size (packets)|time-average" 5923 0.24735842744658929
+sample "regular_3.mac|queue.queue size (packets)|time-average" 5933 0.28968481328717949
 sample "regular_3.mac|queue.queue size (packets)|time-average" 6406 0.26439640985122093
+sample "regular_3.mac|queue.queue size (packets)|time-average" 6446 0.25140650187046581
+sample "regular_3.mac|queue.queue size (packets)|time-average" 6482 0.26830239836632214
+sample "regular_3.mac|queue.queue size (packets)|time-average" 6485 0.26847003063574393
+sample "regular_3.mac|queue.queue size (packets)|time-average" 6606 0.27458409073975704
+sample "regular_3.mac|queue.queue size (packets)|time-average" 6647 0.26908394408149866
+sample "regular_3.mac|queue.queue size (packets)|time-average" 6692 0.27765444190316885
 sample "regular_3.mac|queue.queue size (packets)|time-average" 6939 0.31704582800024839
+sample "regular_3.mac|queue.queue size (packets)|time-average" 7245 0.28062854269324472
+sample "regular_3.mac|queue.queue size (packets)|time-average" 7566 0.24711872989722036
 sample "regular_3.mac|queue.queue size (packets)|time-average" 7932 0.28096979696265639
 sample "regular_3.mac|queue.queue size (packets)|time-average" 7950 0.27551968539395616
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8086 0.24777820441384274
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8109 0.27700084480315801
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8196 0.30020960134249991
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8214 0.2324128312775175
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8230 0.27466666962846686
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8410 0.28962847021763483
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8628 0.23688555539513961
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8678 0.28983311245298204
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8700 0.2794566672617107
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8817 0.26178505899534471
+sample "regular_3.mac|queue.queue size (packets)|time-average" 8954 0.3025122537036129
+sample "regular_3.mac|queue.queue size (packets)|time-average" 9145 0.30644618851052408
 sample "regular_3.mac|queue.queue size (packets)|time-average" 9265 0.27259052939176398
+sample "regular_3.mac|queue.queue size (packets)|time-average" 9303 0.25987363477680014
 sample "regular_3.mac|queue.queue size (packets)|time-average" 9375 0.29590008253348093
+sample "regular_3.mac|queue.queue size (packets)|time-average" 9385 0.30198897832694771
+sample "regular_3.mac|queue.queue size (packets)|time-average" 9550 0.26006189092687731
 
-value "regular_3.mac|queue.queuing delay (sec)|mean" 0.00071679781669007595
+value "regular_3.mac|queue.queuing delay (sec)|mean" 0.00074097870228633487
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 190 0.00077272752768345527
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 348 0.00074169870312230598
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 679 0.00065242071176566151
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 781 0.00076994039747921186
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 899 0.00080410992951930594
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 938 0.00085087080265070858
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 1045 0.0007409568243074337
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 1058 0.0006551236093570432
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 1117 0.00093012835260809789
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 1273 0.00070603344193007533
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 1339 0.00071876418011454632
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 1415 0.00069360273379269683
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 1971 0.00072395452267021436
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 2097 0.00069375250980569577
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2110 0.00072963358649497253
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2117 0.00078910062609083721
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2294 0.00076114078535292993
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2337 0.0007589121285803375
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2534 0.00080886089492197258
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2602 0.00070170009572269711
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 2643 0.00072524823063494436
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2701 0.00065002506056465023
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2712 0.00075739605114845865
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2847 0.00096245870404213657
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 2848 0.00076244325192152327
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 2862 0.00071397733912845207
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 2884 0.00076556422643312392
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 3155 0.00083614144717376068
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 3165 0.00068342006725501591
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 3172 0.00075770263426961824
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 3460 0.00075510205464448372
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 3486 0.00072492316558337702
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 3589 0.00069201045519285363
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 3607 0.00089797286747646005
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 3832 0.00065104813655689816
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 3846 0.00063516283191371347
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 4081 0.00082862931518916665
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 4326 0.00069164618464712395
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 4428 0.00089668648705764828
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 4460 0.00077831407510734016
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 4461 0.00081750748433676728
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 4502 0.00076653936664401257
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 4914 0.00071654421461237101
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 4944 0.00066129238947357314
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 5132 0.00071245315161819775
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 5359 0.00083136246575175258
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 5559 0.00065870379090354368
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 5648 0.0008306720564595899
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 5822 0.0006730168061024809
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 5923 0.00065409897076864536
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 5933 0.00076939246874287322
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 6406 0.00070152745028625465
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 6446 0.00066283645325795155
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 6482 0.0007174074052398022
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 6485 0.00070927912749390524
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 6606 0.00071870199698933481
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 6647 0.00071238579106639398
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 6692 0.0007320180382357173
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 6939 0.00082961886378158116
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 7245 0.00074273536957999086
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 7566 0.00065371482248611547
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 7932 0.00073844415741764553
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 7950 0.0007266027393382972
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8086 0.00065275410231194794
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8109 0.00072370724732341346
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8196 0.00078506694911975334
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8214 0.00061275939813843329
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8230 0.00072661004281517831
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8410 0.00076151219163795789
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8628 0.00062815851460238878
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8678 0.00077124298151591314
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8700 0.00074068332662856264
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8817 0.00068854565753591161
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 8954 0.00080360397973310807
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 9145 0.00081648826092594869
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 9265 0.00072362763310884011
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 9303 0.00068105767103558473
 sample "regular_3.mac|queue.queuing delay (sec)|mean" 9375 0.00077724920714252843
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 9385 0.00079657116205768686
+sample "regular_3.mac|queue.queuing delay (sec)|mean" 9550 0.00068249752677588551
 
-value "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 378.07499999999993
+value "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 378.4111111111111
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 190 381.88888888888891
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 348 377.60000000000002
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 679 377.95555555555558
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 781 377.32222222222219
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 899 378.44444444444446
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 938 379.95555555555558
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 1045 377.88888888888891
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 1058 378.44444444444446
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 1117 381.55555555555554
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 1273 377.66666666666669
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 1339 381.31111111111113
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 1415 375.28888888888889
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 1971 378.24444444444447
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2097 379.56666666666666
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2110 378.5888888888889
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2117 378.13333333333333
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2294 377.07777777777778
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2337 377.54444444444442
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2534 379.64444444444445
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2602 379.07777777777778
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2643 380.14444444444445
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2701 376.72222222222223
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2712 377.38888888888891
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2847 379.06666666666666
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2848 378.77777777777777
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2862 375.32222222222219
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 2884 380.63333333333333
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 3155 379.0888888888889
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 3165 379.33333333333331
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 3172 378.63333333333333
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 3460 372.9111111111111
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 3486 373.56666666666666
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 3589 378.9111111111111
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 3607 378.77777777777777
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 3832 375.18888888888887
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 3846 376.92222222222222
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 4081 376.57777777777778
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 4326 378.39999999999998
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 4428 379.5888888888889
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 4460 382.82222222222219
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 4461 378.38888888888891
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 4502 381.75555555555553
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 4914 380.01111111111112
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 4944 379.23333333333335
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 5132 379.77777777777777
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 5359 380.61111111111109
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 5559 376.5888888888889
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 5648 381.84444444444443
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 5822 374.05555555555554
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 5923 378.77777777777777
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 5933 376.75555555555553
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 6406 376.89999999999998
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 6446 377.96666666666664
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 6482 376.69999999999999
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 6485 373.64444444444445
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 6606 381.84444444444443
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 6647 378.76666666666665
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 6692 375.47777777777776
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 6939 380.16666666666669
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 7245 375.94444444444446
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 7566 381.51111111111112
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 7932 377.02222222222224
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 7950 380.28888888888889
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8086 374.02222222222224
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8109 379.89999999999998
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8196 380.01111111111112
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8214 375.05555555555554
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8230 381.48888888888888
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8410 383.11111111111109
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8628 377.51111111111112
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8678 382.0888888888889
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8700 380.21111111111111
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8817 378.72222222222223
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 8954 377.51111111111112
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 9145 378.62222222222221
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 9265 375.26666666666665
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 9303 378.65555555555557
 sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 9375 379.4111111111111
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 9385 378.85555555555555
+sample "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" 9550 376.43333333333334
 
-value "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 378.89666666666676
+value "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 378.88124999999997
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 190 376.73333333333335
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 348 379.05555555555554
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 679 377.42222222222222
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 781 376.73333333333335
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 899 377.67777777777781
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 938 378.30000000000001
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1045 381.43333333333334
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1058 380.31111111111113
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1117 377.37777777777779
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1273 376.98888888888888
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1339 378
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1415 383.56666666666666
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 1971 380.24444444444447
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2097 379.23333333333335
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2110 378.72222222222223
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2117 380.10000000000002
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2294 378.18888888888887
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2337 378.30000000000001
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2534 380.54444444444442
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2602 383.06666666666666
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2643 376.66666666666669
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2701 379.72222222222223
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2712 382.27777777777777
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2847 379.77777777777777
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2848 380.43333333333334
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2862 378.84444444444443
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 2884 378.47777777777776
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3155 379.48888888888888
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3165 378.0888888888889
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3172 375.10000000000002
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3460 380.88888888888891
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3486 378.21111111111111
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3589 378.4111111111111
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3607 379.19999999999999
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3832 380.43333333333334
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 3846 374.84444444444443
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4081 378.76666666666665
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4326 377.4111111111111
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4428 379.48888888888888
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4460 378.19999999999999
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4461 378.23333333333335
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4502 379.47777777777776
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4914 377.36666666666667
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 4944 379.12222222222221
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5132 378.76666666666665
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5359 377.53333333333336
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5559 379.80000000000001
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5648 377.62222222222221
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5822 383.10000000000002
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5923 378.16666666666669
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 5933 376.51111111111112
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6406 377.28888888888889
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6446 379.28888888888889
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6482 373.97777777777776
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6485 378.5
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6606 382.05555555555554
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6647 377.72222222222223
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6692 379.30000000000001
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 6939 380.86666666666667
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 7245 377.84444444444443
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 7566 378.01111111111112
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 7932 380.48888888888888
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 7950 379.18888888888887
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8086 379.60000000000002
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8109 382.78888888888889
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8196 382.37777777777779
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8214 379.28888888888889
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8230 378
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8410 380.33333333333331
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8628 377.12222222222221
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8678 375.78888888888889
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8700 377.14444444444445
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8817 380.21111111111111
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 8954 376.44444444444446
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9145 375.34444444444443
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9265 376.67777777777781
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9303 381.56666666666666
 sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9375 380.68888888888887
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9385 379.10000000000002
+sample "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" 9550 381.05555555555554
 
-value "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 1.3905170337586725
+value "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 1.4055564002821483
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 190 1.3615322558210698
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 348 1.3885935234412761
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 679 1.4211240018080458
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 781 1.409582494969819
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 899 1.4061683978413508
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 938 1.47590009493902
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 1045 1.4080747414080748
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 1058 1.397274722768608
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 1117 1.4912123920166815
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 1273 1.4601000517509057
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 1339 1.4372612313797495
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 1415 1.4185745838495933
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 1971 1.4213999108337048
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2097 1.2762485811577753
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2110 1.4127532299343222
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2117 1.4226831896551724
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2294 1.3632033248081841
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2337 1.363621506782154
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2534 1.4174844155456796
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2602 1.443417877949744
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2643 1.3711422735052172
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2701 1.2406589335081368
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2712 1.4528503102378489
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2847 1.3857584003424344
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2848 1.3944861858841626
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2862 1.4010094431781179
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 2884 1.3193819877057635
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 3155 1.4887755102040816
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 3165 1.4652700018060321
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 3172 1.3946337476395818
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 3460 1.446082648550832
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 3486 1.3804235194090921
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 3589 1.2279522726815428
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 3607 1.4669041987898148
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 3832 1.4808459128453433
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 3846 1.4341628733760841
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 4081 1.4255117363471113
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 4326 1.4578545668036569
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 4428 1.4186404008198588
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 4460 1.3415271690341659
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 4461 1.398537366655586
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 4502 1.4384592592592593
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 4914 1.4079887619861968
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 4944 1.4175206907884907
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 5132 1.3473286082064648
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 5359 1.4313424550174705
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 5559 1.3868768193858017
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 5648 1.430666750062547
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 5822 1.4742693262011408
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 5923 1.4428279306761422
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 5933 1.4112905482941027
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 6406 1.4344608268285632
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 6446 1.4806722138504882
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 6482 1.3929346331326591
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 6485 1.375984533867965
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 6606 1.3606262902490684
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 6647 1.4201482367800047
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 6692 1.4524009846997601
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 6939 1.4391251236111919
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 7245 1.3906751998355051
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 7566 1.3914169129027718
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 7932 1.3911736282615699
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 7950 1.306065793735252
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8086 1.4056424545627255
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8109 1.3598184954978376
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8196 1.4302558525556637
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8214 1.4196441875018626
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8230 1.422172849046883
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8410 1.4796030524762114
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8628 1.3587563760019432
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8678 1.3959733622425274
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8700 1.3388119580691082
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8817 1.400838113353345
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 8954 1.3777741778713752
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 9145 1.4259885344700867
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 9265 1.4210230782188782
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 9303 1.4503960179068967
 sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 9375 1.3944001483404413
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 9385 1.4446113045978848
+sample "self_similar_1.mac|Ethernet.Transmission Attempts|mean" 9550 1.3059265442404007
 
-value "self_similar_1.mac|queue.queue size (packets)|time-average" 13.984118922431293
+value "self_similar_1.mac|queue.queue size (packets)|time-average" 9.7650969691838849
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 190 22.821687255435453
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 348 6.1332166337350245
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 679 11.601132602535364
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 781 6.4561263703515657
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 899 4.6886804255085242
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 938 5.3129553560040295
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 1045 8.9363404853379791
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 1058 11.400321813039001
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 1117 4.4328971231815384
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 1273 3.7640925818151465
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 1339 16.832493220544425
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 1415 9.7344823699492729
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 1971 6.1737166596408013
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2097 28.331580088301966
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2110 4.345318641979782
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2117 5.9522739011957428
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2294 5.8072275367540103
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2337 10.057603558774382
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2534 12.657464254961345
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2602 6.0866784716359117
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2643 3.7339007606484227
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2701 0.97744502812050615
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2712 5.2746153400438285
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2847 7.4855555671273191
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2848 8.687623927885447
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2862 20.600244728472198
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 2884 18.602685284583146
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 3155 15.587970679223984
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 3165 2.879637672048879
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 3172 5.9070071313357584
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 3460 10.839962379067996
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 3486 13.206460747496003
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 3589 66.633693869537566
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 3607 7.1684991087957748
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 3832 4.3638058258793455
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 3846 4.4835148719370608
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 4081 4.4405018734364372
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 4326 5.5506933520647443
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 4428 8.7629970946301654
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 4460 17.572970817747656
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 4461 20.489024331749683
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 4502 5.2860694359988818
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 4914 7.4279880487638117
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 4944 10.244016594851432
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 5132 3.9259018129961172
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 5359 3.8913104879846161
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 5559 9.6803880921373811
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 5648 10.517209648914939
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 5822 6.7645869900571354
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 5923 4.2555311069284176
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 5933 7.2510280243556462
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 6406 8.9474687565328122
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 6446 7.4855247308799875
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 6482 6.9430943738227899
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 6485 0.58855877914511623
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 6606 7.4113969198051572
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 6647 7.5351220993276495
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 6692 6.0332381607757979
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 6939 5.1656851204461613
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 7245 13.325463368778454
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 7566 7.6236573914410064
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 7932 17.930636342068563
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 7950 31.709018339416065
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8086 6.8600325259667976
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8109 16.121023047458916
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8196 7.2110339928865406
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8214 5.5919554155100561
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8230 5.8752985129658306
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8410 4.7789447250618347
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8628 16.811298398850585
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8678 8.02760238192913
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8700 11.237132642105394
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8817 9.2182936800473332
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 8954 9.6336931057253885
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 9145 17.054629690149795
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 9265 7.6319653043133382
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 9303 5.8913884887383814
 sample "self_similar_1.mac|queue.queue size (packets)|time-average" 9375 8.5953038162201736
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 9385 4.9482146325173924
+sample "self_similar_1.mac|queue.queue size (packets)|time-average" 9550 1.0019528063232492
 
-value "self_similar_1.mac|queue.queuing delay (sec)|mean" 0.030947080565271623
+value "self_similar_1.mac|queue.queuing delay (sec)|mean" 0.024472852969273644
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 190 0.057235864676833829
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 348 0.014820591471578151
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 679 0.03141699833984201
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 781 0.018210863826281072
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 899 0.012480170445858352
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 938 0.017458241764824748
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 1045 0.022360105748850792
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 1058 0.029243258370108039
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 1117 0.014855553361866789
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 1273 0.011686502427326216
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 1339 0.044830859074601409
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 1415 0.023586779246912964
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 1971 0.016511678683178009
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2097 0.05164295931103443
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2110 0.012058420010428235
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2117 0.016037587860892592
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2294 0.01670343490916712
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2337 0.024647632955472898
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2534 0.033972595181729216
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2602 0.016115999970758365
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2643 0.0092793447593567478
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2701 0.0025071978946874505
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2712 0.015336464101060014
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2847 0.020649837139588133
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2848 0.02312107358310389
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2862 0.048598335897217397
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 2884 0.03450424070344206
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 3155 0.047661404325032228
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 3165 0.0093606418922004692
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 3172 0.014981841392709335
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 3460 0.028931425939804599
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 3486 0.031575099414886225
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 3589 0.11818591542411923
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 3607 0.01980599369253017
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 3832 0.013981798074210551
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 3846 0.013132460804930352
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 4081 0.015790846262847883
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 4326 0.020935501849790372
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 4428 0.022453170205126709
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 4460 0.0417305676543211
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 4461 0.055983776480863126
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 4502 0.014094097148270314
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 4914 0.020414661629730411
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 4944 0.027538501554309581
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 5132 0.011230069942849372
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 5359 0.011434918362213756
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 5559 0.022843675195792761
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 5648 0.029587170002652281
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 5822 0.019614447279398494
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 5923 0.012837628196808455
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 5933 0.018254798164737469
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 6406 0.023271072364121133
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 6446 0.022062353405598374
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 6482 0.019099723803846818
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 6485 0.0037930748387424869
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 6606 0.017932805307800202
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 6647 0.022530265413274148
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 6692 0.016929277804636829
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 6939 0.01350296572516319
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 7245 0.030817790289816609
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 7566 0.01930746459993846
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 7932 0.043296771592247464
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 7950 0.065959659765457507
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8086 0.019546378271006998
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8109 0.034274930293905187
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8196 0.01850175096263101
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8214 0.014996626263141058
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8230 0.017025008698311906
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8410 0.013507525519168184
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8628 0.040961039981708761
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8678 0.022517468154004659
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8700 0.026172299161890494
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8817 0.024649842909596004
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 8954 0.023337971029206438
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 9145 0.045100833664780501
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 9265 0.019280213254032966
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 9303 0.016593383112800848
 sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 9375 0.023896993306642921
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 9385 0.014220681653496079
+sample "self_similar_1.mac|queue.queuing delay (sec)|mean" 9550 0.002509063788788127
 
-value "self_similar_1.rpg|RPG.Delay (secs)|mean" 0.035863744618958401
+value "self_similar_1.rpg|RPG.Delay (secs)|mean" 0.026904940599156373
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 190 0.037420901494911799
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 348 0.018424203970302668
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 679 0.041363966333274417
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 781 0.016611987763048217
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 899 0.017755982051374089
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 938 0.014940059957300694
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 1045 0.021385457518785688
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 1058 0.028625081327540526
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 1117 0.012967647224901589
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 1273 0.013480906728924697
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 1339 0.043691590538423253
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 1415 0.027794724835014002
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 1971 0.020579560957161114
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2097 0.067725124651196705
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2110 0.013746796821591174
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2117 0.0188639490583919
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2294 0.021813792671607934
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2337 0.026870152469653821
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2534 0.032816652683468811
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2602 0.018246091048767583
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2643 0.01395271090524797
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2701 0.0088014321361000354
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2712 0.015768594138994865
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2847 0.021388116485937966
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2848 0.023273829137447216
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2862 0.040199356226676433
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 2884 0.046162314159600322
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 3155 0.041639617912203955
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 3165 0.011495412638204874
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 3172 0.021431474532758229
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 3460 0.033174388787271178
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 3486 0.028402876964714881
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 3589 0.15416405030939001
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 3607 0.024335875037113791
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 3832 0.012202918937800932
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 3846 0.015204422666046739
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 4081 0.017682934907908995
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 4326 0.014049748793376634
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 4428 0.023280810939990466
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 4460 0.059029052680568662
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 4461 0.048578874048034508
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 4502 0.016667033960267079
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 4914 0.021300173929880015
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 4944 0.025252344009539525
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 5132 0.016002005357723538
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 5359 0.014866411684468209
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 5559 0.026804335454793559
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 5648 0.024373458951016107
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 5822 0.015549134013954599
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 5923 0.014644778198569425
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 5933 0.021489595408191581
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 6406 0.025068358280663915
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 6446 0.022088101492490509
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 6482 0.021647256606797644
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 6485 0.0038569793740224978
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 6606 0.023974541675894443
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 6647 0.03042257457730084
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 6692 0.019120471362357179
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 6939 0.016105303285250023
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 7245 0.034914182040777897
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 7566 0.025056639796776897
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 7932 0.039599281011065218
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 7950 0.083008371216498303
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8086 0.031261538111371077
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8109 0.050629398750006868
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8196 0.020928216094198693
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8214 0.01763764930264437
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8230 0.017658188183516353
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8410 0.014428413410049183
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8628 0.035910292912533261
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8678 0.022232236789406803
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8700 0.030816362525607845
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8817 0.021894621586805458
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 8954 0.026017105212637153
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 9145 0.038750578040847007
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 9265 0.024348523861301801
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 9303 0.018122341440795244
 sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 9375 0.028269697726182624
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 9385 0.015097487912759704
+sample "self_similar_1.rpg|RPG.Delay (secs)|mean" 9550 0.0072378219325178964
 
-value "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 384.46333333333331
+value "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 379.8915277777777
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 190 357.56666666666666
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 348 340.78888888888889
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 679 437.32222222222219
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 781 351.57777777777778
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 899 338.78888888888889
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 938 411.02222222222224
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1045 370.94444444444446
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1058 383.48888888888888
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1117 400.21111111111111
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1273 375.36666666666667
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1339 524.27777777777783
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1415 402.61111111111109
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1971 371.51111111111112
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2097 372.47777777777776
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2110 350.54444444444442
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2117 359.93333333333334
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2294 335.51111111111112
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2337 343.5
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2534 431.5888888888889
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2602 374.60000000000002
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2643 305.25555555555553
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2701 177.16666666666666
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2712 391.66666666666669
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2847 361.95555555555558
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2848 371.32222222222219
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2862 394.25555555555553
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2884 388.34444444444443
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3155 583.38888888888891
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3165 362.84444444444443
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3172 340.97777777777776
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3460 425.83333333333331
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3486 382.38888888888891
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3589 489.16666666666669
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3607 415.30000000000001
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3832 380.92222222222222
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3846 357.60000000000002
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4081 336.31111111111113
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4326 417.02222222222224
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4428 379.81111111111113
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4460 407.93333333333334
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4461 514.89999999999998
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4502 378.85555555555555
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4914 352.84444444444443
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4944 405.85555555555555
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5132 283.92222222222222
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5359 356.25555555555553
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5559 375.06666666666666
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5648 400.47777777777776
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5822 411.51111111111112
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5923 373.88888888888891
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5933 368.30000000000001
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6406 420.31111111111113
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6446 456.93333333333334
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6482 345.48888888888888
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6485 311.5
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6606 340.64444444444445
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6647 381.62222222222221
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6692 384.56666666666666
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6939 358.11111111111109
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 7245 401.16666666666669
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 7566 358.81111111111113
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 7932 408.44444444444446
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 7950 438.30000000000001
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8086 380.4111111111111
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8109 359.69999999999999
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8196 387.26666666666665
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8214 372.83333333333331
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8230 359.92222222222222
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8410 384.34444444444443
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8628 384.42222222222222
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8678 363.92222222222222
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8700 348.28888888888889
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8817 379.84444444444443
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8954 364.5888888888889
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9145 442.19999999999999
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9265 389.89999999999998
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9303 404.10000000000002
 sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9375 358.45555555555558
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9385 372.77777777777777
+sample "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9550 207.46666666666667
 
-value "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 406.98666666666668
+value "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 376.59680555555553
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 190 398.9111111111111
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 348 413.86666666666667
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 679 369.36666666666667
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 781 354.01111111111112
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 899 382.05555555555554
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 938 304.35555555555555
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1045 399.65555555555557
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1058 389.84444444444443
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1117 298.39999999999998
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1273 322.0888888888889
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1339 375.46666666666664
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1415 412.77777777777777
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1971 373.89999999999998
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2097 548.67777777777781
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2110 360.35555555555555
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2117 371.14444444444445
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2294 347.66666666666669
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2337 408.05555555555554
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2534 372.53333333333336
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2602 377.68888888888887
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2643 402.38888888888891
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2701 389.85555555555555
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2712 343.97777777777776
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2847 363.06666666666666
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2848 375.75555555555553
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2862 412.86666666666667
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2884 539.11111111111109
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3155 327
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3165 307.62222222222221
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3172 394.27777777777777
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3460 374.67777777777781
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3486 418.25555555555553
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3589 556.15555555555557
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3607 362.02222222222224
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3832 312.12222222222221
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3846 335.21111111111111
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4081 281.17777777777781
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4326 265.23333333333335
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4428 390.18888888888887
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4460 421.03333333333336
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4461 367
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4502 375.05555555555554
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4914 363.85555555555555
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4944 371.98888888888888
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5132 349.56666666666666
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5359 340.32222222222219
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5559 423.76666666666665
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5648 355.54444444444442
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5822 344.87777777777779
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5923 331.48888888888888
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5933 397.05555555555554
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6406 384.48888888888888
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6446 339.32222222222219
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6482 363.54444444444442
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6485 155.16666666666666
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6606 414.02222222222224
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6647 334.44444444444446
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6692 356.38888888888891
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6939 382.24444444444447
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 7245 432.35555555555555
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 7566 394.84444444444443
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 7932 414.13333333333333
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 7950 480.72222222222223
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8086 350.96666666666664
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8109 470.34444444444443
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8196 388.89999999999998
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8214 372.83333333333331
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8230 345.07777777777778
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8410 353.78888888888889
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8628 411.22222222222223
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8678 357.95555555555558
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8700 429.31111111111113
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8817 374.0888888888889
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8954 412.24444444444447
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9145 378.14444444444445
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9265 395.84444444444443
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9303 355.04444444444442
 sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9375 359.69999999999999
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9385 347.92222222222222
+sample "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9550 399.33333333333331
 
-value "self_similar_2.rpg|RPG.Delay (secs)|mean" 0.033136786694098593
+value "self_similar_2.rpg|RPG.Delay (secs)|mean" 0.026679487724773909
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 190 0.059358014690178484
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 348 0.016975331326602679
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 679 0.033680060053011322
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 781 0.02040960857879354
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 899 0.014609571314874517
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 938 0.019781132691269514
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 1045 0.024565497769593832
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 1058 0.031470597874719612
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 1117 0.017138570457769658
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 1273 0.013918037812684369
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 1339 0.047293569431350935
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 1415 0.025862765796809521
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 1971 0.018723456863423416
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2097 0.053764178172944238
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2110 0.01422005533962372
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2117 0.018219762050082515
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2294 0.018821403577295396
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2337 0.026741118397090903
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2534 0.036281464810220009
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2602 0.018336246688573768
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2643 0.011345191717481965
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2701 0.0043575246238557273
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2712 0.017574209034750213
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2847 0.022827402089978598
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2848 0.025325528945554683
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2862 0.050759105907409945
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 2884 0.036733708941175239
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 3155 0.050249108783359732
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 3165 0.011519133891965782
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 3172 0.017153320146098661
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 3460 0.031201508635679356
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 3486 0.033799632158850311
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 3589 0.12026030993321073
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 3607 0.022097945472442052
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 3832 0.016229985795113578
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 3846 0.01530888487080081
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 4081 0.017967018832411905
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 4326 0.023235130901463563
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 4428 0.024670257230018689
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 4460 0.043912071141148021
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 4461 0.058443996905382163
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 4502 0.016308609288435791
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 4914 0.022648198604729674
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 4944 0.029833210985912038
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 5132 0.013282120838139755
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 5359 0.013613176560234625
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 5559 0.025064569142355088
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 5648 0.031841917327086466
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 5822 0.02188851653897211
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 5923 0.015007632987464931
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 5933 0.020457908942168933
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 6406 0.025533100760032758
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 6446 0.024451697813115902
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 6482 0.021306066655620997
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 6485 0.0058227580352629982
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 6606 0.020047997088051498
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 6647 0.024752697593932834
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 6692 0.019169867091758476
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 6939 0.015685696662348675
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 7245 0.033084955617128556
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 7566 0.021509314426783291
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 7932 0.045463086242896453
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 7950 0.068174098078997103
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8086 0.021739335917204269
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8109 0.036374745578382189
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8196 0.020747816386040667
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8214 0.017204470027591255
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8230 0.019225223253588487
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8410 0.015763405575936928
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8628 0.04316128742015151
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8678 0.024732623385980666
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8700 0.028357662524027383
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8817 0.026894872816235142
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 8954 0.025530202453154693
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 9145 0.047339322643032034
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 9265 0.021519272540625266
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 9303 0.01883504229513195
 sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 9375 0.026042269856937399
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 9385 0.016414150298840961
+sample "self_similar_2.rpg|RPG.Delay (secs)|mean" 9550 0.0043886980725593456
 
-value "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 406.45722222222219
+value "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 376.43055555555554
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 190 399.4111111111111
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 348 413.80000000000001
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 679 368.71111111111111
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 781 353.4111111111111
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 899 382.94444444444446
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 938 304.27777777777777
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1045 399.60000000000002
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1058 389.75555555555553
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1117 298.4111111111111
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1273 322.05555555555554
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1339 375.19999999999999
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1415 412.5
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 1971 373.83333333333331
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2097 548.18888888888887
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2110 360.34444444444443
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2117 371.21111111111111
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2294 347.54444444444442
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2337 407.93333333333334
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2534 372.52222222222224
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2602 377.62222222222221
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2643 402.52222222222224
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2701 389.85555555555555
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2712 343.82222222222219
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2847 363.4111111111111
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2848 375.62222222222221
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2862 409.47777777777776
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 2884 538.64444444444439
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3155 326.67777777777781
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3165 307.60000000000002
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3172 394.22222222222223
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3460 374.55555555555554
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3486 418.19999999999999
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3589 552.22222222222217
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3607 361.75555555555553
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3832 312.0888888888889
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 3846 334.39999999999998
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4081 281.18888888888887
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4326 264.95555555555558
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4428 390.31111111111113
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4460 420.82222222222219
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4461 367.68888888888887
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4502 375
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4914 363.85555555555555
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 4944 371.87777777777779
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5132 349.60000000000002
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5359 340.25555555555553
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5559 423.67777777777781
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5648 355.28888888888889
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5822 344.82222222222219
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5923 331.44444444444446
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 5933 396.97777777777776
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6406 384.33333333333331
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6446 339.17777777777781
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6482 363.60000000000002
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6485 155.1888888888889
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6606 414.44444444444446
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6647 334.30000000000001
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6692 356.56666666666666
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 6939 382.01111111111112
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 7245 432.31111111111113
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 7566 394.84444444444443
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 7932 413.9111111111111
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 7950 480.28888888888889
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8086 350.9111111111111
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8109 470.14444444444445
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8196 388.24444444444447
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8214 372.84444444444443
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8230 345.07777777777778
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8410 353.81111111111113
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8628 411.69999999999999
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8678 358.71111111111111
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8700 429.28888888888889
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8817 373.84444444444443
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 8954 411.53333333333336
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9145 377.94444444444446
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9265 395.75555555555553
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9303 354.92222222222222
 sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9375 359.53333333333336
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9385 347.74444444444447
+sample "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" 9550 399.33333333333331
 
-value "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 384.9688888888889
+value "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 380.00472222222231
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 190 357.69999999999999
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 348 340.83333333333331
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 679 437.60000000000002
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 781 352.18888888888887
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 899 338.9111111111111
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 938 411.05555555555554
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1045 371.0888888888889
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1058 383.63333333333333
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1117 400.22222222222223
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1273 375.35555555555555
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1339 524.52222222222224
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1415 403.53333333333336
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 1971 371.55555555555554
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2097 373.43333333333334
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2110 350.56666666666666
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2117 359.92222222222222
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2294 335.55555555555554
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2337 343.62222222222221
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2534 431.34444444444443
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2602 374.64444444444445
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2643 305.24444444444447
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2701 177.16666666666666
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2712 391.80000000000001
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2847 362.03333333333336
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2848 371.4111111111111
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2862 395.19999999999999
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 2884 388.75555555555553
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3155 582.94444444444446
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3165 362.68888888888887
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3172 341.03333333333336
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3460 426.18888888888887
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3486 382.81111111111113
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3589 493.07777777777778
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3607 415.35555555555555
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3832 381.01111111111112
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 3846 357.64444444444445
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4081 336.31111111111113
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4326 417.4111111111111
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4428 379.89999999999998
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4460 406.94444444444446
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4461 513.18888888888887
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4502 378.82222222222219
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4914 352.92222222222222
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 4944 405.97777777777776
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5132 284.02222222222224
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5359 356.42222222222222
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5559 375.03333333333336
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5648 401.51111111111112
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5822 411.55555555555554
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5923 373.89999999999998
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 5933 368.18888888888887
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6406 420.42222222222222
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6446 456.96666666666664
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6482 345.55555555555554
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6485 311.5
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6606 340.60000000000002
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6647 381.76666666666665
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6692 384.42222222222222
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 6939 358.48888888888888
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 7245 401.16666666666669
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 7566 358.9111111111111
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 7932 408.69999999999999
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 7950 438.93333333333334
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8086 379.74444444444447
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8109 359.88888888888891
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8196 387.32222222222219
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8214 372.68888888888887
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8230 359.87777777777779
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8410 384.18888888888887
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8628 382.37777777777779
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8678 364.06666666666666
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8700 348.19999999999999
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8817 380.5
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 8954 364.82222222222219
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9145 442.34444444444443
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9265 390.19999999999999
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9303 403.97777777777776
 sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9375 358.56666666666666
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9385 372.81111111111113
+sample "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" 9550 207.59999999999999

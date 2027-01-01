@@ -278,8 +278,9 @@ ValidationCase rpg_self_similar_vs_exponential() {
     // Bands: the rule declared before the capture (case notes, section 2) - four times the
     // standard error of the difference of the two eighty-run means, relative to the reference's
     // mean, rounded UP to one significant figure. Each number below is that rule applied to both
-    // sides' measured spread (case notes, section 7, which prints the unrounded value beside it);
-    // none was chosen. The self-similar pair's bands are wide because its runs differ that much.
+    // sides' measured spread over the eighty runs (case notes, section 7, which prints the
+    // unrounded value beside it); none was chosen. The self-similar pair's bands are wide because
+    // its runs differ that much.
     const std::string net = "Office Network.";
     const auto add = [&](const char* node, const char* module, const char* name, Reduction red, const char* unit,
                          double relative_band, const std::string& pattern) {
@@ -291,36 +292,36 @@ ValidationCase rpg_self_similar_vs_exponential() {
         t.no_closed_form = true;
         c.stats.push_back(std::move(t));
     };
-    add("self_similar_1", "rpg", "RPG.Traffic Sent (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.3,
+    add("self_similar_1", "rpg", "RPG.Traffic Sent (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.2,
         "self_similar_1.RPG.Traffic Sent (packets/sec)");
-    add("self_similar_1", "rpg", "RPG.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.2,
+    add("self_similar_1", "rpg", "RPG.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.1,
         "self_similar_1.RPG.Traffic Received (packets/sec)");
-    add("self_similar_1", "rpg", "RPG.Delay (secs)", Reduction::Mean, "sec", 1.0, "self_similar_1.RPG.Delay (secs)");
-    add("self_similar_1", "mac", "Ethernet.Transmission Attempts", Reduction::Mean, "attempts", 0.06,
+    add("self_similar_1", "rpg", "RPG.Delay (secs)", Reduction::Mean, "sec", 0.5, "self_similar_1.RPG.Delay (secs)");
+    add("self_similar_1", "mac", "Ethernet.Transmission Attempts", Reduction::Mean, "attempts", 0.03,
         "self_similar_1.Ethernet.Transmission Attempts");
-    add("self_similar_1", "mac", "queue.queue size (packets)", Reduction::TimeAverage, "packets", 2.0,
+    add("self_similar_1", "mac", "queue.queue size (packets)", Reduction::TimeAverage, "packets", 0.6,
         "self_similar_1.mac.queue.queue size (packets)");
-    add("self_similar_1", "mac", "queue.queuing delay (sec)", Reduction::Mean, "sec", 1.0,
+    add("self_similar_1", "mac", "queue.queuing delay (sec)", Reduction::Mean, "sec", 0.5,
         "self_similar_1.mac.queue.queuing delay (sec)");
-    add("self_similar_2", "rpg", "RPG.Traffic Sent (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.2,
+    add("self_similar_2", "rpg", "RPG.Traffic Sent (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.1,
         "self_similar_2.RPG.Traffic Sent (packets/sec)");
-    add("self_similar_2", "rpg", "RPG.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.3,
+    add("self_similar_2", "rpg", "RPG.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.2,
         "self_similar_2.RPG.Traffic Received (packets/sec)");
-    add("self_similar_2", "rpg", "RPG.Delay (secs)", Reduction::Mean, "sec", 0.9, "self_similar_2.RPG.Delay (secs)");
-    add("regular_3", "mac", "Ethernet.Load (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.008,
+    add("self_similar_2", "rpg", "RPG.Delay (secs)", Reduction::Mean, "sec", 0.5, "self_similar_2.RPG.Delay (secs)");
+    add("regular_3", "mac", "Ethernet.Load (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.004,
         "regular_3.mac.Ethernet.Load (packets/sec)");
-    add("regular_3", "mac", "Ethernet.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.006,
+    add("regular_3", "mac", "Ethernet.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.004,
         "regular_3.mac.Ethernet.Traffic Received (packets/sec)");
-    add("regular_3", "mac", "Ethernet.Delay (sec)", Reduction::Mean, "sec", 0.04, "regular_3.mac.Ethernet.Delay (sec)");
-    add("regular_3", "mac", "Ethernet.Transmission Attempts", Reduction::Mean, "attempts", 0.006,
+    add("regular_3", "mac", "Ethernet.Delay (sec)", Reduction::Mean, "sec", 0.02, "regular_3.mac.Ethernet.Delay (sec)");
+    add("regular_3", "mac", "Ethernet.Transmission Attempts", Reduction::Mean, "attempts", 0.004,
         "regular_3.mac.Ethernet.Transmission Attempts");
-    add("regular_3", "mac", "queue.queue size (packets)", Reduction::TimeAverage, "packets", 0.1,
+    add("regular_3", "mac", "queue.queue size (packets)", Reduction::TimeAverage, "packets", 0.06,
         "regular_3.mac.queue.queue size (packets)");
-    add("regular_3", "mac", "queue.queuing delay (sec)", Reduction::Mean, "sec", 0.1,
+    add("regular_3", "mac", "queue.queuing delay (sec)", Reduction::Mean, "sec", 0.06,
         "regular_3.mac.queue.queuing delay (sec)");
-    add("regular_4", "mac", "Ethernet.Load (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.006,
+    add("regular_4", "mac", "Ethernet.Load (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.004,
         "regular_4.Ethernet.Load (packets/sec)");
-    add("regular_4", "mac", "Ethernet.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.008,
+    add("regular_4", "mac", "Ethernet.Traffic Received (packets/sec)", Reduction::SumPerTime, "packets/sec", 0.004,
         "regular_4.Ethernet.Traffic Received (packets/sec)");
 
     c.opnet_scenario = "NLVC2";
