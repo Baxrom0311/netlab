@@ -203,8 +203,36 @@ TEST_CASE("K150 a link's source, mode filtering and condition, read from inside 
     REQUIRE(net.fail(lk, ms(100)));
     REQUIRE(net.recover(lk, ms(200)));
     REQUIRE(net.run_until(sec(1)));
-    // Up before the failure and from the recovery on, down in [100, 200).
-    CHECK(cond == std::vector<std::pair<int, std::int64_t>>{{50, 1}, {100, 0}, {150, 0}, {200, 1}, {250, 1}});
+    // Up before the failure and from the recovery on, down in [100, 200) - except at the two
+    // instants, where the reader has not yet taken the interrupt of the change (K190 (3)).
+    //
+    // A module that takes a change's interrupt reads the condition as it was until it has taken
+    // that interrupt, and as it is after. The self interrupts at 100 and 200 ms run before the
+    // Fail and Recover interrupts of their instant (checked below), so they read the link as it
+    // was: 1 at the failure, 0 at the recovery. The reference never lets a module run between a
+    // change and its interrupts - it delivers them inside the write - so what decides the value is
+    // what it answers at the change's instant before the change and after it
+    // (sim/tools/opnet/probes/node-link-fail/run.txt, run l, the link s0 <-> s1):
+    //   :705 "NLNF SELF node=s0 module=mac t=1 type=3 code=101 ... link=1"    before the failure written at :706
+    //   :715 "NLNF STRM node=s1 module=mac t=1 type=4 ... link=0"             after s1.mac's FAILURE, :713
+    //   :719 "NLNF SELF node=s0 module=mac t=1.5 type=3 code=201 ... link=0"  before the recovery written at :720
+    //   :729 "NLNF SELF node=s0 module=mac t=1.5 type=3 code=1011 ... link=1" after the recovery's WROTE, :728
+    const std::vector<std::pair<int, std::int64_t>> want{{50, 1}, {100, 1}, {150, 0}, {200, 0}, {250, 1}};
+    REQUIRE(cond.size() == want.size());
+    for (std::size_t i = 0; i < want.size(); ++i) {
+        INFO("self interrupt " << want[i].first << " ms");
+        CHECK(cond[i].first == want[i].first);
+        CHECK(cond[i].second == want[i].second);
+    }
+    const auto at = [&](IntrptType type, SimTime t, int code) {
+        for (std::size_t i = 0; i < log.size(); ++i)
+            if (log[i].module == "a.mac" && log[i].type == type && log[i].time == t &&
+                (type != IntrptType::Self || log[i].code == code))
+                return i;
+        return log.size();
+    };
+    CHECK(at(IntrptType::Self, ms(100), 100) < at(IntrptType::Fail, ms(100), 0));
+    CHECK(at(IntrptType::Self, ms(200), 200) < at(IntrptType::Recover, ms(200), 0));
     std::vector<std::tuple<std::string, IntrptType, SimTime, ObjId>> fr;
     for (const Event& e : log)
         if (e.type == IntrptType::Fail || e.type == IntrptType::Recover)
