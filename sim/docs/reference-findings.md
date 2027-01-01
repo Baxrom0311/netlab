@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 111
+    open findings: 112
 
 ## Settled by a reading, and NOT a finding
 
@@ -5082,6 +5082,17 @@ should not spend it again.
   (`rpg_dispatcher.pr.c:600`), which no RPG model reads. A verbatim reference MAC exists (the
   file above) and is the alternative for a case that must be the reference's code end to end;
   the adapter keeps the library's devices on this product's MAC.
+- **Changed 2027-01-01 (branch `sim/mac-pool-frozen`):** the pool is no longer built from the
+  registry when it is asked. It is the network's "MAC Addresses" table, which the Ethernet
+  module's network initialisation fills from every `ethernet_mac_v2` and the run freezes before
+  its first begin-simulation interrupt (`sim/docs/process.md` 8.2), so the wave a reader asks in
+  no longer matters and a reader in one partition may ask about a MAC of another: before, an RPG
+  station in partition 0 sending to a station in partition 1 sent nothing and ended its run with
+  "Non-existing MAC address is provided as the destination address" (rpg_mgr.pr.c:884-887), at 1,
+  2 and 4 threads, where in the one-partition run 467 frames reach the station in 1 s (GCC 15.2 Release,
+  `3b5fc09a`, 3 of 3 runs). It no longer
+  takes a ported reference MAC's `"address"` record, which the registry-built pool did when it
+  found one (finding K227).
 - **Tests:** `netlab_device_coverage_tests "[w53]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`):
   two RPG stations on one link, and two through a library switch, addressed by MAC address and
   running the example network's PowON-PowOFF row, each send and each take what the other sent;
@@ -16706,6 +16717,45 @@ should not spend it again.
   minutes in the reference, which only a stuck-in-active case would show. The other three are
   placeholders on both sides. Not run.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
+- **Tests:** none.
+
+### K227 — two MAC address spaces: the reference's MACs resolve in the reference's "MAC Addresses" package, ours in `ethernet::AutoAddrPool`
+
+- **Module:** ethernet (`sim/modules/ethernet/src/shared.cpp`), refport (the reference's
+  `oms_auto_addr_support.ex.c`, used as it stands); found by the survey for the "MAC Addresses"
+  pool's move (branch `sim/mac-pool-frozen`)
+- **Status:** open 2027-01-01, VERIFIED by reading both sides; the collision below is read, not run
+- **Reference:** `utilities/oms/oms_auto_addr_support.ex.c:98` and `:167`: one address package
+  per category. Every MAC of the network asks for the same one,
+  `oms_aa_address_handle_get ("MAC Addresses", "Address")` (`ethernet/eth_mac_v2.pr.c:686`,
+  `wireless_lan/wlan_mac.pr.c:911`, `tr/tr_mac_op_v2.pr.c:3096`, `fddi/fddi_mac_v4.pr.c:4473`),
+  so Ethernet, WLAN, token-ring and FDDI addresses are assigned from one pool. No two MACs share an address, and a
+  source that draws a random destination (`oms_aa_dest_addr_get_core`, `:733-785`) draws over all
+  of them.
+- **Ours:** two pools. A reference MAC ported to this product (the WLAN MACs every library WLAN
+  device runs, `tr_mac_op_v2`, `fddi_mac_v4`, `eth_mac_v2`) calls the reference's package itself.
+  This product's own `ethernet_mac_v2` resolves its address in `ethernet::AutoAddrPool`
+  (`sim/modules/ethernet/src/shared.cpp:55`, the auto-assigned addresses at `:83-89`: the slot
+  indices from 0, in module order, over the MACs with a link), which knows nothing of the other
+  package, and the other package knows nothing of it. The pool a reference model above our MAC
+  reads (finding W53, `sim/modules/refport/src/ref_ip_support.cpp`) is the network's "MAC
+  Addresses" table, frozen before the run, which holds our MACs' addresses only: the reference
+  MACs resolve theirs during the run. (Until the table was frozen, that pool was built from the
+  registry when asked and took a reference MAC's `"address"` record too, when it found one.)
+- **What differs:** in a network that holds both kinds, an address can be given twice, once by
+  each pool, and a random destination is drawn from one pool's MACs only: a library WLAN station
+  never draws an address behind our Ethernet MACs, and our Ethernet sources never draw a WLAN one.
+  In the reference neither can happen.
+- **Observable:** one test on main builds such a network: `StationAndBridge` in
+  `sim/modules/model/tests/test_wlan_devices.cpp`, a library `wlan_station_adv` and
+  `wlan_eth_bridge_adv` (the reference's WLAN MACs, given addresses 1 and 2) with the bridge's
+  Ethernet port on a library `ethernet4_switch_adv` (our `ethernet_mac_v2`). By reading
+  `AutoAddrPool`, the two of our MACs with a link, the bridge's and the switch's port 0, take the
+  addresses 0 and 1, so address 1 is the station's and the switch port's at once. Its pins do not
+  depend on it: the station sends broadcast or to the bridge, and no one sends to the switch port.
+  No validation case mixes the two. Not run.
+- **Fix, not made here:** once the "MAC Addresses" table is frozen before the run (the pool's
+  move), make it the one authority, with the reference MACs' package answered from it.
 - **Tests:** none.
 
 ### K164 — rip_ng's census row depends on an uninitialised stack buffer: its start time is read from a local no attribute wrote

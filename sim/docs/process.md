@@ -785,7 +785,14 @@ enabled (run `r`, at 2 s), its recovery interrupt is its modules' FIRST invocati
 their initial state then; what follows from that follows from the clock, not from a special case:
 a self interrupt INIT schedules for an earlier time is refused as a time in the past (the reference
 raises "Cannot schedule event for past time" for each, ours reports "interrupt scheduled in the
-past"), and `op_pk_send_delayed` counts from the enable. A withheld begsim still starts the regular
+past"), and `op_pk_send_delayed` counts from the enable. That is a module that takes recovery
+interrupts, as every module of the probe's process did (failure and recovery interrupts network
+wide); a module that takes none is first invoked by its next interrupt after the enable and runs its
+initial state then: `ethernet_mac_v2` (`recovery intrpts` "disabled" in the settings of
+`ethernet/ethernet_mac_v2.pr.m`, and in ours, `sim/modules/ethernet/src/mac.cpp`) runs INIT at the
+next frame or statistic wire that reaches it (the reference's setting read, not run; ours pinned by
+`netlab_device_coverage_tests "[w53]"`, a station enabled at 2 s whose MAC first runs when a frame's
+first bit reaches it at 2.001001 s). A withheld begsim still starts the regular
 sequence it would have started (not measured, ours). Until 2026-12-31 such a node kept its
 interrupts, a choice made unmeasured because IS-IS's "node failed at the IS-IS start time" reads as
 the kernel interrupting one: it does not, and that IS-IS path is not reached on the reference's
@@ -1105,6 +1112,26 @@ it with a pool built from the registry at the instant it is asked: every `mac` r
 (`sim/modules/refport/src/ref_ip_support.cpp`, `native_mac_address_pool`). It is not refreshed,
 and it is read across the whole network - allowed only because its one reader, the RPG, is
 refused in a second partition; the rule above is what a second reader would need.
+
+**The restriction is lifted: the pool is frozen before the run (2027-01-01, branch
+`sim/mac-pool-frozen`).** Reading the registry at the instant of the question was not the
+reference's answer, only ours, and it was the reason for the restriction: the RPG asks in its
+third wave, a MAC of another partition publishes `"address"` in its second, and nothing orders two
+partitions within one instant. Measured before the change: an RPG station in partition 0 sending to
+a library station in partition 1 sent nothing and ended its run in rpg_mgr's words ("Error:
+Non-existing MAC address is provided as the destination address, ..."), at 1, 2 and 4 threads, in
+3 of 3 runs (GCC 15.2 Release, `3b5fc09a`), where in the one-partition run 467 frames reach the station in 1 s (`netlab_device_coverage_tests
+"[w53][determinism]"`). The pool is now the network's "MAC Addresses" table
+(`MacAddressTable`, `sim/modules/process/include/netlab/process/process.hpp`):
+network initialisations fill it (today one, `register_mac_addresses` in
+`sim/modules/ethernet/src/mac.cpp`, which registers every `ethernet_mac_v2` with the address pool
+from the network as built, resolves it and enters what it resolved), `Network::run_until` freezes
+it after the last network initialisation and before the first begin-simulation interrupt, and the
+shim builds the reference's descriptor from it. Every partition reads one content in any order,
+so a reader in one partition may ask about a MAC of another. The RPG models stay confined to one
+partition for their own C state (section 8.3), not for the pool. What the table does not hold is
+the reference's own MACs' addresses, which they resolve in the reference's package during the run:
+finding K227.
 
 ### 8.3 The reference's static state: the audit, and what happens to it between networks (finding K50; 2026-12-22)
 
