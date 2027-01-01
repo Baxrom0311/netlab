@@ -16635,11 +16635,11 @@ should not spend it again.
   `oms_auto_addr_support.ex.c`, used as it stands); found by the survey for the "MAC Addresses"
   pool's move (branch `sim/mac-pool-frozen`)
 - **Status:** open 2027-01-01, VERIFIED by reading both sides; the collision below is read, not run
-- **Reference:** one address package per category. Every MAC of the network asks for the same one,
+- **Reference:** `utilities/oms/oms_auto_addr_support.ex.c:98` and `:167`: one address package
+  per category. Every MAC of the network asks for the same one,
   `oms_aa_address_handle_get ("MAC Addresses", "Address")` (`ethernet/eth_mac_v2.pr.c:686`,
-  `wireless_lan/wlan_mac.pr.c:911`, `tr/tr_mac_op_v2.pr.c:3096`, `fddi/fddi_mac_v4.pr.c:4473`;
-  the package, `utilities/oms/oms_auto_addr_support.ex.c:98` and `:167`), so Ethernet, WLAN,
-  token-ring and FDDI addresses are assigned from one pool. No two MACs share an address, and a
+  `wireless_lan/wlan_mac.pr.c:911`, `tr/tr_mac_op_v2.pr.c:3096`, `fddi/fddi_mac_v4.pr.c:4473`),
+  so Ethernet, WLAN, token-ring and FDDI addresses are assigned from one pool. No two MACs share an address, and a
   source that draws a random destination (`oms_aa_dest_addr_get_core`, `:733-785`) draws over all
   of them.
 - **Ours:** two pools. A reference MAC ported to this product (the WLAN MACs every library WLAN
