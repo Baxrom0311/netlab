@@ -76,6 +76,8 @@ public:
     std::optional<std::int64_t> address_of(ObjId module);
     // Valid destinations in index order: the array a traffic source draws from.
     std::vector<std::int64_t> destinations();
+    // Every resolved record, in index order (resolving first).
+    std::vector<Record> records();
     void set_invalid_destination(std::int64_t address);
     // Set when two MACs claim the same explicit address (a fatal condition in the model).
     bool duplicate_static() const;

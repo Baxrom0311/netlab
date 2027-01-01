@@ -26,6 +26,24 @@ using process::ObjId;
 using process::Process;
 using process::Stathandle;
 
+// What an ethernet_mac_v2 registers with the network's address pool (AutoAddrPool), read from the
+// network as built: its configured `MAC Parameters.Address`, whether the transmitter on its
+// channel-0 stream has a far end (or is a bus tap), and whether a bridge in its node makes it a
+// bridge port. nullopt when it has no such transmitter. Needs `mac` current for the KP layer: the
+// MAC's own init, or Network::read_as before the run.
+struct MacPoolRegistration {
+    std::int64_t configured = kAutoAssignAddr;
+    bool connected = false;
+    bool bridge_port = false;
+};
+std::optional<MacPoolRegistration> mac_pool_registration(ObjId mac);
+
+// The network initialisation (ProcessModelRegistry::add_network_init) that registers every
+// ethernet_mac_v2 of the network with the address pool, resolves it, and enters the addresses in
+// the network's "MAC Addresses" table (process.hpp, MacAddressTable) before the run. Nothing to
+// do in a network with no EthShared installed.
+process::KpStatus register_mac_addresses(process::Network& net);
+
 class EthernetMac final : public Process {
 public:
     static const FsmDef& table();

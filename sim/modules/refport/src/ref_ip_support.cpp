@@ -735,7 +735,7 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 // does not. There is no later named parameter to anchor on without changing a signature the
 // reference's header declares, so the one diagnostic is turned off at the one site rather than
 // for the file. The guard is because GCC does not know the name.
-// ---- the address pool of this product's own Ethernet MACs (finding W53) ------------------------
+// ---- the address pool of this product's own MACs (finding W53) -------------------------------
 // PROVENANCE: ours.
 //
 // The reference's MAC publishes, in its process record, the handle of the pool every MAC of the
@@ -743,28 +743,30 @@ int ip_higher_layer_proto_id_find(const char* protocol_label_ptr, ::Boolean* ine
 // INIT enter executives, and eth_mac_v2.pr.c:686 the same for the coax MAC), and a reference model
 // above a MAC reads it to ask whether an address is a station's: rpg_dispatcher.pr.c:593 takes
 // it, rpg_mgr.pr.c:877 gives it to oms_aa_dest_addr_check. This product's MAC
-// (ethernet/src/mac.cpp) resolves its address in a table of its own and publishes the result as
+// (ethernet/src/mac.cpp) resolves its address in a pool of its own and publishes the result as
 // `"address"`, so the record has no such pointer and the reader was left with whatever its
 // variable held.
 //
-// Built here, on request, from what the registry holds: one OmsT_Aa_Address_Info per record that
-// registered the protocol "mac" and has published an "address", in address order, which is the
-// order oms_aa_address_find's binary search needs (oms_auto_addr_support.ex.c:839-920). A MAC in a
-// node that also runs a "bridge" is an invalid destination, as the reference's MAC marks a switch
-// port's (`oms_aa_dest_status_set (..., OmsC_Aa_Invalid_Destination)` in its START exit) and as
-// ours does in its own table (mac.cpp, `bridge_port_`). A MAC with no link publishes no address
-// and is not in the pool.
+// The answer is the network's "MAC Addresses" table (MacAddressTable, process/process.hpp), in
+// the reference's descriptor: one OmsT_Aa_Address_Info per entry, in address order, which is the
+// order oms_aa_address_find's binary search needs (oms_auto_addr_support.ex.c:839-920), each
+// marked a valid or an invalid destination as the table has it (a bridge port is invalid, as the
+// reference's MAC marks a switch port's in its START exit, `oms_aa_dest_status_set (...,
+// OmsC_Aa_Invalid_Destination)`). The libraries whose MACs resolve their addresses before the run
+// fill the table from a network initialisation, and run_until freezes it before the first
+// begin-simulation interrupt (ethernet/src/mac.cpp, register_mac_addresses).
 //
-// WHEN it is asked matters and is the reader's business, as it is in the reference: a MAC here
-// publishes "address" in the second zero-delay wave after begsim (mac.cpp, start_exit), which is
-// where the reference's does, and rpg_dispatcher asks in its third (rpg_dispatcher.pr.c:621-640,
-// "to guarantee that lower layers will have finalized their address resolution"). A reader that
-// asked earlier would get a pool without the late MACs, and the pool is not refreshed afterwards:
-// the reader holds the address of an array.
+// Until 2027-01-01 this pool was built here, from the registry, at the instant it was asked:
+// every `mac` record that had published its "address" by then. A reader in one partition then saw
+// or missed a MAC of another depending on how far that partition had got within the instant,
+// which is why the RPG, its one reader, was the only one allowed. The frozen table has one
+// content in every partition, so the question of WHEN it is asked is gone with it. What it does
+// not hold is the reference's own MACs' addresses, which those MACs resolve in the reference's
+// package during the run (finding K227); the registry-built pool took those it found.
 //
-// One pool per distinct content, kept for the life of the process: a second request in the same
-// network gets the same handle, as every MAC of the reference's network publishes one handle; a
-// later network with other addresses gets its own, and a handle a finished network still holds
+// One descriptor per distinct content, kept for the life of the process: a second request in the
+// same network gets the same handle, as every MAC of the reference's network publishes one handle;
+// a later network with other addresses gets its own, and a handle a finished network still holds
 // stays valid.
 namespace {
 struct NativeMacPool {
@@ -780,35 +782,16 @@ void* native_mac_address_pool(np::ProHandle asked) {
     const std::string* pname = proto ? std::get_if<std::string>(&*proto) : nullptr;
     if (pname == nullptr || *pname != "mac") return nullptr;
 
-    auto macs = oms::oms_pr_process_discover(np::kInvalidObjId, "", {{"protocol", np::AttrValue{std::string("mac")}}});
-    if (!macs) return nullptr;
-    std::map<int, bool> by_address;
-    for (const np::ProHandle& h : *macs) {
-        auto a = oms::oms_pr_attr_get(h, "address");
-        const std::int64_t* addr = a ? std::get_if<std::int64_t>(&*a) : nullptr;
-        if (addr == nullptr || *addr < 0) continue;  // no address published (yet)
-        // The record's node: a native record keeps its module as an integer (mac.cpp, "module
-        // objid") and may have no "node objid" attribute at all.
-        np::ObjId node = np::kInvalidObjId;
-        if (auto m = oms::oms_pr_attr_get(h, "module objid")) {
-            if (const auto* i = std::get_if<std::int64_t>(&*m); i != nullptr && *i >= 0)
-                node = kp::op_topo_parent(static_cast<np::ObjId>(*i)).value_or(np::kInvalidObjId);
-            else if (const auto* o = std::get_if<np::ObjId>(&*m))
-                node = kp::op_topo_parent(*o).value_or(np::kInvalidObjId);
-        }
-        bool valid = true;
-        if (node != np::kInvalidObjId) {
-            auto bridges = oms::oms_pr_process_discover(node, "", {{"protocol", np::AttrValue{std::string("bridge")}}});
-            valid = !(bridges && !bridges->empty());
-        }
-        by_address[static_cast<int>(*addr)] = valid;
-    }
-    if (by_address.empty()) return nullptr;
+    auto table = oms::oms_aa_mac_address_table();
+    if (!table || !(*table)->frozen() || (*table)->entries().empty()) return nullptr;
+    std::vector<std::pair<int, bool>> content;
+    content.reserve((*table)->entries().size());
+    for (const auto& e : (*table)->entries())
+        content.emplace_back(static_cast<int>(e.address), e.valid_destination);
 
     static std::mutex mu;
     static std::vector<std::unique_ptr<NativeMacPool>> pools;
     std::lock_guard lk(mu);
-    std::vector<std::pair<int, bool>> content(by_address.begin(), by_address.end());
     for (const auto& p : pools)
         if (p->content == content) return &p->desc;
     auto pool = std::make_unique<NativeMacPool>();
