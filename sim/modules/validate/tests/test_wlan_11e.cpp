@@ -191,6 +191,32 @@ void check_determinism(double until_s) {
 
 }  // namespace
 
+// Finding W64. WLAN-11e_study.nt.m sets `Buffer Size` to 2 024 000 bits on the three access points
+// only (a big-endian 32-bit 2024000 inside the records of `QAP with Reversed AC Config`, `QAP with
+// Default AC Config` and `nQAP`, and nowhere else); the eight stations keep the node model's
+// default, wlan_dispatch.pr.m's 256 000 (wlan_station_adv has no value of its own). The buffer
+// bounds what a station holds while it scans for a new AP (wlan_mac_hcf.pr.c:2466-2471).
+TEST_CASE("WLAN-11e_study: each node's buffer is the .nt.m's, 2 024 000 bits at an access point and 256 000 at a station",
+          "[w11e][smoke]") {
+    process::Network net(process::NetworkConfig{.seed = 1415, .partitions = 1, .threads = 1});
+    wireless::WirelessShared shared;
+    auto built = validate::build_wlan_11e_study(net, shared);
+    REQUIRE(built);
+    REQUIRE(built->size() == 11);
+    for (const auto& n : *built) {
+        INFO(n.name);
+        const auto c = net.attr(n.dev.module("wireless_lan_mac"), "Wireless LAN Parameters");
+        REQUIRE(c);
+        REQUIRE(std::holds_alternative<process::ObjId>(*c));
+        const auto& rows = net.object(std::get<process::ObjId>(*c)).children;
+        REQUIRE_FALSE(rows.empty());
+        const auto b = net.attr(rows.front(), "Buffer Size");
+        REQUIRE(b);
+        REQUIRE(std::holds_alternative<std::int64_t>(*b));
+        CHECK(std::get<std::int64_t>(*b) == (n.name.find("QAP") != std::string::npos ? 2024000 : 256000));
+    }
+}
+
 TEST_CASE("WLAN-11e_study: two seconds of the eleven nodes run clean on the HCF MAC", "[w11e][smoke]") {
     Run r = run(1415, 2.0);
     REQUIRE(r.nodes.size() == 11);
