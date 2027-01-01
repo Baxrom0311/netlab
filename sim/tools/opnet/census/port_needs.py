@@ -18,7 +18,7 @@ root = os.path.expanduser(os.environ.get("NETLAB_OPNET_STD", "~/opnet_std/std"))
 here = os.path.dirname(os.path.abspath(__file__))
 refport = os.path.normpath(os.path.join(here, "..", "..", "..", "modules", "refport"))
 src, archive = os.path.join(root, sys.argv[1]), sys.argv[2]
-flags = ["-std=gnu17", "-w", "-DHOST_PC_INTEL_LINUX", "-DOPD_PARALLEL", "-DOPD_DES",
+flags = ["-std=gnu17", "-w", "-DHOST_PC_INTEL_LINUX", "-DOPD_PARALLEL", "-DOPD_DES", "-DVOSD_NO_FIN=",
          "-I" + os.path.join(refport, "include"), "-I" + os.path.join(refport, "ref", "include"),
          "-I" + os.path.join(root, "include")]
 cc = os.environ.get("CC", "cc")

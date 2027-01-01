@@ -39,6 +39,7 @@ add_library(netlab_refport
   src/atm_formats.cpp
   src/fddi_formats.cpp
   src/wlan_formats.cpp
+  src/ref_ici_formats.cpp
   src/oma_ot_shim.c
   src/ovis_shim.c
   src/ip_rte_bridge.c
@@ -300,7 +301,18 @@ set_target_properties(netlab_refport PROPERTIES
 # stderr and carry on (prg_mem_alloc (0) "to create a recoverable error"). That file is in this
 # target, so without the define an abort the reference raises was a message and a continue here
 # (finding K240).
-target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL OPD_DES)
+#
+# VOSD_NO_FIN (2026-12-31) is the reference's optimised-kernel mode, in which vos.h's FIN, FOUT and
+# FRET are a preamble and a braced return rather than its call-stack tracing; include/opnet.h has
+# set it since the shim began, because the tracing reads kernel state (VosI_Globals, the per-thread
+# fstack) that this kernel does not keep. Set THERE it held only for a file that reaches opnet.h
+# before vos.h, and vos.h's include guard makes the first reading final: a file that includes
+# prg_mapping.h first (fc/fc_rtebrowse_supp.ex.c:12, through include/prg_types.h) or atc.h,
+# osys_random.h or oma_export.h (each includes vos.h itself) read vos.h in the TRACING mode, and its
+# FIN/FRET referred to VosI_Globals and Vos_Error_Fstack_Discrepancy_Detected -- which is what
+# stopped fc_trans and fc_rtebrowse at link in the bulk census (finding K243). Defined here, empty,
+# as opnet.h and opnet_fsm.h define it, it holds for every file whatever it includes first.
+target_compile_definitions(netlab_refport PUBLIC HOST_PC_INTEL_LINUX OPD_PARALLEL OPD_DES VOSD_NO_FIN=)
 # The one model directory: the reference's own data files, with their provenance (ref/data). Only
 # the shim's op_prg_gdf_read reads it (src/opnet_c_shim.cpp).
 set_source_files_properties(src/opnet_c_shim.cpp TARGET_DIRECTORY netlab_refport
@@ -1561,6 +1573,11 @@ add_executable(netlab_refport_tests
   tests/test_kernel_constants_behaviour.cpp
   tests/ovis_ets_probe.c
   tests/test_ovis_ets.cpp
+  tests/ref_ici_probe.c
+  tests/test_ref_ici_formats.cpp
+  tests/test_k242_topo_parent.cpp
+  tests/k243_vos_mode_probe.c
+  tests/test_k243_vos_mode.cpp
   tests/k240_ip_addr_abort_probe.c
   tests/test_k240_ip_addr_abort.cpp
   tests/test_mobile_ip_reg.cpp
@@ -1630,6 +1647,10 @@ set_source_files_properties(tests/typed_ptr_probe.c
 set_source_files_properties(tests/ovis_ets_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 set_source_files_properties(tests/k240_ip_addr_abort_probe.c
+  PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
+# tests/k243_vos_mode_probe.c and tests/ref_ici_probe.c are OURS, written the way the reference's
+# C is: FIN/FRET expand vos.h's macros, and the ICI probe calls the varargs KPs.
+set_source_files_properties(tests/k243_vos_mode_probe.c tests/ref_ici_probe.c
   PROPERTIES COMPILE_OPTIONS "${NETLAB_REFPORT_VERBATIM_C_RELAXATION}")
 # tests/nlua_probe.c is OURS: the unset-attribute VM probe's process code, INCLUDED from the probe's
 # own directory so that the text the reference runs and the text run here are one file.
@@ -1886,6 +1907,16 @@ set_tests_properties(netlab_refport_state_audit PROPERTIES TIMEOUT 300)
 # src/ref_prm_defaults.inc is what sim/tools/opnet/prm_attrs.py reads out of the reference's .pr.m
 # files today, the decoder still reproduces the defaults known another way, and the files it
 # cannot read through are exactly the ones it names. Skipped (77) without the reference library.
+# src/ref_ici_formats.inc is what sim/tools/opnet/ici_default_check.py --write-inc writes from
+# sim/tools/opnet/ici_reference_defaults.tsv: the reference's ICI formats, which op_ici_create falls
+# back to for a format no module declares (finding K241). It needs no installation.
+# The table's first use from eight threads at once, alone in a fresh process so that nothing has
+# built it before (finding K241).
+add_test(NAME netlab_refport_ici_table_first_use
+  COMMAND netlab_refport_tests "the reference ICI table is built once by whichever thread asks first")
+add_test(NAME netlab_refport_ici_formats_current
+  COMMAND ${CMAKE_COMMAND} -E env python3 -I
+          ${CMAKE_SOURCE_DIR}/tools/opnet/ici_default_check.py --check-inc)
 add_test(NAME netlab_refport_prm_defaults_current
   COMMAND ${CMAKE_COMMAND} -E env python3 -I
           ${CMAKE_SOURCE_DIR}/tools/opnet/prm_attrs.py --check)
@@ -1973,6 +2004,14 @@ add_test(NAME netlab_refport_refuses_pk_bcast_unique
 set_tests_properties(netlab_refport_refuses_pk_bcast_unique PROPERTIES TIMEOUT 120)
 # OVIS, the kernel's 3D network visualization: this product has none, and a model that draws
 # without asking first (src/ovis_shim.c) stops in the procedure's own name (tests/test_ovis_ets.cpp).
+# A reference ICI format whose declared default is a name defined nowhere is refused by name rather
+# than given a value (src/ref_ici_formats.cpp, finding K241).
+add_test(NAME netlab_refport_refuses_ici_vpn_init_req
+  COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
+          -DNETLAB_CASE=[.ici_vpn_init_req_abort]
+          "-DNETLAB_MESSAGE=op_ici_create (ip/vpn_init_req.ic.m declares the default of `type` as IpC_Rte_IcI_Vpn, a name defined nowhere in the installation, so what the reference's kernel reads for it is not known; finding K241)"
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/expect_abort.cmake)
+set_tests_properties(netlab_refport_refuses_ici_vpn_init_req PROPERTIES TIMEOUT 120)
 add_test(NAME netlab_refport_refuses_ovis_root_layer_get
   COMMAND ${CMAKE_COMMAND} -DNETLAB_REFPORT_TESTS=$<TARGET_FILE:netlab_refport_tests>
           -DNETLAB_CASE=[.ovis_root_layer_get_abort]
@@ -2052,7 +2091,7 @@ add_test(NAME netlab_refport_flow_gate
           ${CMAKE_CURRENT_SOURCE_DIR}/ref/src
           ${CMAKE_CURRENT_SOURCE_DIR}/tests/flow_gate_baseline.txt
           "${CMAKE_CURRENT_SOURCE_DIR}/include;${CMAKE_CURRENT_SOURCE_DIR}/ref/include"
-          "HOST_PC_INTEL_LINUX;OPD_PARALLEL;OPD_DES")
+          "HOST_PC_INTEL_LINUX;OPD_PARALLEL;OPD_DES;VOSD_NO_FIN=")
 set_tests_properties(netlab_refport_flow_gate PROPERTIES SKIP_RETURN_CODE 77)
 
 # The same four classes over OUR OWN C++, at zero rather than as a ratchet, because the whole
