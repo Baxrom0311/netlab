@@ -88,3 +88,19 @@ TEST_CASE("W67: the RIP and OSPF routers forward at their node model's 50000 pac
         }
     }
 }
+
+// Finding W69. udp-app-throughput's profile: `Repeatability` {`Number of Repetitions`
+// `constant (0)`, `Repetition Pattern` Serial, `Inter-repetition Time` `constant (0)`} on the
+// profile and on its one application row, as NLUDP-vconf.nt.m holds both. The builder left the
+// inter-repetition time at the row's default, `exponential (300)`, while the case notes said
+// `constant (0)` on both sides.
+TEST_CASE("W69: udp-app-throughput's inter-repetition times are the .nt.m's constant (0)", "[fidelity][w69]") {
+    const auto rs = built("udp-app-throughput");
+    const auto profile = values(rs, "Profile Config", "Profile Configuration/row_0", "Inter-repetition Time");
+    const auto app = values(rs, "Profile Config", "Applications/row_0", "Inter-repetition Time");
+    REQUIRE(!profile.empty());
+    REQUIRE(!app.empty());
+    CHECK(profile.back() == "constant (0)");
+    CHECK(app.back() == "constant (0)");
+    CHECK(values(rs, "Profile Config", "Profile Configuration/row_0", "Number of Repetitions").back() == "constant (0)");
+}
