@@ -83,7 +83,13 @@ kept "kept: a symbolic link"           "$link"
 kept "kept: the link's target"         "$outside/.gates-sh-tree"
 kill "$(cat "$scratch/sleep.pid")" "$live" 2>/dev/null; wait "$live" 2>/dev/null
 rm -rf "$alive" "$unmarked" "$foreign" "$link"
+# A checkout older than precheck.sh (#420): the same throwaway checkout with the file removed. The
+# dry run says it has none to run, and a real run goes on to its legs (here it stops at the debug
+# leg's configure, where `false` as the compiler fails CMake's compiler check at once; `sh` there
+# took 40 s), exit 3 - not at the precheck.
 rm "$F/sim/tools/dev/precheck.sh"
-check "dry run without a precheck"     0 "precheck: none in this worktree"       env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
+check "dry run of a pre-#420 checkout" 0 "precheck: none, this checkout predates sim/tools/dev/precheck.sh (#420)" env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
+check "a pre-#420 checkout runs its legs" 3 "== debug  started" env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_OUT="$scratch/out3" GATES_CCACHE=0 GATES_CXX=false GATES_CC=false "$G" "$F" HEAD debug
+grep -q "== precheck  none: this checkout predates" "$scratch/out3/summary.txt" && { echo "ok   its summary says it has no precheck"; pass=$((pass+1)); } || { echo "FAIL its summary does not say it has no precheck"; bad=$((bad+1)); }
 echo "$pass passed, $bad failed"
 [ $bad = 0 ]
