@@ -5087,7 +5087,10 @@ should not spend it again.
   module's network initialisation fills from every `ethernet_mac_v2` and the run freezes before
   its first begin-simulation interrupt (`sim/docs/process.md` 8.2), so the wave a reader asks in
   no longer matters and a reader in one partition may ask about a MAC of another: before, an RPG
-  station in partition 0 sending to a station in partition 1 PENDING_B1_BEFORE. It no longer
+  station in partition 0 sending to a station in partition 1 sent nothing and ended its run with
+  "Non-existing MAC address is provided as the destination address" (rpg_mgr.pr.c:884-887), at 1,
+  2 and 4 threads, where in the one-partition run 467 frames reach the station in 1 s (GCC 15.2 Release,
+  `3b5fc09a`, 3 of 3 runs). It no longer
   takes a ported reference MAC's `"address"` record, which the registry-built pool did when it
   found one (finding K227).
 - **Tests:** `netlab_device_coverage_tests "[w53]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`):

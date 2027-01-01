@@ -570,7 +570,7 @@ TEST_CASE("a station enabled after the start ends the run when its MAC registers
     INFO(w.net->end_message());
     CHECK(w.net->end_message().find("Incorrect function call sequence") != std::string::npos);
     CHECK(w.net->end_message().find("for the address category \"MAC Addresses\"") != std::string::npos);
-    CHECK(w.net->sim().now() == SimTime::from_seconds(2.0));
+    CHECK(w.net->end_time() == SimTime::from_seconds(2.0));
     // Before the recovery a ran: it sent, and b's MAC, in the frozen table or not, took nothing.
     CHECK(w.frames("a", "hub_tx0", true, 0) > 100);
     CHECK_FALSE(w.net->mac_addresses().find(2).has_value());

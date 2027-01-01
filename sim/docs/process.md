@@ -1111,8 +1111,9 @@ refused in a second partition; the rule above is what a second reader would need
 reference's answer, only ours, and it was the reason for the restriction: the RPG asks in its
 third wave, a MAC of another partition publishes `"address"` in its second, and nothing orders two
 partitions within one instant. Measured before the change: an RPG station in partition 0 sending to
-a library station in partition 1 PENDING_B1_BEFORE, at 1, 2 and 4 threads, in 5 of 5 runs, where
-the one-partition run sends (`netlab_device_coverage_tests
+a library station in partition 1 sent nothing and ended its run in rpg_mgr's words ("Error:
+Non-existing MAC address is provided as the destination address, ..."), at 1, 2 and 4 threads, in
+3 of 3 runs (GCC 15.2 Release, `3b5fc09a`), where in the one-partition run 467 frames reach the station in 1 s (`netlab_device_coverage_tests
 "[w53][determinism]"`). The pool is now the network's "MAC Addresses" table
 (`MacAddressTable`, `sim/modules/process/include/netlab/process/process.hpp`):
 network initialisations fill it (today one, `register_mac_addresses` in
