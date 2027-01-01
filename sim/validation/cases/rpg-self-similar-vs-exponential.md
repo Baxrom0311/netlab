@@ -203,8 +203,14 @@ kept as captured, `MAC Address = 2` and `1`, and is resolved by the address pool
   port 1 - `hub2` port 0; `hub2` port 1 - `regular_3`; `central_switch` port 2 -
   `self_similar_2`; `regular_4` - `central_switch` port 3. The switch's port numbers enter its
   port identifiers and so the spanning tree's tie-breaks; with one switch there is no tie to break.
-* **The link delay, 0.1 microsecond.** The reference's links say `delay = "Distance Based"` and the
-  dump carries no distance we read. The builder's `link_delay_s` parameter defaults to 1e-7 s.
+* **The link delay: no longer a choice (2027-01-01).** The reference's links say
+  `delay = "Distance Based"`. Until this date the builder gave every link 0.1 microsecond. It now
+  gives each the distance between its two nodes, from the positions in the scenario dump, over
+  the link model's default velocity, the "Minimum Propagation Velocity" of 0.585 c: 0.0509,
+  0.0527, 0.0612, 0.0472, 0.0715 and 0.0767 microseconds in the dump's order of links. Read off
+  the reference's own run of seed 1415: the smallest `Ethernet.Delay` at `regular_3` is
+  1682.18493 microseconds, and the three links of its path sum to 0.18506 by this rule beside the
+  1682.0 our model has for everything else (ours read 1682.3 with 0.1 each).
 * **The `_adv` node models in place of the three derived ones.** The scenario names
   `ethernet_rpg_station`, `ethernet16_hub` and `ethernet16_switch_int`; the library holds their
   parents `ethernet_rpg_station_adv`, `ethernet16_hub_adv` and `ethernet16_switch_adv`. Checked

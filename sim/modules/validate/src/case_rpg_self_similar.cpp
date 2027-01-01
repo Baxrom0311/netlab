@@ -6,6 +6,7 @@
 #include "case_rpg_self_similar.hpp"
 
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -106,8 +107,8 @@ void rpg_row(process::Network& net, process::ObjId rpg, std::int64_t dest_mac) {
 Result<RunOutcome> run_rpg_self_similar(const RunRequest& rq) {
     using process::AttrValue;
     const ValidationCase& c = *rq.kase;
-    const double link_delay = param_or(c.model.params, "link_delay_s", 1e-7);
-    if (!(link_delay >= 0)) return fail(Errc::InvalidArgument, "link_delay_s must not be negative");
+    const double velocity = param_or(c.model.params, "propagation_velocity_m_per_s", 0.585 * 299792458.0);
+    if (!(velocity > 0)) return fail(Errc::InvalidArgument, "propagation_velocity_m_per_s must be positive");
     if ((rq.partitions == 0 ? 1u : rq.partitions) != 1u)
         return fail(Errc::InvalidArgument,
                     "the network runs in one partition: the reference's Raw Packet Generator keeps network-wide "
@@ -154,9 +155,19 @@ Result<RunOutcome> run_rpg_self_similar(const RunRequest& rq) {
 
     // Six 10BaseT links, in the dump's order. Which port of the switch and of a hub each uses is
     // OURS: the dump names the link's two nodes and not their ports.
-    process::LinkAttrs la;
-    la.data_rate = 1e7;
-    la.delay = SimTime::from_seconds(link_delay);
+    //
+    // Each link's delay is the reference's "Distance Based": the distance between its two nodes
+    // over the link model's propagation velocity, whose default is the "Minimum Propagation
+    // Velocity", 0.585 c. The positions are the scenario dump's, in metres. MEASURED on the
+    // reference's run of seed 1415: the smallest `Ethernet.Delay` at regular_3 is 1682.18493 us
+    // where three links of these lengths give 1682.18506 us beside our 1682.0 us of everything
+    // else, and the gaps between successive frames on hub2 sit at 9.82, 9.69 and 9.72 us, which
+    // are the interframe gap and twice 0.1084, 0.0472 and 0.0612 us.
+    struct Pos {
+        double x, y;
+    };
+    const Pos p_ss1{11.7064117681135, 11.8096073341016}, p_hub1{19.3, 16.5}, p_ss2{37.77, 27.45}, p_reg3{44.6, 11.8},
+        p_sw{28.0, 19.6}, p_hub2{38.5, 17.4}, p_reg4{17.5, 28.0};
     struct End {
         const model::DeviceInstance* dev;
         std::string tx, rx;
@@ -168,15 +179,18 @@ Result<RunOutcome> run_rpg_self_similar(const RunRequest& rq) {
     const auto sw_port = [](const model::DeviceInstance& d, int i) {
         return End{&d, "hub_tx_" + std::to_string(i), "hub_rx_" + std::to_string(i)};
     };
-    const std::array<std::tuple<const char*, End, End>, 6> links = {{
-        {"self_similar_1 <-> hub1", station(*ss1), hub_port(*hub1, 0)},
-        {"hub1 <-> central_switch", hub_port(*hub1, 1), sw_port(*sw, 0)},
-        {"central_switch <-> hub2", sw_port(*sw, 1), hub_port(*hub2, 0)},
-        {"hub2 <-> regular_3", hub_port(*hub2, 1), station(*reg3)},
-        {"central_switch <-> self_similar_2", sw_port(*sw, 2), station(*ss2)},
-        {"regular_4 <-> central_switch", station(*reg4), sw_port(*sw, 3)},
+    const std::array<std::tuple<const char*, End, End, Pos, Pos>, 6> links = {{
+        {"self_similar_1 <-> hub1", station(*ss1), hub_port(*hub1, 0), p_ss1, p_hub1},
+        {"hub1 <-> central_switch", hub_port(*hub1, 1), sw_port(*sw, 0), p_hub1, p_sw},
+        {"central_switch <-> hub2", sw_port(*sw, 1), hub_port(*hub2, 0), p_sw, p_hub2},
+        {"hub2 <-> regular_3", hub_port(*hub2, 1), station(*reg3), p_hub2, p_reg3},
+        {"central_switch <-> self_similar_2", sw_port(*sw, 2), station(*ss2), p_sw, p_ss2},
+        {"regular_4 <-> central_switch", station(*reg4), sw_port(*sw, 3), p_reg4, p_sw},
     }};
-    for (const auto& [name, a, b] : links) {
+    for (const auto& [name, a, b, pa, pb] : links) {
+        process::LinkAttrs la;
+        la.data_rate = 1e7;
+        la.delay = SimTime::from_seconds(std::hypot(pa.x - pb.x, pa.y - pb.y) / velocity);
         const process::LinkEnds ends{a.dev->module(a.tx), a.dev->module(a.rx), b.dev->module(b.tx), b.dev->module(b.rx)};
         if (ends.tx_a == process::kInvalidObjId || ends.rx_a == process::kInvalidObjId ||
             ends.tx_b == process::kInvalidObjId || ends.rx_b == process::kInvalidObjId)
@@ -243,9 +257,9 @@ ValidationCase rpg_self_similar_vs_exponential() {
         "See sim/validation/cases/rpg-self-similar-vs-exponential.md.";
     c.model.kind = ModelKind::Builtin;
     c.model.builder = "rpg-self-similar";
-    // link_delay_s  every link's propagation delay. The links say "Distance Based" and the nodes'
-    //               positions are not established; 0.1 us is thirty metres at c.
-    c.model.params = {{"link_delay_s", 1e-7}};
+    // propagation_velocity_m_per_s  the links' "Distance Based" delay is the distance between
+    //               their two nodes over this: the link model's default, 0.585 c.
+    c.model.params = {{"propagation_velocity_m_per_s", 0.585 * 299792458.0}};
     c.seeds = {1415, 9265, 3589, 7932, 3846, 2643, 3832, 7950, 2884, 1971,
                6939, 9375, 1058, 2097, 4944, 5923, 781,  6406, 2862, 899};
     c.duration_s = 100.0;
