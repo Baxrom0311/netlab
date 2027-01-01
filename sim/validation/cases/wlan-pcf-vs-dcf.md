@@ -239,7 +239,59 @@ What the 32 runs show besides is that ours reads LOW under both keys: the global
 (old key) and 0.57 % (name key) under the reference's on average and under it in 32 of 32,
 the global delay 3.45 and 3.20 % under, the access point's media access delay 4.56 and 4.28 %.
 That is no longer "a pattern worth watching": it is finding K212 of
-`sim/docs/reference-findings.md`, open, cause unknown.
+`sim/docs/reference-findings.md`, opened that day with its cause unknown and closed on
+2027-01-01 on a second capture of the reference (section 5.2): the lean was that capture's draw.
+
+### 5.2 A second reference capture, and the draw order (2027-01-01)
+
+Finding K212 asked whether the low lean above is ours. Two things were measured.
+
+**The draw order.** `bursty_source` drew each packet's size before the next interarrival; the
+reference's draws the interarrival first (`bursty_source.pr.c:392-400`), from the same stream.
+It is fixed, red first (`netlab_apps_tests`, "bursty_source draws the interarrival before the
+packet size, as the reference does (K212)"), and it moves every figure of ours above by one more
+re-pairing of the draws. The twenty seeds once, GCC 15.2 Release at `de103cb1`, the gate's own
+comparison: `summary: 21 pass, 0 fail, 0 inconclusive`. Under 16 salts of the name key, with the
+fix and without it, paired: global load -0.50 ± 0.15 % against -0.62 ± 0.17 % of the reference,
+16 of 16 low both times, paired difference +0.12 ± 0.30 % (t 1.59); no statistic of the 21 moves
+by a paired t of 2. With the fix 14 salts read 21 pass, one 20 and one 19. The order was not the
+cause.
+
+**The declared load, and a second capture.** Every node's source is `bursty_source` at 50 packets
+a second with `Packet Size` `exponential (92)` floored to whole bytes, so the declared offered
+load is 9 x 50 x 8 x 91.501 = 329 403 bit/s (91.501 = E[floor X]). Ours offers about 329 700. The
+capture of section 3 offers 331 357, because its packets average 91.863 bytes, 3.6 of its
+standard errors above 91.501 while its packet rate is the declared one. To tell a draw from
+something systematic the scenario was captured again on twenty fresh seeds (e's digits in fours:
+7182 8182 8459 452 3536 287 4713 5266 2497 7572 4709 3699 9595 7496 6967 6277 2407 6630 3535
+4759), by the method of section 3 on private copies (`NLVC7`, the nine nodes on `NLWDsta`), one
+visit on 2027-01-01: every run ended by itself (5.30 to 5.34 million events), the installation's
+listing did not change, op_models and its directories came back to the base listing exactly, and
+op_admin's `tmp` lost two files the reference's own tools removed during generation
+(`bind_err_1940`, `bind_err_2736`). The script is
+`sim/tools/opnet/probes/wlan-pcf-vs-dcf/cap7.sh`; the series, listings and a reference file derived
+from them by `netlab-validate parse-export --case wlan-pcf-vs-dcf` (`opnet7.ref`) are outside this
+repository (`~/netlab-oracles/opnet/ema/refroot/validation-candidates/cap7-2027-01-01/`).
+
+That capture's packets average 91.525 bytes (+0.03 %, 0.19 standard errors, 10 of 20 runs above),
+no node's mean stands out (none beyond 1.2 standard errors), and the sources' bits equal the MAC's
+load exactly (330 161 264 bits in 450 915 packets). Ours against both captures, the 16 salts with
+the fix:
+
+| statistic | against section 3 | against the second capture |
+|---|---|---|
+| global load | -0.50 % | -0.14 % |
+| global delay | -3.01 % | -1.16 % |
+| global media access delay | -3.21 % | -1.23 % |
+| `AP` media access delay | -4.04 % | -1.13 % |
+| `DCF_wkstn 3` delay | -5.82 % | -1.71 % |
+| `DCF_wkstn 4` media access delay | -2.06 % | -3.92 % |
+| `PCF_wkstn 8` delay | -3.79 % | -3.55 % |
+
+So the lean was the first capture's draw, and K212 is closed on it. The gate stays on section 3's
+capture and the declared twenty seeds: the second capture was taken because of the lean, and
+folding it into the gate afterwards would be choosing data after seeing it. It is kept as a
+replication. A case that wants a forty-run reference declares that before it measures.
 
 ## 6. The gate
 
@@ -282,7 +334,6 @@ same event count and the same samples bit for bit in every series the case compa
 
 Nothing for the case itself. W35's stage is in every refmac pipeline and W35 is closed
 (2026-12-30). The DCF-low pattern of section 5 was a note to recheck against a second capture;
-since 2026-12-31 it is finding K212, measured under 32 re-draws (section 5.1). The reference's
-twenty runs are themselves one draw, with a standard error of 0.20 % on the global load, so a
-second capture is still what would say how much of K212 is the reference's draw; on our side
-the first place to look is the sources, since load is offered traffic.
+on 2026-12-31 it became finding K212, measured under 32 re-draws (section 5.1), and on
+2027-01-01 the second capture was taken and closed it (section 5.2): the capture the gate
+compares against drew packets 0.40 % larger than the scenario declares, and a fresh one did not.

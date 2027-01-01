@@ -237,6 +237,12 @@ add_test(NAME netlab_figure_provenance_tool_tests
   COMMAND ${CMAKE_COMMAND} -E env python3 -I
           ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/audit/test_figure_provenance.py)
 
+# The gate runner (sim/tools/dev/gates.sh): every refusal it makes before building anything, and the
+# plan its dry run prints - the canonical ctest filters and targets of each leg. No build tree is
+# made; the legs themselves are exercised by running the script (its header says how to submit it).
+add_test(NAME netlab_gates_script_tests
+  COMMAND bash ${CMAKE_SOURCE_DIR}/tools/dev/test_gates.sh ${CMAKE_SOURCE_DIR}/tools/dev/gates.sh ${CMAKE_SOURCE_DIR}/..)
+
 # The register's declared count: the recount tool and its merge driver, in throwaway repositories,
 # and the committed register against the tool's count (the same rule as netlab_reference_findings_tests).
 add_test(NAME netlab_findings_count_tool_tests

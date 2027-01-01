@@ -1,0 +1,89 @@
+#!/bin/bash
+# test_gates.sh <gates.sh> <worktree>: what gates.sh refuses before building anything, and the plan
+# it prints for a dry run. No build, no tree: the refusals all come before the first configure.
+# PROVENANCE: ours.
+set -u
+G=$1; WT=$2
+pass=0; bad=0
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/test_gates.XXXXXX"); trap 'rm -rf "$scratch"' EXIT
+# A TMPDIR for gates.sh that is never a tmpfs: the directory the test runs in (the build tree).
+T=$(pwd -P)
+check() {  # check <name> <expected status> <text the output must hold> <command...>
+  local name=$1 want=$2 text=$3; shift 3
+  local out rc
+  out=$("$@" 2>&1); rc=$?
+  if [ "$rc" = "$want" ] && grep -qF -- "$text" <<< "$out"; then
+    echo "ok   $name"; pass=$((pass+1))
+  else
+    echo "FAIL $name: exit $rc (expected $want), output:"; sed 's/^/     /' <<< "$out"; bad=$((bad+1))
+  fi
+}
+check "no arguments: usage"            2 "gates.sh <worktree> <base-ref> <legs>" env TMPDIR="$T" "$G"
+check "not a checkout"                 2 "is not a checkout"                     env TMPDIR="$T" "$G" "$scratch" HEAD debug
+check "unknown base-ref"               2 "names no commit"                       env TMPDIR="$T" "$G" "$WT" no-such-ref-xyz debug
+check "unknown leg"                    2 "unknown leg 'asan'"                    env TMPDIR="$T" "$G" "$WT" HEAD debug,asan
+check "no TMPDIR"                      2 "TMPDIR is not set"                     env -u TMPDIR "$G" "$WT" HEAD debug
+check "not enough disk"                2 "below NL_MIN_FREE_GB=999999"           env TMPDIR="$T" NL_MIN_FREE_GB=999999 "$G" "$WT" HEAD debug
+check "bad NL_MIN_FREE_GB"             2 "is not a whole number"                 env TMPDIR="$T" NL_MIN_FREE_GB=lots "$G" "$WT" HEAD debug
+check "no compiler for the clang leg"  2 "no compiler 'no-such-clang++'"         env TMPDIR="$T" GATES_CLANG_CXX=no-such-clang++ "$G" "$WT" HEAD clang
+if [ "$(stat -f -c %T /dev/shm 2>/dev/null)" = tmpfs ]; then
+  check "TMPDIR on a tmpfs"            2 "is a tmpfs"                            env TMPDIR=/dev/shm "$G" "$WT" HEAD debug
+else
+  echo "skip TMPDIR on a tmpfs: /dev/shm is not one here"
+fi
+# The dry run: the canonical filters and targets, in the fixed order, whatever order was asked.
+plan() { env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CLANG_CXX=sh GATES_CLANG_CC=sh GATES_CXX=sh GATES_CC=sh "$G" "$WT" HEAD "$1"; }
+check "dry run: debug filter"          0 "ctest -j4 -LE long|extended"           plan clang,debug
+check "dry run: release targets"       0 "ninja netlab-gates; ctest -j4 -L long|agreement|extended" plan release
+check "dry run: release compares"      0 "reports compared (bytes, validation_moves.py)" plan release
+check "dry run: clang Release"         0 "clang:   CC=sh CXX=sh Release; ninja (all); ctest -j4 -LE long|extended" plan all
+check "dry run: legs in fixed order"   0 "legs:     debug clang"                 plan clang,debug
+check "dry run: all is three legs"     0 "legs:     debug release clang"         plan all
+check "dry run: whole tree on request" 0 "ninja (all); ctest -j4 -L long|agreement|extended" env GATES_RELEASE_TARGETS=all TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CXX=sh GATES_CC=sh "$G" "$WT" HEAD release
+# precheck.sh: a checkout of nothing but the files gates.sh reads before its first leg, whose
+# precheck.sh exits 3. The run must stop there, exit 3, and have made no tree.
+F=$scratch/fake; mkdir -p "$F/sim/tools/dev"; : > "$F/sim/CMakeLists.txt"
+printf '#!/bin/bash\necho "FAIL x.cpp (g++)"\nexit 3\n' > "$F/sim/tools/dev/precheck.sh"
+git -C "$F" init -q && git -C "$F" -c user.name=t -c user.email=t@t add -A && git -C "$F" -c user.name=t -c user.email=t@t commit -qm fake
+check "dry run names the precheck"     0 "precheck: $F/sim/tools/dev/precheck.sh" env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
+check "precheck exit 3 stops the run"  3 "a changed file does not compile: no leg run" env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_OUT="$scratch/out" GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
+if ls -d "$T"/gates-*-debug-* >/dev/null 2>&1; then echo "FAIL precheck exit 3 made a tree"; bad=$((bad+1)); else echo "ok   precheck exit 3 made no tree"; pass=$((pass+1)); fi
+# Leftovers of an interrupted run. In $T, beside the test: a marked tree of a run in another boot
+# (removed), one of a pid that is no gates.sh process (removed), one of a live gates.sh process
+# (kept), a directory named like a tree with no marker (kept), one whose marker is not ours (kept),
+# and a symbolic link named like a tree to a marked directory outside $T (neither followed nor
+# removed). The real run below (precheck exit 3) removes at its start, before the precheck.
+mk() {  # mk <dir> <pid> <boot id> [first line]
+  mkdir -p "$1" && printf '%s\npid=%s\nboot_id=%s\nworktree=%s\nkind=tree\n' "${4:-gates.sh build tree}" "$2" "$3" "$F" > "$1/.gates-sh-tree" && : > "$1/CMakeCache.txt"
+}
+boot=$(cat /proc/sys/kernel/random/boot_id)
+# A process named gates.sh: bash with $0 gates.sh, waiting on a sleep whose pid it writes down, so
+# both can be ended by pid when the case is done.
+bash -c 'sleep 120 & echo $! > "$1"; wait' gates.sh "$scratch/sleep.pid" & live=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$scratch/sleep.pid" ] && break; sleep 0.2; done
+stale_boot=$T/gates-test-$$-otherboot; stale_pid=$T/gates-test-$$-deadpid; alive=$T/gates-test-$$-alive
+unmarked=$T/gates-test-$$-unmarked; foreign=$T/gates-test-$$-foreign; link=$T/gates-test-$$-link; outside=$scratch/outside
+mk "$stale_boot" "$live" 00000000-0000-0000-0000-000000000000
+mk "$stale_pid" 999999999 "$boot"
+mk "$alive" "$live" "$boot"
+mkdir -p "$unmarked"; : > "$unmarked/CMakeCache.txt"
+mk "$foreign" 999999999 00000000-0000-0000-0000-000000000000 "somebody else's tree"
+mk "$outside" 999999999 00000000-0000-0000-0000-000000000000; ln -s "$outside" "$link"
+check "dry run lists a leftover"       0 "leftover: would remove $stale_boot"    env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
+[ -d "$stale_boot" ] && { echo "ok   dry run removes nothing"; pass=$((pass+1)); } || { echo "FAIL dry run removed $stale_boot"; bad=$((bad+1)); }
+check "a run removes its leftovers"    3 "leftover: removed $stale_pid"          env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_OUT="$scratch/out2" GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
+gone() { if [ ! -e "$2" ]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1: $2 is still there"; bad=$((bad+1)); fi; }
+kept() { if [ -e "$2" ]; then echo "ok   $1"; pass=$((pass+1)); else echo "FAIL $1: $2 was removed"; bad=$((bad+1)); fi; }
+gone "removed: marked, another boot"   "$stale_boot"
+gone "removed: marked, pid gone"       "$stale_pid"
+kept "kept: marked, gates.sh alive"    "$alive"
+kept "kept: no marker"                 "$unmarked"
+kept "kept: a marker not ours"         "$foreign"
+kept "kept: a symbolic link"           "$link"
+kept "kept: the link's target"         "$outside/.gates-sh-tree"
+kill "$(cat "$scratch/sleep.pid")" "$live" 2>/dev/null; wait "$live" 2>/dev/null
+rm -rf "$alive" "$unmarked" "$foreign" "$link"
+rm "$F/sim/tools/dev/precheck.sh"
+check "dry run without a precheck"     0 "precheck: none in this worktree"       env TMPDIR="$T" NL_MIN_FREE_GB=0 GATES_DRY_RUN=1 GATES_CXX=sh GATES_CC=sh "$G" "$F" HEAD debug
+echo "$pass passed, $bad failed"
+[ $bad = 0 ]
