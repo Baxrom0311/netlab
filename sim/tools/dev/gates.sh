@@ -27,6 +27,14 @@
 # seconds and with no build tree. Its exit status 3 (a file fails) stops the run before any build;
 # its 2 (usage or environment) is recorded and the legs run.
 #
+# LEFTOVERS OF AN INTERRUPTED RUN. Every tree it makes (and the base's checkout) gets a marker file,
+# .gates-sh-tree, written before anything else goes in: its first line is "gates.sh build tree",
+# then the pid and the boot id of the run that made it, and the checkout it belongs to. On start
+# it removes, from the direct children of $TMPDIR named gates-*, every directory (not a symbolic
+# link) holding that marker (a regular file) whose run is gone: made in an earlier boot, or by a pid
+# that is no longer a gates.sh process. A directory without the marker is never removed, whatever
+# its name. A power cut (2027-01-01, 12:30) left a 14 GB tree that way.
+#
 # Submit it as a heavy job, never directly:
 #   systemd-run --user --quiet --collect --unit=nl-<tag> --setenv=TMPDIR=$TMPDIR \
 #     --property=WorkingDirectory=<worktree> \
@@ -132,6 +140,43 @@ if [ "${GATES_CCACHE:-1}" != 0 ] && command -v ccache >/dev/null; then
   COMMON+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 fi
 
+# ---- own leftovers ---------------------------------------------------------------------------------
+MARK=.gates-sh-tree
+BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)
+mark_tree() {  # mark_tree <dir> <kind>: the marker, before anything else is written into <dir>
+  printf 'gates.sh build tree\npid=%s\nboot_id=%s\nstarted=%s\nworktree=%s\nkind=%s\n' \
+    "$$" "$BOOT_ID" "$(date -Is)" "$WT" "$2" > "$1/$MARK"
+}
+# The directories under $TMPDIR this script made in a run that is gone. Only direct children named
+# gates-*, only real directories, only with a regular-file marker whose first line is ours.
+stale_trees() {
+  local d m pid boot
+  for d in "$TMPDIR"/gates-*; do
+    [ -d "$d" ] && [ ! -L "$d" ] || continue
+    m=$d/$MARK
+    [ -f "$m" ] && [ ! -L "$m" ] || continue
+    [ "$(head -1 "$m")" = "gates.sh build tree" ] || continue
+    pid=$(sed -n 's/^pid=//p' "$m"); boot=$(sed -n 's/^boot_id=//p' "$m")
+    if [ "$boot" = "$BOOT_ID" ] && [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null &&
+       tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'gates\.sh'; then
+      continue  # a run that is still going
+    fi
+    echo "$d"
+  done
+}
+remove_stale() {  # remove_stale: each leftover, with its git worktree registration if it was a base
+  local d wt
+  while IFS= read -r d; do
+    wt=$(sed -n 's/^worktree=//p' "$d/$MARK")
+    if grep -qx 'kind=base-worktree' "$d/$MARK" && [ -n "$wt" ] && [ -d "$wt" ]; then
+      git -C "$wt" worktree remove --force "$d" >/dev/null 2>&1
+    fi
+    rm -rf "$d"
+    [ -n "$wt" ] && [ -d "$wt" ] && git -C "$wt" worktree prune >/dev/null 2>&1
+    echo "$d"
+  done < <(stale_trees)
+}
+
 # The pre-submit syntax check. Conditional on the file because gates.sh was written before it
 # landed: it comes with branch sim/shim-run-causes (no pull request opened as of 2027-01-01).
 PRECHECK=$WT/sim/tools/dev/precheck.sh
@@ -147,6 +192,7 @@ if [ "${GATES_DRY_RUN:-0}" = 1 ]; then
   echo "trees under $TMPDIR, one at a time; $(free_gb) GB free, NL_MIN_FREE_GB=$MIN_GB"
   if [ -f "$PRECHECK" ]; then echo "precheck: $PRECHECK $WT $BASE_SHA (stops the run on exit 3)"
   else echo "precheck: none in this worktree (sim/tools/dev/precheck.sh)"; fi
+  while IFS= read -r d; do echo "leftover: would remove $d (its run is gone)"; done < <(stale_trees)
   echo "configure: cmake ${COMMON[*]}"
   [ $want_debug = 1 ] && echo "debug:   CC=$CC_GCC CXX=$CXX_GCC Debug; ninja (all); ctest -j$JOBS $F_DEBUG"
   [ $want_release = 1 ] && echo "release: CC=$CC_GCC CXX=$CXX_GCC Release; ninja ${REL_TARGETS:-(all)}; ctest -j$JOBS $F_RELEASE; the same for $BASE_SHA; reports compared (bytes, validation_moves.py)"
@@ -183,6 +229,7 @@ say "base:     $BASE = $BASE_SHA"
 say "legs:     $LEGS"
 say "compilers: gcc leg $($CXX_GCC --version 2>/dev/null | head -1); clang leg $($CXX_CLANG --version 2>/dev/null | head -1)"
 say "logs:     $OUT"
+while IFS= read -r d; do say "leftover: removed $d, a tree of an earlier run of gates.sh that is gone"; done < <(remove_stale)
 
 RESULT=0   # 0 pass, 3 a leg failed, 4 passed but the comparison needs reading
 fail() { RESULT=3; }
@@ -193,6 +240,7 @@ build_tree() {  # build_tree <tag> <source> <tree> <cc> <cxx> <type> <targets...
   local t0; t0=$(now)
   BUILD_OK=0; CTEST_OK=0
   rm -rf "$tree"; TREE=$tree
+  mkdir -p "$tree" && mark_tree "$tree" tree
   if ! CC=$cc CXX=$cxx cmake -S "$src/sim" -B "$tree" "${COMMON[@]}" -DCMAKE_BUILD_TYPE="$type" \
       -DCMAKE_C_COMPILER="$cc" -DCMAKE_CXX_COMPILER="$cxx" > "$OUT/$tag-configure.log" 2>&1; then
     BUILD_LINE="configure FAILED (see $tag-configure.log)"; return
@@ -265,6 +313,7 @@ release_leg() {
     if [ $side = base ]; then
       BASE_WT=$TMPDIR/gates-base-$SHORT-$$
       git -C "$WT" worktree add --detach "$BASE_WT" "$BASE_SHA" > "$OUT/base-worktree.log" 2>&1 || { say "   base: cannot check out $BASE_SHA"; ok=0; BASE_WT=""; continue; }
+      mark_tree "$BASE_WT" base-worktree
       src=$BASE_WT
     else
       src=$WT

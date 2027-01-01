@@ -189,7 +189,9 @@ under `TMPDIR` with the filters above, and deletes it before the next leg starts
 builds `<base-ref>` and compares the reports with `sim/tools/opnet/validation_moves.py`. The script
 writes one `summary.txt`. Before the first leg it runs `sim/tools/dev/precheck.sh`, when the
 worktree has one, and stops on that script's exit status 3. It refuses to start below
-`NL_MIN_FREE_GB` of free disk or with `TMPDIR` on a tmpfs. Submit it through `nl-heavy` as its header shows; its exit status says pass (0), fail
+`NL_MIN_FREE_GB` of free disk or with `TMPDIR` on a tmpfs. Every tree it makes carries a marker
+file. On start it removes the marked trees of an earlier run that is gone, such as one cut off by a
+power loss, and nothing without the marker. Submit it through `nl-heavy` as its header shows; its exit status says pass (0), fail
 (3) or passed-but-something-moved (4).
 
 **Build `netlab-gates`, not `netlab-validate` (changed 2026-12-31 and 2027-01-01).** The target
