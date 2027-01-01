@@ -448,6 +448,14 @@ std::map<std::string, std::string> no_closed_form(const ValidationCase& c) {
         for (const auto& t : c.stats) out.emplace(t.key.to_string(), "exponential traffic and contention");
         return out;
     }
+    if (c.id == "rpg-self-similar-vs-exponential") {
+        // All 17: a queue fed by a self-similar source, and one fed by an exponential source
+        // through a CSMA/CD hub. The rates are draws of a run like the rest.
+        std::map<std::string, std::string> out;
+        for (const auto& t : c.stats)
+            out.emplace(t.key.to_string(), "a self-similar source, or an exponential one through a contended hub");
+        return out;
+    }
     if (c.id == "ospf-convergence") {
         // Three of its eight. The window holds a number of Hellos that is itself random - a
         // steady-state Hello timer is now + HelloInterval + uniform(0, HelloInterval/10) - so the
