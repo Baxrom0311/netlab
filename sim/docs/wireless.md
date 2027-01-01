@@ -987,6 +987,15 @@ the retransmissions of every builder case that leaves it unset, with nothing in 
 compare the new figures to; a case that wants the reference's default sets `traffic_destination =
 -2`. A `wlan_mac_interface` made without the builder takes the model's default, -2.
 
+**A builder station in a network registered by `registry::register_all_process_models` runs the
+reference's sink, not the native one.** The builder names its sink "sink", and in that network
+refport registers the reference's `sink` first, so `ProcessModelRegistry::add` refuses the native
+`Sink` that `process::models::register_std_models` registers after it. The reference's sink keeps
+network-wide state and is confined to one partition (finding K50). A builder station is in the
+medium's partition anyway, so nothing breaks, but a test that counts through a cast to
+`process::models::Sink` reads 0 there. The `[k221]` draw case in `netlab_device_coverage_tests`
+counts the MAC's "Data Traffic Rcvd (packets/sec)" samples for that reason.
+
 ### 7.1 Air time charged for the whole frame
 
 The reference charges the preamble as bits, through a 57-bit `PLCP_Preamble_and_Header` field
