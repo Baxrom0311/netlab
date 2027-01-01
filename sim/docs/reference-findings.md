@@ -5091,6 +5091,85 @@ should not spend it again.
   after it. 190 assertions in 4 cases at `90b5855b` (2026-12-31, GCC 15.2 Debug with ASan and
   UBSan).
 
+### W54 — on a link object, a transmission the MAC jammed and aborted kept the far receiver busy for the whole frame; the reference's hub sees it fall after the jam and releases its stations then
+
+- **Module:** ethernet (transceiver; seen through the hub)
+- **Status:** closed 2026-12-31 on branch `sim/eth-hub-contention`, VERIFIED by reading the
+  reference's hub and MAC against ours, by this product's own recorded series of one run, and by
+  a test that was red before the change. See **Fixed**.
+- **Reference:** `~/netlab-oracles/opnet/generated-pr/ethernet/ethernet_hub_v2.pr.c`, the reference's hub as op_mko generated it:
+  a second receiver going busy takes the hub from `dfr_on` to `collsn`, which sends
+  `EthC_Collision_On` to the two colliding clients after their link delay, and to `hold`; `hold`
+  leaves for `dfr_off` on `RX_BUSY_LOW && num_rx_busy==0`, and `dfr_off` sets every client's
+  deference to end at `op_sim_time () + link_del + INTERFRAME_SPACING` and wakes it then. In
+  `~/netlab-oracles/opnet/generated-pr/_control/ethernet/ethernet_mac_v2.pr.c` a MAC told of a
+  collision jams for `JAM_SIZE / bit_rate` (line 2599, 32 bit times) and then aborts its
+  transmitter, which ends the transmission at the hub's receiver; backoff is drawn at line 2732
+  from a range doubled up to the tenth collision (lines 2723-2728). So a collision costs the hub
+  the jam and one interframe gap, and the two stations start again together only if they drew the
+  same number of slots.
+- **Ours:** `sim/modules/ethernet/src/hub.cpp` and `sim/modules/ethernet/src/mac.cpp` follow
+  those states and that arithmetic; read side by side on 2026-12-31 they differ in nothing this
+  finding needs. `sim/modules/ethernet/src/transceiver.cpp`: the transmitter the MAC aborts tells
+  the far receiver with a remote interrupt, and it took that receiver from its attribute
+  `peer rx` alone. Only this module's own builder writes that attribute
+  (`sim/modules/ethernet/src/builder.cpp`, `connect`). A network joined by link objects
+  (`Network::add_link`), which is every network built from the device library, has none, so the
+  abort went nowhere and the far receiver stayed busy until the end of the frame it had been
+  told to expect. The same builder writes the link's `delay` onto each transceiver, and a link
+  object keeps it on the link: the transmitter (the abort's travel time), the hub (`link_del` of
+  each client, which times the collision signal and the end of deference) and the MAC (its
+  warning that the delay exceeds the slot time) read the transceiver and so read zero.
+- **What differs:** after a collision on a hub of library devices the hub stayed in `hold` for
+  the longer frame's whole transmission time and released both stations together after it. A
+  backoff shorter than the frame had run out by then, so both started at the release and
+  collided again, and again, until the backoff range outgrew the frame: a 1024-byte frame at
+  10 Mbit/s lasts 16.4 slot times, so the first four collisions (ranges 2, 4, 8 and 16 slots)
+  could not separate the two stations. Each of those collisions also cost a frame time instead
+  of the jam.
+- **Observable:** the draft case `rpg-self-similar-vs-exponential`, seed 1415, GCC 15.2 Debug with
+  ASan and UBSan, at `86f55311` (2026-12-31), against the reference's capture of the same case
+  (twenty runs, 2026-12-25). `regular_3` shares a hub with one switch port, each side offering
+  about 378 frames a second:
+
+  | `regular_3` | reference, mean of 20 runs | ours, seed 1415 |
+  |---|---|---|
+  | `queue.queue size (packets)`, time average | 0.271642 | 13.5336 |
+  | `queue.queuing delay (sec)`, mean | 0.000716798 | 0.0359282 |
+  | `Ethernet.Delay (sec)`, mean | 0.00270867 | 0.0386435 |
+  | `Ethernet.Transmission Attempts`, mean | 1.49689 | 1.55306 |
+
+  Frames by the number of attempts they took, seed 1415 on both sides (the seeds do not pair;
+  the shapes do not depend on that):
+
+  | attempts | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | reference `regular_3` | 27891 | 5702 | 2705 | 1141 | 441 | 239 | 148 | 80 | 17 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
+  | ours `regular_3` | 31546 | 3159 | 374 | 32 | 3 | 892 | 440 | 236 | 208 | 209 | 256 | 133 | 36 | 12 | 3 | 2 |
+  | reference `self_similar_1` | 31803 | 5857 | 1608 | 575 | 238 | 186 | 127 | 86 | 92 | 73 | 53 | 36 | 26 | 12 | 9 | 4 |
+  | ours `self_similar_1` | 31952 | 1874 | 175 | 21 | 9 | 540 | 282 | 161 | 153 | 113 | 76 | 40 | 29 | 16 | 8 | 7 |
+
+  The reference's count falls steadily; ours is nearly empty from 3 to 5 and has a second hump
+  from 6. In the same run of ours the first frame of `regular_3` took 6 attempts in 5.0885 ms,
+  six frame times, and the hub's receiver from `regular_3` stayed busy from 0.8498 ms to
+  1.6898 ms after a collision whose two transmitters had stopped at 0.8530 ms. The station's
+  collision sample sits at 0.8498 ms, the instant the hub's receiver rose: no link delay.
+- **Fixed:** `sim/modules/ethernet/src/topology.cpp` gains `link_delay_of`, the link object's
+  `delay` where there is a link and the transceiver's own attribute otherwise; the transmitter,
+  the hub and the MAC read the delay through it, and the transmitter takes its far receiver from
+  `peer_receiver_of`, which already read the link. Swept on 2026-12-31: `peer rx` has those two
+  readers and no third, and outside the reference's ported models no other
+  `op_intrpt_schedule_remote` or `op_intrpt_force_remote` in the tree goes to a link's far end.
+  The MAC's reader changes a log line only and has no test of its own. A network made by this
+  module's own builder is unchanged: it writes both attributes and has no link object.
+- **Tests:** `netlab_device_coverage_tests "[w54]"`
+  (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`): two library stations on a
+  library hub over link objects of 100 Mbit/s and 1 us, given a frame at the same instant. Each
+  MAC's first collision sample comes 2 us after the start and each receiver of the hub is busy
+  for 2.32 us, the jam and two link delays. Red at `c061bdb6`, GCC 15.2 Debug with ASan and
+  UBSan: 4 of 148 assertions failed, the receivers busy for 82.08 us; with the change, 148 of
+  148, and `netlab_ethernet_tests` 1441 assertions in 118 test cases.
+
 ### W60 — under the reference's MAC the medium pruned receiver groups by band with no roaming exemption, so a station scanning another channel never heard that channel's access point
 
 - **Module:** wireless, refport
