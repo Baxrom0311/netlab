@@ -236,10 +236,11 @@ the bridge. The four-second wait of `eth-switched-lan` belongs to ports whose Fa
 Three things stood between the builder and a comparable run, each found from a one-seed listing
 (seed 1415, GCC 15.2 Debug with ASan and UBSan, 2026-12-31):
 
-* the switch's port MACs took no unicast frame: the library's `MAC Parameters` presets
-  (`module_attr_presets.tsv`, "Default (Switch)" on the sixteen port MACs) were not applied. The
-  builder applies the eighteen rows of its four node models in one helper,
-  `case_device_documents`;
+* the switch's port MACs took no unicast frame: the library's `MAC Parameters` values
+  ("Default (Switch)" on the sixteen port MACs, which makes them promiscuous) lived in a table
+  beside the device documents and the builder did not apply it. Since #411 the documents carry
+  those values and `instantiate_device` applies them, so the builder only loads its two
+  documents (`case_device_documents`);
 * the Raw Packet Generator's three models keep their state for the run and have no termination
   block; the four names are suppressed for LeakSanitizer in `netlab-validate` with the measured
   table beside them (`sim/modules/validate/src/main.cpp`);

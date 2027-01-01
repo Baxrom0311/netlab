@@ -404,6 +404,23 @@ std::size_t count(const process::Network& net, ObjId module, std::string_view st
 }
 constexpr const char* kSent = "Traffic Source.Traffic Sent (packets)";
 constexpr const char* kBridgeRcvd = "Bridge.Traffic Received (packets/sec)";
+
+// The bridge's Ethernet port MAC and the switch's port MACs are promiscuous, as their node models
+// make them ("Default (Switch)" on every `mac_N.MAC Parameters`, finding K117). Since the device
+// documents' values are applied (branch sim/device-attrs-apply-mac, sim/docs/node-models.md 2b),
+// every loader gets that, this file's own included; before, this file loaded the documents without
+// the preset table and its pins carried K117's non-promiscuous ports. A promiscuous bridge port
+// takes the other bridge's BPDUs, so both bridges receive the three each sends while the spanning
+// tree settles: at 6.76, 23.52 and 40.28 us, long before a's first frame at 0.1 s. They are
+// counted apart from a's traffic, which is what these cases pin.
+constexpr double kStpSettled = 1e-3;
+std::vector<double> after(std::vector<double> v, double t) {
+    std::erase_if(v, [t](double x) { return x < t; });
+    return v;
+}
+std::size_t before(const std::vector<double>& v, double t) {
+    return static_cast<std::size_t>(std::count_if(v.begin(), v.end(), [t](double x) { return x < t; }));
+}
 }  // namespace
 
 // wlan_mac.pr.c:8415-8420: a bridge's MAC marks its own address no destination, since stations
@@ -429,8 +446,12 @@ TEST_CASE("a library wlan_eth_bridge_adv that is no access point keeps the WLAN'
     REQUIRE_FALSE(w.net->sim_ended());
     CHECK(count(*w.net, w.a.module("source"), kSent) == 21);
     CHECK(count(*w.net, w.br.module("wireless_lan_mac"), "Wireless Lan.Data Traffic Rcvd (packets/sec)") == 21);
-    CHECK(count(*w.net, w.br.module("stb_bridge_functions"), kBridgeRcvd) == 0);
-    CHECK(count(*w.net, w.sw.module("eth_switch"), kBridgeRcvd) == 0);
+    const auto at_bridge = nonzero_times(*w.net, w.br.module("stb_bridge_functions"), kBridgeRcvd);
+    const auto at_switch = nonzero_times(*w.net, w.sw.module("eth_switch"), kBridgeRcvd);
+    CHECK(after(at_bridge, kStpSettled).empty());  // none of a's frames
+    CHECK(after(at_switch, kStpSettled).empty());
+    CHECK(before(at_bridge, kStpSettled) == 3);  // the switch's BPDUs
+    CHECK(before(at_switch, kStpSettled) == 3);  // the bridge's
 }
 
 // wlan_mac.pr.c:6094-6199: an access point sends a broadcast it receives both to its BSS and, with
@@ -444,8 +465,12 @@ TEST_CASE("a library wlan_eth_bridge_adv as an access point bridges the WLAN's b
     for (const auto& e : w.net->errors()) UNSCOPED_INFO("error: " << e.message);
     REQUIRE_FALSE(w.net->sim_ended());
     const auto sent = nonzero_times(*w.net, w.a.module("source"), kSent);
-    const auto bridged = nonzero_times(*w.net, w.br.module("stb_bridge_functions"), kBridgeRcvd);
-    const auto at_switch = nonzero_times(*w.net, w.sw.module("eth_switch"), kBridgeRcvd);
+    const auto bridged_all = nonzero_times(*w.net, w.br.module("stb_bridge_functions"), kBridgeRcvd);
+    const auto at_switch_all = nonzero_times(*w.net, w.sw.module("eth_switch"), kBridgeRcvd);
+    CHECK(before(bridged_all, kStpSettled) == 3);  // BPDUs, above
+    CHECK(before(at_switch_all, kStpSettled) == 3);
+    const auto bridged = after(bridged_all, kStpSettled);
+    const auto at_switch = after(at_switch_all, kStpSettled);
     REQUIRE(sent.size() == 21);
     REQUIRE(bridged.size() == 21);
     REQUIRE(at_switch.size() == 21);
@@ -499,7 +524,8 @@ TEST_CASE("the library station and access-point bridge: one result at every thre
                          nonzero_times(*w.net, w.sw.module("eth_switch"), kBridgeRcvd)};
     };
     const auto one = run(1);
-    REQUIRE(one.second.size() == 21);
+    REQUIRE(one.second.size() == 24);  // 3 BPDUs, then a's 21 (above)
+    CHECK(after(one.second, kStpSettled).size() == 21);
     for (std::uint32_t t : {2u, 4u}) {
         const auto r = run(t);
         CHECK(r.first == one.first);

@@ -180,7 +180,20 @@ TEST_CASE("BBR on the dumbbell: STARTUP, DRAIN, then the PROBE_BW gain cycle at 
     // The bandwidth estimate is the payload rate the bottleneck delivers, or a little above it:
     // the max filter keeps the best sample of ten rounds, and a sample that ends on a delayed
     // ACK's second segment counts one packet more than its interval carried.
-    CHECK(last_bw >= kPayloadRate);
+    //
+    // "The payload rate" as BBR can hold it. Linux keeps the estimate in packets per microsecond
+    // scaled by 2^BW_SCALE, BW_SCALE = 24 (src/cc_bbr.cpp, as tcp_bbr.c), in an integer, and the
+    // statistic is that integer times MSS * 8e6 / 2^24 (src/conn.cpp). The link's payload rate is
+    // 13962.4 such units and a sample at exactly that rate is stored as 13962, which reads
+    // 9 720 096.59 bit/s: 2.8e-5 under the real number. Until 2026-12-31 the lower bound here was
+    // the real number, and held only when the last ten rounds happened to include a sample from
+    // above it; which rounds those are follows BBR's drawn cycle phase, and under 19 of 20
+    // re-draws of the random streams the estimate was the truncated rate exactly and the case
+    // failed with the estimate right (sim/docs/rng.md). The bound is the truncation.
+    constexpr double kBwUnit = 1460.0 * 8e6 / 16777216.0;  // bit/s per unit, at this MSS
+    const double payload_rate_as_held = std::floor(kPayloadRate / kBwUnit) * kBwUnit;
+    CHECK(payload_rate_as_held > 0.9999 * kPayloadRate);
+    CHECK(last_bw >= payload_rate_as_held);
     CHECK(last_bw < 1.03 * kPayloadRate);
     // Cruising (PROBE_BW at gain 1) the pacing rate is 99 % of the estimate, below the link.
     const BbrSummary bs = bbr_summarise(*d, 0, 1, 10, 30);
