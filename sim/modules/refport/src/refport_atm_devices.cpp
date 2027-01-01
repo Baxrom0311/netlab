@@ -12,6 +12,7 @@
 #include <string_view>
 #include <variant>
 
+#include "ref_shared_state.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ip_bridge.hpp"
 #include "netlab/refport/ref_process.hpp"
@@ -1124,6 +1125,8 @@ NETLAB_REF_MODEL(kAmsAtmCallDstV3, ams_atm_call_dst_v3);
 }  // namespace
 
 process::KpStatus register_atm_device_models(process::ProcessModelRegistry& reg) {
+    // The cross-model half of finding K50 (src/ref_shared_state.cpp); idempotent.
+    if (auto r = shared_state_register(reg); !r) return r;
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kAmsAalDispV3, &kAmsAtmCallControl, &kAmsAtmSignaling, &kAmsAtmRte, &kAmsIpifV4,
                               &kAmsTrafGenV3, &kAmsTrafSinkV3, &kAmsAtmDrV3, &kAmsAal5ConnV3, &kAmsAalSscop,

@@ -137,6 +137,9 @@ struct World {
     // a second partition the pool may already have been resolved by then: the MAC then ends the
     // run by name (ethernet/src/mac.cpp:294-297; sim/docs/ethernet.md section 4). `connected` is
     // what the MAC computes: whether the transmitter its channel-0 stream feeds has a link.
+    // Since the Ethernet module's network initialisation registers every MAC before the run
+    // (register_mac_addresses, sim/docs/ethernet.md section 4) this is a repetition the pool
+    // ignores; the cases keep it so that they also hold where a builder registers the MACs.
     void preregister() {
         for (const auto& [node, d] : devs) {
             const NodeModel* nm = &device(model_of(node));
@@ -445,6 +448,140 @@ TEST_CASE("an RPG row addressed to a switch port's MAC address ends the run in t
     (void)w.net->run_until(SimTime::from_seconds(1));
     REQUIRE(w.net->sim_ended());
     CHECK(w.net->end_message().find("registered as invalid destination (e.g. a switch MAC)") != std::string::npos);
+}
+
+// ---- the "MAC Addresses" pool across partitions (finding W53; the pool's move, B1) ----------------
+// The RPG reads the pool in its third begin-of-run wave, and until the pool was frozen before the
+// run it was built from the registry at that instant: every `mac` record that had published its
+// "address" by then. A MAC in another partition publishes in ITS second wave, with nothing ordering
+// the two partitions within the instant, so what the RPG found depended on how far the other
+// partition had got. The RPG models keep network-wide C state and stay confined to one partition
+// (ref_network_wide_models.inc); what is placed in the other partition here is the destination's
+// MAC, which is what the pool is asked about. The result must be the one-partition result, with
+// either partition holding the RPG, at every thread count.
+namespace {
+struct PoolRun {
+    bool ended = false;
+    std::string message;
+    std::size_t sent = 0;
+    std::size_t at_dest = 0;
+    bool operator==(const PoolRun&) const = default;
+};
+std::ostream& operator<<(std::ostream& os, const PoolRun& r) {
+    return os << "{ended " << r.ended << ", sent " << r.sent << ", at dest " << r.at_dest << ", \"" << r.message
+              << "\"}";
+}
+
+// RPG station s1 (address 1) sends to `dest`; the library station st (address 2), with a silent
+// source, is in the other partition when there are two.
+PoolRun rpg_to_station(std::uint32_t parts, std::uint32_t threads, kernel::PartitionId rpg_part,
+                       std::int64_t dest) {
+    World w(process::NetworkConfig{.partitions = parts, .threads = threads});
+    const kernel::PartitionId other = parts > 1 ? 1 - rpg_part : 0;
+    w.add("ethernet_rpg_station_adv", "s1", parts > 1 ? rpg_part : 0);
+    w.add("ethernet_station_adv", "st", other);
+    w.link("s1_st", "s1", "hub_tx0", "hub_rx0", "st", "hub_tx0", "hub_rx0");
+    w.net->set_attr(w.mod("s1", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{1}});
+    configure_station(w, "st", 2, 1, -1);
+    rpg_row(w, "s1", dest);
+    w.preregister();
+    (void)w.net->run_until(SimTime::from_seconds(1));
+    PoolRun r;
+    r.ended = w.net->sim_ended();
+    r.message = w.net->end_message();
+    r.sent = rpg_writes(w, "s1", "RPG.Traffic Sent (packets/sec)");
+    r.at_dest = w.frames("st", "hub_rx0", false, 0);
+    return r;
+}
+
+// s1 and s2, both RPG stations, through a library switch whose port-0 MAC has address 9; the switch
+// is in the other partition when there are two.
+PoolRun rpg_through_switch(std::uint32_t parts, std::uint32_t threads, kernel::PartitionId rpg_part,
+                           std::int64_t s1_sends_to) {
+    World w(process::NetworkConfig{.partitions = parts, .threads = threads});
+    const kernel::PartitionId mine = parts > 1 ? rpg_part : 0;
+    w.add("ethernet_rpg_station_adv", "s1", mine);
+    w.add("ethernet4_switch_adv", "sw", parts > 1 ? 1 - rpg_part : 0);
+    w.add("ethernet_rpg_station_adv", "s2", mine);
+    w.link("s1_sw", "s1", "hub_tx0", "hub_rx0", "sw", "hub_tx_0", "hub_rx_0");
+    w.link("s2_sw", "s2", "hub_tx0", "hub_rx0", "sw", "hub_tx_1", "hub_rx_1");
+    w.net->set_attr(w.mod("s1", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{1}});
+    w.net->set_attr(w.mod("s2", "mac"), "MAC Parameters.Address", process::AttrValue{std::int64_t{2}});
+    w.net->set_attr(w.mod("sw", "mac_0"), "MAC Parameters.Address", process::AttrValue{std::int64_t{9}});
+    rpg_row(w, "s1", s1_sends_to);
+    rpg_row(w, "s2", 1);
+    w.preregister();
+    (void)w.net->run_until(SimTime::from_seconds(1));
+    PoolRun r;
+    r.ended = w.net->sim_ended();
+    r.message = w.net->end_message();
+    r.sent = rpg_writes(w, "s1", "RPG.Traffic Sent (packets/sec)");
+    r.at_dest = w.frames("sw", "hub_rx_0", false, 0);
+    return r;
+}
+}  // namespace
+
+TEST_CASE("an RPG finds a station of another partition in the MAC address pool, at every partitioning",
+          "[devices][ptp_multichannel][rpg][w53][determinism]") {
+    const PoolRun base = rpg_to_station(1, 1, 0, 2);
+    INFO(base.message);
+    REQUIRE_FALSE(base.ended);
+    REQUIRE(base.sent > 50);
+    REQUIRE(base.at_dest > 50);
+    for (kernel::PartitionId rpg_part : {0u, 1u})
+        for (std::uint32_t threads : {1u, 2u, 4u}) {
+            INFO("RPG in partition " << rpg_part << ", " << threads << " threads");
+            CHECK(rpg_to_station(2, threads, rpg_part, 2) == base);
+        }
+}
+
+TEST_CASE("an RPG row addressed to a switch port of another partition is refused as one, at every partitioning",
+          "[devices][ptp_multichannel][rpg][w53][determinism]") {
+    const PoolRun base = rpg_through_switch(1, 1, 0, 9);
+    REQUIRE(base.ended);
+    REQUIRE(base.message.find("registered as invalid destination (e.g. a switch MAC)") != std::string::npos);
+    for (kernel::PartitionId rpg_part : {0u, 1u})
+        for (std::uint32_t threads : {1u, 2u, 4u}) {
+            INFO("RPG in partition " << rpg_part << ", " << threads << " threads");
+            CHECK(rpg_through_switch(2, threads, rpg_part, 9) == base);
+        }
+}
+
+// A station disabled from the start and enabled during the run. Its modules take nothing while it
+// is disabled, begsim included (finding K154), so its MAC runs INIT at its first interrupt after the
+// enable, and that is where it registers, after every other MAC's address was resolved and the
+// "MAC Addresses" table frozen. That first interrupt is not the recovery: the reference's MAC takes
+// no recovery interrupt ("failure intrpts" and "recovery intrpts" are "disabled" in the settings of
+// ethernet/ethernet_mac_v2.pr.m, read with sim/tools/opnet/prm_attrs.py; ethernet_station_adv.nd.m
+// does not set them), and neither does ours (ethernet/src/mac.cpp declares begsim and endsim only).
+// It is what reaches the MAC next: here the first bit of the frame a sends at 2.001 s (it sends
+// every 10 ms from 1 ms), one link delay (1 us) later, at 2.001001 s. The reference's MAC asks for
+// the package in that INIT (ethernet/ethernet_mac_v2.pr.c:569, in ethernet_mac_sv_init, called from
+// the INIT state's enter executives at :2210), and the package ends the run when asked for after an
+// address of the category was resolved (utilities/oms/oms_auto_addr_support.ex.c:139-146); ours
+// ends it in the same words. The MAC is not added to the table, and no one drew from a table that lacked
+// it by mistake.
+TEST_CASE("a station enabled after the start ends the run when its MAC registers, as the reference's package does",
+          "[devices][ptp_multichannel][w53]") {
+    World w;
+    w.add("ethernet_station_adv", "a");
+    w.add("ethernet_station_adv", "b");
+    w.link("a_b", "a", "hub_tx0", "hub_rx0", "b", "hub_tx0", "hub_rx0");
+    configure_station(w, "a", 1, 2, 0.001, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    const ObjId b = w.dev("b").node;
+    w.net->set_attr(b, "condition", process::AttrValue{std::int64_t{0}});
+    REQUIRE(w.net->recover(b, SimTime::from_seconds(2.0)).has_value());
+    (void)w.net->run_until(SimTime::from_seconds(3.0));
+    REQUIRE(w.net->sim_ended());
+    INFO(w.net->end_message());
+    CHECK(w.net->end_message().find("Incorrect function call sequence") != std::string::npos);
+    CHECK(w.net->end_message().find("for the address category \"MAC Addresses\"") != std::string::npos);
+    CHECK(w.net->end_time().ps() == std::int64_t{2'001'001'000'000});  // 2.001 s + 1 us
+    // Before the recovery a ran: it sent, and b's MAC, in the frozen table or not, took nothing.
+    CHECK(w.frames("a", "hub_tx0", true, 0) > 100);
+    CHECK_FALSE(w.net->mac_addresses().find(2).has_value());
+    REQUIRE(w.net->mac_addresses().find(1).has_value());
 }
 
 TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
