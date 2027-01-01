@@ -90,3 +90,25 @@ TEST_CASE("the note names what collapsed the partitions, and only when it did", 
           "--partitions 4 gives 1 partition (2 without confinement): a shared object, so s0, s1, k, s2 and 2 "
           "more share one partition");
 }
+
+TEST_CASE("a constraint that joins only what a constraint already named joined is not named again",
+          "[confinement]") {
+    // refport registers one constraint per model that keeps network-wide state AND one per object
+    // two models share (sim/docs/process.md 8.3b, 8.3c). Nodes of one such model are joined by
+    // both; the note names the model's own constraint, and names the shared object only where it
+    // joined two different models. Single-model constraints are named first, whatever the set's
+    // order ({"a","m"} sorts before {"m"}).
+    ProcessModelRegistry reg;
+    reg.confine_to_one_partition("m");
+    reg.confine_together({"m", "a"}, "obj is one C object shared by 2 models");
+    const std::vector<std::size_t> apart{0, 1};
+    const std::vector<std::string> names{"p", "q"};
+    const Models same{{"m"}, {"m"}};
+    CHECK(confinement_note(2, 2, 1, confinement_groups(reg, same), apart, names) ==
+          "--partitions 2 gives 1 partition (2 without confinement): m keeps network-wide state in "
+          "file-scope variables, so p and q share one partition");
+    const Models different{{"a"}, {"m"}};
+    CHECK(confinement_note(2, 2, 1, confinement_groups(reg, different), apart, names) ==
+          "--partitions 2 gives 1 partition (2 without confinement): obj is one C object shared by 2 models, so "
+          "p and q share one partition");
+}
