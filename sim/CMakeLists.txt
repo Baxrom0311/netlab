@@ -113,7 +113,7 @@ add_subdirectory(ui)
 # run from netlab_wlan_11e_tests, which netlab-validate does not build, so `-L extended` in a tree
 # built with only netlab-validate reported them Not Run.
 add_custom_target(netlab-gates)
-add_dependencies(netlab-gates netlab-validate netlab_tcp_tests netlab_wlan_11e_tests)
+add_dependencies(netlab-gates netlab-validate netlab_tcp_tests netlab_wlan_11e_tests netlab_attr_sweep_tests)
 
 # START THE LONGEST TESTS FIRST (2026-12-23). A fresh build tree has no
 # Testing/Temporary/CTestCostData.txt, so `ctest -j` starts tests in the order they were added, and
