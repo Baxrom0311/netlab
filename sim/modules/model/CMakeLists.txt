@@ -135,6 +135,17 @@ target_link_libraries(netlab_device_coverage_tests PRIVATE
   netlab_devices netlab_model_json netlab_registry netlab_wireless_devices
   Catch2::Catch2WithMain)
 add_test(NAME netlab_device_coverage_tests COMMAND netlab_device_coverage_tests)
+# The bulk import's in-node stage (sim/tools/opnet/bulk/harness_node.hpp, header-only, which the
+# tool's harness includes): a model of the test's own, red alone and green in a small device. It
+# links what the census case links, because the stage builds devices the way that case does.
+add_executable(netlab_bulk_node_stage_tests tests/test_bulk_node_stage.cpp)
+target_include_directories(netlab_bulk_node_stage_tests PRIVATE ${CMAKE_SOURCE_DIR}/tools/opnet/bulk)
+target_link_libraries(netlab_bulk_node_stage_tests PRIVATE
+  netlab_devices netlab_model_json netlab_registry netlab_wireless_devices
+  Catch2::Catch2WithMain)
+add_test(NAME netlab_bulk_node_stage_tests COMMAND netlab_bulk_node_stage_tests)
+add_test(NAME netlab_bulk_import_node_tests
+  COMMAND python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/test_bulk_import_node.py)
 # --- the node and link failure probe, on our kernel --------------------------------------------
 # sim/tools/opnet/probes/node-link-fail/: two library ethernet_station_adv nodes whose processors run
 # the probe's own process text (tests/nlnf_probe.c INCLUDES nlnf_fb.c, nlnf_init.c and nlnf_exit.c
