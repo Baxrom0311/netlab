@@ -159,7 +159,8 @@ the switch is a re-draw if the old key under salts moves the same way.
   the two keys by two standard errors (largest 1.77), and the old key itself reads 19 or 20 in
   4 of its 16. Main's 21 was one favourable draw. The gate now states the measured spread
   (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 6), and what the 32 runs showed besides
-  -- ours reading low under both keys -- is finding K212.
+  -- ours reading low under both keys -- was finding K212, closed 2027-01-01: the reference's
+  capture had drawn large packets (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 5.2).
 * **Tests.** Seventeen cases in ten test binaries failed on the first run with the new key.
   Each was run under 20 salts before anything was touched. None was a change of behaviour and
   none was simply given a new number where a statement could be made instead:

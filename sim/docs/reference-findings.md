@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 113
+    open findings: 112
 
 ## Settled by a reading, and NOT a finding
 
@@ -16734,50 +16734,80 @@ should not spend it again.
 - **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
   `netlab_device_coverage_tests` shows it.
 
-### K212 — on the reference's PCF_vs_DCF ours reads low, offered load included, whatever random streams the modules are given
+### K212 — on the reference's PCF_vs_DCF ours read low, offered load included: the reference's first capture drew large packets
 
 - **Module:** validate (the case `wlan-pcf-vs-dcf`), refport (the reference's WLAN MAC), apps
   (`bursty_source`, the case's traffic source)
-- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown and not looked
-  for. No statistic of the case fails; this is a bias inside the bands, seen only because the
-  case was run under 32 assignments of random streams to modules where its gate runs one
-- **Reference:** `wireless_lan/wlan_mac.pr.c` under `bursty_source.pr.c`, as the reference ran
-  them in its own PCF_vs_DCF: the twenty-run capture of 2026-12-24
-  (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 3). Those twenty runs are one draw
-  themselves: the standard error of the reference's mean global load is 0.20 % of it (660 of
-  331 357 bit/s), so our -0.56 % is 2.8 of the REFERENCE's own standard errors and a second
-  capture could move the centre this finding is measured from.
-- **Ours:** `sim/modules/validate/src/case_wlan_pcf.cpp`, the same twenty seeds.
-- **What differs:** the twenty-seed means, over many re-draws. Measured 2026-12-31, GCC 15.2
-  Release (a Release build writes the same reports as the Debug one, byte for byte): the
-  twenty seeds under 16 salts of the object-id stream key at `cae27278` and under 16 salts of
-  the name key at `962e0e2b` (`sim/docs/rng.md`; the salts are a measurement patch, not
-  committed). Mean and standard deviation over the 16 salts, as a difference from the
-  reference's mean, and in how many of the 16 ours was below it:
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- the cause is the reference's own draw:
+  the twenty-run capture of 2026-12-24 that the case's reference file was derived from drew
+  packet sizes 0.40 % above the mean its attributes declare. A second capture of the same scenario
+  on twenty fresh seeds (2027-01-01) drew them at the declared mean, and against it the lean of
+  ours shrinks to inside the reference's own spread. Opened 2026-12-31, when it read "cause
+  unknown". No statistic of the case ever failed; this was a bias inside the bands, seen only
+  because the case was run under 32 assignments of random streams to modules where its gate runs
+  one. The gate stays on the declared twenty seeds and its reference file: the second capture was
+  taken because of this finding, so folding it into the gate afterwards would be choosing data
+  after seeing it.
+- **Reference:** `traf_gen/bursty_source.pr.c` feeding `wireless_lan/wlan_mac.pr.c`, as the
+  reference ran them in its own PCF_vs_DCF: the capture of 2026-12-24
+  (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 3) and the replication of 2027-01-01
+  (section 5.2 there). All nine nodes of `WLAN-PCF_vs_DCF.nt.m` are `wlan_station_adv`, whose
+  source is `bursty_source`; every node's `Packet Size` is `exponential (92)` and its interarrival
+  50 packets a second. The installed `bursty_source.pr.m` makes a packet of
+  `floor (outcome) * 8` bits (`bursty_source.pr.c:392-400`), so the declared mean packet is
+  E[floor X] = 1/(e^(1/92) - 1) = 91.501 bytes and the declared offered load
+  9 x 50 x 8 x 91.501 = **329 403 bit/s**.
+- **Ours:** `sim/modules/validate/src/case_wlan_pcf.cpp`, the same twenty seeds;
+  `sim/modules/apps/src/traf_gen.cpp`, whose `bursty_source` drew the packet size before the
+  interarrival until 2027-01-01 and now draws them in the reference's order.
+- **What differs:** nothing any more that the reference's own spread does not cover. The figures
+  that settled it, window [10 s, 60 s), each packet read off the global
+  `Wireless LAN.Load (bits/sec)` vector (it writes a packet's bits and then a zero):
 
-  | statistic | object-id key | name key |
+  | | capture 2026-12-24 | capture 2027-01-01, fresh seeds | declared |
+  |---|---|---|---|
+  | mean packet, zero-size included | 91.863 bytes, +0.40 %, 3.6 standard errors, 17 of 20 runs above | 91.525 bytes, +0.03 %, 0.19 standard errors, 10 of 20 above | 91.501 |
+  | packets a node a second | 50.096 | 50.102 | 50 |
+  | zero-size packets (floor X = 0) | 1.110 % | 1.092 % | 1.081 % |
+  | global load | 331 357 bit/s, +0.59 % | 330 172 bit/s, +0.23 % | 329 403 |
+
+  Every packet size in both is a whole number of bytes, and the zero-size share is the floor's,
+  so the reference floors as ours does. In the second capture no node's mean packet stands out
+  (PCF_wkstn 5 -0.47 % to DCF_wkstn 4 +0.47 %, none beyond 1.2 standard errors), and the sources'
+  global `Traffic Source.Traffic Sent (bits)` sums to exactly the MAC's global load, 330 161 264
+  bits in 450 915 packets each: nothing is added between them. Ours at the same time, the twenty
+  seeds under 16 salts of the name key (`sim/docs/rng.md`; a measurement patch, not committed),
+  GCC 15.2 Release at `de103cb1`, mean over the salts as a difference from each capture:
+
+  | statistic | against 2026-12-24 | against 2027-01-01 |
   |---|---|---|
-  | global load | -0.56 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
-  | global throughput | -0.55 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
-  | global delay | -3.45 ± 1.67 %, 16 of 16 | -3.20 ± 1.07 %, 16 of 16 |
-  | global media access delay | -3.66 ± 1.78 %, 16 of 16 | -3.39 ± 1.14 %, 16 of 16 |
-  | `AP` media access delay | -4.56 ± 2.02 %, 16 of 16 | -4.28 ± 1.30 %, 16 of 16 |
-  | `DCF_wkstn 3` delay | -6.32 ± 2.92 %, 16 of 16 | -5.73 ± 2.18 %, 16 of 16 |
-  | `DCF_wkstn 4` delay | -5.03 ± 3.15 %, 15 of 16 | -4.42 ± 2.44 %, 16 of 16 |
-  | `PCF_wkstn 6` media access delay | -1.96 ± 0.80 %, 16 of 16 | -1.80 ± 0.67 %, 16 of 16 |
-  | `PCF_wkstn 2` media access delay | -1.02 ± 0.74 %, 15 of 16 | -1.12 ± 0.47 %, 16 of 16 |
-  | `PCF_wkstn 8` delay | -3.76 ± 2.52 %, 15 of 16 | -3.85 ± 2.24 %, 14 of 16 |
+  | global load | -0.50 %, 16 of 16 low | -0.14 %, 13 of 16 low |
+  | global delay | -3.01 % | -1.16 % |
+  | global media access delay | -3.21 % | -1.23 % |
+  | `AP` media access delay | -4.04 % | -1.13 % |
+  | `DCF_wkstn 3` delay | -5.82 % | -1.71 % |
+  | `DCF_wkstn 4` media access delay | -2.06 % | -3.92 %, 16 of 16 low |
+  | `PCF_wkstn 8` delay | -3.79 % | -3.55 %, 15 of 16 low |
 
-  The two keys give one distribution (no statistic of the 21 differs between them by two
-  standard errors; the largest is 1.77), so this is not something a stream key does.
-- **Observable:** the case's comparison. At twenty seeds it reads 19 to 21 of 21 equivalent
-  inside the bands depending on the draw (27, 4 and 2 of 33 runs), never a fail; the
-  statistics that go inconclusive are media access delays reading low.
-- **Where to look first:** the offered load. It is what the sources generate, it is the least
-  noisy of the 21, and less traffic alone lowers every delay beside it. Whether
-  `bursty_source` draws its on and off periods and interarrivals as the reference's does at
-  this scenario's attributes has not been compared draw for draw. The case document called the
-  same lean "a pattern worth watching across a second capture, not a finding" at one draw.
+  Ours offers about 329 700 bit/s, 0.09 % above the declared load. Against the second capture
+  every gap is inside that capture's own standard error or near it: the load's -0.14 % is 0.6 of
+  it (0.24 %), the global delay's -1.16 % is 0.7 (1.78 %), and the two largest left,
+  `DCF_wkstn 4`'s media access delay and `PCF_wkstn 8`'s delay, are 1.2 (3.34 %) and 1.6
+  (2.17 %). The two captures themselves differ by less than two standard errors of their
+  difference on all 21 statistics (largest 1.90, `PCF_wkstn 6` delay).
+  **The draw order, measured on the way:** `bursty_source` drew the packet size before the
+  interarrival, the reference draws the interarrival first; both come from one stream, so the
+  order decides which draw becomes which. It is fixed (red first: `netlab_apps_tests`, "bursty_source
+  draws the interarrival before the packet size, as the reference does (K212)"), and it was not
+  the cause: paired over the same 16 salts the fix moves the global load by +0.12 ± 0.30 %
+  (t 1.59) and no statistic of the 21 by a paired t of 2; the salts read -0.50 ± 0.15 % with it
+  and -0.62 ± 0.17 % without, 16 of 16 low both times. Before it, the object-id stream key at
+  `cae27278` and the name key at `962e0e2b` read -0.56 ± 0.17 % and -0.57 ± 0.20 % (16 salts
+  each), one distribution.
+- **Observable:** the case's comparison, which reads 19 to 21 of 21 equivalent depending on the
+  draw and never a fail; its reference file is the first capture, so ours keeps reading about half
+  a percent low on the load and a few percent low on the delays against it, a fact about that
+  capture and not about ours.
 
 ### K213 — a saturated half-duplex hub of ours carries 1.31 times the textbook efficiency, and the test's 1.3 held by one draw
 
