@@ -254,6 +254,29 @@ Three things stood between the builder and a comparable run, each found from a o
   never reached the far receiver on a link object. Fixed in the ethernet module (#408); the
   finding has both attempt histograms.
 
+### 6.4 Sixty further seeds, declared 2027-01-01 before their capture
+
+The twenty runs leave one question open that more of ours cannot close. Over 314 further seeds
+of our side (pi blocks 21 to 340, GCC 15.2 Release at `481d1dde`) our mean of `regular_3`'s
+`Ethernet.Transmission Attempts` is 1.50151 with a standard error of 0.03 per cent; the
+reference's twenty runs give 1.49689 with 0.11 per cent. The difference is 0.31 per cent, 2.63
+standard errors, nearly all of it the reference's. It is not established and it is not excluded.
+
+So the case's list is extended on both sides by the next sixty values of the list it was drawn
+from, the four-digit blocks 21 to 80 of pi's fractional digits, none of which repeats one of the
+first twenty:
+
+`8628 348 2534 2117 679 8214 8086 5132 8230 6647 938 4460 9550 5822 3172 5359 4081 2848 1117 4502`
+`8410 2701 9385 2110 5559 6446 2294 8954 9303 8196 4428 8109 7566 5933 4461 2847 5648 2337 8678 3165`
+`2712 190 9145 6485 6692 3460 3486 1045 4326 6482 1339 3607 2602 4914 1273 7245 8700 6606 3155 8817`
+
+Declared before any of them is run on the reference: the same scenario, duration, window,
+simulation attributes and seventeen statistics as the first twenty; the comparison is then over
+all eighty runs on each side; the bands are the rule of section 2 applied to the eighty; and no
+run is left out for what it shows. If a run is refused as a capture (its attributes do not read
+back, or it overruns its bound) the capture stops there and the comparison uses the runs accepted
+up to it, in the list's order.
+
 ## 7. Compared (2027-01-01)
 
 `opnet.ref` is `netlab-validate parse-export --case rpg-self-similar-vs-exponential` over the
