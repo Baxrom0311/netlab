@@ -237,6 +237,33 @@ add_test(NAME netlab_figure_provenance_tool_tests
   COMMAND ${CMAKE_COMMAND} -E env python3 -I
           ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/audit/test_figure_provenance.py)
 
+# The pre-submit syntax check (sim/tools/dev/precheck.sh): no build tree, every new or changed C/C++
+# file, syntax only. Held to fixtures it is never built from and to one real test file:
+#  - the opnet.h-before-kp.hpp include order that cost a 97-minute queue on 2026-12-31 must exit 3;
+#  - the same headers in the working order, and a model test whose include path (model/tools, through
+#    netlab_model_json) and definitions (NLM_DEVICE_LIB_DIR, NLM_CENSUS_EXPECTED) come only from the
+#    CMake files, must exit 0 with the CMake files read (PRECHECK_COMPDB=none), and say so;
+#  - the same model test must exit 0 with this tree's own compile_commands.json, and say it used it.
+# The compiler is this tree's own, so the GCC tree checks with GCC and the Clang tree with Clang. File
+# mode reads no git, so the base-ref argument is not used.
+set(NETLAB_PRECHECK ${CMAKE_SOURCE_DIR}/tools/dev/precheck.sh)
+set(NETLAB_PRECHECK_FIXTURES ${CMAKE_SOURCE_DIR}/tools/dev/precheck-fixtures)
+set(NETLAB_PRECHECK_MODEL_TEST ${CMAKE_SOURCE_DIR}/modules/model/tests/test_atm_devices.cpp)
+add_test(NAME netlab_precheck_rejects_bad_include_order
+  COMMAND ${CMAKE_COMMAND} -E env CXX=${CMAKE_CXX_COMPILER} CC=${CMAKE_C_COMPILER} PRECHECK_COMPDB=none
+          bash -c "\"$0\" \"$1\" HEAD \"$2\"; rc=$?; echo \"exit status $rc, expected 3\"; test $rc -eq 3"
+          ${NETLAB_PRECHECK} ${CMAKE_SOURCE_DIR}/.. ${NETLAB_PRECHECK_FIXTURES}/bad_include_order.cpp)
+add_test(NAME netlab_precheck_accepts_good_files
+  COMMAND ${CMAKE_COMMAND} -E env CXX=${CMAKE_CXX_COMPILER} CC=${CMAKE_C_COMPILER} PRECHECK_COMPDB=none
+          bash -c "out=$(\"$0\" \"$1\" HEAD \"$2\" \"$3\"); rc=$?; echo \"$out\"; test $rc -eq 0 && grep -q \"test_atm_devices.cpp .*(cmake target \" <<< \"$out\""
+          ${NETLAB_PRECHECK} ${CMAKE_SOURCE_DIR}/..
+          ${NETLAB_PRECHECK_FIXTURES}/good_include_order.cpp ${NETLAB_PRECHECK_MODEL_TEST})
+add_test(NAME netlab_precheck_accepts_with_compile_commands
+  COMMAND ${CMAKE_COMMAND} -E env CXX=${CMAKE_CXX_COMPILER} CC=${CMAKE_C_COMPILER}
+          PRECHECK_COMPDB=${CMAKE_BINARY_DIR}/compile_commands.json
+          bash -c "out=$(\"$0\" \"$1\" HEAD \"$2\"); rc=$?; echo \"$out\"; test $rc -eq 0 && grep -q \"(compile_commands \" <<< \"$out\""
+          ${NETLAB_PRECHECK} ${CMAKE_SOURCE_DIR}/.. ${NETLAB_PRECHECK_MODEL_TEST})
+
 # The gate runner (sim/tools/dev/gates.sh): every refusal it makes before building anything, and the
 # plan its dry run prints - the canonical ctest filters and targets of each leg. No build tree is
 # made; the legs themselves are exercised by running the script (its header says how to submit it).
