@@ -7,6 +7,7 @@
 
 #include "netlab/wireless/constants.hpp"
 #include "netlab/wireless/frames.hpp"
+#include "netlab/rng/name_key.hpp"
 
 namespace netlab::wireless {
 
@@ -94,8 +95,26 @@ std::optional<netmodel::EarthAnchor> earth_anchor_of(const process::Network& net
 }
 
 WirelessShared::WirelessShared() : modulations_(stages::standard_modulations()) {
-    prop_run_.position = [this](std::uint64_t node, SimTime t) {
-        return position_of_node(static_cast<ObjId>(node), t);
+    // The propagation model knows a node by its random stream key, the node's NAME's
+    // (process::Network::stream_key), so that a link's shadowing and fading do not depend on the
+    // order the nodes were created in (rng.md, "A stream is keyed by a name"). `node_key` hands
+    // the key out and remembers whose it is; `position` is asked by that key. Before a network
+    // is installed there is no name to ask for, and a node's object id stands for itself.
+    prop_run_.node_key = [this](std::uint64_t node) {
+        const std::uint64_t key = stream_key_of(static_cast<ObjId>(node));
+        prop_node_of_key_[key] = static_cast<ObjId>(node);
+        return key;
+    };
+    prop_run_.channel_key = [this](const ChannelRef& c) {
+        return rng::sub_key(stream_key_of(static_cast<ObjId>(c.module)), 0x434841004E000000ULL + c.channel);
+    };
+    prop_run_.node_of_key = [this](std::uint64_t key) {
+        const auto it = prop_node_of_key_.find(key);
+        return it != prop_node_of_key_.end() ? static_cast<std::uint64_t>(it->second) : key;
+    };
+    prop_run_.position = [this](std::uint64_t key, SimTime t) {
+        const auto it = prop_node_of_key_.find(key);
+        return position_of_node(it != prop_node_of_key_.end() ? it->second : static_cast<ObjId>(key), t);
     };
     (void)install_standard_pipeline(PipelineDefaults{});
 }
@@ -137,6 +156,7 @@ void WirelessShared::reset() {
     by_channel_obj_.clear();
     rx_states_.clear();
     rx_rngs_.clear();
+    prop_node_of_key_.clear();
     prop_run_.shadow_memo.clear();
     prop_run_.o2i_memo.clear();
     medium_ = process::kInvalidObjId;
@@ -485,12 +505,22 @@ process::KpStatus WirelessShared::make_radio_objects(process::Network& net) {
     return {};
 }
 
+std::uint64_t WirelessShared::stream_key_of(ObjId object) const {
+    if (installed_in_ != nullptr)
+        if (const std::uint64_t key = installed_in_->stream_key(object); key != 0) return key;
+    return static_cast<std::uint64_t>(object);
+}
+
 rng::Rng& WirelessShared::rx_rng(std::size_t radio) {
     auto it = rx_rngs_.find(radio);
     if (it == rx_rngs_.end()) {
-        // Per receiver channel, derived from the run seed and the receiver's dense index: never a
-        // global generator, and independent of how the nodes are partitioned.
-        auto r = std::make_unique<rng::Rng>(seed_, static_cast<std::uint64_t>(radio) | (1ULL << 40));
+        // Per receiver channel, derived from the run seed, the receiver module's NAME and the
+        // channel's number: never a global generator, and independent of how the nodes are
+        // partitioned and of the order the radios were registered in (rng.md, "A stream is keyed
+        // by a name"). Until 2026-12-31 the receiver's dense index stood where the name's key does.
+        const RadioRegistration& reg = radios_[radio];
+        auto r = std::make_unique<rng::Rng>(seed_, rng::sub_key(stream_key_of(reg.module), 0x52585F4552525F5FULL /* "RX_ERR__" */),
+                                            reg.channel);
         it = rx_rngs_.emplace(radio, std::move(r)).first;
     }
     return *it->second;

@@ -159,7 +159,10 @@ LinkCondition ThreeGppModel::link_condition(RunContext& ctx, std::uint64_t na, s
         return lc;
     }
     if (cfg_.condition == ConditionMode::Custom) {
-        const auto [lo, hi] = unordered(na, nb);
+        // The user's function is told which NODES it judges: the caller's ids, lower id first,
+        // and never the keys the draws are made from (RunContext::node_of_key).
+        const auto [lo, hi] = unordered(ctx.node_of_key ? ctx.node_of_key(na) : na,
+                                        ctx.node_of_key ? ctx.node_of_key(nb) : nb);
         lc.los = cfg_.custom_condition ? cfg_.custom_condition(lo, hi, t) : LosCondition::Los;
         return lc;
     }
@@ -433,8 +436,10 @@ netmodel::Stage power_stage(const Config& c, std::function<RunContext*()> run) {
         const double in_w = tx->power_w * overlap * gains;
         const double tx_w = tx->power_w;
         const double overlap_ratio = overlap;
-        const std::uint64_t na = td.tx.node;
-        const std::uint64_t nb = td.rx.node;
+        // A node is known below by its key: the caller's name key where it gave one, else the
+        // ChannelRef's own number (RunContext::node_key).
+        const std::uint64_t na = ctx->node_key ? ctx->node_key(td.tx.node) : td.tx.node;
+        const std::uint64_t nb = ctx->node_key ? ctx->node_key(td.rx.node) : td.rx.node;
 
         double p = 0.0;
         if (in_w > 0.0) {
@@ -475,7 +480,9 @@ netmodel::Stage power_stage(const Config& c, std::function<RunContext*()> run) {
             const std::uint64_t epoch = c.fading->coherence_time > SimTime{}
                                             ? epoch_of(td.start_tx, c.fading->coherence_time)
                                             : static_cast<std::uint64_t>(std::max<std::int64_t>(td.start_tx.ps(), 0));
-            rng::Rng r = keyed_stream(ctx->seed, Salt::Fading, channel_key(td.tx), channel_key(td.rx), epoch);
+            const std::uint64_t ka = ctx->channel_key ? ctx->channel_key(td.tx) : channel_key(td.tx);
+            const std::uint64_t kb = ctx->channel_key ? ctx->channel_key(td.rx) : channel_key(td.rx);
+            rng::Rng r = keyed_stream(ctx->seed, Salt::Fading, ka, kb, epoch);
             p = ns3::nakagami_rx_w(c.fading->nakagami, p, td.distance_m, r);
         }
         if (c.jakes && p > 0.0) {

@@ -1767,8 +1767,9 @@ gate, `netlab_validate_case_wlan_dcf_two_station`, asserts `29 pass, 0 fail, 0 i
 (2026-12-24; `22 pass, 5 fail, 2 inconclusive` until findings W47, W40, W41, W42 and W43 were
 fixed, section 34).
 `dist-outcome-visualizer` (2026-12-24) is outside it too: its gate,
-`netlab_validate_case_dist_outcome_visualizer`, asserts `7 pass, 0 fail, 1 inconclusive`, the one
-being finding N10.
+`netlab_validate_case_dist_outcome_visualizer`, asserted `7 pass, 0 fail, 1 inconclusive`, the one
+being finding N10; since 2026-12-31 it accepts that line or 8 pass, which of the two being the
+draw's (16 re-draws: 8 and 8; the case's notes, section 5).
 `wlan-dcf-two-station-refmac` (2026-12-24) is the same scenario compared against the same
 capture (`ValidationCase::reference_case`), with the reference's own `wlan_dispatch`, `wlan_mac`
 and `wlan_mac_interface` in this kernel in place of the wireless module's MAC. Its gate,

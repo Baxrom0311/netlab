@@ -18,7 +18,7 @@ namespace {
 constexpr std::string_view kObjectNameAttr = "name";
 }  // namespace
 
-Network::Network(NetworkConfig cfg) : cfg_(cfg) {
+Network::Network(NetworkConfig cfg) : cfg_(cfg), stream_keys_(cfg.stream_key_hash) {
     if (cfg_.partitions == 0) cfg_.partitions = 1;
     if (cfg_.threads == 0) cfg_.threads = 1;
     if (cfg_.end_lookahead < SimTime{}) cfg_.end_lookahead = SimTime{};
@@ -112,8 +112,16 @@ KpResult<ObjId> Network::add_node(std::string name, kernel::PartitionId partitio
     if (started_) return kp_fail(KpError::Running);
     if (partition >= cfg_.partitions) return kp_fail(KpError::InvalidArgument);
     if (name.empty() || find_child(0, ObjType::Node, name)) return kp_fail(KpError::Duplicate);
+    // The node's random stream key is its name's, claimed before the node exists: two names of
+    // one key would share a stream, so the second is refused here, loudly and by both names.
+    const auto key = stream_keys_.claim(name);
+    if (!key) {
+        report(RunError{RunError::Kind::Kp, kInvalidObjId, "add_node '" + name + "': " + key.error(), SimTime{}});
+        return kp_fail(KpError::Duplicate);
+    }
     const ObjId id = new_object(ObjType::Node, std::move(name), 0);
     node_part_[id] = partition;
+    node_key_[id] = *key;
     return id;
 }
 
@@ -146,6 +154,14 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
     if (kind == ModuleKind::BuRx) otype = ObjType::BusRx;
     if (kind == ModuleKind::RaTx) otype = ObjType::RaTx;
     if (kind == ModuleKind::RaRx) otype = ObjType::RaRx;
+    // The module's random stream key is its full name's (`node.module`), claimed before the
+    // module exists; a name that collides with another's key is refused by both names.
+    const std::string full = hname(node) + "." + name;
+    const auto key = stream_keys_.claim(full);
+    if (!key) {
+        report(RunError{RunError::Kind::Kp, node, "add_module '" + full + "': " + key.error(), SimTime{}});
+        return kp_fail(KpError::Duplicate);
+    }
     const ObjId id = new_object(otype, std::move(name), node);
     auto mod = std::make_unique<ProcessorModule>(*this, id, node, kind, attrs, intr);
     ProcessorModule* raw = mod.get();
@@ -154,6 +170,7 @@ KpResult<ObjId> Network::add_module(ObjId node, std::string name, ModuleKind kin
     mod->kid_ = *kid;
     mod->part_ = part;
     mod->hname_ = hname(id);
+    mod->stream_key_ = *key;
     if (kind == ModuleKind::Queue) {
         for (std::uint32_t i = 0; i < attrs.subqueues; ++i) {
             new_object(ObjType::Subqueue, "subq_" + std::to_string(i), id);
@@ -1382,6 +1399,12 @@ std::size_t Network::logs_capped() const {
 }
 
 // ---- objects ---------------------------------------------------------------------------------
+
+std::uint64_t Network::stream_key(ObjId id) const {
+    if (const auto n = node_key_.find(id); n != node_key_.end()) return n->second;
+    if (const ProcessorModule* m = module(id)) return m->stream_key();
+    return 0;
+}
 
 std::string Network::hname(ObjId id) const {
     if (!valid(id)) return {};

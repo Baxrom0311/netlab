@@ -254,8 +254,9 @@ TEST_CASE("two overlapping transmissions interfere and both are lost", "[wireles
     // second section below pins that. At 11 Mbit/s there is no gain, and the reference's cck_11
     // table at 0 dB (below its first sample, so its 5 dB value, 0.0081 per bit) is a bit error
     // ratio no zero-tolerance receiver accepts: the case runs there now, as it was meant to.
-    auto run = [](double rate, std::uint64_t& begun, std::uint64_t& rejected, std::uint64_t& delivered) {
-        Scenario s;
+    auto run = [](double rate, std::uint64_t& begun, std::uint64_t& rejected, std::uint64_t& delivered,
+                  std::uint64_t seed = 1) {
+        Scenario s(seed);
         PipelineDefaults d;
         d.max_range_m = 600.0;
         s.s().install_standard_pipeline(d);
@@ -297,14 +298,30 @@ TEST_CASE("two overlapping transmissions interfere and both are lost", "[wireles
         CHECK(delivered < begun);
     }
     SECTION("at 1 Mbit/s, 10.41 dB of processing gain: an equal-power interferer is survived") {
-        std::uint64_t begun = 0, rejected = 0, delivered = 0;
-        run(1e6, begun, rejected, delivered);
-        CHECK(begun > 0);
         // Both colliding frames decode here. The reference's receiver would lock onto the first
         // and take the second as noise (wlan_power.ps.c:178-179, finding W19, open), so there one
         // of the two survives and here both do: that is W19's difference, not this stage's.
-        CHECK(rejected == 0);
-        CHECK(delivered > 0);
+        //
+        // "Survived" is not "never an error": at 0 dB with the gain the bit error ratio is about
+        // 8e-6, so a frame of some thousand bits is now and then rejected, and retried. Until
+        // 2026-12-31 this section ran one seed and asserted exactly zero rejections, which was
+        // that seed's draw. MEASURED 2026-12-31, GCC 15.2 Release at 962e0e2b, under 20 re-draws
+        // of the random streams (sim/docs/rng.md): 0, 1 or 2 rejections of 35 receptions begun,
+        // 10 of 700 in all (1.4 %), in 8 of the 20; and all ten MSDUs delivered in every one. So,
+        // over a fixed set of eight seeds: every MSDU is delivered in each, and the rejections
+        // are under 5 % of the receptions begun -- against 10 to 18 of 40 to 48 at 11 Mbit/s.
+        std::uint64_t all_begun = 0, all_rejected = 0;
+        for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+            INFO("seed " << seed);
+            std::uint64_t begun = 0, rejected = 0, delivered = 0;
+            run(1e6, begun, rejected, delivered, seed);
+            CHECK(begun > 0);
+            CHECK(delivered == 10);  // five from each side
+            all_begun += begun;
+            all_rejected += rejected;
+        }
+        INFO(all_rejected << " rejected of " << all_begun << " begun");
+        CHECK(all_rejected * 20 < all_begun);
     }
 }
 

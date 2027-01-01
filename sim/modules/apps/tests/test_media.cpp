@@ -317,22 +317,47 @@ TEST_CASE("video conferencing draws the frame interarrival before the frame size
     // `:1252` and only then the frame size at `:1260`. We sampled the size first, so for a given
     // seed each draw landed on the wrong quantity. Two distinct distributions over the manager's
     // own stream make the swap visible in the frame schedule and in the frame lengths.
-    AppDefinition app = video_app("vconf", "uniform (0.05, 0.15)", "uniform (1000, 2000)");
-    AppScenario sc(media_options(app, 1.0));
-    sc.run(300);
-    CHECK(sc.net().errors().empty());
-    const auto t = sc.times(sc.client.app, "Video Calling Party.Traffic Sent (bytes/sec)", 0);
-    const auto v = sc.values(sc.client.app, "Video Calling Party.Traffic Sent (bytes/sec)", 0);
-    std::vector<double> ft, fv;
-    for (std::size_t i = 0; i < v.size(); ++i)
-        if (v[i] > 0) {
-            ft.push_back(t[i]);
-            fv.push_back(v[i]);
-        }
+    //
+    // Stated without pinning an outcome (rewritten 2026-12-31: the outcomes pinned here until
+    // then were one stream's, and moved with the stream key, sim/docs/rng.md). A constant
+    // distribution takes no draw, so with a constant frame size the interarrivals are the
+    // stream's draws one after another; the interarrival is drawn FIRST if the first one is the
+    // same whether or not a size is drawn after it.
+    struct Seen {
+        std::vector<double> ft, fv;
+    };
+    const auto run = [](const char* interarrival, const char* size) {
+        AppDefinition app = video_app("vconf", interarrival, size);
+        AppScenario sc(media_options(app, 1.0));
+        sc.run(300);
+        CHECK(sc.net().errors().empty());
+        const auto t = sc.times(sc.client.app, "Video Calling Party.Traffic Sent (bytes/sec)", 0);
+        const auto v = sc.values(sc.client.app, "Video Calling Party.Traffic Sent (bytes/sec)", 0);
+        Seen out;
+        for (std::size_t i = 0; i < v.size(); ++i)
+            if (v[i] > 0) {
+                out.ft.push_back(t[i]);
+                out.fv.push_back(v[i]);
+            }
+        return out;
+    };
+    const Seen both = run("uniform (0.05, 0.15)", "uniform (1000, 2000)");
+    const Seen fixed_size = run("uniform (0.05, 0.15)", "constant (1500)");
     // ft[0]/fv[0] is the 8-byte SETUP packet (see acceptance test 29); the frames follow.
-    REQUIRE(ft.size() >= 4);
-    CHECK_THAT(fv[1], WithinAbs(1708.0, 1e-9));
-    CHECK_THAT(ft[2], WithinAbs(100.139597540797993, 1e-9));
-    CHECK_THAT(fv[2], WithinAbs(1931.0, 1e-9));
-    CHECK_THAT(ft[3], WithinAbs(100.269183366772992, 1e-9));
+    REQUIRE(both.ft.size() >= 4);
+    REQUIRE(fixed_size.ft.size() >= 4);
+    CHECK(fixed_size.fv[1] == 1500.0);
+    CHECK(both.ft[1] == fixed_size.ft[1]);
+    CHECK(both.ft[2] == fixed_size.ft[2]);  // the first interarrival is the first draw
+    const double gap = both.ft[2] - both.ft[1];
+    CHECK(gap > 0.05);
+    CHECK(gap < 0.15);
+    CHECK(both.fv[1] >= 1000.0);
+    CHECK(both.fv[1] <= 2000.0);
+    // And the comparison can tell: had the size been drawn first, it would be the first draw
+    // scaled to its own range, which the interarrival's draw gives away.
+    CHECK(both.fv[1] != std::floor(1000.0 + 1000.0 * (gap - 0.05) / 0.1));
+    // The second frame's two draws are the third and fourth, so its interarrival differs from the
+    // fixed-size run's second, which is that stream's second draw.
+    CHECK(both.ft[3] != fixed_size.ft[3]);
 }
