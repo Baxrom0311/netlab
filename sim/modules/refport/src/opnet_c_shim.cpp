@@ -43,6 +43,7 @@
 #include "netlab/refport/ref_process.hpp"
 #include "netlab/refport/unimplemented.hpp"
 #include "gdf_search.hpp"
+#include "netlab/refport/ref_ici_formats.hpp"
 #include "struct_fields.hpp"
 
 // The KP layer's constants that cross this boundary AS NUMBERS, captured before opnet.h's macros
@@ -780,8 +781,23 @@ double op_stat_local_read(int instat_index) { return kp::op_stat_local_read(inst
 }
 
 // ---- op_id_* / op_topo_* ------------------------------------------------------------------------
+namespace {
+// The reference's kernel has two answers where the KP has a value or an error, and they mean
+// different things (finding K242): OPC_OBJID_NULL for an object that has no parent -- the top of
+// the hierarchy -- and OPC_OBJID_INVALID for an id that names no object. Its own callers tell them
+// apart: utilities/oms/oms_tan.ex.c:220-224 stops at NULL ("Top subnet is defined as a subnet
+// without parent") and guards against INVALID separately, and wireless/smac/smart_mac.pr.c:468-503
+// climbs `while ((parent_objid = op_topo_parent (child_objid)) != OPC_OBJID_NULL)`. Until
+// 2026-12-31 both were INVALID here, and INVALID's parent is INVALID, so that climb never ended.
+// op_id_parent and op_topo_parent are one primitive (kernel_include/op_kp_cover.h:511, 2203).
+::Objid parent_c(::Objid objid) {
+    auto r = kp::op_topo_parent(oid(objid));
+    if (r) return cid(*r);
+    return r.error() == np::KpError::NotFound ? OPC_OBJID_NULL : OPC_OBJID_INVALID;
+}
+}  // namespace
 ::Objid op_id_self(void) { return cid(kp::op_id_self().value_or(np::kInvalidObjId)); }
-::Objid op_id_parent(::Objid objid) { return cid(kp::op_id_parent(oid(objid)).value_or(np::kInvalidObjId)); }
+::Objid op_id_parent(::Objid objid) { return parent_c(objid); }
 int op_id_to_type(::Objid objid) {
     auto r = kp::op_id_to_type(oid(objid));
     return r ? objtype_c(*r) : OPC_OBJTYPE_INVALID;
@@ -791,7 +807,7 @@ int op_id_to_type(::Objid objid) {
         .value_or(np::kInvalidObjId));
 }
 ::Boolean op_id_check(::Objid objid) { return kp::op_id_check(oid(objid)).value_or(false); }
-::Objid op_topo_parent(::Objid objid) { return cid(kp::op_topo_parent(oid(objid)).value_or(np::kInvalidObjId)); }
+::Objid op_topo_parent(::Objid objid) { return parent_c(objid); }
 ::Objid op_topo_child(::Objid parent_objid, int objtype, int index) {
     return cid(kp::op_topo_child(oid(parent_objid), objtype_of(objtype), index).value_or(np::kInvalidObjId));
 }
@@ -1760,8 +1776,17 @@ int op_sar_rsmbuf_pk_count(::Sbhandle buf) {
 }
 
 // ---- op_ici_* ---------------------------------------------------------------------------------
+// A format the network holds -- one a module of this product declares by hand -- is found first.
+// Failing that, the reference's own declaration from its `.ic.m` (finding K241,
+// ref_ici_formats.cpp): the reference's kernel knows every ICI format of the installation, and
+// until 2026-12-31 this answered nil for each one no module here declares, which ended
+// tdma/tdma_mac.pr.c at :430. Only a format the network does not have falls back; a missing
+// simulation context or any other failure stays what it was.
 ::Ici* op_ici_create(const char* format_name) {
     auto r = kp::op_ici_create(sv(format_name));
+    if (!r && r.error() == np::KpError::InvalidFormat && format_name != nullptr) {
+        if (auto fmt = netlab::refport::reference_ici_format(sv(format_name))) r = npk::Ici(std::move(fmt));
+    }
     if (!r) return nullptr;
     auto* made = new npk::Ici(std::move(*r));
     made->make_object();
