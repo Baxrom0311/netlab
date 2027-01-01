@@ -2628,7 +2628,7 @@ the stated provenance is true and anyone can regenerate the lists.
 | `wlan-dcf-two-station` | 20 | pi, blocks 1-20 - sampled (added 2026-12-23) |
 | `dist-outcome-visualizer` | 20 | pi, blocks 1-20 - sampled (added 2026-12-24) |
 | `stb-initial`, `stb-new-root`, `stb-new-port-path-cost` | 20 each | pi, blocks 1-20 - sampled (added 2026-12-30) |
-| `rpg-self-similar-vs-exponential` | 20 | pi, blocks 1-20 - sampled (added 2027-01-01) |
+| `rpg-self-similar-vs-exponential` | 80 | pi, blocks 1-80 - sampled (added 2027-01-01; blocks 21-80 declared and captured that day) |
 | `eth-coax-collisions` | 20 | 1 + 4000k - arithmetic, justified |
 | `eth-coax-bus-csmacd`, `eth-switched-lan`, `ospf-convergence`, `tcp-transfer`, `udp-app-throughput` | 10 each | 1 + 8000k - arithmetic, justified |
 | `ip-forward-chain` | 10 | 2 + 8000k - arithmetic, justified |

@@ -260,15 +260,23 @@ ValidationCase rpg_self_similar_vs_exponential() {
     // propagation_velocity_m_per_s  the links' "Distance Based" delay is the distance between
     //               their two nodes over this: the link model's default, 0.585 c.
     c.model.params = {{"propagation_velocity_m_per_s", 0.585 * 299792458.0}};
+    // The four-digit blocks 1 to 80 of pi's fractional digits. The first twenty were declared
+    // 2026-12-25 and the next sixty 2027-01-01, each before its capture (case notes, 6.4).
     c.seeds = {1415, 9265, 3589, 7932, 3846, 2643, 3832, 7950, 2884, 1971,
-               6939, 9375, 1058, 2097, 4944, 5923, 781,  6406, 2862, 899};
+               6939, 9375, 1058, 2097, 4944, 5923, 781,  6406, 2862, 899,
+               8628, 348, 2534, 2117, 679, 8214, 8086, 5132, 8230, 6647,
+               938, 4460, 9550, 5822, 3172, 5359, 4081, 2848, 1117, 4502,
+               8410, 2701, 9385, 2110, 5559, 6446, 2294, 8954, 9303, 8196,
+               4428, 8109, 7566, 5933, 4461, 2847, 5648, 2337, 8678, 3165,
+               2712, 190, 9145, 6485, 6692, 3460, 3486, 1045, 4326, 6482,
+               1339, 3607, 2602, 4914, 1273, 7245, 8700, 6606, 3155, 8817};
     c.duration_s = 100.0;
     c.warmup_s = 10.0;
     c.partitions = 1;
     c.threads = 1;
 
     // Bands: the rule declared before the capture (case notes, section 2) - four times the
-    // standard error of the difference of the two twenty-run means, relative to the reference's
+    // standard error of the difference of the two eighty-run means, relative to the reference's
     // mean, rounded UP to one significant figure. Each number below is that rule applied to both
     // sides' measured spread (case notes, section 7, which prints the unrounded value beside it);
     // none was chosen. The self-similar pair's bands are wide because its runs differ that much.
@@ -323,7 +331,7 @@ ValidationCase rpg_self_similar_vs_exponential() {
                          {"RPG Start Time", "0.0"},
                          {"Switch Sim Efficiency", "Enabled"}};
     c.opnet_note = "The reference scenario is the installed `RPG_Traf_Gen/self_similar_vs_exponential`, run as "
-                   "the private copy `NLVC2`; captured 2026-12-25, twenty runs, one per seed.";
+                   "the private copies `NLVC2` (captured 2026-12-25, twenty runs) and `NLVC2e` (2027-01-01, sixty), one run per seed.";
     return c;
 }
 
