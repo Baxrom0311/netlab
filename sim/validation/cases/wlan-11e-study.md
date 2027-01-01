@@ -8,14 +8,17 @@ reference's own `wlan_dispatch`, `wlan_mac_hcf`, `wlan_mac` and `wlan_mac_interf
 twenty declared seeds, of the 79 statistics compared 9 are equal to the reference's, 53 inside
 their bands, 10 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). With
 W65 closed the 7 compare: 57 inside, 13 outside (section 14); with W63 closed as well, 63 inside
-and 7 outside, all seven W64's, under both stream keys (section 13). No `ValidationCase` exists yet.
+and 7 outside, all seven W64's, under both stream keys (section 13); with W64 and W66 closed, the
+stations' buffer (section 15), 9 equal and 70 inside, none outside. No `ValidationCase` exists yet.
 Sections 3 to 5 are the first run of 2026-12-30, kept as they were.
 
 ## 1. What the network is
 
 Eleven `wlan_station_adv` nodes, as the installation's `example_networks/WLAN-11e_study.nt.m` gives
-them: three access points and eight stations. All are DSSS at 5.5 Mbit/s and 0.003 W, with a
-2 024 000-bit buffer.
+them: three access points and eight stations. All are DSSS at 5.5 Mbit/s and 0.003 W. The access
+points have a 2 024 000-bit buffer; the stations keep `wlan_dispatch`'s default of 256 000 bits,
+which their records in the `.nt.m` do not set. Until 2027-01-01 the builder gave every node
+2 024 000 bits; that was finding W64 (section 15).
 
 | node | role | BSS | HCF | type of service | traffic |
 |---|---|---|---|---|---|
@@ -56,6 +59,16 @@ then the network declares where the reference puts it on the earth, the upper-le
 metre subnet `WLAN Network` (centre -53.21227373068434, 24.87070640176599 and spans
 0.679249448123602 by 0.4961147902869619 degrees, read from the `.nt.m`'s subnet record), and every
 distance is the reference's geocentric chord. That was finding W63 (section 13).
+
+**The guard, since 2027-01-01.** Before a new case of this kind is banded, every per-node attribute
+its builder sets is held against the node records of its `.nt.m` by
+`sim/tools/opnet/probes/ntm_attr_check.py` (`paths`, then the hidden `[.attr-dump]` case of the
+builder's test binary, then `check`), and every value it calls SUSPECT is settled first. It catches
+the mistake W64 was: an attribute copied network-wide from one kind of node. Run on this case at
+`16b408f8` (GCC 15.2 Release) it reads 968 values, 790 found in their node's record, 167 equal to
+the declared default, 0 suspect; on the builder as it was before W64, 8 suspect, each station's
+`Buffer Size` of 2 024 000, a value only the three access points' records hold. On `WLAN-PCF_vs_DCF`
+it reads 792 values, 0 suspect.
 
 ## 3. The first run (2026-12-30)
 
@@ -336,12 +349,12 @@ Release, one run) `netlab_wlan_11e_moving` passed in 9.3 s inside `ctest -j4 -LE
 
 ## 12. What is left
 
-- **W64 and W66**, open: the QAPs' excess and the media access delay, Background-2's delay. W63,
-  the late roams, is closed (section 13), and so is W65, the stamp of an unstamped packet (section
-  14).
+- **No finding of this case is open.** W63, the late roams, is closed (section 13); so is W65, the
+  stamp of an unstamped packet (section 14); and so are W64 and W66, the stations' buffer (section
+  15).
 - **The HCF statistics.** The `WLAN (Per HCF Access Category)` series are still read by no test.
 - **A `ValidationCase`.** The comparison is a script run by hand (`reduce11e.py`, `band_rule.py`);
-  it becomes a gate once W64 is settled.
+  it can become a gate now that W64 is settled.
 
 ## 13. W63: the reference measures distances on the earth (2026-12-31)
 
@@ -434,3 +447,40 @@ Of 79 statistics: 9 equal, 57 inside their bands, 13 outside. Nothing else moved
 series files differ from those of `46eaeb48`, every one a delay series, and every seed's event
 count is the same.
 
+
+## 15. W64 and W66: the stations' buffer (2027-01-01)
+
+The `.nt.m` sets `Buffer Size` to 2 024 000 bits in the records of the three access points only;
+the eight stations' records do not set it, so they keep `wlan_dispatch`'s declared default of
+256 000 bits (`ref_prm_defaults.inc`; `wlan_station_adv.nd.m` does not promote it). The builder
+gave every node 2 024 000. `wlan_mac_hcf.pr.c:2466-2471` drops a packet from the higher layer when
+the queue's bits plus the packet's would pass the buffer, so while a station scans for a new BSS,
+about 20 seconds around each roam, the reference's station keeps about 21 of its 12 000-bit
+packets and ours kept about eight times as many, sending them after it joined with delays of many
+seconds. That was W64's excess in the media access delay, the QAPs' throughput and delay and the
+global delay, and it was W66, Background-2's delay, too.
+
+The builder now sets 256 000 on a station and 2 024 000 on an access point, red first
+(`netlab_wlan_11e_tests`, "WLAN-11e_study: each node's buffer is the .nt.m's, 2 024 000 bits at an
+access point and 256 000 at a station"). The twenty declared seeds at `16b408f8`, the merge with
+main `71a68ab4` (which carries K212's draw order for `bursty_source`, the stations' source too),
+Release GCC 15.2, `reduce11e.py` and `band_rule.py` against the capture, 2027-01-01: of the 79
+statistics 9 equal and 70 inside their bands, none outside.
+
+| statistic, window [180, 720) | ours | reference | difference | band | verdict |
+|---|---|---|---|---|---|
+| global media access delay | 0.010840 s | 0.011010 s | -1.54 % | 4 % | in |
+| global delay | 0.04443 s | 0.04489 s | -1.04 % | 3 % | in |
+| Reversed QAP delay | 1.228 s | 1.237 s | -0.71 % | 8 % | in |
+| Default QAP delay | 0.6740 s | 0.6826 s | -1.26 % | 5 % | in |
+| Reversed QAP throughput | 10 569 bit/s | 10 505 bit/s | +0.61 % | 6 % | in |
+| Default QAP throughput | 19 715 bit/s | 19 739 bit/s | -0.12 % | 5 % | in |
+| global throughput | 746 830 bit/s | 746 440 bit/s | +0.05 % | 0.7 % | in |
+| Background-2 delay | 0.008155 s | 0.008093 s | +0.76 % | 2 % | in |
+
+In seed 1415 (`long_mad.py`) 88 of our media access delay samples are over 1 s, summing to
+1 209 s, against the reference's 84 summing to 1 147 s, with as many in each 10 s bin (21, 24, 22
+and 21 here against 22, 21, 22 and 19 in [240, 250), [250, 260), [480, 490), [490, 500)) and the
+longest at the same instant (17.07 s here, 16.92 s there, at 256.061 s); before the fix ours had
+502, summing to 4 007 s. The roams (`roamcmp.py`): 158 of 160 station-runs have the reference's
+sequence, and of their changes 178 are exact, 438 within a beacon and 16 further.
