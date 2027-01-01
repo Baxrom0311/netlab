@@ -94,19 +94,19 @@
    ],
    "connections": [
     {
-     "name": "strm_1",
-     "kind": "stream",
-     "src_module": "pr_0",
-     "src_index": 0,
-     "dst_module": "tcp_traf_analyzer",
-     "dst_index": 0
-    },
-    {
      "name": "strm_0",
      "kind": "stream",
      "src_module": "tcp_traf_analyzer",
      "src_index": 0,
      "dst_module": "pt_0",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "pr_0",
+     "src_index": 0,
+     "dst_module": "tcp_traf_analyzer",
      "dst_index": 0
     }
    ],
