@@ -435,3 +435,38 @@ TEST_CASE("W62 the received power leaves out what the channel match made noise w
             CHECK(positive(s, b.rx) >= 10);
     }
 }
+
+// Finding W63: the medium takes the network's placement on the earth from its top object at the
+// start of the run; a network that declares none keeps flat metres. The distances measured through
+// it are held by netmodel's and test_pipeline.cpp's cases.
+TEST_CASE("the medium reads the network's placement on the earth from its top object (W63)", "[wireless][medium]") {
+    for (int placed = 0; placed < 2; ++placed) {
+        Scenario s;
+        if (placed == 1) {
+            s.n().set_attr(0, netmodel::kCornerLatitudeAttr, process::AttrValue{25.11876379690947});
+            s.n().set_attr(0, netmodel::kCornerLongitudeAttr, process::AttrValue{-53.55189845474614});
+        }
+        auto a = s.b().add_station("a", ad_hoc(0.0, 1, 2));
+        StationOptions bo = ad_hoc(100.0, 2, 1);
+        bo.start_time = -1.0;
+        auto b = s.b().add_station("b", bo);
+        (void)a;
+        (void)b;
+        REQUIRE(s.n().run_until(SimTime::from_seconds(1.5)).has_value());
+        CHECK(s.n().errors().empty());
+        INFO("placed " << placed);
+        if (placed == 0) {
+            CHECK(earth_anchor_of(s.n()) == std::nullopt);
+            CHECK(s.s().earth_anchor() == nullptr);
+        } else {
+            const auto want = netmodel::EarthAnchor{false, 25.11876379690947, -53.55189845474614};
+            CHECK(earth_anchor_of(s.n()) == want);
+            REQUIRE(s.s().earth_anchor() != nullptr);
+            CHECK(*s.s().earth_anchor() == want);
+        }
+    }
+    // A degree grid on the top object places x and y as longitude and latitude.
+    Scenario d;
+    d.n().set_attr(0, netmodel::kGridUnitAttr, process::AttrValue{std::string("degrees")});
+    CHECK(earth_anchor_of(d.n()) == netmodel::EarthAnchor{true, 0.0, 0.0});
+}
