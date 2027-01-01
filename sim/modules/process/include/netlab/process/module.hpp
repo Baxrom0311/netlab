@@ -316,6 +316,15 @@ public:
     // op_intrpt_priority_set for a SELF interrupt code of this module (the one type measured).
     KpStatus set_intrpt_priority(IntrptType type, int code, std::int32_t priority);
     std::int32_t node_priority() const { return node_priority_; }
+    // This module has just written the `condition` of `obj` (a node or a link) at `at`, changing it
+    // (kp::condition_write_agrees). The reference runs the failure or recovery interrupts of that
+    // write inside the writer's op_ima_obj_attr_set, so the writer itself, being inside an
+    // invocation, takes none: it reports "Process is already within an invocation" in its place
+    // (finding K190 (2), measured on every run of the node-link-fail probe). Ours delivers the
+    // interrupts after the write returns, as events of the same instant, and drops the writer's
+    // own when it comes, reporting the same. Per-module state, written and read only by this
+    // module's partition.
+    void note_condition_write(ObjId obj, SimTime at);
     const std::string& hname() const { return hname_; }
     // The key of this module's random streams: a hash of its full name and of nothing else, so
     // it is the same wherever the module came in the order the network was built (rng.md).
@@ -622,6 +631,15 @@ private:
     // module, deliver_now from a module of the same partition, which refuses any other), saved and
     // restored around each event and each nested delivery.
     ObjId failing_node_ = kInvalidObjId;
+    // The `condition` writes of this module whose own interrupt has not come yet
+    // (note_condition_write): the object and the time. An entry leaves when its interrupt is
+    // dropped, or once the run is past its time.
+    struct CondWrite {
+        ObjId obj;
+        SimTime at;
+    };
+    std::vector<CondWrite> cond_written_;
+    bool take_condition_write(ObjId obj, SimTime at);
 };
 
 // What a radio medium answers for the op_radio_* KPs. Process does not depend on any medium, so
@@ -809,6 +827,8 @@ public:
     // of the node-link-fail probe). A node without a timeline is enabled.
     bool node_down_at(ObjId node, SimTime t) const;
     bool condition_has_timeline(ObjId obj) const;
+    // Whether the timeline of a node's or a link's `condition` changes at exactly `t`.
+    bool condition_changes_at(ObjId obj, SimTime t) const;
     // A node's outage within a reception, from its `condition` timeline: the first instant of
     // [from, to] at which the node is disabled, and the first instant after it, still within
     // (from, to], at which it is enabled again; nullopt when it is enabled for the whole of

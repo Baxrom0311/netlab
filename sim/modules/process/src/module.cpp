@@ -603,6 +603,23 @@ bool ProcessorModule::node_withholds(IntrptType t, ObjId source, SimTime now) co
     return net_->node_down_at(node_, now);
 }
 
+void ProcessorModule::note_condition_write(ObjId obj, SimTime at) {
+    std::erase_if(cond_written_, [at](const CondWrite& w) { return w.at < at; });
+    for (const CondWrite& w : cond_written_)
+        if (w.obj == obj && w.at == at) return;
+    cond_written_.push_back(CondWrite{obj, at});
+}
+
+bool ProcessorModule::take_condition_write(ObjId obj, SimTime at) {
+    if (cond_written_.empty()) return false;
+    std::erase_if(cond_written_, [at](const CondWrite& w) { return w.at < at; });
+    const auto it = std::find_if(cond_written_.begin(), cond_written_.end(),
+                                 [&](const CondWrite& w) { return w.obj == obj && w.at == at; });
+    if (it == cond_written_.end()) return false;
+    cond_written_.erase(it);
+    return true;
+}
+
 void ProcessorModule::schedule_regular() {
     if (intrpts_.interval <= SimTime{} || !kctx_) return;
     (void)post(*this, kctx_->now() + intrpts_.interval, make_envelope(IntrptType::Regular, 0, -1, ProHandle{}));
@@ -719,6 +736,19 @@ void ProcessorModule::handle(kernel::Context& ctx, const kernel::Message& msg) {
     const bool enabled = intrpt_enabled(env->type, env->index);
     if (!enabled && env->type != IntrptType::Stream) {
         if (env->type == IntrptType::Stat) note_masked_stat(env->index, env->stat_value, env->stat_seq);
+        return;
+    }
+    if ((env->type == IntrptType::Fail || env->type == IntrptType::Recover) &&
+        take_condition_write(env->source, ctx.now())) {
+        // This module wrote the `condition` this interrupt reports (note_condition_write). The
+        // reference tries to run it inside that write and cannot: MEASURED, run.txt :362-372 of the
+        // node-link-fail probe, "Unable to execute intrpt at process (3) / Process is already
+        // within an invocation" at the write's time, KP op_ima_obj_attr_set (finding K190 (2)).
+        net_->report(RunError{RunError::Kind::Kp, self_,
+                              hname_ + ": " + std::string(to_string(env->type)) +
+                                  " interrupt not executed: the process is already within an invocation "
+                                  "(its own write of the condition)",
+                              ctx.now()});
         return;
     }
 

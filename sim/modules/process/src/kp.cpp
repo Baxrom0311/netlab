@@ -1970,7 +1970,11 @@ KpResult<bool> condition_write_agrees(ObjId obj, std::int64_t value) {
     // Against the object's state at now, timeline or not: a write that leaves it as it is (a
     // recovery of a node that never failed, say) changes nothing, and is what the pre-run reading
     // of the same schedule skipped.
-    return net.condition_at(obj, m->now()) == (value != 0);
+    const bool agrees = net.condition_at(obj, m->now()) == (value != 0);
+    // A write that makes the change the timeline has at this instant is the one whose interrupts
+    // the reference runs inside the write: the writer takes none of them (finding K190 (2)).
+    if (agrees && net.condition_changes_at(obj, m->now())) m->note_condition_write(obj, m->now());
+    return agrees;
 }
 KpStatus op_ima_obj_attr_get(ObjId obj, std::string_view name, int& out) {
     auto v = op_ima_obj_attr_get(obj, name);

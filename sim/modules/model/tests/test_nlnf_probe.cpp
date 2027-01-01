@@ -185,14 +185,40 @@ void dump(char which, const std::vector<std::string>& lines) {
 
 }  // namespace
 
-// The errors each run reports. Run `r`: s1's modules first run at its enable, 2 s, so the INIT
-// state's self interrupts for 1.25 and 1.5 are in the past -- the reference raises "Cannot schedule
-// event for past time" for exactly these two (run-dr.txt). Its third error there, s0.mac's
-// "Process is already within an invocation" at its own write, is finding K190 (2), which ours
-// does not reproduce: ours gives the writer its recovery interrupt.
+// The errors each run reports. Every write by s0.mac that changes the object costs the writer its
+// own interrupt, reported as the reference reports it (finding K190 (2)): one per write, in the
+// order of the writes, a failure's and a recovery's alternating. Run `r`: s1's modules first run
+// at its enable, 2 s, so the INIT state's self interrupts for 1.25 and 1.5 are in the past -- the
+// reference raises "Cannot schedule event for past time" for exactly these two, after the
+// writer's (run-dr.txt :243-258).
 std::vector<std::string> expected_errors(char which) {
-    if (which != 'r') return {};
-    return {"s1.mac: interrupt scheduled in the past", "s1.mac: interrupt scheduled in the past"};
+    const auto writer = [](const char* type) {
+        return std::string("s0.mac: ") + type +
+               " interrupt not executed: the process is already within an invocation (its own write of the condition)";
+    };
+    std::vector<std::string> out;
+    switch (which) {
+    case 'k':
+        out = {writer("fail"), writer("recover")};
+        break;
+    case 'e':
+    case 'l':
+    case 'm':
+        for (int k = 0; k < 5; ++k) {
+            out.push_back(writer("fail"));
+            out.push_back(writer("recover"));
+        }
+        break;
+    case 'c':
+        out = {writer("fail"), writer("fail"), writer("recover"), writer("recover")};
+        break;
+    case 'r':
+        out = {writer("recover"), "s1.mac: interrupt scheduled in the past", "s1.mac: interrupt scheduled in the past"};
+        break;
+    default:
+        break;
+    }
+    return out;
 }
 
 TEST_CASE("the node and link failure probe prints, on our kernel, the lines it is pinned to", "[nlnf]") {
