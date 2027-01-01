@@ -569,24 +569,53 @@ TEST_CASE("eth_mac_v2 on a bus: a station in another partition is refused", "[et
 // deference 1, goes to DEF_WAIT raising Frame Waiting (ref/src/eth_mac_v2.pr.c:1519), and the
 // falling edge sends it in the same instant: Frame Waiting 1 then 0 at 96.0 us. In the other order
 // it would read 0 and go straight to TX_START: the same transmission instant, without that pair of
-// samples. Pinned for both MACs.
+// samples. Checked for both MACs.
 TEST_CASE("eth_mac_v2 on a bus: a backoff ending as deference falls (K72)", "[eth_mac_v2][bus][k72]") {
+    // Which of the two the station drew is read from the run: a station that drew NO slot meets
+    // its backoff's end at the abort, 44.8 us, with the other's carrier still on its tap, and
+    // raises Frame Waiting there; one that drew a slot raises it at 96.0 us. Both are checked, over
+    // a fixed set of sixteen seeds, and the set must show the one-slot draw at least once for each
+    // MAC (it misses with probability 2^-16). Until 2026-12-31 the case ran seed 1 alone and
+    // relied on that seed's draw being one slot, which it stopped being when a process's stream
+    // was keyed by its name (sim/docs/rng.md).
     for (const char* mac : {kRef, kOurs}) {
-        INFO(mac);
-        Coax c(mac, 2, us(41.6), 1);
-        c.inject(0, at(0), 101);
-        c.inject(1, at(0), 100);
-        c.run();
-        const auto up = c.edges(1, 1.0);
-        REQUIRE(up.size() >= 2);
-        CHECK(c.times(1, "Ethcoax.Collision Count").front() == at(41.6));
-        CHECK(c.edges(1, 0.0).front() == at(41.6 + kJam));
-        CHECK(up[1] == at(41.6 + kJam + kSlot));
-        CHECK(at(41.6 + kJam + kSlot) == at(2 * 41.6 + kJam + kGap));  // the coincidence itself
-        const auto fw = c.stat(c.at_(1).mac, "Ethcoax.Frame Waiting");
-        std::vector<double> at_96;
-        for (const auto& smp : fw)
-            if (smp.time == up[1]) at_96.push_back(smp.value);
-        CHECK(at_96 == std::vector<double>{1.0, 0.0});
+        int one_slot = 0, no_slot = 0;
+        for (std::uint64_t seed = 1; seed <= 16; ++seed) {
+            INFO(mac << ", seed " << seed);
+            Coax c(mac, 2, us(41.6), seed);
+            c.inject(0, at(0), 101);
+            c.inject(1, at(0), 100);
+            c.run();
+            const auto up = c.edges(1, 1.0);
+            REQUIRE(up.size() >= 2);
+            CHECK(c.times(1, "Ethcoax.Collision Count").front() == at(41.6));
+            CHECK(c.edges(1, 0.0).front() == at(41.6 + kJam));
+            CHECK(at(41.6 + kJam + kSlot) == at(2 * 41.6 + kJam + kGap));  // the coincidence itself
+            // Frame Waiting from the collision to the retransmission, as (ps, value).
+            const auto fw = c.stat(c.at_(1).mac, "Ethcoax.Frame Waiting");
+            std::vector<std::pair<std::int64_t, double>> seen;
+            for (const auto& smp : fw)
+                if (smp.time >= at(41.6) && smp.time <= up[1]) seen.emplace_back(smp.time.ps(), smp.value);
+            std::string text;
+            for (const auto& [ps, v] : seen) text += std::to_string(ps) + ":" + std::to_string(v) + " ";
+            INFO("Frame Waiting: " << text);
+            REQUIRE(seen.size() == 2);
+            const std::int64_t t96 = at(41.6 + kJam + kSlot).ps();
+            if (seen[0].first == t96) {
+                // One slot drawn: the backoff ends in the instant deference falls. The MAC goes
+                // first, reads deference 1 and waits; the falling edge sends it. 1 then 0 at 96.0.
+                ++one_slot;
+                CHECK(up[1] == at(41.6 + kJam + kSlot));
+                CHECK(seen == std::vector<std::pair<std::int64_t, double>>{{t96, 1.0}, {t96, 0.0}});
+            } else {
+                // No slot drawn: waiting since the abort, sent by the same falling edge.
+                ++no_slot;
+                CHECK(up[1] == at(41.6 + kJam + kSlot));
+                CHECK(seen == std::vector<std::pair<std::int64_t, double>>{{at(41.6 + kJam).ps(), 1.0}, {t96, 0.0}});
+            }
+        }
+        INFO(mac << ": one slot in " << one_slot << " seeds, none in " << no_slot);
+        REQUIRE(one_slot > 0);  // the K72 path itself was exercised
+        CHECK(no_slot > 0);
     }
 }
