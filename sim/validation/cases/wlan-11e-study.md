@@ -484,3 +484,28 @@ and 21 here against 22, 21, 22 and 19 in [240, 250), [250, 260), [480, 490), [49
 longest at the same instant (17.07 s here, 16.92 s there, at 256.061 s); before the fix ours had
 502, summing to 4 007 s. The roams (`roamcmp.py`): 158 of 160 station-runs have the reference's
 sequence, and of their changes 178 are exact, 438 within a beacon and 16 further.
+
+**Under other draws.** The twenty seeds again under 8 salts of the name key (`NL_SALT`, the
+measurement patch of `sim/docs/rng.md`, not committed), at `3ad80159`, Release GCC 15.2,
+2027-01-01: every salt reads 9 equal and 70 inside, none outside. Over the 8, the mean difference
+from the reference and its range:
+
+| statistic, window [180, 720) | mean difference | range | mean z |
+|---|---|---|---|
+| global media access delay | -0.83 % | -1.55 to +0.56 % | -0.82 |
+| global delay | -0.48 % | -1.09 to +0.24 % | -0.68 |
+| Reversed QAP delay | +0.93 % | -0.34 to +1.86 % | +0.54 |
+| Default QAP delay | -0.83 % | -2.47 to +0.62 % | -0.58 |
+| Reversed QAP throughput | -0.24 % | -1.31 to +0.80 % | -0.19 |
+| Default QAP throughput | +0.04 % | -1.06 to +0.96 % | +0.03 |
+| global throughput | +0.22 % | +0.04 to +0.50 % | +1.23 |
+| Background-2 delay | +0.85 % | +0.63 to +1.10 % | +1.92 |
+
+Seed 1415 has 85 to 91 media access delays over 1 s in the 8, summing to 1 165 to 1 239 s (the
+reference's 84 and 1 147 s). Two statistics keep one sign in all 9 draws, the global throughput
+and Background-2's delay, each inside its band every time. Every draw is compared with the same
+twenty reference runs, whose own mean is one draw (finding K212 was exactly that), so a lean of
+one sign across our draws at a mean z under 2 is what one reference draw gives; it is recorded
+here and not filed. **What would reopen it:** if a fresh capture of the reference, on seeds other
+than the declared twenty, leaves Background-2's delay leaning high at a mean z of 2 or more across
+our draws, it is filed then.

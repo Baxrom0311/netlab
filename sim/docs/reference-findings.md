@@ -5463,7 +5463,13 @@ should not spend it again.
   2 024 000-bit buffer where the `.nt.m` leaves them at 256 000. At W64's fix (`16b408f8`, Release
   GCC 15.2, 2027-01-01) Background-2's delay over [180, 720) is 0.008155 s against 0.008093,
   +0.76 %, 1.79 standard errors, inside a 2 % band; in the 18 draws below it was +1.71 to +3.47 %
-  and never under 4.1 standard errors. Opened 2026-12-31 with its cause not established.
+  and never under 4.1 standard errors. Under 8 salts of the name key at `3ad80159` it reads +0.85 %
+  on average (+0.63 to +1.10 %, mean z 1.92), inside its band in all 8: about two thirds of the
+  old excess was the buffer. What is left leans high in every draw, and every draw is compared with
+  the same twenty reference runs, whose own mean is one draw (K212 was that), so it is recorded in
+  the case notes (`sim/validation/cases/wlan-11e-study.md`, section 15) and not filed; a fresh
+  reference capture that leaves it at a mean z of 2 or more would reopen it. Opened 2026-12-31
+  with its cause not established.
 - **Reference:** `wlan_mac_hcf.pr.c:9874-9908` (`wlan_hcf_accepted_frame_stats_update`, the
   delay of each frame handed up).
 - **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
