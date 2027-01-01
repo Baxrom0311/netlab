@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 109
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -16938,3 +16938,168 @@ should not spend it again.
   run; on `5ef5c67d` it reported nothing. The validation statistics did not move (the PR says
   which comparison).
 - **Tests:** `netlab_refport_tests` `[k240]`.
+
+### K241 — `op_ici_create` knew only the ICI formats a module of ours declares, not the installation's
+
+- **Module:** refport (`sim/modules/refport/src/opnet_c_shim.cpp`, `op_ici_create`); found
+  2026-12-31 ranking the bulk census's blocking causes by the devices they hold back
+- **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K241 test
+  fails on main `b22e78b5` (`op_ici_create ("tdma_mac_ind")` is nil) and passes with the fallback
+- **Reference:** `tdma/tdma_mac.pr.c:427-430` creates `tdma_mac_ind` and ends the simulation when
+  that is nil. The reference's kernel creates an ICI of any format whose `.ic.m` is in the
+  installation: 138 files, 610 attributes (`sim/tools/opnet/ici_reference_defaults.tsv`).
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` `op_ici_create`, and
+  `sim/modules/refport/src/ref_ici_formats.cpp`. Until 2026-12-31 a format was found only in the
+  network's registry, which holds what modules of this product declare by hand (47 of the 138), so
+  a reference model creating any of the other 91 got nil. Now a format the network does not hold is
+  built from the installation's own declaration (`src/ref_ici_formats.inc`, generated from that
+  table by `sim/tools/opnet/ici_default_check.py --write-inc`): an `integer` is a signed integer
+  read through the varargs KPs as a C int, a `double` a double, a `structure` a 64-bit integer that
+  holds the pointer, and a declared default the field's initial value. A format a module declares
+  is still found first and wins; its differences from the file are pinned by name in
+  `netlab_format_agreement_tests`. The formats are built once, immutable, and never written into
+  the network's registry, so a run's partitions can ask concurrently. One file is refused by name:
+  `ip/vpn_init_req.ic.m` declares `type`'s default as `IpC_Rte_IcI_Vpn`, a name defined nowhere in
+  the installation, so what the reference reads for it is not known.
+- **What differs:** nothing known. The reading of each kind is ours, not measured on the
+  reference: in particular that an `integer` attribute's varargs argument is a C int.
+- **Observable:** `tests/test_ref_ici_formats.cpp`: `tdma_mac_ind` reads `dest_addr` -1 and
+  `protocol_type` 0, `umts_control_pkt_ici` reads `arrival_time` -1.0, `app_demand_self`'s
+  `phase_ptr` holds a pointer; with ethernet's formats declared, `mac_request` is ethernet's (it has
+  `vlan_id`), and without them it is the file's (it has `hsrp_info`).
+- **Tests:** `netlab_refport_tests` `[k241]`, `netlab_refport_refuses_ici_vpn_init_req`,
+  `netlab_refport_ici_formats_current`, `netlab_format_agreement_tests` `[k241]`.
+
+### K242 — `op_topo_parent` answered `OPC_OBJID_INVALID` for the top of the hierarchy, where the reference answers `OPC_OBJID_NULL`
+
+- **Module:** refport (`sim/modules/refport/src/opnet_c_shim.cpp`, `op_topo_parent` and
+  `op_id_parent`); found 2026-12-31 looking for the loop behind `smart_mac`'s hang in the bulk
+  census
+- **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K242 test
+  fails on main `b22e78b5` (the climb ends on `OPC_OBJID_INVALID`) and passes now
+- **Reference:** two answers, read from `utilities/oms/oms_tan.ex.c:220-224` and its other callers.
+  `OPC_OBJID_NULL` (-3) for an object with no parent and `OPC_OBJID_INVALID` for an id that names
+  no object: `utilities/oms/oms_tan.ex.c:220-224` ("Top subnet is defined as a subnet without parent") stops
+  at `OPC_OBJID_NULL` and guards against `OPC_OBJID_INVALID` separately, and
+  `wireless/smac/smart_mac.pr.c:468-503` climbs
+  `while ((parent_objid = op_topo_parent (child_objid)) != OPC_OBJID_NULL)`. `op_id_parent` is the
+  same primitive (`kernel_include/op_kp_cover.h:511`, `#define op_id_parent prim_topo_parent`).
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp`, `parent_c`. The KP already told the two
+  apart (`KpError::NotFound` and `KpError::InvalidObject`); the C shim answered
+  `OPC_OBJID_INVALID` for both, and `OPC_OBJID_INVALID`'s parent is `OPC_OBJID_INVALID`, so
+  `smart_mac`'s climb never ended. It answers `OPC_OBJID_NULL` for the first now.
+- **What differs:** nothing known. Before, `oms_tan_hname_get` also prepended the name of the
+  object at the top, which the reference's loop leaves out.
+- **Observable:** `tests/test_k242_topo_parent.cpp`: smart_mac's climb from a module ends on
+  `OPC_OBJID_NULL` under both names, and an invalid id still reads `OPC_OBJID_INVALID`.
+- **Tests:** `netlab_refport_tests` `[k242]`.
+
+### K243 — a reference file that read `vos.h` before `opnet.h` was compiled in the kernel's call-stack tracing mode
+
+- **Module:** refport (`sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`, and `sim/modules/refport/include/prg_types.h`); found 2026-12-31 looking for
+  why `fc_trans` and `fc_rtebrowse` needed `VosI_Globals` and
+  `Vos_Error_Fstack_Discrepancy_Detected`
+- **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K243 probe
+  does not compile on main `b22e78b5` (its `#error`: `VOSD_NO_FIN` not set before the first
+  header) and its FIN/FRET link and run now
+- **Reference:** `vos.h` has two modes. Its optimised-kernel mode, `VOSD_NO_FIN`, makes FIN, FOUT
+  and FRET a preamble and a braced return; without it they are the kernel's call-stack tracing,
+  which reads `VosI_Globals` (`vos.h:1552-1557`) and calls `Vos_Error_Fstack_Discrepancy_Detected`
+  (`vos.h:755-763`). `vos.h`'s include guard makes a file's first reading of it final.
+- **Ours:** `sim/modules/refport/CMakeLists.txt`. `sim/modules/refport/include/opnet.h:176` sets
+  `VOSD_NO_FIN` before its own `#include <vos.h>`, but `sim/modules/refport/include/prg_types.h`
+  (reached through any prg header) and the verbatim `sim/modules/refport/ref/include/atc.h`,
+  `sim/modules/refport/ref/include/osys_random.h` and `sim/modules/refport/ref/include/oma_export.h`
+  include `sim/modules/refport/ref/include/vos.h` themselves, so a file that includes one of them
+  first read it in the tracing mode: `fc/fc_rtebrowse_supp.ex.c:12` includes
+  `sim/modules/refport/include/prg_mapping.h` first, and fc_trans and fc_rtebrowse stopped at link
+  on the two kernel internals. The target defines `VOSD_NO_FIN` (empty, as
+  `sim/modules/refport/include/opnet.h` does) for every file now, and the flow gate, `sim/tools/opnet/ref_state_audit.py`,
+  `sim/tools/opnet/port_gap.py`, `sim/tools/opnet/census/port_needs.py` and
+  `sim/tools/opnet/bulk_import.py` (`land`) pass it too. The two internals are NOT supplied: the
+  tracing they serve reads kernel state this kernel does not keep.
+- **What differs:** nothing, now. No file compiled into the product before this was in the tracing
+  mode: one that was would not have linked.
+- **Observable:** `tests/test_k243_vos_mode.cpp` over `tests/k243_vos_mode_probe.c`, which
+  includes `prg_mapping.h` first, as `fc_rtebrowse_supp.ex.c` does.
+- **Tests:** `netlab_refport_tests` `[k243]`, `netlab_refport_flow_gate`.
+
+### K244 — `gna_http_sess_info`'s `pkt_id` is a 32-bit integer here and a double in the reference
+
+- **Module:** apps (`sim/modules/apps/src/common.cpp`); found 2027-01-01 by
+  `netlab_format_agreement_tests` `[k241]`, which compares every declared ICI attribute's kind with
+  the reference's format file
+- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kind (the test reports it); no effect
+  on a result today, by reading: nothing of ours writes or reads the attribute
+- **Reference:** `applications/gna_http_cli.pr.c:867` sets `pkt_id` to the cache packet id
+  (`op_ici_attr_set (mgr_ici_ptr, "pkt_id", rcvd_cache_packet_id)`), and
+  `applications/gna_http_sess_info.ic.m` declares it `double`
+  (`sim/tools/opnet/ici_reference_defaults.tsv`).
+- **Ours:** `sim/modules/apps/src/common.cpp:185` declares `FieldDef::int_("pkt_id", 32)`. The
+  HTTP client (`sim/modules/apps/src/http.cpp:188-215`) writes `server_index`, `session_key` and
+  `http_command` and never `pkt_id`: it does not model the reference's cache path, the one writer.
+- **What differs:** the kind. A value of 2^31 or more, which the reference's double holds exactly
+  up to 2^53, would not fit ours.
+- **Observable:** none today. If the cache path is modelled, a cache packet id past 2^31 - 1 would
+  wrap or be refused here where the reference carries it.
+- **Tests:** `netlab_format_agreement_tests` `[k241]`, where it is pinned by this id in
+  `kind_is_an_open_finding()` and fails once it agrees without the pin removed. To close: declare it
+  a double (a one-line change in `sim/modules/apps/src/common.cpp`), red first with a value past
+  2^31 that must round-trip.
+
+### K245 — five ICI attributes the reference declares as a pointer to a struct carry the value here
+
+- **Module:** arp, ip, multicast, ethernet, tcp; found 2027-01-01 by `netlab_format_agreement_tests`
+  `[k241]`
+- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kinds (the test reports them); kept on
+  purpose, and the reachability below is by reading, PLAUSIBLE until a run delivers one
+- **Reference:** `ip/ams_ipif_v4.pr.c:1082` reads `next_addr` as a pointer: `ip/ip_arp_req_v4.ic.m`
+  `next_addr`, `base/mac_request.ic.m` `vlan_tag`, `tcp/tcp_command_v3.ic.m` `local_addr` and
+  `rem_addr`, and `tcp/tcp_open_ind_inet.ic.m` `rem addr` are `structure` attributes (`sim/tools/opnet/ici_reference_defaults.tsv`): a pointer,
+  to an `InetT_Address` (`include/ip_addr_v4.h`) or an `OmsT_Vlan_Tag`. Readers take it with
+  `op_ici_attr_get_ptr` or the varargs `op_ici_attr_get` into a pointer:
+  `ip/ams_ipif_v4.pr.c:1082`, `ip/ip_rte_support.ex.c:10962`, `umts/umts_sgsn.pr.c:3962` for
+  `next_addr`; `fddi/fddi_mac_v4.pr.c:1381` and `:3088`, `tr/tr_llc_interface_v2.pr.c:186` for
+  `vlan_tag`.
+- **Ours:** the value, by design: a pointer value must not reach a result (`sim/CONTRACT.md`).
+  `sim/modules/ip/include/netlab/ip/formats.hpp` and `sim/modules/arp/include/netlab/arp/formats.hpp`
+  carry the next hop in `next_addr family`, `next_addr` (an unsigned 32-bit integer) and
+  `next_addr v6` (`sim/docs/spec-ethernet-arp.md` section 13.8);
+  `sim/modules/ethernet/src/formats.cpp:77-88` carries the VLAN in `vlan_id`, `vlan_tag_set` and
+  `vlan_tag_pri`, with `vlan_tag` a signed 32-bit integer of ours; `sim/modules/tcp/src/formats.cpp:74-89`
+  holds the three addresses as unsigned 32-bit integers.
+- **What differs:** the kind, and with it THE HAZARD: a ported reference process that received one
+  of these ICIs from a module of ours would read an integer as a pointer. Through the C shim
+  (`sim/modules/refport/src/opnet_c_shim.cpp`), `op_ici_attr_get_ptr` on one of the unsigned ones
+  answers the address itself as the pointer (the KP's `op_ici_attr_get_ptr`,
+  `sim/modules/process/src/kp.cpp:1383`, turns an unsigned value into a pointer), which the
+  reader then dereferences; the varargs `op_ici_attr_get` on the signed `vlan_tag` writes a C int
+  into the low half of the reader's pointer.
+- **Observable:** none today, because no ported reference model can receive one of these ICIs from
+  a module of ours (read 2027-01-01 on `sim/shim-run-causes`, grepping `sim/modules/refport/ref/src`
+  for each format's and each attribute's name, and the device library for the models around each
+  reader):
+  - `ip_arp_req_v4`: no ported file creates it. Its three readers run beside our `ip_dispatch`
+    (41 devices hold `ams_ipif_v4`, 4 `umts_sgsn`), but our IP installs the ICI only on an
+    interface whose stream reaches our own `ip_arp_v4` (`sim/modules/ip/src/iface_plan.cpp`, the
+    `to_arp` rule of finding K175; `forwarding.cpp:737`, `output_iface.cpp:276`), so none of the
+    three receives it from us. `ip_rte_support.ex.c:10962` is reached only from those three.
+  - `mac_request`: five ported files create it (`fddi_mac_interface`, `rpg_flow`,
+    `rpg_onoff_source`, `rpg_source`, `tr_mac_interface`) and send it down; none reads one. Of the
+    readers, `tr_llc_interface_v2` is in no device, and `fddi_mac_v4` runs beside our
+    `bridge_dispatch_v2` in 13 devices (the `fddi*_bridge_adv`, `fddi*_switch_adv` and
+    `fddi*_layer4_switch_adv` families and the mixed `eth*_fddi*_tr*_switch_adv` ones), which does
+    hand it our `mac_request`; but `fddi_mac_v4` asks for `vlan_id` first
+    (`fddi_mac_v4.pr.c:1363`, `:3070`) and reads `vlan_tag` only when there is none, and our
+    `mac_request` declares `vlan_id`. Our ARP hands a MAC `ip_mac_req`, which has no `vlan_tag`.
+  - `tcp_command_v3` and `tcp_open_ind_inet`: no ported file names either format, and none reads
+    `local_addr` or `rem addr`; the one `rem_addr` read (`umts/umts_gtp.pr.c:3109`) takes a UDP
+    indication's ICI, not a TCP one.
+  The pin is safe while that holds. It stops holding when a ported model that reads one of these
+  attributes is given a path from a module of ours that carries it -- our IP marking another
+  module Smart, our `mac_request` losing `vlan_id`, or a ported TCP client -- and then the
+  attribute needs a materialiser (`register_ici_struct`, as `oms_job_data` and the IP indications
+  have) or the ICI a refusal by name.
+- **Tests:** `netlab_format_agreement_tests` `[k241]`, where each of the five is pinned by this id
+  in `kind_is_ours()` and fails once it agrees without the pin removed.

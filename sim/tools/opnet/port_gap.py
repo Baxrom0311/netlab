@@ -227,7 +227,9 @@ WARNING_BAR = ('-Wall', '-Wextra', '-Wpedantic', '-Wshadow', '-Wconversion', '-W
 # OPD_DES joined it on 2026-12-31 (sim/shim-ovis-ets, finding K240), in the same commit as the
 # target's: the macro op_mko sets for every simulation compile, which the kernel's opnet.h, p_ets.h,
 # ets_api.h and ovis*.h branch on, and ip_addr_v4.ex.c's two error procedures with them.
-HOST_DEFINES = ('-DHOST_PC_INTEL_LINUX', '-DOPD_PARALLEL', '-DOPD_DES')
+# VOSD_NO_FIN= joined it on 2026-12-31 (finding K243): opnet.h had always set it, but only for a file
+# that reached opnet.h before vos.h; the target now sets it for every file, and so does this.
+HOST_DEFINES = ('-DHOST_PC_INTEL_LINUX', '-DOPD_PARALLEL', '-DOPD_DES', '-DVOSD_NO_FIN=')
 
 
 def compiler_command(mode, path, include_dirs, reference_include, compiler, extra):
