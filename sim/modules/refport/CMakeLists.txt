@@ -1582,6 +1582,7 @@ add_executable(netlab_refport_tests
   tests/test_k240_ip_addr_abort.cpp
   tests/test_mobile_ip_reg.cpp
   tests/test_k124_atm_cell_size.cpp
+  tests/test_atm_spvc.cpp
   tests/test_plane.cpp
   tests/test_ip_traf_gen.cpp
   tests/test_ip_vpn_config.cpp
@@ -1673,6 +1674,8 @@ target_compile_definitions(netlab_refport_tests PRIVATE
 target_link_libraries(netlab_refport_tests PRIVATE netlab_rip)
 # tests/test_nlua_probe.cpp registers the three packet formats the probe creates.
 target_link_libraries(netlab_refport_tests PRIVATE netlab_apps netlab_tcp)
+# tests/test_atm_spvc.cpp builds the ATM devices from the device library (model::instantiate_device).
+target_link_libraries(netlab_refport_tests PRIVATE netlab_devices)
 target_include_directories(netlab_refport_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../rip/tests)
 add_test(NAME netlab_refport_tests COMMAND netlab_refport_tests)
 
