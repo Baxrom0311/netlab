@@ -24,6 +24,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "attr_dump.hpp"
+
 #include "case_wlan_11e.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/wireless/medium.hpp"
@@ -374,4 +376,17 @@ TEST_CASE("WLAN-11e_study: one seed's series, written as the reference's export"
             write(n.name + "." + l, r.net->local_stat(n.dev.module("wireless_lan_mac"), l));
     CHECK(ser_index == 48);
     report(r, dur);
+}
+
+// What the builder set on every node, for sim/tools/opnet/probes/ntm_attr_check.py (hidden; the
+// paths come from NL_ATTR_PATHS, see tests/attr_dump.hpp).
+TEST_CASE("the builder's node attributes, printed for the .nt.m check", "[.attr-dump]") {
+    process::Network net(process::NetworkConfig{.seed = 1415, .partitions = 1, .threads = 1});
+    wireless::WirelessShared shared;
+    auto built = validate::build_wlan_11e_study(net, shared);
+    REQUIRE(built);
+    const auto paths = validate::testing::attr_dump_paths();
+    REQUIRE_FALSE(paths.empty());
+    for (const auto& n : *built) validate::testing::dump_node_attrs(net, n.name, n.dev, paths);
+    std::fflush(stdout);
 }
