@@ -15,7 +15,8 @@ tries, in order, and stops at the first stage that fails:
   source    is there C at all? (op_mko wrote nothing for six .pr.m)
   compile   the model's .pr.c, with the exact flags refport compiles ref/src/sink.pr.c with
             (the build's compile_commands.json): the warning bar, the verbatim-C relaxation,
-            -Werror, ASan and UBSan, through refport's own state-section launcher. A file that only
+            -Werror, ASan and UBSan, through refport's own state-section launcher; and for the
+            files ZERO_INIT lists, -ftrivial-auto-var-init=zero beside them (finding K166). A file that only
             fails the bar is compiled again with -w; what the bar raised beyond the relaxation is
             recorded per class and does not block.
   link      the model, every reference source its link closure needs (resolved against the
@@ -1971,6 +1972,11 @@ def render(meta, rows, devices):
     w('in its wait, and **det**, two instances on two partitions at 1 and at 2 threads with identical')
     w('digests. What stopped a model is its **first blocking cause**, and a cause is data: no reference file')
     w('was edited to get past one. `sim/tools/opnet/bulk_import.py` says how each stage is measured.')
+    w('%d file%s %s compiled with `%s` as well (`ZERO_INIT`, finding K166): %s. Each reads a string' % (
+        len(ZERO_INIT), '' if len(ZERO_INIT) == 1 else 's', 'is' if len(ZERO_INIT) == 1 else 'are', ZERO_INIT_FLAG,
+        ', '.join('`%s`' % k.replace('generated:', '') for k in sorted(ZERO_INIT))))
+    w('attribute into a stack buffer without testing the read, the attribute does not exist alone, and the')
+    w('row would otherwise be what the stack held.')
     w('')
     w('Measured %s.' % meta.get('measured', '?'))
     w('')

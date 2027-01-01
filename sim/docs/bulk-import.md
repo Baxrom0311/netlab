@@ -12,6 +12,9 @@ refport's own flags, **link** into a scratch archive with a harness against the 
 in its wait, and **det**, two instances on two partitions at 1 and at 2 threads with identical
 digests. What stopped a model is its **first blocking cause**, and a cause is data: no reference file
 was edited to get past one. `sim/tools/opnet/bulk_import.py` says how each stage is measured.
+3 files are compiled with `-ftrivial-auto-var-init=zero` as well (`ZERO_INIT`, finding K166): `atm/atm_spvx_conf.pr.c`, `tcp/tcp_traffic_analyzer.pr.c`, `rip/rip_ng.pr.c`. Each reads a string
+attribute into a stack buffer without testing the read, the attribute does not exist alone, and the
+row would otherwise be what the stack held.
 
 Measured 2027-01-01 on 0c420b4a (with uncommitted changes), cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type Debug with ASan and UBSan.
 
