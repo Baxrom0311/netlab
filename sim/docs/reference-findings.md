@@ -5082,6 +5082,14 @@ should not spend it again.
   (`rpg_dispatcher.pr.c:600`), which no RPG model reads. A verbatim reference MAC exists (the
   file above) and is the alternative for a case that must be the reference's code end to end;
   the adapter keeps the library's devices on this product's MAC.
+- **Changed 2027-01-01 (branch `sim/mac-pool-frozen`):** the pool is no longer built from the
+  registry when it is asked. It is the network's "MAC Addresses" table, which the Ethernet
+  module's network initialisation fills from every `ethernet_mac_v2` and the run freezes before
+  its first begin-simulation interrupt (`sim/docs/process.md` 8.2), so the wave a reader asks in
+  no longer matters and a reader in one partition may ask about a MAC of another: before, an RPG
+  station in partition 0 sending to a station in partition 1 PENDING_B1_BEFORE. It no longer
+  takes a ported reference MAC's `"address"` record, which the registry-built pool did when it
+  found one (finding K227).
 - **Tests:** `netlab_device_coverage_tests "[w53]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`):
   two RPG stations on one link, and two through a library switch, addressed by MAC address and
   running the example network's PowON-PowOFF row, each send and each take what the other sent;
@@ -16637,8 +16645,10 @@ should not spend it again.
   (`sim/modules/ethernet/src/shared.cpp:55`, the auto-assigned addresses at `:83-89`: the slot
   indices from 0, in module order, over the MACs with a link), which knows nothing of the other
   package, and the other package knows nothing of it. The pool a reference model above our MAC
-  reads (finding W53, `sim/modules/refport/src/ref_ip_support.cpp`) is built from our MACs'
-  records only.
+  reads (finding W53, `sim/modules/refport/src/ref_ip_support.cpp`) is the network's "MAC
+  Addresses" table, frozen before the run, which holds our MACs' addresses only: the reference
+  MACs resolve theirs during the run. (Until the table was frozen, that pool was built from the
+  registry when asked and took a reference MAC's `"address"` record too, when it found one.)
 - **What differs:** in a network that holds both kinds, an address can be given twice, once by
   each pool, and a random destination is drawn from one pool's MACs only: a library WLAN station
   never draws an address behind our Ethernet MACs, and our Ethernet sources never draw a WLAN one.

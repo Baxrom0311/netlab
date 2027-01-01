@@ -165,4 +165,31 @@ std::size_t ProcessRegistry::size() const {
     return entries_.size();
 }
 
+// ---- MacAddressTable ---------------------------------------------------------------------------
+
+KpStatus MacAddressTable::add(Entry e) {
+    if (frozen_) return kp_fail(KpError::Running);
+    if (e.address < 0) return kp_fail(KpError::InvalidArgument);
+    auto it = std::lower_bound(entries_.begin(), entries_.end(), e.address,
+                               [](const Entry& x, std::int64_t a) { return x.address < a; });
+    if (it != entries_.end() && it->address == e.address) return kp_fail(KpError::InvalidArgument);
+    entries_.insert(it, e);
+    return {};
+}
+
+void MacAddressTable::freeze() { frozen_ = true; }
+
+const std::vector<MacAddressTable::Entry>& MacAddressTable::entries() const {
+    static const std::vector<Entry> none;
+    return frozen_ ? entries_ : none;
+}
+
+std::optional<MacAddressTable::Entry> MacAddressTable::find(std::int64_t address) const {
+    if (!frozen_) return std::nullopt;
+    auto it = std::lower_bound(entries_.begin(), entries_.end(), address,
+                               [](const Entry& x, std::int64_t a) { return x.address < a; });
+    if (it == entries_.end() || it->address != address) return std::nullopt;
+    return *it;
+}
+
 }  // namespace netlab::process

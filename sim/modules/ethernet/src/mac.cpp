@@ -31,6 +31,50 @@ bool attr_toggle(ObjId obj, std::string_view name, bool fallback) {
 }
 }  // namespace
 
+std::optional<MacPoolRegistration> mac_pool_registration(ObjId mac) {
+    auto tx = out_stream_to_transceiver_channel0(mac);
+    if (!tx) return std::nullopt;
+    MacPoolRegistration r;
+    r.configured = attr_int(mac, "MAC Parameters.Address", kAutoAssignAddr);
+    r.connected = peer_receiver_of(tx->module) != process::kInvalidObjId || transceiver_kind(tx->module) == "bus tx";
+    // A bridge in the node makes the MAC a bridge port, which no source may pick as a destination
+    // (start_exit below asks the registry for the same thing during the run): the one process
+    // that registers the protocol "bridge" is bridge_dispatch_v2 (bridge.cpp, register_enter).
+    const ObjId node = node_of(mac);
+    if (auto* net = op_kp_network(); net != nullptr && node != process::kInvalidObjId)
+        for (const ObjId child : net->object(node).children)
+            if (const auto* m = net->module(child); m != nullptr && m->attrs().process_model == "bridge_dispatch_v2")
+                r.bridge_port = true;
+    return r;
+}
+
+process::KpStatus register_mac_addresses(process::Network& net) {
+    EthShared* shared = EthShared::of(net);
+    if (shared == nullptr) return {};  // no Ethernet MAC can run in this network
+    bool any = false;
+    for (const auto& m : net.modules()) {
+        if (m->attrs().process_model != "ethernet_mac_v2") continue;
+        // A MAC that never runs registers nothing during the run either (finding K154: a node
+        // disabled from the start takes no begin-simulation interrupt).
+        if (m->disabled() || !net.condition_at(m->node(), net.sim().now())) continue;
+        const ObjId mac = m->objid();
+        std::optional<MacPoolRegistration> reg;
+        if (auto r = net.read_as(mac, [&] { reg = mac_pool_registration(mac); }); !r) return r;
+        if (!reg) continue;  // no transmitter: the MAC ends the run at its begsim
+        shared->addresses().register_mac(mac, reg->configured, reg->connected, reg->bridge_port);
+        any = true;
+    }
+    if (!any) return {};
+    // What init_exit and the hub ask for during the run, resolved now, with every MAC registered:
+    // the same registrations in the same pool give the same addresses whenever they are resolved.
+    shared->addresses().finalize();
+    if (shared->addresses().duplicate_static()) return {};  // every MAC ends the run in its words
+    auto& table = net.mac_addresses();
+    for (const auto& rec : shared->addresses().records())
+        if (auto r = table.add({rec.address, rec.module, rec.valid_destination}); !r) return r;
+    return {};
+}
+
 const FsmDef& EthernetMac::table() {
     static const FsmDef def = [] {
         FsmDef d;
@@ -244,9 +288,13 @@ void EthernetMac::init_enter() {
                                    process::AttrValue{std::string(medium_ == MediumKind::Bus ? "eth_coax" : "eth_hub")});
     (void)op_pro_registry_attr_set(self(), "module objid", process::AttrValue{std::int64_t{self_}});
 
-    const std::int64_t configured = attr_int(self_, "MAC Parameters.Address", kAutoAssignAddr);
-    const bool connected = peer_receiver_of(tx_) != process::kInvalidObjId || medium_ == MediumKind::Bus;
-    shared_->addresses().register_mac(self_, configured, connected);
+    // What this MAC registers with the address pool. The network initialisation
+    // register_mac_addresses made the same registration before the run, from the same reading,
+    // so this one is a repetition the pool ignores.
+    const auto reg = mac_pool_registration(self_);
+    const bool connected = reg && reg->connected;
+    shared_->addresses().register_mac(self_, reg ? reg->configured : kAutoAssignAddr, connected,
+                                      reg && reg->bridge_port);
 
     if (!connected) {
         // A MAC with no link registers in the process registry (so a bridge sees the port) but

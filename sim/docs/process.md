@@ -1106,6 +1106,25 @@ it with a pool built from the registry at the instant it is asked: every `mac` r
 and it is read across the whole network - allowed only because its one reader, the RPG, is
 refused in a second partition; the rule above is what a second reader would need.
 
+**The restriction is lifted: the pool is frozen before the run (2027-01-01, branch
+`sim/mac-pool-frozen`).** Reading the registry at the instant of the question was not the
+reference's answer, only ours, and it was the reason for the restriction: the RPG asks in its
+third wave, a MAC of another partition publishes `"address"` in its second, and nothing orders two
+partitions within one instant. Measured before the change: an RPG station in partition 0 sending to
+a library station in partition 1 PENDING_B1_BEFORE, at 1, 2 and 4 threads, in 5 of 5 runs, where
+the one-partition run sends (`netlab_device_coverage_tests
+"[w53][determinism]"`). The pool is now the network's "MAC Addresses" table
+(`MacAddressTable`, `sim/modules/process/include/netlab/process/process.hpp`):
+network initialisations fill it (today one, `register_mac_addresses` in
+`sim/modules/ethernet/src/mac.cpp`, which registers every `ethernet_mac_v2` with the address pool
+from the network as built, resolves it and enters what it resolved), `Network::run_until` freezes
+it after the last network initialisation and before the first begin-simulation interrupt, and the
+shim builds the reference's descriptor from it. Every partition reads one content in any order,
+so a reader in one partition may ask about a MAC of another. The RPG models stay confined to one
+partition for their own C state (section 8.3), not for the pool. What the table does not hold is
+the reference's own MACs' addresses, which they resolve in the reference's package during the run:
+finding K227.
+
 ### 8.3 The reference's static state: the audit, and what happens to it between networks (finding K50; 2026-12-22)
 
 **The audit.** `python3 sim/tools/opnet/ref_state_audit.py` compiles every file under

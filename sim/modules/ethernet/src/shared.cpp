@@ -138,6 +138,12 @@ std::optional<std::int64_t> AutoAddrPool::address_of(ObjId module) {
     return std::nullopt;
 }
 
+std::vector<AutoAddrPool::Record> AutoAddrPool::records() {
+    std::lock_guard lk(mu_);
+    finalize_locked();
+    return records_;
+}
+
 std::vector<std::int64_t> AutoAddrPool::destinations() {
     std::lock_guard lk(mu_);
     finalize_locked();

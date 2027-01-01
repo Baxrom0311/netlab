@@ -137,6 +137,9 @@ struct World {
     // a second partition the pool may already have been resolved by then: the MAC then ends the
     // run by name (ethernet/src/mac.cpp:294-297; sim/docs/ethernet.md section 4). `connected` is
     // what the MAC computes: whether the transmitter its channel-0 stream feeds has a link.
+    // Since the Ethernet module's network initialisation registers every MAC before the run
+    // (register_mac_addresses, sim/docs/ethernet.md section 4) this is a repetition the pool
+    // ignores; the cases keep it so that they also hold where a builder registers the MACs.
     void preregister() {
         for (const auto& [node, d] : devs) {
             const NodeModel* nm = &device(model_of(node));

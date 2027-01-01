@@ -198,6 +198,12 @@ a bridge port for the BPDUs and LACPDUs it hands up to the bridge.
   so it cannot matter *when* it happens (the attribute is never written during a run), and once
   it has resolved the pool is frozen: a registration that would change a record ends the
   simulation instead of handing out a second set of addresses.
+* Since 2027-01-01 the registrations are collected and resolved by a network initialisation
+  (`register_mac_addresses`, `sim/modules/ethernet/src/mac.cpp`), from the network as built and by
+  the same reading each MAC makes at its begin-simulation interrupt (`mac_pool_registration`), so
+  a MAC of any partition is registered before the run whether or not a builder registered it; its
+  own registration at init repeats it and changes nothing. What was resolved goes into the
+  network's "MAC Addresses" table, frozen before the run (`sim/docs/process.md` 8.2).
 * `EthShared` is found through a small integer handle in a simulation attribute, never through a
   pointer value, so no model state is address-derived.
 * Backoff slots come from the per-process RNG stream; no result depends on wall-clock time,
