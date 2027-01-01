@@ -46,6 +46,17 @@ Measured: the reordering changed the module order of 333 of the library's 401 no
 family documents, and nothing else in them: the regenerated library equals the name-ordered one
 module for module once each list is sorted by name.
 
+**Stream order (2027-01-01, finding K191).** The streams follow the same rule. `ndstruct.py`
+reports each stream's `object` too (its list stays in source order), and `nodelib_import.py` lists
+a node model's streams by it; an extract without it is refused by name. `device_instance.cpp`
+creates the streams in the document's order, and `op_topo_assoc` answers a module's streams in
+creation order, which is how the reference answers them (`ethernet_station_adv`'s `mac` takes its
+input streams 3, 0, 2, 5, 4, `sim/tools/opnet/probes/node-link-fail/run.txt` :319). Measured: 352
+of the 401 node models in 36 documents change the order of their streams, and nothing else in
+them changes -- every module, every statistic wire and every stream's fields are as before, checked
+by script on the regenerated library; `netlab_device_store` dumps the same 238,592 lines (243
+devices built, 158 refused) before and after, GCC 15.2 Release at `764f6ca5` and `118623cd`.
+
 ## 1a. Statistic-wire triggers (2026-12-24, finding K115)
 
 A statistic wire in the reference's node model stores which changes of its source statistic

@@ -271,3 +271,117 @@ TEST_CASE("an ICI format that carries a reference file's name declares that file
     INFO("matched " << matched.size());
     CHECK(matched.size() == 47);
 }
+
+namespace {
+
+// What is wrong with `fd`'s KIND as a declaration of `a`, or nothing. Added 2026-12-31 with finding
+// K241: since then a reference model gets the reference's own declaration of every format no module
+// declares, and a module's declaration wins wherever it has one, so a kind that differs from the
+// file is a format a reference model reads differently from the reference. The file's `integer`
+// carries no width, so any integer width agrees; a `structure` is a pointer, which an integer of 32
+// bits or fewer cannot hold, and which this product also carries as text (finding K144), as a
+// materialised structure, as a nested packet (ip_rte_slot) or as bytes.
+std::optional<std::string> kind_disagreement(const RefAttr& a, const packet::FieldDef& fd) {
+    using packet::FieldKind;
+    const bool integer = fd.kind == FieldKind::Int || fd.kind == FieldKind::UInt;
+    const auto ours = [&fd]() -> std::string {
+        switch (fd.kind) {
+            case FieldKind::UInt: return "an unsigned integer of " + std::to_string(fd.bits) + " bits";
+            case FieldKind::Int: return "a signed integer of " + std::to_string(fd.bits) + " bits";
+            case FieldKind::Double: return "a double";
+            case FieldKind::String: return "a string";
+            case FieldKind::Bytes: return "bytes";
+            case FieldKind::Packet: return "a packet";
+            case FieldKind::Struct: return "a structure";
+        }
+        return "?";
+    };
+    if (a.kind == "integer") {
+        if (integer) return std::nullopt;
+        return "the reference declares an integer, ours is " + ours();
+    }
+    if (a.kind == "double") {
+        if (fd.kind == FieldKind::Double) return std::nullopt;
+        return "the reference declares a double, ours is " + ours();
+    }
+    if (a.kind == "structure") {
+        if (integer && fd.bits > 0 && fd.bits <= 32 && !fd.int64_type)
+            return "the reference declares a structure (a pointer), ours is " + ours() + ", too narrow to hold one";
+        if (fd.kind == FieldKind::Double) return "the reference declares a structure (a pointer), ours is a double";
+        return std::nullopt;
+    }
+    return "the reference declares kind '" + a.kind + "', which this test does not know";
+}
+
+// A reference attribute declared under its own name whose kind deliberately differs from the file.
+// Each is finding K245: the reference passes a pointer to a struct, this product the value, because
+// a pointer value must not reach a result (sim/CONTRACT.md). The hazard, and which ported reference
+// models could receive each ICI from one of our modules today (none), are in the finding.
+const Pins& kind_is_ours() {
+    static const Pins p = {
+        {"ip_arp_req_v4/next_addr",
+         "K245: the next hop travels by value in `next_addr family`, `next_addr` and `next_addr v6` "
+         "(sim/modules/ip/include/netlab/ip/formats.hpp, sim/docs/spec-ethernet-arp.md section 13.8)"},
+        {"mac_request/vlan_tag",
+         "K245: the VLAN travels by value in `vlan_id`, `vlan_tag_set` and `vlan_tag_pri`; the integer "
+         "`vlan_tag` is ours (sim/modules/ethernet/src/formats.cpp)"},
+        {"tcp_command_v3/local_addr", "K245: an IPv4 address held by value (sim/modules/tcp/src/formats.cpp)"},
+        {"tcp_command_v3/rem_addr", "K245: an IPv4 address held by value (sim/modules/tcp/src/formats.cpp)"},
+        {"tcp_open_ind_inet/rem addr", "K245: an IPv4 address held by value (sim/modules/tcp/src/formats.cpp)"},
+    };
+    return p;
+}
+
+// A kind that differs from the file and is NOT deliberate: an open finding, pinned by its id so the
+// gate stays green while it is open and fails the day it is fixed without the pin being removed.
+const Pins& kind_is_an_open_finding() {
+    static const Pins p = {
+        {"gna_http_sess_info/pkt_id",
+         "K244: the reference declares a double (the cache packet id, gna_http_cli.pr.c:867); ours a "
+         "32-bit integer (sim/modules/apps/src/common.cpp)"},
+    };
+    return p;
+}
+
+}  // namespace
+
+TEST_CASE("an ICI format that carries a reference file's name declares each attribute's kind as that file does",
+          "[formats][ici][k241]") {
+    const auto reference = load_reference();
+    REQUIRE(reference.size() == 138);
+    std::map<std::string, std::set<std::string>> problems;
+    std::set<std::string> used;
+    const auto look = [&](const char* who, const packet::Format& f) {
+        const auto it = reference.find(f.name());
+        if (it == reference.end()) return;
+        for (const RefAttr& a : it->second) {
+            for (const auto& d : f.fields()) {
+                if (d.name != a.name) continue;
+                const auto wrong = kind_disagreement(a, d);
+                const std::string key = f.name() + "/" + a.name;
+                if (kind_is_ours().contains(key) || kind_is_an_open_finding().contains(key)) {
+                    if (wrong) used.insert(key);
+                } else if (wrong) {
+                    problems[key + ": " + *wrong].insert(who);
+                }
+            }
+        }
+    };
+    format_census::for_each_module_format(look);
+    format_census::for_each_ported_format(look);
+    for (const auto& [what, who] : problems) {
+        std::string by;
+        for (const auto& w : who) by += (by.empty() ? "" : ", ") + w;
+        INFO(what << "  [" << by << "]");
+        FAIL_CHECK("an ICI declaration's kind differs from the reference's format file");
+    }
+    for (const auto& [key, why] : kind_is_ours()) {
+        INFO(key << " is pinned as a kind of ours, but it now agrees with the reference's file");
+        CHECK(used.contains(key));
+    }
+    for (const auto& [key, why] : kind_is_an_open_finding()) {
+        INFO(key << " is pinned as an open finding (" << why << "), but it now agrees with the reference's "
+                    "file: close the finding and remove the pin");
+        CHECK(used.contains(key));
+    }
+}

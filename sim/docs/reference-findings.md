@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 113
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -5346,19 +5346,39 @@ should not spend it again.
   the earth goes onto the top object"); `netlab_wlan_11e_moving` (each station loses BSS 1 within
   one beacon interval of the reference's time in seed 1415).
 
-### W64 — after the first roam the two QAPs forward more, and the global media access delay is three times the reference's
+### W64 — after the first roam the two QAPs forwarded more, and the global media access delay was three times the reference's: our stations had the access points' buffer
 
-- **Module:** refport (case WLAN-11e_study)
-- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides; its cause is
-  not established
-- **Reference:** `wlan_mac_hcf.pr.c:11202-11330` (`wlan_hcf_sv_reset`: the frames a station could
+- **Module:** validate (the case's builder; opened under refport, case WLAN-11e_study)
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- the cause was ours, in the case and not
+  in the model: `sim/modules/validate/src/case_wlan_11e.cpp` gave every node a `Buffer Size` of
+  2 024 000 bits, which the `.nt.m` sets on the three access points only. Opened 2026-12-31 with its
+  cause not established.
+- **The cause and the fix (2027-01-01):** `WLAN-11e_study.nt.m` holds 2 024 000 (big-endian, as
+  the file stores an integer) in the records of `nQAP` and the two QAPs and in no station's record;
+  a station keeps `wlan_dispatch`'s declared default, 256 000 (`sim/modules/refport/src/ref_prm_defaults.inc`).
+  The reference's `wlan_mac_hcf.pr.c:2466-2471` drops a higher-layer packet when the queued bits
+  plus its own would pass that buffer, so while a station scans around a roam the reference's
+  keeps about 21 of its 12 000-bit packets and ours kept about eight times as many, and sent them
+  after joining, seconds late. The builder now sets 256 000 on a station, red first
+  (`netlab_wlan_11e_tests`, "WLAN-11e_study: each node's buffer is the .nt.m's, 2 024 000 bits at an
+  access point and 256 000 at a station"). At `16b408f8` (the merge with main `71a68ab4`, Release
+  GCC 15.2, `reduce11e.py` and `band_rule.py` against the capture, 2027-01-01) all 79 statistics
+  are equal (9) or inside their bands (70); the seven of this finding read, over [180, 720): the
+  global media access delay 0.010840 s against 0.011010 (-1.54 %), the global delay -1.04 %, the
+  Reversed and Default QAPs' delay -0.71 and -1.26 %, their throughput +0.61 and -0.12 %, the global
+  throughput +0.05 %. Seed 1415 has 88 media access delays over 1 s summing to 1 209 s against the
+  reference's 84 and 1 147 s, as many in each 10 s bin. The guard that would have caught it at
+  setup is `sim/tools/opnet/probes/ntm_attr_check.py` (case notes, section 2). Case notes:
+  `sim/validation/cases/wlan-11e-study.md`, section 15.
+- **Reference:** `wlan_mac_hcf.pr.c:2466-2471` (the buffer test that drops a higher-layer packet)
+  under the node records of `WLAN-11e_study.nt.m`; first looked for in `wlan_mac_hcf.pr.c:11202-11330` (`wlan_hcf_sv_reset`: the frames a station could
   not send in its old BSS are recovered for the new one, or discarded) and `:8944-8955` (an access
   point hands a frame whose destination is outside its BSS to its higher layer, and counts it in
   its throughput and delay).
-- **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
-  product's kernel and medium (`sim/modules/wireless/src/medium.cpp`).
-- **What differs:** over [180, 720), twenty-run means, ours then the reference's: the Default
-  QAP's throughput 24 274 and 19 739 bit/s (+23.0 %, band 6 %), the Reversed QAP's 14 920 and
+- **Ours:** `sim/modules/validate/src/case_wlan_11e.cpp`, the case's builder; the model is the
+  reference's code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`).
+- **What differs:** nothing since the fix. Until then, over [180, 720), twenty-run means, ours then
+  the reference's: the Default QAP's throughput 24 274 and 19 739 bit/s (+23.0 %, band 6 %), the Reversed QAP's 14 920 and
   10 505 (+42.0 %, band 7 %), the global throughput 756 771 and 746 440 (+1.38 %, band 0.7 %), the
   global media access delay 0.0318 and 0.0110 s (+189 %, band 20 %). The Reversed and Default
   QAPs' delay, over our samples W65 leaves finite: 2.80 and 1.85 s against the reference's 1.24 and
@@ -5436,12 +5456,20 @@ should not spend it again.
   packet body"); `netlab_wlan_11e_moving` (no delay of the 300 s run that is not a time; red
   before the fix at the Default QAP).
 
-### W66 — Background-2's delay after the first roam is 3.2 to 3.5 % above the reference's, 4.4 to 4.6 standard errors
+### W66 — Background-2's delay after the first roam was 3.2 to 3.5 % above the reference's, 4.4 to 4.6 standard errors: W64's buffer
 
-- **Module:** refport (case WLAN-11e_study)
-- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides, in two
-  builds; its cause is not established, and it may share W64's. The band rule's rounding puts it
-  outside its band in one build and inside in the other (below).
+- **Module:** validate (the case's builder; opened under refport, case WLAN-11e_study)
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- it had W64's cause, the stations'
+  2 024 000-bit buffer where the `.nt.m` leaves them at 256 000. At W64's fix (`16b408f8`, Release
+  GCC 15.2, 2027-01-01) Background-2's delay over [180, 720) is 0.008155 s against 0.008093,
+  +0.76 %, 1.79 standard errors, inside a 2 % band; in the 18 draws below it was +1.71 to +3.47 %
+  and never under 4.1 standard errors. Under 8 salts of the name key at `3ad80159` it reads +0.85 %
+  on average (+0.63 to +1.10 %, mean z 1.92), inside its band in all 8: about two thirds of the
+  old excess was the buffer. What is left leans high in every draw, and every draw is compared with
+  the same twenty reference runs, whose own mean is one draw (K212 was that), so it is recorded in
+  the case notes (`sim/validation/cases/wlan-11e-study.md`, section 15) and not filed; a fresh
+  reference capture that leaves it at a mean z of 2 or more would reopen it. Opened 2026-12-31
+  with its cause not established.
 - **Reference:** `wlan_mac_hcf.pr.c:9874-9908` (`wlan_hcf_accepted_frame_stats_update`, the
   delay of each frame handed up).
 - **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
@@ -15582,7 +15610,7 @@ should not spend it again.
   `llm_mac_table`). The audit
   (`sim/tools/opnet/ref_state_kinds.tsv`) classifies both statics `network`, and so
   `sim/modules/refport/src/ref_network_wide_models.inc` marks llm_mac network-wide. The FSM
-  therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-235`).
+  therefore refuses it by name in more than one partition (`sim/modules/refport/src/refport_fsm.cpp:225-240`).
 - **What differs:** nothing, by design: our job is to run the reference's code as written. In one
   partition, the event order across LANs is deterministic here as it is in the reference. Across
   partitions the order would not be, and that is what the refusal prevents.
@@ -16372,8 +16400,10 @@ should not spend it again.
 
 ### K191 — `op_topo_assoc` walks a module's input streams in another order
 
-- **Module:** process
-- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe)
+- **Module:** process; model
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- the device documents list each node
+  model's streams in its object order, and the twin prints the reference's two lines of run `k`
+  and the two of run `r`. Opened 2026-12-30 from run `k` of the `node-link-fail` probe.
 - **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: `:317` `NLNF QUEUED node=s1 module=eth_mac_intf t=2.125
   instreams=2 : [1]=empty [0]=waiting` and `:319` `NLNF QUEUED node=s1 module=mac t=2.125
   instreams=5 : [3]=empty [0]=empty [2]=empty [5]=empty [4]=empty`. Each `[n]` is the `dest
@@ -16382,13 +16412,28 @@ should not spend it again.
 - **Ours:** `sim/modules/process/src/kp.cpp` (`op_topo_assoc`), on the device library's
   `ethernet_station_adv` (`sim/modules/model/library/devices/ethernet.json`)
 - **What differs:** the reference answers a module's input streams in an order that is not their
-  index order (for `mac`: 3, 0, 2, 5, 4; for `eth_mac_intf`: 1, 0) -- most likely the node model's
-  order of its stream objects, which is not read here; ours in input-index order (`[0]=empty
-  [2]=empty [3]=empty [4]=empty [5]=empty`). The set is the same.
+  index order (for `mac`: 3, 0, 2, 5, 4; for `eth_mac_intf`: 1, 0); ours answered them in the
+  document's order, which was the extract's (by source module, then source index): `[0]=empty
+  [2]=empty [3]=empty [4]=empty [5]=empty`. The set was the same. The reference's order is the
+  node model's object order: in the generated program of `ethernet_station_adv.nd.m`
+  (`~/netlab-oracles/opnet/ema/nodes/ethernet_station_adv.em.c`) `mac`'s input streams are
+  `obj [28]`, `[31]`, `[54]`, `[57]` and `[60]`, of `dest stream` 3, 0, 2, 5 and 4, and
+  `eth_mac_intf`'s `obj [34]` and `[37]`, of 1 and 0.
+- **Fixed (2027-01-01, branch `sim/k191-stream-order`):** the extractor
+  (`~/netlab-oracles/opnet/ema/tools/ndstruct.py`) reports each stream's `object`, as it has each
+  module's since K192, and `sim/tools/opnet/nodelib_import.py` lists a node model's streams by it
+  and refuses an extract without it. `device_instance` creates the streams in the document's order,
+  and `Network::associations` walks them in creation order, so nothing in the kernel changed.
+  Regenerated: 352 of the 401 node models in 36 documents change the order of their streams and
+  nothing else (node-models.md section 1). `netlab_device_store` dumps the same 238,592 lines
+  before and after (243 devices built, 158 refused). Against the reference's capture, the twin's
+  differing lines fall from 22 to 18 in run `k` and from 9 to 5 in run `r`; the other runs have no
+  `QUEUED` line.
 - **Observable:** a model that walks its input streams with `op_topo_assoc` and stops at the first
-  match, or builds a table in that order; none of this product's ported models is known to depend
-  on it.
-- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.
+  match, or builds a table in that order: four ported sources walk `OPC_TOPO_ASSOC_IN` over streams
+  (`llm_mac.pr.c`, `ams_support_v2.ex.c`, `frms_mgmt_v2.pr.c`, `oms_buffer_pool_demo.pr.c`).
+- **Tests:** `netlab_nlnf_probe_tests "[nlnf][order]"` (the reference's two `QUEUED` lines of run
+  `k`), `sim/tools/opnet/test_nodelib_import.py` (object order and the refusal).
 
 ### K192 — a library node's modules take their begsim and failure interrupts in name order, not the node model's
 
@@ -16734,50 +16779,80 @@ should not spend it again.
 - **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
   `netlab_device_coverage_tests` shows it.
 
-### K212 — on the reference's PCF_vs_DCF ours reads low, offered load included, whatever random streams the modules are given
+### K212 — on the reference's PCF_vs_DCF ours read low, offered load included: the reference's first capture drew large packets
 
 - **Module:** validate (the case `wlan-pcf-vs-dcf`), refport (the reference's WLAN MAC), apps
   (`bursty_source`, the case's traffic source)
-- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown and not looked
-  for. No statistic of the case fails; this is a bias inside the bands, seen only because the
-  case was run under 32 assignments of random streams to modules where its gate runs one
-- **Reference:** `wireless_lan/wlan_mac.pr.c` under `bursty_source.pr.c`, as the reference ran
-  them in its own PCF_vs_DCF: the twenty-run capture of 2026-12-24
-  (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 3). Those twenty runs are one draw
-  themselves: the standard error of the reference's mean global load is 0.20 % of it (660 of
-  331 357 bit/s), so our -0.56 % is 2.8 of the REFERENCE's own standard errors and a second
-  capture could move the centre this finding is measured from.
-- **Ours:** `sim/modules/validate/src/case_wlan_pcf.cpp`, the same twenty seeds.
-- **What differs:** the twenty-seed means, over many re-draws. Measured 2026-12-31, GCC 15.2
-  Release (a Release build writes the same reports as the Debug one, byte for byte): the
-  twenty seeds under 16 salts of the object-id stream key at `cae27278` and under 16 salts of
-  the name key at `962e0e2b` (`sim/docs/rng.md`; the salts are a measurement patch, not
-  committed). Mean and standard deviation over the 16 salts, as a difference from the
-  reference's mean, and in how many of the 16 ours was below it:
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- the cause is the reference's own draw:
+  the twenty-run capture of 2026-12-24 that the case's reference file was derived from drew
+  packet sizes 0.40 % above the mean its attributes declare. A second capture of the same scenario
+  on twenty fresh seeds (2027-01-01) drew them at the declared mean, and against it the lean of
+  ours shrinks to inside the reference's own spread. Opened 2026-12-31, when it read "cause
+  unknown". No statistic of the case ever failed; this was a bias inside the bands, seen only
+  because the case was run under 32 assignments of random streams to modules where its gate runs
+  one. The gate stays on the declared twenty seeds and its reference file: the second capture was
+  taken because of this finding, so folding it into the gate afterwards would be choosing data
+  after seeing it.
+- **Reference:** `traf_gen/bursty_source.pr.c` feeding `wireless_lan/wlan_mac.pr.c`, as the
+  reference ran them in its own PCF_vs_DCF: the capture of 2026-12-24
+  (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 3) and the replication of 2027-01-01
+  (section 5.2 there). All nine nodes of `WLAN-PCF_vs_DCF.nt.m` are `wlan_station_adv`, whose
+  source is `bursty_source`; every node's `Packet Size` is `exponential (92)` and its interarrival
+  50 packets a second. The installed `bursty_source.pr.m` makes a packet of
+  `floor (outcome) * 8` bits (`bursty_source.pr.c:392-400`), so the declared mean packet is
+  E[floor X] = 1/(e^(1/92) - 1) = 91.501 bytes and the declared offered load
+  9 x 50 x 8 x 91.501 = **329 403 bit/s**.
+- **Ours:** `sim/modules/validate/src/case_wlan_pcf.cpp`, the same twenty seeds;
+  `sim/modules/apps/src/traf_gen.cpp`, whose `bursty_source` drew the packet size before the
+  interarrival until 2027-01-01 and now draws them in the reference's order.
+- **What differs:** nothing any more that the reference's own spread does not cover. The figures
+  that settled it, window [10 s, 60 s), each packet read off the global
+  `Wireless LAN.Load (bits/sec)` vector (it writes a packet's bits and then a zero):
 
-  | statistic | object-id key | name key |
+  | | capture 2026-12-24 | capture 2027-01-01, fresh seeds | declared |
+  |---|---|---|---|
+  | mean packet, zero-size included | 91.863 bytes, +0.40 %, 3.6 standard errors, 17 of 20 runs above | 91.525 bytes, +0.03 %, 0.19 standard errors, 10 of 20 above | 91.501 |
+  | packets a node a second | 50.096 | 50.102 | 50 |
+  | zero-size packets (floor X = 0) | 1.110 % | 1.092 % | 1.081 % |
+  | global load | 331 357 bit/s, +0.59 % | 330 172 bit/s, +0.23 % | 329 403 |
+
+  Every packet size in both is a whole number of bytes, and the zero-size share is the floor's,
+  so the reference floors as ours does. In the second capture no node's mean packet stands out
+  (PCF_wkstn 5 -0.47 % to DCF_wkstn 4 +0.47 %, none beyond 1.2 standard errors), and the sources'
+  global `Traffic Source.Traffic Sent (bits)` sums to exactly the MAC's global load, 330 161 264
+  bits in 450 915 packets each: nothing is added between them. Ours at the same time, the twenty
+  seeds under 16 salts of the name key (`sim/docs/rng.md`; a measurement patch, not committed),
+  GCC 15.2 Release at `de103cb1`, mean over the salts as a difference from each capture:
+
+  | statistic | against 2026-12-24 | against 2027-01-01 |
   |---|---|---|
-  | global load | -0.56 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
-  | global throughput | -0.55 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
-  | global delay | -3.45 ± 1.67 %, 16 of 16 | -3.20 ± 1.07 %, 16 of 16 |
-  | global media access delay | -3.66 ± 1.78 %, 16 of 16 | -3.39 ± 1.14 %, 16 of 16 |
-  | `AP` media access delay | -4.56 ± 2.02 %, 16 of 16 | -4.28 ± 1.30 %, 16 of 16 |
-  | `DCF_wkstn 3` delay | -6.32 ± 2.92 %, 16 of 16 | -5.73 ± 2.18 %, 16 of 16 |
-  | `DCF_wkstn 4` delay | -5.03 ± 3.15 %, 15 of 16 | -4.42 ± 2.44 %, 16 of 16 |
-  | `PCF_wkstn 6` media access delay | -1.96 ± 0.80 %, 16 of 16 | -1.80 ± 0.67 %, 16 of 16 |
-  | `PCF_wkstn 2` media access delay | -1.02 ± 0.74 %, 15 of 16 | -1.12 ± 0.47 %, 16 of 16 |
-  | `PCF_wkstn 8` delay | -3.76 ± 2.52 %, 15 of 16 | -3.85 ± 2.24 %, 14 of 16 |
+  | global load | -0.50 %, 16 of 16 low | -0.14 %, 13 of 16 low |
+  | global delay | -3.01 % | -1.16 % |
+  | global media access delay | -3.21 % | -1.23 % |
+  | `AP` media access delay | -4.04 % | -1.13 % |
+  | `DCF_wkstn 3` delay | -5.82 % | -1.71 % |
+  | `DCF_wkstn 4` media access delay | -2.06 % | -3.92 %, 16 of 16 low |
+  | `PCF_wkstn 8` delay | -3.79 % | -3.55 %, 15 of 16 low |
 
-  The two keys give one distribution (no statistic of the 21 differs between them by two
-  standard errors; the largest is 1.77), so this is not something a stream key does.
-- **Observable:** the case's comparison. At twenty seeds it reads 19 to 21 of 21 equivalent
-  inside the bands depending on the draw (27, 4 and 2 of 33 runs), never a fail; the
-  statistics that go inconclusive are media access delays reading low.
-- **Where to look first:** the offered load. It is what the sources generate, it is the least
-  noisy of the 21, and less traffic alone lowers every delay beside it. Whether
-  `bursty_source` draws its on and off periods and interarrivals as the reference's does at
-  this scenario's attributes has not been compared draw for draw. The case document called the
-  same lean "a pattern worth watching across a second capture, not a finding" at one draw.
+  Ours offers about 329 700 bit/s, 0.09 % above the declared load. Against the second capture
+  every gap is inside that capture's own standard error or near it: the load's -0.14 % is 0.6 of
+  it (0.24 %), the global delay's -1.16 % is 0.7 (1.78 %), and the two largest left,
+  `DCF_wkstn 4`'s media access delay and `PCF_wkstn 8`'s delay, are 1.2 (3.34 %) and 1.6
+  (2.17 %). The two captures themselves differ by less than two standard errors of their
+  difference on all 21 statistics (largest 1.90, `PCF_wkstn 6` delay).
+  **The draw order, measured on the way:** `bursty_source` drew the packet size before the
+  interarrival, the reference draws the interarrival first; both come from one stream, so the
+  order decides which draw becomes which. It is fixed (red first: `netlab_apps_tests`, "bursty_source
+  draws the interarrival before the packet size, as the reference does (K212)"), and it was not
+  the cause: paired over the same 16 salts the fix moves the global load by +0.12 ± 0.30 %
+  (t 1.59) and no statistic of the 21 by a paired t of 2; the salts read -0.50 ± 0.15 % with it
+  and -0.62 ± 0.17 % without, 16 of 16 low both times. Before it, the object-id stream key at
+  `cae27278` and the name key at `962e0e2b` read -0.56 ± 0.17 % and -0.57 ± 0.20 % (16 salts
+  each), one distribution.
+- **Observable:** the case's comparison, which reads 19 to 21 of 21 equivalent depending on the
+  draw and never a fail; its reference file is the first capture, so ours keeps reading about half
+  a percent low on the load and a few percent low on the delays against it, a fact about that
+  capture and not about ours.
 
 ### K213 — a saturated half-duplex hub of ours carries 1.31 times the textbook efficiency, and the test's 1.3 held by one draw
 
@@ -16863,3 +16938,168 @@ should not spend it again.
   run; on `5ef5c67d` it reported nothing. The validation statistics did not move (the PR says
   which comparison).
 - **Tests:** `netlab_refport_tests` `[k240]`.
+
+### K241 — `op_ici_create` knew only the ICI formats a module of ours declares, not the installation's
+
+- **Module:** refport (`sim/modules/refport/src/opnet_c_shim.cpp`, `op_ici_create`); found
+  2026-12-31 ranking the bulk census's blocking causes by the devices they hold back
+- **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K241 test
+  fails on main `b22e78b5` (`op_ici_create ("tdma_mac_ind")` is nil) and passes with the fallback
+- **Reference:** `tdma/tdma_mac.pr.c:427-430` creates `tdma_mac_ind` and ends the simulation when
+  that is nil. The reference's kernel creates an ICI of any format whose `.ic.m` is in the
+  installation: 138 files, 610 attributes (`sim/tools/opnet/ici_reference_defaults.tsv`).
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp` `op_ici_create`, and
+  `sim/modules/refport/src/ref_ici_formats.cpp`. Until 2026-12-31 a format was found only in the
+  network's registry, which holds what modules of this product declare by hand (47 of the 138), so
+  a reference model creating any of the other 91 got nil. Now a format the network does not hold is
+  built from the installation's own declaration (`src/ref_ici_formats.inc`, generated from that
+  table by `sim/tools/opnet/ici_default_check.py --write-inc`): an `integer` is a signed integer
+  read through the varargs KPs as a C int, a `double` a double, a `structure` a 64-bit integer that
+  holds the pointer, and a declared default the field's initial value. A format a module declares
+  is still found first and wins; its differences from the file are pinned by name in
+  `netlab_format_agreement_tests`. The formats are built once, immutable, and never written into
+  the network's registry, so a run's partitions can ask concurrently. One file is refused by name:
+  `ip/vpn_init_req.ic.m` declares `type`'s default as `IpC_Rte_IcI_Vpn`, a name defined nowhere in
+  the installation, so what the reference reads for it is not known.
+- **What differs:** nothing known. The reading of each kind is ours, not measured on the
+  reference: in particular that an `integer` attribute's varargs argument is a C int.
+- **Observable:** `tests/test_ref_ici_formats.cpp`: `tdma_mac_ind` reads `dest_addr` -1 and
+  `protocol_type` 0, `umts_control_pkt_ici` reads `arrival_time` -1.0, `app_demand_self`'s
+  `phase_ptr` holds a pointer; with ethernet's formats declared, `mac_request` is ethernet's (it has
+  `vlan_id`), and without them it is the file's (it has `hsrp_info`).
+- **Tests:** `netlab_refport_tests` `[k241]`, `netlab_refport_refuses_ici_vpn_init_req`,
+  `netlab_refport_ici_formats_current`, `netlab_format_agreement_tests` `[k241]`.
+
+### K242 — `op_topo_parent` answered `OPC_OBJID_INVALID` for the top of the hierarchy, where the reference answers `OPC_OBJID_NULL`
+
+- **Module:** refport (`sim/modules/refport/src/opnet_c_shim.cpp`, `op_topo_parent` and
+  `op_id_parent`); found 2026-12-31 looking for the loop behind `smart_mac`'s hang in the bulk
+  census
+- **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K242 test
+  fails on main `b22e78b5` (the climb ends on `OPC_OBJID_INVALID`) and passes now
+- **Reference:** two answers, read from `utilities/oms/oms_tan.ex.c:220-224` and its other callers.
+  `OPC_OBJID_NULL` (-3) for an object with no parent and `OPC_OBJID_INVALID` for an id that names
+  no object: `utilities/oms/oms_tan.ex.c:220-224` ("Top subnet is defined as a subnet without parent") stops
+  at `OPC_OBJID_NULL` and guards against `OPC_OBJID_INVALID` separately, and
+  `wireless/smac/smart_mac.pr.c:468-503` climbs
+  `while ((parent_objid = op_topo_parent (child_objid)) != OPC_OBJID_NULL)`. `op_id_parent` is the
+  same primitive (`kernel_include/op_kp_cover.h:511`, `#define op_id_parent prim_topo_parent`).
+- **Ours:** `sim/modules/refport/src/opnet_c_shim.cpp`, `parent_c`. The KP already told the two
+  apart (`KpError::NotFound` and `KpError::InvalidObject`); the C shim answered
+  `OPC_OBJID_INVALID` for both, and `OPC_OBJID_INVALID`'s parent is `OPC_OBJID_INVALID`, so
+  `smart_mac`'s climb never ended. It answers `OPC_OBJID_NULL` for the first now.
+- **What differs:** nothing known. Before, `oms_tan_hname_get` also prepended the name of the
+  object at the top, which the reference's loop leaves out.
+- **Observable:** `tests/test_k242_topo_parent.cpp`: smart_mac's climb from a module ends on
+  `OPC_OBJID_NULL` under both names, and an invalid id still reads `OPC_OBJID_INVALID`.
+- **Tests:** `netlab_refport_tests` `[k242]`.
+
+### K243 — a reference file that read `vos.h` before `opnet.h` was compiled in the kernel's call-stack tracing mode
+
+- **Module:** refport (`sim/modules/refport/CMakeLists.txt`, the `target_compile_definitions` of
+  `netlab_refport`, and `sim/modules/refport/include/prg_types.h`); found 2026-12-31 looking for
+  why `fc_trans` and `fc_rtebrowse` needed `VosI_Globals` and
+  `Vos_Error_Fstack_Discrepancy_Detected`
+- **Status:** closed 2026-12-31 by `sim/shim-run-causes`, VERIFIED BY RUNNING IT -- the K243 probe
+  does not compile on main `b22e78b5` (its `#error`: `VOSD_NO_FIN` not set before the first
+  header) and its FIN/FRET link and run now
+- **Reference:** `vos.h` has two modes. Its optimised-kernel mode, `VOSD_NO_FIN`, makes FIN, FOUT
+  and FRET a preamble and a braced return; without it they are the kernel's call-stack tracing,
+  which reads `VosI_Globals` (`vos.h:1552-1557`) and calls `Vos_Error_Fstack_Discrepancy_Detected`
+  (`vos.h:755-763`). `vos.h`'s include guard makes a file's first reading of it final.
+- **Ours:** `sim/modules/refport/CMakeLists.txt`. `sim/modules/refport/include/opnet.h:176` sets
+  `VOSD_NO_FIN` before its own `#include <vos.h>`, but `sim/modules/refport/include/prg_types.h`
+  (reached through any prg header) and the verbatim `sim/modules/refport/ref/include/atc.h`,
+  `sim/modules/refport/ref/include/osys_random.h` and `sim/modules/refport/ref/include/oma_export.h`
+  include `sim/modules/refport/ref/include/vos.h` themselves, so a file that includes one of them
+  first read it in the tracing mode: `fc/fc_rtebrowse_supp.ex.c:12` includes
+  `sim/modules/refport/include/prg_mapping.h` first, and fc_trans and fc_rtebrowse stopped at link
+  on the two kernel internals. The target defines `VOSD_NO_FIN` (empty, as
+  `sim/modules/refport/include/opnet.h` does) for every file now, and the flow gate, `sim/tools/opnet/ref_state_audit.py`,
+  `sim/tools/opnet/port_gap.py`, `sim/tools/opnet/census/port_needs.py` and
+  `sim/tools/opnet/bulk_import.py` (`land`) pass it too. The two internals are NOT supplied: the
+  tracing they serve reads kernel state this kernel does not keep.
+- **What differs:** nothing, now. No file compiled into the product before this was in the tracing
+  mode: one that was would not have linked.
+- **Observable:** `tests/test_k243_vos_mode.cpp` over `tests/k243_vos_mode_probe.c`, which
+  includes `prg_mapping.h` first, as `fc_rtebrowse_supp.ex.c` does.
+- **Tests:** `netlab_refport_tests` `[k243]`, `netlab_refport_flow_gate`.
+
+### K244 — `gna_http_sess_info`'s `pkt_id` is a 32-bit integer here and a double in the reference
+
+- **Module:** apps (`sim/modules/apps/src/common.cpp`); found 2027-01-01 by
+  `netlab_format_agreement_tests` `[k241]`, which compares every declared ICI attribute's kind with
+  the reference's format file
+- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kind (the test reports it); no effect
+  on a result today, by reading: nothing of ours writes or reads the attribute
+- **Reference:** `applications/gna_http_cli.pr.c:867` sets `pkt_id` to the cache packet id
+  (`op_ici_attr_set (mgr_ici_ptr, "pkt_id", rcvd_cache_packet_id)`), and
+  `applications/gna_http_sess_info.ic.m` declares it `double`
+  (`sim/tools/opnet/ici_reference_defaults.tsv`).
+- **Ours:** `sim/modules/apps/src/common.cpp:185` declares `FieldDef::int_("pkt_id", 32)`. The
+  HTTP client (`sim/modules/apps/src/http.cpp:188-215`) writes `server_index`, `session_key` and
+  `http_command` and never `pkt_id`: it does not model the reference's cache path, the one writer.
+- **What differs:** the kind. A value of 2^31 or more, which the reference's double holds exactly
+  up to 2^53, would not fit ours.
+- **Observable:** none today. If the cache path is modelled, a cache packet id past 2^31 - 1 would
+  wrap or be refused here where the reference carries it.
+- **Tests:** `netlab_format_agreement_tests` `[k241]`, where it is pinned by this id in
+  `kind_is_an_open_finding()` and fails once it agrees without the pin removed. To close: declare it
+  a double (a one-line change in `sim/modules/apps/src/common.cpp`), red first with a value past
+  2^31 that must round-trip.
+
+### K245 — five ICI attributes the reference declares as a pointer to a struct carry the value here
+
+- **Module:** arp, ip, multicast, ethernet, tcp; found 2027-01-01 by `netlab_format_agreement_tests`
+  `[k241]`
+- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kinds (the test reports them); kept on
+  purpose, and the reachability below is by reading, PLAUSIBLE until a run delivers one
+- **Reference:** `ip/ams_ipif_v4.pr.c:1082` reads `next_addr` as a pointer: `ip/ip_arp_req_v4.ic.m`
+  `next_addr`, `base/mac_request.ic.m` `vlan_tag`, `tcp/tcp_command_v3.ic.m` `local_addr` and
+  `rem_addr`, and `tcp/tcp_open_ind_inet.ic.m` `rem addr` are `structure` attributes (`sim/tools/opnet/ici_reference_defaults.tsv`): a pointer,
+  to an `InetT_Address` (`include/ip_addr_v4.h`) or an `OmsT_Vlan_Tag`. Readers take it with
+  `op_ici_attr_get_ptr` or the varargs `op_ici_attr_get` into a pointer:
+  `ip/ams_ipif_v4.pr.c:1082`, `ip/ip_rte_support.ex.c:10962`, `umts/umts_sgsn.pr.c:3962` for
+  `next_addr`; `fddi/fddi_mac_v4.pr.c:1381` and `:3088`, `tr/tr_llc_interface_v2.pr.c:186` for
+  `vlan_tag`.
+- **Ours:** the value, by design: a pointer value must not reach a result (`sim/CONTRACT.md`).
+  `sim/modules/ip/include/netlab/ip/formats.hpp` and `sim/modules/arp/include/netlab/arp/formats.hpp`
+  carry the next hop in `next_addr family`, `next_addr` (an unsigned 32-bit integer) and
+  `next_addr v6` (`sim/docs/spec-ethernet-arp.md` section 13.8);
+  `sim/modules/ethernet/src/formats.cpp:77-88` carries the VLAN in `vlan_id`, `vlan_tag_set` and
+  `vlan_tag_pri`, with `vlan_tag` a signed 32-bit integer of ours; `sim/modules/tcp/src/formats.cpp:74-89`
+  holds the three addresses as unsigned 32-bit integers.
+- **What differs:** the kind, and with it THE HAZARD: a ported reference process that received one
+  of these ICIs from a module of ours would read an integer as a pointer. Through the C shim
+  (`sim/modules/refport/src/opnet_c_shim.cpp`), `op_ici_attr_get_ptr` on one of the unsigned ones
+  answers the address itself as the pointer (the KP's `op_ici_attr_get_ptr`,
+  `sim/modules/process/src/kp.cpp:1383`, turns an unsigned value into a pointer), which the
+  reader then dereferences; the varargs `op_ici_attr_get` on the signed `vlan_tag` writes a C int
+  into the low half of the reader's pointer.
+- **Observable:** none today, because no ported reference model can receive one of these ICIs from
+  a module of ours (read 2027-01-01 on `sim/shim-run-causes`, grepping `sim/modules/refport/ref/src`
+  for each format's and each attribute's name, and the device library for the models around each
+  reader):
+  - `ip_arp_req_v4`: no ported file creates it. Its three readers run beside our `ip_dispatch`
+    (41 devices hold `ams_ipif_v4`, 4 `umts_sgsn`), but our IP installs the ICI only on an
+    interface whose stream reaches our own `ip_arp_v4` (`sim/modules/ip/src/iface_plan.cpp`, the
+    `to_arp` rule of finding K175; `forwarding.cpp:737`, `output_iface.cpp:276`), so none of the
+    three receives it from us. `ip_rte_support.ex.c:10962` is reached only from those three.
+  - `mac_request`: five ported files create it (`fddi_mac_interface`, `rpg_flow`,
+    `rpg_onoff_source`, `rpg_source`, `tr_mac_interface`) and send it down; none reads one. Of the
+    readers, `tr_llc_interface_v2` is in no device, and `fddi_mac_v4` runs beside our
+    `bridge_dispatch_v2` in 13 devices (the `fddi*_bridge_adv`, `fddi*_switch_adv` and
+    `fddi*_layer4_switch_adv` families and the mixed `eth*_fddi*_tr*_switch_adv` ones), which does
+    hand it our `mac_request`; but `fddi_mac_v4` asks for `vlan_id` first
+    (`fddi_mac_v4.pr.c:1363`, `:3070`) and reads `vlan_tag` only when there is none, and our
+    `mac_request` declares `vlan_id`. Our ARP hands a MAC `ip_mac_req`, which has no `vlan_tag`.
+  - `tcp_command_v3` and `tcp_open_ind_inet`: no ported file names either format, and none reads
+    `local_addr` or `rem addr`; the one `rem_addr` read (`umts/umts_gtp.pr.c:3109`) takes a UDP
+    indication's ICI, not a TCP one.
+  The pin is safe while that holds. It stops holding when a ported model that reads one of these
+  attributes is given a path from a module of ours that carries it -- our IP marking another
+  module Smart, our `mac_request` losing `vlan_id`, or a ported TCP client -- and then the
+  attribute needs a materialiser (`register_ici_struct`, as `oms_job_data` and the IP indications
+  have) or the ICI a refusal by name.
+- **Tests:** `netlab_format_agreement_tests` `[k241]`, where each of the five is pinned by this id
+  in `kind_is_ours()` and fails once it agrees without the pin removed.

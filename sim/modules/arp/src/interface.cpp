@@ -6,6 +6,8 @@
 #include <set>
 #include <tuple>
 
+#include "netlab/process/confinement.hpp"
+
 namespace netlab::arp {
 namespace {
 
@@ -132,20 +134,25 @@ process::KpStatus bind_address_table_at_start(process::Network& net) {
     if (table == nullptr) return {};
 
     // Finding K177. One node's ARPs share the node's partition. Several nodes' ARPs share one
-    // partition in every run that is not refused when each of those nodes holds a module of one
-    // model confined to one partition (finding K50: such a model's modules in two partitions are
-    // refused by name at their first invocation).
+    // partition in every run that is not refused when the registry's confinement constraints join
+    // all of those nodes into one group (sim/docs/process.md 8.3c): the partitioners of a network
+    // built from a document then put them in one partition, and a layout given by hand that does
+    // not is refused by name at the confined model's first invocation (finding K50). Until
+    // 2026-12-31 this asked for one SAME confined model on every ARP node; a group is the same
+    // answer for that case and also covers models joined by a shared object.
     bool confined = arp_nodes.size() <= 1;
     if (!confined) {
-        const auto& first = models_of_node[*arp_nodes.begin()];
-        for (const std::string& pm : first) {
-            if (!net.models().confined_to_one_partition(pm)) continue;
-            if (std::all_of(arp_nodes.begin(), arp_nodes.end(),
-                            [&](process::ObjId n) { return models_of_node[n].contains(pm); })) {
-                confined = true;
-                break;
-            }
+        std::vector<process::ObjId> nodes;
+        std::vector<std::vector<std::string>> models;
+        for (const auto& [node, held] : models_of_node) {
+            nodes.push_back(node);
+            models.emplace_back(held.begin(), held.end());
         }
+        const process::ConfinementGroups g = process::confinement_groups(net.models(), models);
+        std::set<std::size_t> arp_groups;
+        for (std::size_t i = 0; i < nodes.size(); ++i)
+            if (arp_nodes.contains(nodes[i])) arp_groups.insert(g.group[i]);
+        confined = arp_groups.size() == 1;
     }
     table->set_time0_lookup_may_race(!confined);
     return {};

@@ -42,6 +42,19 @@ const ProcessModelRegistry::AttrDeclarer* ProcessModelRegistry::declarer(std::st
     return it == declarers_.end() ? nullptr : &it->second;
 }
 
+void ProcessModelRegistry::confine_to_one_partition(std::string model) {
+    std::string what = model + " keeps network-wide state in file-scope variables";
+    confine_together({std::move(model)}, std::move(what));
+}
+
+void ProcessModelRegistry::confine_together(std::vector<std::string> models, std::string what) {
+    std::sort(models.begin(), models.end());
+    models.erase(std::unique(models.begin(), models.end()), models.end());
+    if (models.empty()) return;
+    for (const std::string& m : models) confined_models_.insert(m);
+    confinements_.insert(Confinement{std::move(models), std::move(what)});
+}
+
 const ProcessFactory* ProcessModelRegistry::find(std::string_view name) const {
     auto it = m_.find(name);
     return it == m_.end() ? nullptr : &it->second;

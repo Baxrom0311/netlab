@@ -158,7 +158,12 @@ def module_json(m):
 def connections_json(r, problems, name, omitted):
     out = []
     kind = {m['name']: MODULE_KIND[m['kind']] for m in r['modules']}
-    for i, s in enumerate(r['streams']):
+    # The node model's object order, not the extract's source order (finding K191): device_instance
+    # creates the streams in the order the document lists them, and op_topo_assoc answers a
+    # module's streams in creation order, as the reference answers them in object order (measured,
+    # sim/tools/opnet/probes/node-link-fail/run.txt :317 and :319). A stream's default name
+    # `strm_<i>` keeps the extract's index i.
+    for i, s in sorted(enumerate(r['streams']), key=lambda x: x[1]['object']):
         if s['src'] not in kind or s['dst'] not in kind:
             problems.append(f'{name}: stream {i} has an endpoint that is not a module')
             continue
@@ -412,6 +417,11 @@ def main():
         if unordered:
             sys.exit(f'nodelib_import: {r["name"]}: module(s) {",".join(unordered)} carry no object index; '
                      'the extract predates ndstruct.py\'s `object` field (2026-12-30): regenerate it with nd-json.py')
+        # Streams carry theirs too (finding K191), from ndstruct.py of 2027-01-01.
+        unordered = [s.get('name') or f'#{i}' for i, s in enumerate(r['streams']) if not isinstance(s.get('object'), int)]
+        if unordered:
+            sys.exit(f'nodelib_import: {r["name"]}: stream(s) {",".join(unordered)} carry no object index; '
+                     'the extract predates ndstruct.py\'s stream `object` field (2027-01-01): regenerate it with nd-json.py')
         omitted = []
         nm = node_model_json(r, problems, omitted, decls, records)
         by_family.setdefault(r['family'], []).append(nm)

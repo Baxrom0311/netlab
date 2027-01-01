@@ -1394,139 +1394,19 @@
    ],
    "connections": [
     {
-     "name": "hub_to_port_tx00",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 0,
-     "dst_module": "port_tx00",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx01",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 1,
-     "dst_module": "port_tx01",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx02",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 2,
-     "dst_module": "port_tx02",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx03",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 3,
-     "dst_module": "port_tx03",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx04",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 4,
-     "dst_module": "port_tx04",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx05",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 5,
-     "dst_module": "port_tx05",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx06",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 6,
-     "dst_module": "port_tx06",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx07",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 7,
-     "dst_module": "port_tx07",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx08",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 8,
-     "dst_module": "port_tx08",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx09",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 9,
-     "dst_module": "port_tx09",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx10",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 10,
-     "dst_module": "port_tx10",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx11",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 11,
-     "dst_module": "port_tx11",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx12",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 12,
-     "dst_module": "port_tx12",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx13",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 13,
-     "dst_module": "port_tx13",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx14",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 14,
-     "dst_module": "port_tx14",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx15",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 15,
-     "dst_module": "port_tx15",
-     "dst_index": 0
-    },
-    {
      "name": "port_rx00_to_hub",
      "kind": "stream",
      "src_module": "port_rx00",
      "src_index": 0,
      "dst_module": "hub",
+     "dst_index": 0
+    },
+    {
+     "name": "hub_to_port_tx00",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 0,
+     "dst_module": "port_tx00",
      "dst_index": 0
     },
     {
@@ -1538,12 +1418,28 @@
      "dst_index": 1
     },
     {
+     "name": "hub_to_port_tx01",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 1,
+     "dst_module": "port_tx01",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx02_to_hub",
      "kind": "stream",
      "src_module": "port_rx02",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 2
+    },
+    {
+     "name": "hub_to_port_tx02",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 2,
+     "dst_module": "port_tx02",
+     "dst_index": 0
     },
     {
      "name": "port_rx03_to_hub",
@@ -1554,12 +1450,28 @@
      "dst_index": 3
     },
     {
+     "name": "hub_to_port_tx03",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 3,
+     "dst_module": "port_tx03",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx04_to_hub",
      "kind": "stream",
      "src_module": "port_rx04",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 4
+    },
+    {
+     "name": "hub_to_port_tx04",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 4,
+     "dst_module": "port_tx04",
+     "dst_index": 0
     },
     {
      "name": "port_rx05_to_hub",
@@ -1570,12 +1482,28 @@
      "dst_index": 5
     },
     {
+     "name": "hub_to_port_tx05",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 5,
+     "dst_module": "port_tx05",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx06_to_hub",
      "kind": "stream",
      "src_module": "port_rx06",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 6
+    },
+    {
+     "name": "hub_to_port_tx06",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 6,
+     "dst_module": "port_tx06",
+     "dst_index": 0
     },
     {
      "name": "port_rx07_to_hub",
@@ -1586,12 +1514,28 @@
      "dst_index": 7
     },
     {
+     "name": "hub_to_port_tx07",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 7,
+     "dst_module": "port_tx07",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx08_to_hub",
      "kind": "stream",
      "src_module": "port_rx08",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 8
+    },
+    {
+     "name": "hub_to_port_tx08",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 8,
+     "dst_module": "port_tx08",
+     "dst_index": 0
     },
     {
      "name": "port_rx09_to_hub",
@@ -1602,12 +1546,28 @@
      "dst_index": 9
     },
     {
+     "name": "hub_to_port_tx09",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 9,
+     "dst_module": "port_tx09",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx10_to_hub",
      "kind": "stream",
      "src_module": "port_rx10",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 10
+    },
+    {
+     "name": "hub_to_port_tx10",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 10,
+     "dst_module": "port_tx10",
+     "dst_index": 0
     },
     {
      "name": "port_rx11_to_hub",
@@ -1618,12 +1578,28 @@
      "dst_index": 11
     },
     {
+     "name": "hub_to_port_tx11",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 11,
+     "dst_module": "port_tx11",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx12_to_hub",
      "kind": "stream",
      "src_module": "port_rx12",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 12
+    },
+    {
+     "name": "hub_to_port_tx12",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 12,
+     "dst_module": "port_tx12",
+     "dst_index": 0
     },
     {
      "name": "port_rx13_to_hub",
@@ -1634,6 +1610,14 @@
      "dst_index": 13
     },
     {
+     "name": "hub_to_port_tx13",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 13,
+     "dst_module": "port_tx13",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx14_to_hub",
      "kind": "stream",
      "src_module": "port_rx14",
@@ -1642,12 +1626,28 @@
      "dst_index": 14
     },
     {
+     "name": "hub_to_port_tx14",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 14,
+     "dst_module": "port_tx14",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx15_to_hub",
      "kind": "stream",
      "src_module": "port_rx15",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 15
+    },
+    {
+     "name": "hub_to_port_tx15",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 15,
+     "dst_module": "port_tx15",
+     "dst_index": 0
     }
    ],
    "description": "FDDI Hub",
@@ -3284,132 +3284,12 @@
    ],
    "connections": [
     {
-     "name": "fddi_switch_to_mac_00",
+     "name": "rx_00_to_mac_00",
      "kind": "stream",
-     "src_module": "fddi_switch",
+     "src_module": "rx_00",
      "src_index": 0,
      "dst_module": "mac_00",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_01",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 1,
-     "dst_module": "mac_01",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_02",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 2,
-     "dst_module": "mac_02",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_03",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 3,
-     "dst_module": "mac_03",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_04",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 4,
-     "dst_module": "mac_04",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_05",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 5,
-     "dst_module": "mac_05",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_06",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 6,
-     "dst_module": "mac_06",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_07",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 7,
-     "dst_module": "mac_07",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_08",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 8,
-     "dst_module": "mac_08",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_09",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 9,
-     "dst_module": "mac_09",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_10",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 10,
-     "dst_module": "mac_10",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_11",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 11,
-     "dst_module": "mac_11",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_12",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 12,
-     "dst_module": "mac_12",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_13",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 13,
-     "dst_module": "mac_13",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_14",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 14,
-     "dst_module": "mac_14",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_15",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 15,
-     "dst_module": "mac_15",
-     "dst_index": 1
+     "dst_index": 0
     },
     {
      "name": "mac_00_to_tx_00",
@@ -3425,6 +3305,22 @@
      "src_module": "mac_00",
      "src_index": 1,
      "dst_module": "fddi_switch",
+     "dst_index": 0
+    },
+    {
+     "name": "fddi_switch_to_mac_00",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 0,
+     "dst_module": "mac_00",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_01_to_mac_01",
+     "kind": "stream",
+     "src_module": "rx_01",
+     "src_index": 0,
+     "dst_module": "mac_01",
      "dst_index": 0
     },
     {
@@ -3444,6 +3340,22 @@
      "dst_index": 1
     },
     {
+     "name": "fddi_switch_to_mac_01",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 1,
+     "dst_module": "mac_01",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_02_to_mac_02",
+     "kind": "stream",
+     "src_module": "rx_02",
+     "src_index": 0,
+     "dst_module": "mac_02",
+     "dst_index": 0
+    },
+    {
      "name": "mac_02_to_tx_02",
      "kind": "stream",
      "src_module": "mac_02",
@@ -3458,6 +3370,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 2
+    },
+    {
+     "name": "fddi_switch_to_mac_02",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 2,
+     "dst_module": "mac_02",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_03_to_mac_03",
+     "kind": "stream",
+     "src_module": "rx_03",
+     "src_index": 0,
+     "dst_module": "mac_03",
+     "dst_index": 0
     },
     {
      "name": "mac_03_to_tx_03",
@@ -3476,6 +3404,22 @@
      "dst_index": 3
     },
     {
+     "name": "fddi_switch_to_mac_03",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 3,
+     "dst_module": "mac_03",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_04_to_mac_04",
+     "kind": "stream",
+     "src_module": "rx_04",
+     "src_index": 0,
+     "dst_module": "mac_04",
+     "dst_index": 0
+    },
+    {
      "name": "mac_04_to_tx_04",
      "kind": "stream",
      "src_module": "mac_04",
@@ -3490,6 +3434,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 4
+    },
+    {
+     "name": "fddi_switch_to_mac_04",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 4,
+     "dst_module": "mac_04",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_05_to_mac_05",
+     "kind": "stream",
+     "src_module": "rx_05",
+     "src_index": 0,
+     "dst_module": "mac_05",
+     "dst_index": 0
     },
     {
      "name": "mac_05_to_tx_05",
@@ -3508,6 +3468,22 @@
      "dst_index": 5
     },
     {
+     "name": "fddi_switch_to_mac_05",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 5,
+     "dst_module": "mac_05",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_06_to_mac_06",
+     "kind": "stream",
+     "src_module": "rx_06",
+     "src_index": 0,
+     "dst_module": "mac_06",
+     "dst_index": 0
+    },
+    {
      "name": "mac_06_to_tx_06",
      "kind": "stream",
      "src_module": "mac_06",
@@ -3522,6 +3498,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 6
+    },
+    {
+     "name": "fddi_switch_to_mac_06",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 6,
+     "dst_module": "mac_06",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_07_to_mac_07",
+     "kind": "stream",
+     "src_module": "rx_07",
+     "src_index": 0,
+     "dst_module": "mac_07",
+     "dst_index": 0
     },
     {
      "name": "mac_07_to_tx_07",
@@ -3540,6 +3532,22 @@
      "dst_index": 7
     },
     {
+     "name": "fddi_switch_to_mac_07",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 7,
+     "dst_module": "mac_07",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_08_to_mac_08",
+     "kind": "stream",
+     "src_module": "rx_08",
+     "src_index": 0,
+     "dst_module": "mac_08",
+     "dst_index": 0
+    },
+    {
      "name": "mac_08_to_tx_08",
      "kind": "stream",
      "src_module": "mac_08",
@@ -3554,6 +3562,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 8
+    },
+    {
+     "name": "fddi_switch_to_mac_08",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 8,
+     "dst_module": "mac_08",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_09_to_mac_09",
+     "kind": "stream",
+     "src_module": "rx_09",
+     "src_index": 0,
+     "dst_module": "mac_09",
+     "dst_index": 0
     },
     {
      "name": "mac_09_to_tx_09",
@@ -3572,6 +3596,22 @@
      "dst_index": 9
     },
     {
+     "name": "fddi_switch_to_mac_09",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 9,
+     "dst_module": "mac_09",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_10_to_mac_10",
+     "kind": "stream",
+     "src_module": "rx_10",
+     "src_index": 0,
+     "dst_module": "mac_10",
+     "dst_index": 0
+    },
+    {
      "name": "mac_10_to_tx_10",
      "kind": "stream",
      "src_module": "mac_10",
@@ -3586,6 +3626,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 10
+    },
+    {
+     "name": "fddi_switch_to_mac_10",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 10,
+     "dst_module": "mac_10",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_11_to_mac_11",
+     "kind": "stream",
+     "src_module": "rx_11",
+     "src_index": 0,
+     "dst_module": "mac_11",
+     "dst_index": 0
     },
     {
      "name": "mac_11_to_tx_11",
@@ -3604,6 +3660,22 @@
      "dst_index": 11
     },
     {
+     "name": "fddi_switch_to_mac_11",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 11,
+     "dst_module": "mac_11",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_12_to_mac_12",
+     "kind": "stream",
+     "src_module": "rx_12",
+     "src_index": 0,
+     "dst_module": "mac_12",
+     "dst_index": 0
+    },
+    {
      "name": "mac_12_to_tx_12",
      "kind": "stream",
      "src_module": "mac_12",
@@ -3618,6 +3690,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 12
+    },
+    {
+     "name": "fddi_switch_to_mac_12",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 12,
+     "dst_module": "mac_12",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_13_to_mac_13",
+     "kind": "stream",
+     "src_module": "rx_13",
+     "src_index": 0,
+     "dst_module": "mac_13",
+     "dst_index": 0
     },
     {
      "name": "mac_13_to_tx_13",
@@ -3636,6 +3724,22 @@
      "dst_index": 13
     },
     {
+     "name": "fddi_switch_to_mac_13",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 13,
+     "dst_module": "mac_13",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_14_to_mac_14",
+     "kind": "stream",
+     "src_module": "rx_14",
+     "src_index": 0,
+     "dst_module": "mac_14",
+     "dst_index": 0
+    },
+    {
      "name": "mac_14_to_tx_14",
      "kind": "stream",
      "src_module": "mac_14",
@@ -3650,6 +3754,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 14
+    },
+    {
+     "name": "fddi_switch_to_mac_14",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 14,
+     "dst_module": "mac_14",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_15_to_mac_15",
+     "kind": "stream",
+     "src_module": "rx_15",
+     "src_index": 0,
+     "dst_module": "mac_15",
+     "dst_index": 0
     },
     {
      "name": "mac_15_to_tx_15",
@@ -3668,132 +3788,12 @@
      "dst_index": 15
     },
     {
-     "name": "rx_00_to_mac_00",
+     "name": "fddi_switch_to_mac_15",
      "kind": "stream",
-     "src_module": "rx_00",
-     "src_index": 0,
-     "dst_module": "mac_00",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_01_to_mac_01",
-     "kind": "stream",
-     "src_module": "rx_01",
-     "src_index": 0,
-     "dst_module": "mac_01",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_02_to_mac_02",
-     "kind": "stream",
-     "src_module": "rx_02",
-     "src_index": 0,
-     "dst_module": "mac_02",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_03_to_mac_03",
-     "kind": "stream",
-     "src_module": "rx_03",
-     "src_index": 0,
-     "dst_module": "mac_03",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_04_to_mac_04",
-     "kind": "stream",
-     "src_module": "rx_04",
-     "src_index": 0,
-     "dst_module": "mac_04",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_05_to_mac_05",
-     "kind": "stream",
-     "src_module": "rx_05",
-     "src_index": 0,
-     "dst_module": "mac_05",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_06_to_mac_06",
-     "kind": "stream",
-     "src_module": "rx_06",
-     "src_index": 0,
-     "dst_module": "mac_06",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_07_to_mac_07",
-     "kind": "stream",
-     "src_module": "rx_07",
-     "src_index": 0,
-     "dst_module": "mac_07",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_08_to_mac_08",
-     "kind": "stream",
-     "src_module": "rx_08",
-     "src_index": 0,
-     "dst_module": "mac_08",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_09_to_mac_09",
-     "kind": "stream",
-     "src_module": "rx_09",
-     "src_index": 0,
-     "dst_module": "mac_09",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_10_to_mac_10",
-     "kind": "stream",
-     "src_module": "rx_10",
-     "src_index": 0,
-     "dst_module": "mac_10",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_11_to_mac_11",
-     "kind": "stream",
-     "src_module": "rx_11",
-     "src_index": 0,
-     "dst_module": "mac_11",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_12_to_mac_12",
-     "kind": "stream",
-     "src_module": "rx_12",
-     "src_index": 0,
-     "dst_module": "mac_12",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_13_to_mac_13",
-     "kind": "stream",
-     "src_module": "rx_13",
-     "src_index": 0,
-     "dst_module": "mac_13",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_14_to_mac_14",
-     "kind": "stream",
-     "src_module": "rx_14",
-     "src_index": 0,
-     "dst_module": "mac_14",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_15_to_mac_15",
-     "kind": "stream",
-     "src_module": "rx_15",
-     "src_index": 0,
+     "src_module": "fddi_switch",
+     "src_index": 15,
      "dst_module": "mac_15",
-     "dst_index": 0
+     "dst_index": 1
     }
    ],
    "description": "FDDI Switch",
@@ -6576,267 +6576,19 @@
    ],
    "connections": [
     {
-     "name": "hub_to_port_tx00",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 0,
-     "dst_module": "port_tx00",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx01",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 1,
-     "dst_module": "port_tx01",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx02",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 2,
-     "dst_module": "port_tx02",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx03",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 3,
-     "dst_module": "port_tx03",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx04",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 4,
-     "dst_module": "port_tx04",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx05",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 5,
-     "dst_module": "port_tx05",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx06",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 6,
-     "dst_module": "port_tx06",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx07",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 7,
-     "dst_module": "port_tx07",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx08",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 8,
-     "dst_module": "port_tx08",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx09",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 9,
-     "dst_module": "port_tx09",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx10",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 10,
-     "dst_module": "port_tx10",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx11",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 11,
-     "dst_module": "port_tx11",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx12",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 12,
-     "dst_module": "port_tx12",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx13",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 13,
-     "dst_module": "port_tx13",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx14",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 14,
-     "dst_module": "port_tx14",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx15",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 15,
-     "dst_module": "port_tx15",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx16",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 16,
-     "dst_module": "port_tx16",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx17",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 17,
-     "dst_module": "port_tx17",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx18",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 18,
-     "dst_module": "port_tx18",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx19",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 19,
-     "dst_module": "port_tx19",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx20",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 20,
-     "dst_module": "port_tx20",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx21",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 21,
-     "dst_module": "port_tx21",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx22",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 22,
-     "dst_module": "port_tx22",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx23",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 23,
-     "dst_module": "port_tx23",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx24",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 24,
-     "dst_module": "port_tx24",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx25",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 25,
-     "dst_module": "port_tx25",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx26",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 26,
-     "dst_module": "port_tx26",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx27",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 27,
-     "dst_module": "port_tx27",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx28",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 28,
-     "dst_module": "port_tx28",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx29",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 29,
-     "dst_module": "port_tx29",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx30",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 30,
-     "dst_module": "port_tx30",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx31",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 31,
-     "dst_module": "port_tx31",
-     "dst_index": 0
-    },
-    {
      "name": "port_rx00_to_hub",
      "kind": "stream",
      "src_module": "port_rx00",
      "src_index": 0,
      "dst_module": "hub",
+     "dst_index": 0
+    },
+    {
+     "name": "hub_to_port_tx00",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 0,
+     "dst_module": "port_tx00",
      "dst_index": 0
     },
     {
@@ -6848,12 +6600,28 @@
      "dst_index": 1
     },
     {
+     "name": "hub_to_port_tx01",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 1,
+     "dst_module": "port_tx01",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx02_to_hub",
      "kind": "stream",
      "src_module": "port_rx02",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 2
+    },
+    {
+     "name": "hub_to_port_tx02",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 2,
+     "dst_module": "port_tx02",
+     "dst_index": 0
     },
     {
      "name": "port_rx03_to_hub",
@@ -6864,12 +6632,28 @@
      "dst_index": 3
     },
     {
+     "name": "hub_to_port_tx03",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 3,
+     "dst_module": "port_tx03",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx04_to_hub",
      "kind": "stream",
      "src_module": "port_rx04",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 4
+    },
+    {
+     "name": "hub_to_port_tx04",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 4,
+     "dst_module": "port_tx04",
+     "dst_index": 0
     },
     {
      "name": "port_rx05_to_hub",
@@ -6880,12 +6664,28 @@
      "dst_index": 5
     },
     {
+     "name": "hub_to_port_tx05",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 5,
+     "dst_module": "port_tx05",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx06_to_hub",
      "kind": "stream",
      "src_module": "port_rx06",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 6
+    },
+    {
+     "name": "hub_to_port_tx06",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 6,
+     "dst_module": "port_tx06",
+     "dst_index": 0
     },
     {
      "name": "port_rx07_to_hub",
@@ -6896,12 +6696,28 @@
      "dst_index": 7
     },
     {
+     "name": "hub_to_port_tx07",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 7,
+     "dst_module": "port_tx07",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx08_to_hub",
      "kind": "stream",
      "src_module": "port_rx08",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 8
+    },
+    {
+     "name": "hub_to_port_tx08",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 8,
+     "dst_module": "port_tx08",
+     "dst_index": 0
     },
     {
      "name": "port_rx09_to_hub",
@@ -6912,12 +6728,28 @@
      "dst_index": 9
     },
     {
+     "name": "hub_to_port_tx09",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 9,
+     "dst_module": "port_tx09",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx10_to_hub",
      "kind": "stream",
      "src_module": "port_rx10",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 10
+    },
+    {
+     "name": "hub_to_port_tx10",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 10,
+     "dst_module": "port_tx10",
+     "dst_index": 0
     },
     {
      "name": "port_rx11_to_hub",
@@ -6928,12 +6760,28 @@
      "dst_index": 11
     },
     {
+     "name": "hub_to_port_tx11",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 11,
+     "dst_module": "port_tx11",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx12_to_hub",
      "kind": "stream",
      "src_module": "port_rx12",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 12
+    },
+    {
+     "name": "hub_to_port_tx12",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 12,
+     "dst_module": "port_tx12",
+     "dst_index": 0
     },
     {
      "name": "port_rx13_to_hub",
@@ -6944,12 +6792,28 @@
      "dst_index": 13
     },
     {
+     "name": "hub_to_port_tx13",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 13,
+     "dst_module": "port_tx13",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx14_to_hub",
      "kind": "stream",
      "src_module": "port_rx14",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 14
+    },
+    {
+     "name": "hub_to_port_tx14",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 14,
+     "dst_module": "port_tx14",
+     "dst_index": 0
     },
     {
      "name": "port_rx15_to_hub",
@@ -6960,12 +6824,28 @@
      "dst_index": 15
     },
     {
+     "name": "hub_to_port_tx15",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 15,
+     "dst_module": "port_tx15",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx16_to_hub",
      "kind": "stream",
      "src_module": "port_rx16",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 16
+    },
+    {
+     "name": "hub_to_port_tx16",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 16,
+     "dst_module": "port_tx16",
+     "dst_index": 0
     },
     {
      "name": "port_rx17_to_hub",
@@ -6976,12 +6856,28 @@
      "dst_index": 17
     },
     {
+     "name": "hub_to_port_tx17",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 17,
+     "dst_module": "port_tx17",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx18_to_hub",
      "kind": "stream",
      "src_module": "port_rx18",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 18
+    },
+    {
+     "name": "hub_to_port_tx18",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 18,
+     "dst_module": "port_tx18",
+     "dst_index": 0
     },
     {
      "name": "port_rx19_to_hub",
@@ -6992,12 +6888,28 @@
      "dst_index": 19
     },
     {
+     "name": "hub_to_port_tx19",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 19,
+     "dst_module": "port_tx19",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx20_to_hub",
      "kind": "stream",
      "src_module": "port_rx20",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 20
+    },
+    {
+     "name": "hub_to_port_tx20",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 20,
+     "dst_module": "port_tx20",
+     "dst_index": 0
     },
     {
      "name": "port_rx21_to_hub",
@@ -7008,12 +6920,28 @@
      "dst_index": 21
     },
     {
+     "name": "hub_to_port_tx21",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 21,
+     "dst_module": "port_tx21",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx22_to_hub",
      "kind": "stream",
      "src_module": "port_rx22",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 22
+    },
+    {
+     "name": "hub_to_port_tx22",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 22,
+     "dst_module": "port_tx22",
+     "dst_index": 0
     },
     {
      "name": "port_rx23_to_hub",
@@ -7024,12 +6952,28 @@
      "dst_index": 23
     },
     {
+     "name": "hub_to_port_tx23",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 23,
+     "dst_module": "port_tx23",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx24_to_hub",
      "kind": "stream",
      "src_module": "port_rx24",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 24
+    },
+    {
+     "name": "hub_to_port_tx24",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 24,
+     "dst_module": "port_tx24",
+     "dst_index": 0
     },
     {
      "name": "port_rx25_to_hub",
@@ -7040,12 +6984,28 @@
      "dst_index": 25
     },
     {
+     "name": "hub_to_port_tx25",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 25,
+     "dst_module": "port_tx25",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx26_to_hub",
      "kind": "stream",
      "src_module": "port_rx26",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 26
+    },
+    {
+     "name": "hub_to_port_tx26",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 26,
+     "dst_module": "port_tx26",
+     "dst_index": 0
     },
     {
      "name": "port_rx27_to_hub",
@@ -7056,12 +7016,28 @@
      "dst_index": 27
     },
     {
+     "name": "hub_to_port_tx27",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 27,
+     "dst_module": "port_tx27",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx28_to_hub",
      "kind": "stream",
      "src_module": "port_rx28",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 28
+    },
+    {
+     "name": "hub_to_port_tx28",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 28,
+     "dst_module": "port_tx28",
+     "dst_index": 0
     },
     {
      "name": "port_rx29_to_hub",
@@ -7072,6 +7048,14 @@
      "dst_index": 29
     },
     {
+     "name": "hub_to_port_tx29",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 29,
+     "dst_module": "port_tx29",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx30_to_hub",
      "kind": "stream",
      "src_module": "port_rx30",
@@ -7080,12 +7064,28 @@
      "dst_index": 30
     },
     {
+     "name": "hub_to_port_tx30",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 30,
+     "dst_module": "port_tx30",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx31_to_hub",
      "kind": "stream",
      "src_module": "port_rx31",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 31
+    },
+    {
+     "name": "hub_to_port_tx31",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 31,
+     "dst_module": "port_tx31",
+     "dst_index": 0
     }
    ],
    "description": "FDDI Hub",
@@ -7460,43 +7460,19 @@
    ],
    "connections": [
     {
-     "name": "hub_to_port_tx0",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 0,
-     "dst_module": "port_tx0",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx1",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 1,
-     "dst_module": "port_tx1",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx2",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 2,
-     "dst_module": "port_tx2",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx3",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 3,
-     "dst_module": "port_tx3",
-     "dst_index": 0
-    },
-    {
      "name": "port_rx0_to_hub",
      "kind": "stream",
      "src_module": "port_rx0",
      "src_index": 0,
      "dst_module": "hub",
+     "dst_index": 0
+    },
+    {
+     "name": "hub_to_port_tx0",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 0,
+     "dst_module": "port_tx0",
      "dst_index": 0
     },
     {
@@ -7508,6 +7484,14 @@
      "dst_index": 1
     },
     {
+     "name": "hub_to_port_tx1",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 1,
+     "dst_module": "port_tx1",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx2_to_hub",
      "kind": "stream",
      "src_module": "port_rx2",
@@ -7516,12 +7500,28 @@
      "dst_index": 2
     },
     {
+     "name": "hub_to_port_tx2",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 2,
+     "dst_module": "port_tx2",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx3_to_hub",
      "kind": "stream",
      "src_module": "port_rx3",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 3
+    },
+    {
+     "name": "hub_to_port_tx3",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 3,
+     "dst_module": "port_tx3",
+     "dst_index": 0
     }
    ],
    "description": "FDDI Hub",
@@ -13958,516 +13958,12 @@
    ],
    "connections": [
     {
-     "name": "fddi_switch_to_mac_00",
+     "name": "rx_00_to_mac_00",
      "kind": "stream",
-     "src_module": "fddi_switch",
+     "src_module": "rx_00",
      "src_index": 0,
      "dst_module": "mac_00",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_01",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 1,
-     "dst_module": "mac_01",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_02",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 2,
-     "dst_module": "mac_02",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_03",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 3,
-     "dst_module": "mac_03",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_04",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 4,
-     "dst_module": "mac_04",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_05",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 5,
-     "dst_module": "mac_05",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_06",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 6,
-     "dst_module": "mac_06",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_07",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 7,
-     "dst_module": "mac_07",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_08",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 8,
-     "dst_module": "mac_08",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_09",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 9,
-     "dst_module": "mac_09",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_10",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 10,
-     "dst_module": "mac_10",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_11",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 11,
-     "dst_module": "mac_11",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_12",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 12,
-     "dst_module": "mac_12",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_13",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 13,
-     "dst_module": "mac_13",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_14",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 14,
-     "dst_module": "mac_14",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_15",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 15,
-     "dst_module": "mac_15",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_16",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 16,
-     "dst_module": "mac_16",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_17",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 17,
-     "dst_module": "mac_17",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_18",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 18,
-     "dst_module": "mac_18",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_19",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 19,
-     "dst_module": "mac_19",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_20",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 20,
-     "dst_module": "mac_20",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_21",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 21,
-     "dst_module": "mac_21",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_22",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 22,
-     "dst_module": "mac_22",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_23",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 23,
-     "dst_module": "mac_23",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_24",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 24,
-     "dst_module": "mac_24",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_25",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 25,
-     "dst_module": "mac_25",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_26",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 26,
-     "dst_module": "mac_26",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_27",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 27,
-     "dst_module": "mac_27",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_28",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 28,
-     "dst_module": "mac_28",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_29",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 29,
-     "dst_module": "mac_29",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_30",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 30,
-     "dst_module": "mac_30",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_31",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 31,
-     "dst_module": "mac_31",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_32",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 32,
-     "dst_module": "mac_32",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_33",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 33,
-     "dst_module": "mac_33",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_34",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 34,
-     "dst_module": "mac_34",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_35",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 35,
-     "dst_module": "mac_35",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_36",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 36,
-     "dst_module": "mac_36",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_37",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 37,
-     "dst_module": "mac_37",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_38",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 38,
-     "dst_module": "mac_38",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_39",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 39,
-     "dst_module": "mac_39",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_40",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 40,
-     "dst_module": "mac_40",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_41",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 41,
-     "dst_module": "mac_41",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_42",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 42,
-     "dst_module": "mac_42",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_43",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 43,
-     "dst_module": "mac_43",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_44",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 44,
-     "dst_module": "mac_44",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_45",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 45,
-     "dst_module": "mac_45",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_46",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 46,
-     "dst_module": "mac_46",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_47",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 47,
-     "dst_module": "mac_47",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_48",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 48,
-     "dst_module": "mac_48",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_49",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 49,
-     "dst_module": "mac_49",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_50",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 50,
-     "dst_module": "mac_50",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_51",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 51,
-     "dst_module": "mac_51",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_52",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 52,
-     "dst_module": "mac_52",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_53",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 53,
-     "dst_module": "mac_53",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_54",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 54,
-     "dst_module": "mac_54",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_55",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 55,
-     "dst_module": "mac_55",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_56",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 56,
-     "dst_module": "mac_56",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_57",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 57,
-     "dst_module": "mac_57",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_58",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 58,
-     "dst_module": "mac_58",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_59",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 59,
-     "dst_module": "mac_59",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_60",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 60,
-     "dst_module": "mac_60",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_61",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 61,
-     "dst_module": "mac_61",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_62",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 62,
-     "dst_module": "mac_62",
-     "dst_index": 1
-    },
-    {
-     "name": "fddi_switch_to_mac_63",
-     "kind": "stream",
-     "src_module": "fddi_switch",
-     "src_index": 63,
-     "dst_module": "mac_63",
-     "dst_index": 1
+     "dst_index": 0
     },
     {
      "name": "mac_00_to_tx_00",
@@ -14483,6 +13979,22 @@
      "src_module": "mac_00",
      "src_index": 1,
      "dst_module": "fddi_switch",
+     "dst_index": 0
+    },
+    {
+     "name": "fddi_switch_to_mac_00",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 0,
+     "dst_module": "mac_00",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_01_to_mac_01",
+     "kind": "stream",
+     "src_module": "rx_01",
+     "src_index": 0,
+     "dst_module": "mac_01",
      "dst_index": 0
     },
     {
@@ -14502,6 +14014,22 @@
      "dst_index": 1
     },
     {
+     "name": "fddi_switch_to_mac_01",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 1,
+     "dst_module": "mac_01",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_02_to_mac_02",
+     "kind": "stream",
+     "src_module": "rx_02",
+     "src_index": 0,
+     "dst_module": "mac_02",
+     "dst_index": 0
+    },
+    {
      "name": "mac_02_to_tx_02",
      "kind": "stream",
      "src_module": "mac_02",
@@ -14516,6 +14044,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 2
+    },
+    {
+     "name": "fddi_switch_to_mac_02",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 2,
+     "dst_module": "mac_02",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_03_to_mac_03",
+     "kind": "stream",
+     "src_module": "rx_03",
+     "src_index": 0,
+     "dst_module": "mac_03",
+     "dst_index": 0
     },
     {
      "name": "mac_03_to_tx_03",
@@ -14534,6 +14078,22 @@
      "dst_index": 3
     },
     {
+     "name": "fddi_switch_to_mac_03",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 3,
+     "dst_module": "mac_03",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_04_to_mac_04",
+     "kind": "stream",
+     "src_module": "rx_04",
+     "src_index": 0,
+     "dst_module": "mac_04",
+     "dst_index": 0
+    },
+    {
      "name": "mac_04_to_tx_04",
      "kind": "stream",
      "src_module": "mac_04",
@@ -14548,6 +14108,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 4
+    },
+    {
+     "name": "fddi_switch_to_mac_04",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 4,
+     "dst_module": "mac_04",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_05_to_mac_05",
+     "kind": "stream",
+     "src_module": "rx_05",
+     "src_index": 0,
+     "dst_module": "mac_05",
+     "dst_index": 0
     },
     {
      "name": "mac_05_to_tx_05",
@@ -14566,6 +14142,22 @@
      "dst_index": 5
     },
     {
+     "name": "fddi_switch_to_mac_05",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 5,
+     "dst_module": "mac_05",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_06_to_mac_06",
+     "kind": "stream",
+     "src_module": "rx_06",
+     "src_index": 0,
+     "dst_module": "mac_06",
+     "dst_index": 0
+    },
+    {
      "name": "mac_06_to_tx_06",
      "kind": "stream",
      "src_module": "mac_06",
@@ -14580,6 +14172,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 6
+    },
+    {
+     "name": "fddi_switch_to_mac_06",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 6,
+     "dst_module": "mac_06",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_07_to_mac_07",
+     "kind": "stream",
+     "src_module": "rx_07",
+     "src_index": 0,
+     "dst_module": "mac_07",
+     "dst_index": 0
     },
     {
      "name": "mac_07_to_tx_07",
@@ -14598,6 +14206,22 @@
      "dst_index": 7
     },
     {
+     "name": "fddi_switch_to_mac_07",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 7,
+     "dst_module": "mac_07",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_08_to_mac_08",
+     "kind": "stream",
+     "src_module": "rx_08",
+     "src_index": 0,
+     "dst_module": "mac_08",
+     "dst_index": 0
+    },
+    {
      "name": "mac_08_to_tx_08",
      "kind": "stream",
      "src_module": "mac_08",
@@ -14612,6 +14236,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 8
+    },
+    {
+     "name": "fddi_switch_to_mac_08",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 8,
+     "dst_module": "mac_08",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_09_to_mac_09",
+     "kind": "stream",
+     "src_module": "rx_09",
+     "src_index": 0,
+     "dst_module": "mac_09",
+     "dst_index": 0
     },
     {
      "name": "mac_09_to_tx_09",
@@ -14630,6 +14270,22 @@
      "dst_index": 9
     },
     {
+     "name": "fddi_switch_to_mac_09",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 9,
+     "dst_module": "mac_09",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_10_to_mac_10",
+     "kind": "stream",
+     "src_module": "rx_10",
+     "src_index": 0,
+     "dst_module": "mac_10",
+     "dst_index": 0
+    },
+    {
      "name": "mac_10_to_tx_10",
      "kind": "stream",
      "src_module": "mac_10",
@@ -14644,6 +14300,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 10
+    },
+    {
+     "name": "fddi_switch_to_mac_10",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 10,
+     "dst_module": "mac_10",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_11_to_mac_11",
+     "kind": "stream",
+     "src_module": "rx_11",
+     "src_index": 0,
+     "dst_module": "mac_11",
+     "dst_index": 0
     },
     {
      "name": "mac_11_to_tx_11",
@@ -14662,6 +14334,22 @@
      "dst_index": 11
     },
     {
+     "name": "fddi_switch_to_mac_11",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 11,
+     "dst_module": "mac_11",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_12_to_mac_12",
+     "kind": "stream",
+     "src_module": "rx_12",
+     "src_index": 0,
+     "dst_module": "mac_12",
+     "dst_index": 0
+    },
+    {
      "name": "mac_12_to_tx_12",
      "kind": "stream",
      "src_module": "mac_12",
@@ -14676,6 +14364,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 12
+    },
+    {
+     "name": "fddi_switch_to_mac_12",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 12,
+     "dst_module": "mac_12",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_13_to_mac_13",
+     "kind": "stream",
+     "src_module": "rx_13",
+     "src_index": 0,
+     "dst_module": "mac_13",
+     "dst_index": 0
     },
     {
      "name": "mac_13_to_tx_13",
@@ -14694,6 +14398,22 @@
      "dst_index": 13
     },
     {
+     "name": "fddi_switch_to_mac_13",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 13,
+     "dst_module": "mac_13",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_14_to_mac_14",
+     "kind": "stream",
+     "src_module": "rx_14",
+     "src_index": 0,
+     "dst_module": "mac_14",
+     "dst_index": 0
+    },
+    {
      "name": "mac_14_to_tx_14",
      "kind": "stream",
      "src_module": "mac_14",
@@ -14708,6 +14428,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 14
+    },
+    {
+     "name": "fddi_switch_to_mac_14",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 14,
+     "dst_module": "mac_14",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_15_to_mac_15",
+     "kind": "stream",
+     "src_module": "rx_15",
+     "src_index": 0,
+     "dst_module": "mac_15",
+     "dst_index": 0
     },
     {
      "name": "mac_15_to_tx_15",
@@ -14726,6 +14462,22 @@
      "dst_index": 15
     },
     {
+     "name": "fddi_switch_to_mac_15",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 15,
+     "dst_module": "mac_15",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_16_to_mac_16",
+     "kind": "stream",
+     "src_module": "rx_16",
+     "src_index": 0,
+     "dst_module": "mac_16",
+     "dst_index": 0
+    },
+    {
      "name": "mac_16_to_tx_16",
      "kind": "stream",
      "src_module": "mac_16",
@@ -14740,6 +14492,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 16
+    },
+    {
+     "name": "fddi_switch_to_mac_16",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 16,
+     "dst_module": "mac_16",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_17_to_mac_17",
+     "kind": "stream",
+     "src_module": "rx_17",
+     "src_index": 0,
+     "dst_module": "mac_17",
+     "dst_index": 0
     },
     {
      "name": "mac_17_to_tx_17",
@@ -14758,6 +14526,22 @@
      "dst_index": 17
     },
     {
+     "name": "fddi_switch_to_mac_17",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 17,
+     "dst_module": "mac_17",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_18_to_mac_18",
+     "kind": "stream",
+     "src_module": "rx_18",
+     "src_index": 0,
+     "dst_module": "mac_18",
+     "dst_index": 0
+    },
+    {
      "name": "mac_18_to_tx_18",
      "kind": "stream",
      "src_module": "mac_18",
@@ -14772,6 +14556,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 18
+    },
+    {
+     "name": "fddi_switch_to_mac_18",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 18,
+     "dst_module": "mac_18",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_19_to_mac_19",
+     "kind": "stream",
+     "src_module": "rx_19",
+     "src_index": 0,
+     "dst_module": "mac_19",
+     "dst_index": 0
     },
     {
      "name": "mac_19_to_tx_19",
@@ -14790,6 +14590,22 @@
      "dst_index": 19
     },
     {
+     "name": "fddi_switch_to_mac_19",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 19,
+     "dst_module": "mac_19",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_20_to_mac_20",
+     "kind": "stream",
+     "src_module": "rx_20",
+     "src_index": 0,
+     "dst_module": "mac_20",
+     "dst_index": 0
+    },
+    {
      "name": "mac_20_to_tx_20",
      "kind": "stream",
      "src_module": "mac_20",
@@ -14804,6 +14620,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 20
+    },
+    {
+     "name": "fddi_switch_to_mac_20",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 20,
+     "dst_module": "mac_20",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_21_to_mac_21",
+     "kind": "stream",
+     "src_module": "rx_21",
+     "src_index": 0,
+     "dst_module": "mac_21",
+     "dst_index": 0
     },
     {
      "name": "mac_21_to_tx_21",
@@ -14822,6 +14654,22 @@
      "dst_index": 21
     },
     {
+     "name": "fddi_switch_to_mac_21",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 21,
+     "dst_module": "mac_21",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_22_to_mac_22",
+     "kind": "stream",
+     "src_module": "rx_22",
+     "src_index": 0,
+     "dst_module": "mac_22",
+     "dst_index": 0
+    },
+    {
      "name": "mac_22_to_tx_22",
      "kind": "stream",
      "src_module": "mac_22",
@@ -14836,6 +14684,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 22
+    },
+    {
+     "name": "fddi_switch_to_mac_22",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 22,
+     "dst_module": "mac_22",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_23_to_mac_23",
+     "kind": "stream",
+     "src_module": "rx_23",
+     "src_index": 0,
+     "dst_module": "mac_23",
+     "dst_index": 0
     },
     {
      "name": "mac_23_to_tx_23",
@@ -14854,6 +14718,22 @@
      "dst_index": 23
     },
     {
+     "name": "fddi_switch_to_mac_23",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 23,
+     "dst_module": "mac_23",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_24_to_mac_24",
+     "kind": "stream",
+     "src_module": "rx_24",
+     "src_index": 0,
+     "dst_module": "mac_24",
+     "dst_index": 0
+    },
+    {
      "name": "mac_24_to_tx_24",
      "kind": "stream",
      "src_module": "mac_24",
@@ -14868,6 +14748,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 24
+    },
+    {
+     "name": "fddi_switch_to_mac_24",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 24,
+     "dst_module": "mac_24",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_25_to_mac_25",
+     "kind": "stream",
+     "src_module": "rx_25",
+     "src_index": 0,
+     "dst_module": "mac_25",
+     "dst_index": 0
     },
     {
      "name": "mac_25_to_tx_25",
@@ -14886,6 +14782,22 @@
      "dst_index": 25
     },
     {
+     "name": "fddi_switch_to_mac_25",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 25,
+     "dst_module": "mac_25",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_26_to_mac_26",
+     "kind": "stream",
+     "src_module": "rx_26",
+     "src_index": 0,
+     "dst_module": "mac_26",
+     "dst_index": 0
+    },
+    {
      "name": "mac_26_to_tx_26",
      "kind": "stream",
      "src_module": "mac_26",
@@ -14900,6 +14812,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 26
+    },
+    {
+     "name": "fddi_switch_to_mac_26",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 26,
+     "dst_module": "mac_26",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_27_to_mac_27",
+     "kind": "stream",
+     "src_module": "rx_27",
+     "src_index": 0,
+     "dst_module": "mac_27",
+     "dst_index": 0
     },
     {
      "name": "mac_27_to_tx_27",
@@ -14918,6 +14846,22 @@
      "dst_index": 27
     },
     {
+     "name": "fddi_switch_to_mac_27",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 27,
+     "dst_module": "mac_27",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_28_to_mac_28",
+     "kind": "stream",
+     "src_module": "rx_28",
+     "src_index": 0,
+     "dst_module": "mac_28",
+     "dst_index": 0
+    },
+    {
      "name": "mac_28_to_tx_28",
      "kind": "stream",
      "src_module": "mac_28",
@@ -14932,6 +14876,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 28
+    },
+    {
+     "name": "fddi_switch_to_mac_28",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 28,
+     "dst_module": "mac_28",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_29_to_mac_29",
+     "kind": "stream",
+     "src_module": "rx_29",
+     "src_index": 0,
+     "dst_module": "mac_29",
+     "dst_index": 0
     },
     {
      "name": "mac_29_to_tx_29",
@@ -14950,6 +14910,22 @@
      "dst_index": 29
     },
     {
+     "name": "fddi_switch_to_mac_29",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 29,
+     "dst_module": "mac_29",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_30_to_mac_30",
+     "kind": "stream",
+     "src_module": "rx_30",
+     "src_index": 0,
+     "dst_module": "mac_30",
+     "dst_index": 0
+    },
+    {
      "name": "mac_30_to_tx_30",
      "kind": "stream",
      "src_module": "mac_30",
@@ -14964,6 +14940,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 30
+    },
+    {
+     "name": "fddi_switch_to_mac_30",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 30,
+     "dst_module": "mac_30",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_31_to_mac_31",
+     "kind": "stream",
+     "src_module": "rx_31",
+     "src_index": 0,
+     "dst_module": "mac_31",
+     "dst_index": 0
     },
     {
      "name": "mac_31_to_tx_31",
@@ -14982,6 +14974,22 @@
      "dst_index": 31
     },
     {
+     "name": "fddi_switch_to_mac_31",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 31,
+     "dst_module": "mac_31",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_32_to_mac_32",
+     "kind": "stream",
+     "src_module": "rx_32",
+     "src_index": 0,
+     "dst_module": "mac_32",
+     "dst_index": 0
+    },
+    {
      "name": "mac_32_to_tx_32",
      "kind": "stream",
      "src_module": "mac_32",
@@ -14996,6 +15004,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 32
+    },
+    {
+     "name": "fddi_switch_to_mac_32",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 32,
+     "dst_module": "mac_32",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_33_to_mac_33",
+     "kind": "stream",
+     "src_module": "rx_33",
+     "src_index": 0,
+     "dst_module": "mac_33",
+     "dst_index": 0
     },
     {
      "name": "mac_33_to_tx_33",
@@ -15014,6 +15038,22 @@
      "dst_index": 33
     },
     {
+     "name": "fddi_switch_to_mac_33",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 33,
+     "dst_module": "mac_33",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_34_to_mac_34",
+     "kind": "stream",
+     "src_module": "rx_34",
+     "src_index": 0,
+     "dst_module": "mac_34",
+     "dst_index": 0
+    },
+    {
      "name": "mac_34_to_tx_34",
      "kind": "stream",
      "src_module": "mac_34",
@@ -15028,6 +15068,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 34
+    },
+    {
+     "name": "fddi_switch_to_mac_34",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 34,
+     "dst_module": "mac_34",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_35_to_mac_35",
+     "kind": "stream",
+     "src_module": "rx_35",
+     "src_index": 0,
+     "dst_module": "mac_35",
+     "dst_index": 0
     },
     {
      "name": "mac_35_to_tx_35",
@@ -15046,6 +15102,22 @@
      "dst_index": 35
     },
     {
+     "name": "fddi_switch_to_mac_35",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 35,
+     "dst_module": "mac_35",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_36_to_mac_36",
+     "kind": "stream",
+     "src_module": "rx_36",
+     "src_index": 0,
+     "dst_module": "mac_36",
+     "dst_index": 0
+    },
+    {
      "name": "mac_36_to_tx_36",
      "kind": "stream",
      "src_module": "mac_36",
@@ -15060,6 +15132,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 36
+    },
+    {
+     "name": "fddi_switch_to_mac_36",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 36,
+     "dst_module": "mac_36",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_37_to_mac_37",
+     "kind": "stream",
+     "src_module": "rx_37",
+     "src_index": 0,
+     "dst_module": "mac_37",
+     "dst_index": 0
     },
     {
      "name": "mac_37_to_tx_37",
@@ -15078,6 +15166,22 @@
      "dst_index": 37
     },
     {
+     "name": "fddi_switch_to_mac_37",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 37,
+     "dst_module": "mac_37",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_38_to_mac_38",
+     "kind": "stream",
+     "src_module": "rx_38",
+     "src_index": 0,
+     "dst_module": "mac_38",
+     "dst_index": 0
+    },
+    {
      "name": "mac_38_to_tx_38",
      "kind": "stream",
      "src_module": "mac_38",
@@ -15092,6 +15196,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 38
+    },
+    {
+     "name": "fddi_switch_to_mac_38",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 38,
+     "dst_module": "mac_38",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_39_to_mac_39",
+     "kind": "stream",
+     "src_module": "rx_39",
+     "src_index": 0,
+     "dst_module": "mac_39",
+     "dst_index": 0
     },
     {
      "name": "mac_39_to_tx_39",
@@ -15110,6 +15230,22 @@
      "dst_index": 39
     },
     {
+     "name": "fddi_switch_to_mac_39",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 39,
+     "dst_module": "mac_39",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_40_to_mac_40",
+     "kind": "stream",
+     "src_module": "rx_40",
+     "src_index": 0,
+     "dst_module": "mac_40",
+     "dst_index": 0
+    },
+    {
      "name": "mac_40_to_tx_40",
      "kind": "stream",
      "src_module": "mac_40",
@@ -15124,6 +15260,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 40
+    },
+    {
+     "name": "fddi_switch_to_mac_40",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 40,
+     "dst_module": "mac_40",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_41_to_mac_41",
+     "kind": "stream",
+     "src_module": "rx_41",
+     "src_index": 0,
+     "dst_module": "mac_41",
+     "dst_index": 0
     },
     {
      "name": "mac_41_to_tx_41",
@@ -15142,6 +15294,22 @@
      "dst_index": 41
     },
     {
+     "name": "fddi_switch_to_mac_41",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 41,
+     "dst_module": "mac_41",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_42_to_mac_42",
+     "kind": "stream",
+     "src_module": "rx_42",
+     "src_index": 0,
+     "dst_module": "mac_42",
+     "dst_index": 0
+    },
+    {
      "name": "mac_42_to_tx_42",
      "kind": "stream",
      "src_module": "mac_42",
@@ -15156,6 +15324,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 42
+    },
+    {
+     "name": "fddi_switch_to_mac_42",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 42,
+     "dst_module": "mac_42",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_43_to_mac_43",
+     "kind": "stream",
+     "src_module": "rx_43",
+     "src_index": 0,
+     "dst_module": "mac_43",
+     "dst_index": 0
     },
     {
      "name": "mac_43_to_tx_43",
@@ -15174,6 +15358,22 @@
      "dst_index": 43
     },
     {
+     "name": "fddi_switch_to_mac_43",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 43,
+     "dst_module": "mac_43",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_44_to_mac_44",
+     "kind": "stream",
+     "src_module": "rx_44",
+     "src_index": 0,
+     "dst_module": "mac_44",
+     "dst_index": 0
+    },
+    {
      "name": "mac_44_to_tx_44",
      "kind": "stream",
      "src_module": "mac_44",
@@ -15188,6 +15388,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 44
+    },
+    {
+     "name": "fddi_switch_to_mac_44",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 44,
+     "dst_module": "mac_44",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_45_to_mac_45",
+     "kind": "stream",
+     "src_module": "rx_45",
+     "src_index": 0,
+     "dst_module": "mac_45",
+     "dst_index": 0
     },
     {
      "name": "mac_45_to_tx_45",
@@ -15206,6 +15422,22 @@
      "dst_index": 45
     },
     {
+     "name": "fddi_switch_to_mac_45",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 45,
+     "dst_module": "mac_45",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_46_to_mac_46",
+     "kind": "stream",
+     "src_module": "rx_46",
+     "src_index": 0,
+     "dst_module": "mac_46",
+     "dst_index": 0
+    },
+    {
      "name": "mac_46_to_tx_46",
      "kind": "stream",
      "src_module": "mac_46",
@@ -15220,6 +15452,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 46
+    },
+    {
+     "name": "fddi_switch_to_mac_46",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 46,
+     "dst_module": "mac_46",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_47_to_mac_47",
+     "kind": "stream",
+     "src_module": "rx_47",
+     "src_index": 0,
+     "dst_module": "mac_47",
+     "dst_index": 0
     },
     {
      "name": "mac_47_to_tx_47",
@@ -15238,6 +15486,22 @@
      "dst_index": 47
     },
     {
+     "name": "fddi_switch_to_mac_47",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 47,
+     "dst_module": "mac_47",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_48_to_mac_48",
+     "kind": "stream",
+     "src_module": "rx_48",
+     "src_index": 0,
+     "dst_module": "mac_48",
+     "dst_index": 0
+    },
+    {
      "name": "mac_48_to_tx_48",
      "kind": "stream",
      "src_module": "mac_48",
@@ -15252,6 +15516,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 48
+    },
+    {
+     "name": "fddi_switch_to_mac_48",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 48,
+     "dst_module": "mac_48",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_49_to_mac_49",
+     "kind": "stream",
+     "src_module": "rx_49",
+     "src_index": 0,
+     "dst_module": "mac_49",
+     "dst_index": 0
     },
     {
      "name": "mac_49_to_tx_49",
@@ -15270,6 +15550,22 @@
      "dst_index": 49
     },
     {
+     "name": "fddi_switch_to_mac_49",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 49,
+     "dst_module": "mac_49",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_50_to_mac_50",
+     "kind": "stream",
+     "src_module": "rx_50",
+     "src_index": 0,
+     "dst_module": "mac_50",
+     "dst_index": 0
+    },
+    {
      "name": "mac_50_to_tx_50",
      "kind": "stream",
      "src_module": "mac_50",
@@ -15284,6 +15580,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 50
+    },
+    {
+     "name": "fddi_switch_to_mac_50",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 50,
+     "dst_module": "mac_50",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_51_to_mac_51",
+     "kind": "stream",
+     "src_module": "rx_51",
+     "src_index": 0,
+     "dst_module": "mac_51",
+     "dst_index": 0
     },
     {
      "name": "mac_51_to_tx_51",
@@ -15302,6 +15614,22 @@
      "dst_index": 51
     },
     {
+     "name": "fddi_switch_to_mac_51",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 51,
+     "dst_module": "mac_51",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_52_to_mac_52",
+     "kind": "stream",
+     "src_module": "rx_52",
+     "src_index": 0,
+     "dst_module": "mac_52",
+     "dst_index": 0
+    },
+    {
      "name": "mac_52_to_tx_52",
      "kind": "stream",
      "src_module": "mac_52",
@@ -15316,6 +15644,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 52
+    },
+    {
+     "name": "fddi_switch_to_mac_52",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 52,
+     "dst_module": "mac_52",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_53_to_mac_53",
+     "kind": "stream",
+     "src_module": "rx_53",
+     "src_index": 0,
+     "dst_module": "mac_53",
+     "dst_index": 0
     },
     {
      "name": "mac_53_to_tx_53",
@@ -15334,6 +15678,22 @@
      "dst_index": 53
     },
     {
+     "name": "fddi_switch_to_mac_53",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 53,
+     "dst_module": "mac_53",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_54_to_mac_54",
+     "kind": "stream",
+     "src_module": "rx_54",
+     "src_index": 0,
+     "dst_module": "mac_54",
+     "dst_index": 0
+    },
+    {
      "name": "mac_54_to_tx_54",
      "kind": "stream",
      "src_module": "mac_54",
@@ -15348,6 +15708,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 54
+    },
+    {
+     "name": "fddi_switch_to_mac_54",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 54,
+     "dst_module": "mac_54",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_55_to_mac_55",
+     "kind": "stream",
+     "src_module": "rx_55",
+     "src_index": 0,
+     "dst_module": "mac_55",
+     "dst_index": 0
     },
     {
      "name": "mac_55_to_tx_55",
@@ -15366,6 +15742,22 @@
      "dst_index": 55
     },
     {
+     "name": "fddi_switch_to_mac_55",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 55,
+     "dst_module": "mac_55",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_56_to_mac_56",
+     "kind": "stream",
+     "src_module": "rx_56",
+     "src_index": 0,
+     "dst_module": "mac_56",
+     "dst_index": 0
+    },
+    {
      "name": "mac_56_to_tx_56",
      "kind": "stream",
      "src_module": "mac_56",
@@ -15380,6 +15772,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 56
+    },
+    {
+     "name": "fddi_switch_to_mac_56",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 56,
+     "dst_module": "mac_56",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_57_to_mac_57",
+     "kind": "stream",
+     "src_module": "rx_57",
+     "src_index": 0,
+     "dst_module": "mac_57",
+     "dst_index": 0
     },
     {
      "name": "mac_57_to_tx_57",
@@ -15398,6 +15806,22 @@
      "dst_index": 57
     },
     {
+     "name": "fddi_switch_to_mac_57",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 57,
+     "dst_module": "mac_57",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_58_to_mac_58",
+     "kind": "stream",
+     "src_module": "rx_58",
+     "src_index": 0,
+     "dst_module": "mac_58",
+     "dst_index": 0
+    },
+    {
      "name": "mac_58_to_tx_58",
      "kind": "stream",
      "src_module": "mac_58",
@@ -15412,6 +15836,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 58
+    },
+    {
+     "name": "fddi_switch_to_mac_58",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 58,
+     "dst_module": "mac_58",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_59_to_mac_59",
+     "kind": "stream",
+     "src_module": "rx_59",
+     "src_index": 0,
+     "dst_module": "mac_59",
+     "dst_index": 0
     },
     {
      "name": "mac_59_to_tx_59",
@@ -15430,6 +15870,22 @@
      "dst_index": 59
     },
     {
+     "name": "fddi_switch_to_mac_59",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 59,
+     "dst_module": "mac_59",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_60_to_mac_60",
+     "kind": "stream",
+     "src_module": "rx_60",
+     "src_index": 0,
+     "dst_module": "mac_60",
+     "dst_index": 0
+    },
+    {
      "name": "mac_60_to_tx_60",
      "kind": "stream",
      "src_module": "mac_60",
@@ -15444,6 +15900,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 60
+    },
+    {
+     "name": "fddi_switch_to_mac_60",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 60,
+     "dst_module": "mac_60",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_61_to_mac_61",
+     "kind": "stream",
+     "src_module": "rx_61",
+     "src_index": 0,
+     "dst_module": "mac_61",
+     "dst_index": 0
     },
     {
      "name": "mac_61_to_tx_61",
@@ -15462,6 +15934,22 @@
      "dst_index": 61
     },
     {
+     "name": "fddi_switch_to_mac_61",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 61,
+     "dst_module": "mac_61",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_62_to_mac_62",
+     "kind": "stream",
+     "src_module": "rx_62",
+     "src_index": 0,
+     "dst_module": "mac_62",
+     "dst_index": 0
+    },
+    {
      "name": "mac_62_to_tx_62",
      "kind": "stream",
      "src_module": "mac_62",
@@ -15476,6 +15964,22 @@
      "src_index": 1,
      "dst_module": "fddi_switch",
      "dst_index": 62
+    },
+    {
+     "name": "fddi_switch_to_mac_62",
+     "kind": "stream",
+     "src_module": "fddi_switch",
+     "src_index": 62,
+     "dst_module": "mac_62",
+     "dst_index": 1
+    },
+    {
+     "name": "rx_63_to_mac_63",
+     "kind": "stream",
+     "src_module": "rx_63",
+     "src_index": 0,
+     "dst_module": "mac_63",
+     "dst_index": 0
     },
     {
      "name": "mac_63_to_tx_63",
@@ -15494,516 +15998,12 @@
      "dst_index": 63
     },
     {
-     "name": "rx_00_to_mac_00",
+     "name": "fddi_switch_to_mac_63",
      "kind": "stream",
-     "src_module": "rx_00",
-     "src_index": 0,
-     "dst_module": "mac_00",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_01_to_mac_01",
-     "kind": "stream",
-     "src_module": "rx_01",
-     "src_index": 0,
-     "dst_module": "mac_01",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_02_to_mac_02",
-     "kind": "stream",
-     "src_module": "rx_02",
-     "src_index": 0,
-     "dst_module": "mac_02",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_03_to_mac_03",
-     "kind": "stream",
-     "src_module": "rx_03",
-     "src_index": 0,
-     "dst_module": "mac_03",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_04_to_mac_04",
-     "kind": "stream",
-     "src_module": "rx_04",
-     "src_index": 0,
-     "dst_module": "mac_04",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_05_to_mac_05",
-     "kind": "stream",
-     "src_module": "rx_05",
-     "src_index": 0,
-     "dst_module": "mac_05",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_06_to_mac_06",
-     "kind": "stream",
-     "src_module": "rx_06",
-     "src_index": 0,
-     "dst_module": "mac_06",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_07_to_mac_07",
-     "kind": "stream",
-     "src_module": "rx_07",
-     "src_index": 0,
-     "dst_module": "mac_07",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_08_to_mac_08",
-     "kind": "stream",
-     "src_module": "rx_08",
-     "src_index": 0,
-     "dst_module": "mac_08",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_09_to_mac_09",
-     "kind": "stream",
-     "src_module": "rx_09",
-     "src_index": 0,
-     "dst_module": "mac_09",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_10_to_mac_10",
-     "kind": "stream",
-     "src_module": "rx_10",
-     "src_index": 0,
-     "dst_module": "mac_10",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_11_to_mac_11",
-     "kind": "stream",
-     "src_module": "rx_11",
-     "src_index": 0,
-     "dst_module": "mac_11",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_12_to_mac_12",
-     "kind": "stream",
-     "src_module": "rx_12",
-     "src_index": 0,
-     "dst_module": "mac_12",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_13_to_mac_13",
-     "kind": "stream",
-     "src_module": "rx_13",
-     "src_index": 0,
-     "dst_module": "mac_13",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_14_to_mac_14",
-     "kind": "stream",
-     "src_module": "rx_14",
-     "src_index": 0,
-     "dst_module": "mac_14",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_15_to_mac_15",
-     "kind": "stream",
-     "src_module": "rx_15",
-     "src_index": 0,
-     "dst_module": "mac_15",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_16_to_mac_16",
-     "kind": "stream",
-     "src_module": "rx_16",
-     "src_index": 0,
-     "dst_module": "mac_16",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_17_to_mac_17",
-     "kind": "stream",
-     "src_module": "rx_17",
-     "src_index": 0,
-     "dst_module": "mac_17",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_18_to_mac_18",
-     "kind": "stream",
-     "src_module": "rx_18",
-     "src_index": 0,
-     "dst_module": "mac_18",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_19_to_mac_19",
-     "kind": "stream",
-     "src_module": "rx_19",
-     "src_index": 0,
-     "dst_module": "mac_19",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_20_to_mac_20",
-     "kind": "stream",
-     "src_module": "rx_20",
-     "src_index": 0,
-     "dst_module": "mac_20",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_21_to_mac_21",
-     "kind": "stream",
-     "src_module": "rx_21",
-     "src_index": 0,
-     "dst_module": "mac_21",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_22_to_mac_22",
-     "kind": "stream",
-     "src_module": "rx_22",
-     "src_index": 0,
-     "dst_module": "mac_22",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_23_to_mac_23",
-     "kind": "stream",
-     "src_module": "rx_23",
-     "src_index": 0,
-     "dst_module": "mac_23",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_24_to_mac_24",
-     "kind": "stream",
-     "src_module": "rx_24",
-     "src_index": 0,
-     "dst_module": "mac_24",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_25_to_mac_25",
-     "kind": "stream",
-     "src_module": "rx_25",
-     "src_index": 0,
-     "dst_module": "mac_25",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_26_to_mac_26",
-     "kind": "stream",
-     "src_module": "rx_26",
-     "src_index": 0,
-     "dst_module": "mac_26",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_27_to_mac_27",
-     "kind": "stream",
-     "src_module": "rx_27",
-     "src_index": 0,
-     "dst_module": "mac_27",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_28_to_mac_28",
-     "kind": "stream",
-     "src_module": "rx_28",
-     "src_index": 0,
-     "dst_module": "mac_28",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_29_to_mac_29",
-     "kind": "stream",
-     "src_module": "rx_29",
-     "src_index": 0,
-     "dst_module": "mac_29",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_30_to_mac_30",
-     "kind": "stream",
-     "src_module": "rx_30",
-     "src_index": 0,
-     "dst_module": "mac_30",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_31_to_mac_31",
-     "kind": "stream",
-     "src_module": "rx_31",
-     "src_index": 0,
-     "dst_module": "mac_31",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_32_to_mac_32",
-     "kind": "stream",
-     "src_module": "rx_32",
-     "src_index": 0,
-     "dst_module": "mac_32",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_33_to_mac_33",
-     "kind": "stream",
-     "src_module": "rx_33",
-     "src_index": 0,
-     "dst_module": "mac_33",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_34_to_mac_34",
-     "kind": "stream",
-     "src_module": "rx_34",
-     "src_index": 0,
-     "dst_module": "mac_34",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_35_to_mac_35",
-     "kind": "stream",
-     "src_module": "rx_35",
-     "src_index": 0,
-     "dst_module": "mac_35",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_36_to_mac_36",
-     "kind": "stream",
-     "src_module": "rx_36",
-     "src_index": 0,
-     "dst_module": "mac_36",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_37_to_mac_37",
-     "kind": "stream",
-     "src_module": "rx_37",
-     "src_index": 0,
-     "dst_module": "mac_37",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_38_to_mac_38",
-     "kind": "stream",
-     "src_module": "rx_38",
-     "src_index": 0,
-     "dst_module": "mac_38",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_39_to_mac_39",
-     "kind": "stream",
-     "src_module": "rx_39",
-     "src_index": 0,
-     "dst_module": "mac_39",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_40_to_mac_40",
-     "kind": "stream",
-     "src_module": "rx_40",
-     "src_index": 0,
-     "dst_module": "mac_40",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_41_to_mac_41",
-     "kind": "stream",
-     "src_module": "rx_41",
-     "src_index": 0,
-     "dst_module": "mac_41",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_42_to_mac_42",
-     "kind": "stream",
-     "src_module": "rx_42",
-     "src_index": 0,
-     "dst_module": "mac_42",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_43_to_mac_43",
-     "kind": "stream",
-     "src_module": "rx_43",
-     "src_index": 0,
-     "dst_module": "mac_43",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_44_to_mac_44",
-     "kind": "stream",
-     "src_module": "rx_44",
-     "src_index": 0,
-     "dst_module": "mac_44",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_45_to_mac_45",
-     "kind": "stream",
-     "src_module": "rx_45",
-     "src_index": 0,
-     "dst_module": "mac_45",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_46_to_mac_46",
-     "kind": "stream",
-     "src_module": "rx_46",
-     "src_index": 0,
-     "dst_module": "mac_46",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_47_to_mac_47",
-     "kind": "stream",
-     "src_module": "rx_47",
-     "src_index": 0,
-     "dst_module": "mac_47",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_48_to_mac_48",
-     "kind": "stream",
-     "src_module": "rx_48",
-     "src_index": 0,
-     "dst_module": "mac_48",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_49_to_mac_49",
-     "kind": "stream",
-     "src_module": "rx_49",
-     "src_index": 0,
-     "dst_module": "mac_49",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_50_to_mac_50",
-     "kind": "stream",
-     "src_module": "rx_50",
-     "src_index": 0,
-     "dst_module": "mac_50",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_51_to_mac_51",
-     "kind": "stream",
-     "src_module": "rx_51",
-     "src_index": 0,
-     "dst_module": "mac_51",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_52_to_mac_52",
-     "kind": "stream",
-     "src_module": "rx_52",
-     "src_index": 0,
-     "dst_module": "mac_52",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_53_to_mac_53",
-     "kind": "stream",
-     "src_module": "rx_53",
-     "src_index": 0,
-     "dst_module": "mac_53",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_54_to_mac_54",
-     "kind": "stream",
-     "src_module": "rx_54",
-     "src_index": 0,
-     "dst_module": "mac_54",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_55_to_mac_55",
-     "kind": "stream",
-     "src_module": "rx_55",
-     "src_index": 0,
-     "dst_module": "mac_55",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_56_to_mac_56",
-     "kind": "stream",
-     "src_module": "rx_56",
-     "src_index": 0,
-     "dst_module": "mac_56",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_57_to_mac_57",
-     "kind": "stream",
-     "src_module": "rx_57",
-     "src_index": 0,
-     "dst_module": "mac_57",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_58_to_mac_58",
-     "kind": "stream",
-     "src_module": "rx_58",
-     "src_index": 0,
-     "dst_module": "mac_58",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_59_to_mac_59",
-     "kind": "stream",
-     "src_module": "rx_59",
-     "src_index": 0,
-     "dst_module": "mac_59",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_60_to_mac_60",
-     "kind": "stream",
-     "src_module": "rx_60",
-     "src_index": 0,
-     "dst_module": "mac_60",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_61_to_mac_61",
-     "kind": "stream",
-     "src_module": "rx_61",
-     "src_index": 0,
-     "dst_module": "mac_61",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_62_to_mac_62",
-     "kind": "stream",
-     "src_module": "rx_62",
-     "src_index": 0,
-     "dst_module": "mac_62",
-     "dst_index": 0
-    },
-    {
-     "name": "rx_63_to_mac_63",
-     "kind": "stream",
-     "src_module": "rx_63",
-     "src_index": 0,
+     "src_module": "fddi_switch",
+     "src_index": 63,
      "dst_module": "mac_63",
-     "dst_index": 0
+     "dst_index": 1
     }
    ],
    "description": "FDDI Switch",
@@ -16722,75 +16722,19 @@
    ],
    "connections": [
     {
-     "name": "hub_to_port_tx0",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 0,
-     "dst_module": "port_tx0",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx1",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 1,
-     "dst_module": "port_tx1",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx2",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 2,
-     "dst_module": "port_tx2",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx3",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 3,
-     "dst_module": "port_tx3",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx4",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 4,
-     "dst_module": "port_tx4",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx5",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 5,
-     "dst_module": "port_tx5",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx6",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 6,
-     "dst_module": "port_tx6",
-     "dst_index": 0
-    },
-    {
-     "name": "hub_to_port_tx7",
-     "kind": "stream",
-     "src_module": "hub",
-     "src_index": 7,
-     "dst_module": "port_tx7",
-     "dst_index": 0
-    },
-    {
      "name": "port_rx0_to_hub",
      "kind": "stream",
      "src_module": "port_rx0",
      "src_index": 0,
      "dst_module": "hub",
+     "dst_index": 0
+    },
+    {
+     "name": "hub_to_port_tx0",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 0,
+     "dst_module": "port_tx0",
      "dst_index": 0
     },
     {
@@ -16802,12 +16746,28 @@
      "dst_index": 1
     },
     {
+     "name": "hub_to_port_tx1",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 1,
+     "dst_module": "port_tx1",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx2_to_hub",
      "kind": "stream",
      "src_module": "port_rx2",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 2
+    },
+    {
+     "name": "hub_to_port_tx2",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 2,
+     "dst_module": "port_tx2",
+     "dst_index": 0
     },
     {
      "name": "port_rx3_to_hub",
@@ -16818,12 +16778,28 @@
      "dst_index": 3
     },
     {
+     "name": "hub_to_port_tx3",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 3,
+     "dst_module": "port_tx3",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx4_to_hub",
      "kind": "stream",
      "src_module": "port_rx4",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 4
+    },
+    {
+     "name": "hub_to_port_tx4",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 4,
+     "dst_module": "port_tx4",
+     "dst_index": 0
     },
     {
      "name": "port_rx5_to_hub",
@@ -16834,6 +16810,14 @@
      "dst_index": 5
     },
     {
+     "name": "hub_to_port_tx5",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 5,
+     "dst_module": "port_tx5",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx6_to_hub",
      "kind": "stream",
      "src_module": "port_rx6",
@@ -16842,12 +16826,28 @@
      "dst_index": 6
     },
     {
+     "name": "hub_to_port_tx6",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 6,
+     "dst_module": "port_tx6",
+     "dst_index": 0
+    },
+    {
      "name": "port_rx7_to_hub",
      "kind": "stream",
      "src_module": "port_rx7",
      "src_index": 0,
      "dst_module": "hub",
      "dst_index": 7
+    },
+    {
+     "name": "hub_to_port_tx7",
+     "kind": "stream",
+     "src_module": "hub",
+     "src_index": 7,
+     "dst_module": "port_tx7",
+     "dst_index": 0
     }
    ],
    "description": "FDDI Hub",
@@ -17082,45 +17082,28 @@
    ],
    "connections": [
     {
-     "name": "strm_220",
+     "name": "strm_15_2",
      "kind": "stream",
-     "src_module": "application",
+     "src_module": "ip_encap",
+     "src_index": 2,
+     "dst_module": "udp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_16_2",
+     "kind": "stream",
+     "src_module": "udp",
      "src_index": 0,
-     "dst_module": "tpal",
+     "dst_module": "ip_encap",
      "dst_index": 2
     },
     {
-     "name": "strm_31013",
+     "name": "strm_8",
      "kind": "stream",
-     "src_module": "arp",
+     "src_module": "ip_encap",
      "src_index": 0,
-     "dst_module": "mac",
-     "dst_index": 1
-    },
-    {
-     "name": "in_port_0",
-     "kind": "stream",
-     "src_module": "arp",
-     "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1,
-     "attrs": [
-      {
-       "name": "ip addr index",
-       "value": {
-        "t": "int",
-        "v": 0
-       }
-      }
-     ]
-    },
-    {
-     "name": "dhcp_to_udp",
-     "kind": "stream",
-     "src_module": "dhcp",
-     "src_index": 0,
-     "dst_module": "udp",
-     "dst_index": 3
+     "dst_index": 0
     },
     {
      "name": "strm_9",
@@ -17148,35 +17131,11 @@
      ]
     },
     {
-     "name": "strm_8",
+     "name": "strm_31010",
      "kind": "stream",
-     "src_module": "ip_encap",
+     "src_module": "phy_rx_0_0",
      "src_index": 0,
-     "dst_module": "ip",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_31015",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 1,
-     "dst_module": "tcp",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_15_2",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 2,
-     "dst_module": "udp",
-     "dst_index": 0
-    },
-    {
-     "name": "ip_encap_to_rsvp",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 6,
-     "dst_module": "rsvp",
+     "dst_module": "mac",
      "dst_index": 0
     },
     {
@@ -17188,59 +17147,11 @@
      "dst_index": 0
     },
     {
-     "name": "strm_31021",
+     "name": "strm_31013",
      "kind": "stream",
-     "src_module": "mac",
-     "src_index": 1,
-     "dst_module": "arp",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_31010",
-     "kind": "stream",
-     "src_module": "phy_rx_0_0",
+     "src_module": "arp",
      "src_index": 0,
      "dst_module": "mac",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_31023",
-     "kind": "stream",
-     "src_module": "rip",
-     "src_index": 0,
-     "dst_module": "udp",
-     "dst_index": 1
-    },
-    {
-     "name": "rsvp_to_ip_encap",
-     "kind": "stream",
-     "src_module": "rsvp",
-     "src_index": 0,
-     "dst_module": "ip_encap",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_31014",
-     "kind": "stream",
-     "src_module": "tcp",
-     "src_index": 0,
-     "dst_module": "ip_encap",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_222",
-     "kind": "stream",
-     "src_module": "tcp",
-     "src_index": 1,
-     "dst_module": "tpal",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_221",
-     "kind": "stream",
-     "src_module": "tpal",
-     "src_index": 0,
-     "dst_module": "tcp",
      "dst_index": 1
     },
     {
@@ -17252,6 +17163,54 @@
      "dst_index": 0
     },
     {
+     "name": "strm_220",
+     "kind": "stream",
+     "src_module": "application",
+     "src_index": 0,
+     "dst_module": "tpal",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_221",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 0,
+     "dst_module": "tcp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_222",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 1,
+     "dst_module": "tpal",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_31014",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_31015",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "tcp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_31016",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 2,
+     "dst_module": "tpal",
+     "dst_index": 3
+    },
+    {
      "name": "strm_31017",
      "kind": "stream",
      "src_module": "tpal",
@@ -17260,12 +17219,45 @@
      "dst_index": 2
     },
     {
-     "name": "strm_16_2",
+     "name": "in_port_0",
      "kind": "stream",
-     "src_module": "udp",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
+    },
+    {
+     "name": "strm_31021",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "ip_encap_to_rsvp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 6,
+     "dst_module": "rsvp",
+     "dst_index": 0
+    },
+    {
+     "name": "rsvp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "rsvp",
      "src_index": 0,
      "dst_module": "ip_encap",
-     "dst_index": 2
+     "dst_index": 6
     },
     {
      "name": "strm_31022",
@@ -17276,11 +17268,19 @@
      "dst_index": 0
     },
     {
-     "name": "strm_31016",
+     "name": "strm_31023",
      "kind": "stream",
-     "src_module": "udp",
-     "src_index": 2,
-     "dst_module": "tpal",
+     "src_module": "rip",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 1
+    },
+    {
+     "name": "dhcp_to_udp",
+     "kind": "stream",
+     "src_module": "dhcp",
+     "src_index": 0,
+     "dst_module": "udp",
      "dst_index": 3
     },
     {
@@ -17524,45 +17524,28 @@
    ],
    "connections": [
     {
-     "name": "strm_220",
+     "name": "strm_15_2",
      "kind": "stream",
-     "src_module": "application",
+     "src_module": "ip_encap",
+     "src_index": 2,
+     "dst_module": "udp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_16_2",
+     "kind": "stream",
+     "src_module": "udp",
      "src_index": 0,
-     "dst_module": "tpal",
+     "dst_module": "ip_encap",
      "dst_index": 2
     },
     {
-     "name": "strm_31013",
+     "name": "strm_8",
      "kind": "stream",
-     "src_module": "arp",
+     "src_module": "ip_encap",
      "src_index": 0,
-     "dst_module": "mac",
-     "dst_index": 1
-    },
-    {
-     "name": "in_port_0",
-     "kind": "stream",
-     "src_module": "arp",
-     "src_index": 1,
      "dst_module": "ip",
-     "dst_index": 1,
-     "attrs": [
-      {
-       "name": "ip addr index",
-       "value": {
-        "t": "int",
-        "v": 0
-       }
-      }
-     ]
-    },
-    {
-     "name": "dhcp_to_udp",
-     "kind": "stream",
-     "src_module": "dhcp",
-     "src_index": 0,
-     "dst_module": "udp",
-     "dst_index": 3
+     "dst_index": 0
     },
     {
      "name": "strm_9",
@@ -17590,35 +17573,11 @@
      ]
     },
     {
-     "name": "strm_8",
+     "name": "strm_31010",
      "kind": "stream",
-     "src_module": "ip_encap",
+     "src_module": "phy_rx_0_0",
      "src_index": 0,
-     "dst_module": "ip",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_31015",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 1,
-     "dst_module": "tcp",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_15_2",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 2,
-     "dst_module": "udp",
-     "dst_index": 0
-    },
-    {
-     "name": "ip_encap_to_rsvp",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 6,
-     "dst_module": "rsvp",
+     "dst_module": "mac",
      "dst_index": 0
     },
     {
@@ -17630,59 +17589,11 @@
      "dst_index": 0
     },
     {
-     "name": "strm_31021",
+     "name": "strm_31013",
      "kind": "stream",
-     "src_module": "mac",
-     "src_index": 1,
-     "dst_module": "arp",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_31010",
-     "kind": "stream",
-     "src_module": "phy_rx_0_0",
+     "src_module": "arp",
      "src_index": 0,
      "dst_module": "mac",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_31023",
-     "kind": "stream",
-     "src_module": "rip",
-     "src_index": 0,
-     "dst_module": "udp",
-     "dst_index": 1
-    },
-    {
-     "name": "rsvp_to_ip_encap",
-     "kind": "stream",
-     "src_module": "rsvp",
-     "src_index": 0,
-     "dst_module": "ip_encap",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_31014",
-     "kind": "stream",
-     "src_module": "tcp",
-     "src_index": 0,
-     "dst_module": "ip_encap",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_222",
-     "kind": "stream",
-     "src_module": "tcp",
-     "src_index": 1,
-     "dst_module": "tpal",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_221",
-     "kind": "stream",
-     "src_module": "tpal",
-     "src_index": 0,
-     "dst_module": "tcp",
      "dst_index": 1
     },
     {
@@ -17694,6 +17605,54 @@
      "dst_index": 0
     },
     {
+     "name": "strm_220",
+     "kind": "stream",
+     "src_module": "application",
+     "src_index": 0,
+     "dst_module": "tpal",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_221",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 0,
+     "dst_module": "tcp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_222",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 1,
+     "dst_module": "tpal",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_31014",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_31015",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "tcp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_31016",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 2,
+     "dst_module": "tpal",
+     "dst_index": 3
+    },
+    {
      "name": "strm_31017",
      "kind": "stream",
      "src_module": "tpal",
@@ -17702,12 +17661,45 @@
      "dst_index": 2
     },
     {
-     "name": "strm_16_2",
+     "name": "in_port_0",
      "kind": "stream",
-     "src_module": "udp",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
+    },
+    {
+     "name": "strm_31021",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "ip_encap_to_rsvp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 6,
+     "dst_module": "rsvp",
+     "dst_index": 0
+    },
+    {
+     "name": "rsvp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "rsvp",
      "src_index": 0,
      "dst_module": "ip_encap",
-     "dst_index": 2
+     "dst_index": 6
     },
     {
      "name": "strm_31022",
@@ -17718,11 +17710,19 @@
      "dst_index": 0
     },
     {
-     "name": "strm_31016",
+     "name": "strm_31023",
      "kind": "stream",
-     "src_module": "udp",
-     "src_index": 2,
-     "dst_module": "tpal",
+     "src_module": "rip",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 1
+    },
+    {
+     "name": "dhcp_to_udp",
+     "kind": "stream",
+     "src_module": "dhcp",
+     "src_index": 0,
+     "dst_module": "udp",
      "dst_index": 3
     },
     {
@@ -17872,11 +17872,11 @@
    ],
    "connections": [
     {
-     "name": "strm_6",
+     "name": "strm_1",
      "kind": "stream",
-     "src_module": "bursty_gen",
+     "src_module": "fddi_mac_intf",
      "src_index": 0,
-     "dst_module": "fddi_mac_intf",
+     "dst_module": "sink",
      "dst_index": 0
     },
     {
@@ -17888,19 +17888,11 @@
      "dst_index": 0
     },
     {
-     "name": "strm_5",
+     "name": "strm_3",
      "kind": "stream",
-     "src_module": "fddi_mac",
-     "src_index": 2,
-     "dst_module": "fddi_mac_intf",
-     "dst_index": 2
-    },
-    {
-     "name": "strm_1",
-     "kind": "stream",
-     "src_module": "fddi_mac_intf",
+     "src_module": "receiver",
      "src_index": 0,
-     "dst_module": "sink",
+     "dst_module": "fddi_mac",
      "dst_index": 0
     },
     {
@@ -17912,11 +17904,19 @@
      "dst_index": 2
     },
     {
-     "name": "strm_3",
+     "name": "strm_5",
      "kind": "stream",
-     "src_module": "receiver",
+     "src_module": "fddi_mac",
+     "src_index": 2,
+     "dst_module": "fddi_mac_intf",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_6",
+     "kind": "stream",
+     "src_module": "bursty_gen",
      "src_index": 0,
-     "dst_module": "fddi_mac",
+     "dst_module": "fddi_mac_intf",
      "dst_index": 0
     }
    ],
@@ -18151,45 +18151,28 @@
    ],
    "connections": [
     {
-     "name": "strm_190",
+     "name": "strm_15_2",
      "kind": "stream",
-     "src_module": "application",
-     "src_index": 0,
-     "dst_module": "tpal",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_31013",
-     "kind": "stream",
-     "src_module": "arp",
-     "src_index": 0,
-     "dst_module": "mac",
-     "dst_index": 1
-    },
-    {
-     "name": "in_port_0",
-     "kind": "stream",
-     "src_module": "arp",
-     "src_index": 1,
-     "dst_module": "ip",
-     "dst_index": 1,
-     "attrs": [
-      {
-       "name": "ip addr index",
-       "value": {
-        "t": "int",
-        "v": 0
-       }
-      }
-     ]
-    },
-    {
-     "name": "dhcp_to_udp",
-     "kind": "stream",
-     "src_module": "dhcp",
-     "src_index": 0,
+     "src_module": "ip_encap",
+     "src_index": 2,
      "dst_module": "udp",
-     "dst_index": 3
+     "dst_index": 0
+    },
+    {
+     "name": "strm_16_2",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 0,
+     "dst_module": "ip",
+     "dst_index": 0
     },
     {
      "name": "strm_9",
@@ -18217,35 +18200,11 @@
      ]
     },
     {
-     "name": "strm_8",
+     "name": "strm_31010",
      "kind": "stream",
-     "src_module": "ip_encap",
+     "src_module": "phy_rx_0_0",
      "src_index": 0,
-     "dst_module": "ip",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_31015",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 1,
-     "dst_module": "tcp",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_15_2",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 2,
-     "dst_module": "udp",
-     "dst_index": 0
-    },
-    {
-     "name": "ip_encap_to_rsvp",
-     "kind": "stream",
-     "src_module": "ip_encap",
-     "src_index": 6,
-     "dst_module": "rsvp",
+     "dst_module": "mac",
      "dst_index": 0
     },
     {
@@ -18257,59 +18216,19 @@
      "dst_index": 0
     },
     {
-     "name": "strm_31021",
+     "name": "strm_31013",
      "kind": "stream",
-     "src_module": "mac",
-     "src_index": 1,
-     "dst_module": "arp",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_31010",
-     "kind": "stream",
-     "src_module": "phy_rx_0_0",
+     "src_module": "arp",
      "src_index": 0,
      "dst_module": "mac",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_31023",
-     "kind": "stream",
-     "src_module": "rip",
-     "src_index": 0,
-     "dst_module": "udp",
      "dst_index": 1
     },
     {
-     "name": "rsvp_to_ip_encap",
+     "name": "strm_190",
      "kind": "stream",
-     "src_module": "rsvp",
+     "src_module": "application",
      "src_index": 0,
-     "dst_module": "ip_encap",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_31014",
-     "kind": "stream",
-     "src_module": "tcp",
-     "src_index": 0,
-     "dst_module": "ip_encap",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_222",
-     "kind": "stream",
-     "src_module": "tcp",
-     "src_index": 1,
      "dst_module": "tpal",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_221",
-     "kind": "stream",
-     "src_module": "tpal",
-     "src_index": 0,
-     "dst_module": "tcp",
      "dst_index": 1
     },
     {
@@ -18321,6 +18240,46 @@
      "dst_index": 0
     },
     {
+     "name": "strm_221",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 0,
+     "dst_module": "tcp",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_222",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 1,
+     "dst_module": "tpal",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_31014",
+     "kind": "stream",
+     "src_module": "tcp",
+     "src_index": 0,
+     "dst_module": "ip_encap",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_31015",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 1,
+     "dst_module": "tcp",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_31016",
+     "kind": "stream",
+     "src_module": "udp",
+     "src_index": 2,
+     "dst_module": "tpal",
+     "dst_index": 3
+    },
+    {
      "name": "strm_31017",
      "kind": "stream",
      "src_module": "tpal",
@@ -18329,12 +18288,45 @@
      "dst_index": 2
     },
     {
-     "name": "strm_16_2",
+     "name": "in_port_0",
      "kind": "stream",
-     "src_module": "udp",
+     "src_module": "arp",
+     "src_index": 1,
+     "dst_module": "ip",
+     "dst_index": 1,
+     "attrs": [
+      {
+       "name": "ip addr index",
+       "value": {
+        "t": "int",
+        "v": 0
+       }
+      }
+     ]
+    },
+    {
+     "name": "strm_31021",
+     "kind": "stream",
+     "src_module": "mac",
+     "src_index": 1,
+     "dst_module": "arp",
+     "dst_index": 1
+    },
+    {
+     "name": "ip_encap_to_rsvp",
+     "kind": "stream",
+     "src_module": "ip_encap",
+     "src_index": 6,
+     "dst_module": "rsvp",
+     "dst_index": 0
+    },
+    {
+     "name": "rsvp_to_ip_encap",
+     "kind": "stream",
+     "src_module": "rsvp",
      "src_index": 0,
      "dst_module": "ip_encap",
-     "dst_index": 2
+     "dst_index": 6
     },
     {
      "name": "strm_31022",
@@ -18345,11 +18337,19 @@
      "dst_index": 0
     },
     {
-     "name": "strm_31016",
+     "name": "strm_31023",
      "kind": "stream",
-     "src_module": "udp",
-     "src_index": 2,
-     "dst_module": "tpal",
+     "src_module": "rip",
+     "src_index": 0,
+     "dst_module": "udp",
+     "dst_index": 1
+    },
+    {
+     "name": "dhcp_to_udp",
+     "kind": "stream",
+     "src_module": "dhcp",
+     "src_index": 0,
+     "dst_module": "udp",
      "dst_index": 3
     },
     {

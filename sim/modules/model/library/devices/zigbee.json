@@ -160,11 +160,11 @@
    ],
    "connections": [
     {
-     "name": "strm_11",
+     "name": "strm_6",
      "kind": "stream",
-     "src_module": "802_15_4_mac",
+     "src_module": "wireless_rx",
      "src_index": 0,
-     "dst_module": "network_layer",
+     "dst_module": "802_15_4_mac",
      "dst_index": 1
     },
     {
@@ -200,11 +200,11 @@
      "dst_index": 0
     },
     {
-     "name": "strm_6",
+     "name": "strm_11",
      "kind": "stream",
-     "src_module": "wireless_rx",
+     "src_module": "802_15_4_mac",
      "src_index": 0,
-     "dst_module": "802_15_4_mac",
+     "dst_module": "network_layer",
      "dst_index": 1
     },
     {
