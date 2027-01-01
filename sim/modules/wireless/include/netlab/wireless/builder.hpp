@@ -56,7 +56,7 @@ private:
 // OMSC_AA_UNINIT_ADDR (`include/oms_auto_addr_support.h:30`): what a draw gives when there is no
 // table to draw from.
 inline constexpr std::int64_t kAaUninitAddr = -3;
-// The draw's limit (`utilities/oms/oms_auto_addr_support.ex.c:775-778`).
+// The draw's limit (`utilities/oms/oms_auto_addr_support.ex.c:773`, `:777`).
 inline constexpr int kAaMaxDrawTries = 1024;
 
 // One draw of a random destination, the semantics of oms_aa_dest_addr_get_core
@@ -83,7 +83,7 @@ std::int64_t native_wlan_mac_address(std::int64_t configured, ObjId mac);
 // address it will take, an invalid destination when its node runs a bridge (`bridge_dispatch_v2`),
 // as the reference's MAC marks itself (`wireless_lan/wlan_mac.pr.c:7386-7400`, `:8419-8420`). An
 // address already in the table is left to its first holder; the MAC that wanted it ends the run
-// at its INIT in the reference package's words (WlanMac::check_address_table).
+// at its INIT in the reference package's words (WlanMac::register_and_check_address).
 process::KpStatus register_wlan_mac_addresses(process::Network& net);
 
 struct StationOptions {

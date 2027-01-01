@@ -147,7 +147,7 @@ process::KpStatus register_wlan_mac_addresses(process::Network& net) {
     for (const auto& m : net.modules()) {
         if (m->attrs().process_model != "wlan_mac") continue;
         // A MAC that never runs takes no address during the run either (finding K154); one that
-        // is enabled later runs its INIT then and ends the run (WlanMac::check_address_table).
+        // is enabled later runs its INIT then and ends the run (WlanMac::register_and_check_address).
         if (m->disabled() || !net.condition_at(m->node(), net.sim().now())) continue;
         std::int64_t configured = kUnsetAddr;
         if (auto v = net.attr(m->objid(), attr::kAddress))
