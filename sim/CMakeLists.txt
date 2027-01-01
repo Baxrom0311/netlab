@@ -108,9 +108,12 @@ add_subdirectory(ui)
 # long gates and the build-agreement test are run from a Release tree (sim/docs/validation.md,
 # section 7.3), and a tree in which only what they need is built is enough for them. Added
 # 2026-12-31 with the first long gate that is not netlab-validate's, the BBR fairness sweep
-# (modules/tcp/CMakeLists.txt). A new test given the label `long` or `agreement` adds its binary here.
+# (modules/tcp/CMakeLists.txt). A new test given the label `long`, `agreement` or `extended` adds its
+# binary here. `extended` (2027-01-01): the two 720 s WLAN-11e tests (modules/validate/CMakeLists.txt)
+# run from netlab_wlan_11e_tests, which netlab-validate does not build, so `-L extended` in a tree
+# built with only netlab-validate reported them Not Run.
 add_custom_target(netlab-gates)
-add_dependencies(netlab-gates netlab-validate netlab_tcp_tests)
+add_dependencies(netlab-gates netlab-validate netlab_tcp_tests netlab_wlan_11e_tests)
 
 # START THE LONGEST TESTS FIRST (2026-12-23). A fresh build tree has no
 # Testing/Temporary/CTestCostData.txt, so `ctest -j` starts tests in the order they were added, and
