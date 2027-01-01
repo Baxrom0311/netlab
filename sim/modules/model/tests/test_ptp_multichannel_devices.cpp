@@ -40,8 +40,12 @@
 #include "netlab/model/coverage.hpp"
 #include "netlab/model/device_instance.hpp"
 #include "netlab/model/model.hpp"
+#include "netlab/process/models.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/registry/all_models.hpp"
+#include "netlab/wireless/builder.hpp"
+#include "netlab/wireless/constants.hpp"
+#include "netlab/wireless/medium.hpp"
 
 namespace fs = std::filesystem;
 using namespace netlab;
@@ -582,6 +586,121 @@ TEST_CASE("a station enabled after the start ends the run when its MAC registers
     CHECK(w.frames("a", "hub_tx0", true, 0) > 100);
     CHECK_FALSE(w.net->mac_addresses().find(2).has_value());
     REQUIRE(w.net->mac_addresses().find(1).has_value());
+}
+
+// Finding K221. Three WLAN stations built by wireless::WlanBuilder, addresses 1 to 3, each sending
+// 1000-bit packets every 10 ms from about 0.1 s to "Random" (-2), beside a pair of library
+// ethernet_station_adv (addresses 101 and 102, silent) that sits in the other partition when there
+// are two. The WLAN stations draw each packet's destination from the network's MAC Addresses
+// table (wireless_lan/wlan_mac_interface.pr.c:329-333, utilities/oms/oms_auto_addr_support.ex.c:
+// 733-785), which holds the Ethernet pair too, as the reference's one "MAC Addresses" package holds
+// every MAC of the network (wireless_lan/wlan_mac.pr.c:911, ethernet/ethernet_mac_v2.pr.c:569): a
+// packet drawn for 101 or 102 goes on the air to a station no radio has and is dropped after its
+// retries. Radio nodes stay in the medium's partition (wireless/builder.hpp, add_station), so what
+// crosses partitions is only the table, frozen before the run, and the answer cannot depend on
+// the partitioning.
+struct DrawRun {
+    bool ended = false;
+    std::string message;
+    std::vector<std::uint64_t> sunk;      // per WLAN station
+    std::vector<double> retry_drops;      // per WLAN station, "Data Dropped (Retry Threshold Exceeded)"
+    bool operator==(const DrawRun&) const = default;
+};
+
+std::ostream& operator<<(std::ostream& os, const DrawRun& r) {
+    os << "{ended " << r.ended << ", sunk";
+    for (auto v : r.sunk) os << ' ' << v;
+    os << ", retry drops";
+    for (auto v : r.retry_drops) os << ' ' << v;
+    return os << ", \"" << r.message.substr(0, 160) << "\"}";
+}
+
+DrawRun wlan_draws(std::uint32_t parts, std::uint32_t threads) {
+    auto ws = std::make_unique<wireless::WirelessShared>();  // outlives the network
+    DrawRun r;
+    {
+        World w(process::NetworkConfig{.partitions = parts, .threads = threads});
+        const kernel::PartitionId eth = parts > 1 ? 1 : 0;
+        w.add("ethernet_station_adv", "e1", eth);
+        w.add("ethernet_station_adv", "e2", eth);
+        w.link("e1_e2", "e1", "hub_tx0", "hub_rx0", "e2", "hub_tx0", "hub_rx0");
+        configure_station(w, "e1", 101, 102, -1);
+        configure_station(w, "e2", 102, 101, -1);
+        wireless::WlanBuilder b(*w.net, *ws, 0);
+        std::vector<wireless::StationNode> st;
+        for (int i = 0; i < 3; ++i) {
+            wireless::StationOptions o;
+            o.address = i + 1;
+            o.bss_id = wireless::kBssidNotUsed;
+            o.position = wireless::Position{5.0 * i, 0, 0};
+            o.data_rate_bps = 11'000'000.0;
+            o.traffic_destination = -2;
+            o.packet_size = "constant (1000)";
+            o.interarrival = "constant (0.01)";
+            o.start_time = 0.1 + 0.001 * i;
+            st.push_back(b.add_station("w" + std::to_string(i + 1), o));
+        }
+        (void)w.net->run_until(SimTime::from_seconds(1));
+        r.ended = w.net->sim_ended();
+        r.message = w.net->end_message();
+        for (const auto& x : st) {
+            const auto* m = w.net->module(x.sink);
+            const auto* sk = m ? dynamic_cast<const process::models::Sink*>(m->process(m->root())) : nullptr;
+            r.sunk.push_back(sk ? sk->received() : 0);
+            double d = 0.0;
+            if (const auto* s = w.net->local_stat(x.mac, wireless::stat::kDroppedRetryPackets))
+                for (const auto& sm : *s) d += sm.value;
+            r.retry_drops.push_back(d);
+        }
+    }
+    return r;
+}
+
+TEST_CASE("K221: WLAN stations at Random draw from a MAC Addresses table that holds another partition's Ethernet MACs, at every partitioning",
+          "[devices][ptp_multichannel][k221][w53][determinism]") {
+    const DrawRun base = wlan_draws(1, 1);
+    INFO(base);
+    REQUIRE_FALSE(base.ended);
+    double drops = 0.0;
+    for (std::size_t i = 0; i < base.sunk.size(); ++i) {
+        CHECK(base.sunk[i] > 0);  // each WLAN station is drawn by the others
+        drops += base.retry_drops[i];
+    }
+    CHECK(drops > 0.0);  // and the Ethernet addresses are drawn too
+    for (std::uint32_t threads : {1u, 2u, 4u}) {
+        INFO("2 partitions, " << threads << " threads");
+        CHECK(wlan_draws(2, threads) == base);
+    }
+}
+
+// wlan_mac.pr.c:7386-7400 marks a WLAN MAC whose node runs a bridge, and :8419-8420 sets its address
+// an invalid destination, so that a station drawing at random never picks it. Here the node of a
+// WlanBuilder station is given the product's own bridge, as the Ethernet MAC's registration finds
+// one (ethernet/src/mac.cpp, mac_pool_registration).
+TEST_CASE("K221: a WLAN MAC in a node with a bridge is an invalid destination in the MAC Addresses table",
+          "[devices][ptp_multichannel][k221][w53]") {
+    auto ws = std::make_unique<wireless::WirelessShared>();
+    World w;
+    wireless::WlanBuilder b(*w.net, *ws, 0);
+    wireless::StationOptions o;
+    o.address = 5;
+    o.start_time = -1.0;
+    const auto a = b.add_station("a", o);
+    o.address = 6;
+    o.position = wireless::Position{10.0, 0, 0};
+    (void)b.add_station("b", o);
+    process::ModuleAttrs br;
+    br.process_model = "bridge_dispatch_v2";
+    REQUIRE(w.net->add_module(a.node, "bridge", process::ModuleKind::Processor, br).has_value());
+    (void)w.net->run_until(SimTime{});
+    const auto& table = w.net->mac_addresses();
+    REQUIRE(table.frozen());
+    const auto e5 = table.find(5);
+    const auto e6 = table.find(6);
+    REQUIRE(e5.has_value());
+    REQUIRE(e6.has_value());
+    CHECK_FALSE(e5->valid_destination);
+    CHECK(e6->valid_destination);
 }
 
 TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
