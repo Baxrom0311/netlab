@@ -288,7 +288,8 @@ visits, 45 and 15, a power cut between them; every one of the eighty was accepte
 rule and none is left out. `analytic.ref` holds no number and declares all 17 without a closed
 form. Our side: `netlab-validate run rpg-self-similar-vs-exponential`, the eighty seeds, at
 `c6bdc53f` (main `2079bf19` merged), GCC 15.2 Release, 733 s of wall time on a loaded machine
-(206 s at `70d91427` an hour earlier).
+(206 s at `70d91427` an hour earlier). The merge of main `55ce042c`, which reorders the modules
+of the device documents (#419), reads the same eighty values in all 17 statistics (`a5367182`).
 
 The band column is the declared rule applied to these two columns of spread: four standard
 errors of the difference of the two eighty-run means, relative to the reference's mean, rounded
@@ -430,6 +431,16 @@ follows the sample's size is a change to a declared rule and is not made here.
 ### 7.6 The gate
 
 `netlab_validate_suite_long_rpg_self_similar_vs_exponential`, label `long`, demands no fail, no
-error and at most four inconclusive of the 17, the most section 7.3 measured
-(`sim/modules/validate/CMakeLists.txt`). It is left out of the unit suite by name and is run from
-a Release tree with the other long gates: eighty runs are 206 to 733 s there.
+error and at most four inconclusive of the 17 (`sim/modules/validate/CMakeLists.txt`).
+
+The four is not a rule declared before the capture. Section 2 says only that a queue statistic
+of the self-similar pair may be reported as inconclusive and that more seeds, not a wider band,
+are the remedy. The four is the largest count seen in four draws of our side: the declared
+eighty seeds (none) and the three re-draws of section 7.3 (four, none, one). The statistics that
+were inconclusive in them are `self_similar_1`'s `RPG.Delay`, queue size and queuing delay and
+`self_similar_2`'s `RPG.Delay`, and no other. The gate matches the comparison's summary line,
+which carries the count and not the names, so it enforces the count only: an inconclusive
+statistic of the exponential pair would pass it and is to be read as a change all the same.
+
+It is left out of the unit suite by name and is run from a Release tree with the other long
+gates: eighty runs are 206 to 1324 s there, by the machine's load.

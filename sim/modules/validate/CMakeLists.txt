@@ -664,13 +664,16 @@ set_tests_properties(netlab_validate_case_stb_new_port_path_cost PROPERTIES
 # MEASURED 2027-01-01 at c6bdc53f, GCC 15.2 Release: the eighty declared seeds read 17 pass; three
 # further draws of our side, eighty seeds each (pi blocks 81-160, 161-240, 241-320), read 13 pass
 # with 4 inconclusive, 17 pass, and 16 pass with 1 inconclusive, every inconclusive a delay or
-# the queue of the self-similar pair. A fail, an error or a fifth inconclusive is outside
-# everything measured and fails the gate.
+# the queue of the self-similar pair (self_similar_1's RPG.Delay, queue size and queuing delay,
+# self_similar_2's RPG.Delay). The four is that observed maximum over four draws and not a rule
+# declared before the capture. A fail, an error or a fifth inconclusive is outside everything
+# measured and fails the gate. The line matched carries the count and not the names: an
+# inconclusive statistic of the exponential pair would pass here and is a change to be read.
 #
 # A LONG gate, label `long`, and named so that `-E "collisions|validate_suite"` leaves it out. Run
 # it from a Release tree with the other long gates (`ninja netlab-gates && ctest -L long`):
-# MEASURED there, `netlab-validate run` alone in an nl-heavy slot, 206 s (70d91427) and 733 s
-# (c6bdc53f, the machine loaded) for the eighty runs. A Debug build with ASan and UBSan took
+# MEASURED there, `netlab-validate run` alone in an nl-heavy slot, 206 s (70d91427), 733 s
+# (c6bdc53f) and 1324 s (a5367182), by the machine's load, for the eighty runs. A Debug build with ASan and UBSan took
 # 3299 s for twenty runs (63822c86), so eighty there are hours, which is what the timeout allows
 # a Release run many times over and a Debug run not at all. It is required before merging
 # anything that touches ethernet, refport's rpg_* models or the device library's Ethernet documents.
