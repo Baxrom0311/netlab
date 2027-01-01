@@ -244,6 +244,23 @@ TEST_CASE("the node and link failure probe's modules take begsim and failure in 
     CHECK(failure == ref_failure);
 }
 
+// Finding K191: op_topo_assoc answers a module's input streams in the node model's object order.
+// The reference's lines, run `k` of sim/tools/opnet/probes/node-link-fail/run.txt :317 and :319:
+// each `[n]` is the `dest stream` of the i-th input stream op_topo_assoc answers (nlnf_fb.c
+// `nlnf_queued`). In ethernet_station_adv.nd.m mac's input streams are objects 28, 31, 54, 57 and
+// 60, of dest streams 3, 0, 2, 5 and 4, and eth_mac_intf's objects 34 and 37, of 1 and 0.
+TEST_CASE("the node and link failure probe's modules answer their input streams in object order",
+          "[nlnf][order]") {
+    const ProbeRun r = run_probe('k');
+    std::vector<std::string> queued;
+    for (const auto& l : r.lines)
+        if (l.rfind("NLNF QUEUED ", 0) == 0) queued.push_back(l);
+    const std::vector<std::string> reference = {
+        "NLNF QUEUED node=s1 module=eth_mac_intf t=2.125 instreams=2 : [1]=empty [0]=waiting",
+        "NLNF QUEUED node=s1 module=mac t=2.125 instreams=5 : [3]=empty [0]=empty [2]=empty [5]=empty [4]=empty"};
+    CHECK(queued == reference);
+}
+
 TEST_CASE("the node and link failure probe prints the same twice", "[nlnf]") {
     const ProbeRun a = run_probe('e');
     const ProbeRun b = run_probe('e');

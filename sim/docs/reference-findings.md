@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 114
+    open findings: 113
 
 ## Settled by a reading, and NOT a finding
 
@@ -16372,8 +16372,10 @@ should not spend it again.
 
 ### K191 — `op_topo_assoc` walks a module's input streams in another order
 
-- **Module:** process
-- **Status:** open 2026-12-30, VERIFIED BY RUNNING IT (run `k` of the `node-link-fail` probe)
+- **Module:** process; model
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- the device documents list each node
+  model's streams in its object order, and the twin prints the reference's two lines of run `k`
+  and the two of run `r`. Opened 2026-12-30 from run `k` of the `node-link-fail` probe.
 - **Reference:** `ethernet/ethernet_station_adv.nd.m`, measured; `sim/tools/opnet/probes/node-link-fail/run.txt`: `:317` `NLNF QUEUED node=s1 module=eth_mac_intf t=2.125
   instreams=2 : [1]=empty [0]=waiting` and `:319` `NLNF QUEUED node=s1 module=mac t=2.125
   instreams=5 : [3]=empty [0]=empty [2]=empty [5]=empty [4]=empty`. Each `[n]` is the `dest
@@ -16382,13 +16384,28 @@ should not spend it again.
 - **Ours:** `sim/modules/process/src/kp.cpp` (`op_topo_assoc`), on the device library's
   `ethernet_station_adv` (`sim/modules/model/library/devices/ethernet.json`)
 - **What differs:** the reference answers a module's input streams in an order that is not their
-  index order (for `mac`: 3, 0, 2, 5, 4; for `eth_mac_intf`: 1, 0) -- most likely the node model's
-  order of its stream objects, which is not read here; ours in input-index order (`[0]=empty
-  [2]=empty [3]=empty [4]=empty [5]=empty`). The set is the same.
+  index order (for `mac`: 3, 0, 2, 5, 4; for `eth_mac_intf`: 1, 0); ours answered them in the
+  document's order, which was the extract's (by source module, then source index): `[0]=empty
+  [2]=empty [3]=empty [4]=empty [5]=empty`. The set was the same. The reference's order is the
+  node model's object order: in the generated program of `ethernet_station_adv.nd.m`
+  (`~/netlab-oracles/opnet/ema/nodes/ethernet_station_adv.em.c`) `mac`'s input streams are
+  `obj [28]`, `[31]`, `[54]`, `[57]` and `[60]`, of `dest stream` 3, 0, 2, 5 and 4, and
+  `eth_mac_intf`'s `obj [34]` and `[37]`, of 1 and 0.
+- **Fixed (2027-01-01, branch `sim/k191-stream-order`):** the extractor
+  (`~/netlab-oracles/opnet/ema/tools/ndstruct.py`) reports each stream's `object`, as it has each
+  module's since K192, and `sim/tools/opnet/nodelib_import.py` lists a node model's streams by it
+  and refuses an extract without it. `device_instance` creates the streams in the document's order,
+  and `Network::associations` walks them in creation order, so nothing in the kernel changed.
+  Regenerated: 352 of the 401 node models in 36 documents change the order of their streams and
+  nothing else (node-models.md section 1). `netlab_device_store` dumps the same 238,592 lines
+  before and after (243 devices built, 158 refused). Against the reference's capture, the twin's
+  differing lines fall from 22 to 18 in run `k` and from 9 to 5 in run `r`; the other runs have no
+  `QUEUED` line.
 - **Observable:** a model that walks its input streams with `op_topo_assoc` and stops at the first
-  match, or builds a table in that order; none of this product's ported models is known to depend
-  on it.
-- **Tests:** none of the reference's behaviour; `netlab_nlnf_probe_tests` pins ours.
+  match, or builds a table in that order: four ported sources walk `OPC_TOPO_ASSOC_IN` over streams
+  (`llm_mac.pr.c`, `ams_support_v2.ex.c`, `frms_mgmt_v2.pr.c`, `oms_buffer_pool_demo.pr.c`).
+- **Tests:** `netlab_nlnf_probe_tests "[nlnf][order]"` (the reference's two `QUEUED` lines of run
+  `k`), `sim/tools/opnet/test_nodelib_import.py` (object order and the refusal).
 
 ### K192 — a library node's modules take their begsim and failure interrupts in name order, not the node model's
 

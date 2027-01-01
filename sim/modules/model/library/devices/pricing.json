@@ -1010,6 +1010,70 @@
    ],
    "connections": [
     {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "trunkr_0",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "trunkr_1",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_2",
+     "kind": "stream",
+     "src_module": "trunkr_2",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_3",
+     "kind": "stream",
+     "src_module": "trunkr_3",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_4",
+     "kind": "stream",
+     "src_module": "trunkr_4",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_5",
+     "kind": "stream",
+     "src_module": "trunkr_5",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 5
+    },
+    {
+     "name": "strm_6",
+     "kind": "stream",
+     "src_module": "trunkr_6",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_7",
+     "kind": "stream",
+     "src_module": "trunkr_7",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 7
+    },
+    {
      "name": "strm_8",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -1074,6 +1138,14 @@
      "dst_index": 0
     },
     {
+     "name": "strm_16",
+     "kind": "stream",
+     "src_module": "trunkr_8",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 8
+    },
+    {
      "name": "strm_17",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -1122,20 +1194,12 @@
      "dst_index": 0
     },
     {
-     "name": "strm_0",
+     "name": "strm_23",
      "kind": "stream",
-     "src_module": "trunkr_0",
+     "src_module": "trunkr_9",
      "src_index": 0,
      "dst_module": "tcom_sw",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_1",
-     "kind": "stream",
-     "src_module": "trunkr_1",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 1
+     "dst_index": 9
     },
     {
      "name": "strm_24",
@@ -1168,70 +1232,6 @@
      "src_index": 0,
      "dst_module": "tcom_sw",
      "dst_index": 13
-    },
-    {
-     "name": "strm_2",
-     "kind": "stream",
-     "src_module": "trunkr_2",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 2
-    },
-    {
-     "name": "strm_3",
-     "kind": "stream",
-     "src_module": "trunkr_3",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 3
-    },
-    {
-     "name": "strm_4",
-     "kind": "stream",
-     "src_module": "trunkr_4",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 4
-    },
-    {
-     "name": "strm_5",
-     "kind": "stream",
-     "src_module": "trunkr_5",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 5
-    },
-    {
-     "name": "strm_6",
-     "kind": "stream",
-     "src_module": "trunkr_6",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_7",
-     "kind": "stream",
-     "src_module": "trunkr_7",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 7
-    },
-    {
-     "name": "strm_16",
-     "kind": "stream",
-     "src_module": "trunkr_8",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 8
-    },
-    {
-     "name": "strm_23",
-     "kind": "stream",
-     "src_module": "trunkr_9",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 9
     }
    ],
    "description": "Telecom Cell Site (BSC)",
@@ -3668,6 +3668,70 @@
    ],
    "connections": [
     {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "trunkr_0",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "trunkr_1",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_2",
+     "kind": "stream",
+     "src_module": "trunkr_2",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_3",
+     "kind": "stream",
+     "src_module": "trunkr_3",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_4",
+     "kind": "stream",
+     "src_module": "trunkr_4",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_5",
+     "kind": "stream",
+     "src_module": "trunkr_5",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 5
+    },
+    {
+     "name": "strm_6",
+     "kind": "stream",
+     "src_module": "trunkr_6",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_7",
+     "kind": "stream",
+     "src_module": "trunkr_7",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 7
+    },
+    {
      "name": "strm_8",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -3732,6 +3796,14 @@
      "dst_index": 0
     },
     {
+     "name": "strm_16",
+     "kind": "stream",
+     "src_module": "trunkr_8",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 8
+    },
+    {
      "name": "strm_17",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -3778,6 +3850,294 @@
      "src_index": 13,
      "dst_module": "trunkt_13",
      "dst_index": 0
+    },
+    {
+     "name": "strm_23",
+     "kind": "stream",
+     "src_module": "trunkr_9",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 9
+    },
+    {
+     "name": "strm_24",
+     "kind": "stream",
+     "src_module": "trunkr_10",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 10
+    },
+    {
+     "name": "strm_25",
+     "kind": "stream",
+     "src_module": "trunkr_11",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 11
+    },
+    {
+     "name": "strm_26",
+     "kind": "stream",
+     "src_module": "trunkr_12",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 12
+    },
+    {
+     "name": "strm_27",
+     "kind": "stream",
+     "src_module": "trunkr_13",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 13
+    },
+    {
+     "name": "strm_28",
+     "kind": "stream",
+     "src_module": "tribr_0",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 14
+    },
+    {
+     "name": "strm_29",
+     "kind": "stream",
+     "src_module": "tribr_1",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 15
+    },
+    {
+     "name": "strm_30",
+     "kind": "stream",
+     "src_module": "tribr_2",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 16
+    },
+    {
+     "name": "strm_31",
+     "kind": "stream",
+     "src_module": "tribr_3",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 17
+    },
+    {
+     "name": "strm_32",
+     "kind": "stream",
+     "src_module": "tribr_4",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 18
+    },
+    {
+     "name": "strm_33",
+     "kind": "stream",
+     "src_module": "tribr_5",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 19
+    },
+    {
+     "name": "strm_34",
+     "kind": "stream",
+     "src_module": "tribr_6",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 20
+    },
+    {
+     "name": "strm_35",
+     "kind": "stream",
+     "src_module": "tribr_7",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 21
+    },
+    {
+     "name": "strm_36",
+     "kind": "stream",
+     "src_module": "tribr_8",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 22
+    },
+    {
+     "name": "strm_37",
+     "kind": "stream",
+     "src_module": "tribr_9",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 23
+    },
+    {
+     "name": "strm_38",
+     "kind": "stream",
+     "src_module": "tribr_10",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 24
+    },
+    {
+     "name": "strm_39",
+     "kind": "stream",
+     "src_module": "tribr_11",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 25
+    },
+    {
+     "name": "strm_40",
+     "kind": "stream",
+     "src_module": "tribr_12",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 26
+    },
+    {
+     "name": "strm_41",
+     "kind": "stream",
+     "src_module": "tribr_13",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 27
+    },
+    {
+     "name": "strm_42",
+     "kind": "stream",
+     "src_module": "tribr_14",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 28
+    },
+    {
+     "name": "strm_43",
+     "kind": "stream",
+     "src_module": "tribr_15",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 29
+    },
+    {
+     "name": "strm_44",
+     "kind": "stream",
+     "src_module": "tribr_16",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 30
+    },
+    {
+     "name": "strm_45",
+     "kind": "stream",
+     "src_module": "tribr_17",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 31
+    },
+    {
+     "name": "strm_46",
+     "kind": "stream",
+     "src_module": "tribr_18",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 32
+    },
+    {
+     "name": "strm_47",
+     "kind": "stream",
+     "src_module": "tribr_19",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 33
+    },
+    {
+     "name": "strm_48",
+     "kind": "stream",
+     "src_module": "tribr_20",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 34
+    },
+    {
+     "name": "strm_49",
+     "kind": "stream",
+     "src_module": "tribr_21",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 35
+    },
+    {
+     "name": "strm_50",
+     "kind": "stream",
+     "src_module": "tribr_22",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 36
+    },
+    {
+     "name": "strm_51",
+     "kind": "stream",
+     "src_module": "tribr_23",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 37
+    },
+    {
+     "name": "strm_52",
+     "kind": "stream",
+     "src_module": "tribr_24",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 38
+    },
+    {
+     "name": "strm_53",
+     "kind": "stream",
+     "src_module": "tribr_25",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 39
+    },
+    {
+     "name": "strm_54",
+     "kind": "stream",
+     "src_module": "tribr_26",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 40
+    },
+    {
+     "name": "strm_55",
+     "kind": "stream",
+     "src_module": "tribr_27",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 41
+    },
+    {
+     "name": "strm_56",
+     "kind": "stream",
+     "src_module": "tribr_28",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 42
+    },
+    {
+     "name": "strm_57",
+     "kind": "stream",
+     "src_module": "tribr_29",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 43
+    },
+    {
+     "name": "strm_58",
+     "kind": "stream",
+     "src_module": "tribr_30",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 44
     },
     {
      "name": "strm_59",
@@ -4026,366 +4386,6 @@
      "src_index": 44,
      "dst_module": "tribt_30",
      "dst_index": 0
-    },
-    {
-     "name": "strm_28",
-     "kind": "stream",
-     "src_module": "tribr_0",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 14
-    },
-    {
-     "name": "strm_29",
-     "kind": "stream",
-     "src_module": "tribr_1",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 15
-    },
-    {
-     "name": "strm_38",
-     "kind": "stream",
-     "src_module": "tribr_10",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 24
-    },
-    {
-     "name": "strm_39",
-     "kind": "stream",
-     "src_module": "tribr_11",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 25
-    },
-    {
-     "name": "strm_40",
-     "kind": "stream",
-     "src_module": "tribr_12",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 26
-    },
-    {
-     "name": "strm_41",
-     "kind": "stream",
-     "src_module": "tribr_13",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 27
-    },
-    {
-     "name": "strm_42",
-     "kind": "stream",
-     "src_module": "tribr_14",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 28
-    },
-    {
-     "name": "strm_43",
-     "kind": "stream",
-     "src_module": "tribr_15",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 29
-    },
-    {
-     "name": "strm_44",
-     "kind": "stream",
-     "src_module": "tribr_16",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 30
-    },
-    {
-     "name": "strm_45",
-     "kind": "stream",
-     "src_module": "tribr_17",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 31
-    },
-    {
-     "name": "strm_46",
-     "kind": "stream",
-     "src_module": "tribr_18",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 32
-    },
-    {
-     "name": "strm_47",
-     "kind": "stream",
-     "src_module": "tribr_19",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 33
-    },
-    {
-     "name": "strm_30",
-     "kind": "stream",
-     "src_module": "tribr_2",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 16
-    },
-    {
-     "name": "strm_48",
-     "kind": "stream",
-     "src_module": "tribr_20",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 34
-    },
-    {
-     "name": "strm_49",
-     "kind": "stream",
-     "src_module": "tribr_21",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 35
-    },
-    {
-     "name": "strm_50",
-     "kind": "stream",
-     "src_module": "tribr_22",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 36
-    },
-    {
-     "name": "strm_51",
-     "kind": "stream",
-     "src_module": "tribr_23",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 37
-    },
-    {
-     "name": "strm_52",
-     "kind": "stream",
-     "src_module": "tribr_24",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 38
-    },
-    {
-     "name": "strm_53",
-     "kind": "stream",
-     "src_module": "tribr_25",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 39
-    },
-    {
-     "name": "strm_54",
-     "kind": "stream",
-     "src_module": "tribr_26",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 40
-    },
-    {
-     "name": "strm_55",
-     "kind": "stream",
-     "src_module": "tribr_27",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 41
-    },
-    {
-     "name": "strm_56",
-     "kind": "stream",
-     "src_module": "tribr_28",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 42
-    },
-    {
-     "name": "strm_57",
-     "kind": "stream",
-     "src_module": "tribr_29",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 43
-    },
-    {
-     "name": "strm_31",
-     "kind": "stream",
-     "src_module": "tribr_3",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 17
-    },
-    {
-     "name": "strm_58",
-     "kind": "stream",
-     "src_module": "tribr_30",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 44
-    },
-    {
-     "name": "strm_32",
-     "kind": "stream",
-     "src_module": "tribr_4",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 18
-    },
-    {
-     "name": "strm_33",
-     "kind": "stream",
-     "src_module": "tribr_5",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 19
-    },
-    {
-     "name": "strm_34",
-     "kind": "stream",
-     "src_module": "tribr_6",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 20
-    },
-    {
-     "name": "strm_35",
-     "kind": "stream",
-     "src_module": "tribr_7",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 21
-    },
-    {
-     "name": "strm_36",
-     "kind": "stream",
-     "src_module": "tribr_8",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 22
-    },
-    {
-     "name": "strm_37",
-     "kind": "stream",
-     "src_module": "tribr_9",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 23
-    },
-    {
-     "name": "strm_0",
-     "kind": "stream",
-     "src_module": "trunkr_0",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_1",
-     "kind": "stream",
-     "src_module": "trunkr_1",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_24",
-     "kind": "stream",
-     "src_module": "trunkr_10",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 10
-    },
-    {
-     "name": "strm_25",
-     "kind": "stream",
-     "src_module": "trunkr_11",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 11
-    },
-    {
-     "name": "strm_26",
-     "kind": "stream",
-     "src_module": "trunkr_12",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 12
-    },
-    {
-     "name": "strm_27",
-     "kind": "stream",
-     "src_module": "trunkr_13",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 13
-    },
-    {
-     "name": "strm_2",
-     "kind": "stream",
-     "src_module": "trunkr_2",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 2
-    },
-    {
-     "name": "strm_3",
-     "kind": "stream",
-     "src_module": "trunkr_3",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 3
-    },
-    {
-     "name": "strm_4",
-     "kind": "stream",
-     "src_module": "trunkr_4",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 4
-    },
-    {
-     "name": "strm_5",
-     "kind": "stream",
-     "src_module": "trunkr_5",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 5
-    },
-    {
-     "name": "strm_6",
-     "kind": "stream",
-     "src_module": "trunkr_6",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_7",
-     "kind": "stream",
-     "src_module": "trunkr_7",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 7
-    },
-    {
-     "name": "strm_16",
-     "kind": "stream",
-     "src_module": "trunkr_8",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 8
-    },
-    {
-     "name": "strm_23",
-     "kind": "stream",
-     "src_module": "trunkr_9",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 9
     }
    ],
    "description": "Telecom Multiplexer",
@@ -5596,6 +5596,70 @@
    ],
    "connections": [
     {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "trunkr_0",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "trunkr_1",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_2",
+     "kind": "stream",
+     "src_module": "trunkr_2",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_3",
+     "kind": "stream",
+     "src_module": "trunkr_3",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_4",
+     "kind": "stream",
+     "src_module": "trunkr_4",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_5",
+     "kind": "stream",
+     "src_module": "trunkr_5",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 5
+    },
+    {
+     "name": "strm_6",
+     "kind": "stream",
+     "src_module": "trunkr_6",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_7",
+     "kind": "stream",
+     "src_module": "trunkr_7",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 7
+    },
+    {
      "name": "strm_8",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -5660,6 +5724,14 @@
      "dst_index": 0
     },
     {
+     "name": "strm_16",
+     "kind": "stream",
+     "src_module": "trunkr_8",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 8
+    },
+    {
      "name": "strm_17",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -5708,20 +5780,12 @@
      "dst_index": 0
     },
     {
-     "name": "strm_0",
+     "name": "strm_23",
      "kind": "stream",
-     "src_module": "trunkr_0",
+     "src_module": "trunkr_9",
      "src_index": 0,
      "dst_module": "tcom_sw",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_1",
-     "kind": "stream",
-     "src_module": "trunkr_1",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 1
+     "dst_index": 9
     },
     {
      "name": "strm_24",
@@ -5754,70 +5818,6 @@
      "src_index": 0,
      "dst_module": "tcom_sw",
      "dst_index": 13
-    },
-    {
-     "name": "strm_2",
-     "kind": "stream",
-     "src_module": "trunkr_2",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 2
-    },
-    {
-     "name": "strm_3",
-     "kind": "stream",
-     "src_module": "trunkr_3",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 3
-    },
-    {
-     "name": "strm_4",
-     "kind": "stream",
-     "src_module": "trunkr_4",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 4
-    },
-    {
-     "name": "strm_5",
-     "kind": "stream",
-     "src_module": "trunkr_5",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 5
-    },
-    {
-     "name": "strm_6",
-     "kind": "stream",
-     "src_module": "trunkr_6",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_7",
-     "kind": "stream",
-     "src_module": "trunkr_7",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 7
-    },
-    {
-     "name": "strm_16",
-     "kind": "stream",
-     "src_module": "trunkr_8",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 8
-    },
-    {
-     "name": "strm_23",
-     "kind": "stream",
-     "src_module": "trunkr_9",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 9
     }
    ],
    "description": "Telecom PBX",
@@ -8254,6 +8254,70 @@
    ],
    "connections": [
     {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "trunkr_0",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "trunkr_1",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_2",
+     "kind": "stream",
+     "src_module": "trunkr_2",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_3",
+     "kind": "stream",
+     "src_module": "trunkr_3",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_4",
+     "kind": "stream",
+     "src_module": "trunkr_4",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_5",
+     "kind": "stream",
+     "src_module": "trunkr_5",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 5
+    },
+    {
+     "name": "strm_6",
+     "kind": "stream",
+     "src_module": "trunkr_6",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_7",
+     "kind": "stream",
+     "src_module": "trunkr_7",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 7
+    },
+    {
      "name": "strm_8",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -8318,6 +8382,14 @@
      "dst_index": 0
     },
     {
+     "name": "strm_16",
+     "kind": "stream",
+     "src_module": "trunkr_8",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 8
+    },
+    {
      "name": "strm_17",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -8364,6 +8436,294 @@
      "src_index": 13,
      "dst_module": "trunkt_13",
      "dst_index": 0
+    },
+    {
+     "name": "strm_23",
+     "kind": "stream",
+     "src_module": "trunkr_9",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 9
+    },
+    {
+     "name": "strm_24",
+     "kind": "stream",
+     "src_module": "trunkr_10",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 10
+    },
+    {
+     "name": "strm_25",
+     "kind": "stream",
+     "src_module": "trunkr_11",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 11
+    },
+    {
+     "name": "strm_26",
+     "kind": "stream",
+     "src_module": "trunkr_12",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 12
+    },
+    {
+     "name": "strm_27",
+     "kind": "stream",
+     "src_module": "trunkr_13",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 13
+    },
+    {
+     "name": "strm_28",
+     "kind": "stream",
+     "src_module": "tribr_0",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 14
+    },
+    {
+     "name": "strm_29",
+     "kind": "stream",
+     "src_module": "tribr_1",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 15
+    },
+    {
+     "name": "strm_30",
+     "kind": "stream",
+     "src_module": "tribr_2",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 16
+    },
+    {
+     "name": "strm_31",
+     "kind": "stream",
+     "src_module": "tribr_3",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 17
+    },
+    {
+     "name": "strm_32",
+     "kind": "stream",
+     "src_module": "tribr_4",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 18
+    },
+    {
+     "name": "strm_33",
+     "kind": "stream",
+     "src_module": "tribr_5",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 19
+    },
+    {
+     "name": "strm_34",
+     "kind": "stream",
+     "src_module": "tribr_6",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 20
+    },
+    {
+     "name": "strm_35",
+     "kind": "stream",
+     "src_module": "tribr_7",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 21
+    },
+    {
+     "name": "strm_36",
+     "kind": "stream",
+     "src_module": "tribr_8",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 22
+    },
+    {
+     "name": "strm_37",
+     "kind": "stream",
+     "src_module": "tribr_9",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 23
+    },
+    {
+     "name": "strm_38",
+     "kind": "stream",
+     "src_module": "tribr_10",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 24
+    },
+    {
+     "name": "strm_39",
+     "kind": "stream",
+     "src_module": "tribr_11",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 25
+    },
+    {
+     "name": "strm_40",
+     "kind": "stream",
+     "src_module": "tribr_12",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 26
+    },
+    {
+     "name": "strm_41",
+     "kind": "stream",
+     "src_module": "tribr_13",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 27
+    },
+    {
+     "name": "strm_42",
+     "kind": "stream",
+     "src_module": "tribr_14",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 28
+    },
+    {
+     "name": "strm_43",
+     "kind": "stream",
+     "src_module": "tribr_15",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 29
+    },
+    {
+     "name": "strm_44",
+     "kind": "stream",
+     "src_module": "tribr_16",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 30
+    },
+    {
+     "name": "strm_45",
+     "kind": "stream",
+     "src_module": "tribr_17",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 31
+    },
+    {
+     "name": "strm_46",
+     "kind": "stream",
+     "src_module": "tribr_18",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 32
+    },
+    {
+     "name": "strm_47",
+     "kind": "stream",
+     "src_module": "tribr_19",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 33
+    },
+    {
+     "name": "strm_48",
+     "kind": "stream",
+     "src_module": "tribr_20",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 34
+    },
+    {
+     "name": "strm_49",
+     "kind": "stream",
+     "src_module": "tribr_21",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 35
+    },
+    {
+     "name": "strm_50",
+     "kind": "stream",
+     "src_module": "tribr_22",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 36
+    },
+    {
+     "name": "strm_51",
+     "kind": "stream",
+     "src_module": "tribr_23",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 37
+    },
+    {
+     "name": "strm_52",
+     "kind": "stream",
+     "src_module": "tribr_24",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 38
+    },
+    {
+     "name": "strm_53",
+     "kind": "stream",
+     "src_module": "tribr_25",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 39
+    },
+    {
+     "name": "strm_54",
+     "kind": "stream",
+     "src_module": "tribr_26",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 40
+    },
+    {
+     "name": "strm_55",
+     "kind": "stream",
+     "src_module": "tribr_27",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 41
+    },
+    {
+     "name": "strm_56",
+     "kind": "stream",
+     "src_module": "tribr_28",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 42
+    },
+    {
+     "name": "strm_57",
+     "kind": "stream",
+     "src_module": "tribr_29",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 43
+    },
+    {
+     "name": "strm_58",
+     "kind": "stream",
+     "src_module": "tribr_30",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 44
     },
     {
      "name": "strm_59",
@@ -8612,366 +8972,6 @@
      "src_index": 44,
      "dst_module": "tribt_30",
      "dst_index": 0
-    },
-    {
-     "name": "strm_28",
-     "kind": "stream",
-     "src_module": "tribr_0",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 14
-    },
-    {
-     "name": "strm_29",
-     "kind": "stream",
-     "src_module": "tribr_1",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 15
-    },
-    {
-     "name": "strm_38",
-     "kind": "stream",
-     "src_module": "tribr_10",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 24
-    },
-    {
-     "name": "strm_39",
-     "kind": "stream",
-     "src_module": "tribr_11",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 25
-    },
-    {
-     "name": "strm_40",
-     "kind": "stream",
-     "src_module": "tribr_12",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 26
-    },
-    {
-     "name": "strm_41",
-     "kind": "stream",
-     "src_module": "tribr_13",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 27
-    },
-    {
-     "name": "strm_42",
-     "kind": "stream",
-     "src_module": "tribr_14",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 28
-    },
-    {
-     "name": "strm_43",
-     "kind": "stream",
-     "src_module": "tribr_15",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 29
-    },
-    {
-     "name": "strm_44",
-     "kind": "stream",
-     "src_module": "tribr_16",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 30
-    },
-    {
-     "name": "strm_45",
-     "kind": "stream",
-     "src_module": "tribr_17",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 31
-    },
-    {
-     "name": "strm_46",
-     "kind": "stream",
-     "src_module": "tribr_18",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 32
-    },
-    {
-     "name": "strm_47",
-     "kind": "stream",
-     "src_module": "tribr_19",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 33
-    },
-    {
-     "name": "strm_30",
-     "kind": "stream",
-     "src_module": "tribr_2",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 16
-    },
-    {
-     "name": "strm_48",
-     "kind": "stream",
-     "src_module": "tribr_20",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 34
-    },
-    {
-     "name": "strm_49",
-     "kind": "stream",
-     "src_module": "tribr_21",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 35
-    },
-    {
-     "name": "strm_50",
-     "kind": "stream",
-     "src_module": "tribr_22",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 36
-    },
-    {
-     "name": "strm_51",
-     "kind": "stream",
-     "src_module": "tribr_23",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 37
-    },
-    {
-     "name": "strm_52",
-     "kind": "stream",
-     "src_module": "tribr_24",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 38
-    },
-    {
-     "name": "strm_53",
-     "kind": "stream",
-     "src_module": "tribr_25",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 39
-    },
-    {
-     "name": "strm_54",
-     "kind": "stream",
-     "src_module": "tribr_26",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 40
-    },
-    {
-     "name": "strm_55",
-     "kind": "stream",
-     "src_module": "tribr_27",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 41
-    },
-    {
-     "name": "strm_56",
-     "kind": "stream",
-     "src_module": "tribr_28",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 42
-    },
-    {
-     "name": "strm_57",
-     "kind": "stream",
-     "src_module": "tribr_29",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 43
-    },
-    {
-     "name": "strm_31",
-     "kind": "stream",
-     "src_module": "tribr_3",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 17
-    },
-    {
-     "name": "strm_58",
-     "kind": "stream",
-     "src_module": "tribr_30",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 44
-    },
-    {
-     "name": "strm_32",
-     "kind": "stream",
-     "src_module": "tribr_4",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 18
-    },
-    {
-     "name": "strm_33",
-     "kind": "stream",
-     "src_module": "tribr_5",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 19
-    },
-    {
-     "name": "strm_34",
-     "kind": "stream",
-     "src_module": "tribr_6",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 20
-    },
-    {
-     "name": "strm_35",
-     "kind": "stream",
-     "src_module": "tribr_7",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 21
-    },
-    {
-     "name": "strm_36",
-     "kind": "stream",
-     "src_module": "tribr_8",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 22
-    },
-    {
-     "name": "strm_37",
-     "kind": "stream",
-     "src_module": "tribr_9",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 23
-    },
-    {
-     "name": "strm_0",
-     "kind": "stream",
-     "src_module": "trunkr_0",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_1",
-     "kind": "stream",
-     "src_module": "trunkr_1",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_24",
-     "kind": "stream",
-     "src_module": "trunkr_10",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 10
-    },
-    {
-     "name": "strm_25",
-     "kind": "stream",
-     "src_module": "trunkr_11",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 11
-    },
-    {
-     "name": "strm_26",
-     "kind": "stream",
-     "src_module": "trunkr_12",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 12
-    },
-    {
-     "name": "strm_27",
-     "kind": "stream",
-     "src_module": "trunkr_13",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 13
-    },
-    {
-     "name": "strm_2",
-     "kind": "stream",
-     "src_module": "trunkr_2",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 2
-    },
-    {
-     "name": "strm_3",
-     "kind": "stream",
-     "src_module": "trunkr_3",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 3
-    },
-    {
-     "name": "strm_4",
-     "kind": "stream",
-     "src_module": "trunkr_4",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 4
-    },
-    {
-     "name": "strm_5",
-     "kind": "stream",
-     "src_module": "trunkr_5",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 5
-    },
-    {
-     "name": "strm_6",
-     "kind": "stream",
-     "src_module": "trunkr_6",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_7",
-     "kind": "stream",
-     "src_module": "trunkr_7",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 7
-    },
-    {
-     "name": "strm_16",
-     "kind": "stream",
-     "src_module": "trunkr_8",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 8
-    },
-    {
-     "name": "strm_23",
-     "kind": "stream",
-     "src_module": "trunkr_9",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 9
     }
    ],
    "description": "Telecom Switch",
@@ -11408,6 +11408,70 @@
    ],
    "connections": [
     {
+     "name": "strm_0",
+     "kind": "stream",
+     "src_module": "trunkr_0",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_1",
+     "kind": "stream",
+     "src_module": "trunkr_1",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_2",
+     "kind": "stream",
+     "src_module": "trunkr_2",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_3",
+     "kind": "stream",
+     "src_module": "trunkr_3",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 3
+    },
+    {
+     "name": "strm_4",
+     "kind": "stream",
+     "src_module": "trunkr_4",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_5",
+     "kind": "stream",
+     "src_module": "trunkr_5",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 5
+    },
+    {
+     "name": "strm_6",
+     "kind": "stream",
+     "src_module": "trunkr_6",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_7",
+     "kind": "stream",
+     "src_module": "trunkr_7",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 7
+    },
+    {
      "name": "strm_8",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -11472,6 +11536,14 @@
      "dst_index": 0
     },
     {
+     "name": "strm_16",
+     "kind": "stream",
+     "src_module": "trunkr_8",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 8
+    },
+    {
      "name": "strm_17",
      "kind": "stream",
      "src_module": "tcom_sw",
@@ -11518,6 +11590,294 @@
      "src_index": 13,
      "dst_module": "trunkt_13",
      "dst_index": 0
+    },
+    {
+     "name": "strm_23",
+     "kind": "stream",
+     "src_module": "trunkr_9",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 9
+    },
+    {
+     "name": "strm_24",
+     "kind": "stream",
+     "src_module": "trunkr_10",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 10
+    },
+    {
+     "name": "strm_25",
+     "kind": "stream",
+     "src_module": "trunkr_11",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 11
+    },
+    {
+     "name": "strm_26",
+     "kind": "stream",
+     "src_module": "trunkr_12",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 12
+    },
+    {
+     "name": "strm_27",
+     "kind": "stream",
+     "src_module": "trunkr_13",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 13
+    },
+    {
+     "name": "strm_28",
+     "kind": "stream",
+     "src_module": "tribr_0",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 14
+    },
+    {
+     "name": "strm_29",
+     "kind": "stream",
+     "src_module": "tribr_1",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 15
+    },
+    {
+     "name": "strm_30",
+     "kind": "stream",
+     "src_module": "tribr_2",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 16
+    },
+    {
+     "name": "strm_31",
+     "kind": "stream",
+     "src_module": "tribr_3",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 17
+    },
+    {
+     "name": "strm_32",
+     "kind": "stream",
+     "src_module": "tribr_4",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 18
+    },
+    {
+     "name": "strm_33",
+     "kind": "stream",
+     "src_module": "tribr_5",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 19
+    },
+    {
+     "name": "strm_34",
+     "kind": "stream",
+     "src_module": "tribr_6",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 20
+    },
+    {
+     "name": "strm_35",
+     "kind": "stream",
+     "src_module": "tribr_7",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 21
+    },
+    {
+     "name": "strm_36",
+     "kind": "stream",
+     "src_module": "tribr_8",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 22
+    },
+    {
+     "name": "strm_37",
+     "kind": "stream",
+     "src_module": "tribr_9",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 23
+    },
+    {
+     "name": "strm_38",
+     "kind": "stream",
+     "src_module": "tribr_10",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 24
+    },
+    {
+     "name": "strm_39",
+     "kind": "stream",
+     "src_module": "tribr_11",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 25
+    },
+    {
+     "name": "strm_40",
+     "kind": "stream",
+     "src_module": "tribr_12",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 26
+    },
+    {
+     "name": "strm_41",
+     "kind": "stream",
+     "src_module": "tribr_13",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 27
+    },
+    {
+     "name": "strm_42",
+     "kind": "stream",
+     "src_module": "tribr_14",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 28
+    },
+    {
+     "name": "strm_43",
+     "kind": "stream",
+     "src_module": "tribr_15",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 29
+    },
+    {
+     "name": "strm_44",
+     "kind": "stream",
+     "src_module": "tribr_16",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 30
+    },
+    {
+     "name": "strm_45",
+     "kind": "stream",
+     "src_module": "tribr_17",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 31
+    },
+    {
+     "name": "strm_46",
+     "kind": "stream",
+     "src_module": "tribr_18",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 32
+    },
+    {
+     "name": "strm_47",
+     "kind": "stream",
+     "src_module": "tribr_19",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 33
+    },
+    {
+     "name": "strm_48",
+     "kind": "stream",
+     "src_module": "tribr_20",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 34
+    },
+    {
+     "name": "strm_49",
+     "kind": "stream",
+     "src_module": "tribr_21",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 35
+    },
+    {
+     "name": "strm_50",
+     "kind": "stream",
+     "src_module": "tribr_22",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 36
+    },
+    {
+     "name": "strm_51",
+     "kind": "stream",
+     "src_module": "tribr_23",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 37
+    },
+    {
+     "name": "strm_52",
+     "kind": "stream",
+     "src_module": "tribr_24",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 38
+    },
+    {
+     "name": "strm_53",
+     "kind": "stream",
+     "src_module": "tribr_25",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 39
+    },
+    {
+     "name": "strm_54",
+     "kind": "stream",
+     "src_module": "tribr_26",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 40
+    },
+    {
+     "name": "strm_55",
+     "kind": "stream",
+     "src_module": "tribr_27",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 41
+    },
+    {
+     "name": "strm_56",
+     "kind": "stream",
+     "src_module": "tribr_28",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 42
+    },
+    {
+     "name": "strm_57",
+     "kind": "stream",
+     "src_module": "tribr_29",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 43
+    },
+    {
+     "name": "strm_58",
+     "kind": "stream",
+     "src_module": "tribr_30",
+     "src_index": 0,
+     "dst_module": "tcom_sw",
+     "dst_index": 44
     },
     {
      "name": "strm_59",
@@ -11766,366 +12126,6 @@
      "src_index": 44,
      "dst_module": "tribt_30",
      "dst_index": 0
-    },
-    {
-     "name": "strm_28",
-     "kind": "stream",
-     "src_module": "tribr_0",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 14
-    },
-    {
-     "name": "strm_29",
-     "kind": "stream",
-     "src_module": "tribr_1",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 15
-    },
-    {
-     "name": "strm_38",
-     "kind": "stream",
-     "src_module": "tribr_10",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 24
-    },
-    {
-     "name": "strm_39",
-     "kind": "stream",
-     "src_module": "tribr_11",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 25
-    },
-    {
-     "name": "strm_40",
-     "kind": "stream",
-     "src_module": "tribr_12",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 26
-    },
-    {
-     "name": "strm_41",
-     "kind": "stream",
-     "src_module": "tribr_13",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 27
-    },
-    {
-     "name": "strm_42",
-     "kind": "stream",
-     "src_module": "tribr_14",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 28
-    },
-    {
-     "name": "strm_43",
-     "kind": "stream",
-     "src_module": "tribr_15",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 29
-    },
-    {
-     "name": "strm_44",
-     "kind": "stream",
-     "src_module": "tribr_16",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 30
-    },
-    {
-     "name": "strm_45",
-     "kind": "stream",
-     "src_module": "tribr_17",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 31
-    },
-    {
-     "name": "strm_46",
-     "kind": "stream",
-     "src_module": "tribr_18",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 32
-    },
-    {
-     "name": "strm_47",
-     "kind": "stream",
-     "src_module": "tribr_19",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 33
-    },
-    {
-     "name": "strm_30",
-     "kind": "stream",
-     "src_module": "tribr_2",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 16
-    },
-    {
-     "name": "strm_48",
-     "kind": "stream",
-     "src_module": "tribr_20",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 34
-    },
-    {
-     "name": "strm_49",
-     "kind": "stream",
-     "src_module": "tribr_21",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 35
-    },
-    {
-     "name": "strm_50",
-     "kind": "stream",
-     "src_module": "tribr_22",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 36
-    },
-    {
-     "name": "strm_51",
-     "kind": "stream",
-     "src_module": "tribr_23",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 37
-    },
-    {
-     "name": "strm_52",
-     "kind": "stream",
-     "src_module": "tribr_24",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 38
-    },
-    {
-     "name": "strm_53",
-     "kind": "stream",
-     "src_module": "tribr_25",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 39
-    },
-    {
-     "name": "strm_54",
-     "kind": "stream",
-     "src_module": "tribr_26",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 40
-    },
-    {
-     "name": "strm_55",
-     "kind": "stream",
-     "src_module": "tribr_27",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 41
-    },
-    {
-     "name": "strm_56",
-     "kind": "stream",
-     "src_module": "tribr_28",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 42
-    },
-    {
-     "name": "strm_57",
-     "kind": "stream",
-     "src_module": "tribr_29",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 43
-    },
-    {
-     "name": "strm_31",
-     "kind": "stream",
-     "src_module": "tribr_3",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 17
-    },
-    {
-     "name": "strm_58",
-     "kind": "stream",
-     "src_module": "tribr_30",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 44
-    },
-    {
-     "name": "strm_32",
-     "kind": "stream",
-     "src_module": "tribr_4",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 18
-    },
-    {
-     "name": "strm_33",
-     "kind": "stream",
-     "src_module": "tribr_5",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 19
-    },
-    {
-     "name": "strm_34",
-     "kind": "stream",
-     "src_module": "tribr_6",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 20
-    },
-    {
-     "name": "strm_35",
-     "kind": "stream",
-     "src_module": "tribr_7",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 21
-    },
-    {
-     "name": "strm_36",
-     "kind": "stream",
-     "src_module": "tribr_8",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 22
-    },
-    {
-     "name": "strm_37",
-     "kind": "stream",
-     "src_module": "tribr_9",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 23
-    },
-    {
-     "name": "strm_0",
-     "kind": "stream",
-     "src_module": "trunkr_0",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_1",
-     "kind": "stream",
-     "src_module": "trunkr_1",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_24",
-     "kind": "stream",
-     "src_module": "trunkr_10",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 10
-    },
-    {
-     "name": "strm_25",
-     "kind": "stream",
-     "src_module": "trunkr_11",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 11
-    },
-    {
-     "name": "strm_26",
-     "kind": "stream",
-     "src_module": "trunkr_12",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 12
-    },
-    {
-     "name": "strm_27",
-     "kind": "stream",
-     "src_module": "trunkr_13",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 13
-    },
-    {
-     "name": "strm_2",
-     "kind": "stream",
-     "src_module": "trunkr_2",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 2
-    },
-    {
-     "name": "strm_3",
-     "kind": "stream",
-     "src_module": "trunkr_3",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 3
-    },
-    {
-     "name": "strm_4",
-     "kind": "stream",
-     "src_module": "trunkr_4",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 4
-    },
-    {
-     "name": "strm_5",
-     "kind": "stream",
-     "src_module": "trunkr_5",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 5
-    },
-    {
-     "name": "strm_6",
-     "kind": "stream",
-     "src_module": "trunkr_6",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_7",
-     "kind": "stream",
-     "src_module": "trunkr_7",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 7
-    },
-    {
-     "name": "strm_16",
-     "kind": "stream",
-     "src_module": "trunkr_8",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 8
-    },
-    {
-     "name": "strm_23",
-     "kind": "stream",
-     "src_module": "trunkr_9",
-     "src_index": 0,
-     "dst_module": "tcom_sw",
-     "dst_index": 9
     }
    ],
    "description": "Telecom Wireless Node",
