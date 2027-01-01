@@ -196,7 +196,7 @@ the device library's `ethernet.json` and `traf_gen.json`. The two self-similar s
 reference's own `rpg_dispatcher` and its children (refport) over our MAC; the destination row is
 kept as captured, `MAC Address = 2` and `1`, and is resolved by the address pool of finding W53.
 
-### 6.1 Three choices the dump does not make for us
+### 6.1 What the dump does not decide for us
 
 * **Which port each link takes.** The dump names a link's two nodes and not their ports. Ours:
   `self_similar_1` - `hub1` port 0; `hub1` port 1 - `central_switch` port 0; `central_switch`
@@ -279,72 +279,157 @@ up to it, in the list's order.
 
 ## 7. Compared (2027-01-01)
 
+### 7.1 Eighty runs a side
+
 `opnet.ref` is `netlab-validate parse-export --case rpg-self-similar-vs-exponential` over the
-twenty staged exports (17 statistics, 20 runs); `analytic.ref` holds no number and declares all
-17 without a closed form. Our side: `netlab-validate run rpg-self-similar-vs-exponential`, the
-twenty seeds, at `63822c86` (main `cf8de170` merged, so with W54's fix), GCC 15.2 Debug with ASan
-and UBSan, 3299 s of wall time for the twenty runs.
+eighty staged exports: the twenty of 2026-12-25 (private copy `NLVC2`) and the sixty of
+2027-01-01 (`NLVC2e`, section 6.4), 17 statistics, 80 runs. The sixty were captured in two
+visits, 45 and 15, a power cut between them; every one of the eighty was accepted by the same
+rule and none is left out. `analytic.ref` holds no number and declares all 17 without a closed
+form. Our side: `netlab-validate run rpg-self-similar-vs-exponential`, the eighty seeds, at
+`c6bdc53f` (main `2079bf19` merged), GCC 15.2 Release, 733 s of wall time on a loaded machine
+(206 s at `70d91427` an hour earlier).
 
 The band column is the declared rule applied to these two columns of spread: four standard
-errors of the difference of the two means, relative to the reference's mean, rounded up to one
-significant figure. "in SE" is the difference of the means in those standard errors.
+errors of the difference of the two eighty-run means, relative to the reference's mean, rounded
+up to one significant figure. "in SE" is the difference of the means in those standard errors.
 
-| owner | statistic | reference mean | per-run sd | our mean | per-run sd | difference | in SE | rule, unrounded | band |
-|---|---|---|---|---|---|---|---|---|---|
-| `self_similar_1.rpg` | `RPG.Traffic Sent (packets/sec)` | 406.987 | 17.35% | 370.209 | 16.33% | -9.04% | -1.77 | 0.2043 | 0.3 |
-| `self_similar_1.rpg` | `RPG.Traffic Received (packets/sec)` | 384.463 | 10.09% | 367.586 | 13.91% | -4.39% | -1.18 | 0.1494 | 0.2 |
-| `self_similar_1.rpg` | `RPG.Delay (secs)` | 0.0358637 | 93.03% | 0.0264019 | 74.13% | -26.38% | -1.09 | 0.9647 | 1 |
-| `self_similar_1.mac` | `Ethernet.Transmission Attempts` | 1.39052 | 4.47% | 1.40451 | 3.51% | +1.01% | +0.79 | 0.0510 | 0.06 |
-| `self_similar_1.mac` | `queue.queue size (packets)` | 13.9841 | 105.95% | 9.26674 | 90.81% | -33.73% | -1.24 | 1.0898 | 2 |
-| `self_similar_1.mac` | `queue.queuing delay (sec)` | 0.0309471 | 82.79% | 0.0235164 | 80.06% | -24.01% | -1.05 | 0.9190 | 1 |
-| `self_similar_2.rpg` | `RPG.Traffic Sent (packets/sec)` | 384.969 | 10.24% | 367.981 | 14.12% | -4.41% | -1.16 | 0.1515 | 0.2 |
-| `self_similar_2.rpg` | `RPG.Traffic Received (packets/sec)` | 406.457 | 17.25% | 369.971 | 16.26% | -8.98% | -1.77 | 0.2033 | 0.3 |
-| `self_similar_2.rpg` | `RPG.Delay (secs)` | 0.0331368 | 77.26% | 0.0256987 | 73.37% | -22.45% | -1.05 | 0.8582 | 0.9 |
-| `regular_3.mac` | `Ethernet.Load (packets/sec)` | 378.901 | 0.53% | 378.065 | 0.60% | -0.22% | -1.24 | 0.0071 | 0.008 |
-| `regular_3.mac` | `Ethernet.Traffic Received (packets/sec)` | 378.073 | 0.48% | 378.196 | 0.45% | +0.03% | +0.22 | 0.0059 | 0.006 |
-| `regular_3.mac` | `Ethernet.Delay (sec)` | 0.00270867 | 2.21% | 0.00273941 | 2.68% | +1.13% | +1.45 | 0.0313 | 0.04 |
-| `regular_3.mac` | `Ethernet.Transmission Attempts` | 1.49689 | 0.51% | 1.49941 | 0.42% | +0.17% | +1.15 | 0.0059 | 0.006 |
-| `regular_3.mac` | `queue.queue size (packets)` | 0.271642 | 7.53% | 0.280417 | 7.57% | +3.23% | +1.33 | 0.0971 | 0.1 |
-| `regular_3.mac` | `queue.queuing delay (sec)` | 0.000716798 | 7.41% | 0.000741754 | 7.61% | +3.48% | +1.44 | 0.0968 | 0.1 |
-| `regular_4.mac` | `Ethernet.Load (packets/sec)` | 378.075 | 0.48% | 378.198 | 0.45% | +0.03% | +0.22 | 0.0059 | 0.006 |
-| `regular_4.mac` | `Ethernet.Traffic Received (packets/sec)` | 378.897 | 0.52% | 378.062 | 0.60% | -0.22% | -1.24 | 0.0071 | 0.008 |
+| owner | statistic | reference mean | per-run sd | our mean | per-run sd | difference | in SE | rule, unrounded | band | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `self_similar_1.rpg` | `RPG.Traffic Sent (packets/sec)` | 376.597 | 14.91% | 373.417 | 18.72% | -0.84% | -0.32 | 0.1065 | 0.2 | pass |
+| `self_similar_1.rpg` | `RPG.Traffic Received (packets/sec)` | 379.892 | 14.43% | 374.143 | 16.65% | -1.51% | -0.62 | 0.0977 | 0.1 | pass |
+| `self_similar_1.rpg` | `RPG.Delay (secs)` | 0.0269049 | 72.75% | 0.0253804 | 75.09% | -5.67% | -0.50 | 0.4541 | 0.5 | pass |
+| `self_similar_1.mac` | `Ethernet.Transmission Attempts` | 1.40556 | 3.66% | 1.40775 | 4.06% | +0.16% | +0.26 | 0.0245 | 0.03 | pass |
+| `self_similar_1.mac` | `queue.queue size (packets)` | 9.7651 | 88.93% | 9.24381 | 92.09% | -5.34% | -0.38 | 0.5569 | 0.6 | pass |
+| `self_similar_1.mac` | `queue.queuing delay (sec)` | 0.0244729 | 67.53% | 0.0233031 | 77.15% | -4.78% | -0.43 | 0.4463 | 0.5 | pass |
+| `self_similar_2.rpg` | `RPG.Traffic Sent (packets/sec)` | 380.005 | 14.44% | 374.207 | 16.67% | -1.53% | -0.62 | 0.0978 | 0.1 | pass |
+| `self_similar_2.rpg` | `RPG.Traffic Received (packets/sec)` | 376.431 | 14.86% | 373.39 | 18.71% | -0.81% | -0.30 | 0.1064 | 0.2 | pass |
+| `self_similar_2.rpg` | `RPG.Delay (secs)` | 0.0266795 | 62.03% | 0.0255035 | 70.65% | -4.41% | -0.43 | 0.4101 | 0.5 | pass |
+| `regular_3.mac` | `Ethernet.Load (packets/sec)` | 378.885 | 0.52% | 378.891 | 0.51% | +0.00% | +0.02 | 0.0033 | 0.004 | pass |
+| `regular_3.mac` | `Ethernet.Traffic Received (packets/sec)` | 378.414 | 0.59% | 378.489 | 0.51% | +0.02% | +0.23 | 0.0035 | 0.004 | pass |
+| `regular_3.mac` | `Ethernet.Delay (sec)` | 0.00272811 | 2.53% | 0.00271923 | 2.60% | -0.33% | -0.80 | 0.0162 | 0.02 | pass |
+| `regular_3.mac` | `Ethernet.Transmission Attempts` | 1.49957 | 0.55% | 1.50105 | 0.45% | +0.10% | +1.24 | 0.0032 | 0.004 | pass |
+| `regular_3.mac` | `queue.queue size (packets)` | 0.280747 | 9.36% | 0.280439 | 8.75% | -0.11% | -0.08 | 0.0573 | 0.06 | pass |
+| `regular_3.mac` | `queue.queuing delay (sec)` | 0.000740979 | 9.37% | 0.000740157 | 8.67% | -0.11% | -0.08 | 0.0571 | 0.06 | pass |
+| `regular_4.mac` | `Ethernet.Load (packets/sec)` | 378.411 | 0.59% | 378.485 | 0.51% | +0.02% | +0.23 | 0.0035 | 0.004 | pass |
+| `regular_4.mac` | `Ethernet.Traffic Received (packets/sec)` | 378.881 | 0.52% | 378.896 | 0.51% | +0.00% | +0.05 | 0.0033 | 0.004 | pass |
 
-No difference of means is beyond 1.8 of its standard errors, on either pair. What that is worth
-differs by pair:
+17 pass, 0 fail, 0 inconclusive. No difference of means is beyond 1.24 of its standard errors.
+What that is worth differs by pair:
 
-* **The exponential pair** is compared tightly. Its rates agree to a quarter of a per cent inside
-  bands of 0.6 to 0.8 per cent, the attempts per frame to 0.17 per cent, the delay to 1.1 per
-  cent, and the queue in front of `regular_3` - which is where a hub's contention shows, and
-  which was fifty times too long before W54 - to 3.2 and 3.5 per cent inside a band of 10.
+* **The exponential pair** is compared tightly: the rates inside 0.4 per cent, the attempts per
+  frame to 0.10 per cent inside 0.4, the delay to 0.33 per cent inside 2, and the queue in front
+  of `regular_3` - where a hub's contention shows, and which was fifty times too long before
+  W54 - to 0.11 per cent inside 6.
 * **The self-similar pair** is compared loosely, as section 2 said it might be. One run's rate
-  differs from another's by 10 to 17 per cent on both sides and the queue's size by about its own
-  mean, so the rule gives bands of 20 to 30 per cent on the rates and of 90 to 200 per cent on the
-  delays and the queue. A pass inside such a band says the two sides are not far apart; it does
-  not say the two queues are the same. More seeds would narrow it, declared as an extension of the
-  same list before they are run.
+  differs from another's by 14 to 19 per cent on both sides and the queue's size by about its own
+  mean, so the rule gives 10 to 20 per cent on the rates and 50 to 60 on the delays and the
+  queue. A pass inside such a band says the two sides are not far apart; it does not say the two
+  queues are the same.
 
-### 7.1 The second reading (reported, not gated)
+### 7.2 What twenty runs showed, and why sixty more were captured
+
+The first comparison was over the twenty runs of 2026-12-25, with our side as it was before the
+link delays of section 6.1:
+
+| owner | statistic | reference, 20 runs | ours, 20 runs, before the streams were keyed by name (`63822c86`, GCC 15.2 Debug) | difference | in SE |
+|---|---|---|---|---|---|
+| `self_similar_1.rpg` | `RPG.Traffic Sent (packets/sec)` | 406.987 | 370.209 | -9.04% | -1.77 |
+| `self_similar_1.rpg` | `RPG.Traffic Received (packets/sec)` | 384.463 | 367.586 | -4.39% | -1.18 |
+| `self_similar_1.rpg` | `RPG.Delay (secs)` | 0.0358637 | 0.0264019 | -26.38% | -1.09 |
+| `self_similar_1.mac` | `Ethernet.Transmission Attempts` | 1.39052 | 1.40451 | +1.01% | +0.79 |
+| `self_similar_1.mac` | `queue.queue size (packets)` | 13.9841 | 9.26674 | -33.73% | -1.24 |
+| `self_similar_1.mac` | `queue.queuing delay (sec)` | 0.0309471 | 0.0235164 | -24.01% | -1.05 |
+| `self_similar_2.rpg` | `RPG.Traffic Sent (packets/sec)` | 384.969 | 367.981 | -4.41% | -1.16 |
+| `self_similar_2.rpg` | `RPG.Traffic Received (packets/sec)` | 406.457 | 369.971 | -8.98% | -1.77 |
+| `self_similar_2.rpg` | `RPG.Delay (secs)` | 0.0331368 | 0.0256987 | -22.45% | -1.05 |
+| `regular_3.mac` | `Ethernet.Load (packets/sec)` | 378.901 | 378.065 | -0.22% | -1.24 |
+| `regular_3.mac` | `Ethernet.Traffic Received (packets/sec)` | 378.073 | 378.196 | +0.03% | +0.22 |
+| `regular_3.mac` | `Ethernet.Delay (sec)` | 0.00270867 | 0.00273941 | +1.13% | +1.45 |
+| `regular_3.mac` | `Ethernet.Transmission Attempts` | 1.49689 | 1.49941 | +0.17% | +1.15 |
+| `regular_3.mac` | `queue.queue size (packets)` | 0.271642 | 0.280417 | +3.23% | +1.33 |
+| `regular_3.mac` | `queue.queuing delay (sec)` | 0.000716798 | 0.000741754 | +3.48% | +1.44 |
+| `regular_4.mac` | `Ethernet.Load (packets/sec)` | 378.075 | 378.198 | +0.03% | +0.22 |
+| `regular_4.mac` | `Ethernet.Traffic Received (packets/sec)` | 378.897 | 378.062 | -0.22% | -1.24 |
+
+After main's #409 (every random stream keyed by its module's name, so every draw changed) the
+same twenty seeds read `regular_3`'s attempts at 1.50367, 3.14 standard errors above the
+reference's 1.49689 (`481d1dde`, GCC 15.2 Release). Over 314 further seeds our mean was 1.50151
+with a standard error of 0.03 per cent: 0.31 per cent above the reference, 2.63 standard errors,
+nearly all of them the reference's twenty runs. Neither a draw nor a difference could be claimed.
+
+What was looked at before asking for more reference runs, and found equal: the backoff rule
+(`mac.cpp` `backoff_enter` against `ethernet_mac_v2.pr.c`); the probability of a collision at
+each attempt, 0.27, 0.46, 0.43, 0.45, 0.53, 0.50, 0.39 and 0.29 for attempts 1 to 8 on both
+sides, the largest difference 0.015 at attempt 6 (2.5 standard errors, ours 40 runs); and the
+gaps between successive frames on `hub2`, which is how the link delays of section 6.1 were
+found - with them every peak of the reference's (9.82, 9.60, 9.69 and 9.72 microseconds, then
+22.86, 64.22, 77.38) is ours to 0.01. The link delays did not move the attempts (1.50115 over
+the same 314 seeds, `b3137804`).
+
+The eighty runs answer it: the reference's own mean is 1.49957, ours 1.50105, 1.24 standard
+errors apart. The twenty were a low draw of the reference. No finding is filed.
+
+### 7.3 Re-draws of our side
+
+The gate runs the eighty declared seeds and reads 17 pass. Three further draws of our side,
+eighty seeds each, against the same reference and bands (`netlab-validate sweep --compare`,
+`c6bdc53f`, GCC 15.2 Release): pi blocks 81-160 read 13 pass and 4 inconclusive
+(`self_similar_1`'s `RPG.Delay`, queue size and queuing delay, and `self_similar_2`'s
+`RPG.Delay`), blocks 161-240 read 17 pass, blocks 241-320 read 16 pass and 1 inconclusive
+(`self_similar_1`'s `RPG.Delay`). No fail and no error in any. The inconclusives are all the
+self-similar pair's delays and queue, whose runs differ by their own mean.
+
+### 7.4 The second reading (reported, not gated)
 
 The variance of the number of packets in consecutive intervals, divided by its mean, over
-[10 s, 100 s), per run; the mean over the twenty runs and the smallest and largest run. Computed
+[10 s, 100 s), per run; the mean over the eighty runs and the smallest and largest run. Computed
 by `scale124.py` (outside the repository) over the reference's exported series and over our kept
-runs' series dumped with `results_dump`.
+runs' series dumped with `results_dump` (`c6bdc53f`, GCC 15.2 Release).
 
 | series | interval | reference: mean (min - max) | ours: mean (min - max) |
 |---|---|---|---|
-| `self_similar_1` `RPG.Traffic Sent (packets/sec)` | 0.1 s | 9.72176 (4.2336 - 13.1863) | 10.6812 (8.41911 - 15.5976) |
-| | 1 s | 40.8192 (15.6678 - 65.0359) | 44.8904 (26.6376 - 87.8212) |
-| | 10 s | 134.322 (26.0851 - 344.405) | 151.741 (28.844 - 564.58) |
-| `regular_3` `Ethernet.Load (packets/sec)` | 0.1 s | 0.983528 (0.925449 - 1.07403) | 1.00343 (0.929351 - 1.07746) |
-| | 1 s | 0.952743 (0.80766 - 1.15705) | 0.965564 (0.785535 - 1.33798) |
-| | 10 s | 0.968572 (0.279806 - 1.7756) | 0.989294 (0.521431 - 1.65085) |
+| `self_similar_1` `RPG.Traffic Sent (packets/sec)` | 0.1 s | 11.0439 (4.2336 - 19.704) | 10.6163 (3.70432 - 16.8233) |
+| | 1 s | 48.9162 (15.6678 - 134.583) | 44.5816 (8.84711 - 95.3996) |
+| | 10 s | 178.569 (26.0851 - 1072.59) | 170.151 (7.21261 - 597) |
+| `regular_3` `Ethernet.Load (packets/sec)` | 0.1 s | 0.999683 (0.85503 - 1.17362) | 0.997085 (0.891573 - 1.13641) |
+| | 1 s | 1.01584 (0.667797 - 1.49142) | 0.995892 (0.700166 - 1.28737) |
+| | 10 s | 1.02665 (0.279806 - 2.44785) | 1.05504 (0.151266 - 3.07811) |
 
 The exponential source reads about 1 at every scale on both sides, and the self-similar one grows
-about fourteenfold from 0.1 s to 10 s on both. At 10 s there are nine intervals a run, so those
+about sixteenfold from 0.1 s to 10 s on both. At 10 s there are nine intervals a run, so those
 figures are coarse. No exponent is fitted.
 
-### 7.2 The gate
+### 7.5 The lattice warnings in `opnet.ref`
 
-`netlab_validate_suite_long_rpg_self_similar_vs_exponential`, label `long`, demands
-"17 pass, 0 fail, 0 inconclusive" (`sim/modules/validate/CMakeLists.txt`). It is left out of the
-unit suite by name: the twenty runs take 3299 s in a Debug build.
+`parse-export` wrote eight `lattice-warning` lines into the eighty-run file: in eight statistics
+five or more successive differences of the sorted sample agree to a thousandth of the sample's
+range (`sim/docs/validation.md`, section 12.1). They are left in the file as the tool wrote them.
+They are not read here as a seed lattice: the seeds are blocks of pi and not an arithmetic list,
+and the check's tolerance is relative to the range, so among eighty values of a heavy-tailed
+statistic the middle of the sample is packed closer than the tolerance by chance. The control:
+2000 random eighty-seed subsets of our own 314 independent runs (`b3137804`, GCC 15.2 Release),
+put through a Python copy of the check - not the harness's code - per warned statistic:
+
+| owner | statistic | the reference's longest run | our subsets the check flags | our subsets with a run as long as the reference's |
+|---|---|---|---|---|
+| `self_similar_1.rpg` | `RPG.Traffic Sent (packets/sec)` | 5 | 22.4% | 22.4% |
+| `self_similar_1.rpg` | `RPG.Traffic Received (packets/sec)` | 6 | 33.8% | 13.8% |
+| `self_similar_1.rpg` | `RPG.Delay (secs)` | 9 | 83.3% | 52.0% |
+| `self_similar_1.mac` | `queue.queue size (packets)` | 8 | 80.0% | 46.8% |
+| `self_similar_1.mac` | `queue.queuing delay (sec)` | 5 | 76.2% | 76.2% |
+| `self_similar_2.rpg` | `RPG.Traffic Sent (packets/sec)` | 8 | 27.2% | 2.3% |
+| `self_similar_2.rpg` | `RPG.Delay (secs)` | 7 | 76.8% | 50.0% |
+| `regular_3.mac` | `queue.queue size (packets)` | 5 | 6.2% | 6.2% |
+
+One of the eight is unusual against the control, `self_similar_2`'s `RPG.Traffic Sent` at 2.3 per
+cent; among seventeen statistics one at that level is expected. The comparison does not read the
+warnings: `run` against this file reports no warning and exits 0. A check whose threshold
+follows the sample's size is a change to a declared rule and is not made here.
+
+### 7.6 The gate
+
+`netlab_validate_suite_long_rpg_self_similar_vs_exponential`, label `long`, demands no fail, no
+error and at most four inconclusive of the 17, the most section 7.3 measured
+(`sim/modules/validate/CMakeLists.txt`). It is left out of the unit suite by name and is run from
+a Release tree with the other long gates: eighty runs are 206 to 733 s there.

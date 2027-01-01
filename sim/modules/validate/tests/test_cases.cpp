@@ -707,7 +707,8 @@ TEST_CASE("each case compares the number of statistics the documents say it does
         // wlan-pcf-vs-dcf has its long gate (twenty per-seed tests and a comparison).
         // The three stb-* cases have one each (17, 19 and 21 pass of 21, the rest inconclusive:
         // finding W50).
-        // rpg-self-similar-vs-exponential has its long gate (17 pass of its 17).
+        // rpg-self-similar-vs-exponential has its long gate (17 pass of its 17 on the declared
+        // eighty seeds; no fail and at most four inconclusive over re-draws).
         if (c.id != "eth-coax-collisions" && c.id != "dist-outcome-visualizer" &&
             c.id != "rpg-self-similar-vs-exponential" &&
             c.id != "atm-uni-svc-call" && c.id != "atm-cbr-ubr-priority" && c.id != "wlan-pcf-vs-dcf" &&
