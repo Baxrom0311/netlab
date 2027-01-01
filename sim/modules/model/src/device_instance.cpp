@@ -2,6 +2,7 @@
 
 #include "netlab/model/attr_write.hpp"
 #include "netlab/model/coverage.hpp"
+#include "netlab/process/confinement.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -541,6 +542,22 @@ struct Groups {
     }
 };
 
+// The process models a node of `nm` will run, as instantiate_device maps them: a transceiver's
+// from transceiver_model, a processor's or queue's through document_process_model. What the
+// partitioner reads the registry's confinement constraints against (sim/docs/process.md 8.3c).
+std::vector<std::string> device_process_models(const process::ProcessModelRegistry& reg, const NodeModel& nm) {
+    std::vector<std::string> out;
+    for (const Module& m : nm.modules) {
+        std::string model;
+        if (m.kind == ModuleKind::Transmitter || m.kind == ModuleKind::Receiver)
+            model = transceiver_model(nm, m).process_model;
+        else if (m.kind == ModuleKind::Processor || m.kind == ModuleKind::Queue)
+            model = document_process_model(reg, m.process_model);
+        if (!model.empty()) out.push_back(std::move(model));
+    }
+    return out;
+}
+
 }  // namespace
 
 std::expected<NetworkInstance, DeviceError> instantiate_network(process::Network& net, const Model& doc,
@@ -600,20 +617,42 @@ std::expected<NetworkInstance, DeviceError> instantiate_network(process::Network
         }
     }
 
-    // Partitions: a segment's nodes are one group.
+    // Partitions: a segment's nodes are one group, and so are the nodes a confinement constraint
+    // of the registry joins (sim/docs/process.md 8.3c): every node holding a module of a model it
+    // names. Then the groups are dealt round-robin in the order their first node appears.
     Groups groups(doc.nodes.size());
     for (const Seg& sg : segs)
         for (const auto& e : sg.ends) groups.join(sg.ends.front().first, e.first);
-    const std::uint32_t parts = std::max<std::uint32_t>(net.config().partitions, 1);
-    std::map<std::size_t, kernel::PartitionId> group_part;
-    std::vector<kernel::PartitionId> part_of(doc.nodes.size(), 0);
-    for (std::size_t i = 0, next = 0; i < doc.nodes.size(); ++i) {
-        auto [it, fresh] = group_part.emplace(groups.find(i), static_cast<kernel::PartitionId>(next % parts));
-        if (fresh) ++next;
-        part_of[i] = it->second;
+    std::vector<std::size_t> base_group(doc.nodes.size());
+    for (std::size_t i = 0; i < doc.nodes.size(); ++i) base_group[i] = groups.find(i);
+    std::vector<std::vector<std::string>> models_of_node(doc.nodes.size());
+    std::vector<std::string> node_names(doc.nodes.size());
+    for (std::size_t i = 0; i < doc.nodes.size(); ++i) {
+        node_names[i] = doc.nodes[i].name;
+        if (const NodeModel* nm = node_model(doc.nodes[i].node_model))
+            models_of_node[i] = device_process_models(net.models(), *nm);
     }
+    const process::ConfinementGroups confined = process::confinement_groups(net.models(), models_of_node);
+    for (std::size_t i = 0; i < doc.nodes.size(); ++i) groups.join(confined.group[i], i);
+    const std::uint32_t parts = std::max<std::uint32_t>(net.config().partitions, 1);
+    const auto deal = [&](auto&& group_of) {
+        std::map<std::size_t, kernel::PartitionId> group_part;
+        std::vector<kernel::PartitionId> part(doc.nodes.size(), 0);
+        for (std::size_t i = 0, next = 0; i < doc.nodes.size(); ++i) {
+            auto [it, fresh] = group_part.emplace(group_of(i), static_cast<kernel::PartitionId>(next % parts));
+            if (fresh) ++next;
+            part[i] = it->second;
+        }
+        return part;
+    };
+    const std::vector<kernel::PartitionId> part_of = deal([&](std::size_t i) { return groups.find(i); });
+    const auto distinct = [](const std::vector<kernel::PartitionId>& p) {
+        return static_cast<std::uint32_t>(std::set<kernel::PartitionId>(p.begin(), p.end()).size());
+    };
 
     NetworkInstance out;
+    out.confinement_note = process::confinement_note(parts, distinct(deal([&](std::size_t i) { return base_group[i]; })),
+                                                     distinct(part_of), confined, base_group, node_names);
     for (std::size_t i = 0; i < doc.nodes.size(); ++i) {
         const Node& node = doc.nodes[i];
         const NodeModel* nm = node_model(node.node_model);
