@@ -874,6 +874,30 @@
      "dst_index": 0
     },
     {
+     "name": "strm_2",
+     "kind": "stream",
+     "src_module": "rcv_0",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_3",
+     "kind": "stream",
+     "src_module": "rcv_1",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_4",
+     "kind": "stream",
+     "src_module": "rcv_2",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 2
+    },
+    {
      "name": "strm_5",
      "kind": "stream",
      "src_module": "hub",
@@ -882,12 +906,84 @@
      "dst_index": 0
     },
     {
+     "name": "strm_6",
+     "kind": "stream",
+     "src_module": "rcv_3",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 3
+    },
+    {
      "name": "strm_7",
      "kind": "stream",
      "src_module": "hub",
      "src_index": 3,
      "dst_module": "xmt_3",
      "dst_index": 0
+    },
+    {
+     "name": "strm_8",
+     "kind": "stream",
+     "src_module": "rcv_4",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "rcv_5",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 5
+    },
+    {
+     "name": "strm_10",
+     "kind": "stream",
+     "src_module": "rcv_6",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_11",
+     "kind": "stream",
+     "src_module": "rcv_7",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 7
+    },
+    {
+     "name": "strm_12",
+     "kind": "stream",
+     "src_module": "rcv_8",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 8
+    },
+    {
+     "name": "strm_13",
+     "kind": "stream",
+     "src_module": "rcv_9",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 9
+    },
+    {
+     "name": "strm_14",
+     "kind": "stream",
+     "src_module": "rcv_10",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 10
+    },
+    {
+     "name": "strm_15",
+     "kind": "stream",
+     "src_module": "rcv_11",
+     "src_index": 0,
+     "dst_module": "hub",
+     "dst_index": 11
     },
     {
      "name": "strm_16",
@@ -952,102 +1048,6 @@
      "src_index": 11,
      "dst_module": "xmt_11",
      "dst_index": 0
-    },
-    {
-     "name": "strm_2",
-     "kind": "stream",
-     "src_module": "rcv_0",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_3",
-     "kind": "stream",
-     "src_module": "rcv_1",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_14",
-     "kind": "stream",
-     "src_module": "rcv_10",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 10
-    },
-    {
-     "name": "strm_15",
-     "kind": "stream",
-     "src_module": "rcv_11",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 11
-    },
-    {
-     "name": "strm_4",
-     "kind": "stream",
-     "src_module": "rcv_2",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 2
-    },
-    {
-     "name": "strm_6",
-     "kind": "stream",
-     "src_module": "rcv_3",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 3
-    },
-    {
-     "name": "strm_8",
-     "kind": "stream",
-     "src_module": "rcv_4",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 4
-    },
-    {
-     "name": "strm_9",
-     "kind": "stream",
-     "src_module": "rcv_5",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 5
-    },
-    {
-     "name": "strm_10",
-     "kind": "stream",
-     "src_module": "rcv_6",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_11",
-     "kind": "stream",
-     "src_module": "rcv_7",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 7
-    },
-    {
-     "name": "strm_12",
-     "kind": "stream",
-     "src_module": "rcv_8",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 8
-    },
-    {
-     "name": "strm_13",
-     "kind": "stream",
-     "src_module": "rcv_9",
-     "src_index": 0,
-     "dst_module": "hub",
-     "dst_index": 9
     }
    ],
    "description": "X25 Cloud",
@@ -1838,147 +1838,19 @@
    ],
    "connections": [
     {
-     "name": "strm_5_0_0",
-     "kind": "stream",
-     "src_module": "cloud_encap",
-     "src_index": 0,
-     "dst_module": "x25_dce",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_7",
-     "kind": "stream",
-     "src_module": "cloud_encap",
-     "src_index": 1,
-     "dst_module": "x25_rte",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_5_0",
-     "kind": "stream",
-     "src_module": "lapb1",
-     "src_index": 0,
-     "dst_module": "x25_dce",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_7_0",
-     "kind": "stream",
-     "src_module": "lapb1",
-     "src_index": 1,
-     "dst_module": "phys_tx1",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_62",
-     "kind": "stream",
-     "src_module": "lapb2",
-     "src_index": 0,
-     "dst_module": "x25_dce",
-     "dst_index": 2
-    },
-    {
-     "name": "strm_7_01",
-     "kind": "stream",
-     "src_module": "lapb2",
-     "src_index": 1,
-     "dst_module": "phys_tx2",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_613",
-     "kind": "stream",
-     "src_module": "lapb3",
-     "src_index": 0,
-     "dst_module": "x25_dce",
-     "dst_index": 3
-    },
-    {
-     "name": "strm_7_011",
-     "kind": "stream",
-     "src_module": "lapb3",
-     "src_index": 1,
-     "dst_module": "phys_tx3",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_6",
-     "kind": "stream",
-     "src_module": "phys_rx1",
-     "src_index": 0,
-     "dst_module": "lapb1",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_61",
-     "kind": "stream",
-     "src_module": "phys_rx2",
-     "src_index": 0,
-     "dst_module": "lapb2",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_611",
-     "kind": "stream",
-     "src_module": "phys_rx3",
-     "src_index": 0,
-     "dst_module": "lapb3",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_9",
-     "kind": "stream",
-     "src_module": "pr_1",
-     "src_index": 0,
-     "dst_module": "x25_rte",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_20",
-     "kind": "stream",
-     "src_module": "pr_2",
-     "src_index": 0,
-     "dst_module": "x25_rte",
-     "dst_index": 6
-    },
-    {
-     "name": "strm_10",
-     "kind": "stream",
-     "src_module": "pr_3",
-     "src_index": 0,
-     "dst_module": "x25_rte",
-     "dst_index": 2
-    },
-    {
-     "name": "strm_19",
-     "kind": "stream",
-     "src_module": "pr_4",
-     "src_index": 0,
-     "dst_module": "x25_rte",
-     "dst_index": 5
-    },
-    {
-     "name": "strm_11",
-     "kind": "stream",
-     "src_module": "pr_5",
-     "src_index": 0,
-     "dst_module": "x25_rte",
-     "dst_index": 3
-    },
-    {
-     "name": "strm_18",
-     "kind": "stream",
-     "src_module": "pr_6",
-     "src_index": 0,
-     "dst_module": "x25_rte",
-     "dst_index": 4
-    },
-    {
      "name": "strm_4",
      "kind": "stream",
      "src_module": "x25_dce",
      "src_index": 0,
      "dst_module": "cloud_encap",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_5_0_0",
+     "kind": "stream",
+     "src_module": "cloud_encap",
+     "src_index": 0,
+     "dst_module": "x25_dce",
      "dst_index": 0
     },
     {
@@ -1990,19 +1862,35 @@
      "dst_index": 0
     },
     {
-     "name": "strm_63",
+     "name": "strm_5_0",
      "kind": "stream",
-     "src_module": "x25_dce",
-     "src_index": 2,
-     "dst_module": "lapb2",
+     "src_module": "lapb1",
+     "src_index": 0,
+     "dst_module": "x25_dce",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_6",
+     "kind": "stream",
+     "src_module": "phys_rx1",
+     "src_index": 0,
+     "dst_module": "lapb1",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_7_0",
+     "kind": "stream",
+     "src_module": "lapb1",
+     "src_index": 1,
+     "dst_module": "phys_tx1",
      "dst_index": 0
     },
     {
-     "name": "strm_612",
+     "name": "strm_7",
      "kind": "stream",
-     "src_module": "x25_dce",
-     "src_index": 3,
-     "dst_module": "lapb3",
+     "src_module": "cloud_encap",
+     "src_index": 1,
+     "dst_module": "x25_rte",
      "dst_index": 0
     },
     {
@@ -2012,6 +1900,30 @@
      "src_index": 0,
      "dst_module": "cloud_encap",
      "dst_index": 1
+    },
+    {
+     "name": "strm_9",
+     "kind": "stream",
+     "src_module": "pr_1",
+     "src_index": 0,
+     "dst_module": "x25_rte",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_10",
+     "kind": "stream",
+     "src_module": "pr_3",
+     "src_index": 0,
+     "dst_module": "x25_rte",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_11",
+     "kind": "stream",
+     "src_module": "pr_5",
+     "src_index": 0,
+     "dst_module": "x25_rte",
+     "dst_index": 3
     },
     {
      "name": "strm_12",
@@ -2060,6 +1972,94 @@
      "src_index": 6,
      "dst_module": "pt_6",
      "dst_index": 0
+    },
+    {
+     "name": "strm_18",
+     "kind": "stream",
+     "src_module": "pr_6",
+     "src_index": 0,
+     "dst_module": "x25_rte",
+     "dst_index": 4
+    },
+    {
+     "name": "strm_19",
+     "kind": "stream",
+     "src_module": "pr_4",
+     "src_index": 0,
+     "dst_module": "x25_rte",
+     "dst_index": 5
+    },
+    {
+     "name": "strm_20",
+     "kind": "stream",
+     "src_module": "pr_2",
+     "src_index": 0,
+     "dst_module": "x25_rte",
+     "dst_index": 6
+    },
+    {
+     "name": "strm_61",
+     "kind": "stream",
+     "src_module": "phys_rx2",
+     "src_index": 0,
+     "dst_module": "lapb2",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_7_01",
+     "kind": "stream",
+     "src_module": "lapb2",
+     "src_index": 1,
+     "dst_module": "phys_tx2",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_62",
+     "kind": "stream",
+     "src_module": "lapb2",
+     "src_index": 0,
+     "dst_module": "x25_dce",
+     "dst_index": 2
+    },
+    {
+     "name": "strm_63",
+     "kind": "stream",
+     "src_module": "x25_dce",
+     "src_index": 2,
+     "dst_module": "lapb2",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_611",
+     "kind": "stream",
+     "src_module": "phys_rx3",
+     "src_index": 0,
+     "dst_module": "lapb3",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_7_011",
+     "kind": "stream",
+     "src_module": "lapb3",
+     "src_index": 1,
+     "dst_module": "phys_tx3",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_612",
+     "kind": "stream",
+     "src_module": "x25_dce",
+     "src_index": 3,
+     "dst_module": "lapb3",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_613",
+     "kind": "stream",
+     "src_module": "lapb3",
+     "src_index": 0,
+     "dst_module": "x25_dce",
+     "dst_index": 3
     },
     {
      "name": "stat_0",
@@ -2280,12 +2280,12 @@
    ],
    "connections": [
     {
-     "name": "strm_220",
+     "name": "strm_6",
      "kind": "stream",
-     "src_module": "application",
+     "src_module": "x25_dte",
      "src_index": 0,
-     "dst_module": "tpal",
-     "dst_index": 1
+     "dst_module": "lapb",
+     "dst_index": 0
     },
     {
      "name": "strm_7",
@@ -2293,14 +2293,6 @@
      "src_module": "lapb",
      "src_index": 0,
      "dst_module": "x25_dte",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_9",
-     "kind": "stream",
-     "src_module": "lapb",
-     "src_index": 1,
-     "dst_module": "pt_tx",
      "dst_index": 0
     },
     {
@@ -2312,27 +2304,11 @@
      "dst_index": 1
     },
     {
-     "name": "strm_222",
+     "name": "strm_9",
      "kind": "stream",
-     "src_module": "tpal",
-     "src_index": 0,
-     "dst_module": "x25_dte",
-     "dst_index": 1
-    },
-    {
-     "name": "strm_210",
-     "kind": "stream",
-     "src_module": "tpal",
+     "src_module": "lapb",
      "src_index": 1,
-     "dst_module": "application",
-     "dst_index": 0
-    },
-    {
-     "name": "strm_6",
-     "kind": "stream",
-     "src_module": "x25_dte",
-     "src_index": 0,
-     "dst_module": "lapb",
+     "dst_module": "pt_tx",
      "dst_index": 0
     },
     {
@@ -2341,6 +2317,30 @@
      "src_module": "x25_dte",
      "src_index": 1,
      "dst_module": "tpal",
+     "dst_index": 0
+    },
+    {
+     "name": "strm_222",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 0,
+     "dst_module": "x25_dte",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_220",
+     "kind": "stream",
+     "src_module": "application",
+     "src_index": 0,
+     "dst_module": "tpal",
+     "dst_index": 1
+    },
+    {
+     "name": "strm_210",
+     "kind": "stream",
+     "src_module": "tpal",
+     "src_index": 1,
+     "dst_module": "application",
      "dst_index": 0
     },
     {

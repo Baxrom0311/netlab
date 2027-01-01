@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """nodelib_import.py refuses a node model that holds an External System module, by name; and it
-decodes each statistic wire's trigger bit set the way the reference's run reads it (finding K115).
+decodes each statistic wire's trigger bit set the way the reference's run reads it (finding K115);
+and it lists a node model's modules (K192) and streams (K191) in object order.
 
 PROVENANCE: ours. Issue #249 settled that the External System Interface is refused. The importer
 is the door by which a reference node model's structure enters this product's device library, so
@@ -88,6 +89,11 @@ def check_triggers():
         os.mkdir(src)
         good = nd('probe_station', mods)
         good['stat_wires'] = [wire]
+        # The extract lists streams by source; the document lists them by object index (finding
+        # K191), as ethernet_station_adv's mac takes its input streams 3, 0, 2, 5, 4 in the reference.
+        strm = lambda n, ss, ds, o: {'name': n, 'src': 'mac', 'dst': 'defer', 'src stream': ss,
+                                     'dest stream': ds, 'intrpt method': '1', 'attrs': [], 'object': o}
+        good['streams'] = [strm('strm_a', '0', '0', 9), strm('strm_b', '1', '3', 7), strm('strm_c', '2', '2', 8)]
         with open(os.path.join(src, 'probe_station.json'), 'w') as f:
             json.dump(good, f)
         r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'nodelib_import.py'),
@@ -97,7 +103,11 @@ def check_triggers():
         else:
             with open(os.path.join(dst, 'probe.json')) as f:
                 doc = json.load(f)
-            con = doc['node_models'][0]['connections'][0]
+            cons = doc['node_models'][0]['connections']
+            sorder = [c['name'] for c in cons if c['kind'] == 'stream']
+            if sorder != ['strm_b', 'strm_c', 'strm_a']:
+                fail.append(f'the document lists its streams as {sorder}, not in object order [strm_b, strm_c, strm_a]')
+            con = [c for c in cons if c['kind'] != 'stream'][0]
             if con.get('triggers') != {'rising': False, 'falling': True, 'repeated': False,
                                        'zero_crossing': False, 'low': None, 'high': None}:
                 fail.append(f'the imported wire carries {con.get("triggers")}')
@@ -121,11 +131,20 @@ def check_triggers():
                             '--in', src, '--out', dst, '--std', src], capture_output=True, text=True)
         if r.returncode == 0 or 'carry no object index' not in r.stderr or 'KeyError' in r.stderr:
             fail.append(f'an extract with no object index was not refused by name: {r.returncode} {r.stderr!r}')
+        stale = nd('probe_station', mods)
+        stale['streams'] = [{k: v for k, v in x.items() if k != 'object'} for x in good['streams']]
+        with open(os.path.join(src, 'probe_station.json'), 'w') as f:
+            json.dump(stale, f)
+        r = subprocess.run([sys.executable, '-I', os.path.join(HERE, 'nodelib_import.py'),
+                            '--in', src, '--out', dst, '--std', src], capture_output=True, text=True)
+        if r.returncode == 0 or 'stream(s) strm_a,strm_b,strm_c carry no object index' not in r.stderr \
+                or 'KeyError' in r.stderr:
+            fail.append(f'an extract whose streams carry no object index was not refused by name: {r.returncode} {r.stderr!r}')
     for f in fail:
         print('FAIL ' + f, file=sys.stderr)
     if not fail:
         print('nodelib_import: trigger bit sets decode as the K88 probe ran them, and an unnamed bit is refused; '
-              'modules are listed in object order, and an extract without it is refused')
+              'modules and streams are listed in object order, and an extract without it is refused')
     return 1 if fail else 0
 
 
