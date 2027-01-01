@@ -129,6 +129,15 @@ the merge of this branch with main `bbf9565e`:
 `netlab_validate_case_dist_outcome_visualizer` demands. `netlab-validate determinism
 dist-outcome-visualizer` reports identical numbers over 7 configurations of partitions and threads.
 
+**Under the name key (2026-12-31).** A module's random stream is keyed by its name since that
+day (`sim/docs/rng.md`), so the declared seeds are another draw on our side: at `8ec794b9` (GCC
+15.2 Release, one run) our mean of `gamma (1, 1)` is 0.998345, 1.32 % above the reference's, and
+the case reads `8 pass, 0 fail, 0 inconclusive`. Over 16 re-draws of every stream the mean is
+0.91 to 1.93 % above in 16 of 16 and the 2 % band calls it inconclusive in 8 and a pass in 8;
+nothing else in the case changes verdict. The gate therefore demands no fail, no error and at
+most one inconclusive, and the table above is the old key's draw. N10 stands as it was: the
+difference is the sampler's.
+
 **The gamma row is a finding, N10 of `sim/docs/reference-findings.md`.** The difference of the two
 means is real - p = 1.2e-5 for "no difference" - and it is on the reference's side of the closed
 form: its twenty-run mean is 0.985342, 8.1 standard errors below 1, where ours is 1.0009. Its

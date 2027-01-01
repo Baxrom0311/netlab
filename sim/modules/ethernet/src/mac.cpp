@@ -273,7 +273,7 @@ void EthernetMac::init_enter() {
     }
     slot_time_ = bit_time(slot_bits(bit_rate_), bit_rate_);
     ifg_ = bit_time(kIfsSize, bit_rate_);
-    prop_delay_ = SimTime::from_seconds(attr_dbl(tx_, "delay", 0.0));
+    prop_delay_ = link_delay_of(tx_);  // the link's, on a link object too (finding W54)
 
     last_free_ = SimTime::from_ps(-2 * ifg_.ps());
     end_of_gap_time_ = SimTime::from_ps(-1);

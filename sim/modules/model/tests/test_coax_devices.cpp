@@ -53,8 +53,8 @@ std::string slurp(const fs::path& p) {
     return ss.str();
 }
 
-// The library, with the `.nd.m` presets applied: the bridges' port MACs are "Default (Switch)",
-// promiscuous, and the station's MAC "Default (Host)" (library/devices/module_attr_presets.tsv).
+// The library. The bridges' port MACs carry their node model's "Default (Switch)" row, promiscuous,
+// and the station's MAC its model's own "Default (Host)" (sim/docs/node-models.md 2b).
 const std::vector<model::Model>& library() {
     static const std::vector<model::Model> lib = [] {
         const fs::path dir(NLM_DEVICE_LIB_DIR);
@@ -68,7 +68,6 @@ const std::vector<model::Model>& library() {
             REQUIRE(m.has_value());
             out.push_back(std::move(*m));
         }
-        REQUIRE(model::apply_module_attr_presets(out, slurp(dir / "module_attr_presets.tsv")).has_value());
         return out;
     }();
     return lib;

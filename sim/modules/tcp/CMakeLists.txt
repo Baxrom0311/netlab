@@ -45,3 +45,11 @@ target_compile_definitions(netlab_tcp_tests PRIVATE
 add_test(NAME netlab_tcp_tests COMMAND netlab_tcp_tests)
 # The congestion-control oracle comparison and determinism runs (hidden from the default run).
 add_test(NAME netlab_tcp_cc_oracle COMMAND netlab_tcp_tests "[oracle]")
+
+# The fairness of two BBR flows over eight seeds and six starts, 48 runs of 60 s
+# (tests/test_bbr_oracle.cpp). A LONG GATE: 57 s optimised (measured 2026-12-31, GCC 15.2 Release)
+# and not measured under ASan, where a build is about thirty times slower, so it is not part of
+# netlab_tcp_cc_oracle, which keeps one seed of it. Run from a Release tree with the other long gates: build the target `netlab-gates`
+# (sim/CMakeLists.txt), then `ctest -L "long|agreement"`.
+add_test(NAME netlab_tcp_bbr_fairness_sweep COMMAND netlab_tcp_tests "[bbr-fairness-sweep]")
+set_tests_properties(netlab_tcp_bbr_fairness_sweep PROPERTIES LABELS long TIMEOUT 7200)

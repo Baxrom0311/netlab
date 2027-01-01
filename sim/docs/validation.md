@@ -1661,7 +1661,9 @@ and `-LE extended` leaves out exactly these. Run them from a Release tree, as th
 neither `netlab-validate` nor the long gate builds their binary, `netlab_wlan_11e_tests`, so build
 it (or everything) first. No label may contain `long`: `-L` takes a regular expression, and the
 first name, `xlong`, was selected by `ctest -L "long|agreement"` in the Release tree of
-`86ef6c5e`, so the 720 s run went into the long gate.
+`86ef6c5e`, so the 720 s run went into the long gate. A Debug leg leaves them out with
+`ctest -LE "long|extended"` (the rule for every agent since 2026-12-31): `-LE long` alone keeps
+them, and their 720 s pair then runs under ASan.
 
 **`netlab_validate_tests` is four ctest entries and a fifth that checks them (2026-12-23).** As one
 entry it was among the three longest tests of every full run, 970 to 2160 s, and where that time
@@ -1765,8 +1767,9 @@ gate, `netlab_validate_case_wlan_dcf_two_station`, asserts `29 pass, 0 fail, 0 i
 (2026-12-24; `22 pass, 5 fail, 2 inconclusive` until findings W47, W40, W41, W42 and W43 were
 fixed, section 34).
 `dist-outcome-visualizer` (2026-12-24) is outside it too: its gate,
-`netlab_validate_case_dist_outcome_visualizer`, asserts `7 pass, 0 fail, 1 inconclusive`, the one
-being finding N10.
+`netlab_validate_case_dist_outcome_visualizer`, asserted `7 pass, 0 fail, 1 inconclusive`, the one
+being finding N10; since 2026-12-31 it accepts that line or 8 pass, which of the two being the
+draw's (16 re-draws: 8 and 8; the case's notes, section 5).
 `wlan-dcf-two-station-refmac` (2026-12-24) is the same scenario compared against the same
 capture (`ValidationCase::reference_case`), with the reference's own `wlan_dispatch`, `wlan_mac`
 and `wlan_mac_interface` in this kernel in place of the wireless module's MAC. Its gate,

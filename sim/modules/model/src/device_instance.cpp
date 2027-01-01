@@ -1,12 +1,15 @@
 #include "netlab/model/device_instance.hpp"
 
+#include "netlab/model/attr_write.hpp"
 #include "netlab/model/coverage.hpp"
 #include "netlab/process/confinement.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <format>
+#include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <variant>
 
@@ -37,6 +40,95 @@ std::optional<process::AttrValue> scalar(const Value& v) {
         case ValueKind::Enum: return process::AttrValue{v.s};
         default: return std::nullopt;
     }
+}
+
+
+// The process models whose carried values instantiate_device applies. The others' are recorded as
+// not applied, each with that reason, and the module keeps its model's defaults, as every module
+// did until 2026-12-30: they are taken model family by model family, each measured on its own
+// (sim/docs/node-models.md 2b).
+constexpr std::string_view kCarriedValueModels[] = {"eth_mac_v2", "ethernet_mac_v2", "fddi_mac_v4", "tr_mac_op_v2"};
+
+std::expected<void, std::string> apply_carried_values(process::Network& net, process::ObjId id, const Module& m,
+                                                      const std::string& model,
+                                                      std::vector<AttrApplication>& report) {
+    using How = AttrApplication::How;
+    const auto record = [&](const std::string& attr, How how, std::string why = {}) {
+        report.push_back(AttrApplication{m.name, attr, how, std::move(why)});
+    };
+    const bool taken = std::find(std::begin(kCarriedValueModels), std::end(kCarriedValueModels), model) !=
+                       std::end(kCarriedValueModels);
+    // The model's own declared attributes, off a probe instance, as add_module reads them.
+    std::map<std::string, process::AttrValue, std::less<>> declared;
+    if (taken)
+        if (const process::ProcessFactory* f = net.models().find(model))
+            if (std::unique_ptr<process::Process> probe = (*f)())
+                for (const process::AttrDef& d : probe->fsm().attributes) declared.emplace(d.name, d.default_value);
+    for (const NamedValue& nv : m.attrs) {
+        if (!taken) {
+            record(nv.name, How::NotApplied, "the values of process model '" + model + "' are not applied yet");
+            continue;
+        }
+        const auto d = declared.find(nv.name);
+        if (auto plain = to_attr(nv.value)) {
+            if (d != declared.end() && !kinds_agree(d->second, *plain)) {
+                record(nv.name, How::NotApplied,
+                       "declared as " + std::string(kind_name(d->second)) + ", and the document gives " +
+                           std::string(kind_name(*plain)));
+                continue;
+            }
+            net.set_attr(id, nv.name, std::move(*plain));
+            record(nv.name, How::Applied);
+            continue;
+        }
+        if (nv.value.kind == ValueKind::List && !rows_of_compounds(nv.value)) {
+            record(nv.name, How::NotApplied, "a list of plain values, which has no compound object");
+            continue;
+        }
+        if (d != declared.end() && !std::holds_alternative<process::ObjId>(d->second)) {
+            record(nv.name, How::NotApplied, "a compound, and the model declares " + std::string(kind_name(d->second)));
+            continue;
+        }
+        // A model of ours that keeps the compound's one row as flat attributes `<name>.<field>`
+        // (ethernet_mac_v2's `MAC Parameters.Promiscuous Mode`, ethernet/src/mac.cpp) gets the row
+        // that way: every field must be one it declares, of its kind, or nothing is written.
+        const std::string prefix = nv.name + ".";
+        const bool flat = std::any_of(declared.begin(), declared.end(),
+                                      [&](const auto& e) { return e.first.starts_with(prefix); });
+        if (flat) {
+            const std::vector<NamedValue>* row = nullptr;
+            if (nv.value.kind == ValueKind::Compound) row = &nv.value.fields;
+            else if (nv.value.items.size() == 1) row = &nv.value.items.front().fields;
+            if (row == nullptr) {
+                record(nv.name, How::NotApplied,
+                       std::to_string(nv.value.items.size()) + " rows, and the model keeps one row as flat attributes");
+                continue;
+            }
+            std::vector<std::pair<std::string, process::AttrValue>> writes;
+            std::string why;
+            for (const NamedValue& f : *row) {
+                const auto fd = declared.find(prefix + f.name);
+                auto fv = to_attr(f.value);
+                if (fd == declared.end()) why = "field '" + f.name + "' is not one of the model's flat attributes";
+                else if (!fv) why = "field '" + f.name + "' is not a plain value";
+                else if (!kinds_agree(fd->second, *fv))
+                    why = "field '" + f.name + "' is declared as " + std::string(kind_name(fd->second)) +
+                          ", and the document gives " + std::string(kind_name(*fv));
+                if (!why.empty()) break;
+                writes.emplace_back(prefix + f.name, std::move(*fv));
+            }
+            if (!why.empty()) {
+                record(nv.name, How::NotApplied, std::move(why));
+                continue;
+            }
+            for (auto& [name, v] : writes) net.set_attr(id, name, std::move(v));
+            record(nv.name, How::Adapted);
+            continue;
+        }
+        if (auto why = write_compound(net, id, nv.name, nv.value, "module '" + m.name + "'")) return std::unexpected(*why);
+        record(nv.name, How::Applied);
+    }
+    return {};
 }
 
 }  // namespace
@@ -208,30 +300,15 @@ std::expected<DeviceInstance, DeviceError> instantiate_device(process::Network& 
                     }
                 }
             }
-        // A preset named by library/devices/module_attr_presets.tsv (apply_module_attr_presets).
-        for (const NamedValue& nv : m.attrs)
-            if (nv.value.kind == ValueKind::String && nv.name.ends_with(" preset"))
-                net.set_attr(*id, nv.name, process::AttrValue{nv.value.s});
-        // This product's own ethernet_mac_v2 keeps `MAC Parameters` as flat scalar attributes
-        // (ethernet/src/mac.cpp), whose declared defaults add_module has just written, so the
-        // preset is expanded here, once, into the one field its symbol changes; a value set on
-        // the module after this still wins, as a scenario's does over its node model's. Decoded
-        // from ethernet/ethernet_mac_v2.pr.m (nd_mac_parameter_presets.py reads the same strings):
-        //   "Default (Host)":   count, list, TAB                              -- the defaults
-        //   "Default (Switch)": count, list, TAB, Promiscuous Mode, Enabled
-        // Without it every library switch's and bridge's port MAC dropped unicast frames for the
-        // stations behind its other ports (finding K117). The reference's models (`ref:` names)
-        // read the preset through their own attribute declarers.
-        if (a.process_model == "ethernet_mac_v2")
-            for (const NamedValue& nv : m.attrs) {
-                if (nv.name != "MAC Parameters preset" || nv.value.kind != ValueKind::String) continue;
-                if (nv.value.s == "Default (Switch)")
-                    net.set_attr(*id, "MAC Parameters.Promiscuous Mode", process::AttrValue{std::int64_t{1}});
-                else if (nv.value.s != "Default (Host)")
-                    return fail(DeviceErrc::Structure, nm.name,
-                                "device '" + nm.name + "': module '" + m.name + "' names MAC Parameters preset '" +
-                                    nv.value.s + "', which ethernet_mac_v2 does not declare");
-            }
+        // The values the document carries for the module (sim/docs/node-models.md 2b): what the
+        // reference's node model sets on it, after the model's declared defaults that add_module has
+        // just written and before anything a caller sets, which still wins, as a scenario's value
+        // does over its node model's. A compound the module now holds is one the model's attribute
+        // declarer leaves alone at the start of the run. A transceiver's are link properties and
+        // are left to the data rate above.
+        if (m.kind != ModuleKind::Transmitter && m.kind != ModuleKind::Receiver)
+            if (auto r = apply_carried_values(net, *id, m, a.process_model, inst.attrs); !r)
+                return fail(DeviceErrc::Network, nm.name, "device '" + nm.name + "': " + r.error());
     }
     const auto src_mod = [&nm](std::string_view name) -> const Module* {
         for (const Module& m : nm.modules)
@@ -623,37 +700,6 @@ std::expected<NetworkInstance, DeviceError> instantiate_network(process::Network
         out.buses.push_back(std::move(*seg));
     }
     return out;
-}
-
-std::expected<std::size_t, std::string> apply_module_attr_presets(std::vector<Model>& library,
-                                                                  std::string_view tsv_text) {
-    std::size_t applied = 0;
-    while (!tsv_text.empty()) {
-        const std::size_t nl = tsv_text.find('\n');
-        std::string_view line = tsv_text.substr(0, nl);
-        tsv_text = nl == std::string_view::npos ? std::string_view{} : tsv_text.substr(nl + 1);
-        if (line.empty() || line.front() == '#') continue;
-        std::string_view f[4];
-        for (int i = 0; i < 4; ++i) {
-            const std::size_t tab = line.find('\t');
-            if ((tab == std::string_view::npos) != (i == 3)) return std::unexpected("malformed row: " + std::string(line));
-            f[i] = line.substr(0, tab);
-            if (i < 3) line = line.substr(tab + 1);
-        }
-        Module* found = nullptr;
-        for (Model& doc : library)
-            for (NodeModel& nm : doc.node_models)
-                if (nm.name == f[0])
-                    for (Module& m : nm.modules)
-                        if (m.name == f[1]) found = &m;
-        if (found == nullptr)
-            return std::unexpected("no module '" + std::string(f[1]) + "' in device '" + std::string(f[0]) + "'");
-        const std::string name = std::string(f[2]) + " preset";
-        std::erase_if(found->attrs, [&name](const NamedValue& nv) { return nv.name == name; });
-        found->attrs.push_back(NamedValue{name, Value::string(std::string(f[3]))});
-        ++applied;
-    }
-    return applied;
 }
 
 }  // namespace netlab::model
