@@ -8,7 +8,7 @@ reference's own `wlan_dispatch`, `wlan_mac_hcf`, `wlan_mac` and `wlan_mac_interf
 twenty declared seeds, of the 79 statistics compared 9 are equal to the reference's, 53 inside
 their bands, 10 outside and 7 invalid on our side, filed as W63 to W66 (sections 10 and 11). With
 W65 closed the 7 compare: 57 inside, 13 outside (section 14); with W63 closed as well, 63 inside
-and 7 outside, all seven W64's (section 13). No `ValidationCase` exists yet.
+and 7 outside, all seven W64's, under both stream keys (section 13). No `ValidationCase` exists yet.
 Sections 3 to 5 are the first run of 2026-12-30, kept as they were.
 
 ## 1. What the network is
@@ -279,7 +279,8 @@ in sections 11 and 14, which are the old key's, moved. The same comparison at `2
 merge of that change with main `e2ace695` (W65's fix included; GCC 15.2 Release,
 `netlab_wlan_11e_tests "[.w11e-seed]"`, `reduce11e.py ours`, `band_rule.py`, one run,
 2027-01-01): of 79 statistics 9 equal, 57 inside, 13 outside, none invalid -- the counts of
-section 14, and the same thirteen statistics.
+section 14, and the same thirteen statistics. With W63 the first roams go inside under this key as
+under the old one (section 13).
 
 | statistic, window [180, 720) | ours | reference | difference | band | finding |
 |---|---|---|---|---|---|
@@ -377,27 +378,33 @@ reference's were to the beacon, in seconds, as printed by
 
 The network now declares its placement, and the medium measures through it (finding W63).
 
-The twenty seeds with it, on the merge with main `e2ace695` (`024c8971`, which has W65 as well;
-Release GCC 15.2, `netlab_wlan_11e_tests "[.w11e-seed]"`, 47 s for the twenty at load 14-22;
-`reduce11e.py`, `band_rule.py` and `roamcmp.py` against the capture, 2027-01-01):
+The twenty seeds with it, twice (Release GCC 15.2, `netlab_wlan_11e_tests "[.w11e-seed]"`;
+`reduce11e.py`, `band_rule.py` and `roamcmp.py` against the capture, 2027-01-01): on the merge with
+main `e2ace695` (`024c8971`, W65 included, the object-id stream key; 47 s for the twenty at load
+14-22), and on the merge with main `dbcce7d4` (`5fde1109`, the name key of section 11.1; 55 s at
+load 12-22). The key re-draws every run, so the two columns on the right are two draws of the
+same code; the left one is the old key's without W63.
 
-| | before W63 (`bdcb0a90`) | with W63 |
-|---|---|---|
-| station-runs through the reference's sequence of BSSs | 158 of 160 | 155 of 160 |
-| changes of BSS at the reference's time to 1e-9 s | 10 | 160 |
-| within one beacon interval, 20 ms, not exact | 54 | 442 |
-| further | 568 | 18 |
-| first loss of BSS 1 within one beacon | 12 of 158 | 152 of 155 |
-| first-roam statistics inside their bands | 2 of 8 | 8 of 8 |
-| all statistics: equal, inside, outside | 9, 57, 13 | 9, 63, 7 |
+| | before W63, object-id key (`bdcb0a90`) | with W63, object-id key (`024c8971`) | with W63, name key (`5fde1109`) |
+|---|---|---|---|
+| station-runs through the reference's sequence of BSSs | 158 of 160 | 155 of 160 | 158 of 160 |
+| changes of BSS at the reference's time to 1e-9 s | 10 | 160 | 160 |
+| within one beacon interval, 20 ms, not exact | 54 | 442 | 450 |
+| further | 568 | 18 | 22 |
+| first loss of BSS 1 within one beacon | 12 of 158 | 152 of 155 | 155 of 158 |
+| first-roam statistics inside their bands | 2 of 8 | 8 of 8 | 8 of 8 |
+| all statistics: equal, inside, outside | 9, 57, 13 | 9, 63, 7 | 9, 63, 7 |
 
 The changes that are not exact are beacons sent when the medium let the access point send, which
-each run's traffic decides. Seed 1415 is the reference's to 0.1 s for every station. What is left
-of the roams is a burst of beacons missed together: in seed 4944 five of our stations lose BSS 2 at
-477.96 s, in seed 6939 two of the reference's lose BSS 1 at 253.98 s and rejoin it 0.55 s later,
-each on one side only. The seven statistics outside are W64's (its entry has the re-reading):
-the Default and Reversed QAPs' throughput, their delay, the global throughput, delay and media
-access delay. Background-2's delay (W66) is inside, at +2.65 %.
+each run's traffic decides. Seed 1415 is the reference's to within one beacon for every station
+under both keys (to 0.1 s for every change under the old one). What is left of the roams is a burst
+of beacons missed together, on one side only: in the reference's seed 6939 two stations lose BSS 1
+at 253.98 s and rejoin it 0.55 s later; under the old key five of our stations lost BSS 2 together
+at 477.96 s in seed 4944, under the name key none of ours does. The seven statistics outside are
+W64's under both keys, section 11.1's thirteen less W63's six first roams (its entry has the
+re-reading): the Default and Reversed QAPs' throughput, their delay, the global throughput, delay
+and media access delay. Background-2's delay (W66) is inside, at +2.65 % under the old key and
++2.48 % under the name key.
 
 ## 14. W65: the reference's kernel stamps a packet when it creates it (2026-12-31)
 

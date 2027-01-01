@@ -5317,20 +5317,24 @@ should not spend it again.
   medium then measures every distance as the reference does; WLAN-11e_study declares the subnet's
   corner. A network that declares nothing keeps flat metres and every distance it had.
 - **Measured at the fix:** the twenty seeds (`2dbeb87b`, Release GCC 15.2, `netlab_wlan_11e_tests
-  "[.w11e-seed]"`, compared with the capture by
-  `sim/tools/opnet/probes/wlan-11e-study/roamcmp.py`, 2027-01-01). Of the 160 station-runs, 155
-  pass through the same sequence of BSSs as the reference's; of their 620 changes after the first
-  association, 160 are at the reference's time to 1e-9 s, 442 within one 20 ms beacon interval
-  and 18 further, against 10, 54 and 568 before the fix. The first loss of BSS 1 is within one
-  beacon in 152 of the 155 (exact in 36); before, in 12. The changes that are not exact are the
-  beacons themselves: an access point sends its beacon when the medium lets it, which the traffic
-  of each run decides. Seed 1415 is identical on both sides to 0.1 s for every station. Left over,
-  and not geometry: in seed 4944 five of our stations lose BSS 2 together at 477.96 s, and in seed
-  6939 two of the reference's lose BSS 1 together at 253.98 s and rejoin it 0.55 s later; a burst of
-  beacons missed at the same instant by stations at different distances, which only one side has,
-  in one seed each. Every first-roam statistic is now inside its band (six were outside). W64's
-  excess is unchanged, and now stands with the same roam times on both sides. The same seeds on the
-  merge with main `e2ace695` (`024c8971`, which has W65) give the same figures, change for change.
+  "[.w11e-seed]"`, compared with the capture by `sim/tools/opnet/probes/wlan-11e-study/roamcmp.py`,
+  2027-01-01). Of the 160 station-runs, 155 pass through the same sequence of BSSs as the
+  reference's; of their 620 changes after the first association, 160 are at the reference's time to
+  1e-9 s, 442 within one 20 ms beacon interval and 18 further, against 10, 54 and 568 before the
+  fix. The first loss of BSS 1 is within one beacon in 152 of the 155 (exact in 36); before, in 12.
+  The changes that are not exact are the beacons themselves: an access point sends its beacon when
+  the medium lets it, which the traffic of each run decides. Seed 1415 is identical on both sides to
+  0.1 s for every station. Left over, and not geometry: in seed 4944 five of our stations lose BSS 2
+  together at 477.96 s, and in seed 6939 two of the reference's lose BSS 1 together at 253.98 s and
+  rejoin it 0.55 s later; a burst of beacons missed at the same instant by stations at different
+  distances, which only one side has, in one seed each. Every first-roam statistic is now inside its
+  band (six were outside). W64's excess is unchanged, and now stands with the same roam times on
+  both sides. The same seeds on the merge with main `e2ace695` (`024c8971`, which has W65) give the
+  same figures, change for change. Under the name stream key (on the merge with main `dbcce7d4`,
+  `5fde1109`, same build and tools, 2027-01-01), another draw: 158 station-runs through the
+  reference's sequence; 160 changes exact, 450 within a beacon, 22 further; the first loss within a
+  beacon in 155 of 158; every first roam inside; of 79 statistics 9 equal, 63 inside and 7 outside,
+  W64's seven. Seed 4944's burst is not in this draw; the reference's seed 6939 keeps its own.
 - **Observable:** the AP connectivity of every station, and the throughput and delay around each
   roam.
 - **Tests:** `netlab_netmodel_tests` ("metre_grid_lat_long and geocentric give the reference's
@@ -5371,11 +5375,13 @@ should not spend it again.
   media access delays over 1 s (`sim/tools/opnet/probes/wlan-11e-study/long_mad.py`, same build and
   day): 471 of ours against 84 of the reference's, summing to 3 987 and 1 147 s, every one of them
   on both sides in [240, 260) or [480, 500), while stations scan and join, and the longest at the
-  same instant on both sides (17.06 s at 256.063 here, 16.92 s at 256.061 there, Video-1 joining BSS
-  2). The samples under 1 s average 0.00151 s here and 0.00174 s there. That suggests, without
-  showing it, that around a roam we send frames which waited long and which the reference drops or
-  never queues; the next place to look is what `wlan_hcf_sv_reset` keeps and what a station queues
-  while it scans.
+  same instant on both sides (17.06 s at 256.063 here, 16.92 s at 256.061 there, Video-1 joining
+  BSS 2). The samples under 1 s average 0.00151 s here and 0.00174 s there. Under the name key
+  (`5fde1109`, 2027-01-01) the same seven are outside (the global media access delay +194.6 %, the
+  Default and Reversed QAPs' throughput +23.6 and +42.0 %), and seed 1415 has 502 samples over 1 s
+  summing to 4 007 s, in the same two windows. That suggests, without showing it, that around a roam
+  we send frames which waited long and which the reference drops or never queues; the next place to
+  look is what `wlan_hcf_sv_reset` keeps and what a station queues while it scans.
 - **Observable:** the throughput and delay of the two QAPs, and the global media access delay and
   throughput after the first roam.
 
