@@ -314,8 +314,32 @@ std::optional<std::string> kind_disagreement(const RefAttr& a, const packet::Fie
 }
 
 // A reference attribute declared under its own name whose kind deliberately differs from the file.
+// Each is finding K245: the reference passes a pointer to a struct, this product the value, because
+// a pointer value must not reach a result (sim/CONTRACT.md). The hazard, and which ported reference
+// models could receive each ICI from one of our modules today (none), are in the finding.
 const Pins& kind_is_ours() {
-    static const Pins p = {};
+    static const Pins p = {
+        {"ip_arp_req_v4/next_addr",
+         "K245: the next hop travels by value in `next_addr family`, `next_addr` and `next_addr v6` "
+         "(sim/modules/ip/include/netlab/ip/formats.hpp, sim/docs/spec-ethernet-arp.md section 13.8)"},
+        {"mac_request/vlan_tag",
+         "K245: the VLAN travels by value in `vlan_id`, `vlan_tag_set` and `vlan_tag_pri`; the integer "
+         "`vlan_tag` is ours (sim/modules/ethernet/src/formats.cpp)"},
+        {"tcp_command_v3/local_addr", "K245: an IPv4 address held by value (sim/modules/tcp/src/formats.cpp)"},
+        {"tcp_command_v3/rem_addr", "K245: an IPv4 address held by value (sim/modules/tcp/src/formats.cpp)"},
+        {"tcp_open_ind_inet/rem addr", "K245: an IPv4 address held by value (sim/modules/tcp/src/formats.cpp)"},
+    };
+    return p;
+}
+
+// A kind that differs from the file and is NOT deliberate: an open finding, pinned by its id so the
+// gate stays green while it is open and fails the day it is fixed without the pin being removed.
+const Pins& kind_is_an_open_finding() {
+    static const Pins p = {
+        {"gna_http_sess_info/pkt_id",
+         "K244: the reference declares a double (the cache packet id, gna_http_cli.pr.c:867); ours a "
+         "32-bit integer (sim/modules/apps/src/common.cpp)"},
+    };
     return p;
 }
 
@@ -335,7 +359,7 @@ TEST_CASE("an ICI format that carries a reference file's name declares each attr
                 if (d.name != a.name) continue;
                 const auto wrong = kind_disagreement(a, d);
                 const std::string key = f.name() + "/" + a.name;
-                if (kind_is_ours().contains(key)) {
+                if (kind_is_ours().contains(key) || kind_is_an_open_finding().contains(key)) {
                     if (wrong) used.insert(key);
                 } else if (wrong) {
                     problems[key + ": " + *wrong].insert(who);
@@ -353,6 +377,11 @@ TEST_CASE("an ICI format that carries a reference file's name declares each attr
     }
     for (const auto& [key, why] : kind_is_ours()) {
         INFO(key << " is pinned as a kind of ours, but it now agrees with the reference's file");
+        CHECK(used.contains(key));
+    }
+    for (const auto& [key, why] : kind_is_an_open_finding()) {
+        INFO(key << " is pinned as an open finding (" << why << "), but it now agrees with the reference's "
+                    "file: close the finding and remove the pin");
         CHECK(used.contains(key));
     }
 }

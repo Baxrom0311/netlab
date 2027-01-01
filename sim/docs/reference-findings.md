@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 113
+    open findings: 115
 
 ## Settled by a reading, and NOT a finding
 
@@ -16946,3 +16946,82 @@ should not spend it again.
 - **Observable:** `tests/test_k243_vos_mode.cpp` over `tests/k243_vos_mode_probe.c`, which
   includes `prg_mapping.h` first, as `fc_rtebrowse_supp.ex.c` does.
 - **Tests:** `netlab_refport_tests` `[k243]`, `netlab_refport_flow_gate`.
+
+### K244 — `gna_http_sess_info`'s `pkt_id` is a 32-bit integer here and a double in the reference
+
+- **Module:** apps (`sim/modules/apps/src/common.cpp`); found 2027-01-01 by
+  `netlab_format_agreement_tests` `[k241]`, which compares every declared ICI attribute's kind with
+  the reference's format file
+- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kind (the test reports it); no effect
+  on a result today, by reading: nothing of ours writes or reads the attribute
+- **Reference:** `applications/gna_http_cli.pr.c:867` sets `pkt_id` to the cache packet id
+  (`op_ici_attr_set (mgr_ici_ptr, "pkt_id", rcvd_cache_packet_id)`), and
+  `applications/gna_http_sess_info.ic.m` declares it `double`
+  (`sim/tools/opnet/ici_reference_defaults.tsv`).
+- **Ours:** `sim/modules/apps/src/common.cpp:185` declares `FieldDef::int_("pkt_id", 32)`. The
+  HTTP client (`sim/modules/apps/src/http.cpp:188-215`) writes `server_index`, `session_key` and
+  `http_command` and never `pkt_id`: it does not model the reference's cache path, the one writer.
+- **What differs:** the kind. A value of 2^31 or more, which the reference's double holds exactly
+  up to 2^53, would not fit ours.
+- **Observable:** none today. If the cache path is modelled, a cache packet id past 2^31 - 1 would
+  wrap or be refused here where the reference carries it.
+- **Tests:** `netlab_format_agreement_tests` `[k241]`, where it is pinned by this id in
+  `kind_is_an_open_finding()` and fails once it agrees without the pin removed. To close: declare it
+  a double (a one-line change in `sim/modules/apps/src/common.cpp`), red first with a value past
+  2^31 that must round-trip.
+
+### K245 — five ICI attributes the reference declares as a pointer to a struct carry the value here
+
+- **Module:** arp, ip, multicast, ethernet, tcp; found 2027-01-01 by `netlab_format_agreement_tests`
+  `[k241]`
+- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kinds (the test reports them); kept on
+  purpose, and the reachability below is by reading, PLAUSIBLE until a run delivers one
+- **Reference:** `ip/ams_ipif_v4.pr.c:1082` reads `next_addr` as a pointer: `ip/ip_arp_req_v4.ic.m`
+  `next_addr`, `base/mac_request.ic.m` `vlan_tag`, `tcp/tcp_command_v3.ic.m` `local_addr` and
+  `rem_addr`, and `tcp/tcp_open_ind_inet.ic.m` `rem addr` are `structure` attributes (`sim/tools/opnet/ici_reference_defaults.tsv`): a pointer,
+  to an `InetT_Address` (`include/ip_addr_v4.h`) or an `OmsT_Vlan_Tag`. Readers take it with
+  `op_ici_attr_get_ptr` or the varargs `op_ici_attr_get` into a pointer:
+  `ip/ams_ipif_v4.pr.c:1082`, `ip/ip_rte_support.ex.c:10962`, `umts/umts_sgsn.pr.c:3962` for
+  `next_addr`; `fddi/fddi_mac_v4.pr.c:1381` and `:3088`, `tr/tr_llc_interface_v2.pr.c:186` for
+  `vlan_tag`.
+- **Ours:** the value, by design: a pointer value must not reach a result (`sim/CONTRACT.md`).
+  `sim/modules/ip/include/netlab/ip/formats.hpp` and `sim/modules/arp/include/netlab/arp/formats.hpp`
+  carry the next hop in `next_addr family`, `next_addr` (an unsigned 32-bit integer) and
+  `next_addr v6` (`sim/docs/spec-ethernet-arp.md` section 13.8);
+  `sim/modules/ethernet/src/formats.cpp:77-88` carries the VLAN in `vlan_id`, `vlan_tag_set` and
+  `vlan_tag_pri`, with `vlan_tag` a signed 32-bit integer of ours; `sim/modules/tcp/src/formats.cpp:74-89`
+  holds the three addresses as unsigned 32-bit integers.
+- **What differs:** the kind, and with it THE HAZARD: a ported reference process that received one
+  of these ICIs from a module of ours would read an integer as a pointer. Through the C shim
+  (`sim/modules/refport/src/opnet_c_shim.cpp`), `op_ici_attr_get_ptr` on one of the unsigned ones
+  answers the address itself as the pointer (the KP's `op_ici_attr_get_ptr`,
+  `sim/modules/process/src/kp.cpp:1383`, turns an unsigned value into a pointer), which the
+  reader then dereferences; the varargs `op_ici_attr_get` on the signed `vlan_tag` writes a C int
+  into the low half of the reader's pointer.
+- **Observable:** none today, because no ported reference model can receive one of these ICIs from
+  a module of ours (read 2027-01-01 on `sim/shim-run-causes`, grepping `sim/modules/refport/ref/src`
+  for each format's and each attribute's name, and the device library for the models around each
+  reader):
+  - `ip_arp_req_v4`: no ported file creates it. Its three readers run beside our `ip_dispatch`
+    (41 devices hold `ams_ipif_v4`, 4 `umts_sgsn`), but our IP installs the ICI only on an
+    interface whose stream reaches our own `ip_arp_v4` (`sim/modules/ip/src/iface_plan.cpp`, the
+    `to_arp` rule of finding K175; `forwarding.cpp:737`, `output_iface.cpp:276`), so none of the
+    three receives it from us. `ip_rte_support.ex.c:10962` is reached only from those three.
+  - `mac_request`: five ported files create it (`fddi_mac_interface`, `rpg_flow`,
+    `rpg_onoff_source`, `rpg_source`, `tr_mac_interface`) and send it down; none reads one. Of the
+    readers, `tr_llc_interface_v2` is in no device, and `fddi_mac_v4` runs beside our
+    `bridge_dispatch_v2` in 13 devices (the `fddi*_bridge_adv`, `fddi*_switch_adv` and
+    `fddi*_layer4_switch_adv` families and the mixed `eth*_fddi*_tr*_switch_adv` ones), which does
+    hand it our `mac_request`; but `fddi_mac_v4` asks for `vlan_id` first
+    (`fddi_mac_v4.pr.c:1363`, `:3070`) and reads `vlan_tag` only when there is none, and our
+    `mac_request` declares `vlan_id`. Our ARP hands a MAC `ip_mac_req`, which has no `vlan_tag`.
+  - `tcp_command_v3` and `tcp_open_ind_inet`: no ported file names either format, and none reads
+    `local_addr` or `rem addr`; the one `rem_addr` read (`umts/umts_gtp.pr.c:3109`) takes a UDP
+    indication's ICI, not a TCP one.
+  The pin is safe while that holds. It stops holding when a ported model that reads one of these
+  attributes is given a path from a module of ours that carries it -- our IP marking another
+  module Smart, our `mac_request` losing `vlan_id`, or a ported TCP client -- and then the
+  attribute needs a materialiser (`register_ici_struct`, as `oms_job_data` and the IP indications
+  have) or the ICI a refusal by name.
+- **Tests:** `netlab_format_agreement_tests` `[k241]`, where each of the five is pinned by this id
+  in `kind_is_ours()` and fails once it agrees without the pin removed.
