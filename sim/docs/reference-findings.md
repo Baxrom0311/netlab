@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 112
+    open findings: 113
 
 ## Settled by a reading, and NOT a finding
 
@@ -14940,6 +14940,46 @@ should not spend it again.
   :3378-3428), which is not yet registered.
 - **Tests:** `netlab_refport_refuses_pr_attr_get_nil_handle`
   (`sim/modules/refport/tests/test_ip_view_loopback.cpp`, the call as `umts_gtp.pr.c:449` makes it).
+
+### K163 — sna_sess_cntl reads an unassigned object id when its node has no SNA server, and Clang's optimiser turns that into a nil process handle
+
+- **Module:** refport (bulk import; `sim/modules/refport/CMakeLists.txt`, the last block)
+- **Status:** open 2027-01-01, VERIFIED by measurement: Clang 21 Release aborted the bulk smoke
+  test on it in 3 runs of 3, and passes with the measure below; what the reference's own build does
+  with the unassigned value is not measured
+- **Reference:** `sna/sna_sess_cntl.pr.m` as op_mko generated it
+  (`sim/modules/refport/ref/src/sna_sess_cntl.pr.c`, line numbers ours):
+  `sna_sess_cntl_strm_ids_get` (:224-328) declares `Objid server_app_objid;` without an initialiser
+  (:232), assigns it only when the discovery of "protocol" = "sna_server" in its node finds exactly
+  one record (:302-308), and then tests `server_app_objid != OPC_OBJID_INVALID` (:318) on every
+  path, calling `oms_tan_neighbor_streams_find` with it when the test holds. A node with no SNA
+  server -- or with two -- reads an unassigned local. `netlab_refport_flow_gate` has recorded the
+  site since the bulk import (`sim/modules/refport/tests/flow_gate_baseline.txt`, :294 and :302,
+  -Wsometimes-uninitialized).
+- **Ours:** the file is compiled with `-ftrivial-auto-var-init=pattern`
+  (`sim/modules/refport/CMakeLists.txt`, the last block) and nothing else changed;
+  the reference's C stays verbatim. Before the measure: GCC Debug read whatever the stack held and
+  the smoke test passed; Clang at -O3 treats the branch on the unassigned value as undefined,
+  assumes the path cannot be taken, and folds `else if (record_handle_list_size == 1)` (:302) to
+  true, so the head of the empty discovery list goes to `oms_pr_attr_get` (:308) as a nil handle
+  and K179's refusal ends the process. Measured 2027-01-01 on main at 1dd46a8c, Clang 21.1.8:
+  Release, 3 aborts in 3 runs of `netlab_refport_bulk_smoke`, and run case by case the two
+  sna_sess_cntl cases failed and no other; Clang Debug (ASan, UBSan) with
+  `-ftrivial-auto-var-init=pattern` on every file passed every case.
+- **What differs:** with the measure, a node with no SNA server gives the local a pattern value
+  (bytes 0xAA under Clang, 0xFE under GCC), which is negative and names no object, so
+  `oms_tan_neighbor_streams_find` finds no stream either way and sets `instrm_from_serv` and
+  `outstrm_to_serv` to OMSC_TAN_STRM_INVALID (-1). The reference does the same for any stack value
+  that is neither OPC_OBJID_INVALID nor a module joined to this one by a stream; for
+  OPC_OBJID_INVALID it skips the call and leaves both state variables as allocated. `pattern`
+  rather than `zero` because object id 0 can be a real module. A node with exactly one SNA server
+  assigns the value and is unaffected.
+- **Observable:** in a node without an SNA server only: which stream index the session layer
+  takes for its server (`HIGHER_LAYER_ARRIVAL`, :52); before the measure, under Clang Release, the
+  run ended at the first invocation.
+- **Tests:** `netlab_refport_bulk_smoke` ("sna_sess_cntl reaches its wait" and "sna_sess_cntl is
+  the same at 1 and 2 threads", red under Clang Release before the measure), and
+  `netlab_refport_flow_gate`, which holds the site's count.
 
 ### K180 — this product's IP assigns no address to an "Auto Assigned" interface, so an IP node's loopback has none unless one is configured
 
