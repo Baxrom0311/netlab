@@ -16383,7 +16383,7 @@ should not spend it again.
   (`nlnf_fb.c` `nlnf_queued`), on the library's `ethernet_station_adv`.
 - **Ours:** `sim/modules/process/src/kp.cpp` (`op_topo_assoc`), on the device library's
   `ethernet_station_adv` (`sim/modules/model/library/devices/ethernet.json`)
-- **What differed:** the reference answers a module's input streams in an order that is not their
+- **What differs:** the reference answers a module's input streams in an order that is not their
   index order (for `mac`: 3, 0, 2, 5, 4; for `eth_mac_intf`: 1, 0); ours answered them in the
   document's order, which was the extract's (by source module, then source index): `[0]=empty
   [2]=empty [3]=empty [4]=empty [5]=empty`. The set was the same. The reference's order is the
