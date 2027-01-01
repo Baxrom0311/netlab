@@ -16933,14 +16933,17 @@ should not spend it again.
   which reads `VosI_Globals` (`vos.h:1552-1557`) and calls `Vos_Error_Fstack_Discrepancy_Detected`
   (`vos.h:755-763`). `vos.h`'s include guard makes a file's first reading of it final.
 - **Ours:** `sim/modules/refport/CMakeLists.txt`. `sim/modules/refport/include/opnet.h:176` sets
-  `VOSD_NO_FIN` before its own `#include <vos.h>`, but `sim/modules/refport/include/prg_types.h` (reached through any prg header)
-  and the verbatim `atc.h`, `osys_random.h` and `oma_export.h` include `vos.h` themselves, so a file
-  that includes one of them first read it in the tracing mode: `fc/fc_rtebrowse_supp.ex.c:12`
-  includes `prg_mapping.h` first, and fc_trans and fc_rtebrowse stopped at link on the two kernel
-  internals. The target defines `VOSD_NO_FIN` (empty, as `opnet.h` does) for every file now, and
-  the flow gate, `ref_state_audit.py`, `port_gap.py`, `census/port_needs.py` and `bulk_import.py
-  land` pass it too. The two internals are NOT supplied: the tracing they serve reads kernel state
-  this kernel does not keep.
+  `VOSD_NO_FIN` before its own `#include <vos.h>`, but `sim/modules/refport/include/prg_types.h`
+  (reached through any prg header) and the verbatim `sim/modules/refport/ref/include/atc.h`,
+  `sim/modules/refport/ref/include/osys_random.h` and `sim/modules/refport/ref/include/oma_export.h`
+  include `sim/modules/refport/ref/include/vos.h` themselves, so a file that includes one of them
+  first read it in the tracing mode: `fc/fc_rtebrowse_supp.ex.c:12` includes
+  `sim/modules/refport/include/prg_mapping.h` first, and fc_trans and fc_rtebrowse stopped at link
+  on the two kernel internals. The target defines `VOSD_NO_FIN` (empty, as
+  `sim/modules/refport/include/opnet.h` does) for every file now, and the flow gate, `sim/tools/opnet/ref_state_audit.py`,
+  `sim/tools/opnet/port_gap.py`, `sim/tools/opnet/census/port_needs.py` and
+  `sim/tools/opnet/bulk_import.py` (`land`) pass it too. The two internals are NOT supplied: the
+  tracing they serve reads kernel state this kernel does not keep.
 - **What differs:** nothing, now. No file compiled into the product before this was in the tracing
   mode: one that was would not have linked.
 - **Observable:** `tests/test_k243_vos_mode.cpp` over `tests/k243_vos_mode_probe.c`, which
