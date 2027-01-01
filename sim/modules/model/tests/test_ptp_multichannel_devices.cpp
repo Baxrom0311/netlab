@@ -464,6 +464,10 @@ struct PoolRun {
     std::size_t at_dest = 0;
     bool operator==(const PoolRun&) const = default;
 };
+std::ostream& operator<<(std::ostream& os, const PoolRun& r) {
+    return os << "{ended " << r.ended << ", sent " << r.sent << ", at dest " << r.at_dest << ", \"" << r.message
+              << "\"}";
+}
 
 // RPG station s1 (address 1) sends to `dest`; the library station st (address 2), with a silent
 // source, is in the other partition when there are two.
