@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 113
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -5346,19 +5346,39 @@ should not spend it again.
   the earth goes onto the top object"); `netlab_wlan_11e_moving` (each station loses BSS 1 within
   one beacon interval of the reference's time in seed 1415).
 
-### W64 — after the first roam the two QAPs forward more, and the global media access delay is three times the reference's
+### W64 — after the first roam the two QAPs forwarded more, and the global media access delay was three times the reference's: our stations had the access points' buffer
 
-- **Module:** refport (case WLAN-11e_study)
-- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides; its cause is
-  not established
-- **Reference:** `wlan_mac_hcf.pr.c:11202-11330` (`wlan_hcf_sv_reset`: the frames a station could
+- **Module:** validate (the case's builder; opened under refport, case WLAN-11e_study)
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- the cause was ours, in the case and not
+  in the model: `sim/modules/validate/src/case_wlan_11e.cpp` gave every node a `Buffer Size` of
+  2 024 000 bits, which the `.nt.m` sets on the three access points only. Opened 2026-12-31 with its
+  cause not established.
+- **The cause and the fix (2027-01-01):** `WLAN-11e_study.nt.m` holds 2 024 000 (big-endian, as
+  the file stores an integer) in the records of `nQAP` and the two QAPs and in no station's record;
+  a station keeps `wlan_dispatch`'s declared default, 256 000 (`sim/modules/refport/src/ref_prm_defaults.inc`).
+  The reference's `wlan_mac_hcf.pr.c:2466-2471` drops a higher-layer packet when the queued bits
+  plus its own would pass that buffer, so while a station scans around a roam the reference's
+  keeps about 21 of its 12 000-bit packets and ours kept about eight times as many, and sent them
+  after joining, seconds late. The builder now sets 256 000 on a station, red first
+  (`netlab_wlan_11e_tests`, "WLAN-11e_study: each node's buffer is the .nt.m's, 2 024 000 bits at an
+  access point and 256 000 at a station"). At `16b408f8` (the merge with main `71a68ab4`, Release
+  GCC 15.2, `reduce11e.py` and `band_rule.py` against the capture, 2027-01-01) all 79 statistics
+  are equal (9) or inside their bands (70); the seven of this finding read, over [180, 720): the
+  global media access delay 0.010840 s against 0.011010 (-1.54 %), the global delay -1.04 %, the
+  Reversed and Default QAPs' delay -0.71 and -1.26 %, their throughput +0.61 and -0.12 %, the global
+  throughput +0.05 %. Seed 1415 has 88 media access delays over 1 s summing to 1 209 s against the
+  reference's 84 and 1 147 s, as many in each 10 s bin. The guard that would have caught it at
+  setup is `sim/tools/opnet/probes/ntm_attr_check.py` (case notes, section 2). Case notes:
+  `sim/validation/cases/wlan-11e-study.md`, section 15.
+- **Reference:** `wlan_mac_hcf.pr.c:2466-2471` (the buffer test that drops a higher-layer packet)
+  under the node records of `WLAN-11e_study.nt.m`; first looked for in `wlan_mac_hcf.pr.c:11202-11330` (`wlan_hcf_sv_reset`: the frames a station could
   not send in its old BSS are recovered for the new one, or discarded) and `:8944-8955` (an access
   point hands a frame whose destination is outside its BSS to its higher layer, and counts it in
   its throughput and delay).
-- **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
-  product's kernel and medium (`sim/modules/wireless/src/medium.cpp`).
-- **What differs:** over [180, 720), twenty-run means, ours then the reference's: the Default
-  QAP's throughput 24 274 and 19 739 bit/s (+23.0 %, band 6 %), the Reversed QAP's 14 920 and
+- **Ours:** `sim/modules/validate/src/case_wlan_11e.cpp`, the case's builder; the model is the
+  reference's code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`).
+- **What differs:** nothing since the fix. Until then, over [180, 720), twenty-run means, ours then
+  the reference's: the Default QAP's throughput 24 274 and 19 739 bit/s (+23.0 %, band 6 %), the Reversed QAP's 14 920 and
   10 505 (+42.0 %, band 7 %), the global throughput 756 771 and 746 440 (+1.38 %, band 0.7 %), the
   global media access delay 0.0318 and 0.0110 s (+189 %, band 20 %). The Reversed and Default
   QAPs' delay, over our samples W65 leaves finite: 2.80 and 1.85 s against the reference's 1.24 and
@@ -5436,12 +5456,20 @@ should not spend it again.
   packet body"); `netlab_wlan_11e_moving` (no delay of the 300 s run that is not a time; red
   before the fix at the Default QAP).
 
-### W66 — Background-2's delay after the first roam is 3.2 to 3.5 % above the reference's, 4.4 to 4.6 standard errors
+### W66 — Background-2's delay after the first roam was 3.2 to 3.5 % above the reference's, 4.4 to 4.6 standard errors: W64's buffer
 
-- **Module:** refport (case WLAN-11e_study)
-- **Status:** open 2026-12-31, VERIFIED as a difference by measurement on both sides, in two
-  builds; its cause is not established, and it may share W64's. The band rule's rounding puts it
-  outside its band in one build and inside in the other (below).
+- **Module:** validate (the case's builder; opened under refport, case WLAN-11e_study)
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- it had W64's cause, the stations'
+  2 024 000-bit buffer where the `.nt.m` leaves them at 256 000. At W64's fix (`16b408f8`, Release
+  GCC 15.2, 2027-01-01) Background-2's delay over [180, 720) is 0.008155 s against 0.008093,
+  +0.76 %, 1.79 standard errors, inside a 2 % band; in the 18 draws below it was +1.71 to +3.47 %
+  and never under 4.1 standard errors. Under 8 salts of the name key at `3ad80159` it reads +0.85 %
+  on average (+0.63 to +1.10 %, mean z 1.92), inside its band in all 8: about two thirds of the
+  old excess was the buffer. What is left leans high in every draw, and every draw is compared with
+  the same twenty reference runs, whose own mean is one draw (K212 was that), so it is recorded in
+  the case notes (`sim/validation/cases/wlan-11e-study.md`, section 15) and not filed; a fresh
+  reference capture that leaves it at a mean z of 2 or more would reopen it. Opened 2026-12-31
+  with its cause not established.
 - **Reference:** `wlan_mac_hcf.pr.c:9874-9908` (`wlan_hcf_accepted_frame_stats_update`, the
   delay of each frame handed up).
 - **Ours:** the same code as ported (`sim/modules/refport/ref/src/wlan_mac_hcf.pr.c`), on this
