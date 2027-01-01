@@ -547,6 +547,36 @@ TEST_CASE("an RPG row addressed to a switch port of another partition is refused
         }
 }
 
+// A station disabled from the start and enabled during the run: its MAC's first invocation is the
+// recovery (finding K154), and that is where it registers, after every other MAC's address was
+// resolved and the "MAC Addresses" table frozen. The reference's MAC asks for the package in that
+// INIT (ethernet/ethernet_mac_v2.pr.c:569, :2210), and the package ends the run when asked for
+// after an address of the category was resolved (utilities/oms/oms_auto_addr_support.ex.c:139-146);
+// ours ends it in the same words. The MAC is not added to the table, and no one drew from a table
+// that lacked it by mistake: the run ends at the recovery.
+TEST_CASE("a station enabled after the start ends the run when its MAC registers, as the reference's package does",
+          "[devices][ptp_multichannel][w53]") {
+    World w;
+    w.add("ethernet_station_adv", "a");
+    w.add("ethernet_station_adv", "b");
+    w.link("a_b", "a", "hub_tx0", "hub_rx0", "b", "hub_tx0", "hub_rx0");
+    configure_station(w, "a", 1, 2, 0.001, 0.01);
+    configure_station(w, "b", 2, 1, -1);
+    const ObjId b = w.dev("b").node;
+    w.net->set_attr(b, "condition", process::AttrValue{std::int64_t{0}});
+    REQUIRE(w.net->recover(b, SimTime::from_seconds(2.0)).has_value());
+    (void)w.net->run_until(SimTime::from_seconds(3.0));
+    REQUIRE(w.net->sim_ended());
+    INFO(w.net->end_message());
+    CHECK(w.net->end_message().find("Incorrect function call sequence") != std::string::npos);
+    CHECK(w.net->end_message().find("for the address category \"MAC Addresses\"") != std::string::npos);
+    CHECK(w.net->sim().now() == SimTime::from_seconds(2.0));
+    // Before the recovery a ran: it sent, and b's MAC, in the frozen table or not, took nothing.
+    CHECK(w.frames("a", "hub_tx0", true, 0) > 100);
+    CHECK_FALSE(w.net->mac_addresses().find(2).has_value());
+    REQUIRE(w.net->mac_addresses().find(1).has_value());
+}
+
 TEST_CASE("a packet analyzer takes a station's frames on channel 0, and channels 1 to 3 stay idle",
           "[devices][ptp_multichannel][links]") {
     // ethernet_pkt_analyzer_adv holds ip_dispatch and our ip_arp_v4. Until 2026-12-25 its run ended

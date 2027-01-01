@@ -204,6 +204,10 @@ a bridge port for the BPDUs and LACPDUs it hands up to the bridge.
   a MAC of any partition is registered before the run whether or not a builder registered it; its
   own registration at init repeats it and changes nothing. What was resolved goes into the
   network's "MAC Addresses" table, frozen before the run (`sim/docs/process.md` 8.2).
+  A MAC whose first invocation comes after that, in a node disabled from the start and enabled
+  during the run (finding K154), registers late and ends the run in the reference package's words
+  ("Incorrect function call sequence", `utilities/oms/oms_auto_addr_support.ex.c:139-146`), as the
+  reference's MAC does when its INIT asks for the package then (`ethernet/ethernet_mac_v2.pr.c:569`).
 * `EthShared` is found through a small integer handle in a simulation attribute, never through a
   pointer value, so no model state is address-derived.
 * Backoff slots come from the per-process RNG stream; no result depends on wall-clock time,

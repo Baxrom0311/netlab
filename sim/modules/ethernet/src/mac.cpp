@@ -340,8 +340,19 @@ void EthernetMac::init_exit() {
     if (mode_ == OpMode::NotConnected) return;
     auto& pool = shared_->addresses();
     if (pool.late_registration()) {
-        (void)op_sim_end("Ethernet MAC: a MAC registered after the address pool was resolved "
-                         "(register every MAC before the run)");
+        // A MAC that registers after the pool was resolved: since the Ethernet module's network
+        // initialisation registers every MAC before the run (register_mac_addresses), that is a
+        // MAC whose first invocation comes later, a node disabled from the start and enabled
+        // during the run (finding K154: its INIT runs at the recovery). The reference's MAC asks
+        // for the package in the same INIT (ethernet/ethernet_mac_v2.pr.c:569, in
+        // ethernet_mac_sv_init, called at :2210 once the MAC has a link), and the package ends
+        // the run when it is asked for after an address of the category was resolved. ADAPTED
+        // FROM THE REFERENCE, the message verbatim: utilities/oms/oms_auto_addr_support.ex.c:
+        // 139-146, the category filled in.
+        (void)op_sim_end("Error reported by the OMS Auto-Addressing Support (oms_aa) package: Incorrect function call sequence",
+                         "for the address category \"MAC Addresses\". Calling oms_aa_address_handle_get() is not allowed",
+                         "when oms_aa_address_resolve() was already called at least once for the same address category.",
+                         "See the comments in the external source model oms_auto_addr_support for usage details of the package.");
         return;
     }
     if (pool.duplicate_static()) {
