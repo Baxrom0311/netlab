@@ -238,3 +238,17 @@ per-cent difference in rate, and it does not.
 **The gates.** `netlab_validate_case_stb_initial`, `netlab_validate_case_stb_new_root` and
 `netlab_validate_case_stb_new_port_path_cost` each demand their line above exactly, so a number that moves in either
 direction fails one.
+
+
+**Under the name key (2026-12-31).** A module's random stream is keyed by its name since that
+day (`sim/docs/rng.md`), so the declared seeds are another draw on our side. The three cases at
+`8ec794b9` (GCC 15.2 Release, one run) read 21 pass each: `SWITCH A` 13.294 frames a second
+against the reference's 13.593, 13.505 and 13.465 (2.19, 1.56 and 1.27 % under), `SWITCH B`
+10.615 against 10.881 and 10.868 (2.45 and 2.33 % under), the delay 0.000199934 s, 0.000199934 s
+and 0.000507137 s. The table and "the six inconclusive numbers" above are the old key's draw.
+What does not depend on the draw is W50: over 16 re-draws of every stream the switch rates on
+the carrying side are under the reference's in 16 of 16. How many numbers the bands call
+inconclusive does: `stb-initial` 0 in 14 re-draws, 2 in one and 7 in one; `stb-new-root` 0 in 15
+and 2 in one; `stb-new-port-path-cost` 0 in 14, 2 in one and 4 in one; no fail in any of the 48
+runs. The gates no longer demand their line exactly: each demands no fail, no error and at most
+7, 2 and 4 inconclusive, caps that are as wide as one re-draw of the 16.

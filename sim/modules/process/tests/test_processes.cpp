@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "netlab/rng/name_key.hpp"
 #include "testnet.hpp"
 
 using namespace netlab;
@@ -104,14 +105,13 @@ TEST_CASE("child processes: direct invocation, scheduled wake-up, self interrupt
     CHECK(net.module(pm)->live_processes() == 1);
 }
 
-TEST_CASE("per-process RNG streams derive from (seed, node, module, process index), not creation order") {
+TEST_CASE("per-process RNG streams derive from (seed, module full name, process index), not creation order") {
     const std::uint64_t seed = 77;
     Network net({.seed = seed});
     auto parent = add_scripted(net, "parent");
     auto child = add_scripted(net, "child");
     const ObjId m1 = add_proc(net, "n", "m1", "parent");
     const ObjId m2 = add_proc(net, "n", "m2", "parent");
-    const ObjId node = net.object(m1).parent;
     std::vector<std::pair<ObjId, std::array<std::uint64_t, 4>>> states;
     child->on_init = [&](Process& p) { states.emplace_back(p.module().objid(), p.rng().state()); };
     parent->on_init = [&](Process& p) {
@@ -128,8 +128,10 @@ TEST_CASE("per-process RNG streams derive from (seed, node, module, process inde
     };
     REQUIRE(net.run_until(sec(3)));
     REQUIRE(states.size() == 6);
+    // The stream key is the hash of the module's full name (sim/docs/rng.md, 2026-12-31), computed
+    // here through the same public function and from the names, not read back from the network.
     auto expect = [&](ObjId mod, std::uint64_t index) {
-        return rng::Rng(seed, (static_cast<std::uint64_t>(node) << 32) | mod, index).state();
+        return rng::Rng(seed, rng::name_key(mod == m1 ? "n.m1" : "n.m2"), index).state();
     };
     // roots (index 0) in module creation order, then children of m2 (indices 1,2), then m1 (1,2)
     CHECK(states[0] == std::make_pair(m1, expect(m1, 0)));

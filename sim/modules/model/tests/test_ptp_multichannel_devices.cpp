@@ -72,7 +72,6 @@ const std::vector<model::Model>& library() {
             REQUIRE(m.has_value());
             out.push_back(std::move(*m));
         }
-        REQUIRE(model::apply_module_attr_presets(out, slurp(dir / "module_attr_presets.tsv")).has_value());
         return out;
     }();
     return lib;
@@ -535,9 +534,9 @@ TEST_CASE("the switched run is the same at every thread count and partitioning",
 // ---- unicast through a library switch or bridge (finding K117, closed) ---------------------------
 // Each port MAC of a library Ethernet switch or bridge runs ethernet_mac_v2 with the node model's
 // "Default (Switch)" row of `MAC Parameters`: Promiscuous Mode enabled, which is what lets a
-// bridge port take a frame addressed to a station behind another port. The row comes from
-// library/devices/module_attr_presets.tsv, which nd_mac_parameter_presets.py reads out of the
-// .nd.m files, and instantiate_device expands it into the MAC's own attribute.
+// bridge port take a frame addressed to a station behind another port. The device document
+// carries the row, and instantiate_device writes it as the MAC's own flat attributes
+// `MAC Parameters.<field>` (sim/docs/node-models.md 2b).
 
 namespace {
 struct Unicast {
@@ -578,10 +577,11 @@ TEST_CASE("a library switch and a library bridge forward unicast between two sta
     }
 }
 
-TEST_CASE("a library switch's port MACs are promiscuous by their preset, and a value set later wins",
+TEST_CASE("a library switch's port MACs are promiscuous by their node model's row, and a value set later wins",
           "[devices][ptp_multichannel][k117]") {
-    // What the preset sets: every port MAC of the switch, Promiscuous Mode 1, and a host's MAC
-    // ("Default (Host)", ethernet_station_adv's) the declared 0.
+    // What the row sets: every port MAC of the switch, Promiscuous Mode 1, and a host's MAC
+    // ("Default (Host)", ethernet_station_adv's) the declared 0. The device reports the row as
+    // adapted to the flat attributes, on every port.
     {
         // Scoped: the reference code under the station's models allows one live Network at a time.
         World w;
@@ -592,11 +592,15 @@ TEST_CASE("a library switch's port MACs are promiscuous by their preset, and a v
             REQUIRE(v.has_value());
             CHECK(std::get<std::int64_t>(*v) == 1);
         }
+        std::size_t adapted = 0;
+        for (const auto& a : w.dev("sw").attrs)
+            if (a.attribute == "MAC Parameters" && a.how == model::AttrApplication::How::Adapted) ++adapted;
+        CHECK(adapted == 4);
         const auto host = w.net->attr(w.mod("st", "mac"), "MAC Parameters.Promiscuous Mode");
         REQUIRE(host.has_value());
         CHECK(std::get<std::int64_t>(*host) == 0);
     }
-    // A scenario's value written after the device was built overrides its node model's preset:
+    // A scenario's value written after the device was built overrides its node model's row:
     // with the port MACs set back to 0, the switch drops a's unicast frames for b, which is the
     // run K117 recorded (50 sent, none delivered).
     const Unicast u = unicast_through("ethernet4_switch_adv", 0);

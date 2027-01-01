@@ -13,16 +13,27 @@
 //   harness det    the model in two nodes on two partitions (one, if the model reaches
 //                  network-wide state) at 1 and then at 2 threads; prints both digests and
 //                  whether they are identical
+//   harness node DEVICES.json
+//                  the model in its node: the first device of the document (bulk_import.py
+//                  writes the devices that name the model, fewest modules first) that can be
+//                  built, every other module as the registry has it or a stand-in refusing by
+//                  name (harness_node.hpp, which holds this stage and the alone one)
+//   harness node-det DEVICES.json
+//                  that device twice, on two partitions where it may be, at 1 and 2 threads
 //
 // Every line it prints starts with "BULK ", so the classifier can tell its report from what the
 // model and the product write to stdout.
 #include <cstdint>
 #include <cstdio>
 #include <format>
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
+#include "harness_node.hpp"
+#include "json_codec.hpp"
 #include "netlab/apps/config.hpp"
 #include "netlab/process/module.hpp"
 #include "netlab/refport/ref_process.hpp"
@@ -47,14 +58,8 @@ namespace {
 
 using namespace netlab;
 
-std::string one_line(std::string s) {
-    for (char& c : s)
-        if (c == '\n' || c == '\r' || c == '\t') c = ' ';
-    return s;
-}
-
 void say(const std::string& key, const std::string& value) {
-    std::printf("BULK %s %s\n", key.c_str(), one_line(value).c_str());
+    std::printf("BULK %s %s\n", key.c_str(), bulk::one_line(value).c_str());
     std::fflush(stdout);
 }
 
@@ -77,92 +82,7 @@ bool register_bulk(process::Network& net) {
     return ok;
 }
 
-// Everything a run produced, as text -- the shape of ethernet/tests/test_determinism.cpp's digest,
-// with each module's root process state added.
-std::string digest(process::Network& net) {
-    std::string out;
-    for (const auto& m : net.modules()) {
-        out += std::format("module {}\n", m->hname());
-        if (process::Process* p = m->process(m->root()))
-            out += std::format("  state {} invocations {}\n", p->engine().state_name(), p->engine().invocations());
-        for (const auto& st : m->stats()) {
-            out += std::format("  stat {} [{}]\n", st.name, st.dim_index);
-            for (const auto& sm : st.samples) out += std::format("    {} {}\n", sm.time.ps(), sm.value);
-        }
-        for (const auto& sc : m->scalars()) out += std::format("  scalar {} {}\n", sc.name, sc.value);
-    }
-    for (const std::string& name : net.global_stat_names()) {
-        out += std::format("global {}\n", name);
-        for (const auto& sm : net.global_stat(name)) out += std::format("  {} {}\n", sm.time.ps(), sm.value);
-    }
-    for (const std::string& line : net.logs()) out += std::format("log {}\n", line);
-    for (const auto& e : net.errors()) out += std::format("error {} {}\n", e.time.ps(), e.message);
-    if (net.sim_ended()) out += std::format("ended {} {}\n", net.end_time().ps(), net.end_message());
-    return out;
-}
-
-std::uint64_t fnv1a(const std::string& s) {
-    std::uint64_t h = 1469598103934665603ull;
-    for (unsigned char c : s) {
-        h ^= c;
-        h *= 1099511628211ull;
-    }
-    return h;
-}
-
-constexpr auto kRunFor = SimTime::from_ms(10);
-
-int run_mode() {
-    const bulk::Entry& top = bulk::entries().front();
-    process::Network net({.seed = 1});
-    say("model", top.model->name);
-    if (!register_bulk(net)) return 3;
-    auto env = std::make_shared<apps::AppsEnv>();
-    const auto reg = registry::register_all_process_models(net, env);
-    say("product-models", std::to_string(reg.registered));
-    const process::ObjId node = *net.add_node("node0", 0);
-    process::ModuleAttrs a;
-    a.process_model = top.model->name;
-    auto mod = net.add_module(node, "proc", process::ModuleKind::Processor, a);
-    if (!mod) {
-        say("add-module-failed", std::string(process::to_string(mod.error())));
-        return 3;
-    }
-    say("phase", "run");
-    const auto r = net.run_until(kRunFor, false);
-    say("run-ok", r ? "1" : "0");
-    if (!r) say("run-error", std::string(process::to_string(r.error())));
-    for (const auto& e : net.errors())
-        say("error", std::format("{} {}", e.time.ps(), e.message));
-    say("sim-ended", net.sim_ended() ? "1" : "0");
-    if (net.sim_ended()) say("end-message", std::format("{} {}", net.end_time().ps(), net.end_message()));
-    process::ProcessorModule* m = net.module(*mod);
-    if (m == nullptr) {
-        say("no-module", "");
-        return 0;
-    }
-    auto* p = dynamic_cast<refport::RefProcess*>(m->process(m->root()));
-    say("root-process", p ? "1" : "0");
-    if (p != nullptr) {
-        const std::string state(p->engine().state_name());
-        say("state", state);
-        bool forced = false;
-        for (const auto& s : p->fsm().states)
-            if (s.name == state) forced = s.forced;
-        say("state-forced", forced ? "1" : "0");
-        say("invocations", std::to_string(p->engine().invocations()));
-        say("generated-calls", std::to_string(p->generated_calls()));
-        say("generated-ends", std::to_string(p->generated_ends()));
-        for (const std::string& e : p->driver_errors()) say("driver-error", e);
-    }
-    std::size_t written = 0;
-    for (const auto& st : m->stats()) written += st.samples.size();
-    say("stat-samples", std::to_string(written));
-    say("live-processes", std::to_string(m->live_processes()));
-    say("logs", std::to_string(net.logs().size()));
-    say("done", "1");
-    return 0;
-}
+int run_mode() { return bulk::run_alone(bulk::entries().front().model->name, register_bulk, say); }
 
 std::string det_run(std::uint32_t threads) {
     const bulk::Entry& top = bulk::entries().front();
@@ -177,17 +97,17 @@ std::string det_run(std::uint32_t threads) {
         a.process_model = top.model->name;
         if (!net.add_module(node, "proc", process::ModuleKind::Processor, a)) return "add_module refused";
     }
-    const auto r = net.run_until(kRunFor, false);
-    return std::format("run {}\n", r ? "ok" : one_line(std::string(process::to_string(r.error())))) + digest(net);
+    const auto r = net.run_until(bulk::kRunFor, false);
+    return std::format("run {}\n", r ? "ok" : bulk::one_line(std::string(process::to_string(r.error())))) + bulk::digest(net);
 }
 
 int det_mode() {
     say("model", bulk::entries().front().model->name);
     say("det-partitions", bulk::entries().front().reaches_static_state ? "1 (static state)" : "2");
     const std::string one = det_run(1);
-    say("det-digest-1", std::format("{:016x} {} bytes", fnv1a(one), one.size()));
+    say("det-digest-1", std::format("{:016x} {} bytes", bulk::fnv1a(one), one.size()));
     const std::string two = det_run(2);
-    say("det-digest-2", std::format("{:016x} {} bytes", fnv1a(two), two.size()));
+    say("det-digest-2", std::format("{:016x} {} bytes", bulk::fnv1a(two), two.size()));
     say("det-identical", one == two ? "1" : "0");
     if (one != two) {
         // The first line that differs, so the classifier can name it.
@@ -202,12 +122,45 @@ int det_mode() {
     return 0;
 }
 
+// The device document bulk_import.py wrote for the in-node stage, parsed once.
+const std::vector<model::Model>& devices_doc(const char* path) {
+    static std::vector<model::Model> doc;
+    std::ifstream in(path, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    auto m = model::json::from_json(ss.str());
+    if (!m) {
+        say("node-document-refused", std::format("{}: {}", path, m.error().message));
+        return doc;
+    }
+    doc.push_back(std::move(*m));
+    return doc;
+}
+
+std::vector<const model::NodeModel*> devices_in(const char* path) {
+    std::vector<const model::NodeModel*> out;
+    for (const auto& d : devices_doc(path))
+        for (const auto& nm : d.node_models) out.push_back(&nm);
+    return out;
+}
+
+int node_mode(const char* path) {
+    return bulk::run_in_node(bulk::entries().front().model->name, devices_in(path), register_bulk, say);
+}
+
+int node_det_mode(const char* path) {
+    const bulk::Entry& top = bulk::entries().front();
+    return bulk::node_det(top.model->name, devices_in(path), register_bulk, top.reaches_static_state, say);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     const std::string mode = argc > 1 ? argv[1] : "run";
     if (mode == "run") return run_mode();
     if (mode == "det") return det_mode();
-    std::fprintf(stderr, "usage: %s run|det\n", argv[0]);
+    if (mode == "node" && argc > 2) return node_mode(argv[2]);
+    if (mode == "node-det" && argc > 2) return node_det_mode(argv[2]);
+    std::fprintf(stderr, "usage: %s run|det|node DEVICES.json|node-det DEVICES.json\n", argv[0]);
     return 2;
 }
