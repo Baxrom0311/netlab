@@ -692,6 +692,50 @@ TEST_CASE("K154 a node disabled from the start takes no interrupt, begsim includ
     }
 }
 
+TEST_CASE("K154 a node enabled late draws the same random numbers as one up from the start",
+          "[links][failure][k154][rng]") {
+    // A process's stream is keyed by the seed, its module's full name and the module's process
+    // count (rng.md), never by when it first runs. A node disabled from the start and enabled at
+    // 1 s takes its first invocation (the recovery, which runs INIT) at 1 s; its first draw must
+    // be the one it makes at 0 s when it is up throughout, and the node that is up in both runs
+    // must draw the same either way.
+    struct Out {
+        std::vector<std::uint64_t> late, up;
+        std::vector<double> late_init_at;
+    };
+    const auto run = [](bool enabled_late) {
+        Out out;
+        std::vector<Event> log;
+        Network net({.seed = 23});
+        auto m = add_scripted(net, "k154_late", &log);
+        auto o = add_scripted(net, "k154_up", &log);
+        m->recovery = FailMode::LocalOnly;
+        m->on_init = [&out](Process& p) {
+            out.late_init_at.push_back(op_sim_time()->seconds());
+            out.late = {p.rng().next_u64(), p.rng().next_u64(), p.rng().next_u64()};
+        };
+        o->on_init = [&out](Process& p) { out.up = {p.rng().next_u64(), p.rng().next_u64(), p.rng().next_u64()}; };
+        const ObjId mm = add_proc(net, "late", "m", "k154_late");
+        (void)add_proc(net, "up", "o", "k154_up");
+        if (enabled_late) {
+            const ObjId n = net.object(mm).parent;
+            net.set_attr(n, "condition", AttrValue{std::int64_t{0}});  // disabled from the start
+            REQUIRE(net.recover(n, sec(1.0)));
+        }
+        REQUIRE(net.run_until(sec(2)));
+        CHECK(net.errors().empty());
+        return out;
+    };
+    const Out from_start = run(false);
+    const Out late = run(true);
+    CHECK(from_start.late_init_at == std::vector<double>{0.0});
+    CHECK(late.late_init_at == std::vector<double>{1.0});
+    REQUIRE(from_start.late.size() == 3);
+    CHECK(late.late == from_start.late);  // the late node's first draws: the same stream, unshifted
+    CHECK(late.up == from_start.up);
+    CHECK(late.late != late.up);
+}
+
 TEST_CASE("K154 a processor running a model marked as a kernel transceiver is exempt", "[links][failure][k154]") {
     std::vector<Event> log;
     Network net({.seed = 11});
