@@ -10,7 +10,9 @@
 #include <utility>
 
 #include "netlab/model/attr_write.hpp"
+#include "netlab/netmodel/geometry.hpp"
 #include "netlab/netmodel/instantiate.hpp"
+#include "netlab/process/confinement.hpp"
 #include "netlab/registry/all_models.hpp"
 
 namespace netlab::registry {
@@ -140,9 +142,26 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
     if (sc == nullptr && !scenario.empty())
         return std::unexpected("no scenario named '" + scenario + "'");
 
+    // The network and its registry first: the layout below reads the registry's confinement
+    // constraints, and nothing about the configuration depends on the layout.
+    const std::uint32_t want = opt.partitions == 0 ? 1 : opt.partitions;
+    process::NetworkConfig cfg;
+    cfg.seed = opt.seed;
+    cfg.partitions = want;
+    cfg.threads = opt.threads == 0 ? 1 : opt.threads;
+    Instance out;
+    out.network = std::make_unique<process::Network>(cfg);
+    process::Network& net = *out.network;
+    // The registry IS the factory table on this graph; nothing is adapted. Refusals are carried
+    // rather than dropped, because a refusal means a model is missing (#212).
+    const RegisterResult reg = register_all_process_models(net, std::move(env));
+    out.registry_refusals = reg.refusals;
+
     // Which partition each node goes in. Grouped first (see Groups above), then the groups are
     // handed out round-robin in the order their lowest-numbered node appears in the FILE, so the
-    // assignment is a property of the model and never of the machine.
+    // assignment is a property of the model and never of the machine. Two rules group: a stream
+    // the kernel cannot carry across a boundary, and a confinement constraint of the registry
+    // (sim/docs/process.md 8.3c) - every node holding a module of a model it names, in one group.
     std::map<std::string, std::size_t, std::less<>> node_ix;
     for (std::size_t i = 0; i < m.nodes.size(); ++i) node_ix.emplace(m.nodes[i].name, i);
     Groups groups(m.nodes.size());
@@ -153,35 +172,49 @@ std::expected<Instance, std::string> instantiate(const model::Model& m, const st
             return std::unexpected("stream '" + st.name + "' names a node this model does not have");
         if (st.delay.ps() == 0 || st.forced) groups.join(a->second, b->second);
     }
-    const std::uint32_t want = opt.partitions == 0 ? 1 : opt.partitions;
-    std::map<std::size_t, kernel::PartitionId> group_part;
-    std::vector<kernel::PartitionId> part_of(m.nodes.size(), 0);
-    {
+    std::vector<std::size_t> base_group(m.nodes.size());
+    for (std::size_t i = 0; i < m.nodes.size(); ++i) base_group[i] = groups.find(i);
+    std::vector<std::vector<std::string>> models_of_node(m.nodes.size());
+    std::vector<std::string> node_names(m.nodes.size());
+    for (std::size_t i = 0; i < m.nodes.size(); ++i) {
+        node_names[i] = m.nodes[i].name;
+        if (const model::NodeModel* nm = find_node_model(m, m.nodes[i].node_model))
+            for (const model::Module& mo : nm->modules)
+                if (net.models().find(mo.process_model) != nullptr) models_of_node[i].push_back(mo.process_model);
+    }
+    const process::ConfinementGroups confined = process::confinement_groups(net.models(), models_of_node);
+    for (std::size_t i = 0; i < m.nodes.size(); ++i) groups.join(confined.group[i], i);
+    auto deal = [&](auto&& group_of) {
+        std::map<std::size_t, kernel::PartitionId> group_part;
+        std::vector<kernel::PartitionId> part(m.nodes.size(), 0);
         std::uint32_t next = 0;
         for (std::size_t i = 0; i < m.nodes.size(); ++i) {
-            const std::size_t g = groups.find(i);
-            auto [it, fresh] = group_part.emplace(g, static_cast<kernel::PartitionId>(next % want));
+            auto [it, fresh] = group_part.emplace(group_of(i), static_cast<kernel::PartitionId>(next % want));
             if (fresh) ++next;
-            part_of[i] = it->second;
+            part[i] = it->second;
         }
-    }
-
+        return part;
+    };
+    const std::vector<kernel::PartitionId> part_of = deal([&](std::size_t i) { return groups.find(i); });
+    auto distinct = [](const std::vector<kernel::PartitionId>& p) {
+        return static_cast<std::uint32_t>(std::set<kernel::PartitionId>(p.begin(), p.end()).size());
+    };
     // What the grouping really needed, which can be fewer than `want`.
-    std::set<kernel::PartitionId> used;
-    for (const auto p : part_of) used.insert(p);
+    out.partitions = distinct(part_of);
+    out.confinement_note =
+        process::confinement_note(want, distinct(deal([&](std::size_t i) { return base_group[i]; })), out.partitions,
+                                  confined, base_group, node_names);
 
-    process::NetworkConfig cfg;
-    cfg.seed = opt.seed;
-    cfg.partitions = want;
-    cfg.threads = opt.threads == 0 ? 1 : opt.threads;
-    Instance out;
-    out.partitions = static_cast<std::uint32_t>(used.size());
-    out.network = std::make_unique<process::Network>(cfg);
-    process::Network& net = *out.network;
-    // The registry IS the factory table on this graph; nothing is adapted. Refusals are carried
-    // rather than dropped, because a refusal means a model is missing (#212).
-    const RegisterResult reg = register_all_process_models(net, std::move(env));
-    out.registry_refusals = reg.refusals;
+    // The network's placement on the earth (finding W63): the document's `extensions` of these
+    // three names go onto the top object, where the radio medium (wireless::earth_anchor_of) and
+    // op_ima_obj_pos_get read them. Optional; a document with none keeps flat metres.
+    for (const char* name : {netmodel::kGridUnitAttr, netmodel::kCornerLatitudeAttr, netmodel::kCornerLongitudeAttr})
+        for (const model::NamedValue& nv : m.extensions)
+            if (nv.name == name) {
+                auto a = to_attr(nv.value);
+                if (!a) return std::unexpected(std::string("extension '") + name + "' is not a number or a string");
+                net.set_attr(0, name, *a);
+            }
 
     // Nodes and their modules.
     std::map<std::string, std::map<std::string, process::ObjId, std::less<>>, std::less<>> mods;

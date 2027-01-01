@@ -291,7 +291,7 @@ Stage radio_txdel() {
 
 Stage radio_closure(double max_range_m, bool earth_line_of_sight) {
     return [max_range_m, earth_line_of_sight](TransmissionData& td, const StageContext&) {
-        const double d = distance(td.tx_pos, td.rx_pos);
+        const double d = distance(td.tx_pos, td.rx_pos, td.earth);
         td.distance_m = d;
         td.closure = d <= max_range_m;
         if (td.closure && earth_line_of_sight && td.tx_pos.altitude > 0.0 && td.rx_pos.altitude > 0.0) {
@@ -332,8 +332,8 @@ Stage radio_tagain() {
 
 Stage radio_propdel() {
     return [](TransmissionData& td, const StageContext&) {
-        td.distance_m = distance(td.tx_pos, td.rx_pos);
-        td.end_distance_m = distance(td.tx_pos_end, td.rx_pos_end);
+        td.distance_m = distance(td.tx_pos, td.rx_pos, td.earth);
+        td.end_distance_m = distance(td.tx_pos_end, td.rx_pos_end, td.earth);
         // Finding W21: `dra_propdel.ps.c:44,47` and `wlan_propdel.ps.c:49,52` both divide by
         // `PROP_VELOCITY = 3.0E+08`.
         td.prop_delay = SimTime::from_seconds(td.distance_m / kReferencePropagationVelocity);

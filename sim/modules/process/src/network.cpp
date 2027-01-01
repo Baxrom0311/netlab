@@ -807,13 +807,12 @@ bool Network::condition_at(ObjId obj, SimTime t) const {
     return link_up(obj, t);
 }
 
-bool Network::node_failed_in_run(ObjId node, SimTime t) const {
+bool Network::node_down_at(ObjId node, SimTime t) const {
     auto it = node_conds_.find(node);
     if (it == node_conds_.end()) return false;
     const NodeCondRec& r = it->second;
     const auto k = static_cast<std::size_t>(std::upper_bound(r.changes.begin(), r.changes.end(), t) - r.changes.begin());
-    const bool up = k % 2 == 0 ? r.up_at_start : !r.up_at_start;
-    return !up && k > 0;
+    return k % 2 == 0 ? !r.up_at_start : r.up_at_start;
 }
 
 std::optional<Network::NodeOutage> Network::node_outage_within(ObjId node, SimTime from, SimTime to) const {
