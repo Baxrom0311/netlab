@@ -35,3 +35,102 @@ ptp-link-throughput-delay	ref	*	packet formats	all formatted,unformatted	STRUCT	
 ptp-link-throughput-delay	ref	*	delay	0.002	HAND	ppp.delay 2 ms (decoded under r1)
 aloha-bus-collisions	ref	*	NLALst?:src/Stop Time	Infinity	HAND	PoissonSource never stops
 ptp-link-throughput-delay	ref	s1	NLPTP-link1sta:gen/Stop Time	Infinity	HAND	PeriodicSource never stops (count 0)
+# ---- mm1-queue (NLMM1-queue, node model NLMM1nd: src/srv are one node there) ---------------------
+mm1-queue	ref	srv	NLMM1nd:gen/Packet Format	NONE	DEFAULT	simple_source's declared default, unset on ours (process/src/models.cpp)
+mm1-queue	ref	srv	NLMM1nd:queue/* capacity	1e+100	DEFAULT	unlimited: ours leaves the subqueue capacity at Subqueue::kInfinite
+# ---- every case -------------------------------------------------------------------------------
+*	ref	*	*packet formats	*	STRUCT	a transceiver's or a link's format list: the reference's model structure, no counterpart in ours
+*	ref	*	symbol	none	STRUCT	a link's unused symbolic slot
+*	ours	*	*/ber	0	DEFAULT	our receiver's bit error rate 0: the reference's link models' ber 0.0 (no bit errors)
+*	ours	*	*/ecc threshold	0	DEFAULT	our receiver's error-correction threshold 0: no bit errors to correct (ber 0)
+# ---- eth-coax-bus-csmacd (NETLAB-ethcoax4, nl_ethcoax_station) ---------------------------------
+eth-coax-bus-csmacd	ours	*	source/Packet Size	constant (1000)	HAND	UNITS: 1000 bits = the reference bursty_source's constant (125) bytes
+eth-coax-bus-csmacd	ref	*	*/Packet Size*	constant (125)	HAND	UNITS: 125 bytes = ours' constant (1000) bits
+eth-coax-bus-csmacd	ours	*	mac/MAC Parameters.Address	1[0-3]	HAND	ours 10+i; the reference's are auto 0..3 and its destinations 1,2,3,2 name the same stations as ours 11,12,13,12
+eth-coax-bus-csmacd	ours	*	mac_if/* dest address	1[1-3]	HAND	the destination station as ours numbers it (10+i): s0->s1, s1->s2, s2->s3, s3->s2, the reference's 1,2,3,2
+eth-coax-bus-csmacd	ref	*	*est Destination Address	[123]	HAND	the destination station as the reference numbers it (auto 0..3); ours' 11,12,13,12
+# ---- eth-coax-collisions (NLCOL-load2) ----------------------------------------------------------
+eth-coax-collisions	ours	*	source/Packet Size	constant (8000)	HAND	UNITS: 8000 bits = the reference bursty_source's constant (1000) bytes
+eth-coax-collisions	ref	*	*/Packet Size*	constant (1000)	HAND	UNITS: 1000 bytes = ours' constant (8000) bits
+eth-coax-collisions	ours	*	mac/MAC Parameters.Address	*	HAND	ours 0..11 in creation order, the reference's auto-assigned 0..11 (its destinations are consistent with that order)
+# ---- both coax cases ---------------------------------------------------------------------------
+eth-coax-*	ref	*	*ON State Time*	constant (1e+06)	HAND	ON 1e6 s with OFF constant (0): always on; ours' source has no OFF phase
+eth-coax-*	ref	*	*capacity	1e+100	HAND	unlimited: ours' MAC queue is unbounded
+eth-coax-*	ref	*	delay	5e-09	HAND	the bus's 5e-9 s/m, applied by ours as each tap's offset (position x 5e-9 s/m)
+eth-coax-*	ours	*	*/tap ? offset	*	DERIVED	the reference's node position along the bus x its delay 5e-9 s/m (50 m -> 2.5e-7 s, 30 m -> 1.5e-7 s)
+# ---- eth-switched-lan (NLSW-lan4, NLSWsta, ethernet4_switch_adv) -------------------------------
+eth-switched-lan	ours	*	source/Packet Size	constant (1000)	HAND	UNITS: 1000 bits = the reference bursty_source's constant (125) bytes
+eth-switched-lan	ref	*	*/Packet Size*	constant (125)	HAND	UNITS: 125 bytes = ours' constant (1000) bits
+eth-switched-lan	ref	*	*ON State Time*	constant (1e+06)	HAND	ON 1e6 s with OFF constant (0): always on
+eth-switched-lan	ours	*	mac/MAC Parameters.Address	1[0-3]	HAND	ours 10+i against the reference's auto addresses; its destinations name the same stations (case notes)
+eth-switched-lan	ours	*	mac_if/* dest address	1[0-3]	HAND	the destination station as ours numbers it (10+i)
+eth-switched-lan	ref	*	*est Destination Address	[0-3]	HAND	the destination station as the reference numbers it; ours' 10+i
+eth-switched-lan	ref	*	NLSWsta:mac/data rate	-4e+100	DEFAULT	the node model's unspecified-rate placeholder: the link's rate (1e7) applies, as ours' link
+eth-switched-lan	ours	sw	eth_switch/Port Configuration.?.Fast Start Mode	0	DEFAULT	Disabled, as ethernet4_switch_adv.nd.m declares on every port
+eth-switched-lan	ours	sw	eth_switch/Port Configuration.?.Name	P?	DEFAULT	the port's name, P0..P3 as ethernet4_switch_adv.nd.m names them
+eth-switched-lan	ours	sw	mac_?/MAC Parameters.Promiscuous Mode	1	SYMBOL	Enabled: ethernet_mac_v2.pr.m's `Default (Switch)` symbol, the switch preset
+# ---- stb-* (STB-*.nt.m, ethernet16_switch) -----------------------------------------------------
+stb-*	ref	*	Switch Port Configuration/VLAN Parameters*	Default	DEFAULT	the port's VLAN parameters left at the model's `Default`; no VLAN is configured on either side
+stb-*	ref	*	VLAN Parameters	None	DEFAULT	no VLAN configured; ours has none
+stb-*	ref	*	Bridge Parameters/Timers*	Default	DEFAULT	default timers on both sides (stb-root-and-path-cost.md: "RSTP (802.1w) with default timers")
+stb-*	ours	*	hub_??_*/delay	*	DERIVED	`Distance Based` link delay: the two nodes' distance in metres / c (stb-root-and-path-cost.md section 3)
+# ---- IP cases ----------------------------------------------------------------------------------
+*	ours	*	ip/*Loopback Interfaces/row_*/*	*	DEFAULT	the loopback row of ip_dispatch.pr.m's `Default` symbol (Name Loopback, no address, no routing protocol)
+*	ours	*	ip/gateway	[01]	DEFAULT	the node model's gateway flag: 1 on a router, 0 on a workstation or server
+rip-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Address	192.0.*	HAND	the reference's auto-addressing, measured: 192.0.(k-1).0/24 on link k (rip-convergence.md, addressing)
+rip-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Subnet Mask	255.255.255.0	HAND	the /24 of the reference's auto-addressing (rip-convergence.md, addressing)
+rip-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Name	IF?	HAND	IF0/IF1 on both sides (rip-convergence.md, interface names)
+rip-convergence	ours	*	rip/RIP Parameters/row_*/Interface Information/row_*/Name	IF?	HAND	IF0/IF1 on both sides (rip-convergence.md, interface names)
+rip-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Routing Protocol(s)	1	HAND	RIP on every interface: slip8_gtwy_adv's per-interface default (rip-convergence.md)
+rip-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Interface Speed	0	DEFAULT	0: speed from the attached link (DS3), the row's default
+rip-convergence	ref	fr	Link Failure/Recovery Specification/*	*	HAND	the break of l1 at 60 s: ours' scheduled link failure (case_rip_convergence.cpp, break_at 60)
+rip-convergence	ref	fr	delay	0.0	STRUCT	decoded under the failure node: the first link's delay 0
+ospf-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Address	192.0.*	HAND	the reference's auto-assigned addresses, measured per link (ospf-convergence.md, the address table)
+ospf-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Subnet Mask	255.255.255.0	HAND	the /24 of the reference's auto-addressing (ospf-convergence.md)
+ospf-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Name	IF?	HAND	interface names of ours' own (ospf-convergence.md maps them to the reference's IF4/IF5/IF6)
+ospf-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Routing Protocol(s)	4	HAND	OSPF on every interface: the reference's `IP Dynamic Routing Protocol` OSPF simulation attribute (ospf-convergence.md)
+ospf-convergence	ours	*	ip/ip router parameters/Interface Information/row_*/Interface Speed	*	DERIVED	the attached link's data rate (l12 1e7, l23 6.25e6, l34 5e6, l41 2e6, l13 2.5e6)
+ospf-convergence	ref	failrec	Link Failure/Recovery Specification/*	*	HAND	the failure of l23 at 120 s: ours' scheduled link failure (case_ospf_convergence.cpp)
+ospf-convergence	ref	failrec	delay	0.001	STRUCT	decoded under the failure node: a link's delay 1 ms
+ip-forward-chain	ours	*	ip/*Interface Information/row_*/Interface Speed	*	DERIVED	the attached link's data rate (1e6), or 0 for the link's own
+ip-forward-chain	ours	h?	ip/ip processing information/row_*/Datagram Forwarding Rate	-1	SYMBOL	Efficiency Mode: no forwarding service on a host; the reference's host declares Infinity, the same (ip-forward-chain.md, the host's forwarding CPU)
+ip-forward-chain	ours	h?	ip/ip host parameters/Interface Information/row_*/Routing Protocol(s)	0	DEFAULT	no routing protocol on a host (ip-forward-chain.md, routing protocols)
+udp-app-throughput	ours	*	ip/*Interface Information/row_*/Address	10.0.*	HAND	declared non-correspondence: the reference's addresses are auto-assigned; no compared statistic reads one (udp-app-throughput.md)
+udp-app-throughput	ours	*	ip/ip host parameters/Default Route	10.0.*	HAND	the hosts' default route to the router, ours' addressing (udp-app-throughput.md)
+udp-app-throughput	ours	*	ip/*Interface Information/row_*/Subnet Mask	255.255.255.0	HAND	ours' addressing (udp-app-throughput.md)
+udp-app-throughput	ours	*	ip/*Interface Information/row_*/Name	IF?	HAND	ours' interface names
+udp-app-throughput	ours	*	ip/*Interface Information/row_*/Routing Protocol(s)	0	HAND	no routing protocol: both subnets are directly connected (udp-app-throughput.md)
+udp-app-throughput	ours	*	ip/*Interface Information/row_*/Interface Speed	0	DEFAULT	0: speed from the attached link
+udp-app-throughput	ours	client	ip/ip processing information/row_*/Datagram Forwarding Rate	-1	SYMBOL	Efficiency Mode: no service; ethernet_wkstn_adv declares Infinity, the same (udp-app-throughput.md, router_forward_pps)
+udp-app-throughput	ours	server	ip/ip processing information/row_*/Datagram Forwarding Rate	-1	SYMBOL	Efficiency Mode: no service; ethernet_server_adv declares Infinity, the same
+udp-app-throughput	ref	server	Server Address	server	STRUCT	the server's name for destination preferences; ours names the destination directly
+udp-app-throughput	ref	Applications	*/RSVP Parameters*	None	DEFAULT	no RSVP, as ours
+udp-app-throughput	ours	Application Config	config/Voice Encoder Schemes/row_*/Codec Type	*	SYMBOL	the codec's name; the reference stores its symbol's index (application_config.pr.m)
+udp-app-throughput	ours	Application Config	config/Voice Encoder Schemes/row_*/Packet Loss Robustness Factor (Bpl)	-1	SYMBOL	ours' spelling of the symbol `default` (apps/config.hpp); read by nothing
+udp-app-throughput	ours	Application Config	config/Voice Conversation Environments/row_*/Playout Mode	*	SYMBOL	the playout mode's index (apps/config.hpp MosPlayout)
+# ---- tcp-transfer (NLTCP-xfer) -----------------------------------------------------------------
+tcp-transfer	ref	*	TCP Parameters/Retransmission Thresholds*	Attempts Based	DEFAULT	the `Default` preset's value, ours' tcp_preset("Default") row by row (tcp-transfer.md)
+tcp-transfer	ref	*	IP Host Parameters/*	None	DEFAULT	no IPv6, no layer-2 mapping, no static route: none on ours either
+tcp-transfer	ref	client	Application: Supported Profiles/Profile Name*	FTP traffic	HAND	the application is ours' case parameters, not a profile (tcp-transfer.md)
+tcp-transfer	ref	server	Application: Supported Services/*	*	HAND	the FTP service is ours' case parameters (tcp-transfer.md)
+tcp-transfer	ref	Application Config	*	*	HAND	FTP, file 584000 bytes, Inter-Request 3600 s: ours' case parameters file_bytes and the one transfer (tcp-transfer.md)
+tcp-transfer	ref	Profile Config	*	*	HAND	one FTP transfer at start: ours' case parameters (tcp-transfer.md)
+tcp-transfer	ref	*	delay	0.025	HAND	the link's 25 ms: Network::add_link in the case (not an attribute), decoded under the node before the link
+tcp-transfer	ref	client <-> server	data rate	1000000.0	HAND	the link's 1e6: Network::add_link in the case (ours' `link rate` 1e6)
+tcp-transfer	ours	*	tcp/TCP Parameters	Default	DEFAULT	the `Default` preset, the reference's TCP Parameters before its explicit rows
+# ---- links a case makes with Network::add_link: rate and delay are arguments, not attributes ---
+rip-convergence	ref	l?	data rate	44736000.0	HAND	link_rate_bps 44736000 (case_rip_convergence.cpp), PPP_DS3
+rip-convergence	ref	*	delay	0.0	HAND	link_delay_s 0 (case_rip_convergence.cpp)
+ospf-convergence	ref	l12	data rate	10000000.0	HAND	rate_l12_bps 1e7 (case_ospf_convergence.cpp kLinks)
+ospf-convergence	ref	l23	data rate	6250000.0	HAND	rate_l23_bps 6.25e6
+ospf-convergence	ref	l34	data rate	5000000.0	HAND	rate_l34_bps 5e6
+ospf-convergence	ref	l41	data rate	2000000.0	HAND	rate_l41_bps 2e6
+ospf-convergence	ref	l13	data rate	2500000.0	HAND	rate_l13_bps 2.5e6
+ospf-convergence	ref	*	delay	0.001	HAND	prop_delay_s 1e-3 (case_ospf_convergence.cpp)
+ip-forward-chain	ref	lk?	data rate	1000000.0	HAND	link_rate_bps 1e6 (case_ip_forward_chain.cpp)
+ip-forward-chain	ref	*	delay	0.001	HAND	prop_delay_s 1e-3 (case_ip_forward_chain.cpp)
+udp-app-throughput	ref	*_*	data rate	100000000.0	HAND	link_rate_bps 1e8 (case_udp_app_throughput.cpp), 100BaseT
+udp-app-throughput	ref	*	delay	0.0001	HAND	link_delay_s 1e-4 (case_udp_app_throughput.cpp)
+udp-app-throughput	ours	router	ip/ip processing information/row_*/Datagram Forwarding Rate	50000	HAND	router_forward_pps 5e4: ethernet2_gtwy_adv.nd.m's own 50000 (read from the node model: 0x40e86a00...)
+udp-app-throughput	ours	Application Config	config/Application Definitions/row_*/Description	Video Conferencing	STRUCT	the application's type: the reference's `Description` compound names it by its child `Video Conferencing`
+dist-outcome-visualizer	ours	*	dist_source/Number of Samples/Distribution	10000	SYMBOL	the reference spells it with the symbol "Ten Thousand" (10000)

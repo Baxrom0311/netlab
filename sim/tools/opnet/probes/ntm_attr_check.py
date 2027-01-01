@@ -178,7 +178,7 @@ def nd_records(b):
     return out
 
 
-NT_SKIP = {"name", "count", "list", "model", "x position", "y position", "Extended Attrs.", "icon name", "doc file", "tooltip",
+NT_SKIP = {"name", "count", "list", "subqueue", "model", "x position", "y position", "Extended Attrs.", "icon name", "doc file", "tooltip",
            "a module", "b module", "a node", "b node", "a port", "b port", "transmitter a", "transmitter b",
            "receiver a", "receiver b", "view positions", "grid unit", "grid resolution", "priority", "ui status",
            "user id", "begsim intrpt", "endsim intrpt", "failure intrpts", "recovery intrpts", "intrpt interval",
@@ -189,35 +189,55 @@ NT_SKIP = {"name", "count", "list", "model", "x position", "y position", "Extend
            "Node A Interface Aliases", "Node B Interface Aliases", "site a", "site b", "path", "x span", "y span"}
 
 
+def sig(x):
+    """A number to twelve significant digits: the two products print doubles differently."""
+    return float(f"{float(x):.12g}")
+
+
+def dform(s):
+    d = dist_form(s)
+    return (d[0], tuple(sig(a) for a in d[1])) if d else None
+
+
+def constant_forms(out):
+    """A number and "constant (<number>)" are one value: add each form's other spelling."""
+    for f in list(out):
+        if f[0] == "n":
+            out.add(("d", ("constant", (f[1],))))
+        elif f[0] == "d" and f[1][0] == "constant" and len(f[1][1]) == 1:
+            out.add(("n", sig(f[1][1][0])))
+    return out
+
+
 def norm_values(v, lab):
     """The comparable forms of one reference value: its number, its label, its distribution form."""
     out = set()
     if isinstance(v, (int, float)):
-        out.add(("n", round(float(v), 9)))
+        out.add(("n", sig(v)))
     if lab is not None:
         out.add(("s", lab.strip()))
-        d = dist_form(lab)
+        d = dform(lab)
         if d:
             out.add(("d", d))
         try:
-            out.add(("n", round(float(lab), 9)))
+            out.add(("n", sig(lab)))
         except ValueError:
             pass
-    return out
+    return constant_forms(out)
 
 
 def ours_forms(kind, value):
     if kind in ("int", "dbl"):
-        return {("n", round(float(value), 9))}
+        return constant_forms({("n", sig(value))})
     out = {("s", value.strip())}
-    d = dist_form(value)
+    d = dform(value)
     if d:
         out.add(("d", d))
     try:
-        out.add(("n", round(float(value), 9)))
+        out.add(("n", sig(value)))
     except ValueError:
         pass
-    return out
+    return constant_forms(out)
 
 
 def load_reference(files, root):
@@ -241,6 +261,9 @@ def load_reference(files, root):
         names, recs = ntm_attrs.decode(open(g, "rb").read())
         for obj, attrs in ntm_attrs.objects(recs).items():
             model = next((lab for key, v, lab in attrs if key[0][0] == "model"), None)
+            if model in LINK_MODEL_RATE:
+                rate = LINK_MODEL_RATE[model]
+                ref.setdefault(obj, []).append((f"{model} (link model)/data rate", norm_values(rate, None), rate))
             for key, v, lab in attrs:
                 if key[0][0] in NT_SKIP or key[-1][0] == "count":
                     continue
@@ -254,7 +277,8 @@ def load_reference(files, root):
                         continue
                     item = (f"{model}:{module}/{name}", norm_values(v, lab), lab if lab is not None else v)
                     ref.setdefault(obj, []).append(item)
-                    explicit.setdefault(obj, []).append(item)
+                    if module is not None:  # None: a promoted attribute's default, which the network may replace
+                        explicit.setdefault(obj, []).append(item)
     for d in dumps:
         for obj, attrs in d.items():
             for key, v in attrs.items():
@@ -264,6 +288,107 @@ def load_reference(files, root):
                 forms = norm_values(v if not isinstance(v, str) else None, v if isinstance(v, str) else None)
                 ref.setdefault(obj, []).append((path, forms, v))
     return ref, explicit
+
+
+_INDEX = None
+
+# Attributes of a link, or of the transceivers a builder gives a link's rate and delay to. The
+# .nt.m decode puts a link's first `delay` under the object before it, so these are matched
+# network-wide: a value of one of them anywhere in the reference stands for every node.
+LINKISH = {"data rate", "delay", "ber", "ecc threshold", "packet formats", "propagation speed"}
+# The rate of a link model the network leaves at its default (the link models' own `data rate`).
+LINK_MODEL_RATE = {"10BaseT": 1e7, "100BaseT": 1e8, "1000BaseX": 1e9, "PPP_DS1": 1.544e6, "PPP_DS3": 44.736e6}
+
+
+def ref_index():
+    """({attribute name: default forms}, {attribute name: {symbol: value}}) over every process model
+    of the reference library (~/opnet_std/std or $NETLAB_OPNET_STD), read by prm_attrs.py."""
+    global _INDEX
+    if _INDEX is None:
+        import glob
+        import os
+        import prm_attrs
+        root = os.path.expanduser(os.environ.get("NETLAB_OPNET_STD", "~/opnet_std/std"))
+        dflt, syms = {}, {}
+
+        def walk(name, v):
+            if isinstance(v, list):
+                for r in v:
+                    if isinstance(r, dict):
+                        for k, x in r.items():
+                            walk(k, x)
+            elif isinstance(v, dict):
+                if "unresolved" not in v:
+                    for k, x in v.items():
+                        walk(k, x)
+            elif v is not None:
+                fs = dflt.setdefault(name, set())
+                fs |= ours_forms("dbl", v) if isinstance(v, (int, float)) and not isinstance(v, bool) else ours_forms("str", str(v))
+
+        def walk_syms(a):
+            for disp, sv in a.get("symbols") or []:
+                if isinstance(sv, (int, float)) and not isinstance(sv, bool):
+                    syms.setdefault(a["name"], {}).setdefault(disp, set()).add(sig(sv))
+            # A row template's own default: what a row a builder adds holds until it is set. The
+            # summary alone misses these wherever the attribute's default has no rows (a router's
+            # `Interface Information`, count 0).
+            d = a.get("default")
+            if isinstance(d, (int, float, str)) and not isinstance(d, bool) and a.get("type") != "compound":
+                # with a symbol, the stored number is a placeholder and the symbol is the default
+                walk(a["name"], a["default_symbol"] if a.get("default_symbol") else d)
+            for ch in a.get("children") or []:
+                for r in ch.get("row") or []:
+                    walk_syms(r)
+        for f in sorted(glob.glob(os.path.join(root, "**", "*.pr.m"), recursive=True)):
+            try:
+                attrs = prm_attrs.model_attributes(open(f, "rb").read())
+                for k, v in prm_attrs.summary(attrs).items():
+                    walk(k, v)
+                for a in attrs:
+                    walk_syms(a)
+            except Exception:  # a model prm_attrs refuses: its defaults are simply not indexed
+                continue
+        for name, fs in dflt.items():  # a default given as a symbol, beside the symbol's value
+            for f in list(fs):
+                if f[0] == "s" and f[1] in syms.get(name, {}):
+                    fs |= {("n", v) for v in syms[name][f[1]]}
+            dflt[name] = constant_forms(fs)
+        _INDEX = (dflt, syms)
+    return _INDEX
+
+
+def leaf_of(path):
+    """The attribute's own name at the end of a path: "TCP Parameters/Receive Buffer[0]",
+    "MAC Parameters.Operational Mode", "NLMM1nd:gen/Start Time" and "Port Configuration.1.Cost"."""
+    last = re.sub(r"\[\d+\]", "", path.rsplit("/", 1)[-1])
+    parts = [p for p in last.split(".") if p and not p.isdigit()]
+    return parts[-1] if parts else last
+
+
+def parent_of(path):
+    """The compounds an attribute sits in, () at a node's top level: ("Wireless LAN Parameters",) for
+    ".../Wireless LAN Parameters/row_0/Buffer Size" and "Wireless LAN Parameters/Buffer Size[0]",
+    "MAC Parameters" for "mac/MAC Parameters.Operational Mode"; outermost first. A module's name
+    is not a compound."""
+    parts = [re.sub(r"\[\d+\]", "", x) for x in re.split(r"[/.]", path)]
+    parts = [x for x in parts if x and not x.isdigit() and not re.fullmatch(r"row_\d+", x)]
+    return tuple(x for x in parts[:-1] if not (x == x.lower() and " " not in x))
+
+
+def same_compound(a, b):
+    """Two attributes' compounds (parent_of) can be the same one: either is at a node's top level,
+    or the nearest compound of one is among the other's (ours flattens `Repeatability`)."""
+    return not a or not b or a[-1] in b or b[-1] in a
+
+
+def with_symbols(leaf, forms):
+    """A symbol's value beside its name, from the symbol maps of attributes of that name."""
+    table = ref_index()[1].get(leaf, {})
+    out = set(forms)
+    for f in forms:
+        if f[0] == "s" and f[1] in table:
+            out |= {("n", v) for v in table[f[1]]}
+    return constant_forms(out)
 
 
 def load_classified(path):
@@ -314,7 +439,7 @@ def sweep(argv):
         elif f[0] == "SET" and len(f) >= 7:
             ours.setdefault(f[1], []).append(f[2:7])
     rc = 0
-    print("case\tours\tref explicit\tmatched\tclassified\tSUSPECT")
+    print("case\tours\tref explicit\tmatched\tdefault\tours only\tclassified\tSUSPECT")
     details = []
     for case, files, nodemap in cases:
         if only and case != only:
@@ -328,47 +453,101 @@ def sweep(argv):
             print(f"{case}\tskipped: no {', '.join(missing)}")
             continue
         ref, explicit = load_reference(files, root)
-        allforms = {}
+        dflt = ref_index()[0]
+        # the reference's values with their symbols' values; by node, and by (node, attribute name)
+        for d in (ref, explicit):
+            for obj, items in d.items():
+                d[obj] = [(path, with_symbols(leaf_of(path), forms), shown) for path, forms, shown in items]
+        allforms, ref_leaf = {}, {}
         for obj, items in ref.items():
             for path, forms, shown in items:
                 for fm in forms:
                     allforms.setdefault(fm, set()).add(obj)
-        rows = [r for r in ours.get(case, []) if r[3] != "obj"]
-        n_match = n_class = 0
+        ref_link = {}
+        for obj, items in ref.items():
+            for path, forms, shown in items:
+                if leaf_of(path) in LINKISH:
+                    ref_link.setdefault(leaf_of(path), set()).update(forms)
+        for obj, items in explicit.items():
+            for path, forms, shown in items:
+                ref_leaf.setdefault((obj, leaf_of(path)), set()).add(parent_of(path))
+        last = {}  # a builder that sets one attribute twice means the second value
+        for r in ours.get(case, []):
+            if r[3] != "obj":
+                last.pop((r[0], r[1], r[2]), None)
+                last[(r[0], r[1], r[2])] = r
+        rows = list(last.values())
+        n_match = n_class = n_dflt = n_int = 0
+        internal = set()
+        syms = ref_index()[1]
+        ref_leaves = {leaf_of(path) for items in ref.values() for path, _, _ in items}
         sus = []
-        ours_by_ref = {}
+        ours_by_ref, ours_leaf, ours_link = {}, {}, {}
         for node, path, attr, kind, value in rows:
             rnode = nodemap.get(node, node)
-            forms = ours_forms(kind, value)
+            forms = with_symbols(leaf_of(attr), ours_forms(kind, value))
             ours_by_ref.setdefault(rnode, set()).update(forms)
+            ours_leaf.setdefault((rnode, leaf_of(attr)), set()).add(parent_of(f"{path}/{attr}" if path else attr))
+            if leaf_of(attr) in LINKISH:
+                ours_link.setdefault(leaf_of(attr), set()).update(forms)
+        for node, path, attr, kind, value in rows:
+            rnode = nodemap.get(node, node)
+            leaf = leaf_of(attr)
+            forms = with_symbols(leaf, ours_forms(kind, value))
             have = set().union(*(fm for _, fm, _ in ref.get(rnode, []))) if ref.get(rnode) else set()
             key = f"{path}/{attr}" if path else attr
-            if forms & have:
+            if forms & have or (leaf in LINKISH and forms & ref_link.get(leaf, set())):
                 n_match += 1
                 continue
             cls = classified(case, "ours", node, key, value)
             if cls:
                 n_class += 1
                 continue
+            # An attribute no process model of the reference library declares, and no record of
+            # the case's reference holds: ours' own field (a row's stream index, a flattened
+            # compound), with nothing on the other side to compare. Counted and named, not judged.
+            if leaf not in dflt and leaf not in syms and leaf not in ref_leaves and leaf not in LINKISH:
+                n_int += 1
+                internal.add(leaf)
+                continue
+            # The reference's node sets this attribute, to something else: that is never a default.
+            # Only within one compound (or where either side has none): a `Name` of one table says
+            # nothing about a `Name` of another.
+            up = parent_of(key)
+            conflict = any(same_compound(up, q) for q in ref_leaf.get((rnode, leaf), ()))
+            if not conflict and forms & dflt.get(leaf, set()):
+                n_dflt += 1
+                continue
             holders = sorted(set().union(*(allforms.get(fm, set()) for fm in forms)))[:6]
-            sus.append(f"SUSPECT ours {case} {node}: {key} = {value!r} ({kind}); in the reference's records of: "
-                       f"{', '.join(holders) if holders else 'none'}")
+            why = ("the reference's node sets " + leaf + " to something else" if conflict else
+                   "in the reference's records of: " + (", ".join(holders) if holders else "none"))
+            sus.append(f"SUSPECT ours {case} {node}: {key} = {value!r} ({kind}); {why}")
         n_ref = 0
         for obj, items in explicit.items():
-            onode = {v: k for k, v in nodemap.items()}.get(obj, obj)
             mine = ours_by_ref.get(obj, set())
             for path, forms, shown in items:
+                if not forms:
+                    continue  # a value this does not decode (a trajectory's `ascent rate`): not counted
                 n_ref += 1
-                if forms & mine:
+                leaf = leaf_of(path)
+                if forms & mine or (leaf in LINKISH and forms & ours_link.get(leaf, set())):
                     n_match += 1
                     continue
                 cls = classified(case, "ref", obj, path, shown)
                 if cls:
                     n_class += 1
                     continue
-                sus.append(f"SUSPECT ref {case} {obj}: {path} = {shown!r}; ours sets "
-                           f"{'nothing on this node' if not mine else 'no equal value on this node'}")
-        print(f"{case}\t{len(rows)}\t{n_ref}\t{n_match}\t{n_class}\t{len(sus)}")
+                up = parent_of(path)
+                conflict = any(same_compound(up, q) for q in ours_leaf.get((obj, leaf), ()))
+                if not conflict and forms & dflt.get(leaf, set()):
+                    n_dflt += 1
+                    continue
+                why = ("ours sets " + leaf + " to something else" if conflict else
+                       "ours sets nothing on this node" if not mine else "ours sets no equal value on this node")
+                sus.append(f"SUSPECT ref {case} {obj}: {path} = {shown!r}; {why}")
+        print(f"{case}\t{len(rows)}\t{n_ref}\t{n_match}\t{n_dflt}\t{n_int}\t{n_class}\t{len(sus)}")
+        if internal:
+            details.append(f"OURS-ONLY {case}: " + ", ".join(sorted(internal)))
         details += sus
         rc |= 1 if sus else 0
     for d in details:
