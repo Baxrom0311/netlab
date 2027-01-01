@@ -692,6 +692,10 @@ public:
     packet::FormatRegistry& formats() { return formats_; }
     const packet::FormatRegistry& formats() const { return formats_; }
     ProcessRegistry& registry() { return registry_; }
+    // The network's "MAC Addresses" table (process.hpp): filled by network initialisations,
+    // frozen by run_until before the first begin-simulation interrupt, read-only after.
+    MacAddressTable& mac_addresses() { return mac_addresses_; }
+    const MacAddressTable& mac_addresses() const { return mac_addresses_; }
     kernel::Simulation& sim() { return *sim_; }
 
     // topology (before the first run)
@@ -1159,6 +1163,7 @@ private:
     std::vector<StatDef> stat_decls_;
     packet::FormatRegistry formats_;
     ProcessRegistry registry_;
+    MacAddressTable mac_addresses_;
     std::shared_ptr<AttrStore> attrs_;
     std::map<std::string, AttrValue, std::less<>> sim_attrs_;
     std::mutex attr_cross_mu_;

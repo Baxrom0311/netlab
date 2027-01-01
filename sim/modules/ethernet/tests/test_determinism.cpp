@@ -285,11 +285,14 @@ TEST_CASE("an address configured after the link is honoured, whatever the partit
 TEST_CASE("changing an address after the pool was resolved ends the simulation",
           "[determinism][address]") {
     // Once an address has been handed out it must never change: the pool refuses the
-    // registration and the MAC reports it instead of silently re-resolving.
+    // registration and the MAC reports it instead of silently re-resolving, in the words the
+    // reference's package uses for a request after the category was resolved
+    // (utilities/oms/oms_auto_addr_support.ex.c:139-146).
     LateAddress n(1, 1);
     CHECK(n.s.shared->addresses().address_of(n.st[0].mac).has_value());  // resolves the pool
     n.s.n().set_attr(n.st[0].mac, "MAC Parameters.Address", process::AttrValue{std::int64_t{77}});
     (void)n.s.n().run_until(SimTime::from_seconds(0.001));
     CHECK(n.s.n().sim_ended());
-    CHECK(n.s.n().end_message().find("after the address pool was resolved") != std::string::npos);
+    CHECK(n.s.n().end_message().find("Incorrect function call sequence") != std::string::npos);
+    CHECK(n.s.n().end_message().find("for the address category \"MAC Addresses\"") != std::string::npos);
 }

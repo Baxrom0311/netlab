@@ -22,6 +22,7 @@
 #include <string>
 #include <string_view>
 
+#include "ref_shared_state.hpp"
 #include "netlab/kernel/event.hpp"
 
 #include "netlab/process/kp.hpp"
@@ -861,6 +862,8 @@ const RefModel& wlan_mac_hcf_model() { return kWlanMacHcf; }
 const RefModel& wlan_mac_interface_model() { return kWlanMacInterface; }
 
 process::KpStatus register_wlan_models(process::ProcessModelRegistry& reg) {
+    // The cross-model half of finding K50 (src/ref_shared_state.cpp); idempotent.
+    if (auto r = shared_state_register(reg); !r) return r;
     process::KpStatus first_failure{};
     for (const RefModel* m : {&kWlanDispatch, &kWlanMac, &kWlanMacHcf, &kWlanMacInterface}) {
         auto r = reg.add(m->name, [m] { return std::unique_ptr<process::Process>(std::make_unique<RefProcess>(*m)); });

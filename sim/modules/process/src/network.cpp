@@ -1004,6 +1004,8 @@ KpStatus Network::run_until(SimTime end, bool final) {
         // declarer, so that they read the configuration the modules will read.
         for (const auto& [name, init] : models_.network_inits())
             if (auto r = init(*this); !r) return r;
+        // The "MAC Addresses" table the initialisations filled, read-only from here on.
+        mac_addresses_.freeze();
         // The kernel's own statistics of every queue module (finding W51), in module creation
         // order and before any model runs, so a queue nothing ever enters still has its series.
         for (auto& m : mods_) m->queue_stats_register();

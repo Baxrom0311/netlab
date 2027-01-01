@@ -786,7 +786,14 @@ enabled (run `r`, at 2 s), its recovery interrupt is its modules' FIRST invocati
 their initial state then; what follows from that follows from the clock, not from a special case:
 a self interrupt INIT schedules for an earlier time is refused as a time in the past (the reference
 raises "Cannot schedule event for past time" for each, ours reports "interrupt scheduled in the
-past"), and `op_pk_send_delayed` counts from the enable. A withheld begsim still starts the regular
+past"), and `op_pk_send_delayed` counts from the enable. That is a module that takes recovery
+interrupts, as every module of the probe's process did (failure and recovery interrupts network
+wide); a module that takes none is first invoked by its next interrupt after the enable and runs its
+initial state then: `ethernet_mac_v2` (`recovery intrpts` "disabled" in the settings of
+`ethernet/ethernet_mac_v2.pr.m`, and in ours, `sim/modules/ethernet/src/mac.cpp`) runs INIT at the
+next frame or statistic wire that reaches it (the reference's setting read, not run; ours pinned by
+`netlab_device_coverage_tests "[w53]"`, a station enabled at 2 s whose MAC first runs when a frame's
+first bit reaches it at 2.001001 s). A withheld begsim still starts the regular
 sequence it would have started (not measured, ours). Until 2026-12-31 such a node kept its
 interrupts, a choice made unmeasured because IS-IS's "node failed at the IS-IS start time" reads as
 the kernel interrupting one: it does not, and that IS-IS path is not reached on the reference's
@@ -1107,6 +1114,26 @@ it with a pool built from the registry at the instant it is asked: every `mac` r
 and it is read across the whole network - allowed only because its one reader, the RPG, is
 refused in a second partition; the rule above is what a second reader would need.
 
+**The restriction is lifted: the pool is frozen before the run (2027-01-01, branch
+`sim/mac-pool-frozen`).** Reading the registry at the instant of the question was not the
+reference's answer, only ours, and it was the reason for the restriction: the RPG asks in its
+third wave, a MAC of another partition publishes `"address"` in its second, and nothing orders two
+partitions within one instant. Measured before the change: an RPG station in partition 0 sending to
+a library station in partition 1 sent nothing and ended its run in rpg_mgr's words ("Error:
+Non-existing MAC address is provided as the destination address, ..."), at 1, 2 and 4 threads, in
+3 of 3 runs (GCC 15.2 Release, `3b5fc09a`), where in the one-partition run 467 frames reach the station in 1 s (`netlab_device_coverage_tests
+"[w53][determinism]"`). The pool is now the network's "MAC Addresses" table
+(`MacAddressTable`, `sim/modules/process/include/netlab/process/process.hpp`):
+network initialisations fill it (today one, `register_mac_addresses` in
+`sim/modules/ethernet/src/mac.cpp`, which registers every `ethernet_mac_v2` with the address pool
+from the network as built, resolves it and enters what it resolved), `Network::run_until` freezes
+it after the last network initialisation and before the first begin-simulation interrupt, and the
+shim builds the reference's descriptor from it. Every partition reads one content in any order,
+so a reader in one partition may ask about a MAC of another. The RPG models stay confined to one
+partition for their own C state (section 8.3), not for the pool. What the table does not hold is
+the reference's own MACs' addresses, which they resolve in the reference's package during the run:
+finding K227.
+
 ### 8.3 The reference's static state: the audit, and what happens to it between networks (finding K50; 2026-12-22)
 
 **The audit.** `python3 sim/tools/opnet/ref_state_audit.py` compiles every file under
@@ -1251,6 +1278,77 @@ so without this the reference's CPU would be created with zero elements and the 
 submitted to it would index an empty array (measured; finding K53). The defaults were decoded from
 the `.pr.m` and are stated at the procedure.
 
+### 8.3b Objects two models share: the refusal across models (finding K50; 2026-12-30)
+
+**What the mark per model left open.** The refusal above is per model: a `network` object's
+model in two partitions is refused at its first invocation. Two DIFFERENT models that reach one
+object were not covered. Each could sit in one partition, but not the same one, and the object
+was read and written from both, unordered. The case that showed it is ATM's: the configuration
+node's `atm_spvx_conf` writes `spvx_setup_mode` and five flags beside it in
+`ams_atm_global_support.ex.c` during its Init executive at its begsim (`atm_spvx_conf.pr.c:785-788`,
+`:5928`, `:5929`), and every switch's `ams_atm_call_control` reads them
+(`ams_atm_call_control.pr.c:779`, `:2643-2645`). The six rows were `config`, as if read once from
+the scenario. They are written during the run, so they are now `network`
+(`sim/tools/opnet/ref_state_kinds.tsv`). `atm_spvx_conf` is not ported yet. When it joins the
+build, the audit puts it beside the call control on all six with no further row.
+
+**The list is derived, not written.** `sim/tools/opnet/ref_state_audit.py` uses the same compiled
+objects and reachability as the mark per model. It lists every `network` object that more than one
+model reaches, function statics and file-scope objects alike, in the generated
+`sim/modules/refport/src/ref_shared_state.inc`. Each object is given with its models and its
+group: the connected set of models that shared objects join. `--check` (the ctest entry
+`netlab_refport_state_audit`) fails when the file is not what the script prints. Counted by the
+script on 2027-01-01 (GCC 15.2.0, no optimiser, no sanitizer), on this branch merged with main
+`2079bf19`: **63 shared objects, 17 of them function statics, joining 57 of the 97 audited models
+into one group.** It was 57 objects and 44 of 67 models before the bulk import, 58 and 52 of 87
+after it, 63 and 53 of 88 once `umts_gtp` brought five UMTS objects, and 55 of 90 with
+`ip_attribute_definer` and `qos_attribute_definer`, which joined through `oms_data_def.ex.c`'s
+category table. Each time it was one group: no model added since made a new one. The last two to
+join were `docsis_cmts` and `random_mobility_mgr`. The single group is the support
+packages': `oms_dist_support.ex.c`'s cache of distribution handles alone is reached by 27 models,
+`oms_data_def.ex.c`'s category table by 20 and `oms_auto_addr_support.ex.c`'s address table by
+13.
+
+**The refusal is per object, not per group.** One group of 57 would confine every network that
+holds any two of them, for example a WLAN station and an `ip_traf_gen` that share nothing but a
+third model the network does not hold. So the check, a network-wide initialisation that refport
+registers (section 8.4, `sim/modules/refport/src/ref_shared_state.cpp`), reads the network before
+any begsim. For each shared object, it takes the models of that object the network holds, and it
+refuses when two of them are in two partitions. The refusal aborts in the same form as the others,
+naming both models, the object, a module of each with its partition, and the group:
+`dist_source and simple_jammer_source share oms_dist_support.ex.c:known_dist_handle_mapping in two
+partitions: source.proc in partition 0, jammer.proc in partition 1 (shared-state group 1 of 57
+models; ...)`. One model in two partitions is left to its own refusal, at its first invocation and
+in its own words, so the gates that expect those words are unchanged. A model is placed by the
+module that runs it. A child process is charged to the model that creates it, as the audit
+charges it.
+
+**What it does not change.** The registry's mark per model (`confine_to_one_partition`) is as it
+was. Every model of a shared object is already marked on its own, so `confined_to_one_partition`
+answers as before. What the constraints per object add is read through `confinement_groups`
+(section 8.3c): the partitioners, and ARP's time-0 check of finding K177, which now also joins the
+nodes of two models that share an object. A network the new refusal allows runs as it did. A network it refuses was a data race on a C object and
+gave no result to compare. Three tests prove it: the refusal itself
+(`netlab_refport_refuses_shared_state_two_partitions`); the same two models in one partition of
+four at 1, 2 and 4 threads against the single-partition, single-thread result
+(`netlab_refport_tests "[K50]"`, `tests/test_shared_state.cpp`); and the generated list read back
+against the per-model list.
+
+**Laid out, not only refused (finding K126, closed).** This section first recorded that neither
+partitioner read either mark, so a model file holding a confined model was refused under
+`--partitions N` where it could have run. Section 8.3c closed that on main the same day. This
+section meets it by registering one constraint per shared object
+(`reg.confine_together(row.models, row.object)`, in `shared_state_register`). A network built from
+a document therefore puts the nodes of the models of each object in one partition, and the refusal
+above is what a layout given by hand meets. Nodes of one confined model are joined by two
+constraints: the model's own, and each object it shares. So the note `netlab run` prints names
+single-model constraints first, and skips any constraint that joined nothing not already joined.
+A network of one such model reads as it did. An object is named only where it joined two
+different models:
+`netlab: note: --partitions 4 gives 3 partitions (4 without confinement):
+oms_dist_support.ex.c:known_dist_handle_mapping is one C object shared by 27 models, so dA and jB
+share one partition` (`netlab_cli_tests "two models that share an object*"`).
+
 ### 8.3c Confinement is a layout, not a refusal (2026-12-31)
 
 Our own design; the reference has no partitions and so nothing to compare with, and there is no
@@ -1322,9 +1420,8 @@ answer for that case and also covers nodes joined through a shared object.
 **What is left as it was.** `netmodel::partition_network` (Kruskal by link delay, the netmodel
 graph) is unchanged: that graph runs only `netmodel::ProcessBehaviour` factories, never a process
 model of the registry, so it cannot hold a confined model. The table of objects the reference's
-models share across models (`ref_shared_state.inc`, on its own branch) meets this by registering
-one constraint per object, `reg.confine_together(row.models, row.object)`; whichever of the two
-lands second adds that line.
+models share across models (`ref_shared_state.inc`, section 8.3b) meets this by registering one
+constraint per object, `reg.confine_together(row.models, row.object)`, in `shared_state_register`.
 
 ### 8.4 Network-wide initialisation before the run, and reading as a module (2026-12-24)
 

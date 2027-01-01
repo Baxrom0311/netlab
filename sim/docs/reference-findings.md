@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 111
+    open findings: 112
 
 ## Settled by a reading, and NOT a finding
 
@@ -5082,6 +5082,17 @@ should not spend it again.
   (`rpg_dispatcher.pr.c:600`), which no RPG model reads. A verbatim reference MAC exists (the
   file above) and is the alternative for a case that must be the reference's code end to end;
   the adapter keeps the library's devices on this product's MAC.
+- **Changed 2027-01-01 (branch `sim/mac-pool-frozen`):** the pool is no longer built from the
+  registry when it is asked. It is the network's "MAC Addresses" table, which the Ethernet
+  module's network initialisation fills from every `ethernet_mac_v2` and the run freezes before
+  its first begin-simulation interrupt (`sim/docs/process.md` 8.2), so the wave a reader asks in
+  no longer matters and a reader in one partition may ask about a MAC of another: before, an RPG
+  station in partition 0 sending to a station in partition 1 sent nothing and ended its run with
+  "Non-existing MAC address is provided as the destination address" (rpg_mgr.pr.c:884-887), at 1,
+  2 and 4 threads, where in the one-partition run 467 frames reach the station in 1 s (GCC 15.2 Release,
+  `3b5fc09a`, 3 of 3 runs). It no longer
+  takes a ported reference MAC's `"address"` record, which the registry-built pool did when it
+  found one (finding K227).
 - **Tests:** `netlab_device_coverage_tests "[w53]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`):
   two RPG stations on one link, and two through a library switch, addressed by MAC address and
   running the example network's PowON-PowOFF row, each send and each take what the other sent;
@@ -11953,7 +11964,9 @@ should not spend it again.
   generated `sim/modules/refport/src/ref_network_wide_models.inc`);
   `sim/modules/refport/src/opnet_c_shim.cpp` (`refuse_foreign_write`, `refuse_read_of_written`);
   `sim/modules/process/src/network.cpp` (`Network::note_foreign_read`, `note_runtime_write`,
-  `note_shared_state_use`); `sim/modules/refport/src/ref_ip_support.cpp` (the protocol table's guard)
+  `note_shared_state_use`); `sim/modules/refport/src/ref_ip_support.cpp` (the protocol table's guard);
+  `sim/modules/refport/src/ref_shared_state.cpp` (the refusal across models, from the generated
+  `sim/modules/refport/src/ref_shared_state.inc`)
 - **What differs:** the reference is one simulation per process on one thread of events, so a
   table of rings or a pool of addresses kept in a `static` is simply the network's. Here the same
   C objects are shared by every partition's thread and by every `Network` the process ever builds,
@@ -12032,6 +12045,16 @@ should not spend it again.
   seen, so a model can be unmarked wrongly. (b) Memory: what a finished network's reference code
   allocated is never given back (`process.md` section 8.3). (c) Two networks alive at once cannot
   both run reference models. (d) A link's attributes are outside both attribute refusals.
+  **Two models, one object (2026-12-30).** The refusal per model left a gap: two DIFFERENT models
+  that reach one `network` object, each in one partition but not the same one. ATM showed it:
+  `atm_spvx_conf` writes six flags of `ams_atm_global_support.ex.c` at its begsim
+  (`atm_spvx_conf.pr.c:785-788`, `:5928`, `:5929`) that every call control reads; the six were
+  `config` and are now `network`. The audit now derives every such object, 63 on 2026-12-31, with
+  the group of models they join: one group of 57 of the 97 models. A network-wide initialisation
+  refuses, before the run and by name, two models of one object in two partitions
+  (`process.md` section 8.3b). The check is per object; the group is reported, not enforced.
+  (e) Closed by #416 (finding K126): the partitioners lay confined models out in one partition,
+  each shared object included, and only a layout given by hand is refused.
 - **Tests:** `netlab_refport_state_audit` (the audit is current and complete);
   `netlab_refport_tests "[k50]"` (six networks in one process each equal to a process of its own,
   now with a frame crossing each ring; ring identifiers start again; a CPU network after another
@@ -12044,7 +12067,10 @@ should not spend it again.
   `netlab_refport_refuses_attr_write_after_read`,
   `netlab_refport_refuses_proto_table_read_of_written` and
   `netlab_refport_refuses_proto_table_write_after_read` (the last two fail, both, with the guard
-  taken out); and the determinism case of
+  taken out); `netlab_refport_refuses_shared_state_two_partitions` and
+  `netlab_refport_tests "[K50]"` (`tests/test_shared_state.cpp`: the refusal across models, the
+  same network in one partition at 1, 2 and 4 threads, the generated list against the audit's);
+  and the determinism case of
   `tests/test_tr_ring.cpp`, which builds its networks in one process.
 
 ### K51 — a packet format could not declare an integer field wider than 64 bits
@@ -13744,6 +13770,36 @@ should not spend it again.
   `netlab_validate_case_atm_uni_svc_call` requires 16 pass with the rows.
   `netlab_device_coverage_tests "[atm]"` keeps its pins (setup 100.027605 ms, first packet
   164.944426 ms, 727 bits) with the rows.
+
+### K126 — a partitioned network that holds a confined reference model was refused, not laid out so it can run
+
+- **Module:** registry, model (the partitioners), found from refport
+- **Status:** closed 2027-01-01, VERIFIED BY RUNNING IT -- opened on `sim/refport-shared-static-groups`
+  from a reading of both partitioners, and fixed on main by #416 (`sim/docs/process.md` 8.3c)
+  before that branch landed; that branch registers every shared object as a constraint the fix
+  honours
+- **Reference:** `utilities/oms/oms_dist_support.ex.c:71` (`known_dist_handle_mapping`, one of the
+  objects 27 models share, created on first use at `:514-518`) stands for every object of
+  `ref_shared_state.inc`. The reference runs one simulation on one thread of events, so such an
+  object is simply the simulation's, and it has no partition to confine anything to.
+- **Ours:** `sim/modules/process/src/confinement.cpp` (`confinement_groups`),
+  `sim/modules/registry/src/instantiate.cpp` and `model::instantiate_network`, which lay the
+  confinement groups out (#416); `sim/modules/refport/src/ref_shared_state.cpp`
+  (`shared_state_register`, one `confine_together` per object of
+  `sim/modules/refport/src/ref_shared_state.inc`).
+- **What differs:** nothing any more. Until #416 both partitioners dealt nodes out without reading
+  `ProcessModelRegistry::confined_to_one_partition` (finding K50), so a model file whose nodes ran a
+  confined model was refused under `--partitions N`, by name, at the model's first invocation. It
+  could have run with those nodes in one partition. Now every node of a confined model, and every
+  node of two models that share an object, is kept in one partition, and the other nodes are dealt
+  out. A layout given by hand that breaks a constraint is still refused by name.
+- **Observable:** before #416, any model file with two nodes whose modules run one K50 model, under
+  `--partitions 2`, whenever the dealing put them apart. It was a refusal, not a wrong result, so
+  no statistic differed.
+- **Tests:** `netlab_registry_tests "[confinement]"` (#416: the layout at 2, 4 and 6 partitions, and
+  every sample identical to the unpartitioned run); `netlab_refport_tests "[K50]"` ("every shared
+  object is a confinement the partitioners honour": one constraint per object, and a node of
+  `dist_source` with one of `simple_jammer_source` in one group).
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
@@ -16712,6 +16768,45 @@ should not spend it again.
   minutes in the reference, which only a stuck-in-active case would show. The other three are
   placeholders on both sides. Not run.
 - **Observable:** not measured; IS-IS LSP sizes on a router left at the default, and EIGRP in a stuck-in-active case.
+- **Tests:** none.
+
+### K227 — two MAC address spaces: the reference's MACs resolve in the reference's "MAC Addresses" package, ours in `ethernet::AutoAddrPool`
+
+- **Module:** ethernet (`sim/modules/ethernet/src/shared.cpp`), refport (the reference's
+  `oms_auto_addr_support.ex.c`, used as it stands); found by the survey for the "MAC Addresses"
+  pool's move (branch `sim/mac-pool-frozen`)
+- **Status:** open 2027-01-01, VERIFIED by reading both sides; the collision below is read, not run
+- **Reference:** `utilities/oms/oms_auto_addr_support.ex.c:98` and `:167`: one address package
+  per category. Every MAC of the network asks for the same one,
+  `oms_aa_address_handle_get ("MAC Addresses", "Address")` (`ethernet/eth_mac_v2.pr.c:686`,
+  `wireless_lan/wlan_mac.pr.c:911`, `tr/tr_mac_op_v2.pr.c:3096`, `fddi/fddi_mac_v4.pr.c:4473`),
+  so Ethernet, WLAN, token-ring and FDDI addresses are assigned from one pool. No two MACs share an address, and a
+  source that draws a random destination (`oms_aa_dest_addr_get_core`, `:733-785`) draws over all
+  of them.
+- **Ours:** two pools. A reference MAC ported to this product (the WLAN MACs every library WLAN
+  device runs, `tr_mac_op_v2`, `fddi_mac_v4`, `eth_mac_v2`) calls the reference's package itself.
+  This product's own `ethernet_mac_v2` resolves its address in `ethernet::AutoAddrPool`
+  (`sim/modules/ethernet/src/shared.cpp:55`, the auto-assigned addresses at `:83-89`: the slot
+  indices from 0, in module order, over the MACs with a link), which knows nothing of the other
+  package, and the other package knows nothing of it. The pool a reference model above our MAC
+  reads (finding W53, `sim/modules/refport/src/ref_ip_support.cpp`) is the network's "MAC
+  Addresses" table, frozen before the run, which holds our MACs' addresses only: the reference
+  MACs resolve theirs during the run. (Until the table was frozen, that pool was built from the
+  registry when asked and took a reference MAC's `"address"` record too, when it found one.)
+- **What differs:** in a network that holds both kinds, an address can be given twice, once by
+  each pool, and a random destination is drawn from one pool's MACs only: a library WLAN station
+  never draws an address behind our Ethernet MACs, and our Ethernet sources never draw a WLAN one.
+  In the reference neither can happen.
+- **Observable:** one test on main builds such a network: `StationAndBridge` in
+  `sim/modules/model/tests/test_wlan_devices.cpp`, a library `wlan_station_adv` and
+  `wlan_eth_bridge_adv` (the reference's WLAN MACs, given addresses 1 and 2) with the bridge's
+  Ethernet port on a library `ethernet4_switch_adv` (our `ethernet_mac_v2`). By reading
+  `AutoAddrPool`, the two of our MACs with a link, the bridge's and the switch's port 0, take the
+  addresses 0 and 1, so address 1 is the station's and the switch port's at once. Its pins do not
+  depend on it: the station sends broadcast or to the bridge, and no one sends to the switch port.
+  No validation case mixes the two. Not run.
+- **Fix, not made here:** once the "MAC Addresses" table is frozen before the run (the pool's
+  move), make it the one authority, with the reference MACs' package answered from it.
 - **Tests:** none.
 
 ### K164 — rip_ng's census row depends on an uninitialised stack buffer: its start time is read from a local no attribute wrote

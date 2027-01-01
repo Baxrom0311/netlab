@@ -2564,6 +2564,12 @@ KpStatus oms_pr_attr_set(ProHandle h, std::string_view attr, AttrValue v) {
     return {};
 }
 
+KpResult<const MacAddressTable*> oms_aa_mac_address_table() {
+    ProcessorModule* m = omscur();
+    if (!m) return kp_fail(KpError::NoContext);
+    return &m->network().mac_addresses();
+}
+
 KpResult<AttrValue> oms_pr_attr_get(ProHandle h, std::string_view attr, PrAttrType type) {
     ProcessorModule* m = omscur();
     if (!m) return kp_fail(KpError::NoContext);

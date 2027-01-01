@@ -258,4 +258,36 @@ private:
     std::map<ProHandle, Entry> entries_;
 };
 
+// The network's "MAC Addresses" table: every MAC address of the network, in address order, each
+// with its module and whether a source may pick it as a destination (finding W53; K227 for what
+// it does not hold yet). The reference keeps one package for the category, which every MAC of the
+// network resolves its address in and a random-destination source draws from
+// (utilities/oms/oms_auto_addr_support.ex.c:98, :733-785). Here the libraries whose MACs resolve
+// their addresses before the run contribute them from a network initialisation
+// (ProcessModelRegistry::add_network_init), and Network::run_until freezes the table after the
+// last of those and before the first begin-simulation interrupt. From then on it only answers:
+// every partition reads the same content in any order, which is what lets a reader in one
+// partition ask about a MAC of another.
+class MacAddressTable {
+public:
+    struct Entry {
+        std::int64_t address = -1;
+        ObjId module = kInvalidObjId;
+        bool valid_destination = true;
+        bool operator==(const Entry&) const = default;
+    };
+    // Before the freeze only. A negative address or one already in the table is refused
+    // (InvalidArgument), as is any addition once frozen (Running).
+    KpStatus add(Entry e);
+    void freeze();
+    bool frozen() const { return frozen_; }
+    // In address order. Empty until frozen, so that no reader sees a table still being filled.
+    const std::vector<Entry>& entries() const;
+    std::optional<Entry> find(std::int64_t address) const;
+
+private:
+    std::vector<Entry> entries_;  // kept in address order
+    bool frozen_ = false;
+};
+
 }  // namespace netlab::process
