@@ -1833,9 +1833,10 @@ CMake comment and `tests/flow_gate_baseline.txt` name each. None is a new refere
 the earlier files'. The state audit marks all four network-wide. The parser holds the network's
 VC-end list and its configuration count, and the background source holds its sequence numbers.
 Call control now reaches its children's statics, so the shared-object table grows from 63 to 83
-objects and stays one group. LeakSanitizer found one defect of the reference's own: the parser's
-source-module lookup does not free its discovery list (finding K127). What the SPVC network's
-models keep for the run is suppressed by name in `tests/test_ip_encap_v4.cpp`, which says where each
-allocation is made. The parser's `oms_atm_spvx_config` ICI needs no declaration:
+objects and stays one group. LeakSanitizer found two leaks of the reference's own, both finding K127. The parser's source-module
+lookup does not free its discovery list, and call control never frees the argument memory it gives
+the parser it creates. The rest of what the SPVC network's models leave is suppressed in
+`tests/test_ip_encap_v4.cpp`, one reference function per line with its measured bytes, citing
+finding K50 (b). The parser's `oms_atm_spvx_config` ICI needs no declaration:
 `op_ici_create` falls back to the reference's table for it (finding K241,
 `src/ref_ici_formats.inc`).
