@@ -114,20 +114,13 @@ TEST_CASE("a valid outcome drawn on the limit-th try still ends the run", "[dist
     // outcome found on the max_count-th try terminates the run all the same
     // (oms_dist_support.ex.c:741-750). That is a reference defect, and it is reproduced.
     //
-    // `normal (0, 1)` is positive about half the time. With seed 7 the first positive outcome of
-    // this process's stream is the SECOND draw (asserted below, so a stream change is visible as a
-    // failure here rather than as a silent pass). A limit of 2 therefore finds a valid outcome on
-    // its last try and must still end the run; a limit of 3 must not.
-    int first_positive = 0;
-    const Run probe = in_process([&] {
-        const DistAttr d = DistAttr::load("normal (0, 1)");
-        REQUIRE(d.present());
-        for (int i = 1; i <= 64 && first_positive == 0; ++i)
-            if (d.outcome().value_or(-1) > 0) first_positive = i;
-    }, 7);
-    CHECK_FALSE(probe.sim_ended);
-    REQUIRE(first_positive == 2);
-
+    // `normal (0, 1)` is positive about half the time. Which draw of a process's stream is its
+    // first positive one is a matter of the stream, so the case measures it for each of a fixed
+    // set of sixteen seeds instead of pinning it for one (until 2026-12-31: "the SECOND draw of
+    // seed 7", which stopped being true when the stream was keyed by the module's name,
+    // sim/docs/rng.md). For every seed: a limit equal to that index finds a valid outcome on its
+    // last try and must still end the run, and one more must not. That holds when the index is 1
+    // too, and the set must also show an index above 1, where the last try is not the only one.
     auto with_limit = [](double limit, std::uint64_t seed) {
         return in_process(
             [&] {
@@ -139,8 +132,23 @@ TEST_CASE("a valid outcome drawn on the limit-th try still ends the run", "[dist
                 net.set_sim_attr("Distribution Outcome Loop Limit", process::AttrValue{limit});
             });
     };
-    CHECK(with_limit(2, 7).sim_ended);        // valid on the 2nd of 2 tries: the off-by-one
-    CHECK_FALSE(with_limit(3, 7).sim_ended);  // one try in hand: the run continues
+    int later = 0;
+    for (std::uint64_t seed = 1; seed <= 16; ++seed) {
+        int first_positive = 0;
+        const Run probe = in_process([&] {
+            const DistAttr d = DistAttr::load("normal (0, 1)");
+            REQUIRE(d.present());
+            for (int i = 1; i <= 64 && first_positive == 0; ++i)
+                if (d.outcome().value_or(-1) > 0) first_positive = i;
+        }, seed);
+        INFO("seed " << seed << ": the first positive outcome is draw " << first_positive);
+        CHECK_FALSE(probe.sim_ended);
+        REQUIRE(first_positive >= 1);
+        if (first_positive >= 2) ++later;
+        CHECK(with_limit(first_positive, seed).sim_ended);            // valid on the last try: the off-by-one
+        CHECK_FALSE(with_limit(first_positive + 1, seed).sim_ended);  // one try in hand: the run continues
+    }
+    REQUIRE(later > 0);  // some seed found its outcome on a try that was not the first
 }
 
 TEST_CASE("a distribution that is positive at once ends nothing and draws once", "[dist][n4]") {
@@ -160,23 +168,36 @@ TEST_CASE("the retry loop consumes exactly the draws the reference's does", "[di
     // would: the loop stops at the first valid outcome, as the reference's does, and consumes no
     // draw beyond it. Checked against raw `outcome()` draws from a second process on the same
     // stream.
-    std::vector<double> via_loop, via_raw;
-    (void)in_process([&] {
-        const DistAttr d = DistAttr::load("normal (0, 1)");
-        via_loop.push_back(d.positive().value_or(0));
-        via_loop.push_back(d.outcome().value_or(0));
-    }, 7);
-    (void)in_process([&] {
-        const DistAttr d = DistAttr::load("normal (0, 1)");
-        double v = 0;
-        for (int i = 0; i < 2; ++i) v = d.outcome().value_or(0);  // the 2nd is the first positive
-        via_raw.push_back(v);
-        via_raw.push_back(d.outcome().value_or(0));
-    }, 7);
-    REQUIRE(via_loop.size() == 2);
-    REQUIRE(via_raw.size() == 2);
-    CHECK(via_loop[0] == via_raw[0]);
-    CHECK(via_loop[1] == via_raw[1]);  // the stream is in the same place afterwards
+    // The raw process stops at its own first positive outcome, whichever draw that is, and counts
+    // the draws. Over a fixed set of sixteen seeds, which must include one whose first positive
+    // outcome is not its first draw: there the loop has consumed draws it threw away.
+    int later = 0;
+    for (std::uint64_t seed = 1; seed <= 16; ++seed) {
+        INFO("seed " << seed);
+        std::vector<double> via_loop, via_raw;
+        int raw_draws = 0;
+        (void)in_process([&] {
+            const DistAttr d = DistAttr::load("normal (0, 1)");
+            via_loop.push_back(d.positive().value_or(0));
+            via_loop.push_back(d.outcome().value_or(0));
+        }, seed);
+        (void)in_process([&] {
+            const DistAttr d = DistAttr::load("normal (0, 1)");
+            double v = 0;
+            do {
+                v = d.outcome().value_or(0);
+                ++raw_draws;
+            } while (v <= 0 && raw_draws < 64);
+            via_raw.push_back(v);
+            via_raw.push_back(d.outcome().value_or(0));
+        }, seed);
+        REQUIRE(via_loop.size() == 2);
+        REQUIRE(via_raw.size() == 2);
+        if (raw_draws >= 2) ++later;
+        CHECK(via_loop[0] == via_raw[0]);
+        CHECK(via_loop[1] == via_raw[1]);  // the stream is in the same place afterwards
+    }
+    REQUIRE(later > 0);
 }
 
 // ---- N5: traffic scaling ----------------------------------------------------------------------

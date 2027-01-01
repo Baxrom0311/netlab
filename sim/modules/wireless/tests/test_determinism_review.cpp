@@ -421,10 +421,10 @@ TEST_CASE("the order the configurations are run in does not change any of them",
 
 TEST_CASE("adding a silent station behind another does not move the first one's draws",
           "[wireless][determinism][review]") {
-    // Each process draws from its own stream, keyed by its node and module ids, and each radio
-    // receiver from a stream keyed by its registration index. So a station added AFTER another -
-    // which takes larger ids and larger indices - must leave the earlier station's own sequence
-    // of draws untouched, even though it joins every receiver group and so changes what the new
+    // Each process draws from its own stream, keyed by its module's full name, and each radio
+    // receiver from a stream keyed by its module's name too (until 2026-12-31: by ids and by the
+    // registration index). So a station added AFTER another must leave the earlier station's own
+    // sequence of draws untouched, even though it joins every receiver group and so changes what the new
     // station's own receiver sees.
     auto run = [](bool with_extra) {
         Scenario s(7, 1, 1);

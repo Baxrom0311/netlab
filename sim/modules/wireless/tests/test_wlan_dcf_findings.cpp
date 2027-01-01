@@ -66,6 +66,14 @@ TEST_CASE("W40: a contention window follows every acknowledged frame, queue empt
     // admits one MSDU fewer, so the last one waits one exchange less. Our window draws are not the
     // reference's - the streams differ - so the second MSDU's delay is a different whole number
     // of slots less the same 132.66 us: 27 slots here, 23 there.
+    //
+    // RE-PINNED 2026-12-31, a re-draw and not a change of behaviour: a process's random stream is
+    // keyed by its name and no longer by its object id (sim/docs/rng.md, "A stream is keyed by a
+    // name"), so the windows drawn are others: 1932 writes and 1932 delivered where there were
+    // 1950 and 1951, 15 slots for the second MSDU where there were 27, a largest delay of
+    // 0.252947 s where 0.254284 s. Under 20 re-draws of the streams (GCC 15.2 Release at
+    // 962e0e2b) the writes are 1930 to 1960 and the largest delay 0.2490 to 0.2585 s. The
+    // comparisons with the reference's figures below are unchanged and hold as before.
     Scenario s(1415);
     auto a = s.b().add_station("a", dcf_station(0.0, 1, 2, "constant (0.0008)", 0.1));
     auto b = s.b().add_station("b", dcf_station(10.0, 2, 1, "constant (1)", 1000.0));
@@ -73,17 +81,17 @@ TEST_CASE("W40: a contention window follows every acknowledged frame, queue empt
     CHECK(s.n().errors().empty());
 
     const std::size_t writes = s.stat_count(a.mac, stat::kBackoffSlots);
-    CHECK(writes == 1950);                                                   // reference: 1944
+    CHECK(writes == 1932);                                                   // reference: 1944
     CHECK(std::abs(static_cast<double>(writes) - 1944.0) < 0.01 * 1944.0);
     const auto mad = s.stat_values(a.mac, stat::kMediaAccessDelay);
     REQUIRE(mad.size() >= 2);
-    // The reference's 327.339 us is 23 slots of 20 us less 132.661 us; ours is 27 less the same.
-    CHECK(mad[1] == Catch::Approx(27 * 20e-6 - 132.660606e-6).margin(1e-12)); // reference: 23 slots
+    // The reference's 327.339 us is 23 slots of 20 us less 132.661 us; ours is 15 less the same.
+    CHECK(mad[1] == Catch::Approx(15 * 20e-6 - 132.660606e-6).margin(1e-12)); // reference: 23 slots
     const double worst = largest(mad);
-    CHECK(worst == Catch::Approx(0.254283931587).epsilon(1e-9));              // reference: 0.2532 s
+    CHECK(worst == Catch::Approx(0.252946513625).epsilon(1e-9));              // reference: 0.2532 s
     CHECK(std::abs(worst - 0.2532) < 0.02 * 0.2532);
     const auto delivered = s.sink_received(b);
-    CHECK(delivered == 1951);                                                // reference: 1945
+    CHECK(delivered == 1932);                                                // reference: 1945
     CHECK(std::abs(static_cast<double>(delivered) - 1945.0) < 0.01 * 1945.0);
 }
 
@@ -97,12 +105,17 @@ TEST_CASE("W32: the buffer counts the MSDU in service, so the queue tops out at 
     // service, which the reference's `total_hlpk_size` keeps until the MSDU completes. MEASURED,
     // Debug ASan/UBSan GCC 15.2.0, 2026-12-24: 257 before the fix and 256 after; buffer-overflow
     // drops 169 before and 170 after, the reference's probe 176 and its MAC here 157.
+    //
+    // RE-PINNED 2026-12-31, a re-draw: 188 drops where there were 170, the station's stream being
+    // keyed by its name now (sim/docs/rng.md, "A stream is keyed by a name"); 160 to 190 under
+    // 20 re-draws of the streams (GCC 15.2 Release at 962e0e2b). The queue's ceiling, which is what the finding is about, is 256
+    // under every one.
     Scenario s(1415);
     auto a = s.b().add_station("a", dcf_station(0.0, 1, 2, "constant (0.0008)", 0.1));
     (void)s.b().add_station("b", dcf_station(10.0, 2, 1, "constant (1)", 1000.0));
     REQUIRE(s.n().run_until(SimTime::from_seconds(2.0)).has_value());
     CHECK(largest(s.stat_values(a.mac, stat::kQueueSize)) == 256.0);           // reference: 256
-    CHECK(s.mac_of(a)->dropped_overflow() == 170);                        // reference: 176
+    CHECK(s.mac_of(a)->dropped_overflow() == 188);                        // reference: 176
 }
 
 TEST_CASE("W41, W42: the traffic statistics count a frame at its packet's total, PLCP overhead "

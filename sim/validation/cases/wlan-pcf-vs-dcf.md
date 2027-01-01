@@ -193,6 +193,54 @@ capture, not a finding: at twenty runs a side it is inside the rule, and the rul
 make it one. The scenario's own point is reproduced: a contending station waits 0.045 s end to end
 on ours where a polled one waits 0.010 to 0.034 s.
 
+### 5.1 Under the name key (2026-12-31)
+
+Since 2026-12-31 a module's random stream is keyed by its name and not by its object id
+(`sim/docs/rng.md`), so the declared twenty seeds are another draw on our side and every figure
+of ours above moved. The table above stays as the draw the bands were derived with; the bands
+were not re-derived. Our twenty runs again, GCC 15.2 Release built at `8ec794b9`, the gate's
+own comparison (`ctest -j4 -L "long|agreement"`, one run):
+
+| statistic | ours | ref | diff | verdict |
+|---|---|---|---|---|
+| global load | 3.291e+05 | 3.3136e+05 | -0.68 % | pass |
+| global throughput | 3.2911e+05 | 3.3134e+05 | -0.67 % | pass |
+| global delay | 0.025347 | 0.026188 | -3.21 % | pass |
+| global media access delay | 0.012333 | 0.012765 | -3.38 % | pass |
+| `PCF_wkstn 1` delay | 0.013248 | 0.013393 | -1.08 % | pass |
+| `PCF_wkstn 1` media access delay | 0.0038071 | 0.0038198 | -0.33 % | pass |
+| `PCF_wkstn 2` delay | 0.01024 | 0.010315 | -0.73 % | pass |
+| `PCF_wkstn 2` media access delay | 0.0036348 | 0.0036796 | -1.22 % | pass |
+| `DCF_wkstn 3` delay | 0.046659 | 0.049989 | -6.66 % | pass |
+| `DCF_wkstn 3` media access delay | 0.012855 | 0.012589 | +2.11 % | pass |
+| `DCF_wkstn 4` delay | 0.047183 | 0.048569 | -2.85 % | pass |
+| `DCF_wkstn 4` media access delay | 0.012602 | 0.013293 | -5.20 % | pass |
+| `PCF_wkstn 5` delay | 0.015929 | 0.01628 | -2.16 % | pass |
+| `PCF_wkstn 5` media access delay | 0.0036748 | 0.0036934 | -0.50 % | pass |
+| `PCF_wkstn 6` delay | 0.01242 | 0.012608 | -1.50 % | pass |
+| `PCF_wkstn 6` media access delay | 0.0038405 | 0.0039718 | -3.30 % | inconclusive |
+| `PCF_wkstn 7` delay | 0.02375 | 0.02415 | -1.66 % | pass |
+| `PCF_wkstn 7` media access delay | 0.0048884 | 0.0048581 | +0.62 % | pass |
+| `PCF_wkstn 8` delay | 0.033406 | 0.034382 | -2.84 % | pass |
+| `PCF_wkstn 8` media access delay | 0.0061985 | 0.0062908 | -1.47 % | pass |
+| `AP` media access delay | 0.01758 | 0.018322 | -4.05 % | pass |
+
+`summary: 20 pass, 0 fail, 1 inconclusive`. Whether that is the key or the draw was measured
+before it was accepted, by re-drawing both keys: the name key with a salt mixed into the hash
+(16 salts) and the old object-id key at `cae27278` with a salt mixed into the stream id (17),
+twenty seeds each, GCC 15.2 Release. Old key: 13 runs read 21 pass, 2 read 20 and 2 read 19.
+Name key: 14 read 21 and 2 read 20. No fail and no error in the 33. In 32 of them (16 a key)
+no statistic of the 21 differs between the two keys by two standard errors (largest Welch t
+1.77). The eight inconclusives are all media access delays: `PCF_wkstn 6` four times,
+`PCF_wkstn 2` twice, `PCF_wkstn 8` and `DCF_wkstn 3` once each. Six runs of the 33 fell below
+21 pass. So main's 21 was one favourable draw and this 20 is another draw, not a change.
+
+What the 32 runs show besides is that ours reads LOW under both keys: the global load 0.56 %
+(old key) and 0.57 % (name key) under the reference's on average and under it in 32 of 32,
+the global delay 3.45 and 3.20 % under, the access point's media access delay 4.56 and 4.28 %.
+That is no longer "a pattern worth watching": it is finding K212 of
+`sim/docs/reference-findings.md`, open, cause unknown.
+
 ## 6. The gate
 
 A long gate, of one test per seed and one comparison:
@@ -220,6 +268,12 @@ and read "21 without reference". MEASURED again 2026-12-30 on the merge with mai
 read "21 pass, 0 fail, 0 inconclusive, 0 without reference, 0 error". Our twenty runs gave the
 numbers of section 5 to the digits shown there.
 
+**What the comparison must read, since 2026-12-31.** Until then
+`netlab_validate_suite_long_wlan_pcf_vs_dcf` demanded exactly 21 pass. It now demands no fail,
+no error and at most 2 inconclusive, which is what the 33 runs of section 5.1 gave: 27 read 21
+pass, 4 read 20 and 2 read 19 (old key 13, 2 and 2 of 17; name key 14, 2 and 0 of 16), every
+inconclusive a media access delay. A fail, an error or a third inconclusive fails the gate.
+
 Two shorter tests stay in the normal suite: `netlab_wlan_pcf_smoke` (two seconds of seed 1415, every
 MAC delivering) and `netlab_wlan_pcf_determinism` (the same two seconds at 1, 2 and 4 threads, the
 same event count and the same samples bit for bit in every series the case compares).
@@ -227,5 +281,8 @@ same event count and the same samples bit for bit in every series the case compa
 ## 7. What is left
 
 Nothing for the case itself. W35's stage is in every refmac pipeline and W35 is closed
-(2026-12-30). The DCF-low pattern of section 5 is a note to recheck against a second capture, not
-a finding.
+(2026-12-30). The DCF-low pattern of section 5 was a note to recheck against a second capture;
+since 2026-12-31 it is finding K212, measured under 32 re-draws (section 5.1). The reference's
+twenty runs are themselves one draw, with a standard error of 0.20 % on the global load, so a
+second capture is still what would say how much of K212 is the reference's draw; on our side
+the first place to look is the sources, since load is offered traffic.

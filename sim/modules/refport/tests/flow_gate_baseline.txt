@@ -676,6 +676,8 @@ oms_bkg_util.ex.c
 #   sna_host.pr.c:898 -Wsometimes-uninitialized: variable 'job_ptr' is used uninitialized whenever '||' condition is tr
 #   sna_sess_cntl.pr.c:302 -Wsometimes-uninitialized: variable 'server_app_objid' is used uninitialized whenever 'if' condit
 #   sna_sess_cntl.pr.c:294 -Wsometimes-uninitialized: variable 'server_app_objid' is used uninitialized whenever 'if' condit
+#     (:302 and :294 are finding K163: Clang at -O3 turned the read into a nil process handle;
+#     the file is compiled with -ftrivial-auto-var-init=pattern since 2027-01-01, not patched)
 #   sna_sess_cntl.pr.c:613 -Wconditional-uninitialized: variable 'sess_record_ptr' may be uninitialized when used here
 #   sna_sess_cntl.pr.c:889 -Wsometimes-uninitialized: variable 'ru_pkptr' is used uninitialized whenever switch case is take
 #   tpal_api.ex.c:469 -Wsometimes-uninitialized: variable 'tpal_objid' is used uninitialized whenever 'if' condition is

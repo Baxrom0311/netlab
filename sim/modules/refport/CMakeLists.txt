@@ -2258,3 +2258,32 @@ set_property(SOURCE ref/src/oms_ext_file_support.ex.c ref/src/ams_atm_support_v3
 set_property(SOURCE ref/src/ams_atm_call_control.pr.c TARGET_DIRECTORY netlab_refport
   APPEND PROPERTY COMPILE_OPTIONS $<$<C_COMPILER_ID:GNU>:-Wno-array-bounds>
   $<$<C_COMPILER_ID:GNU>:-Wno-stringop-overflow>)
+#
+# -ftrivial-auto-var-init=pattern, both compilers, one file: sna_sess_cntl.pr.c. Not a warning this
+# time but a behaviour, and finding K163. sna_sess_cntl_strm_ids_get (:224-328) declares
+# `Objid server_app_objid;` with no initialiser, assigns it only when the "sna_server" discovery
+# finds exactly one record (:302-308), and then tests `server_app_objid != OPC_OBJID_INVALID` (:318) on
+# every path. Alone in a node -- the bulk smoke test -- the discovery finds none and the test reads
+# an unassigned local. A Debug build reads whatever the stack holds there, and the GCC Debug
+# smoke test passed. Clang at -O3 treats a branch on that value as undefined, concludes the
+# path cannot happen, and folds `else if (record_handle_list_size == 1)` (:302) to true: the empty
+# list's head goes to oms_pr_attr_get as a nil handle and K179's refusal ends the process.
+# Measured 2027-01-01 at 1dd46a8c: Clang 21.1.8 Release aborted 3 of 3 runs, the two sna_sess_cntl
+# cases and no other; Clang Debug with this option on every file passed every case.
+# The reference's C stays verbatim. The option gives the local a fixed value before the code runs,
+# which removes the undefined branch in every build type; `pattern` rather than `zero` because a
+# pattern value (0xAA.. under Clang, 0xFE.. under GCC) is negative and names no object, so
+# oms_tan_neighbor_streams_find finds no stream and sets both indices to OMSC_TAN_STRM_INVALID --
+# what the reference does for any stack value that is not OPC_OBJID_INVALID and not a module joined
+# to this one -- where zero is object id 0, which can be a real module.
+# The file is named by a filter over the target's sources rather than by its path, because
+# bulk_import.py reads every ref/src path of this file as a hand-compiled model (refport_models)
+# and sna_sess_cntl is the bulk import's (cmake/bulk_models.cmake); the configure stops if the
+# filter finds nothing, so the measure cannot drop out unnoticed.
+get_target_property(_netlab_k163_sources netlab_refport SOURCES)
+list(FILTER _netlab_k163_sources INCLUDE REGEX "/sna_sess_cntl\\.pr\\.c$")
+if(NOT _netlab_k163_sources)
+  message(FATAL_ERROR "K163: sna_sess_cntl.pr.c is not a source of netlab_refport")
+endif()
+set_property(SOURCE ${_netlab_k163_sources} TARGET_DIRECTORY netlab_refport
+  APPEND PROPERTY COMPILE_OPTIONS -ftrivial-auto-var-init=pattern)

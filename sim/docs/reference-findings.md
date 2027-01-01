@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 109
+    open findings: 113
 
 ## Settled by a reading, and NOT a finding
 
@@ -4923,6 +4923,24 @@ should not spend it again.
   agree on.
 - **What would settle it:** more seeds on the reference side. At 200 runs the standard error of
   its station rate would be near 0.004, and 2.03 against 2.00 would be eight of them.
+- **Under other draws, 2026-12-31.** The "six switch rates are inconclusive" of the title was
+  the verdict of one draw, the one the object-id stream key gave the declared seeds; "ours
+  happens to sit low, 13.143" above is that draw. With streams keyed by name
+  (`sim/docs/rng.md`) the declared seeds read 21 pass in all three cases. The finding itself
+  does not depend on the draw: over 16 re-draws of every stream (the name key with a salt,
+  twenty seeds each; producer `netlab-validate run <case>`, GCC 15.2 Release, branch
+  `sim/rng-stream-key-note` with the library code of `ef1bb626`) `SWITCH A` of `stb-initial`
+  receives 13.312 frames a second on average, which is the configured 13.333 to 0.2 %, and
+  reads under the reference's 13.593 in 16 of 16, by 1.36 to 3.57 %, 2.06 % on average;
+  `SWITCH B` by 2.22 % (1.13 to 3.62), `ROOT` by 1.69 % (0.99 to 2.91), each in 16 of 16. In
+  `stb-new-root` and `stb-new-port-path-cost` the same switches read 1.1 to 2.1 % under on
+  average, again in 16 of 16. How many of the 21 numbers of a case the band calls inconclusive
+  is the draw's: `stb-initial` 0 in 14 re-draws, 2 in one and 7 in one; `stb-new-root` 0 in 15
+  and 2 in one; `stb-new-port-path-cost` 0 in 14, 2 in one and 4 in one; no fail in any. The
+  three gates in `sim/modules/validate/CMakeLists.txt` state that spread since the same day:
+  no fail, and at most 7, 2 and 4 inconclusive. The caps are wide because of one re-draw of the
+  16, the one that gave 7, 2 and 4 together; `stb-initial`'s 16 counts are 14 times 0, once 2
+  and once 7.
 
 ### W51 — the kernel wrote no statistic of its own for a queue module; the reference's writes the queue's size at every insertion and removal and the queuing delay at every removal
 
@@ -5387,6 +5405,13 @@ should not spend it again.
   Its throughput in that window is inside its band in both (+0.10 %), and its delay over
   [10, 180) as well. Producer as for W63, Release GCC 15.2, 2026-12-31.
 - **Observable:** Background-2's delay.
+- **Under other draws, 2026-12-31.** With streams keyed by name (`sim/docs/rng.md`) the declared
+  seeds read +1.71 %, 4.1 standard errors, inside a 2 % band (`24784f33`, GCC 15.2 Release). The
+  title's 3.2 to 3.5 % was the old key's draw, the top of its range: over nine draws of each key
+  (its own and 8 re-draws, the name key at `24784f33` and the old one at main `e2ace695`; `sim/validation/cases/wlan-11e-study.md`, section 11.1) the
+  difference is +2.77 % on average under the old key (1.79 to 3.47; mean z 4.86; outside its band
+  in 5 of 9) and +2.55 % under the name key (1.71 to 3.09; mean z 4.72; outside in 4 of 9). The
+  difference is in all 18 runs; which side of the band it falls is the draw's.
 
 ### T17 — the go-back-N resend does not write the retransmission count here
 
@@ -7228,6 +7253,15 @@ should not spend it again.
   against 5) did not show a deficit of this size.
 - **Closing it** is a decision: reproduce the reference's bounded sampler, which first needs the
   bound's dependence on the arguments measured, or keep the exact one and say so.
+- **Under other draws, 2026-12-31.** The verdict of the gate, one INCONCLUSIVE, was one draw's.
+  Over 16 re-draws of every stream on our side (the name key with a salt, `sim/docs/rng.md`;
+  twenty seeds each; producer `netlab-validate run dist-outcome-visualizer`, GCC 15.2 Release,
+  branch `sim/rng-stream-key-note` with the library code of `ef1bb626`) our mean of
+  `gamma (1, 1)` is above the reference's 0.985342 in 16 of 16, by 0.91 to 1.93 %, 1.49 % on
+  average: the difference is the sampler's and not the draw's. The 2 % band calls it
+  inconclusive in 8 of the 16 and a pass in 8, so the gate
+  (`netlab_validate_case_dist_outcome_visualizer`) accepts either since the same day, and
+  with streams keyed by name the declared seeds read 8 pass.
 
 ### U1 — op_stat_valid means "this statistic is being probed" there and "the handle parses" here
 
@@ -14907,6 +14941,46 @@ should not spend it again.
 - **Tests:** `netlab_refport_refuses_pr_attr_get_nil_handle`
   (`sim/modules/refport/tests/test_ip_view_loopback.cpp`, the call as `umts_gtp.pr.c:449` makes it).
 
+### K163 — sna_sess_cntl reads an unassigned object id when its node has no SNA server, and Clang's optimiser turns that into a nil process handle
+
+- **Module:** refport (bulk import; `sim/modules/refport/CMakeLists.txt`, the last block)
+- **Status:** open 2027-01-01, VERIFIED by measurement: Clang 21 Release aborted the bulk smoke
+  test on it in 3 runs of 3, and passes with the measure below; what the reference's own build does
+  with the unassigned value is not measured
+- **Reference:** `sna/sna_sess_cntl.pr.m` as op_mko generated it
+  (`sim/modules/refport/ref/src/sna_sess_cntl.pr.c`, line numbers ours):
+  `sna_sess_cntl_strm_ids_get` (:224-328) declares `Objid server_app_objid;` without an initialiser
+  (:232), assigns it only when the discovery of "protocol" = "sna_server" in its node finds exactly
+  one record (:302-308), and then tests `server_app_objid != OPC_OBJID_INVALID` (:318) on every
+  path, calling `oms_tan_neighbor_streams_find` with it when the test holds. A node with no SNA
+  server -- or with two -- reads an unassigned local. `netlab_refport_flow_gate` has recorded the
+  site since the bulk import (`sim/modules/refport/tests/flow_gate_baseline.txt`, :294 and :302,
+  -Wsometimes-uninitialized).
+- **Ours:** the file is compiled with `-ftrivial-auto-var-init=pattern`
+  (`sim/modules/refport/CMakeLists.txt`, the last block) and nothing else changed;
+  the reference's C stays verbatim. Before the measure: GCC Debug read whatever the stack held and
+  the smoke test passed; Clang at -O3 treats the branch on the unassigned value as undefined,
+  assumes the path cannot be taken, and folds `else if (record_handle_list_size == 1)` (:302) to
+  true, so the head of the empty discovery list goes to `oms_pr_attr_get` (:308) as a nil handle
+  and K179's refusal ends the process. Measured 2027-01-01 on main at 1dd46a8c, Clang 21.1.8:
+  Release, 3 aborts in 3 runs of `netlab_refport_bulk_smoke`, and run case by case the two
+  sna_sess_cntl cases failed and no other; Clang Debug (ASan, UBSan) with
+  `-ftrivial-auto-var-init=pattern` on every file passed every case.
+- **What differs:** with the measure, a node with no SNA server gives the local a pattern value
+  (bytes 0xAA under Clang, 0xFE under GCC), which is negative and names no object, so
+  `oms_tan_neighbor_streams_find` finds no stream either way and sets `instrm_from_serv` and
+  `outstrm_to_serv` to OMSC_TAN_STRM_INVALID (-1). The reference does the same for any stack value
+  that is neither OPC_OBJID_INVALID nor a module joined to this one by a stream; for
+  OPC_OBJID_INVALID it skips the call and leaves both state variables as allocated. `pattern`
+  rather than `zero` because object id 0 can be a real module. A node with exactly one SNA server
+  assigns the value and is unaffected.
+- **Observable:** in a node without an SNA server only: which stream index the session layer
+  takes for its server (`HIGHER_LAYER_ARRIVAL`, :52); before the measure, under Clang Release, the
+  run ended at the first invocation.
+- **Tests:** `netlab_refport_bulk_smoke` ("sna_sess_cntl reaches its wait" and "sna_sess_cntl is
+  the same at 1 and 2 threads", red under Clang Release before the measure), and
+  `netlab_refport_flow_gate`, which holds the site's count.
+
 ### K180 — this product's IP assigns no address to an "Auto Assigned" interface, so an IP node's loopback has none unless one is configured
 
 - **Module:** ip (`sim/modules/ip/src/iface_plan.cpp`, `sim/modules/ip/src/config.cpp`), and
@@ -16549,6 +16623,107 @@ should not spend it again.
   The log holds no report of this class for any other function.
 - **Tests:** none asserts it; any Clang run of `netlab_refport_tests` or
   `netlab_device_coverage_tests` shows it.
+
+### K212 — on the reference's PCF_vs_DCF ours reads low, offered load included, whatever random streams the modules are given
+
+- **Module:** validate (the case `wlan-pcf-vs-dcf`), refport (the reference's WLAN MAC), apps
+  (`bursty_source`, the case's traffic source)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown and not looked
+  for. No statistic of the case fails; this is a bias inside the bands, seen only because the
+  case was run under 32 assignments of random streams to modules where its gate runs one
+- **Reference:** `wireless_lan/wlan_mac.pr.c` under `bursty_source.pr.c`, as the reference ran
+  them in its own PCF_vs_DCF: the twenty-run capture of 2026-12-24
+  (`sim/validation/cases/wlan-pcf-vs-dcf.md`, section 3). Those twenty runs are one draw
+  themselves: the standard error of the reference's mean global load is 0.20 % of it (660 of
+  331 357 bit/s), so our -0.56 % is 2.8 of the REFERENCE's own standard errors and a second
+  capture could move the centre this finding is measured from.
+- **Ours:** `sim/modules/validate/src/case_wlan_pcf.cpp`, the same twenty seeds.
+- **What differs:** the twenty-seed means, over many re-draws. Measured 2026-12-31, GCC 15.2
+  Release (a Release build writes the same reports as the Debug one, byte for byte): the
+  twenty seeds under 16 salts of the object-id stream key at `cae27278` and under 16 salts of
+  the name key at `962e0e2b` (`sim/docs/rng.md`; the salts are a measurement patch, not
+  committed). Mean and standard deviation over the 16 salts, as a difference from the
+  reference's mean, and in how many of the 16 ours was below it:
+
+  | statistic | object-id key | name key |
+  |---|---|---|
+  | global load | -0.56 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
+  | global throughput | -0.55 ± 0.17 %, 16 of 16 | -0.57 ± 0.20 %, 16 of 16 |
+  | global delay | -3.45 ± 1.67 %, 16 of 16 | -3.20 ± 1.07 %, 16 of 16 |
+  | global media access delay | -3.66 ± 1.78 %, 16 of 16 | -3.39 ± 1.14 %, 16 of 16 |
+  | `AP` media access delay | -4.56 ± 2.02 %, 16 of 16 | -4.28 ± 1.30 %, 16 of 16 |
+  | `DCF_wkstn 3` delay | -6.32 ± 2.92 %, 16 of 16 | -5.73 ± 2.18 %, 16 of 16 |
+  | `DCF_wkstn 4` delay | -5.03 ± 3.15 %, 15 of 16 | -4.42 ± 2.44 %, 16 of 16 |
+  | `PCF_wkstn 6` media access delay | -1.96 ± 0.80 %, 16 of 16 | -1.80 ± 0.67 %, 16 of 16 |
+  | `PCF_wkstn 2` media access delay | -1.02 ± 0.74 %, 15 of 16 | -1.12 ± 0.47 %, 16 of 16 |
+  | `PCF_wkstn 8` delay | -3.76 ± 2.52 %, 15 of 16 | -3.85 ± 2.24 %, 14 of 16 |
+
+  The two keys give one distribution (no statistic of the 21 differs between them by two
+  standard errors; the largest is 1.77), so this is not something a stream key does.
+- **Observable:** the case's comparison. At twenty seeds it reads 19 to 21 of 21 equivalent
+  inside the bands depending on the draw (27, 4 and 2 of 33 runs), never a fail; the
+  statistics that go inconclusive are media access delays reading low.
+- **Where to look first:** the offered load. It is what the sources generate, it is the least
+  noisy of the 21, and less traffic alone lowers every delay beside it. Whether
+  `bursty_source` draws its on and off periods and interarrivals as the reference's does at
+  this scenario's attributes has not been compared draw for draw. The case document called the
+  same lean "a pattern worth watching across a second capture, not a finding" at one draw.
+
+### K213 — a saturated half-duplex hub of ours carries 1.31 times the textbook efficiency, and the test's 1.3 held by one draw
+
+- **Module:** ethernet (`EthernetMac`, the hub)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown. Not known to
+  be a defect: the bound the measurement exceeds is a textbook approximation, not the
+  reference and not a derivation
+- **Reference:** `ethernet/ethernet_mac_v2.pr.c`, the reference's CSMA/CD MAC, which has NOT
+  been run on this topology; that run is what would settle this
+- **Ours:** `sim/modules/ethernet/src/mac.cpp` (`EthernetMac::backoff_enter`), measured by
+  `sim/modules/ethernet/tests/test_hub.cpp`, "saturated shared medium: utilisation against the
+  textbook efficiency": eight stations on a hub at 10 Mbit/s, 5 us links, 368-bit payloads,
+  every station always with a frame ready, 50 ms.
+- **What differs:** the test compares the measured efficiency with `1 / (1 + 5a)` (Kurose and
+  Ross; `a` the propagation time over the transmission time; 0.5353 here) and allowed 30 %
+  either way. Measured 2026-12-31, GCC 15.2 Release at `962e0e2b`, under 20 re-draws of the
+  random streams (a salt in the stream key, a measurement patch, not committed): efficiency
+  0.7035 with a standard deviation of 0.0063, minimum 0.692, maximum 0.715 -- 1.31 times the
+  formula, and over 1.3 times it in 17 of the 20. On main the one seed the test ran gave
+  0.69581 against the bound 0.69591: it passed by 0.0001, by its draw.
+- **Observable:** `netlab_ethernet_tests`. The original assertion is kept as `CHECK_NOFAIL` and
+  reports; beside it the measured distribution is asserted over eight fixed seeds (mean within
+  0.69 to 0.72, each within 0.68 to 0.73), for regression only.
+- **What would settle it:** the reference's own MAC on the same hub and load, through the
+  oracle; or a closed form for binary exponential backoff with eight saturated stations at
+  this `a` in place of the one-line approximation, which is expected to be beaten and does not
+  say by how much.
+
+### K214 — two hidden senders at light load lose a tenth of their transmissions without RTS/CTS, where the test's comment says almost nothing collides
+
+- **Module:** wireless (`WlanMac`, the DCF this product wrote; not the reference's MAC)
+- **Status:** open 2026-12-31, VERIFIED BY RUNNING IT -- measured, cause unknown. Not known to
+  be a defect: the 0.9 the measurement falls under rests on a sentence of the test, not on the
+  reference or a derivation
+- **Reference:** `wireless_lan/wlan_mac.pr.c`, the reference's MAC, which has NOT been run on
+  this topology; that run is what would settle this
+- **Ours:** `sim/modules/wireless/src/mac.cpp`, measured by
+  `sim/modules/wireless/tests/test_hidden_terminal.cpp`, section "lightly loaded, where RTS/CTS
+  is only overhead": two senders hidden from each other, one receiver in range of both,
+  exponential interarrivals of mean 0.2 s each, 10 s, RTS threshold None.
+- **What differs:** the test's reasoning is that at 5 MSDUs a second each the chance of an
+  overlap is a couple of percent, "so almost nothing collides and both schemes deliver
+  essentially everything", and it required delivered over transmitted above 0.9. Measured
+  2026-12-31, GCC 15.2 Release at `962e0e2b`, under 20 re-draws of the random streams (the
+  same measurement patch as K213): 0.896 with a standard deviation of 0.052, minimum 0.756,
+  maximum 0.962, and under 0.9 in 10 of the 20. On main the one seed gave 0.917. With RTS/CTS
+  the same runs give 0.94 to 0.98. A guess, not measured: the ratio counts transmissions, and
+  one hidden collision breeds more, because the first contention window (31 slots of 20 us)
+  is shorter than the 1.7 ms frame, so two retries drawn independently overlap again more
+  often than not.
+- **Observable:** `netlab_wireless_tests`. The original assertion is kept as `CHECK_NOFAIL` and
+  reports; beside it the measured distribution is asserted over eight fixed seeds (mean within
+  0.85 to 0.95, none under 0.70), for regression only.
+- **What would settle it:** the reference's MAC on the same three stations, through the
+  oracle; or the expected number of transmissions per MSDU for two hidden senders with this
+  contention window and frame length, worked out, in place of the sentence.
 
 ### K240 — `ip_addr_v4.ex.c` was compiled without `OPD_DES`, so its fatal errors printed and carried on
 
