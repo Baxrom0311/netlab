@@ -183,6 +183,14 @@ cmake -S sim -B build-gates -G Ninja -DCMAKE_BUILD_TYPE=Release <the three FETCH
 ninja -C build-gates netlab-gates && ctest --test-dir build-gates -j4 -L "long|agreement|extended"
 ```
 
+**All three legs in one job: `sim/tools/dev/gates.sh <worktree> <base-ref> <legs>` (since
+2027-01-01).** The legs are `debug`, `release` and `clang`, or `all`. Each leg builds a fresh tree
+under `TMPDIR` with the filters above, and deletes it before the next leg starts. `release` also
+builds `<base-ref>` and compares the reports with `sim/tools/opnet/validation_moves.py`. The script
+writes one `summary.txt`. It refuses to start below `NL_MIN_FREE_GB` of free disk or with `TMPDIR`
+on a tmpfs. Submit it through `nl-heavy` as its header shows; its exit status says pass (0), fail
+(3) or passed-but-something-moved (4).
+
 **Build `netlab-gates`, not `netlab-validate` (changed 2026-12-31 and 2027-01-01).** The target
 builds every binary a `long`, `agreement` or `extended` test runs. `netlab-validate` alone does not
 build them all: since 2026-12-31 the BBR fairness sweep `netlab_tcp_bbr_fairness_sweep` (label
