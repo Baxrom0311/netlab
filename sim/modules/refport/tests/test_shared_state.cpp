@@ -82,9 +82,14 @@ TEST_CASE("the shared objects are the audit's, and every model of one is confine
     CHECK(std::find(dist->models.begin(), dist->models.end(), "simple_jammer_source") != dist->models.end());
     // Written during the run by the ATM configuration node and read by the switches' call set-up:
     // `network` since 2026-12-29 (ref_state_kinds.tsv), and so shared between the two readers.
+    // Since sim/atm-spvc the writer is ported too: atm_spvx_conf sets it
+    // (ref/src/atm_spvx_conf.pr.c:793), and the two models that create it reach the object through
+    // it: the configuration node, and call control, which creates the parser when there is no node.
     const auto routes = find("ams_atm_global_support.ex.c:atm_vc_record_routes");
     REQUIRE(routes != shared.end());
-    CHECK(routes->models == std::vector<std::string_view>{"ams_atm_call_src_v3", "ams_atm_signaling"});
+    CHECK(routes->models == std::vector<std::string_view>{"ams_atm_call_control", "ams_atm_call_src_v3",
+                                                          "ams_atm_signaling", "atm_spvx_conf",
+                                                          "oms_atm_spvx_conf"});
 }
 
 TEST_CASE("every shared object is a confinement the partitioners honour", "[refport][K50]") {

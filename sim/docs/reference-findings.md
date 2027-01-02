@@ -13671,12 +13671,16 @@ should not spend it again.
   and a call may be processed (`:1977-1985`, `:2535-2543`), so they always take a call from it.
 - **Observable:** in the reference, by this reading, a run whose SPVC configuration says sequential
   set-up and which has a second SPVC to set up from one node while the first is pending ends in
-  a fault at `:812`. Not here: nothing in this tree sets the mode to 1 -- `atm_spvx_conf` is not
-  ported, the mode's default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and
-  `ams_atm_spvx_setup_mode_set`'s one caller is `sim/modules/refport/tests/atm_tier2_c_probe.c`,
-  with 3. **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode
-  and two SPVCs from one source.
-- **Tests:** none; nothing in this tree reaches it.
+  a fault at `:812`. Until sim/atm-spvc nothing in this tree set the mode to 1: the mode's
+  default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and `atm_spvx_conf` was not
+  ported. It is now (`sim/docs/atm.md`, section 20), and an `ATM_SPVx_Config` node whose `SPVX
+  Demand Sequencing` `Mode` is 1 sets the mode at begsim (`ref/src/atm_spvx_conf.pr.c:5933`), so
+  the path is reachable here. No test runs it: `tests/test_atm_spvc.cpp` reads the mode every call
+  control holds at 0.5 s, before the first of its two SPVCs from one source starts at 1.0 s.
+  **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode and two
+  SPVCs from one source, the network of `tests/test_atm_spvc.cpp` run past 1.0 s.
+- **Tests:** none reach the fault. `netlab_refport_tests "[spvc_order]"` pins that the mode is 1
+  at every call control in that network.
 
 ### K124 — the ATM cell was declared with an inherited `payload`: ours charged 808 bits a cell, the reference 424
 
@@ -13858,6 +13862,35 @@ should not spend it again.
   every sample identical to the unpartitioned run); `netlab_refport_tests "[K50]"` ("every shared
   object is a confinement the partitioners honour": one constraint per object, and a node of
   `dist_source` with one of `simple_jammer_source` in one group).
+
+### K127 — two leaks of the SPVC parse path: atm_spvx_conf's discovery list, and the argument memory call control gives it
+
+- **Module:** refport (atm)
+- **Status:** open 2027-01-02, VERIFIED by LeakSanitizer on the reference's code compiled verbatim
+  (GCC 15.2 Debug ASan, `netlab_refport_tests "[spvc]"` with the suppression below off), and by a
+  reading. This is the reference's defect, and it is not patched.
+- **Reference:** (a) `atm/atm_spvx_conf.pr.c:2939` (`oms_atm_pvx_conf_obtain_source_module` creates
+  `process_handle_list_ptr` with `op_prg_list_create`), `:2945-2948` (discovers the node's call
+  control processes into it), `:2952-2965` (with exactly one, returns its module with `FRET` and
+  frees neither the list nor its cell). Only the path that finds none empties the list
+  (`:3050-3056`), and even that path leaves the list header.
+  Callers: `:2845` (once per SPVC woken up), `:3519` and `:4927` (once per hop of a preferred
+  route). (b) `atm/ams_atm_call_control.pr.c:1448` (`ams_cc_spvx_conf_spawn`, with no
+  configuration node: `dummy_ptr = op_prg_mem_alloc (sizeof (int))`), `:1452` (passed to
+  `op_pro_invoke` as the parser's argument memory). The parser only tests it against nil
+  (`atm/atm_spvx_conf.pr.c:5700-5701`), and nothing frees it. Shipped line numbers; our copies are
+  five ahead.
+- **Ours:** `sim/modules/refport/ref/src/atm_spvx_conf.pr.c:2944`, `:2970`,
+  `ams_atm_call_control.pr.c:1453`, `:1457` (verbatim); `sim/modules/refport/tests/test_ip_encap_v4.cpp`
+  (`leak:^oms_atm_pvx_conf_obtain_source_module$` and `leak:^ams_cc_spvx_conf_spawn$`, citing this
+  finding)
+- **What differs:** nothing. (a) Every SPVC whose source node has one call control, which is every
+  node of the ATM library, leaves a list header and one cell unfreed, in the reference as here.
+  (b) One network without a configuration node leaves 4 bytes.
+- **Observable:** in memory only. Measured by LeakSanitizer over the seven `[spvc]` cases: (a) 640
+  bytes in 16 allocations directly and 384 in 16 beneath them, (b) 4 bytes in 1. A process that ends
+  reclaims both, so no result moves.
+- **Tests:** none assert it. The suppressions' comment records the measurement.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
@@ -15180,9 +15213,55 @@ should not spend it again.
 - **Observable:** in a node without an SNA server only: which stream index the session layer
   takes for its server (`HIGHER_LAYER_ARRIVAL`, :52); before the measure, under Clang Release, the
   run ended at the first invocation.
+- **Wider measure, declined:** the same flag on every C file of ref/src was measured and declined
+  (finding K165): it costs nothing measurable and moves no validation statistic, but hides four
+  GCC `-Wuninitialized` sites from the census.
 - **Tests:** `netlab_refport_bulk_smoke` ("sna_sess_cntl reaches its wait" and "sna_sess_cntl is
   the same at 1 and 2 threads", red under Clang Release before the measure), and
   `netlab_refport_flow_gate`, which holds the site's count.
+
+### K165 — `-ftrivial-auto-var-init=pattern` on every reference C file: measured, and declined because it hides uninitialised reads from the census
+
+- **Module:** refport (`sim/modules/refport/CMakeLists.txt`, the last block), bulk import census
+- **Status:** closed 2027-01-01 without a change: measured and declined. VERIFIED by measurement;
+  the evidence is in `/home/user/.cache/buildtmp/k165/` on the build machine (`run-2.log`,
+  `time-*.log`, `bulk_import-tip.diff`, `census-rowdiff.txt`, and the three ASan reports
+  `census-*-run.log`)
+- **Reference:** `sna/sna_sess_cntl.pr.c:302` (finding K163) and the other uninitialised uses
+  the flow gate records in the reference's C, 139 distinct
+  (`sim/modules/refport/tests/flow_gate_baseline.txt`), and the census models' own `.pr.c` it compiles with the same flags
+  (`atm/atm_spvx_conf.pr.c:920`, `tcp/tcp_traffic_analyzer.pr.c:175`, `rip/rip_ng.pr.c:464`).
+- **Ours:** unchanged: K163's rule stays, `-ftrivial-auto-var-init=pattern` for
+  `sna_sess_cntl.pr.c` alone (`sim/modules/refport/CMakeLists.txt`, the last block). The
+  measure tried was the same flag on every `^ref/src/.*\.c$` source of netlab_refport, C only,
+  both compilers; the census inherits it, because `sim/tools/opnet/bulk_import.py` compiles every
+  model with `sink.pr.c`'s command.
+- **What differs:** nothing, since the measure was declined. What it would have changed, measured
+  2027-01-01 on main 2079bf19 against the same tree with the flag (branch
+  sim/ref-autoinit-pattern at 85887021), one uninterrupted run per side, GCC 15.2 and Clang 21.1.8
+  Release, at load 9-45 on a shared machine:
+  - cost: none that the load lets through. netlab_refport built with ccache off: the summed
+    `ref/src` compile time went 72.4 -> 49.3 s with GCC and 32.0 -> 40.2 s with Clang (the GCC
+    side faster with the flag, which only the load explains). The 50 refport and bulk tests that
+    run simulations, summed from the fastest of three runs each: 58.5 -> 58.2 s (GCC, -0.4 %),
+    56.9 -> 59.1 s (Clang, +3.8 %). netlab_refport_flow_gate_cxx, which compiles C++ only and so
+    is not touched by the flag, moved -17 % and +49 % in the same runs: that is the noise.
+  - results: 0 of the 141 validation statistics moved with either compiler. With the flag, both
+    Release trees passed 130 of 130 (`-LE "long|extended"`), 36 of 36 (`-L
+    "long|agreement|extended"`) and `netlab_refport_bulk_smoke` 3 times of 3, with no warning.
+  - the census (`bulk_import.py measure`, GCC Debug with ASan and UBSan) moved 8 rows. Three run
+    outcomes became an ASan stack-buffer-overflow: atm_spvx_conf (which ended the run itself,
+    "Invalid SPVX configuration file") and tcp_traffic_analyzer (which ended it with "Error
+    loading distribution \"\"") overran an unterminated string buffer, and rip_ng's SEGV (K164)
+    became the same overflow. Those three buffers are finding K166. And GCC's `-Wuninitialized`
+    stopped reporting four sites the census recorded: `bridge_mac_relay_entity_v2.pr.c:2783`,
+    `umts_rlc_mac.pr.c:4262` and `umts_rnc_rlc_mac.pr.c:3824` (in two rows), because an
+    auto-initialised variable counts as initialised.
+  Declined for the second: a census that stops seeing uninitialised reads is a worse census, and
+  the one site that needs the measure (K163) already has it.
+- **Observable:** none; recorded so that the measure is not tried again without these numbers.
+- **Tests:** none of its own. `netlab_refport_bulk_smoke` keeps K163's case, and
+  `netlab_bulk_import_doc_current` holds the census as measured without the flag.
 
 ### K180 — this product's IP assigns no address to an "Auto Assigned" interface, so an IP node's loopback has none unless one is configured
 
@@ -16819,9 +16898,12 @@ should not spend it again.
 ### K164 — rip_ng's census row depends on an uninitialised stack buffer: its start time is read from a local no attribute wrote
 
 - **Module:** refport (bulk import census)
-- **Status:** open 2027-01-01, VERIFIED by measurement: the same model, the same harness source
-  and a different link line gave two different alone outcomes; that the buffer is the cause is a
-  reading of the source, PLAUSIBLE
+- **Status:** closed 2027-01-02 by finding K166's measure, VERIFIED by measurement: the census
+  compiles rip_ng.pr.c with `-ftrivial-auto-var-init=zero`, the buffer reads "" when the attribute
+  is absent, and rip_ng gave one digest in every run at 1, 2 and 4 threads (K166). Before it: the
+  same model, the same harness source and a different link line gave two different alone
+  outcomes; that the buffer was the cause was a reading of the source, PLAUSIBLE, and K165's
+  `pattern` measurement confirmed it (the string, unterminated, overran the array under ASan)
 - **Reference:** `rip/rip_ng.pr.c` as op_mko generated it (not in this tree; line numbers of
   `~/opnet_std/std/rip/rip_ng.pr.c`): `ripng_sv_init` (:461) declares
   `char ripng_start_time [80];` without an initialiser (:464), reads the "Start Time" attribute
@@ -16843,8 +16925,82 @@ should not spend it again.
   moves it.
 - **Observable:** the census row's cause for rip_ng, and nothing that the product runs. A model
   in a node whose RIPng Parameters exist writes the buffer before it is read.
+- **Since K166:** the row is rip_ng ending the run itself at its first invocation with "Error
+  loading distribution \"\"", stage run: the outcome main's census recorded on 2026-12-31, which
+  was the stack reading as "". Measured 2027-01-02 with the full census at 7a3df46e.
 - **Tests:** `netlab_bulk_import_doc_current`, which holds `sim/docs/bulk-import.md` to the row
   as measured.
+
+### K166 — three census models read a string attribute into a stack buffer that nothing writes alone, so their rows and digests were whatever the stack held
+
+- **Module:** refport (bulk import census: `sim/tools/opnet/bulk_import.py`, the harness
+  `sim/tools/opnet/bulk/harness_main.cpp`)
+- **Status:** open 2027-01-01, VERIFIED by reading for the three sites and BY RUNNING THEM for the
+  effect and the measure: without the measure tcp_traffic_analyzer's two instances gave different
+  digests at 1 and at 2 threads and from run to run, with it one digest in every run at 1, 2 and 4
+  threads; what the reference's own build reads from those buffers is not measured
+- **Reference:** `atm/atm_spvx_conf.pr.c:920`, `tcp/tcp_traffic_analyzer.pr.c:175` and
+  `rip/rip_ng.pr.c:464`, three process models each reading a string attribute into a `char`
+  array on its stack with no initialiser and using the array without testing the read:
+  - `atm/atm_spvx_conf.pr.c` (`~/opnet_std/std`): `oms_atm_pvx_conf_data_file_read` declares
+    `char pvx_filename[128];` (:920), reads "SPVX Configuration File" of its own module into it
+    (:939), compares it with "NOT_USED" (:942) and hands it to `op_prg_gdf_read` (:945).
+  - `tcp/tcp_traffic_analyzer.pr.c` as op_mko generated it (`~/netlab-oracles/opnet/generated-pr`):
+    `tcp_traf_anal_conf_attr_get` declares `char pkt_proc_delay_dist_args [512];` (:175), reads
+    its NODE's "Segment Processing Delay" into it (:255), compares it with "None" (:258) and hands
+    it to `oms_dist_load_from_string` (:264).
+  - `rip/rip_ng.pr.c` (`~/opnet_std/std`): `ripng_sv_init`'s `char ripng_start_time [80];` (:464),
+    read from "Start Time" of the first "RIPng Parameters" row (:498) and handed to
+    `oms_dist_load_from_string` (:499). That buffer is finding K164's; this entry carries its
+    measure.
+  In a network built from the reference's own node models each attribute exists and is written
+  before it is read. Alone in one processor module, as the census runs a model, it does not exist:
+  the read fails, writes nothing, and the string is what the stack held.
+- **Ours:** `sim/tools/opnet/bulk_import.py` compiles exactly those three files with
+  `-ftrivial-auto-var-init=zero` beside the flags of `ref/src/sink.pr.c` (`ZERO_INIT`, each entry
+  with its reason, and `ZERO_INIT_FLAG`), so each buffer reads "" when the attribute is absent.
+  `zero` rather than `pattern`: "" is the value the stack happened to hold when the first two rows
+  were measured, and `pattern` leaves the string unterminated (all three overran under ASan,
+  finding K165). None of the three files has a GCC warning row the flag could hide. `land` refuses
+  a model whose source the table lists, naming the entry and this finding, because the flag would
+  not travel into `sim/modules/refport/cmake/bulk_models.cmake`; none of the three lands today
+  (atm_spvx_conf is owned by sim/atm-spvc, the other two stop at run).
+- **What differs:** the census's rows for the three, against the reference's undefined read.
+  Measured 2027-01-01, GCC 15.2 Debug with ASan and UBSan, with
+  `sim/tools/opnet/bulk/det_sweep.py` (two instances: the census's `det`, 1 then 2 threads in
+  one process, and the harness's `det-at N`, one process per thread count):
+  - without the measure (`--no-zero-init`), on this branch: tcp_traffic_analyzer passed its run
+    alone and stopped at det, its digests at 1 and 2 threads different (b3961491, 1166
+    bytes / 301d27b9, 981 bytes), first line `state idle invocations 1` / `state init
+    invocations 1`: in the first run the stack's string parsed and the model reached its wait,
+    in the second the load failed. rip_ng took an ASan SEGV in `ripng_sv_init` in every run (K164).
+    atm_spvx_conf gave one digest: its stack happened to read as "".
+  - the same split, measured by shimr on main 71a68ab4 and on its own branch, three runs each
+    (`/home/user/.cache/shimr/log-g5/tta-{main,tip}-{1,2,3}.det.log`): all six runs split, with the
+    same first line, and the digests also differ from run to run at the same thread count (the
+    1-thread digest 1162-1166 bytes).
+  - with the measure: every one of the three gave one digest in every run, in `det` and at 1, 2
+    and 4 threads (atm_spvx_conf 3e2732d3, 878 bytes; rip_ng 814a6aa8, 663 bytes;
+    tcp_traffic_analyzer c3ce6e69, 719 bytes), each model ending the run itself with the
+    error the reference raises for an empty name ("Invalid SPVX configuration file", and "Error
+    loading distribution \"\"" twice).
+  - on this branch at 7a3df46e (main 5d7a289d merged), three runs of each mode: without the
+    measure tcp_traffic_analyzer gave 7 different digests in 15 -- its `det` pair differed in each
+    run and from run to run (1166 and 981 bytes), while its three `det-at` runs agreed (719 bytes:
+    one process per thread count, the stack read as "") -- and rip_ng crashed in all 12; with the
+    measure each of the three gave one digest in 15.
+  - the full census (`bulk_import.py measure` at 7a3df46e) against main's (measured on 0d46665a)
+    moved two rows and no warning: tcp_traffic_analyzer from det ("digest differs between 1 and 2
+    threads", the split above) to run, ending itself at its first invocation with "Error loading
+    distribution \"\""; and rip_ng from an ASan SEGV in `ripng_sv_init` to the same end (stage
+    run in both), the row main's census had before a new link line moved it (K164). At de4791fe,
+    against the census before main's re-measurement, only rip_ng had moved.
+- **Observable:** the census rows of the three models and their determinism stage; nothing the
+  product runs, which compiles none of the three.
+- **Tests:** `netlab_bulk_census_det_sweep` (label `extended`; skipped, code 77, where the
+  reference installation is absent): the three at 1, 2 and 4 threads, three runs each, one digest
+  per model. `netlab_bulk_import_land_tests` (land refuses a listed file) and
+  `netlab_bulk_import_doc_current`, which holds the census as measured.
 
 ### K161 — qos_attribute_definer's five queuing-profile tables are read without their `RED Parameters`
 
@@ -17178,28 +17334,28 @@ should not spend it again.
   includes `prg_mapping.h` first, as `fc_rtebrowse_supp.ex.c` does.
 - **Tests:** `netlab_refport_tests` `[k243]`, `netlab_refport_flow_gate`.
 
-### K244 — `gna_http_sess_info`'s `pkt_id` is a 32-bit integer here and a double in the reference
+### K244 — `gna_http_sess_info`'s `pkt_id` was a 32-bit integer here and a double in the reference
 
 - **Module:** apps (`sim/modules/apps/src/common.cpp`); found 2027-01-01 by
   `netlab_format_agreement_tests` `[k241]`, which compares every declared ICI attribute's kind with
   the reference's format file
-- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kind (the test reports it); no effect
-  on a result today, by reading: nothing of ours writes or reads the attribute
+- **Status:** closed 2027-01-02 by `sim/k244-pkt-id`, VERIFIED BY RUNNING IT -- the K244 test fails
+  on main `32db37f3` (the double is refused) and passes with `pkt_id` declared a double
 - **Reference:** `applications/gna_http_cli.pr.c:867` sets `pkt_id` to the cache packet id
   (`op_ici_attr_set (mgr_ici_ptr, "pkt_id", rcvd_cache_packet_id)`), and
-  `applications/gna_http_sess_info.ic.m` declares it `double`
+  `applications/gna_http_sess_info.ic.m` declares it `double` with no default
   (`sim/tools/opnet/ici_reference_defaults.tsv`).
-- **Ours:** `sim/modules/apps/src/common.cpp:185` declares `FieldDef::int_("pkt_id", 32)`. The
-  HTTP client (`sim/modules/apps/src/http.cpp:188-215`) writes `server_index`, `session_key` and
-  `http_command` and never `pkt_id`: it does not model the reference's cache path, the one writer.
-- **What differs:** the kind. A value of 2^31 or more, which the reference's double holds exactly
-  up to 2^53, would not fit ours.
-- **Observable:** none today. If the cache path is modelled, a cache packet id past 2^31 - 1 would
-  wrap or be refused here where the reference carries it.
-- **Tests:** `netlab_format_agreement_tests` `[k241]`, where it is pinned by this id in
-  `kind_is_an_open_finding()` and fails once it agrees without the pin removed. To close: declare it
-  a double (a one-line change in `sim/modules/apps/src/common.cpp`), red first with a value past
-  2^31 that must round-trip.
+- **Ours:** `sim/modules/apps/src/common.cpp` declares `FieldDef::real("pkt_id")`, with no default,
+  as the file does; until 2027-01-02 it was `FieldDef::int_("pkt_id", 32)`. The HTTP client
+  (`sim/modules/apps/src/http.cpp`) writes `server_index`, `session_key` and `http_command` and
+  never `pkt_id`: it does not model the reference's cache path, the one writer.
+- **What differs:** nothing, now. Before, the attribute refused a double and any value past
+  2^31 - 1, which the reference's double holds exactly up to 2^53.
+- **Observable:** none on a result, then or now: nothing of ours wrote or read the attribute. What
+  the fix makes possible is the cache path: an id past 2^31 now round-trips.
+- **Tests:** `netlab_apps_tests` `[k244]` (`tests/test_http.cpp`: 2^31 + 5 set as a double reads
+  back exactly); `netlab_format_agreement_tests` `[k241]`, which no longer pins it
+  (`kind_is_an_open_finding()` is empty).
 
 ### K245 — five ICI attributes the reference declares as a pointer to a struct carry the value here
 

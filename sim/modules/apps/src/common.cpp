@@ -180,9 +180,12 @@ void register_formats(packet::FormatRegistry& reg) {
                         FieldDef::int_("request packets", 0), FieldDef::string_pseudo("phase name")}});
     }
     if (!reg.find(kFmtHttpSessInfo)) {
+        // applications/gna_http_sess_info.ic.m: `pkt_id` is a double, the cache packet id the
+        // reference's client writes (gna_http_cli.pr.c:867); a 32-bit integer here until 2027-01-02
+        // (finding K244).
         (void)reg.add({std::string(kFmtHttpSessInfo),
                        {FieldDef::int_("server_index", 32), FieldDef::int_("session_key", 32),
-                        FieldDef::int_("http_command", 32), FieldDef::int_("pkt_id", 32)}});
+                        FieldDef::int_("http_command", 32), FieldDef::real("pkt_id")}});
     }
     tpal::register_formats(reg);
 }
