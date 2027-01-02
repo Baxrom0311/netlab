@@ -185,14 +185,40 @@ void dump(char which, const std::vector<std::string>& lines) {
 
 }  // namespace
 
-// The errors each run reports. Run `r`: s1's modules first run at its enable, 2 s, so the INIT
-// state's self interrupts for 1.25 and 1.5 are in the past -- the reference raises "Cannot schedule
-// event for past time" for exactly these two (run-dr.txt). Its third error there, s0.mac's
-// "Process is already within an invocation" at its own write, is finding K190 (2), which ours
-// does not reproduce: ours gives the writer its recovery interrupt.
+// The errors each run reports. Every write by s0.mac that changes the object costs the writer its
+// own interrupt, reported as the reference reports it (finding K190 (2)): one per write, in the
+// order of the writes, a failure's and a recovery's alternating. Run `r`: s1's modules first run
+// at its enable, 2 s, so the INIT state's self interrupts for 1.25 and 1.5 are in the past -- the
+// reference raises "Cannot schedule event for past time" for exactly these two, after the
+// writer's (run-dr.txt :243-258).
 std::vector<std::string> expected_errors(char which) {
-    if (which != 'r') return {};
-    return {"s1.mac: interrupt scheduled in the past", "s1.mac: interrupt scheduled in the past"};
+    const auto writer = [](const char* type) {
+        return std::string("s0.mac: ") + type +
+               " interrupt not executed: the process is already within an invocation (its own write of the condition)";
+    };
+    std::vector<std::string> out;
+    switch (which) {
+    case 'k':
+        out = {writer("fail"), writer("recover")};
+        break;
+    case 'e':
+    case 'l':
+    case 'm':
+        for (int k = 0; k < 5; ++k) {
+            out.push_back(writer("fail"));
+            out.push_back(writer("recover"));
+        }
+        break;
+    case 'c':
+        out = {writer("fail"), writer("fail"), writer("recover"), writer("recover")};
+        break;
+    case 'r':
+        out = {writer("recover"), "s1.mac: interrupt scheduled in the past", "s1.mac: interrupt scheduled in the past"};
+        break;
+    default:
+        break;
+    }
+    return out;
 }
 
 TEST_CASE("the node and link failure probe prints, on our kernel, the lines it is pinned to", "[nlnf]") {
@@ -259,6 +285,82 @@ TEST_CASE("the node and link failure probe's modules answer their input streams 
         "NLNF QUEUED node=s1 module=eth_mac_intf t=2.125 instreams=2 : [1]=empty [0]=waiting",
         "NLNF QUEUED node=s1 module=mac t=2.125 instreams=5 : [3]=empty [0]=empty [2]=empty [5]=empty [4]=empty"};
     CHECK(queued == reference);
+}
+
+// Finding K190 (2): the module that writes a `condition` takes no failure or recovery interrupt of
+// its own for it, and the reference reports each one it could not execute. Measured on every run:
+// s0.mac, network wide like every module of the probe and the writer of every outage, is in no
+// FAILURE or RECOVERY line of run.txt or run-dr.txt, and each run ends with one "Unable to execute
+// intrpt at process ... Process is already within an invocation" per write that changed the
+// object, at the write's time, MOD top.seg.s0.mac, KP op_ima_obj_attr_set: run k 2 (:362-372),
+// e 10, l 10, m 10, c 4, d none, r 1 (run-dr.txt :243-246).
+TEST_CASE("the node and link failure probe's writer takes no interrupt for its own condition write",
+          "[nlnf][k190]") {
+    const std::map<char, std::size_t> writes = {{'k', 2}, {'e', 10}, {'l', 10}, {'m', 10}, {'c', 4}, {'d', 0}, {'r', 1}};
+    for (const auto& [which, n] : writes) {
+        INFO("run " << which);
+        const ProbeRun r = run_probe(which);
+        std::size_t writer_lines = 0;
+        for (const auto& l : r.lines)
+            if ((l.rfind("NLNF FAILURE ", 0) == 0 || l.rfind("NLNF RECOVERY ", 0) == 0) &&
+                l.find(" node=s0 module=mac ") != std::string::npos)
+                ++writer_lines;
+        CHECK(writer_lines == 0);
+        const auto within = static_cast<std::size_t>(std::count_if(r.errors.begin(), r.errors.end(), [](const std::string& e) {
+            return e.rfind("s0.mac: ", 0) == 0 && e.find("already within an invocation") != std::string::npos;
+        }));
+        CHECK(within == n);
+    }
+}
+
+// Finding K190 (3): what a `condition` reads around its change. The reference interrupts before it
+// disables and after it enables, so in every failure and recovery interrupt the failing object
+// still (or already) reads enabled, and a read just before the write answers the old value: every
+// FAILURE and RECOVERY line of run.txt and run-dr.txt prints the node's `cond=1` and the link's
+// value as it stands (1 in its own interrupts), every WRITE that changes the object prints the
+// old value as `before=`, and every WROTE the new one. The four kinds of line are compared with
+// the reference's capture as multisets, per run: their order within the instant is K190 (1).
+namespace {
+std::vector<std::string> reference_lines(char which) {
+    const fs::path dir = fs::path(NLM_DEVICE_LIB_DIR) / ".." / ".." / ".." / ".." / "tools" / "opnet" / "probes" / "node-link-fail";
+    const bool dr = which == 'd' || which == 'r';
+    std::ifstream in(dir / (dr ? "run-dr.txt" : "run.txt"));
+    std::vector<std::string> out;
+    bool on = false;
+    for (std::string l; std::getline(in, l);) {
+        // The capture interleaves the probe's lines with the console's error boxes, which are
+        // written unbuffered: in runs e, l and m the last line of one box, "| T (3.5), EV (n), ...",
+        // is cut after "EV " by the probe's own RECOVERY line (run.txt:569, :849, :1080). The line
+        // is the reference's; the box's prefix is not.
+        if (const auto at = l.find(", EV NLNF "); l.rfind("| T (", 0) == 0 && at != std::string::npos)
+            l = l.substr(at + 5);
+        if (l.rfind("=== NLNF", 0) == 0) {
+            on = l.find(std::string(" ") + which + " output") != std::string::npos;
+            continue;
+        }
+        if (l.rfind("=== ", 0) == 0) on = false;
+        if (on && l.rfind("NLNF ", 0) == 0) out.push_back(l);
+    }
+    return out;
+}
+std::vector<std::string> condition_lines(const std::vector<std::string>& lines) {
+    std::vector<std::string> out;
+    for (const auto& l : lines)
+        for (const char* k : {"NLNF WRITE ", "NLNF WROTE ", "NLNF FAILURE ", "NLNF RECOVERY "})
+            if (l.rfind(k, 0) == 0) out.push_back(l);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+}  // namespace
+
+TEST_CASE("the node and link failure probe reads a condition around its change as the reference does",
+          "[nlnf][k190]") {
+    for (const char which : {'k', 'e', 'l', 'm', 'c', 'd', 'r'}) {
+        INFO("run " << which);
+        const auto ref = reference_lines(which);
+        REQUIRE(!ref.empty());
+        CHECK(condition_lines(run_probe(which).lines) == condition_lines(ref));
+    }
 }
 
 TEST_CASE("the node and link failure probe prints the same twice", "[nlnf]") {

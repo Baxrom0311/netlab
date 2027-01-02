@@ -166,6 +166,48 @@ extern "C" const char* __lsan_default_suppressions() {
            "leak:ams_atm_layer_v3\n"
            "leak:ams_atm_sw_v3\n"
            "leak:ams_atm_trans_v3\n"
+           // The SPVC network of tests/test_atm_spvc.cpp (2027-01-02), the first run of the ATM
+           // switch's device models in this binary. Each line names ONE reference C function, exactly
+           // (anchored), the innermost reference frame of the stacks it covers (ams_mem_alloc, the
+           // reference's allocator wrapper, is skipped: the line names its caller). Measured
+           // 2027-01-02, GCC 15.2 Debug ASan, `netlab_refport_tests "[spvc]"` at 54322ba5. With
+           // none of these lines: 108099 bytes in 2094 allocations, 38404 in 745 direct and 69695
+           // in 1349 indirect, every stack with a reference frame and none of ours alone. Per
+           // line, LeakSanitizer's own "Suppressions used" with them in, over the seven [spvc] cases
+           // (nine networks): bytes in allocations, direct and indirect together. It counts a stack
+           // under the innermost frame any template matches, so a stack that runs through an ATM
+           // switch model counts here when one of these functions is deeper. That is why the 19
+           // lines hold 261027 bytes in 3886: ams_atm_sw_v3, ams_atm_layer_v3 and ams_atm_trans_v3 above
+           // fell from 279480 bytes in 3984 to 252600 in 3120 in the same run. The sites each line
+           // names are the ones its stacks reached first with the lines off.
+           // Finding K50 (b): what a finished network's reference code allocated and did not free
+           // is never given back. For the sixteen lines below, the model keeps it for the run
+           // and no termination block frees it.
+           "leak:^ams_aal5_conn_v3$\n"                // 32576 bytes in 384: ams_aal5_conn_v3.pr.c:660 ICI, :747 PDU list
+           "leak:^ams_neighbor_data_build$\n"         // 33792 bytes in 864: ams_support_v2.ex.c:71, :170, :224
+           "leak:^ams_aal_disp_v3$\n"                 // 40896 bytes in 536: ams_aal_disp_v3.pr.c:714, :810-811, :1077-1078
+           "leak:^ams_atm_dr_route_inc$\n"            // 12480 bytes in 192: ams_atm_dr_v3.pr.c:850-863
+           "leak:^ams_sscop_sv_init$\n"               // 6400 bytes in 160: ams_aal_sscop.pr.c:314, :338-341
+           "leak:^ams_aal_sscop$\n"                   // 5120 bytes in 128: ams_aal_sscop.pr.c:2287-2290, its four queues
+           "leak:^ams_neighbor_desc_add$\n"           // 12672 bytes in 528: ams_support_v2.ex.c:299
+           "leak:^ams_atm_dr_class_cost_update$\n"    // 2304 bytes in 96: ams_atm_dr_v3.pr.c:582, :620
+           "leak:^ams_atm_dr_v3$\n"                   // 59264 bytes in 456: ams_atm_dr_v3.pr.c:1897, :1901, :2100
+           "leak:^ams_atm_call_control_sv_init$\n"    // 1920 bytes in 48: ams_atm_call_control.pr.c:256, :259
+           "leak:^ams_atm_rte_mod_sv_init$\n"         // 1920 bytes in 48: ams_atm_dr_v3.pr.c:223, :226
+           "leak:^ams_atm_mgmt_mod_sv_init$\n"        // 1728 bytes in 24: ams_atm_signaling.pr.c:227
+           "leak:^ams_atm_call_control$\n"            // 960 bytes in 24: ams_atm_call_control.pr.c:2270
+           "leak:^ams_atm_signaling$\n"               // 42336 bytes in 248: ams_atm_signaling.pr.c:1420
+           "leak:^ams_cc_basetraf_spawn$\n"           // 512 bytes in 16: ams_atm_call_control.pr.c:400, ams_basetraf's argument memory
+           "leak:^ams_basetraf$\n"                    // 384 bytes in 16: ams_basetraf.pr.c:672, oms_basetraf_src's argument memory
+           // K50 (b) too, but the reference would have freed these later in the run. The tests stop
+           // at 0.5 s. The wake-up ICI of each SPVC is pending then, and the call control that
+           // receives it at 1.0 s destroys it (ams_atm_call_control.pr.c:2698).
+           "leak:^oms_atm_pvx_conf_wakeup_source_modules$\n"  // 4735 bytes in 85: atm_spvx_conf.pr.c:2858
+           // Finding K127, the reference's own leaks, whatever the run's length: (a) the discovery
+           // list returned without being freed on the one-call-control path; (b) the dummy argument
+           // memory for the parser call control creates, whose one pointer is a local.
+           "leak:^oms_atm_pvx_conf_obtain_source_module$\n"  // 1024 bytes in 32: atm_spvx_conf.pr.c:2944, :2950
+           "leak:^ams_cc_spvx_conf_spawn$\n"          // 4 bytes in 1: ams_atm_call_control.pr.c:1453
            // oms_bgutil_attr_definer decomposes the packet-size string (ref/src/
            // oms_bgutil_attr_definer.pr.c:176) and never frees the list
            "leak:attr_def_bgutil_traf_config_parse\n"

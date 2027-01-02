@@ -7,6 +7,9 @@
 #include <vector>
 
 #include "appnet.hpp"
+#include "netlab/apps/common.hpp"
+#include "netlab/packet/format.hpp"
+#include "netlab/packet/ici.hpp"
 
 using namespace netlab;
 using namespace netlab::apps;
@@ -419,4 +422,22 @@ TEST_CASE("u7: Client Http.Object Response Time stops at 150 object groups", "[h
     // Every object still answers, and the undimensioned global series carries all 151 samples:
     // the ceiling costs the 151st group its own series, not its measurements.
     CHECK(sc.global("HTTP.Object Response Time (seconds)").size() == kStatDimHttpObjectRt + 1);
+}
+
+// Finding K244. applications/gna_http_sess_info.ic.m declares `pkt_id` a double: the reference's
+// HTTP client writes the cache packet id there (gna_http_cli.pr.c:867). Declared a 32-bit integer
+// until 2027-01-02, the attribute took no double at all and no id past 2^31 - 1.
+TEST_CASE("gna_http_sess_info's pkt_id is the reference's double: an id past 2^31 round-trips (K244)",
+          "[http][ici][k244]") {
+    namespace kp = process::kp;
+    packet::FormatRegistry reg;
+    register_formats(reg);
+    const auto fmt = reg.find(kFmtHttpSessInfo);
+    REQUIRE(fmt != nullptr);
+    packet::Ici ici(fmt);
+    constexpr double kId = 2147483653.0;  // 2^31 + 5, exact in a double
+    REQUIRE(kp::op_ici_attr_set_dbl(ici, "pkt_id", kId));
+    const auto back = kp::op_ici_attr_get_dbl(ici, "pkt_id");
+    REQUIRE(back);
+    CHECK(*back == kId);
 }

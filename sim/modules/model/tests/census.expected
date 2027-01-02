@@ -3,17 +3,17 @@
 # netlab_device_coverage_tests compares what it measures with every count here, exactly, and
 # ctest netlab_census_current fails when this file or the block in sim/docs/node-models.md is stale.
 # A merge conflict in this file: take either side, run `netlab_census --write`, review, commit.
-registry 188
+registry 192
 devices 401
 library_models 165
 d0 4
-d1 251
-d2 243
+d1 252
+d2 244
 partial 122
-uncovered 28
-one_short 58
-one_short_d2 36
-one_short_txfree 18
+uncovered 27
+one_short 57
+one_short_d2 35
+one_short_txfree 17
 refused 8
 run_with_transceivers 217
 pt_tx 3609
@@ -43,11 +43,13 @@ model ams_atm_rte
 model ams_atm_signaling
 model ams_atm_sw_v3
 model ams_atm_trans_v3
+model ams_basetraf
 model ams_ipif_v4
 model ams_traf_gen_v3
 model ams_traf_sink_v3
 model application_config
 model at_attribute_definer
+model atm_spvx_conf
 model atm_switch
 model atm_uni
 model bgp
@@ -149,6 +151,8 @@ model no_attributes
 model ns3_wifi_ax_ap
 model ns3_wifi_ax_sta
 model of_datapath_v13
+model oms_atm_spvx_conf
+model oms_basetraf_src
 model oms_bgutil_attr_definer
 model oms_buffer_pool_demo
 model oms_failrec
@@ -214,6 +218,7 @@ model wlan_radio_medium
 model wlan_radio_rx
 model wlan_radio_tx
 # model-complete (D1) devices, by name; D2 = also buildable
+device ATM_SPVx_Config D2
 device CS_uBR7223_docsis2_slip_gtwy_adv D1
 device CS_uBR7246_docsis4_slip2_gtwy_adv D1
 device DOCSIS_Attribute_Config D2
@@ -491,7 +496,6 @@ short haipe_transform_config 1 1
 short jam_sweep_proc 1 0
 short manet_dispatcher 1 1
 short mframe_definition 1 1
-short oms_atm_spvx_conf 1 1
 short oms_fr_pvc_conf 1 1
 short oms_memory_usage_print 1 1
 short oms_sim_stat_collect 1 1
