@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,15 +15,30 @@
 
 namespace netlab::ui::detail {
 
+// What this thread's lookups below have done: how many lookups by name, and how many name
+// comparisons they and the building of a by-name index made - every entry a linear search looked
+// at, every comparison an index was sorted or searched with. Read through
+// `netlab::ui::name_lookup_count()` (selection.hpp), which says why it exists. Each lookup adds its
+// totals once, at its end: two thread-local additions per lookup and none per step.
+struct NameCounters {
+    std::uint64_t lookups = 0;
+    std::uint64_t comparisons = 0;
+};
+inline thread_local NameCounters g_name_counters;
+
 template <typename T>
 T* find_by_name(std::vector<T>& v, std::string_view name) {
     auto it = std::find_if(v.begin(), v.end(), [&](const T& e) { return e.name == name; });
+    g_name_counters.lookups += 1;
+    g_name_counters.comparisons += static_cast<std::uint64_t>(it - v.begin()) + (it == v.end() ? 0 : 1);
     return it == v.end() ? nullptr : &*it;
 }
 
 template <typename T>
 const T* find_by_name(const std::vector<T>& v, std::string_view name) {
     auto it = std::find_if(v.begin(), v.end(), [&](const T& e) { return e.name == name; });
+    g_name_counters.lookups += 1;
+    g_name_counters.comparisons += static_cast<std::uint64_t>(it - v.begin()) + (it == v.end() ? 0 : 1);
     return it == v.end() ? nullptr : &*it;
 }
 
@@ -48,18 +64,27 @@ public:
         // two objects of one name is a model the validator refuses but an editor can hold, and
         // an index that picked a different one from `find_by_name` would make a query and a
         // command disagree about which object the user meant.
-        std::stable_sort(order_.begin(), order_.end(),
-                         [&v](std::size_t a, std::size_t b) { return v[a].name < v[b].name; });
+        std::uint64_t compared = 0;
+        std::stable_sort(order_.begin(), order_.end(), [&v, &compared](std::size_t a, std::size_t b) {
+            ++compared;
+            return v[a].name < v[b].name;
+        });
+        g_name_counters.comparisons += compared;
     }
 
     // The position of the entry called `name`, or the list's size when there is none.
     std::size_t index_of(std::string_view name) const {
         const std::vector<T>& v = *items_;
+        std::uint64_t compared = 0;
         auto it = std::lower_bound(order_.begin(), order_.end(), name,
-                                   [&v](std::size_t i, std::string_view n) {
+                                   [&v, &compared](std::size_t i, std::string_view n) {
+                                       ++compared;
                                        return std::string_view(v[i].name) < n;
                                    });
-        if (it == order_.end() || std::string_view(v[*it].name) != name) return v.size();
+        const bool found = it != order_.end() && std::string_view(v[*it].name) == name;
+        g_name_counters.lookups += 1;
+        g_name_counters.comparisons += compared + (it == order_.end() ? 0 : 1);
+        if (!found) return v.size();
         return *it;
     }
 
@@ -81,8 +106,14 @@ private:
 template <typename T>
 std::size_t index_of(const std::vector<T>& v, std::string_view name) {
     for (std::size_t i = 0; i < v.size(); ++i) {
-        if (v[i].name == name) return i;
+        if (v[i].name == name) {
+            g_name_counters.lookups += 1;
+            g_name_counters.comparisons += i + 1;
+            return i;
+        }
     }
+    g_name_counters.lookups += 1;
+    g_name_counters.comparisons += v.size();
     return v.size();
 }
 
