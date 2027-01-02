@@ -172,6 +172,10 @@ private:
     // ---- helpers ----------------------------------------------------------------------------
     void register_statistics();
     void read_attributes();
+    // The process record the reference's MAC publishes at its INIT, the fields a discovery finds
+    // a MAC by (finding K221), and this MAC's entry in the MAC Addresses table. False when the
+    // run was ended because the entry is another MAC's or missing.
+    bool register_and_check_address();
     void handle_common_interrupt();
     void note_medium_state();
     void accept_from_higher();

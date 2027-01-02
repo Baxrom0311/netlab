@@ -82,6 +82,19 @@ def main(argv=None):
             print('det_sweep: SKIP: %s is not on this machine (NETLAB_OPNET_STD / NETLAB_OPNET_GENERATED)' % d)
             return 77
     models = [m for m in args.models.split(',') if m]
+    # A ZERO_INIT model that refport has since compiled by hand is not a census candidate: measure
+    # builds no harness for it, so there is nothing of the census's to sweep. atm_spvx_conf became
+    # one when sim/atm-spvc landed (main 7d797a42) and the test failed with "no harness". Named here,
+    # not dropped silently; the product's own compile of it is refport's, not this census's.
+    in_refport = b.refport_models()
+    for m in models:
+        if m in in_refport:
+            print('det_sweep: not swept: %s is compiled by refport by hand (modules/refport/CMakeLists.txt), '
+                  'so the census builds no harness for it' % m)
+    models = [m for m in models if m not in in_refport]
+    if not models:
+        print('det_sweep: FAIL: no model left to sweep (--models %s): every one is compiled by refport' % args.models)
+        return 1
     threads = [int(t) for t in args.threads.split(',') if t]
     scratch = os.path.abspath(args.scratch)
     os.makedirs(scratch, exist_ok=True)

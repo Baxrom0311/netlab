@@ -1741,8 +1741,9 @@ add_test(NAME netlab_bulk_import_doc_current
 # a file a re-land finds already in ref/src (#399 reached main without three; #401). Needs no build.
 add_test(NAME netlab_bulk_import_land_tests
   COMMAND ${CMAKE_COMMAND} -E env python3 -I ${CMAKE_SOURCE_DIR}/tools/opnet/test_bulk_import_land.py)
-# Finding K166: the three census models whose string buffers no attribute writes alone (bulk_import.py,
-# ZERO_INIT) give identical digests at 1, 2 and 4 threads. Measures them with this tree's flags, so it
+# Finding K166: the census models whose string buffers no attribute writes alone (bulk_import.py,
+# ZERO_INIT) give identical digests at 1, 2 and 4 threads; one refport compiles by hand
+# (atm_spvx_conf, since sim/atm-spvc) is named and not swept. Measures them with this tree's flags, so it
 # needs the reference installation and the generated sources (skipped, 77, without them) and
 # compiles the census corpus once into the scratch (ccache and the verdict cache serve it after):
 # label `extended`.
