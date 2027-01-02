@@ -51,6 +51,7 @@ Result<RunOutcome> run_wlan_dcf_two_station(const RunRequest& rq) {
     auto shared = std::make_unique<wireless::WirelessShared>();
     process::Network net({.seed = rq.seed, .partitions = rq.partitions == 0 ? 1u : rq.partitions,
                           .threads = rq.threads});
+    observe_network(net);
     wireless::WlanBuilder b(net, *shared);
 
     char ia[64], pk[64];
@@ -135,6 +136,7 @@ Result<RunOutcome> run_wlan_dcf_two_station_refmac(const RunRequest& rq) {
     if (auto r = refport::install_wlan_stages(*shared); !r) return fail(Errc::Run, r.error());
     process::Network net({.seed = rq.seed, .partitions = rq.partitions == 0 ? 1u : rq.partitions,
                           .threads = rq.threads});
+    observe_network(net);
     // The reference's packet formats before the wireless module's: wireless registers its own
     // `wlan_mac` and `wlan_control` only when the name is free, and the reference MAC writes the
     // reference's.

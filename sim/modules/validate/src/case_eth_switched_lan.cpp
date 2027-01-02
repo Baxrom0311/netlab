@@ -295,6 +295,7 @@ Result<RunOutcome> run_eth_switched_lan(const RunRequest& rq) {
 
     const std::uint32_t want_partitions = rq.partitions == 0 ? 1u : rq.partitions;
     process::Network net({.seed = rq.seed, .partitions = want_partitions, .threads = rq.threads});
+    observe_network(net);
     ethernet::EthShared shared;
     ethernet::EthBuilder b(net, shared);
 

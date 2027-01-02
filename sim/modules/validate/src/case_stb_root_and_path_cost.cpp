@@ -259,6 +259,7 @@ Result<RunOutcome> run_stb_ring(const RunRequest& rq) {
     const auto names = switch_names(scenario);
 
     process::Network net({.seed = rq.seed, .partitions = 1, .threads = rq.threads});
+    observe_network(net);
     ethernet::EthShared shared;
     ethernet::EthBuilder b(net, shared);
     // The stations' generator is the apps module's ON/OFF source, the model the reference's
