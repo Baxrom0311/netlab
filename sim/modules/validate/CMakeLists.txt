@@ -160,6 +160,11 @@ add_test(NAME netlab_wlan_pcf_determinism COMMAND netlab_wlan_pcf_tests "[pcf][d
 add_executable(netlab_wlan_11e_tests tests/test_wlan_11e.cpp)
 target_include_directories(netlab_wlan_11e_tests PRIVATE src)
 target_link_libraries(netlab_wlan_11e_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+# The built network against the reference's, one pinned attribute set per finding (W67 on).
+add_executable(netlab_builder_fidelity_tests tests/test_builder_fidelity.cpp)
+target_include_directories(netlab_builder_fidelity_tests PRIVATE tests src)
+target_link_libraries(netlab_builder_fidelity_tests PRIVATE netlab_validate Catch2::Catch2WithMain)
+add_test(NAME netlab_builder_fidelity_tests COMMAND netlab_builder_fidelity_tests)
 add_test(NAME netlab_wlan_11e_smoke COMMAND netlab_wlan_11e_tests "[w11e][smoke]")
 add_test(NAME netlab_wlan_11e_determinism COMMAND netlab_wlan_11e_tests "[w11e][determinism]")
 add_test(NAME netlab_wlan_11e_moving COMMAND netlab_wlan_11e_tests "[w11e][moving]")
@@ -268,6 +273,11 @@ add_test(NAME netlab_precheck_accepts_with_compile_commands
 # made; the legs themselves are exercised by running the script (its header says how to submit it).
 add_test(NAME netlab_gates_script_tests
   COMMAND bash ${CMAKE_SOURCE_DIR}/tools/dev/test_gates.sh ${CMAKE_SOURCE_DIR}/tools/dev/gates.sh ${CMAKE_SOURCE_DIR}/..)
+
+# The landing checks (sim/tools/dev/land_check.sh), in a throwaway repository: a merge that lost a
+# ledger row, a duplicate finding heading, attribution lines, and "regenerated with", which passes.
+add_test(NAME netlab_land_check_script_tests
+  COMMAND bash ${CMAKE_SOURCE_DIR}/tools/dev/test_land_check.sh ${CMAKE_SOURCE_DIR}/tools/dev/land_check.sh)
 
 # The register's declared count: the recount tool and its merge driver, in throwaway repositories,
 # and the committed register against the tool's count (the same rule as netlab_reference_findings_tests).

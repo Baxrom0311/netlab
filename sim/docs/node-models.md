@@ -880,19 +880,19 @@ conflict in either file: take either side, run `netlab_census --write`, review t
 
 | | devices, this tree |
 |---|---|
-| process models in the registry | **188** |
+| process models in the registry | **192** |
 | in the library | **401**, naming 165 process models |
 | **D0** module-less | **4** |
-| **D1** model-complete | **251** |
-| **D2** buildable today | **243** |
+| **D1** model-complete | **252** |
+| **D2** buildable today | **244** |
 | ...of which with transceivers, each run through the kernel by the D3 case | 217, holding 3609 / 3609 point-to-point, 47 / 47 bus and 11 / 11 radio transmitters / receivers |
 | ...of which naming a bulk-imported model, smoke-tested only (sim/docs/bulk-import.md) | 18, through 28 models |
 | model-complete and refused by name | 8 |
 | partially covered | 122 |
-| no model at all | 28 |
-| exactly one model short | 58 |
-| ...of which D2 the moment that model lands | 36 |
-| ...of which transceiver-free | **18** |
+| no model at all | 27 |
+| exactly one model short | 57 |
+| ...of which D2 the moment that model lands | 35 |
+| ...of which transceiver-free | **17** |
 
 Refused by name although model-complete: `CS_uBR7223_docsis2_slip_gtwy_adv`,
 `CS_uBR7246_docsis4_slip2_gtwy_adv`, `comm_station_adv`, `docsis2_slip8_gtwy_adv`,
@@ -929,6 +929,16 @@ only by the census case.
 Everything from here to "The tail" is history, kept as written. The tables in it are snapshots,
 each measured on the tree it names; a later move adds a paragraph that cites the block above, not
 a column.
+
+**The ATM SPVC configuration (`sim/atm-spvc`, on main `b137b080`), 2027-01-02:** the block above is
+`netlab_census --write` on that tree (GCC 15.2.0 Debug ASan/UBSan). Four models land:
+`oms_atm_spvx_conf` and its parser `atm_spvx_conf`, and the background-traffic pair
+`ams_basetraf` and `oms_basetraf_src` (`sim/docs/atm.md`, section 20). From main's block:
+registry 188 -> 192, D1 251 -> 252, D2 243 -> 244, no model 28 -> 27, one short 58 -> 57 (D2 at
+once 36 -> 35, transceiver-free 18 -> 17). **One device moves: `ATM_SPVx_Config` is D2**, and it is
+transceiver-free. `netlab_refport_tests "[spvc_order]"` runs it with three `atm4_crossconn_adv` to
+0.5 s and asserts what it does there: every switch's call control reads the sequencing mode it sets,
+and the network's PVX list holds the demands it parsed.
 
 **The bulk import's third landing (`sim/bulk-import-3`, on main `5c394002`), 2026-12-31:** the
 block above is `netlab_census --write` on that tree (GCC 15.2.0 Debug ASan/UBSan). Three models
