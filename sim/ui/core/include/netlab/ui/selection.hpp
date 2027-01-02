@@ -259,4 +259,22 @@ std::vector<ObjectRef> objects_in(const model::Model& m, const std::string& scop
 // have tested), and because a test that checks the rule should be able to check the arithmetic.
 double distance_to_segment(Point p, Point a, Point b);
 
+// What this thread's lookups by name in this library have done since the thread started: how
+// many lookups, and how many name comparisons - every entry a linear search by name looked at,
+// and every comparison a by-name index was sorted or binary-searched with. Both only ever grow;
+// take the difference across a call.
+//
+// It exists so a test can hold a query to its COMPLEXITY without a clock. Hit-testing and pruning
+// a selection were once nodes x links and selection x nodes (sim/docs/ui-core.md 9.1); a test
+// that timed two sizes and required the larger to cost under three times the smaller failed at
+// 3.12 on a loaded machine with nothing changed. These counts are the same for the same model on
+// every run, whatever else the machine is doing. They see only the lookups in this library's
+// by-name helpers: a query that searched a list by hand would not be counted, which is why the
+// test also requires the lookups it knows a query must make.
+struct NameLookupCount {
+    std::uint64_t lookups = 0;
+    std::uint64_t comparisons = 0;
+};
+NameLookupCount name_lookup_count();
+
 }  // namespace netlab::ui
