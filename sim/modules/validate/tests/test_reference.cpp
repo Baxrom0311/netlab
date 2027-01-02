@@ -211,7 +211,8 @@ TEST_CASE("the shipped reference files are well formed and canonical", "[validat
         const auto path = reference_file(reference_root(), c.id, ReferenceKind::Analytic);
         CHECK(write_reference(ref) == read_text(path));
     }
-    CHECK(analytic_files == 19);  // atm-uni-svc-call (2026-12-24) and dist-outcome-visualizer;
+    CHECK(analytic_files == 20);  // 20 with rpg-self-similar-vs-exponential (2027-01-01), no number;
+                                  // atm-uni-svc-call (2026-12-24) and dist-outcome-visualizer;
                                   // atm-cbr-ubr-priority (2026-12-25); wlan-pcf-vs-dcf (2026-12-30),
                                   // which holds no number and declares all 21 without a closed form;
                                   // the three stb-* (2026-12-30)
@@ -254,7 +255,7 @@ TEST_CASE("every shipped captured reference declares the window and run length i
             CHECK(e.samples.size() >= 2);
         }
     }
-    CHECK(captured_files == 19);  // the three stb-* and wlan-pcf-vs-dcf (2026-12-30); aloha-bus-collisions, atm-cbr-ubr-priority and atm-uni-svc-call (2026-12-25),
+    CHECK(captured_files == 20);  // the three stb-* and wlan-pcf-vs-dcf (2026-12-30); aloha-bus-collisions, atm-cbr-ubr-priority and atm-uni-svc-call (2026-12-25),
                                   // dist-outcome-visualizer (2026-12-24), eth-coax-bus-csmacd,
                                   // eth-coax-collisions, eth-switched-lan, ip-forward-chain,
                                   // mm1-queue, ospf-convergence, ptp-link-throughput-delay,
@@ -311,7 +312,7 @@ TEST_CASE("every captured reference says what it was captured from", "[validate]
     // How many cases have been compared against the reference simulator. The count is here so
     // that a capture which quietly disappears from the tree is a failure and not a silent
     // downgrade to "compared against theory only".
-    CHECK(captured == 19);  // 14 since 2026-12-25: atm-uni-svc-call and dist-outcome-visualizer;
+    CHECK(captured == 20);  // 14 since 2026-12-25: atm-uni-svc-call and dist-outcome-visualizer;
                             // 15 with atm-cbr-ubr-priority, captured the same day; 16 with
                             // wlan-pcf-vs-dcf, derived 2026-12-30 from the capture of 2026-12-24;
                             // 19 with the three stb-* cases
@@ -356,7 +357,7 @@ TEST_CASE("the shipped captured reference files are canonical, and every entry b
         const auto path = reference_file(reference_root(), c.id, ReferenceKind::Opnet);
         CHECK(write_reference(ref) == read_text(path));
     }
-    CHECK(captured_files == 19);  // 19 with wlan-pcf-vs-dcf and the three stb-* cases (2026-12-30)
+    CHECK(captured_files == 20);  // 19 with wlan-pcf-vs-dcf and the three stb-* cases (2026-12-30)
 }
 
 TEST_CASE("the reference bundle prefers measured numbers over theory", "[validate][reference]") {

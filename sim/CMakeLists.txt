@@ -111,10 +111,15 @@ add_subdirectory(ui)
 # (modules/tcp/CMakeLists.txt). A new test given the label `long`, `agreement` or `extended` adds its
 # binary here. `extended` (2027-01-01): the two 720 s WLAN-11e tests (modules/validate/CMakeLists.txt)
 # run from netlab_wlan_11e_tests, which netlab-validate does not build, so `-L extended` in a tree
-# built with only netlab-validate reported them Not Run. `extended` (2027-01-02): the DCTCP
-# determinism matrix, netlab_tcp_dctcp_determinism_extended, from netlab_tcp_tests.
+# built with only netlab-validate reported them Not Run. netlab_device_coverage_tests (2027-01-02):
+# netlab_bulk_census_det_sweep (`extended`, modules/refport/CMakeLists.txt) drives bulk_import.py
+# measure, which reads that executable's link line from build.ninja, runs nm over every archive on
+# it and runs the executable for the registry; in a tree built with only the targets above the
+# module archives were absent and the test failed in 0.2 s (`nm failed on .../libnetlab_arp.a`).
+# `extended` (2027-01-02): the DCTCP determinism matrix, netlab_tcp_dctcp_determinism_extended, from
+# netlab_tcp_tests.
 add_custom_target(netlab-gates)
-add_dependencies(netlab-gates netlab-validate netlab_tcp_tests netlab_wlan_11e_tests)
+add_dependencies(netlab-gates netlab-validate netlab_tcp_tests netlab_wlan_11e_tests netlab_device_coverage_tests)
 
 # START THE LONGEST TESTS FIRST (2026-12-23). A fresh build tree has no
 # Testing/Temporary/CTestCostData.txt, so `ctest -j` starts tests in the order they were added, and

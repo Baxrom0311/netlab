@@ -10,11 +10,13 @@ side of the generated files, baseline included; the three files were already in 
 run copied nothing and wrote no line. land now passes every landed .c file, and record_flow_sites
 skips the ones the baseline already lists.
 
-Two checks, neither needing a build or the reference library:
+Three checks, none needing a build or the reference library:
   1. land, with every step that compiles or writes the product's files stubbed out, hands
      record_flow_sites each landed .c file that is already in ref/src.
   2. record_flow_sites, run for real with the gate's own measurement (clang), adds a line for
      an unlisted file and none for a listed one. It is skipped, and says so, if there is no clang.
+  3. land refuses a model whose source ZERO_INIT lists (finding K166): the census compiles it with
+     -ftrivial-auto-var-init=zero and the landing would not, so it would land a different file.
 
     python3 -I sim/tools/opnet/test_bulk_import_land.py
 """
@@ -76,6 +78,32 @@ def land_passes_present_files(tmp):
     check(seen.get('models') == ['m1'], 'land handed record_flow_sites the models %r' % (seen.get('models'),))
 
 
+def land_refuses_zero_init(tmp):
+    rows = {'m3': {'stage': 'pass', 'native': False, 'children': [], 'facts': {},
+                   'source': 'fam/m3.pr.c', 'support': [], 'headers': []}}
+    saved = {k: getattr(b, k) for k in ('read_data', 'landed_models', 'universe', 'exclusion', 'ZERO_INIT', 'copy_in')}
+    msg = ''
+    try:
+        b.read_data = lambda path=None: ({}, rows)
+        b.landed_models = lambda meta, r: set()
+        b.universe = lambda: {'m3': {'src': os.path.join(b.STD, 'fam', 'm3.pr.c')}}
+        b.exclusion = lambda m: None
+        b.ZERO_INIT = {'fam/m3.pr.c': ':1 a buffer no attribute writes'}
+
+        def no_copy(*a, **k):
+            raise AssertionError('land copied a file before refusing')
+        b.copy_in = no_copy
+        try:
+            b.land(argparse.Namespace(exclude='', allow_drop=False, build=tmp))
+        except SystemExit as e:
+            msg = str(e)
+    finally:
+        for k, v in saved.items():
+            setattr(b, k, v)
+    check('fam/m3.pr.c' in msg and 'K166' in msg and 'a buffer no attribute writes' in msg,
+          'land did not refuse a ZERO_INIT model, naming the entry and K166: %r' % msg)
+
+
 def record_skips_listed(tmp):
     if not (shutil.which('clang') or shutil.which('clang-21')):
         print('SKIP: record_flow_sites for real: no clang on PATH')
@@ -108,6 +136,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix='bulk_land_test_')
     try:
         land_passes_present_files(tmp)
+        land_refuses_zero_init(tmp)
         record_skips_listed(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -1,6 +1,7 @@
 #include "netlab/validate/runner.hpp"
 
 #include "case_eth_switched_lan.hpp"
+#include "case_rpg_self_similar.hpp"
 #include "case_stb_root_and_path_cost.hpp"
 #include "case_wlan_dcf.hpp"
 #include "case_wlan_pcf.hpp"
@@ -253,6 +254,7 @@ Result<RunOutcome> run_mm1(const RunRequest& rq) {
     const auto chains = static_cast<std::uint32_t>(chains_d);
 
     process::Network net({.seed = rq.seed, .partitions = rq.partitions, .threads = rq.threads});
+    observe_network(net);
     process::models::register_std_models(net.models());
     process::ModuleAttrs sa;
     sa.process_model = "simple_source";
@@ -407,6 +409,7 @@ Result<RunOutcome> run_eth_coax_bus(const RunRequest& rq) {
     // this case cannot have.
     const std::uint32_t eff_partitions = 1;
     process::Network net({.seed = rq.seed, .partitions = eff_partitions, .threads = rq.threads});
+    observe_network(net);
     ethernet::EthShared shared;
     ethernet::EthBuilder b(net, shared);
     // The medium and every tap must share a partition: the lookahead between taps is the tap
@@ -464,6 +467,19 @@ Result<RunOutcome> run_eth_coax_bus(const RunRequest& rq) {
 // definition of "the same run", so there is one.
 Result<results::RunWriter> make_run_writer(const RunRequest& rq) { return make_writer(rq); }
 
+namespace {
+NetworkObserver& network_observer() {
+    static NetworkObserver o;
+    return o;
+}
+}  // namespace
+
+void set_network_observer(NetworkObserver o) { network_observer() = std::move(o); }
+
+void observe_network(process::Network& net) {
+    if (const auto& o = network_observer()) o(net);
+}
+
 void RunnerRegistry::add(std::string name, CaseRunner r) { runners_[std::move(name)] = std::move(r); }
 
 const CaseRunner* RunnerRegistry::find(const std::string& name) const {
@@ -488,6 +504,7 @@ RunnerRegistry builtin_runners() {
     r.add("eth-coax-collisions", run_eth_coax_collisions);  // src/case_eth_coax_collisions.cpp
     r.add("eth-switched-lan", run_eth_switched_lan);  // src/case_eth_switched_lan.cpp
     r.add("stb-ring", run_stb_ring);  // src/case_stb_root_and_path_cost.cpp
+    r.add("rpg-self-similar", run_rpg_self_similar);  // src/case_rpg_self_similar.cpp
     r.add("wlan-dcf-two-station", run_wlan_dcf_two_station);  // src/case_wlan_dcf.cpp
     r.add("wlan-dcf-two-station-refmac", run_wlan_dcf_two_station_refmac);  // src/case_wlan_dcf.cpp
     r.add("wlan-pcf-vs-dcf", run_wlan_pcf_vs_dcf);  // src/case_wlan_pcf.cpp

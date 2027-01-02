@@ -57,7 +57,7 @@ reproduced here; what is reproduced is a citation, a comment, or a numeric const
 
 ## Declared count
 
-    open findings: 112
+    open findings: 111
 
 ## Settled by a reading, and NOT a finding
 
@@ -5502,6 +5502,136 @@ should not spend it again.
   in 5 of 9) and +2.55 % under the name key (1.71 to 3.09; mean z 4.72; outside in 4 of 9). The
   difference is in all 18 runs; which side of the band it falls is the draw's.
 
+### W67 — the RIP and OSPF routers forwarded with no CPU time; the reference's routers serve every datagram in 20 µs
+
+- **Module:** validate (the builders of rip-convergence and ospf-convergence)
+- **Status:** closed 2027-01-02, VERIFIED BY RUNNING IT -- the cause was ours, in the two builders:
+  both set `Datagram Forwarding Rate` -1 (Efficiency Mode, no forwarding-CPU service) on every
+  router, where the reference's router node models promote Central Processing at 50 000
+  packets/s and neither scenario changes it. The OSPF builder's comment called -1 "the reference's
+  default too". Found by the builder guard (`sim/tools/opnet/probes/ntm_attr_check.py` `sweep`,
+  2027-01-02): the value is in no record of either network, so it is not a value the scenario set.
+- **The cause and the fix (2027-01-02):** `slip8_gtwy_adv.nd.m` (rip-convergence's routers) and
+  `ethernet4_slip8_gtwy_adv.nd.m` (the parent of ospf-convergence's `ethernet4_slip8_gtwy`, whose
+  `.nd.d` does not override it) both hold `Processing Scheme` = Central Processing and, after the
+  name `Datagram Forwarding Rate`, the double `40 e8 6a 00 00 00 00 00` = 50 000. It is the
+  node-model override `sim/docs/ip.md` already records for ip-forward-chain's routers (measured
+  there as `IP.Processing Delay` = 2.0e-5 s on a router left alone). Both builders now set Central
+  Processing at 50 000 packets/s, red first (`netlab_builder_fidelity_tests`, "W67: the RIP and
+  OSPF routers forward at their node model's 50000 packets/s": nine failures before the fix, one
+  per router, `"-1" == "50000"`).
+- **Reference:** `slip8_gtwy_adv.nd.m` and `ethernet4_slip8_gtwy_adv.nd.m` (the promoted
+  `IP Processing Information`); the service it gives is `ip_dispatch.pr.m`'s central CPU, one
+  service of `1/Datagram Forwarding Rate` per datagram (`sim/docs/ip.md`).
+- **Ours:** `sim/modules/validate/src/case_rip_convergence.cpp` and
+  `sim/modules/validate/src/case_ospf_convergence.cpp`, `kRouterForwardingPps`; the CPU is
+  `sim/modules/ip/src/central_cpu.cpp`.
+- **What differs:** nothing since the fix. Until then every datagram a router took in was served at
+  once here and after 20 µs in the reference.
+- **Observable:** measured by `sim/tools/dev/gates.sh` at `863b02d7` against main `79bca0a0`
+  (Release GCC 15.2, 60 seeds of rip-convergence and 10 of ospf-convergence a side, 2027-01-02):
+  5 of the suite's 141 statistics moved, all five rip-convergence pre-break convergence times,
+  each by 0.06 to 0.13 ms on its mean (r0 12.182219 -> 12.182314 s, r1 9.913323 -> 9.913387,
+  r2 8.393054 -> 8.393105, r3 9.370116 -> 9.370200, r4 11.849754 -> 11.849881), four toward the
+  reference and r1 away, every one still inside its band; the case's other 67 numbers, its tables
+  and hop counts, are equal. ospf-convergence's report is byte-identical: its durations are
+  differences, in which a delay common to both ends cancels (the case notes show it for the
+  link's serialisation), and its traffic sums count packets, not instants. Debug ASan/UBSan (139
+  tests) and Clang 21.1.8 passed.
+
+### W68 — the two G.723.1 coding rates were 5300 and 6300, and every encoder's Ie was unknown
+
+- **Module:** apps (the Application Config voice encoder table)
+- **Status:** closed 2027-01-02, VERIFIED -- both sides read by hand: the reference's bytes below,
+  and ours in `all_encoder_schemes()`. Found by the builder guard
+  (`sim/tools/opnet/probes/ntm_attr_check.py` `sweep`, 2027-01-02), which reads the table's rows
+  with their symbols expanded.
+- **Reference:** `application_config.pr.m`, attribute `Voice Encoder Schemes`, symbol `All Schemes`,
+  the flat 30-row copy P10 describes. **Coding Rate:** the two G.723.1 rows do not hold a number;
+  they name the symbol `5.3 Kbps` (at byte 164303 for `G.723.1 5.3K`) or `6.3 Kbps`, and the
+  attribute's symbol map gives them `40 b4 d5 55 53 26 17 c2` = 5333.3333 (byte 181602) and
+  `40 b8 bd 55 53 26 17 c2` = 6333.3333 (byte 181634), which is 160 and 190 bits a 30 ms frame.
+  **Equipment Impairment Factor (Ie):** each row's slot is the attribute's
+  name followed by `00000000 00000000 0000000a` and a big-endian integer. Fifteen rows carry a
+  number: 19 at byte 164423 (`G.723.1 5.3K`), 15 at 165417 (`G.723.1 6.3K`), 15 at 165951
+  (`G.723.1 6.3K (silence)`), 20 at 166461 (`GSM FR`), 5 at 167441 (`GSM EFR`), 23 at 168411
+  (`GSM HR`), 50 at 169388 (`G.726 16K`), 25 at 170369 (`G.726 24K`), 7 at 171350 (`G.726 32K`),
+  2 at 172331 (`G.726 40K`), 20 at 173318 (`G.728 12.8K`), 7 at 174307 (`G.728 16K`), 10 at
+  175290 (`G.729 A`), 11 at 175817 (`G.729 A (silence)`), 10 at 176326 (`IS-641`). The other
+  fifteen hold -1, the symbol `unknown`. The values are taken verbatim from these bytes, not
+  from ITU-T G.113's tables.
+- **Ours:** `sim/modules/apps/src/config.cpp` (`all_encoder_schemes()`, `kIe`), pinned by
+  `sim/modules/apps/tests/test_config.cpp` ("W68: every encoder row's coding rate and Ie are the
+  reference table's", all 30 rows).
+- **What differs:** nothing since the fix (2027-01-02). Until then the G.723.1 rows had 5300 and
+  6300 bit/s, the labels read as numbers, and every row's Ie was -1.
+- **Observable:** the coding rate is read by the voice application: a frame's speech payload is
+  frame size x coding rate / 8, so a G.723.1 frame was 19.875 or 23.625 bytes here and is 20 or
+  23.75 now (to 1e-6), as in the reference. Ie is parsed, written back and shown, and read by
+  nothing that computes: our MOS takes its equipment impairment from the environment's
+  `g1`-`g3` (`sim/modules/apps/src/media.cpp`), not from this column. No validation case runs voice, and
+  the change moves none, measured: `sim/tools/dev/gates.sh` at `d2fea604` against main `b784fcf9` (Release GCC 15.2, 2027-01-02) found the suite's 22 reports byte-identical and 0 of 141 statistics moved; Debug ASan/UBSan (140 tests) and Clang 21.1.8 (140) passed.
+- **Red first:** with the test and not the fix, 20 assertions failed, 15 Ie values (`-1 == 19`
+  and so on) and 5 involving the two rates (`5300 == 5333.3333`); with the fix, 401 assertions in
+  11 cases pass (`[config]`, Release GCC 15.2, 2027-01-02). The test that had pinned
+  `coding_rate == 5300` now pins 5333.3333.
+- **A correction to P10.** P10's row-layout note says every row's `Coding Rate` "came out matching
+  our table". For the two G.723.1 rows it did not: their field holds a symbol, and the symbol's
+  value is not 5300 or 6300. That part of P10 was wrong; the rest of its reading stands.
+
+### W69 — udp-app-throughput's inter-repetition times were the row default, not the scenario's `constant (0)`
+
+- **Module:** validate (the udp-app-throughput builder)
+- **Status:** closed 2027-01-02, VERIFIED BY RUNNING IT -- the cause was ours: the builder left the
+  profile's and its application row's `Inter-repetition Time` at the row default,
+  `exponential (300)`, where `NLUDP-vconf.nt.m` sets `constant (0)` on both. The case notes
+  listed the reference's `constant (0)` and said nothing of ours, which read as a correspondence
+  that was not there. Found by the builder guard (`sim/tools/opnet/probes/ntm_attr_check.py`
+  `sweep`, 2027-01-02).
+- **The fix (2027-01-02):** both set to `constant (0)`, red first (`netlab_builder_fidelity_tests`,
+  "W69": two failures before the fix, `"exponential (300)" == "constant (0)"`).
+- **Reference:** `profile_config.pr.m` (the row default `exponential (300)`), and the
+  `Profile Config` node of `NLUDP-vconf.nt.m`, written by the case's generator
+  (`sim/validation/cases/udp-app-throughput.md`, "The reference side").
+- **Ours:** `sim/modules/validate/src/case_udp_app_throughput.cpp`.
+- **What differs:** nothing since the fix. Until then the two strings differed and no number could
+  show it: with `Number of Repetitions` `constant (0)` on both sides neither is ever drawn.
+- **Observable:** none, measured: `sim/tools/dev/gates.sh` at `2b79767b` against main `9de5b296`
+  (Release GCC 15.2, 2027-01-02) found all 22 reports byte-identical, udp-app-throughput's among
+  them, and 0 of the suite's 141 statistics moved. Debug ASan/UBSan and Clang 21.1.8 passed.
+
+### W70 — the STB switches took automatic addresses where the scenarios configure four
+
+- **Module:** validate (the stb-ring builder) and ethernet (the bridge address)
+- **Status:** closed 2027-01-02, VERIFIED BY RUNNING IT -- two causes, both ours. The builder set
+  no port address, where `STB/initial`, `new_root` and `new_port_path_cost` configure the
+  `MAC Address` of `Switch Port Configuration` row 0 (port P0) on all four switches; and our
+  bridge took its address from the lowest-numbered *connected* port with a configured address,
+  where the reference's takes the lowest *row*, connected or not. SWITCH A's P0 has nothing on
+  it, so the second cause would have lost A's address even with the first fixed. Found by the
+  builder guard (`sim/tools/opnet/probes/ntm_attr_check.py` `sweep`, 2027-01-02).
+- **Reference:** `bridges/bridge_dispatch_v2.pr.m`: the port map parses every row's
+  `MAC Address`, an unconnected port's too (`port_mac_addr_arr [out_strm_index] =
+  stb_port_MAC_address_parse (row_objid)` in both of its branches), and
+  `stb_bridge_id_determine` takes the first configured entry from row 0. The scenarios' rows 0
+  hold 0000.0000.0000 (the fourth switch, `ROOT` in `initial`), 0.0.2 (the third), 0.0.a
+  (SWITCH A) and 0.0.29 (SWITCH B), so the reference's bridge identifiers order D < C < A < B.
+- **Ours:** `sim/modules/validate/src/case_stb_root_and_path_cost.cpp` (the four addresses);
+  `sim/modules/ethernet/src/bridge.cpp` (`choose_bridge_address()`, `build_port_map()`).
+- **The fix (2027-01-02):** the builder sets the four addresses in every scenario, and
+  `choose_bridge_address()` walks the rows in order, connected or not. Red first:
+  `netlab_builder_fidelity_tests` "W70" (no address set on any switch before the fix) and
+  `netlab_ethernet_tests` "W70: the bridge address is the lowest configured row's, connected or
+  not" (a four-port switch with row 0 unconnected at 10 and row 2 at 7 read 7 before the fix).
+- **What differs:** nothing since the fix. Until then ours ordered the switches D < C < B < A, in
+  the order the builder made them, against the reference's D < C < A < B.
+- **Observable:** none in a compared number, measured. The root is the same switch either way
+  (the lowest address in `initial`, the priority-30000 switch in the other two).
+  `netlab-validate run` of each stb case, Release GCC 15.2, 20 seeds, at `2b79767b`
+  (without W70) and `2059030e` (with it), 2027-01-02: all three reports byte-identical, 0 of 63
+  statistics moved, 21 pass on both sides. `sim/tools/dev/gates.sh` at `2059030e` against
+  `9de5b296` passed all three legs with the suite's 22 reports byte-identical.
+
 ### T17 — the go-back-N resend does not write the retransmission count here
 
 - **Module:** tcp
@@ -10285,7 +10415,8 @@ should not spend it again.
   is symbolic; `type 4` stores the string directly at `+12`; `types 0` and `2` store a `u32` then a
   display string. Validated inside the same records against independently-known values before the
   Bpl was trusted: all 30 rows' `Frame Size`, `Lookahead Size`, `DSP Processing Ratio`,
-  `Coding Rate` and `Speech Activity Detection` come out matching our table, and every
+  `Coding Rate` and `Speech Activity Detection` come out matching our table (**not so for the two
+  G.723.1 `Coding Rate`s, which hold a symbol worth 5333.3333 and 6333.3333: finding W68**), and every
   `Codec Type` comes out matching the ITU/ETSI codec (PCM, ACELP for G.723.1 5.3K, MP-MLQ for
   6.3K, RPE-LTP for GSM FR, VSELP for GSM HR, LD-CELP for G.728, CS-ACELP for G.729 A). It was that
   `Codec Type` check that caught the field-order trap: grouping fields after `Name` instead of
@@ -13613,12 +13744,16 @@ should not spend it again.
   and a call may be processed (`:1977-1985`, `:2535-2543`), so they always take a call from it.
 - **Observable:** in the reference, by this reading, a run whose SPVC configuration says sequential
   set-up and which has a second SPVC to set up from one node while the first is pending ends in
-  a fault at `:812`. Not here: nothing in this tree sets the mode to 1 -- `atm_spvx_conf` is not
-  ported, the mode's default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and
-  `ams_atm_spvx_setup_mode_set`'s one caller is `sim/modules/refport/tests/atm_tier2_c_probe.c`,
-  with 3. **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode
-  and two SPVCs from one source.
-- **Tests:** none; nothing in this tree reaches it.
+  a fault at `:812`. Until sim/atm-spvc nothing in this tree set the mode to 1: the mode's
+  default is 0 (`atm/ams_atm_global_support.ex.c:44`, a static), and `atm_spvx_conf` was not
+  ported. It is now (`sim/docs/atm.md`, section 20), and an `ATM_SPVx_Config` node whose `SPVX
+  Demand Sequencing` `Mode` is 1 sets the mode at begsim (`ref/src/atm_spvx_conf.pr.c:5933`), so
+  the path is reachable here. No test runs it: `tests/test_atm_spvc.cpp` reads the mode every call
+  control holds at 0.5 s, before the first of its two SPVCs from one source starts at 1.0 s.
+  **What would settle it:** the reference with an `atm_spvx_conf` node in sequential mode and two
+  SPVCs from one source, the network of `tests/test_atm_spvc.cpp` run past 1.0 s.
+- **Tests:** none reach the fault. `netlab_refport_tests "[spvc_order]"` pins that the mode is 1
+  at every call control in that network.
 
 ### K124 — the ATM cell was declared with an inherited `payload`: ours charged 808 bits a cell, the reference 424
 
@@ -13800,6 +13935,35 @@ should not spend it again.
   every sample identical to the unpartitioned run); `netlab_refport_tests "[K50]"` ("every shared
   object is a confinement the partitioners honour": one constraint per object, and a node of
   `dist_source` with one of `simple_jammer_source` in one group).
+
+### K127 — two leaks of the SPVC parse path: atm_spvx_conf's discovery list, and the argument memory call control gives it
+
+- **Module:** refport (atm)
+- **Status:** open 2027-01-02, VERIFIED by LeakSanitizer on the reference's code compiled verbatim
+  (GCC 15.2 Debug ASan, `netlab_refport_tests "[spvc]"` with the suppression below off), and by a
+  reading. This is the reference's defect, and it is not patched.
+- **Reference:** (a) `atm/atm_spvx_conf.pr.c:2939` (`oms_atm_pvx_conf_obtain_source_module` creates
+  `process_handle_list_ptr` with `op_prg_list_create`), `:2945-2948` (discovers the node's call
+  control processes into it), `:2952-2965` (with exactly one, returns its module with `FRET` and
+  frees neither the list nor its cell). Only the path that finds none empties the list
+  (`:3050-3056`), and even that path leaves the list header.
+  Callers: `:2845` (once per SPVC woken up), `:3519` and `:4927` (once per hop of a preferred
+  route). (b) `atm/ams_atm_call_control.pr.c:1448` (`ams_cc_spvx_conf_spawn`, with no
+  configuration node: `dummy_ptr = op_prg_mem_alloc (sizeof (int))`), `:1452` (passed to
+  `op_pro_invoke` as the parser's argument memory). The parser only tests it against nil
+  (`atm/atm_spvx_conf.pr.c:5700-5701`), and nothing frees it. Shipped line numbers; our copies are
+  five ahead.
+- **Ours:** `sim/modules/refport/ref/src/atm_spvx_conf.pr.c:2944`, `:2970`,
+  `ams_atm_call_control.pr.c:1453`, `:1457` (verbatim); `sim/modules/refport/tests/test_ip_encap_v4.cpp`
+  (`leak:^oms_atm_pvx_conf_obtain_source_module$` and `leak:^ams_cc_spvx_conf_spawn$`, citing this
+  finding)
+- **What differs:** nothing. (a) Every SPVC whose source node has one call control, which is every
+  node of the ATM library, leaves a list header and one cell unfreed, in the reference as here.
+  (b) One network without a configuration node leaves 4 bytes.
+- **Observable:** in memory only. Measured by LeakSanitizer over the seven `[spvc]` cases: (a) 640
+  bytes in 16 allocations directly and 384 in 16 beneath them, (b) 4 bytes in 1. A process that ends
+  reclaims both, so no result moves.
+- **Tests:** none assert it. The suppressions' comment records the measurement.
 
 ### K79 — a library transceiver that leaves its rate to the link ran at our model's 100 Mbit/s whatever the link said
 
@@ -15122,9 +15286,55 @@ should not spend it again.
 - **Observable:** in a node without an SNA server only: which stream index the session layer
   takes for its server (`HIGHER_LAYER_ARRIVAL`, :52); before the measure, under Clang Release, the
   run ended at the first invocation.
+- **Wider measure, declined:** the same flag on every C file of ref/src was measured and declined
+  (finding K165): it costs nothing measurable and moves no validation statistic, but hides four
+  GCC `-Wuninitialized` sites from the census.
 - **Tests:** `netlab_refport_bulk_smoke` ("sna_sess_cntl reaches its wait" and "sna_sess_cntl is
   the same at 1 and 2 threads", red under Clang Release before the measure), and
   `netlab_refport_flow_gate`, which holds the site's count.
+
+### K165 — `-ftrivial-auto-var-init=pattern` on every reference C file: measured, and declined because it hides uninitialised reads from the census
+
+- **Module:** refport (`sim/modules/refport/CMakeLists.txt`, the last block), bulk import census
+- **Status:** closed 2027-01-01 without a change: measured and declined. VERIFIED by measurement;
+  the evidence is in `/home/user/.cache/buildtmp/k165/` on the build machine (`run-2.log`,
+  `time-*.log`, `bulk_import-tip.diff`, `census-rowdiff.txt`, and the three ASan reports
+  `census-*-run.log`)
+- **Reference:** `sna/sna_sess_cntl.pr.c:302` (finding K163) and the other uninitialised uses
+  the flow gate records in the reference's C, 139 distinct
+  (`sim/modules/refport/tests/flow_gate_baseline.txt`), and the census models' own `.pr.c` it compiles with the same flags
+  (`atm/atm_spvx_conf.pr.c:920`, `tcp/tcp_traffic_analyzer.pr.c:175`, `rip/rip_ng.pr.c:464`).
+- **Ours:** unchanged: K163's rule stays, `-ftrivial-auto-var-init=pattern` for
+  `sna_sess_cntl.pr.c` alone (`sim/modules/refport/CMakeLists.txt`, the last block). The
+  measure tried was the same flag on every `^ref/src/.*\.c$` source of netlab_refport, C only,
+  both compilers; the census inherits it, because `sim/tools/opnet/bulk_import.py` compiles every
+  model with `sink.pr.c`'s command.
+- **What differs:** nothing, since the measure was declined. What it would have changed, measured
+  2027-01-01 on main 2079bf19 against the same tree with the flag (branch
+  sim/ref-autoinit-pattern at 85887021), one uninterrupted run per side, GCC 15.2 and Clang 21.1.8
+  Release, at load 9-45 on a shared machine:
+  - cost: none that the load lets through. netlab_refport built with ccache off: the summed
+    `ref/src` compile time went 72.4 -> 49.3 s with GCC and 32.0 -> 40.2 s with Clang (the GCC
+    side faster with the flag, which only the load explains). The 50 refport and bulk tests that
+    run simulations, summed from the fastest of three runs each: 58.5 -> 58.2 s (GCC, -0.4 %),
+    56.9 -> 59.1 s (Clang, +3.8 %). netlab_refport_flow_gate_cxx, which compiles C++ only and so
+    is not touched by the flag, moved -17 % and +49 % in the same runs: that is the noise.
+  - results: 0 of the 141 validation statistics moved with either compiler. With the flag, both
+    Release trees passed 130 of 130 (`-LE "long|extended"`), 36 of 36 (`-L
+    "long|agreement|extended"`) and `netlab_refport_bulk_smoke` 3 times of 3, with no warning.
+  - the census (`bulk_import.py measure`, GCC Debug with ASan and UBSan) moved 8 rows. Three run
+    outcomes became an ASan stack-buffer-overflow: atm_spvx_conf (which ended the run itself,
+    "Invalid SPVX configuration file") and tcp_traffic_analyzer (which ended it with "Error
+    loading distribution \"\"") overran an unterminated string buffer, and rip_ng's SEGV (K164)
+    became the same overflow. Those three buffers are finding K166. And GCC's `-Wuninitialized`
+    stopped reporting four sites the census recorded: `bridge_mac_relay_entity_v2.pr.c:2783`,
+    `umts_rlc_mac.pr.c:4262` and `umts_rnc_rlc_mac.pr.c:3824` (in two rows), because an
+    auto-initialised variable counts as initialised.
+  Declined for the second: a census that stops seeing uninitialised reads is a worse census, and
+  the one site that needs the measure (K163) already has it.
+- **Observable:** none; recorded so that the measure is not tried again without these numbers.
+- **Tests:** none of its own. `netlab_refport_bulk_smoke` keeps K163's case, and
+  `netlab_bulk_import_doc_current` holds the census as measured without the flag.
 
 ### K180 — this product's IP assigns no address to an "Auto Assigned" interface, so an IP node's loopback has none unless one is configured
 
@@ -16418,7 +16628,9 @@ should not spend it again.
 
 - **Module:** process; refport
 - **Status:** open 2026-12-30, VERIFIED BY RUNNING IT -- every run of the `node-link-fail` probe
-  shows it, for nodes and links, failures and recoveries.
+  shows it, for nodes and links, failures and recoveries. Parts (2) and (3) closed 2027-01-01
+  (branch `sim/k190-condition-write`, below); part (1) stays open as a design decision, not a
+  defect to fix.
 - **Reference:** `utilities/oms/oms_failrec_support.ex.c:549` (a node) and `:656` (a link) write
   `condition` as the probe does; measured, `sim/tools/opnet/probes/node-link-fail/run.txt`: run `k`, `:291-299` -- `NLNF WRITE obj=s1 t=1 value=0
   before=1`, then seven `NLNF FAILURE ... src=s1` lines (s0's eth_mac_intf, bursty_gen and sink,
@@ -16431,7 +16643,7 @@ should not spend it again.
   every module of the failed node and every network-wide module elsewhere),
   `sim/modules/process/src/kp.cpp` (`op_ima_obj_attr_get`: `condition` answers the pre-run
   timeline)
-- **What differs:** three things. (1) **When.** The reference runs every interrupted module's
+- **What differs:** three things, of which (2) and (3) are fixed since (below). (1) **When.** The reference runs every interrupted module's
   invocation inside the writer's `op_ima_obj_attr_set`, before the writer's executive goes on;
   ours runs them as events of that instant after the writer's invocation returns (ours prints
   `WROTE` straight after `WRITE`, and the `FAILURE` lines after it). (2) **Not the writer.** The
@@ -16451,8 +16663,57 @@ should not spend it again.
   statement. The Failure Recovery node's process writes every `condition`
   (`oms_failrec_support.ex.c:547-594`, `:653-671`) and is one module, so (2) concerns only that
   module's own interrupts.
-- **Tests:** none of the reference's behaviour yet; `netlab_nlnf_probe_tests` pins ours
-  (`sim/modules/model/tests/nlnf_probe_ours.hpp`), and the reference's lines are `run.txt`.
+- **Fixed, parts (2) and (3) (2027-01-01, branch `sim/k190-condition-write`).** (2) A write that
+  makes the change the timeline has at that instant is noted on the writing module
+  (`kp::condition_write_agrees`, `ProcessorModule::note_condition_write`); when that module's own
+  failure or recovery interrupt for the object comes, at the same instant, it is dropped and
+  reported as the reference reports it, one "... the process is already within an invocation"
+  per write (run.txt :362-372 and every run after it: k 2, e 10, l 10, m 10, c 4, r 1). (3)
+  `op_ima_obj_attr_get` of a node's or a link's `condition` answers
+  `ProcessorModule::condition_seen`: the timeline away from a change; at the instant of one, for
+  a module the change's interrupt goes to, the old value before its interrupt, enabled inside it
+  and the new value after it, and for the writer the old value before its write and the new one
+  after. A module the change's interrupt does not go to reads the timeline, as before. Each
+  answer depends only on the reading module's own progress through the instant and on the fixed
+  timeline, so nothing another partition does reaches it. MEASURED: every WRITE, WROTE, FAILURE
+  and RECOVERY line of run.txt and run-dr.txt, as a multiset per run, is now printed by the twin
+  as the reference prints it. The twin's lines that differ from the reference's (unified diff,
+  + and - lines counted, the capture read as below) went from k 18, e 106, l 134, m 130, c 52,
+  d 0, r 5 on main `55ce042c` to k 16, e 96, l 124, m 120, c 48, d 0, r 4 with part (2) and
+  k 4, e 36, l 36, m 24, c 12, d 0, r 2 with part (3). Every line that still differs is the order
+  within the instant of a write, part (1): the WROTE line, the writer's own statements after its
+  write (SELF, SEND, and in run c its second WRITE), and in run e two STAT lines of s1.mac at 2.5
+  and 5.5 s that ours runs before s1.mac's RECOVERY of that instant, so they read `cond=0` where
+  the reference, having run the RECOVERY inside the write, prints `cond=1`. The capture: in runs
+  e, l and m one RECOVERY line of s1.mac at 3.5 s is cut into the last line of a console error box
+  ("| T (3.5), EV NLNF RECOVERY ...", run.txt :569, :849, :1080); the twin's reader takes the
+  line from there, and without it each of those runs counts one line more.
+- **Part (1), a design decision, not a fix.** The reference runs every interrupted module inside
+  the writer's `op_ima_obj_attr_set`, before the writer's next statement. Ours cannot do that as
+  things stand, and there are two ways it could: (a) **a synchronous nested invocation across
+  partitions** -- the writer's partition would run modules of other partitions in the middle of
+  one of its events, which breaks the rule the kernel's determinism rests on (a partition touches
+  only its own modules, and other partitions see its effects no earlier than its lookahead), so
+  results would depend on the thread schedule unless every partition stopped at the write; or (b)
+  **a zero-lookahead barrier per write** -- every partition stops at the write's instant, the
+  writer's event is split at the write, every recipient's interrupt runs, then the writer
+  resumes. That keeps determinism, but it costs a global barrier for every `condition` write and
+  a way to suspend a process in the middle of an executive, which the FSM engine does not have
+  (the reference's kernel does it on its own stack). With the Failure Recovery node the only
+  reference model that writes `condition` during a run, and parts (2) and (3) giving every read
+  and every interrupt the reference's values, what remains observable is only the order within
+  the instant: the writer's statements after the write run before the interrupted modules do,
+  where the reference runs them after; a module whose other event of that instant runs before its
+  interrupt for the change reads the old value, where the reference has already run the
+  interrupt and answers the new one (the two STAT lines above); and a module that takes no
+  interrupt for the change reads the new value for the whole instant. Which of (a) or (b), if either, is the owner's call; it is
+  recorded here and left.
+- **Tests:** `netlab_nlnf_probe_tests "[nlnf][k190]"` -- the writer's lines and errors against the
+  reference's counts, and the four kinds of condition line against run.txt and run-dr.txt as
+  multisets; `netlab_nlnf_probe_tests "[nlnf]"` pins ours (`sim/modules/model/tests/nlnf_probe_ours.hpp`);
+  in `netlab_process_tests`, "K150 a link's source, mode filtering and condition, read from inside
+  the run" reads a link at its change's instants before the reader's interrupt, with the
+  reference's reads before and after a change quoted (run.txt :705, :715, :719, :729).
 
 ### K191 — `op_topo_assoc` walks a module's input streams in another order
 
@@ -16624,19 +16885,34 @@ should not spend it again.
 
 ### K221 — our `wlan_mac_interface` declares `Destination Address` -1, broadcast; the reference's `.pr.m` declares "Random", -2
 
-- **Module:** wireless (`sim/modules/wireless/src/builder.cpp:38`); found by the native-defaults scan
-- **Status:** open 2026-12-30, VERIFIED by reading both sides; not run
+- **Module:** wireless (`sim/modules/wireless/src/builder.cpp:44`); found by the native-defaults scan
+- **Status:** closed 2027-01-02 (branch `sim/wlan-random-dest`), VERIFIED by reading both sides
+  and by running ours; opened 2026-12-30
 - **Reference:** `wireless_lan/wlan_mac_interface.pr.m`, `Destination Address` defaults to the
   symbol "Random", -2 (`OMSC_AA_AUTO_ASSIGN`); `wlan_mac_interface.pr.c:131` reads it, and for
   each packet from above `:329-333` draws a destination from the address package
   (`oms_aa_dest_addr_get_core`) when it is -2, and uses the attribute's value otherwise.
-- **Ours:** `sim/modules/wireless/src/builder.cpp:38` declares -1, "broadcast", and `:56` falls
-  back to the same.
-- **What differs:** a WLAN station whose traffic destination is left at the default broadcasts
-  here and unicasts to a random station in the reference: no ACKs, no retransmissions, and a
-  different load. Cases that set a destination are not affected.
-- **Observable:** not measured; any scenario with an unconfigured `wlan_mac_interface`.
-- **Tests:** none.
+- **Ours:** until 2027-01-02 `sim/modules/wireless/src/builder.cpp` declared -1, "broadcast", and
+  sent every packet to the attribute's value. Now `sim/modules/wireless/src/builder.cpp:44` declares -2
+  with the symbol "Random", and `WlanMacInterface::packet_destination`
+  (`sim/modules/wireless/src/builder.cpp:98`) draws each packet's destination with
+  `draw_random_destination` (`sim/modules/wireless/src/builder.cpp:123`, the package's loop) from the network's MAC Addresses
+  table, which the native WLAN MACs join by the network initialisation
+  `register_wlan_mac_addresses` (`sim/modules/wireless/src/builder.cpp:142`) and in which a MAC in a bridge's node is an invalid
+  destination. `WlanBuilder` still sets -1 unless told otherwise
+  (`sim/modules/wireless/include/netlab/wireless/builder.hpp:118`, `StationOptions::
+  traffic_destination`): the builder's default, kept for the cases pinned on it
+  (`sim/docs/wireless.md` 7.0).
+- **What differs:** (until 2027-01-02) a WLAN station whose traffic destination was left at the
+  model's default broadcast here and unicast to a random station in the reference: no ACKs, no
+  retransmissions, and a different load. Now nothing, for a `wlan_mac_interface` made without the
+  builder; a builder-made one still broadcasts unless the case sets -2, on purpose.
+- **Observable:** measured 2027-01-02: three stations at Random each take the others' packets and
+  drop none for want of an answer (`netlab_wireless_tests "[k221]"`); beside an Ethernet pair in
+  another partition they also draw its two addresses, and the result is the same at 1 and 2
+  partitions and 1, 2 and 4 threads (`netlab_device_coverage_tests "[k221]"`).
+- **Tests:** `netlab_wireless_tests "[k221]"` (`sim/modules/wireless/tests/test_random_destination.cpp`),
+  `netlab_device_coverage_tests "[k221]"` (`sim/modules/model/tests/test_ptp_multichannel_devices.cpp`).
 
 ### K222 — our `mpls_config` declares `LSP Specification File` "None", the reference's `.pr.m` "Not Used"
 
@@ -16758,12 +17034,38 @@ should not spend it again.
   move), make it the one authority, with the reference MACs' package answered from it.
 - **Tests:** none.
 
+### K228 — the address package's random draw ends the run when its 1024th try succeeds
+
+- **Module:** wireless (`sim/modules/wireless/src/builder.cpp`, `draw_random_destination`);
+  found while porting the draw for finding K221
+- **Status:** closed 2027-01-02, VERIFIED by reading the reference and by running ours: ours keeps
+  the reference's behaviour, recorded so that nobody "fixes" it into a disagreement
+- **Reference:** `utilities/oms/oms_auto_addr_support.ex.c:733-785`, `oms_aa_dest_addr_get_core`:
+  the loop draws `index = (int) (array_size * op_dist_uniform (1.0))` while the pick is an invalid
+  destination or the source and `num_tries < 1024` (`:766-773`), and then ends the simulation when
+  `num_tries == 1024` (`:777-782`), whether or not the 1024th pick was a valid one; the pick is
+  returned all the same (`:785`).
+- **Ours:** `sim/modules/wireless/src/builder.cpp`, `draw_random_destination`, reports
+  `exhausted` by the same test after the same loop, and `WlanMacInterface::packet_destination`
+  ends the run on it in the package's words.
+- **What differs:** nothing. A station whose 1024th draw finds a destination ends the run in both,
+  where a reading of the message ("No random destination can be chosen after 1024 trials") would
+  expect it to go on.
+- **Observable:** only with a table in which valid destinations are rare enough that 1023 draws
+  miss them; with one valid destination among n entries that is (1 - 1/n)^1023, about 3e-5 for
+  n = 100.
+- **Tests:** `netlab_wireless_tests "[k228]"` (`sim/modules/wireless/tests/test_random_destination.cpp`):
+  1023 misses then a hit ends the run, 1022 misses then a hit does not.
+
 ### K164 — rip_ng's census row depends on an uninitialised stack buffer: its start time is read from a local no attribute wrote
 
 - **Module:** refport (bulk import census)
-- **Status:** open 2027-01-01, VERIFIED by measurement: the same model, the same harness source
-  and a different link line gave two different alone outcomes; that the buffer is the cause is a
-  reading of the source, PLAUSIBLE
+- **Status:** closed 2027-01-02 by finding K166's measure, VERIFIED by measurement: the census
+  compiles rip_ng.pr.c with `-ftrivial-auto-var-init=zero`, the buffer reads "" when the attribute
+  is absent, and rip_ng gave one digest in every run at 1, 2 and 4 threads (K166). Before it: the
+  same model, the same harness source and a different link line gave two different alone
+  outcomes; that the buffer was the cause was a reading of the source, PLAUSIBLE, and K165's
+  `pattern` measurement confirmed it (the string, unterminated, overran the array under ASan)
 - **Reference:** `rip/rip_ng.pr.c` as op_mko generated it (not in this tree; line numbers of
   `~/opnet_std/std/rip/rip_ng.pr.c`): `ripng_sv_init` (:461) declares
   `char ripng_start_time [80];` without an initialiser (:464), reads the "Start Time" attribute
@@ -16785,8 +17087,82 @@ should not spend it again.
   moves it.
 - **Observable:** the census row's cause for rip_ng, and nothing that the product runs. A model
   in a node whose RIPng Parameters exist writes the buffer before it is read.
+- **Since K166:** the row is rip_ng ending the run itself at its first invocation with "Error
+  loading distribution \"\"", stage run: the outcome main's census recorded on 2026-12-31, which
+  was the stack reading as "". Measured 2027-01-02 with the full census at 7a3df46e.
 - **Tests:** `netlab_bulk_import_doc_current`, which holds `sim/docs/bulk-import.md` to the row
   as measured.
+
+### K166 — three census models read a string attribute into a stack buffer that nothing writes alone, so their rows and digests were whatever the stack held
+
+- **Module:** refport (bulk import census: `sim/tools/opnet/bulk_import.py`, the harness
+  `sim/tools/opnet/bulk/harness_main.cpp`)
+- **Status:** open 2027-01-01, VERIFIED by reading for the three sites and BY RUNNING THEM for the
+  effect and the measure: without the measure tcp_traffic_analyzer's two instances gave different
+  digests at 1 and at 2 threads and from run to run, with it one digest in every run at 1, 2 and 4
+  threads; what the reference's own build reads from those buffers is not measured
+- **Reference:** `atm/atm_spvx_conf.pr.c:920`, `tcp/tcp_traffic_analyzer.pr.c:175` and
+  `rip/rip_ng.pr.c:464`, three process models each reading a string attribute into a `char`
+  array on its stack with no initialiser and using the array without testing the read:
+  - `atm/atm_spvx_conf.pr.c` (`~/opnet_std/std`): `oms_atm_pvx_conf_data_file_read` declares
+    `char pvx_filename[128];` (:920), reads "SPVX Configuration File" of its own module into it
+    (:939), compares it with "NOT_USED" (:942) and hands it to `op_prg_gdf_read` (:945).
+  - `tcp/tcp_traffic_analyzer.pr.c` as op_mko generated it (`~/netlab-oracles/opnet/generated-pr`):
+    `tcp_traf_anal_conf_attr_get` declares `char pkt_proc_delay_dist_args [512];` (:175), reads
+    its NODE's "Segment Processing Delay" into it (:255), compares it with "None" (:258) and hands
+    it to `oms_dist_load_from_string` (:264).
+  - `rip/rip_ng.pr.c` (`~/opnet_std/std`): `ripng_sv_init`'s `char ripng_start_time [80];` (:464),
+    read from "Start Time" of the first "RIPng Parameters" row (:498) and handed to
+    `oms_dist_load_from_string` (:499). That buffer is finding K164's; this entry carries its
+    measure.
+  In a network built from the reference's own node models each attribute exists and is written
+  before it is read. Alone in one processor module, as the census runs a model, it does not exist:
+  the read fails, writes nothing, and the string is what the stack held.
+- **Ours:** `sim/tools/opnet/bulk_import.py` compiles exactly those three files with
+  `-ftrivial-auto-var-init=zero` beside the flags of `ref/src/sink.pr.c` (`ZERO_INIT`, each entry
+  with its reason, and `ZERO_INIT_FLAG`), so each buffer reads "" when the attribute is absent.
+  `zero` rather than `pattern`: "" is the value the stack happened to hold when the first two rows
+  were measured, and `pattern` leaves the string unterminated (all three overran under ASan,
+  finding K165). None of the three files has a GCC warning row the flag could hide. `land` refuses
+  a model whose source the table lists, naming the entry and this finding, because the flag would
+  not travel into `sim/modules/refport/cmake/bulk_models.cmake`; none of the three lands today
+  (atm_spvx_conf is owned by sim/atm-spvc, the other two stop at run).
+- **What differs:** the census's rows for the three, against the reference's undefined read.
+  Measured 2027-01-01, GCC 15.2 Debug with ASan and UBSan, with
+  `sim/tools/opnet/bulk/det_sweep.py` (two instances: the census's `det`, 1 then 2 threads in
+  one process, and the harness's `det-at N`, one process per thread count):
+  - without the measure (`--no-zero-init`), on this branch: tcp_traffic_analyzer passed its run
+    alone and stopped at det, its digests at 1 and 2 threads different (b3961491, 1166
+    bytes / 301d27b9, 981 bytes), first line `state idle invocations 1` / `state init
+    invocations 1`: in the first run the stack's string parsed and the model reached its wait,
+    in the second the load failed. rip_ng took an ASan SEGV in `ripng_sv_init` in every run (K164).
+    atm_spvx_conf gave one digest: its stack happened to read as "".
+  - the same split, measured by shimr on main 71a68ab4 and on its own branch, three runs each
+    (`/home/user/.cache/shimr/log-g5/tta-{main,tip}-{1,2,3}.det.log`): all six runs split, with the
+    same first line, and the digests also differ from run to run at the same thread count (the
+    1-thread digest 1162-1166 bytes).
+  - with the measure: every one of the three gave one digest in every run, in `det` and at 1, 2
+    and 4 threads (atm_spvx_conf 3e2732d3, 878 bytes; rip_ng 814a6aa8, 663 bytes;
+    tcp_traffic_analyzer c3ce6e69, 719 bytes), each model ending the run itself with the
+    error the reference raises for an empty name ("Invalid SPVX configuration file", and "Error
+    loading distribution \"\"" twice).
+  - on this branch at 7a3df46e (main 5d7a289d merged), three runs of each mode: without the
+    measure tcp_traffic_analyzer gave 7 different digests in 15 -- its `det` pair differed in each
+    run and from run to run (1166 and 981 bytes), while its three `det-at` runs agreed (719 bytes:
+    one process per thread count, the stack read as "") -- and rip_ng crashed in all 12; with the
+    measure each of the three gave one digest in 15.
+  - the full census (`bulk_import.py measure` at 7a3df46e) against main's (measured on 0d46665a)
+    moved two rows and no warning: tcp_traffic_analyzer from det ("digest differs between 1 and 2
+    threads", the split above) to run, ending itself at its first invocation with "Error loading
+    distribution \"\""; and rip_ng from an ASan SEGV in `ripng_sv_init` to the same end (stage
+    run in both), the row main's census had before a new link line moved it (K164). At de4791fe,
+    against the census before main's re-measurement, only rip_ng had moved.
+- **Observable:** the census rows of the three models and their determinism stage; nothing the
+  product runs, which compiles none of the three.
+- **Tests:** `netlab_bulk_census_det_sweep` (label `extended`; skipped, code 77, where the
+  reference installation is absent): the three at 1, 2 and 4 threads, three runs each, one digest
+  per model. `netlab_bulk_import_land_tests` (land refuses a listed file) and
+  `netlab_bulk_import_doc_current`, which holds the census as measured.
 
 ### K161 — qos_attribute_definer's five queuing-profile tables are read without their `RED Parameters`
 
@@ -17120,28 +17496,28 @@ should not spend it again.
   includes `prg_mapping.h` first, as `fc_rtebrowse_supp.ex.c` does.
 - **Tests:** `netlab_refport_tests` `[k243]`, `netlab_refport_flow_gate`.
 
-### K244 — `gna_http_sess_info`'s `pkt_id` is a 32-bit integer here and a double in the reference
+### K244 — `gna_http_sess_info`'s `pkt_id` was a 32-bit integer here and a double in the reference
 
 - **Module:** apps (`sim/modules/apps/src/common.cpp`); found 2027-01-01 by
   `netlab_format_agreement_tests` `[k241]`, which compares every declared ICI attribute's kind with
   the reference's format file
-- **Status:** open 2027-01-01, VERIFIED BY RUNNING IT for the kind (the test reports it); no effect
-  on a result today, by reading: nothing of ours writes or reads the attribute
+- **Status:** closed 2027-01-02 by `sim/k244-pkt-id`, VERIFIED BY RUNNING IT -- the K244 test fails
+  on main `32db37f3` (the double is refused) and passes with `pkt_id` declared a double
 - **Reference:** `applications/gna_http_cli.pr.c:867` sets `pkt_id` to the cache packet id
   (`op_ici_attr_set (mgr_ici_ptr, "pkt_id", rcvd_cache_packet_id)`), and
-  `applications/gna_http_sess_info.ic.m` declares it `double`
+  `applications/gna_http_sess_info.ic.m` declares it `double` with no default
   (`sim/tools/opnet/ici_reference_defaults.tsv`).
-- **Ours:** `sim/modules/apps/src/common.cpp:185` declares `FieldDef::int_("pkt_id", 32)`. The
-  HTTP client (`sim/modules/apps/src/http.cpp:188-215`) writes `server_index`, `session_key` and
-  `http_command` and never `pkt_id`: it does not model the reference's cache path, the one writer.
-- **What differs:** the kind. A value of 2^31 or more, which the reference's double holds exactly
-  up to 2^53, would not fit ours.
-- **Observable:** none today. If the cache path is modelled, a cache packet id past 2^31 - 1 would
-  wrap or be refused here where the reference carries it.
-- **Tests:** `netlab_format_agreement_tests` `[k241]`, where it is pinned by this id in
-  `kind_is_an_open_finding()` and fails once it agrees without the pin removed. To close: declare it
-  a double (a one-line change in `sim/modules/apps/src/common.cpp`), red first with a value past
-  2^31 that must round-trip.
+- **Ours:** `sim/modules/apps/src/common.cpp` declares `FieldDef::real("pkt_id")`, with no default,
+  as the file does; until 2027-01-02 it was `FieldDef::int_("pkt_id", 32)`. The HTTP client
+  (`sim/modules/apps/src/http.cpp`) writes `server_index`, `session_key` and `http_command` and
+  never `pkt_id`: it does not model the reference's cache path, the one writer.
+- **What differs:** nothing, now. Before, the attribute refused a double and any value past
+  2^31 - 1, which the reference's double holds exactly up to 2^53.
+- **Observable:** none on a result, then or now: nothing of ours wrote or read the attribute. What
+  the fix makes possible is the cache path: an id past 2^31 now round-trips.
+- **Tests:** `netlab_apps_tests` `[k244]` (`tests/test_http.cpp`: 2^31 + 5 set as a double reads
+  back exactly); `netlab_format_agreement_tests` `[k241]`, which no longer pins it
+  (`kind_is_an_open_finding()` is empty).
 
 ### K245 — five ICI attributes the reference declares as a pointer to a struct carry the value here
 

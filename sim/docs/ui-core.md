@@ -807,13 +807,31 @@ continuous `model::validate`, which is the deliberate cost of telling a user abo
 document now rather than at save time.
 
 `tests/test_scale.cpp` keeps both a printed measurement (tagged `[scale]`) and a **regression
-test that is not a benchmark**: it times `hit_test` and `prune` at 1000/2000 and again at
-2000/4000, alternating between the two sizes and taking the minimum of three rounds, and requires
-the larger to cost less than three times the smaller. Doubling the project doubles the work
-(measured 2.0-2.1 across runs); before the index it was 3.6 and 4.1, which is the shape of a
-square. The ratio is the assertion rather than a millisecond figure because this server is shared:
-a threshold in milliseconds would fail on a busy afternoon and pass at night, and a test that
-fails for a reason that is not in the code gets switched off.
+test that is not a benchmark**: it runs `hit_test` and `prune` at 1000/2000 and again at 2000/4000
+and requires the larger to cost less than three times the smaller. Doubling the project doubles the
+work; before the index it was 3.6 and 4.1 times, which is the shape of a square.
+
+Since 2027-01-02 the cost is **counted, not timed**. `name_lookup_count()` (`selection.hpp`) is
+every lookup by name the library's helpers in `edit_detail.hpp` make and every name comparison in
+them, the same for the same model on every run. Until then the test timed the two sizes, taking the
+minimum of three alternating rounds, and that was not enough on this server. A Debug run at load
+13-45 measured prune at 24.71 ms and 77.08 ms, a ratio of 3.12, and failed with nothing changed. The
+counts, measured in a GCC 15.2 Debug build with ASan and UBSan at `7d797a42` plus this change:
+
+| query | 1000/2000 | 2000/4000 | ratio |
+|---|---|---|---|
+| `hit_test`: lookups, name comparisons | 8000, 94 592 | 16 000, 205 518 | 2.173 |
+| `prune` of the whole sheet: lookups, name comparisons | 3000, 55 586 | 6000, 120 390 | 2.166 |
+
+With deliberate regressions, each built and run once in the same tree, the test fails:
+- **Prune by `find_by_name`:** comparisons 2 522 154 and 10 047 530, ratio 3.984.
+- **Hit test resolving each link end by `find_by_name`:** ratio 3.953.
+- **Prune by a hand-written `std::find_if`, which the counter cannot see:** it fails on the other
+  half of the test, which requires a prune to make at least one counted lookup per selected object
+  (0 against 3000) and a hit test two per link.
+
+In 20 runs at load 32-36 the counts were identical every time. The printed timings of two of those
+runs put prune's ratio at 3.06 and 3.11, the old failure, while the counts passed.
 
 The measurements cost the suite 11 of its 30 seconds with the sanitizers on (19 s without them,
 2 s at `-O2`), which is why they are tagged: `netlab_ui_core_tests ~[scale]` is the suite without

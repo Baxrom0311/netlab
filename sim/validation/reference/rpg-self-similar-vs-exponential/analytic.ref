@@ -1,0 +1,10 @@
+# netlab validation reference numbers - see sim/docs/validation.md
+# Numbers only: no model, project or result file of the reference simulator ever enters
+# this repository. The meta lines below are the provenance of these numbers.
+version 1
+case rpg-self-similar-vs-exponential
+source analytic
+meta derivation None: this file holds no number. Two stations with a self-similar source (PowON-PowOFF, 375 packets a second, Hurst 0.8) and two with an exponential one share a switch through two CSMA/CD hubs; a queue fed by a self-similar source has no closed form, and neither has one fed by an exponential source through contention on a hub. The rates are the sources' and are compared with the reference's own runs like the rest. Every statistic is declared below.
+meta checked-by sim/modules/validate/tests/test_cases.cpp checks that every statistic of the case is declared here and that none has a value.
+meta no-closed-form "self_similar_1.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" "self_similar_1.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" "self_similar_1.rpg|RPG.Delay (secs)|mean" "self_similar_1.mac|Ethernet.Transmission Attempts|mean" "self_similar_1.mac|queue.queue size (packets)|time-average" "self_similar_1.mac|queue.queuing delay (sec)|mean" "self_similar_2.rpg|RPG.Traffic Sent (packets/sec)|sum-per-time" "self_similar_2.rpg|RPG.Traffic Received (packets/sec)|sum-per-time" "self_similar_2.rpg|RPG.Delay (secs)|mean" "regular_3.mac|Ethernet.Load (packets/sec)|sum-per-time" "regular_3.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time" "regular_3.mac|Ethernet.Delay (sec)|mean" "regular_3.mac|Ethernet.Transmission Attempts|mean" "regular_3.mac|queue.queue size (packets)|time-average" "regular_3.mac|queue.queuing delay (sec)|mean" "regular_4.mac|Ethernet.Load (packets/sec)|sum-per-time" "regular_4.mac|Ethernet.Traffic Received (packets/sec)|sum-per-time"
+meta author netlab validate module, 2027-01-01

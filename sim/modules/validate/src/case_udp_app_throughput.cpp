@@ -430,6 +430,7 @@ Result<RunOutcome> run_udp_app_throughput(const RunRequest& rq) {
     auto env = std::make_shared<apps::AppsEnv>();
     process::Network net(
         process::NetworkConfig{.seed = rq.seed, .partitions = rq.partitions, .threads = rq.threads});
+    observe_network(net);
     apps::register_models(net, env);
     ip::register_models(net);
     // Only the UDP process and its formats: `udp::register_udp` would also register that
@@ -460,6 +461,10 @@ Result<RunOutcome> run_udp_app_throughput(const RunRequest& rq) {
     profile.mode = apps::OperationMode::Simultaneous;
     profile.start_time = dist_constant(start_s);
     profile.repetitions = "constant (0)";  // Once at Start Time
+    // Finding W69: NLUDP-vconf.nt.m sets `Inter-repetition Time` `constant (0)` on the profile
+    // and on its application row; until W69 both were left at the row's `exponential (300)`.
+    // With no repetition neither is ever drawn.
+    profile.inter_repetition_time = "constant (0)";
     // Both `Duration` fields are set to a number longer than any run instead of being left at
     // their "End of Simulation" / "End of Profile" defaults, which is what the reference
     // generator writes too: neither side then depends on how that symbol resolves, and on our
@@ -470,6 +475,7 @@ Result<RunOutcome> run_udp_app_throughput(const RunRequest& rq) {
     row.start_offset = "constant (0)";
     row.duration = dist_constant(kUdpAppLongerThanAnyRunS);
     row.repetitions = "constant (0)";
+    row.inter_repetition_time = "constant (0)";  // W69, as above
     profile.apps.push_back(row);
     apps::write_profiles(net, profcfg, {profile});
 

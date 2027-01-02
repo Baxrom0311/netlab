@@ -259,17 +259,17 @@ Result<RunOutcome> run_stb_ring(const RunRequest& rq) {
     const auto names = switch_names(scenario);
 
     process::Network net({.seed = rq.seed, .partitions = 1, .threads = rq.threads});
+    observe_network(net);
     ethernet::EthShared shared;
     ethernet::EthBuilder b(net, shared);
     // The stations' generator is the apps module's ON/OFF source, the model the reference's
     // `ethernet_station_adv` runs; only that one model is taken from the apps module.
     (void)net.models().add<apps::BurstySource>("bursty_source");
 
-    // The fourth switch first. With every priority at 32768 the root is the bridge with the lowest
-    // address, and a switch's ports draw their addresses from the automatic pool in the order the
-    // switches are made; `initial` names this one ROOT. (Section 4 of the case notes: which switch
-    // is the root in `initial` does not move any compared number, and that is why the reference's
-    // own assignment was not chased.)
+    // The fourth switch first, the one `initial` names ROOT. With every priority at 32768 the root
+    // is the bridge with the lowest address; the addresses are the scenarios' configured ones
+    // (W70, below), so the order the switches are made in no longer decides it. It still decides
+    // the automatic addresses of the other ports.
     std::array<ethernet::SwitchNode, 4> sw;
     for (const Pos p : {kD, kC, kB, kA}) sw[p] = b.add_switch(names[p], kSwitchPorts, 0);
     const ethernet::HubNode hub4 = b.add_hub("node_4", kHubPorts, 0);
@@ -326,6 +326,16 @@ Result<RunOutcome> run_stb_ring(const RunRequest& rq) {
         b.connect(st.port, port(sw[spec.on], spec.port),
                   {.rate = fast, .delay = distance_delay(spec.at, kSwitchAt[spec.on])});
     }
+
+    // Finding W70: the port MAC address each scenario configures, in every scenario, in the row of
+    // port P0 of each switch (`Switch Port Configuration` row 0 `MAC Address`: 0000.0000.0000,
+    // 0.0.2, 0.0.a and 0.0.29, hexadecimal). A configured address is the bridge address, so the
+    // bridge identifiers order D < C < A < B, as the reference's do; SWITCH A's P0 has nothing on
+    // it, and its address counts all the same. Until W70 none was configured and the automatic
+    // pool gave D < C < B < A.
+    for (const auto& [p, addr] : {std::pair{kD, std::int64_t{0x0}}, std::pair{kC, std::int64_t{0x2}},
+                                  std::pair{kA, std::int64_t{0xa}}, std::pair{kB, std::int64_t{0x29}}})
+        net.set_attr(sw[p].dispatch, "Port Configuration.0.MAC Address", process::AttrValue{addr});
 
     // What the scenarios set. `Bridge Parameters.Priority` of the third switch, and the cost of
     // the fourth switch's port P2.
