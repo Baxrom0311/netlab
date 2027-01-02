@@ -195,8 +195,14 @@ Result<void> ValidationCase::validate() const {
 }
 
 Result<void> CaseCatalogue::add(ValidationCase c) {
-    if (auto r = c.validate(); !r) return r;
-    if (find(c.id)) return fail(Errc::InvalidArgument, "duplicate case id '" + c.id + "'");
+    if (auto r = c.validate(); !r) {
+        refused_.push_back(Refusal{c.id, r.error().message});
+        return r;
+    }
+    if (find(c.id)) {
+        refused_.push_back(Refusal{c.id, "duplicate case id '" + c.id + "'"});
+        return fail(Errc::InvalidArgument, "duplicate case id '" + c.id + "'");
+    }
     const auto at = std::lower_bound(cases_.begin(), cases_.end(), c.id,
                                      [](const ValidationCase& a, const std::string& id) { return a.id < id; });
     cases_.insert(at, std::move(c));
