@@ -134,3 +134,16 @@ udp-app-throughput	ref	*	delay	0.0001	HAND	link_delay_s 1e-4 (case_udp_app_throu
 udp-app-throughput	ours	router	ip/ip processing information/row_*/Datagram Forwarding Rate	50000	HAND	router_forward_pps 5e4: ethernet2_gtwy_adv.nd.m's own 50000 (read from the node model: 0x40e86a00...)
 udp-app-throughput	ours	Application Config	config/Application Definitions/row_*/Description	Video Conferencing	STRUCT	the application's type: the reference's `Description` compound names it by its child `Video Conferencing`
 dist-outcome-visualizer	ours	*	dist_source/Number of Samples/Distribution	10000	SYMBOL	the reference spells it with the symbol "Ten Thousand" (10000)
+# ---- values set by the fixes of W67 and W70, which the decoder cannot read on the reference side -
+rip-convergence	ours	r?	ip/ip processing information/row_*/Datagram Forwarding Rate	50000	HAND	W67: slip8_gtwy_adv.nd.m's promoted IP Processing Information, 50000 packets/s (40 e8 6a 00 ...)
+ospf-convergence	ours	r?	ip/ip processing information/row_*/Datagram Forwarding Rate	50000	HAND	W67: ethernet4_slip8_gtwy_adv.nd.m's promoted IP Processing Information, 50000 packets/s
+stb-*	ours	*	eth_switch/Port Configuration.0.MAC Address	0	HAND	W70: 0000.0000.0000, the fourth switch's P0 (Switch Port Configuration row 0 MAC Address)
+stb-*	ours	*	eth_switch/Port Configuration.0.MAC Address	2	HAND	W70: 0.0.2, the third switch's P0
+stb-*	ours	*	eth_switch/Port Configuration.0.MAC Address	10	HAND	W70: 0.0.a, SWITCH A's P0
+stb-*	ours	*	eth_switch/Port Configuration.0.MAC Address	41	HAND	W70: 0.0.29, SWITCH B's P0
+stb-initial	ref	ROOT	Switch Port Configuration/MAC Address*	0000.0000.0000	HAND	W70: ours' Port Configuration.0.MAC Address 0 on the fourth switch
+stb-new-*	ref	SWITCH D	Switch Port Configuration/MAC Address*	0000.0000.0000	HAND	W70: ours' Port Configuration.0.MAC Address 0 on the fourth switch
+stb-initial	ref	SWITCH C	Switch Port Configuration/MAC Address*	0.0.2	HAND	W70: ours' 2 on the third switch
+stb-new-*	ref	ROOT	Switch Port Configuration/MAC Address*	0.0.2	HAND	W70: ours' 2 on the third switch
+stb-*	ref	SWITCH A	Switch Port Configuration/MAC Address*	0.0.a	HAND	W70: ours' 10 on SWITCH A
+stb-*	ref	SWITCH B	Switch Port Configuration/MAC Address*	0.0.29	HAND	W70: ours' 41 on SWITCH B
