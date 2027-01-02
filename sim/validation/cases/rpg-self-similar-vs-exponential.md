@@ -248,8 +248,9 @@ Three things stood between the builder and a comparable run, each found from a o
   those values and `instantiate_device` applies them, so the builder only loads its two
   documents (`case_device_documents`);
 * the Raw Packet Generator's three models keep their state for the run and have no termination
-  block; the four names are suppressed for LeakSanitizer in `netlab-validate` with the measured
-  table beside them (`sim/modules/validate/src/main.cpp`);
+  block (finding K50 (b)); four reference C functions, each anchored by its exact name, are
+  suppressed for LeakSanitizer in `netlab-validate` with LSan's measured table beside them
+  (`sim/modules/validate/src/main.cpp`);
 * `regular_3`'s queue was fifty times the reference's: finding W54, an aborted transmission that
   never reached the far receiver on a link object. Fixed in the ethernet module (#408); the
   finding has both attempt histograms.
