@@ -61,6 +61,7 @@ describes), so the OSPF packets really travel through IP.
 | parameter | value | why, and how it corresponds |
 |---|---|---|
 | routers | 4 | see above. Reference side: four `ethernet4_slip8_gtwy` nodes. Ours: four nodes each running `ospf` + `ip_encap` + `ip`. |
+| forwarding CPU | Central Processing, 50000 packets/s | the routers' node model, `ethernet4_slip8_gtwy_adv.nd.m`, promotes it and the scenario leaves it; ours sets it (`kRouterForwardingPps`). Until finding W67 (2027-01-02) ours was Efficiency Mode, no service, under a comment that called that the reference's default. The fix left this case's report byte-identical (`sim/docs/reference-findings.md`, W67). |
 | links | 5 point-to-point | reference: five `PPP_DS1` duplex links with the `data rate` attribute overridden per link. Ours: a stream pair between the two `ip` modules. |
 | `rate_l12_bps` … `rate_l13_bps` | 1e7, 6.25e6, 5e6, 2e6, 2.5e6 | the link `data rate` on the reference side; the IP interface `speed` on ours. Both sides derive the OSPF cost from it. |
 | `reference_bandwidth_bps` | 1e8 | the `Reference Bandwidth` default (100 Mbps) on both sides, left at the default deliberately. |
@@ -363,6 +364,11 @@ link-layer overhead into those 1224 bits has not been measured). The shift lands
 opening *and* its closing instant, because the close is the opening plus the SPF delay on both
 sides, so it **cancels exactly in the duration** - which is why the two durations agree to 2.8e-13
 relative rather than differing by 0.1 ms.
+
+**The "ours" column above predates finding W67** (2027-01-02): since then r1's IP serves the
+arriving update for 20 µs before OSPF sees it, as the reference's does, so our instant is later by
+that much and the gap left to serialisation is smaller by it. The two instants were not re-read;
+the durations, which is what is compared, came out byte-identical.
 
 That makes the 1 ms band on the durations conservative by construction rather than by luck: the
 mechanism it was sized for cannot move the compared quantity at all in this scenario, and the

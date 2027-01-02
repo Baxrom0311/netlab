@@ -274,6 +274,11 @@ add_test(NAME netlab_precheck_accepts_with_compile_commands
 add_test(NAME netlab_gates_script_tests
   COMMAND bash ${CMAKE_SOURCE_DIR}/tools/dev/test_gates.sh ${CMAKE_SOURCE_DIR}/tools/dev/gates.sh ${CMAKE_SOURCE_DIR}/..)
 
+# The landing checks (sim/tools/dev/land_check.sh), in a throwaway repository: a merge that lost a
+# ledger row, a duplicate finding heading, attribution lines, and "regenerated with", which passes.
+add_test(NAME netlab_land_check_script_tests
+  COMMAND bash ${CMAKE_SOURCE_DIR}/tools/dev/test_land_check.sh ${CMAKE_SOURCE_DIR}/tools/dev/land_check.sh)
+
 # The register's declared count: the recount tool and its merge driver, in throwaway repositories,
 # and the committed register against the tool's count (the same rule as netlab_reference_findings_tests).
 add_test(NAME netlab_findings_count_tool_tests
